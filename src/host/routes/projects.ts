@@ -41,6 +41,8 @@ import { SandboxCreates, type Report } from './sandbox-creates.ts'
 const WIDTH = 4
 /** Maximum concurrent CLI processes for on-demand Sandbox activity reads across the host. */
 const ACTIVITY_CONCURRENCY = 4
+/** Maximum Sandboxes accepted in one on-demand activity request (visible screen rows). */
+export const ACTIVITY_LIMIT = 50
 /** Commits whose changed paths are kept: a Commit never changes. */
 const KEEP_CHANGES = 5000
 /** Default and largest Commits per answer. */
@@ -1276,11 +1278,13 @@ export class Projects {
   async sandboxActivity(names: readonly string[], signal?: AbortSignal): Promise<SandboxActivity[]> {
     const unique = [...new Set(names.map((n) => String(n ?? '').trim()).filter(Boolean))]
     if (!unique.length) return []
+    if (unique.length > ACTIVITY_LIMIT) throw refuse(400, 'InvalidInput', `at most ${ACTIVITY_LIMIT} Sandboxes at once`)
     if (signal?.aborted) throw cancelledActivity()
+    const callOpts = signal ? { detail: true, signal } : { detail: true }
     const readOne = async (name: string): Promise<SandboxActivity> => {
       let record: any
       try {
-        record = await this.runActivityTask(() => this.lfs.sandbox.get(name, { detail: true }), signal)
+        record = await this.runActivityTask(() => this.lfs.sandbox.get(name, callOpts), signal)
       } catch (error: any) {
         if (signal?.aborted || error?.code === 'Cancelled') throw error
         return { name, workspaces: null, error: refusalOf(error) }
@@ -1298,7 +1302,7 @@ export class Projects {
         let changes: { files: number } | null = null
         if (isRunning && handle && !signal?.aborted) {
           try {
-            const status = await this.runActivityTask(() => this.lfs.workspace.status(handle, { detail: true }), signal)
+            const status = await this.runActivityTask(() => this.lfs.workspace.status(handle, callOpts), signal)
             changes = activityChangesOf(status)
           } catch (error: any) {
             if (signal?.aborted || error?.code === 'Cancelled') throw error

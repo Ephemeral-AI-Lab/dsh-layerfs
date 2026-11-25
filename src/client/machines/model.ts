@@ -1203,16 +1203,17 @@ export function sandboxSpaceCell(
   view: MachineSandboxSpaceView | undefined,
   sandbox: string,
   machineState?: string | null,
-): { status: 'loading' | 'ready' | 'unread', bytes: number | null, overlays: number | null, reason?: Words } {
+): { status: 'loading' | 'ready' | 'unread', bytes: number | null, overlays: number | null, reason?: Words, stale?: { at: number | null, code: string, message: string } } {
   if (machineState && machineState !== 'ready') {
     return { status: 'unread', bytes: null, overlays: null, reason: machineState === 'stopped' ? w('changesUnknown') : w('notObservedState', { state: machineState }) }
   }
   if (!view) return { status: 'loading', bytes: null, overlays: null }
-  if ('unread' in view) return { status: 'unread', bytes: null, overlays: null, reason: unreadReasonWords(view.unread) }
+  const stale = view.stale && typeof view.stale === 'object' ? view.stale : undefined
+  if ('unread' in view) return { status: 'unread', bytes: null, overlays: null, reason: unreadReasonWords(view.unread), ...(stale ? { stale } : {}) }
   const entry = view.sandboxes.find((s) => s.name === sandbox)
   if (!entry) return { status: 'loading', bytes: null, overlays: null }
-  if (entry.bytes == null) return { status: 'unread', bytes: null, overlays: entry.overlays, reason: unreadReasonWords(entry.reason) }
-  return { status: 'ready', bytes: entry.bytes, overlays: entry.overlays }
+  if (entry.bytes == null) return { status: 'unread', bytes: null, overlays: entry.overlays, reason: unreadReasonWords(entry.reason), ...(stale ? { stale } : {}) }
+  return { status: 'ready', bytes: entry.bytes, overlays: entry.overlays, ...(stale ? { stale } : {}) }
 }
 
 /**

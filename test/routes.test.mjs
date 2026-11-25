@@ -1152,7 +1152,7 @@ test('sandboxOf carries branches from sandbox list --detail records (null when w
     sandbox: {
       list: async () => ({
         items: [
-          { sandbox: 'sb-mounted', machine: 'native', project: 's1/p', state: 'ready', workspaces: [{ workspace: 'sb-mounted:w1', branch: 'feat-a' }, { workspace: 'sb-mounted:w2', branch: 'main' }] },
+          { sandbox: 'sb-mounted', machine: 'native', project: 's1/p', state: 'ready', workspaces: [{ workspace: 'sb-mounted:w1', branch: 'zeta' }, { workspace: 'sb-mounted:w2', branch: 'beta' }, { workspace: 'sb-mounted:w3', branch: 'zeta' }, { workspace: 'sb-mounted:w4', branch: 'alpha' }] },
           { sandbox: 'sb-empty', machine: 'native', project: 's1/p', state: 'ready', workspaces: [] },
           { sandbox: 'sb-unlisted', machine: 'lima1', project: 's1/p', state: 'blocked', workspaces: null, workspaces_not_listed: true },
         ],
@@ -1163,8 +1163,8 @@ test('sandboxOf carries branches from sandbox list --detail records (null when w
     const res = await http('GET', '/api/machines')
     assert.equal(res.status, 200)
     const byName = new Map(res.body.sandboxes.map((s) => [s.name, s]))
-    assert.deepEqual(byName.get('sb-mounted').branches, ['feat-a', 'main'])
-    assert.equal(byName.get('sb-mounted').workspaces, 2)
+    assert.deepEqual(byName.get('sb-mounted').branches, ['alpha', 'beta', 'zeta'])
+    assert.equal(byName.get('sb-mounted').workspaces, 4)
     assert.deepEqual(byName.get('sb-empty').branches, [])
     assert.equal(byName.get('sb-empty').workspaces, 0)
     assert.equal(byName.get('sb-unlisted').branches, null)
@@ -1426,6 +1426,14 @@ test('sandbox-activity: ?rid= cancellation drops queued reads, and one sandbox r
     assert.equal(mixedRes.body[0].workspaces, null)
     assert.equal(mixedRes.body[0].error.code, 'NotFound')
     assert.deepEqual(mixedRes.body[1], { name: 'ok1', state: 'ready', workspaces: [] })
+
+    // Oversized names batch is rejected before starting any CLI read
+    const startedBefore = started.length
+    const tooMany = Array.from({ length: 51 }, (_, i) => `over-${i}`).join(',')
+    const rejected = await http('GET', `/api/sandbox-activity?names=${tooMany}`)
+    assert.equal(rejected.status, 400)
+    assert.equal(rejected.body.code, 'InvalidInput')
+    assert.equal(started.length, startedBefore)
   } finally {
     for (const gate of gates.values()) gate.resolve({})
     rmSync(root, { recursive: true, force: true })
@@ -1445,9 +1453,14 @@ test('client model helpers: loading shows unread/dash states and stopped machine
     status: 'unread', running: null, files: null, reason: { key: 'changesUnknown' },
   })
 
-  // Loaded space & activity
+  // Loaded space & activity (including stale distinction)
   const spaceView = { machine: 'native', observedAt: 1000, sandboxes: [{ name: 'sb1', bytes: 512, overlays: 64 }] }
-  assert.deepEqual(MM.sandboxSpaceCell(spaceView, 'sb1', 'ready'), { status: 'ready', bytes: 512, overlays: 64 })
+  const freshCell = MM.sandboxSpaceCell(spaceView, 'sb1', 'ready')
+  assert.deepEqual(freshCell, { status: 'ready', bytes: 512, overlays: 64 })
+  const staleView = { ...spaceView, stale: { at: 900, code: 'Timeout', message: 'sample timed out' } }
+  const staleCell = MM.sandboxSpaceCell(staleView, 'sb1', 'ready')
+  assert.deepEqual(staleCell, { status: 'ready', bytes: 512, overlays: 64, stale: staleView.stale })
+  assert.notDeepEqual(staleCell, freshCell)
   const act = { name: 'sb1', state: 'ready', workspaces: [{ name: 'w1', running: [{ program: 'pytest', started: 10 }], changes: { files: 3 } }] }
   assert.deepEqual(MM.sandboxActivitySummary({ state: 'ready' }, act, 'ready'), {
     status: 'ready', running: [{ program: 'pytest', started: 10 }], files: 3,

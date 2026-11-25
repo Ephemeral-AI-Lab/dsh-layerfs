@@ -272,7 +272,7 @@ export function pgStoreOf(s: any) {
 export function sandboxOf(b: any) {
   const workspaces = Array.isArray(b.workspaces) ? b.workspaces : null
   const branches = workspaces
-    ? workspaces.map((w: any) => text(w?.branch)).filter((x: string | null): x is string => x !== null)
+    ? [...new Set(workspaces.map((w: any) => text(w?.branch)).filter((x: string | null): x is string => x !== null))].sort()
     : null
   return { name: String(b.sandbox ?? b.name), machine: text(b.machine), project: text(b.project), workspaces: workspaces ? workspaces.length : null, branches, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform) }
 }

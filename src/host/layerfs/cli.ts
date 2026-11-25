@@ -368,7 +368,10 @@ export const PROBES = new Set(['machine.get', 'machine.list', 'machine.images'])
 export const KEPT_READS = new Map<string, number>([
   ['store.get', 2000], ['store.list', 2000], ['project.get', 2000], ['project.list', 2000], ['branch.list', 2000],
   ['machine.get', 2000], ['machine.list', 5000], ['machine.images', 5000], ['home.get', 2000],
+  ['sandbox.get', 2000], ['workspace.status', 2000],
 ])
+/** Non-inspect reads whose callers may cancel a queued or running invocation via `signal`. */
+const ABORTABLE_READS = new Set(['sandbox.get', 'workspace.status'])
 
 /** An admission lane: at most `limit` processes at once; with `queue`, at most that many waiting (one more is refused `Busy`). */
 export interface Lane { readonly name: string, readonly limit: number, readonly queue?: number }
@@ -766,9 +769,10 @@ export function client(spec: CliSpec): Lfs {
             const last = args.at(-1), slot = entry.args[args.length - 1]
             if (args.length > entry.args.length || (isPlain(last) && slot?.kind !== 'json')) options = args.pop() ?? {}
             if (!isPlain(options) || args.length > entry.args.length) throw invalid('Invalid LayerFS arguments')
-            // SDK-only options, never CLI flags: the spawn callback, the call's time budget, and (monitoring reads) the caller's abort signal.
+            // SDK-only options, never CLI flags: the spawn callback, the call's time budget, and (monitoring or abortable reads) the caller's abort signal.
             const inspect = INSPECT_CALLS.has(`${family}.${call}`)
-            const local = new Set(inspect ? ['on_spawn', 'timeout_ms', 'signal'] : ['on_spawn', 'timeout_ms'])
+            const takesSignal = inspect || ABORTABLE_READS.has(`${family}.${call}`)
+            const local = new Set(takesSignal ? ['on_spawn', 'timeout_ms', 'signal'] : ['on_spawn', 'timeout_ms'])
             // the 2.0 global options: `detail` (the long form) and `with` (sections the row lists)
             const { detail, with: sections, ...own } = options
             options = own
@@ -785,7 +789,7 @@ export function client(spec: CliSpec): Lfs {
               const option = entry.options.find((o) => o.name === name)
               if (option?.kind === 'bool' && value != null && typeof value !== 'boolean') throw invalid(`${name} must be true or false`)
               if (name === 'timeout_ms') { if (value != null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) throw invalid('timeout_ms must be a nonnegative integer'); continue }
-              if (name === 'signal' && inspect) { if (value != null && !(value instanceof AbortSignal)) throw invalid('signal must be an AbortSignal'); continue }
+              if (name === 'signal' && takesSignal) { if (value != null && !(value instanceof AbortSignal)) throw invalid('signal must be an AbortSignal'); continue }
               if ((option?.kind === 'function' || local.has(name)) && value != null && typeof value !== 'function') throw invalid(`${name} must be a function`)
               if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw invalid(`${name} must preserve exact numeric values`)
               // 2.0 (CUT): an exec's env is an object of names to text; a list of `K=V` or a text is refused, so it is not sent
@@ -830,9 +834,10 @@ export function client(spec: CliSpec): Lfs {
             // Reads get a generous default budget (machine probes a short one); writes and long work (exec, jobs) none unless asked.
             const opts: any = options
             const timeout: number | undefined = opts.timeout_ms ?? (!read ? undefined : PROBES.has(`${family}.${call}`) ? PROBE_TIMEOUT_MS : READ_TIMEOUT_MS)
+            const abortSignal = takesSignal ? (opts.signal as AbortSignal | undefined) : undefined
             const storeRead = read && args[0] && (entry.args[0]?.kind === 'project' || family === 'store') ? String(args[0]).split('/')[0] : undefined
             const invoke = () => execute(spec, words, {
-              input, read, storeRead, timeout: timeout || undefined,
+              input, read, storeRead, timeout: timeout || undefined, signal: abortSignal,
               onProgress: opts.on_progress,
               onSpawn: (child) => opts.on_spawn?.(child.pid),
             })
@@ -841,12 +846,22 @@ export function client(spec: CliSpec): Lfs {
               recent.clear()
               return invoke().finally(() => { writes++; recent.clear() })
             }
+            if (abortSignal?.aborted) return Promise.reject(new CliError('Cancelled', 'The read was dropped: nobody waits for its answer'))
             const key = JSON.stringify([words, input ?? null])
             const started = writes
             // A call with its own budget is a deliberate probe: it always asks.
             const keep = opts.timeout_ms === undefined && spec.keepReads !== false ? KEPT_READS.get(`${family}.${call}`) : undefined
             const kept = keep ? recent.get(key) : undefined
             if (kept && kept.until > Date.now()) return Promise.resolve(kept.value)
+            if (abortSignal) {
+              const pending = invoke()
+              pending.then((value) => {
+                if (!keep || writes !== started) return
+                if (recent.size > 500) recent.clear()
+                recent.set(key, { until: Date.now() + keep, value })
+              }, () => {})
+              return pending
+            }
             // shared only with an identical read started under the same write count
             const share = JSON.stringify([started, key])
             if (!flying.has(share)) {
