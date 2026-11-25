@@ -13,11 +13,12 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction } from '../doctor/Doctor.tsx'
-import { Empty, LinkButton, Notice, Page, PageHead, Refusal, refusalOf } from '../ui/index.tsx'
+import { LinkButton, Notice, Page, PageHead, Refusal, refusalOf } from '../ui/index.tsx'
 import { TabBar } from '../ui/TabBar.tsx'
 import { DiskLine, attentionOf, blockedOf, glyphOs } from './Board.tsx'
 import { useMachinesContext } from './context.tsx'
-import { MachineGlyph } from './icons.tsx'
+import { MachineGlyph, MachinesGlyph } from './icons.tsx'
+import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { useDetailTab } from './detail-tabs.ts'
 import { InspectFiles } from './InspectFiles.tsx'
 import { sandboxOfRunFolder } from './inspect-files.ts'
@@ -45,7 +46,7 @@ import logCss from './log.module.css'
 
 /** `onAddStore`: the page's Add Store for this machine (Storage's dialog); without it the Stores column has no action. `storesTab`: the Stores tab Storage draws (its Store cards and dialogs), else the plain list. */
 export function MachineDetail({ name, go, onAddStore, storesTab }: { name: string, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined }): ReactNode {
-  const { t, useMachines, refusal } = useMachinesContext()
+  const { t, useMachines, reload } = useMachinesContext()
   const title = useMachineTitle()
   const read = useMachines((s) => s)
   const view = read.data?.available ? read.data : null
@@ -55,7 +56,25 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
     return (
       <Page wide label={label}>
         <PageHead title={label} />
-        {read.status === 'error' ? <Refusal error={read.error} labels={refusal} /> : <p className={css.muted}>{t('readingMachines')}</p>}
+        {read.status === 'error'
+          ? <MachineError error={read.error} title={t('readMachinesFailed')} onRetry={reload} />
+          : (
+            <MachineSkeleton label={t('readingMachines')}>
+              <div className={css.skTabRow}>
+                {[68, 84, 60, 72, 60].map((w, i) => <SkeletonBlock key={i} width={w} height={28} />)}
+              </div>
+              <div className={css.skPanel}>
+                <SkeletonBlock width="30%" height={18} />
+                <div className={css.skCards}>
+                  {[0, 1, 2].map((i) => <SkeletonBlock key={i} height={64} />)}
+                </div>
+              </div>
+              <div className={css.skPanel}>
+                <SkeletonBlock width="24%" height={18} />
+                {[0, 1, 2, 3].map((i) => <SkeletonBlock key={i} height={18} />)}
+              </div>
+            </MachineSkeleton>
+          )}
       </Page>
     )
   }
@@ -63,7 +82,8 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
     return (
       <Page wide label={label}>
         <PageHead title={label} />
-        <Empty title={t('noSuchMachine', { name })}>{t('noSuchMachineBody')}</Empty>
+        <MachineEmpty icon={<MachinesGlyph size={22} />} title={t('noSuchMachine', { name })} body={t('noSuchMachineBody')}
+          action={<Button variant="outline" size="sm" onClick={() => go({ kind: 'board' })}>{t('backToMachines')}</Button>} />
       </Page>
     )
   }

@@ -33,7 +33,6 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { FileTree, type TreeDir, type TreeMore, type TreeRow } from '../files/FileTree.tsx'
 import { bytes, shortId, when } from '../files/format.ts'
-import { EmptyState } from '../files/States.tsx'
 import type { Translate as FilesTranslate } from '../files/types.ts'
 import { WindowedText, type TextWindow } from '../files/WindowedText.tsx'
 import { HostError } from '../api.ts'
@@ -42,6 +41,7 @@ import { LinkButton, Notice } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { LockGlyph, MountGlyph, SandboxGlyph, SystemGlyph } from './icons.tsx'
+import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
 import {
   ROOTS, ReadQueue, SB_ROOTS, WS_ROOTS, actOf, baseName, crumbsOf, filesRoute, groupEntries, isDropped, isLinkedRole, isUnder, isWorkerLog, isWorkspaceEntry, parentOf, pastedPath, readFiles, readKey,
   readWorkspace, refusalError, waitedSeconds, wholeOf, type FileEntry, type FilesAsk, type FilesView, type InspectEntry, type Stale, type WorkspaceSource,
@@ -49,6 +49,7 @@ import {
 import type { MachinesKey } from './locale.ts'
 import { workspaceChanges, workspaceName, type WorkspaceInfo } from './model.ts'
 import css from './inspect-files.module.css'
+import machinesCss from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
 /** The width under which the tree drills in instead of expanding in place. */
@@ -490,7 +491,21 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       </span>
     )
   }
-  const refusal = (stale: { code: string, message: string }, again: () => void): ReactNode => {
+  const refusal = (stale: { code: string, message: string }, again: () => void, root = false): ReactNode => {
+    if (root) {
+      const machineDown = stale.code === 'Unavailable' && stopped
+      return renderMachineError({
+        t,
+        compact: true,
+        error: stale,
+        title: machineDown ? t('filesMachineStopped', { name }) : undefined,
+        body: machineDown ? t('filesStartToRead') : undefined,
+        detailsLabel: machineDown ? t('filesErrorDetails') : undefined,
+        retryLabel: t('filesReadAgain'),
+        onRetry: again,
+        'data-files-refusal': stale.code,
+      })
+    }
     if (stale.code === 'Unavailable' && stopped) {
       return <div className={css.stoppedNotice} data-files-refusal={stale.code}>
         <strong>{t('filesMachineStopped', { name })}</strong>
@@ -507,8 +522,23 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       </span>
     )
   }
-  const pendingNote = (key: string): ReactNode => (pending[key] ? waiting(pending[key]!.since, () => stopRead(key)) : t('files_reading'))
-  const failedNote = (key: string, error: Error): ReactNode => refusal({ code: errorCode(error) ?? 'Unknown', message: error.message }, () => load(key, shown))
+  const pendingNote = (key: string): ReactNode => {
+    if (key === top) {
+      const slow = pending[key] && waitedSeconds(pending[key]!.since, now) !== null
+      return (
+        <>
+          {slow ? waiting(pending[key]!.since, () => stopRead(key)) : null}
+          {renderMachineSkeleton({
+            t,
+            label: t('stateLoading'),
+            children: [0, 1, 2, 3, 4].map((i) => <SkeletonBlock key={i} className={machinesCss.skTreeRow} />),
+          })}
+        </>
+      )
+    }
+    return pending[key] ? waiting(pending[key]!.since, () => stopRead(key)) : t('files_reading')
+  }
+  const failedNote = (key: string, error: Error): ReactNode => refusal({ code: errorCode(error) ?? 'Unknown', message: error.message }, () => load(key, shown), key === top)
   const moreOf = (key: string): TreeMore => {
     const m = meta[key], p = pending[key]
     if (p?.more) return { label: t('files_reading'), busy: true, note: waitedSeconds(p.since, now) !== null ? waiting(p.since, () => stopRead(key)) : undefined }
@@ -652,10 +682,17 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                 value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.preventDefault(); setFilter('') } }} />
             </div>
             <div className={css.treeScroll} data-files-tree>
-              <FileTree<InspectEntry, string> root={top} dirs={treeDirs} open={narrow ? NO_OPEN : vs.open} nexts={nexts} selected={file ?? undefined} filter={filter}
-                row={row} onToggle={toggle} onOpen={openEntry} onMore={(path, cursor) => load(path, shown, cursor)}
-                pending={pendingNote} failed={failedNote} more={moreOf} after={afterNote}
-                labels={{ tree: label, reading: t('files_reading'), failed: t('files_folderFailed'), empty: top === WS_ROOTS ? t('filesNoWorkspaces') : t('files_emptyFolder'), more: t('filesMore'), noMatch: t('files_noMatch') }} />
+              {!filter.trim() && Array.isArray(topDir) && topDir.length === 0 ? (
+                <MachineEmpty compact icon={<IconFolderCloseRegular size={20} />}
+                  title={top === WS_ROOTS ? t('filesNoWorkspaces') : t('files_emptyFolder')}
+                  action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={refresh}>{t('refresh')}</Button>}
+                  data-tree-empty={top} />
+              ) : (
+                <FileTree<InspectEntry, string> root={top} dirs={treeDirs} open={narrow ? NO_OPEN : vs.open} nexts={nexts} selected={file ?? undefined} filter={filter}
+                  row={row} onToggle={toggle} onOpen={openEntry} onMore={(path, cursor) => load(path, shown, cursor)}
+                  pending={pendingNote} failed={failedNote} more={moreOf} after={afterNote}
+                  labels={{ tree: label, reading: t('files_reading'), failed: t('files_folderFailed'), empty: top === WS_ROOTS ? t('filesNoWorkspaces') : t('files_emptyFolder'), more: t('filesMore'), noMatch: t('files_noMatch') }} />
+              )}
             </div>
           </div>
         ) : null}
@@ -673,7 +710,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                     words={{ binary: (size) => t('filesBinary', { n: String(size) }), empty: t('filesEmptyFile'), retry: t('filesReadAgain') }} />
                 </div>
               </>
-            ) : <EmptyState title={t('filesOpenHint')} icon={<FileTypeIcon kind="other" size={20} />}>{t('filesOpenHintBody')}</EmptyState>}
+            ) : <MachineEmpty icon={<FileTypeIcon kind="other" size={20} />} title={t('filesOpenHint')} body={t('filesOpenHintBody')} className={machinesCss.filesViewerEmpty} />}
           </section>
         ) : null}
       </div>

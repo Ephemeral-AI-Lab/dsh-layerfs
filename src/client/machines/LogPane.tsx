@@ -18,18 +18,19 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCopyOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input,
+  Button, FileTypeIcon, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCopyOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, q, type LayerfsApi } from '../api.ts'
-import { EmptyState, Loading } from '../files/States.tsx'
 import { Notice } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
+import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import {
   EARLIER_LIMIT, FORWARD_LIMIT, MORE_MS, POLL_MS, applyEarlier, applyEarlierRefused, applyForward, applyRefused, applyReplaced, applyTail, emptyLog, findRows, logText, matchParts, nextInterval, stopsPolling,
   type LogRow, type LogState, type LogView,
 } from './log-model.ts'
 import css from './log.module.css'
+import machinesCss from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
 /** How close to the bottom still counts as "at the bottom" (TerminalPane's). */
@@ -328,12 +329,12 @@ export function LogPane({ kind, name, label, unavailable = null, final = false }
       {unavailable && (
         <Notice tone="warning" className={css.banner}>
           <div className={css.bannerRow} data-log-unavailable>
-            <p>Unavailable · {unavailable.message}</p>
+            <p>{unavailable.message}</p>
             {unavailable.action}
           </div>
         </Notice>
       )}
-      {stale && !(unavailable && stale.code === 'Unavailable') && (
+      {stale && rows.length > 0 && !(unavailable && stale.code === 'Unavailable') && (
         <Notice tone={stopped ? 'danger' : 'warning'} className={css.banner} role="status">
           <div className={css.bannerRow} data-log-stale={stale.code}>
             <p>
@@ -354,10 +355,34 @@ export function LogPane({ kind, name, label, unavailable = null, final = false }
       )}
 
       <div className={css.body}>
-        <div ref={scroller} className={clsx(css.scroll, wrap && css.wrap)} onScroll={onScroll} role="log" aria-live="off" aria-label={label} tabIndex={0} data-log-scroll>
-          {!state.loaded ? <Loading label={t('logReading')} />
-            : rows.length === 0 ? (stale || unavailable ? null : <EmptyState title={t('logEmpty')}>{t('logEmptyBody')}</EmptyState>)
-              : (
+        <div ref={scroller} className={clsx(css.scroll, wrap && css.wrap, (!state.loaded || rows.length === 0) && machinesCss.logScrollState)} data-empty={(!state.loaded || rows.length === 0) || undefined} onScroll={onScroll} role="log" aria-live="off" aria-label={label} tabIndex={0} data-log-scroll>
+          {!state.loaded ? (
+            <MachineSkeleton label={t('logReading')} className={machinesCss.skLog}>
+              {[82, 64, 90, 52, 76, 58].map((w, i) => <SkeletonBlock key={i} width={`${w}%`} height={14} />)}
+            </MachineSkeleton>
+          ) : rows.length === 0 ? (
+            stale ? (
+              <MachineError
+                error={stale}
+                title={t(stopped ? 'logRefused' : 'logStale')}
+                retryLabel={reading ? t('logReading') : t('logReadAgain')}
+                retryDisabled={reading}
+                onRetry={() => again(false)}
+                data-log-stale={stale.code}
+              />
+            ) : (
+              <MachineEmpty
+                icon={<FileTypeIcon path="daemon.log" size={22} />}
+                title={t('logEmpty')}
+                body={unavailable ? unavailable.message : t('logEmptyBody')}
+                action={
+                  <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} disabled={reading} onClick={() => again(!unavailable)}>
+                    {reading ? t('logReading') : t('logReadAgain')}
+                  </Button>
+                }
+              />
+            )
+          ) : (
                 <>
                   {state.before
                     ? <button type="button" className={css.earlier} disabled={paging || reading} onClick={earlier} data-log-earlier>{paging ? t('logReading') : t('logEarlier')}</button>
