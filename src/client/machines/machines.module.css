@@ -3127,3 +3127,108 @@
     display: none;
   }
 }
+
+/* ---------- Sandbox state marker and tab warnings (RD1, DESIGN-zh.md §5.2, §5.6) ---------- */
+
+.sbState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.sbStateCompact {
+  font-size: 12px;
+}
+
+.sbState[data-tone='success'] {
+  color: var(--lf-tone-success-fg);
+}
+
+.sbState[data-tone='danger'] {
+  color: var(--lf-tone-danger-fg);
+  font-weight: 500;
+}
+
+.sbState[data-tone='neutral'] {
+  color: var(--lf-tone-neutral-fg);
+}
+
+.sbState[data-tone='info'] {
+  color: var(--lf-tone-info-fg);
+}
+
+.sbState[data-tone='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.tabWarnCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tabWarnMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tabWarnMark b {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.tabWarnMark[data-kind='stopped'] b {
+  color: var(--lf-tone-danger-fg);
+}
+
+.tabWarnMark[data-kind='machineDown'] b,
+.tabWarnMark[data-kind='machineStopped'] b {
+  color: var(--lf-tone-neutral-fg);
+}
+
+.tabWarnMark[data-kind='lowSpace'] b {
+  color: var(--lf-tone-warning-fg);
+}
+
+.tabTipHost {
+  position: relative;
+}
+
+.tabTip {
+  position: absolute;
+  z-index: 20;
+  max-width: 360px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-settings-card-fill);
+  box-shadow: var(--dsw-elevation-panel);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  pointer-events: none;
+}
+
+.tabTipHead {
+  margin: 0 0 4px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tabTipList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tabTipItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

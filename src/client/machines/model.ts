@@ -1141,3 +1141,45 @@ export const overlayDirty = (d: OverlayCounts | null | undefined): boolean => !!
 
 /** One number for an overlay's changes, for badges: the larger count (a new file is one of each). */
 export const overlayCount = (d: OverlayCounts | null | undefined): number => (d ? Math.max(d.inodes, d.entries) : 0)
+
+// ---------- Sandbox UI state (RD1, DESIGN-zh.md §5.2) ----------
+
+/** The five UI states every Sandbox view shares; an unrecognized LayerFS state passes through raw. */
+export type SandboxState = 'running' | 'stopped' | 'machineDown' | 'creating' | 'deleting'
+
+export type SandboxStateInput = Pick<MachineSandbox, 'state' | 'op' | 'reason' | 'blockedBy' | 'live' | 'liveReason'> & {
+  daemon?: SandboxInfo['daemon']
+}
+
+const KNOWN_SANDBOX_STATES = new Set(['ready', 'running', 'busy', 'stopped', 'broken', 'blocked', 'unknown'])
+
+/**
+ * Derive a Sandbox's UI state from its record (`state`, `reason`, `op`),
+ * live/daemon probe (`live`, `liveReason`, `daemon`), and parent machine's state.
+ * Unrecognized future state strings pass through raw (matching `thingLook`).
+ */
+export function sandboxState(
+  sb: SandboxStateInput,
+  machine?: string | Pick<MachineInfo, 'state'> | null,
+): SandboxState | (string & {}) {
+  const op = sb.op?.name?.replace(/^[a-z_]+\./, '')
+  if (op === 'create') return 'creating'
+  if (op === 'remove' || op === 'close') return 'deleting'
+
+  const raw = sb.state || 'unknown'
+  if (!KNOWN_SANDBOX_STATES.has(raw)) return raw
+
+  if (raw === 'broken') return 'stopped'
+
+  const mState = typeof machine === 'string' ? machine : machine?.state
+  if (raw === 'blocked' || sb.liveReason === 'machine_stopped' || (mState != null && mState !== 'ready')) {
+    return 'machineDown'
+  }
+
+  const live = sb.live !== undefined ? sb.live : sb.daemon ? sb.daemon.startedAt != null : undefined
+  if (live === false || raw === 'stopped') return 'stopped'
+
+  if (raw === 'ready' || raw === 'running' || raw === 'busy') return 'running'
+  if (live === true) return 'running'
+  return 'unknown'
+}
