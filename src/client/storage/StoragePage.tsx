@@ -414,9 +414,13 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     if (id.startsWith('sandbox:')) {
       const machine = body.slice(0, body.indexOf('/'))
       const name = body.slice(body.indexOf('/') + 1)
-      const beside: Sibling[] = sandboxes.filter((b) => (b.machine ?? '') === machine)
-        .map((b) => ({ id: `sandbox:${machine}/${b.name}`, label: shortSandbox(b.name), meta: b.project ? t('jumpBound', { project: b.project }) : undefined }))
-      return [root, sectionCrumb('machines', t('ovMachines')), machineCrumb(machine, false), { key: id, label: shortSandbox(name), id, siblings: beside }]
+      const beside: Sibling[] = sandboxes
+        .map((b) => ({
+          id: `sandbox:${b.machine ?? ''}/${b.name}`,
+          label: shortSandbox(b.name),
+          meta: [b.machine ? machineWord(b.machine) : null, b.project ? t('jumpBound', { project: b.project }) : null].filter(Boolean).join(' · ') || undefined,
+        }))
+      return [root, { key: 'section:sandboxes', label: t('jumpSandboxes'), go: () => { setSection('machines'); history.open('overview') } }, { key: id, label: shortSandbox(name), id, siblings: beside }]
     }
     if (id.startsWith('store:') || id.startsWith('project:')) {
       const storeName = id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body

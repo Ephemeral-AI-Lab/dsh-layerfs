@@ -285,7 +285,7 @@ function useBranches(project: string | null | undefined): { names: string[] | nu
   return { names, error }
 }
 
-function NewWorkspace({ info, taken, onCancel, onMounted }: { info: SandboxInfo, taken: string[], onCancel: () => void, onMounted: (ws: string) => void }): ReactNode {
+export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { info: SandboxInfo, taken: string[], onCancel: () => void, onMounted: (ws: string) => void, hideTitle?: boolean }): ReactNode {
   const { t, api, refusal } = useMachinesContext()
   const branches = useBranches(info.project)
   const [branch, setBranch] = useState<string>('')
@@ -311,7 +311,7 @@ function NewWorkspace({ info, taken, onCancel, onMounted }: { info: SandboxInfo,
   const options = [...(branches.names ?? []).map((b) => ({ value: b, label: b })), { value: NEW_BRANCH, label: t('termBranchNew') }]
   return (
     <form className={css.newForm} onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
-      <div className={css.newTitle}>{t('termNewWorkspace')}</div>
+      {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
       <Field label={t('termBranch')}>
         <MenuSelect value={branch} options={options} onChange={(v) => { setBranch(v); setProblem(null) }} label={t('termBranch')} disabled={busy || !branches.names} />
       </Field>
