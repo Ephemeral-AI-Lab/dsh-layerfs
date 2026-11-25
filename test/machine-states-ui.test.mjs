@@ -151,8 +151,40 @@ test('locale dictionary matches RD11 & UI-TEXTCHECK fixes in EN and ZH', () => {
   assert.equal(M.locales.zh.stateLoadError, '暂时读不到内容')
   assert.equal(M.locales.en.stateLoadErrorBody, 'Try again in a moment; details are below.')
   assert.equal(M.locales.zh.stateLoadErrorBody, '请稍后重试；原始错误可在下方查看。')
-  assert.match(M.locales.en.stateErrorBusy, /will try again in 15 seconds/i)
-  assert.doesNotMatch(M.locales.en.stateErrorBusy, /reads again in 15 seconds/i)
+  assert.equal(M.locales.en.stateErrorBusy, 'LayerFS is busy with another operation. Try again in a moment.')
+  assert.equal(M.locales.zh.stateErrorBusy, 'LayerFS 正在做另一项操作，稍后再试。')
+  assert.doesNotMatch(M.locales.en.stateErrorBusy, /15 seconds/i)
+})
+
+test('C1 & DECISIONS 21:12: machine/files/log/images UI copy exposes no "worker" in EN or ZH', () => {
+  const noWorkerKeys = [
+    'filesStartToRead',
+    'roleWorkerLog',
+    'tabWorkerLog',
+    'workerLogOf',
+    'logMachineStopped',
+    'openWorkerLog',
+    'imagesWorkerOutdated',
+    'restartWorker',
+    'restartingWorker',
+    'engineStartHint',
+    'worker',
+  ]
+  for (const lang of ['en', 'zh']) {
+    for (const k of noWorkerKeys) {
+      assert.doesNotMatch(M.locales[lang][k], /worker/i, `${lang}.${k} must not expose "worker"`)
+    }
+  }
+  assert.equal(M.locales.en.tabWorkerLog, 'Machine log')
+  assert.equal(M.locales.zh.tabWorkerLog, '机器日志')
+  assert.equal(M.locales.en.filesStartToRead, 'Start the machine to browse files.')
+  assert.equal(M.locales.zh.filesStartToRead, '启动机器后即可浏览文件。')
+  assert.equal(M.locales.en.restartWorker, 'Restart to update')
+  assert.equal(M.locales.zh.restartWorker, '重启并更新')
+  assert.equal(M.locales.en.restartingWorker, 'Restarting to update…')
+  assert.equal(M.locales.zh.restartingWorker, '正在重启并更新…')
+  assert.equal(M.locales.en.worker, 'LayerFS version')
+  assert.equal(M.locales.zh.worker, 'LayerFS 版本')
 })
 
 test('errorMessageKey maps refusal codes and transports cleanly with generic fallback', () => {
