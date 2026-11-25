@@ -1171,6 +1171,29 @@ const en = {
   socketDeniedFix: 'Your user may not open {path}. Add it to the docker group:',
   socketDeniedThen: 'Then log out and in again, and start docker.',
   socketMoveNote: 'The docker machine keeps its data volume and loaded image in one Docker Engine: on another socket it starts afresh there.',
+
+  // Sandbox states and tab warnings (RD1, DESIGN-zh.md §5.2, §5.6, §7)
+  stRunning: 'Running',
+  stStopped: 'Stopped unexpectedly',
+  stMachineDown: 'Machine stopped',
+  stCreating: 'Creating',
+  stDeleting: 'Deleting',
+  tipSandboxesOne: '1 Sandbox',
+  tipSandboxes: '{n} Sandboxes',
+  tipMachinesOne: '1 machine',
+  tipMachines: '{n} machines',
+  tipNeeds: ', needing attention:',
+  tipTotalA11y: '{n} in all; ',
+  tipMachinesTotalA11y: '{n} in all; ',
+  tipSbStopped: '{n} stopped unexpectedly: {names}',
+  tipSbMachineDown: '{n} on a stopped machine: {names}',
+  tipSbMachineItem: '{sandbox} ({machine})',
+  tipMStopped: '{n} stopped: {names}',
+  tipMLow: '{n} almost full: {names}',
+  tipMLowOne: '{machine} ({free} free)',
+  tipMore: '{names} ({n} in all)',
+  tipJoinNames: ', ',
+  tipJoinLines: '; ',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2316,6 +2339,29 @@ const zh: typeof en = {
   socketDeniedFix: '当前用户无权打开 {path}。将其加入 docker 组：',
   socketDeniedThen: '然后注销并重新登录，再启动 docker。',
   socketMoveNote: 'docker 机器的数据卷和已加载镜像保存在同一个 Docker 引擎中：换到另一个套接字后会在那里从头开始。',
+
+  // Sandbox 状态与页签警告提示（RD1）
+  stRunning: '运行中',
+  stStopped: '意外停止',
+  stMachineDown: '机器已停止',
+  stCreating: '正在创建',
+  stDeleting: '正在删除',
+  tipSandboxesOne: '1 个 Sandbox',
+  tipSandboxes: '{n} 个 Sandbox',
+  tipMachinesOne: '1 台机器',
+  tipMachines: '{n} 台机器',
+  tipNeeds: '，需要处理：',
+  tipTotalA11y: '共 {n} 个；',
+  tipMachinesTotalA11y: '共 {n} 台；',
+  tipSbStopped: '{n} 个意外停止：{names}',
+  tipSbMachineDown: '{n} 个所在机器已停止：{names}',
+  tipSbMachineItem: '{sandbox}（{machine}）',
+  tipMStopped: '{n} 台已停止：{names}',
+  tipMLow: '{n} 台空间快满了：{names}',
+  tipMLowOne: '{machine}（剩 {free}）',
+  tipMore: '{names} 等 {n} 个',
+  tipJoinNames: '、',
+  tipJoinLines: '；',
 }
 
 export const locales = { en, zh }
