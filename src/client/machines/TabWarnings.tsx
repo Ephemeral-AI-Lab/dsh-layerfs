@@ -211,7 +211,12 @@ export function TabWarnings({ warnings, totals, t, delayMs = TAB_TIP_DELAY_MS, c
     return { key, left: Math.max(0, r.left - b.left), top: r.bottom - b.top + 6 }
   }
 
-  const onMouseOver = (target: EventTarget | null) => {
+  const onPointerOver = (target: EventTarget | null, pointerType: string) => {
+    if (pointerType === 'touch' || (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches)) {
+      cancel()
+      setAt(null)
+      return
+    }
     const tab = target instanceof Element ? target.closest<HTMLElement>('[role=tab]') : null
     const key = tab?.dataset.key
     if (!tab || !key || !warnings[key]?.length || !box.current) {
@@ -221,6 +226,7 @@ export function TabWarnings({ warnings, totals, t, delayMs = TAB_TIP_DELAY_MS, c
     }
     if (at?.key === key || pendingKey.current === key) return
     cancel()
+    setAt(null)
     pendingKey.current = key
     timer.current = setTimeout(() => {
       pendingKey.current = null
@@ -252,8 +258,8 @@ export function TabWarnings({ warnings, totals, t, delayMs = TAB_TIP_DELAY_MS, c
       ref={box}
       className={css.tabTipHost}
       data-tab-tip-host
-      onMouseOver={(e) => onMouseOver(e.target)}
-      onMouseLeave={() => { cancel(); setAt(null) }}
+      onPointerOver={(e) => onPointerOver(e.target, e.pointerType)}
+      onPointerLeave={() => { cancel(); setAt(null) }}
       onFocus={(e) => onFocus(e.target)}
       onBlur={() => { cancel(); setAt(null) }}
       onKeyDown={(e) => { if (e.key === 'Escape') { cancel(); setAt(null) } }}

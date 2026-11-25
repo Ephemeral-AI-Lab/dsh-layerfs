@@ -1169,15 +1169,13 @@ export function sandboxState(
   const raw = sb.state || 'unknown'
   if (!KNOWN_SANDBOX_STATES.has(raw)) return raw
 
-  if (raw === 'broken') return 'stopped'
-
   const mState = typeof machine === 'string' ? machine : machine?.state
   if (raw === 'blocked' || sb.liveReason === 'machine_stopped' || (mState != null && mState !== 'ready')) {
     return 'machineDown'
   }
 
   const live = sb.live !== undefined ? sb.live : sb.daemon ? sb.daemon.startedAt != null : undefined
-  if (live === false || raw === 'stopped') return 'stopped'
+  if (raw === 'broken' || live === false || raw === 'stopped') return 'stopped'
 
   if (raw === 'ready' || raw === 'running' || raw === 'busy') return 'running'
   if (live === true) return 'running'

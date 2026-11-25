@@ -112,6 +112,8 @@ test('sandboxState synthesizes every input combination into the five UI states (
   assert.equal(M.sandboxState({ state: 'ready', live: null, liveReason: 'machine_stopped' }), 'machineDown')
   assert.equal(M.sandboxState({ state: 'blocked', blockedBy: { machine: 'lima-build', reason: 'stopped' } }), 'machineDown')
   assert.equal(M.sandboxState({ state: 'stopped' }, 'stopped'), 'machineDown')
+  assert.equal(M.sandboxState({ state: 'broken', reason: 'lost' }, 'stopped'), 'machineDown')
+  assert.equal(M.sandboxState({ state: 'broken', reason: 'lost', live: null, liveReason: 'machine_stopped' }), 'machineDown')
 
   // create op -> creating
   assert.equal(M.sandboxState({ state: 'busy', op: op('sandbox.create', 'unpack') }, 'ready'), 'creating')
@@ -121,6 +123,7 @@ test('sandboxState synthesizes every input combination into the five UI states (
   assert.equal(M.sandboxState({ state: 'busy', op: op('sandbox.close'), live: false }, 'ready'), 'deleting')
   assert.equal(M.sandboxState({ state: 'busy', op: op('close') }), 'deleting')
   assert.equal(M.sandboxState({ state: 'busy', op: op('sandbox.remove'), live: false }, 'ready'), 'deleting')
+  assert.equal(M.sandboxState({ state: 'busy', op: op('remove'), live: false }, 'ready'), 'deleting')
 
   // LayerFS 'unknown' state vs unrecognized future state string
   assert.equal(M.sandboxState({ state: 'unknown' }, 'ready'), 'unknown')
@@ -178,9 +181,13 @@ test('sandboxTabWarnings, machineTabWarnings, hint wording, and >3 names truncat
   assert.equal(sbEn[0].line, '1 stopped unexpectedly: abc-2')
   assert.equal(sbEn[1].line, '1 on a stopped machine: ci-old (lima-build)')
 
-  // Machine page Sandbox tab excludes machineDown
+  // Machine page Sandbox tab excludes machineDown (including broken/lost on stopped machine)
   const sbMachineOnly = M.sandboxTabWarnings(sandboxes, machines, zhT, { includeMachineDown: false })
   assert.deepEqual(sbMachineOnly.map((x) => x.kind), ['stopped'])
+  assert.deepEqual(
+    M.sandboxTabWarnings([{ name: 'old-lost', machine: 'lima-build', state: 'broken', reason: 'lost' }], machines, zhT, { includeMachineDown: false }),
+    [],
+  )
 
   // hint wording for Sandboxes vs Machines (no quantifier clash in zh, singular/plural in en)
   assert.equal(
