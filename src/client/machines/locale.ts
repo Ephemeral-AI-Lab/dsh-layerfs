@@ -1194,6 +1194,9 @@ const en = {
   tipMore: '{names} ({n} in all)',
   tipJoinNames: ', ',
   tipJoinLines: '; ',
+
+  // RD2: Sandbox row unreadable reason
+  changesUnknown: 'Unknown while its machine is stopped',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2362,6 +2365,7 @@ const zh: typeof en = {
   tipMore: '{names} 等 {n} 个',
   tipJoinNames: '、',
   tipJoinLines: '；',
+  changesUnknown: '机器停了，读不到',
 }
 
 export const locales = { en, zh }

@@ -39,6 +39,10 @@ import { SandboxCreates, type Report } from './sandbox-creates.ts'
 
 /** Calls in flight at once for one answer (stats, diffs). */
 const WIDTH = 4
+/** Maximum concurrent CLI processes for on-demand Sandbox activity reads across the host. */
+const ACTIVITY_CONCURRENCY = 4
+/** Maximum Sandboxes accepted in one on-demand activity request (visible screen rows). */
+export const ACTIVITY_LIMIT = 50
 /** Commits whose changed paths are kept: a Commit never changes. */
 const KEEP_CHANGES = 5000
 /** Default and largest Commits per answer. */
@@ -202,8 +206,55 @@ export interface RunningCommand {
   session?: unknown
 }
 
-/**
- * A Workspace's running commands (2.0 `sandbox get --detail`: `commands`,
+/** One Workspace's live activity (`GET /api/sandbox-activity`): running commands and uncommitted file count. */
+export interface WorkspaceActivity {
+  name: string
+  ws?: string
+  branch?: string
+  running: { program: string | null, started: number }[] | null
+  changes: { files: number } | null
+}
+
+/** One Sandbox's activity (`GET /api/sandbox-activity`): `workspaces` is null when stopped or unreadable. */
+export interface SandboxActivity {
+  name: string
+  state?: string | null
+  workspaces: WorkspaceActivity[] | null
+  error?: { code: string, message: string, detail?: unknown, fix?: string }
+}
+
+function activityRunningOf(w: any): { program: string | null, started: number }[] | null {
+  if (!w || (!('commands' in w) && !('running' in w))) return null
+  const source = Array.isArray(w.commands) ? w.commands : Array.isArray(w.running) ? w.running : null
+  if (!source) return null
+  const running: { program: string | null, started: number }[] = []
+  for (const r of source) {
+    if (typeof r === 'string') {
+      if (r) running.push({ program: null, started: 0 })
+      continue
+    }
+    if (!r || typeof r !== 'object') continue
+    const started = typeof r.started === 'number' && Number.isFinite(r.started) ? r.started : (msAt(r.started_at) ?? 0)
+    const program = typeof r.program === 'string' && r.program ? r.program : null
+    if ((typeof r.exec === 'string' && r.exec) || program !== null || started > 0) {
+      running.push({ program, started })
+    }
+  }
+  return running.sort((a, b) => a.started - b.started)
+}
+
+function activityChangesOf(status: any): { files: number } | null {
+  if (!status || typeof status !== 'object') return null
+  if (typeof status.changes_count === 'number' && Number.isFinite(status.changes_count) && status.changes_count >= 0) {
+    return { files: status.changes_count }
+  }
+  if (Array.isArray(status.changes)) return { files: status.changes.length }
+  return null
+}
+
+const cancelledActivity = () => refuse(null, 'Cancelled', 'The read was dropped: nobody waits for its answer')
+
+/** A Workspace's running commands (2.0 `sandbox get --detail`: `commands`,
  * each `{ exec, started_at, program, tag }`; the short form's `running` holds
  * the exec ids alone), oldest first; absent when LayerFS listed neither.
  */
@@ -1177,6 +1228,109 @@ export class Projects {
   /** Lets active Inits finish. */
   async close() {
     await Promise.all([...this.creations.values(), this.storageLedgers.close()])
+  }
+
+  private activityActive = 0
+  private readonly activityQueue: { run: () => void }[] = []
+
+  /** Run one CLI read through the host-wide 4-slot activity queue; queued items drop immediately on abort. */
+  private runActivityTask<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) return Promise.reject(cancelledActivity())
+    if (this.activityActive < ACTIVITY_CONCURRENCY) {
+      this.activityActive++
+      return Promise.resolve().then(fn).finally(() => this.releaseActivitySlot())
+    }
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => {
+        const idx = this.activityQueue.indexOf(entry)
+        if (idx >= 0) this.activityQueue.splice(idx, 1)
+        reject(cancelledActivity())
+      }
+      const entry = {
+        run: () => {
+          signal?.removeEventListener('abort', onAbort)
+          if (signal?.aborted) {
+            reject(cancelledActivity())
+            return
+          }
+          this.activityActive++
+          Promise.resolve().then(fn).then(resolve, reject).finally(() => this.releaseActivitySlot())
+        },
+      }
+      this.activityQueue.push(entry)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
+  private releaseActivitySlot(): void {
+    this.activityActive--
+    while (this.activityActive < ACTIVITY_CONCURRENCY && this.activityQueue.length > 0) {
+      this.activityQueue.shift()!.run()
+    }
+  }
+
+  /**
+   * `GET /api/sandbox-activity?names=a,b`: reads `sandbox get --detail` for
+   * each Sandbox (each Workspace's `running`) and, for running Sandboxes,
+   * `workspace status --detail` (uncommitted file count). Capped at
+   * {@link ACTIVITY_CONCURRENCY} concurrent CLI calls across the host.
+   */
+  async sandboxActivity(names: readonly string[], signal?: AbortSignal): Promise<SandboxActivity[]> {
+    const unique = [...new Set(names.map((n) => String(n ?? '').trim()).filter(Boolean))]
+    if (!unique.length) return []
+    if (unique.length > ACTIVITY_LIMIT) throw refuse(400, 'InvalidInput', `at most ${ACTIVITY_LIMIT} Sandboxes at once`)
+    if (signal?.aborted) throw cancelledActivity()
+    const callOpts = signal ? { detail: true, signal } : { detail: true }
+    const readOne = async (name: string): Promise<SandboxActivity> => {
+      let record: any
+      try {
+        record = await this.runActivityTask(() => this.lfs.sandbox.get(name, callOpts), signal)
+      } catch (error: any) {
+        if (signal?.aborted || error?.code === 'Cancelled') throw error
+        return { name, workspaces: null, error: refusalOf(error) }
+      }
+      if (signal?.aborted) throw cancelledActivity()
+      const state = typeof record?.state === 'string' ? record.state : null
+      if (!Array.isArray(record?.workspaces)) {
+        return { name, state, workspaces: null }
+      }
+      const isRunning = state === 'ready'
+      const workspaces = await Promise.all(record.workspaces.map(async (w: any): Promise<WorkspaceActivity> => {
+        const handle = typeof w?.workspace === 'string' ? w.workspace : ''
+        const wsName = handle.includes(':') ? handle.slice(handle.indexOf(':') + 1) : handle
+        const running = activityRunningOf(w)
+        let changes: { files: number } | null = null
+        if (isRunning && handle && !signal?.aborted) {
+          try {
+            const status = await this.runActivityTask(() => this.lfs.workspace.status(handle, callOpts), signal)
+            changes = activityChangesOf(status)
+          } catch (error: any) {
+            if (signal?.aborted || error?.code === 'Cancelled') throw error
+            changes = null
+          }
+        }
+        return {
+          name: wsName,
+          ...(handle ? { ws: handle } : {}),
+          ...(typeof w?.branch === 'string' ? { branch: w.branch } : {}),
+          running,
+          changes,
+        }
+      }))
+      return { name, state, workspaces }
+    }
+    const work = Promise.all(unique.map((name) => readOne(name)))
+    if (!signal) return work
+    work.catch(() => {})
+    return new Promise<SandboxActivity[]>((resolve, reject) => {
+      const onAbort = () => reject(cancelledActivity())
+      if (signal.aborted) { onAbort(); return }
+      signal.addEventListener('abort', onAbort, { once: true })
+      work.then(
+        (res) => { signal.removeEventListener('abort', onAbort); resolve(res) },
+        (err) => { signal.removeEventListener('abort', onAbort); reject(err) },
+      )
+    })
   }
 }
 

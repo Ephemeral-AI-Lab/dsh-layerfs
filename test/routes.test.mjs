@@ -20,7 +20,13 @@ await build({
   stdin: { contents: "export * from './src/client/storage/machine-stores.ts'", resolveDir: repoRoot, loader: 'ts' },
   outfile: join(msOut, 'ms.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning',
 })
+await build({
+  absWorkingDir: repoRoot,
+  stdin: { contents: "export { sandboxSpaceCell, sandboxActivitySummary } from './src/client/machines/model.ts'", resolveDir: repoRoot, loader: 'ts' },
+  outfile: join(msOut, 'model.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning',
+})
 const MS = await import(pathToFileURL(join(msOut, 'ms.mjs')).href)
+const MM = await import(pathToFileURL(join(msOut, 'model.mjs')).href)
 test.after(() => rmSync(msOut, { recursive: true, force: true }))
 
 class Refusal extends Error {
@@ -55,7 +61,7 @@ function fakeGroups(impl, discover = discovery, secrets = undefined) {
   const { lfs, calls } = fakeLfs(impl)
   const t = testHost({ lfs, root, home: join(root, 'home'), discovery: discover, ...(secrets ? { secrets: secrets(root) } : {}) })
   const groups = R.createGroups(t.host, async () => ({ ok: true, version: '2.0.0-test' }))
-  return { groups, calls, events: t.events, root, http: (method, path, body) => R.handle(groups, { method, path, body }) }
+  return { groups, calls, events: t.events, root, http: (method, path, body, signal) => R.handle(groups, { method, path, body }, signal) }
 }
 
 const base = {
@@ -1136,4 +1142,327 @@ test('project size: counting until the first count ends, then packed bytes and m
     await groups.projects.close()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+// ---------------------------------------------------------------- RD2: branches, sandbox-space, sandbox-activity
+
+test('sandboxOf carries branches from sandbox list --detail records (null when workspaces are not listed)', async () => {
+  const { http, root } = fakeGroups({
+    ...base,
+    sandbox: {
+      list: async () => ({
+        items: [
+          { sandbox: 'sb-mounted', machine: 'native', project: 's1/p', state: 'ready', workspaces: [{ workspace: 'sb-mounted:w1', branch: 'zeta' }, { workspace: 'sb-mounted:w2', branch: 'beta' }, { workspace: 'sb-mounted:w3', branch: 'zeta' }, { workspace: 'sb-mounted:w4', branch: 'alpha' }] },
+          { sandbox: 'sb-empty', machine: 'native', project: 's1/p', state: 'ready', workspaces: [] },
+          { sandbox: 'sb-unlisted', machine: 'lima1', project: 's1/p', state: 'blocked', workspaces: null, workspaces_not_listed: true },
+        ],
+      }),
+    },
+  })
+  try {
+    const res = await http('GET', '/api/machines')
+    assert.equal(res.status, 200)
+    const byName = new Map(res.body.sandboxes.map((s) => [s.name, s]))
+    assert.deepEqual(byName.get('sb-mounted').branches, ['alpha', 'beta', 'zeta'])
+    assert.equal(byName.get('sb-mounted').workspaces, 4)
+    assert.deepEqual(byName.get('sb-empty').branches, [])
+    assert.equal(byName.get('sb-empty').workspaces, 0)
+    assert.equal(byName.get('sb-unlisted').branches, null)
+    assert.equal(byName.get('sb-unlisted').workspaces, null)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('sandbox-space: stopped machines skip stats and report unread reason; running machines reuse machineSpace SPACE_KEEP_MS cache', async () => {
+  const spaceCalls = []
+  const withSpaceDiscovery = async () => ({
+    ...(await discovery()),
+    calls: [{ family: 'machine', call: 'stats', args: [], options: [], form: { with: { space: { where: 'own' } } } }],
+  })
+  const { http, root } = fakeGroups({
+    ...base,
+    machine: {
+      list: async () => ({
+        items: [
+          { machine: 'native', platform: 'native', state: 'ready', stores: ['s1'], sandboxes: ['sb1', 'sb2'] },
+          { machine: 'lima1', platform: 'lima', state: 'stopped', stores: [], sandboxes: ['sb3'] },
+          { machine: 'vm-bad', platform: 'lima', state: 'broken', reason: 'not_answering', stores: [], sandboxes: [] },
+        ],
+      }),
+      get: async (name) => ({ machine: name, platform: name === 'native' ? 'native' : 'lima', state: name === 'native' ? 'ready' : name === 'lima1' ? 'stopped' : 'broken' }),
+      stats: async (name, options) => {
+        spaceCalls.push([name, options?.with])
+        return {
+          machine: name, platform: 'native', observed_at: '2026-11-25T10:00:00Z',
+          disk_total_bytes: 1000, disk_used_bytes: 400, disk_free_bytes: 600,
+          space: {
+            observed_at: '2026-11-25T10:00:00Z', layerfs_bytes: 200, outside_bytes: 200,
+            parts: [], stores: [],
+            sandboxes: [
+              { sandbox: 'sb1', allocated_bytes: 120, overlays_bytes: 30 },
+              { sandbox: 'sb2', allocated_bytes: null, overlays_bytes: null, reason: 'deadline' },
+            ],
+            unreadable_count: 0, incomplete: true, reasons: ['deadline'],
+          },
+        }
+      },
+    },
+  }, withSpaceDiscovery)
+  try {
+    // Stopped and broken machines must never trigger machine.stats --with space
+    const stopped = await http('GET', '/api/machines/lima1/sandbox-space')
+    assert.equal(stopped.status, 200)
+    assert.deepEqual(stopped.body, { machine: 'lima1', unread: 'machine_stopped' })
+    const broken = await http('GET', '/api/machines/vm-bad/sandbox-space')
+    assert.equal(broken.status, 200)
+    assert.deepEqual(broken.body, { machine: 'vm-bad', unread: 'machine_broken' })
+    assert.equal(spaceCalls.length, 0)
+
+    // Running machine reads space once, and shares the SPACE_KEEP_MS cache with GET /api/machines/:id/space
+    const first = await http('GET', '/api/machines/native/sandbox-space')
+    assert.equal(first.status, 200)
+    assert.equal(first.body.machine, 'native')
+    assert.equal(first.body.observedAt, Date.parse('2026-11-25T10:00:00Z'))
+    assert.deepEqual(first.body.sandboxes, [
+      { name: 'sb1', bytes: 120, overlays: 30 },
+      { name: 'sb2', bytes: null, overlays: null, reason: 'deadline' },
+    ])
+    assert.equal(spaceCalls.length, 1)
+
+    const machinePageSpace = await http('GET', '/api/machines/native/space')
+    assert.equal(machinePageSpace.status, 200)
+    assert.equal(spaceCalls.length, 1, 'machine page /space reuses the cached read from /sandbox-space')
+
+    const second = await http('GET', '/api/machines/native/sandbox-space')
+    assert.equal(second.status, 200)
+    assert.equal(spaceCalls.length, 1, 'within SPACE_KEEP_MS, no second CLI call is made')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('sandbox-activity: enforces max 4 concurrent CLI processes with deterministic gates and extracts running + changes', async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  let inFlight = 0
+  let maxInFlight = 0
+  const started = []
+  const gates = new Map()
+  const hold = (key) => {
+    started.push(key)
+    inFlight++
+    maxInFlight = Math.max(maxInFlight, inFlight)
+    const gate = Promise.withResolvers()
+    gates.set(key, gate)
+    return gate.promise.finally(() => { inFlight-- })
+  }
+  const release = async (key, value) => {
+    assert.ok(gates.has(key), `expected ${key} to have started (started: ${started.join(', ')})`)
+    gates.get(key).resolve(value)
+    await flush()
+  }
+
+  const { http, root } = fakeGroups({
+    ...base,
+    sandbox: {
+      ...base.sandbox,
+      get: async (name) => hold(`get:${name}`),
+    },
+    workspace: {
+      status: async (ws) => hold(`status:${ws}`),
+    },
+  })
+
+  try {
+    const req = http('GET', '/api/sandbox-activity?names=s1,s2,s3,s4,s5,sStopped')
+    await flush()
+    // Exactly 4 CLI processes start immediately; s5 and sStopped stay queued
+    assert.equal(inFlight, 4)
+    assert.equal(maxInFlight, 4)
+    assert.deepEqual(started, ['get:s1', 'get:s2', 'get:s3', 'get:s4'])
+
+    // Release s1 as running with 2 workspaces: s5 (already ahead in queue) takes the freed slot before s1's status calls
+    await release('get:s1', {
+      sandbox: 's1', state: 'ready',
+      workspaces: [
+        { workspace: 's1:w1', branch: 'feat', commands: [{ exec: 'e1', started_at: '2026-11-25T10:00:00Z', program: 'npm test' }] },
+        { workspace: 's1:w2', branch: 'main', commands: [] },
+      ],
+    })
+    assert.equal(inFlight, 4)
+    assert.equal(maxInFlight, 4)
+    assert.ok(started.includes('get:s5'))
+    assert.ok(!started.includes('get:sStopped'))
+
+    // Release s2 as stopped (workspaces: null -> no workspace.status) -> sStopped takes the slot
+    await release('get:s2', { sandbox: 's2', state: 'broken', reason: 'lost', workspaces: null })
+    assert.equal(inFlight, 4)
+    assert.ok(started.includes('get:sStopped'))
+
+    // Release s3 as running with 1 workspace -> s1:w1 status starts
+    await release('get:s3', { sandbox: 's3', state: 'ready', workspaces: [{ workspace: 's3:w1', branch: 'dev', commands: [] }] })
+    assert.equal(inFlight, 4)
+    assert.ok(started.includes('status:s1:w1'))
+
+    // Release the rest deterministically
+    await release('get:s4', { sandbox: 's4', state: 'ready', workspaces: [] })
+    await release('get:s5', { sandbox: 's5', state: 'ready', workspaces: [] })
+    await release('get:sStopped', { sandbox: 'sStopped', state: 'broken', workspaces: null })
+    await release('status:s1:w1', { changes: [{ path: '/a', change: 'modified' }], changes_count: 14 })
+    await release('status:s1:w2', { changes: [], changes_count: 0 })
+    await release('status:s3:w1', { changes: [], changes_count: 2 })
+
+    const res = await req
+    assert.equal(res.status, 200)
+    assert.equal(maxInFlight, 4, 'never more than 4 concurrent CLI processes')
+    const byName = new Map(res.body.map((x) => [x.name, x]))
+    assert.deepEqual(byName.get('s1').workspaces, [
+      { name: 'w1', ws: 's1:w1', branch: 'feat', running: [{ program: 'npm test', started: Date.parse('2026-11-25T10:00:00Z') }], changes: { files: 14 } },
+      { name: 'w2', ws: 's1:w2', branch: 'main', running: [], changes: { files: 0 } },
+    ])
+    assert.deepEqual(byName.get('s3').workspaces, [
+      { name: 'w1', ws: 's3:w1', branch: 'dev', running: [], changes: { files: 2 } },
+    ])
+    assert.equal(byName.get('s2').workspaces, null)
+    assert.equal(byName.get('sStopped').workspaces, null)
+  } finally {
+    for (const gate of gates.values()) gate.resolve({})
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('sandbox-activity: abort drops queued reads so they never start, and skips downstream workspace.status', async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  const started = []
+  const gates = new Map()
+  const hold = (key) => {
+    started.push(key)
+    const gate = Promise.withResolvers()
+    gates.set(key, gate)
+    return gate.promise
+  }
+
+  const { http, root } = fakeGroups({
+    ...base,
+    sandbox: {
+      ...base.sandbox,
+      get: async (name) => hold(`get:${name}`),
+    },
+    workspace: {
+      status: async (ws) => hold(`status:${ws}`),
+    },
+  })
+
+  try {
+    const ac = new AbortController()
+    const req = http('GET', '/api/sandbox-activity?names=s1,s2,s3,s4,s5,s6', undefined, ac.signal)
+    await flush()
+    assert.deepEqual(started, ['get:s1', 'get:s2', 'get:s3', 'get:s4'])
+
+    // Abort while s5 and s6 are still queued behind s1..s4
+    ac.abort()
+    const res = await req
+    assert.equal(res.status, 409)
+    assert.equal(res.body.code, 'Cancelled')
+
+    // Even after the 4 already-running sandbox.get calls resolve, queued s5/s6 and follow-up workspace.status never run
+    for (const n of ['s1', 's2', 's3', 's4']) {
+      gates.get(`get:${n}`).resolve({ sandbox: n, state: 'ready', workspaces: [{ workspace: `${n}:w1`, branch: 'b', commands: [] }] })
+    }
+    await flush()
+    await flush()
+    assert.deepEqual(started, ['get:s1', 'get:s2', 'get:s3', 'get:s4'], 'queued s5/s6 and downstream workspace.status never started after abort')
+
+    // Also verify a subsequent request runs cleanly with freed slots (no leaked slots from aborted run)
+    const next = http('GET', '/api/sandbox-activity?names=s7')
+    await flush()
+    assert.ok(started.includes('get:s7'))
+    gates.get('get:s7').resolve({ sandbox: 's7', state: 'ready', workspaces: [] })
+    const nextRes = await next
+    assert.equal(nextRes.status, 200)
+    assert.deepEqual(nextRes.body, [{ name: 's7', state: 'ready', workspaces: [] }])
+  } finally {
+    for (const gate of gates.values()) gate.resolve({})
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('sandbox-activity: ?rid= cancellation drops queued reads, and one sandbox refusal leaves others intact', async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  const started = []
+  const gates = new Map()
+  const hold = (key) => {
+    started.push(key)
+    const gate = Promise.withResolvers()
+    gates.set(key, gate)
+    return gate.promise
+  }
+  const { http, groups, root } = fakeGroups({
+    ...base,
+    sandbox: {
+      ...base.sandbox,
+      get: async (name) => {
+        if (name === 'missing') throw new Refusal('NotFound', 'no sandbox missing')
+        return hold(`get:${name}`)
+      },
+    },
+    workspace: { status: async (ws) => hold(`status:${ws}`) },
+  })
+  try {
+    const req = http('GET', '/api/sandbox-activity?names=a1,a2,a3,a4,a5&rid=act-1')
+    await flush()
+    assert.deepEqual(started, ['get:a1', 'get:a2', 'get:a3', 'get:a4'])
+    assert.equal(groups.machines.reads.cancel('act-1'), true)
+    const cancelled = await req
+    assert.equal(cancelled.status, 409)
+    assert.equal(cancelled.body.code, 'Cancelled')
+    for (const n of ['a1', 'a2', 'a3', 'a4']) gates.get(`get:${n}`).resolve({ sandbox: n, state: 'ready', workspaces: [] })
+    await flush()
+    assert.ok(!started.includes('get:a5'), 'queued a5 never ran after rid cancel')
+
+    // One failing sandbox does not fail others in the same request
+    const mixed = http('GET', '/api/sandbox-activity?names=missing,ok1')
+    await flush()
+    gates.get('get:ok1').resolve({ sandbox: 'ok1', state: 'ready', workspaces: [] })
+    const mixedRes = await mixed
+    assert.equal(mixedRes.status, 200)
+    assert.equal(mixedRes.body[0].name, 'missing')
+    assert.equal(mixedRes.body[0].workspaces, null)
+    assert.equal(mixedRes.body[0].error.code, 'NotFound')
+    assert.deepEqual(mixedRes.body[1], { name: 'ok1', state: 'ready', workspaces: [] })
+
+    // Oversized names batch is rejected before starting any CLI read
+    const startedBefore = started.length
+    const tooMany = Array.from({ length: 51 }, (_, i) => `over-${i}`).join(',')
+    const rejected = await http('GET', `/api/sandbox-activity?names=${tooMany}`)
+    assert.equal(rejected.status, 400)
+    assert.equal(rejected.body.code, 'InvalidInput')
+    assert.equal(started.length, startedBefore)
+  } finally {
+    for (const gate of gates.values()) gate.resolve({})
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('client model helpers: loading shows unread/dash states and stopped machines explain why', () => {
+  // Before read lands -> loading (shows dash in UI)
+  assert.deepEqual(MM.sandboxSpaceCell(undefined, 'sb1', 'ready'), { status: 'loading', bytes: null, overlays: null })
+  assert.deepEqual(MM.sandboxActivitySummary({ state: 'ready' }, undefined, 'ready'), { status: 'loading', running: null, files: null })
+
+  // Stopped machine -> unread with explicit reason (never 0)
+  assert.deepEqual(MM.sandboxSpaceCell({ machine: 'lima1', unread: 'machine_stopped' }, 'sb1', 'stopped'), {
+    status: 'unread', bytes: null, overlays: null, reason: { key: 'changesUnknown' },
+  })
+  assert.deepEqual(MM.sandboxActivitySummary({ state: 'ready' }, undefined, 'stopped'), {
+    status: 'unread', running: null, files: null, reason: { key: 'changesUnknown' },
+  })
+
+  // Loaded space & activity (including stale distinction)
+  const spaceView = { machine: 'native', observedAt: 1000, sandboxes: [{ name: 'sb1', bytes: 512, overlays: 64 }] }
+  const freshCell = MM.sandboxSpaceCell(spaceView, 'sb1', 'ready')
+  assert.deepEqual(freshCell, { status: 'ready', bytes: 512, overlays: 64 })
+  const staleView = { ...spaceView, stale: { at: 900, code: 'Timeout', message: 'sample timed out' } }
+  const staleCell = MM.sandboxSpaceCell(staleView, 'sb1', 'ready')
+  assert.deepEqual(staleCell, { status: 'ready', bytes: 512, overlays: 64, stale: staleView.stale })
+  assert.notDeepEqual(staleCell, freshCell)
+  const act = { name: 'sb1', state: 'ready', workspaces: [{ name: 'w1', running: [{ program: 'pytest', started: 10 }], changes: { files: 3 } }] }
+  assert.deepEqual(MM.sandboxActivitySummary({ state: 'ready' }, act, 'ready'), {
+    status: 'ready', running: [{ program: 'pytest', started: 10 }], files: 3,
+  })
 })

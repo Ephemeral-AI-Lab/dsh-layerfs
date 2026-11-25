@@ -270,8 +270,25 @@ export function pgStoreOf(s: any) {
  * the metrics sampler's `live` (withLive), not a list read.
  */
 export function sandboxOf(b: any) {
-  return { name: String(b.sandbox ?? b.name), machine: text(b.machine), project: text(b.project), workspaces: Array.isArray(b.workspaces) ? b.workspaces.length : null, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform) }
+  const workspaces = Array.isArray(b.workspaces) ? b.workspaces : null
+  const branches = workspaces
+    ? [...new Set(workspaces.map((w: any) => text(w?.branch)).filter((x: string | null): x is string => x !== null))].sort()
+    : null
+  return { name: String(b.sandbox ?? b.name), machine: text(b.machine), project: text(b.project), workspaces: workspaces ? workspaces.length : null, branches, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform) }
 }
+
+/** One Sandbox's disk bytes and overlays on a machine (`GET /api/machines/:id/sandbox-space`). */
+export interface SandboxSpaceEntry {
+  name: string
+  bytes: number | null
+  overlays: number | null
+  reason?: string
+}
+
+/** `GET /api/machines/:id/sandbox-space`: per-Sandbox space on a running machine, or `unread` when not read. */
+export type SandboxSpaceView =
+  | { machine: string, observedAt: number | null, sandboxes: SandboxSpaceEntry[], stale?: false | { at: number | null, code: string, message: string } }
+  | { machine: string, unread: string, stale?: { at: number | null, code: string, message: string } }
 
 /** How long a `machine stats --with space` answer (or refusal) stands before a page's read asks LayerFS again. */
 export const SPACE_KEEP_MS = 60_000
@@ -557,6 +574,49 @@ export class Machines {
       this.spaceTried.set(name, { at: Date.now(), stale: refusalOf(error, this.spaceKept.get(name)?.at ?? null) })
     }
     return answer()
+  }
+
+  /** Current machine state from the kept view when fresh, else from `machine list --detail` (records only). */
+  private async machineStateOf(name: string): Promise<string | null> {
+    const kept = this.lastViewAt
+    if (kept && kept.generation === this.generation && Date.now() - kept.at < VIEW_KEEP_MS && Array.isArray(this.lastView?.machines)) {
+      const known = this.lastView.machines.find((m: any) => m.name === name)
+      if (known) return text(known.state) ?? 'unknown'
+    }
+    const rows = list((await this.lfs.machine.list({ detail: true })).items)
+    const row = rows.find((m: any) => String(m?.machine ?? '') === name)
+    return row ? (text(row.state) ?? 'ready') : null
+  }
+
+  /**
+   * `GET /api/machines/:id/sandbox-space?fresh=1`: each Sandbox's `bytes` and
+   * `overlays` on `name`, reusing {@link machineSpace} and its
+   * {@link SPACE_KEEP_MS} cache. Stopped or non-ready machines are never asked
+   * and answer `{ machine, unread }` instead of zeros.
+   */
+  async sandboxSpace(name: string, query: URLSearchParams = new URLSearchParams()): Promise<SandboxSpaceView> {
+    if (!name) throw refuse(400, 'InvalidInput', 'name the machine')
+    if (!(await cliFeatures(this.host)).machineSpace) throw noCall('machine.stats --with space', 'where a machine\'s disk goes')
+    const state = await this.machineStateOf(name)
+    if (state === null) throw refuse(404, 'NotFound', `No machine named ${name}`)
+    if (state !== 'ready') return { machine: name, unread: state === 'stopped' ? 'machine_stopped' : `machine_${state}` }
+    const view = await this.machineSpace(name, query)
+    if (!view.space) {
+      const code = view.stale ? view.stale.code : 'Unknown'
+      const unread = code === 'Unavailable' ? 'unavailable' : code === 'Busy' ? 'busy' : code === 'Timeout' ? 'timeout' : code.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase()
+      return { machine: name, unread, ...(view.stale ? { stale: view.stale } : {}) }
+    }
+    return {
+      machine: name,
+      observedAt: view.space.observedAt ?? view.at,
+      ...(view.stale ? { stale: view.stale } : {}),
+      sandboxes: view.space.sandboxes.map((s) => ({
+        name: s.name,
+        bytes: s.bytes,
+        overlays: s.overlays,
+        ...(s.reason ? { reason: s.reason } : {}),
+      })),
+    }
   }
 
   /**

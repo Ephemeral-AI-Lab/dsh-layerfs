@@ -4,7 +4,7 @@
  * explicit action), and the New Sandbox dialog that creates one on a machine
  * from an eligible project.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Card, ConfirmDialog, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, type Choice } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
@@ -13,16 +13,90 @@ import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from '.
 import { FreeSpaceDialog } from './MachineImages.tsx'
 import {
   BUILT_IN, SANDBOX_NAME, clearingCall, opWords, projectRef, shortImage, stateLook, supports,
-  type MachineInfo, type MachineSandbox, type ProjectSummary, type SandboxInfo,
+  type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView, type ProjectSummary, type SandboxActivity, type SandboxInfo,
 } from './model.ts'
-import { useQuery } from '../ui/use-query.ts'
+import { statsAskable } from './stats.ts'
+import { useSpaceOffered } from './SpaceViews.tsx'
+import { useQuery, type Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
 
 const POLL_MS = 15_000
+const SPACE_POLL_MS = 60_000
 /** While LayerFS says a command runs in one of its Workspaces. */
 const RUNNING_POLL_MS = 5_000
 /** How long after a command's start its record is read. */
 const STARTED_MS = 800
+/** Coalesce burst `sandbox-command` events before rereading visible activity. */
+const ACTIVITY_SETTLE_MS = 500
+let activityReqSeq = 0
+
+/**
+ * Per-machine Sandbox space (`GET /api/machines/:id/sandbox-space`) for a Sandbox list.
+ * Non-ready machines return `{ machine, unread }` locally without calling the host.
+ */
+export function useMachineSandboxSpace(m: Pick<MachineInfo, 'name' | 'state'> | null): Query<MachineSandboxSpaceView | null> {
+  const { sandboxSpace } = useMachinesContext()
+  const offered = useSpaceOffered()
+  const askable = !!m && offered && statsAskable(m)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!askable) return undefined
+    const id = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }, SPACE_POLL_MS)
+    return () => clearInterval(id)
+  }, [askable])
+  return useQuery<MachineSandboxSpaceView | null>(async () => {
+    if (!m) return null
+    if (!offered) return { machine: m.name, unread: 'unsupported' }
+    if (!statsAskable(m)) return { machine: m.name, unread: m.state === 'stopped' ? 'machine_stopped' : `machine_${m.state}` }
+    return sandboxSpace(m.name)
+  }, [sandboxSpace, m?.name, m?.state, offered], { refresh: [tick], cache: m ? `sandbox-space:${m.name}` : undefined })
+}
+
+/**
+ * On-demand live activity (`running` commands + uncommitted file count) for the
+ * Sandbox names currently on screen. Cancels queued host reads via `rid` when the
+ * visible set changes or the caller unmounts, keeps the previous answer during refreshes,
+ * and polls every 15 s while visible.
+ */
+export function useSandboxActivity(names: readonly string[], refreshKey = 0): Query<Record<string, SandboxActivity>> {
+  const { sandboxActivity, cancelInspect, api } = useMachinesContext()
+  const key = [...new Set(names.map((n) => n.trim()).filter(Boolean))].sort().join(',')
+  const [tick, setTick] = useState(0)
+  const flight = useRef<string | null>(null)
+  useEffect(() => () => {
+    if (flight.current) { cancelInspect(flight.current); flight.current = null }
+  }, [cancelInspect, key])
+  const query = useQuery<Record<string, SandboxActivity>>(async () => {
+    if (!key) return {}
+    const rid = `sb-act-${Date.now().toString(36)}-${++activityReqSeq}`
+    flight.current = rid
+    try {
+      const rows = await sandboxActivity(key.split(','), { rid })
+      return Object.fromEntries(rows.map((r) => [r.name, r]))
+    } finally {
+      if (flight.current === rid) flight.current = null
+    }
+  }, [sandboxActivity, key], { refresh: [tick, refreshKey], cache: key ? `sandbox-activity:${key}` : undefined })
+  const { reload } = query
+  useEffect(() => {
+    if (!key) return undefined
+    const shown = new Set(key.split(','))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = api.onEvent('sandbox-command', (event) => {
+      const data = event.data as { sandbox?: string } | undefined
+      if (!data?.sandbox || !shown.has(data.sandbox) || document.visibilityState !== 'visible') return
+      clearTimeout(timer)
+      timer = setTimeout(() => void reload(), ACTIVITY_SETTLE_MS)
+    })
+    return () => { clearTimeout(timer); off() }
+  }, [api, key, reload])
+  useEffect(() => {
+    if (!key) return undefined
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [key])
+  return query
+}
 
 /**
  * sandbox.get at mount, after its state or count changes, on this host's
