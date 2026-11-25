@@ -3127,3 +3127,157 @@
     display: none;
   }
 }
+
+/* ---------- shared empty / loading skeleton / error states (RD11) ---------- */
+
+.stateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 24px;
+  border: 0.5px dashed var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-xl);
+  text-align: center;
+}
+
+.stateBoxCompact {
+  padding: 28px 16px;
+}
+
+.stateIcon {
+  display: inline-flex;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.stateTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.stateBody {
+  max-width: 46ch;
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.stateAction {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.raw {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.raw summary {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .raw summary:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+
+.raw code {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skBlock {
+  display: block;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  animation: lf-sk-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes lf-sk-pulse {
+  50% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skBlock {
+    animation: none;
+  }
+}
+
+.skTabRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.skPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.skCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.skCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+}
+
+.skListRow {
+  height: 36px;
+}
+
+.skTreeRow {
+  height: 22px;
+}
+
+.skLog {
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.logScrollState[data-empty] {
+  padding: 0;
+  background: transparent;
+}
+
+.filesViewerEmpty {
+  flex: 1;
+  margin: 16px;
+}

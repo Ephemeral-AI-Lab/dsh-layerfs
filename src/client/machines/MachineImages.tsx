@@ -13,7 +13,9 @@ import { Button, Checkbox, IconCopyOutlineRegular, IconDownloadOutlineRegular, I
 import clsx from 'clsx'
 import { Card, Refusal, Section, usePressGuard } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
+import { SandboxGlyph } from './icons.tsx'
 import { onMac, useImageName, useRestartWorker, useSandboxImages } from './ImageMenu.tsx'
+import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { agoWords, badgeHue, diskSegments, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, phaseShare, reasonWords, removable, type ImageLabel } from './images.ts'
 import { useDiskLevel } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
@@ -259,9 +261,11 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
           </span>
         )}>
         {total === 0
-          ? <p className={css.muted}>{t('imgDockerEmpty', { machine: m.name })}</p>
+          ? <MachineEmpty compact icon={<SandboxGlyph size={20} />} title={t('imgDockerEmpty', { machine: m.name })}
+              action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
           : usable.length + unusable.length === 0
-            ? <p className={css.muted}>{t('imgNoMatch', { query })}</p>
+            ? <MachineEmpty compact title={t('imgNoMatch', { query })}
+                action={<Button variant="outline" size="sm" onClick={() => setQuery('')}>{t('clearFilters')}</Button>} />
             : <ul className={css.imgList} aria-label={title}>{usable.map(row)}{unusable.map(row)}</ul>}
         {!canCopy && <p className={css.muted}>{t('imgCopyNeedsRunning', { machine: m.name })}</p>}
         <BuildHint />
@@ -310,10 +314,26 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
       </div>
       {!answer
         ? images.error != null
-          ? <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
-          : <p className={css.muted}>{t('imagesLoading', { machine: m.name })}</p>
+          ? <MachineError error={images.error} title={t('imagesErrorTitle', { machine: m.name })} onRetry={images.reload} />
+          : (
+            <MachineSkeleton label={t('imagesLoading', { machine: m.name })}>
+              <div className={css.skCards}>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className={css.skCard}>
+                    <SkeletonBlock width="70%" height={18} />
+                    <SkeletonBlock width="50%" height={14} />
+                    <SkeletonBlock width="85%" height={14} />
+                  </div>
+                ))}
+              </div>
+            </MachineSkeleton>
+          )
         : rows.length === 0
-          ? status === 'outdated' ? null : <p className={css.muted}>{t('imagesEmpty', { machine: m.name })}</p>
+          ? status === 'outdated' ? null
+            : answer.stale
+              ? <MachineError error={answer.stale} title={t('imagesErrorTitle', { machine: m.name })} onRetry={images.reload} />
+              : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: m.name })} body={t('imagesEmptyBody')}
+                  action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
           : (
             <ul className={css.imgCards}>
               {rows.map((r) => {
@@ -438,10 +458,14 @@ export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRe
       <div className={css.form}>
         {!images.data
           ? images.error != null
-            ? <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
-            : <p className={css.muted}>{t('imagesLoading', { machine: machine.name })}</p>
+            ? <MachineError compact error={images.error} title={t('imagesErrorTitle', { machine: machine.name })} onRetry={images.reload} />
+            : (
+              <MachineSkeleton label={t('imagesLoading', { machine: machine.name })}>
+                {[0, 1, 2].map((i) => <SkeletonBlock key={i} className={css.skListRow} />)}
+              </MachineSkeleton>
+            )
           : rows.length === 0
-            ? <p className={css.muted}>{t('freeSpaceNone', { machine: machine.name })}</p>
+            ? <MachineEmpty compact title={t('freeSpaceNone', { machine: machine.name })} />
             : (
               <ul className={css.freeList}>
                 {rows.map((r) => {

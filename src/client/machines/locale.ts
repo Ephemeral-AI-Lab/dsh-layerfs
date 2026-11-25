@@ -1171,6 +1171,25 @@ const en = {
   socketDeniedFix: 'Your user may not open {path}. Add it to the docker group:',
   socketDeniedThen: 'Then log out and in again, and start docker.',
   socketMoveNote: 'The docker machine keeps its data volume and loaded image in one Docker Engine: on another socket it starts afresh there.',
+
+  // RD11: shared empty, skeleton loading, and error states
+  stateLoading: 'Loading…',
+  stateLoadError: 'Couldn’t load this view',
+  stateLoadErrorBody: 'Try again in a moment; details are below.',
+  stateErrorBusy: 'LayerFS is busy with another operation. It will try again in 15 seconds.',
+  stateErrorUnavailable: 'This machine or service is not running right now. Start it or try again in a moment.',
+  stateErrorCliUnavailable: 'No LayerFS runtime is set up yet. Set up LayerFS first, then try again.',
+  stateErrorTimeout: 'The request timed out before LayerFS answered. Try again in a moment.',
+  stateErrorNotFound: 'LayerFS could not find what this view asked for. It may have been removed.',
+  stateErrorUnsupported: 'This LayerFS runtime does not support this view.',
+  stateErrorCancelled: 'This read was cancelled before it finished.',
+  stateErrorPermission: 'Permission was denied when reading this.',
+  stateRawDetails: 'Raw message',
+  stateRetry: 'Retry',
+  clearFilters: 'Clear filters',
+  imagesErrorTitle: 'Couldn’t load images on {machine}',
+  imagesEmptyTitle: 'No images on {machine} yet',
+  imagesEmptyBody: 'The first Sandbox with an image copies it here.',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2316,6 +2335,25 @@ const zh: typeof en = {
   socketDeniedFix: '当前用户无权打开 {path}。将其加入 docker 组：',
   socketDeniedThen: '然后注销并重新登录，再启动 docker。',
   socketMoveNote: 'docker 机器的数据卷和已加载镜像保存在同一个 Docker 引擎中：换到另一个套接字后会在那里从头开始。',
+
+  // RD11: 机器区空、加载、出错状态
+  stateLoading: '正在读取…',
+  stateLoadError: '暂时读不到内容',
+  stateLoadErrorBody: '请稍后重试；原始错误可在下方查看。',
+  stateErrorBusy: 'LayerFS 正在做另一项操作，暂时读不到。15 秒后会自动再读一次。',
+  stateErrorUnavailable: '这台机器或服务当前没有运行。启动后再试，或稍后重试。',
+  stateErrorCliUnavailable: '还没有配置 LayerFS 运行时。请先完成设置，再重试。',
+  stateErrorTimeout: '等待 LayerFS 响应超时。请稍后重试。',
+  stateErrorNotFound: 'LayerFS 找不到要读取的对象，可能已被移除。',
+  stateErrorUnsupported: '当前的 LayerFS 运行时不支持此视图。',
+  stateErrorCancelled: '这次读取在完成前被取消了。',
+  stateErrorPermission: '没有权限读取此内容。',
+  stateRawDetails: '原始消息',
+  stateRetry: '重试',
+  clearFilters: '清除筛选',
+  imagesErrorTitle: '读不到 {machine} 上的镜像',
+  imagesEmptyTitle: '{machine} 上还没有镜像',
+  imagesEmptyBody: '第一个使用镜像的 Sandbox 会把它复制过来。',
 }
 
 export const locales = { en, zh }
