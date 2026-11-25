@@ -5,8 +5,9 @@
  * from an eligible project.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Card, ConfirmDialog, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, type Choice } from '../ui/index.tsx'
+import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, IconTrashOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, type Choice } from '../ui/index.tsx'
+import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { useMachinesContext } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from './ImageMenu.tsx'
@@ -155,47 +156,26 @@ export function useClose(name: string): { busy: boolean, error: unknown, unknown
   return { busy, error, unknown, close, forceAllowed, uncertain: refusal?.code === 'Unknown' }
 }
 
-/** Normal Delete, Read after uncertainty, and explicit Force delete. */
+/** Normal Delete (unified consequence confirmation) and Read after uncertainty. */
 export function SandboxMenu({ name, op, closing, onOpen, onDeleted }: { name: string, op: MachineSandbox['op'], closing: ReturnType<typeof useClose>, onOpen?: () => void, onDeleted?: () => void }): ReactNode {
-  const { t, refusal } = useMachinesContext()
+  const { t } = useMachinesContext()
   const { busy, close, uncertain } = closing
-  const [confirm, setConfirm] = useState<'normal' | 'force' | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   return (
     <>
       <MoreMenu label={t('moreForSandbox', { name })} disabled={busy}>
         {(dismiss) => (
           <>
             {onOpen && <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { dismiss(); onOpen() }}>{t('open')}</MenuItemButton>}
-            <MenuItemButton danger separatorBefore={!!onOpen} icon={<IconCloseOutlineRegular size={14} />} disabled={busy || (!!op && !op.uncertain)}
-              onSelect={() => { dismiss(); if (uncertain) void close(false); else setConfirm('normal') }}>
-              {uncertain ? t('readSandbox') : t('deleteSandbox')}
-            </MenuItemButton>
-            <MenuItemButton danger separatorBefore icon={<IconCloseOutlineRegular size={14} />} disabled={busy}
-              onSelect={() => { dismiss(); setConfirm('force') }}>
-              {t('forceDeleteSandbox')}
+            <MenuItemButton danger separatorBefore={!!onOpen} icon={<IconTrashOutlineRegular size={14} />} disabled={busy || (!!op && !op.uncertain)}
+              onSelect={() => { dismiss(); if (uncertain) void close(false); else setConfirmOpen(true) }}>
+              {uncertain ? t('readSandbox') : t('actDelete')}
             </MenuItemButton>
           </>
         )}
       </MoreMenu>
-      {confirm && (
-        <ConfirmDialog
-          onClose={() => setConfirm(null)}
-          title={t(confirm === 'force' ? 'forceDeleteTitle' : 'deleteTitle', { name })}
-          body={t(confirm === 'force' ? 'forceDeleteBody' : 'deleteBody', { name })}
-          action={t(confirm === 'force' ? 'forceDeleteAction' : 'deleteAction')}
-          labels={{ cancel: t('cancel'), close: t('close'), refusal }}
-          run={async () => {
-            try {
-              const ok = await close(confirm === 'force', { rethrow: true })
-              if (ok) onDeleted?.()
-            } catch (e) {
-              // an Unknown outcome is not a refusal to show here: the delete may have run, so the dialog closes and
-              // the card offers Read (a second press in the dialog would only have read, and closed as if deleted)
-              if ((e as { code?: string } | null)?.code === 'Unknown') { setConfirm(null); return }
-              throw e
-            }
-          }}
-        />
+      {confirmOpen && (
+        <DeleteSandboxDialog name={name} closing={closing} onClose={() => setConfirmOpen(false)} onDeleted={onDeleted} />
       )}
     </>
   )

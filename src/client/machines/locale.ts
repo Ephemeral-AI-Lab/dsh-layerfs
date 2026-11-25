@@ -1216,6 +1216,31 @@ const en = {
   imagesErrorTitle: 'Couldn’t load images on {machine}',
   imagesEmptyTitle: 'No images on {machine} yet',
   imagesEmptyBody: 'The first Sandbox with an image copies it here.',
+
+  // RD9: delete Sandbox and stop machine confirmations
+  delTitle: 'Delete Sandbox {name}?',
+  delLose: 'You lose',
+  delKeep: 'Not affected',
+  delLoseChanges: 'Uncommitted changes in Workspace {branch}: {n} files ({size})',
+  delLoseChangesOne: 'Uncommitted changes in Workspace {branch}: 1 file ({size})',
+  delLoseChangesNoSize: 'Uncommitted changes in Workspace {branch}: {n} files',
+  delLoseChangesNoSizeOne: 'Uncommitted changes in Workspace {branch}: 1 file',
+  delLoseChangesUnknown: 'Uncommitted changes (couldn’t read count)',
+  delLoseChangesBranchUnknown: 'Uncommitted changes in Workspace {branch} (couldn’t read count)',
+  delLoseRunning: 'The running command {cmd}, which is interrupted',
+  delLoseNothing: 'Nothing uncommitted; nothing is lost',
+  delKeepCommitted: 'Committed work, still on branch {branch}',
+  delKeepCommittedMany: 'Committed work, still on branches {branch}',
+  delKeepCommittedAny: 'Committed project history is kept',
+  delKeepFree: 'Frees {size} of disk',
+  delForce: 'Also stop the running commands',
+  delAction: 'Delete',
+  typeName: 'Type {name} to confirm',
+  delReadingChanges: 'Reading uncommitted changes…',
+  mStopTitle: 'Stop {machine}?',
+  mStopBody: 'Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.',
+  mStopAction: 'Stop',
+  actDelete: 'Delete…',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2404,6 +2429,31 @@ const zh: typeof en = {
   imagesErrorTitle: '读不到 {machine} 上的镜像',
   imagesEmptyTitle: '{machine} 上还没有镜像',
   imagesEmptyBody: '第一个使用镜像的 Sandbox 会把它复制过来。',
+
+  // RD9: 删除 Sandbox 与停止机器确认框
+  delTitle: '删除 Sandbox {name}？',
+  delLose: '会丢掉',
+  delKeep: '不受影响',
+  delLoseChanges: 'Workspace {branch} 里没提交的改动：{n} 个文件（{size}）',
+  delLoseChangesOne: 'Workspace {branch} 里没提交的改动：1 个文件（{size}）',
+  delLoseChangesNoSize: 'Workspace {branch} 里没提交的改动：{n} 个文件',
+  delLoseChangesNoSizeOne: 'Workspace {branch} 里没提交的改动：1 个文件',
+  delLoseChangesUnknown: '没提交的改动（读不到数量）',
+  delLoseChangesBranchUnknown: 'Workspace {branch} 里没提交的改动（读不到数量）',
+  delLoseRunning: '正在执行的命令 {cmd}，会被中断',
+  delLoseNothing: '没有没提交的改动，不会丢东西',
+  delKeepCommitted: '已提交的内容，还在分支 {branch} 上',
+  delKeepCommittedMany: '已提交的内容，还在分支 {branch} 上',
+  delKeepCommittedAny: '已提交的项目历史会保留',
+  delKeepFree: '腾出 {size} 磁盘空间',
+  delForce: '同时中断正在执行的命令',
+  delAction: '删除',
+  typeName: '输入 {name} 确认',
+  delReadingChanges: '正在读取没提交的改动…',
+  mStopTitle: '停止 {machine}？',
+  mStopBody: '上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。没提交的改动留在磁盘上，机器再启动后还在。',
+  mStopAction: '停止',
+  actDelete: '删除…',
 }
 
 export const locales = { en, zh }
