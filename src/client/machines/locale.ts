@@ -1171,6 +1171,8 @@ const en = {
   socketDeniedFix: 'Your user may not open {path}. Add it to the docker group:',
   socketDeniedThen: 'Then log out and in again, and start docker.',
   socketMoveNote: 'The docker machine keeps its data volume and loaded image in one Docker Engine: on another socket it starts afresh there.',
+  // RD2: Sandbox row unreadable reason
+  changesUnknown: 'Unknown while its machine is stopped',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2316,6 +2318,7 @@ const zh: typeof en = {
   socketDeniedFix: '当前用户无权打开 {path}。将其加入 docker 组：',
   socketDeniedThen: '然后注销并重新登录，再启动 docker。',
   socketMoveNote: 'docker 机器的数据卷和已加载镜像保存在同一个 Docker 引擎中：换到另一个套接字后会在那里从头开始。',
+  changesUnknown: '机器停了，读不到',
 }
 
 export const locales = { en, zh }
