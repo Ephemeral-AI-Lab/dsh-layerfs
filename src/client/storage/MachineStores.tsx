@@ -241,8 +241,8 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
   const entries = sortSqliteEntries(sqliteEntries(stores, machineState, t, now), activeSort.key, activeSort.dir)
   const cols: { key: SqliteSortKey, label: 'colName' | 'colProjects' | 'colSize', cls?: string }[] = [
     { key: 'name', label: 'colName', cls: css.hereColName },
-    { key: 'projects', label: 'colProjects', cls: css.hereColCenter },
-    { key: 'size', label: 'colSize', cls: css.hereColSize },
+    { key: 'projects', label: 'colProjects', cls: css.hereColLeft },
+    { key: 'size', label: 'colSize', cls: clsx(css.hereColLeft, css.hereColSize) },
   ]
   return (
     <>
@@ -259,7 +259,7 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
                   data-sort-dir={active ? activeSort.dir : undefined}
                   title={t('spSortBy', { column: label })}
                   onClick={() => setSort((cur) => nextSqliteSort(cur, col.key))}>
-                  {label}
+                  <span>{label}</span>
                 </button>
               </span>
             )

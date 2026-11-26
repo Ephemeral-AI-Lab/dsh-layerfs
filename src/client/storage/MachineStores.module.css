@@ -111,10 +111,13 @@
   white-space: nowrap;
 }
 .hereProjects {
-  justify-content: center;
+  justify-content: flex-start;
+  text-align: start;
 }
 .hereSizeCell {
+  justify-content: flex-start;
   min-width: 0;
+  text-align: start;
 }
 .hereAction {
   display: inline-flex;
@@ -123,33 +126,31 @@
 .hereTable .hereCols,
 .hereTable .hereTableRow {
   display: grid;
-  grid-template-columns: minmax(140px, 260px) 104px minmax(180px, 280px) minmax(max-content, 1fr);
+  grid-template-columns: minmax(140px, 1.3fr) minmax(76px, 0.7fr) minmax(170px, 1.1fr) minmax(max-content, 1fr);
   align-items: center;
-  column-gap: 20px;
+  column-gap: 16px;
   min-width: 0;
   padding: 0 14px;
+}
+@container (min-width: 760px) {
+  .hereTable .hereCols,
+  .hereTable .hereTableRow {
+    grid-template-columns: minmax(220px, 1.7fr) minmax(90px, 1.05fr) minmax(190px, 1.15fr) minmax(max-content, 0.85fr);
+    column-gap: 20px;
+  }
 }
 .hereColName {
   padding-inline-start: 22px;
 }
-.hereColCenter {
+.hereColLeft {
   display: flex;
-  justify-content: center;
-  text-align: center;
-}
-.hereColSize {
+  justify-content: flex-start;
   min-width: 0;
-}
-@container (min-width: 720px) {
-  .hereTable .hereColSize,
-  .hereTable .hereSizeCell {
-    padding-inline-start: 48px;
-  }
+  text-align: start;
 }
 .sortBtn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
   padding: 0;
   border: 0;
   background: none;
@@ -161,11 +162,16 @@
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
 }
+.sortBtn::after {
+  content: '';
+  flex: none;
+  margin-inline-start: 4px;
+}
 .sortBtn[data-sort-dir='asc']::after {
-  content: ' ↑';
+  content: '↑';
 }
 .sortBtn[data-sort-dir='desc']::after {
-  content: ' ↓';
+  content: '↓';
 }
 @media (hover: hover) {
   .sortBtn:hover {
@@ -194,7 +200,7 @@
   .hereTableRow > .hereName { grid-area: name; }
   .hereTableRow > .hereAction { grid-area: action; }
   .hereTableRow > .hereProjects { grid-area: projects; justify-content: flex-start; padding-inline-start: 22px; }
-  .hereTableRow > .hereSizeCell { grid-area: size; justify-self: end; }
+  .hereTableRow > .hereSizeCell { grid-area: size; justify-content: flex-end; justify-self: end; padding-inline-start: 0; }
 }
 .empty {
   margin: 0;
