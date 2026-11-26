@@ -7,7 +7,7 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { CopyLine, DangerButton, Field, FixAction, FixContext, MoreMenu, Refusal, StateChip, Contained, usePressGuard } from '../ui/index.tsx'
+import { ConfirmDialog, CopyLine, Field, FixAction, FixContext, MoreMenu, Refusal, StateChip, Contained, usePressGuard } from '../ui/index.tsx'
 import { runnableFix } from '../../shared/doctor.ts'
 import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
@@ -95,6 +95,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
   // click safety (UI pass 3 F6): a press is keyed to this machine and what the button does now; one that lands
   // while the button has just appeared or changed (a re-render moved it under the pointer, or arming) does nothing
   const guard = usePressGuard(`${m.name}:${m.state}:${m.reason ?? ''}:${fix?.kind ?? power ?? ''}:${pending ?? ''}:${armed ? 'armed' : ''}`)
+  const [confirmStop, setConfirmStop] = useState(false)
   const named = (action: string) => t('powerFor', { action, name: m.name })
   // a record with no vm_name: Remove its record (a confirm press), or LayerFS's chain (its Stores, then the record) step by step,
   // where Center runs fixes; else the line stays the tip to copy
@@ -141,12 +142,15 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
   }
   const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : power === 'start' && startLabel ? startLabel : t(powerKey(m, power, engine))
   return (
-    <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
-      title={t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}
-      aria-label={named(label)} data-machine={m.name}
-      onClick={guard((e) => { e.stopPropagation(); void run(power, power === 'start' ? { kind: 'start', name: m.name, platform: m.platform } : { kind: 'stop', name: m.name }) })}>
-      {label}
-    </Button>
+    <>
+      <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
+        title={t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}
+        aria-label={named(label)} data-machine={m.name}
+        onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setConfirmStop(true); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
+        {label}
+      </Button>
+      {confirmStop && <Contained><StopMachineDialog m={m} run={run} onClose={() => setConfirmStop(false)} /></Contained>}
+    </>
   )
 }
 
@@ -179,58 +183,62 @@ export function MachineMenu({ m, pending, run, onOpen, onDialog }: { m: MachineI
   // its power items behind the press guard, like every power control: a press on an item that just changed under the pointer does nothing
   const guard = usePressGuard(`menu:${m.name}:${m.state}:${m.reason ?? ''}:${pending ?? ''}`)
   const guarded = (act: () => void) => () => guard(act)({ stopPropagation: () => {} } as unknown as SyntheticEvent)
+  const [confirmStop, setConfirmStop] = useState(false)
   return (
-    <MoreMenu label={t('moreFor', { name: m.name })}>
-      {(close) => (
-        <>
-          {onOpen && <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); onOpen() }}>{t('open')}</MenuItemButton>}
-          {down ? (
-            <>
-              <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || guard.settling}
-                disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
-                onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
-                {t('powerFor', { action: t('restartWorker'), name: m.name })}
-              </MenuItemButton>
-              <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling}
-                onSelect={guarded(() => { close(); void run('stop', { kind: 'stop', name: m.name }) })}>
-                {t('powerFor', { action: t(m.platform === 'docker' ? 'stopWorker' : 'stopUnreachable'), name: m.name })}
-              </MenuItemButton>
-            </>
-          ) : power && (
-            <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling}
-              onSelect={guarded(() => { close(); void run(power, power === 'start' ? { kind: 'start', name: m.name, platform: m.platform } : { kind: 'stop', name: m.name }) })}>
-              {t('powerFor', { action: t(powerKey(m, power)), name: m.name })}
-            </MenuItemButton>
-          )}
-          {forceStopOf(m, hasSandboxes, features) && (
-            <MenuItemButton danger icon={<PowerGlyph size={14} />} disabled={pending !== null}
-              onSelect={() => { close(); onDialog('force-stop') }}>
-              {t('forceStop')}
-            </MenuItemButton>
-          )}
-          {builtIn && !fixRemoves(m)
-            ? (
+    <>
+      <MoreMenu label={t('moreFor', { name: m.name })}>
+        {(close) => (
+          <>
+            {onOpen && <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); onOpen() }}>{t('open')}</MenuItemButton>}
+            {down ? (
               <>
-                {hasSettings(m) && <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); onDialog('settings') }}>{t('updateSettings')}</MenuItemButton>}
-                <MenuItemButton separatorBefore disabled disabledReason={t('builtInNoRemove')} icon={<IconTrashOutlineRegular size={14} />} onSelect={close}>{t('remove')}</MenuItemButton>
-              </>
-            )
-            : (
-              <>
-                {/* LayerFS decides whether a built-in goes: its fix `machine remove <m>` (a record with no vm_name) offers Remove (U8) */}
-                {builtIn && hasSettings(m) && <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); onDialog('settings') }}>{t('updateSettings')}</MenuItemButton>}
-                {/* a machine that still holds Stores or Sandboxes gets the guided Remove (RemoveDialog) */}
-                {/* LayerFS refuses to remove a machine whose record it cannot read: the Doctor says what is wrong first */}
-                <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} disabled={pending !== null || unreadableRecord(m)}
-                  disabledReason={unreadableRecord(m) ? t('recordUnreadableNoRemove') : pending !== null ? t('removeWaitPending') : undefined}
-                  onSelect={() => { close(); onDialog('remove') }}>
-                  {t('remove')}
+                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || guard.settling}
+                  disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
+                  onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
+                  {t('powerFor', { action: t('restartWorker'), name: m.name })}
+                </MenuItemButton>
+                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling}
+                  onSelect={guarded(() => { close(); void run('stop', { kind: 'stop', name: m.name }) })}>
+                  {t('powerFor', { action: t(m.platform === 'docker' ? 'stopWorker' : 'stopUnreachable'), name: m.name })}
                 </MenuItemButton>
               </>
+            ) : power && (
+              <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling}
+                onSelect={guarded(() => { close(); if (power === 'stop') setConfirmStop(true); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
+                {t('powerFor', { action: t(powerKey(m, power)), name: m.name })}
+              </MenuItemButton>
             )}
-        </>
-      )}
-    </MoreMenu>
+            {forceStopOf(m, hasSandboxes, features) && (
+              <MenuItemButton danger icon={<PowerGlyph size={14} />} disabled={pending !== null}
+                onSelect={() => { close(); onDialog('force-stop') }}>
+                {t('forceStop')}
+              </MenuItemButton>
+            )}
+            {builtIn && !fixRemoves(m)
+              ? (
+                <>
+                  {hasSettings(m) && <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); onDialog('settings') }}>{t('updateSettings')}</MenuItemButton>}
+                  <MenuItemButton separatorBefore disabled disabledReason={t('builtInNoRemove')} icon={<IconTrashOutlineRegular size={14} />} onSelect={close}>{t('remove')}</MenuItemButton>
+                </>
+              )
+              : (
+                <>
+                  {/* LayerFS decides whether a built-in goes: its fix `machine remove <m>` (a record with no vm_name) offers Remove (U8) */}
+                  {builtIn && hasSettings(m) && <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); onDialog('settings') }}>{t('updateSettings')}</MenuItemButton>}
+                  {/* a machine that still holds Stores or Sandboxes gets the guided Remove (RemoveDialog) */}
+                  {/* LayerFS refuses to remove a machine whose record it cannot read: the Doctor says what is wrong first */}
+                  <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} disabled={pending !== null || unreadableRecord(m)}
+                    disabledReason={unreadableRecord(m) ? t('recordUnreadableNoRemove') : pending !== null ? t('removeWaitPending') : undefined}
+                    onSelect={() => { close(); onDialog('remove') }}>
+                    {t('remove')}
+                  </MenuItemButton>
+                </>
+              )}
+          </>
+        )}
+      </MoreMenu>
+      {confirmStop && <Contained><StopMachineDialog m={m} run={run} onClose={() => setConfirmStop(false)} /></Contained>}
+    </>
   )
 }
 
@@ -246,23 +254,40 @@ export function MachineDialogs({ m, dialog, onClose, pending, run, onRemoved }: 
   return null
 }
 
+/** Confirm stopping a running machine (`plain` ConfirmDialog: Sandboxes stop, commands interrupt, uncommitted changes stay on disk). */
+export function StopMachineDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, run: Run }): ReactNode {
+  const { t, refusal } = useMachinesContext()
+  return (
+    <ConfirmDialog
+      plain
+      onClose={onClose}
+      title={t('mStopTitle', { machine: m.name })}
+      body={t('mStopBody')}
+      action={t('mStopAction')}
+      labels={{ cancel: t('cancel'), close: t('close'), refusal }}
+      run={() => run('stop', { kind: 'stop', name: m.name }, { rethrow: true })}
+    />
+  )
+}
+
 /** Force stop is an explicit escalation; normal Stop keeps its refusal behavior. */
-function ForceStopDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run }): ReactNode {
-  const { t } = useMachinesContext()
-  // the confirm press settles from when the dialog opens: a double click on Force stop… does not pass through it
+function ForceStopDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run }): ReactNode {
+  const { t, refusal } = useMachinesContext()
   const guard = usePressGuard(`force-stop:${m.name}:${m.state}`)
   return (
-    <Modal open onClose={() => { if (pending === null) onClose() }} title={t('forceStopTitle', { name: m.name })}
-      description={t(m.platform === 'native' ? 'forceStopNativeBody' : 'forceStopBody', { name: m.name })} closeLabel={t('close')} className={css.dialog}
-      footer={(
-        <>
-          <Button variant="outline" disabled={pending !== null} onClick={onClose}>{t('cancel')}</Button>
-          <DangerButton disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined}
-            onClick={guard(() => void run('stop', { kind: 'stop', name: m.name, force: true }).then(() => onClose()))}>
-            {pending === 'stop' ? t('forceStopping') : t('forceStopAction')}
-          </DangerButton>
-        </>
-      )} />
+    <ConfirmDialog
+      onClose={onClose}
+      title={t('forceStopTitle', { name: m.name })}
+      body={t(m.platform === 'native' ? 'forceStopNativeBody' : 'forceStopBody', { name: m.name })}
+      action={t('forceStopAction')}
+      labels={{ cancel: t('cancel'), close: t('close'), refusal }}
+      run={() => {
+        let allowed = false
+        guard(() => { allowed = true })({ stopPropagation() {} } as unknown as SyntheticEvent)
+        if (!allowed) return Promise.resolve(false)
+        return run('stop', { kind: 'stop', name: m.name, force: true }, { rethrow: true })
+      }}
+    />
   )
 }
 
@@ -367,7 +392,7 @@ function SocketChoices({ setting, value, onChange, disabled }: { setting: Socket
 }
 
 /** Remove a VM and its disk; LayerFS's refusal shows in the dialog, where it was asked. */
-function RemoveDialog({ m, onClose, pending, run, onRemoved }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run, onRemoved?: () => void }): ReactNode {
+function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run, onRemoved?: () => void }): ReactNode {
   const { t, refusal, useMachines, closeSandbox, removeStore } = useMachinesContext()
   const data = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data : null))
   // LayerFS's own fix `machine remove <m>` (a record with no vm_name): only the record goes, so nothing it holds is closed first
@@ -378,33 +403,33 @@ function RemoveDialog({ m, onClose, pending, run, onRemoved }: { m: MachineInfo,
     sandboxes: (data?.sandboxes ?? []).filter((s) => s.machine === m.name),
   }), [data, m.name, m.stores, recordOnly])
   const occupied = held.stores.length > 0 || held.sandboxes.length > 0
-  const [typed, setTyped] = useState('')
   const [step, setStep] = useState<string | null>(null)
-  const [error, setError] = useState<{ step: string | null, error: unknown } | null>(null)
-  const busy = pending !== null || step !== null
-  const remove = async () => {
-    if (busy) return
-    setError(null)
-    let at: string | null = null
-    try {
-      // in order: the Sandboxes (forced: a dead daemon cannot close cleanly), the Stores, then the machine
-      for (const box of held.sandboxes) { at = t('removeStepSandbox', { name: box.name }); setStep(at); await closeSandbox(box.name, true) }
-      for (const store of held.stores) { at = t('removeStepStore', { name: store.name }); setStep(at); await removeStore(store.name) }
-      at = null; setStep(null)
-      if (await run('remove', { kind: 'remove', name: m.name }, { rethrow: true })) { onClose(); onRemoved?.() }
-    } catch (e) { setError({ step: at, error: e }) } finally { setStep(null) }
-  }
-  const confirmed = !occupied || typed === m.name
+  const [failedStep, setFailedStep] = useState<string | null>(null)
   return (
-    <Modal open onClose={() => { if (!busy) onClose() }} title={t('removeTitle', { name: m.name })} description={recordOnly ? (m.stores.length ? t('removeRecordHeldBody', { name: m.name, stores: m.stores.join(', ') }) : t('removeRecordBody', { name: m.name })) : occupied ? t('removeHeldBody', { name: m.name }) : t('removeBody')} closeLabel={t('close')} className={css.dialog}
-      footer={(
-        <>
-          <Button variant="outline" disabled={busy} onClick={onClose}>{t('cancel')}</Button>
-          <DangerButton disabled={busy || !confirmed} onClick={() => void remove()}>
-            {step ?? (pending === 'remove' ? t('removing') : occupied ? t('removeEverything') : t('remove'))}
-          </DangerButton>
-        </>
-      )}>
+    <ConfirmDialog
+      onClose={onClose}
+      title={t('removeTitle', { name: m.name })}
+      body={recordOnly ? (m.stores.length ? t('removeRecordHeldBody', { name: m.name, stores: m.stores.join(', ') }) : t('removeRecordBody', { name: m.name })) : occupied ? t('removeHeldBody', { name: m.name }) : t('removeBody')}
+      action={step ?? (occupied ? t('removeEverything') : t('remove'))}
+      name={occupied ? m.name : undefined}
+      labels={{ cancel: t('cancel'), close: t('close'), typeToConfirm: t('removeTypeName', { name: m.name }), refusal }}
+      run={async () => {
+        setFailedStep(null)
+        let at: string | null = null
+        try {
+          // in order: the Sandboxes (forced: a dead daemon cannot close cleanly), the Stores, then the machine
+          for (const box of held.sandboxes) { at = t('removeStepSandbox', { name: box.name }); setStep(at); await closeSandbox(box.name, true) }
+          for (const store of held.stores) { at = t('removeStepStore', { name: store.name }); setStep(at); await removeStore(store.name) }
+          at = null; setStep(null)
+          if (await run('remove', { kind: 'remove', name: m.name }, { rethrow: true })) onRemoved?.()
+        } catch (e) {
+          if (at) setFailedStep(at)
+          throw e
+        } finally {
+          setStep(null)
+        }
+      }}
+    >
       {occupied ? (
         <div className={css.removeHeld}>
           {held.sandboxes.length ? (
@@ -423,18 +448,10 @@ function RemoveDialog({ m, onClose, pending, run, onRemoved }: { m: MachineInfo,
               <p className={css.muted}>{t('removeHeldStoresNote')}</p>
             </section>
           ) : null}
-          <Field label={t('removeTypeName', { name: m.name })}>
-            <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={m.name} autoComplete="off" spellCheck={false} disabled={busy} />
-          </Field>
         </div>
       ) : null}
-      {error != null && (
-        <div className={css.errorText}>
-          {error.step ? <p>{t('removeStoppedAt', { step: error.step })}</p> : null}
-          <Refusal error={error.error} labels={refusal} />
-        </div>
-      )}
-    </Modal>
+      {failedStep ? <p className={css.errorText}>{t('removeStoppedAt', { step: failedStep })}</p> : null}
+    </ConfirmDialog>
   )
 }
 

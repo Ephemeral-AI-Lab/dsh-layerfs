@@ -1,0 +1,471 @@
+// RD9: Delete Sandbox and Stop Machine confirmation dialogs.
+//   node --test test/delete-sandbox.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import { miniReact } from './mini-react.mjs'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-rd9-delete-'))
+
+const fakes = {
+  name: 'rd9-fakes',
+  setup(b) {
+    const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd9' }))
+    b.onLoad({ filter: /.*/, namespace: 'rd9' }, () => ({
+      loader: 'js',
+      contents: [
+        'export const useMachinesContext = () => { const c = globalThis.__rd9?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+        'export const useMachinesMaybe = () => globalThis.__rd9?.ctx ?? null',
+        'export const MachinesProvider = ({ children }) => children',
+        'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
+      ].join('\n'),
+    }))
+  },
+}
+
+await build({
+  absWorkingDir: root,
+  stdin: {
+    contents: [
+      "export { mount, elements, text } from 'react'",
+      "export { deleteSandboxPlan, DeleteSandboxDialog } from './src/client/machines/DeleteSandbox.tsx'",
+      "export { SandboxMenu } from './src/client/machines/Sandboxes.tsx'",
+      "export { StopMachineDialog, MachineDialogs, PowerButton } from './src/client/machines/parts.tsx'",
+      "export { ConfirmDialog } from './src/client/ui/ConfirmDialog.tsx'",
+      "export { locales } from './src/client/machines/locale.ts'",
+      "export { HostError } from './src/client/api.ts'",
+    ].join('\n'),
+    resolveDir: root,
+    loader: 'tsx',
+  },
+  outfile: join(out, 'rd9.mjs'),
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  logLevel: 'error',
+  jsx: 'automatic',
+  loader: { '.module.css': 'local-css', '.css': 'css' },
+  plugins: [miniReact, fakes],
+})
+
+const M = await import(pathToFileURL(join(out, 'rd9.mjs')).href)
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+const fill = (s, vars = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
+const translate = (lang) => (key, vars) => fill(M.locales[lang][key] ?? key, vars)
+
+function makeCtx(lang, overrides = {}) {
+  const t = translate(lang)
+  const machinesState = overrides.machinesState ?? {
+    status: 'ready',
+    data: { available: true, machines: [], stores: [], postgresql: [], sandboxes: [], live: {}, features: { forceStop: true, machineSpace: true } },
+    error: null,
+  }
+  return {
+    t,
+    tw: (w) => t(w.key, w.values),
+    kind: (p) => p,
+    stateWord: (l) => (l.label ? t(l.label) : l.raw || ''),
+    api: { call: async () => ({}), op: async () => ({}), onEvent: () => () => {} },
+    useMachines: (sel) => sel(machinesState),
+    useStartups: (sel) => sel({}),
+    useRuntime: (sel) => sel({ status: 'idle', data: null, error: null }),
+    useConnected: (sel) => sel(true),
+    useCreations: (sel) => sel({}),
+    closeSandbox: async () => [],
+    readSandbox: async () => ({}),
+    sandboxSpace: async () => ({ machine: 'docker', observedAt: 1, sandboxes: [] }),
+    sandboxActivity: async () => [],
+    cancelInspect: () => {},
+    removeStore: async () => {},
+    recheck: async () => {},
+    refusal: {
+      category: () => 'LayerFS',
+      inTheWay: 'In the way:',
+      kind: (k) => k,
+      phase: (p) => p,
+      operation: (o) => o,
+    },
+    ...overrides,
+  }
+}
+
+function expandConfirm(node) {
+  if (!node || typeof node !== 'object') return node
+  if (Array.isArray(node)) return node.map(expandConfirm)
+  if (typeof node.type === 'function' && (node.type === M.ConfirmDialog || node.type === M.DeleteSandboxDialog || node.type === M.StopMachineDialog)) {
+    return expandConfirm(node.type(node.props))
+  }
+  const children = node.props?.children
+  const footer = node.props?.footer
+  return {
+    ...node,
+    props: {
+      ...node.props,
+      ...(children !== undefined ? { children: expandConfirm(children) } : {}),
+      ...(footer !== undefined ? { footer: expandConfirm(footer) } : {}),
+    },
+  }
+}
+
+test('RD9 locale keys exist in EN and ZH with identical placeholders and no "worker"', () => {
+  const keys = [
+    'delTitle', 'delLose', 'delKeep', 'delLoseChanges', 'delLoseChangesOne',
+    'delLoseChangesNoSize', 'delLoseChangesNoSizeOne', 'delLoseChangesUnknown',
+    'delLoseChangesBranchUnknown', 'delLoseRunning', 'delLoseNothing',
+    'delKeepCommitted', 'delKeepCommittedMany', 'delKeepCommittedAny',
+    'delKeepFree', 'delForce', 'delAction', 'typeName', 'delReadingChanges',
+    'mStopTitle', 'mStopBody', 'mStopAction', 'actDelete',
+  ]
+  const placeholders = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  for (const k of keys) {
+    assert.equal(typeof M.locales.en[k], 'string', `en missing ${k}`)
+    assert.equal(typeof M.locales.zh[k], 'string', `zh missing ${k}`)
+    assert.ok(M.locales.en[k].trim().length > 0, `en empty ${k}`)
+    assert.ok(M.locales.zh[k].trim().length > 0, `zh empty ${k}`)
+    assert.deepEqual(placeholders(M.locales.en[k]), placeholders(M.locales.zh[k]), `placeholders mismatch for ${k}`)
+    assert.doesNotMatch(M.locales.en[k], /worker/i, `en.${k} must not mention worker`)
+    assert.doesNotMatch(M.locales.zh[k], /worker/i, `zh.${k} must not mention worker`)
+  }
+})
+
+test('deleteSandboxPlan: uncommitted changes require typing name; clean workspaces do not; unreadable counts and stale space are handled honestly', () => {
+  const sbRunning = { name: 'box-1', state: 'ready', live: true, workspaces: 1, branches: ['exp'] }
+  const mReady = { name: 'docker', state: 'ready' }
+
+  // 1. Uncommitted changes + running command (uses per-workspace overlayBytes from info)
+  const dirty = M.deleteSandboxPlan({
+    sandbox: sbRunning,
+    machine: mReady,
+    space: { bytes: 30 * 1024 * 1024, overlays: 160 * 1024 },
+    info: {
+      name: 'box-1',
+      state: 'ready',
+      project: 's1/p',
+      machine: 'docker',
+      image: null,
+      workspaces: [{ ws: 'box-1:w1', branch: 'exp', path: '/w1', state: 'ready', overlayBytes: 160 * 1024 }],
+    },
+    activity: {
+      name: 'box-1',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-1:w1', branch: 'exp', running: [{ program: 'npm test', started: 1 }], changes: { files: 12 } }],
+    },
+  })
+  assert.equal(dirty.requireName, true)
+  assert.equal(dirty.hasRunning, true)
+  assert.deepEqual(dirty.lose, [
+    { words: { key: 'delLoseChanges', values: { branch: 'exp', n: '12', size: '160 KiB' } } },
+    { words: { key: 'delLoseRunning', values: { cmd: 'npm test' } } },
+  ])
+  assert.deepEqual(dirty.keep, [
+    { key: 'delKeepCommitted', values: { branch: 'exp' } },
+    { key: 'delKeepFree', values: { size: '30 MiB' } },
+  ])
+
+  // 2. Clean workspace (0 uncommitted files, no running commands): 1-click delete (no typed name)
+  const clean = M.deleteSandboxPlan({
+    sandbox: sbRunning,
+    machine: mReady,
+    space: { bytes: 10 * 1024 * 1024, overlays: 0 },
+    activity: {
+      name: 'box-1',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-1:w1', branch: 'exp', running: [], changes: { files: 0 } }],
+    },
+  })
+  assert.equal(clean.requireName, false)
+  assert.equal(clean.hasRunning, false)
+  assert.deepEqual(clean.lose, [{ words: { key: 'delLoseNothing' }, none: true }])
+
+  // 3. Clean workspace WITH a running command: no typed name, hasRunning true, and no "nothing is lost" contradiction
+  const cleanRunning = M.deleteSandboxPlan({
+    sandbox: sbRunning,
+    machine: mReady,
+    space: { bytes: 10 * 1024 * 1024, overlays: 0 },
+    activity: {
+      name: 'box-1',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-1:w1', branch: 'exp', running: [{ program: 'sleep 30', started: 1 }], changes: { files: 0 } }],
+    },
+  })
+  assert.equal(cleanRunning.requireName, false)
+  assert.equal(cleanRunning.hasRunning, true)
+  assert.deepEqual(cleanRunning.lose, [
+    { words: { key: 'delLoseRunning', values: { cmd: 'sleep 30' } } },
+  ])
+
+  // 4. Unreadable changes (stopped sandbox / stopped machine / activity null): requires typing name and shows unreadable message
+  const stoppedUnread = M.deleteSandboxPlan({
+    sandbox: { name: 'box-1', state: 'broken', reason: 'lost', live: false, workspaces: 1, branches: ['exp', 'draft'] },
+    machine: mReady,
+    space: { bytes: 25 * 1024 * 1024, overlays: null },
+    activity: null,
+  })
+  assert.equal(stoppedUnread.requireName, true)
+  assert.equal(stoppedUnread.hasRunning, false)
+  assert.deepEqual(stoppedUnread.lose, [{ words: { key: 'delLoseChangesUnknown' } }])
+  assert.deepEqual(stoppedUnread.keep, [
+    { key: 'delKeepCommittedMany', values: { branch: 'exp, draft' } },
+    { key: 'delKeepFree', values: { size: '25 MiB' } },
+  ])
+
+  // 5. Zero workspaces: 1-click delete, no bogus "on branch —"
+  const emptyWs = M.deleteSandboxPlan({
+    sandbox: { name: 'box-0', state: 'ready', live: true, workspaces: 0, branches: [] },
+    machine: mReady,
+    space: { bytes: null, overlays: null },
+    activity: { name: 'box-0', state: 'ready', workspaces: [] },
+  })
+  assert.equal(emptyWs.requireName, false)
+  assert.deepEqual(emptyWs.lose, [{ words: { key: 'delLoseNothing' }, none: true }])
+  assert.deepEqual(emptyWs.keep, [{ key: 'delKeepCommittedAny' }])
+
+  // 6. Dirty workspaces without per-workspace overlayBytes: NEVER substitutes sandbox total overlays; shows size-unknown wording; singular 1 file uses *One key
+  const noWsBytes = M.deleteSandboxPlan({
+    sandbox: { name: 'box-2', state: 'ready', live: true, workspaces: 2, branches: ['a', 'b'] },
+    machine: mReady,
+    space: { bytes: 5 * 1024 * 1024, overlays: 8192 },
+    activity: {
+      name: 'box-2',
+      state: 'ready',
+      workspaces: [
+        { name: 'w1', ws: 'box-2:w1', branch: 'a', running: [], changes: { files: 1 } },
+        { name: 'w2', ws: 'box-2:w2', branch: 'b', running: [], changes: { files: 4 } },
+      ],
+    },
+  })
+  assert.equal(noWsBytes.requireName, true)
+  assert.deepEqual(noWsBytes.lose, [
+    { words: { key: 'delLoseChangesNoSizeOne', values: { branch: 'a', n: '1' } } },
+    { words: { key: 'delLoseChangesNoSize', values: { branch: 'b', n: '4' } } },
+  ])
+
+  // 7. Single dirty workspace without overlayBytes also refuses to fake total overlays; stale space omits delKeepFree
+  const singleNoBytesStale = M.deleteSandboxPlan({
+    sandbox: sbRunning,
+    machine: mReady,
+    space: { bytes: 32 * 1024, overlays: 4096, stale: { at: 10, code: 'Busy', message: 'busy' } },
+    activity: {
+      name: 'box-1',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-1:w1', branch: 'exp', running: [], changes: { files: 1 } }],
+    },
+  })
+  assert.deepEqual(singleNoBytesStale.lose, [
+    { words: { key: 'delLoseChangesNoSizeOne', values: { branch: 'exp', n: '1' } } },
+  ])
+  assert.deepEqual(singleNoBytesStale.keep, [
+    { key: 'delKeepCommitted', values: { branch: 'exp' } },
+  ])
+})
+
+test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive refusal in dialog until user checks force, and avoids stale disk bytes', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const closedCalls = []
+  const ctx = makeCtx('zh', {
+    closeSandbox: async (name, force) => {
+      closedCalls.push({ name, force })
+      if (!force) throw new M.HostError('InUse', 'command running in workspace', 409, { running: [{ exec: 'e1' }] })
+      return []
+    },
+  })
+
+  // Case A: dirty + running + per-workspace overlayBytes -> typed name + force checkbox; unforced refusal stays in dialog; forced succeeds
+  globalThis.__rd9 = { ctx }
+  let closed = 0
+  let deleted = 0
+  const dirtyTree = M.mount(M.DeleteSandboxDialog, {
+    name: 'box-1',
+    sandbox: { name: 'box-1', machine: 'docker', project: 's1/p', state: 'ready', live: true, workspaces: 1, branches: ['exp'] },
+    space: { bytes: 30 * 1024 * 1024, overlays: 160 * 1024 },
+    info: {
+      name: 'box-1',
+      state: 'ready',
+      project: 's1/p',
+      machine: 'docker',
+      image: null,
+      workspaces: [{ ws: 'box-1:w1', branch: 'exp', path: '/w1', state: 'ready', overlayBytes: 160 * 1024 }],
+    },
+    activity: {
+      name: 'box-1',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-1:w1', branch: 'exp', running: [{ program: 'npm test', started: 1 }], changes: { files: 12 } }],
+    },
+    onClose: () => { closed += 1 },
+    onDeleted: () => { deleted += 1 },
+  })
+  const dirtyConfirm = M.elements(dirtyTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.ok(dirtyConfirm, 'renders ConfirmDialog')
+  assert.equal(dirtyConfirm.props.name, 'box-1')
+  assert.equal(dirtyConfirm.props.plain, undefined)
+  assert.equal(dirtyConfirm.props.force?.label, M.locales.zh.delForce)
+  const dirtyContent = M.text(dirtyConfirm.props.children)
+  assert.match(dirtyContent, /Workspace exp 里没提交的改动：12 个文件（160 KiB）/)
+  assert.match(dirtyContent, /正在执行的命令 npm test，会被中断/)
+  assert.match(dirtyContent, /已提交的内容，还在分支 exp 上/)
+  assert.match(dirtyContent, /腾出 30 MiB 磁盘空间/)
+
+  await assert.rejects(() => dirtyConfirm.props.run(false), (e) => e?.code === 'InUse')
+  assert.equal(deleted, 0)
+  await dirtyConfirm.props.run(true)
+  assert.equal(deleted, 1)
+  assert.deepEqual(closedCalls, [{ name: 'box-1', force: false }, { name: 'box-1', force: true }])
+
+  // Case B: clean mounted sandbox -> 1st click sends force=false ONLY; MountsActive refusal throws to dialog and unlocks force checkbox; checked click sends force=true
+  const cleanCalls = []
+  let cleanDeleted = 0
+  globalThis.__rd9 = {
+    ctx: makeCtx('zh', {
+      closeSandbox: async (name, force) => {
+        cleanCalls.push({ name, force })
+        if (!force) throw new M.HostError('InUse', 'still holds 1 Workspace(s)', 409, { code: 'MountsActive', workspaces: ['/w/1'] })
+        return []
+      },
+    }),
+  }
+  const cleanTree = M.mount(M.DeleteSandboxDialog, {
+    name: 'box-clean',
+    sandbox: { name: 'box-clean', machine: 'docker', project: 's1/p', state: 'ready', live: true, workspaces: 1, branches: ['main'] },
+    space: { bytes: 12 * 1024 * 1024, overlays: 0 },
+    activity: {
+      name: 'box-clean',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-clean:w1', branch: 'main', running: [], changes: { files: 0 } }],
+    },
+    onClose: () => {},
+    onDeleted: () => { cleanDeleted += 1 },
+  })
+  const cleanConfirm0 = M.elements(cleanTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(cleanConfirm0.props.name, undefined)
+  assert.equal(cleanConfirm0.props.force, undefined)
+  assert.match(M.text(cleanConfirm0.props.children), /没有没提交的改动，不会丢东西/)
+  await assert.rejects(() => cleanConfirm0.props.run(false), (e) => e?.code === 'InUse')
+  assert.equal(cleanDeleted, 0)
+  assert.deepEqual(cleanCalls, [{ name: 'box-clean', force: false }])
+  cleanTree.render()
+  const cleanConfirm1 = M.elements(cleanTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(cleanConfirm1.props.force?.label, M.locales.zh.delForce)
+  await cleanConfirm1.props.run(true)
+  assert.equal(cleanDeleted, 1)
+  assert.deepEqual(cleanCalls, [{ name: 'box-clean', force: false }, { name: 'box-clean', force: true }])
+
+  // Case C: opened without info prop -> loads per-workspace overlayBytes via readSandbox
+  const menuCalls = []
+  globalThis.__rd9 = {
+    ctx: makeCtx('en', {
+      machinesState: {
+        status: 'ready',
+        data: {
+          available: true,
+          machines: [{ name: 'docker', platform: 'docker', state: 'ready', stores: [], sandboxes: [] }],
+          stores: [],
+          postgresql: [],
+          sandboxes: [{ name: 'box-menu', machine: 'docker', project: 's1/p', state: 'ready', live: true, workspaces: 2, branches: ['alpha', 'beta'] }],
+          live: {},
+          features: { forceStop: true, machineSpace: true },
+        },
+        error: null,
+      },
+      sandboxActivity: async () => [{
+        name: 'box-menu',
+        state: 'ready',
+        workspaces: [
+          { name: 'alpha', ws: 'box-menu:alpha', branch: 'alpha', running: [], changes: { files: 1 } },
+          { name: 'beta', ws: 'box-menu:beta', branch: 'beta', running: [], changes: { files: 3 } },
+        ],
+      }],
+      sandboxSpace: async () => ({ machine: 'docker', observedAt: 1, sandboxes: [{ name: 'box-menu', bytes: 20480, overlays: 9999 }] }),
+      readSandbox: async (n) => {
+        menuCalls.push(n)
+        return {
+          name: n,
+          state: 'ready',
+          project: 's1/p',
+          machine: 'docker',
+          image: null,
+          workspaces: [
+            { ws: 'box-menu:alpha', branch: 'alpha', path: '/a', state: 'ready', overlayBytes: 1024 },
+            { ws: 'box-menu:beta', branch: 'beta', path: '/b', state: 'ready', overlayBytes: 2048 },
+          ],
+        }
+      },
+    }),
+  }
+  const menuTree = M.mount(M.DeleteSandboxDialog, { name: 'box-menu', onClose: () => {} })
+  await new Promise(setImmediate)
+  menuTree.render()
+  const menuConfirm = M.elements(menuTree.tree).find((e) => e.type === M.ConfirmDialog)
+  const menuText = M.text(menuConfirm.props.children)
+  assert.deepEqual(menuCalls, ['box-menu'])
+  assert.match(menuText, /Uncommitted changes in Workspace alpha: 1 file \(1 KiB\)/)
+  assert.match(menuText, /Uncommitted changes in Workspace beta: 3 files \(2 KiB\)/)
+
+  // Case D: unreadable (stopped) -> requires typed name and shows unreadable message
+  globalThis.__rd9 = { ctx }
+  const unreadTree = M.mount(M.DeleteSandboxDialog, {
+    name: 'box-lost',
+    sandbox: { name: 'box-lost', machine: 'docker', project: 's1/p', state: 'broken', reason: 'lost', live: false, workspaces: 1, branches: ['exp'] },
+    space: { bytes: 8 * 1024 * 1024, overlays: null },
+    activity: null,
+    onClose: () => {},
+  })
+  const unreadConfirm = M.elements(unreadTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(unreadConfirm.props.name, 'box-lost')
+  assert.match(M.text(unreadConfirm.props.children), /没提交的改动（读不到数量）/)
+})
+
+test('StopMachineDialog uses plain ConfirmDialog with mStopTitle/mStopBody/mStopAction and runs stop', async () => {
+  for (const lang of ['en', 'zh']) {
+    const calls = []
+    globalThis.__rd9 = { ctx: makeCtx(lang) }
+    const tree = M.mount(M.StopMachineDialog, {
+      m: { name: 'docker', platform: 'docker', state: 'ready', stores: [], sandboxes: [] },
+      onClose: () => {},
+      run: async (key, action, opts) => { calls.push({ key, action, opts }); return true },
+    })
+    const dlg = M.elements(tree.tree).find((e) => e.type === M.ConfirmDialog)
+    assert.ok(dlg, `${lang}: uses ConfirmDialog`)
+    assert.equal(dlg.props.plain, true)
+    assert.equal(dlg.props.title, fill(M.locales[lang].mStopTitle, { machine: 'docker' }))
+    assert.equal(dlg.props.body, M.locales[lang].mStopBody)
+    assert.equal(dlg.props.action, M.locales[lang].mStopAction)
+    await dlg.props.run(false)
+    assert.deepEqual(calls, [{ key: 'stop', action: { kind: 'stop', name: 'docker' }, opts: { rethrow: true } }])
+  }
+})
+
+test('ForceStopDialog ignores immediate press within settle window and PowerButton keeps stable hooks when pending changes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const calls = []
+  globalThis.__rd9 = { ctx: makeCtx('en') }
+  const m = { name: 'lima-1', platform: 'lima', state: 'ready', stores: [], sandboxes: [] }
+
+  // Compact PowerButton must not throw "Hook count changed" when pending moves from null to 'stop'
+  const power = M.mount(M.PowerButton, { m, pending: null, compact: true, run: async () => true })
+  power.render({ m, pending: 'stop', compact: true, run: async () => true })
+
+  // ForceStopDialog blocks immediate confirmation within 600ms and executes after settle
+  const dialogs = M.mount(M.MachineDialogs, {
+    m,
+    dialog: 'force-stop',
+    pending: null,
+    onClose: () => {},
+    run: async (...args) => { calls.push(args); return true },
+  })
+  const fsTree = M.mount(dialogs.tree.props.children.type, dialogs.tree.props.children.props)
+  const dlg = M.elements(fsTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.ok(dlg)
+  await dlg.props.run(false)
+  assert.deepEqual(calls, [], 'immediate confirmation within 600ms is dropped')
+  t.mock.timers.tick(650)
+  await dlg.props.run(false)
+  assert.deepEqual(calls, [['stop', { kind: 'stop', name: 'lima-1', force: true }, { rethrow: true }]])
+})
