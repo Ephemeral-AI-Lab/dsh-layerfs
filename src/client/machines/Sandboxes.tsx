@@ -21,7 +21,7 @@ import {
 import { nativeGlyphOs, osOfView } from './needs.ts'
 import { statsAskable } from './stats.ts'
 import { useSpaceOffered } from './SpaceViews.tsx'
-import { useQuery, type Query } from '../ui/use-query.ts'
+import { cachedAnswer, useQuery, type Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
 
 const POLL_MS = 15_000
@@ -196,13 +196,23 @@ export function suggestSandboxName(opts: {
   const rawStem = trimmed
     ? (match ? match[1]! : trimmed)
     : (opts.projectName ?? opts.project?.split('/').pop() ?? 'sandbox')
-  const stem = rawStem.toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '').slice(0, 50) || 'sandbox'
-  const start = trimmed ? (match ? Number(match[2]) + 1 : 2) : 1
+  const baseStem = rawStem.toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '') || 'sandbox'
+  let n = trimmed ? (match ? BigInt(match[2]!) + 1n : 2n) : 1n
+  let wrapped = false
   const takenSet = new Set(opts.taken)
-  for (let n = start; ; n++) {
-    const candidate = `${stem}-${n}`
+  for (; ; n += 1n) {
+    let suffix = n.toString()
+    if (suffix.length > 61) {
+      if (wrapped) break
+      wrapped = true
+      n = 1n
+      suffix = '1'
+    }
+    const stem = baseStem.slice(0, Math.min(50, 62 - suffix.length))
+    const candidate = `${stem}-${suffix}`
     if (!takenSet.has(candidate) && !BUILT_IN.has(candidate) && SANDBOX_NAME.test(candidate)) return candidate
   }
+  return 'sandbox-1'
 }
 
 /** Whether `project` can run on `machine`. */
@@ -217,31 +227,25 @@ export function projectSupportsMachine(
 
 function useProjectBranches(project: string): { names: string[], loading: boolean, error: unknown } {
   const { api } = useMachinesContext()
-  const [state, setState] = useState<{ project: string, names: string[], loading: boolean, error: unknown }>({ project: '', names: [], loading: false, error: null })
-  useEffect(() => {
-    if (!project || typeof api?.call !== 'function') {
-      setState({ project, names: [], loading: false, error: null })
-      return undefined
+  const key = project ? `project-branches:${project}` : undefined
+  const query = useQuery<{ project: string, names: string[] }>(async () => {
+    if (!project || typeof api?.call !== 'function') return { project, names: [] }
+    const all: string[] = []
+    const seen = new Set<string>()
+    for (let pos: string | null = '0'; pos !== null;) {
+      if (seen.has(pos)) break
+      seen.add(pos)
+      const listed: { items?: { name: string }[], next?: string | null } = await api.call('GET', `/api/projects/${enc(project)}/branches?pos=${enc(pos)}`)
+      all.push(...(listed?.items ?? []).map((b) => b.name).filter((b) => b && b !== 'main'))
+      pos = listed?.next ?? null
     }
-    let live = true
-    setState((prev) => ({ project, names: prev.project === project ? prev.names : [], loading: true, error: null }))
-    void (async () => {
-      try {
-        const all: string[] = []
-        for (let pos: string | null = '0', n = 0; pos !== null && n < 20; n++) {
-          const listed: { items?: { name: string }[], next?: string | null } = await api.call('GET', `/api/projects/${enc(project)}/branches?pos=${enc(pos)}`)
-          all.push(...(listed?.items ?? []).map((b) => b.name).filter((b) => b && b !== 'main'))
-          pos = listed?.next ?? null
-        }
-        if (live) setState({ project, names: [...new Set(all)], loading: false, error: null })
-      } catch (error) {
-        if (live) setState({ project, names: [], loading: false, error })
-      }
-    })()
-    return () => { live = false }
-  }, [api, project])
-  if (state.project !== project) return { names: [], loading: !!project, error: null }
-  return { names: state.names, loading: state.loading, error: state.error }
+    return { project, names: [...new Set(all)] }
+  }, [api, project], { cache: key })
+
+  if (!project || typeof api?.call !== 'function') return { names: [], loading: false, error: null }
+  const cached = query.data?.project === project ? query.data : cachedAnswer<{ project: string, names: string[] }>(key)
+  if (cached?.project !== project) return { names: [], loading: query.loading, error: query.loading ? null : query.error }
+  return { names: cached.names, loading: query.loading, error: query.error }
 }
 
 export interface NewSandboxDialogProps {
@@ -296,8 +300,9 @@ export function NewSandboxDialog({
     return all
   }, [projects.data, lockedMachine, knownMachines])
 
+  const initialMount = initialBranch && initialBranch !== 'main' ? initialBranch : ''
   const [project, setProject] = useState(initialProject ?? '')
-  const [branch, setBranch] = useState(() => (initialBranch && initialBranch !== 'main' ? initialBranch : ''))
+  const [branch, setBranch] = useState(initialMount)
   const [machineName, setMachineName] = useState(initialMachine?.name ?? '')
   const [name, setName] = useState(() => (initialProject || from ? suggestSandboxName({ project: initialProject, from, taken }) : ''))
   const [busy, setBusy] = useState(false)
@@ -383,7 +388,7 @@ export function NewSandboxDialog({
       onClose()
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
-  const showContinueNote = !!(from && branch && (!initialProject || project === initialProject))
+  const showContinueNote = !!(from && initialMount && branch === initialMount && (!initialProject || project === initialProject))
   const canPickPgMachine = !lockedMachine && selectedProj?.kind === 'postgresql' && pgMachines.length > 1
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} title={t('newTitle')} closeLabel={t('close')} className={css.dialog} contentClassName={css.dialogContent}

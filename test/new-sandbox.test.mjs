@@ -397,3 +397,82 @@ test('RD10 locale keys match EN/ZH placeholders and contain no forbidden words',
     }
   }
 })
+
+test('suggestSandboxName terminates cleanly on long numeric suffixes within 63 chars', () => {
+  const name25 = `review-${'9'.repeat(25)}`
+  const out25 = M.suggestSandboxName({ from: name25, taken: [name25] })
+  assert.notEqual(out25, name25)
+  assert.match(out25, /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/)
+
+  const name61 = `a-${'9'.repeat(61)}`
+  const out61 = M.suggestSandboxName({ from: name61, taken: [name61] })
+  assert.notEqual(out61, name61)
+  assert.match(out61, /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/)
+})
+
+test('changing Continue branch hides source commit notice; reopening same project keeps cached branches', async () => {
+  let reads = 0
+  let release
+  const pending = new Promise((r) => { release = r })
+  const base = makeCtx('en')
+  const proj = 'notes/cache-proj'
+  base.ctx.projects = async () => [
+    { name: 'cache-proj', key: proj, kind: 'sqlite', machine: 'native' },
+    { name: 'core', key: 'crm/core', kind: 'sqlite', machine: 'docker' },
+  ]
+  base.ctx.api.call = async (_method, path) => {
+    const pos = new URLSearchParams(path.split('?')[1] ?? '').get('pos') ?? '0'
+    if (path.includes('cache-proj')) {
+      reads++
+      if (reads <= 22) {
+        const n = Number(pos)
+        const items = n === 20 ? [{ name: 'draft' }, { name: 'exp' }, { name: 'z-last' }] : Array.from({ length: 5 }, (_, i) => ({ name: `b-${n}-${i}` }))
+        return { items: n === 0 ? [{ name: 'main' }, ...items] : items, next: n < 20 ? String(n + 1) : null }
+      }
+      return pending
+    }
+    return { items: [{ name: 'main' }, { name: 'other-only' }], next: null }
+  }
+  globalThis.__rd10 = { ctx: base.ctx }
+  const native = base.ctx.useMachines((s) => s.data.machines[0])
+
+  const first = M.mount(M.NewSandboxDialog, {
+    machine: native,
+    taken: ['abc-2'],
+    project: proj,
+    branch: 'draft',
+    from: 'abc-2',
+    onClose: () => {},
+  })
+  for (let i = 0; i < 4; i++) await first.settle()
+  const branchSel = M.elements(first.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch')
+  assert.ok(branchSel.props.options.some((o) => o.value === 'z-last'), 'page 21 branch must be selectable')
+  assert.equal(branchSel.props.options.some((o) => o.value === 'main'), false)
+
+  // Switching branch removes "from abc-2's last commit" notice; switching back restores it
+  branchSel.props.onChange('exp')
+  first.render()
+  assert.doesNotMatch(M.text(expand(first.tree)), /last commit/)
+  branchSel.props.onChange('draft')
+  first.render()
+  assert.match(M.text(expand(first.tree)), /Mounts draft from abc-2’s last commit/)
+
+  // Reopen same project while refresh is pending: previous branches remain selectable
+  const reopened = M.mount(M.NewSandboxDialog, {
+    machine: native,
+    taken: ['abc-2'],
+    project: proj,
+    onClose: () => {},
+  })
+  await reopened.settle()
+  const reopenedBranches = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch').props.options.map((o) => o.value)
+  assert.ok(reopenedBranches.includes('z-last'))
+
+  // Switch to another project: does not leak previous project's branches
+  const projSel = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Project')
+  projSel.props.onChange('crm/core')
+  reopened.render()
+  const switchedBranches = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch').props.options.map((o) => o.value)
+  assert.equal(switchedBranches.includes('z-last'), false)
+  release({ items: [{ name: 'z-last' }], next: null })
+})
