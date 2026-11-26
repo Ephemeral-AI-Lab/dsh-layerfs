@@ -337,21 +337,50 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.equal(listEl.props.hasExternalFilter, false)
   assert.equal(listEl.props.rows.length, 4)
 
-  // Clicking a machine chip with 0 Sandboxes keeps SandboxList mounted with No matching Sandboxes + Clear filters
+  // Clicking a machine chip with 0 Sandboxes keeps SandboxList mounted AND keeps its toolbar
+  // (search, SegmentedControl, sort) so active filters like Running can be clicked off directly
   const singleFleet = makeFleet({
     sandboxes: [{ name: 'box-1', machine: 'native', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] }],
   })
   globalThis.__rd4 = makeCtx('en', { fleet: singleFleet })
   const zeroEl = M.mount(M.HomeSandboxes, {})
   let zeroList = M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList)
+  const zeroHost = M.mount(() => M.SandboxList({
+    rows: zeroList.props.rows,
+    beforeToolbar: zeroList.props.beforeToolbar,
+    hasExternalFilter: zeroList.props.hasExternalFilter,
+    onClearExternalFilter: zeroList.props.onClearExternalFilter,
+    onOpen: zeroList.props.onOpen,
+    onDelete: zeroList.props.onDelete,
+    t: enMT,
+    disableReads: true,
+  }), {})
+  M.elements(expand(zeroHost.tree)).find((el) => el.type === 'SegmentedControl').props.onChange('running')
+  zeroHost.render()
+  assert.equal(M.elements(expand(zeroHost.tree)).find((el) => el.type === 'SegmentedControl').props.value, 'running')
+
   const dockerChip = M.elements(expand(zeroList.props.beforeToolbar)).find((el) => el.type === 'button' && el.props['data-machine-chip'] === 'docker')
   dockerChip.props.onClick()
   zeroEl.render()
   zeroList = M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList)
   assert.ok(zeroList, 'SandboxList must remain mounted when filtering to a 0-Sandbox machine')
   assert.deepEqual(zeroList.props.rows, [])
-  assert.equal(zeroList.props.emptyTitle, 'No matching Sandboxes')
-  assert.ok(M.elements(expand(zeroList.props.beforeToolbar)).find((el) => el.props['data-machine-strip']))
+  assert.equal(zeroList.props.hasExternalFilter, true)
+  zeroHost.render()
+  let zeroSbTree = expand(zeroHost.tree)
+  assert.ok(M.elements(zeroSbTree).find((el) => el.props['data-machine-strip']))
+  assert.ok(M.elements(zeroSbTree).find((el) => el.type === 'Input'), 'search input stays visible at 0 rows')
+  assert.ok(M.elements(zeroSbTree).find((el) => el.type?.name === 'MenuSelect'), 'sort menu stays visible at 0 rows')
+  let zeroSeg = M.elements(zeroSbTree).find((el) => el.type === 'SegmentedControl')
+  assert.ok(zeroSeg, 'segment control stays visible at 0 rows')
+  assert.equal(zeroSeg.props.value, 'running', 'Running filter stays active at 0 rows')
+  assert.deepEqual(zeroSeg.props.options.map((o) => o.label), ['All 0', 'Running 0'])
+  assert.match(M.text(zeroSbTree), /No matching Sandboxes/)
+  zeroSeg.props.onChange('all')
+  zeroHost.render()
+  zeroSbTree = expand(zeroHost.tree)
+  zeroSeg = M.elements(zeroSbTree).find((el) => el.type === 'SegmentedControl')
+  assert.equal(zeroSeg.props.value, 'all', 'Running filter can be clicked off directly at 0 rows')
   zeroList.props.onClearExternalFilter()
   zeroEl.render()
   assert.equal(M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList).props.rows.length, 1)

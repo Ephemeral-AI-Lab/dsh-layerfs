@@ -643,7 +643,7 @@ export function SandboxList({
   if (error != null && rows.length === 0) {
     return renderMachineError({ t, error, title: t('sbListLoadError'), onRetry })
   }
-  if (rows.length === 0) {
+  if (rows.length === 0 && !hasExternalFilter) {
     return (
       <div className={css.listWrap}>
         {beforeToolbar}

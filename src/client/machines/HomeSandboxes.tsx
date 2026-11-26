@@ -165,7 +165,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
 
   const [selectedMachine, setSelectedMachine] = useState<string | null>(null)
-  const [resetKey, setResetKey] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Set<string>>(() => new Set())
 
@@ -352,26 +351,13 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     ? summary.records.find((r) => r.name === deleteTarget)
     : undefined
 
-  const clearFilters = () => {
-    setSelectedMachine(null)
-    setResetKey((n) => n + 1)
-  }
-
   return (
     <>
       <SandboxList
-        key={resetKey}
         rows={filteredRows}
         beforeToolbar={<>{strip}{staleNotice}{failedBanner}</>}
         hasExternalFilter={selectedMachine !== null}
-        onClearExternalFilter={clearFilters}
-        emptyTitle={t('sbListNoMatch')}
-        emptyBody=""
-        emptyAction={(
-          <Button variant="outline" size="sm" onClick={clearFilters}>
-            {t('clearFilters')}
-          </Button>
-        )}
+        onClearExternalFilter={() => setSelectedMachine(null)}
         onOpen={handleOpen}
         onOpenMachine={(machine) => go({ kind: 'machine', name: machine, tab: 'overview' })}
         onDelete={(name) => setDeleteTarget(name)}
