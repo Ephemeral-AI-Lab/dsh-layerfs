@@ -412,7 +412,6 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     })
     if (id.startsWith('machine:')) return [root, sectionCrumb('machines', t('ovMachines')), machineCrumb(body, true)]
     if (id.startsWith('sandbox:')) {
-      const machine = body.slice(0, body.indexOf('/'))
       const name = body.slice(body.indexOf('/') + 1)
       const beside: Sibling[] = sandboxes
         .map((b) => ({
@@ -420,7 +419,8 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           label: shortSandbox(b.name),
           meta: [b.machine ? machineWord(b.machine) : null, b.project ? t('jumpBound', { project: b.project }) : null].filter(Boolean).join(' · ') || undefined,
         }))
-      return [root, { key: 'section:sandboxes', label: t('jumpSandboxes'), go: () => { setSection('machines'); history.open('overview') } }, { key: id, label: shortSandbox(name), id, siblings: beside }]
+      // No Sandboxes section exists on HomeOverview here yet (RD4 adds it); avoid routing Sandbox crumb to Machines.
+      return [root, { key: 'section:sandboxes', label: t('jumpSandboxes') }, { key: id, label: shortSandbox(name), id, siblings: beside }]
     }
     if (id.startsWith('store:') || id.startsWith('project:')) {
       const storeName = id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body

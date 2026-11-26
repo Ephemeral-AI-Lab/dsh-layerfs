@@ -59,7 +59,8 @@ export function SandboxHeader({
   const stopped = uiState === 'stopped'
   const transitioning = uiState === 'creating' || uiState === 'deleting'
   const project = info?.project ?? listed?.project ?? null
-  const branches = [...new Set((info?.workspaces ?? []).map((w) => w.branch).filter(Boolean))]
+  const detailBranches = (info?.workspaces ?? []).map((w) => w.branch).filter(Boolean)
+  const branches = [...new Set(detailBranches.length > 0 ? detailBranches : (listed?.branches ?? []).filter(Boolean))]
   const rawCreated = info?.created
   const created = rawCreated != null ? dateTime(rawCreated < 1e12 ? rawCreated * 1000 : rawCreated) : null
 

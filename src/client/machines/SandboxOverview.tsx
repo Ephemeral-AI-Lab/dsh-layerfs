@@ -33,6 +33,7 @@ import { useSandboxActivity } from './Sandboxes.tsx'
 import { NewWorkspace } from './SandboxTerminals.tsx'
 import { sandboxSpaceReason, spaceSize } from './space.ts'
 import { useMachineSpace } from './SpaceViews.tsx'
+import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { orderWorkspaces } from './terminal.ts'
 import { shortDigest } from '../../shared/doctor.ts'
 import css from './machines.module.css'
@@ -42,7 +43,10 @@ export interface SandboxOverviewProps {
   machine: string
   uiState: SandboxUiState | (string & {})
   info: SandboxInfo | null
+  listedWorkspaces?: number | null
   loading: boolean
+  error?: unknown
+  onRetry?: () => void
   fallback: ReactNode
   onWorkspaces: (ws?: string) => void
   onOpenFiles: (path?: string) => void
@@ -51,7 +55,7 @@ export interface SandboxOverviewProps {
 }
 
 export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
-  const { name, machine, uiState, info, loading, fallback, onWorkspaces, onOpenFiles, onChanged, hasFiles } = p
+  const { name, machine, uiState, info, listedWorkspaces = null, loading, error = null, onRetry, fallback, onWorkspaces, onOpenFiles, onChanged, hasFiles } = p
   const { useMachines } = useMachinesContext()
   const metrics = useMachines((s) => (s.data?.available ? s.data.features?.inspect?.machineStats === true : false))
   const activity = useSandboxActivity(uiState === 'running' || uiState === 'machineDown' ? [name] : [])
@@ -74,7 +78,10 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
       <WorkspacesCard
         name={name}
         info={info}
+        listedWorkspaces={listedWorkspaces}
         loading={loading}
+        error={error}
+        onRetry={onRetry}
         activity={activity.data?.[name]}
         uiState={uiState}
         hasFiles={hasFiles}
@@ -100,7 +107,7 @@ function formatDoing(
   const actWs = activityRow?.workspaces?.find(
     (a) => (a.ws && a.ws === ws.ws) || a.name === workspaceName(ws) || (a.branch && a.branch === ws.branch),
   )
-  const runs = ws.running && ws.running.length > 0 ? ws.running : (actWs?.running ?? [])
+  const runs = actWs && actWs.running != null ? actWs.running : (ws.running ?? [])
   if (runs.length > 0) {
     const first = runs[0]!
     const cmd = first.program?.trim() || t('stRunning')
@@ -125,11 +132,14 @@ function formatChanges(
 }
 
 function WorkspacesCard({
-  name, info, loading, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
+  name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
 }: {
   name: string
   info: SandboxInfo | null
+  listedWorkspaces: number | null
   loading: boolean
+  error: unknown
+  onRetry?: (() => void) | undefined
   activity: SandboxActivity | undefined
   uiState: string
   hasFiles: boolean
@@ -149,29 +159,57 @@ function WorkspacesCard({
       ? t('sbMountDisabledStopped')
       : undefined
   const nowMs = Date.now()
+  const skRows = listedWorkspaces != null && listedWorkspaces > 0 ? Math.min(listedWorkspaces, 3) : 2
 
   return (
     <section className={css.sbPanel} data-sandbox-workspaces={name}>
       <header className={css.sbPanelHead}>
         <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
-        {offer.show && (
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<IconPlusOutlineRegular size={13} />}
-            disabled={!canMount}
-            title={mountTip}
-            onClick={() => setMounting(true)}
-          >
-            {t('actMount')}
-          </Button>
-        )}
+        <div className={css.sbPanelAside}>
+          {!info && listedWorkspaces != null && (
+            <span>{t('sbovMounted', { n: String(listedWorkspaces) })}</span>
+          )}
+          {offer.show && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<IconPlusOutlineRegular size={13} />}
+              disabled={!canMount}
+              title={mountTip}
+              onClick={() => setMounting(true)}
+            >
+              {t('actMount')}
+            </Button>
+          )}
+        </div>
       </header>
 
       {!info ? (
-        loading ? <Loading label={t('readingSandbox')} /> : <p className={css.muted}>{t('sbNoWorkspacesBody')}</p>
+        loading && error == null ? (
+          <MachineSkeleton label={t('readingSandbox')}>
+            {Array.from({ length: skRows }, (_, i) => (
+              <SkeletonBlock key={i} className={css.skListRow} />
+            ))}
+          </MachineSkeleton>
+        ) : (
+          <MachineError
+            compact
+            error={error ?? null}
+            title={t('readSandboxFailed')}
+            retryLabel={t('retry')}
+            onRetry={onRetry}
+          />
+        )
       ) : workspaces.length === 0 ? (
-        <p className={css.muted}>{t('sbNoWorkspacesBody')}</p>
+        <MachineEmpty
+          compact
+          title={t('sbNoWorkspacesBody')}
+          action={canMount ? (
+            <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)}>
+              {t('actMount')}
+            </Button>
+          ) : undefined}
+        />
       ) : (
         <div className={css.sbMounts}>
           {workspaces.map((ws) => {
@@ -230,7 +268,10 @@ function SpaceCard({ name, machine, uiState, metrics }: { name: string, machine:
   const cpuNow = fig && !fig.gap ? latest(fig.cpu) : null
   const memNow = fig && !fig.gap ? fig.row?.usage?.memoryCurrent ?? null : null
   const memText = memNow != null ? gib(memNow) : null
-  const cpuText = cpuNow?.v != null ? processors(cpuNow.v) : null
+  const cpuUsed = cpuNow?.v != null ? processors(cpuNow.v) : null
+  const cpuText = cpuUsed != null
+    ? (fig?.cpus != null ? t('cpuOfTotal', { used: cpuUsed, total: String(fig.cpus) }) : cpuUsed)
+    : null
   const perfText = uiState === 'running'
     ? memText && cpuText
       ? t('memCpuLine', { mem: memText, cpu: cpuText })

@@ -137,7 +137,10 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
             machine={machine}
             uiState={uiState}
             info={info}
+            listedWorkspaces={listed?.workspaces ?? null}
             loading={detail.error == null}
+            error={detail.error}
+            onRetry={detail.reload}
             fallback={info ? <UsageLine info={info} /> : null}
             onWorkspaces={openTerminals}
             onOpenFiles={openFiles}

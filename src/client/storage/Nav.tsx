@@ -213,7 +213,7 @@ function CrumbView({ crumb: c, current, t, onOpen }: { crumb: Crumb, current: bo
   }
   return (
     <span className={css.crumbPair}>
-      <button type="button" className={css.crumb} onClick={c.go}>{body}</button>
+      {c.go ? <button type="button" className={css.crumb} onClick={c.go}>{body}</button> : <span className={css.crumb}>{body}</span>}
       {switcher ? menu(
         <button type="button" className={css.crumbMore} aria-label={t('crumbSwitch', { name: c.label })} title={t('crumbSwitch', { name: c.label })}
           aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>

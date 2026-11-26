@@ -120,7 +120,7 @@ function makeCtx(lang = 'en', opts = {}) {
   const snapshot = {
     loaded: true,
     now: 1_700_000_060_000,
-    tick: 1,
+    tick: 15_000,
     machines: {
       native: {
         points: [[1_700_000_060_000, 0, null]],
@@ -148,12 +148,14 @@ function makeCtx(lang = 'en', opts = {}) {
         closedAt: null,
         points: [
           {
+            seq: 1,
             t: 1_700_000_050_000,
-            values: { state: 'ready', usage: { cpuUsec: 0, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 256 * 1024 * 1024, pids: 4 } },
+            values: { observedAt: 1_700_000_050_000, state: 'ready', usage: { cpuUsec: 0, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 256 * 1024 * 1024, pids: 4 } },
           },
           {
+            seq: 2,
             t: 1_700_000_060_000,
-            values: { state: 'ready', usage: { cpuUsec: 300_000, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 512 * 1024 * 1024, pids: 4 } },
+            values: { observedAt: 1_700_000_060_000, state: 'ready', usage: { cpuUsec: 4_000_000, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 512 * 1024 * 1024, pids: 4 } },
           },
         ],
       },
@@ -347,7 +349,7 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
   assert.match(html, /Terminal/)
   assert.match(html, /Files/)
   assert.match(html, /Space/)
-  assert.match(html, /Memory 256 MiB/)
+  assert.match(html, /Memory 256 MiB · CPU 0\.4 \/ 8/)
   assert.match(html, /512 MiB/)
   assert.match(html, /data-part="changes"/)
   assert.match(html, /data-part="files"/)
@@ -364,10 +366,68 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
   assert.doesNotMatch(html, /data-ov-usage=/)
 })
 
-test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under Sandboxes without intermediate machine crumb', () => {
+test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under non-navigable Sandboxes crumb when no Sandboxes section exists', () => {
   const src = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')
   const match = src.match(/if \(id\.startsWith\('sandbox:'\)\) \{[\s\S]*?\n\s{4}\}/)
   assert.ok(match, 'crumbsOf sandbox branch exists')
   assert.doesNotMatch(match[0], /machineCrumb\(/, 'sandbox breadcrumb must not include machine crumb')
+  assert.doesNotMatch(match[0], /setSection\(['"]machines['"]\)/, 'sandbox breadcrumb must not route to machines')
   assert.match(match[0], /jumpSandboxes/, 'sandbox breadcrumb must use Sandboxes section label')
+  const navSrc = readFileSync(join(root, 'src/client/storage/Nav.tsx'), 'utf8')
+  assert.match(navSrc, /c\.go \? <button[^>]*>\{body\}<\/button> : <span[^>]*>\{body\}<\/span>/)
+})
+
+test('C2/C3: SandboxHeader keeps listed branches when detail is null, and SandboxOverview uses RD11 error/skeleton states without empty lie', () => {
+  const headerHtml = render(createElement(M.SandboxHeader, {
+    name: 'dev-box',
+    machine: 'lima1',
+    machineTitle: 'lima1 (Lima)',
+    parent: { name: 'lima1', platform: 'lima', backend: 'lima', state: 'ready', cpus: 4, memory: 4096, disk: 20480, stores: [], sandboxes: [] },
+    info: null,
+    listed: { name: 'dev-box', machine: 'lima1', project: 'alpha', state: 'ready', live: true, workspaces: 2, branches: ['draft', 'build'] },
+    uiState: 'running',
+    closing: { busy: false, error: null, unknown: null, close: async () => true, forceAllowed: false, uncertain: false },
+    onOpenTerminals: () => {},
+    onMachine: () => {},
+    onDeleted: () => {},
+  }), 'zh')
+  assert.match(headerHtml, /分支 draft, build/)
+
+  const errHtml = render(createElement(M.SandboxOverview, {
+    name: 'dev-box',
+    machine: 'native',
+    uiState: 'running',
+    info: null,
+    listedWorkspaces: 2,
+    loading: false,
+    error: { code: 'Busy', message: 'review refusal' },
+    onRetry: () => {},
+    fallback: null,
+    onWorkspaces: () => {},
+    onOpenFiles: () => {},
+    onChanged: () => {},
+    hasFiles: true,
+  }))
+  assert.match(errHtml, /2 mounted/)
+  assert.match(errHtml, /role="alert"/)
+  assert.match(errHtml, /Busy: review refusal/)
+  assert.match(errHtml, /Try again/)
+  assert.doesNotMatch(errHtml, /No Workspaces mounted yet/)
+
+  const skHtml = render(createElement(M.SandboxOverview, {
+    name: 'dev-box',
+    machine: 'native',
+    uiState: 'running',
+    info: null,
+    listedWorkspaces: 2,
+    loading: true,
+    error: null,
+    fallback: null,
+    onWorkspaces: () => {},
+    onOpenFiles: () => {},
+    onChanged: () => {},
+    hasFiles: true,
+  }))
+  assert.match(skHtml, /role="status"/)
+  assert.doesNotMatch(skHtml, /No Workspaces mounted yet/)
 })
