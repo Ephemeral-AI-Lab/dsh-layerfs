@@ -16,7 +16,7 @@ import { useMachinesContext } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { agoWords } from './images.ts'
 import { overlayCount, sandboxSpaceCell, type MachineSandbox, type SandboxInfo } from './model.ts'
-import { NewSandboxDialog, useMachineSandboxSpace } from './Sandboxes.tsx'
+import { NewSandboxDialog, sandboxContinueState, useMachineSandboxSpace } from './Sandboxes.tsx'
 import { spaceSize } from './space.ts'
 import css from './machines.module.css'
 
@@ -32,21 +32,6 @@ export interface SandboxStoppedProps {
   onViewFiles: () => void
   onOpenLog?: (() => void) | undefined
   onDeleted?: (() => void) | undefined
-}
-
-function uniqueBranches(
-  listedBranches: readonly string[] | null | undefined,
-  info: SandboxInfo | null,
-): string[] {
-  const raw = listedBranches ?? info?.workspaces.map((w) => w.branch).filter((b): b is string => !!b) ?? []
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const b of raw) {
-    if (!b || seen.has(b)) continue
-    seen.add(b)
-    out.push(b)
-  }
-  return out
 }
 
 export function SandboxStopped({
@@ -68,7 +53,7 @@ export function SandboxStopped({
     ? t('spWhat', { machine: machineTitle, ago: tw(ago) })
     : t('spWhatNoTime', { machine: machineTitle })
 
-  const branchList = uniqueBranches(branches ?? sandbox?.branches, info)
+  const { branches: branchList, dialogProps } = sandboxContinueState({ name, info, listed: sandbox, branches })
   const branchText = branchList.join(t('tipJoinNames'))
   const committedText = branchList.length === 0
     ? t('spCommittedNone')
@@ -154,7 +139,7 @@ export function SandboxStopped({
         <NewSandboxDialog
           machine={parentMachine}
           taken={takenNames}
-          image={info?.image ?? sandbox?.image ?? undefined}
+          {...dialogProps}
           onClose={() => setCreating(false)}
         />
       )}

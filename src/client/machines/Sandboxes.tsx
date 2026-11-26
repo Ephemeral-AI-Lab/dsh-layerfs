@@ -264,6 +264,41 @@ export interface NewSandboxDialogProps {
 }
 
 /**
+ * Shared project, deduplicated Branch list, and prefill props for every
+ * "Continue in a new Sandbox" trigger (SandboxHeader and SandboxStopped).
+ */
+export function sandboxContinueState({
+  name,
+  info,
+  listed,
+  branches: extraBranches,
+}: {
+  name: string
+  info: SandboxInfo | null
+  listed?: MachineSandbox | undefined
+  branches?: readonly string[] | null | undefined
+}): {
+  project: string | null
+  branches: string[]
+  dialogProps: Pick<NewSandboxDialogProps, 'image' | 'project' | 'branch' | 'from'>
+} {
+  const project = info?.project ?? listed?.project ?? null
+  const detailBranches = (info?.workspaces ?? []).map((w) => w.branch).filter((b): b is string => !!b)
+  const fallbackBranches = (listed?.branches ?? extraBranches ?? []).filter((b): b is string => !!b)
+  const branches = [...new Set(detailBranches.length > 0 ? detailBranches : fallbackBranches)]
+  return {
+    project,
+    branches,
+    dialogProps: {
+      image: info?.image ?? listed?.image ?? undefined,
+      project: project ?? undefined,
+      branch: branches.find((b) => b !== 'main'),
+      from: name,
+    },
+  }
+}
+
+/**
  * New Sandbox dialog: supports prefilled project, branch (`--mount`),
  * machine, and "Continue in a new Sandbox" banner (`from`). SQLite projects
  * stay pinned to the machine holding their Store (with free space shown);

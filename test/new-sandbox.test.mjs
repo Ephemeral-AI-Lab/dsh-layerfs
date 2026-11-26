@@ -40,6 +40,7 @@ await build({
       "export { mount, elements, text } from 'react'",
       "export { NewSandboxDialog, suggestSandboxName } from './src/client/machines/Sandboxes.tsx'",
       "export { SandboxHeader } from './src/client/machines/SandboxHeader.tsx'",
+      "export { SandboxStopped } from './src/client/machines/SandboxStopped.tsx'",
       "export { SandboxList, resolveRow, arrangeRows } from './src/client/machines/SandboxList.tsx'",
       "export { MenuSelect, Notice, Field } from './src/client/ui/index.tsx'",
       "export { locales } from './src/client/machines/locale.ts'",
@@ -161,6 +162,7 @@ function makeCtx(lang = 'en', opts = {}) {
         return { id: 'c-1', input: { project, ...input }, phase: 'queued', startedAt: 1, updatedAt: 1 }
       },
       readSandbox: async (name) => ({ name, state: 'ready', workspaces: [] }),
+      sandboxSpace: async (machine) => ({ machine, sandboxes: [], observedAt: 1000, stale: false }),
       openStorageTab: () => {},
     },
   }
@@ -377,6 +379,49 @@ test('SandboxHeader Continue button opens NewSandboxDialog with project, side br
   assert.equal(dialog.props.project, 'notes/handbook')
   assert.equal(dialog.props.branch, 'draft')
   assert.equal(dialog.props.from, 'abc-2')
+})
+
+test('SandboxStopped Continue button opens NewSandboxDialog with project, side branch, and from prefilled', () => {
+  const { ctx } = makeCtx('en')
+  globalThis.__rd10 = { ctx }
+  const rootEl = M.mount(M.SandboxStopped, {
+    name: 'ccbox',
+    machine: 'native',
+    machineTitle: 'LayerFS Home',
+    sandbox: {
+      name: 'ccbox',
+      machine: 'native',
+      project: 'notes/handbook',
+      state: 'broken',
+      reason: 'lost',
+      workspaces: 1,
+      branches: ['draft'],
+      image: 'sha256:ec2e689d6e25',
+    },
+    info: {
+      name: 'ccbox',
+      machine: 'native',
+      platform: 'linux',
+      backend: 'native',
+      state: 'broken',
+      route: 'fuse',
+      created: 0,
+      workspaces: [],
+    },
+    branches: ['draft'],
+    hasLog: true,
+    onViewFiles: () => {},
+  })
+  const btn = M.elements(expand(rootEl.tree)).find((el) => el.type === 'Button' && M.text(el) === 'Continue in a new Sandbox')
+  assert.ok(btn, 'Continue button should render in stopped panel')
+  btn.props.onClick()
+  rootEl.render()
+  const dialog = M.elements(expand(rootEl.tree)).find((el) => el.type === M.NewSandboxDialog)
+  assert.ok(dialog, 'NewSandboxDialog should open from SandboxStopped')
+  assert.equal(dialog.props.project, 'notes/handbook')
+  assert.equal(dialog.props.branch, 'draft')
+  assert.equal(dialog.props.from, 'ccbox')
+  assert.equal(dialog.props.image, 'sha256:ec2e689d6e25')
 })
 
 test('RD10 locale keys match EN/ZH placeholders and contain no forbidden words', () => {

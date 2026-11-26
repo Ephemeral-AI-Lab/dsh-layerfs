@@ -15,7 +15,7 @@ import { useMachinesContext } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import type { MachineInfo, MachineSandbox, SandboxInfo, SandboxState as SandboxUiState } from './model.ts'
 import { PowerButton, useMachineRun } from './parts.tsx'
-import { NewSandboxDialog, type useClose } from './Sandboxes.tsx'
+import { NewSandboxDialog, sandboxContinueState, type useClose } from './Sandboxes.tsx'
 import { SandboxState } from './SandboxState.tsx'
 import css from './machines.module.css'
 
@@ -58,9 +58,7 @@ export function SandboxHeader({
 
   const stopped = uiState === 'stopped'
   const transitioning = uiState === 'creating' || uiState === 'deleting'
-  const project = info?.project ?? listed?.project ?? null
-  const detailBranches = (info?.workspaces ?? []).map((w) => w.branch).filter(Boolean)
-  const branches = [...new Set(detailBranches.length > 0 ? detailBranches : (listed?.branches ?? []).filter(Boolean))]
+  const { project, branches, dialogProps } = sandboxContinueState({ name, info, listed })
   const rawCreated = info?.created
   const created = rawCreated != null ? dateTime(rawCreated < 1e12 ? rawCreated * 1000 : rawCreated) : null
 
@@ -147,10 +145,7 @@ export function SandboxHeader({
         <NewSandboxDialog
           machine={parent}
           taken={sandboxes.map((b) => b.name)}
-          image={info?.image ?? undefined}
-          project={project ?? undefined}
-          branch={branches.find((b) => b !== 'main')}
-          from={name}
+          {...dialogProps}
           onClose={() => setContinuing(false)}
         />
       )}
