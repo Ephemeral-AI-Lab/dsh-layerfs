@@ -3829,6 +3829,10 @@
   opacity: 0.5;
 }
 
+.mSpaceSeg[data-part='unsplit'] {
+  background: repeating-linear-gradient(135deg, var(--dsw-alias-border-l3) 0 3px, transparent 3px 6px);
+}
+
 .mLegend {
   display: flex;
   flex-wrap: wrap;

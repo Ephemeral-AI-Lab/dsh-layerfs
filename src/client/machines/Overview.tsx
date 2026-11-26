@@ -81,10 +81,15 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
     { key: 'sandboxes' as const, bytes: null },
     { key: 'stores' as const, bytes: null },
     { key: 'images' as const, bytes: null },
-    { key: 'other' as const, bytes: fallbackUsed },
+    { key: 'other' as const, bytes: null },
     { key: 'free' as const, bytes: free },
   ] : null)
   const barTotal = breakdown?.total ?? (fallbackUsed != null ? total : null)
+  const barSegs = breakdown
+    ? barParts!.filter((p) => p.key !== 'free' && p.bytes != null && p.bytes > 0)
+    : fallbackUsed != null && fallbackUsed > 0
+      ? [{ key: 'unsplit' as const, bytes: fallbackUsed }]
+      : []
 
   return (
     <div className={css.ovStack} data-machine-overview={m.name}>
@@ -108,7 +113,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
               role="img"
               aria-label={barParts.map((p) => `${t(PART_LABEL[p.key])} ${p.bytes == null ? '—' : spaceSize(p.bytes)}`).join(', ')}
             >
-              {barParts.filter((p) => p.key !== 'free' && p.bytes != null && p.bytes > 0).map((p) => (
+              {barSegs.map((p) => (
                 <span
                   key={p.key}
                   className={css.mSpaceSeg}

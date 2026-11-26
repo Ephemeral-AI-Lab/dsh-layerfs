@@ -374,6 +374,58 @@ test('RD6 MachineOverview renders Space 5-part bar, What runs here 4 tiles, and 
   assert.ok(incompleteTxt.includes(M.locales.en.spacePartial), 'incomplete walk shows spacePartial notice')
   assert.match(incompleteHtml, /<li data-part="other"><span>Other<\/span><b>—<\/b><\/li>/)
   assert.match(incompleteHtml, /<li data-part="stores"><span>Stores<\/span><b>—<\/b><\/li>/)
+
+  // N1: when space read fails / lacks disk total and Overview falls back to machine.stats,
+  // draw only unsplit Used + Free track and show "—" for all four breakdown items (never solid "Other").
+  globalThis.__rd6Space = null
+  const gib = 1024 ** 3
+  const sampleAt = Date.now()
+  globalThis.__rd6Snapshot = {
+    loaded: true,
+    machines: {
+      'lima-dev': {
+        points: [],
+        latest: {
+          stats: {
+            platform: 'lima',
+            observedAt: sampleAt,
+            worker: null,
+            dataDisk: { fs: 'ext4' },
+            stores: [],
+            sandboxes: {},
+            complete: true,
+            resources: { diskTotal: 100 * gib, diskFree: 25 * gib, cpus: 4, memoryTotal: 8 * gib, memoryUsed: 2 * gib, scope: 'vm' },
+          },
+          at: sampleAt,
+          readAt: sampleAt,
+          stale: false,
+        },
+      },
+    },
+    sandboxes: {},
+  }
+  const fallbackHtml = renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
+      createElement(M.MachineOverview, {
+        m,
+        view,
+        live: undefined,
+        troubled: false,
+        notices: null,
+        fallback: null,
+        actions: null,
+        pending: null,
+        onTab: () => {},
+        onDisk: null,
+        onRemove: () => {},
+      }))
+  )
+  assert.match(fallbackHtml, /machines_mSpaceSeg" data-part="unsplit" style="width:75%"/)
+  assert.doesNotMatch(fallbackHtml, /machines_mSpaceSeg" data-part="other"/)
+  for (const part of ['Sandboxes', 'Stores', 'Images', 'Other']) {
+    assert.match(fallbackHtml, new RegExp(`<span>${part}<\\/span><b>—<\\/b>`), `stats-only fallback must show — for ${part}`)
+  }
+  assert.match(fallbackHtml, /<span>Free<\/span><b>25 GiB<\/b>/)
 })
 
 test('RD6 MachineDetail running vs stopped vs low-space banners, header actions, and RD1 TabWarnings', () => {
