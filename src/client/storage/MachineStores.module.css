@@ -86,11 +86,26 @@
   min-height: 28px;
 }
 .panelNote {
-  flex: 1;
-  min-width: 0;
+  margin: 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 12.5px;
   line-height: 18px;
+}
+.sqliteSize {
+  min-width: 8ch;
+  text-align: end;
+}
+.sqliteOpen {
+  margin-inline-start: 4px;
+}
+@container (max-width: 719px) {
+  .sqliteSize {
+    min-width: 0;
+    text-align: start;
+  }
+  .sqliteOpen {
+    margin-inline-start: 0;
+  }
 }
 .empty {
   margin: 0;

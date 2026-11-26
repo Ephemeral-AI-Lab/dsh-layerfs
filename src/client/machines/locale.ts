@@ -1401,6 +1401,10 @@ const en = {
   filesLeftNote: 'Read only: the files {name} left on disk when it stopped.',
   filesStoppedNoWorkspaces: 'Workspaces cannot be opened after the Sandbox stops. Switch to Sandbox folders to view files left on disk.',
   logStoppedEnd: 'End of log: the process ended after this',
+
+  // RD12: machine page Stores tab entry
+  storesEntry: "A Store's contents and actions live on the Stores page; this lists which are on this machine.",
+  actOpenStore: 'Open in Stores',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2774,6 +2778,10 @@ const zh: typeof en = {
   filesLeftNote: '只读：这些是 {name} 停止时留在磁盘上的文件。',
   filesStoppedNoWorkspaces: 'Sandbox 停止后无法打开 Workspace。切换到「Sandbox 文件夹」可查看留在磁盘上的文件。',
   logStoppedEnd: '日志到此为止：进程在这之后结束了',
+
+  // RD12: 机器页 Store 页签入口
+  storesEntry: 'Store 的内容和操作都在 Store 页。这里只列出这台机器上有哪些。',
+  actOpenStore: '在 Store 页打开',
 }
 
 export const locales = { en, zh }
