@@ -43,7 +43,7 @@ export function machineDiskSummary(
   m: Pick<MachineInfo, 'state' | 'disk'>,
   live: Pick<MachineLive, 'freeDisk'> | undefined,
 ): { free: number | null, total: number | null, lowSpace: boolean } {
-  const free = m.state === 'ready' ? (live?.freeDisk ?? null) : null
+  const free = live?.freeDisk ?? null
   const total = m.disk ?? null
   const lowSpace = m.state === 'ready' && free != null && total != null && total > 0 && free / total < LOW_SPACE_SHARE
   return { free, total, lowSpace }

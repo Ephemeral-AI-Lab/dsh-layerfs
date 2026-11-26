@@ -198,6 +198,37 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
     '3 in all; 1 stopped: lima-build; 1 almost full: docker (3.2 GiB free)',
   )
 
+  // Stopped and busy machines keep live freeDisk and disk total for MachineStrip/meter,
+  // while lowSpace warning stays restricted to ready machines.
+  assert.deepEqual(
+    zh.machineItems.map((m) => [m.name, m.free, m.total, m.lowSpace]),
+    [
+      ['native', 49 * GIB, null, false],
+      ['docker', 3.2 * GIB, 60 * GIB, true],
+      ['lima-build', 31 * GIB, 40 * GIB, false],
+    ],
+  )
+  const busyFleet = makeFleet({
+    machines: [
+      { name: 'busy-vm', platform: 'docker', backend: 'docker', state: 'busy', cpus: 4, memory: 8 * GIB, disk: 100 * GIB, stores: [], sandboxes: [], supports: ['sqlite'] },
+      { name: 'sleepy-vm', platform: 'lima', backend: 'vz', state: 'stopped', cpus: 4, memory: 8 * GIB, disk: 100 * GIB, stores: [], sandboxes: [], supports: ['sqlite'] },
+    ],
+    sandboxes: [],
+    live: {
+      'busy-vm': { name: 'busy-vm', freeDisk: 5 * GIB, toolVersion: '2.0', worker: null },
+      'sleepy-vm': { name: 'sleepy-vm', freeDisk: 1 * GIB, toolVersion: '2.0', worker: null },
+    },
+  })
+  const busyEn = M.homeTabsSummary(busyFleet, {}, enMT)
+  assert.deepEqual(
+    busyEn.machineItems.map((m) => [m.name, m.free, m.total, m.lowSpace]),
+    [
+      ['busy-vm', 5 * GIB, 100 * GIB, false],
+      ['sleepy-vm', 1 * GIB, 100 * GIB, false],
+    ],
+  )
+  assert.deepEqual(busyEn.machineWarnings.map((w) => w.kind), ['machineStopped'])
+
   // Stale / probe-failed machine carries stale=true while keeping its sandboxes
   const staleFleet = makeFleet({
     live: {
@@ -239,6 +270,7 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
   assert.match(M.text(btns[1]), /1 Sandbox · 49 GiB free/)
   assert.match(M.text(btns[2]), /Almost full/)
   assert.match(M.text(btns[3]), /Stopped/)
+  assert.match(M.text(btns[3]), /0 Sandboxes · 31 GiB free/)
   assert.match(M.text(btns[4]), /Did not answer/)
   assert.equal(btns[4].props['data-stale'], true)
   assert.match(String(btns[4].props.title), /stale-box did not answer; its Sandboxes show what was read last\./)
