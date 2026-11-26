@@ -38,6 +38,7 @@ await build({
       "export { mount, elements, text } from 'react'",
       "export { SandboxList, resolveRow, arrangeRows, resolveRowBranches } from './src/client/machines/SandboxList.tsx'",
       "export { SandboxPeek } from './src/client/machines/SandboxPeek.tsx'",
+      "export { DeleteSandboxDialog } from './src/client/machines/DeleteSandbox.tsx'",
       "export { SandboxesTab } from './src/client/machines/SandboxCards.tsx'",
       "export { MenuSelect, MoreMenu, ConfirmDialog } from './src/client/ui/index.tsx'",
       "export { MachineEmpty, MachineSkeleton, MachineError } from './src/client/machines/states.tsx'",
@@ -696,4 +697,126 @@ test('RD5 SandboxPeek renders stopped/machineDown notes, per-Workspace changes, 
       assert.doesNotMatch(M.locales[lang][k], /\b(?:worker|daemon|native|unavailable)\b/i)
     }
   }
+})
+
+test('RD5 fix: Peek Delete… opens RD9 DeleteSandboxDialog, grouped ArrowDown crosses groups, and stale zero overlay never claims Clean', () => {
+  // 1. Grouped ArrowDown follows display order (attention group before rest group, crossing groups)
+  const groupedRows = [
+    makeRow('running-a', { lastActiveAt: 400 }),
+    makeRow('running-b', { lastActiveAt: 200 }),
+    makeRow('stopped-c', { state: 'broken', reason: 'lost', lastActiveAt: 100 }),
+    makeRow('down-d', { machine: 'lima-1', machineState: 'stopped', lastActiveAt: 50 }),
+  ]
+  globalThis.__rd3 = { ctx: null }
+  const gRoot = M.mount(M.SandboxList, {
+    rows: groupedRows,
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+    disableReads: true,
+  })
+  // Rendered order: stopped-c, down-d, running-a, running-b
+  const downRowEl = M.elements(gRoot.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'down-d')
+  downRowEl.props.onFocus()
+  const gTable = M.elements(gRoot.tree).find((el) => el.type === 'table')
+  gTable.props.onKeyDown({ key: 'ArrowDown', defaultPrevented: false, preventDefault() {} })
+  gRoot.render()
+  assert.equal(
+    M.elements(gRoot.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name,
+    'running-a',
+    'ArrowDown from end of attention group must move to first row of rest group',
+  )
+
+  // 2. Stale zero overlay without activity does not claim Clean; stale nonzero overlay shows staleMeta
+  const staleZeroRow = M.resolveRow({
+    ...makeRow('stale-zero', { branches: ['fix'] }),
+    spaceView: {
+      machine: 'native',
+      observedAt: 1000,
+      stale: { at: 1000, code: 'Busy', message: 'lock held' },
+      sandboxes: [{ name: 'stale-zero', bytes: 3 * 1024 * 1024, overlays: 0 }],
+    },
+  }, {}, {})
+  const staleZeroPeek = M.mount(M.SandboxPeek, {
+    row: staleZeroRow,
+    doing: { text: '—', busy: false },
+    stale: { note: 'as of 10:00 · Busy', title: 'stale' },
+    onClose: () => {},
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+  })
+  const staleZeroLi = M.elements(expand(staleZeroPeek.tree)).filter((el) => el.type === 'li')
+  assert.equal(staleZeroLi.length, 1)
+  assert.doesNotMatch(M.text(staleZeroLi[0]), /\bClean\b/)
+
+  const staleNonZeroRow = M.resolveRow({
+    ...makeRow('stale-dirty', { branches: ['feat'] }),
+    spaceView: {
+      machine: 'native',
+      observedAt: 1000,
+      stale: { at: 1000, code: 'Busy', message: 'lock held' },
+      sandboxes: [{ name: 'stale-dirty', bytes: 3 * 1024 * 1024, overlays: 4096 }],
+    },
+  }, {}, {})
+  const staleDirtyPeek = M.mount(M.SandboxPeek, {
+    row: staleNonZeroRow,
+    doing: { text: '—', busy: false },
+    stale: { note: 'as of 10:00 · Busy', title: 'stale' },
+    onClose: () => {},
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+  })
+  const staleDirtyLi = M.elements(expand(staleDirtyPeek.tree)).filter((el) => el.type === 'li')
+  assert.match(M.text(staleDirtyLi[0]), /4 KiB changed/)
+  assert.match(M.text(staleDirtyLi[0]), /as of .*Busy/)
+
+  // 3. Peek Delete… inside MachinesProvider opens RD9 DeleteSandboxDialog without calling closeSandbox early
+  let closeCalls = []
+  globalThis.__rd3 = {
+    ctx: {
+      t: enT,
+      tw: (w) => enT(w.key, w.values),
+      go: () => {},
+      refusal: { category: () => '', inTheWay: '', kind: (k) => k, phase: (p) => p, operation: (o) => o },
+      closeSandbox: async (name, force) => { closeCalls.push([name, force]); return [] },
+      readSandbox: async () => ({ state: 'ready', workspaces: [] }),
+      useCreations: (sel) => sel({}),
+      useMachines: (sel) => sel({ data: { available: true, features: { machineSpace: false }, machines: [], sandboxes: [] } }),
+      sandboxSpace: async () => ({ machine: 'native', observedAt: 1, sandboxes: [] }),
+      sandboxActivity: async () => [],
+      cancelInspect: () => {},
+      api: { onEvent: () => () => {} },
+    },
+  }
+  const rd9Rows = [
+    makeRow('run-dirty', {
+      branches: ['dev', 'main'],
+      activity: {
+        name: 'run-dirty',
+        state: 'ready',
+        workspaces: [
+          { name: 'dev', branch: 'dev', running: [{ program: 'npm', started: 1 }], changes: { files: 1 } },
+          { name: 'main', branch: 'main', running: [], changes: { files: 3 } },
+        ],
+      },
+    }),
+  ]
+  const rd9Root = M.mount(M.SandboxList, {
+    rows: rd9Rows,
+    onOpen: () => {},
+    onDelete: () => { throw new Error('must open DeleteSandboxDialog instead of legacy onDelete when mc.closeSandbox exists') },
+    t: enT,
+    disableReads: true,
+  })
+  M.elements(rd9Root.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'run-dirty').props.onClick()
+  rd9Root.render()
+  const peekProps = M.elements(rd9Root.tree).find((el) => el.type === M.SandboxPeek).props
+  peekProps.onDelete('run-dirty')
+  rd9Root.render()
+  const delDlg = M.elements(rd9Root.tree).find((el) => el.type === M.DeleteSandboxDialog)
+  assert.ok(delDlg, 'SandboxList must render RD9 DeleteSandboxDialog for Peek Delete…')
+  assert.equal(delDlg.props.name, 'run-dirty')
+  assert.equal(closeCalls.length, 0)
 })

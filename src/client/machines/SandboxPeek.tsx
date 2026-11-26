@@ -28,11 +28,26 @@ export interface SandboxPeekProps {
   t: Translate
 }
 
+function wrapOverlayValue(
+  text: string,
+  stale: { note: string, title: string } | undefined,
+  staleCode: string | undefined,
+): ReactNode {
+  if (!stale) return <span>{text}</span>
+  return (
+    <div className={css.peekMountVal}>
+      <div>{text}</div>
+      <div className={css.staleMeta} data-stale={staleCode}>{stale.note}</div>
+    </div>
+  )
+}
+
 function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: string, title: string } | undefined): ReactNode {
   const st = r.uiState
   if (st === 'creating' || st === 'deleting') return null
 
   const overlayBytes = r.spaceCell.overlays
+  const staleCode = r.spaceCell.stale?.code
   const workspaces = r.activity && !r.activity.error ? r.activity.workspaces : null
 
   if (workspaces && workspaces.length > 0) {
@@ -41,13 +56,20 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
         {workspaces.map((w, idx) => {
           const label = w.branch || w.name || w.ws || '—'
           let right: ReactNode
+          let rowTitle: string | undefined
           if (st === 'machineDown') {
             right = <span className={css.dim}>{t('changesUnknown')}</span>
           } else if (w.changes === null) {
             if (st === 'stopped' && workspaces.length === 1 && overlayBytes != null) {
-              right = overlayBytes > 0
-                ? <span>{t('changesLeftSize', { size: spaceSize(overlayBytes) })}</span>
-                : <span className={css.dim}>{t('changesNone')}</span>
+              if (overlayBytes > 0) {
+                right = wrapOverlayValue(t('changesLeftSize', { size: spaceSize(overlayBytes) }), stale, staleCode)
+                rowTitle = stale?.title
+              } else if (!stale) {
+                right = <span className={css.dim}>{t('changesNone')}</span>
+              } else {
+                right = <span className={css.dim}>—</span>
+                rowTitle = stale.title
+              }
             } else {
               right = <span className={css.dim}>—</span>
             }
@@ -59,7 +81,7 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
             right = <span>{w.changes.files === 1 ? t('changesOne') : t('changesN', { n: String(w.changes.files) })}</span>
           }
           return (
-            <li key={w.ws || w.name || w.branch || String(idx)}>
+            <li key={w.ws || w.name || w.branch || String(idx)} title={rowTitle}>
               <span className={css.branchName}>{label}</span>
               {right}
             </li>
@@ -75,25 +97,28 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
       <ul className={css.peekMounts}>
         {r.branches.map((branch) => {
           let right: ReactNode
+          let rowTitle: string | undefined
           if (st === 'machineDown') {
             right = <span className={css.dim}>{t('changesUnknown')}</span>
           } else if (st === 'stopped') {
-            if (overlayBytes === 0) {
+            if (overlayBytes === 0 && !stale) {
               right = <span className={css.dim}>{t('changesNone')}</span>
             } else if (single && overlayBytes != null && overlayBytes > 0) {
-              right = <span>{t('changesLeftSize', { size: spaceSize(overlayBytes) })}</span>
+              right = wrapOverlayValue(t('changesLeftSize', { size: spaceSize(overlayBytes) }), stale, staleCode)
+              rowTitle = stale?.title
             } else {
               right = <span className={css.dim}>—</span>
+              rowTitle = stale?.title
             }
-          } else if (overlayBytes === 0 && r.spaceCell.status === 'ready') {
-            right = <span className={css.dim}>{t('changesNone')}</span>
           } else if (single && overlayBytes != null && overlayBytes > 0) {
-            right = <span>{t('changesSize', { size: spaceSize(overlayBytes) })}</span>
+            right = wrapOverlayValue(t('changesSize', { size: spaceSize(overlayBytes) }), stale, staleCode)
+            rowTitle = stale?.title
           } else {
             right = <span className={css.dim}>—</span>
+            rowTitle = stale?.title
           }
           return (
-            <li key={branch} title={stale?.title}>
+            <li key={branch} title={rowTitle}>
               <span className={css.branchName}>{branch}</span>
               {right}
             </li>
@@ -104,16 +129,17 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
   }
 
   if (r.branches === null && (st === 'stopped' || st === 'machineDown')) {
+    const useOverlay = st !== 'machineDown' && overlayBytes != null && overlayBytes > 0
     const right = st === 'machineDown'
       ? <span className={css.dim}>{t('changesUnknown')}</span>
-      : overlayBytes != null && overlayBytes > 0
-        ? <span>{t('changesLeftSize', { size: spaceSize(overlayBytes) })}</span>
-        : overlayBytes === 0
+      : useOverlay
+        ? wrapOverlayValue(t('changesLeftSize', { size: spaceSize(overlayBytes) }), stale, staleCode)
+        : overlayBytes === 0 && !stale
           ? <span className={css.dim}>{t('changesNone')}</span>
           : <span className={css.dim}>—</span>
     return (
       <ul className={css.peekMounts}>
-        <li>
+        <li title={useOverlay || stale ? stale?.title : undefined}>
           <span className={css.dim}>{t('branchesUnreadable')}</span>
           {right}
         </li>

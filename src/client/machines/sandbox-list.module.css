@@ -425,6 +425,10 @@
   overflow-wrap: anywhere;
 }
 
+.peekMountVal {
+  text-align: right;
+}
+
 .peekActions {
   display: flex;
   flex-wrap: wrap;

@@ -26,6 +26,7 @@ import {
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
   type SandboxActivity, type SandboxState as SandboxUiState,
 } from './model.ts'
+import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { SandboxPeek } from './SandboxPeek.tsx'
 import { SandboxState } from './SandboxState.tsx'
 import { useMachineSandboxSpace, useSandboxActivity } from './Sandboxes.tsx'
@@ -501,6 +502,8 @@ export function SandboxList({
   const [activityMap, setActivityMap] = useState<Record<string, SandboxActivity>>({})
   const [visibleNames, setVisibleNames] = useState<string[]>([])
   const [peekName, setPeekName] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ResolvedSandboxRow | null>(null)
+  const [localDeleting, setLocalDeleting] = useState<Set<string>>(() => new Set())
   const tableRef = useRef<HTMLTableElement | null>(null)
   const pendingActivityRef = useRef<string[]>([])
   const nameButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
@@ -549,9 +552,31 @@ export function SandboxList({
     return out
   }, [activityMap, rows])
 
+  useEffect(() => {
+    setLocalDeleting((prev) => {
+      if (prev.size === 0) return prev
+      const present = new Set(rows.map((r) => r.sandbox.name))
+      let changed = false
+      const next = new Set<string>()
+      for (const name of prev) {
+        if (present.has(name)) next.add(name)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [rows])
+
+  const effectiveDeleting = useMemo(() => {
+    if (localDeleting.size === 0) return deleting
+    if (!deleting || deleting.size === 0) return localDeleting
+    const merged = new Set(deleting)
+    for (const name of localDeleting) merged.add(name)
+    return merged
+  }, [deleting, localDeleting])
+
   const resolved = useMemo(
-    () => rows.map((row) => resolveRow(row, cachedSpaceMap, cachedActivityMap, deleting)),
-    [rows, cachedSpaceMap, cachedActivityMap, deleting],
+    () => rows.map((row) => resolveRow(row, cachedSpaceMap, cachedActivityMap, effectiveDeleting)),
+    [rows, cachedSpaceMap, cachedActivityMap, effectiveDeleting],
   )
 
   const { shown, groups, counts } = useMemo(
@@ -706,7 +731,7 @@ export function SandboxList({
   }
 
   const movePeek = (delta: number) => {
-    const clickableRows = shown.filter((r) => !r.row.synthetic)
+    const clickableRows = groups.flatMap((g) => g.rows).filter((r) => !r.row.synthetic)
     if (clickableRows.length === 0) return
     const anchor = peekName ?? focusedRowRef.current
     const idx = anchor ? clickableRows.findIndex((r) => r.row.sandbox.name === anchor) : -1
@@ -902,12 +927,35 @@ export function SandboxList({
             onClose={() => closePeek(true)}
             onOpen={onOpen}
             onOpenMachine={onOpenMachine}
-            onDelete={onDelete}
+            onDelete={(name) => {
+              if (mc && typeof mc.closeSandbox === 'function') setDeleteTarget(peeked)
+              else onDelete(name)
+            }}
             onMove={movePeek}
             t={t}
           />
         )}
       </div>
+      {deleteTarget && mc && (
+        <DeleteSandboxDialog
+          name={deleteTarget.row.sandbox.name}
+          sandbox={deleteTarget.row.sandbox}
+          space={deleteTarget.spaceCell.status !== 'loading'
+            ? {
+                bytes: deleteTarget.spaceCell.bytes,
+                overlays: deleteTarget.spaceCell.overlays,
+                stale: deleteTarget.spaceCell.stale,
+              }
+            : undefined}
+          activity={deleteTarget.activity}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={() => {
+            const name = deleteTarget.row.sandbox.name
+            setLocalDeleting((prev) => new Set(prev).add(name))
+            setDeleteTarget(null)
+          }}
+        />
+      )}
     </div>
   )
 }
