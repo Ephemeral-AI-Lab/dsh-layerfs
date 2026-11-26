@@ -481,7 +481,8 @@ test('RD6 MachineDetail running vs stopped vs low-space banners, header actions,
   assert.doesNotMatch(stopHtml, /machines_tabWarnMark/)
 })
 
-test('RD6 uses LayerFS Home for native and replaces raw Unavailable in LogPane', () => {
+// Updated after MERGE4 (upstream 2c43482: "Owner-confirmed: native is a machine, not the LayerFS home")
+test('RD6 renders native machine cleanly and replaces raw Unavailable in LogPane', () => {
   globalThis.__rd6Space = makeSpace()
   const nativeView = {
     features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
@@ -493,13 +494,12 @@ test('RD6 uses LayerFS Home for native and replaces raw Unavailable in LogPane',
     const html = renderToStaticMarkup(
       createElement(M.MachinesProvider, { props: makeProviderProps({ lang, view: nativeView }) },
         createElement(M.MachineDetail, { name: 'native', go: () => {} }),
-        createElement(M.LogPane, { kind: 'machine', name: 'native', label: 'LayerFS Home' }))
+        createElement(M.LogPane, { kind: 'machine', name: 'native', label: 'native' }))
     )
     const headMatch = /<header[^>]*>[\s\S]*?<\/header>/.exec(html)
     assert.ok(headMatch, `${lang} header rendered`)
     const headText = stripTags(headMatch[0])
-    assert.ok(headText.includes('LayerFS Home'), `${lang} header should show LayerFS Home`)
-    assert.doesNotMatch(headText, /\bnative\b/i, `${lang} header must not leak raw native`)
+    assert.ok(headText.includes('native'), `${lang} header should show native`)
     const text = stripTags(html)
     assert.doesNotMatch(text, /\bUnavailable\b/, `${lang} must not leak raw Unavailable`)
   }

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useMachinesContext } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
-import { CreatingRow, useMachineTitle } from './Inventory.tsx'
+import { CreatingRow } from './Inventory.tsx'
 import { besideCreating, creatingOn } from './images.ts'
 import { machineState, sandboxesOn, type AvailableView, type MachineInfo } from './model.ts'
 import { sandboxesEmptyKey } from './notices.ts'
@@ -23,8 +23,7 @@ export interface SandboxesTabProps {
 
 export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps): ReactNode {
   const { t, go, useCreations } = useMachinesContext()
-  const title = useMachineTitle()
-  const mTitle = title(m)
+  const mTitle = m.name
   const creations = useCreations((all) => all)
   const records = useMemo(() => sandboxesOn(view, m), [view, m])
   const creating = useMemo(() => creatingOn(creations, m.name, records), [creations, m.name, records])
@@ -75,10 +74,10 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
 
   const running = machineState(m, view.live[m.name]).key === 'running'
   const emptyKey = sandboxesEmptyKey(m, view, running)
-  const emptyTitle = emptyKey.key === 'noSandboxesHere'
+  const emptyTitle = emptyKey === 'noSandboxesHere'
     ? t('sbListEmptyTitle')
-    : t(emptyKey.key, { name: emptyKey.home ? t('homeName') : m.name })
-  const emptyBody = emptyKey.key === 'noSandboxesHere' ? t('sbListEmptyBody') : undefined
+    : t(emptyKey, { name: m.name })
+  const emptyBody = emptyKey === 'noSandboxesHere' ? t('sbListEmptyBody') : undefined
 
   const handleOpen = (name: string, tab: SandboxListTab) => {
     go({ kind: 'sandbox', machine: m.name, name, tab: tab === 'workspace' ? 'terminals' : tab })

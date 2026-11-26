@@ -22,8 +22,10 @@
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
+  IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ExportCell } from '../exports/Export.tsx'
+import { ExportDialog } from '../exports/ExportDialog.tsx'
 import { ago, bytes, when } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
@@ -38,7 +40,7 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import type { TabId } from './tabs.ts'
 import type { StorageKey, StorageT } from './locale.ts'
 import { useHostEvents } from './hooks.ts'
-import { HomeGlyph, StoreGlyph, refusalLabels } from './parts.tsx'
+import { StoreGlyph, refusalLabels } from './parts.tsx'
 import { Signal } from './Signal.tsx'
 import { JobLine, SIZE_POLL_MS, sandboxesOfProject, storeTrouble, troubleAction, type Place, type Trouble } from './HomeCards.tsx'
 import { doingWords, sessionsUnavailable } from './model.ts'
@@ -320,6 +322,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, fleet, place, open, lastL
   const tt = t as Translate
   const routed = useProjectSize(api, key, r.sizeRoute?.alone ?? false, tick, !!r.sizeRoute)
   const [sessionError, setSessionError] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
   const blockedSession = sessionsUnavailable(store) ? t('ovSessionBlocked') : undefined
   const local = r.sessions
   const lastSession = lastSessionOf(local)
@@ -410,7 +413,9 @@ function ProjectRow({ api, r, t, now, tick, showStore, fleet, place, open, lastL
         <span role="cell" className={clsx(css.num, css.colBranches, !totals && css.muted)}>{totals ? totals.branches.toLocaleString() : '—'}</span>
         <span role="cell" className={clsx(css.num, css.colSize)}
           title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : r.sizeRoute ? (r.sizeRoute.alone ? t('ovSizeTitleAlone') : t('ovSizeTitle')) : undefined}>
-          <span className={clsx(size === null && css.muted)}>{size !== null ? bytes(size) : sizeWaiting && !unread ? t('ovSizeCounting') : '—'}</span>
+          <ExportCell api={api} t={tt} project={key}>
+            <span className={clsx(size === null && css.muted)}>{size !== null ? bytes(size) : sizeWaiting && !unread ? t('ovSizeCounting') : '—'}</span>
+          </ExportCell>
           {share != null ? <span className={css.share} aria-hidden="true"><span style={{ width: `${Math.max(share * 100, share > 0 ? 2 : 0).toFixed(1)}%` }} /></span> : null}
         </span>
         <span role="cell" className={css.actions}>
@@ -422,6 +427,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, fleet, place, open, lastL
                   close(); setSessionError(null)
                   void api.openProjectSession(key).catch((e: unknown) => setSessionError(String((e as Error)?.message ?? e)))
                 }}>{t('ptNewSession')}</MenuItemButton>
+                <MenuItemButton disabled={unread} icon={<IconDownloadOutlineRegular size={14} />} onSelect={() => { close(); setExporting(true) }}>{t('export_menu')}</MenuItemButton>
                 {onRemove ? (
                   <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} onSelect={() => { close(); onRemove(store.name, p.name) }}>
                     {t('removeProject')}
@@ -433,6 +439,9 @@ function ProjectRow({ api, r, t, now, tick, showStore, fleet, place, open, lastL
         </span>
       </div>
       {sessionError && <p role="alert" className={css.error}>{sessionError}</p>}
+      {exporting ? (
+        <ExportDialog api={api} t={tt} project={key} onClose={() => setExporting(false)} />
+      ) : null}
       {job ? <div className={css.job}><JobLine job={job} t={t} label={`${store.name} · ${doingWords(job, t)}`} /></div> : null}
       {open && (
         <div className={css.detail} id={detailId}>
@@ -583,7 +592,7 @@ function SandboxList({ boxes, fleet, place, t, other, onSwitch, onOpen }: {
                     <span className={css.lineIcon} aria-hidden="true"><SandboxGlyph size={13} /></span>
                     <span className={clsx(css.ellipsis, css.mono)}>{shortSandbox(b.name)}</span>
                     <span className={css.machine}>
-                      <span className={css.lineIcon} aria-hidden="true">{b.machine === 'native' ? <HomeGlyph size={12} /> : <MachineGlyph platform={platformOf(b.machine) ?? 'unknown'} size={12} />}</span>
+                      <span className={css.lineIcon} aria-hidden="true"><MachineGlyph platform={platformOf(b.machine) ?? 'unknown'} size={12} /></span>
                       <span className={css.ellipsis}>{place(b.machine)}</span>
                     </span>
                     <span className={css.lineState} data-tone={runs ? 'success' : undefined}>{runs ? t('ptSandboxRunning') : t('ptSandboxStopped')}</span>

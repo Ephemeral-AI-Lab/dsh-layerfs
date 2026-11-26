@@ -373,7 +373,7 @@ export function NewSandboxDialog({
 
   const machineStats = useMachineStats(targetMachine ?? { name: '', state: 'unknown' })
   const freeBytes = targetMachine ? (machineStats.read?.stats?.resources?.diskFree ?? fleet?.live[targetMachine.name]?.freeDisk ?? null) : null
-  const machineTitle = targetMachine ? (targetMachine.platform === 'native' ? t('homeName') : targetMachine.name) : ''
+  const machineTitle = targetMachine ? targetMachine.name : ''
   const machineOs = targetMachine && fleet && targetMachine.platform === 'native' ? nativeGlyphOs(osOfView(fleet)) : undefined
 
   const branches = useProjectBranches(project)
@@ -472,7 +472,7 @@ export function NewSandboxDialog({
                   {canPickPgMachine ? (
                     <Field label={t('newSbMachine')}>
                       <MenuSelect label={t('newSbMachine')} value={targetMachine?.name ?? ''} placeholder={t('chooseMachine')} disabled={busy || uncertain}
-                        options={pgMachines.map((m) => ({ value: m.name, label: m.platform === 'native' ? t('homeName') : m.name }))}
+                        options={pgMachines.map((m) => ({ value: m.name, label: m.name }))}
                         onChange={(next) => { setMachineName(next); setChosen(undefined) }} />
                     </Field>
                   ) : targetMachine && (

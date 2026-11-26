@@ -3,7 +3,10 @@
  * dictionaries into its own namespace, so the views translate through the
  * `t` that area's slot registration receives.
  */
+import { exportEn, exportZh } from '../exports/locale.ts'
+
 export const filesEn = {
+  ...exportEn,
   files_loading: 'Loading…',
   files_retry: 'Retry',
   files_readingFiles: 'Reading project files…',
@@ -35,7 +38,7 @@ export const filesEn = {
   files_windowNote: 'Showing lines 1–{shown}.',
   files_lineClipped: 'A long line was clipped.',
   files_readFailed: 'Could not read {what}',
-  files_noSavedLogin: 'Broken · no saved login',
+  files_noSavedLogin: 'Broken · connection needs changing',
   files_blockedMachine: 'Blocked · {machine} broken',
   files_blocked: 'Blocked',
   files_fix: 'Fix',
@@ -205,6 +208,7 @@ export const filesEn = {
 }
 
 export const filesZh: typeof filesEn = {
+  ...exportZh,
   files_loading: '加载中…',
   files_retry: '重试',
   files_readingFiles: '正在读取项目文件…',
@@ -236,7 +240,7 @@ export const filesZh: typeof filesEn = {
   files_windowNote: '显示第 1–{shown} 行。',
   files_lineClipped: '一行过长，已被截断。',
   files_readFailed: '无法读取 {what}',
-  files_noSavedLogin: '已损坏 · 没有已保存的登录',
+  files_noSavedLogin: '已损坏 · 连接需要修改',
   files_blockedMachine: '已阻塞 · {machine} 已损坏',
   files_blocked: '已阻塞',
   files_fix: '修复',

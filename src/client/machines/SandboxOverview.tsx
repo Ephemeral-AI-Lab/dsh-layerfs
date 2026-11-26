@@ -37,6 +37,7 @@ import css from './machines.module.css'
 export interface SandboxOverviewProps {
   name: string
   machine: string
+  /** The machine's title with its kind ("native (Native)"). */
   machineTitle?: string | undefined
   uiState: SandboxUiState | (string & {})
   info: SandboxInfo | null

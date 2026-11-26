@@ -15,7 +15,6 @@ import { Card, Refusal, Section, usePressGuard } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { onMac, useImageName, useRestartWorker, useSandboxImages } from './ImageMenu.tsx'
-import { useMachineTitle } from './Inventory.tsx'
 import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { agoWords, badgeHue, diskSegments, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, phaseShare, reasonWords, removable, type ImageLabel } from './images.ts'
 import { useDiskLevel } from './SpaceViews.tsx'
@@ -102,8 +101,7 @@ function ImageTitle({ label }: { label: ImageLabel }): ReactNode {
  */
 function ImagesDisk({ m, answer }: { m: MachineInfo, answer: SandboxImagesView }): ReactNode {
   const { t } = useMachinesContext()
-  const title = useMachineTitle()
-  const machineTitle = title(m)
+  const machineTitle = m.name
   const nameOf = useImageName()
   const disk = useDiskLevel(m)
   const seg = diskSegments(answer.ready, disk.total, disk.free ?? answer.free)
@@ -192,7 +190,7 @@ function BuildHint(): ReactNode {
  */
 function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxImagesView> }): ReactNode {
   const { t, tw, refusal } = useMachinesContext()
-  const machineTitle = useMachineTitle()(m)
+  const machineTitle = m.name
   const answer = images.data
   const [query, setQuery] = useState('')
   const [error, setError] = useState<unknown>(null)
@@ -288,7 +286,7 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
  */
 export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images: Query<SandboxImagesView>, /** New Sandbox from an image (its Id); absent where no Sandbox can be made here. */ onCreate?: ((image: string) => void) | undefined }): ReactNode {
   const { t, tw, refusal, pruneImages } = useMachinesContext()
-  const machineTitle = useMachineTitle()(m)
+  const machineTitle = m.name
   const nameOf = useImageName()
   const answer = images.data
   const [removing, setRemoving] = useState<string | null>(null)
@@ -417,7 +415,7 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
  */
 export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRef, need?: number | null | undefined, onClose: (freed: boolean) => void }): ReactNode {
   const { t, tw, refusal, pruneImages } = useMachinesContext()
-  const machineTitle = useMachineTitle()({ name: machine.name, platform: machine.platform ?? (machine.name === 'native' ? 'native' : '') })
+  const machineTitle = machine.name
   const images = useSandboxImages(machine)
   const nameOf = useImageName()
   /** Images LayerFS refused to remove in this dialog, with its words: unchecked and held, whatever the listing still counts. */

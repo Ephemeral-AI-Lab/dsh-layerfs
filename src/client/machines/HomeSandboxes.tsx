@@ -11,7 +11,7 @@ import { useMachinesContext, type Translate } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { besideCreating, creatingOn } from './images.ts'
-import { CreatingRow, useMachineTitle } from './Inventory.tsx'
+import { CreatingRow } from './Inventory.tsx'
 import { locales } from './locale.ts'
 import {
   machineOrder, sandboxCreating, sandboxesOn, supports,
@@ -113,7 +113,7 @@ export function homeTabsSummary(
   const keptRecords = besideCreating(records, allCreating)
 
   const machineItems: MachineStripItem[] = machines.map((m) => {
-    const title = m.platform === 'native' ? t('homeName') : m.name
+    const title = m.name
     const live = fleet.live[m.name]
     const { free, total, lowSpace } = machineDiskSummary(m, live)
     return {
@@ -159,7 +159,6 @@ export interface HomeSandboxesProps {
 export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: HomeSandboxesProps): ReactNode {
   const mc = useMachinesContext()
   const { t, go, reload } = mc
-  const title = useMachineTitle()
   const read = mc.useMachines((s) => s)
   const fleet = read.data?.available ? read.data : null
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
@@ -207,7 +206,7 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
           branches: null,
         },
         machine: m ?? { name: c.input.machine, platform: '', state: 'unknown' },
-        machineTitle: m ? title(m) : c.input.machine,
+        machineTitle: m ? m.name : c.input.machine,
         machineOs: m ? glyphOs(m, fleet) : undefined,
         createdAt: c.startedAt,
         synthetic: true,
@@ -218,12 +217,12 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
       return {
         sandbox: sb,
         machine: m ?? null,
-        machineTitle: m ? title(m) : sb.machine ?? undefined,
+        machineTitle: m ? m.name : sb.machine ?? undefined,
         machineOs: m ? glyphOs(m, fleet) : undefined,
       }
     })
     return [...createRows, ...recordRows]
-  }, [fleet, summary.activeCreating, summary.keptRecords, machineByName, title])
+  }, [fleet, summary.activeCreating, summary.keptRecords, machineByName])
 
   useEffect(() => {
     if (selectedMachine && (allRows.length === 0 || !machineByName.has(selectedMachine))) {
