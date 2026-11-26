@@ -8,13 +8,14 @@
  * (capped at 50 names) and machines trigger `/api/machines/:id/sandbox-space`
  * via `useQuery` with cache so tab switches draw immediately without blanking.
  */
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconChevronRightOutlineRegular, IconCodeOutlineRegular, IconCopyOutlineRegular,
   IconFolderCloseRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
   Input, MenuItemButton, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MenuSelect, MoreMenu, StatusDot, copyText } from '../ui/index.tsx'
+import { clockTime } from '../ui/locale-sync.ts'
 import { cachedAnswer } from '../ui/use-query.ts'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { MachineGlyph, SandboxGlyph } from './icons.tsx'
@@ -33,6 +34,17 @@ import css from './sandbox-list.module.css'
 
 /** Host `/api/sandbox-activity` rejects > 50 names (`ACTIVITY_LIMIT = 50`). */
 const ACTIVITY_BATCH_LIMIT = 50
+const ACTIVITY_CACHE_LIMIT = 256
+const activityCache = new Map<string, SandboxActivity>()
+
+const activityCacheKey = (sb: Pick<MachineSandbox, 'name' | 'machine'>): string => `${sb.machine ?? ''}\0${sb.name}`
+
+function rememberActivity(row: Pick<MachineSandbox, 'name' | 'machine'>, activity: SandboxActivity): void {
+  const key = activityCacheKey(row)
+  activityCache.delete(key)
+  if (activityCache.size >= ACTIVITY_CACHE_LIMIT) activityCache.delete(activityCache.keys().next().value!)
+  activityCache.set(key, activity)
+}
 
 export type SandboxListTab = 'overview' | 'workspace' | 'files' | 'log'
 export type SandboxListFilter = 'all' | 'running' | 'attention'
@@ -145,7 +157,7 @@ export function resolveRow(
 /** Filter, sort, and optionally group (`sort === 'recent'` with no active filters) resolved rows. */
 export function arrangeRows(
   resolved: readonly ResolvedSandboxRow[],
-  opts: { query: string, filter: SandboxListFilter, sort: SandboxListSort },
+  opts: { query: string, filter: SandboxListFilter, sort: SandboxListSort, externalFilter?: boolean | undefined },
 ): {
   shown: ResolvedSandboxRow[]
   groups: { key: 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[]
@@ -177,7 +189,7 @@ export function arrangeRows(
     })
 
   const sorted = [...filtered].sort((a, b) => compareRows(a, b, opts.sort))
-  const grouped = opts.filter === 'all' && !q && opts.sort === 'recent'
+  const grouped = opts.filter === 'all' && !q && !opts.externalFilter && opts.sort === 'recent'
   if (!grouped) {
     return { shown: sorted, groups: [{ key: 'all', rows: sorted }], counts }
   }
@@ -290,50 +302,74 @@ function formatDoing(
   return { text: '—', busy: false }
 }
 
+function staleInfo(
+  stale: { at: number | null, code: string, message: string } | undefined,
+  t: Translate,
+): { note: string, title: string } | undefined {
+  if (!stale) return undefined
+  const time = stale.at ? clockTime(stale.at) : '—'
+  return {
+    note: t('statsAsOf', { time, code: stale.code }),
+    title: t('spaceStale', { time, code: stale.code, message: stale.message }),
+  }
+}
+
 function renderChangesCell(
   r: ResolvedSandboxRow,
   t: Translate,
   tw: (w: { key: Parameters<Translate>[0], values?: Record<string, string> }) => string,
-): ReactNode {
+): { node: ReactNode, title?: string | undefined } {
   const st = r.uiState
-  if (st === 'creating' || st === 'deleting') return <span className={css.dim}>—</span>
-  if (st === 'machineDown') return <span className={css.dim}>{t('changesUnknown')}</span>
+  if (st === 'creating' || st === 'deleting') return { node: <span className={css.dim}>—</span> }
+  if (st === 'machineDown') return { node: <span className={css.dim}>{t('changesUnknown')}</span> }
   const overlayBytes = r.spaceCell.overlays
+  const stale = staleInfo(r.spaceCell.stale, t)
+  const wrapOverlay = (node: ReactNode): { node: ReactNode, title?: string | undefined } => (
+    stale
+      ? { node: <><div>{node}</div><div className={css.staleMeta} data-stale={r.spaceCell.stale?.code}>{stale.note}</div></>, title: stale.title }
+      : { node }
+  )
   if (st === 'stopped') {
     const files = r.activitySummary.files
     if (files != null && files > 0) {
-      return (
-        <span className={css.changes} data-left="">
-          {files === 1 ? t('changesLeftOne') : t('changesLeft', { n: String(files) })}
-        </span>
-      )
+      return {
+        node: (
+          <span className={css.changes} data-left="">
+            {files === 1 ? t('changesLeftOne') : t('changesLeft', { n: String(files) })}
+          </span>
+        ),
+      }
     }
     if (overlayBytes != null && overlayBytes > 0) {
-      return <span className={css.changes} data-left="">{t('changesLeftSize', { size: spaceSize(overlayBytes) })}</span>
+      return wrapOverlay(<span className={css.changes} data-left="">{t('changesLeftSize', { size: spaceSize(overlayBytes) })}</span>)
     }
-    if (overlayBytes === 0) return <span className={css.dim}>{t('changesNone')}</span>
-    return (
-      <span className={css.dim} title={r.spaceCell.reason ? tw(r.spaceCell.reason) : undefined}>—</span>
-    )
+    if (overlayBytes === 0) return wrapOverlay(<span className={css.dim}>{t('changesNone')}</span>)
+    return {
+      node: <span className={css.dim}>—</span>,
+      title: stale ? stale.title : r.spaceCell.reason ? tw(r.spaceCell.reason) : undefined,
+    }
   }
   if (st === 'running') {
     const summary = r.activitySummary
     if (summary.status === 'ready' && summary.files !== null) {
-      if (summary.files === 0) return <span className={css.dim}>{t('changesNone')}</span>
-      return (
-        <span className={css.changes}>
-          {summary.files === 1 ? t('changesOne') : t('changesN', { n: String(summary.files) })}
-        </span>
-      )
+      if (summary.files === 0) return { node: <span className={css.dim}>{t('changesNone')}</span> }
+      return {
+        node: (
+          <span className={css.changes}>
+            {summary.files === 1 ? t('changesOne') : t('changesN', { n: String(summary.files) })}
+          </span>
+        ),
+      }
     }
     if (overlayBytes != null && overlayBytes > 0) {
-      return <span className={css.changes}>{t('changesSize', { size: spaceSize(overlayBytes) })}</span>
+      return wrapOverlay(<span className={css.changes}>{t('changesSize', { size: spaceSize(overlayBytes) })}</span>)
     }
-    return (
-      <span className={css.dim} title={summary.reason ? tw(summary.reason) : undefined}>—</span>
-    )
+    return {
+      node: <span className={css.dim}>—</span>,
+      title: stale ? stale.title : summary.reason ? tw(summary.reason) : undefined,
+    }
   }
-  return <span className={css.dim}>—</span>
+  return { node: <span className={css.dim}>—</span> }
 }
 
 function RowActions({ r, t, onOpen, onOpenMachine, onDelete }: {
@@ -462,56 +498,139 @@ export function SandboxList({
   const [sort, setSort] = useState<SandboxListSort>('recent')
   const [spaceMap, setSpaceMap] = useState<Record<string, MachineSandboxSpaceView | null>>({})
   const [activityMap, setActivityMap] = useState<Record<string, SandboxActivity>>({})
+  const [visibleNames, setVisibleNames] = useState<string[]>([])
+  const tableRef = useRef<HTMLTableElement | null>(null)
+  const pendingActivityRef = useRef<string[]>([])
 
   const onSpace = useCallback((name: string, view: MachineSandboxSpaceView | null) => {
     setSpaceMap((prev) => (prev[name] === view ? prev : { ...prev, [name]: view }))
   }, [])
+  const machineOfSandbox = useMemo(
+    () => new Map(rows.map((r) => [r.sandbox.name, r.sandbox])),
+    [rows],
+  )
   const onActivity = useCallback((map: Record<string, SandboxActivity>) => {
-    setActivityMap((prev) => ({ ...prev, ...map }))
-  }, [])
-
-  const uniqueMachines = useMemo(() => {
-    const seen = new Map<string, Pick<MachineInfo, 'name' | 'state'>>()
-    for (const r of rows) {
-      if (r.spaceView || !r.machine) continue
-      if (!seen.has(r.machine.name)) seen.set(r.machine.name, r.machine)
+    for (const [name, act] of Object.entries(map)) {
+      const sb = machineOfSandbox.get(name)
+      if (sb) rememberActivity(sb, act)
     }
-    return [...seen.values()]
-  }, [rows])
+    setActivityMap((prev) => ({ ...prev, ...map }))
+  }, [machineOfSandbox])
 
-  // Seed space from useQuery's synchronous cache so tab switches draw at once without flashing dashes.
+  // Seed space and activity from synchronous caches so tab switches draw at once without flashing dashes.
   const cachedSpaceMap = useMemo(() => {
     const out: Record<string, MachineSandboxSpaceView | null | undefined> = { ...spaceMap }
-    for (const m of uniqueMachines) {
-      if (out[m.name] === undefined) {
-        const hit = cachedAnswer<MachineSandboxSpaceView | null>(`sandbox-space:${m.name}`)
-        if (hit !== undefined) out[m.name] = hit
+    for (const r of rows) {
+      if (r.spaceView || !r.machine) continue
+      const mName = r.machine.name
+      if (out[mName] === undefined) {
+        const hit = cachedAnswer<MachineSandboxSpaceView | null>(`sandbox-space:${mName}`)
+        if (hit !== undefined) out[mName] = hit
       }
     }
     return out
-  }, [spaceMap, uniqueMachines])
+  }, [spaceMap, rows])
+
+  const cachedActivityMap = useMemo(() => {
+    const out: Record<string, SandboxActivity> = { ...activityMap }
+    for (const r of rows) {
+      if (r.activity) continue
+      const name = r.sandbox.name
+      if (out[name] === undefined) {
+        const hit = activityCache.get(activityCacheKey(r.sandbox))
+        if (hit !== undefined) out[name] = hit
+      }
+    }
+    return out
+  }, [activityMap, rows])
 
   const resolved = useMemo(
-    () => rows.map((row) => resolveRow(row, cachedSpaceMap, activityMap, deleting)),
-    [rows, cachedSpaceMap, activityMap, deleting],
+    () => rows.map((row) => resolveRow(row, cachedSpaceMap, cachedActivityMap, deleting)),
+    [rows, cachedSpaceMap, cachedActivityMap, deleting],
   )
 
   const { shown, groups, counts } = useMemo(
-    () => arrangeRows(resolved, { query, filter, sort }),
-    [resolved, query, filter, sort],
+    () => arrangeRows(resolved, { query, filter, sort, externalFilter: hasExternalFilter }),
+    [resolved, query, filter, sort, hasExternalFilter],
   )
 
-  const visibleRunningNames = useMemo(
-    () => shown
-      .filter((r) => r.uiState === 'running' && !r.row.activity)
+  const shownOrderKey = useMemo(() => shown.map((r) => r.row.sandbox.name).join(','), [shown])
+
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const table = tableRef.current
+    if (!table || typeof table.querySelectorAll !== 'function') {
+      setVisibleNames((prev) => (prev.length === 0 ? prev : []))
+      return undefined
+    }
+    const syncVisible = () => {
+      const trs = table.querySelectorAll<HTMLTableRowElement>('tr[data-sandbox-row]')
+      const winW = window.innerWidth
+      const winH = window.innerHeight
+      const next: string[] = []
+      for (const tr of trs) {
+        const rect = tr.getBoundingClientRect()
+        if (rect.height > 0 && rect.width > 0 && rect.top < winH && rect.bottom > 0 && rect.left < winW && rect.right > 0) {
+          const name = tr.dataset.sandboxRow
+          if (name) next.push(name)
+        }
+      }
+      const nextKey = next.join(',')
+      setVisibleNames((prev) => (prev.join(',') === nextKey ? prev : next))
+    }
+    syncVisible()
+    const io = typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(() => syncVisible(), { threshold: 0, rootMargin: '0px' })
+      : null
+    if (io) {
+      for (const tr of table.querySelectorAll('tr[data-sandbox-row]')) io.observe(tr)
+    }
+    const scroller = table.parentElement
+    window.addEventListener('scroll', syncVisible, { passive: true })
+    window.addEventListener('resize', syncVisible, { passive: true })
+    scroller?.addEventListener('scroll', syncVisible, { passive: true })
+    return () => {
+      io?.disconnect()
+      window.removeEventListener('scroll', syncVisible)
+      window.removeEventListener('resize', syncVisible)
+      scroller?.removeEventListener('scroll', syncVisible)
+    }
+  }, [shownOrderKey])
+
+  // Space reads only track machines that currently have visible rows in the filtered list.
+  const activeSpaceMachines = useMemo(() => {
+    const seen = new Map<string, Pick<MachineInfo, 'name' | 'state'>>()
+    for (const r of shown) {
+      if (r.row.spaceView || !r.row.machine) continue
+      if (!seen.has(r.row.machine.name)) seen.set(r.row.machine.name, r.row.machine)
+    }
+    return [...seen.values()]
+  }, [shown])
+
+  // Activity reads only track running rows currently in the viewport, while preserving
+  // in-flight names during active search so typing a branch name never cancels its read.
+  const visibleRunningNames = useMemo(() => {
+    const visibleSet = new Set(visibleNames)
+    const inView = shown
+      .filter((r) => r.uiState === 'running' && !r.row.activity && visibleSet.has(r.row.sandbox.name))
       .map((r) => r.row.sandbox.name)
-      .slice(0, ACTIVITY_BATCH_LIMIT),
-    [shown],
-  )
+    let kept: string[] = []
+    if (query.trim().length > 0 && pendingActivityRef.current.length > 0) {
+      const stillPending = new Set(
+        resolved
+          .filter((r) => r.uiState === 'running' && !r.row.activity && !activityMap[r.row.sandbox.name] && (filter === 'all' || filter === 'running'))
+          .map((r) => r.row.sandbox.name),
+      )
+      kept = pendingActivityRef.current.filter((n) => stillPending.has(n))
+    }
+    const combined = [...new Set([...inView, ...kept])].slice(0, ACTIVITY_BATCH_LIMIT)
+    pendingActivityRef.current = combined
+    return combined
+  }, [shown, visibleNames, query, filter, resolved, activityMap])
 
   const readHooks = !disableReads && mc !== null && rows.length > 0 && (
     <SandboxListReads
-      machines={uniqueMachines}
+      machines={activeSpaceMachines}
       runningNames={visibleRunningNames}
       onSpace={onSpace}
       onActivity={onActivity}
@@ -596,7 +715,7 @@ export function SandboxList({
         />
       ) : (
         <div className={css.tableWrap}>
-          <table className={css.table} data-no-machine={hideMachine || undefined}>
+          <table ref={tableRef} className={css.table} data-no-machine={hideMachine || undefined}>
             <thead>
               <tr>
                 <th scope="col">{t('sbListColSandbox')}</th>
@@ -620,9 +739,11 @@ export function SandboxList({
                 {g.rows.map((r) => {
                   const s = r.row.sandbox
                   const d = formatDoing(r, t, tw, now)
+                  const changes = renderChangesCell(r, t, tw)
                   const clickable = !r.row.synthetic
-                  const spaceTitle = r.spaceCell.stale
-                    ? `${r.spaceCell.stale.code}: ${r.spaceCell.stale.message}`
+                  const spaceStale = staleInfo(r.spaceCell.stale, t)
+                  const spaceTitle = spaceStale
+                    ? spaceStale.title
                     : r.spaceCell.reason ? tw(r.spaceCell.reason) : undefined
                   const branchText = r.branches === null
                     ? (r.uiState === 'stopped' || r.uiState === 'machineDown' ? t('branchesUnreadable') : null)
@@ -672,11 +793,15 @@ export function SandboxList({
                           <span>{d.text}</span>
                         </span>
                       </td>
-                      <td>{renderChangesCell(r, t, tw)}</td>
+                      <td title={changes.title}>{changes.node}</td>
                       <td className={css.num} title={spaceTitle}>
                         {r.uiState === 'creating'
                           ? '—'
-                          : r.spaceCell.status === 'ready' ? spaceSize(r.spaceCell.bytes) : '—'}
+                          : r.spaceCell.status === 'ready'
+                            ? (spaceStale
+                              ? <><div>{spaceSize(r.spaceCell.bytes)}</div><div className={css.staleMeta} data-stale={r.spaceCell.stale?.code}>{spaceStale.note}</div></>
+                              : spaceSize(r.spaceCell.bytes))
+                            : '—'}
                       </td>
                       <td className={css.actionsCell}>
                         <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />

@@ -189,6 +189,14 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.staleMeta {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

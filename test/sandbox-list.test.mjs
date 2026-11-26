@@ -423,3 +423,34 @@ test('RD3 locale keys match between en and zh with identical placeholders and no
     }
   }
 })
+
+test('externalFilter suppresses group headings and stale space marks both Uncommitted and Space cells', () => {
+  const staleView = {
+    machine: 'docker',
+    observedAt: 1000,
+    stale: { at: 1000, code: 'Busy', message: 'lock held' },
+    sandboxes: [{ name: 'alpha', bytes: 64 * 1024, overlays: 4 * 1024 }],
+  }
+  const rAlpha = M.resolveRow({
+    ...makeRow('alpha', { machine: 'docker', platform: 'docker' }),
+    spaceView: staleView,
+  }, {}, {})
+  const rStopped = M.resolveRow(makeRow('stopped-1', { state: 'broken', reason: 'lost', live: false }), {}, {})
+  const arranged = M.arrangeRows([rAlpha, rStopped], { query: '', filter: 'all', sort: 'recent', externalFilter: true })
+  assert.deepEqual(arranged.groups.map((g) => g.key), ['all'])
+
+  const tree = M.mount(M.SandboxList, {
+    rows: [rAlpha.row, rStopped.row],
+    hasExternalFilter: true,
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+    disableReads: true,
+  })
+  const groupHeaders = M.elements(tree.tree).filter((el) => el.type === 'th' && el.props.scope === 'rowgroup')
+  assert.equal(groupHeaders.length, 0)
+  const tds = M.elements(tree.tree).filter((el) => el.type === 'td')
+  const staleMarks = tds.filter((td) => /as of .*Busy/.test(M.text(td)))
+  assert.equal(staleMarks.length, 2)
+  assert.ok(staleMarks.every((td) => /last read was refused \(Busy\): lock held/.test(String(td.props.title ?? ''))))
+})
