@@ -238,7 +238,7 @@ test('RD8 locale keys match EN/ZH placeholders and avoid forbidden jargon', () =
     'spUncommitted', 'spUncommittedOne', 'spUncommittedSize', 'spUncommittedNoSize', 'spUncommittedNoSizeOne',
     'spNext', 'spStep1', 'spStep2', 'spStep2Many', 'spStep2NoBranch', 'spStep3', 'spStep3NoSize', 'spNoRestart',
     'actViewLeft', 'actWhy', 'stoppedLine', 'machineDownLine',
-    'termStoppedEmpty', 'termMachineDownEmpty', 'filesLeftNote', 'filesUncommittedTag', 'filesStoppedNoWorkspaces',
+    'termStoppedEmpty', 'termMachineDownEmpty', 'filesLeftNote', 'filesStoppedNoWorkspaces',
     'logStoppedEnd',
   ]
   const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()

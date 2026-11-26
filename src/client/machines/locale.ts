@@ -1344,7 +1344,6 @@ const en = {
   termStoppedEmpty: 'The Sandbox is stopped, so its Workspaces open no terminal. The files it left are under Files.',
   termMachineDownEmpty: '{machine} is stopped, so terminals can’t open until it starts.',
   filesLeftNote: 'Read only: the files {name} left on disk when it stopped.',
-  filesUncommittedTag: 'Uncommitted',
   filesStoppedNoWorkspaces: 'Workspaces cannot be opened after the Sandbox stops. Switch to Sandbox folders to view files left on disk.',
   logStoppedEnd: 'End of log: the process ended after this',
 }
@@ -2663,7 +2662,6 @@ const zh: typeof en = {
   termStoppedEmpty: 'Sandbox 停了，Workspace 里的终端打不开。留下的文件在「文件」页签里。',
   termMachineDownEmpty: '{machine} 已停止，启动机器后才能打开终端。',
   filesLeftNote: '只读：这些是 {name} 停止时留在磁盘上的文件。',
-  filesUncommittedTag: '没提交',
   filesStoppedNoWorkspaces: 'Sandbox 停止后无法打开 Workspace。切换到「Sandbox 文件夹」可查看留在磁盘上的文件。',
   logStoppedEnd: '日志到此为止：进程在这之后结束了',
 }
