@@ -1336,6 +1336,17 @@ const en = {
   newContinue: 'Mounts {branch} from {old}’s last commit. {old}’s uncommitted changes don’t come along.',
   newCreate: 'Create',
   actNewHere: 'New Sandbox here',
+
+  // RD4: Home Sandboxes tab & MachineStrip
+  allMachines: 'All machines',
+  mSandboxesOne: '1 Sandbox',
+  mSandboxes: '{n} Sandboxes',
+  mStopped: 'Stopped',
+  mLow: 'Almost full',
+  mNoAnswer: 'Did not answer',
+  mPartial: '{machine} did not answer; its Sandboxes show what was read last.',
+  noMachineTitle: 'No machine can run a Sandbox yet',
+  noMachineBody: 'Add one under Machines first.',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2644,6 +2655,17 @@ const zh: typeof en = {
   newContinue: '挂上 {branch}，从 {old} 最后一次提交接着做。{old} 没提交的改动不会带过来。',
   newCreate: '新建',
   actNewHere: '在这台上新建',
+
+  // RD4: 主页 Sandbox 页签与机器条
+  allMachines: '所有机器',
+  mSandboxesOne: '1 个 Sandbox',
+  mSandboxes: '{n} 个 Sandbox',
+  mStopped: '已停止',
+  mLow: '空间快满了',
+  mNoAnswer: '没有回应',
+  mPartial: '{machine} 没有回应，它上面的 Sandbox 显示的是上次读到的样子。',
+  noMachineTitle: '还没有能跑 Sandbox 的机器',
+  noMachineBody: '先在「机器」页签添加一台。',
 }
 
 export const locales = { en, zh }
