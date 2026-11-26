@@ -20,11 +20,11 @@ const STATE = { running: { state: 'ready' }, stopped: { state: 'stopped' }, gone
 const sb = (name, state, extra = {}) => ({ name, ...STATE[state], machine: 'docker', project: 'qv2-store/qv2-probe', workspaces: 0, ...extra })
 const needsYou = (b) => b.state === 'broken'
 
-test('tabs: Overview, Sandboxes and Stores always; Images, Files and Worker log by what the machine and CLI have; no Usage or Disk tab (both live on the Overview)', () => {
+test('tabs: Overview, Sandboxes and Stores always; Images, Files and Log by what the machine and CLI have; no Usage or Disk tab (both live on the Overview)', () => {
   assert.deepEqual(T.machineTabs({ images: false, files: false, log: false }), ['overview', 'sandboxes', 'stores'])
-  assert.deepEqual(T.machineTabs({ images: true, files: true, log: true }), ['overview', 'images', 'files', 'sandboxes', 'stores', 'log'])
-  assert.deepEqual(T.machineTabs({ images: false, files: true, log: false }), ['overview', 'files', 'sandboxes', 'stores'])
-  assert.deepEqual(T.machineTabs({ images: true, files: false, log: false }), ['overview', 'images', 'sandboxes', 'stores'])
+  assert.deepEqual(T.machineTabs({ images: true, files: true, log: true }), ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
+  assert.deepEqual(T.machineTabs({ images: false, files: true, log: false }), ['overview', 'sandboxes', 'files', 'stores'])
+  assert.deepEqual(T.machineTabs({ images: true, files: false, log: false }), ['overview', 'sandboxes', 'images', 'stores'])
 })
 
 test('Sandbox cards: those that need you first, joined with sampler values and disk by name; counts per filter', () => {

@@ -52,19 +52,24 @@ export function useMachineRun(): { run: Run, pending: string | null, error: unkn
  * `blocked`: its platform is not ready here (needs.ts blockOf), so it cannot run whatever its record says;
  * `'engine'` when only the Docker Engine is not running, which Start launches (needs.ts engineStart).
  */
-export function MachineStateChip({ m, live, pending, blocked }: { m: MachineInfo, live?: MachineLive | undefined, pending: string | null, blocked?: boolean | 'engine' | undefined }): ReactNode {
+export function MachineStateChip({ m, live, pending, blocked, dot }: { m: MachineInfo, live?: MachineLive | undefined, pending: string | null, blocked?: boolean | 'engine' | undefined, dot?: boolean | undefined }): ReactNode {
   const { t, stateWord } = useMachinesContext()
-  if (pending === 'start') return <StateChip tone="warning" live label={t(m.platform === 'docker' ? 'startingWorker' : 'starting')} />
-  if (blocked === 'engine') return <StateChip tone="neutral" dashed label={t('stateEngineDown')} />
-  if (blocked) return <StateChip tone="warning" label={t('stateUnavailable')} />
+  if (pending === 'start') return <StateChip tone="warning" live dot={dot} label={t(m.platform === 'docker' ? 'startingWorker' : 'starting')} />
+  if (blocked === 'engine') return <StateChip tone="neutral" dashed dot={dot} label={t('stateEngineDown')} />
+  if (blocked) return <StateChip tone="warning" dot={dot} label={t('stateUnavailable')} />
   const look = machineState(m, live)
   // the op once: "Stopping" for a busy stop, its phase only when it adds something
   const op = chipOpWords(look)
   const full = opWords(look.op)
   return (
-    <StateChip tone={look.tone} live={look.live} dashed={look.dashed} label={stateWord(look)} op={op}
+    <StateChip tone={look.tone} live={look.live} dashed={look.dashed} dot={dot} label={stateWord(look)} op={op}
       title={full ? t(look.op?.uncertain ? 'opTitleUncertain' : 'opTitle', { op: full }) : undefined} />
   )
+}
+
+/** Builds the machine start action so every start press goes through one typed helper. */
+export function startAction(m: Pick<MachineInfo, 'name' | 'platform'>): MachineAction {
+  return { kind: 'start', name: m.name, platform: m.platform }
 }
 
 /** The power words for a machine; `engine`: its Start launches the Docker Engine first. */
@@ -76,7 +81,7 @@ function powerKey(m: MachineInfo, power: 'start' | 'stop', engine = false) {
 /** Start or Stop, when the machine is non-native and running or stopped. */
 /** `compact`: an icon button (the board's rows) while nothing runs; the words come back for a start, a stop or a worker to restart. */
 /** `engine`: the Docker Engine is not running and this Start launches it first (needs.ts engineStart). */
-export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false, startLabel }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean, startLabel?: string }): ReactNode {
+export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false, startLabel, stopLabel }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean, startLabel?: string, stopLabel?: string }): ReactNode {
   const { t, recheck, refusal } = useMachinesContext()
   const fixes = useContext(FixContext)
   const fix = engine ? null : fixAction(m)
@@ -140,7 +145,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
         onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setArmedFor(armKey); else void run(power, { kind: 'start', name: m.name, platform: m.platform }) })} />
     )
   }
-  const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : power === 'start' && startLabel ? startLabel : t(powerKey(m, power, engine))
+  const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : power === 'start' && startLabel ? startLabel : power === 'stop' && stopLabel ? stopLabel : t(powerKey(m, power, engine))
   return (
     <>
       <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
