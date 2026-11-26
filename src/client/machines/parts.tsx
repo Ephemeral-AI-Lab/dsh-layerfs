@@ -95,6 +95,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
   // click safety (UI pass 3 F6): a press is keyed to this machine and what the button does now; one that lands
   // while the button has just appeared or changed (a re-render moved it under the pointer, or arming) does nothing
   const guard = usePressGuard(`${m.name}:${m.state}:${m.reason ?? ''}:${fix?.kind ?? power ?? ''}:${pending ?? ''}:${armed ? 'armed' : ''}`)
+  const [confirmStop, setConfirmStop] = useState(false)
   const named = (action: string) => t('powerFor', { action, name: m.name })
   // a record with no vm_name: Remove its record (a confirm press), or LayerFS's chain (its Stores, then the record) step by step,
   // where Center runs fixes; else the line stays the tip to copy
@@ -140,7 +141,6 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
     )
   }
   const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : t(powerKey(m, power, engine))
-  const [confirmStop, setConfirmStop] = useState(false)
   return (
     <>
       <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
@@ -273,6 +273,7 @@ export function StopMachineDialog({ m, onClose, run }: { m: MachineInfo, onClose
 /** Force stop is an explicit escalation; normal Stop keeps its refusal behavior. */
 function ForceStopDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run }): ReactNode {
   const { t, refusal } = useMachinesContext()
+  const guard = usePressGuard(`force-stop:${m.name}:${m.state}`)
   return (
     <ConfirmDialog
       onClose={onClose}
@@ -280,7 +281,12 @@ function ForceStopDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => v
       body={t(m.platform === 'native' ? 'forceStopNativeBody' : 'forceStopBody', { name: m.name })}
       action={t('forceStopAction')}
       labels={{ cancel: t('cancel'), close: t('close'), refusal }}
-      run={() => run('stop', { kind: 'stop', name: m.name, force: true }, { rethrow: true })}
+      run={() => {
+        let allowed = false
+        guard(() => { allowed = true })({ stopPropagation() {} } as unknown as SyntheticEvent)
+        if (!allowed) return Promise.resolve(false)
+        return run('stop', { kind: 'stop', name: m.name, force: true }, { rethrow: true })
+      }}
     />
   )
 }

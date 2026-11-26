@@ -7,6 +7,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ui/index.tsx'
+import { useQuery } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import {
   sandboxSpaceCell, sandboxState,
@@ -19,7 +20,7 @@ import css from './machines.module.css'
 export interface DeleteSandboxPlanInput {
   sandbox?: Pick<MachineSandbox, 'name' | 'state' | 'workspaces' | 'branches' | 'live' | 'liveReason' | 'op'> | null | undefined
   machine?: Pick<MachineInfo, 'name' | 'state'> | null | undefined
-  space?: { bytes: number | null, overlays: number | null } | null | undefined
+  space?: { bytes: number | null, overlays: number | null, stale?: { at: number | null, code: string, message: string } | false | undefined } | null | undefined
   activity?: SandboxActivity | null | undefined
   info?: SandboxInfo | null | undefined
   activityLoading?: boolean | undefined
@@ -36,9 +37,8 @@ export interface DeleteSandboxPlan {
 }
 
 function runningFlag(error: unknown): boolean {
-  const r = error as { code?: string, detail?: { code?: string, running?: unknown[] } } | null
-  if (r?.code === 'Busy' && !!r.detail?.running?.length) return true
-  return r?.code === 'InUse' && r?.detail?.code !== 'MountsActive'
+  const r = error as { code?: string, detail?: { running?: unknown[] } } | null
+  return r?.code === 'InUse' || (r?.code === 'Busy' && !!r.detail?.running?.length)
 }
 
 /** Pure consequence calculation for deleting a Sandbox (tested in delete-sandbox.test.mjs). */
@@ -48,11 +48,12 @@ export function deleteSandboxPlan({
 }: DeleteSandboxPlanInput): DeleteSandboxPlan {
   const sbState = sandbox
     ? sandboxState(sandbox, machine)
-    : info
+    : info?.state
       ? sandboxState({ state: info.state, op: info.op ?? null, reason: info.reason, blockedBy: info.blockedBy, daemon: info.daemon }, machine)
       : 'unknown'
 
-  const wsCount = info ? info.workspaces.length : activity?.workspaces ? activity.workspaces.length : sandbox?.workspaces ?? null
+  const infoWorkspaces = Array.isArray(info?.workspaces) ? info.workspaces : null
+  const wsCount = infoWorkspaces ? infoWorkspaces.length : activity?.workspaces ? activity.workspaces.length : sandbox?.workspaces ?? null
   const zeroWorkspaces = wsCount === 0
 
   const runningCmds: string[] = []
@@ -60,8 +61,8 @@ export function deleteSandboxPlan({
     for (const w of activity.workspaces) {
       for (const r of w.running ?? []) runningCmds.push(r.program || unknownCmd)
     }
-  } else if (info?.workspaces) {
-    for (const w of info.workspaces) {
+  } else if (infoWorkspaces) {
+    for (const w of infoWorkspaces) {
       for (const r of w.running ?? []) runningCmds.push(r.program || unknownCmd)
     }
   }
@@ -72,7 +73,6 @@ export function deleteSandboxPlan({
 
   if (!zeroWorkspaces) {
     if (activity?.workspaces && !activity.error) {
-      const dirtyCount = activity.workspaces.filter((w) => (w.changes?.files ?? 0) > 0).length
       for (const w of activity.workspaces) {
         const branch = w.branch || w.name || w.ws || '—'
         if (w.changes === null) {
@@ -80,10 +80,10 @@ export function deleteSandboxPlan({
           lose.push({ words: { key: 'delLoseChangesBranchUnknown', values: { branch } } })
         } else if (w.changes.files > 0) {
           hasChanges = true
-          const match = info?.workspaces.find((x) => (x.ws && w.ws && x.ws === w.ws) || (x.branch && x.branch === w.branch))
-          const wsBytes = match?.overlayBytes ?? (dirtyCount === 1 && space?.overlays != null ? space.overlays : null)
+          const match = infoWorkspaces?.find((x) => (x.ws && w.ws && x.ws === w.ws) || (x.branch && x.branch === w.branch))
+          const wsBytes = typeof match?.overlayBytes === 'number' ? match.overlayBytes : null
           const n = w.changes.files
-          if (wsBytes != null) {
+          if (wsBytes !== null) {
             lose.push({ words: { key: n === 1 ? 'delLoseChangesOne' : 'delLoseChanges', values: { branch, n: String(n), size: spaceSize(wsBytes) } } })
           } else {
             lose.push({ words: { key: n === 1 ? 'delLoseChangesNoSizeOne' : 'delLoseChangesNoSize', values: { branch, n: String(n) } } })
@@ -107,8 +107,8 @@ export function deleteSandboxPlan({
   const branches = [...new Set(
     (activity?.workspaces?.length
       ? activity.workspaces.map((w) => w.branch)
-      : info?.workspaces?.length
-        ? info.workspaces.map((w) => w.branch)
+      : infoWorkspaces?.length
+        ? infoWorkspaces.map((w) => w.branch)
         : sandbox?.branches ?? []
     ).filter((b): b is string => typeof b === 'string' && b.length > 0),
   )]
@@ -121,7 +121,7 @@ export function deleteSandboxPlan({
   } else {
     keep.push({ key: 'delKeepCommittedAny' })
   }
-  if (space?.bytes != null) {
+  if (space?.bytes != null && !space.stale) {
     keep.push({ key: 'delKeepFree', values: { size: spaceSize(space.bytes) } })
   }
 
@@ -137,7 +137,7 @@ export interface DeleteSandboxDialogProps {
   name: string
   sandbox?: MachineSandbox | undefined
   info?: SandboxInfo | null | undefined
-  space?: { bytes: number | null, overlays: number | null } | undefined
+  space?: { bytes: number | null, overlays: number | null, stale?: { at: number | null, code: string, message: string } | false | undefined } | undefined
   activity?: SandboxActivity | undefined
   closing?: ReturnType<typeof useClose> | undefined
   onClose: () => void
@@ -147,7 +147,7 @@ export interface DeleteSandboxDialogProps {
 export function DeleteSandboxDialog({
   name, sandbox: givenSandbox, info, space: givenSpace, activity: givenActivity, closing: givenClosing, onClose, onDeleted,
 }: DeleteSandboxDialogProps): ReactNode {
-  const { t, tw, refusal, useMachines } = useMachinesContext()
+  const { t, tw, refusal, useMachines, readSandbox } = useMachinesContext()
   const listed = useMachines((s) => (s.data?.available ? s.data.sandboxes.find((b) => b.name === name) : undefined))
   const sb = givenSandbox ?? listed
   const machine = useMachines((s) => (s.data?.available && sb?.machine ? s.data.machines.find((m) => m.name === sb.machine) ?? null : null))
@@ -155,10 +155,22 @@ export function DeleteSandboxDialog({
   const spaceQuery = useMachineSandboxSpace(givenSpace ? null : machine)
   const resolvedSpace = givenSpace ?? (sb ? sandboxSpaceCell(spaceQuery.data ?? undefined, name, machine?.state) : null)
 
-  const sbState = sb ? sandboxState(sb, machine) : info ? sandboxState({ state: info.state, op: info.op ?? null, reason: info.reason, blockedBy: info.blockedBy, daemon: info.daemon }, machine) : 'unknown'
-  const shouldReadActivity = givenActivity === undefined && sb?.workspaces !== 0 && sbState === 'running' && (!machine || machine.state === 'ready')
+  const sbState = sb ? sandboxState(sb, machine) : info?.state ? sandboxState({ state: info.state, op: info.op ?? null, reason: info.reason, blockedBy: info.blockedBy, daemon: info.daemon }, machine) : 'unknown'
+  const shouldReadLive = sb?.workspaces !== 0 && sbState === 'running' && (!machine || machine.state === 'ready')
+  const shouldReadActivity = givenActivity === undefined && shouldReadLive
+  const shouldReadInfo = info === undefined && shouldReadLive
   const activityQuery = useSandboxActivity(shouldReadActivity ? [name] : [])
+  const infoQuery = useQuery<SandboxInfo | null>(
+    async () => {
+      if (!shouldReadInfo) return null
+      const got = await readSandbox(name)
+      return got && Array.isArray(got.workspaces) ? got : null
+    },
+    [readSandbox, name, shouldReadInfo],
+    { cache: shouldReadInfo ? `sandbox:${name}` : undefined },
+  )
   const resolvedActivity = givenActivity ?? (shouldReadActivity ? activityQuery.data?.[name] : undefined)
+  const resolvedInfo = info !== undefined ? info : (shouldReadInfo ? (infoQuery.data ?? null) : null)
   const activityLoading = shouldReadActivity && activityQuery.loading && resolvedActivity === undefined
 
   const ownClosing = useClose(name)
@@ -170,7 +182,7 @@ export function DeleteSandboxDialog({
     machine,
     space: resolvedSpace,
     activity: resolvedActivity,
-    info,
+    info: resolvedInfo,
     activityLoading,
     forceAllowed: runningFlag(dialogError),
     branchSep: t('tipJoinNames'),
@@ -191,22 +203,10 @@ export function DeleteSandboxDialog({
           const ok = await closing.close(force, { rethrow: true })
           if (ok) onDeleted?.()
         } catch (e) {
-          const err = e as { code?: string, detail?: { code?: string } } | null
+          const err = e as { code?: string } | null
           // an Unknown outcome is not a refusal to show here: the delete may have run, so the dialog closes and
           // the menu offers Read (a second press in the dialog would only have read, and closed as if deleted)
           if (err?.code === 'Unknown') return
-          // Mounted Workspaces with no running commands: user already confirmed the consequence list, so finish with force=true.
-          if (!force && !plan.hasRunning && err?.code === 'InUse' && err?.detail?.code === 'MountsActive') {
-            try {
-              const ok = await closing.close(true, { rethrow: true })
-              if (ok) onDeleted?.()
-              return
-            } catch (e2) {
-              if ((e2 as { code?: string } | null)?.code === 'Unknown') return
-              setDialogError(e2)
-              throw e2
-            }
-          }
           setDialogError(e)
           throw e
         }

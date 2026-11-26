@@ -136,15 +136,23 @@ test('RD9 locale keys exist in EN and ZH with identical placeholders and no "wor
   }
 })
 
-test('deleteSandboxPlan: uncommitted changes require typing name; clean workspaces do not; unreadable counts require typing name', () => {
+test('deleteSandboxPlan: uncommitted changes require typing name; clean workspaces do not; unreadable counts and stale space are handled honestly', () => {
   const sbRunning = { name: 'box-1', state: 'ready', live: true, workspaces: 1, branches: ['exp'] }
   const mReady = { name: 'docker', state: 'ready' }
 
-  // 1. Uncommitted changes + running command
+  // 1. Uncommitted changes + running command (uses per-workspace overlayBytes from info)
   const dirty = M.deleteSandboxPlan({
     sandbox: sbRunning,
     machine: mReady,
     space: { bytes: 30 * 1024 * 1024, overlays: 160 * 1024 },
+    info: {
+      name: 'box-1',
+      state: 'ready',
+      project: 's1/p',
+      machine: 'docker',
+      image: null,
+      workspaces: [{ ws: 'box-1:w1', branch: 'exp', path: '/w1', state: 'ready', overlayBytes: 160 * 1024 }],
+    },
     activity: {
       name: 'box-1',
       state: 'ready',
@@ -220,8 +228,8 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.deepEqual(emptyWs.lose, [{ words: { key: 'delLoseNothing' }, none: true }])
   assert.deepEqual(emptyWs.keep, [{ key: 'delKeepCommittedAny' }])
 
-  // 6. Multiple dirty workspaces without per-workspace overlayBytes: omits ambiguous per-workspace size, still requires name; singular 1 file uses *One key
-  const multiDirty = M.deleteSandboxPlan({
+  // 6. Dirty workspaces without per-workspace overlayBytes: NEVER substitutes sandbox total overlays; shows size-unknown wording; singular 1 file uses *One key
+  const noWsBytes = M.deleteSandboxPlan({
     sandbox: { name: 'box-2', state: 'ready', live: true, workspaces: 2, branches: ['a', 'b'] },
     machine: mReady,
     space: { bytes: 5 * 1024 * 1024, overlays: 8192 },
@@ -234,14 +242,33 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
       ],
     },
   })
-  assert.equal(multiDirty.requireName, true)
-  assert.deepEqual(multiDirty.lose, [
+  assert.equal(noWsBytes.requireName, true)
+  assert.deepEqual(noWsBytes.lose, [
     { words: { key: 'delLoseChangesNoSizeOne', values: { branch: 'a', n: '1' } } },
     { words: { key: 'delLoseChangesNoSize', values: { branch: 'b', n: '4' } } },
   ])
+
+  // 7. Single dirty workspace without overlayBytes also refuses to fake total overlays; stale space omits delKeepFree
+  const singleNoBytesStale = M.deleteSandboxPlan({
+    sandbox: sbRunning,
+    machine: mReady,
+    space: { bytes: 32 * 1024, overlays: 4096, stale: { at: 10, code: 'Busy', message: 'busy' } },
+    activity: {
+      name: 'box-1',
+      state: 'ready',
+      workspaces: [{ name: 'w1', ws: 'box-1:w1', branch: 'exp', running: [], changes: { files: 1 } }],
+    },
+  })
+  assert.deepEqual(singleNoBytesStale.lose, [
+    { words: { key: 'delLoseChangesNoSizeOne', values: { branch: 'exp', n: '1' } } },
+  ])
+  assert.deepEqual(singleNoBytesStale.keep, [
+    { key: 'delKeepCommitted', values: { branch: 'exp' } },
+  ])
 })
 
-test('DeleteSandboxDialog renders consequences, requires typed name only when dirty/unreadable, and forwards force flag + refusal', async () => {
+test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive refusal in dialog until user checks force, and avoids stale disk bytes', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
   const closedCalls = []
   const ctx = makeCtx('zh', {
     closeSandbox: async (name, force) => {
@@ -251,7 +278,7 @@ test('DeleteSandboxDialog renders consequences, requires typed name only when di
     },
   })
 
-  // Case A: dirty + running -> has name input + force checkbox; unforced refusal keeps dialog open and renders Refusal
+  // Case A: dirty + running + per-workspace overlayBytes -> typed name + force checkbox; unforced refusal stays in dialog; forced succeeds
   globalThis.__rd9 = { ctx }
   let closed = 0
   let deleted = 0
@@ -259,6 +286,14 @@ test('DeleteSandboxDialog renders consequences, requires typed name only when di
     name: 'box-1',
     sandbox: { name: 'box-1', machine: 'docker', project: 's1/p', state: 'ready', live: true, workspaces: 1, branches: ['exp'] },
     space: { bytes: 30 * 1024 * 1024, overlays: 160 * 1024 },
+    info: {
+      name: 'box-1',
+      state: 'ready',
+      project: 's1/p',
+      machine: 'docker',
+      image: null,
+      workspaces: [{ ws: 'box-1:w1', branch: 'exp', path: '/w1', state: 'ready', overlayBytes: 160 * 1024 }],
+    },
     activity: {
       name: 'box-1',
       state: 'ready',
@@ -278,14 +313,13 @@ test('DeleteSandboxDialog renders consequences, requires typed name only when di
   assert.match(dirtyContent, /已提交的内容，还在分支 exp 上/)
   assert.match(dirtyContent, /腾出 30 MiB 磁盘空间/)
 
-  // Run unforced -> throws InUse refusal back to ConfirmDialog; forced -> succeeds and calls onDeleted
   await assert.rejects(() => dirtyConfirm.props.run(false), (e) => e?.code === 'InUse')
   assert.equal(deleted, 0)
   await dirtyConfirm.props.run(true)
   assert.equal(deleted, 1)
   assert.deepEqual(closedCalls, [{ name: 'box-1', force: false }, { name: 'box-1', force: true }])
 
-  // Case B: clean -> no name input, no force checkbox; MountsActive refusal completes with force=true
+  // Case B: clean mounted sandbox -> 1st click sends force=false ONLY; MountsActive refusal throws to dialog and unlocks force checkbox; checked click sends force=true
   const cleanCalls = []
   let cleanDeleted = 0
   globalThis.__rd9 = {
@@ -309,15 +343,73 @@ test('DeleteSandboxDialog renders consequences, requires typed name only when di
     onClose: () => {},
     onDeleted: () => { cleanDeleted += 1 },
   })
-  const cleanConfirm = M.elements(cleanTree.tree).find((e) => e.type === M.ConfirmDialog)
-  assert.equal(cleanConfirm.props.name, undefined)
-  assert.equal(cleanConfirm.props.force, undefined)
-  assert.match(M.text(cleanConfirm.props.children), /没有没提交的改动，不会丢东西/)
-  await cleanConfirm.props.run(false)
+  const cleanConfirm0 = M.elements(cleanTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(cleanConfirm0.props.name, undefined)
+  assert.equal(cleanConfirm0.props.force, undefined)
+  assert.match(M.text(cleanConfirm0.props.children), /没有没提交的改动，不会丢东西/)
+  await assert.rejects(() => cleanConfirm0.props.run(false), (e) => e?.code === 'InUse')
+  assert.equal(cleanDeleted, 0)
+  assert.deepEqual(cleanCalls, [{ name: 'box-clean', force: false }])
+  cleanTree.render()
+  const cleanConfirm1 = M.elements(cleanTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(cleanConfirm1.props.force?.label, M.locales.zh.delForce)
+  await cleanConfirm1.props.run(true)
   assert.equal(cleanDeleted, 1)
   assert.deepEqual(cleanCalls, [{ name: 'box-clean', force: false }, { name: 'box-clean', force: true }])
 
-  // Case C: unreadable (stopped) -> requires typed name and shows unreadable message
+  // Case C: opened without info prop -> loads per-workspace overlayBytes via readSandbox
+  const menuCalls = []
+  globalThis.__rd9 = {
+    ctx: makeCtx('en', {
+      machinesState: {
+        status: 'ready',
+        data: {
+          available: true,
+          machines: [{ name: 'docker', platform: 'docker', state: 'ready', stores: [], sandboxes: [] }],
+          stores: [],
+          postgresql: [],
+          sandboxes: [{ name: 'box-menu', machine: 'docker', project: 's1/p', state: 'ready', live: true, workspaces: 2, branches: ['alpha', 'beta'] }],
+          live: {},
+          features: { forceStop: true, machineSpace: true },
+        },
+        error: null,
+      },
+      sandboxActivity: async () => [{
+        name: 'box-menu',
+        state: 'ready',
+        workspaces: [
+          { name: 'alpha', ws: 'box-menu:alpha', branch: 'alpha', running: [], changes: { files: 1 } },
+          { name: 'beta', ws: 'box-menu:beta', branch: 'beta', running: [], changes: { files: 3 } },
+        ],
+      }],
+      sandboxSpace: async () => ({ machine: 'docker', observedAt: 1, sandboxes: [{ name: 'box-menu', bytes: 20480, overlays: 9999 }] }),
+      readSandbox: async (n) => {
+        menuCalls.push(n)
+        return {
+          name: n,
+          state: 'ready',
+          project: 's1/p',
+          machine: 'docker',
+          image: null,
+          workspaces: [
+            { ws: 'box-menu:alpha', branch: 'alpha', path: '/a', state: 'ready', overlayBytes: 1024 },
+            { ws: 'box-menu:beta', branch: 'beta', path: '/b', state: 'ready', overlayBytes: 2048 },
+          ],
+        }
+      },
+    }),
+  }
+  const menuTree = M.mount(M.DeleteSandboxDialog, { name: 'box-menu', onClose: () => {} })
+  await new Promise(setImmediate)
+  menuTree.render()
+  const menuConfirm = M.elements(menuTree.tree).find((e) => e.type === M.ConfirmDialog)
+  const menuText = M.text(menuConfirm.props.children)
+  assert.deepEqual(menuCalls, ['box-menu'])
+  assert.match(menuText, /Uncommitted changes in Workspace alpha: 1 file \(1 KiB\)/)
+  assert.match(menuText, /Uncommitted changes in Workspace beta: 3 files \(2 KiB\)/)
+
+  // Case D: unreadable (stopped) -> requires typed name and shows unreadable message
+  globalThis.__rd9 = { ctx }
   const unreadTree = M.mount(M.DeleteSandboxDialog, {
     name: 'box-lost',
     sandbox: { name: 'box-lost', machine: 'docker', project: 's1/p', state: 'broken', reason: 'lost', live: false, workspaces: 1, branches: ['exp'] },
@@ -348,4 +440,32 @@ test('StopMachineDialog uses plain ConfirmDialog with mStopTitle/mStopBody/mStop
     await dlg.props.run(false)
     assert.deepEqual(calls, [{ key: 'stop', action: { kind: 'stop', name: 'docker' }, opts: { rethrow: true } }])
   }
+})
+
+test('ForceStopDialog ignores immediate press within settle window and PowerButton keeps stable hooks when pending changes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const calls = []
+  globalThis.__rd9 = { ctx: makeCtx('en') }
+  const m = { name: 'lima-1', platform: 'lima', state: 'ready', stores: [], sandboxes: [] }
+
+  // Compact PowerButton must not throw "Hook count changed" when pending moves from null to 'stop'
+  const power = M.mount(M.PowerButton, { m, pending: null, compact: true, run: async () => true })
+  power.render({ m, pending: 'stop', compact: true, run: async () => true })
+
+  // ForceStopDialog blocks immediate confirmation within 600ms and executes after settle
+  const dialogs = M.mount(M.MachineDialogs, {
+    m,
+    dialog: 'force-stop',
+    pending: null,
+    onClose: () => {},
+    run: async (...args) => { calls.push(args); return true },
+  })
+  const fsTree = M.mount(dialogs.tree.props.children.type, dialogs.tree.props.children.props)
+  const dlg = M.elements(fsTree.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.ok(dlg)
+  await dlg.props.run(false)
+  assert.deepEqual(calls, [], 'immediate confirmation within 600ms is dropped')
+  t.mock.timers.tick(650)
+  await dlg.props.run(false)
+  assert.deepEqual(calls, [['stop', { kind: 'stop', name: 'lima-1', force: true }, { rethrow: true }]])
 })
