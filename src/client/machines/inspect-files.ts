@@ -31,6 +31,8 @@ export interface FileEntry {
   target?: string
   workspace?: string
   fs?: string
+  /** Optional uncommitted flag reported for files left on disk after a stop. */
+  uncommitted?: boolean
   /** What the filesystem of the `data` root has left (machine.files), as LayerFS names it. */
   free_bytes?: number
 }

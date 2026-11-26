@@ -222,14 +222,16 @@ export interface LogPaneProps {
   label: string
   /** The machine is stopped (or cannot run here): its log cannot be read. Shown above the last lines, with `action` (Start). */
   unavailable?: { message: string, action?: ReactNode } | null
-  /** The target is lost or gone: a refusal ends polling. */
+  /** Pause live polling without showing the machine banner (used when a Sandbox's page already shows the machineDown banner above). */
+  paused?: boolean
+  /** The target is lost or gone: a refusal ends polling, and when true, marks the bottom of the live stream as ended. */
   final?: boolean
 }
 
-export function LogPane({ kind, name, label, unavailable = null, final = false }: LogPaneProps): ReactNode {
+export function LogPane({ kind, name, label, unavailable = null, paused = false, final = false }: LogPaneProps): ReactNode {
   const { api, t } = useMachinesContext()
   const path = kind === 'machine' ? `/api/machines/${enc(name)}/log` : `/api/sandboxes/${enc(name)}/log`
-  const { state, reading, paging, stopped, again, earlier } = useFollow(api, path, !!unavailable, final)
+  const { state, reading, paging, stopped, again, earlier } = useFollow(api, path, !!(unavailable || paused), final)
   const { rows } = state
   const [wrap, setWrap] = useState(readWrap)
   const [find, setFind] = useState('')
@@ -337,10 +339,16 @@ export function LogPane({ kind, name, label, unavailable = null, final = false }
       {stale && rows.length > 0 && !(unavailable && stale.code === 'Unavailable') && (
         <Notice tone={stopped ? 'danger' : 'warning'} className={css.banner} role="status">
           <div className={css.bannerRow} data-log-stale={stale.code}>
-            <p>
-              {t(stopped ? 'logRefused' : 'logStale')} · {stale.code}{stale.message ? ` · ${stale.message}` : ''}
-              {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
-            </p>
+            <div className={machinesCss.logStaleText}>
+              <p>
+                {t(stopped ? 'logRefused' : 'logStale')}
+                {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
+              </p>
+              <details className={machinesCss.raw}>
+                <summary>{t('stateRawDetails')}</summary>
+                <code>{stale.code}{stale.message ? ` · ${stale.message}` : ''}</code>
+              </details>
+            </div>
             <Button variant="outline" size="sm" disabled={reading} onClick={() => again(false)}>{reading ? t('logReading') : t('logReadAgain')}</Button>
           </div>
         </Notice>
@@ -388,6 +396,11 @@ export function LogPane({ kind, name, label, unavailable = null, final = false }
                     ? <button type="button" className={css.earlier} disabled={paging || reading} onClick={earlier} data-log-earlier>{paging ? t('logReading') : t('logEarlier')}</button>
                     : state.cutTop ? <p className={css.note} data-log-cut>{t('logCutTop')}</p> : <p className={css.note} data-log-start>{t('logStart')}</p>}
                   {rows.map((row, i) => <Row key={row.id} row={row} find={hits.length ? find : ''} current={i === current} replaced={t('logReplaced')} />)}
+                  {final && state.live && (
+                    <div className={css.divider} role="separator" data-log-ended>
+                      <span>{t('logStoppedEnd')}</span>
+                    </div>
+                  )}
                 </>
               )}
         </div>
