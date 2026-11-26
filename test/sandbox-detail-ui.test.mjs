@@ -1,0 +1,433 @@
+// Unit tests for RD7: SandboxDetail persistent header across states/tabs,
+// tab labels without "Daemon", running SandboxOverview (Workspaces + Space +
+// Technical details), StoragePage sandbox breadcrumb, and EN/ZH locale parity.
+//   node --test test/sandbox-detail-ui.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-sandbox-detail-ui-'))
+
+const stubPrimitives = {
+  name: 'stub-primitives',
+  setup(b) {
+    b.onResolve({ filter: /^\.\/MachineStats\.tsx$/ }, (a) => (a.importer.endsWith('SandboxOverview.tsx') ? { path: 'stub-metrics', namespace: 'stub-ms' } : null))
+    b.onLoad({ filter: /.*/, namespace: 'stub-ms' }, () => ({
+      contents: `export const useMetrics = () => ({ offered: true, snapshot: globalThis.__rd7Snapshot })`,
+      loader: 'js',
+    }))
+    b.onResolve({ filter: /^\.\/SpaceViews\.tsx$/ }, (a) => (a.importer.endsWith('SandboxOverview.tsx') ? { path: 'stub-space', namespace: 'stub-sp' } : null))
+    b.onLoad({ filter: /.*/, namespace: 'stub-sp' }, () => ({
+      contents: `export const useMachineSpace = () => ({ offered: true, askable: true, read: { data: globalThis.__rd7Space, loading: false, error: null }, refresh: () => {} })`,
+      loader: 'js',
+    }))
+    b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => {
+      const [spec, importer] = a.path.split('|')
+      const text = readFileSync(importer, 'utf8')
+      const names = new Set()
+      const quoted = spec.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+      for (const m of text.matchAll(new RegExp(`import\\s+(type\\s+)?([^'";]*?)\\s+from\\s+['"]${quoted}['"]`, 'g'))) {
+        if (m[1]) continue
+        const braces = /\{([^}]*)\}/.exec(m[2])
+        for (const part of braces ? braces[1].split(',') : []) {
+          const w = part.trim()
+          if (!w || w.startsWith('type ')) continue
+          names.add(w.split(/\s+as\s+/)[0].trim())
+        }
+      }
+      const rich = {
+        Button: `({ children, onClick, disabled, variant, 'aria-label': al, title }) => createElement('button', { type: 'button', 'data-variant': variant, disabled: !!disabled, 'aria-label': al, title }, children)`,
+        Menu: `({ anchor, children }) => createElement('div', { 'data-menu': '1' }, anchor, typeof children === 'function' ? children(() => {}) : children)`,
+        MenuItemButton: `({ children, danger, disabled }) => createElement('div', { role: 'menuitem', 'data-danger': danger ? '1' : undefined, 'aria-disabled': disabled ? 'true' : undefined }, children)`,
+        Modal: `({ children, title }) => createElement('div', { role: 'dialog', 'aria-label': title }, children)`,
+        Tooltip: `({ children }) => createElement('span', null, children)`,
+        StateDot: `({ state, size, className }) => createElement('span', { 'data-state-dot': state, 'data-size': size, className })`,
+      }
+      const lines = [
+        `import { createElement } from 'react'`,
+        `const fallback = ({ children }) => createElement('span', null, children)`,
+        `export default fallback`,
+        ...[...names].map((n) => `export const ${n} = ${rich[n] ?? 'fallback'}`),
+      ]
+      return { contents: lines.join('\n'), loader: 'js' }
+    })
+  },
+}
+
+await build({
+  absWorkingDir: root,
+  stdin: {
+    contents: [
+      "export { locales } from './src/client/machines/locale.ts'",
+      "export { SandboxHeader } from './src/client/machines/SandboxHeader.tsx'",
+      "export { SandboxOverview } from './src/client/machines/SandboxOverview.tsx'",
+      "export { SandboxDetail } from './src/client/machines/SandboxDetail.tsx'",
+      "export { MachinesProvider } from './src/client/machines/context.tsx'",
+      "export { cachedAnswer } from './src/client/ui/use-query.ts'",
+    ].join('\n'),
+    resolveDir: root,
+    loader: 'tsx',
+  },
+  outfile: join(out, 'rd7.mjs'),
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  external: ['react', 'react-dom', 'react/jsx-runtime'],
+  jsx: 'automatic',
+  loader: { '.module.css': 'local-css', '.css': 'css' },
+  logLevel: 'error',
+  plugins: [stubPrimitives],
+})
+
+const M = await import(pathToFileURL(join(out, 'rd7.mjs')).href)
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+function makeCtx(lang = 'en', opts = {}) {
+  const machinesData = {
+    status: 'ready',
+    data: {
+      available: true,
+      features: {
+        imageStage: 1,
+        inspect: { sandboxLog: true, files: true, machineStats: true, space: true },
+      },
+      machines: [
+        { name: 'native', platform: 'native', backend: 'native', state: opts.machineState ?? 'ready', arch: 'x86_64' },
+      ],
+      sandboxes: [
+        {
+          name: 'dev-box',
+          machine: 'native',
+          project: 'alpha',
+          state: opts.sandboxState ?? 'ready',
+          live: opts.live ?? true,
+          workspaces: 2,
+          op: opts.op ?? null,
+        },
+      ],
+    },
+    error: null,
+  }
+  const snapshot = {
+    loaded: true,
+    now: 1_700_000_060_000,
+    tick: 15_000,
+    machines: {
+      native: {
+        points: [[1_700_000_060_000, 0, null]],
+        latest: {
+          at: 1_700_000_060_000,
+          stats: {
+            resources: { cpus: 8, memoryUsed: 1024 ** 3, memoryTotal: 16 * 1024 ** 3 },
+            sandboxes: {
+              items: [
+                {
+                  name: 'dev-box',
+                  state: 'ready',
+                  usage: { cpuUsec: 300_000, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 512 * 1024 * 1024, pids: 4 },
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+    sandboxes: {
+      'dev-box': {
+        machine: 'native',
+        cpus: 8,
+        closedAt: null,
+        points: [
+          {
+            seq: 1,
+            t: 1_700_000_050_000,
+            values: { observedAt: 1_700_000_050_000, state: 'ready', usage: { cpuUsec: 0, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 256 * 1024 * 1024, pids: 4 } },
+          },
+          {
+            seq: 2,
+            t: 1_700_000_060_000,
+            values: { observedAt: 1_700_000_060_000, state: 'ready', usage: { cpuUsec: 4_000_000, memoryCurrent: 256 * 1024 * 1024, memoryPeak: 512 * 1024 * 1024, pids: 4 } },
+          },
+        ],
+      },
+    },
+  }
+  globalThis.__rd7Snapshot = snapshot
+  globalThis.__rd7Space = {
+    space: {
+      sandboxes: [
+        {
+          name: 'dev-box',
+          bytes: 512 * 1024 * 1024,
+          overlays: 128 * 1024 * 1024,
+          writes: 200 * 1024 * 1024,
+          home: 56 * 1024 * 1024,
+          runtime: 100 * 1024 * 1024,
+          log: 28 * 1024 * 1024,
+        },
+      ],
+    },
+  }
+  const t = (key, params) => {
+    let s = M.locales[lang][key]
+    if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v))
+    return s
+  }
+  return {
+    t,
+    tw: (w) => (w?.key ? t(w.key, w.params) : String(w ?? '')),
+    stateWord: (x) => x.raw ?? t(x.key),
+    refusal: {
+      copy: 'Copy',
+      copied: 'Copied',
+      details: 'Details',
+      raw: '{text}',
+      hint: {},
+    },
+    kind: () => 'Native',
+    api: {
+      call: async () => ({}),
+      op: async () => ({}),
+      onEvent: () => () => {},
+    },
+    doctorT: (k) => k,
+    useMachines: (sel) => sel(machinesData),
+    useStartups: (sel) => sel({}),
+    useRuntime: (sel) => sel({}),
+    useConnected: () => true,
+    useCreations: (sel) => sel({}),
+    metrics: { watch: () => undefined, subscribe: () => () => {}, getSnapshot: () => snapshot },
+    act: async () => {},
+    recheck: async () => {},
+    closeSandbox: async () => ({}),
+    createSandbox: async () => {},
+    projects: async () => [],
+    openStorageTab: () => {},
+    sandboxActivity: async () => [],
+    cancelInspect: () => {},
+  }
+}
+
+function baseInfo(overrides = {}) {
+  return {
+    name: 'dev-box',
+    id: 'sb-1234567890',
+    machine: 'native',
+    platform: 'native',
+    backend: 'native',
+    project: 'alpha',
+    route: 'overlayfs',
+    created: 1_700_000_000,
+    state: 'ready',
+    workspaceCapacity: 4,
+    daemon: { pid: 4321, startedAt: 1_700_000_010_000 },
+    daemonCapacity: { admission: { pool_vacant: 3, pool_running: 1, reserved_vacant: 1, reserved_running: 0 } },
+    workspaces: [
+      { ws: 'dev-box:ws-1', name: 'ws-1', branch: 'main', path: '/tmp/ws/1', overlayBytes: 12 * 1024 * 1024, dirty: { inodes: 1, entries: 0 }, running: [{ execId: 'e1', started: Date.now() - 30_000, tag: null, program: 'npm test' }] },
+      { ws: 'dev-box:ws-2', name: 'ws-2', branch: 'feat/rd7', path: '/tmp/ws/2', overlayBytes: 0, dirty: { inodes: 0, entries: 0 }, running: [] },
+    ],
+    ...overrides,
+  }
+}
+
+function render(node, lang = 'en', opts = {}) {
+  return renderToStaticMarkup(createElement(M.MachinesProvider, { props: makeCtx(lang, opts) }, node))
+}
+
+test('RD7 locale keys match EN/ZH placeholders and remove Daemon from RD7 UI text', () => {
+  const rd7Keys = [
+    'tabDaemonLog', 'openDaemonLog', 'daemonLogOf', 'filesLogInSandbox', 'roleLog', 'sbovDaemon',
+    'onBranch', 'metaCreated', 'secWorkspaces', 'secSpace', 'secTech',
+    'spaceChanges', 'spaceOwn', 'spaceRuntime', 'memCpuLine', 'memOnlyLine', 'cpuOnlyLine',
+    'actOpenTerminal', 'actMount', 'actDiagnose', 'actCopyName', 'actDelete', 'actContinue', 'actStartMachine',
+    'sbActionsMenu', 'sbWorkspaceMount', 'sbWorkspaceTerminal', 'sbWorkspaceFiles',
+    'changesOne', 'changesN', 'changesNone', 'doingBusy', 'sbMountDisabledStopped', 'sbMountDisabledFull',
+    'sbControlProcessRunning', 'sbControlProcessEnded', 'sbControlProcessSlots', 'sbNoWorkspacesBody', 'sbSpaceUnknown',
+  ]
+  const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  for (const k of rd7Keys) {
+    assert.ok(M.locales.en[k], `missing en key ${k}`)
+    assert.ok(M.locales.zh[k], `missing zh key ${k}`)
+    assert.deepEqual(vars(M.locales.en[k]), vars(M.locales.zh[k]), `placeholders mismatch for ${k}`)
+    assert.doesNotMatch(M.locales.en[k], /\bdaemon\b/i, `en.${k} must not contain Daemon`)
+    assert.doesNotMatch(M.locales.zh[k], /\bdaemon\b/i, `zh.${k} must not contain Daemon`)
+  }
+  assert.equal(M.locales.en.tabDaemonLog, 'Log')
+  assert.equal(M.locales.zh.tabDaemonLog, '日志')
+})
+
+test('SandboxHeader renders state-appropriate actions, danger icon on stopped, and restricted menu when creating/deleting', () => {
+  const baseProps = {
+    name: 'dev-box',
+    machine: 'native',
+    machineTitle: 'LayerFS Home (Native)',
+    parent: { name: 'native', platform: 'native', backend: 'native', state: 'ready', arch: 'x86_64' },
+    info: baseInfo(),
+    listed: { name: 'dev-box', machine: 'native', project: 'alpha', state: 'ready', live: true, workspaces: 2 },
+    closing: { busy: false, error: null, unknown: null, close: async () => true, forceAllowed: false, uncertain: false },
+    onOpenTerminals: () => {},
+    onMachine: () => {},
+    onDeleted: () => {},
+  }
+
+  const runningHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'running' }))
+  assert.match(runningHtml, /<h1[^>]*>dev-box<\/h1>/)
+  assert.match(runningHtml, /alpha/)
+  assert.match(runningHtml, /branch main, feat\/rd7/)
+  assert.match(runningHtml, /LayerFS Home \(Native\)/)
+  assert.match(runningHtml, /Open terminal/)
+  assert.match(runningHtml, /Diagnose/)
+  assert.match(runningHtml, /Copy name/)
+  assert.match(runningHtml, /Delete…/)
+  assert.doesNotMatch(runningHtml, /data-tone="danger"/)
+
+  const stoppedHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'stopped' }), 'zh')
+  assert.match(stoppedHtml, /data-tone="danger"/)
+  assert.match(stoppedHtml, /新建 Sandbox 接着做/)
+  assert.match(stoppedHtml, /诊断/)
+  assert.match(stoppedHtml, /复制名称/)
+  assert.match(stoppedHtml, /删除…/)
+
+  const downHtml = render(createElement(M.SandboxHeader, {
+    ...baseProps,
+    machine: 'lima1',
+    machineTitle: 'lima1 (Lima)',
+    parent: { name: 'lima1', platform: 'lima', backend: 'lima', state: 'stopped', cpus: 4, memory: 4096, disk: 20480, stores: [], sandboxes: [] },
+    uiState: 'machineDown',
+  }), 'zh')
+  assert.match(downHtml, /启动机器/)
+
+  for (const state of ['creating', 'deleting']) {
+    const html = render(createElement(M.SandboxHeader, { ...baseProps, uiState: state }))
+    assert.doesNotMatch(html, /Open terminal|Continue in a new Sandbox|Start machine/)
+    assert.doesNotMatch(html, /Diagnose|Delete…/)
+    assert.match(html, /Copy name/)
+  }
+})
+
+test('SandboxDetail renders persistent header above TabBar and uses Overview/Workspaces/Files/Log tabs', () => {
+  const html = render(createElement(M.SandboxDetail, { machine: 'native', name: 'dev-box', go: () => {} }))
+  const headerPos = html.indexOf('data-sandbox-header="dev-box"')
+  const tabsPos = html.indexOf('role="tablist"')
+  assert.ok(headerPos >= 0 && tabsPos > headerPos, 'persistent SandboxHeader must appear above TabBar')
+  assert.match(html, />Overview</)
+  assert.match(html, />Workspaces</)
+  assert.match(html, />Files</)
+  assert.match(html, />Log</)
+  assert.doesNotMatch(html, />Daemon log</)
+})
+
+test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, Space card with memory & disk, and collapsed Technical details', () => {
+  const html = render(createElement(M.SandboxOverview, {
+    name: 'dev-box',
+    machine: 'native',
+    uiState: 'running',
+    info: baseInfo(),
+    loading: false,
+    fallback: null,
+    onWorkspaces: () => {},
+    onOpenFiles: () => {},
+    onChanged: () => {},
+    hasFiles: true,
+  }))
+  assert.match(html, /Workspaces/)
+  assert.match(html, /Mount a Workspace…/)
+  assert.match(html, /ws-1/)
+  assert.match(html, /feat\/rd7/)
+  assert.match(html, /npm test/)
+  assert.match(html, /1 file/)
+  assert.match(html, /12 MiB/)
+  assert.match(html, /Terminal/)
+  assert.match(html, /Files/)
+  assert.match(html, /Space/)
+  assert.match(html, /Memory 256 MiB · CPU 0\.4 \/ 8/)
+  assert.match(html, /512 MiB/)
+  assert.match(html, /data-part="changes"/)
+  assert.match(html, /data-part="files"/)
+  assert.match(html, /data-part="runtime"/)
+  assert.match(html, /Its own files/)
+  assert.match(html, /Runtime and logs/)
+  assert.match(html, /data-sandbox-tech/)
+  assert.match(html, /Technical details/)
+  assert.match(html, /overlayfs/)
+  assert.match(html, /sb-1234567890/)
+  assert.match(html, /Control process/)
+  assert.doesNotMatch(html, /<details[^>]*open/)
+  assert.doesNotMatch(html, /data-sandbox-details=/)
+  assert.doesNotMatch(html, /data-ov-usage=/)
+})
+
+test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under non-navigable Sandboxes crumb when no Sandboxes section exists', () => {
+  const src = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')
+  const match = src.match(/if \(id\.startsWith\('sandbox:'\)\) \{[\s\S]*?\n\s{4}\}/)
+  assert.ok(match, 'crumbsOf sandbox branch exists')
+  assert.doesNotMatch(match[0], /machineCrumb\(/, 'sandbox breadcrumb must not include machine crumb')
+  assert.doesNotMatch(match[0], /setSection\(['"]machines['"]\)/, 'sandbox breadcrumb must not route to machines')
+  assert.match(match[0], /jumpSandboxes/, 'sandbox breadcrumb must use Sandboxes section label')
+  const navSrc = readFileSync(join(root, 'src/client/storage/Nav.tsx'), 'utf8')
+  assert.match(navSrc, /c\.go \? <button[^>]*>\{body\}<\/button> : <span[^>]*>\{body\}<\/span>/)
+})
+
+test('C2/C3: SandboxHeader keeps listed branches when detail is null, and SandboxOverview uses RD11 error/skeleton states without empty lie', () => {
+  const headerHtml = render(createElement(M.SandboxHeader, {
+    name: 'dev-box',
+    machine: 'lima1',
+    machineTitle: 'lima1 (Lima)',
+    parent: { name: 'lima1', platform: 'lima', backend: 'lima', state: 'ready', cpus: 4, memory: 4096, disk: 20480, stores: [], sandboxes: [] },
+    info: null,
+    listed: { name: 'dev-box', machine: 'lima1', project: 'alpha', state: 'ready', live: true, workspaces: 2, branches: ['draft', 'build'] },
+    uiState: 'running',
+    closing: { busy: false, error: null, unknown: null, close: async () => true, forceAllowed: false, uncertain: false },
+    onOpenTerminals: () => {},
+    onMachine: () => {},
+    onDeleted: () => {},
+  }), 'zh')
+  assert.match(headerHtml, /分支 draft, build/)
+
+  const errHtml = render(createElement(M.SandboxOverview, {
+    name: 'dev-box',
+    machine: 'native',
+    uiState: 'running',
+    info: null,
+    listedWorkspaces: 2,
+    loading: false,
+    error: { code: 'Busy', message: 'review refusal' },
+    onRetry: () => {},
+    fallback: null,
+    onWorkspaces: () => {},
+    onOpenFiles: () => {},
+    onChanged: () => {},
+    hasFiles: true,
+  }))
+  assert.match(errHtml, /2 mounted/)
+  assert.match(errHtml, /role="alert"/)
+  assert.match(errHtml, /Busy: review refusal/)
+  assert.match(errHtml, /Try again/)
+  assert.doesNotMatch(errHtml, /No Workspaces mounted yet/)
+
+  const skHtml = render(createElement(M.SandboxOverview, {
+    name: 'dev-box',
+    machine: 'native',
+    uiState: 'running',
+    info: null,
+    listedWorkspaces: 2,
+    loading: true,
+    error: null,
+    fallback: null,
+    onWorkspaces: () => {},
+    onOpenFiles: () => {},
+    onChanged: () => {},
+    hasFiles: true,
+  }))
+  assert.match(skHtml, /role="status"/)
+  assert.doesNotMatch(skHtml, /No Workspaces mounted yet/)
+})

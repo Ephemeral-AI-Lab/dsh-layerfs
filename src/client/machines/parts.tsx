@@ -76,7 +76,7 @@ function powerKey(m: MachineInfo, power: 'start' | 'stop', engine = false) {
 /** Start or Stop, when the machine is non-native and running or stopped. */
 /** `compact`: an icon button (the board's rows) while nothing runs; the words come back for a start, a stop or a worker to restart. */
 /** `engine`: the Docker Engine is not running and this Start launches it first (needs.ts engineStart). */
-export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean }): ReactNode {
+export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false, startLabel }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean, startLabel?: string }): ReactNode {
   const { t, recheck, refusal } = useMachinesContext()
   const fixes = useContext(FixContext)
   const fix = engine ? null : fixAction(m)
@@ -139,7 +139,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
         onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setArmedFor(armKey); else void run(power, { kind: 'start', name: m.name, platform: m.platform }) })} />
     )
   }
-  const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : t(powerKey(m, power, engine))
+  const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : power === 'start' && startLabel ? startLabel : t(powerKey(m, power, engine))
   return (
     <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
       title={t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}
