@@ -1323,6 +1323,8 @@ const en = {
   mSandboxes: '{n} Sandboxes',
   mStopped: 'Stopped',
   mLow: 'Almost full',
+  mNoAnswer: 'Did not answer',
+  mPartial: '{machine} did not answer; its Sandboxes show what was read last.',
   noMachineTitle: 'No machine can run a Sandbox yet',
   noMachineBody: 'Add one under Machines first.',
 }
@@ -2620,6 +2622,8 @@ const zh: typeof en = {
   mSandboxes: '{n} 个 Sandbox',
   mStopped: '已停止',
   mLow: '空间快满了',
+  mNoAnswer: '没有回应',
+  mPartial: '{machine} 没有回应，它上面的 Sandbox 显示的是上次读到的样子。',
   noMachineTitle: '还没有能跑 Sandbox 的机器',
   noMachineBody: '先在「机器」页签添加一台。',
 }

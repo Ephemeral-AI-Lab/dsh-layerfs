@@ -1,5 +1,5 @@
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
-import { useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconAgentPresetOutlineRegular, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
@@ -7,7 +7,7 @@ import type { Query } from '../files/use-query.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
 import { canAddMachine, downReason, machineOrder, machineState, recordOutdated, vmGone, workerDown, type AvailableView, type Creation } from '../machines/model.ts'
-import { HomeSandboxes, homeTabsSummary, useFleetDiskStats } from '../machines/HomeSandboxes.tsx'
+import { HomeSandboxes, homeTabsSummary } from '../machines/HomeSandboxes.tsx'
 import { TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
 import { machineBlock, stepReasons } from '../machines/needs.ts'
 import type { SetupModalT } from '../setup/locale.ts'
@@ -110,6 +110,7 @@ interface Need {
 }
 
 const EMPTY_CREATIONS: Readonly<Record<string, Creation>> = {}
+const useIsoLayoutEffect = typeof document !== 'undefined' ? useLayoutEffect : useEffect
 
 export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const { view, error, t, now, doctor, onRefresh } = props
@@ -119,7 +120,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const startups = mc.useStartups((s) => s)
   const fleet: AvailableView | null = fleetRead.data?.available ? fleetRead.data : null
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
-  const statsByMachine = useFleetDiskStats(fleet)
   const setupRead = useSetupStatus(mc.api)
   const setup = setupRead.data
   const startDoctor = useStartDoctor(mc.api)
@@ -127,6 +127,22 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const [dockerExpanded, setDockerExpanded] = useState(false)
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
   const [showNeeds, setShowNeeds] = useState(false)
+  const tabsHostRef = useRef<HTMLDivElement | null>(null)
+  const tabMetaRef = useRef<Record<string, string | undefined>>({})
+  useIsoLayoutEffect(() => {
+    const root = tabsHostRef.current
+    if (!root) return
+    for (const key of ['machines', 'sandboxes']) {
+      const btn = root.querySelector<HTMLElement>(`#ov-tab-${key}`)
+      if (!btn) continue
+      if (btn.dataset.key !== key) btn.dataset.key = key
+      const label = tabMetaRef.current[key] ?? null
+      if (btn.getAttribute('aria-label') !== label) {
+        if (label) btn.setAttribute('aria-label', label)
+        else btn.removeAttribute('aria-label')
+      }
+    }
+  })
   const tab = props.tab
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
   const finder = useProjectFinder(view?.stores ?? [], props.refreshKey)
@@ -278,9 +294,13 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   })
   const projectTone = worstTone(rowTones.filter(({ store }) => store.projects.length).map(row => row.tone))
   const storeTone = failures.length ? 'danger' : worstTone(rowTones.map(row => row.tone))
-  const summary = homeTabsSummary(fleet, creations, statsByMachine, mc.t)
+  const summary = homeTabsSummary(fleet, creations, mc.t)
   const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: summary.machineWarnings, t: mc.t, unit: 'machines' })
   const sandboxesTab = tabWithWarnings({ key: 'sandboxes', label: t('tabSandboxes'), total: summary.sandboxTotal, warnings: summary.sandboxWarnings, t: mc.t, unit: 'sandboxes' })
+  tabMetaRef.current = {
+    machines: machinesTab.hint ? `${machinesTab.label}, ${machinesTab.hint}` : undefined,
+    sandboxes: sandboxesTab.hint ? `${sandboxesTab.label}, ${sandboxesTab.hint}` : undefined,
+  }
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
   const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
@@ -335,44 +355,41 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
 
   return (
     <div className={css.page}>
-      <HomeHero
-        title={t('overview')}
-        identity={runtimeBadge}
-        tone={top?.tone}
-        signal={top
-          ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
-          : null}
-        headline={top ? top.title : dockerBlock ? null : t('ovHealthAllGood')}
-        actions={top ? (
-          <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
-            more={rest.length ? <Button variant="ghost" size="sm" aria-controls="ov-more-needs" aria-expanded={showNeeds} onClick={() => setShowNeeds(!showNeeds)}>{t('ovMoreProjects', { n: rest.length })}</Button> : null} />
-        ) : null}
-        toolsLabel={t('ovToolsLabel')}
-        tools={(
-          <>
-            <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={<IconAgentPresetOutlineRegular size={15} />} onClick={props.onPresets} aria-label={props.presetsLabel} title={props.presetsLabel} />
-            <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={doctor.loading ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={15} />}
-              disabled={doctor.loading} onClick={refreshAll} aria-label={t('refresh')} title={[t(doctor.loading ? 'ovChecksRunning' : 'ovRefreshTitle'), checked].filter(Boolean).join(' · ')} />
-          </>
-        )}
-        tabs={[
-          { key: 'projects', label: t('ovProjects'), count: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, tone: projectTone },
-          { key: 'stores', label: t('ovStores'), count: stores.length, tone: storeTone },
-          { key: 'machines', label: machinesTab.label, count: machinesTab.count, hint: machinesTab.hint },
-          { key: 'sandboxes', label: sandboxesTab.label, count: sandboxesTab.count, hint: sandboxesTab.hint },
-        ]}
-        wrapTabBar={(bar) => (
-          <TabWarnings
-            warnings={{ machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
-            totals={{
-              machines: fleet ? tipMachinesLabel(machines.length, mc.t) : '',
-              sandboxes: typeof summary.sandboxTotal === 'number' ? tipSandboxesLabel(summary.sandboxTotal, mc.t) : '',
-            }}
-            t={mc.t}
-          >
-            {bar}
-          </TabWarnings>
-        )}
+      <TabWarnings
+        warnings={{ machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
+        totals={{
+          machines: fleet ? tipMachinesLabel(machines.length, mc.t) : '',
+          sandboxes: typeof summary.sandboxTotal === 'number' ? tipSandboxesLabel(summary.sandboxTotal, mc.t) : '',
+        }}
+        t={mc.t}
+      >
+        <div ref={tabsHostRef} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
+          <HomeHero
+            title={t('overview')}
+            identity={runtimeBadge}
+            tone={top?.tone}
+            signal={top
+              ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
+              : null}
+            headline={top ? top.title : dockerBlock ? null : t('ovHealthAllGood')}
+            actions={top ? (
+              <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
+                more={rest.length ? <Button variant="ghost" size="sm" aria-controls="ov-more-needs" aria-expanded={showNeeds} onClick={() => setShowNeeds(!showNeeds)}>{t('ovMoreProjects', { n: rest.length })}</Button> : null} />
+            ) : null}
+            toolsLabel={t('ovToolsLabel')}
+            tools={(
+              <>
+                <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={<IconAgentPresetOutlineRegular size={15} />} onClick={props.onPresets} aria-label={props.presetsLabel} title={props.presetsLabel} />
+                <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={doctor.loading ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={15} />}
+                  disabled={doctor.loading} onClick={refreshAll} aria-label={t('refresh')} title={[t(doctor.loading ? 'ovChecksRunning' : 'ovRefreshTitle'), checked].filter(Boolean).join(' · ')} />
+              </>
+            )}
+            tabs={[
+              { key: 'projects', label: t('ovProjects'), count: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, tone: projectTone },
+              { key: 'stores', label: t('ovStores'), count: stores.length, tone: storeTone },
+              { key: 'machines', label: machinesTab.label, count: machinesTab.count },
+              { key: 'sandboxes', label: sandboxesTab.label, count: sandboxesTab.count },
+            ]}
         titleAside={dockerBlock && (
           <button type="button" className={heroCss.dockerNotice} aria-expanded={dockerExpanded}
             aria-controls={dockerDetailsId} onClick={() => setDockerExpanded(open => !open)}>
@@ -400,6 +417,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
           </ul>
         )}</>}
         active={tab} onSelect={setTab} tabsLabel={t('ovTabs')} tabActions={tabActions} />
+        </div>
+      </TabWarnings>
 
       {/* ---------- 1. projects, each with its Store and machines ---------- */}
       {tab === 'projects' ? (

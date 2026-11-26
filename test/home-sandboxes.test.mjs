@@ -166,21 +166,18 @@ function expand(node) {
   return { ...node, props: { ...node.props, children: expand(children) } }
 }
 
-test('homeTabsSummary computes fleet counts, warnings, and observed-vs-record disk lowSpace', () => {
+test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fleet live data', () => {
   const fleet = makeFleet()
-  const statsByMachine = {
-    native: { platform: 'native', observedAt: 1000, worker: null, resources: { cpus: 8, memoryTotal: 16 * GIB, memoryUsed: 8 * GIB, diskTotal: 100 * GIB, diskUsed: 51 * GIB, diskFree: 49 * GIB, scope: 'host_fs', reason: null }, dataDisk: { path: null, fs: null, scope: null, volume: null, inodesFree: null }, stores: [], sandboxes: { recorded: 2, live: 2 }, complete: true, reason: null },
-  }
   const creations = {
     c1: { id: 'c1', input: { name: 'new-box', machine: 'docker', project: 's/core' }, phase: 'unpack', startedAt: 900 },
   }
 
-  const zh = M.homeTabsSummary(fleet, creations, statsByMachine, zhMT)
+  const zh = M.homeTabsSummary(fleet, creations, zhMT)
   assert.equal(zh.sandboxTotal, 5)
-  assert.deepEqual(zh.machineItems.map((m) => [m.name, m.sandboxCount, m.lowSpace]), [
-    ['native', 2, false],
-    ['docker', 2, true],
-    ['lima-build', 1, false],
+  assert.deepEqual(zh.machineItems.map((m) => [m.name, m.sandboxCount, m.lowSpace, m.stale]), [
+    ['native', 2, false, false],
+    ['docker', 2, true, false],
+    ['lima-build', 1, false, false],
   ])
   assert.deepEqual(zh.sandboxWarnings.map((w) => [w.kind, w.n, w.line]), [
     ['stopped', 1, '1 个意外停止：abc-2'],
@@ -191,7 +188,7 @@ test('homeTabsSummary computes fleet counts, warnings, and observed-vs-record di
     ['lowSpace', 1, '1 台空间快满了：docker（剩 3.2 GiB）'],
   ])
 
-  const en = M.homeTabsSummary(fleet, creations, statsByMachine, enMT)
+  const en = M.homeTabsSummary(fleet, creations, enMT)
   assert.equal(
     M.tabWarningHint(en.sandboxTotal, en.sandboxWarnings, enMT, 'sandboxes'),
     '5 in all; 1 stopped unexpectedly: abc-2; 1 on a stopped machine: ci-old (lima-build)',
@@ -201,8 +198,19 @@ test('homeTabsSummary computes fleet counts, warnings, and observed-vs-record di
     '3 in all; 1 stopped: lima-build; 1 almost full: docker (3.2 GiB free)',
   )
 
+  // Stale / probe-failed machine carries stale=true while keeping its sandboxes
+  const staleFleet = makeFleet({
+    live: {
+      ...fleet.live,
+      native: { name: 'native', freeDisk: null, toolVersion: '2.0', worker: null, error: { code: 'Busy', message: 'busy' } },
+    },
+  })
+  const staleZh = M.homeTabsSummary(staleFleet, {}, zhMT)
+  assert.equal(staleZh.machineItems[0].stale, true)
+  assert.equal(staleZh.machineItems[0].sandboxCount, 2)
+
   // Loading / null fleet returns '—' and no warnings
-  const empty = M.homeTabsSummary(null, {}, {}, enMT)
+  const empty = M.homeTabsSummary(null, {}, enMT)
   assert.equal(empty.sandboxTotal, '—')
   assert.deepEqual(empty.sandboxWarnings, [])
   assert.deepEqual(empty.machineWarnings, [])
@@ -214,22 +222,26 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
     { name: 'native', title: 'LayerFS Home', platform: 'native', os: 'linux', state: 'ready', sandboxCount: 1, free: 49 * GIB, total: 100 * GIB, lowSpace: false },
     { name: 'docker', title: 'docker', platform: 'docker', state: 'ready', sandboxCount: 2, free: 3.2 * GIB, total: 60 * GIB, lowSpace: true },
     { name: 'lima-build', title: 'lima-build', platform: 'lima', state: 'stopped', sandboxCount: 0, free: 31 * GIB, total: 40 * GIB, lowSpace: false },
+    { name: 'stale-box', title: 'stale-box', platform: 'docker', state: 'ready', sandboxCount: 1, free: null, total: 40 * GIB, lowSpace: false, stale: true },
   ]
   const tree = M.mount(M.MachineStrip, {
     machines: items,
-    totalSandboxes: 3,
+    totalSandboxes: 4,
     selected: 'docker',
     onSelect: (m) => selectedCalls.push(m),
     t: enMT,
   })
   const btns = M.elements(tree.tree).filter((el) => el.type === 'button')
-  assert.equal(btns.length, 4)
+  assert.equal(btns.length, 5)
   assert.equal(btns[0].props['aria-pressed'], false)
   assert.equal(btns[1].props['aria-pressed'], false)
   assert.equal(btns[2].props['aria-pressed'], true)
   assert.match(M.text(btns[1]), /1 Sandbox · 49 GiB free/)
   assert.match(M.text(btns[2]), /Almost full/)
   assert.match(M.text(btns[3]), /Stopped/)
+  assert.match(M.text(btns[4]), /Did not answer/)
+  assert.equal(btns[4].props['data-stale'], true)
+  assert.match(String(btns[4].props.title), /stale-box did not answer; its Sandboxes show what was read last\./)
 
   // Clicking selected chip toggles off (null); clicking another selects it; clicking All selects null
   btns[2].props.onClick()
@@ -293,7 +305,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.equal(listEl.props.hasExternalFilter, false)
   assert.equal(listEl.props.rows.length, 4)
 
-  // Clicking a machine chip with 0 Sandboxes shows No matching Sandboxes + Clear filters while keeping MachineStrip
+  // Clicking a machine chip with 0 Sandboxes keeps SandboxList mounted with No matching Sandboxes + Clear filters
   const singleFleet = makeFleet({
     sandboxes: [{ name: 'box-1', machine: 'native', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] }],
   })
@@ -303,10 +315,12 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   const dockerChip = M.elements(expand(zeroList.props.beforeToolbar)).find((el) => el.type === 'button' && el.props['data-machine-chip'] === 'docker')
   dockerChip.props.onClick()
   zeroEl.render()
-  const zeroTree = expand(zeroEl.tree)
-  assert.ok(M.elements(zeroTree).find((el) => el.props['data-machine-strip']))
-  assert.match(M.text(zeroTree), /No matching Sandboxes/)
-  M.elements(zeroTree).find((el) => el.type === 'Button' && M.text(el) === 'Clear filters').props.onClick()
+  zeroList = M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList)
+  assert.ok(zeroList, 'SandboxList must remain mounted when filtering to a 0-Sandbox machine')
+  assert.deepEqual(zeroList.props.rows, [])
+  assert.equal(zeroList.props.emptyTitle, 'No matching Sandboxes')
+  assert.ok(M.elements(expand(zeroList.props.beforeToolbar)).find((el) => el.props['data-machine-strip']))
+  zeroList.props.onClearExternalFilter()
   zeroEl.render()
   assert.equal(M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList).props.rows.length, 1)
 
@@ -401,29 +415,26 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
     listingAll: false,
   }
 
+  let metricsWatched = 0
+  ctx.metrics = { watch: () => { metricsWatched += 1; return () => {} }, subscribe: () => () => {}, getSnapshot: () => ({}) }
   const rootEl = M.mount(M.HomeOverview, baseProps)
+  assert.equal(metricsWatched, 0, 'HomeOverview must not watch /api/metrics on Home')
+  const tipHostEl = M.elements(rootEl.tree).find((el) => el.type === M.TabWarnings)
+  assert.ok(tipHostEl, 'expected TabWarnings wrapper')
+  assert.equal(tipHostEl.props.warnings.machines.length, 2)
+  assert.equal(tipHostEl.props.warnings.sandboxes.length, 2)
+  assert.equal(tipHostEl.props.totals.machines, '3 台机器')
+  assert.equal(tipHostEl.props.totals.sandboxes, '4 个 Sandbox')
+
   const heroEl = M.elements(rootEl.tree).find((el) => el.type === M.HomeHero)
   assert.ok(heroEl, 'expected HomeHero')
-  const heroTree = expand(M.HomeHero({ ...heroEl.props, wrapTabBar: undefined }))
+  const heroTree = expand(M.HomeHero(heroEl.props))
   const tabEls = M.elements(heroTree).filter((el) => el.type === 'button' && el.props.role === 'tab')
-  assert.deepEqual(tabEls.map((el) => el.props['data-key']), ['projects', 'stores', 'machines', 'sandboxes'])
-
-  const machinesTab = tabEls[2]
-  const sandboxesTab = tabEls[3]
-  assert.match(String(machinesTab.props['aria-label']), /共 3 台；1 台已停止：lima-build；1 台空间快满了：docker（剩 3\.2 GiB）/)
-  assert.match(String(sandboxesTab.props['aria-label']), /共 4 个；1 个意外停止：abc-2；1 个所在机器已停止：ci-old（lima-build）/)
+  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines', 'ov-tab-sandboxes'])
 
   // Non-empty Sandboxes tab shows New Sandbox in tabActions
   const actionBtns = M.elements(heroTree).filter((el) => el.type === 'Button' && M.text(el) === '新建 Sandbox')
   assert.equal(actionBtns.length, 1)
-
-  // wrapTabBar wraps toolbar in TabWarnings with warnings & totals for both tabs
-  const wrappedTip = heroEl.props.wrapTabBar('BAR')
-  assert.equal(wrappedTip.type, M.TabWarnings)
-  assert.equal(wrappedTip.props.warnings.machines.length, 2)
-  assert.equal(wrappedTip.props.warnings.sandboxes.length, 2)
-  assert.equal(wrappedTip.props.totals.machines, '3 台机器')
-  assert.equal(wrappedTip.props.totals.sandboxes, '4 个 Sandbox')
 
   // Empty Sandboxes tab omits New Sandbox from tab bar
   globalThis.__rd4 = makeCtx('zh', { fleet: makeFleet({ sandboxes: [] }) })
@@ -440,7 +451,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
 test('RD4 locale keys match between en and zh with identical placeholders and approved wording', () => {
   const rd4Keys = [
     'allMachines', 'mFree', 'mSandboxesOne', 'mSandboxes',
-    'mStopped', 'mLow', 'noMachineTitle', 'noMachineBody',
+    'mStopped', 'mLow', 'mNoAnswer', 'mPartial', 'noMachineTitle', 'noMachineBody',
   ]
   const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
   for (const k of rd4Keys) {

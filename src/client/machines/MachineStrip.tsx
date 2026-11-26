@@ -21,6 +21,7 @@ export interface MachineStripItem {
   free: number | null
   total: number | null
   lowSpace?: boolean | undefined
+  stale?: boolean | undefined
 }
 
 const fallbackT: Translate = (key, params) => {
@@ -62,7 +63,8 @@ export function MachineStrip({
       </button>
       {machines.map((m) => {
         const stopped = m.state === 'stopped'
-        const low = !stopped && (m.lowSpace ?? (m.state === 'ready' && m.free != null && m.total != null && m.total > 0 && m.free / m.total < LOW_SPACE_SHARE))
+        const stale = !stopped && !!m.stale
+        const low = !stopped && !stale && (m.lowSpace ?? (m.state === 'ready' && m.free != null && m.total != null && m.total > 0 && m.free / m.total < LOW_SPACE_SHARE))
         const usedShare = m.free != null && m.total != null && m.total > 0
           ? Math.max(0, Math.min(1, 1 - m.free / m.total))
           : null
@@ -77,6 +79,8 @@ export function MachineStrip({
             aria-pressed={selected === m.name}
             data-machine-chip={m.name}
             data-stopped={stopped || undefined}
+            data-stale={stale || undefined}
+            title={stale ? t('mPartial', { machine: m.title }) : undefined}
             onClick={() => onSelect(selected === m.name ? null : m.name)}
           >
             <span className={css.stripChipTitle}>
@@ -84,9 +88,11 @@ export function MachineStrip({
               <span>{m.title}</span>
               {stopped
                 ? <span className={css.stripFlag} data-tone="neutral">{t('mStopped')}</span>
-                : low
-                  ? <span className={css.stripFlag} data-tone="warning">{t('mLow')}</span>
-                  : null}
+                : stale
+                  ? <span className={css.stripFlag} data-tone="warning">{t('mNoAnswer')}</span>
+                  : low
+                    ? <span className={css.stripFlag} data-tone="warning">{t('mLow')}</span>
+                    : null}
             </span>
             <span className={css.stripChipSub}>{sub}</span>
             <span className={css.stripMini} data-low={low || undefined} aria-hidden="true">

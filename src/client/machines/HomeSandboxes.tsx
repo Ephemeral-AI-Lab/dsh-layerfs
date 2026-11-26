@@ -2,7 +2,7 @@
  * Home Sandboxes tab panel (RD4, DESIGN-zh.md §3, §4.4, §5.6) and shared pure
  * summary helper used by `HomeOverview` for tab counts and warning tooltips.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Notice } from '../ui/index.tsx'
 import { clockTime } from '../ui/locale-sync.ts'
@@ -13,29 +13,20 @@ import { SandboxGlyph } from './icons.tsx'
 import { besideCreating, creatingOn } from './images.ts'
 import { CreatingRow, useMachineTitle } from './Inventory.tsx'
 import { locales } from './locale.ts'
-import { statsReadOf, type MetricsSnapshot } from './metrics.ts'
 import {
   machineOrder, sandboxCreating, sandboxesOn, supports,
   type AvailableView, type Creation, type MachineInfo, type MachineLive, type MachineSandbox,
 } from './model.ts'
 import { SandboxList, type SandboxListRow, type SandboxListTab } from './SandboxList.tsx'
-import type { MachineStats } from './stats.ts'
 import {
   LOW_SPACE_SHARE, machineTabWarnings, sandboxTabWarnings,
   type TabWarning,
 } from './TabWarnings.tsx'
 import { MachineEmpty } from './states.tsx'
 import { MachineStrip, type MachineStripItem } from './MachineStrip.tsx'
-import listCss from './sandbox-list.module.css'
 import css from './machines.module.css'
 
 const EMPTY_CREATIONS: Readonly<Record<string, Creation>> = {}
-const EMPTY_STATS: Readonly<Record<string, MachineStats | null>> = {}
-const NOOP_SUB = () => () => {}
-const EMPTY_METRICS: MetricsSnapshot = {
-  loaded: false, offered: false, epoch: null, now: null, tick: 15_000, error: null, machines: {}, sandboxes: {},
-}
-const getEmptyMetrics = () => EMPTY_METRICS
 
 const fallbackT: Translate = (key, params) => {
   let out: string = locales.en[key]
@@ -47,15 +38,13 @@ const fallbackT: Translate = (key, params) => {
 export const canMachineRunSandbox = (m: Pick<MachineInfo, 'supports'>): boolean =>
   supports(m, 'sqlite') !== false || supports(m, 'postgresql_sandbox') === true
 
-/** Free bytes, total bytes, and < 8% low-space flag for one machine. */
+/** Free bytes, total bytes, and < 8% low-space flag from fleet live data. */
 export function machineDiskSummary(
   m: Pick<MachineInfo, 'state' | 'disk'>,
   live: Pick<MachineLive, 'freeDisk'> | undefined,
-  stats: MachineStats | null | undefined,
 ): { free: number | null, total: number | null, lowSpace: boolean } {
-  const r = m.state === 'ready' ? stats?.resources : undefined
-  const free = r?.diskFree ?? live?.freeDisk ?? null
-  const total = r?.diskTotal ?? m.disk ?? null
+  const free = m.state === 'ready' ? (live?.freeDisk ?? null) : null
+  const total = m.disk ?? null
   const lowSpace = m.state === 'ready' && free != null && total != null && total > 0 && free / total < LOW_SPACE_SHARE
   return { free, total, lowSpace }
 }
@@ -67,7 +56,6 @@ export function machineDiskSummary(
 export function homeTabsSummary(
   fleet: AvailableView | null,
   creations: Readonly<Record<string, Creation>> = EMPTY_CREATIONS,
-  statsByMachine: Readonly<Record<string, MachineStats | null | undefined>> = EMPTY_STATS,
   t: Translate = fallbackT,
 ): {
   machines: MachineInfo[]
@@ -126,7 +114,8 @@ export function homeTabsSummary(
 
   const machineItems: MachineStripItem[] = machines.map((m) => {
     const title = m.platform === 'native' ? t('homeName') : m.name
-    const { free, total, lowSpace } = machineDiskSummary(m, fleet.live[m.name], statsByMachine[m.name])
+    const live = fleet.live[m.name]
+    const { free, total, lowSpace } = machineDiskSummary(m, live)
     return {
       name: m.name,
       title,
@@ -137,6 +126,7 @@ export function homeTabsSummary(
       free,
       total,
       lowSpace,
+      stale: m.state !== 'stopped' && !!live?.error,
     }
   })
 
@@ -160,37 +150,6 @@ export function homeTabsSummary(
   }
 }
 
-/** Subscribe to observed machine stats (`free` / `total`) for ready machines when offered by the CLI. */
-export function useFleetDiskStats(fleet: AvailableView | null): Readonly<Record<string, MachineStats | null>> {
-  const mc = useMachinesContext()
-  const metrics = mc.metrics
-  const offered = fleet?.features?.inspect?.machineStats === true
-  const readyKey = fleet && offered
-    ? fleet.machines.filter((m) => m.state === 'ready').map((m) => m.name).sort().join(',')
-    : ''
-
-  useEffect(() => {
-    if (!metrics || !readyKey) return undefined
-    const offs = readyKey.split(',').map((name) => metrics.watch(name))
-    return () => { for (const off of offs) off?.() }
-  }, [metrics, readyKey])
-
-  const snapshot = useSyncExternalStore(
-    metrics ? metrics.subscribe : NOOP_SUB,
-    metrics ? metrics.getSnapshot : getEmptyMetrics,
-    metrics ? metrics.getSnapshot : getEmptyMetrics,
-  )
-
-  return useMemo(() => {
-    if (!offered || !fleet) return EMPTY_STATS
-    const out: Record<string, MachineStats | null> = {}
-    for (const m of fleet.machines) {
-      if (m.state === 'ready') out[m.name] = statsReadOf(snapshot, m.name)?.stats ?? null
-    }
-    return out
-  }, [offered, fleet, snapshot])
-}
-
 export interface HomeSandboxesProps {
   onNewSandbox?: (() => void) | undefined
   sandboxReason?: string | undefined
@@ -204,15 +163,15 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   const read = mc.useMachines((s) => s)
   const fleet = read.data?.available ? read.data : null
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
-  const statsByMachine = useFleetDiskStats(fleet)
 
   const [selectedMachine, setSelectedMachine] = useState<string | null>(null)
+  const [resetKey, setResetKey] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Set<string>>(() => new Set())
 
   const summary = useMemo(
-    () => homeTabsSummary(fleet, creations, statsByMachine, t),
-    [fleet, creations, statsByMachine, t],
+    () => homeTabsSummary(fleet, creations, t),
+    [fleet, creations, t],
   )
 
   useEffect(() => {
@@ -393,34 +352,31 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     ? summary.records.find((r) => r.name === deleteTarget)
     : undefined
 
+  const clearFilters = () => {
+    setSelectedMachine(null)
+    setResetKey((n) => n + 1)
+  }
+
   return (
     <>
-      {filteredRows.length === 0 ? (
-        <div className={listCss.listWrap} data-sandbox-list>
-          {strip}
-          {staleNotice}
-          {failedBanner}
-          <MachineEmpty
-            title={t('sbListNoMatch')}
-            action={(
-              <Button variant="outline" size="sm" onClick={() => setSelectedMachine(null)}>
-                {t('clearFilters')}
-              </Button>
-            )}
-          />
-        </div>
-      ) : (
-        <SandboxList
-          rows={filteredRows}
-          beforeToolbar={<>{strip}{staleNotice}{failedBanner}</>}
-          hasExternalFilter={selectedMachine !== null}
-          onClearExternalFilter={() => setSelectedMachine(null)}
-          onOpen={handleOpen}
-          onOpenMachine={(machine) => go({ kind: 'machine', name: machine, tab: 'overview' })}
-          onDelete={(name) => setDeleteTarget(name)}
-          deleting={deleting}
-        />
-      )}
+      <SandboxList
+        key={resetKey}
+        rows={filteredRows}
+        beforeToolbar={<>{strip}{staleNotice}{failedBanner}</>}
+        hasExternalFilter={selectedMachine !== null}
+        onClearExternalFilter={clearFilters}
+        emptyTitle={t('sbListNoMatch')}
+        emptyBody=""
+        emptyAction={(
+          <Button variant="outline" size="sm" onClick={clearFilters}>
+            {t('clearFilters')}
+          </Button>
+        )}
+        onOpen={handleOpen}
+        onOpenMachine={(machine) => go({ kind: 'machine', name: machine, tab: 'overview' })}
+        onDelete={(name) => setDeleteTarget(name)}
+        deleting={deleting}
+      />
       {deleteTarget && (
         <DeleteSandboxDialog
           name={deleteTarget}
