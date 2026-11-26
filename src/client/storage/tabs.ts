@@ -43,8 +43,8 @@ export function underPage(id: TabId, parent: TabId): boolean {
   return !!child && id.startsWith(`${child}:${parent.slice(parent.indexOf(':') + 1)}/`)
 }
 
-export type OverviewTab = 'projects' | 'stores' | 'machines'
-export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines'
+export type OverviewTab = 'projects' | 'stores' | 'machines' | 'sandboxes'
+export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'sandboxes'
 
 // ---------------------------------------------------------------- a Stores board's kind, and Home's second view
 

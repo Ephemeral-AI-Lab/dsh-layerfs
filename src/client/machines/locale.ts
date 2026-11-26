@@ -1315,6 +1315,16 @@ const en = {
   mStopTitle: 'Stop {machine}?',
   mStopBody: 'Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.',
   mStopAction: 'Stop',
+
+  // RD4: Home Sandboxes tab & MachineStrip
+  allMachines: 'All machines',
+  mFree: '{free} free',
+  mSandboxesOne: '1 Sandbox',
+  mSandboxes: '{n} Sandboxes',
+  mStopped: 'Stopped',
+  mLow: 'Almost full',
+  noMachineTitle: 'No machine can run a Sandbox yet',
+  noMachineBody: 'Add one under Machines first.',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2602,6 +2612,16 @@ const zh: typeof en = {
   mStopTitle: '停止 {machine}？',
   mStopBody: '上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。没提交的改动留在磁盘上，机器再启动后还在。',
   mStopAction: '停止',
+
+  // RD4: 主页 Sandbox 页签与机器条
+  allMachines: '所有机器',
+  mFree: '剩 {free}',
+  mSandboxesOne: '1 个 Sandbox',
+  mSandboxes: '{n} 个 Sandbox',
+  mStopped: '已停止',
+  mLow: '空间快满了',
+  noMachineTitle: '还没有能跑 Sandbox 的机器',
+  noMachineBody: '先在「机器」页签添加一台。',
 }
 
 export const locales = { en, zh }

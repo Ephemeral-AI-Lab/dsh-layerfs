@@ -23,12 +23,14 @@ export interface HeroTab {
   count: ReactNode
   /** Semantic tone when something in this tab needs attention. */
   tone?: 'warning' | 'danger' | undefined
+  /** Screen-reader summary when warning marks replace the plain count. */
+  hint?: string | undefined
 }
 
 /** The id of a tab's panel, for `aria-controls`. */
 export const panelId = (key: string) => `ov-panel-${key}`
 
-export function HomeHero({ title, identity, titleAside, titleDetail, tone, signal, headline, actions, tools, toolsLabel, tabs, active, onSelect, tabsLabel, tabActions, notices }: {
+export function HomeHero({ title, identity, titleAside, titleDetail, tone, signal, headline, actions, tools, toolsLabel, tabs, active, onSelect, tabsLabel, tabActions, wrapTabBar, notices }: {
   title: string
   /** Optional runtime version and setup disclosure. */
   identity?: ReactNode
@@ -52,6 +54,8 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
   tabsLabel: string
   /** The selected tab's actions, at the right end of the tab bar. */
   tabActions?: ReactNode
+  /** Optional wrapper around the tab toolbar (e.g. tab warning tooltip host). */
+  wrapTabBar?: ((bar: ReactNode) => ReactNode) | undefined
   /** Remaining notices, immediately after the disclosure button. */
   notices?: ReactNode
 }): ReactNode {
@@ -68,6 +72,38 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
   }
 
   const showStatus = !!(signal || headline || actions)
+  const toolbar = (
+    <div className={css.toolbar}>
+      <div className={css.tabList} role="tablist" aria-label={tabsLabel}>
+        {tabs.map((tab, i) => {
+          const selected = tab.key === active
+          return (
+            <button
+              key={tab.key}
+              id={`ov-tab-${tab.key}`}
+              data-key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={panelId(tab.key)}
+              aria-label={tab.hint ? `${tab.label}, ${tab.hint}` : undefined}
+              tabIndex={selected ? 0 : -1}
+              className={css.tab}
+              data-active={selected || undefined}
+              onClick={() => onSelect(tab.key)}
+              onKeyDown={(e) => onTabKeyDown(e, i)}
+            >
+              <span className={css.tabLabel}>
+                <span>{tab.label}</span>
+                <span className={css.count} data-tone={tab.tone}>{tab.count}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {tabActions ? <div className={css.actions}>{tabActions}</div> : null}
+    </div>
+  )
 
   return (
     <>
@@ -91,34 +127,7 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
         ) : null}
       </header>
       {notices}
-      <div className={css.toolbar}>
-        <div className={css.tabList} role="tablist" aria-label={tabsLabel}>
-          {tabs.map((tab, i) => {
-            const selected = tab.key === active
-            return (
-              <button
-                key={tab.key}
-                id={`ov-tab-${tab.key}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={panelId(tab.key)}
-                tabIndex={selected ? 0 : -1}
-                className={css.tab}
-                data-active={selected || undefined}
-                onClick={() => onSelect(tab.key)}
-                onKeyDown={(e) => onTabKeyDown(e, i)}
-              >
-                <span className={css.tabLabel}>
-                  <span>{tab.label}</span>
-                  <span className={css.count} data-tone={tab.tone}>{tab.count}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
-        {tabActions ? <div className={css.actions}>{tabActions}</div> : null}
-      </div>
+      {wrapTabBar ? wrapTabBar(toolbar) : toolbar}
     </>
   )
 }

@@ -6,7 +6,9 @@ import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
-import { canAddMachine, downReason, machineOrder, machineState, recordOutdated, vmGone, workerDown, type AvailableView } from '../machines/model.ts'
+import { canAddMachine, downReason, machineOrder, machineState, recordOutdated, vmGone, workerDown, type AvailableView, type Creation } from '../machines/model.ts'
+import { HomeSandboxes, homeTabsSummary, useFleetDiskStats } from '../machines/HomeSandboxes.tsx'
+import { TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
 import { machineBlock, stepReasons } from '../machines/needs.ts'
 import type { SetupModalT } from '../setup/locale.ts'
 import { SetupCard, unset } from '../setup/SetupCard.tsx'
@@ -56,6 +58,8 @@ export interface HomeOverviewProps {
   /** Opens a SQLite Store's Backups dialog. */
   onBackups: (store: string) => void
   onNewMachine: () => void
+  onNewSandbox?: (() => void) | undefined
+  sandboxReason?: string | undefined
   /** Open the Presets dialog (sample libraries to build into this home). */
   onPresets: () => void
   /** "Try a preset", from the Presets copy. */
@@ -105,6 +109,8 @@ interface Need {
   extra?: ReactNode
 }
 
+const EMPTY_CREATIONS: Readonly<Record<string, Creation>> = {}
+
 export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const { view, error, t, now, doctor, onRefresh } = props
   const fixes = useContext(FixContext)
@@ -112,6 +118,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const fleetRead = mc.useMachines((s) => s)
   const startups = mc.useStartups((s) => s)
   const fleet: AvailableView | null = fleetRead.data?.available ? fleetRead.data : null
+  const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
+  const statsByMachine = useFleetDiskStats(fleet)
   const setupRead = useSetupStatus(mc.api)
   const setup = setupRead.data
   const startDoctor = useStartDoctor(mc.api)
@@ -270,8 +278,9 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   })
   const projectTone = worstTone(rowTones.filter(({ store }) => store.projects.length).map(row => row.tone))
   const storeTone = failures.length ? 'danger' : worstTone(rowTones.map(row => row.tone))
-  const machineTone = worstTone(needs.filter(n => /^(unavailable|unreachable|gone|record|needs|stopped):/.test(n.key))
-    .map(n => n.tone === 'neutral' ? undefined : n.tone))
+  const summary = homeTabsSummary(fleet, creations, statsByMachine, mc.t)
+  const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: summary.machineWarnings, t: mc.t, unit: 'machines' })
+  const sandboxesTab = tabWithWarnings({ key: 'sandboxes', label: t('tabSandboxes'), total: summary.sandboxTotal, warnings: summary.sandboxWarnings, t: mc.t, unit: 'sandboxes' })
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
   const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
@@ -285,6 +294,11 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         <Button variant="outline" size="sm" className={heroCss.actionButton} icon={<IconInspectOutlineRegular size={14} />}
           onClick={() => { void startDoctor('host').catch(() => props.onOpen('health')) }}>{mc.doctorT('diagnoseHost')}</Button>
       </>
+    )
+    : tab === 'sandboxes' ? (
+      typeof summary.sandboxTotal === 'number' && summary.sandboxTotal > 0 && props.onNewSandbox ? (
+        <Button title={props.sandboxReason} disabled={!!props.sandboxReason} variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={props.onNewSandbox}>{t('newSandbox')}</Button>
+      ) : null
     )
      : <span className={heroCss.storeActions} ref={setStoreActionsHost} />
   // SQLite's second view: the backup buckets (once the Backups tab). PostgreSQL has one view: its databases under their server.
@@ -344,8 +358,21 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         tabs={[
           { key: 'projects', label: t('ovProjects'), count: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, tone: projectTone },
           { key: 'stores', label: t('ovStores'), count: stores.length, tone: storeTone },
-          { key: 'machines', label: t('ovMachines'), count: fleet ? machines.length : '—', tone: machineTone ?? (dockerBlock ? 'warning' : undefined) },
+          { key: 'machines', label: machinesTab.label, count: machinesTab.count, hint: machinesTab.hint },
+          { key: 'sandboxes', label: sandboxesTab.label, count: sandboxesTab.count, hint: sandboxesTab.hint },
         ]}
+        wrapTabBar={(bar) => (
+          <TabWarnings
+            warnings={{ machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
+            totals={{
+              machines: fleet ? tipMachinesLabel(machines.length, mc.t) : '',
+              sandboxes: typeof summary.sandboxTotal === 'number' ? tipSandboxesLabel(summary.sandboxTotal, mc.t) : '',
+            }}
+            t={mc.t}
+          >
+            {bar}
+          </TabWarnings>
+        )}
         titleAside={dockerBlock && (
           <button type="button" className={heroCss.dockerNotice} aria-expanded={dockerExpanded}
             aria-controls={dockerDetailsId} onClick={() => setDockerExpanded(open => !open)}>
@@ -424,6 +451,17 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
       {tab === 'machines' ? (
         <section id={panelId('machines')} role="tabpanel" className={css.section} aria-label={t('ovMachines')}>
           <Board go={mc.go} onAddStore={props.onAddStore} storeMenu={storeMenuOn} />
+        </section>
+      ) : null}
+
+      {/* ---------- 4. Sandboxes: machine strip + shared SandboxList ---------- */}
+      {tab === 'sandboxes' ? (
+        <section id={panelId('sandboxes')} role="tabpanel" className={css.section} aria-label={t('tabSandboxes')}>
+          <HomeSandboxes
+            onNewSandbox={props.onNewSandbox}
+            sandboxReason={props.sandboxReason}
+            onOpenMachines={() => props.onTab('machines')}
+          />
         </section>
       ) : null}
 

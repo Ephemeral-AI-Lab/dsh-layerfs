@@ -419,8 +419,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           label: shortSandbox(b.name),
           meta: [b.machine ? machineWord(b.machine) : null, b.project ? t('jumpBound', { project: b.project }) : null].filter(Boolean).join(' · ') || undefined,
         }))
-      // No Sandboxes section exists on HomeOverview here yet (RD4 adds it); avoid routing Sandbox crumb to Machines.
-      return [root, { key: 'section:sandboxes', label: t('jumpSandboxes') }, { key: id, label: shortSandbox(name), id, siblings: beside }]
+      return [root, sectionCrumb('sandboxes', t('jumpSandboxes')), { key: id, label: shortSandbox(name), id, siblings: beside }]
     }
     if (id.startsWith('store:') || id.startsWith('project:')) {
       const storeName = id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body
@@ -524,7 +523,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           <HomeOverview view={view} error={storage.error} t={t} setup={more.setup} now={now} doctor={doctor} jobs={jobs} dismissed={dismissed} loginActions={loginActions} sandboxes={sandboxes}
             onOpen={open} onRefresh={refresh} onCheckAgain={() => setChecks((n) => n + 1)}
             onNewStore={() => setDialog({ kind: 'new-store' })} onConnect={() => setDialog({ kind: 'connect' })}
-            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)} onPresets={() => setPresetsOpen(true)} presetsLabel={more.presets('openTitle')}
+            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox('pick') }} sandboxReason={sandboxReason} onPresets={() => setPresetsOpen(true)} presetsLabel={more.presets('openTitle')}
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
               kind: 'confirm', title: t('removeProjectTitle', { name: project }), body: t('removeProjectBody'), action: t('deleteAction'), name: project,
