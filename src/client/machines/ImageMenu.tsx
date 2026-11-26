@@ -29,11 +29,12 @@ const LAYERFS_DEFAULT = '\u0000default'
  * create on this machine ends, the machine starts or stops, Storage changes,
  * or the window regains focus.
  */
-export function useSandboxImages(machine: Pick<MachineInfo, 'name' | 'state'>): Query<SandboxImagesView> {
+export function useSandboxImages(machine: Pick<MachineInfo, 'name' | 'state'> | null): Query<SandboxImagesView> {
   const { api, sandboxImages } = useMachinesContext()
   const [tick, setTick] = useState(0)
-  const name = machine.name
+  const name = machine?.name ?? ''
   useEffect(() => {
+    if (!name) return undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     const bump = () => { timer ??= setTimeout(() => { timer = undefined; setTick((n) => n + 1) }, SETTLE_MS) }
     const offs = [
@@ -49,11 +50,16 @@ export function useSandboxImages(machine: Pick<MachineInfo, 'name' | 'state'>): 
         if (l?.machine === name && (l.phase === 'done' || l.phase === 'failed')) bump()
       }),
     ]
-    const focus = () => { if (document.visibilityState === 'visible') bump() }
-    window.addEventListener('focus', focus)
-    return () => { for (const off of offs) off(); window.removeEventListener('focus', focus); clearTimeout(timer) }
+    const focus = () => { if (typeof document === 'undefined' || document.visibilityState === 'visible') bump() }
+    if (typeof window !== 'undefined') window.addEventListener('focus', focus)
+    return () => { for (const off of offs) off(); if (typeof window !== 'undefined') window.removeEventListener('focus', focus); clearTimeout(timer) }
   }, [api, name])
-  return useQuery(() => sandboxImages(name), [name], { cache: `machines:images:${name}`, refresh: [tick, machine.state] })
+  const query = useQuery(
+    () => (name ? sandboxImages(name) : Promise.resolve(undefined as unknown as SandboxImagesView)),
+    [name],
+    { cache: name ? `machines:images:${name}` : undefined, refresh: [tick, machine?.state] },
+  )
+  return name ? query : { data: undefined, error: null, loading: false, reload: () => {} }
 }
 
 /** The Docker group's heading: "…on this Mac" on macOS, else "…on this computer". */

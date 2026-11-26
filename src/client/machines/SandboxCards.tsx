@@ -58,7 +58,7 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
         state: 'busy',
         op: { id: c.id, name: 'sandbox.create', phase: c.phase, started: c.startedAt, uncertain: false },
         workspaces: null,
-        branches: null,
+        branches: c.input.mount ? [c.input.mount] : null,
       },
       machine: m,
       machineTitle: mTitle,

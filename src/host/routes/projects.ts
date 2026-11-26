@@ -628,7 +628,7 @@ export class Projects {
   }
 
   /**
-   * A new Sandbox of the project: `{ name, machine?, image?, start?, background? }`
+   * A new Sandbox of the project: `{ name, machine?, image?, mount?, start?, background? }`
    * (docs/specs/sandbox-images.md §4.1). A sqlite project's Sandboxes run on
    * its Store's machine (another is Unsupported); a PostgreSQL project's on
    * `machine` when one is named (any machine whose platform runs PostgreSQL
@@ -639,15 +639,22 @@ export class Projects {
    * `image` is a string. Until the pinned CLI declares references (Stage 1,
    * `imageRefs`), only a full `sha256:` digest is taken: anything else is
    * refused 501 `Unsupported` with `detail.need: 'image-refs'`, since the CLI
-   * would drop it silently. `start: true` runs machine.start first (the
+   * would drop it silently. `mount` names a side Branch to mount at creation
+   * (`sandbox create --mount`). `start: true` runs machine.start first (the
    * "Start and create" button). `background: true` answers `202 { creation }`
    * and runs the create as a job ({@link SandboxCreates}); without it the
    * route waits and answers sandbox.create's result.
    */
   async createSandbox(key: string, body: any = {}) {
     const record = await this.record(key)
-    const { name, image } = body ?? {}
+    const { name, image, mount: rawMount } = body ?? {}
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'A Sandbox needs a name.')
+    let mount: string | undefined
+    if (rawMount !== undefined && rawMount !== null && rawMount !== '') {
+      checkBranch(rawMount)
+      if (rawMount === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
+      mount = rawMount
+    }
     // a sqlite project's Sandboxes run on its Store's machine (LayerFS's default); a PostgreSQL one's on the machine named, else placement.ts's
     const storeName = String(record.store ?? keyOf(record).split('/')[0])
     const storeRecord: any = await this.lfs.store.get(storeName, { detail: true }).catch(() => null)
@@ -673,7 +680,7 @@ export class Projects {
     }
     const start = body.start === true
     const project = keyOf(record)
-    const input = { project, name, machine: String(machine), ...(picked ? { image: picked } : {}), ...(start ? { start: true } : {}) }
+    const input = { project, name, machine: String(machine), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...(start ? { start: true } : {}) }
     const run = async (report: Report) => {
       if (start) {
         report({ phase: 'machine' })
@@ -683,7 +690,7 @@ export class Projects {
       await this.host.ensureNative()
       // the CLI's create phases (inspect, lock, export, send, unpack, start) as the job's, bytes while a phase reports them
       const progress = features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}
-      const made = await this.lfs.sandbox.create(project, name, { ...(postgresql ? { machine: String(machine) } : {}), ...(picked ? { image: picked } : {}), ...progress })
+      const made = await this.lfs.sandbox.create(project, name, { ...(postgresql ? { machine: String(machine) } : {}), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...progress })
       this.sandboxCreates.created(project, name)
       this.sandboxMade(name)
       return made

@@ -276,7 +276,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (projectId) await g.host.assertProjectIdentity?.(id, projectId)
     if (!sub && method === 'GET') return projects.state(id)
     if (!sub && method === 'DELETE') return projects.remove(id)
-    // a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), start?, background? }
+    // a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), mount?, start?, background? }
     if (sub === 'sandboxes' && method === 'POST') return projects.createSandbox(id, body ?? {})
     // closes every Sandbox of the project: { force? }
     if (sub === 'close-sandboxes' && method === 'POST') return projects.closeSandboxes(id, { force: body?.force === true })

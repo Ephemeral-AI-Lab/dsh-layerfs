@@ -22,7 +22,7 @@ export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export'
 export interface Creation {
   /** `c-<base36 time>-<4 random>`. */
   id: string
-  input: { project: string, name: string, machine: string, image?: string, start?: boolean }
+  input: { project: string, name: string, machine: string, image?: string, mount?: string, start?: boolean }
   phase: CreationPhase
   /** Bytes, only while a phase reports them. */
   done?: number

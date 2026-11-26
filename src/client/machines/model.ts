@@ -448,7 +448,7 @@ export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export'
 /** A Sandbox create the host runs in the background: the admission answer, `GET /api/sandbox-creates` and `sandbox-progress`. */
 export interface Creation {
   id: string
-  input: { project: string, name: string, machine: string, image?: string, start?: boolean }
+  input: { project: string, name: string, machine: string, image?: string, mount?: string, start?: boolean }
   phase: CreationPhase
   done?: number
   total?: number

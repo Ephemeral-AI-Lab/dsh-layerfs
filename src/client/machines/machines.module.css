@@ -3716,3 +3716,20 @@
 .consequences li[data-none] {
   color: var(--dsw-alias-label-secondary);
 }
+
+/* ---------- New Sandbox prefill & fixed machine (RD10) ---------- */
+
+.fixedMachine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.monoInput {
+  font-family: var(--ds-font-family-code);
+}

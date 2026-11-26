@@ -115,8 +115,8 @@ export interface MachinesFace {
   openPanel: (id: string) => void
 }
 
-/** What New Sandbox sends: `image` is the picked row's id; `start` starts a stopped machine first (D5). */
-export interface NewSandbox { name: string, machine: string, image?: string, start?: boolean }
+/** What New Sandbox sends: `image` is the picked row's id; `mount` mounts a side Branch at creation; `start` starts a stopped machine first (D5). */
+export interface NewSandbox { name: string, machine: string, image?: string, mount?: string, start?: boolean }
 
 const POLL_MS = 15_000
 /** How long progress events settle before the machines view is read again (the data-loading rule). */
