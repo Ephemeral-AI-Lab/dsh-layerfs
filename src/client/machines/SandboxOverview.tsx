@@ -126,7 +126,7 @@ function formatChanges(
     (a) => (a.ws && a.ws === ws.ws) || a.name === workspaceName(ws) || (a.branch && a.branch === ws.branch),
   )
   const count = actWs?.changes ? actWs.changes.files : ws.dirty ? overlayCount(ws.dirty) : null
-  const countText = count == null ? null : count === 0 ? t('sbWorkspaceClean') : count === 1 ? t('changesOne') : t('changesN', { n: String(count) })
+  const countText = count == null ? null : count === 0 ? t('changesNone') : count === 1 ? t('changesOne') : t('changesN', { n: String(count) })
   const overlayText = ws.overlayBytes != null ? spaceSize(ws.overlayBytes) : null
   return [countText, overlayText].filter(Boolean).join(' · ')
 }
