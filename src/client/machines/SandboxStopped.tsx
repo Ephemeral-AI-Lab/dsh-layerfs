@@ -5,20 +5,19 @@
  * (View files left behind, Continue in a new Sandbox, Delete) plus a log link.
  *
  * Every sentence reads real host data (metrics `endedAt`, `sandbox.list`
- * `branches`, `machine.stats --with space` total/overlay bytes); unreadable
- * fields are omitted or fall back to uncounted wording rather than `—`.
+ * `branches`, RD2 `sandbox-space` / `sandboxSpaceCell` bytes & overlays);
+ * unreadable fields are omitted or fall back to uncounted wording rather than `—`.
  */
 import { useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DangerButton, LinkButton } from '../ui/index.tsx'
-import type { Query } from '../ui/use-query.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { useMachinesContext } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { agoWords } from './images.ts'
-import { overlayCount, type MachineSandbox, type SandboxInfo } from './model.ts'
-import { NewSandboxDialog } from './Sandboxes.tsx'
-import { spaceSize, type SpaceView } from './space.ts'
+import { overlayCount, sandboxSpaceCell, type MachineSandbox, type SandboxInfo } from './model.ts'
+import { NewSandboxDialog, useMachineSandboxSpace } from './Sandboxes.tsx'
+import { spaceSize } from './space.ts'
 import css from './machines.module.css'
 
 export interface SandboxStoppedProps {
@@ -27,8 +26,6 @@ export interface SandboxStoppedProps {
   machineTitle: string
   sandbox?: MachineSandbox | undefined
   info: SandboxInfo | null
-  spaceOffered: boolean
-  spaceRead: Query<SpaceView | null>
   endedAt?: number | null | undefined
   branches?: readonly string[] | null | undefined
   hasLog: boolean
@@ -53,7 +50,7 @@ function uniqueBranches(
 }
 
 export function SandboxStopped({
-  name, machine, machineTitle, sandbox, info, spaceOffered, spaceRead, endedAt, branches, hasLog, onViewFiles, onOpenLog, onDeleted,
+  name, machine, machineTitle, sandbox, info, endedAt, branches, hasLog, onViewFiles, onOpenLog, onDeleted,
 }: SandboxStoppedProps): ReactNode {
   const { t, tw, useMachines } = useMachinesContext()
   const [creating, setCreating] = useState(false)
@@ -61,6 +58,8 @@ export function SandboxStopped({
 
   const parentMachine = useMachines((s) => (s.data?.available ? s.data.machines.find((m) => m.name === machine) ?? null : null))
   const takenNames = useMachines((s) => (s.data?.available ? s.data.sandboxes.map((b) => b.name) : []))
+  const spaceQuery = useMachineSandboxSpace(parentMachine ?? { name: machine, state: 'unknown' })
+  const spaceCell = sandboxSpaceCell(spaceQuery.data ?? undefined, name, parentMachine?.state)
 
   const ago = endedAt != null && Number.isFinite(endedAt)
     ? agoWords(new Date(endedAt).toISOString(), Date.now())
@@ -77,12 +76,9 @@ export function SandboxStopped({
       ? t('spCommitted', { branch: branchList[0]! })
       : t('spCommittedMany', { branch: branchText })
 
-  const stale = spaceRead.data?.stale ?? false
-  const spaceRow = spaceOffered && !stale
-    ? spaceRead.data?.space?.sandboxes.find((r) => r.name === name)
-    : undefined
-  const overlayBytes = spaceRow?.overlays != null && spaceRow.overlays > 0
-    ? spaceRow.overlays
+  const stale = !!spaceCell.stale
+  const overlayBytes = !stale && spaceCell.overlays != null && spaceCell.overlays > 0
+    ? spaceCell.overlays
     : null
 
   const wsDirtyFiles = info?.workspaces.reduce((sum, w) => sum + (w.dirty ? overlayCount(w.dirty) : 0), 0) ?? 0
@@ -108,7 +104,7 @@ export function SandboxStopped({
       ? t('spStep2', { branch: branchList[0]! })
       : t('spStep2Many', { branch: branchText })
 
-  const totalBytes = spaceRow?.bytes != null && spaceRow.bytes > 0 ? spaceRow.bytes : null
+  const totalBytes = !stale && spaceCell.bytes != null && spaceCell.bytes > 0 ? spaceCell.bytes : null
   const step3Text = totalBytes != null
     ? t('spStep3', { name, size: spaceSize(totalBytes) })
     : t('spStep3NoSize', { name })
@@ -167,8 +163,6 @@ export function SandboxStopped({
         <DeleteSandboxDialog
           name={name}
           sandbox={sandbox}
-          info={info}
-          space={spaceRow ? { bytes: spaceRow.bytes, overlays: spaceRow.overlays, stale } : undefined}
           onClose={() => setDeleting(false)}
           onDeleted={onDeleted}
         />

@@ -226,9 +226,11 @@ export interface LogPaneProps {
   paused?: boolean
   /** The target is lost or gone: a refusal ends polling, and when true, marks the bottom of the live stream as ended. */
   final?: boolean
+  /** Fold `stale.code` and `stale.message` under `<details>` instead of rendering them inline (used for stopped Sandboxes). */
+  foldStale?: boolean
 }
 
-export function LogPane({ kind, name, label, unavailable = null, paused = false, final = false }: LogPaneProps): ReactNode {
+export function LogPane({ kind, name, label, unavailable = null, paused = false, final = false, foldStale = false }: LogPaneProps): ReactNode {
   const { api, t } = useMachinesContext()
   const path = kind === 'machine' ? `/api/machines/${enc(name)}/log` : `/api/sandboxes/${enc(name)}/log`
   const { state, reading, paging, stopped, again, earlier } = useFollow(api, path, !!(unavailable || paused), final)
@@ -339,16 +341,23 @@ export function LogPane({ kind, name, label, unavailable = null, paused = false,
       {stale && rows.length > 0 && !(unavailable && stale.code === 'Unavailable') && (
         <Notice tone={stopped ? 'danger' : 'warning'} className={css.banner} role="status">
           <div className={css.bannerRow} data-log-stale={stale.code}>
-            <div className={machinesCss.logStaleText}>
+            {foldStale ? (
+              <div className={machinesCss.logStaleText}>
+                <p>
+                  {t(stopped ? 'logRefused' : 'logStale')}
+                  {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
+                </p>
+                <details className={machinesCss.raw}>
+                  <summary>{t('stateRawDetails')}</summary>
+                  <code>{stale.code}{stale.message ? ` · ${stale.message}` : ''}</code>
+                </details>
+              </div>
+            ) : (
               <p>
-                {t(stopped ? 'logRefused' : 'logStale')}
+                {t(stopped ? 'logRefused' : 'logStale')} · {stale.code}{stale.message ? ` · ${stale.message}` : ''}
                 {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
               </p>
-              <details className={machinesCss.raw}>
-                <summary>{t('stateRawDetails')}</summary>
-                <code>{stale.code}{stale.message ? ` · ${stale.message}` : ''}</code>
-              </details>
-            </div>
+            )}
             <Button variant="outline" size="sm" disabled={reading} onClick={() => again(false)}>{reading ? t('logReading') : t('logReadAgain')}</Button>
           </div>
         </Notice>

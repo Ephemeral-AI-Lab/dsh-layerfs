@@ -437,7 +437,6 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       const ws = wsOf(entry)
       const source = sourceOf(entry.path)
       const changes = ws && (ws.pendingMerge || ws.dirty != null) ? workspaceChanges(ws) : null
-      const uncommitted = sandboxStopped && (entry.uncommitted || ws?.pendingMerge || changes?.tone === 'warning')
       const words = source
         ? t(changes?.tone === 'warning' || ws?.pendingMerge ? 'filesWsSavedDirty' : 'filesWsSaved', { branch: source.branch, id: shortId(source.base) })
         : t(workspaces == null ? 'filesWsWaiting' : 'filesWsNoSource')
@@ -445,9 +444,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
         expandable: !!source && !narrow, disabled: !source, icon: <SandboxGlyph size={15} />,
         label: workspaceLabel(entry), secondary: ws?.branch ?? entry.path,
         title: tip(entry, words),
-        trailing: uncommitted
-          ? <span className={css.chip} data-tone="warning" data-files-uncommitted>{t('filesUncommittedTag')}</span>
-          : changes ? <span className={css.chip} data-tone={changes.tone} data-files-changes>{tw(changes)}</span> : undefined,
+        trailing: changes ? <span className={css.chip} data-tone={changes.tone} data-files-changes>{tw(changes)}</span> : undefined,
       }
     }
     // the daemon or worker log: read in its own tab, by cursor
@@ -476,19 +473,10 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     if (act === 'other') return { ...named, expandable: false, disabled: true, title: tip(entry, t('kindOther')) }
     if (act === 'open') {
       const free = typeof entry.free_bytes === 'number' ? <span className={css.hint}>{t('filesFree', { size: bytes(entry.free_bytes) })}</span> : undefined
-      const uncommittedTag = sandboxStopped && entry.uncommitted
-        ? <span className={css.chip} data-tone="warning" data-files-uncommitted>{t('filesUncommittedTag')}</span>
-        : undefined
       // narrow: a folder is entered, not expanded in place
-      return { ...named, title: tip(entry), trailing: uncommittedTag ?? free, ...(narrow ? { expandable: false, icon: <IconFolderCloseRegular size={16} /> } : {}) }
+      return { ...named, title: tip(entry), trailing: free, ...(narrow ? { expandable: false, icon: <IconFolderCloseRegular size={16} /> } : {}) }
     }
-    return {
-      ...named,
-      title: tip(entry),
-      ...(sandboxStopped && entry.uncommitted
-        ? { trailing: <span className={css.chip} data-tone="warning" data-files-uncommitted>{t('filesUncommittedTag')}</span> }
-        : {}),
-    }
+    return { ...named, title: tip(entry) }
   }
 
   const openEntry = (item: InspectEntry) => {

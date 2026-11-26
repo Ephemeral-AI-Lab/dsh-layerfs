@@ -82,8 +82,6 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           machineTitle={machineTitle ?? machine}
           sandbox={listed}
           info={info}
-          spaceOffered={space.offered}
-          spaceRead={space.read}
           endedAt={endedAt ?? metricsClosedAt}
           branches={listed?.branches ?? null}
           hasLog={hasLog}

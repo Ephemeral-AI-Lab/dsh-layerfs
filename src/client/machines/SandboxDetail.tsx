@@ -189,6 +189,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
             label={t('daemonLogOf', { name })}
             paused={uiState === 'machineDown'}
             final={ended || uiState === 'stopped'}
+            foldStale={uiState === 'stopped'}
           />
         </div>
       ) : (

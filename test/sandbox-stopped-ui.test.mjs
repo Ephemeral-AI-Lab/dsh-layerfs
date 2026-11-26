@@ -28,6 +28,13 @@ const stubPlugin = {
       contents: `export const useMachineSpace = () => ({ offered: true, askable: true, read: { data: globalThis.__rd8Space, loading: false, error: null }, refresh: () => {} })`,
       loader: 'js',
     }))
+    b.onLoad({ filter: /src\/client\/machines\/Sandboxes\.tsx$/, namespace: 'file' }, (a) => {
+      const text = readFileSync(a.path, 'utf8').replace(
+        /export function useMachineSandboxSpace[\s\S]*?\n\}\n/,
+        `export function useMachineSandboxSpace() { return { data: globalThis.__rd8SandboxSpace, loading: false, error: null, reload: () => {} } }\n`,
+      )
+      return { contents: text, loader: 'tsx', resolveDir: join(root, 'src/client/machines') }
+    })
     b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'stub' }))
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => {
       const [spec, importer] = a.path.split('|')
@@ -73,6 +80,8 @@ await build({
       "export { SandboxTerminals } from './src/client/machines/SandboxTerminals.tsx'",
       "export { InspectFiles } from './src/client/machines/InspectFiles.tsx'",
       "export { LogPane } from './src/client/machines/LogPane.tsx'",
+      "export { deleteSandboxPlan } from './src/client/machines/DeleteSandbox.tsx'",
+      "export { sandboxSpaceCell } from './src/client/machines/model.ts'",
       "export { MachinesProvider } from './src/client/machines/context.tsx'",
       "export { writeDetailTab } from './src/client/storage/tabs.ts'",
     ].join('\n'),
@@ -154,7 +163,7 @@ function makeCtx(lang = 'en', opts = {}) {
     },
   }
   globalThis.__rd8Snapshot = snapshot
-  globalThis.__rd8Space = opts.space !== undefined ? opts.space : {
+  const defaultSpace = {
     space: {
       sandboxes: [
         {
@@ -168,6 +177,13 @@ function makeCtx(lang = 'en', opts = {}) {
         },
       ],
     },
+    stale: opts.stale ?? false,
+  }
+  globalThis.__rd8Space = opts.space !== undefined ? opts.space : defaultSpace
+  globalThis.__rd8SandboxSpace = opts.sandboxSpace !== undefined ? opts.sandboxSpace : {
+    machine: 'lima1',
+    sandboxes: defaultSpace.space.sandboxes,
+    observedAt: now,
     stale: opts.stale ?? false,
   }
   const t = (key, params) => {
@@ -207,6 +223,7 @@ function makeCtx(lang = 'en', opts = {}) {
     projects: async () => [],
     openStorageTab: () => {},
     sandboxActivity: async () => [],
+    sandboxSpace: async () => globalThis.__rd8SandboxSpace,
     cancelInspect: () => {},
   }
 }
@@ -237,21 +254,24 @@ test('RD8 locale keys match EN/ZH placeholders and avoid forbidden jargon', () =
   assert.ok(M.locales.en.delForce && M.locales.zh.delForce)
 })
 
-test('SandboxStopped renders SB panel with branches, uncommitted overlay size, 3 steps, and omits unavailable values without —', () => {
-  const spaceRead = { data: { space: { sandboxes: [{ name: 'agent-box', bytes: 1_200_000_000, overlays: 184 * 1024 * 1024, writes: 900_000_000, home: 100_000_000, runtime: 16_000_000, log: 0 }] }, stale: false }, loading: false, error: null }
+test('SandboxStopped renders SB panel via RD2 sandboxSpaceCell, omits unavailable/stale values without —, and avoids feeding empty info to RD9', () => {
+  const sandboxSpace = {
+    machine: 'lima1',
+    sandboxes: [{ name: 'agent-box', bytes: 1_200_000_000, overlays: 184 * 1024 * 1024, writes: 900_000_000, home: 100_000_000, runtime: 16_000_000, log: 0 }],
+    observedAt: Date.now(),
+    stale: false,
+  }
   const zhHtml = render(createElement(M.SandboxStopped, {
     name: 'agent-box',
     machine: 'lima1',
     machineTitle: 'lima1 (Lima)',
     info: { name: 'agent-box', machine: 'lima1', platform: 'lima', backend: 'lima', state: 'ready', route: 'fuse', created: 0, workspaces: [], daemon: { pid: null, startedAt: null } },
-    spaceOffered: true,
-    spaceRead,
     endedAt: Date.now() - 2 * 3600_000,
     branches: ['feat/api'],
     hasLog: true,
     onViewFiles: () => {},
     onOpenLog: () => {},
-  }), 'zh')
+  }), 'zh', { sandboxSpace })
 
   assert.match(zhHtml, /agent-box 意外停止/)
   assert.match(zhHtml, /lima1 \(Lima\).*2 小时前意外结束了/)
@@ -265,18 +285,22 @@ test('SandboxStopped renders SB panel with branches, uncommitted overlay size, 3
   assert.doesNotMatch(zhHtml, /—/)
   assert.doesNotMatch(zhHtml, /Daemon|Unavailable|worker/i)
 
+  const staleSandboxSpace = {
+    machine: 'lima1',
+    sandboxes: [{ name: 'agent-box', bytes: 500_000_000, overlays: 3_000_000, writes: 497_000_000, home: 0, runtime: 0, log: 0 }],
+    observedAt: Date.now(),
+    stale: { at: 1000, code: 'Unavailable', message: 'machine stopped' },
+  }
   const noDataHtml = render(createElement(M.SandboxStopped, {
     name: 'agent-box',
     machine: 'lima1',
     machineTitle: 'lima1 (Lima)',
     info: null,
-    spaceOffered: true,
-    spaceRead: { data: { space: { sandboxes: [{ name: 'agent-box', bytes: 500_000_000, overlays: 0, writes: 500_000_000, home: 0, runtime: 0, log: 0 }] }, stale: { at: 1000, code: 'Unavailable', message: 'machine stopped' } }, loading: false, error: null },
     endedAt: null,
     branches: null,
     hasLog: false,
     onViewFiles: () => {},
-  }), 'en')
+  }), 'en', { sandboxSpace: staleSandboxSpace })
   assert.match(noDataHtml, /Its process on lima1 \(Lima\) ended unexpectedly;/)
   assert.match(noDataHtml, /Committed project history is safe;/)
   assert.match(noDataHtml, /Start a new Sandbox and mount a branch as its Workspace/)
@@ -285,6 +309,17 @@ test('SandboxStopped renders SB panel with branches, uncommitted overlay size, 3
   assert.doesNotMatch(noDataHtml, /Uncommitted changes/)
   assert.doesNotMatch(noDataHtml, /Why it stopped/)
   assert.doesNotMatch(noDataHtml, /—/)
+
+  // Verify RD9 plan when stopped Sandbox has unreadable workspaces (no empty info passed) + positive overlay
+  const plan = M.deleteSandboxPlan({
+    sandbox: { name: 'agent-box', state: 'ready', live: false, workspaces: 1, branches: ['feat/api'] },
+    machine: { name: 'lima1', state: 'ready' },
+    space: M.sandboxSpaceCell(sandboxSpace, 'agent-box', 'ready'),
+    info: null,
+  })
+  assert.equal(plan.requireName, true)
+  assert.ok(!plan.lose.some((item) => item.none))
+  assert.equal(plan.lose[0]?.words.key, 'delLoseChangesUnknown')
 })
 
 test('SandboxOverview renders SandboxStopped for stopped, removing StoppedDaemonCard and UsageLine, and renders synthesized branches for machineDown', () => {
@@ -376,7 +411,9 @@ test('SandboxDetail suppresses banners on Overview, renders single-line banner o
   }
 })
 
-test('InspectFiles sandboxStopped renders read-only note and hides Unavailable outside details', () => {
+test('InspectFiles sandboxStopped renders read-only note without nonexistent entry.uncommitted and hides Unavailable outside details', () => {
+  const src = readFileSync(join(root, 'src/client/machines/InspectFiles.tsx'), 'utf8')
+  assert.doesNotMatch(src, /entry\.uncommitted/)
   const html = render(createElement(M.InspectFiles, {
     kind: 'sandbox',
     name: 'agent-box',
@@ -389,14 +426,24 @@ test('InspectFiles sandboxStopped renders read-only note and hides Unavailable o
   assert.doesNotMatch(stripDetails(html), /Unavailable/i)
 })
 
-test('LogPane renders paused/final props and hides stale Unavailable outside details', () => {
-  const html = render(createElement(M.LogPane, {
+test('LogPane renders paused/final/foldStale props and leaves machine log stale banner unchanged', () => {
+  const sbHtml = render(createElement(M.LogPane, {
     kind: 'sandbox',
     name: 'agent-box',
     label: 'agent-box log',
     final: true,
     paused: true,
+    foldStale: true,
   }), 'en')
-  assert.match(html, /data-log-scroll/)
-  assert.doesNotMatch(stripDetails(html), /Unavailable/i)
+  assert.match(sbHtml, /data-log-scroll/)
+  assert.doesNotMatch(stripDetails(sbHtml), /Unavailable/i)
+
+  const mHtml = render(createElement(M.LogPane, {
+    kind: 'machine',
+    name: 'lima1',
+    label: 'Machine log',
+  }), 'en')
+  assert.match(mHtml, /data-log-scroll/)
+  const logSrc = readFileSync(join(root, 'src/client/machines/LogPane.tsx'), 'utf8')
+  assert.match(logSrc, /foldStale \?/)
 })
