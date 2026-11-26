@@ -111,7 +111,7 @@
   white-space: nowrap;
 }
 .hereProjects {
-  justify-content: flex-end;
+  justify-content: center;
 }
 .hereSizeCell {
   min-width: 0;
@@ -123,22 +123,28 @@
 .hereTable .hereCols,
 .hereTable .hereTableRow {
   display: grid;
-  grid-template-columns: minmax(140px, 320px) 80px minmax(180px, 240px) minmax(max-content, 1fr);
+  grid-template-columns: minmax(140px, 260px) 104px minmax(180px, 280px) minmax(max-content, 1fr);
   align-items: center;
-  column-gap: 16px;
+  column-gap: 20px;
   min-width: 0;
   padding: 0 14px;
-}
-.hereNarrow {
-  display: none;
 }
 .hereColName {
   padding-inline-start: 22px;
 }
-.hereColEnd {
+.hereColCenter {
   display: flex;
-  justify-content: flex-end;
-  text-align: end;
+  justify-content: center;
+  text-align: center;
+}
+.hereColSize {
+  min-width: 0;
+}
+@container (min-width: 720px) {
+  .hereTable .hereColSize,
+  .hereTable .hereSizeCell {
+    padding-inline-start: 48px;
+  }
 }
 .sortBtn {
   display: inline-flex;
@@ -178,16 +184,11 @@
   .hereTable .hereCols {
     display: none;
   }
-  .hereTable .hereWide {
-    display: none;
-  }
-  .hereTable .hereNarrow {
-    display: inline;
-  }
   .hereTable .hereTableRow {
     grid-template-columns: minmax(0, 1fr) max-content;
     grid-template-areas: 'name action' 'projects size';
     row-gap: 2px;
+    column-gap: 16px;
     padding-block: 8px;
   }
   .hereTableRow > .hereName { grid-area: name; }

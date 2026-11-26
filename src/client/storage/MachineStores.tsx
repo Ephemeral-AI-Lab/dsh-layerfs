@@ -149,13 +149,13 @@ export function MachineStores(props: MachineStoresProps): ReactNode {
 export type SqliteSortKey = 'name' | 'projects' | 'size'
 export type SqliteSortDir = 'asc' | 'desc'
 
-/** Next sort state when clicking a SQLite table heading: flip direction on the active column, else default to ascending for name and descending for counts/size. */
+/** Next sort state when clicking a SQLite table heading: flip direction on the active column, else ascending for name and descending for projects/size. */
 export function nextSqliteSort(cur: { key: SqliteSortKey, dir: SqliteSortDir }, key: SqliteSortKey): { key: SqliteSortKey, dir: SqliteSortDir } {
   if (cur.key === key) return { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
   return { key, dir: key === 'name' ? 'asc' : 'desc' }
 }
 
-/** One SQLite Store's entry row: numeric project count (with localized label for tooltips/narrow view), formatted size, optional cached-read note, and size tooltip. */
+/** One SQLite Store's entry row: localized project count, formatted size, optional cached-read note, and size tooltip. */
 interface SqliteEntry {
   s: StoreRow
   projects: string
@@ -216,8 +216,8 @@ const DEFAULT_SORT: { key: SqliteSortKey, dir: SqliteSortDir } = { key: 'name', 
 
 /**
  * The SQLite Stores on this machine, as a sortable columnar table pointing to
- * the Store page: sortable column headers (name, projects, size) and each
- * Store's name, project count, live/cached size, and Open in Stores link.
+ * the Store page: sortable headers (name, projects, size) and each Store's
+ * name, project count, live/cached size, and Open in Stores link.
  */
 function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
   machine: string, view: StorageView, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[]
@@ -241,8 +241,8 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
   const entries = sortSqliteEntries(sqliteEntries(stores, machineState, t, now), activeSort.key, activeSort.dir)
   const cols: { key: SqliteSortKey, label: 'colName' | 'colProjects' | 'colSize', cls?: string }[] = [
     { key: 'name', label: 'colName', cls: css.hereColName },
-    { key: 'projects', label: 'colProjects', cls: css.hereColEnd },
-    { key: 'size', label: 'colSize' },
+    { key: 'projects', label: 'colProjects', cls: css.hereColCenter },
+    { key: 'size', label: 'colSize', cls: css.hereColSize },
   ]
   return (
     <>
@@ -267,17 +267,14 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
           <span />
         </div>
         <ul className={rowsCss.rows} aria-label={t('sqlite')}>
-          {entries.map(({ s, projects, projectsN, size, seen, sizeTitle }) => (
+          {entries.map(({ s, projects, size, seen, sizeTitle }) => (
             <li key={s.name} className={rowsCss.row} data-store={s.name} data-kind="sqlite">
               <div className={css.hereTableRow}>
                 <span className={clsx(rowsCss.line1, css.hereName)}>
                   <StoreGlyph kind="sqlite" size={14} />
                   <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
                 </span>
-                <span className={clsx(rowsCss.cell, rowsCss.cellNum, css.hereProjects)} title={projects}>
-                  <span className={css.hereWide}>{projectsN}</span>
-                  <span className={css.hereNarrow}>{projects}</span>
-                </span>
+                <span className={clsx(rowsCss.cell, rowsCss.cellNum, css.hereProjects)}>{projects}</span>
                 <span className={clsx(rowsCss.cell, css.hereSizeCell)}>
                   {size ? (
                     <span className={css.hereSize} title={sizeTitle}>

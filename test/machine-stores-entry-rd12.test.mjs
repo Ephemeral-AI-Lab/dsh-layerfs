@@ -188,7 +188,7 @@ test('RD12 SQLite panel renders entry note and StoreRows-style rows without SQLi
       assert.ok(text.includes(st(col)), `${lang} includes table header ${col}`)
     }
     assert.ok(text.includes('alpha-store') && text.includes('notes-db'), `${lang} lists SQLite store names`)
-    assert.ok(text.includes(st('msProjectCount', { n: 2 })) && text.includes(st('msProjectOne')), `${lang} shows project counts`)
+    assert.ok(text.includes(st('msProjectCount', { n: 2 })) && text.includes(st('msProjectOne')), `${lang} shows project counts with unit`)
     assert.ok(text.includes('270 KB') || text.includes('264 KiB'), `${lang} shows formatted size`)
     assert.ok(text.includes(st('msSizeUnknown')), `${lang} shows localized unknown size when size is null`)
     assert.equal((html.match(new RegExp(M.machineLocales[lang].actOpenStore, 'g')) ?? []).length, 2, `${lang} shows Open in Stores per row`)
