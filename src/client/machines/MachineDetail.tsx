@@ -11,7 +11,7 @@
  * has a worker log (`supports.log`).
  */
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Button, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction } from '../doctor/Doctor.tsx'
 import { LinkButton, Notice, Page, PageHead, Refusal, refusalOf } from '../ui/index.tsx'
 import { TabBar } from '../ui/TabBar.tsx'
@@ -208,6 +208,12 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     <Page wide label={name}>
       {machineHead}
       <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
+        actions={tab === 'sandboxes' && sandboxCount > 0 ? (
+          <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
+            title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
+            {t('newSandbox')}
+          </Button>
+        ) : undefined}
         tabs={tabs.map((x) => ({ key: x.value, label: x.label, count: counts[x.value], id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))} />
 
       {tab === 'files' ? (
@@ -230,7 +236,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       ) : tab !== 'overview' ? (
         <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
           {notices}
-          {tab === 'sandboxes' ? <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} onImages={hasImages ? () => setTab('images') : undefined} />
+          {tab === 'sandboxes' ? <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />
             : tab === 'stores' ? (storesTab ? storesTab(m.name) : <StoresTab m={m} view={view} onAddStore={onAddStore} />)
             : <ImagesTab m={m} taken={view.sandboxes.map((b) => b.name)} canCreate={canSandbox} />}
         </div>

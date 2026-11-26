@@ -1,0 +1,456 @@
+// Unit tests for RD3: shared SandboxList component (sorting, grouping,
+// filtering, search including branches, per-state row actions, empty/loading/error,
+// hideMachine, non-native unreadable branches, and SandboxesTab integration).
+//   node --test test/sandbox-list.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import { miniReact } from './mini-react.mjs'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-sandbox-list-'))
+
+const contextStub = {
+  name: 'rd3-context-stub',
+  setup(b) {
+    const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd3-ctx' }))
+    b.onLoad({ filter: /.*/, namespace: 'rd3-ctx' }, () => ({
+      loader: 'js',
+      contents: [
+        'export const useMachinesContext = () => { const c = globalThis.__rd3?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+        'export const useMachinesMaybe = () => globalThis.__rd3?.ctx ?? null',
+        'export const MachinesProvider = ({ children }) => children',
+        'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
+      ].join('\n'),
+    }))
+  },
+}
+
+await build({
+  absWorkingDir: root,
+  stdin: {
+    contents: [
+      "export { mount, elements, text } from 'react'",
+      "export { SandboxList, resolveRow, arrangeRows, resolveRowBranches } from './src/client/machines/SandboxList.tsx'",
+      "export { SandboxesTab } from './src/client/machines/SandboxCards.tsx'",
+      "export { MenuSelect, MoreMenu, ConfirmDialog } from './src/client/ui/index.tsx'",
+      "export { MachineEmpty, MachineSkeleton, MachineError } from './src/client/machines/states.tsx'",
+      "export { SandboxState } from './src/client/machines/SandboxState.tsx'",
+      "export { locales } from './src/client/machines/locale.ts'",
+      "export { HostError } from './src/client/api.ts'",
+    ].join('\n'),
+    resolveDir: root,
+    loader: 'tsx',
+  },
+  outfile: join(out, 'rd3.mjs'),
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  logLevel: 'error',
+  jsx: 'automatic',
+  loader: { '.module.css': 'local-css', '.css': 'css' },
+  plugins: [miniReact, contextStub],
+})
+
+const M = await import(pathToFileURL(join(out, 'rd3.mjs')).href)
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+const fill = (text, vars = {}) => String(text).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
+const makeT = (lang) => (key, vars) => fill(M.locales[lang][key] ?? key, vars)
+const enT = makeT('en')
+const zhT = makeT('zh')
+
+function makeRow(name, opts = {}) {
+  const machineName = opts.machine ?? 'native'
+  const machineState = opts.machineState ?? 'ready'
+  return {
+    sandbox: {
+      name,
+      machine: machineName,
+      project: opts.project ?? 'store/app',
+      state: opts.state ?? 'ready',
+      reason: opts.reason,
+      op: opts.op ?? null,
+      live: opts.live,
+      liveReason: opts.liveReason,
+      workspaces: opts.workspaces ?? 1,
+      branches: opts.branches !== undefined ? opts.branches : ['main'],
+    },
+    machine: { name: machineName, platform: opts.platform ?? machineName, state: machineState },
+    machineTitle: opts.machineTitle ?? (machineName === 'native' ? 'LayerFS Home' : machineName),
+    spaceView: opts.bytes !== undefined
+      ? { machine: machineName, observedAt: 1000, sandboxes: [{ name, bytes: opts.bytes, overlays: opts.overlays ?? 0 }] }
+      : undefined,
+    activity: opts.activity,
+    lastActiveAt: opts.lastActiveAt,
+    createdAt: opts.createdAt,
+  }
+}
+
+function resolveAll(rows) {
+  return rows.map((r) => M.resolveRow(r, {}, {}))
+}
+
+function expand(node) {
+  if (!node || typeof node !== 'object') return node
+  if (Array.isArray(node)) return node.map(expand)
+  if (typeof node.type === 'function' && (
+    node.type.name === 'Stub'
+    || node.type.name === 'RowActions'
+    || node.type.name === 'ListSkeleton'
+    || node.type === M.SandboxState
+    || node.type === M.MachineEmpty
+    || node.type === M.MachineSkeleton
+    || node.type === M.MachineError
+  )) {
+    return expand(node.type(node.props))
+  }
+  const children = node.props?.children
+  if (children === undefined) return node
+  return { ...node, props: { ...node.props, children: expand(children) } }
+}
+
+test('sorting: recent fallback (attention -> running command -> createdAt), name, and space descending with unknown last', () => {
+  const rows = [
+    makeRow('idle-old', { createdAt: 100, bytes: 200, activity: { name: 'idle-old', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [], changes: { files: 0 } }] } }),
+    makeRow('idle-new', { createdAt: 300, bytes: 500, activity: { name: 'idle-new', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [], changes: { files: 0 } }] } }),
+    makeRow('busy-box', { createdAt: 50, bytes: null, activity: { name: 'busy-box', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [{ program: 'npm', started: 900 }], changes: { files: 2 } }] } }),
+    makeRow('down-box', { machine: 'lima-1', machineState: 'stopped', createdAt: 400, bytes: 900 }),
+    makeRow('lost-box', { state: 'broken', reason: 'lost', createdAt: 200, bytes: 100 }),
+  ]
+  const resolved = resolveAll(rows)
+
+  // recent without lastActiveAt: stopped -> machineDown -> running command -> idle newest -> idle oldest
+  const recent = M.arrangeRows(resolved, { query: '', filter: 'all', sort: 'recent' })
+  assert.deepEqual(
+    recent.shown.map((r) => r.row.sandbox.name),
+    ['lost-box', 'down-box', 'busy-box', 'idle-new', 'idle-old'],
+  )
+
+  // recent with lastActiveAt takes precedence when present
+  const withRecent = resolveAll([
+    makeRow('alpha', { lastActiveAt: 10 }),
+    makeRow('beta', { lastActiveAt: 50 }),
+    makeRow('gamma', { lastActiveAt: 30 }),
+  ])
+  assert.deepEqual(
+    M.arrangeRows(withRecent, { query: '', filter: 'all', sort: 'recent' }).shown.map((r) => r.row.sandbox.name),
+    ['beta', 'gamma', 'alpha'],
+  )
+
+  // name sort
+  const byName = M.arrangeRows(resolved, { query: '', filter: 'all', sort: 'name' })
+  assert.deepEqual(
+    byName.shown.map((r) => r.row.sandbox.name),
+    ['busy-box', 'down-box', 'idle-new', 'idle-old', 'lost-box'],
+  )
+
+  // space sort descending, unknown/unread bytes last (machineDown has unread space)
+  const bySpace = M.arrangeRows(resolved, { query: '', filter: 'all', sort: 'space' })
+  assert.deepEqual(
+    bySpace.shown.map((r) => r.row.sandbox.name),
+    ['idle-new', 'idle-old', 'lost-box', 'busy-box', 'down-box'],
+  )
+})
+
+test('grouping: active only when sort=recent, filter=all, and query is empty', () => {
+  const rows = resolveAll([
+    makeRow('box-ok', { branches: ['main'] }),
+    makeRow('box-bad', { state: 'broken', reason: 'lost', branches: ['feat-fix'] }),
+  ])
+
+  const grouped = M.arrangeRows(rows, { query: '', filter: 'all', sort: 'recent' })
+  assert.deepEqual(grouped.groups.map((g) => g.key), ['attention', 'rest'])
+  assert.deepEqual(grouped.groups[0].rows.map((r) => r.row.sandbox.name), ['box-bad'])
+  assert.deepEqual(grouped.groups[1].rows.map((r) => r.row.sandbox.name), ['box-ok'])
+
+  // Turning off grouping when filter != 'all', sort != 'recent', or query is set
+  assert.deepEqual(M.arrangeRows(rows, { query: '', filter: 'running', sort: 'recent' }).groups.map((g) => g.key), ['all'])
+  assert.deepEqual(M.arrangeRows(rows, { query: '', filter: 'all', sort: 'name' }).groups.map((g) => g.key), ['all'])
+  assert.deepEqual(M.arrangeRows(rows, { query: 'box', filter: 'all', sort: 'recent' }).groups.map((g) => g.key), ['all'])
+})
+
+test('filtering and search: matches name, project, machine, and branch names (including activity-derived branches)', () => {
+  const rows = resolveAll([
+    makeRow('web-1', { project: 'store/frontend', machine: 'native', machineTitle: 'LayerFS Home', branches: ['feat/login'] }),
+    makeRow('db-1', {
+      project: 'store/api',
+      machine: 'docker',
+      machineTitle: 'docker',
+      branches: null,
+      activity: { name: 'db-1', state: 'ready', workspaces: [{ name: 'w1', branch: 'migrate-v3', running: [], changes: { files: 0 } }] },
+    }),
+    makeRow('old-1', { project: 'store/legacy', machine: 'lima-build', machineState: 'stopped', branches: null }),
+  ])
+
+  // Branch match on native
+  assert.deepEqual(
+    M.arrangeRows(rows, { query: 'FEAT/LOGIN', filter: 'all', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    ['web-1'],
+  )
+  // Branch match on docker via activity
+  assert.deepEqual(
+    M.arrangeRows(rows, { query: 'migrate-v3', filter: 'all', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    ['db-1'],
+  )
+  // Machine title match
+  assert.deepEqual(
+    M.arrangeRows(rows, { query: 'layerfs home', filter: 'all', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    ['web-1'],
+  )
+  // State filter: running vs attention
+  assert.deepEqual(
+    M.arrangeRows(rows, { query: '', filter: 'running', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    ['db-1', 'web-1'],
+  )
+  assert.deepEqual(
+    M.arrangeRows(rows, { query: '', filter: 'attention', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    ['old-1'],
+  )
+})
+
+test('SandboxList component: SegmentedControl hides attention when 0, Clear filters resets all filters, and hideMachine omits Machine column', () => {
+  let clearedExternal = 0
+  const runningOnly = [makeRow('box-1', { branches: ['exp'] })]
+  globalThis.__rd3 = { ctx: null }
+  const rootEl = M.mount(M.SandboxList, {
+    rows: runningOnly,
+    hideMachine: true,
+    hasExternalFilter: true,
+    onClearExternalFilter: () => { clearedExternal += 1 },
+    onOpen: () => {},
+    onDelete: () => {},
+    t: zhT,
+    disableReads: true,
+  })
+
+  // SegmentedControl omits "Needs attention" when counts.attention === 0
+  const initialTree = expand(rootEl.tree)
+  const seg = M.elements(initialTree).find((el) => el.type === 'SegmentedControl')
+  assert.ok(seg, 'expected SegmentedControl')
+  assert.deepEqual(seg.props.options.map((o) => o.value), ['all', 'running'])
+
+  // Machine column hidden when hideMachine=true
+  const ths = M.elements(initialTree).filter((el) => el.type === 'th')
+  assert.equal(ths.some((th) => M.text(th) === zhT('colMachine')), false)
+
+  // Search for non-existent query shows "No matching Sandboxes" + "Clear filters"
+  const input = M.elements(initialTree).find((el) => el.type === 'Input')
+  assert.ok(input)
+  input.props.onChange({ target: { value: 'nonexistent-branch' } })
+  rootEl.render()
+  const tree = expand(rootEl.tree)
+  assert.match(M.text(tree), new RegExp(zhT('sbListNoMatch')))
+  const clearBtn = M.elements(tree).find((el) => el.type === 'Button' && M.text(el) === zhT('clearFilters'))
+  assert.ok(clearBtn, 'expected Clear filters button')
+  clearBtn.props.onClick()
+  rootEl.render()
+  assert.equal(clearedExternal, 1)
+  assert.ok(M.elements(rootEl.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'box-1'))
+})
+
+test('row actions vary by state and non-native stopped rows show branchesUnreadable instead of empty', () => {
+  const opened = []
+  const openedMachines = []
+  const deleted = []
+  const rows = [
+    makeRow('run-box', { state: 'ready', live: true, branches: ['main'], activity: { name: 'run-box', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [{ program: 'pytest', started: 940_000 }], changes: { files: 1 } }] } }),
+    makeRow('stop-box', { state: 'broken', reason: 'lost', machine: 'docker', branches: null }),
+    makeRow('down-box', { state: 'ready', machine: 'lima-1', machineState: 'stopped', branches: null }),
+    makeRow('mk-box', { state: 'busy', op: { id: 'o1', name: 'sandbox.create', phase: 'unpack', started: 1, uncertain: false }, branches: null }),
+    makeRow('del-box', { state: 'busy', op: { id: 'o2', name: 'sandbox.remove', phase: 'remove', started: 1, uncertain: false }, branches: null }),
+  ]
+
+  globalThis.__rd3 = { ctx: null }
+  const rootEl = M.mount(M.SandboxList, {
+    rows,
+    hideMachine: false,
+    onOpen: (name, tab) => opened.push([name, tab]),
+    onOpenMachine: (m) => openedMachines.push(m),
+    onDelete: (name) => deleted.push(name),
+    t: enT,
+    now: 1_000_000,
+    disableReads: true,
+  })
+  const tree = expand(rootEl.tree)
+  const rowEl = (name) => M.elements(tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === name)
+  const buttonsOf = (tr) => M.elements(tr).filter((el) => el.type === 'Button').map((b) => [M.text(b), b.props.onClick])
+
+  // Running: Terminal + Files + MoreMenu
+  const runBtns = buttonsOf(rowEl('run-box')).filter(([label]) => label === 'Terminal' || label === 'Files')
+  assert.deepEqual(runBtns.map(([l]) => l), ['Terminal', 'Files'])
+  runBtns[0][1]()
+  runBtns[1][1]()
+  assert.deepEqual(opened, [['run-box', 'workspace'], ['run-box', 'files']])
+  // Singular "1 file" and doingBusy with program + elapsed
+  assert.match(M.text(rowEl('run-box')), /1 file/)
+  assert.match(M.text(rowEl('run-box')), /Running pytest · 1 min/)
+
+  // Stopped: View details + MoreMenu (no unconfirmed delete button)
+  const stopTr = rowEl('stop-box')
+  const stopBtns = buttonsOf(stopTr).filter(([label]) => label === 'View details')
+  assert.equal(stopBtns.length, 1)
+  assert.doesNotMatch(M.text(stopTr), /\bClose\b/)
+  assert.match(M.text(stopTr), /Branches unreadable/)
+  stopBtns[0][1]()
+  assert.deepEqual(opened.at(-1), ['stop-box', 'overview'])
+
+  // Triggering Delete from MoreMenu calls onDelete (never deletes directly)
+  const stopMore = M.elements(stopTr).find((el) => el.type === M.MoreMenu)
+  assert.ok(stopMore, 'stopped row should have MoreMenu')
+  const stopMenuItems = M.elements(expand(stopMore.props.children(() => {}))).filter((el) => el.type === 'MenuItemButton')
+  const delItem = stopMenuItems.find((item) => M.text(item) === 'Delete…')
+  assert.ok(delItem, 'MoreMenu should contain Delete…')
+  delItem.props.onSelect()
+  assert.deepEqual(deleted, ['stop-box'])
+
+  // machineDown: Machine details + MoreMenu, and branchesUnreadable
+  const downTr = rowEl('down-box')
+  const downBtn = buttonsOf(downTr).find(([label]) => label === 'Machine details')
+  assert.ok(downBtn)
+  assert.match(M.text(downTr), /Branches unreadable/)
+  downBtn[1]()
+  assert.deepEqual(openedMachines, ['lima-1'])
+
+  // Creating & Deleting: no action buttons or MoreMenu
+  for (const name of ['mk-box', 'del-box']) {
+    const tr = rowEl(name)
+    assert.equal(M.elements(tr).filter((el) => el.type === M.MoreMenu).length, 0)
+    assert.equal(buttonsOf(tr).length, 0)
+  }
+})
+
+test('SandboxList loading skeleton, error state, and empty state reuse RD11 components', () => {
+  globalThis.__rd3 = { ctx: null }
+  const loadRoot = M.mount(M.SandboxList, { rows: [], loading: true, onOpen: () => {}, onDelete: () => {}, t: enT, disableReads: true })
+  const loadTree = expand(loadRoot.tree)
+  const status = M.elements(loadTree).find((el) => el.props.role === 'status')
+  assert.ok(status)
+  assert.equal(status.props['aria-label'], enT('sbListLoading'))
+
+  let retried = 0
+  const errRoot = M.mount(M.SandboxList, {
+    rows: [],
+    error: new M.HostError('Busy', 'home lock held', 409),
+    onRetry: () => { retried += 1 },
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+    disableReads: true,
+  })
+  const errTree = expand(errRoot.tree)
+  const alert = M.elements(errTree).find((el) => el.props.role === 'alert')
+  assert.ok(alert)
+  assert.match(M.text(alert), /Couldn’t read the Sandboxes/)
+  const retryBtn = M.elements(alert).find((el) => el.type === 'Button')
+  retryBtn.props.onClick()
+  assert.equal(retried, 1)
+
+  const emptyRoot = M.mount(M.SandboxList, { rows: [], onOpen: () => {}, onDelete: () => {}, t: zhT, disableReads: true })
+  const emptyTree = expand(emptyRoot.tree)
+  assert.match(M.text(emptyTree), /还没有 Sandbox/)
+})
+
+test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog and has no unconfirmed delete', async () => {
+  let closeCalls = []
+  globalThis.__rd3 = {
+    ctx: {
+      t: zhT,
+      tw: (w) => zhT(w.key, w.values),
+      go: () => {},
+      refusal: { category: () => '', inTheWay: '', kind: (k) => k, phase: (p) => p, operation: (o) => o },
+      closeSandbox: async (name, force) => { closeCalls.push([name, force]); return [] },
+      readSandbox: async () => ({}),
+      useCreations: (sel) => sel({}),
+      useMachines: (sel) => sel({ data: { available: true, features: { machineSpace: false } } }),
+      sandboxSpace: async () => ({ machine: 'native', observedAt: 1, sandboxes: [] }),
+      sandboxActivity: async () => [],
+      cancelInspect: () => {},
+      api: { onEvent: () => () => {} },
+    },
+  }
+  const machine = { name: 'native', platform: 'native', state: 'ready', sandboxes: ['abc-2'], stores: [], cpus: null, memory: null, disk: null }
+  const view = {
+    available: true,
+    machines: [machine],
+    platforms: [],
+    stores: [],
+    postgresql: [],
+    sandboxes: [{ name: 'abc-2', machine: 'native', project: 'store/app', state: 'broken', reason: 'lost', workspaces: 1, branches: ['draft'] }],
+    live: {},
+  }
+  const tabEl = M.mount(M.SandboxesTab, { m: machine, view, canCreate: true, onCreate: () => {} })
+  const listEl = M.elements(tabEl.tree).find((el) => el.type === M.SandboxList)
+  assert.ok(listEl, 'SandboxesTab must render SandboxList')
+  assert.equal(listEl.props.hideMachine, true)
+
+  // Calling onDelete opens ConfirmDialog instead of deleting directly
+  listEl.props.onDelete('abc-2')
+  tabEl.render()
+  assert.equal(closeCalls.length, 0, 'delete must not execute before confirmation')
+  const dlg = M.elements(tabEl.tree).find((el) => el.type === M.ConfirmDialog)
+  assert.ok(dlg, 'ConfirmDialog must open on delete')
+  await dlg.props.run(false)
+  assert.deepEqual(closeCalls, [['abc-2', false]])
+})
+
+test('RD3 locale keys match between en and zh with identical placeholders and no forbidden words', () => {
+  const rd3Keys = [
+    'sbListSearch', 'sbListFilterLabel', 'sbListFilterAll', 'sbListFilterRunning', 'sbListFilterAttention',
+    'sbListSortLabel', 'sbListSortRecent', 'sbListSortName', 'sbListSortSpace',
+    'sbListGroupAttention', 'sbListGroupRest',
+    'sbListColSandbox', 'sbListColDoing', 'sbListColChanges', 'sbListColSpace',
+    'doingBusy', 'doingBusyNoTime', 'doingIdle', 'doingStopped', 'doingMachineDown', 'doingCreating',
+    'changesOne', 'changesN', 'changesNone', 'changesLeftOne', 'changesLeft', 'changesSize', 'changesLeftSize',
+    'onBranch', 'branchesUnreadable',
+    'actTerminal', 'actFiles', 'actDetails', 'actOpenMachine', 'actCopyName', 'actDelete',
+    'sbListMore', 'sbListEmptyTitle', 'sbListEmptyBody', 'sbListNoMatch',
+    'sbListLoading', 'sbListLoadError', 'sbListLoadErrorBody',
+  ]
+  const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  for (const k of rd3Keys) {
+    assert.equal(typeof M.locales.en[k], 'string', `en missing ${k}`)
+    assert.equal(typeof M.locales.zh[k], 'string', `zh missing ${k}`)
+    assert.deepEqual(placeholders(M.locales.en[k]), placeholders(M.locales.zh[k]), `placeholder mismatch for ${k}`)
+    for (const lang of ['en', 'zh']) {
+      assert.doesNotMatch(M.locales[lang][k], /\b(?:worker|daemon|native|unavailable)\b/i, `${lang}.${k} contains forbidden word`)
+    }
+  }
+})
+
+test('externalFilter suppresses group headings and stale space marks both Uncommitted and Space cells', () => {
+  const staleView = {
+    machine: 'docker',
+    observedAt: 1000,
+    stale: { at: 1000, code: 'Busy', message: 'lock held' },
+    sandboxes: [{ name: 'alpha', bytes: 64 * 1024, overlays: 4 * 1024 }],
+  }
+  const rAlpha = M.resolveRow({
+    ...makeRow('alpha', { machine: 'docker', platform: 'docker' }),
+    spaceView: staleView,
+  }, {}, {})
+  const rStopped = M.resolveRow(makeRow('stopped-1', { state: 'broken', reason: 'lost', live: false }), {}, {})
+  const arranged = M.arrangeRows([rAlpha, rStopped], { query: '', filter: 'all', sort: 'recent', externalFilter: true })
+  assert.deepEqual(arranged.groups.map((g) => g.key), ['all'])
+
+  const tree = M.mount(M.SandboxList, {
+    rows: [rAlpha.row, rStopped.row],
+    hasExternalFilter: true,
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+    disableReads: true,
+  })
+  const groupHeaders = M.elements(tree.tree).filter((el) => el.type === 'th' && el.props.scope === 'rowgroup')
+  assert.equal(groupHeaders.length, 0)
+  const tds = M.elements(tree.tree).filter((el) => el.type === 'td')
+  const staleMarks = tds.filter((td) => /as of .*Busy/.test(M.text(td)))
+  assert.equal(staleMarks.length, 2)
+  assert.ok(staleMarks.every((td) => /last read was refused \(Busy\): lock held/.test(String(td.props.title ?? ''))))
+})
