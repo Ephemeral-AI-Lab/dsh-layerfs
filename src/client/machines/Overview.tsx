@@ -19,25 +19,25 @@ import { useMemo, type ReactNode } from 'react'
 import { IconCheckCircleOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Card, LinkButton, Meter } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
-import { sandboxNeedsYou } from './Inventory.tsx'
+import { storeLines } from './Inventory.tsx'
 import { useMetrics } from './MachineStats.tsx'
-import { cpuShare, sandboxAttention, sandboxMemory, type MachineTab } from './machine-tabs.ts'
-import { OverviewAttention } from './MachineTabs.tsx'
+import { cpuShare, sandboxMemory, type MachineTab } from './machine-tabs.ts'
 import { latest, machineCpu, percent, sandboxTable } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
-import { gib, sandboxesOn, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
+import { gib, sandboxesOn, sandboxState, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { spaceSize } from './space.ts'
-import { SpaceBar, useDiskLevel, useMachineSpace } from './SpaceViews.tsx'
+import { SpaceBar, machineSpaceParts, useDiskLevel, useMachineSpace } from './SpaceViews.tsx'
 import { DangerZone, MachineDetailsCard } from './Spec.tsx'
-import { diskScopeWords, resourceScopeWords, statsAskable } from './stats.ts'
+import { diskScopeWords, resourceScopeWords, staleWords, statsAskable } from './stats.ts'
+import { MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
 /**
- * `troubled`: the page already shows a notice of the machine's own (down,
- * blocked, a refused action), so the Usage head does not call it healthy.
- * `fallback`: the facts shown when the sampler has not read the machine.
- * `onDisk`: where "Where it goes" leads; without it the link is not drawn.
+ * Machine Overview (DESIGN-zh.md §4.2, §5.5 I11):
+ * - Space: 5-segment disk bar (Sandboxes, Stores, Images, Other, Free) and legend.
+ * - What runs here: 4 stat tiles (Sandboxes, Running, Stopped unexpectedly, Stores).
+ * - Technical details: collapsed `<details>` containing live Usage and 3-column Spec + DangerZone.
  */
 export function MachineOverview({ m, view, live, troubled, notices, fallback, actions, pending, onTab, onDisk, onRemove }: {
   m: MachineInfo
@@ -52,22 +52,142 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
   onDisk: (() => void) | null
   onRemove: () => void
 }): ReactNode {
+  const { t, tw } = useMachinesContext()
   const { offered, snapshot } = useMetrics(m.name)
-  const space = useMachineSpace(m)
+  const spaceRead = useMachineSpace(m)
   const { level } = useDiskLevel(m)
-  const attention = sandboxAttention(sandboxesOn(view, m), space.read.data?.space?.sandboxes ?? null, sandboxNeedsYou)
-  const read = offered && statsAskable(m) && !!snapshot.machines[m.name]?.latest?.stats
-  const clear = !troubled && level !== 'low' && level !== 'critical' && attention.gone === 0 && attention.needsYou === 0
+  const sandboxes = useMemo(() => sandboxesOn(view, m), [view, m])
+  const storesCount = useMemo(() => storeLines(view, m).length, [view, m])
+  const states = useMemo(() => sandboxes.map((sb) => sandboxState(sb, m)), [sandboxes, m])
+  const runningCount = states.filter((s) => s === 'running').length
+  const stoppedCount = states.filter((s) => s === 'stopped').length
+  const stats = offered && statsAskable(m) ? snapshot.machines[m.name]?.latest?.stats ?? null : null
+  const read = !!stats
+  const space = spaceRead.offered ? spaceRead.read.data?.space ?? null : null
+  const free = space?.disk.free ?? stats?.resources.diskFree ?? live?.freeDisk ?? null
+  const total = space?.disk.total ?? stats?.resources.diskTotal ?? m.disk ?? null
+  const breakdown = useMemo(() => (space ? machineSpaceParts(space) : null), [space])
+  const clear = !troubled && level !== 'low' && level !== 'critical' && stoppedCount === 0
+  const stale = spaceRead.read.data?.stale
+  const spaceAside = free != null && total != null
+    ? t('mFreeOf', { free: spaceSize(free), total: spaceSize(total) })
+    : free != null
+      ? t('mFree', { free: spaceSize(free) })
+      : m.disk != null
+        ? t('mxAllocatedDisk', { size: spaceSize(m.disk) })
+        : null
+  const fallbackUsed = !breakdown && free != null && total != null && total > 0 ? Math.max(0, total - free) : null
+  const barParts = breakdown?.parts ?? (fallbackUsed != null ? [
+    { key: 'sandboxes' as const, bytes: null },
+    { key: 'stores' as const, bytes: null },
+    { key: 'images' as const, bytes: null },
+    { key: 'other' as const, bytes: null },
+    { key: 'free' as const, bytes: free },
+  ] : null)
+  const barTotal = breakdown?.total ?? (fallbackUsed != null ? total : null)
+  const barSegs = breakdown
+    ? barParts!.filter((p) => p.key !== 'free' && p.bytes != null && p.bytes > 0)
+    : fallbackUsed != null && fallbackUsed > 0
+      ? [{ key: 'unsplit' as const, bytes: fallbackUsed }]
+      : []
+
   return (
     <div className={css.ovStack} data-machine-overview={m.name}>
       {notices}
-      {!clear && <OverviewAttention m={m} view={view} onTab={onTab} onDisk={onDisk} />}
-      {read ? <UsageCard m={m} healthy={clear} onDisk={onDisk} /> : fallback}
-      <MachineDetailsCard m={m} live={live} view={view} actions={actions} onTab={onTab} />
-      <DangerZone m={m} pending={pending} onRemove={onRemove} />
+      <section className={css.mPanel} aria-label={t('mSecSpace')} data-machine-space={m.name}>
+        <h2 className={css.mPanelTitle}>
+          <span>{t('mSecSpace')}</span>
+          <span className={css.mPanelAside}>
+            {stale && space && (
+              <span className={css.muted} title={tw(staleWords(stale))}>
+                {t('staleRead', { time: clockTime(stale.at ?? Date.now()) })}
+              </span>
+            )}
+            {spaceAside && <span>{spaceAside}</span>}
+          </span>
+        </h2>
+        {barParts && barTotal != null ? (
+          <>
+            <div
+              className={css.mSpaceBar}
+              role="img"
+              aria-label={barParts.map((p) => `${t(PART_LABEL[p.key])} ${p.bytes == null ? '—' : spaceSize(p.bytes)}`).join(', ')}
+            >
+              {barSegs.map((p) => (
+                <span
+                  key={p.key}
+                  className={css.mSpaceSeg}
+                  data-part={p.key}
+                  style={{ width: `${Math.max(0.6, (p.bytes! / barTotal) * 100)}%` }}
+                />
+              ))}
+            </div>
+            <ul className={css.mLegend}>
+              {barParts.map((p) => (
+                <li key={p.key} data-part={p.key}>
+                  <span>{t(PART_LABEL[p.key])}</span>
+                  <b>{p.bytes == null ? '—' : spaceSize(p.bytes)}</b>
+                </li>
+              ))}
+            </ul>
+            {space && space.complete === false && <p className={css.mSpaceNote}>{t('spacePartial')}</p>}
+            {!space && m.state === 'stopped' && <p className={css.mSpaceNote}>{t('spaceStopped')}</p>}
+          </>
+        ) : spaceRead.askable && spaceRead.read.data === undefined && spaceRead.read.error == null ? (
+          <MachineSkeleton label={t('spaceReading')}>
+            <SkeletonBlock height={8} />
+            <div className={css.skLegend}>
+              {[84, 72, 76, 70, 74].map((w, i) => <SkeletonBlock key={i} width={w} height={14} />)}
+            </div>
+          </MachineSkeleton>
+        ) : spaceRead.askable && (spaceRead.read.error != null || stale) ? (
+          <MachineError compact error={stale || spaceRead.read.error} title={t('mSecSpace')} onRetry={spaceRead.refresh} />
+        ) : (
+          <p className={css.mSpaceNote}>{t(m.state === 'stopped' ? 'spaceStopped' : 'notObservedYet')}</p>
+        )}
+      </section>
+
+      <section className={css.mPanel} aria-label={t('mSecOn')} data-machine-on={m.name}>
+        <h2 className={css.mPanelTitle}><span>{t('mSecOn')}</span></h2>
+        <div className={css.mTiles}>
+          <button type="button" className={css.mTile} onClick={() => onTab('sandboxes')}>
+            <b>{sandboxes.length}</b>
+            <span>{t('mTabSandboxes')}</span>
+          </button>
+          <button type="button" className={css.mTile} onClick={() => onTab('sandboxes')}>
+            <b>{runningCount}</b>
+            <span>{t('stRunning')}</span>
+          </button>
+          <button type="button" className={css.mTile} data-tone={stoppedCount > 0 ? 'danger' : undefined} onClick={() => onTab('sandboxes')}>
+            <b>{stoppedCount}</b>
+            <span>{t('stStopped')}</span>
+          </button>
+          <button type="button" className={css.mTile} onClick={() => onTab('stores')}>
+            <b>{storesCount}</b>
+            <span>{t('mTabStores')}</span>
+          </button>
+        </div>
+      </section>
+
+      <details className={css.mTech} data-machine-tech>
+        <summary>{t('mSecTech')}</summary>
+        <div className={css.mTechBody}>
+          {read ? <UsageCard m={m} healthy={clear} onDisk={onDisk} /> : fallback}
+          <MachineDetailsCard m={m} live={live} view={view} actions={actions} onTab={onTab} />
+          <DangerZone m={m} pending={pending} onRemove={onRemove} />
+        </div>
+      </details>
     </div>
   )
 }
+
+const PART_LABEL = {
+  sandboxes: 'partSandboxes',
+  stores: 'partStores',
+  images: 'partImages',
+  other: 'partOther',
+  free: 'partFree',
+} as const
 
 // ---------------------------------------------------------------- usage
 

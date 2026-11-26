@@ -337,8 +337,10 @@ export function LogPane({ kind, name, label, unavailable = null, final = false }
       {stale && rows.length > 0 && !(unavailable && stale.code === 'Unavailable') && (
         <Notice tone={stopped ? 'danger' : 'warning'} className={css.banner} role="status">
           <div className={css.bannerRow} data-log-stale={stale.code}>
-            <p>
-              {t(stopped ? 'logRefused' : 'logStale')} · {stale.code}{stale.message ? ` · ${stale.message}` : ''}
+            <p title={kind === 'machine' && stale.code === 'Unavailable' && stale.message ? `${stale.code}: ${stale.message}` : undefined}>
+              {kind === 'machine' && stale.code === 'Unavailable'
+                ? <>{t(stopped ? 'logRefused' : 'logStale')} · {t('stateErrorUnavailable')}</>
+                : <>{t(stopped ? 'logRefused' : 'logStale')} · {stale.code}{stale.message ? ` · ${stale.message}` : ''}</>}
               {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
             </p>
             <Button variant="outline" size="sm" disabled={reading} onClick={() => again(false)}>{reading ? t('logReading') : t('logReadAgain')}</Button>

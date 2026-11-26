@@ -1,0 +1,506 @@
+// Regression tests for RD6: Machine page redesign (§4.2, §5.5 I11, §5.6 tab warnings).
+// Covers: machineSpaceParts, isLowSpace (8%), machineTabs order, EN/ZH RD6 locale parity,
+// MachineOverview (Space 5-part bar + legend, What runs here 4 tiles, Technical details
+// <details> collapsed by default), MachineDetail (header second line, stopped/low-space
+// banners, RD1 TabWarnings with includeMachineDown:false, Remove machine…, Start/Stop…),
+// LayerFS Home naming for native, and LogPane hiding raw "Unavailable".
+//   node --test test/machine-page-rd6.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-rd6-'))
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+if (!globalThis.localStorage) {
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)) },
+    removeItem: (k) => { store.delete(k) },
+  }
+}
+
+const stubPrimitives = {
+  name: 'rd6-stubs',
+  setup(b) {
+    // Allow controlling live metrics & disk space in SSR tests while still testing real SpaceViews math.
+    b.onResolve({ filter: /^\.\/MachineStats\.tsx$/ }, (a) => (
+      a.importer === 'stub-metrics' ? null : { path: 'stub-metrics', namespace: 'rd6-ms' }
+    ))
+    b.onLoad({ filter: /.*/, namespace: 'rd6-ms' }, () => ({
+      contents: `
+        export { ObservedCpuMemory, ObservedDisk, storeSizes, workerLine } from './src/client/machines/MachineStats.tsx'
+        export const useMetrics = () => ({ offered: true, snapshot: globalThis.__rd6Snapshot ?? { machines: {}, sandboxes: {} } })
+        export const useMachineStats = () => ({ offered: true, read: globalThis.__rd6StatsRead })
+      `,
+      loader: 'js',
+      resolveDir: root,
+    }))
+    b.onResolve({ filter: /^\.\/SpaceViews\.tsx$/ }, (a) => (
+      a.importer === 'stub-space' ? null : { path: 'stub-space', namespace: 'rd6-sp' }
+    ))
+    b.onLoad({ filter: /.*/, namespace: 'rd6-sp' }, () => ({
+      contents: `
+        export { SpaceBar, SpaceCell, DiskNotice, machineSpaceParts, isLowSpace, useDiskLevel, DiskWarning } from './src/client/machines/SpaceViews.tsx'
+        export const useSpaceOffered = () => true
+        export const useMachineSpace = () => ({
+          offered: true,
+          askable: true,
+          read: { data: globalThis.__rd6Space ? { space: globalThis.__rd6Space, stale: globalThis.__rd6Space.stale ?? false } : null, loading: false, error: null },
+          refresh: () => {},
+        })
+      `,
+      loader: 'js',
+      resolveDir: root,
+    }))
+    b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'rd6-dsh' }))
+    b.onLoad({ filter: /.*/, namespace: 'rd6-dsh' }, (a) => {
+      const [spec, importer] = a.path.split('|')
+      const text = readFileSync(importer, 'utf8')
+      const names = new Set()
+      const quoted = spec.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+      for (const m of text.matchAll(new RegExp(`import\\s+(type\\s+)?([^'";]*?)\\s+from\\s+['"]${quoted}['"]`, 'g'))) {
+        if (m[1]) continue
+        const braces = /\{([^}]*)\}/.exec(m[2])
+        for (const part of braces ? braces[1].split(',') : []) {
+          const w = part.trim()
+          if (!w || w.startsWith('type ')) continue
+          names.add(w.split(/\s+as\s+/)[0].trim())
+        }
+      }
+      const rich = {
+        Button: `({ children, onClick, disabled, variant, 'aria-label': al, title }) => createElement('button', { type: 'button', 'data-variant': variant, disabled: !!disabled, 'aria-label': al, title }, children)`,
+        Menu: `({ anchor, children }) => createElement('div', { 'data-menu': '1' }, anchor, typeof children === 'function' ? children(() => {}) : children)`,
+        MenuItemButton: `({ children, danger, disabled }) => createElement('div', { role: 'menuitem', 'data-danger': danger ? '1' : undefined, 'aria-disabled': disabled ? 'true' : undefined }, children)`,
+        Modal: `({ children, title }) => createElement('div', { role: 'dialog', 'aria-label': title }, children)`,
+        Tooltip: `({ children, content }) => createElement('span', { 'data-tooltip': typeof content === 'string' ? content : undefined }, children)`,
+        StateDot: `({ state, size, className }) => createElement('span', { 'data-state-dot': state, 'data-size': size, className })`,
+        ConfirmDialog: `({ open, title }) => open ? createElement('div', { role: 'alertdialog', 'aria-label': title }) : null`,
+      }
+      const lines = [
+        `import { createElement } from 'react'`,
+        `const fallback = ({ children }) => createElement('span', null, children)`,
+        `export default fallback`,
+        ...[...names].map((n) => `export const ${n} = ${rich[n] ?? 'fallback'}`),
+      ]
+      return { contents: lines.join('\n'), loader: 'js' }
+    })
+  },
+}
+
+await build({
+  absWorkingDir: root,
+  stdin: {
+    contents: [
+      "export { locales } from './src/client/machines/locale.ts'",
+      "export { machineTabs } from './src/client/machines/machine-tabs.ts'",
+      "export { machineSpaceParts, isLowSpace } from './src/client/machines/SpaceViews.tsx'",
+      "export { MachineOverview } from './src/client/machines/Overview.tsx'",
+      "export { MachineDetail } from './src/client/machines/MachineDetail.tsx'",
+      "export { ImagesTab } from './src/client/machines/MachineImages.tsx'",
+      "export { LogPane } from './src/client/machines/LogPane.tsx'",
+      "export { MachinesProvider } from './src/client/machines/context.tsx'",
+      "export { sandboxTabWarnings } from './src/client/machines/TabWarnings.tsx'",
+    ].join('\n'),
+    resolveDir: root,
+    loader: 'tsx',
+  },
+  outfile: join(out, 'rd6.mjs'),
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  external: ['react', 'react-dom', 'react/jsx-runtime'],
+  jsx: 'automatic',
+  loader: { '.module.css': 'local-css', '.css': 'css' },
+  logLevel: 'error',
+  plugins: [stubPrimitives],
+})
+
+const M = await import(pathToFileURL(join(out, 'rd6.mjs')).href)
+
+function makeT(lang = 'en') {
+  const dict = M.locales[lang]
+  return (key, values) => {
+    const raw = dict[key] ?? M.locales.en[key] ?? key
+    if (!values) return raw
+    return raw.replace(/\{(\w+)\}/g, (_, k) => (values[k] == null ? `{${k}}` : String(values[k])))
+  }
+}
+
+function makeProviderProps({ lang = 'en', view, startups = {}, runtime = { ready: true } } = {}) {
+  const t = makeT(lang)
+  const fullView = { available: true, live: {}, notices: [], platforms: [], os: 'darwin', ...view }
+  const machinesRead = { status: 'ready', data: fullView, error: null, updatedAt: Date.now() }
+  const runtimeRead = { status: 'ready', data: runtime, error: null, updatedAt: Date.now() }
+  const select = (val) => (fn) => (typeof fn === 'function' ? fn(val) : val)
+  return {
+    lang,
+    t,
+    doctorT: (k) => k,
+    logsT: (k) => k,
+    api: { call: async () => ({ status: 200, body: {} }), op: async () => ({}), onEvent: () => () => {} },
+    useMachines: select(machinesRead),
+    useStartups: select(startups),
+    useRuntime: select(runtimeRead),
+    useConnected: () => true,
+    useCreations: select({}),
+    metrics: {
+      watch: () => () => {},
+      subscribe: () => () => {},
+      getSnapshot: () => globalThis.__rd6Snapshot ?? { machines: {}, sandboxes: {} },
+    },
+    act: async () => ({ ok: true }),
+    start: async () => ({ ok: true }),
+    stop: async () => ({ ok: true }),
+    restart: async () => ({ ok: true }),
+    create: async () => ({ ok: true }),
+    remove: async () => ({ ok: true }),
+    refresh: () => {},
+    reload: () => {},
+    clearError: () => {},
+    dismissNotice: () => {},
+    inspect: async () => {},
+    openDoctor: () => {},
+    doctorRun: async () => {},
+    doctorOpen: () => {},
+    files: { list: async () => ({ entries: [] }), read: async () => ({}) },
+    openTab: () => {},
+  }
+}
+
+function makeMachine(overrides = {}) {
+  return {
+    name: 'lima-dev',
+    platform: 'lima',
+    backend: 'lima',
+    state: 'ready',
+    default: true,
+    sandboxes: [],
+    stores: [],
+    supports: ['log', 'files', 'start', 'stop'],
+    sandboxCount: 2,
+    runningSandboxCount: 1,
+    unexpectedStoppedCount: 0,
+    storeCount: 3,
+    cpus: 4,
+    memory: 8 * 1024 ** 3,
+    disk: 64 * 1024 ** 3,
+    ...overrides,
+  }
+}
+
+function makeSpace({ total = 64 * 1024 ** 3, free = 32 * 1024 ** 3, sandboxes = 6 * 1024 ** 3, stores = 4 * 1024 ** 3, images = 8 * 1024 ** 3, outside = 10 * 1024 ** 3, logs = 1 * 1024 ** 3, otherRuns = 1 * 1024 ** 3, other = 2 * 1024 ** 3, complete = true, stale = null } = {}) {
+  return {
+    machine: 'lima-dev',
+    disk: { total, used: total - free, free },
+    outside,
+    parts: { sandboxes, stores, images, otherRuns, logs, other },
+    items: [],
+    complete,
+    stale,
+  }
+}
+
+function makeSandboxesForLima({ running = 1, broken = 0 } = {}) {
+  const list = []
+  for (let i = 0; i < running; i++) {
+    list.push({ name: `sb-run-${i}`, machine: 'lima-dev', state: 'running', workspaceCount: 1 })
+  }
+  for (let i = 0; i < broken; i++) {
+    list.push({
+      name: `sb-broken-${i}`,
+      machine: 'lima-dev',
+      state: 'stopped',
+      unexpectedStop: true,
+      workspaceCount: 1,
+    })
+  }
+  return list
+}
+
+const stripTags = (html) => html
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&#x27;|&apos;/g, "'")
+  .replace(/&quot;/g, '"')
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&amp;/g, '&')
+  .replace(/\s+/g, ' ')
+  .trim()
+
+test('RD6 machineSpaceParts builds 5 segments cleanly and handles incomplete walk + null total', () => {
+  assert.equal(M.machineSpaceParts({ disk: { total: null, used: null, free: null }, outside: null, parts: {}, items: [], stale: null }), null)
+  const full = M.machineSpaceParts(makeSpace())
+  assert.deepEqual(full.parts.map((p) => p.key), ['sandboxes', 'stores', 'images', 'other', 'free'])
+  assert.equal(full.parts.find((p) => p.key === 'other').bytes, (10 + 1 + 1 + 2) * 1024 ** 3)
+
+  const noOutside = M.machineSpaceParts({
+    machine: 'docker',
+    disk: { total: 100, used: 70, free: 30 },
+    outside: null,
+    parts: { sandboxes: 20, stores: null, images: 15, otherRuns: null, logs: null, other: null },
+    items: [],
+    complete: false,
+    stale: null,
+  })
+  assert.equal(noOutside.parts.find((p) => p.key === 'stores').bytes, null)
+  assert.equal(noOutside.parts.find((p) => p.key === 'other').bytes, null)
+})
+
+test('RD6 isLowSpace uses strict 8% free threshold and guards null inputs', () => {
+  assert.equal(M.isLowSpace(null, 100), false)
+  assert.equal(M.isLowSpace(5, null), false)
+  assert.equal(M.isLowSpace(5, 0), false)
+  assert.equal(M.isLowSpace(7.9, 100), true)
+  assert.equal(M.isLowSpace(8, 100), false)
+  assert.equal(M.isLowSpace(32, 100), false)
+})
+
+test('RD6 machineTabs puts Overview · Sandboxes · Images · Files · Log · Stores', () => {
+  assert.deepEqual(M.machineTabs({ images: true, files: true, log: true }), ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
+  assert.deepEqual(M.machineTabs({ images: false, files: true, log: true }), ['overview', 'sandboxes', 'files', 'log', 'stores'])
+  assert.deepEqual(M.machineTabs({ images: false, files: false, log: false }), ['overview', 'sandboxes', 'stores'])
+})
+
+test('RD6 locale keys match between en and zh with identical placeholders and clean copy', () => {
+  const rd6Keys = [
+    'mFree', 'mFreeOf', 'mSandboxes', 'mSandboxesOne', 'mRunning', 'mStopped',
+    'mDown', 'mDownOne', 'mDownEmpty', 'mLowNote',
+    'mTabOverview', 'mTabSandboxes', 'mTabImages', 'mTabFiles', 'mTabLog', 'mTabStores',
+    'mSecSpace', 'mSecOn', 'mSecTech',
+    'partSandboxes', 'partStores', 'partImages', 'partOther', 'partFree',
+    'actStart', 'actStop', 'mRemove', 'mActionsMenu',
+  ]
+  const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  for (const k of rd6Keys) {
+    assert.ok(M.locales.en[k], `missing en.${k}`)
+    assert.ok(M.locales.zh[k], `missing zh.${k}`)
+    assert.deepEqual(placeholders(M.locales.zh[k]), placeholders(M.locales.en[k]), `placeholder mismatch for ${k}`)
+    for (const bad of [/\bworker\b/i, /\bdaemon\b/i, /\bnative\b/i, /\bunavailable\b/i]) {
+      assert.doesNotMatch(M.locales.en[k], bad, `en.${k} leaks forbidden word ${bad}`)
+      assert.doesNotMatch(M.locales.zh[k], bad, `zh.${k} leaks forbidden word ${bad}`)
+    }
+  }
+  assert.equal(M.locales.en.mTabLog, 'Log')
+  assert.equal(M.locales.zh.mTabLog, '日志')
+})
+
+test('RD6 MachineOverview renders Space 5-part bar, What runs here 4 tiles, and collapsed Technical details', () => {
+  globalThis.__rd6Space = makeSpace()
+  globalThis.__rd6Snapshot = { machines: {}, sandboxes: {} }
+  const m = makeMachine()
+  const view = {
+    available: true,
+    live: {},
+    notices: [],
+    platforms: [],
+    os: 'darwin',
+    features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
+    machines: [m],
+    sandboxes: makeSandboxesForLima({ running: 1, broken: 1 }),
+    stores: [{ name: 's1', machine: 'lima-dev', kind: 'sqlite' }, { name: 's2', machine: 'lima-dev', kind: 'postgres' }, { name: 's3', machine: 'other', kind: 'sqlite' }],
+  }
+  for (const lang of ['en', 'zh']) {
+    const html = renderToStaticMarkup(
+      createElement(M.MachinesProvider, { props: makeProviderProps({ lang, view }) },
+        createElement(M.MachineOverview, {
+          m,
+          view,
+          live: undefined,
+          troubled: false,
+          notices: null,
+          fallback: createElement('div', { 'data-fallback-probe': '1' }),
+          actions: null,
+          pending: null,
+          onTab: () => {},
+          onDisk: () => {},
+          onRemove: () => {},
+        }))
+    )
+    const txt = stripTags(html)
+    // Section headings
+    assert.ok(txt.includes(lang === 'en' ? 'Space' : '空间'))
+    assert.ok(txt.includes(lang === 'en' ? 'What runs here' : '上面跑着什么'))
+    assert.ok(txt.includes(lang === 'en' ? 'Technical details' : '技术细节'))
+    // 5 legend parts
+    for (const partKey of ['partSandboxes', 'partStores', 'partImages', 'partOther', 'partFree']) {
+      assert.ok(txt.includes(M.locales[lang][partKey]), `${lang} missing legend ${partKey}`)
+    }
+    // 4 used segments in stacked bar (free is the track) + 5 items in legend
+    assert.equal((html.match(/machines_mSpaceSeg" data-part="/g) ?? []).length, 4)
+    assert.equal((html.match(/<li data-part="/g) ?? []).length, 5)
+    // 4 actionable button tiles and red Stopped unexpectedly tone when stoppedCount > 0
+    assert.equal((html.match(/<button type="button" class="[^"]*mTile"/g) ?? []).length, 4)
+    assert.match(html, /data-tone="danger"/)
+    assert.ok(txt.includes(M.locales[lang].stRunning))
+    assert.ok(txt.includes(M.locales[lang].stStopped))
+    assert.ok(!txt.includes(M.locales[lang].spacePartial), `${lang} complete read hides spacePartial`)
+    // Technical details collapsed by default (no `open=""` or ` open>` on <details data-machine-tech>)
+    assert.match(html, /<details[^>]*data-machine-tech="true"[^>]*>/)
+    assert.doesNotMatch(html, /<details[^>]*data-machine-tech="true"[^>]*\bopen\b/)
+    // Contains details card inside Technical details
+    assert.ok(html.includes('data-fallback-probe="1"'))
+  }
+  // Incomplete disk walk + stale Unavailable response must not leak Unavailable or fabricated Other bytes
+  globalThis.__rd6Space = makeSpace({ outside: null, stores: null, complete: false, stale: { at: Date.now(), code: 'Unavailable', message: 'review' } })
+  const incompleteHtml = renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
+      createElement(M.MachineOverview, {
+        m,
+        view,
+        live: undefined,
+        troubled: false,
+        notices: null,
+        fallback: null,
+        actions: null,
+        pending: null,
+        onTab: () => {},
+        onDisk: null,
+        onRemove: () => {},
+      }))
+  )
+  const incompleteTxt = stripTags(incompleteHtml)
+  assert.ok(!incompleteTxt.includes('Unavailable'), 'stale Space read must not print Unavailable inline')
+  assert.ok(incompleteTxt.includes('Showing what was read at'), 'stale Space read uses localized staleRead copy')
+  assert.ok(incompleteTxt.includes(M.locales.en.spacePartial), 'incomplete walk shows spacePartial notice')
+  assert.match(incompleteHtml, /<li data-part="other"><span>Other<\/span><b>—<\/b><\/li>/)
+  assert.match(incompleteHtml, /<li data-part="stores"><span>Stores<\/span><b>—<\/b><\/li>/)
+
+  // N1: when space read fails / lacks disk total and Overview falls back to machine.stats,
+  // draw only unsplit Used + Free track and show "—" for all four breakdown items (never solid "Other").
+  globalThis.__rd6Space = null
+  const gib = 1024 ** 3
+  const sampleAt = Date.now()
+  globalThis.__rd6Snapshot = {
+    loaded: true,
+    machines: {
+      'lima-dev': {
+        points: [],
+        latest: {
+          stats: {
+            platform: 'lima',
+            observedAt: sampleAt,
+            worker: null,
+            dataDisk: { fs: 'ext4' },
+            stores: [],
+            sandboxes: {},
+            complete: true,
+            resources: { diskTotal: 100 * gib, diskFree: 25 * gib, cpus: 4, memoryTotal: 8 * gib, memoryUsed: 2 * gib, scope: 'vm' },
+          },
+          at: sampleAt,
+          readAt: sampleAt,
+          stale: false,
+        },
+      },
+    },
+    sandboxes: {},
+  }
+  const fallbackHtml = renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
+      createElement(M.MachineOverview, {
+        m,
+        view,
+        live: undefined,
+        troubled: false,
+        notices: null,
+        fallback: null,
+        actions: null,
+        pending: null,
+        onTab: () => {},
+        onDisk: null,
+        onRemove: () => {},
+      }))
+  )
+  assert.match(fallbackHtml, /machines_mSpaceSeg" data-part="unsplit" style="width:75%"/)
+  assert.doesNotMatch(fallbackHtml, /machines_mSpaceSeg" data-part="other"/)
+  for (const part of ['Sandboxes', 'Stores', 'Images', 'Other']) {
+    assert.match(fallbackHtml, new RegExp(`<span>${part}<\\/span><b>—<\\/b>`), `stats-only fallback must show — for ${part}`)
+  }
+  assert.match(fallbackHtml, /<span>Free<\/span><b>25 GiB<\/b>/)
+})
+
+test('RD6 MachineDetail running vs stopped vs low-space banners, header actions, and RD1 TabWarnings', () => {
+  globalThis.__rd6Snapshot = undefined
+  // 1. Running machine with low space (<8%) and 1 broken sandbox -> Stop…, Diagnose, Remove machine…, yellow low-space banner, red Sandboxes tab dot
+  globalThis.__rd6Space = makeSpace({ total: 100 * 1024 ** 3, free: 5 * 1024 ** 3 }) // 5% < 8%
+  const runningView = {
+    features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
+    machines: [makeMachine({ state: 'ready', unexpectedStoppedCount: 1 })],
+    sandboxes: makeSandboxesForLima({ running: 1, broken: 1 }),
+    stores: [{ name: 's1', machine: 'lima-dev', kind: 'sqlite' }],
+  }
+  const runHtml = renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view: runningView }) },
+      createElement(M.MachineDetail, { name: 'lima-dev', go: () => {} }))
+  )
+  const runText = stripTags(runHtml)
+  // Running header shows state dot, second line, Stop…, More menu (Diagnose + Remove machine…)
+  assert.match(runHtml, /ui_chipDot[^>]*><span[^>]*data-state="done"/)
+  assert.ok(runText.includes('free of'))
+  assert.ok(runText.includes('2 Sandboxes'))
+  assert.ok(runText.includes('Stop…'))
+  assert.ok(runText.includes('Remove machine…'))
+  assert.ok(runText.includes('Diagnose') || runText.includes('Run diagnostics'))
+  // Low space warning banner + Images button
+  assert.match(runHtml, /data-tone="warning"/)
+  assert.ok(runText.includes('has only 5 GiB left'))
+  // Tabs in RD6 order: Overview · Sandboxes · Images · Files · Log · Stores
+  const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
+  assert.ok(!runText.includes('Worker log'))
+  // RD1 TabWarnings triggers red warning dot for broken sandbox on running machine
+  assert.match(runHtml, /machines_tabWarnMark" data-kind="stopped">.*?<b>1<\/b>/)
+
+  // 2. Stopped machine -> Start primary, stopped banner with "Start machine", NO Sandboxes red dot even if sandboxes are stopped
+  globalThis.__rd6Space = makeSpace({ total: 100 * 1024 ** 3, free: 40 * 1024 ** 3 }) // healthy free space
+  const stoppedView = {
+    features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
+    machines: [makeMachine({ state: 'stopped', runningSandboxCount: 0, sandboxCount: 2, unexpectedStoppedCount: 0 })],
+    sandboxes: makeSandboxesForLima({ running: 0, broken: 2 }),
+    stores: [],
+  }
+  const stopHtml = renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'zh', view: stoppedView }) },
+      createElement(M.MachineDetail, { name: 'lima-dev', go: () => {} }))
+  )
+  const stopText = stripTags(stopHtml)
+  assert.ok(stopText.includes('lima-dev 已停止。上面的 2 个 Sandbox 暂时用不了，它们的文件都还在磁盘上。'))
+  assert.ok(stopText.includes('启动机器'))
+  assert.ok(stopText.includes('移除机器…'))
+  assert.ok(!stopText.includes('Worker 日志'))
+  // includeMachineDown: false -> no red dot warning on Sandboxes tab when machine is stopped
+  assert.doesNotMatch(stopHtml, /machines_tabWarnMark/)
+})
+
+test('RD6 uses LayerFS Home for native and replaces raw Unavailable in LogPane', () => {
+  globalThis.__rd6Space = makeSpace()
+  const nativeView = {
+    features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
+    machines: [makeMachine({ name: 'native', platform: 'native', backend: 'native', state: 'ready', cpus: null, memory: null, disk: null })],
+    sandboxes: [],
+    stores: [],
+  }
+  for (const lang of ['en', 'zh']) {
+    const html = renderToStaticMarkup(
+      createElement(M.MachinesProvider, { props: makeProviderProps({ lang, view: nativeView }) },
+        createElement(M.MachineDetail, { name: 'native', go: () => {} }),
+        createElement(M.LogPane, { kind: 'machine', name: 'native', label: 'LayerFS Home' }))
+    )
+    const headMatch = /<header[^>]*>[\s\S]*?<\/header>/.exec(html)
+    assert.ok(headMatch, `${lang} header rendered`)
+    const headText = stripTags(headMatch[0])
+    assert.ok(headText.includes('LayerFS Home'), `${lang} header should show LayerFS Home`)
+    assert.doesNotMatch(headText, /\bnative\b/i, `${lang} header must not leak raw native`)
+    const text = stripTags(html)
+    assert.doesNotMatch(text, /\bUnavailable\b/, `${lang} must not leak raw Unavailable`)
+  }
+})

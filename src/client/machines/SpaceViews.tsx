@@ -17,6 +17,7 @@ import { Notice } from '../ui/index.tsx'
 import { useQuery, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { useMachineStats } from './MachineStats.tsx'
+import { LOW_SPACE_SHARE } from './TabWarnings.tsx'
 import { gib, type MachineInfo } from './model.ts'
 import { statsAskable } from './stats.ts'
 import {
@@ -70,6 +71,50 @@ export function useDiskLevel(m: MachineInfo): { level: DiskLevel | null, free: n
   const r = read?.stats?.resources
   const free = r?.diskFree ?? null, total = r?.diskTotal ?? null
   return { level: diskLevel(free, total), free, total }
+}
+
+/** Whether a machine's free disk is below the redesign's 8% banner/warning threshold. */
+export const isLowSpace = (free: number | null | undefined, total: number | null | undefined): boolean =>
+  free != null && total != null && total > 0 && free / total < LOW_SPACE_SHARE
+
+export type MachineSpacePartKey = 'sandboxes' | 'stores' | 'images' | 'other' | 'free'
+
+export interface MachineSpacePart {
+  key: MachineSpacePartKey
+  bytes: number | null
+}
+
+/**
+ * Split `machine stats --with space` into the 5 Overview Space parts
+ * (Sandboxes, Stores, Images, Other, Free). `other` combines non-LayerFS
+ * space (`outside`) with LayerFS's own non-Sandbox/Store/Image folders
+ * (`otherRuns`, `logs`, `other`), and stays `null` whenever `outside` was not
+ * measured so unsplit/unread parts are never drawn as a measured segment.
+ */
+export function machineSpaceParts(space: MachineSpace): { total: number, free: number | null, parts: MachineSpacePart[] } | null {
+  const { total, free } = space.disk
+  if (total == null || total <= 0) return null
+  const p = space.parts
+  const addKnown = (...vals: (number | null | undefined)[]): number | null => {
+    const known = vals.filter((v): v is number => v != null)
+    return known.length ? known.reduce((a, b) => a + b, 0) : null
+  }
+  const sandboxes = p.sandboxes
+  const stores = p.stores
+  const images = p.images
+  const extra = addKnown(p.otherRuns, p.logs, p.other)
+  const other = space.outside != null ? space.outside + (extra ?? 0) : null
+  return {
+    total,
+    free,
+    parts: [
+      { key: 'sandboxes', bytes: sandboxes },
+      { key: 'stores', bytes: stores },
+      { key: 'images', bytes: images },
+      { key: 'other', bytes: other },
+      { key: 'free', bytes: free },
+    ],
+  }
 }
 
 /** "6 GiB free" in the warning or danger tone when the disk is getting full; nothing while it is not. */

@@ -1,33 +1,33 @@
 /**
- * One machine's page: its tabs (MachineTabs.tsx), with startup progress and
- * notices on every tab. The head (name as the tree shows it, state, power,
- * menu) opens the Overview tab.
- * Overview (Overview.tsx) is a status line or what needs you, processor,
- * memory and disk tiles with their hour, what is on the machine and its
- * Details. Sandboxes and Stores list them all, with New Sandbox
- * and Add Store; where the disk goes is a dialog from the Overview
- * (SpaceDialog.tsx, only with machine stats --with space), Files (InspectFiles.tsx) only with machine.files, and
- * Worker log (LogPane.tsx) only with machine.log and a machine LayerFS says
- * has a worker log (`supports.log`).
+ * One machine's page: persistent header (icon, title, state, meta, Start/Stop,
+ * `...` menu), up to two status banners (stopped, < 8% free space), tabs in
+ * §4.2 order (`Overview`, `Sandboxes`, `Images`, `Files`, `Log`, `Stores`) with
+ * RD1 `TabWarnings` on `Sandboxes`, and RD3 `SandboxesTab` list.
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { DoctorAction } from '../doctor/Doctor.tsx'
-import { LinkButton, Notice, Page, PageHead, Refusal, refusalOf } from '../ui/index.tsx'
+import { useEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
+import {
+  Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { DoctorAction, useStartDoctor } from '../doctor/Doctor.tsx'
+import { LinkButton, MoreMenu, Notice, Page, PageHead, Refusal, StateChip, refusalOf, usePressGuard } from '../ui/index.tsx'
 import { TabBar } from '../ui/TabBar.tsx'
 import { DiskLine, attentionOf, blockedOf, glyphOs } from './Board.tsx'
 import { useMachinesContext } from './context.tsx'
-import { MachineGlyph, MachinesGlyph } from './icons.tsx'
+import { MachineGlyph, MachinesGlyph, PowerGlyph } from './icons.tsx'
 import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { useDetailTab } from './detail-tabs.ts'
 import { InspectFiles } from './InspectFiles.tsx'
 import { sandboxOfRunFolder } from './inspect-files.ts'
 import { LogPane } from './LogPane.tsx'
 import type { View } from './context.tsx'
-import { useMachineTitle } from './Inventory.tsx'
-import { BUILT_IN, clearingCall, downReason, fixAction, gib, runsFix, machineState, recordOutdated, vmGone, runtimeOf, sandboxesOn, heldStores, supports, unreadableRecord, type AvailableView, type MachineInfo } from './model.ts'
-import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, hasSettings, useMachineRun } from './parts.tsx'
-import { engineStart, osOfView, stepReasons } from './needs.ts'
+import { storeLines, useMachineTitle } from './Inventory.tsx'
+import {
+  BUILT_IN, clearingCall, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, recordOutdated,
+  runsFix, runtimeOf, sandboxesOn, heldStores, supports, unreadableRecord, vmGone, workerDown,
+  type AvailableView, type MachineInfo,
+} from './model.ts'
+import { MachineDialogs, MachineProgress, MachineStateChip, PowerButton, hasSettings, startAction, useMachineRun } from './parts.tsx'
+import { engineStart, nativeNameKey, osOfView, stepReasons } from './needs.ts'
 import { FixPanel } from './Readiness.tsx'
 import { closeFirstKey, inUseNow } from './notices.ts'
 import { onSocketRequest, takeSocketRequest } from './socket.ts'
@@ -39,8 +39,9 @@ import { StoresTab } from './MachineTabs.tsx'
 import { SpaceDialog } from './SpaceDialog.tsx'
 import { ImagesTab } from './MachineImages.tsx'
 import { SandboxesTab } from './SandboxCards.tsx'
-import { useSpaceOffered } from './SpaceViews.tsx'
-import { storeLines } from './Inventory.tsx'
+import { isLowSpace, useMachineSpace, useSpaceOffered } from './SpaceViews.tsx'
+import { spaceSize } from './space.ts'
+import { TabWarnings, sandboxTabWarnings, tabWithWarnings, tipSandboxesLabel } from './TabWarnings.tsx'
 import css from './machines.module.css'
 import logCss from './log.module.css'
 
@@ -99,6 +100,7 @@ function resourcesOf(m: MachineInfo, t: ReturnType<typeof useMachinesContext>['t
 
 function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableView, m: MachineInfo, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined }): ReactNode {
   const { t, tw, kind, api, doctorT, useStartups, refusal, stateWord } = useMachinesContext()
+  const startDoctor = useStartDoctor(api)
   const title = useMachineTitle()
   const startup = useStartups((all) => all[m.name])
   const { run, pending: localPending, error: lastError, clear: clearError } = useMachineRun()
@@ -120,33 +122,45 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const block = startup?.status === 'running' ? null : blockedOf(m, view)
   // only the Docker Engine is not running: Start launches it, then the machine (needs.ts engineStart)
   const engine = engineStart(m, block, osOfView(view))
-  const power = !block || engine ? <PowerButton m={m} pending={pending} run={run} engine={engine} /> : undefined
+  const power = !block || engine ? (
+    <PowerButton m={m} pending={pending} run={run} engine={engine} startLabel={t('actStart')} stopLabel={t('actStop')} />
+  ) : undefined
   const calls = clearingCall('machine', m.name, state.op)
   // New Sandbox also works on a stopped machine (Start and create); it waits only while a power action runs
   const canSandbox = pending === null
   const name = title(m)
-  // Worker log: the pinned CLI has the call, and LayerFS says this machine has a worker log (no platform test here)
+  // Log: the pinned CLI has the call, and LayerFS says this machine has a log (`supports.log`)
   const hasLog = view.features?.inspect?.machineLog === true && supports(m, 'log') === true
   // Files: the pinned CLI has machine.files (which views it has is LayerFS's answer, never a platform test here)
   const hasFiles = view.features?.inspect?.machineFiles === true
   // observed values (machine.stats), read every 10 s while this page is on screen; without the call the facts are the record's, as before
   const observed = useMachineStats(m)
   const hasDisk = useSpaceOffered()
+  const spaceRead = useMachineSpace(m)
   // Images: Stage 1 machines keep Sandbox image copies (not macOS native, whose Sandboxes run on the Mac itself)
   const hasImages = view.features?.imageStage === 1 && m.backend !== 'native'
-  const sandboxCount = sandboxesOn(view, m).length
+  const machineSandboxes = sandboxesOn(view, m)
+  const sandboxCount = machineSandboxes.length
   const storeCount = storeLines(view, m).length
-  // the shared tab bar: labels never squeeze, a count beside its label; on a phone the bar scrolls with fades at its cut edges
+  const diskFree = (spaceRead.offered ? spaceRead.read.data?.space?.disk.free : null) ?? observed.read?.stats?.resources.diskFree ?? live?.freeDisk ?? null
+  const diskTotal = (spaceRead.offered ? spaceRead.read.data?.space?.disk.total : null) ?? observed.read?.stats?.resources.diskTotal ?? m.disk ?? null
+  const lowSpace = isLowSpace(diskFree, diskTotal)
   const labels: Record<MachineTab, string> = {
-    overview: t('tabOverview'), sandboxes: t('sandboxes'), stores: t('stores'),
-    images: t('tabImages'), files: t('tabFiles'), log: t('tabWorkerLog'),
+    overview: t('mTabOverview'), sandboxes: t('mTabSandboxes'), images: t('mTabImages'),
+    files: t('mTabFiles'), log: t('mTabLog'), stores: t('mTabStores'),
   }
-  const counts: Partial<Record<MachineTab, number>> = { sandboxes: sandboxCount, stores: storeCount }
   const tabs = machineTabs({ images: hasImages, files: hasFiles, log: hasLog }).map((value) => ({ value, label: labels[value] }))
   const [tab, setTab] = useDetailTab<MachineTab>('machine', m.name, tabs.map((x) => x.value), 'overview')
   const ids = useId()
   const worker = observed.offered ? workerLine(observed.read?.stats, t) : null
-  const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openWorkerLog')}</LinkButton> : null
+  const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton> : null
+  const sbWarn = sandboxTabWarnings(machineSandboxes, [m], t, { includeMachineDown: false })
+  const startGuard = usePressGuard(`banner-start:${m.name}:${m.state}:${pending ?? ''}`)
+  const menuGuard = usePressGuard(`menu:${m.name}:${m.state}:${m.reason ?? ''}:${pending ?? ''}`)
+  const guarded = (act: () => void) => () => menuGuard(act)({ stopPropagation: () => {} } as unknown as SyntheticEvent)
+  const builtIn = BUILT_IN.has(m.platform)
+  const down = workerDown(m)
+  const fix = fixAction(m)
   // a stop refused InUse because Sandboxes run: what to do in words, their names, and the Sandboxes tab as its one action (LayerFS's message is the tip)
   // a stop refused InUse follows the Sandbox list: the names still there, and no panel once they are all gone (UI pass 3 F7)
   const held = lastError !== null ? inUseNow(lastError, sandboxesOn(view, m).map((b) => b.name)) : null
@@ -185,41 +199,152 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
           {/* an outdated record no call repairs: its Stores wait for the remove, not for a worker to answer (UI pass 3 R FAIL 2) */}
           {heldStores(m) > 0 && attention === 'danger' && <p>{t(recordOutdated(m) || vmGone(m) ? (heldStores(m) === 1 ? 'storeBlockedRecordOne' : 'storesBlockedRecord') : heldStores(m) === 1 ? 'storeBlockedOne' : 'storesBlocked', { n: String(heldStores(m)) })}</p>}
           {refused}
-          {/* the worker log only when LayerFS gave no fix the page runs (one action) */}
+          {/* the log only when LayerFS gave no fix the page runs (one action) */}
           {logLink && (reason || state.state === 'unresolved') && !runsFix(m) ? <p>{logLink}</p> : null}
         </Notice>
       )}
     </>
   )
+  const platformDesc = m.platform === 'native'
+    ? `${t(nativeNameKey(osOfView(view)))} · ${tw(runtimeOf(m))}`
+    : m.platform
+      ? `${kind(m.platform)} · ${tw(runtimeOf(m))}`
+      : t('platformUnknown')
+  const spaceMeta = diskFree != null && diskTotal != null
+    ? t('mFreeOf', { free: spaceSize(diskFree), total: spaceSize(diskTotal) })
+    : diskFree != null
+      ? t('mFree', { free: spaceSize(diskFree) })
+      : m.disk != null
+        ? t('mxAllocatedDisk', { size: spaceSize(m.disk) })
+        : null
+  const sandboxMeta = t(sandboxCount === 1 ? 'mSandboxesOne' : 'mSandboxes', { n: String(sandboxCount) })
+  const headBadge = pending === 'start'
+    ? <StateChip tone="warning" live label={t('starting')} />
+    : block && !engine
+      ? <StateChip tone="warning" dot label={t('stateBlocked')} />
+      : <MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : undefined} dot />
   const machineHead = (
     <PageHead
       icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />}
       title={name}
-      badge={<MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} />}
+      badge={headBadge}
+      intro={(
+        <span className={css.mHeadMeta}>
+          <span>{platformDesc}</span>
+          {spaceMeta && <span>{spaceMeta}</span>}
+          <span>{sandboxMeta}</span>
+        </span>
+      )}
       actions={(
         <>
           {power}
-          <MachineMenu m={m} pending={pending} run={run} onDialog={setDialog} />
+          <MoreMenu label={t('mActionsMenu')}>
+            {(close) => (
+              <>
+                <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { close(); void startDoctor('machine', m.name) }}>
+                  {t('actDiagnose')}
+                </MenuItemButton>
+                {down && (
+                  <>
+                    <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || menuGuard.settling}
+                      disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
+                      onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
+                      {t('powerFor', { action: t('restartWorker'), name })}
+                    </MenuItemButton>
+                    <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling}
+                      onSelect={guarded(() => { close(); void run('stop', { kind: 'stop', name: m.name }) })}>
+                      {t('powerFor', { action: t(m.platform === 'docker' ? 'actStop' : 'stopUnreachable'), name })}
+                    </MenuItemButton>
+                  </>
+                )}
+                {forceStopOf(m, sandboxCount > 0, view.features) && (
+                  <MenuItemButton danger icon={<PowerGlyph size={14} />} disabled={pending !== null}
+                    onSelect={() => { close(); setDialog('force-stop') }}>
+                    {t('forceStop')}
+                  </MenuItemButton>
+                )}
+                {hasSettings(m) && (
+                  <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); setDialog('settings') }}>
+                    {t('updateSettings')}
+                  </MenuItemButton>
+                )}
+                {builtIn && !fixRemoves(m) ? (
+                  <MenuItemButton separatorBefore disabled disabledReason={t('builtInNoRemove')} icon={<IconTrashOutlineRegular size={14} />} onSelect={close}>
+                    {t('mRemove')}
+                  </MenuItemButton>
+                ) : (
+                  <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} disabled={pending !== null || unreadableRecord(m)}
+                    disabledReason={unreadableRecord(m) ? t('recordUnreadableNoRemove') : pending !== null ? t('removeWaitPending') : undefined}
+                    onSelect={() => { close(); setDialog('remove') }}>
+                    {t('mRemove')}
+                  </MenuItemButton>
+                )}
+              </>
+            )}
+          </MoreMenu>
         </>
       )}
     />
   )
+  const showStoppedBanner = m.state === 'stopped' && (!block || engine)
+  const banners = (showStoppedBanner || lowSpace) ? (
+    <div className={css.mBanners}>
+      {showStoppedBanner && (
+        <div className={css.mBanner} data-tone="neutral" role="status" data-machine-banner="stopped">
+          <p>{sandboxCount === 0 ? t('mDownEmpty', { machine: name }) : t(sandboxCount === 1 ? 'mDownOne' : 'mDown', { machine: name, n: String(sandboxCount) })}</p>
+          <Button variant="outline" size="sm" disabled={pending !== null || startGuard.settling} aria-disabled={startGuard.settling || undefined}
+            aria-label={`${t('actStartMachine')} (${name})`}
+            onClick={startGuard(() => { void run('start', startAction(m)) })}>
+            {t('actStartMachine')}
+          </Button>
+        </div>
+      )}
+      {lowSpace && (
+        <div className={css.mBanner} data-tone="warning" role="status" data-machine-banner="low-space">
+          <p>{t('mLowNote', { machine: name, free: spaceSize(diskFree) })}</p>
+          <Button variant="outline" size="sm" onClick={() => setTab(hasImages ? 'images' : 'sandboxes')}>
+            {t(hasImages ? 'mTabImages' : 'mTabSandboxes')}
+          </Button>
+        </div>
+      )}
+    </div>
+  ) : null
   return (
     <Page wide label={name}>
       {machineHead}
-      <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
-        actions={tab === 'sandboxes' && sandboxCount > 0 ? (
-          <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
-            title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
-            {t('newSandbox')}
-          </Button>
-        ) : undefined}
-        tabs={tabs.map((x) => ({ key: x.value, label: x.label, count: counts[x.value], id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))} />
+      {banners}
+      <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
+        <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
+          actions={tab === 'sandboxes' && sandboxCount > 0 ? (
+            <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
+              title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
+              {t('newSandbox')}
+            </Button>
+          ) : undefined}
+          tabs={tabs.map((x) => x.value === 'sandboxes'
+            ? tabWithWarnings({
+              key: 'sandboxes',
+              label: x.label,
+              total: sandboxCount,
+              warnings: sbWarn,
+              t,
+              unit: 'sandboxes',
+              id: `${ids}-sandboxes`,
+              controls: `${ids}-sandboxes-panel`,
+            })
+            : {
+              key: x.value,
+              label: x.label,
+              ...(x.value === 'stores' ? { count: storeCount } : {}),
+              id: `${ids}-${x.value}`,
+              controls: `${ids}-${x.value}-panel`,
+            })} />
+      </TabWarnings>
 
       {tab === 'files' ? (
         <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
           {notices}
-          <InspectFiles kind="machine" name={m.name} label={t('filesOf', { name })} onOpenLog={hasLog ? () => setTab('log') : undefined} logTab={hasLog ? t('tabWorkerLog') : undefined}
+          <InspectFiles kind="machine" name={m.name} label={t('filesOf', { name })} onOpenLog={hasLog ? () => setTab('log') : undefined} logTab={hasLog ? t('mTabLog') : undefined}
             onOpenSandboxLog={view.features?.inspect?.sandboxLog === true ? (folder) => {
               // a daemon.log in a run folder: the Daemon log tab of the Sandbox that folder is of, when this machine has it
               const sandbox = sandboxOfRunFolder(folder)
