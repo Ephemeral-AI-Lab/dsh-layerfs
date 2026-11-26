@@ -1,4 +1,4 @@
-// Regression tests for RD12: Machine page Stores tab SQLite entry list.
+// Copyright / regression tests for RD12: Machine page Stores tab SQLite entry table.
 // Covers: EN/ZH copy (storesEntry, actOpenStore) in machines/locale.ts without
 // forbidden words, MachineStores SQLite entry list (note + name + project count
 // + size + Open in Stores; no SqliteCard push/pull/backups/project-bar controls),
@@ -66,7 +66,7 @@ await build({
   absWorkingDir: root,
   stdin: {
     contents: [
-      "export { MachineStores } from './src/client/storage/MachineStores.tsx'",
+      "export { MachineStores, nextSqliteSort, sortSqliteEntries } from './src/client/storage/MachineStores.tsx'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
       "export { locales as machineLocales } from './src/client/machines/locale.ts'",
       "export { MachinesProvider } from './src/client/machines/context.tsx'",
@@ -285,4 +285,68 @@ test('RD12 stopped machine keeps SQLite rows and marks cached size visibly in EN
     assert.ok(text.includes(st('msSizeUnknown')), `${lang} keeps msSizeUnknown when unread`)
     assert.ok(!text.includes(st('msSqliteEmpty', { machine: 'docker' })), `${lang} does not fall back to empty state`)
   }
+})
+
+test('RD12 SQLite table header exposes keyboard-focusable sort buttons with aria-sort', () => {
+  for (const lang of ['en', 'zh']) {
+    localStorage.removeItem('layerfs.machineStoreKind')
+    const st = makeT(M.storageLocales[lang], M.storageLocales.en)
+    const html = renderToStaticMarkup(
+      createElement(M.MachinesProvider, { props: makeMachinesProps(lang, () => {}) },
+        createElement(M.MachineStores, {
+          machine: 'native', view: baseView, t: st,
+          now: 10_000, actionsFor: noopActions,
+          onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
+        }))
+    )
+    const tableHead = html.slice(html.indexOf('data-sqlite-here="native"'), html.indexOf('<ul'))
+    assert.ok(!tableHead.includes('aria-hidden="true"'), `${lang} sortable header is not aria-hidden`)
+    assert.ok(tableHead.includes('aria-sort="ascending"'), `${lang} defaults colName to aria-sort="ascending"`)
+    assert.equal((tableHead.match(/aria-sort="none"/g) ?? []).length, 2, `${lang} marks inactive columns aria-sort="none"`)
+    const btns = [...tableHead.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
+    assert.equal(btns.length, 3, `${lang} renders 3 native header sort buttons`)
+    for (const [, attrs] of btns) {
+      assert.ok(attrs.includes('type="button"'), `${lang} header button is type="button"`)
+      assert.ok(!attrs.includes('disabled'), `${lang} header button is enabled`)
+      assert.ok(!attrs.includes('tabindex="-1"'), `${lang} header button stays in Tab order`)
+    }
+    assert.deepEqual(btns.map((m) => stripTags(m[2])), [st('colName'), st('colProjects'), st('colSize')])
+  }
+})
+
+test('RD12 sortSqliteEntries & nextSqliteSort cover name/projects/size asc/desc and keep unread size last', () => {
+  const rows = [
+    { s: { name: 'dz-10' }, projectsN: 1, sizeBytes: 400 },
+    { s: { name: 'dz-web' }, projectsN: 0, sizeBytes: null },
+    { s: { name: 'Beta' }, projectsN: 5, sizeBytes: 100 },
+    { s: { name: 'dz-2' }, projectsN: 3, sizeBytes: 250 },
+    { s: { name: 'alpha' }, projectsN: 3, sizeBytes: 900 },
+    { s: { name: '中文库' }, projectsN: 2, sizeBytes: null },
+  ]
+  const names = (k, d) => M.sortSqliteEntries(rows, k, d).map((r) => r.s.name)
+
+  // Name: case-insensitive, natural numeric (dz-2 before dz-10), bidirectional
+  assert.deepEqual(names('name', 'asc'), ['alpha', 'Beta', 'dz-2', 'dz-10', 'dz-web', '中文库'])
+  assert.deepEqual(names('name', 'desc'), ['中文库', 'dz-web', 'dz-10', 'dz-2', 'Beta', 'alpha'])
+
+  // Projects: numeric order asc/desc with name asc tie-break
+  assert.deepEqual(names('projects', 'desc'), ['Beta', 'alpha', 'dz-2', '中文库', 'dz-10', 'dz-web'])
+  assert.deepEqual(names('projects', 'asc'), ['dz-web', 'dz-10', '中文库', 'alpha', 'dz-2', 'Beta'])
+
+  // Size: cached/known sizes participate asc/desc, unread (sizeBytes == null) always last
+  assert.deepEqual(names('size', 'desc'), ['alpha', 'dz-10', 'dz-2', 'Beta', 'dz-web', '中文库'])
+  assert.deepEqual(names('size', 'asc'), ['Beta', 'dz-2', 'dz-10', 'alpha', 'dz-web', '中文库'])
+
+  // Toggle transitions
+  let sort = { key: 'name', dir: 'asc' }
+  sort = M.nextSqliteSort(sort, 'name')
+  assert.deepEqual(sort, { key: 'name', dir: 'desc' })
+  sort = M.nextSqliteSort(sort, 'size')
+  assert.deepEqual(sort, { key: 'size', dir: 'desc' })
+  sort = M.nextSqliteSort(sort, 'size')
+  assert.deepEqual(sort, { key: 'size', dir: 'asc' })
+  sort = M.nextSqliteSort(sort, 'projects')
+  assert.deepEqual(sort, { key: 'projects', dir: 'desc' })
+  sort = M.nextSqliteSort(sort, 'projects')
+  assert.deepEqual(sort, { key: 'projects', dir: 'asc' })
 })

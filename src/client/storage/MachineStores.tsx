@@ -6,7 +6,7 @@
  * Detach, and `+ Attach Store`). The choice is remembered per viewer and
  * machine.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago, bytes } from '../files/format.ts'
@@ -111,7 +111,7 @@ function StoresBoard(props: BoardProps): ReactNode {
       <section id={`lfs-ms-${scope}-panel`} role="tabpanel" aria-labelledby={`lfs-ms-${scope}-${kind}`} className={css.panel}>
         {sqlite
           ? props.sqlite.length
-            ? <SqliteHere machine={props.machine} view={props.view} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} />
+            ? <SqliteHere key={props.machine} machine={props.machine} view={props.view} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} />
             : <p className={css.empty}>{words.sqlite.empty}</p>
           : props.postgresql.length
             ? <AttachedHere {...props} stores={props.postgresql} />
@@ -146,14 +146,47 @@ export function MachineStores(props: MachineStoresProps): ReactNode {
   )
 }
 
+export type SqliteSortKey = 'name' | 'projects' | 'size'
+export type SqliteSortDir = 'asc' | 'desc'
+
+/** Next sort state when clicking a SQLite table heading: flip direction on the active column, else default to ascending for name and descending for counts/size. */
+export function nextSqliteSort(cur: { key: SqliteSortKey, dir: SqliteSortDir }, key: SqliteSortKey): { key: SqliteSortKey, dir: SqliteSortDir } {
+  if (cur.key === key) return { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
+  return { key, dir: key === 'name' ? 'asc' : 'desc' }
+}
+
 /** One SQLite Store's entry row: numeric project count (with localized label for tooltips/narrow view), formatted size, optional cached-read note, and size tooltip. */
 interface SqliteEntry {
   s: StoreRow
   projects: string
   projectsN: number
+  sizeBytes: number | null
   size: string | null
   seen: string | null
   sizeTitle: string | undefined
+}
+
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+function compareNames(a: string, b: string): number {
+  return NAME_COLLATOR.compare(a, b) || a.localeCompare(b)
+}
+
+/** Order SQLite entries by column and direction; unread sizes (`size == null`) always sort last regardless of direction. */
+export function sortSqliteEntries<T extends { s: Pick<StoreRow, 'name'>, projectsN: number, sizeBytes: number | null }>(
+  entries: readonly T[],
+  key: SqliteSortKey,
+  dir: SqliteSortDir,
+): T[] {
+  const sign = dir === 'asc' ? 1 : -1
+  return [...entries].sort((a, b) => {
+    if (key === 'name') return sign * compareNames(a.s.name, b.s.name)
+    if (key === 'projects') return (sign * (a.projectsN - b.projectsN)) || compareNames(a.s.name, b.s.name)
+    if (a.sizeBytes == null && b.sizeBytes == null) return compareNames(a.s.name, b.s.name)
+    if (a.sizeBytes == null) return 1
+    if (b.sizeBytes == null) return -1
+    return (sign * (a.sizeBytes - b.sizeBytes)) || compareNames(a.s.name, b.s.name)
+  })
 }
 
 function sqliteEntries(stores: StoreRow[], machineState: string | null | undefined, t: StorageT, now: number): SqliteEntry[] {
@@ -171,6 +204,7 @@ function sqliteEntries(stores: StoreRow[], machineState: string | null | undefin
       s,
       projects: t(projects === 1 ? 'msProjectOne' : 'msProjectCount', { n: projects }),
       projectsN: projects,
+      sizeBytes: s.size ? s.size.bytes : null,
       size: s.size ? bytes(s.size.bytes) : null,
       seen: stale ? (when ? t('rowLastRead', { when }) : t('rowLastReadPlain')) : null,
       sizeTitle,
@@ -178,10 +212,12 @@ function sqliteEntries(stores: StoreRow[], machineState: string | null | undefin
   })
 }
 
+const DEFAULT_SORT: { key: SqliteSortKey, dir: SqliteSortDir } = { key: 'name', dir: 'asc' }
+
 /**
- * The SQLite Stores on this machine, as a columnar table pointing to the
- * Store page: column headers (name, projects, size) and each Store's name,
- * project count, live/cached size, and Open in Stores link.
+ * The SQLite Stores on this machine, as a sortable columnar table pointing to
+ * the Store page: sortable column headers (name, projects, size) and each
+ * Store's name, project count, live/cached size, and Open in Stores link.
  */
 function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
   machine: string, view: StorageView, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[]
@@ -189,15 +225,45 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
   const mc = useMachinesMaybe()
   const mt = (k: 'storesEntry' | 'actOpenStore') => mc?.t(k) ?? machineLocales.en[k]
   const machineState = view.machines.find((m) => m.name === machine)?.state
-  const entries = sqliteEntries(stores, machineState, t, now)
+  const [sort, setSort] = useState<{ key: SqliteSortKey, dir: SqliteSortDir }>(DEFAULT_SORT)
+  const [narrow, setNarrow] = useState(false)
+  const tableRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = tableRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = () => setNarrow(el.clientWidth > 0 && el.clientWidth <= 599)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const activeSort = narrow ? DEFAULT_SORT : sort
+  const entries = sortSqliteEntries(sqliteEntries(stores, machineState, t, now), activeSort.key, activeSort.dir)
+  const cols: { key: SqliteSortKey, label: 'colName' | 'colProjects' | 'colSize', cls?: string }[] = [
+    { key: 'name', label: 'colName', cls: css.hereColName },
+    { key: 'projects', label: 'colProjects', cls: css.hereColEnd },
+    { key: 'size', label: 'colSize' },
+  ]
   return (
     <>
       <p className={css.panelNote}>{mt('storesEntry')}</p>
-      <div className={clsx(rowsCss.list, css.hereTable)} data-sqlite-here={machine}>
-        <div className={clsx(rowsCss.cols, css.hereCols)} aria-hidden="true">
-          <span className={css.hereColName}>{t('colName')}</span>
-          <span className={css.hereColEnd}>{t('colProjects')}</span>
-          <span>{t('colSize')}</span>
+      <div ref={tableRef} className={clsx(rowsCss.list, css.hereTable)} data-sqlite-here={machine}>
+        <div className={clsx(rowsCss.cols, css.hereCols)} role="row">
+          {cols.map((col) => {
+            const label = t(col.label)
+            const active = activeSort.key === col.key
+            return (
+              <span key={col.key} role="columnheader" className={col.cls}
+                aria-sort={active ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className={css.sortBtn} data-sort-col={col.key}
+                  data-sort-dir={active ? activeSort.dir : undefined}
+                  title={t('spSortBy', { column: label })}
+                  onClick={() => setSort((cur) => nextSqliteSort(cur, col.key))}>
+                  {label}
+                </button>
+              </span>
+            )
+          })}
           <span />
         </div>
         <ul className={rowsCss.rows} aria-label={t('sqlite')}>

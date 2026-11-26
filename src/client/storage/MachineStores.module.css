@@ -123,7 +123,7 @@
 .hereTable .hereCols,
 .hereTable .hereTableRow {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) 80px minmax(180px, 260px) 120px;
+  grid-template-columns: minmax(140px, 320px) 80px minmax(180px, 240px) minmax(max-content, 1fr);
   align-items: center;
   column-gap: 16px;
   min-width: 0;
@@ -136,7 +136,40 @@
   padding-inline-start: 22px;
 }
 .hereColEnd {
+  display: flex;
+  justify-content: flex-end;
   text-align: end;
+}
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sortBtn[data-sort-dir] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+.sortBtn[data-sort-dir='asc']::after {
+  content: ' ↑';
+}
+.sortBtn[data-sort-dir='desc']::after {
+  content: ' ↓';
+}
+@media (hover: hover) {
+  .sortBtn:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+.sortBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .hereTableRow {
   min-height: 40px;
