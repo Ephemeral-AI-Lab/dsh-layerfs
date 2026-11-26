@@ -274,7 +274,7 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
                   <StoreGlyph kind="sqlite" size={14} />
                   <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
                 </span>
-                <span className={clsx(rowsCss.cell, rowsCss.cellNum, css.hereProjects)}>{projects}</span>
+                <span className={clsx(rowsCss.cell, rowsCss.num, css.hereProjects)}>{projects}</span>
                 <span className={clsx(rowsCss.cell, css.hereSizeCell)}>
                   {size ? (
                     <span className={css.hereSize} title={sizeTitle}>
