@@ -91,21 +91,76 @@
   font-size: 12.5px;
   line-height: 18px;
 }
-.sqliteSize {
-  min-width: 8ch;
+/* ---------- SQLite entry table (Machines › Stores › SQLite) ---------- */
+
+.hereName {
+  min-width: 0;
+}
+.hereSize {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.hereSeen {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hereProjects {
+  justify-content: flex-end;
+}
+.hereSizeCell {
+  min-width: 0;
+}
+.hereAction {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+.hereTable .hereCols,
+.hereTable .hereTableRow {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 80px minmax(180px, 260px) 120px;
+  align-items: center;
+  column-gap: 16px;
+  min-width: 0;
+  padding: 0 14px;
+}
+.hereNarrow {
+  display: none;
+}
+.hereColName {
+  padding-inline-start: 22px;
+}
+.hereColEnd {
   text-align: end;
 }
-.sqliteOpen {
-  margin-inline-start: 4px;
+.hereTableRow {
+  min-height: 40px;
 }
-@container (max-width: 719px) {
-  .sqliteSize {
-    min-width: 0;
-    text-align: start;
+@container (max-width: 599px) {
+  .hereTable .hereCols {
+    display: none;
   }
-  .sqliteOpen {
-    margin-inline-start: 0;
+  .hereTable .hereWide {
+    display: none;
   }
+  .hereTable .hereNarrow {
+    display: inline;
+  }
+  .hereTable .hereTableRow {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas: 'name action' 'projects size';
+    row-gap: 2px;
+    padding-block: 8px;
+  }
+  .hereTableRow > .hereName { grid-area: name; }
+  .hereTableRow > .hereAction { grid-area: action; }
+  .hereTableRow > .hereProjects { grid-area: projects; justify-content: flex-start; padding-inline-start: 22px; }
+  .hereTableRow > .hereSizeCell { grid-area: size; justify-self: end; }
 }
 .empty {
   margin: 0;

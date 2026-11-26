@@ -183,7 +183,10 @@ test('RD12 SQLite panel renders entry note and StoreRows-style rows without SQLi
     )
     const text = stripTags(html)
     assert.ok(text.includes(M.machineLocales[lang].storesEntry), `${lang} includes storesEntry`)
-    assert.ok(html.includes('data-sqlite-here="native"'), `${lang} renders sqlite-here list`)
+    assert.ok(html.includes('data-sqlite-here="native"'), `${lang} renders sqlite-here table`)
+    for (const col of ['colName', 'colProjects', 'colSize']) {
+      assert.ok(text.includes(st(col)), `${lang} includes table header ${col}`)
+    }
     assert.ok(text.includes('alpha-store') && text.includes('notes-db'), `${lang} lists SQLite store names`)
     assert.ok(text.includes(st('msProjectCount', { n: 2 })) && text.includes(st('msProjectOne')), `${lang} shows project counts`)
     assert.ok(text.includes('270 KB') || text.includes('264 KiB'), `${lang} shows formatted size`)
@@ -276,9 +279,9 @@ test('RD12 stopped machine keeps SQLite rows and marks cached size visibly in EN
         }))
     )
     const text = stripTags(html)
-    const expectedSeen = st('msSizeSeen', { when: st('files_justNow') })
+    const expectedSeen = st('rowLastRead', { when: st('files_justNow') })
     assert.ok(text.includes(expectedSeen), `${lang} shows visible stale size annotation: ${text}`)
-    assert.ok(html.includes('data-tone="stale"'), `${lang} marks cached size with data-tone="stale"`)
+    assert.ok(!html.includes('data-tone="stale"'), `${lang} omits unused data-tone="stale" attribute`)
     assert.ok(text.includes(st('msSizeUnknown')), `${lang} keeps msSizeUnknown when unread`)
     assert.ok(!text.includes(st('msSqliteEmpty', { machine: 'docker' })), `${lang} does not fall back to empty state`)
   }

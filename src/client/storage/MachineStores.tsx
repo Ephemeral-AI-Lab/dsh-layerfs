@@ -146,55 +146,90 @@ export function MachineStores(props: MachineStoresProps): ReactNode {
   )
 }
 
+/** One SQLite Store's entry row: numeric project count (with localized label for tooltips/narrow view), formatted size, optional cached-read note, and size tooltip. */
+interface SqliteEntry {
+  s: StoreRow
+  projects: string
+  projectsN: number
+  size: string | null
+  seen: string | null
+  sizeTitle: string | undefined
+}
+
+function sqliteEntries(stores: StoreRow[], machineState: string | null | undefined, t: StorageT, now: number): SqliteEntry[] {
+  const tt = t as Translate
+  return stores.map((s) => {
+    const projects = s.projectsCount ?? s.projects.length
+    const stale = !!s.size?.stale
+    const when = stale && s.size?.seen ? ago(s.size.seen, now, tt) : null
+    const sizeTitle = stale && s.size
+      ? (machineState === 'stopped'
+          ? t('msSizeStaleStoppedTitle', { parts: bytes(s.size.bytes), when: when ?? '?' })
+          : t(stoppedBlock(s) ? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle', { parts: bytes(s.size.bytes), when: when ?? '?' }))
+      : s.size ? t('rowStoreSizeTip') : undefined
+    return {
+      s,
+      projects: t(projects === 1 ? 'msProjectOne' : 'msProjectCount', { n: projects }),
+      projectsN: projects,
+      size: s.size ? bytes(s.size.bytes) : null,
+      seen: stale ? (when ? t('rowLastRead', { when }) : t('rowLastReadPlain')) : null,
+      sizeTitle,
+    }
+  })
+}
+
 /**
- * The SQLite Stores on this machine, as an entry list to the Store page:
- * a one-line note, then each Store's name, project count, size and Open in Stores.
+ * The SQLite Stores on this machine, as a columnar table pointing to the
+ * Store page: column headers (name, projects, size) and each Store's name,
+ * project count, live/cached size, and Open in Stores link.
  */
 function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
   machine: string, view: StorageView, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[]
 }): ReactNode {
   const mc = useMachinesMaybe()
   const mt = (k: 'storesEntry' | 'actOpenStore') => mc?.t(k) ?? machineLocales.en[k]
-  const tt = t as Translate
   const machineState = view.machines.find((m) => m.name === machine)?.state
+  const entries = sqliteEntries(stores, machineState, t, now)
   return (
     <>
       <p className={css.panelNote}>{mt('storesEntry')}</p>
-      <ul className={rowsCss.list} data-sqlite-here={machine}>
-        {stores.map((s) => {
-          const projects = s.projectsCount ?? s.projects.length
-          const stale = !!s.size?.stale
-          const seen = stale && s.size?.seen ? ago(s.size.seen, now, tt) : null
-          const staleWord = stale ? (seen ? t('msSizeSeen', { when: seen }) : t('rowLastReadPlain')) : null
-          const sizeTitle = stale && s.size
-            ? (machineState === 'stopped'
-                ? t('msSizeStaleStoppedTitle', { parts: bytes(s.size.bytes), when: seen ?? '?' })
-                : t(stoppedBlock(s) ? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle', { parts: bytes(s.size.bytes), when: seen ?? '?' }))
-            : t('rowStoreSizeTip')
-          return (
+      <div className={clsx(rowsCss.list, css.hereTable)} data-sqlite-here={machine}>
+        <div className={clsx(rowsCss.cols, css.hereCols)} aria-hidden="true">
+          <span className={css.hereColName}>{t('colName')}</span>
+          <span className={css.hereColEnd}>{t('colProjects')}</span>
+          <span>{t('colSize')}</span>
+          <span />
+        </div>
+        <ul className={rowsCss.rows} aria-label={t('sqlite')}>
+          {entries.map(({ s, projects, projectsN, size, seen, sizeTitle }) => (
             <li key={s.name} className={rowsCss.row} data-store={s.name} data-kind="sqlite">
-              <div className={rowsCss.head} style={{ cursor: 'default' }}>
-                <div className={rowsCss.main}>
-                  <span className={rowsCss.line1}>
-                    <StoreGlyph kind="sqlite" size={14} />
-                    <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
-                  </span>
-                </div>
-                <div className={rowsCss.summary}>
-                  <span className={rowsCss.num}>{t(projects === 1 ? 'msProjectOne' : 'msProjectCount', { n: projects })}</span>
-                  <span className={clsx(rowsCss.num, css.sqliteSize, (!s.size || stale) && rowsCss.muted)} data-tone={stale ? 'stale' : undefined} title={s.size ? sizeTitle : undefined}>
-                    {s.size ? (staleWord ? `${bytes(s.size.bytes)} · ${staleWord}` : bytes(s.size.bytes)) : t('msSizeUnknown')}
-                  </span>
-                  <button type="button" className={clsx(rowsCss.link, css.sqliteOpen)} onClick={() => onOpenStore(s.name)} title={t('openStore', { name: s.name })}>
+              <div className={css.hereTableRow}>
+                <span className={clsx(rowsCss.line1, css.hereName)}>
+                  <StoreGlyph kind="sqlite" size={14} />
+                  <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
+                </span>
+                <span className={clsx(rowsCss.cell, rowsCss.cellNum, css.hereProjects)} title={projects}>
+                  <span className={css.hereWide}>{projectsN}</span>
+                  <span className={css.hereNarrow}>{projects}</span>
+                </span>
+                <span className={clsx(rowsCss.cell, css.hereSizeCell)}>
+                  {size ? (
+                    <span className={css.hereSize} title={sizeTitle}>
+                      <span className={rowsCss.num}>{size}</span>
+                      {seen ? <span className={css.hereSeen}>{seen}</span> : null}
+                    </span>
+                  ) : <span className={rowsCss.muted}>{t('msSizeUnknown')}</span>}
+                </span>
+                <span className={css.hereAction}>
+                  <button type="button" className={rowsCss.link} onClick={() => onOpenStore(s.name)} title={t('openStore', { name: s.name })}>
                     {mt('actOpenStore')}
                   </button>
-                </div>
-                <span />
+                </span>
               </div>
             </li>
-          )
-        })}
-      </ul>
+          ))}
+        </ul>
+      </div>
     </>
   )
 }
