@@ -176,10 +176,9 @@ test('RD12 SQLite panel renders entry note and StoreRows-style rows without SQLi
     const html = renderToStaticMarkup(
       createElement(M.MachinesProvider, { props: makeMachinesProps(lang, () => {}) },
         createElement(M.MachineStores, {
-          api: {}, machine: 'native', view: baseView, t: st,
-          jobs: [], dismissed: new Set(), now: 10_000, actionsFor: noopActions,
+          machine: 'native', view: baseView, t: st,
+          now: 10_000, actionsFor: noopActions,
           onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
-          onOpenProject: () => {}, onBackups: () => {},
         }))
     )
     const text = stripTags(html)
@@ -206,10 +205,9 @@ test('RD12 empty SQLite machine keeps author empty state and PostgreSQL tab keep
   const emptyHtml = renderToStaticMarkup(
     createElement(M.MachinesProvider, { props: makeMachinesProps('en', () => {}) },
       createElement(M.MachineStores, {
-        api: {}, machine: 'docker', view: baseView, t: st,
-        jobs: [], dismissed: new Set(), now: 10_000, actionsFor: noopActions,
+        machine: 'docker', view: baseView, t: st,
+        now: 10_000, actionsFor: noopActions,
         onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
-        onOpenProject: () => {}, onBackups: () => {},
       }))
   )
   const emptyText = stripTags(emptyHtml)
@@ -222,10 +220,9 @@ test('RD12 empty SQLite machine keeps author empty state and PostgreSQL tab keep
   const pgHtml = renderToStaticMarkup(
     createElement(M.MachinesProvider, { props: makeMachinesProps('en', () => {}) },
       createElement(M.MachineStores, {
-        api: {}, machine: 'native', view: baseView, t: st,
-        jobs: [], dismissed: new Set(), now: 10_000, actionsFor: noopActions,
+        machine: 'native', view: baseView, t: st,
+        now: 10_000, actionsFor: noopActions,
         onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
-        onOpenProject: () => {}, onBackups: () => {},
       }))
   )
   const pgText = stripTags(pgHtml)
@@ -242,4 +239,47 @@ test('RD12 clicking Store name or Open in Stores invokes onOpenStore with the st
   assert.equal((sqliteHere.match(/onClick=\{\(\) => onOpenStore\(s\.name\)\}/g) ?? []).length, 2, 'both Store name and Open in Stores call onOpenStore(s.name)')
   const pageSrc = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')
   assert.match(pageSrc, /onOpenStore=\{\(name\) => open\(`store:\$\{name\}`\)\}/, 'StoragePage routes onOpenStore to store:<name>')
+})
+
+test('RD12 stopped machine keeps SQLite rows and marks cached size visibly in EN and ZH', () => {
+  const stoppedView = {
+    stores: [
+      {
+        name: 'remote', kind: 'sqlite', machine: 'docker', state: 'blocked',
+        blockedBy: { machine: 'docker', reason: 'stopped' },
+        projects: [], projectsCount: 0, created: 1000,
+        size: { bytes: 65536, stale: true, seen: 5000 }, links: [], job: null,
+      },
+      {
+        name: 'remote-unread', kind: 'sqlite', machine: 'docker', state: 'blocked',
+        blockedBy: { machine: 'docker', reason: 'stopped' },
+        projects: [], projectsCount: 0, created: 2000,
+        size: null, links: [], job: null,
+      },
+    ],
+    machines: [
+      { name: 'docker', platform: 'docker', state: 'stopped', supports: ['sqlite', 'postgresql_sandbox'] },
+    ],
+    buckets: [],
+    jobs: [],
+    at: 10_000,
+  }
+  for (const lang of ['en', 'zh']) {
+    localStorage.removeItem('layerfs.machineStoreKind')
+    const st = makeT(M.storageLocales[lang], M.storageLocales.en)
+    const html = renderToStaticMarkup(
+      createElement(M.MachinesProvider, { props: makeMachinesProps(lang, () => {}) },
+        createElement(M.MachineStores, {
+          machine: 'docker', view: stoppedView, t: st,
+          now: 10_000, actionsFor: noopActions,
+          onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
+        }))
+    )
+    const text = stripTags(html)
+    const expectedSeen = st('msSizeSeen', { when: st('files_justNow') })
+    assert.ok(text.includes(expectedSeen), `${lang} shows visible stale size annotation: ${text}`)
+    assert.ok(html.includes('data-tone="stale"'), `${lang} marks cached size with data-tone="stale"`)
+    assert.ok(text.includes(st('msSizeUnknown')), `${lang} keeps msSizeUnknown when unread`)
+    assert.ok(!text.includes(st('msSqliteEmpty', { machine: 'docker' })), `${lang} does not fall back to empty state`)
+  }
 })

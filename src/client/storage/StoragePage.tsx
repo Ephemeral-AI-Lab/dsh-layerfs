@@ -504,10 +504,10 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
         <MachineDetail key={id} name={id.slice(8)} go={mc.go} onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
           // before the Stores are read the tab says so (no empty list that the cards then replace)
           storesTab={(machine) => (!view ? <Loading label={t('readingStores')} /> : (
-            <MachineStores api={api} machine={machine} view={view} t={t} jobs={jobs} dismissed={dismissed} now={now} actionsFor={actionsFor} sandboxes={sandboxes}
+            <MachineStores machine={machine} view={view} t={t} now={now} actionsFor={actionsFor} sandboxes={sandboxes}
               busy={new Set(sandboxes.filter((b) => b.machine === machine && b.project).map((b) => b.project!.split('/')[0]!))}
               onPushHere={(m) => setDialog({ kind: 'to-machine', machine: m })} onAttachStore={(m) => setDialog({ kind: 'attach', machine: m })}
-              onOpenStore={(name) => open(`store:${name}`)} onOpenProject={(key) => open(`project:${key}`)} onBackups={(store) => setDialog({ kind: 'backups', store })} />
+              onOpenStore={(name) => open(`store:${name}`)} />
           ))} />
       )
     }

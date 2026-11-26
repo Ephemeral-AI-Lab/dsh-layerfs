@@ -22,17 +22,14 @@ import { stoppedBlock, type StoreActions } from './StoreCard.tsx'
 import { pgAddress, reachStatus } from './store-rows.ts'
 import { CopyAddress, ReachWord } from './StoreRows.tsx'
 import { readStoreKind, writeStoreKind } from './tabs.ts'
-import type { StorageJob, StorageView, StoreRow } from './types.ts'
+import type { StorageView, StoreRow } from './types.ts'
 import rowsCss from './StoreRows.module.css'
 import css from './MachineStores.module.css'
 
 export interface MachineStoresProps {
-  api: unknown
   machine: string
   view: StorageView
   t: StorageT
-  jobs: readonly StorageJob[]
-  dismissed: ReadonlySet<string>
   now: number
   actionsFor: (s: StoreRow) => StoreActions
   /** The Sandboxes the Machines view knows: a PostgreSQL row counts this machine's Sandboxes of the Store. */
@@ -44,10 +41,6 @@ export interface MachineStoresProps {
   /** The PostgreSQL Stores with a Sandbox on this machine now (the Machines view knows): listed beside those attached here. */
   busy?: ReadonlySet<string> | undefined
   onOpenStore: (name: string) => void
-  /** Opens a project, by `store/project`. */
-  onOpenProject: (key: string) => void
-  /** Opens the Backups dialog of a SQLite Store. */
-  onBackups: (store: string) => void
 }
 
 /** What every Store card/list needs; `machine` is the machine page the list is on. */
@@ -118,7 +111,7 @@ function StoresBoard(props: BoardProps): ReactNode {
       <section id={`lfs-ms-${scope}-panel`} role="tabpanel" aria-labelledby={`lfs-ms-${scope}-${kind}`} className={css.panel}>
         {sqlite
           ? props.sqlite.length
-            ? <SqliteHere machine={props.machine} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} />
+            ? <SqliteHere machine={props.machine} view={props.view} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} />
             : <p className={css.empty}>{words.sqlite.empty}</p>
           : props.postgresql.length
             ? <AttachedHere {...props} stores={props.postgresql} />
@@ -157,21 +150,26 @@ export function MachineStores(props: MachineStoresProps): ReactNode {
  * The SQLite Stores on this machine, as an entry list to the Store page:
  * a one-line note, then each Store's name, project count, size and Open in Stores.
  */
-function SqliteHere({ machine, t, now, onOpenStore, stores }: {
-  machine: string, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[]
+function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
+  machine: string, view: StorageView, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[]
 }): ReactNode {
   const mc = useMachinesMaybe()
   const mt = (k: 'storesEntry' | 'actOpenStore') => mc?.t(k) ?? machineLocales.en[k]
   const tt = t as Translate
+  const machineState = view.machines.find((m) => m.name === machine)?.state
   return (
     <>
       <p className={css.panelNote}>{mt('storesEntry')}</p>
       <ul className={rowsCss.list} data-sqlite-here={machine}>
         {stores.map((s) => {
           const projects = s.projectsCount ?? s.projects.length
-          const seen = s.size?.stale && s.size.seen ? ago(s.size.seen, now, tt) : null
-          const sizeTitle = s.size?.stale
-            ? t(stoppedBlock(s) ? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle', { parts: bytes(s.size.bytes), when: seen ?? '?' })
+          const stale = !!s.size?.stale
+          const seen = stale && s.size?.seen ? ago(s.size.seen, now, tt) : null
+          const staleWord = stale ? (seen ? t('msSizeSeen', { when: seen }) : t('rowLastReadPlain')) : null
+          const sizeTitle = stale && s.size
+            ? (machineState === 'stopped'
+                ? t('msSizeStaleStoppedTitle', { parts: bytes(s.size.bytes), when: seen ?? '?' })
+                : t(stoppedBlock(s) ? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle', { parts: bytes(s.size.bytes), when: seen ?? '?' }))
             : t('rowStoreSizeTip')
           return (
             <li key={s.name} className={rowsCss.row} data-store={s.name} data-kind="sqlite">
@@ -184,8 +182,8 @@ function SqliteHere({ machine, t, now, onOpenStore, stores }: {
                 </div>
                 <div className={rowsCss.summary}>
                   <span className={rowsCss.num}>{t(projects === 1 ? 'msProjectOne' : 'msProjectCount', { n: projects })}</span>
-                  <span className={clsx(rowsCss.num, css.sqliteSize, !s.size && rowsCss.muted)} title={s.size ? sizeTitle : undefined}>
-                    {s.size ? bytes(s.size.bytes) : t('msSizeUnknown')}
+                  <span className={clsx(rowsCss.num, css.sqliteSize, (!s.size || stale) && rowsCss.muted)} data-tone={stale ? 'stale' : undefined} title={s.size ? sizeTitle : undefined}>
+                    {s.size ? (staleWord ? `${bytes(s.size.bytes)} · ${staleWord}` : bytes(s.size.bytes)) : t('msSizeUnknown')}
                   </span>
                   <button type="button" className={clsx(rowsCss.link, css.sqliteOpen)} onClick={() => onOpenStore(s.name)} title={t('openStore', { name: s.name })}>
                     {mt('actOpenStore')}

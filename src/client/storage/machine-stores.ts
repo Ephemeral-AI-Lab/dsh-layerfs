@@ -5,13 +5,10 @@
  *   and the PostgreSQL Stores attached to it (or with a Sandbox on it now; the
  *   data stays on its server), with why the machine takes neither kind when
  *   it cannot;
- * - `parsePgUrl`: a connection URL's parts;
- * - `projectSplit`: a Store card's project rows, by the bytes their Commits
- *   packed, each with its share.
+ * - `parsePgUrl`: a connection URL's parts.
  */
 import type { StorageT } from './locale.ts'
 import { pgStoresOn } from './model.ts'
-import { hueOf, type StoreProject } from './store-page.ts'
 import type { StorageView, StoreRow } from './types.ts'
 
 export type StoreKind = 'sqlite' | 'postgresql'
@@ -65,36 +62,4 @@ export function parsePgUrl(text: string | null | undefined): PgParts | null {
   } catch {
     return null
   }
-}
-
-/**
- * One project on a Store card: its packed bytes, its share of the bar, its
- * color and its newest Commit; `counting` while its ledger is being read, and
- * `error` when it could not be read (null bytes and not counting: unknown).
- */
-export interface ProjectSlice { name: string, bytes: number | null, share: number, hue: number, at: number | null, counting: boolean, error: string | null }
-
-export interface ProjectSplit {
-  rows: ProjectSlice[]
-  /** The newest Commit of any project. */
-  lastWrite: number | null
-}
-
-/**
- * A Store's projects by the bytes their Commits packed, most first. Against a
- * file size (`total`, SQLite) each share is of the file (content projects
- * share, metadata and free pages are in no project's bytes); without one
- * (PostgreSQL), or when the projects count more than the file holds, the
- * shares are of the projects' sum. A project not yet counted stays in the
- * rows with no share.
- */
-export function projectSplit(projects: readonly StoreProject[], total: number | null): ProjectSplit {
-  const counted = projects.reduce((a, p) => a + (p.totals?.stored ?? 0), 0)
-  const base = total && total >= counted ? total : counted
-  const rows = projects.map((p) => {
-    const bytes = p.totals ? p.totals.stored : null
-    return { name: p.name, bytes, share: base > 0 && bytes ? bytes / base : 0, hue: hueOf(p.name, projects), at: p.last?.time ?? null, counting: !!p.building, error: p.error?.message ?? null }
-  }).sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1) || a.name.localeCompare(b.name))
-  const times = rows.map((r) => r.at).filter((n): n is number => n !== null)
-  return { rows, lastWrite: times.length ? Math.max(...times) : null }
 }
