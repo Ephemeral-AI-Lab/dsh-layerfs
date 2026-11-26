@@ -1315,6 +1315,10 @@ const en = {
   mStopTitle: 'Stop {machine}?',
   mStopBody: 'Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.',
   mStopAction: 'Stop',
+
+  // RD5: Sandbox list Peek panel
+  stoppedLine: '{name} stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.',
+  machineDownLine: '{machine} is stopped; {name} can be used once it starts.',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2602,6 +2606,10 @@ const zh: typeof en = {
   mStopTitle: '停止 {machine}？',
   mStopBody: '上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。没提交的改动留在磁盘上，机器再启动后还在。',
   mStopAction: '停止',
+
+  // RD5: Sandbox 清单 Peek 侧栏
+  stoppedLine: '{name} 意外停止。已提交的内容都在；没提交的改动只能查看。',
+  machineDownLine: '{machine} 已停止，{name} 要等机器启动后才能用。',
 }
 
 export const locales = { en, zh }

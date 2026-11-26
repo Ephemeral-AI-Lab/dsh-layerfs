@@ -37,6 +37,8 @@ await build({
     contents: [
       "export { mount, elements, text } from 'react'",
       "export { SandboxList, resolveRow, arrangeRows, resolveRowBranches } from './src/client/machines/SandboxList.tsx'",
+      "export { SandboxPeek } from './src/client/machines/SandboxPeek.tsx'",
+      "export { DeleteSandboxDialog } from './src/client/machines/DeleteSandbox.tsx'",
       "export { SandboxesTab } from './src/client/machines/SandboxCards.tsx'",
       "export { MenuSelect, MoreMenu, ConfirmDialog } from './src/client/ui/index.tsx'",
       "export { MachineEmpty, MachineSkeleton, MachineError } from './src/client/machines/states.tsx'",
@@ -453,4 +455,368 @@ test('externalFilter suppresses group headings and stale space marks both Uncomm
   const staleMarks = tds.filter((td) => /as of .*Busy/.test(M.text(td)))
   assert.equal(staleMarks.length, 2)
   assert.ok(staleMarks.every((td) => /last read was refused \(Busy\): lock held/.test(String(td.props.title ?? ''))))
+})
+
+test('RD5 Peek: clicking row toggles Peek, collapses Doing and Uncommitted columns, and Escape returns focus to name button', () => {
+  const rows = [
+    makeRow('alpha', {
+      machine: 'native',
+      bytes: 30 * 1024 * 1024,
+      activity: {
+        name: 'alpha',
+        state: 'ready',
+        workspaces: [
+          { name: 'w1', branch: 'exp', running: [{ program: 'npm', started: 940_000 }], changes: { files: 3 } },
+          { name: 'w2', branch: 'main', running: [], changes: { files: 0 } },
+        ],
+      },
+    }),
+    makeRow('beta', {
+      machine: 'docker',
+      state: 'broken',
+      reason: 'lost',
+      bytes: 12 * 1024 * 1024,
+      branches: ['draft'],
+      activity: {
+        name: 'beta',
+        state: 'broken',
+        workspaces: [{ name: 'w1', branch: 'draft', running: null, changes: { files: 2 } }],
+      },
+    }),
+  ]
+
+  globalThis.__rd3 = { ctx: null }
+  const rootEl = M.mount(M.SandboxList, {
+    rows,
+    hideMachine: false,
+    onOpen: () => {},
+    onOpenMachine: () => {},
+    onDelete: () => {},
+    t: enT,
+    now: 1_000_000,
+    disableReads: true,
+  })
+
+  // Before opening Peek: Doing and Uncommitted columns are visible
+  const thsBefore = M.elements(rootEl.tree).filter((el) => el.type === 'th' && el.props.scope === 'col').map((el) => M.text(el))
+  assert.ok(thsBefore.includes(enT('sbListColDoing')))
+  assert.ok(thsBefore.includes(enT('sbListColChanges')))
+  assert.equal(M.elements(rootEl.tree).some((el) => el.type === M.SandboxPeek), false)
+
+  // Register a fake DOM button on alpha's nameButton ref to verify focus restoration
+  const focusCalls = []
+  const alphaRow = M.elements(rootEl.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'alpha')
+  const alphaNameBtn = M.elements(alphaRow).find((el) => el.type === 'button' && el.props.className)
+  assert.ok(alphaNameBtn && typeof alphaNameBtn.props.ref === 'function')
+  alphaNameBtn.props.ref({ focus(opts) { focusCalls.push(opts) } })
+
+  // Click alpha name button -> Peek opens, Doing & Uncommitted columns collapse
+  alphaNameBtn.props.onClick({ stopPropagation() {} })
+  rootEl.render()
+
+  const thsDuring = M.elements(rootEl.tree).filter((el) => el.type === 'th' && el.props.scope === 'col').map((el) => M.text(el))
+  assert.deepEqual(thsDuring, [enT('sbListColSandbox'), enT('colMachine'), enT('sbListColSpace')])
+  const selectedRow = M.elements(rootEl.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'alpha')
+  assert.equal(selectedRow.props['aria-selected'], true)
+
+  const peekEl = M.elements(rootEl.tree).find((el) => el.type === M.SandboxPeek)
+  assert.ok(peekEl, 'SandboxPeek must render when a row is selected')
+  assert.equal(peekEl.props.row.row.sandbox.name, 'alpha')
+
+  // Mount SandboxPeek and verify Escape triggers onClose and focus enters aside without scrolling
+  const peekFocusCalls = []
+  const peekRoot = M.mount(M.SandboxPeek, peekEl.props)
+  const aside = M.elements(peekRoot.tree).find((el) => el.type === 'aside')
+  assert.ok(aside)
+  aside.props.ref.current = { focus(opts) { peekFocusCalls.push(opts) } }
+  peekRoot.render(peekEl.props)
+  // Simulate Escape inside Peek
+  aside.props.onKeyDown({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
+  rootEl.render()
+
+  // Peek closes, columns return, and focus returns to alpha's name button with preventScroll
+  assert.equal(M.elements(rootEl.tree).some((el) => el.type === M.SandboxPeek), false)
+  const thsAfter = M.elements(rootEl.tree).filter((el) => el.type === 'th' && el.props.scope === 'col').map((el) => M.text(el))
+  assert.ok(thsAfter.includes(enT('sbListColDoing')))
+  assert.ok(thsAfter.includes(enT('sbListColChanges')))
+  assert.deepEqual(focusCalls, [{ preventScroll: true }])
+
+  // Clicking alpha again opens Peek, clicking alpha a second time closes Peek
+  const alphaRow2 = M.elements(rootEl.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'alpha')
+  alphaRow2.props.onClick()
+  rootEl.render()
+  assert.equal(M.elements(rootEl.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name, 'alpha')
+  const alphaRow3 = M.elements(rootEl.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'alpha')
+  alphaRow3.props.onClick()
+  rootEl.render()
+  assert.equal(M.elements(rootEl.tree).some((el) => el.type === M.SandboxPeek), false)
+})
+
+test('RD5 Peek keyboard ArrowDown/ArrowUp moves selection across rows and skips synthetic rows', () => {
+  const rows = [
+    makeRow('mk-box', { state: 'busy', op: { id: 'o1', name: 'sandbox.create', phase: 'unpack', started: 1, uncertain: false }, synthetic: true }),
+    makeRow('box-1', { createdAt: 200 }),
+    makeRow('box-2', { createdAt: 100 }),
+  ]
+  rows[0].synthetic = true
+
+  globalThis.__rd3 = { ctx: null }
+  const rootEl = M.mount(M.SandboxList, {
+    rows,
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+    disableReads: true,
+  })
+
+  const table = M.elements(rootEl.tree).find((el) => el.type === 'table')
+  // ArrowDown from closed opens first clickable row ('box-1', skipping synthetic 'mk-box')
+  table.props.onKeyDown({ key: 'ArrowDown', defaultPrevented: false, preventDefault() {} })
+  rootEl.render()
+  assert.equal(M.elements(rootEl.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name, 'box-1')
+
+  // ArrowDown again moves to 'box-2'
+  M.elements(rootEl.tree).find((el) => el.type === 'table').props.onKeyDown({ key: 'ArrowDown', defaultPrevented: false, preventDefault() {} })
+  rootEl.render()
+  assert.equal(M.elements(rootEl.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name, 'box-2')
+
+  // ArrowUp moves back to 'box-1'
+  M.elements(rootEl.tree).find((el) => el.type === 'table').props.onKeyDown({ key: 'ArrowUp', defaultPrevented: false, preventDefault() {} })
+  rootEl.render()
+  assert.equal(M.elements(rootEl.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name, 'box-1')
+})
+
+test('RD5 SandboxPeek renders stopped/machineDown notes, per-Workspace changes, machine link, and state actions', () => {
+  const opened = []
+  const openedMachines = []
+  const deleted = []
+
+  const runRow = M.resolveRow(makeRow('run-1', {
+    machine: 'native',
+    machineTitle: 'LayerFS Home',
+    project: 'notes/handbook',
+    bytes: 30 * 1024 * 1024,
+    activity: {
+      name: 'run-1',
+      state: 'ready',
+      workspaces: [
+        { name: 'w1', branch: 'exp', running: [{ program: 'npm test', started: 880_000 }], changes: { files: 12 } },
+        { name: 'w2', branch: 'main', running: [], changes: { files: 0 } },
+      ],
+    },
+  }), {}, {})
+
+  const runPeek = M.mount(M.SandboxPeek, {
+    row: runRow,
+    doing: { text: 'Running npm test · 2 min', busy: true },
+    stale: undefined,
+    onClose: () => {},
+    onOpen: (name, tab) => opened.push([name, tab]),
+    onOpenMachine: (m) => openedMachines.push(m),
+    onDelete: (name) => deleted.push(name),
+    t: zhT,
+  })
+  const runTree = expand(runPeek.tree)
+  const runText = M.text(runTree)
+  assert.match(runText, /run-1/)
+  assert.match(runText, /notes\/handbook/)
+  assert.match(runText, /LayerFS Home/)
+  assert.match(runText, /exp/)
+  assert.match(runText, /12 个文件/)
+  assert.match(runText, /main/)
+  assert.match(runText, /无改动/)
+  const machineLink = M.elements(runTree).find((el) => el.type === 'button' && M.text(el) === 'LayerFS Home')
+  machineLink.props.onClick()
+  assert.deepEqual(openedMachines, ['native'])
+  const termBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actTerminal'))
+  const filesBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actFiles'))
+  const detailsBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actDetails'))
+  const delBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actDelete'))
+  termBtn.props.onClick()
+  filesBtn.props.onClick()
+  detailsBtn.props.onClick()
+  delBtn.props.onClick()
+  assert.deepEqual(opened, [['run-1', 'workspace'], ['run-1', 'files'], ['run-1', 'overview']])
+  assert.deepEqual(deleted, ['run-1'])
+
+  // Stopped state: shows stoppedLine, view-only changes, single View details + Delete…
+  const stopRow = M.resolveRow(makeRow('abc-2', {
+    state: 'broken',
+    reason: 'lost',
+    machine: 'native',
+    machineTitle: 'LayerFS Home',
+    bytes: 30 * 1024 * 1024,
+    branches: ['draft'],
+    activity: { name: 'abc-2', state: 'broken', workspaces: [{ name: 'w1', branch: 'draft', running: null, changes: { files: 3 } }] },
+  }), {}, {})
+  const stopPeek = M.mount(M.SandboxPeek, {
+    row: stopRow,
+    doing: { text: zhT('stStopped'), busy: false },
+    stale: undefined,
+    onClose: () => {},
+    onOpen: () => {},
+    onOpenMachine: () => {},
+    onDelete: () => {},
+    t: zhT,
+  })
+  const stopTree = expand(stopPeek.tree)
+  assert.match(M.text(stopTree), /abc-2 意外停止。已提交的内容都在；没提交的改动只能查看。/)
+  assert.match(M.text(stopTree), /3 个文件，只能查看/)
+  const stopDetailsBtns = M.elements(stopTree).filter((el) => el.type === 'Button' && M.text(el) === zhT('actDetails'))
+  assert.equal(stopDetailsBtns.length, 1, 'stopped Peek must not duplicate View details button')
+
+  // MachineDown state: shows machineDownLine and Machine details + View details + Delete…
+  const downRow = M.resolveRow(makeRow('ci-old', {
+    machine: 'lima-build',
+    machineTitle: 'lima-build',
+    machineState: 'stopped',
+    branches: ['release'],
+  }), {}, {})
+  const downPeek = M.mount(M.SandboxPeek, {
+    row: downRow,
+    doing: { text: enT('doingMachineDown'), busy: false },
+    stale: undefined,
+    onClose: () => {},
+    onOpen: () => {},
+    onOpenMachine: () => {},
+    onDelete: () => {},
+    t: enT,
+  })
+  const downTree = expand(downPeek.tree)
+  assert.match(M.text(downTree), /lima-build is stopped; ci-old can be used once it starts\./)
+  assert.match(M.text(downTree), /Unknown while its machine is stopped/)
+  assert.ok(M.elements(downTree).find((el) => el.type === 'Button' && M.text(el) === enT('actOpenMachine')))
+
+  // RD5 locale keys check
+  for (const k of ['stoppedLine', 'machineDownLine']) {
+    assert.equal(typeof M.locales.en[k], 'string')
+    assert.equal(typeof M.locales.zh[k], 'string')
+    const ph = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+    assert.deepEqual(ph(M.locales.en[k]), ph(M.locales.zh[k]))
+    for (const lang of ['en', 'zh']) {
+      assert.doesNotMatch(M.locales[lang][k], /\b(?:worker|daemon|native|unavailable)\b/i)
+    }
+  }
+})
+
+test('RD5 fix: Peek Delete… opens RD9 DeleteSandboxDialog, grouped ArrowDown crosses groups, and stale zero overlay never claims Clean', () => {
+  // 1. Grouped ArrowDown follows display order (attention group before rest group, crossing groups)
+  const groupedRows = [
+    makeRow('running-a', { lastActiveAt: 400 }),
+    makeRow('running-b', { lastActiveAt: 200 }),
+    makeRow('stopped-c', { state: 'broken', reason: 'lost', lastActiveAt: 100 }),
+    makeRow('down-d', { machine: 'lima-1', machineState: 'stopped', lastActiveAt: 50 }),
+  ]
+  globalThis.__rd3 = { ctx: null }
+  const gRoot = M.mount(M.SandboxList, {
+    rows: groupedRows,
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+    disableReads: true,
+  })
+  // Rendered order: stopped-c, down-d, running-a, running-b
+  const downRowEl = M.elements(gRoot.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'down-d')
+  downRowEl.props.onFocus()
+  const gTable = M.elements(gRoot.tree).find((el) => el.type === 'table')
+  gTable.props.onKeyDown({ key: 'ArrowDown', defaultPrevented: false, preventDefault() {} })
+  gRoot.render()
+  assert.equal(
+    M.elements(gRoot.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name,
+    'running-a',
+    'ArrowDown from end of attention group must move to first row of rest group',
+  )
+
+  // 2. Stale zero overlay without activity does not claim Clean; stale nonzero overlay shows staleMeta
+  const staleZeroRow = M.resolveRow({
+    ...makeRow('stale-zero', { branches: ['fix'] }),
+    spaceView: {
+      machine: 'native',
+      observedAt: 1000,
+      stale: { at: 1000, code: 'Busy', message: 'lock held' },
+      sandboxes: [{ name: 'stale-zero', bytes: 3 * 1024 * 1024, overlays: 0 }],
+    },
+  }, {}, {})
+  const staleZeroPeek = M.mount(M.SandboxPeek, {
+    row: staleZeroRow,
+    doing: { text: '—', busy: false },
+    stale: { note: 'as of 10:00 · Busy', title: 'stale' },
+    onClose: () => {},
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+  })
+  const staleZeroLi = M.elements(expand(staleZeroPeek.tree)).filter((el) => el.type === 'li')
+  assert.equal(staleZeroLi.length, 1)
+  assert.doesNotMatch(M.text(staleZeroLi[0]), /\bClean\b/)
+
+  const staleNonZeroRow = M.resolveRow({
+    ...makeRow('stale-dirty', { branches: ['feat'] }),
+    spaceView: {
+      machine: 'native',
+      observedAt: 1000,
+      stale: { at: 1000, code: 'Busy', message: 'lock held' },
+      sandboxes: [{ name: 'stale-dirty', bytes: 3 * 1024 * 1024, overlays: 4096 }],
+    },
+  }, {}, {})
+  const staleDirtyPeek = M.mount(M.SandboxPeek, {
+    row: staleNonZeroRow,
+    doing: { text: '—', busy: false },
+    stale: { note: 'as of 10:00 · Busy', title: 'stale' },
+    onClose: () => {},
+    onOpen: () => {},
+    onDelete: () => {},
+    t: enT,
+  })
+  const staleDirtyLi = M.elements(expand(staleDirtyPeek.tree)).filter((el) => el.type === 'li')
+  assert.match(M.text(staleDirtyLi[0]), /4 KiB changed/)
+  assert.match(M.text(staleDirtyLi[0]), /as of .*Busy/)
+
+  // 3. Peek Delete… inside MachinesProvider opens RD9 DeleteSandboxDialog without calling closeSandbox early
+  let closeCalls = []
+  globalThis.__rd3 = {
+    ctx: {
+      t: enT,
+      tw: (w) => enT(w.key, w.values),
+      go: () => {},
+      refusal: { category: () => '', inTheWay: '', kind: (k) => k, phase: (p) => p, operation: (o) => o },
+      closeSandbox: async (name, force) => { closeCalls.push([name, force]); return [] },
+      readSandbox: async () => ({ state: 'ready', workspaces: [] }),
+      useCreations: (sel) => sel({}),
+      useMachines: (sel) => sel({ data: { available: true, features: { machineSpace: false }, machines: [], sandboxes: [] } }),
+      sandboxSpace: async () => ({ machine: 'native', observedAt: 1, sandboxes: [] }),
+      sandboxActivity: async () => [],
+      cancelInspect: () => {},
+      api: { onEvent: () => () => {} },
+    },
+  }
+  const rd9Rows = [
+    makeRow('run-dirty', {
+      branches: ['dev', 'main'],
+      activity: {
+        name: 'run-dirty',
+        state: 'ready',
+        workspaces: [
+          { name: 'dev', branch: 'dev', running: [{ program: 'npm', started: 1 }], changes: { files: 1 } },
+          { name: 'main', branch: 'main', running: [], changes: { files: 3 } },
+        ],
+      },
+    }),
+  ]
+  const rd9Root = M.mount(M.SandboxList, {
+    rows: rd9Rows,
+    onOpen: () => {},
+    onDelete: () => { throw new Error('must open DeleteSandboxDialog instead of legacy onDelete when mc.closeSandbox exists') },
+    t: enT,
+    disableReads: true,
+  })
+  M.elements(rd9Root.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'run-dirty').props.onClick()
+  rd9Root.render()
+  const peekProps = M.elements(rd9Root.tree).find((el) => el.type === M.SandboxPeek).props
+  peekProps.onDelete('run-dirty')
+  rd9Root.render()
+  const delDlg = M.elements(rd9Root.tree).find((el) => el.type === M.DeleteSandboxDialog)
+  assert.ok(delDlg, 'SandboxList must render RD9 DeleteSandboxDialog for Peek Delete…')
+  assert.equal(delDlg.props.name, 'run-dirty')
+  assert.equal(closeCalls.length, 0)
 })
