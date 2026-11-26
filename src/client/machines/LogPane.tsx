@@ -24,7 +24,7 @@ import { enc, q, type LayerfsApi } from '../api.ts'
 import { Notice } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
-import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
+import { errorMessageKey, MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import {
   EARLIER_LIMIT, FORWARD_LIMIT, MORE_MS, POLL_MS, applyEarlier, applyEarlierRefused, applyForward, applyRefused, applyReplaced, applyTail, emptyLog, findRows, logText, matchParts, nextInterval, stopsPolling,
   type LogRow, type LogState, type LogView,
@@ -352,11 +352,20 @@ export function LogPane({ kind, name, label, unavailable = null, paused = false,
                   <code>{stale.code}{stale.message ? ` · ${stale.message}` : ''}</code>
                 </details>
               </div>
+            ) : kind === 'machine' ? (
+              <div className={machinesCss.logStaleText}>
+                <p>
+                  {t(stopped ? 'logRefused' : 'logStale')} · {t(errorMessageKey(stale.code))}
+                  {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
+                </p>
+                <details className={machinesCss.raw}>
+                  <summary>{t('stateRawDetails')}</summary>
+                  <code>{stale.code}{stale.message ? ` · ${stale.message}` : ''}</code>
+                </details>
+              </div>
             ) : (
-              <p title={kind === 'machine' && stale.code === 'Unavailable' && stale.message ? `${stale.code}: ${stale.message}` : undefined}>
-                {kind === 'machine' && stale.code === 'Unavailable'
-                  ? <>{t(stopped ? 'logRefused' : 'logStale')} · {t('stateErrorUnavailable')}</>
-                  : <>{t(stopped ? 'logRefused' : 'logStale')} · {stale.code}{stale.message ? ` · ${stale.message}` : ''}</>}
+              <p>
+                {t(stopped ? 'logRefused' : 'logStale')} · {stale.code}{stale.message ? ` · ${stale.message}` : ''}
                 {rows.length > 0 && time(state.readAt) ? <> · {t('logShownFrom', { time: time(state.readAt)! })}</> : null}
               </p>
             )}

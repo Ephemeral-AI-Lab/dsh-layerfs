@@ -392,14 +392,15 @@ test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog an
   assert.ok(listEl, 'SandboxesTab must render SandboxList')
   assert.equal(listEl.props.hideMachine, true)
 
-  // Calling onDelete opens ConfirmDialog instead of deleting directly
+  // Calling onDelete opens RD9 DeleteSandboxDialog instead of deleting directly
   listEl.props.onDelete('abc-2')
   tabEl.render()
   assert.equal(closeCalls.length, 0, 'delete must not execute before confirmation')
-  const dlg = M.elements(tabEl.tree).find((el) => el.type === M.ConfirmDialog)
-  assert.ok(dlg, 'ConfirmDialog must open on delete')
-  await dlg.props.run(false)
-  assert.deepEqual(closeCalls, [['abc-2', false]])
+  const dlg = M.elements(tabEl.tree).find((el) => el.type === M.DeleteSandboxDialog)
+  assert.ok(dlg, 'DeleteSandboxDialog must open on delete')
+  assert.equal(dlg.props.name, 'abc-2')
+  assert.equal(dlg.props.sandbox?.name, 'abc-2')
+  assert.equal(closeCalls.length, 0)
 })
 
 test('RD3 locale keys match between en and zh with identical placeholders and no forbidden words', () => {

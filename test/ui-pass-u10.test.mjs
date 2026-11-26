@@ -287,7 +287,7 @@ test('M5, M6: a lost Sandbox reads Lost (danger) everywhere, and the machine San
   assert.match(src('src/client/storage/ProjectSandboxes.tsx'), /bad: info\.state === 'broken'/)
   const cards = src('src/client/machines/SandboxCards.tsx')
   assert.match(cards, /<SandboxList\b/)
-  assert.match(cards, /<ConfirmDialog\b/)
+  assert.match(cards, /<DeleteSandboxDialog\b/)
   assert.doesNotMatch(cards, /CloseGone/, 'unconfirmed CloseGone was removed in RD3')
 })
 

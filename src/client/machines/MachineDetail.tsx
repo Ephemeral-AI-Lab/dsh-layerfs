@@ -318,7 +318,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
           actions={tab === 'sandboxes' && sandboxCount > 0 ? (
             <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
               title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
-              {t('newSandbox')}
+              {t('actNewHere')}
             </Button>
           ) : undefined}
           tabs={tabs.map((x) => x.value === 'sandboxes'

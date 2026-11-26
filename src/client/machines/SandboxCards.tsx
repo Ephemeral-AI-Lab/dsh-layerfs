@@ -1,12 +1,12 @@
 /**
  * The machine page's Sandboxes tab (RD3): wraps the shared `SandboxList`
  * table (without the Machine column), maps in-flight background creations,
- * and confirms every deletion via `ConfirmDialog` (never unconfirmed).
+ * and confirms every deletion via `DeleteSandboxDialog` (never unconfirmed).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ConfirmDialog } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
+import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { CreatingRow, useMachineTitle } from './Inventory.tsx'
 import { besideCreating, creatingOn } from './images.ts'
 import { machineState, sandboxesOn, type AvailableView, type MachineInfo } from './model.ts'
@@ -22,7 +22,7 @@ export interface SandboxesTabProps {
 }
 
 export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps): ReactNode {
-  const { t, go, refusal, closeSandbox, readSandbox, useCreations } = useMachinesContext()
+  const { t, go, useCreations } = useMachinesContext()
   const title = useMachineTitle()
   const mTitle = title(m)
   const creations = useCreations((all) => all)
@@ -34,6 +34,7 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Set<string>>(() => new Set())
+  const deleteRecord = useMemo(() => (deleteTarget ? keptRecords.find((r) => r.name === deleteTarget) : undefined), [deleteTarget, keptRecords])
 
   useEffect(() => {
     setDeleting((prev) => {
@@ -99,7 +100,7 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
             title={canCreate ? undefined : t('sandboxAfterPower')}
             onClick={onCreate}
           >
-            {t('newSandbox')}
+            {t('actNewHere')}
           </Button>
         )}
         beforeToolbar={failedCreating.length > 0 ? (
@@ -113,32 +114,11 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
         deleting={deleting}
       />
       {deleteTarget && (
-        <ConfirmDialog
+        <DeleteSandboxDialog
+          name={deleteTarget}
+          sandbox={deleteRecord}
           onClose={() => setDeleteTarget(null)}
-          title={t('deleteTitle', { name: deleteTarget })}
-          body={t('deleteBody', { name: deleteTarget })}
-          action={t('deleteAction')}
-          force={{ label: t('forceDeleteAction'), action: t('forceDeleteAction') }}
-          labels={{ cancel: t('cancel'), close: t('close'), refusal }}
-          run={async (force) => {
-            const name = deleteTarget
-            setDeleting((prev) => new Set(prev).add(name))
-            try {
-              await closeSandbox(name, force)
-            } catch (e) {
-              setDeleting((prev) => {
-                if (!prev.has(name)) return prev
-                const next = new Set(prev)
-                next.delete(name)
-                return next
-              })
-              if ((e as { code?: string } | null)?.code === 'Unknown') {
-                void readSandbox(name).catch(() => {})
-                return
-              }
-              throw e
-            }
-          }}
+          onDeleted={() => setDeleting((prev) => new Set(prev).add(deleteTarget))}
         />
       )}
     </>

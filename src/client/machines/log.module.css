@@ -82,7 +82,7 @@
   gap: 6px 12px;
 }
 
-.bannerRow p {
+.bannerRow > p {
   flex: 1 1 240px;
   min-width: 0;
 }
