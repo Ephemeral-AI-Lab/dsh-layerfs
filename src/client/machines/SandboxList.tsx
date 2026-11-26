@@ -8,7 +8,7 @@
  * (capped at 50 names) and machines trigger `/api/machines/:id/sandbox-space`
  * via `useQuery` with cache so tab switches draw immediately without blanking.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Button, IconChevronRightOutlineRegular, IconCodeOutlineRegular, IconCopyOutlineRegular,
   IconFolderCloseRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
@@ -26,6 +26,7 @@ import {
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
   type SandboxActivity, type SandboxState as SandboxUiState,
 } from './model.ts'
+import { SandboxPeek } from './SandboxPeek.tsx'
 import { SandboxState } from './SandboxState.tsx'
 import { useMachineSandboxSpace, useSandboxActivity } from './Sandboxes.tsx'
 import { spaceSize } from './space.ts'
@@ -499,8 +500,12 @@ export function SandboxList({
   const [spaceMap, setSpaceMap] = useState<Record<string, MachineSandboxSpaceView | null>>({})
   const [activityMap, setActivityMap] = useState<Record<string, SandboxActivity>>({})
   const [visibleNames, setVisibleNames] = useState<string[]>([])
+  const [peekName, setPeekName] = useState<string | null>(null)
   const tableRef = useRef<HTMLTableElement | null>(null)
   const pendingActivityRef = useRef<string[]>([])
+  const nameButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const restoreFocusRef = useRef<string | null>(null)
+  const focusedRowRef = useRef<string | null>(null)
 
   const onSpace = useCallback((name: string, view: MachineSandboxSpaceView | null) => {
     setSpaceMap((prev) => (prev[name] === view ? prev : { ...prev, [name]: view }))
@@ -553,6 +558,23 @@ export function SandboxList({
     () => arrangeRows(resolved, { query, filter, sort, externalFilter: hasExternalFilter }),
     [resolved, query, filter, sort, hasExternalFilter],
   )
+
+  const peeked = useMemo(
+    () => (peekName ? shown.find((r) => r.row.sandbox.name === peekName) ?? null : null),
+    [peekName, shown],
+  )
+  const peekOpen = peeked !== null
+
+  useEffect(() => {
+    if (peekName !== null && !peeked) setPeekName(null)
+  }, [peekName, peeked])
+
+  useEffect(() => {
+    if (peekOpen || !restoreFocusRef.current) return
+    const target = restoreFocusRef.current
+    restoreFocusRef.current = null
+    nameButtonRefs.current.get(target)?.focus({ preventScroll: true })
+  }, [peekOpen])
 
   const shownOrderKey = useMemo(() => shown.map((r) => r.row.sandbox.name).join(','), [shown])
 
@@ -614,6 +636,9 @@ export function SandboxList({
     const inView = shown
       .filter((r) => r.uiState === 'running' && !r.row.activity && visibleSet.has(r.row.sandbox.name))
       .map((r) => r.row.sandbox.name)
+    if (peeked && peeked.uiState === 'running' && !peeked.row.activity && !inView.includes(peeked.row.sandbox.name)) {
+      inView.unshift(peeked.row.sandbox.name)
+    }
     let kept: string[] = []
     if (query.trim().length > 0 && pendingActivityRef.current.length > 0) {
       const stillPending = new Set(
@@ -626,7 +651,7 @@ export function SandboxList({
     const combined = [...new Set([...inView, ...kept])].slice(0, ACTIVITY_BATCH_LIMIT)
     pendingActivityRef.current = combined
     return combined
-  }, [shown, visibleNames, query, filter, resolved, activityMap])
+  }, [shown, visibleNames, peeked, query, filter, resolved, activityMap])
 
   const readHooks = !disableReads && mc !== null && rows.length > 0 && (
     <SandboxListReads
@@ -659,11 +684,50 @@ export function SandboxList({
 
   const now = nowOverride ?? Date.now()
   const groupsShown = groups.length > 1
-  const colSpan = 6 - (hideMachine ? 1 : 0)
+  const colSpan = (hideMachine ? 5 : 6) - (peekOpen ? 3 : 0)
   const clearAll = () => {
     setQuery('')
     setFilter('all')
     onClearExternalFilter?.()
+  }
+
+  const closePeek = (returnFocus = true) => {
+    if (returnFocus && peekName) restoreFocusRef.current = peekName
+    setPeekName(null)
+  }
+
+  const togglePeek = (name: string) => {
+    if (peekName === name) {
+      closePeek(true)
+    } else {
+      restoreFocusRef.current = null
+      setPeekName(name)
+    }
+  }
+
+  const movePeek = (delta: number) => {
+    const clickableRows = shown.filter((r) => !r.row.synthetic)
+    if (clickableRows.length === 0) return
+    const anchor = peekName ?? focusedRowRef.current
+    const idx = anchor ? clickableRows.findIndex((r) => r.row.sandbox.name === anchor) : -1
+    const nextIdx = idx < 0
+      ? (delta > 0 ? 0 : clickableRows.length - 1)
+      : Math.min(clickableRows.length - 1, Math.max(0, idx + delta))
+    restoreFocusRef.current = null
+    setPeekName(clickableRows[nextIdx]!.row.sandbox.name)
+  }
+
+  const onTableKeyDown = (e: KeyboardEvent<HTMLTableElement>) => {
+    if (e.defaultPrevented) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      movePeek(e.key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if (e.key === 'Escape' && peekOpen) {
+      e.preventDefault()
+      closePeek(true)
+    }
   }
 
   return (
@@ -706,114 +770,144 @@ export function SandboxList({
         />
       </div>
 
-      {shown.length === 0 ? (
-        <MachineEmpty
-          title={t('sbListNoMatch')}
-          action={(query.trim() || filter !== 'all' || hasExternalFilter) ? (
-            <Button variant="outline" size="sm" onClick={clearAll}>{t('clearFilters')}</Button>
-          ) : undefined}
-        />
-      ) : (
-        <div className={css.tableWrap}>
-          <table ref={tableRef} className={css.table} data-no-machine={hideMachine || undefined}>
-            <thead>
-              <tr>
-                <th scope="col">{t('sbListColSandbox')}</th>
-                {!hideMachine && <th scope="col">{t('colMachine')}</th>}
-                <th scope="col">{t('sbListColDoing')}</th>
-                <th scope="col">{t('sbListColChanges')}</th>
-                <th scope="col" className={css.num}>{t('sbListColSpace')}</th>
-                <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>
-              </tr>
-            </thead>
-            {groups.map((g) => (
-              <tbody key={g.key} data-group={g.key}>
-                {groupsShown && (g.key === 'attention' || g.key === 'rest') && (
-                  <tr className={css.groupRow}>
-                    <th colSpan={colSpan} scope="rowgroup">
-                      {t(g.key === 'attention' ? 'sbListGroupAttention' : 'sbListGroupRest')}
-                      <span className={css.groupCount}>{g.rows.length}</span>
-                    </th>
-                  </tr>
-                )}
-                {g.rows.map((r) => {
-                  const s = r.row.sandbox
-                  const d = formatDoing(r, t, tw, now)
-                  const changes = renderChangesCell(r, t, tw)
-                  const clickable = !r.row.synthetic
-                  const spaceStale = staleInfo(r.spaceCell.stale, t)
-                  const spaceTitle = spaceStale
-                    ? spaceStale.title
-                    : r.spaceCell.reason ? tw(r.spaceCell.reason) : undefined
-                  const branchText = r.branches === null
-                    ? (r.uiState === 'stopped' || r.uiState === 'machineDown' ? t('branchesUnreadable') : null)
-                    : null
-                  return (
-                    <tr
-                      key={s.name}
-                      className={css.row}
-                      data-sandbox-row={s.name}
-                      data-state={r.uiState}
-                      data-clickable={clickable ? 'true' : 'false'}
-                      onClick={clickable ? () => onOpen(s.name, 'overview') : undefined}
-                    >
-                      <td>
-                        <div className={css.nameCell}>
-                          <button
-                            type="button"
-                            className={css.nameButton}
-                            disabled={!clickable}
-                            onClick={(e) => { e.stopPropagation(); if (clickable) onOpen(s.name, 'overview') }}
-                          >
-                            {s.name}
-                          </button>
-                          <SandboxState state={r.uiState} compact t={t} />
-                        </div>
-                        {(s.project || (r.branches && r.branches.length > 0) || branchText) && (
-                          <div className={css.where}>
-                            {s.project && <span>{s.project}</span>}
-                            {r.branches?.map((branch) => (
-                              <span key={branch} className={css.branch}>{t('onBranch', { branch })}</span>
-                            ))}
-                            {branchText && <span className={css.dim}>{branchText}</span>}
-                          </div>
-                        )}
-                      </td>
-                      {!hideMachine && (
-                        <td>
-                          <span className={css.machineCell}>
-                            {r.row.machine && <MachineGlyph platform={r.row.machine.platform} os={r.row.machineOs} size={14} />}
-                            <span>{r.row.machineTitle ?? s.machine ?? '—'}</span>
-                          </span>
-                        </td>
-                      )}
-                      <td>
-                        <span className={css.doing} data-busy={d.busy || undefined} title={d.title}>
-                          {d.busy && <StatusDot state="ongoing" size={10} />}
-                          <span>{d.text}</span>
-                        </span>
-                      </td>
-                      <td title={changes.title}>{changes.node}</td>
-                      <td className={css.num} title={spaceTitle}>
-                        {r.uiState === 'creating'
-                          ? '—'
-                          : r.spaceCell.status === 'ready'
-                            ? (spaceStale
-                              ? <><div>{spaceSize(r.spaceCell.bytes)}</div><div className={css.staleMeta} data-stale={r.spaceCell.stale?.code}>{spaceStale.note}</div></>
-                              : spaceSize(r.spaceCell.bytes))
-                            : '—'}
-                      </td>
-                      <td className={css.actionsCell}>
-                        <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />
-                      </td>
+      <div className={css.listAndPeek} data-peek={peekOpen ? '' : undefined}>
+        {shown.length === 0 ? (
+          <MachineEmpty
+            title={t('sbListNoMatch')}
+            action={(query.trim() || filter !== 'all' || hasExternalFilter) ? (
+              <Button variant="outline" size="sm" onClick={clearAll}>{t('clearFilters')}</Button>
+            ) : undefined}
+          />
+        ) : (
+          <div className={css.tableWrap}>
+            <table ref={tableRef} className={css.table} data-no-machine={hideMachine || undefined} onKeyDown={onTableKeyDown}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('sbListColSandbox')}</th>
+                  {!hideMachine && <th scope="col">{t('colMachine')}</th>}
+                  {!peekOpen && <th scope="col">{t('sbListColDoing')}</th>}
+                  {!peekOpen && <th scope="col">{t('sbListColChanges')}</th>}
+                  <th scope="col" className={css.num}>{t('sbListColSpace')}</th>
+                  {!peekOpen && <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>}
+                </tr>
+              </thead>
+              {groups.map((g) => (
+                <tbody key={g.key} data-group={g.key}>
+                  {groupsShown && (g.key === 'attention' || g.key === 'rest') && (
+                    <tr className={css.groupRow}>
+                      <th colSpan={colSpan} scope="rowgroup">
+                        {t(g.key === 'attention' ? 'sbListGroupAttention' : 'sbListGroupRest')}
+                        <span className={css.groupCount}>{g.rows.length}</span>
+                      </th>
                     </tr>
-                  )
-                })}
-              </tbody>
-            ))}
-          </table>
-        </div>
-      )}
+                  )}
+                  {g.rows.map((r) => {
+                    const s = r.row.sandbox
+                    const d = formatDoing(r, t, tw, now)
+                    const changes = renderChangesCell(r, t, tw)
+                    const clickable = !r.row.synthetic
+                    const selected = peeked?.row.sandbox.name === s.name
+                    const spaceStale = staleInfo(r.spaceCell.stale, t)
+                    const spaceTitle = spaceStale
+                      ? spaceStale.title
+                      : r.spaceCell.reason ? tw(r.spaceCell.reason) : undefined
+                    const branchText = r.branches === null
+                      ? (r.uiState === 'stopped' || r.uiState === 'machineDown' ? t('branchesUnreadable') : null)
+                      : null
+                    return (
+                      <tr
+                        key={s.name}
+                        className={css.row}
+                        data-sandbox-row={s.name}
+                        data-state={r.uiState}
+                        data-clickable={clickable ? 'true' : 'false'}
+                        aria-selected={selected || undefined}
+                        onFocus={() => { focusedRowRef.current = s.name }}
+                        onClick={clickable ? () => togglePeek(s.name) : undefined}
+                      >
+                        <td>
+                          <div className={css.nameCell}>
+                            <button
+                              ref={(el) => {
+                                if (el) nameButtonRefs.current.set(s.name, el)
+                                else nameButtonRefs.current.delete(s.name)
+                              }}
+                              type="button"
+                              className={css.nameButton}
+                              disabled={!clickable}
+                              onClick={(e) => { e.stopPropagation(); if (clickable) togglePeek(s.name) }}
+                            >
+                              {s.name}
+                            </button>
+                            <SandboxState state={r.uiState} compact t={t} />
+                          </div>
+                          {(s.project || (r.branches && r.branches.length > 0) || branchText) && (
+                            <div className={css.where}>
+                              {s.project && <span>{s.project}</span>}
+                              {r.branches?.map((branch) => (
+                                <span key={branch} className={css.branch}>{t('onBranch', { branch })}</span>
+                              ))}
+                              {branchText && <span className={css.dim}>{branchText}</span>}
+                            </div>
+                          )}
+                        </td>
+                        {!hideMachine && (
+                          <td>
+                            <span className={css.machineCell}>
+                              {r.row.machine && <MachineGlyph platform={r.row.machine.platform} os={r.row.machineOs} size={14} />}
+                              <span>{r.row.machineTitle ?? s.machine ?? '—'}</span>
+                            </span>
+                          </td>
+                        )}
+                        {!peekOpen && (
+                          <td>
+                            <span className={css.doing} data-busy={d.busy || undefined} title={d.title}>
+                              {d.busy && <StatusDot state="ongoing" size={10} />}
+                              <span>{d.text}</span>
+                            </span>
+                          </td>
+                        )}
+                        {!peekOpen && <td title={changes.title}>{changes.node}</td>}
+                        <td className={css.num} title={spaceTitle}>
+                          {r.uiState === 'creating'
+                            ? '—'
+                            : r.spaceCell.status === 'ready'
+                              ? (spaceStale
+                                ? <><div>{spaceSize(r.spaceCell.bytes)}</div><div className={css.staleMeta} data-stale={r.spaceCell.stale?.code}>{spaceStale.note}</div></>
+                                : spaceSize(r.spaceCell.bytes))
+                              : '—'}
+                        </td>
+                        {!peekOpen && (
+                          <td className={css.actionsCell}>
+                            <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        )}
+        {peeked && (
+          <SandboxPeek
+            row={peeked}
+            doing={formatDoing(peeked, t, tw, now)}
+            stale={staleInfo(peeked.spaceCell.stale, t)}
+            spaceTitle={
+              staleInfo(peeked.spaceCell.stale, t)?.title
+              ?? (peeked.spaceCell.reason ? tw(peeked.spaceCell.reason) : undefined)
+            }
+            onClose={() => closePeek(true)}
+            onOpen={onOpen}
+            onOpenMachine={onOpenMachine}
+            onDelete={onDelete}
+            onMove={movePeek}
+            t={t}
+          />
+        )}
+      </div>
     </div>
   )
 }
