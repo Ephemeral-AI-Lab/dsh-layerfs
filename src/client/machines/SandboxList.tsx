@@ -162,7 +162,7 @@ export function arrangeRows(
   opts: { query: string, filter: SandboxListFilter, sort: SandboxListSort, externalFilter?: boolean | undefined },
 ): {
   shown: ResolvedSandboxRow[]
-  groups: { key: 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[]
+  groups: { key: 'creating' | 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[]
   counts: Record<SandboxListFilter, number>
 } {
   const counts: Record<SandboxListFilter, number> = {
@@ -195,9 +195,11 @@ export function arrangeRows(
   if (!grouped) {
     return { shown: sorted, groups: [{ key: 'all', rows: sorted }], counts }
   }
+  const creating = sorted.filter((r) => r.uiState === 'creating')
   const attention = sorted.filter((r) => r.needsAttention)
-  const rest = sorted.filter((r) => !r.needsAttention)
-  const groups: { key: 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[] = []
+  const rest = sorted.filter((r) => !r.needsAttention && r.uiState !== 'creating')
+  const groups: { key: 'creating' | 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[] = []
+  if (creating.length) groups.push({ key: 'creating', rows: creating })
   if (attention.length) groups.push({ key: 'attention', rows: attention })
   if (rest.length) groups.push({ key: 'rest', rows: rest })
   return { shown: sorted, groups, counts }
@@ -215,16 +217,19 @@ function compareRows(a: ResolvedSandboxRow, b: ResolvedSandboxRow, sort: Sandbox
     if (y == null) return -1
     return y - x || a.row.sandbox.name.localeCompare(b.row.sandbox.name, undefined, { numeric: true })
   }
-  // 'recent': use lastActiveAt when both carry it, else fallback to DESIGN-zh.md §6:
-  // needs attention (stopped before machineDown) -> running command -> created time (newest first).
+  // 'recent': in-flight creates sit at the very top; else use lastActiveAt when both carry it,
+  // else fallback to DESIGN-zh.md §6: needs attention (stopped before machineDown) -> running command -> created time.
+  const aCreating = a.uiState === 'creating'
+  const bCreating = b.uiState === 'creating'
+  if (aCreating !== bCreating) return aCreating ? -1 : 1
   const aRecent = a.row.lastActiveAt
   const bRecent = b.row.lastActiveAt
   if (aRecent != null && bRecent != null && aRecent !== bRecent) return bRecent - aRecent
   const rankOf = (r: ResolvedSandboxRow) => (
-    r.uiState === 'stopped' ? 0
-      : r.uiState === 'machineDown' ? 1
-        : r.runningBusy ? 2
-          : r.uiState === 'creating' ? 3
+    r.uiState === 'creating' ? 0
+      : r.uiState === 'stopped' ? 1
+        : r.uiState === 'machineDown' ? 2
+          : r.runningBusy ? 3
             : 4
   )
   const diff = rankOf(a) - rankOf(b)
@@ -708,7 +713,7 @@ export function SandboxList({
   }
 
   const now = nowOverride ?? Date.now()
-  const groupsShown = groups.length > 1
+  const groupsShown = groups.some((g) => g.key === 'attention') && groups.some((g) => g.key === 'rest')
   const colSpan = (hideMachine ? 5 : 6) - (peekOpen ? 3 : 0)
   const clearAll = () => {
     setQuery('')

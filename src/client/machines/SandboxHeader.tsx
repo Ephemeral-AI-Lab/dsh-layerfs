@@ -148,6 +148,9 @@ export function SandboxHeader({
           machine={parent}
           taken={sandboxes.map((b) => b.name)}
           image={info?.image ?? undefined}
+          project={project ?? undefined}
+          branch={branches.find((b) => b !== 'main')}
+          from={name}
           onClose={() => setContinuing(false)}
         />
       )}

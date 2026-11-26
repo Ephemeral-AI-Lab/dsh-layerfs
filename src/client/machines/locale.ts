@@ -1319,6 +1319,23 @@ const en = {
   // RD5: Sandbox list Peek panel
   stoppedLine: '{name} stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.',
   machineDownLine: '{machine} is stopped; {name} can be used once it starts.',
+
+  // RD10: New Sandbox prefill and branch mount
+  newTitle: 'New Sandbox',
+  newName: 'Name',
+  newProject: 'Project',
+  newBranch: 'Branch',
+  newBranchNone: 'None',
+  branchesLoading: 'Loading branches…',
+  branchesNone: 'No side branches yet',
+  branchesFailed: 'Couldn’t load branches',
+  newSbMachine: 'Machine',
+  chooseMachine: 'Choose a machine',
+  mFree: '{free} free',
+  newMachineFixed: 'A sqlite project’s Sandbox runs on the machine that holds its Store.',
+  newContinue: 'Mounts {branch} from {old}’s last commit. {old}’s uncommitted changes don’t come along.',
+  newCreate: 'Create',
+  actNewHere: 'New Sandbox here',
 }
 
 export type MachinesKey = keyof typeof en
@@ -2610,6 +2627,23 @@ const zh: typeof en = {
   // RD5: Sandbox 清单 Peek 侧栏
   stoppedLine: '{name} 意外停止。已提交的内容都在；没提交的改动只能查看。',
   machineDownLine: '{machine} 已停止，{name} 要等机器启动后才能用。',
+
+  // RD10: 新建 Sandbox 预填与挂载分支
+  newTitle: '新建 Sandbox',
+  newName: '名称',
+  newProject: '项目',
+  newBranch: '分支',
+  newBranchNone: '不挂载',
+  branchesLoading: '正在读取分支…',
+  branchesNone: '暂无可挂载分支',
+  branchesFailed: '读不到分支列表',
+  newSbMachine: '机器',
+  chooseMachine: '选择机器',
+  mFree: '剩 {free}',
+  newMachineFixed: 'sqlite 项目的 Sandbox 跑在它的 Store 所在的机器上。',
+  newContinue: '挂上 {branch}，从 {old} 最后一次提交接着做。{old} 没提交的改动不会带过来。',
+  newCreate: '新建',
+  actNewHere: '在这台上新建',
 }
 
 export const locales = { en, zh }
