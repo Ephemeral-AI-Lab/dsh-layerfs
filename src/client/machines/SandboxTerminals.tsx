@@ -23,6 +23,8 @@ import { bytes, runningSummary, workspaceCapacity, workspaceName, type SandboxIn
 import { DEFAULT_FIT, PANE_GAP, PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces, pageLayout, pageOf, paneFit, type Fit } from './terminal.ts'
 import { TerminalPane } from './TerminalPane.tsx'
 import { NewWorkspaceTile, WorkspaceGrid } from './WorkspaceGrid.tsx'
+import { SandboxGlyph } from './icons.tsx'
+import { MachineEmpty } from './states.tsx'
 import css from './terminal.module.css'
 import machinesCss from './machines.module.css'
 import gridCss from './workspace-grid.module.css'
@@ -73,7 +75,42 @@ function usePaneFit(on: boolean): { ref: (el: HTMLDivElement | null) => void, fi
 }
 
 /** `focus`: a Workspace to show and focus (its page of terminals too); a new `n` asks again. */
-export function SandboxTerminals({ info, onChanged, focus, onOpenFiles }: {
+export function SandboxTerminals({ info, uiState, machineTitle, onChanged, focus, onOpenFiles, onViewFiles, onStartMachine }: {
+  info: SandboxInfo | null
+  uiState?: string | undefined
+  machineTitle?: string | undefined
+  onChanged: () => void
+  focus?: { ws: string, n: number } | null | undefined
+  onOpenFiles?: (() => void) | undefined
+  onViewFiles?: (() => void) | undefined
+  onStartMachine?: ReactNode | undefined
+}): ReactNode {
+  const { t } = useMachinesContext()
+  if (uiState === 'stopped') {
+    return (
+      <MachineEmpty
+        icon={<SandboxGlyph size={22} />}
+        title={t('termStoppedEmpty')}
+        action={onViewFiles ? <Button variant="primary" size="sm" onClick={onViewFiles}>{t('actViewLeft')}</Button> : undefined}
+        data-terminals-state="stopped"
+      />
+    )
+  }
+  if (uiState === 'machineDown') {
+    return (
+      <MachineEmpty
+        icon={<SandboxGlyph size={22} />}
+        title={t('termMachineDownEmpty', { machine: machineTitle ?? info?.machine ?? '' })}
+        action={onStartMachine}
+        data-terminals-state="machineDown"
+      />
+    )
+  }
+  if (!info) return null
+  return <SandboxTerminalsLive info={info} onChanged={onChanged} focus={focus} onOpenFiles={onOpenFiles} />
+}
+
+function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
   info: SandboxInfo, onChanged: () => void, focus?: { ws: string, n: number } | null | undefined, onOpenFiles?: (() => void) | undefined
 }): ReactNode {
   const { t } = useMachinesContext()

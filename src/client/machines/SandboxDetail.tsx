@@ -4,6 +4,7 @@
  * drawn from the `sandbox.list` row until `sandbox.get` answers.
  */
 import { useId, useState, type ReactNode } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { usePageReading } from '../storage/PaneBar.tsx'
 import { writeFilesPlace } from '../storage/tabs.ts'
 import { LinkButton, LoadError, Loading, Notice, Page, PageHead, Refusal } from '../ui/index.tsx'
@@ -15,18 +16,17 @@ import { useMachineTitle } from './Inventory.tsx'
 import { InspectFiles } from './InspectFiles.tsx'
 import { LogPane } from './LogPane.tsx'
 import type { View } from './context.tsx'
-import { bytes, clearingCall, sandboxGone, sandboxState, unresolvedOf, type SandboxInfo } from './model.ts'
+import { clearingCall, sandboxGone, sandboxState, unresolvedOf } from './model.ts'
+import { PowerButton, useMachineRun } from './parts.tsx'
 import { SandboxHeader } from './SandboxHeader.tsx'
 import { SandboxMenu, useClose, useSandboxRead } from './Sandboxes.tsx'
 import { SandboxOverview } from './SandboxOverview.tsx'
 import { SandboxTerminals } from './SandboxTerminals.tsx'
-import { cpuTime, reasonWords } from './stats.ts'
 import css from './machines.module.css'
 import logCss from './log.module.css'
-import term from './terminal.module.css'
 
 export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: number, machine: string, name: string, go: (view: View) => void }): ReactNode {
-  const { t, tw, refusal, kind, useMachines } = useMachinesContext()
+  const { t, refusal, kind, useMachines } = useMachinesContext()
   const listed = useMachines((s) => (s.data?.available ? s.data.sandboxes.find((b) => b.name === name) : undefined))
   const parent = useMachines((s) => (s.data?.available ? s.data.machines.find((m) => m.name === machine) : undefined))
   const hasLog = useMachines((s) => (s.data?.available ? s.data.features?.inspect?.sandboxLog === true : false))
@@ -34,6 +34,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
   const detail = useSandboxRead(name, listed?.state, listed?.workspaces, refreshKey)
   usePageReading(detail.loading)
   const closing = useClose(name)
+  const machineRun = useMachineRun()
   const title = useMachineTitle()
   const machineTitle = title({ name: machine, platform: parent?.platform ?? (machine === 'native' ? 'native' : '') })
   // 'terminals' keeps its stored value; it reads "Workspaces"
@@ -84,8 +85,8 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
   const calls = unresolvedOf({ state, reason }) ? clearingCall('sandbox', name, currentOp, fix) : null
   const project = info?.project ?? listed?.project ?? null
   const machineWithKind = t('sbovMachineKind', { machine: machineTitle, kind: parent ? kind(parent.platform) : info?.platform ?? '—' })
-  const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton> : null
   const ended = sandboxGone({ state, reason })
+  const hideStateBanner = uiState === 'stopped' || uiState === 'machineDown'
 
   const openTerminals = (ws?: string) => {
     if (ws) setFocus((f) => ({ ws, n: (f?.n ?? 0) + 1 }))
@@ -119,12 +120,27 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
         tabs={tabs.map((x) => ({ key: x.value, label: x.label, id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))}
       />
 
-      {((info && (info.refusal || (info.state !== 'ready' && info.message))) || calls || closing.error !== null || !!closing.unknown?.length || (info && detail.error != null)) && (
+      {tab !== 'overview' && uiState === 'stopped' && (
+        <div className={css.sbStateBanner} data-tone="danger" role="status" data-sandbox-banner="stopped">
+          <p>{t('stoppedLine', { name })}</p>
+          <Button variant="outline" size="sm" onClick={() => setTab('overview')}>{t('actDetails')}</Button>
+        </div>
+      )}
+      {tab !== 'overview' && uiState === 'machineDown' && (
+        <div className={css.sbStateBanner} data-tone="neutral" role="status" data-sandbox-banner="machineDown">
+          <p>{t('machineDownLine', { machine: machineTitle, name })}</p>
+          {parent && <PowerButton m={parent} pending={machineRun.pending} run={machineRun.run} startLabel={t('actStartMachine')} />}
+        </div>
+      )}
+      {machineRun.error != null && <Refusal error={machineRun.error} labels={refusal} />}
+      {((!hideStateBanner && ((info && (info.refusal || (info.state !== 'ready' && info.message))) || calls || (info && detail.error != null))) || closing.error !== null || !!closing.unknown?.length) && (
         <Notice tone="danger" className={css.sbNoticeBanner}>
-          {info && info.state !== 'ready' && info.message && <p>{t('wsUnavailable', { reason: info.message })}{logLink ? <> · {logLink}</> : null}</p>}
-          {info?.refusal && <Refusal error={info.refusal} labels={refusal} compact />}
-          {info && detail.error != null && <Refusal error={detail.error} labels={refusal} compact />}
-          {calls && <p><code>{t('clearingCall', { status: calls.status, clear: calls.clear })}</code></p>}
+          {!hideStateBanner && info && info.state !== 'ready' && info.message && (
+            <p>{t('wsUnavailable', { reason: info.message })}{hasLog && tab !== 'log' ? <> · <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton></> : null}</p>
+          )}
+          {!hideStateBanner && info?.refusal && <Refusal error={info.refusal} labels={refusal} compact />}
+          {!hideStateBanner && info && detail.error != null && <Refusal error={detail.error} labels={refusal} compact />}
+          {!hideStateBanner && calls && <p><code>{t('clearingCall', { status: calls.status, clear: calls.clear })}</code></p>}
           {closing.error !== null && <Refusal error={closing.error} labels={refusal} />}
           {!!closing.unknown?.length && <p>{t('forceClosedUnknown', { list: closing.unknown.join(', ') })}</p>}
         </Notice>
@@ -135,17 +151,21 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
           <SandboxOverview
             name={name}
             machine={machine}
+            machineTitle={machineTitle}
             uiState={uiState}
             info={info}
+            listed={listed}
             listedWorkspaces={listed?.workspaces ?? null}
             loading={detail.error == null}
             error={detail.error}
             onRetry={detail.reload}
-            fallback={info ? <UsageLine info={info} /> : null}
             onWorkspaces={openTerminals}
             onOpenFiles={openFiles}
             onChanged={detail.reload}
+            onOpenLog={hasLog ? () => setTab('log') : undefined}
+            onDeleted={() => go({ kind: 'machine', name: machine })}
             hasFiles={hasFiles}
+            hasLog={hasLog}
           />
         </div>
       ) : tab === 'files' ? (
@@ -156,56 +176,42 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
             label={t('filesOf', { name })}
             workspaces={info?.workspaces ?? null}
             project={project}
+            sandboxStopped={uiState === 'stopped'}
             onOpenLog={hasLog ? () => setTab('log') : undefined}
             logTab={hasLog ? t('tabDaemonLog') : undefined}
           />
         </div>
       ) : tab === 'log' ? (
         <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
-          <LogPane kind="sandbox" name={name} label={t('daemonLogOf', { name })} final={ended} />
+          <LogPane
+            kind="sandbox"
+            name={name}
+            label={t('daemonLogOf', { name })}
+            paused={uiState === 'machineDown'}
+            final={ended || uiState === 'stopped'}
+            foldStale={uiState === 'stopped'}
+          />
         </div>
       ) : (
         <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-terminals-panel`} aria-labelledby={`${ids}-terminals`} data-sandbox-terminals>
-          {!info
-            ? detail.error != null
+          {uiState === 'stopped' || uiState === 'machineDown' ? (
+            <SandboxTerminals
+              info={info}
+              uiState={uiState}
+              machineTitle={machineTitle}
+              onChanged={detail.reload}
+              onViewFiles={hasFiles ? () => openFiles() : undefined}
+              onStartMachine={parent ? <PowerButton m={parent} pending={machineRun.pending} run={machineRun.run} startLabel={t('actStartMachine')} /> : undefined}
+            />
+          ) : !info ? (
+            detail.error != null
               ? <LoadError title={t('readSandboxFailed')} error={detail.error} labels={refusal} retryLabel={t('retry')} onRetry={detail.reload} />
               : <Loading label={t('readingSandbox')} />
-            : <SandboxTerminals info={info} onChanged={detail.reload} focus={focus} onOpenFiles={hasFiles ? () => openFiles() : undefined} />}
+          ) : (
+            <SandboxTerminals info={info} uiState={uiState} machineTitle={machineTitle} onChanged={detail.reload} focus={focus} onOpenFiles={hasFiles ? () => openFiles() : undefined} />
+          )}
         </div>
       )}
     </Page>
-  )
-}
-
-/**
- * What the Sandbox's own cgroup has used (sandbox.get `usage`): fallback for
- * stopped state when machine.stats is unavailable.
- */
-function UsageLine({ info }: { info: SandboxInfo }): ReactNode {
-  const { t, tw } = useMachinesContext()
-  if (info.usage === undefined) return null
-  const u = info.usage
-  if (!u) {
-    return (
-      <p className={term.usageLine} data-sandbox-usage="none" data-usage-reason={info.usageReason ?? ''}>
-        <span>{t('sbUsage')}</span>
-        <span className={css.muted}>{t('sbUsageNone', { reason: tw(reasonWords(info.usageReason ?? 'not_observed')) })}</span>
-      </p>
-    )
-  }
-  const none = t('notObserved')
-  const why = info.usageReason ? tw(reasonWords(info.usageReason)) : null
-  const noMemory = u.memoryCurrent == null && u.memoryPeak == null, noPids = u.pids == null
-  const memory = <span data-usage-memory>· {t('sbUsageMemory', { now: u.memoryCurrent != null ? bytes(u.memoryCurrent) : none, peak: u.memoryPeak != null ? bytes(u.memoryPeak) : none })}</span>
-  const pids = <span data-usage-pids>· {u.pids == null ? t('sbUsagePidsNone') : u.pids === 1 ? t('sbUsagePidsOne') : t('sbUsagePids', { n: String(u.pids) })}</span>
-  return (
-    <p className={term.usageLine} data-sandbox-usage="observed" data-usage-reason={info.usageReason ?? ''}>
-      <span>{t('sbUsage')}</span>
-      <span data-usage-cpu>{t('sbUsageCpu', { time: u.cpuUsec != null ? cpuTime(u.cpuUsec) : none })}</span>
-      {why && noMemory && noPids ? <span className={css.muted} data-usage-not-measured="memory pids">· {t('sbUsageNotMeasured', { reason: why })}</span>
-        : why && noMemory ? <><span className={css.muted} data-usage-not-measured="memory">· {t('sbUsageMemoryNotMeasured', { reason: why })}</span>{pids}</>
-          : why && noPids ? <>{memory}<span className={css.muted} data-usage-not-measured="pids">· {t('sbUsagePidsNotMeasured', { reason: why })}</span></>
-            : <>{memory}{pids}</>}
-    </p>
   )
 }

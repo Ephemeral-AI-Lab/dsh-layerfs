@@ -4085,3 +4085,194 @@ button.mTile:focus-visible {
   gap: 16px;
   margin-top: 10px;
 }
+
+/* ---------- RD8: stopped Sandbox panel (SB) and non-overview state banners ---------- */
+
+.sbStateBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-lg);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.sbStateBanner > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.sbStateBanner[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  border-color: var(--lf-tone-danger-border);
+  color: var(--lf-tone-danger-fg);
+}
+
+.sbStateBanner[data-tone='neutral'] {
+  background: var(--lf-tone-neutral-bg);
+  border-color: var(--lf-tone-neutral-border);
+  color: var(--lf-tone-neutral-fg);
+}
+
+.spPanel {
+  padding: 20px;
+  border: 0.5px solid var(--lf-tone-danger-border);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+  box-shadow: inset 3px 0 0 var(--lf-tone-danger-dot);
+}
+
+.spTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.spWhat {
+  max-width: 72ch;
+  margin: 6px 0 18px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.spCols {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 28px;
+}
+
+.spCols h3 {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.spChecks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.spChecks li {
+  position: relative;
+  padding-left: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.spChecks li::before {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 600;
+}
+
+.spChecks li[data-tone='success']::before {
+  content: '✓';
+  color: var(--lf-tone-success-fg);
+}
+
+.spChecks li[data-tone='warning']::before {
+  content: '!';
+  left: 4px;
+  color: var(--lf-tone-warning-fg);
+}
+
+.spSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: sp-step;
+}
+
+.spSteps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  counter-increment: sp-step;
+}
+
+.spSteps li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.spSteps li::before {
+  content: counter(sp-step);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.spFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 18px 0 0;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.spFoot span {
+  flex: 1;
+  min-width: 200px;
+}
+
+.logStaleText {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.logStaleText > p {
+  margin: 0;
+}
+
+.filesStoppedLead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media (max-width: 680px) {
+  .spCols {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
