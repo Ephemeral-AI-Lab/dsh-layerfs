@@ -88,11 +88,11 @@ export interface MachineSpacePart {
  * Split `machine stats --with space` into the 5 Overview Space parts
  * (Sandboxes, Stores, Images, Other, Free). `other` combines non-LayerFS
  * space (`outside`) with LayerFS's own non-Sandbox/Store/Image folders
- * (`otherRuns`, `logs`, `other`), or falls back to unsplit used space when
- * `outside` was not measured.
+ * (`otherRuns`, `logs`, `other`), and stays `null` whenever `outside` was not
+ * measured so unsplit/unread parts are never drawn as a measured segment.
  */
 export function machineSpaceParts(space: MachineSpace): { total: number, free: number | null, parts: MachineSpacePart[] } | null {
-  const { total, used, free } = space.disk
+  const { total, free } = space.disk
   if (total == null || total <= 0) return null
   const p = space.parts
   const addKnown = (...vals: (number | null | undefined)[]): number | null => {
@@ -103,13 +103,7 @@ export function machineSpaceParts(space: MachineSpace): { total: number, free: n
   const stores = p.stores
   const images = p.images
   const extra = addKnown(p.otherRuns, p.logs, p.other)
-  let other: number | null = null
-  if (space.outside != null) {
-    other = space.outside + (extra ?? 0)
-  } else {
-    const totalUsed = used ?? (free != null ? Math.max(0, total - free) : null)
-    if (totalUsed != null) other = Math.max(0, totalUsed - ((sandboxes ?? 0) + (stores ?? 0) + (images ?? 0)))
-  }
+  const other = space.outside != null ? space.outside + (extra ?? 0) : null
   return {
     total,
     free,

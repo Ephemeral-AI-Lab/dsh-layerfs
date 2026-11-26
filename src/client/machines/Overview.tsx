@@ -95,7 +95,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
           <span className={css.mPanelAside}>
             {stale && space && (
               <span className={css.muted} title={tw(staleWords(stale))}>
-                {t('statsAsOf', { time: clockTime(stale.at ?? Date.now()), code: stale.code })}
+                {t('staleRead', { time: clockTime(stale.at ?? Date.now()) })}
               </span>
             )}
             {spaceAside && <span>{spaceAside}</span>}
@@ -125,6 +125,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
                 </li>
               ))}
             </ul>
+            {space && space.complete === false && <p className={css.mSpaceNote}>{t('spacePartial')}</p>}
             {!space && m.state === 'stopped' && <p className={css.mSpaceNote}>{t('spaceStopped')}</p>}
           </>
         ) : spaceRead.askable && spaceRead.read.data === undefined && spaceRead.read.error == null ? (
@@ -148,10 +149,10 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
             <b>{sandboxes.length}</b>
             <span>{t('mTabSandboxes')}</span>
           </button>
-          <div className={css.mTile}>
+          <button type="button" className={css.mTile} onClick={() => onTab('sandboxes')}>
             <b>{runningCount}</b>
             <span>{t('stRunning')}</span>
-          </div>
+          </button>
           <button type="button" className={css.mTile} data-tone={stoppedCount > 0 ? 'danger' : undefined} onClick={() => onTab('sandboxes')}>
             <b>{stoppedCount}</b>
             <span>{t('stStopped')}</span>

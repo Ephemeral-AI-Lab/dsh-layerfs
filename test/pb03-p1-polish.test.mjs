@@ -23,7 +23,11 @@ test('P1-4: MachineDetail renders PageHead above TabBar uniformly for all machin
   assert.doesNotMatch(detail, /\{!docker && <div className=\{logCss\.panelHead\}>\{machineHead\}<\/div>\}/, 'non-docker machines must not bury PageHead inside Overview')
   assert.doesNotMatch(detail, /m\.platform !== 'docker' && tab !== 'overview'/, 'persistent PageHead removes non-docker notice power fallback')
   assert.doesNotMatch(detail, /data-docker=/, 'factRow must not special-case docker')
-  assert.match(detail, /<Page wide label=\{name\}>\s*\{machineHead\}[\s\S]*?<TabBar /, 'PageHead sits above TabBar for every machine')
+  assert.match(
+    detail,
+    /<Page wide label=\{name\}>\s*\{machineHead\}\s*\{banners\}\s*<TabWarnings(?:\s+\w+=(?:\{(?:[^{}]|\{[^{}]*\})*\}|"[^"]*"|'[^']*'))*\s*>\s*<TabBar /,
+    'PageHead sits above unconditional banners, TabWarnings, and TabBar for every machine',
+  )
 
   const css = src('src/client/machines/machines.module.css')
   assert.doesNotMatch(css, /\.factRow\[data-docker\]/, 'factRow card styling must apply to all machines, not only [data-docker]')

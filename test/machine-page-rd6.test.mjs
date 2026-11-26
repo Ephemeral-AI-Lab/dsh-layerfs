@@ -54,7 +54,7 @@ const stubPrimitives = {
         export const useMachineSpace = () => ({
           offered: true,
           askable: true,
-          read: { data: globalThis.__rd6Space ? { space: globalThis.__rd6Space, stale: null } : null, loading: false, error: null },
+          read: { data: globalThis.__rd6Space ? { space: globalThis.__rd6Space, stale: globalThis.__rd6Space.stale ?? false } : null, loading: false, error: null },
           refresh: () => {},
         })
       `,
@@ -198,13 +198,14 @@ function makeMachine(overrides = {}) {
   }
 }
 
-function makeSpace({ total = 64 * 1024 ** 3, free = 32 * 1024 ** 3, sandboxes = 6 * 1024 ** 3, stores = 4 * 1024 ** 3, images = 8 * 1024 ** 3, outside = 10 * 1024 ** 3, logs = 1 * 1024 ** 3, otherRuns = 1 * 1024 ** 3, other = 2 * 1024 ** 3, stale = null } = {}) {
+function makeSpace({ total = 64 * 1024 ** 3, free = 32 * 1024 ** 3, sandboxes = 6 * 1024 ** 3, stores = 4 * 1024 ** 3, images = 8 * 1024 ** 3, outside = 10 * 1024 ** 3, logs = 1 * 1024 ** 3, otherRuns = 1 * 1024 ** 3, other = 2 * 1024 ** 3, complete = true, stale = null } = {}) {
   return {
     machine: 'lima-dev',
     disk: { total, used: total - free, free },
     outside,
     parts: { sandboxes, stores, images, otherRuns, logs, other },
     items: [],
+    complete,
     stale,
   }
 }
@@ -226,7 +227,15 @@ function makeSandboxesForLima({ running = 1, broken = 0 } = {}) {
   return list
 }
 
-const stripTags = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+const stripTags = (html) => html
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&#x27;|&apos;/g, "'")
+  .replace(/&quot;/g, '"')
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&amp;/g, '&')
+  .replace(/\s+/g, ' ')
+  .trim()
 
 test('RD6 machineSpaceParts builds 5 segments cleanly and handles incomplete walk + null total', () => {
   assert.equal(M.machineSpaceParts({ disk: { total: null, used: null, free: null }, outside: null, parts: {}, items: [], stale: null }), null)
@@ -238,11 +247,13 @@ test('RD6 machineSpaceParts builds 5 segments cleanly and handles incomplete wal
     machine: 'docker',
     disk: { total: 100, used: 70, free: 30 },
     outside: null,
-    parts: { sandboxes: 20, stores: 10, images: 15, otherRuns: null, logs: null, other: null },
+    parts: { sandboxes: 20, stores: null, images: 15, otherRuns: null, logs: null, other: null },
     items: [],
+    complete: false,
     stale: null,
   })
-  assert.equal(noOutside.parts.find((p) => p.key === 'other').bytes, 25)
+  assert.equal(noOutside.parts.find((p) => p.key === 'stores').bytes, null)
+  assert.equal(noOutside.parts.find((p) => p.key === 'other').bytes, null)
 })
 
 test('RD6 isLowSpace uses strict 8% free threshold and guards null inputs', () => {
@@ -327,16 +338,42 @@ test('RD6 MachineOverview renders Space 5-part bar, What runs here 4 tiles, and 
     // 4 used segments in stacked bar (free is the track) + 5 items in legend
     assert.equal((html.match(/machines_mSpaceSeg" data-part="/g) ?? []).length, 4)
     assert.equal((html.match(/<li data-part="/g) ?? []).length, 5)
-    // 4 tiles and red Stopped unexpectedly tone when stoppedCount > 0
+    // 4 actionable button tiles and red Stopped unexpectedly tone when stoppedCount > 0
+    assert.equal((html.match(/<button type="button" class="[^"]*mTile"/g) ?? []).length, 4)
     assert.match(html, /data-tone="danger"/)
     assert.ok(txt.includes(M.locales[lang].stRunning))
     assert.ok(txt.includes(M.locales[lang].stStopped))
+    assert.ok(!txt.includes(M.locales[lang].spacePartial), `${lang} complete read hides spacePartial`)
     // Technical details collapsed by default (no `open=""` or ` open>` on <details data-machine-tech>)
     assert.match(html, /<details[^>]*data-machine-tech="true"[^>]*>/)
     assert.doesNotMatch(html, /<details[^>]*data-machine-tech="true"[^>]*\bopen\b/)
     // Contains details card inside Technical details
     assert.ok(html.includes('data-fallback-probe="1"'))
   }
+  // Incomplete disk walk + stale Unavailable response must not leak Unavailable or fabricated Other bytes
+  globalThis.__rd6Space = makeSpace({ outside: null, stores: null, complete: false, stale: { at: Date.now(), code: 'Unavailable', message: 'review' } })
+  const incompleteHtml = renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
+      createElement(M.MachineOverview, {
+        m,
+        view,
+        live: undefined,
+        troubled: false,
+        notices: null,
+        fallback: null,
+        actions: null,
+        pending: null,
+        onTab: () => {},
+        onDisk: null,
+        onRemove: () => {},
+      }))
+  )
+  const incompleteTxt = stripTags(incompleteHtml)
+  assert.ok(!incompleteTxt.includes('Unavailable'), 'stale Space read must not print Unavailable inline')
+  assert.ok(incompleteTxt.includes('Showing what was read at'), 'stale Space read uses localized staleRead copy')
+  assert.ok(incompleteTxt.includes(M.locales.en.spacePartial), 'incomplete walk shows spacePartial notice')
+  assert.match(incompleteHtml, /<li data-part="other"><span>Other<\/span><b>—<\/b><\/li>/)
+  assert.match(incompleteHtml, /<li data-part="stores"><span>Stores<\/span><b>—<\/b><\/li>/)
 })
 
 test('RD6 MachineDetail running vs stopped vs low-space banners, header actions, and RD1 TabWarnings', () => {
