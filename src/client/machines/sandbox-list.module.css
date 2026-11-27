@@ -67,6 +67,11 @@
   white-space: nowrap;
 }
 
+.table thead th {
+  padding-block: 7.5px;
+  line-height: 16px;
+}
+
 .table th.num {
   text-align: right;
 }

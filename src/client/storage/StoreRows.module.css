@@ -581,11 +581,14 @@
   grid-template-columns: 20px minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) 28px;
 }
 .cols {
-  height: 28px;
+  box-sizing: border-box;
+  height: 32px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
+  background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
 }
 /* the Name heading starts where the names do, after the Store icon */
 .col[data-col='0'] {

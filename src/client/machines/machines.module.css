@@ -2840,6 +2840,7 @@
   padding-block: 8px;
   font-size: 12px;
   line-height: 16px;
+  font-weight: 400;
   color: var(--dsw-alias-label-tertiary);
   cursor: default;
 }
