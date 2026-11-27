@@ -250,10 +250,7 @@ function WorkspacesCard({
             ))}
           </MachineSkeleton>
         ) : isMachineDown ? (
-          <MachineEmpty
-            compact
-            title={listedWorkspaces === 0 ? t('sbNoWorkspacesBody') : t('changesUnknown')}
-          />
+          <p className={css.sbBodyNote}>{t('changesUnknown')}</p>
         ) : (
           <MachineError
             compact
@@ -263,10 +260,12 @@ function WorkspacesCard({
             onRetry={onRetry}
           />
         )
+      ) : isMachineDown ? (
+        <p className={css.sbBodyNote}>{t('changesUnknown')}</p>
       ) : workspaces.length === 0 ? (
         <MachineEmpty
           compact
-          title={isMachineDown && listedWorkspaces && listedWorkspaces > 0 ? t('changesUnknown') : t('sbNoWorkspacesBody')}
+          title={t('sbNoWorkspacesBody')}
           action={canMount ? (
             <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)}>
               {t('actMount')}
@@ -380,11 +379,11 @@ function SpaceCard({
         </div>
       </header>
       {!spaceOffered || !m ? (
-        <p className={css.muted}>{t(unavailableKey)}</p>
+        <p className={css.mSpaceNote}>{t(unavailableKey)}</p>
       ) : !row ? (
-        read.data === undefined ? <Loading label={t('sbovReadingDisk')} /> : <p className={css.muted}>{t(unavailableKey)}</p>
+        read.data === undefined ? <Loading label={t('sbovReadingDisk')} /> : <p className={css.mSpaceNote}>{t(unavailableKey)}</p>
       ) : why ? (
-        <p className={css.muted}>{t('spaceNotReadBecause', { reason: tw(why) })}</p>
+        <p className={css.mSpaceNote}>{t('spaceNotReadBecause', { reason: tw(why) })}</p>
       ) : parts ? (
         <>
           <div className={css.mSpaceBar} role="img" aria-label={parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>

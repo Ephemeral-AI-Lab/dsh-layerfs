@@ -292,7 +292,7 @@ function formatDoing(
       ? agoWords(new Date(r.row.endedAt).toISOString(), now)
       : null
     if (ago) return { text: t('doingStopped', { ago: tw(ago) }), busy: false }
-    return { text: t('stStopped'), busy: false }
+    return { text: '—', busy: false }
   }
   if (st === 'running') {
     const summary = r.activitySummary

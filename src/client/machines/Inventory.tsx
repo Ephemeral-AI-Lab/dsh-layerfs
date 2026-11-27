@@ -17,8 +17,9 @@ import { besideCreating, creatingOn, creationStore, needsSpace, phaseShare, phas
 export { besideCreating, creatingOn } from './images.ts'
 import { FreeSpaceDialog } from './MachineImages.tsx'
 import { SandboxMenu, useClose } from './Sandboxes.tsx'
+import { SandboxState } from './SandboxState.tsx'
 import {
-  SANDBOX_CAPACITY, bytes, machineState, pgUsable, projectRef, sandboxesOn, shortSandbox, stateLook, storesOn,
+  SANDBOX_CAPACITY, bytes, machineState, pgUsable, projectRef, sandboxesOn, sandboxState, shortSandbox, storesOn,
   type AvailableView, type Creation, type MachineInfo, type MachineSandbox, thingLook,
 } from './model.ts'
 import { storeSizes, useMachineStats } from './MachineStats.tsx'
@@ -29,10 +30,9 @@ import { chipOpWords, sandboxesEmptyKey } from './notices.ts'
 /** A listed Sandbox's look: its record's state, or "Daemon not running" when LayerFS saw its daemon ended (stats.ts). */
 export const lookOf = (b: MachineSandbox) => sandboxLook(b, (x) => thingLook('sandbox', x))
 
-/** Whether a Sandbox needs you: its state is one LayerFS flags, or it is recorded running and its daemon has ended. */
-export function sandboxNeedsYou(b: MachineSandbox): boolean {
-  const look = lookOf(b)
-  return !!look.attention || look.tone === 'danger'
+/** Whether a Sandbox needs you: its state resolves to unexpectedly stopped while its machine runs. */
+export function sandboxNeedsYou(b: MachineSandbox, m?: string | Pick<MachineInfo, 'state'> | null): boolean {
+  return sandboxState(b, m) === 'stopped'
 }
 
 /** One Store row: what the machine's Sandboxes can use, sqlite on its disk, or PostgreSQL that runs its Sandboxes here. */
@@ -47,7 +47,7 @@ export function storeLines(view: AvailableView, m: MachineInfo): StoreLine[] {
 /** The Sandboxes on a machine, those that need you first. */
 function sandboxLines(view: AvailableView, m: MachineInfo): MachineSandbox[] {
   const all = sandboxesOn(view, m)
-  return [...all.filter(sandboxNeedsYou), ...all.filter((b) => !sandboxNeedsYou(b))]
+  return [...all.filter((b) => sandboxNeedsYou(b, m)), ...all.filter((b) => !sandboxNeedsYou(b, m))]
 }
 
 /** One Store row's menu, given by the page that holds the Store actions (Storage): null for none. */
@@ -94,7 +94,7 @@ export function Inventory({ m, view, storeAction, sandboxAction, storeMenu, sand
           : (
             <div className={box} data-line-scroll="sandboxes">
               {creating.length > 0 && <ul className={css.lines} aria-label={t('creatingSandboxes')}>{creating.map((c) => <CreatingRow key={c.id} c={c} bare />)}</ul>}
-              {rows.length > 0 && <SandboxRows rows={rows} machine={m.name} menus={sandboxMenus} />}
+              {rows.length > 0 && <SandboxRows rows={rows} machine={m.name} machineState={m.state} menus={sandboxMenus} />}
             </div>
           )}
       </section>
@@ -230,15 +230,15 @@ function StoreRows({ rows, menu, projects: named = true }: { rows: StoreLine[], 
   )
 }
 
-/** The board's Sandbox rows: name, slots and state (the project only in the row's tooltip). */
-function SandboxRows({ rows, machine, menus }: { rows: MachineSandbox[], machine: string, menus?: boolean | undefined }): ReactNode {
-  const { t, tw, stateWord, go } = useMachinesContext()
+/** The board's Sandbox rows: name, slots and unified state component (the project only in the row's tooltip). */
+function SandboxRows({ rows, machine, machineState: parentState, menus }: { rows: MachineSandbox[], machine: string, machineState: string, menus?: boolean | undefined }): ReactNode {
+  const { t, tw, go } = useMachinesContext()
   return (
     <ul className={css.lines}>
       {rows.map((b) => {
-        const look = lookOf(b)
+        const st = sandboxState(b, parentState)
         const note = liveNote(b, tw)
-        const bad = sandboxNeedsYou(b)
+        const bad = st === 'stopped'
         return (
           <li key={b.name} className={css.lineRow}>
             <button type="button" className={clsx(css.line, css.sandboxLine)} data-tone={bad ? 'danger' : undefined} data-sandbox-row={b.name} data-live={b.live === undefined ? undefined : String(b.live)}
@@ -251,7 +251,7 @@ function SandboxRows({ rows, machine, menus }: { rows: MachineSandbox[], machine
               <span className={css.lineSlots} title={b.workspaces != null ? t('slotsOfTitle', { n: String(b.workspaces), max: String(SANDBOX_CAPACITY) }) : undefined}>
                 {b.workspaces != null ? t('slotsOfWs', { n: String(b.workspaces), max: String(SANDBOX_CAPACITY) }) : ''}
               </span>
-              <StateChip tone={look.tone} live={look.live} dashed={look.dashed} label={stateWord(look)} op={chipOpWords({ ...look, op: b.op ?? null, state: b.state ?? '' })} title={note ?? undefined} />
+              <SandboxState state={st} compact t={t} />
             </button>
             {menus && <span className={css.lineMenu}><SandboxRowMenu b={b} machine={machine} /></span>}
           </li>

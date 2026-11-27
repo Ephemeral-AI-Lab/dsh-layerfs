@@ -141,7 +141,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const sandboxCount = machineSandboxes.length
   const storeCount = storeLines(view, m).length
   const diskFree = (spaceRead.offered ? spaceRead.read.data?.space?.disk.free : null) ?? observed.read?.stats?.resources.diskFree ?? live?.freeDisk ?? null
-  const diskTotal = (spaceRead.offered ? spaceRead.read.data?.space?.disk.total : null) ?? observed.read?.stats?.resources.diskTotal ?? m.disk ?? null
+  const diskTotal = (spaceRead.offered ? spaceRead.read.data?.space?.disk.total : null) ?? observed.read?.stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
   const lowSpace = isLowSpace(diskFree, diskTotal)
   const labels: Record<MachineTab, string> = {
     overview: t('mTabOverview'), sandboxes: t('mTabSandboxes'), images: t('mTabImages'),

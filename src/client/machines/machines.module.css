@@ -3475,6 +3475,13 @@
   font-family: var(--ds-font-family-code);
 }
 
+.sbBodyNote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .tabsAfterHead {
   margin-top: calc(20px - var(--lfs-section-gap));
 }
@@ -3853,6 +3860,14 @@
   opacity: 1;
 }
 
+.stripMini[data-unknown] {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--dsw-alias-border-l3) 0 4px,
+    transparent 4px 8px
+  );
+}
+
 /* ---------- Machine page redesign (RD6, DESIGN-zh.md §4.2, §5.1-§5.3) ---------- */
 
 .mHeadMeta {
@@ -4025,10 +4040,15 @@
 }
 
 .mSpaceNote {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: 12.5px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+.mSpaceBar + .mSpaceNote,
+.mLegend + .mSpaceNote {
+  margin-top: 8px;
 }
 
 .skLegend {

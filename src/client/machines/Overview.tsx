@@ -26,7 +26,7 @@ import { latest, machineCpu, percent, sandboxTable } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
 import { gib, sandboxesOn, sandboxState, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { spaceSize } from './space.ts'
-import { SpaceBar, machineSpaceParts, useDiskLevel, useMachineSpace } from './SpaceViews.tsx'
+import { SpaceBar, isLowSpace, machineSpaceParts, useMachineSpace } from './SpaceViews.tsx'
 import { DangerZone, MachineDetailsCard } from './Spec.tsx'
 import { diskScopeWords, resourceScopeWords, staleWords, statsAskable } from './stats.ts'
 import { MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
@@ -55,7 +55,6 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
   const { t, tw } = useMachinesContext()
   const { offered, snapshot } = useMetrics(m.name)
   const spaceRead = useMachineSpace(m)
-  const { level } = useDiskLevel(m)
   const sandboxes = useMemo(() => sandboxesOn(view, m), [view, m])
   const storesCount = useMemo(() => storeLines(view, m).length, [view, m])
   const states = useMemo(() => sandboxes.map((sb) => sandboxState(sb, m)), [sandboxes, m])
@@ -65,9 +64,10 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
   const read = !!stats
   const space = spaceRead.offered ? spaceRead.read.data?.space ?? null : null
   const free = space?.disk.free ?? stats?.resources.diskFree ?? live?.freeDisk ?? null
-  const total = space?.disk.total ?? stats?.resources.diskTotal ?? m.disk ?? null
+  const total = space?.disk.total ?? stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
   const breakdown = useMemo(() => (space ? machineSpaceParts(space) : null), [space])
-  const clear = !troubled && level !== 'low' && level !== 'critical' && stoppedCount === 0
+  const low = m.state === 'ready' && isLowSpace(free, total)
+  const clear = !troubled && !low && stoppedCount === 0
   const stale = spaceRead.read.data?.stale
   const spaceAside = free != null && total != null
     ? t('mFreeOf', { free: spaceSize(free), total: spaceSize(total) })
@@ -213,7 +213,6 @@ function UsageCard({ m, healthy, onDisk }: { m: MachineInfo, healthy: boolean, o
   const w = useWords()
   const { snapshot } = useMetrics(m.name)
   const space = useMachineSpace(m)
-  const { level } = useDiskLevel(m)
   const entry = snapshot.machines[m.name]
   const cpu = useMemo(() => (entry ? machineCpu(entry.points, snapshot.tick) : []), [entry, snapshot.tick])
   const sandboxes = useMemo(() => sandboxMemory(sandboxTable(snapshot, m.name)), [snapshot, m.name])
@@ -227,12 +226,13 @@ function UsageCard({ m, healthy, onDisk }: { m: MachineInfo, healthy: boolean, o
   // under "Not read" the reason alone: a second sample still to come, or why LayerFS did not read it
   const cpuWhy = cpuNow?.reason ? (cpuNow.reason === 'first_sample' ? t('mxNeedsSecond') : w.reason(cpuNow.reason)) : r.cpuBusyUsec == null ? notRead : t('mxNeedsSecond')
   const disk = space.offered ? space.read.data?.space ?? null : null
-  const diskTotal = disk?.disk.total ?? r.diskTotal
+  const diskTotal = disk?.disk.total ?? r.diskTotal ?? m.disk
   const diskFree = disk?.disk.free ?? r.diskFree
+  const low = m.state === 'ready' && isLowSpace(diskFree, diskTotal)
   // absent from an older build's answer, and never readable on macOS: no column
   const hasCpu = 'cpuBusyUsec' in r && !(r.reason ?? '').split(',').some((x) => x.trim() === 'cpu_unsupported')
   return (
-    <Card className={css.ovUsage} tone={level === 'critical' ? 'danger' : level === 'low' ? 'warning' : undefined} data-ov-usage={m.name}>
+    <Card className={css.ovUsage} tone={low ? 'warning' : undefined} data-ov-usage={m.name}>
       <header className={css.ovUsageHead}>
         <h3 className={css.columnTitle}>{t('ovUsage')}</h3>
         <span className={css.columnSpacer} />

@@ -41,10 +41,10 @@ export const canMachineRunSandbox = (m: Pick<MachineInfo, 'supports'>): boolean 
 /** Free bytes, total bytes, and < 8% low-space flag from fleet live data. */
 export function machineDiskSummary(
   m: Pick<MachineInfo, 'state' | 'disk'>,
-  live: Pick<MachineLive, 'freeDisk'> | undefined,
+  live: (Pick<MachineLive, 'freeDisk'> & { totalDisk?: number | null | undefined }) | undefined,
 ): { free: number | null, total: number | null, lowSpace: boolean } {
   const free = live?.freeDisk ?? null
-  const total = m.disk ?? null
+  const total = m.disk ?? live?.totalDisk ?? null
   const lowSpace = m.state === 'ready' && free != null && total != null && total > 0 && free / total < LOW_SPACE_SHARE
   return { free, total, lowSpace }
 }

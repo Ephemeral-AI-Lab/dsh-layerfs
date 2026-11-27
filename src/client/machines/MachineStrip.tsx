@@ -68,6 +68,7 @@ export function MachineStrip({
         const usedShare = m.free != null && m.total != null && m.total > 0
           ? Math.max(0, Math.min(1, 1 - m.free / m.total))
           : null
+        const unknown = usedShare == null
         const sub = m.free != null
           ? `${sandboxCountWord(m.sandboxCount, t)} · ${t('mFree', { free: gib(m.free) })}`
           : sandboxCountWord(m.sandboxCount, t)
@@ -95,8 +96,8 @@ export function MachineStrip({
                     : null}
             </span>
             <span className={css.stripChipSub}>{sub}</span>
-            <span className={css.stripMini} data-low={low || undefined} aria-hidden="true">
-              <span style={{ width: usedShare != null ? `${usedShare * 100}%` : '0%' }} />
+            <span className={css.stripMini} data-low={low || undefined} data-unknown={unknown || undefined} aria-hidden="true">
+              {!unknown && <span style={{ width: `${usedShare * 100}%` }} />}
             </span>
           </button>
         )

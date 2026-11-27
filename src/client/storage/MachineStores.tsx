@@ -9,11 +9,12 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ago, bytes } from '../files/format.ts'
+import { ago } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesMaybe } from '../machines/context.tsx'
 import { SandboxGlyph } from '../machines/icons.tsx'
 import { locales as machineLocales } from '../machines/locale.ts'
+import { spaceSize } from '../machines/space.ts'
 import { ExplainedButton } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { machineStores, startKind, type StoreKind } from './machine-stores.ts'
@@ -75,7 +76,7 @@ function StoresBoard(props: BoardProps): ReactNode {
   const tiles: { kind: StoreKind, label: string, figure: string, why: string | null }[] = [
     {
       kind: 'sqlite', label: t('sqlite'),
-      figure: props.sqlite.length ? [t(props.sqlite.length === 1 ? 'msStoreOne' : 'msStores', { n: props.sqlite.length }), props.sqliteBytes != null && bytes(props.sqliteBytes)].filter(Boolean).join(' · ') : t('msStores', { n: 0 }),
+      figure: props.sqlite.length ? [t(props.sqlite.length === 1 ? 'msStoreOne' : 'msStores', { n: props.sqlite.length }), props.sqliteBytes != null && spaceSize(props.sqliteBytes)].filter(Boolean).join(' · ') : t('msStores', { n: 0 }),
       why: props.sqlite.length ? null : props.noSqlite,
     },
     {
@@ -198,15 +199,15 @@ function sqliteEntries(stores: StoreRow[], machineState: string | null | undefin
     const when = stale && s.size?.seen ? ago(s.size.seen, now, tt) : null
     const sizeTitle = stale && s.size
       ? (machineState === 'stopped'
-          ? t('msSizeStaleStoppedTitle', { parts: bytes(s.size.bytes), when: when ?? '?' })
-          : t(stoppedBlock(s) ? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle', { parts: bytes(s.size.bytes), when: when ?? '?' }))
+          ? t('msSizeStaleStoppedTitle', { parts: spaceSize(s.size.bytes), when: when ?? '?' })
+          : t(stoppedBlock(s) ? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle', { parts: spaceSize(s.size.bytes), when: when ?? '?' }))
       : s.size ? t('rowStoreSizeTip') : undefined
     return {
       s,
       projects: t(projects === 1 ? 'msProjectOne' : 'msProjectCount', { n: projects }),
       projectsN: projects,
       sizeBytes: s.size ? s.size.bytes : null,
-      size: s.size ? bytes(s.size.bytes) : null,
+      size: s.size ? spaceSize(s.size.bytes) : null,
       seen: stale ? (when ? t('rowLastRead', { when }) : t('rowLastReadPlain')) : null,
       sizeTitle,
     }
