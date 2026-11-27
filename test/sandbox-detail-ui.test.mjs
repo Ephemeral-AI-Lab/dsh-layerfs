@@ -339,7 +339,8 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
     onChanged: () => {},
     hasFiles: true,
   }))
-  assert.match(html, /Workspaces<span[^>]*>2<\/span>/)
+  assert.match(html, /<h2[^>]*>Workspaces<\/h2>/)
+  assert.match(html, /<span>Workspaces<\/span><b>2<\/b>/)
   assert.match(html, /Mount a Workspace…/)
   assert.match(html, /ws-1/)
   assert.match(html, /feat\/rd7/)

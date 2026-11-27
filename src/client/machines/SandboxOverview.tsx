@@ -10,7 +10,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconChevronRightOutlineRegular, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Loading, StateChip, uiCss } from '../ui/index.tsx'
 import { dateTime } from '../ui/locale-sync.ts'
 import { cachedAnswer, type Query } from '../ui/use-query.ts'
@@ -124,7 +124,7 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
   return (
     <div className={css.sbOverview} data-sandbox-overview={name}>
       <div className={css.sbOvGrid}>
-        <WorkspacesCard
+        <WorkspacesSection
           name={name}
           info={info}
           listedWorkspaces={listed?.workspaces ?? listedWorkspaces}
@@ -199,7 +199,7 @@ function formatChanges(
   return [countText, overlayText].filter(Boolean).join(' · ')
 }
 
-function WorkspacesCard({
+function WorkspacesSection({
   name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
 }: {
   name: string
@@ -237,12 +237,9 @@ function WorkspacesCard({
   const changesSub = anyCount && totalFiles === 0 ? t('sbovTileChangesNone') : totalBytes != null ? spaceSize(totalBytes) : null
 
   return (
-    <section className={clsx(css.sbPanel, css.sbWsPanel)} data-sandbox-workspaces={name}>
-      <header className={css.sbPanelHead}>
-        <h2 className={css.sbPanelTitle}>
-          {t('secWorkspaces')}
-          {workspaces.length > 0 && <span className={css.sbCount}>{workspaces.length}</span>}
-        </h2>
+    <>
+      <header className={css.sbWsSectionHead}>
+        <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
         <div className={css.sbPanelAside}>
           {!info && listedWorkspaces != null && (
             <span>{t('sbovMounted', { n: String(listedWorkspaces) })}</span>
@@ -262,110 +259,116 @@ function WorkspacesCard({
         </div>
       </header>
 
-      {!info ? (
-        loading && error == null ? (
-          <MachineSkeleton label={t('readingSandbox')}>
-            {Array.from({ length: skRows }, (_, i) => (
-              <SkeletonBlock key={i} className={css.skListRow} />
-            ))}
-          </MachineSkeleton>
+      <div className={css.sbWsBody} data-sandbox-workspaces={name}>
+        {!info ? (
+          <div className={css.sbPanel}>
+            {loading && error == null ? (
+              <MachineSkeleton label={t('readingSandbox')}>
+                {Array.from({ length: skRows }, (_, i) => (
+                  <SkeletonBlock key={i} className={css.skListRow} />
+                ))}
+              </MachineSkeleton>
+            ) : (
+              <MachineError
+                compact
+                error={error ?? null}
+                title={t('readSandboxFailed')}
+                retryLabel={t('retry')}
+                onRetry={onRetry}
+              />
+            )}
+          </div>
+        ) : workspaces.length === 0 ? (
+          <div className={css.sbPanel}>
+            <MachineEmpty
+              compact
+              title={t('sbNoWorkspacesBody')}
+              action={canMount ? (
+                <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)}>
+                  {t('actMount')}
+                </Button>
+              ) : undefined}
+            />
+          </div>
         ) : (
-          <MachineError
-            compact
-            error={error ?? null}
-            title={t('readSandboxFailed')}
-            retryLabel={t('retry')}
-            onRetry={onRetry}
-          />
-        )
-      ) : workspaces.length === 0 ? (
-        <MachineEmpty
-          compact
-          title={t('sbNoWorkspacesBody')}
-          action={canMount ? (
-            <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)}>
-              {t('actMount')}
-            </Button>
-          ) : undefined}
-        />
-      ) : (
-        <>
-          <div className={css.sbWsTiles} data-sandbox-tiles={name}>
-            <div className={clsx(css.mTile, css.sbWsTile)}>
-              <span>{t('secWorkspaces')}</span>
-              <b>{workspaces.length}</b>
-              <small className={css.sbTileSub}>
-                {busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle')}
-              </small>
+          <>
+            <div className={css.sbWsTiles} data-sandbox-tiles={name}>
+              <div className={clsx(css.mTile, css.sbWsTile)}>
+                <span>{t('secWorkspaces')}</span>
+                <b>{workspaces.length}</b>
+                <small className={css.sbTileSub}>
+                  {busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle')}
+                </small>
+              </div>
+              <div className={clsx(css.mTile, css.sbWsTile)}>
+                <span>{t('sbListColChanges')}</span>
+                <b>{anyCount ? (totalFiles === 0 ? '0' : totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })) : '—'}</b>
+                {changesSub && <small className={css.sbTileSub}>{changesSub}</small>}
+              </div>
             </div>
-            <div className={clsx(css.mTile, css.sbWsTile)}>
-              <span>{t('sbListColChanges')}</span>
-              <b>{anyCount ? (totalFiles === 0 ? '0' : totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })) : '—'}</b>
-              {changesSub && <small className={css.sbTileSub}>{changesSub}</small>}
-            </div>
-          </div>
-          <div className={css.sbWsTable} role="table">
-            <div className={css.sbWsHead} role="row">
-              <span role="columnheader">{t('sbovColWorkspace')}</span>
-              <span role="columnheader">{t('sbListColDoing')}</span>
-              <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
-              <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
-            </div>
-            {workspaces.map((ws) => {
-              const label = workspaceName(ws)
-              const branch = ws.branch && ws.branch !== label ? ws.branch : null
-              const busy = wsRuns(ws, activity).length > 0
-              const doing = formatDoing(ws, activity, uiState, nowMs, t)
-              const count = wsChangeCount(ws, activity)
-              const changes = formatChanges(ws, activity, t)
-              return (
-                <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
-                  <span role="cell" className={css.sbWsIdent}>
-                    <span className={css.sbMountName} title={label}>{label}</span>
-                    {branch && <span className={css.sbBranch}>{branch}</span>}
-                  </span>
-                  <span role="cell" className={css.sbWsCellClip}>
-                    <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
-                  </span>
-                  <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
-                    {changes || '—'}
-                  </span>
-                  <span role="cell" className={css.sbWsActions}>
-                    <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
-                      {t('sbWorkspaceTerminal')}
-                    </Button>
-                    {hasFiles && (
-                      <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
-                        {t('sbWorkspaceFiles')}
+            <div className={css.sbWsTable} role="table">
+              <div className={css.sbWsHead} role="row">
+                <span role="columnheader">{t('sbovColWorkspace')}</span>
+                <span role="columnheader">{t('sbListColDoing')}</span>
+                <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
+                <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
+              </div>
+              {workspaces.map((ws) => {
+                const label = workspaceName(ws)
+                const branch = ws.branch && ws.branch !== label ? ws.branch : null
+                const busy = wsRuns(ws, activity).length > 0
+                const doing = formatDoing(ws, activity, uiState, nowMs, t)
+                const count = wsChangeCount(ws, activity)
+                const changes = formatChanges(ws, activity, t)
+                return (
+                  <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
+                    <span role="cell" className={css.sbWsIdent}>
+                      <span className={css.sbMountName} title={label}>{label}</span>
+                      {branch && <span className={css.sbBranch}>{branch}</span>}
+                    </span>
+                    <span role="cell" className={css.sbWsCellClip}>
+                      <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
+                    </span>
+                    <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
+                      {changes || '—'}
+                    </span>
+                    <span role="cell" className={css.sbWsActions}>
+                      <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
+                        {t('sbWorkspaceTerminal')}
                       </Button>
-                    )}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </>
-      )}
+                      {hasFiles && (
+                        <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
+                          {t('sbWorkspaceFiles')}
+                        </Button>
+                      )}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
 
-      {mounting && info && (
-        <Modal
-          open
-          onClose={() => setMounting(false)}
-          title={t('sbWorkspaceMount')}
-          closeLabel={t('close')}
-          className={css.dialog}
-          contentClassName={css.dialogContent}
-        >
-          <NewWorkspace
-            info={info}
-            taken={workspaces.map((w) => w.name ?? '').filter(Boolean)}
-            hideTitle
-            onCancel={() => setMounting(false)}
-            onMounted={() => { setMounting(false); onChanged() }}
-          />
-        </Modal>
-      )}
-    </section>
+        {mounting && info && (
+          <Modal
+            open
+            onClose={() => setMounting(false)}
+            title={t('sbWorkspaceMount')}
+            closeLabel={t('close')}
+            className={css.dialog}
+            contentClassName={css.dialogContent}
+          >
+            <NewWorkspace
+              info={info}
+              taken={workspaces.map((w) => w.name ?? '').filter(Boolean)}
+              hideTitle
+              onCancel={() => setMounting(false)}
+              onMounted={() => { setMounting(false); onChanged() }}
+            />
+          </Modal>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -567,19 +570,18 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
   ].filter(Boolean).join(' · ')
 
   return (
-    <details className={clsx(css.sbPanel, css.sbTech)} data-sandbox-tech>
-      <summary className={clsx(css.sbPanelTitle, css.sbTechSummary)}>
-        <IconChevronRightOutlineRegular size={12} className={css.sbTechChevron} aria-hidden="true" />
-        <span>{t('secTech')}</span>
-      </summary>
-      <div className={css.sbTechBody}>
-        <dl className={css.sbTechFacts}>
-          <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
-          <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
-          <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
-          <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
-          <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
-        </dl>
+    <details className={css.mTech} data-sandbox-tech>
+      <summary>{t('secTech')}</summary>
+      <div className={css.mTechBody}>
+        <div className={css.mPanel}>
+          <dl className={css.sbTechFacts}>
+            <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
+            <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
+            <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
+            <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+            <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
+          </dl>
+        </div>
       </div>
     </details>
   )
