@@ -162,6 +162,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
             onOpenFiles={openFiles}
             onChanged={detail.reload}
             onOpenLog={hasLog ? () => setTab('log') : undefined}
+            onMachine={() => go({ kind: 'machine', name: machine })}
             onDeleted={() => go({ kind: 'machine', name: machine })}
             hasFiles={hasFiles}
             hasLog={hasLog}

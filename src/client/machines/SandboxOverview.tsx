@@ -9,11 +9,13 @@
  *   machineDown) + Space + collapsed Technical details.
  */
 import { useMemo, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Loading } from '../ui/index.tsx'
+import clsx from 'clsx'
+import { Button, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Loading, StateChip } from '../ui/index.tsx'
 import { dateTime } from '../ui/locale-sync.ts'
 import { cachedAnswer, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
+import { SandboxGlyph } from './icons.tsx'
 import { useImageName, useSandboxImages } from './ImageMenu.tsx'
 import { useMetrics } from './MachineStats.tsx'
 import { latest, processors, sandboxFigures, upTime, unitsOf, type MetricsSnapshot } from './metrics.ts'
@@ -52,6 +54,7 @@ export interface SandboxOverviewProps {
   onOpenFiles: (path?: string) => void
   onChanged: () => void
   onOpenLog?: (() => void) | undefined
+  onMachine?: (() => void) | undefined
   onDeleted?: (() => void) | undefined
   hasFiles: boolean
   hasLog?: boolean | undefined
@@ -60,7 +63,7 @@ export interface SandboxOverviewProps {
 export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
   const {
     name, machine, machineTitle, uiState, info, listed, listedWorkspaces = null, endedAt,
-    loading, error = null, onRetry, onWorkspaces, onOpenFiles, onChanged, onOpenLog, onDeleted,
+    loading, error = null, onRetry, onWorkspaces, onOpenFiles, onChanged, onOpenLog, onMachine, onDeleted,
     hasFiles, hasLog = false,
   } = p
   const { useMachines } = useMachinesContext()
@@ -104,38 +107,69 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
     )
   }
 
+  if (uiState === 'machineDown') {
+    return (
+      <div className={css.sbOverview} data-sandbox-overview={name}>
+        <DownNotice
+          name={name}
+          machine={machine}
+          branches={listed?.branches ?? null}
+          onMachine={onMachine}
+        />
+        <TechDetails info={info} machine={machine} />
+      </div>
+    )
+  }
+
   return (
     <div className={css.sbOverview} data-sandbox-overview={name}>
-      <WorkspacesCard
-        name={name}
-        info={info}
-        listedBranches={listed?.branches ?? null}
-        listedWorkspaces={listed?.workspaces ?? listedWorkspaces}
-        loading={loading}
-        error={error}
-        onRetry={onRetry}
-        activity={activity.data?.[name]}
-        uiState={uiState}
-        hasFiles={hasFiles}
-        onWorkspaces={onWorkspaces}
-        onOpenFiles={onOpenFiles}
-        onChanged={onChanged}
-      />
-      <SpaceCard
-        name={name}
-        uiState={uiState}
-        metrics={metrics}
-        metricsOffered={metricsOffered}
-        snapshot={snapshot}
-        space={space}
-        m={m}
-      />
+      <div className={css.sbOvGrid}>
+        <WorkspacesCard
+          name={name}
+          info={info}
+          listedWorkspaces={listed?.workspaces ?? listedWorkspaces}
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          activity={activity.data?.[name]}
+          uiState={uiState}
+          hasFiles={hasFiles}
+          onWorkspaces={onWorkspaces}
+          onOpenFiles={onOpenFiles}
+          onChanged={onChanged}
+        />
+        <SpaceSideCard
+          name={name}
+          uiState={uiState}
+          metrics={metrics}
+          metricsOffered={metricsOffered}
+          snapshot={snapshot}
+          space={space}
+          m={m}
+        />
+      </div>
       <TechDetails info={info} machine={machine} />
     </div>
   )
 }
 
 // ---------------------------------------------------------------- workspaces
+
+function activityOf(ws: WorkspaceInfo, activityRow: SandboxActivity | undefined) {
+  return activityRow?.workspaces?.find(
+    (a) => (a.ws && a.ws === ws.ws) || a.name === workspaceName(ws) || (a.branch && a.branch === ws.branch),
+  )
+}
+
+function wsRuns(ws: WorkspaceInfo, activityRow: SandboxActivity | undefined) {
+  const actWs = activityOf(ws, activityRow)
+  return actWs && actWs.running != null ? actWs.running : (ws.running ?? [])
+}
+
+function wsChangeCount(ws: WorkspaceInfo, activityRow: SandboxActivity | undefined): number | null {
+  const actWs = activityOf(ws, activityRow)
+  return actWs?.changes ? actWs.changes.files : ws.dirty ? overlayCount(ws.dirty) : null
+}
 
 function formatDoing(
   ws: WorkspaceInfo,
@@ -144,10 +178,7 @@ function formatDoing(
   nowMs: number,
   t: ReturnType<typeof useMachinesContext>['t'],
 ): string {
-  const actWs = activityRow?.workspaces?.find(
-    (a) => (a.ws && a.ws === ws.ws) || a.name === workspaceName(ws) || (a.branch && a.branch === ws.branch),
-  )
-  const runs = actWs && actWs.running != null ? actWs.running : (ws.running ?? [])
+  const runs = wsRuns(ws, activityRow)
   if (runs.length > 0) {
     const first = runs[0]!
     const cmd = first.program?.trim() || t('alsoProgramUnknown')
@@ -162,21 +193,17 @@ function formatChanges(
   activityRow: SandboxActivity | undefined,
   t: ReturnType<typeof useMachinesContext>['t'],
 ): string {
-  const actWs = activityRow?.workspaces?.find(
-    (a) => (a.ws && a.ws === ws.ws) || a.name === workspaceName(ws) || (a.branch && a.branch === ws.branch),
-  )
-  const count = actWs?.changes ? actWs.changes.files : ws.dirty ? overlayCount(ws.dirty) : null
+  const count = wsChangeCount(ws, activityRow)
   const countText = count == null ? null : count === 0 ? t('changesNone') : count === 1 ? t('changesOne') : t('changesN', { n: String(count) })
   const overlayText = ws.overlayBytes != null ? spaceSize(ws.overlayBytes) : null
   return [countText, overlayText].filter(Boolean).join(' · ')
 }
 
 function WorkspacesCard({
-  name, info, listedBranches, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
+  name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
 }: {
   name: string
   info: SandboxInfo | null
-  listedBranches: readonly string[] | null
   listedWorkspaces: number | null
   loading: boolean
   error: unknown
@@ -190,15 +217,10 @@ function WorkspacesCard({
 }): ReactNode {
   const { t } = useMachinesContext()
   const [mounting, setMounting] = useState(false)
-  const isMachineDown = uiState === 'machineDown'
   const workspaces = useMemo(() => (info ? orderWorkspaces(info.workspaces) : []), [info])
-  const syntheticBranches = useMemo(
-    () => (isMachineDown && workspaces.length === 0 ? (listedBranches ?? []).filter(Boolean) : []),
-    [isMachineDown, workspaces.length, listedBranches],
-  )
   const capacity = info ? workspaceCapacity(info) : null
-  const offer = info && !isMachineDown ? workspaceOffer(info, workspaces.length, capacity ?? 0) : { show: false, why: null }
-  const canMount = !isMachineDown && !!info && offer.show && offer.why === null
+  const offer = info ? workspaceOffer(info, workspaces.length, capacity ?? 0) : { show: false, why: null }
+  const canMount = !!info && offer.show && offer.why === null
   const mountTip = offer.why === 'termFull' && capacity != null
     ? t('sbMountDisabledFull', { n: String(capacity) })
     : offer.why === 'termAddOffline'
@@ -208,9 +230,12 @@ function WorkspacesCard({
   const skRows = listedWorkspaces != null && listedWorkspaces > 0 ? Math.min(listedWorkspaces, 3) : 2
 
   return (
-    <section className={css.sbPanel} data-sandbox-workspaces={name}>
+    <section className={clsx(css.sbPanel, css.sbWsPanel)} data-sandbox-workspaces={name}>
       <header className={css.sbPanelHead}>
-        <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
+        <h2 className={css.sbPanelTitle}>
+          {t('secWorkspaces')}
+          {workspaces.length > 0 && <span className={css.sbCount}>{workspaces.length}</span>}
+        </h2>
         <div className={css.sbPanelAside}>
           {!info && listedWorkspaces != null && (
             <span>{t('sbovMounted', { n: String(listedWorkspaces) })}</span>
@@ -230,27 +255,13 @@ function WorkspacesCard({
         </div>
       </header>
 
-      {isMachineDown && syntheticBranches.length > 0 ? (
-        <div className={css.sbMounts}>
-          {syntheticBranches.map((branch) => (
-            <div key={`branch:${branch}`} className={css.sbMountRow} data-workspace-row={branch}>
-              <div className={css.sbMountIdent}>
-                <span className={css.sbMountName}>{branch}</span>
-              </div>
-              <div className={css.sbDoing}>—</div>
-              <div className={css.sbChanges}>{t('changesUnknown')}</div>
-            </div>
-          ))}
-        </div>
-      ) : !info ? (
+      {!info ? (
         loading && error == null ? (
           <MachineSkeleton label={t('readingSandbox')}>
             {Array.from({ length: skRows }, (_, i) => (
               <SkeletonBlock key={i} className={css.skListRow} />
             ))}
           </MachineSkeleton>
-        ) : isMachineDown ? (
-          <p className={css.sbBodyNote}>{t('changesUnknown')}</p>
         ) : (
           <MachineError
             compact
@@ -260,8 +271,6 @@ function WorkspacesCard({
             onRetry={onRetry}
           />
         )
-      ) : isMachineDown ? (
-        <p className={css.sbBodyNote}>{t('changesUnknown')}</p>
       ) : workspaces.length === 0 ? (
         <MachineEmpty
           compact
@@ -273,32 +282,43 @@ function WorkspacesCard({
           ) : undefined}
         />
       ) : (
-        <div className={css.sbMounts}>
+        <div className={css.sbWsTable} role="table">
           {workspaces.map((ws) => {
             const label = workspaceName(ws)
-            const doing = isMachineDown ? '—' : formatDoing(ws, activity, uiState, nowMs, t)
-            const changes = isMachineDown ? t('changesUnknown') : formatChanges(ws, activity, t)
+            const branch = ws.branch && ws.branch !== label ? ws.branch : null
+            const busy = wsRuns(ws, activity).length > 0
+            const doing = formatDoing(ws, activity, uiState, nowMs, t)
+            const count = wsChangeCount(ws, activity)
+            const changes = formatChanges(ws, activity, t)
             return (
-              <div key={ws.ws} className={css.sbMountRow} data-workspace-row={label}>
-                <div className={css.sbMountIdent}>
-                  <span className={css.sbMountName}>{label}</span>
-                  {ws.branch && <span className={css.sbBranch}>{ws.branch}</span>}
-                </div>
-                <div className={css.sbDoing} title={doing}>{doing}</div>
-                {changes && <div className={css.sbChanges}>{changes}</div>}
-                {!isMachineDown && (
-                  <div className={css.sbMountActions}>
-                    <Button variant="outline" size="sm" onClick={() => onWorkspaces(ws.ws)}>{t('sbWorkspaceTerminal')}</Button>
-                    {hasFiles && <Button variant="outline" size="sm" onClick={() => onOpenFiles(ws.path)}>{t('sbWorkspaceFiles')}</Button>}
-                  </div>
-                )}
+              <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
+                <span role="cell" className={css.sbWsIdent}>
+                  <span className={css.sbMountName} title={label}>{label}</span>
+                  {branch && <span className={css.sbBranch}>{branch}</span>}
+                </span>
+                <span role="cell" className={css.sbWsCellClip}>
+                  <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
+                </span>
+                <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
+                  {changes || '—'}
+                </span>
+                <span role="cell" className={css.sbWsActions}>
+                  <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
+                    {t('sbWorkspaceTerminal')}
+                  </Button>
+                  {hasFiles && (
+                    <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
+                      {t('sbWorkspaceFiles')}
+                    </Button>
+                  )}
+                </span>
               </div>
             )
           })}
         </div>
       )}
 
-      {mounting && info && !isMachineDown && (
+      {mounting && info && (
         <Modal
           open
           onClose={() => setMounting(false)}
@@ -320,7 +340,132 @@ function WorkspacesCard({
   )
 }
 
+function DownNotice({ name, machine, branches, onMachine }: {
+  name: string
+  machine: string
+  branches: readonly string[] | null
+  onMachine?: (() => void) | undefined
+}): ReactNode {
+  const { t } = useMachinesContext()
+  const known = (branches ?? []).filter(Boolean)
+  return (
+    <section className={clsx(css.sbPanel, css.sbDown)} data-sandbox-down={name}>
+      <span className={css.sbDownIcon} aria-hidden="true"><SandboxGlyph size={18} /></span>
+      <div className={css.sbDownText}>
+        <h2 className={css.sbPanelTitle}>{t('sbovDownTitle', { machine })}</h2>
+        <p className={css.sbBodyNote}>{t('sbovDownBody')}</p>
+        {known.length > 0 && (
+          <p className={css.sbDownKnown}>
+            <span>{t('secWorkspaces')}</span>
+            {known.map((b) => <span key={b} className={css.sbMountName} data-workspace-row={b}>{b}</span>)}
+          </p>
+        )}
+      </div>
+      {onMachine && (
+        <div className={css.sbDownActions}>
+          <Button variant="outline" size="sm" onClick={onMachine}>{t('sbovViewMachine')}</Button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 // ---------------------------------------------------------------- space
+
+interface SpaceData {
+  loading: boolean
+  note: string | null
+  total: string | null
+  parts: { key: string, label: string, size: number }[] | null
+  sum: number
+  mem: string | null
+  cpu: string | null
+}
+
+function useSpaceData(
+  name: string,
+  uiState: string,
+  metrics: boolean,
+  metricsOffered: boolean,
+  snapshot: MetricsSnapshot,
+  space: { offered: boolean, read: Query<SpaceView | null> },
+  m: MachineInfo | null,
+): SpaceData {
+  const { t, tw } = useMachinesContext()
+  const { offered: spaceOffered, read } = space
+  const fig = useMemo(() => (metrics && metricsOffered && snapshot.loaded ? sandboxFigures(snapshot, name) : null), [metrics, metricsOffered, snapshot, name])
+  const running = uiState === 'running'
+  const cpuNow = running && fig && !fig.gap ? latest(fig.cpu) : null
+  const memNow = running && fig && !fig.gap ? fig.row?.usage?.memoryCurrent ?? null : null
+  const mem = memNow != null ? gib(memNow) : null
+  const cpuUsed = cpuNow?.v != null ? processors(cpuNow.v) : null
+  const cpu = cpuUsed != null ? (fig?.cpus != null ? t('cpuOfTotal', { used: cpuUsed, total: String(fig.cpus) }) : cpuUsed) : null
+
+  const row = spaceOffered && m ? read.data?.space?.sandboxes.find((r) => r.name === name) : undefined
+  const add = (...v: (number | null)[]) => v.reduce<number>((a, b) => a + (b ?? 0), 0)
+  const parts = row && row.bytes != null ? [
+    { key: 'changes', label: t('spaceChanges'), size: row.overlays ?? 0 },
+    { key: 'files', label: t('spaceOwn'), size: add(row.writes, row.home) },
+    { key: 'runtime', label: t('spaceRuntime'), size: add(row.runtime, row.log) },
+  ] : null
+  const sum = parts ? parts.reduce((a, x) => a + x.size, 0) : 0
+  const why = row && row.bytes == null ? sandboxSpaceReason(row.reason) : null
+  const unavailable = t(uiState === 'machineDown' ? 'spaceStopped' : 'sbSpaceUnknown')
+  const loading = spaceOffered && !!m && !row && read.data === undefined
+  const note = !spaceOffered || !m ? unavailable : !row ? (loading ? null : unavailable) : why ? t('spaceNotReadBecause', { reason: tw(why) }) : null
+  const total = row?.bytes != null ? (row.reason === 'deadline' ? t('spaceAtLeast', { size: spaceSize(row.bytes) }) : spaceSize(row.bytes)) : null
+
+  return { loading, note, total, parts, sum, mem, cpu }
+}
+
+function SpaceSideCard({
+  name, uiState, metrics, metricsOffered, snapshot, space, m,
+}: {
+  name: string
+  uiState: string
+  metrics: boolean
+  metricsOffered: boolean
+  snapshot: MetricsSnapshot
+  space: { offered: boolean, read: Query<SpaceView | null> }
+  m: MachineInfo | null
+}): ReactNode {
+  const { t } = useMachinesContext()
+  const fig = useSpaceData(name, uiState, metrics, metricsOffered, snapshot, space, m)
+
+  return (
+    <section className={clsx(css.sbPanel, css.sbSpaceSide)} data-sandbox-disk={name}>
+      <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>
+      <div className={css.sbSpaceBig} data-sandbox-disk-total={fig.total ? '' : undefined}>{fig.total ?? '—'}</div>
+      {fig.loading ? (
+        <Loading label={t('sbovReadingDisk')} />
+      ) : fig.note ? (
+        <p className={css.mSpaceNote}>{fig.note}</p>
+      ) : fig.parts ? (
+        <>
+          <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+            {fig.sum > 0 && fig.parts.map((x) => x.size > 0 && (
+              <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / fig.sum) * 100}%` }} />
+            ))}
+          </div>
+          <ul className={css.sbSideLegend}>
+            {fig.parts.map((x) => (
+              <li key={x.key} data-part={x.key}>
+                <span>{x.label}</span>
+                <b>{spaceSize(x.size)}</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {(fig.mem || fig.cpu) && (
+        <dl className={css.sbSideFacts} data-sandbox-perf>
+          {fig.mem && <div><dt>{t('memory')}</dt><dd>{fig.mem}</dd></div>}
+          {fig.cpu && <div><dt>{t('cpu')}</dt><dd>{fig.cpu}</dd></div>}
+        </dl>
+      )}
+    </section>
+  )
+}
 
 function SpaceCard({
   name, uiState, metrics, metricsOffered, snapshot, space, m,
@@ -333,66 +478,30 @@ function SpaceCard({
   space: { offered: boolean, read: Query<SpaceView | null> }
   m: MachineInfo | null
 }): ReactNode {
-  const { t, tw } = useMachinesContext()
-  const { offered: spaceOffered, read } = space
-  const fig = useMemo(() => (metrics && metricsOffered && snapshot.loaded ? sandboxFigures(snapshot, name) : null), [metrics, metricsOffered, snapshot, name])
-
-  const cpuNow = fig && !fig.gap ? latest(fig.cpu) : null
-  const memNow = fig && !fig.gap ? fig.row?.usage?.memoryCurrent ?? null : null
-  const memText = memNow != null ? gib(memNow) : null
-  const cpuUsed = cpuNow?.v != null ? processors(cpuNow.v) : null
-  const cpuText = cpuUsed != null
-    ? (fig?.cpus != null ? t('cpuOfTotal', { used: cpuUsed, total: String(fig.cpus) }) : cpuUsed)
-    : null
-  const perfText = uiState === 'running'
-    ? memText && cpuText
-      ? t('memCpuLine', { mem: memText, cpu: cpuText })
-      : memText
-        ? t('memOnlyLine', { mem: memText })
-        : cpuText
-          ? t('cpuOnlyLine', { cpu: cpuText })
-          : null
-    : null
-
-  const row = spaceOffered && m ? read.data?.space?.sandboxes.find((r) => r.name === name) : undefined
-  const add = (...v: (number | null)[]) => v.reduce<number>((a, b) => a + (b ?? 0), 0)
-  const parts = row && row.bytes != null ? [
-    { key: 'changes', label: t('spaceChanges'), size: row.overlays ?? 0 },
-    { key: 'files', label: t('spaceOwn'), size: add(row.writes, row.home) },
-    { key: 'runtime', label: t('spaceRuntime'), size: add(row.runtime, row.log) },
-  ] : null
-  const sum = parts ? parts.reduce((a, x) => a + x.size, 0) : 0
-  const why = row && row.bytes == null ? sandboxSpaceReason(row.reason) : null
-  const unavailableKey = uiState === 'machineDown' ? 'spaceStopped' : 'sbSpaceUnknown'
+  const { t } = useMachinesContext()
+  const fig = useSpaceData(name, uiState, metrics, metricsOffered, snapshot, space, m)
 
   return (
     <section className={css.sbPanel} data-sandbox-disk={name}>
       <header className={css.sbPanelHead}>
         <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>
         <div className={css.sbPanelAside}>
-          {perfText && <span data-sandbox-perf>{perfText}</span>}
-          {row?.bytes != null && (
-            <strong data-sandbox-disk-total>
-              {row.reason === 'deadline' ? t('spaceAtLeast', { size: spaceSize(row.bytes) }) : spaceSize(row.bytes)}
-            </strong>
-          )}
+          {fig.total && <strong data-sandbox-disk-total>{fig.total}</strong>}
         </div>
       </header>
-      {!spaceOffered || !m ? (
-        <p className={css.mSpaceNote}>{t(unavailableKey)}</p>
-      ) : !row ? (
-        read.data === undefined ? <Loading label={t('sbovReadingDisk')} /> : <p className={css.mSpaceNote}>{t(unavailableKey)}</p>
-      ) : why ? (
-        <p className={css.mSpaceNote}>{t('spaceNotReadBecause', { reason: tw(why) })}</p>
-      ) : parts ? (
+      {fig.loading ? (
+        <Loading label={t('sbovReadingDisk')} />
+      ) : fig.note ? (
+        <p className={css.mSpaceNote}>{fig.note}</p>
+      ) : fig.parts ? (
         <>
-          <div className={css.mSpaceBar} role="img" aria-label={parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
-            {sum > 0 && parts.map((x) => x.size > 0 && (
-              <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / sum) * 100}%` }} />
+          <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+            {fig.sum > 0 && fig.parts.map((x) => x.size > 0 && (
+              <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / fig.sum) * 100}%` }} />
             ))}
           </div>
           <ul className={css.mLegend}>
-            {parts.map((x) => (
+            {fig.parts.map((x) => (
               <li key={x.key} data-part={x.key}>
                 <span>{x.label}</span>
                 <b>{spaceSize(x.size)}</b>

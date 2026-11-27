@@ -247,7 +247,7 @@ test('RD7 locale keys match EN/ZH placeholders and remove Daemon from RD7 UI tex
   const rd7Keys = [
     'tabDaemonLog', 'openDaemonLog', 'daemonLogOf', 'filesLogInSandbox', 'roleLog', 'sbovDaemon',
     'onBranch', 'metaCreated', 'secWorkspaces', 'secSpace', 'secTech',
-    'spaceChanges', 'spaceOwn', 'spaceRuntime', 'memCpuLine', 'memOnlyLine', 'cpuOnlyLine',
+    'spaceChanges', 'spaceOwn', 'spaceRuntime',
     'actOpenTerminal', 'actMount', 'actDiagnose', 'actCopyName', 'actDelete', 'actContinue', 'actStartMachine',
     'sbActionsMenu', 'sbWorkspaceMount', 'sbWorkspaceTerminal', 'sbWorkspaceFiles',
     'changesOne', 'changesN', 'changesNone', 'doingBusy', 'sbMountDisabledStopped', 'sbMountDisabledFull',
@@ -339,19 +339,22 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
     onChanged: () => {},
     hasFiles: true,
   }))
-  assert.match(html, /Workspaces/)
+  assert.match(html, /Workspaces<span[^>]*>2<\/span>/)
   assert.match(html, /Mount a Workspace…/)
   assert.match(html, /ws-1/)
   assert.match(html, /feat\/rd7/)
+  assert.match(html, /data-state-dot="ongoing"/)
   assert.match(html, /npm test/)
   assert.match(html, /1 file/)
   assert.match(html, /12 MiB/)
-  assert.match(html, /Terminal/)
-  assert.match(html, /Files/)
+  assert.match(html, /data-none="true"/)
+  assert.match(html, /data-variant="ghost"[^>]*>.*Terminal/)
+  assert.match(html, /data-variant="ghost"[^>]*>.*Files/)
   assert.match(html, /Space/)
-  assert.match(html, /Memory 256 MiB · CPU 0\.4 \/ 8/)
+  assert.match(html, /data-sandbox-perf[^>]*><div><dt>Memory<\/dt><dd>256 MiB<\/dd><\/div><div><dt>CPU<\/dt><dd>0\.4 \/ 8<\/dd><\/div>/)
   assert.match(html, /512 MiB/)
   assert.match(html, /data-part="changes"/)
+  assert.match(html, /Changes &amp; overlay/)
   assert.match(html, /data-part="files"/)
   assert.match(html, /data-part="runtime"/)
   assert.match(html, /Its own files/)
@@ -364,6 +367,25 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
   assert.doesNotMatch(html, /<details[^>]*open/)
   assert.doesNotMatch(html, /data-sandbox-details=/)
   assert.doesNotMatch(html, /data-ov-usage=/)
+
+  const sameBranchHtml = render(createElement(M.SandboxOverview, {
+    name: 'dev-box',
+    machine: 'native',
+    uiState: 'running',
+    info: baseInfo({
+      workspaces: [
+        { ws: 'dev-box:feat-a', name: 'feat-a', branch: 'feat-a', path: '/tmp/ws/feat-a', overlayBytes: 1024, dirty: { inodes: 1, entries: 1 }, running: [] },
+      ],
+    }),
+    loading: false,
+    fallback: null,
+    onWorkspaces: () => {},
+    onOpenFiles: () => {},
+    onChanged: () => {},
+    hasFiles: true,
+  }))
+  assert.equal((sameBranchHtml.match(/>feat-a</g) ?? []).length, 1, 'omits duplicate branch tag when branch matches workspace name')
+  assert.doesNotMatch(sameBranchHtml, /sbBranch/)
 })
 
 test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under non-navigable Sandboxes crumb when no Sandboxes section exists', () => {
