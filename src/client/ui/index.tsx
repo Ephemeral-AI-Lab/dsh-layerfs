@@ -127,6 +127,20 @@ export function Card({ tone, className, children, ...rest }: {
   return <div {...rest} className={clsx(css.card, className)} data-tone={tone}>{children}</div>
 }
 
+export function Disclosure({ summary, children, className, bodyClassName, ...rest }: {
+  summary: ReactNode
+  children: ReactNode
+  className?: string | undefined
+  bodyClassName?: string | undefined
+} & Omit<HTMLAttributes<HTMLDetailsElement>, 'children'>): ReactNode {
+  return (
+    <details {...rest} className={clsx(css.disclosure, className)}>
+      <summary>{summary}</summary>
+      <div className={clsx(css.disclosureBody, bodyClassName)}>{children}</div>
+    </details>
+  )
+}
+
 // ---------- facts ----------
 
 /** One fact row: label at the start, value at the end. An empty value shows `empty`. */

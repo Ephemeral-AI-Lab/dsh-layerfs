@@ -6,12 +6,12 @@
  * bottom. No activity feed: a job in flight is the page's own panel.
  */
 import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { ago, bytes, when } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { useQuery } from '../ui/use-query.ts'
-import { Card, DangerButton, Fact, Facts, FixAction, FixContext, resolveFix } from '../ui/index.tsx'
+import { Card, DangerButton, Disclosure, Fact, Facts, FixAction, FixContext, resolveFix } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { backupChip, formatWords, namesUpgrade, overviewMachineHealth, pgStoreBytes } from './model.ts'
 import { refusalLabels } from './parts.tsx'
@@ -100,29 +100,23 @@ export function StoreOverview({ store: s, view, t, api, now, stats, statsError, 
       <WhoWroteCard projects={projects} stats={stats} unread={unread} pg={pg} t={t} />
       <HealthCard store={s} view={view} t={t} now={now} stats={stats} unread={unread} machineState={machineState} checking={checking} />
 
-      <details className={storageCss.storeDetails}>
-        <summary className={storageCss.storeDetailsSummary}>
-          <IconChevronRightOutlineRegular size={12} className={storageCss.storeDetailsChevron} />
-          <span>{t('storeFacts')}</span>
-        </summary>
-        <div className={storageCss.storeDetailsBody}>
-          <Card>
-            <Facts>
-              {s.created != null ? <Fact label={t('factCreated')}>{when(s.created)}</Fact> : null}
-              {!pg ? <Fact label={t('factFile')}>{s.size ? bytes(s.size.bytes) : null}</Fact> : null}
-              {formatWords(s.format, t) ? <Fact label={t('factFormat')}>{formatWords(s.format, t)}</Fact> : null}
-              {pg ? <Fact label={t('factServer')} mono>{s.postgresql?.target}</Fact> : null}
-            </Facts>
-          </Card>
-          <div className={storageCss.dangerRow}>
-            <div className={storageCss.dangerText}>
-              <p className={storageCss.dangerTitle}>{pg ? t('disconnectStoreTitle') : t('removeStoreTitle')}</p>
-              <p className={storageCss.sectionNote}>{pg ? t('disconnectStoreBody') : t('removeStoreBody')}</p>
-            </div>
-            <DangerButton appearance="outline" size="sm" onClick={onRemove}>{pg ? t('disconnect') : t('remove')}</DangerButton>
+      <Disclosure summary={t('storeFacts')}>
+        <Card>
+          <Facts>
+            {s.created != null ? <Fact label={t('factCreated')}>{when(s.created)}</Fact> : null}
+            {!pg ? <Fact label={t('factFile')}>{s.size ? bytes(s.size.bytes) : null}</Fact> : null}
+            {formatWords(s.format, t) ? <Fact label={t('factFormat')}>{formatWords(s.format, t)}</Fact> : null}
+            {pg ? <Fact label={t('factServer')} mono>{s.postgresql?.target}</Fact> : null}
+          </Facts>
+        </Card>
+        <Card tone="danger" className={storageCss.danger}>
+          <div className={storageCss.dangerText}>
+            <p className={storageCss.dangerTitle}>{pg ? t('disconnectStoreTitle') : t('removeStoreTitle')}</p>
+            <p className={storageCss.sectionNote}>{pg ? t('disconnectStoreBody') : t('removeStoreBody')}</p>
           </div>
-        </div>
-      </details>
+          <DangerButton appearance="outline" size="sm" onClick={onRemove}>{pg ? t('disconnect') : t('remove')}</DangerButton>
+        </Card>
+      </Disclosure>
     </div>
   )
 }

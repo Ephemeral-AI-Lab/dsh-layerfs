@@ -17,7 +17,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { IconCheckCircleOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Card, LinkButton, Meter } from '../ui/index.tsx'
+import { Card, Disclosure, LinkButton, Meter } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { storeLines } from './Inventory.tsx'
 import { useMetrics } from './MachineStats.tsx'
@@ -169,14 +169,11 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
         </div>
       </section>
 
-      <details className={css.mTech} data-machine-tech>
-        <summary>{t('mSecTech')}</summary>
-        <div className={css.mTechBody}>
-          {read ? <UsageCard m={m} healthy={clear} onDisk={onDisk} /> : fallback}
-          <MachineDetailsCard m={m} live={live} view={view} actions={actions} onTab={onTab} />
-          <DangerZone m={m} pending={pending} onRemove={onRemove} />
-        </div>
-      </details>
+      <Disclosure summary={t('mSecTech')} data-machine-tech>
+        {read ? <UsageCard m={m} healthy={clear} onDisk={onDisk} /> : fallback}
+        <MachineDetailsCard m={m} live={live} view={view} actions={actions} onTab={onTab} />
+        <DangerZone m={m} pending={pending} onRemove={onRemove} />
+      </Disclosure>
     </div>
   )
 }

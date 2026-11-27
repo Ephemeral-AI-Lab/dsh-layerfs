@@ -2370,40 +2370,21 @@
   font-size: 14px;
   font-weight: 500;
 }
-.imgCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px;
-  max-height: 440px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  list-style: none;
+.imgRow.imgStoredRow {
+  grid-template-columns: 32px minmax(0, 1fr) 110px 216px;
 }
-.imgCard {
+.imgStoredName {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 12px 14px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: 12px;
-  background: var(--dsw-alias-settings-card-fill);
-}
-.imgCardHead {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
-.imgCardName {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+.imgStoredActions {
+  gap: 6px;
+}
+.imgStoredActions button {
+  white-space: nowrap;
 }
 .imgDefault {
   flex: none;
@@ -2415,35 +2396,13 @@
   font-size: 11px;
   line-height: 18px;
 }
-.imgFacts {
-  display: flex;
-  gap: 18px;
-  margin: 0;
-}
-.imgFacts dt {
-  font-size: 11px;
-  color: var(--dsw-alias-label-tertiary);
-}
-.imgFacts dd {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-/* the card's actions sit on its bottom edge, so cards in one row line up; New Sandbox left, Remove right */
-.imgCardActions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: auto -14px -12px;
-  padding: 8px 10px 8px 14px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
 .imgRemove {
   color: var(--dsw-alias-label-secondary);
 }
-.imgRemove:hover {
-  color: var(--lf-tone-danger-fg);
+@media (hover: hover) {
+  .imgRemove:hover {
+    color: var(--lf-tone-danger-fg);
+  }
 }
 .imgStoredFoot p {
   margin: 0;
@@ -2577,6 +2536,9 @@
 @container (max-width: 640px) {
   .imgRow {
     grid-template-columns: 32px minmax(0, 1fr) 84px;
+  }
+  .imgRow.imgStoredRow {
+    grid-template-columns: 32px minmax(0, 1fr) max-content;
   }
   .imgRowSize {
     display: none;
@@ -4448,13 +4410,6 @@ button.mTile:focus-visible {
   .mTech > summary:hover {
     color: var(--dsw-alias-label-primary);
   }
-}
-
-.mTechBody {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 10px;
 }
 
 /* ---------- RD8: stopped Sandbox panel (SB) and non-overview state banners ---------- */

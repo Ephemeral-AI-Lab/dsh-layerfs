@@ -202,12 +202,14 @@
   .hereTableRow > .hereProjects { grid-area: projects; justify-content: flex-start; padding-inline-start: 22px; }
   .hereTableRow > .hereSizeCell { grid-area: size; justify-content: flex-end; justify-self: end; padding-inline-start: 0; }
 }
+.emptyCard {
+  padding: 14px 16px;
+}
 .empty {
   margin: 0;
-  padding: 18px 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: 13px;
-  text-align: center;
+  line-height: 20px;
 }
 .mono {
   font-family: var(--ds-font-family-code);

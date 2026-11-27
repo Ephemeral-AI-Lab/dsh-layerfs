@@ -16,7 +16,7 @@
 }
 
 .listAndPeek[data-peek] {
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 380px;
 }
 
 .toolbar {
@@ -424,6 +424,27 @@
   }
 }
 
+.peekMountsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.peekMountsHead {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.peekMountsCount {
+  font-variant-numeric: tabular-nums;
+}
+
 .peekMounts {
   margin: 0;
   padding: 0;
@@ -436,9 +457,12 @@
   align-items: baseline;
   gap: 8px;
   padding: 6px 0;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12.5px;
   line-height: 18px;
+}
+
+.peekMounts li + li {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .branchName {
@@ -457,6 +481,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+
+.peekActions button {
+  padding-inline: 8px;
 }
 
 .dangerGhost {
@@ -491,7 +519,7 @@
     right: 0;
     bottom: 0;
     z-index: 31;
-    width: min(360px, calc(100vw - 24px));
+    width: min(380px, calc(100vw - 24px));
     max-width: 100%;
     overflow-y: auto;
     border-radius: var(--dsw-radius-xl) 0 0 var(--dsw-radius-xl);

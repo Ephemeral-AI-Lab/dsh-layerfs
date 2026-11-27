@@ -501,10 +501,10 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       </span>
     )
   }
-  const rawFold = (code: string, message: string) => (
+  const rawFold = (code: string, message: string, opts?: { label?: string, body?: string }) => (
     <details className={machinesCss.raw}>
-      <summary>{t('stateRawDetails')}</summary>
-      <code>{code}{message ? ` · ${message}` : ''}</code>
+      <summary>{opts?.label ?? t('stateRawDetails')}</summary>
+      <code>{opts?.body ?? `${code}${message ? ` · ${message}` : ''}`}</code>
     </details>
   )
   const refusal = (stale: { code: string, message: string }, again: () => void, root = false): ReactNode => {
@@ -527,7 +527,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
         <strong>{t('filesMachineStopped', { name })}</strong>
         <span>{t('filesStartToRead')}</span>
         <div className={css.stoppedActions}><LinkButton onClick={again}>{t('filesReadAgain')}</LinkButton></div>
-        <details><summary>{t('filesErrorDetails')}</summary><p>{stale.code} · {stale.message}</p></details>
+        {rawFold(stale.code, stale.message, { label: t('filesErrorDetails') })}
       </div>
     }
     if (sandboxStopped) {
@@ -586,7 +586,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
           <strong>{t('filesMachineStopped', { name })}</strong>
           <span>{t('filesStartToRead')}</span>
           <div className={css.stoppedActions}><LinkButton onClick={again}>{t('filesReadAgain')}</LinkButton></div>
-          <details><summary>{t('filesErrorDetails')}</summary><p>{t('filesStale', { time: stale.at ? clockTime(stale.at) : '—', code: stale.code, message: stale.message })}</p></details>
+          {rawFold(stale.code, stale.message, { label: t('filesErrorDetails'), body: t('filesStale', { time: stale.at ? clockTime(stale.at) : '—', code: stale.code, message: stale.message }) })}
         </div>
       )
     }

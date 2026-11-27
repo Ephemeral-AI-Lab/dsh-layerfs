@@ -247,7 +247,8 @@ test('ui/205 StorePage: header chip, notice banner, and Health › Machine match
 
     // 4. Ok store: no chip, no notice, green Health › Machine
     const okHtml = renderStore('ok-store')
-    assert.ok(!okHtml.includes('data-tone="danger"') && !okHtml.includes('data-tone="neutral"'), `ready StorePage must not show state chip or notice (${lang})`)
+    const okHeadAndNotice = okHtml.slice(0, okHtml.indexOf('role="tabpanel"'))
+    assert.ok(!okHeadAndNotice.includes('data-tone="danger"') && !okHeadAndNotice.includes('data-tone="neutral"') && !okHeadAndNotice.includes('StorePage_noticeRow'), `ready StorePage must not show state chip or notice (${lang})`)
     const okHealthIdx = okHtml.indexOf('data-store-health')
     const okHealth = okHtml.slice(okHealthIdx, okHtml.indexOf('</ul>', okHealthIdx))
     assert.ok(okHealth.includes('data-tone="ok"'), `ready Health › Machine row must be ok (${lang})`)
