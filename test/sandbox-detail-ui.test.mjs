@@ -354,7 +354,7 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
   assert.match(html, /data-sandbox-perf[^>]*><div><dt>Memory<\/dt><dd>256 MiB<\/dd><\/div><div><dt>CPU<\/dt><dd>0\.4 \/ 8<\/dd><\/div>/)
   assert.match(html, /512 MiB/)
   assert.match(html, /data-part="changes"/)
-  assert.match(html, /Changes &amp; overlay/)
+  assert.match(html, /Changes &amp; write layer/)
   assert.match(html, /data-part="files"/)
   assert.match(html, /data-part="runtime"/)
   assert.match(html, /Its own files/)

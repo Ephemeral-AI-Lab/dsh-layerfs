@@ -228,6 +228,13 @@ function WorkspacesCard({
       : undefined
   const nowMs = Date.now()
   const skRows = listedWorkspaces != null && listedWorkspaces > 0 ? Math.min(listedWorkspaces, 3) : 2
+  const busyCount = workspaces.filter((ws) => wsRuns(ws, activity).length > 0).length
+  const wsCounts = workspaces.map((ws) => wsChangeCount(ws, activity))
+  const anyCount = wsCounts.some((c) => c != null)
+  const totalFiles = wsCounts.reduce<number>((sum, c) => sum + (c ?? 0), 0)
+  const anyBytes = workspaces.some((ws) => ws.overlayBytes != null)
+  const totalBytes = anyBytes ? workspaces.reduce((sum, ws) => sum + (ws.overlayBytes ?? 0), 0) : null
+  const changesSub = anyCount && totalFiles === 0 ? t('sbovTileChangesNone') : totalBytes != null ? spaceSize(totalBytes) : null
 
   return (
     <section className={clsx(css.sbPanel, css.sbWsPanel)} data-sandbox-workspaces={name}>
@@ -282,40 +289,56 @@ function WorkspacesCard({
           ) : undefined}
         />
       ) : (
-        <div className={css.sbWsTable} role="table">
-          {workspaces.map((ws) => {
-            const label = workspaceName(ws)
-            const branch = ws.branch && ws.branch !== label ? ws.branch : null
-            const busy = wsRuns(ws, activity).length > 0
-            const doing = formatDoing(ws, activity, uiState, nowMs, t)
-            const count = wsChangeCount(ws, activity)
-            const changes = formatChanges(ws, activity, t)
-            return (
-              <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
-                <span role="cell" className={css.sbWsIdent}>
-                  <span className={css.sbMountName} title={label}>{label}</span>
-                  {branch && <span className={css.sbBranch}>{branch}</span>}
-                </span>
-                <span role="cell" className={css.sbWsCellClip}>
-                  <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
-                </span>
-                <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
-                  {changes || '—'}
-                </span>
-                <span role="cell" className={css.sbWsActions}>
-                  <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
-                    {t('sbWorkspaceTerminal')}
-                  </Button>
-                  {hasFiles && (
-                    <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
-                      {t('sbWorkspaceFiles')}
+        <>
+          <div className={css.sbWsTiles} data-sandbox-tiles={name}>
+            <div className={clsx(css.mTile, css.sbWsTile)}>
+              <span>{t('secWorkspaces')}</span>
+              <b>{workspaces.length}</b>
+              <small className={css.sbTileSub}>
+                {busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle')}
+              </small>
+            </div>
+            <div className={clsx(css.mTile, css.sbWsTile)}>
+              <span>{t('sbListColChanges')}</span>
+              <b>{anyCount ? (totalFiles === 0 ? '0' : totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })) : '—'}</b>
+              {changesSub && <small className={css.sbTileSub}>{changesSub}</small>}
+            </div>
+          </div>
+          <div className={css.sbWsTable} role="table">
+            {workspaces.map((ws) => {
+              const label = workspaceName(ws)
+              const branch = ws.branch && ws.branch !== label ? ws.branch : null
+              const busy = wsRuns(ws, activity).length > 0
+              const doing = formatDoing(ws, activity, uiState, nowMs, t)
+              const count = wsChangeCount(ws, activity)
+              const changes = formatChanges(ws, activity, t)
+              return (
+                <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
+                  <span role="cell" className={css.sbWsIdent}>
+                    <span className={css.sbMountName} title={label}>{label}</span>
+                    {branch && <span className={css.sbBranch}>{branch}</span>}
+                  </span>
+                  <span role="cell" className={css.sbWsCellClip}>
+                    <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
+                  </span>
+                  <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
+                    {changes || '—'}
+                  </span>
+                  <span role="cell" className={css.sbWsActions}>
+                    <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
+                      {t('sbWorkspaceTerminal')}
                     </Button>
-                  )}
-                </span>
-              </div>
-            )
-          })}
-        </div>
+                    {hasFiles && (
+                      <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
+                        {t('sbWorkspaceFiles')}
+                      </Button>
+                    )}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </>
       )}
 
       {mounting && info && (
