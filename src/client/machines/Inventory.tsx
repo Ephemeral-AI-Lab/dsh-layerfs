@@ -23,12 +23,9 @@ import {
   type AvailableView, type Creation, type MachineInfo, type MachineSandbox, thingLook,
 } from './model.ts'
 import { storeSizes, useMachineStats } from './MachineStats.tsx'
-import { liveNote, sandboxLook } from './stats.ts'
+import { liveNote } from './stats.ts'
 import css from './machines.module.css'
 import { chipOpWords, sandboxesEmptyKey } from './notices.ts'
-
-/** A listed Sandbox's look: its record's state, or "Daemon not running" when LayerFS saw its daemon ended (stats.ts). */
-export const lookOf = (b: MachineSandbox) => sandboxLook(b, (x) => thingLook('sandbox', x))
 
 /** Whether a Sandbox needs you: its state resolves to unexpectedly stopped while its machine runs. */
 export function sandboxNeedsYou(b: MachineSandbox, m?: string | Pick<MachineInfo, 'state'> | null): boolean {

@@ -23,9 +23,8 @@ import { LogsPage, type LogsT } from '../logs/index.tsx'
 import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
 import { MachineDetail } from '../machines/MachineDetail.tsx'
-import { NewSandboxDialog } from '../machines/Sandboxes.tsx'
-import { canAddMachine, shortSandbox, supports, type AvailableView, type MachineInfo } from '../machines/model.ts'
-import { machineBlock } from '../machines/needs.ts'
+import { NewSandboxDialog, machineSupportsNewSandbox, projectSupportsMachine } from '../machines/Sandboxes.tsx'
+import { canAddMachine, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { SandboxDetail } from '../machines/SandboxDetail.tsx'
 import { PresetsDialog, type PresetsT } from '../presets/index.tsx'
 import { projectDialog } from '../projects/dialog.ts'
@@ -57,11 +56,7 @@ const POLL_MS = 15_000
 
 /** Mirror NewSandboxDialog's project filter. A stopped machine can start as part of creation. */
 function sandboxMachines(view: AvailableView, projects: readonly ProjectSummary[]): MachineInfo[] {
-  const sqliteHosts = new Set(projects.filter((p) => p.kind === 'sqlite').map((p) => p.machine))
-  const hasPostgres = projects.some((p) => p.kind === 'postgresql')
-  return view.machines.filter((m) => (m.state === 'ready' || m.state === 'stopped') && !machineBlock(m, view) && (
-    (sqliteHosts.has(m.name) && supports(m, 'sqlite') !== false) || (hasPostgres && supports(m, 'postgresql_sandbox') === true)
-  ))
+  return view.machines.filter((m) => machineSupportsNewSandbox(m, view) && projects.some((p) => projectSupportsMachine(p, m)))
 }
 
 /** The props the DSH `main` slot renderer gives the Storage page: Storage's `t`, and the Machines controller's face with its `t`. */

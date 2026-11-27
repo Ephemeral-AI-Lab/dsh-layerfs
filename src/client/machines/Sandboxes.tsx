@@ -18,7 +18,7 @@ import {
   BUILT_IN, SANDBOX_NAME, clearingCall, gib, opWords, projectRef, shortImage, stateLook, supports,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView, type ProjectSummary, type SandboxActivity, type SandboxInfo,
 } from './model.ts'
-import { nativeGlyphOs, osOfView } from './needs.ts'
+import { machineBlock, nativeGlyphOs, osOfView } from './needs.ts'
 import { statsAskable } from './stats.ts'
 import { isLowSpace, useSpaceOffered } from './SpaceViews.tsx'
 import { cachedAnswer, useQuery, type Query } from '../ui/use-query.ts'
@@ -225,6 +225,14 @@ export function projectSupportsMachine(
     : p.kind === 'postgresql' && supports(m, 'postgresql_sandbox') === true
 }
 
+/** Whether `machine` is ready (or stopped and startable without a platform block) for creating a Sandbox. */
+export function machineSupportsNewSandbox(
+  m: Pick<MachineInfo, 'state' | 'platform'>,
+  view: Parameters<typeof machineBlock>[1] | null,
+): boolean {
+  return (m.state === 'ready' || m.state === 'stopped') && (!view || !machineBlock(m, view))
+}
+
 function useProjectBranches(project: string): { names: string[], loading: boolean, error: unknown } {
   const { api } = useMachinesContext()
   const key = project ? `project-branches:${project}` : undefined
@@ -316,6 +324,10 @@ export function NewSandboxDialog({
   const { t, tw, projects: readProjects, createSandbox, readSandbox, refusal, openStorageTab, useCreations, useMachines } = useMachinesContext()
   const fleet = useMachines((s) => (s.data?.available ? s.data : null))
   const knownMachines = useMemo(() => fleet?.machines ?? (initialMachine ? [initialMachine] : []), [fleet, initialMachine])
+  const usableMachines = useMemo(
+    () => knownMachines.filter((m) => machineSupportsNewSandbox(m, fleet)),
+    [knownMachines, fleet],
+  )
   const lockedMachine = initialMachine && initialProject === undefined && from === undefined ? initialMachine : null
   const creations = useCreations((all) => all)
   // names a create still running (or failed, until dismissed) holds
@@ -331,9 +343,9 @@ export function NewSandboxDialog({
   const eligible = useMemo(() => {
     const all = projects.data ?? []
     if (lockedMachine) return all.filter((p) => projectSupportsMachine(p, lockedMachine))
-    if (knownMachines.length > 0) return all.filter((p) => knownMachines.some((m) => projectSupportsMachine(p, m)))
+    if (fleet || initialMachine) return all.filter((p) => usableMachines.some((m) => projectSupportsMachine(p, m)))
     return all
-  }, [projects.data, lockedMachine, knownMachines])
+  }, [projects.data, lockedMachine, fleet, initialMachine, usableMachines])
 
   const initialMount = initialBranch && initialBranch !== 'main' ? initialBranch : ''
   const [project, setProject] = useState(initialProject ?? '')
@@ -346,19 +358,17 @@ export function NewSandboxDialog({
   const uncertain = (error as { code?: string } | null)?.code === 'Unknown'
 
   const selectedProj = eligible.find((p) => p.key === project) ?? (projects.data ?? []).find((p) => p.key === project) ?? null
-  const pgMachines = useMemo(() => knownMachines.filter((m) => supports(m, 'postgresql_sandbox') === true), [knownMachines])
+  const pgMachines = useMemo(() => usableMachines.filter((m) => supports(m, 'postgresql_sandbox') === true), [usableMachines])
   const targetMachine = useMemo<MachineInfo | null>(() => {
     if (lockedMachine) return lockedMachine
     if (selectedProj?.kind === 'sqlite') {
-      return knownMachines.find((m) => m.name === selectedProj.machine)
-        ?? (initialMachine?.name === selectedProj.machine ? initialMachine : null)
+      return usableMachines.find((m) => m.name === selectedProj.machine) ?? null
     }
     if (selectedProj?.kind === 'postgresql') {
-      return pgMachines.find((m) => m.name === machineName)
-        ?? (initialMachine && supports(initialMachine, 'postgresql_sandbox') === true ? initialMachine : pgMachines[0] ?? null)
+      return pgMachines.find((m) => m.name === machineName) ?? pgMachines[0] ?? null
     }
-    return knownMachines.find((m) => m.name === machineName) ?? initialMachine ?? null
-  }, [lockedMachine, selectedProj, knownMachines, initialMachine, pgMachines, machineName])
+    return usableMachines.find((m) => m.name === machineName) ?? null
+  }, [lockedMachine, selectedProj, usableMachines, pgMachines, machineName])
 
   const images = useSandboxImages(targetMachine)
   const answer = images.data ?? null
