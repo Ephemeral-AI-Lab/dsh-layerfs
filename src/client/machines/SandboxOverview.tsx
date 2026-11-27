@@ -60,19 +60,6 @@ export interface SandboxOverviewProps {
   hasLog?: boolean | undefined
 }
 
-/**
- * Design prototype (SB-OVERVIEW-POLISH): `localStorage['sbov-polish']` picks a
- * layout, 'a' (one grid, cards), 'b' (headings outside, unboxed lists) or 'c'
- * (technical details in the side column). Unset keeps the f2e2e2c layout.
- */
-type Polish = 'a' | 'b' | 'c' | null
-function readPolish(): Polish {
-  try {
-    const v = localStorage.getItem('sbov-polish')
-    return v === 'a' || v === 'b' || v === 'c' ? v : null
-  } catch { return null }
-}
-
 export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
   const {
     name, machine, machineTitle, uiState, info, listed, listedWorkspaces = null, endedAt,
@@ -89,8 +76,6 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
     () => (metrics && metricsOffered && snapshot.loaded ? sandboxFigures(snapshot, name)?.closedAt ?? null : null),
     [metrics, metricsOffered, snapshot, name],
   )
-  const v = readPolish()
-  const techV = v === 'c' ? 'b' : v
 
   if (uiState === 'stopped') {
     return (
@@ -117,7 +102,7 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           space={space}
           m={m}
         />
-        <TechDetails info={info} machine={machine} v={techV} />
+        <TechDetails info={info} machine={machine} />
       </div>
     )
   }
@@ -131,16 +116,15 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           branches={listed?.branches ?? null}
           onMachine={onMachine}
         />
-        <TechDetails info={info} machine={machine} v={techV} />
+        <TechDetails info={info} machine={machine} />
       </div>
     )
   }
 
   return (
     <div className={css.sbOverview} data-sandbox-overview={name}>
-      <div className={css.sbOvGrid} data-polish={v ?? undefined}>
+      <div className={css.sbOvGrid}>
         <WorkspacesSection
-          v={v}
           name={name}
           info={info}
           listedWorkspaces={listed?.workspaces ?? listedWorkspaces}
@@ -162,11 +146,9 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           snapshot={snapshot}
           space={space}
           m={m}
-          v={v}
-          after={v === 'c' ? <TechDetails info={info} machine={machine} v="c" /> : undefined}
         />
       </div>
-      {v !== 'c' && <TechDetails info={info} machine={machine} v={v} />}
+      <TechDetails info={info} machine={machine} />
     </div>
   )
 }
@@ -218,9 +200,8 @@ function formatChanges(
 }
 
 function WorkspacesSection({
-  v, name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
+  name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
 }: {
-  v: Polish
   name: string
   info: SandboxInfo | null
   listedWorkspaces: number | null
@@ -251,43 +232,18 @@ function WorkspacesSection({
   const wsCounts = workspaces.map((ws) => wsChangeCount(ws, activity))
   const anyCount = wsCounts.some((c) => c != null)
   const totalFiles = wsCounts.reduce<number>((sum, c) => sum + (c ?? 0), 0)
-  const anyBytes = workspaces.some((ws) => ws.overlayBytes != null)
-  const totalBytes = anyBytes ? workspaces.reduce((sum, ws) => sum + (ws.overlayBytes ?? 0), 0) : null
-  const changesSub = anyCount && totalFiles === 0 ? t('sbovTileChangesNone') : totalBytes != null ? spaceSize(totalBytes) : null
   const filesText = totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })
   const summary = info && workspaces.length > 0 ? [
     busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle'),
-    anyCount ? (totalFiles === 0 ? t('sbovTileChangesNone') : t('sbpUncommitted', { files: filesText })) : null,
+    anyCount ? (totalFiles === 0 ? t('sbovTileChangesNone') : t('sbWsUncommitted', { files: filesText })) : null,
   ].filter(Boolean) : []
-  const mountButton = offer.show ? (
-    <Button
-      variant="outline"
-      size="sm"
-      icon={<IconPlusOutlineRegular size={13} />}
-      disabled={!canMount}
-      title={mountTip}
-      onClick={() => setMounting(true)}
-    >
-      {t('actMount')}
-    </Button>
-  ) : null
-  // Option A: the title and the mount button head the table card itself.
-  const cardHead = v === 'a' ? (
-    <div className={css.sbpCardHead}>
-      <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
-      <div className={css.sbPanelAside}>
-        {!info && listedWorkspaces != null && <span>{t('sbovMounted', { n: String(listedWorkspaces) })}</span>}
-        {mountButton}
-      </div>
-    </div>
-  ) : null
 
   return (
     <>
-      {v !== 'a' && <header className={css.sbWsSectionHead}>
-        <div className={css.sbpHeadTitle}>
+      <header className={css.sbWsSectionHead}>
+        <div className={css.sbWsHeadTitle}>
           <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
-          {(v === 'b' || v === 'c') && summary.map((x) => <span key={x} className={css.sbpHeadNote}>{x}</span>)}
+          {summary.map((x) => <span key={x} className={css.sbWsHeadNote}>{x}</span>)}
         </div>
         <div className={css.sbPanelAside}>
           {!info && listedWorkspaces != null && (
@@ -306,12 +262,11 @@ function WorkspacesSection({
             </Button>
           )}
         </div>
-      </header>}
+      </header>
 
       <div className={css.sbWsBody} data-sandbox-workspaces={name}>
         {!info ? (
           <div className={css.sbPanel}>
-            {cardHead}
             {loading && error == null ? (
               <MachineSkeleton label={t('readingSandbox')}>
                 {Array.from({ length: skRows }, (_, i) => (
@@ -330,7 +285,6 @@ function WorkspacesSection({
           </div>
         ) : workspaces.length === 0 ? (
           <div className={css.sbPanel}>
-            {cardHead}
             <MachineEmpty
               compact
               title={t('sbNoWorkspacesBody')}
@@ -342,73 +296,46 @@ function WorkspacesSection({
             />
           </div>
         ) : (
-          <>
-            {(v === null || v === 'a') && <div className={css.sbWsTiles} data-sandbox-tiles={name}>
-              {v === 'a' ? (
-                <div className={clsx(css.mTile, css.sbWsTile)}>
-                  <span>{t('sbpBusy')}</span>
-                  <b>{busyCount}</b>
-                  <small className={css.sbTileSub}>
-                    {workspaces.length === 1 ? t('sbpOfTotalOne') : t('sbpOfTotalN', { n: String(workspaces.length) })}
-                  </small>
-                </div>
-              ) : (
-                <div className={clsx(css.mTile, css.sbWsTile)}>
-                  <span>{t('secWorkspaces')}</span>
-                  <b>{workspaces.length}</b>
-                  <small className={css.sbTileSub}>
-                    {busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle')}
-                  </small>
-                </div>
-              )}
-              <div className={clsx(css.mTile, css.sbWsTile)}>
-                <span>{t('sbListColChanges')}</span>
-                <b>{anyCount ? (totalFiles === 0 ? '0' : totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })) : '—'}</b>
-                {changesSub && <small className={css.sbTileSub}>{changesSub}</small>}
-              </div>
-            </div>}
-            <div className={css.sbWsTable} role="table">
-              {cardHead}
-              <div className={css.sbWsHead} role="row">
-                <span role="columnheader">{t(v === null ? 'sbovColWorkspace' : 'sbpColName')}</span>
-                <span role="columnheader">{t('sbListColDoing')}</span>
-                <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
-                <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
-              </div>
-              {workspaces.map((ws) => {
-                const label = workspaceName(ws)
-                const branch = ws.branch && ws.branch !== label ? ws.branch : null
-                const busy = wsRuns(ws, activity).length > 0
-                const doing = formatDoing(ws, activity, uiState, nowMs, t)
-                const count = wsChangeCount(ws, activity)
-                const changes = formatChanges(ws, activity, t)
-                return (
-                  <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
-                    <span role="cell" className={css.sbWsIdent}>
-                      <span className={css.sbMountName} title={label}>{label}</span>
-                      {branch && <span className={css.sbBranch}>{branch}</span>}
-                    </span>
-                    <span role="cell" className={css.sbWsCellClip}>
-                      <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
-                    </span>
-                    <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
-                      {changes || '—'}
-                    </span>
-                    <span role="cell" className={css.sbWsActions}>
-                      <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
-                        {t('sbWorkspaceTerminal')}
-                      </Button>
-                      {hasFiles && (
-                        <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
-                          {t('sbWorkspaceFiles')}
-                        </Button>
-                      )}
-                    </span>
-                  </div>
-                )
-              })}
+          <div className={css.sbWsTable} role="table">
+            <div className={css.sbWsHead} role="row">
+              <span role="columnheader">{t('sbWsColName')}</span>
+              <span role="columnheader">{t('sbListColDoing')}</span>
+              <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
+              <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
             </div>
-          </>
+            {workspaces.map((ws) => {
+              const label = workspaceName(ws)
+              const branch = ws.branch && ws.branch !== label ? ws.branch : null
+              const busy = wsRuns(ws, activity).length > 0
+              const doing = formatDoing(ws, activity, uiState, nowMs, t)
+              const count = wsChangeCount(ws, activity)
+              const changes = formatChanges(ws, activity, t)
+              return (
+                <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
+                  <span role="cell" className={css.sbWsIdent}>
+                    <span className={css.sbMountName} title={label}>{label}</span>
+                    {branch && <span className={css.sbBranch}>{branch}</span>}
+                  </span>
+                  <span role="cell" className={css.sbWsCellClip}>
+                    <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
+                  </span>
+                  <span role="cell" className={css.sbWsChanges} data-none={count === 0 || undefined}>
+                    {changes || '—'}
+                  </span>
+                  <span role="cell" className={css.sbWsActions}>
+                    <Button variant="ghost" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onWorkspaces(ws.ws)}>
+                      {t('sbWorkspaceTerminal')}
+                    </Button>
+                    {hasFiles && (
+                      <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpenFiles(ws.path)}>
+                        {t('sbWorkspaceFiles')}
+                      </Button>
+                    )}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
         )}
 
         {mounting && info && (
@@ -513,10 +440,8 @@ function useSpaceData(
 }
 
 function SpaceSideCard({
-  name, uiState, metrics, metricsOffered, snapshot, space, m, v = null, after,
+  name, uiState, metrics, metricsOffered, snapshot, space, m,
 }: {
-  v?: Polish
-  after?: ReactNode
   name: string
   uiState: string
   metrics: boolean
@@ -527,51 +452,43 @@ function SpaceSideCard({
 }): ReactNode {
   const { t } = useMachinesContext()
   const fig = useSpaceData(name, uiState, metrics, metricsOffered, snapshot, space, m)
-  const outside = v === 'b' || v === 'c'
 
-  const card = (
-    <section className={clsx(css.sbPanel, css.sbSpaceSide)} data-sandbox-disk={name}>
-      {!outside && <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>}
-      <div className={css.sbSpaceBig} data-sandbox-disk-total={fig.total ? '' : undefined}>{fig.total ?? '—'}</div>
-      {fig.loading ? (
-        <Loading label={t('sbovReadingDisk')} />
-      ) : fig.note ? (
-        <p className={css.mSpaceNote}>{fig.note}</p>
-      ) : fig.parts ? (
-        <>
-          <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
-            {fig.sum > 0 && fig.parts.map((x) => x.size > 0 && (
-              <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / fig.sum) * 100}%` }} />
-            ))}
-          </div>
-          <ul className={css.sbSideLegend}>
-            {fig.parts.map((x) => (
-              <li key={x.key} data-part={x.key}>
-                <span>{x.label}</span>
-                <b>{spaceSize(x.size)}</b>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {(fig.mem || fig.cpu) && (
-        <dl className={css.sbSideFacts} data-sandbox-perf>
-          {fig.mem && <div><dt>{t('memory')}</dt><dd>{fig.mem}</dd></div>}
-          {fig.cpu && <div><dt>{t('cpu')}</dt><dd>{fig.cpu}</dd></div>}
-        </dl>
-      )}
-    </section>
-  )
-  if (!outside) return card
-  // Options B and C: the heading sits outside the card, on the Workspace heading's line.
   return (
     <>
-      <header className={css.sbpSideHead}>
+      <header className={css.sbSpaceSideHead}>
         <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>
       </header>
-      <div className={css.sbpSideCol}>
-        {card}
-        {after}
+      <div className={css.sbSpaceSideCol}>
+        <section className={clsx(css.sbPanel, css.sbSpaceSide)} data-sandbox-disk={name}>
+          <div className={css.sbSpaceBig} data-sandbox-disk-total={fig.total ? '' : undefined}>{fig.total ?? '—'}</div>
+          {fig.loading ? (
+            <Loading label={t('sbovReadingDisk')} />
+          ) : fig.note ? (
+            <p className={css.mSpaceNote}>{fig.note}</p>
+          ) : fig.parts ? (
+            <>
+              <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+                {fig.sum > 0 && fig.parts.map((x) => x.size > 0 && (
+                  <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / fig.sum) * 100}%` }} />
+                ))}
+              </div>
+              <ul className={css.sbSideLegend}>
+                {fig.parts.map((x) => (
+                  <li key={x.key} data-part={x.key}>
+                    <span>{x.label}</span>
+                    <b>{spaceSize(x.size)}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {(fig.mem || fig.cpu) && (
+            <dl className={css.sbSideFacts} data-sandbox-perf>
+              {fig.mem && <div><dt>{t('memory')}</dt><dd>{fig.mem}</dd></div>}
+              {fig.cpu && <div><dt>{t('cpu')}</dt><dd>{fig.cpu}</dd></div>}
+            </dl>
+          )}
+        </section>
       </div>
     </>
   )
@@ -636,88 +553,29 @@ function TechItem({ label, children, mono, title, ...data }: { label: string, ch
   )
 }
 
-function TechDetails({ info, machine, v = null }: { info: SandboxInfo | null, machine: string, v?: Polish }): ReactNode {
+function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: string }): ReactNode {
   const { t } = useMachinesContext()
   const slots = info ? daemonSlots(info) : null
   const d = info?.daemon
-  const controlSummary = d === undefined ? null : !d ? t('sbProcessNotObserved') : [
-    d.pid != null
-      ? (d.startedAt != null ? t('sbControlProcessRunning', { pid: String(d.pid), time: dateTime(d.startedAt) }) : t('pidOf', { pid: String(d.pid) }))
-      : (d.startedAt != null ? t('sbStartedAt', { time: dateTime(d.startedAt) }) : t('sbControlProcessEnded')),
-    slots ? t('sbControlProcessSlots', { free: String(slots.free), total: String(slots.total) }) : null,
-  ].filter(Boolean).join(' · ')
-
-  if (v !== null) {
-    // Prototype: the control process is split into its parts, so no value wraps.
-    const pid = d ? (d.pid != null ? String(d.pid) : t('sbControlProcessEnded')) : d === null ? t('sbProcessNotObserved') : null
-    const started = d?.startedAt != null ? dateTime(d.startedAt) : null
-    const slotText = slots ? t('sbpSlotsValue', { free: String(slots.free), total: String(slots.total) }) : null
-    const env = (
-      <>
-        <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
-        <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
-        <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
-        <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
-      </>
-    )
-    const control = (
-      <>
-        <TechItem label={t('sbpPid')} mono data-sbov="control">{pid}</TechItem>
-        <TechItem label={t('sbpStarted')} data-sbov="started">{started}</TechItem>
-        <TechItem label={t('sbpSlots')} data-sbov="slots">{slotText}</TechItem>
-      </>
-    )
-    if (v === 'a') {
-      return (
-        <details className={css.mTech} data-sandbox-tech data-polish="a">
-          <summary>{t('secTech')}</summary>
-          <div className={css.sbpTechGrid}>
-            <section className={css.sbPanel}>
-              <h3 className={css.sbpCardTitle}>{t('sbpEnv')}</h3>
-              <dl className={css.sbpFacts2}>{env}</dl>
-            </section>
-            <section className={css.sbPanel}>
-              <h3 className={css.sbpCardTitle}>{t('sbovDaemon')}</h3>
-              <dl className={css.sbpRows}>{control}</dl>
-            </section>
-          </div>
-        </details>
-      )
-    }
-    if (v === 'b') {
-      return (
-        <details className={css.mTech} data-sandbox-tech data-polish="b">
-          <summary>{t('secTech')}</summary>
-          <div className={css.sbpTechGrid}>
-            <dl className={css.sbpList}>{env}</dl>
-            <dl className={css.sbpList}>{control}</dl>
-          </div>
-        </details>
-      )
-    }
-    return (
-      <details className={clsx(css.mTech, css.sbpTechSide)} data-sandbox-tech data-polish="c">
-        <summary>{t('secTech')}</summary>
-        <dl className={css.sbpList}>{env}</dl>
-        <h3 className={css.sbpListTitle}>{t('sbovDaemon')}</h3>
-        <dl className={css.sbpList}>{control}</dl>
-      </details>
-    )
-  }
+  const pid = d ? (d.pid != null ? String(d.pid) : t('sbControlProcessEnded')) : d === null ? t('sbProcessNotObserved') : null
+  const started = d?.startedAt != null ? dateTime(d.startedAt) : null
+  const slotText = slots ? t('sbTechSlotsValue', { free: String(slots.free), total: String(slots.total) }) : null
 
   return (
     <details className={css.mTech} data-sandbox-tech>
       <summary>{t('secTech')}</summary>
-      <div className={css.mTechBody}>
-        <div className={css.mPanel}>
-          <dl className={css.sbTechFacts}>
-            <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
-            <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
-            <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
-            <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
-            <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
-          </dl>
-        </div>
+      <div className={css.sbTechGrid}>
+        <dl className={css.sbTechList}>
+          <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
+          <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
+          <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
+          <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+        </dl>
+        <dl className={css.sbTechList}>
+          <TechItem label={t('sbTechPid')} mono data-sbov="control">{pid}</TechItem>
+          <TechItem label={t('sbTechStarted')} data-sbov="started">{started}</TechItem>
+          <TechItem label={t('sbTechSlots')} data-sbov="slots">{slotText}</TechItem>
+        </dl>
       </div>
     </details>
   )

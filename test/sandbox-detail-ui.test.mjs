@@ -245,13 +245,14 @@ function render(node, lang = 'en', opts = {}) {
 
 test('RD7 locale keys match EN/ZH placeholders and remove Daemon from RD7 UI text', () => {
   const rd7Keys = [
-    'tabDaemonLog', 'openDaemonLog', 'daemonLogOf', 'filesLogInSandbox', 'roleLog', 'sbovDaemon',
+    'tabDaemonLog', 'openDaemonLog', 'daemonLogOf', 'filesLogInSandbox', 'roleLog',
     'onBranch', 'metaCreated', 'secWorkspaces', 'secSpace', 'secTech',
     'spaceChanges', 'spaceOwn', 'spaceRuntime',
     'actOpenTerminal', 'actMount', 'actDiagnose', 'actCopyName', 'actDelete', 'actContinue', 'actStartMachine',
     'sbActionsMenu', 'sbWorkspaceMount', 'sbWorkspaceTerminal', 'sbWorkspaceFiles',
     'changesOne', 'changesN', 'changesNone', 'doingBusy', 'sbMountDisabledStopped', 'sbMountDisabledFull',
-    'sbControlProcessRunning', 'sbControlProcessEnded', 'sbControlProcessSlots', 'sbNoWorkspacesBody', 'sbSpaceUnknown',
+    'sbWsColName', 'sbWsUncommitted', 'sbTechPid', 'sbTechStarted', 'sbTechSlots', 'sbTechSlotsValue',
+    'sbControlProcessEnded', 'sbProcessNotObserved', 'sbNoWorkspacesBody', 'sbSpaceUnknown',
   ]
   const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
   for (const k of rd7Keys) {
@@ -340,7 +341,10 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
     hasFiles: true,
   }))
   assert.match(html, /<h2[^>]*>Workspaces<\/h2>/)
-  assert.match(html, /<span>Workspaces<\/span><b>2<\/b>/)
+  assert.match(html, /1 running a command/)
+  assert.match(html, /1 file uncommitted/)
+  assert.doesNotMatch(html, /data-sandbox-tiles/)
+  assert.match(html, /<span role="columnheader">Name<\/span>/)
   assert.match(html, /Mount a Workspace…/)
   assert.match(html, /ws-1/)
   assert.match(html, /feat\/rd7/)
@@ -364,7 +368,10 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
   assert.match(html, /Technical details/)
   assert.match(html, /overlayfs/)
   assert.match(html, /sb-1234567890/)
-  assert.match(html, /Control process/)
+  assert.match(html, /<dt>PID<\/dt><dd[^>]*>4321<\/dd>/)
+  assert.match(html, /<dt>Started<\/dt><dd>[^<]+<\/dd>/)
+  assert.match(html, /<dt>Slots<\/dt><dd>4 of 5 free<\/dd>/)
+  assert.doesNotMatch(html, /Control process/)
   assert.doesNotMatch(html, /<details[^>]*open/)
   assert.doesNotMatch(html, /data-sandbox-details=/)
   assert.doesNotMatch(html, /data-ov-usage=/)
