@@ -60,6 +60,19 @@ export interface SandboxOverviewProps {
   hasLog?: boolean | undefined
 }
 
+/**
+ * Design prototype (SB-OVERVIEW-POLISH): `localStorage['sbov-polish']` picks a
+ * layout, 'a' (one grid, cards), 'b' (headings outside, unboxed lists) or 'c'
+ * (technical details in the side column). Unset keeps the f2e2e2c layout.
+ */
+type Polish = 'a' | 'b' | 'c' | null
+function readPolish(): Polish {
+  try {
+    const v = localStorage.getItem('sbov-polish')
+    return v === 'a' || v === 'b' || v === 'c' ? v : null
+  } catch { return null }
+}
+
 export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
   const {
     name, machine, machineTitle, uiState, info, listed, listedWorkspaces = null, endedAt,
@@ -76,6 +89,8 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
     () => (metrics && metricsOffered && snapshot.loaded ? sandboxFigures(snapshot, name)?.closedAt ?? null : null),
     [metrics, metricsOffered, snapshot, name],
   )
+  const v = readPolish()
+  const techV = v === 'c' ? 'b' : v
 
   if (uiState === 'stopped') {
     return (
@@ -102,7 +117,7 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           space={space}
           m={m}
         />
-        <TechDetails info={info} machine={machine} />
+        <TechDetails info={info} machine={machine} v={techV} />
       </div>
     )
   }
@@ -116,15 +131,16 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           branches={listed?.branches ?? null}
           onMachine={onMachine}
         />
-        <TechDetails info={info} machine={machine} />
+        <TechDetails info={info} machine={machine} v={techV} />
       </div>
     )
   }
 
   return (
     <div className={css.sbOverview} data-sandbox-overview={name}>
-      <div className={css.sbOvGrid}>
+      <div className={css.sbOvGrid} data-polish={v ?? undefined}>
         <WorkspacesSection
+          v={v}
           name={name}
           info={info}
           listedWorkspaces={listed?.workspaces ?? listedWorkspaces}
@@ -146,9 +162,11 @@ export function SandboxOverview(p: SandboxOverviewProps): ReactNode {
           snapshot={snapshot}
           space={space}
           m={m}
+          v={v}
+          after={v === 'c' ? <TechDetails info={info} machine={machine} v="c" /> : undefined}
         />
       </div>
-      <TechDetails info={info} machine={machine} />
+      {v !== 'c' && <TechDetails info={info} machine={machine} v={v} />}
     </div>
   )
 }
@@ -200,8 +218,9 @@ function formatChanges(
 }
 
 function WorkspacesSection({
-  name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
+  v, name, info, listedWorkspaces, loading, error, onRetry, activity, uiState, hasFiles, onWorkspaces, onOpenFiles, onChanged,
 }: {
+  v: Polish
   name: string
   info: SandboxInfo | null
   listedWorkspaces: number | null
@@ -235,11 +254,41 @@ function WorkspacesSection({
   const anyBytes = workspaces.some((ws) => ws.overlayBytes != null)
   const totalBytes = anyBytes ? workspaces.reduce((sum, ws) => sum + (ws.overlayBytes ?? 0), 0) : null
   const changesSub = anyCount && totalFiles === 0 ? t('sbovTileChangesNone') : totalBytes != null ? spaceSize(totalBytes) : null
+  const filesText = totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })
+  const summary = info && workspaces.length > 0 ? [
+    busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle'),
+    anyCount ? (totalFiles === 0 ? t('sbovTileChangesNone') : t('sbpUncommitted', { files: filesText })) : null,
+  ].filter(Boolean) : []
+  const mountButton = offer.show ? (
+    <Button
+      variant="outline"
+      size="sm"
+      icon={<IconPlusOutlineRegular size={13} />}
+      disabled={!canMount}
+      title={mountTip}
+      onClick={() => setMounting(true)}
+    >
+      {t('actMount')}
+    </Button>
+  ) : null
+  // Option A: the title and the mount button head the table card itself.
+  const cardHead = v === 'a' ? (
+    <div className={css.sbpCardHead}>
+      <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
+      <div className={css.sbPanelAside}>
+        {!info && listedWorkspaces != null && <span>{t('sbovMounted', { n: String(listedWorkspaces) })}</span>}
+        {mountButton}
+      </div>
+    </div>
+  ) : null
 
   return (
     <>
-      <header className={css.sbWsSectionHead}>
-        <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
+      {v !== 'a' && <header className={css.sbWsSectionHead}>
+        <div className={css.sbpHeadTitle}>
+          <h2 className={css.sbPanelTitle}>{t('secWorkspaces')}</h2>
+          {(v === 'b' || v === 'c') && summary.map((x) => <span key={x} className={css.sbpHeadNote}>{x}</span>)}
+        </div>
         <div className={css.sbPanelAside}>
           {!info && listedWorkspaces != null && (
             <span>{t('sbovMounted', { n: String(listedWorkspaces) })}</span>
@@ -257,11 +306,12 @@ function WorkspacesSection({
             </Button>
           )}
         </div>
-      </header>
+      </header>}
 
       <div className={css.sbWsBody} data-sandbox-workspaces={name}>
         {!info ? (
           <div className={css.sbPanel}>
+            {cardHead}
             {loading && error == null ? (
               <MachineSkeleton label={t('readingSandbox')}>
                 {Array.from({ length: skRows }, (_, i) => (
@@ -280,6 +330,7 @@ function WorkspacesSection({
           </div>
         ) : workspaces.length === 0 ? (
           <div className={css.sbPanel}>
+            {cardHead}
             <MachineEmpty
               compact
               title={t('sbNoWorkspacesBody')}
@@ -292,23 +343,34 @@ function WorkspacesSection({
           </div>
         ) : (
           <>
-            <div className={css.sbWsTiles} data-sandbox-tiles={name}>
-              <div className={clsx(css.mTile, css.sbWsTile)}>
-                <span>{t('secWorkspaces')}</span>
-                <b>{workspaces.length}</b>
-                <small className={css.sbTileSub}>
-                  {busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle')}
-                </small>
-              </div>
+            {(v === null || v === 'a') && <div className={css.sbWsTiles} data-sandbox-tiles={name}>
+              {v === 'a' ? (
+                <div className={clsx(css.mTile, css.sbWsTile)}>
+                  <span>{t('sbpBusy')}</span>
+                  <b>{busyCount}</b>
+                  <small className={css.sbTileSub}>
+                    {workspaces.length === 1 ? t('sbpOfTotalOne') : t('sbpOfTotalN', { n: String(workspaces.length) })}
+                  </small>
+                </div>
+              ) : (
+                <div className={clsx(css.mTile, css.sbWsTile)}>
+                  <span>{t('secWorkspaces')}</span>
+                  <b>{workspaces.length}</b>
+                  <small className={css.sbTileSub}>
+                    {busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle')}
+                  </small>
+                </div>
+              )}
               <div className={clsx(css.mTile, css.sbWsTile)}>
                 <span>{t('sbListColChanges')}</span>
                 <b>{anyCount ? (totalFiles === 0 ? '0' : totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })) : '—'}</b>
                 {changesSub && <small className={css.sbTileSub}>{changesSub}</small>}
               </div>
-            </div>
+            </div>}
             <div className={css.sbWsTable} role="table">
+              {cardHead}
               <div className={css.sbWsHead} role="row">
-                <span role="columnheader">{t('sbovColWorkspace')}</span>
+                <span role="columnheader">{t(v === null ? 'sbovColWorkspace' : 'sbpColName')}</span>
                 <span role="columnheader">{t('sbListColDoing')}</span>
                 <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
                 <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
@@ -451,8 +513,10 @@ function useSpaceData(
 }
 
 function SpaceSideCard({
-  name, uiState, metrics, metricsOffered, snapshot, space, m,
+  name, uiState, metrics, metricsOffered, snapshot, space, m, v = null, after,
 }: {
+  v?: Polish
+  after?: ReactNode
   name: string
   uiState: string
   metrics: boolean
@@ -463,10 +527,11 @@ function SpaceSideCard({
 }): ReactNode {
   const { t } = useMachinesContext()
   const fig = useSpaceData(name, uiState, metrics, metricsOffered, snapshot, space, m)
+  const outside = v === 'b' || v === 'c'
 
-  return (
+  const card = (
     <section className={clsx(css.sbPanel, css.sbSpaceSide)} data-sandbox-disk={name}>
-      <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>
+      {!outside && <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>}
       <div className={css.sbSpaceBig} data-sandbox-disk-total={fig.total ? '' : undefined}>{fig.total ?? '—'}</div>
       {fig.loading ? (
         <Loading label={t('sbovReadingDisk')} />
@@ -496,6 +561,19 @@ function SpaceSideCard({
         </dl>
       )}
     </section>
+  )
+  if (!outside) return card
+  // Options B and C: the heading sits outside the card, on the Workspace heading's line.
+  return (
+    <>
+      <header className={css.sbpSideHead}>
+        <h2 className={css.sbPanelTitle}>{t('secSpace')}</h2>
+      </header>
+      <div className={css.sbpSideCol}>
+        {card}
+        {after}
+      </div>
+    </>
   )
 }
 
@@ -558,7 +636,7 @@ function TechItem({ label, children, mono, title, ...data }: { label: string, ch
   )
 }
 
-function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: string }): ReactNode {
+function TechDetails({ info, machine, v = null }: { info: SandboxInfo | null, machine: string, v?: Polish }): ReactNode {
   const { t } = useMachinesContext()
   const slots = info ? daemonSlots(info) : null
   const d = info?.daemon
@@ -568,6 +646,64 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
       : (d.startedAt != null ? t('sbStartedAt', { time: dateTime(d.startedAt) }) : t('sbControlProcessEnded')),
     slots ? t('sbControlProcessSlots', { free: String(slots.free), total: String(slots.total) }) : null,
   ].filter(Boolean).join(' · ')
+
+  if (v !== null) {
+    // Prototype: the control process is split into its parts, so no value wraps.
+    const pid = d ? (d.pid != null ? String(d.pid) : t('sbControlProcessEnded')) : d === null ? t('sbProcessNotObserved') : null
+    const started = d?.startedAt != null ? dateTime(d.startedAt) : null
+    const slotText = slots ? t('sbpSlotsValue', { free: String(slots.free), total: String(slots.total) }) : null
+    const env = (
+      <>
+        <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
+        <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
+        <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
+        <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+      </>
+    )
+    const control = (
+      <>
+        <TechItem label={t('sbpPid')} mono data-sbov="control">{pid}</TechItem>
+        <TechItem label={t('sbpStarted')} data-sbov="started">{started}</TechItem>
+        <TechItem label={t('sbpSlots')} data-sbov="slots">{slotText}</TechItem>
+      </>
+    )
+    if (v === 'a') {
+      return (
+        <details className={css.mTech} data-sandbox-tech data-polish="a">
+          <summary>{t('secTech')}</summary>
+          <div className={css.sbpTechGrid}>
+            <section className={css.sbPanel}>
+              <h3 className={css.sbpCardTitle}>{t('sbpEnv')}</h3>
+              <dl className={css.sbpFacts2}>{env}</dl>
+            </section>
+            <section className={css.sbPanel}>
+              <h3 className={css.sbpCardTitle}>{t('sbovDaemon')}</h3>
+              <dl className={css.sbpRows}>{control}</dl>
+            </section>
+          </div>
+        </details>
+      )
+    }
+    if (v === 'b') {
+      return (
+        <details className={css.mTech} data-sandbox-tech data-polish="b">
+          <summary>{t('secTech')}</summary>
+          <div className={css.sbpTechGrid}>
+            <dl className={css.sbpList}>{env}</dl>
+            <dl className={css.sbpList}>{control}</dl>
+          </div>
+        </details>
+      )
+    }
+    return (
+      <details className={clsx(css.mTech, css.sbpTechSide)} data-sandbox-tech data-polish="c">
+        <summary>{t('secTech')}</summary>
+        <dl className={css.sbpList}>{env}</dl>
+        <h3 className={css.sbpListTitle}>{t('sbovDaemon')}</h3>
+        <dl className={css.sbpList}>{control}</dl>
+      </details>
+    )
+  }
 
   return (
     <details className={css.mTech} data-sandbox-tech>
