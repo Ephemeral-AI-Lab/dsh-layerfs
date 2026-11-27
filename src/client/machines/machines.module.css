@@ -2420,6 +2420,7 @@
 }
 /* a long Docker list scrolls in place (about eight rows), the search and Refresh above it stay in view */
 .imgList {
+  container-type: inline-size;
   max-height: 440px;
   margin: 0 -4px;
   padding: 0 4px;
@@ -2533,12 +2534,18 @@
   font-size: 11.5px;
   white-space: nowrap;
 }
-@container (max-width: 640px) {
+@container (max-width: 520px) {
   .imgRow {
-    grid-template-columns: 32px minmax(0, 1fr) 84px;
+    grid-template-columns: 32px minmax(0, 1fr) max-content;
   }
   .imgRow.imgStoredRow {
-    grid-template-columns: 32px minmax(0, 1fr) max-content;
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .imgRow.imgStoredRow .imgStoredActions {
+    grid-column: 2;
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
   .imgRowSize {
     display: none;
