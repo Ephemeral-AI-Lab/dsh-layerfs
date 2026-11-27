@@ -292,8 +292,16 @@
   }
 }
 
-.stoppedNotice { display: grid; gap: 6px; min-width: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.stoppedNotice {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 8px;
+  margin-inline-start: -20px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
 .stoppedNotice strong { font-weight: 600; color: var(--dsw-alias-label-primary); }
 .stoppedActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block: 4px; }
-.stoppedNotice summary { cursor: pointer; }
-.stoppedNotice p { margin: 6px 0 0; }

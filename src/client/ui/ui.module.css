@@ -266,6 +266,37 @@
   border-color: var(--lf-tone-warning-border);
 }
 
+.disclosure {
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.disclosure > summary {
+  width: max-content;
+  padding: 4px 0;
+  border-radius: var(--dsw-radius-xs);
+  cursor: pointer;
+  user-select: none;
+}
+
+.disclosure > summary:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .disclosure > summary:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.disclosureBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 10px;
+}
+
 /* ---------- facts: label at the start, value at the end, one ruled line each ---------- */
 
 .facts {

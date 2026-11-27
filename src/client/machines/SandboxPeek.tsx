@@ -42,6 +42,18 @@ function wrapOverlayValue(
   )
 }
 
+function wrapPeekMounts(t: Translate, count: number | null, list: ReactNode): ReactNode {
+  return (
+    <div className={css.peekMountsSection}>
+      <div className={css.peekMountsHead}>
+        <span>{t('secWorkspaces')}</span>
+        {count != null && <span className={css.peekMountsCount}>{count}</span>}
+      </div>
+      {list}
+    </div>
+  )
+}
+
 function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: string, title: string } | undefined): ReactNode {
   const st = r.uiState
   if (st === 'creating' || st === 'deleting') return null
@@ -51,7 +63,7 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
   const workspaces = r.activity && !r.activity.error ? r.activity.workspaces : null
 
   if (workspaces && workspaces.length > 0) {
-    return (
+    return wrapPeekMounts(t, workspaces.length, (
       <ul className={css.peekMounts}>
         {workspaces.map((w, idx) => {
           const label = w.branch || w.name || w.ws || '—'
@@ -88,12 +100,12 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
           )
         })}
       </ul>
-    )
+    ))
   }
 
   if (r.branches && r.branches.length > 0) {
     const single = r.branches.length === 1
-    return (
+    return wrapPeekMounts(t, r.branches.length, (
       <ul className={css.peekMounts}>
         {r.branches.map((branch) => {
           let right: ReactNode
@@ -125,7 +137,7 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
           )
         })}
       </ul>
-    )
+    ))
   }
 
   if (r.branches === null && (st === 'stopped' || st === 'machineDown')) {
@@ -137,14 +149,14 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
         : overlayBytes === 0 && !stale
           ? <span className={css.dim}>{t('changesNone')}</span>
           : <span className={css.dim}>—</span>
-    return (
+    return wrapPeekMounts(t, null, (
       <ul className={css.peekMounts}>
         <li title={useOverlay || stale ? stale?.title : undefined}>
           <span className={css.dim}>{t('branchesUnreadable')}</span>
           {right}
         </li>
       </ul>
-    )
+    ))
   }
 
   return null

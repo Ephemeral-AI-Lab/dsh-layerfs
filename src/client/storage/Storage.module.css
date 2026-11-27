@@ -418,9 +418,10 @@
 
 .danger {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   padding: 14px 16px;
 }
 
@@ -436,6 +437,7 @@
   font-size: 13.5px;
   line-height: 20px;
   font-weight: 500;
+  color: var(--lf-tone-danger-fg);
 }
 
 /* ---------- doctor findings ---------- */
@@ -1053,76 +1055,6 @@
   font-size: 12.5px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
-}
-
-/* Details: the facts the strip leaves out, then removal. */
-.storeDetails {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-.storeDetailsSummary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 0;
-  border-radius: var(--dsw-radius-md);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-  list-style: none;
-  cursor: pointer;
-}
-
-.storeDetailsSummary::-webkit-details-marker {
-  display: none;
-}
-
-/* display:flex drops the native marker: a chevron turns when the details open. */
-.storeDetailsChevron {
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  transition: transform 120ms ease;
-}
-
-.storeDetails[open] > .storeDetailsSummary .storeDetailsChevron {
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .storeDetailsChevron {
-    transition: none;
-  }
-}
-
-@media (hover: hover) {
-  .storeDetailsSummary:hover .storeDetailsChevron {
-    color: var(--dsw-alias-label-primary);
-  }
-}
-
-.storeDetailsSummary:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-link));
-  outline-offset: 2px;
-}
-
-.storeDetailsSummary > .muted {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.storeDetailsBody {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-bottom: 8px;
-}
-
-.dangerRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 4px;
 }
 
 @media (max-width: 860px) {

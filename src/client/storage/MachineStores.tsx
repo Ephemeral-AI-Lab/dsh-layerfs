@@ -15,7 +15,7 @@ import { useMachinesMaybe } from '../machines/context.tsx'
 import { SandboxGlyph } from '../machines/icons.tsx'
 import { locales as machineLocales } from '../machines/locale.ts'
 import { spaceSize } from '../machines/space.ts'
-import { ExplainedButton } from '../ui/index.tsx'
+import { Card, ExplainedButton } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { machineStores, startKind, type StoreKind } from './machine-stores.ts'
 import { StoreGlyph } from './parts.tsx'
@@ -114,10 +114,10 @@ function StoresBoard(props: BoardProps): ReactNode {
         {sqlite
           ? props.sqlite.length
             ? <SqliteHere key={props.machine} machine={props.machine} view={props.view} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} containerRef={stackRef} />
-            : <p className={css.empty}>{words.sqlite.empty}</p>
+            : <Card className={css.emptyCard}><p className={css.empty}>{words.sqlite.empty}</p></Card>
           : props.postgresql.length
             ? <AttachedHere {...props} stores={props.postgresql} />
-            : <p className={css.empty}>{words.postgresql.empty}</p>}
+            : <Card className={css.emptyCard}><p className={css.empty}>{words.postgresql.empty}</p></Card>}
       </section>
     </div>
   )

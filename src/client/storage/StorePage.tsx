@@ -7,7 +7,7 @@
  * (SQLite) or Machines (PostgreSQL: where its Sandboxes run).
  */
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Button, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { DoctorAction } from '../doctor/Doctor.tsx'
 import type { DoctorT } from '../doctor/locale.ts'
@@ -16,6 +16,7 @@ import { useProjectMachines } from '../projects/hooks.ts'
 import { useQuery } from '../ui/use-query.ts'
 import { DangerButton, Empty, Notice, PageHead, StateChip } from '../ui/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
+import { TabBar } from '../ui/TabBar.tsx'
 import { useHostEvents } from './hooks.ts'
 import { JobPanel, OpPanel } from './JobProgress.tsx'
 import type { StorageT } from './locale.ts'
@@ -107,9 +108,14 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const addDisabledReason = storeWaitsFor(s, t, runningJob)
   const labels: Record<StoreTab, string> = {
     overview: t('tabOverview'),
-    projects: `${t('tabProjects')} ${s.projects.length}`,
-    backups: `${t('backupsSection')} ${s.links.length}`,
-    machines: `${t('spTabMachines')} ${(s.attached ?? []).length}`,
+    projects: t('tabProjects'),
+    backups: t('backupsSection'),
+    machines: t('spTabMachines'),
+  }
+  const counts: Partial<Record<StoreTab, number>> = {
+    projects: s.projects.length,
+    backups: s.links.length,
+    machines: (s.attached ?? []).length,
   }
   // a Store of an older format, as its stats read found it (its records still say ready)
   const outdated = !stats.data && storeUnread(stats.error)?.outdated
@@ -150,8 +156,15 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
       ) : null}
       {current ? <JobPanel job={current} t={t} onRetry={() => on.retry(current)} onDismiss={() => on.dismiss(current)} onStop={on.stopJob ? () => on.stopJob!(current) : undefined} onCheck={on.checkJob ? () => on.checkJob!(current) : undefined} /> : s.state === 'busy' && s.op ? <OpPanel store={s} t={t} /> : null}
 
-      <SegmentedTabs size="sm" className={tabCss.tabs} label={t('spTabs', { name: s.name })} value={tab} onChange={(v) => setTab(v as StoreTab)}
-        items={tabs.map((x) => ({ value: x, label: labels[x], id: `${ids}-${x}`, panelId: `${ids}-${x}-panel` })) as [never, ...never[]]} />
+      <TabBar className={!notice && !current && !(s.state === 'busy' && s.op) ? tabCss.tabsAfterHead : undefined}
+        label={t('spTabs', { name: s.name })} active={tab} onSelect={(key) => setTab(key as StoreTab)}
+        tabs={tabs.map((x) => ({
+          key: x,
+          label: labels[x],
+          ...(counts[x] !== undefined ? { count: counts[x] } : {}),
+          id: `${ids}-${x}`,
+          controls: `${ids}-${x}-panel`,
+        }))} />
 
       <div className={tabCss.panelArea} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {tab === 'projects' ? (

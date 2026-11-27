@@ -1,8 +1,7 @@
 /* The Store page's tabs, Overview panels, project list and link cards. Theme tokens only. */
 
-.tabs {
-  width: fit-content;
-  max-width: 100%;
+.tabsAfterHead {
+  margin-top: calc(20px - var(--lfs-section-gap));
 }
 
 .noticeRow {

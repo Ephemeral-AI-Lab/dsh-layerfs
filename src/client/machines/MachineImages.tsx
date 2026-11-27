@@ -320,15 +320,7 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
           ? <MachineError error={images.error} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
           : (
             <MachineSkeleton label={t('imagesLoading', { machine: machineTitle })}>
-              <div className={css.skCards}>
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className={css.skCard}>
-                    <SkeletonBlock width="70%" height={18} />
-                    <SkeletonBlock width="50%" height={14} />
-                    <SkeletonBlock width="85%" height={14} />
-                  </div>
-                ))}
-              </div>
+              {[0, 1, 2].map((i) => <SkeletonBlock key={i} className={css.skListRow} />)}
             </MachineSkeleton>
           )
         : rows.length === 0
@@ -337,54 +329,60 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
               ? <MachineError error={answer.stale} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
               : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: machineTitle })} body={t('imagesEmptyBody')}
                   action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
-          : (
-            <ul className={css.imgCards}>
-              {rows.map((r) => {
-                const bundle = r.source === 'bundle'
-                const label = bundle ? { registry: '', repo: names.get(r.id) ?? '', tags: [] } : imageLabel(names.get(r.id) ?? r.name, r.refs)
-                const ago = agoWords(r.lastUsed, now)
-                return (
-                  <li key={r.id} className={css.imgCard} data-stored-image={names.get(r.id)} title={[...r.refs, r.id].join('\n')}>
-                    <div className={css.imgCardHead}>
+          : (() => {
+            const largest = Math.max(1, ...rows.map((r) => r.size ?? 0))
+            return (
+              <ul className={css.imgList}>
+                {rows.map((r) => {
+                  const bundle = r.source === 'bundle'
+                  const label = bundle ? { registry: '', repo: names.get(r.id) ?? '', tags: [] } : imageLabel(names.get(r.id) ?? r.name, r.refs)
+                  const ago = agoWords(r.lastUsed, now)
+                  const canRemove = !stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy'
+                  return (
+                    <li key={r.id} className={clsx(css.imgRow, css.imgStoredRow)} data-stored-image={names.get(r.id)} title={[...r.refs, r.id].join('\n')}>
                       <ImageBadge repo={label.repo} bundle={bundle} />
-                      <span className={css.imgCardName}>
-                        <ImageTitle label={label} />
-                        <span className={css.imgRowSub}>{t(bundle ? 'imgBundled' : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')}</span>
+                      <span className={css.imgRowMain}>
+                        <span className={css.imgStoredName}>
+                          <ImageTitle label={label} />
+                          {answer.default === r.id && <span className={css.imgDefault}>{t('imgDefault')}</span>}
+                        </span>
+                        <span className={css.imgRowSub}>
+                          {t(bundle ? 'imgBundled' : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')}
+                          {' · '}
+                          {t('imgFactSandboxes')} {Math.max(0, r.sandboxes)}
+                          {' · '}
+                          {t('imgFactLastUsed')} {ago ? tw(ago) : t('imgNever')}
+                        </span>
+                        {r.state && (
+                          <span className={css.imgRowSub} data-image-state={r.state}
+                            title={r.state === 'busy' ? t('imgStateBusyTip', { phase: r.op?.phase ?? '…' }) : t('imgStatePartialTip', { size: bytes(r.staged ?? r.size), fix: r.fix ?? '' })}>
+                            <span className={css.imgWarn}>●</span> {t(r.state === 'busy' ? 'imgStateBusy' : 'imgStatePartial')}
+                          </span>
+                        )}
                       </span>
-                      {answer.default === r.id && <span className={css.imgDefault}>{t('imgDefault')}</span>}
-                    </div>
-                    {r.state && (
-                      <p className={css.imgRowSub} data-image-state={r.state}
-                        title={r.state === 'busy' ? t('imgStateBusyTip', { phase: r.op?.phase ?? '…' }) : t('imgStatePartialTip', { size: bytes(r.staged ?? r.size), fix: r.fix ?? '' })}>
-                        <span className={css.imgWarn}>●</span> {t(r.state === 'busy' ? 'imgStateBusy' : 'imgStatePartial')}
-                      </p>
-                    )}
-                    <dl className={css.imgFacts}>
-                      <div><dt>{t('imgFactDisk')}</dt><dd>{bytes(r.size)}</dd></div>
-                      <div><dt>{t('imgFactSandboxes')}</dt><dd>{String(Math.max(0, r.sandboxes))}</dd></div>
-                      <div><dt>{t('imgFactLastUsed')}</dt><dd>{ago ? tw(ago) : t('imgNever')}</dd></div>
-                    </dl>
-                    {((onCreate && r.usable) || (!stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy')) && (
-                      <div className={css.imgCardActions}>
+                      <span className={css.imgRowSize}>
+                        <span>{bytes(r.size)}</span>
+                        <span className={css.imgSizeBar} aria-hidden="true"><span style={{ width: `${Math.max(2, ((r.size ?? 0) / largest) * 100)}%` }} /></span>
+                      </span>
+                      <span className={clsx(css.imgRowAction, css.imgStoredActions)}>
                         {onCreate && r.usable && (
                           <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={() => onCreate(r.id)} data-new-sandbox-image={names.get(r.id)}>
                             {t('newSandbox')}
                           </Button>
                         )}
-                        <span className={css.columnSpacer} />
-                        {!stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy' && (
+                        {canRemove && (
                           <Button variant="ghost" size="sm" icon={<IconTrashOutlineRegular size={12} />} disabled={removing !== null} onClick={() => void remove(r.id)}
                             className={css.imgRemove} data-remove-image={names.get(r.id)}>
                             {removing === r.id ? t('imageRemoving') : t('imageRemove')}
                           </Button>
                         )}
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )
+          })()}
       {answer && (
         <div className={css.imgStoredFoot}>
           {status === 'outdated'
