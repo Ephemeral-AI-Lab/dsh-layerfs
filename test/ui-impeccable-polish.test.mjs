@@ -194,10 +194,10 @@ test('#3: contrast fixes use DSH token color-mix for green labels and secondary 
   assert.match(tbCss, /\.count\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
 })
 
-test('#4: HomeHero active tab count selector preserves danger/warning semantic tones', () => {
+test('#4: HomeHero tab bar matches TabBar pill count without data-tone coloring', () => {
   const css = readSrc('src/client/storage/HomeHero.module.css')
-  assert.match(css, /\.tab\[data-active\]\s+\.count:not\(\[data-tone\]\)\s*\{/)
-  assert.doesNotMatch(css, /\.tab\[data-active\]\s+\.count\s*\{/)
+  assert.match(css, /\.count\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
+  assert.doesNotMatch(css, /\.count\[data-tone=/)
 })
 
 test('#5: OpPanel/JobPanel support compact mode on cards and .job aligns flush (margin: 0)', () => {

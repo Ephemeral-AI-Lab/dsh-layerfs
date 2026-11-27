@@ -1,5 +1,5 @@
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, IconAgentPresetOutlineRegular, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
@@ -8,7 +8,7 @@ import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
 import { canAddMachine, downReason, machineOrder, machineState, recordOutdated, vmGone, workerDown, type AvailableView, type Creation } from '../machines/model.ts'
 import { HomeSandboxes, homeTabsSummary } from '../machines/HomeSandboxes.tsx'
-import { TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
+import { storeTabWarnings, TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
 import { machineBlock, stepReasons } from '../machines/needs.ts'
 import type { SetupModalT } from '../setup/locale.ts'
 import { SetupCard, unset } from '../setup/SetupCard.tsx'
@@ -28,7 +28,7 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { compareNeeds, visibleFailures, worstTone } from './home-notices.ts'
+import { compareNeeds, visibleFailures } from './home-notices.ts'
 import { storeTrouble } from './HomeCards.tsx'
 import { Signal } from './Signal.tsx'
 import type { StorageT } from './locale.ts'
@@ -108,7 +108,6 @@ interface Need {
 }
 
 const EMPTY_CREATIONS: Readonly<Record<string, Creation>> = {}
-const useIsoLayoutEffect = typeof document !== 'undefined' ? useLayoutEffect : useEffect
 
 export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const { view, error, t, now, doctor, onRefresh } = props
@@ -126,22 +125,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
   const [showBuckets, setShowBuckets] = useState(false)
   const [showNeeds, setShowNeeds] = useState(false)
-  const tabsHostRef = useRef<HTMLDivElement | null>(null)
-  const tabMetaRef = useRef<Record<string, string | undefined>>({})
-  useIsoLayoutEffect(() => {
-    const root = tabsHostRef.current
-    if (!root) return
-    for (const key of ['machines', 'sandboxes']) {
-      const btn = root.querySelector<HTMLElement>(`#ov-tab-${key}`)
-      if (!btn) continue
-      if (btn.dataset.key !== key) btn.dataset.key = key
-      const label = tabMetaRef.current[key] ?? null
-      if (btn.getAttribute('aria-label') !== label) {
-        if (label) btn.setAttribute('aria-label', label)
-        else btn.removeAttribute('aria-label')
-      }
-    }
-  })
   const tab = props.tab
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
   const finder = useProjectFinder(view?.stores ?? [], props.refreshKey)
@@ -285,20 +268,22 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   // The head names the most pressing need and carries its fix, and counts the rest (their cards and tabs carry their signals).
   const top = needs[0]
   const rest = needs.slice(1)
-  // A tab's dot: the worst state among what it shows.
-  const rowTones = stores.map(store => {
-    const state = storeTrouble(store, view, t, place, fleet)?.state
-    return { store, tone: state === 'error' ? 'danger' as const : state === 'warning' ? 'warning' as const : undefined }
+  const failedStores = new Set(failures.map((j) => j.store))
+  const storeWarningInputs = stores.map((store) => {
+    const trouble = storeTrouble(store, view, t, place, fleet)
+    const tone = trouble?.state === 'error' || failedStores.has(store.name)
+      ? 'danger' as const
+      : trouble?.state === 'warning'
+        ? 'warning' as const
+        : undefined
+    return { name: store.name, projects: store.projects, tone, reason: trouble?.reason }
   })
-  const projectTone = worstTone(rowTones.filter(({ store }) => store.projects.length).map(row => row.tone))
-  const storeTone = failures.length ? 'danger' : worstTone(rowTones.map(row => row.tone))
+  const { storeWarnings, projectWarnings } = storeTabWarnings(storeWarningInputs, mc.t)
   const summary = homeTabsSummary(fleet, creations, mc.t)
+  const projectsTab = tabWithWarnings({ key: 'projects', label: t('ovProjects'), total: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, warnings: projectWarnings, t: mc.t, unit: 'projects' })
+  const storesTab = tabWithWarnings({ key: 'stores', label: t('ovStores'), total: stores.length, warnings: storeWarnings, t: mc.t, unit: 'stores' })
   const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: summary.machineWarnings, t: mc.t, unit: 'machines' })
   const sandboxesTab = tabWithWarnings({ key: 'sandboxes', label: t('tabSandboxes'), total: summary.sandboxTotal, warnings: summary.sandboxWarnings, t: mc.t, unit: 'sandboxes' })
-  tabMetaRef.current = {
-    machines: machinesTab.hint ? `${machinesTab.label}, ${machinesTab.hint}` : undefined,
-    sandboxes: sandboxesTab.hint ? `${sandboxesTab.label}, ${sandboxesTab.hint}` : undefined,
-  }
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
   const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
@@ -351,14 +336,16 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   return (
     <div className={css.page}>
       <TabWarnings
-        warnings={{ machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
+        warnings={{ projects: projectWarnings, stores: storeWarnings, machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
         totals={{
+          projects: projectCount === 1 ? t('ovProjectCount') : t('ovProjectsCount', { n: projectCount }),
+          stores: stores.length === 1 ? t('ovStoreCount') : t('ovStoresCount', { n: stores.length }),
           machines: fleet ? tipMachinesLabel(machines.length, mc.t) : '',
           sandboxes: typeof summary.sandboxTotal === 'number' ? tipSandboxesLabel(summary.sandboxTotal, mc.t) : '',
         }}
         t={mc.t}
       >
-        <div ref={tabsHostRef} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
           <HomeHero
             title={t('overview')}
             identity={runtimeBadge}
@@ -380,10 +367,10 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
               </>
             )}
             tabs={[
-              { key: 'projects', label: t('ovProjects'), count: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, tone: projectTone },
-              { key: 'stores', label: t('ovStores'), count: stores.length, tone: storeTone },
-              { key: 'machines', label: machinesTab.label, count: machinesTab.count },
-              { key: 'sandboxes', label: sandboxesTab.label, count: sandboxesTab.count },
+              projectsTab,
+              storesTab,
+              machinesTab,
+              sandboxesTab,
             ]}
         titleAside={dockerBlock && (
           <button type="button" className={heroCss.dockerNotice} aria-expanded={dockerExpanded}

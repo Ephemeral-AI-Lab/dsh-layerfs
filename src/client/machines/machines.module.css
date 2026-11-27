@@ -3196,7 +3196,8 @@
   font-weight: 500;
 }
 
-.tabWarnMark[data-kind='stopped'] b {
+.tabWarnMark[data-kind='stopped'] b,
+.tabWarnMark[data-kind='storeDanger'] b {
   color: var(--lf-tone-danger-fg);
 }
 
@@ -3205,7 +3206,8 @@
   color: var(--lf-tone-neutral-fg);
 }
 
-.tabWarnMark[data-kind='lowSpace'] b {
+.tabWarnMark[data-kind='lowSpace'] b,
+.tabWarnMark[data-kind='storeWarning'] b {
   color: var(--lf-tone-warning-fg);
 }
 

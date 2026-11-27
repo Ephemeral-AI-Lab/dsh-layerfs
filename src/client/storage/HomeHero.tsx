@@ -2,6 +2,7 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import { FishLogo } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
+import { tabName } from '../ui/TabBar.tsx'
 import css from './HomeHero.module.css'
 
 /** The LayerFS × DSH lockup: each mark beside its name (brand names, not copy). */
@@ -20,9 +21,8 @@ export function BrandLockup(): ReactNode {
 export interface HeroTab {
   key: string
   label: string
-  count: ReactNode
-  /** Semantic tone when something in this tab needs attention. */
-  tone?: 'warning' | 'danger' | undefined
+  count?: ReactNode
+  hint?: string | undefined
 }
 
 /** The id of a tab's panel, for `aria-controls`. */
@@ -99,6 +99,7 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
               <button
                 key={tab.key}
                 id={`ov-tab-${tab.key}`}
+                data-key={tab.key}
                 type="button"
                 role="tab"
                 aria-selected={selected}
@@ -106,13 +107,16 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
                 tabIndex={selected ? 0 : -1}
                 className={css.tab}
                 data-active={selected || undefined}
+                title={tab.hint}
+                aria-label={tabName(tab)}
                 onClick={() => onSelect(tab.key)}
                 onKeyDown={(e) => onTabKeyDown(e, i)}
               >
                 <span className={css.tabLabel}>
-                  <span>{tab.label}</span>
-                  <span className={css.count} data-tone={tab.tone}>{tab.count}</span>
+                  <span className={css.label} data-text={tab.label}><span>{tab.label}</span></span>
+                  {tab.count != null ? <span className={css.count}>{tab.count}</span> : null}
                 </span>
+                {tab.hint ? <span className={css.srOnly}>, {tab.hint}</span> : null}
               </button>
             )
           })}
