@@ -238,6 +238,7 @@ test('RD8 locale keys match EN/ZH placeholders and avoid forbidden jargon', () =
     'spUncommitted', 'spUncommittedOne', 'spUncommittedSize', 'spUncommittedNoSize', 'spUncommittedNoSizeOne',
     'spNext', 'spStep1', 'spStep2', 'spStep2Many', 'spStep2NoBranch', 'spStep3', 'spStep3NoSize', 'spNoRestart',
     'actViewLeft', 'actWhy', 'stoppedLine', 'machineDownLine',
+    'sbovDownTitle', 'sbovDownBody', 'sbovViewMachine',
     'termStoppedEmpty', 'termMachineDownEmpty', 'filesLeftNote', 'filesStoppedNoWorkspaces',
     'logStoppedEnd',
   ]
@@ -356,14 +357,19 @@ test('SandboxOverview renders SandboxStopped for stopped, removing StoppedDaemon
     loading: false,
     onWorkspaces: () => {},
     onOpenFiles: () => {},
+    onMachine: () => {},
     onChanged: () => {},
     hasFiles: true,
   }), 'zh', { machineState: 'stopped', space: null })
+  assert.match(downHtml, /data-sandbox-down="agent-box"/)
+  assert.match(downHtml, /lima1 已停止/)
+  assert.match(downHtml, /Workspace、未提交的改动和占用空间都要从机器读取，需等机器启动后才能显示。/)
   assert.match(downHtml, /data-workspace-row="main"/)
   assert.match(downHtml, /data-workspace-row="feat\/y"/)
-  assert.match(downHtml, /机器停了，读不到/)
-  assert.match(downHtml, /未读取：机器未运行。/)
-  assert.doesNotMatch(downHtml, /挂载工作区/)
+  assert.match(downHtml, /打开机器页/)
+  assert.doesNotMatch(downHtml, /data-sandbox-disk=/)
+  assert.doesNotMatch(downHtml, /启动机器/)
+  assert.doesNotMatch(downHtml, /挂载 Workspace/)
   assert.doesNotMatch(downHtml, />终端</)
   assert.doesNotMatch(downHtml, />文件</)
   assert.doesNotMatch(stripDetails(downHtml), /Unavailable|worker/i)
