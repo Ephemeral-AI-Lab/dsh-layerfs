@@ -540,7 +540,9 @@
   .row::after { content: ''; order: 2; flex-basis: 100%; height: 0; }
   .row td,
   .row td:last-child { padding: 0; border: 0; background: none; }
-  .row td:first-child { box-shadow: none; }
+  .row td:first-child,
+  .row[data-state='stopped'] td:first-child,
+  .row[data-state='machineDown'] td:first-child { box-shadow: none; }
   .row[data-state='stopped'] { box-shadow: inset 2px 0 0 var(--lf-tone-danger-dot); }
   .row[data-state='machineDown'] { box-shadow: inset 2px 0 0 var(--dsw-alias-border-l4); }
   @media (hover: hover) {
