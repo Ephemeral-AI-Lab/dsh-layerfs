@@ -10,8 +10,8 @@
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Loading, StateChip } from '../ui/index.tsx'
+import { Button, IconChevronRightOutlineRegular, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Loading, StateChip, uiCss } from '../ui/index.tsx'
 import { dateTime } from '../ui/locale-sync.ts'
 import { cachedAnswer, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
@@ -305,6 +305,12 @@ function WorkspacesCard({
             </div>
           </div>
           <div className={css.sbWsTable} role="table">
+            <div className={css.sbWsHead} role="row">
+              <span role="columnheader">{t('sbovColWorkspace')}</span>
+              <span role="columnheader">{t('sbListColDoing')}</span>
+              <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
+              <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
+            </div>
             {workspaces.map((ws) => {
               const label = workspaceName(ws)
               const branch = ws.branch && ws.branch !== label ? ws.branch : null
@@ -561,18 +567,19 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
   ].filter(Boolean).join(' · ')
 
   return (
-    <details className={css.mTech} data-sandbox-tech>
-      <summary>{t('secTech')}</summary>
-      <div className={css.mTechBody}>
-        <div className={css.mPanel}>
-          <dl className={css.sbTechFacts}>
-            <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
-            <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
-            <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
-            <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
-            <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
-          </dl>
-        </div>
+    <details className={clsx(css.sbPanel, css.sbTech)} data-sandbox-tech>
+      <summary className={clsx(css.sbPanelTitle, css.sbTechSummary)}>
+        <IconChevronRightOutlineRegular size={12} className={css.sbTechChevron} aria-hidden="true" />
+        <span>{t('secTech')}</span>
+      </summary>
+      <div className={css.sbTechBody}>
+        <dl className={css.sbTechFacts}>
+          <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
+          <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
+          <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
+          <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+          <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
+        </dl>
       </div>
     </details>
   )
