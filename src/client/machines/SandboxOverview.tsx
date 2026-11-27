@@ -230,12 +230,12 @@ function WorkspacesSection({
   const skRows = listedWorkspaces != null && listedWorkspaces > 0 ? Math.min(listedWorkspaces, 3) : 2
   const busyCount = workspaces.filter((ws) => wsRuns(ws, activity).length > 0).length
   const wsCounts = workspaces.map((ws) => wsChangeCount(ws, activity))
-  const anyCount = wsCounts.some((c) => c != null)
+  const allCounts = wsCounts.every((c) => c != null)
   const totalFiles = wsCounts.reduce<number>((sum, c) => sum + (c ?? 0), 0)
   const filesText = totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })
   const summary = info && workspaces.length > 0 ? [
     busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle'),
-    anyCount ? (totalFiles === 0 ? t('sbovTileChangesNone') : t('sbWsUncommitted', { files: filesText })) : null,
+    allCounts ? (totalFiles === 0 ? t('sbovTileChangesNone') : t('sbWsUncommitted', { files: filesText })) : null,
   ].filter(Boolean) : []
 
   return (
@@ -314,7 +314,7 @@ function WorkspacesSection({
                 <div key={ws.ws} className={css.sbWsRow} role="row" data-workspace-row={label}>
                   <span role="cell" className={css.sbWsIdent}>
                     <span className={css.sbMountName} title={label}>{label}</span>
-                    {branch && <span className={css.sbBranch}>{branch}</span>}
+                    {branch && <span className={css.sbBranch} title={branch}>{branch}</span>}
                   </span>
                   <span role="cell" className={css.sbWsCellClip}>
                     <StateChip tone={busy ? 'info' : 'neutral'} label={doing} live={busy} dot className={css.sbWsDoing} title={doing} />
@@ -600,6 +600,9 @@ function ReadImageName({ image, machine }: { image: string, machine: MachineInfo
 function ImageWords({ image, images }: { image: string, images: SandboxImagesView | null | undefined }): ReactNode {
   const nameOf = useImageName()
   const known = images?.ready.find((r) => r.id === image)
-  if (known) return <span title={image}>{nameOf(known)}</span>
+  if (known) {
+    const label = nameOf(known)
+    return <span title={[...new Set([label, ...known.refs, image])].join('\n')}>{label}</span>
+  }
   return <span className={css.mono} title={image}>{shortDigest(image)}</span>
 }
