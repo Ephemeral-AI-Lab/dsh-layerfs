@@ -282,7 +282,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   const runningHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'running' }))
   assert.match(runningHtml, /<h1[^>]*>dev-box<\/h1>/)
   assert.match(runningHtml, /alpha/)
-  assert.match(runningHtml, /branch main, feat\/rd7/)
+  assert.match(runningHtml, /branches main, feat\/rd7/)
   assert.match(runningHtml, /LayerFS Home \(Native\)/)
   assert.match(runningHtml, /Open terminal/)
   assert.match(runningHtml, /Diagnose/)
@@ -292,7 +292,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
 
   const stoppedHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'stopped' }), 'zh')
   assert.match(stoppedHtml, /data-tone="danger"/)
-  assert.match(stoppedHtml, /新建 Sandbox 接着做/)
+  assert.match(stoppedHtml, /在新 Sandbox 中继续/)
   assert.match(stoppedHtml, /诊断/)
   assert.match(stoppedHtml, /复制名称/)
   assert.match(stoppedHtml, /删除…/)
@@ -391,7 +391,7 @@ test('C2/C3: SandboxHeader keeps listed branches when detail is null, and Sandbo
     onMachine: () => {},
     onDeleted: () => {},
   }), 'zh')
-  assert.match(headerHtml, /分支 draft, build/)
+  assert.match(headerHtml, /分支 draft、build/)
 
   const errHtml = render(createElement(M.SandboxOverview, {
     name: 'dev-box',

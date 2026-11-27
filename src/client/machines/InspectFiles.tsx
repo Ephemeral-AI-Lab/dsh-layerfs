@@ -514,7 +514,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
         t,
         compact: true,
         error: stale,
-        title: machineDown ? t('filesMachineStopped', { name }) : sandboxStopped ? t('filesLeftNote', { name }) : undefined,
+        title: machineDown ? t('filesMachineStopped', { name }) : undefined,
         body: machineDown ? t('filesStartToRead') : undefined,
         detailsLabel: machineDown ? t('filesErrorDetails') : undefined,
         retryLabel: t('filesReadAgain'),

@@ -92,6 +92,7 @@ function makeRow(name, opts = {}) {
     activity: opts.activity,
     lastActiveAt: opts.lastActiveAt,
     createdAt: opts.createdAt,
+    endedAt: opts.endedAt,
   }
 }
 
@@ -263,7 +264,7 @@ test('row actions vary by state and non-native stopped rows show branchesUnreada
   const deleted = []
   const rows = [
     makeRow('run-box', { state: 'ready', live: true, branches: ['main'], activity: { name: 'run-box', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [{ program: 'pytest', started: 940_000 }], changes: { files: 1 } }] } }),
-    makeRow('stop-box', { state: 'broken', reason: 'lost', machine: 'docker', branches: null }),
+    makeRow('stop-box', { state: 'broken', reason: 'lost', machine: 'docker', branches: null, endedAt: 700_000 }),
     makeRow('down-box', { state: 'ready', machine: 'lima-1', machineState: 'stopped', branches: null }),
     makeRow('mk-box', { state: 'busy', op: { id: 'o1', name: 'sandbox.create', phase: 'unpack', started: 1, uncertain: false }, branches: null }),
     makeRow('del-box', { state: 'busy', op: { id: 'o2', name: 'sandbox.remove', phase: 'remove', started: 1, uncertain: false }, branches: null }),
@@ -300,6 +301,7 @@ test('row actions vary by state and non-native stopped rows show branchesUnreada
   assert.equal(stopBtns.length, 1)
   assert.doesNotMatch(M.text(stopTr), /\bClose\b/)
   assert.match(M.text(stopTr), /Branches unreadable/)
+  assert.match(M.text(stopTr), /Stopped unexpectedly 5 min ago/)
   stopBtns[0][1]()
   assert.deepEqual(opened.at(-1), ['stop-box', 'overview'])
 
@@ -661,7 +663,7 @@ test('RD5 SandboxPeek renders stopped/machineDown notes, per-Workspace changes, 
     t: zhT,
   })
   const stopTree = expand(stopPeek.tree)
-  assert.match(M.text(stopTree), /abc-2 意外停止。已提交的内容都在；没提交的改动只能查看。/)
+  assert.match(M.text(stopTree), /abc-2 意外停止。已提交的内容都在；未提交的改动只能查看。/)
   assert.match(M.text(stopTree), /3 个文件，只能查看/)
   const stopDetailsBtns = M.elements(stopTree).filter((el) => el.type === 'Button' && M.text(el) === zhT('actDetails'))
   assert.equal(stopDetailsBtns.length, 1, 'stopped Peek must not duplicate View details button')

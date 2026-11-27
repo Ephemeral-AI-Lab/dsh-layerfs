@@ -54,7 +54,7 @@ export function useMachineRun(): { run: Run, pending: string | null, error: unkn
  */
 export function MachineStateChip({ m, live, pending, blocked, dot }: { m: MachineInfo, live?: MachineLive | undefined, pending: string | null, blocked?: boolean | 'engine' | undefined, dot?: boolean | undefined }): ReactNode {
   const { t, stateWord } = useMachinesContext()
-  if (pending === 'start') return <StateChip tone="warning" live dot={dot} label={t(m.platform === 'docker' ? 'startingWorker' : 'starting')} />
+  if (pending === 'start') return <StateChip tone="warning" live dot={dot} label={t('starting')} />
   if (blocked === 'engine') return <StateChip tone="neutral" dashed dot={dot} label={t('stateEngineDown')} />
   if (blocked) return <StateChip tone="warning" dot={dot} label={t('stateUnavailable')} />
   const look = machineState(m, live)
@@ -415,7 +415,7 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
       onClose={onClose}
       title={t('removeTitle', { name: m.name })}
       body={recordOnly ? (m.stores.length ? t('removeRecordHeldBody', { name: m.name, stores: m.stores.join(', ') }) : t('removeRecordBody', { name: m.name })) : occupied ? t('removeHeldBody', { name: m.name }) : t('removeBody')}
-      action={step ?? (occupied ? t('removeEverything') : t('remove'))}
+      action={step ?? (occupied ? t('removeEverything') : t('removeAction'))}
       name={occupied ? m.name : undefined}
       labels={{ cancel: t('cancel'), close: t('close'), typeToConfirm: t('removeTypeName', { name: m.name }), refusal }}
       run={async () => {
@@ -484,7 +484,7 @@ export function MachineProgress({ name, compact, failedAction }: { name: string,
   const title = status === 'success' ? t('progressDone')
     : status === 'uncertain' ? t('progressUncertain')
       : status === 'failed' ? t('progressFailed')
-        : operation.kind === 'create' ? t('progressCreating') : platform === 'docker' ? t('startingWorkerTitle') : t('startingMachine')
+        : operation.kind === 'create' ? t('progressCreating') : t('startingMachine')
   const current = latest ? tw(stageWords(latest.stage, platform)) : t('progressPreparing')
   const elapsed = duration((operation.endedAt ?? now) - operation.startedAt)
   return (

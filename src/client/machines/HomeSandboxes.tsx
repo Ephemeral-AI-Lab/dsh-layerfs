@@ -295,7 +295,7 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   const staleNotice = fleet!.readErrors?.sandboxes ? (
     <Notice tone="danger" role="status">
       <p title={`${fleet!.readErrors.sandboxes.error.code}: ${fleet!.readErrors.sandboxes.error.message}`}>
-        {t('partUnreadWord', { part: 'sandboxes', time: clockTime(fleet!.readErrors.sandboxes.at) })}
+        {t('partUnreadWord', { part: t('sandboxes'), time: clockTime(fleet!.readErrors.sandboxes.at) })}
       </p>
     </Notice>
   ) : null

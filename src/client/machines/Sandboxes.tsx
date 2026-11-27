@@ -436,11 +436,6 @@ export function NewSandboxDialog({
         </>
       )}>
       <form className={css.form} onSubmit={(e) => { e.preventDefault(); void make() }}>
-        {showContinueNote && (
-          <Notice tone="info" data-new-continue>
-            <p>{t('newContinue', { branch, old: from! })}</p>
-          </Notice>
-        )}
         {projects.error != null
           ? (
             <>
@@ -463,7 +458,7 @@ export function NewSandboxDialog({
                     <MenuSelect label={t('newProject')} value={project} placeholder={t('chooseProject')} disabled={busy || uncertain}
                       options={eligible.map((p) => ({ value: p.key, label: p.key }))} onChange={choose} />
                   </Field>
-                  <Field label={t('newBranch')} hint={branches.error != null ? t('branchesFailed') : !branches.loading && project && branches.names.length === 0 ? t('branchesNone') : undefined}>
+                  <Field label={t('newBranch')} hint={branches.error != null ? t('branchesFailed') : showContinueNote ? t('newContinue', { old: from! }) : !branches.loading && project && branches.names.length === 0 ? t('branchesNone') : undefined}>
                     <MenuSelect label={t('newBranch')} value={branch}
                       placeholder={branches.loading ? t('branchesLoading') : t('newBranchNone')}
                       disabled={busy || uncertain || !project}

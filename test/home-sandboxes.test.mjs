@@ -185,7 +185,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
   ])
   assert.deepEqual(zh.machineWarnings.map((w) => [w.kind, w.n, w.line]), [
     ['machineStopped', 1, '1 台已停止：lima-build'],
-    ['lowSpace', 1, '1 台空间快满了：docker（剩 3.2 GiB）'],
+    ['lowSpace', 1, '1 台空间快满了：docker（剩余 3.2 GiB）'],
   ])
 
   const en = M.homeTabsSummary(fleet, creations, enMT)
@@ -271,9 +271,9 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
   assert.match(M.text(btns[2]), /Almost full/)
   assert.match(M.text(btns[3]), /Stopped/)
   assert.match(M.text(btns[3]), /0 Sandboxes · 31 GiB free/)
-  assert.match(M.text(btns[4]), /Did not answer/)
+  assert.match(M.text(btns[4]), /Not answering/)
   assert.equal(btns[4].props['data-stale'], true)
-  assert.match(String(btns[4].props.title), /stale-box did not answer; its Sandboxes show what was read last\./)
+  assert.match(String(btns[4].props.title), /stale-box is not answering; its Sandboxes show the last read\./)
 
   // Clicking selected chip toggles off (null); clicking another selects it; clicking All selects null
   btns[2].props.onClick()

@@ -78,7 +78,7 @@ export function StoreOverview({ store: s, view, t, api, now, stats, statsError, 
         {pg ? (
           <Tile label={t('spDatabasePg')} value={stats?.file_bytes != null ? bytes(stats.file_bytes) : pgStoreBytes(stats) !== null ? bytes(pgStoreBytes(stats)!) : stats || statsError ? t('sizeUnavailable') : t('spReading')} />
         ) : (
-          <Tile label={t('spDatabaseFile')} value={s.size ? bytes(s.size.bytes) : t('sizeUnavailable')} sub={s.size?.stale && s.size.seen ? t('msSizeSeen', { when: ago(s.size.seen, now, tt) }) : undefined} />
+          <Tile label={t('spDatabaseFile')} value={s.size ? bytes(s.size.bytes) : t('sizeUnavailable')} sub={s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : undefined} />
         )}
         <Tile label={t('tabProjects')} value={String(s.projectsCount ?? s.projects.length)} onOpen={() => onTab('projects')}
           sub={commitsSub} />

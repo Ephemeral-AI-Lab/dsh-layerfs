@@ -32,6 +32,7 @@ export interface DeleteSandboxPlanInput {
 export interface DeleteSandboxPlan {
   lose: { words: Words, none?: boolean }[]
   keep: Words[]
+  free: Words | null
   requireName: boolean
   hasRunning: boolean
 }
@@ -121,13 +122,14 @@ export function deleteSandboxPlan({
   } else {
     keep.push({ key: 'delKeepCommittedAny' })
   }
-  if (space?.bytes != null && !space.stale) {
-    keep.push({ key: 'delKeepFree', values: { size: spaceSize(space.bytes) } })
-  }
+  const free: Words | null = space?.bytes != null && !space.stale
+    ? { key: 'delKeepFree', values: { size: spaceSize(space.bytes) } }
+    : null
 
   return {
     lose,
     keep,
+    free,
     requireName: hasChanges || changesUnreadable,
     hasRunning: runningCmds.length > 0 || !!forceAllowed,
   }
@@ -225,6 +227,7 @@ export function DeleteSandboxDialog({
             <li key={i}>{tw(words)}</li>
           ))}
         </ul>
+        {plan.free && <p className={css.muted} data-del-free>{tw(plan.free)}</p>}
       </div>
     </ConfirmDialog>
   )

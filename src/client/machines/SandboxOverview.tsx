@@ -150,11 +150,11 @@ function formatDoing(
   const runs = actWs && actWs.running != null ? actWs.running : (ws.running ?? [])
   if (runs.length > 0) {
     const first = runs[0]!
-    const cmd = first.program?.trim() || t('stRunning')
+    const cmd = first.program?.trim() || t('alsoProgramUnknown')
     const base = first.started > 0 ? t('sbWorkspaceDoingBusy', { cmd, dur: upTime(first.started, nowMs, unitsOf(t)) }) : cmd
     return runs.length > 1 ? `${base} +${runs.length - 1}` : base
   }
-  return uiState === 'running' ? t('stRunning') : t('stateStopped')
+  return uiState === 'running' ? t('stateIdle') : t('stateStopped')
 }
 
 function formatChanges(

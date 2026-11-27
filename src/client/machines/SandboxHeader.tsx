@@ -27,6 +27,7 @@ export interface SandboxHeaderProps {
   info: SandboxInfo | null
   listed: MachineSandbox | undefined
   uiState: SandboxUiState | (string & {})
+  hideContinue?: boolean | undefined
   closing: ReturnType<typeof useClose>
   onOpenTerminals: () => void
   onMachine: () => void
@@ -34,7 +35,7 @@ export interface SandboxHeaderProps {
 }
 
 export function SandboxHeader({
-  name, machine, machineTitle, parent, info, listed, uiState, closing, onOpenTerminals, onMachine, onDeleted,
+  name, machine, machineTitle, parent, info, listed, uiState, hideContinue = false, closing, onOpenTerminals, onMachine, onDeleted,
 }: SandboxHeaderProps): ReactNode {
   const { t, api, refusal, useMachines } = useMachinesContext()
   const sandboxes = useMachines((s) => (s.data?.available ? s.data.sandboxes : []))
@@ -77,7 +78,7 @@ export function SandboxHeader({
             <div className={css.sbHeadMeta} data-sandbox-meta>
               {project && <span className={css.mono}>{project}</span>}
               {project && branches.length > 0 && <span aria-hidden="true">·</span>}
-              {branches.length > 0 && <span>{t('onBranch', { branch: branches.join(', ') })}</span>}
+              {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
               {(project || branches.length > 0) && <span aria-hidden="true">·</span>}
               <LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton>
               {created && (
@@ -94,7 +95,7 @@ export function SandboxHeader({
           {uiState === 'running' && (
             <Button variant="primary" size="sm" onClick={onOpenTerminals}>{t('actOpenTerminal')}</Button>
           )}
-          {stopped && (
+          {stopped && !hideContinue && (
             <Button variant="outline" size="sm" disabled={!parent} onClick={() => setContinuing(true)}>{t('actContinue')}</Button>
           )}
           {uiState === 'machineDown' && (

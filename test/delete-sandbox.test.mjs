@@ -167,8 +167,8 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   ])
   assert.deepEqual(dirty.keep, [
     { key: 'delKeepCommitted', values: { branch: 'exp' } },
-    { key: 'delKeepFree', values: { size: '30 MiB' } },
   ])
+  assert.deepEqual(dirty.free, { key: 'delKeepFree', values: { size: '30 MiB' } })
 
   // 2. Clean workspace (0 uncommitted files, no running commands): 1-click delete (no typed name)
   const clean = M.deleteSandboxPlan({
@@ -214,8 +214,8 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.deepEqual(stoppedUnread.lose, [{ words: { key: 'delLoseChangesUnknown' } }])
   assert.deepEqual(stoppedUnread.keep, [
     { key: 'delKeepCommittedMany', values: { branch: 'exp, draft' } },
-    { key: 'delKeepFree', values: { size: '25 MiB' } },
   ])
+  assert.deepEqual(stoppedUnread.free, { key: 'delKeepFree', values: { size: '25 MiB' } })
 
   // 5. Zero workspaces: 1-click delete, no bogus "on branch —"
   const emptyWs = M.deleteSandboxPlan({
@@ -227,6 +227,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.equal(emptyWs.requireName, false)
   assert.deepEqual(emptyWs.lose, [{ words: { key: 'delLoseNothing' }, none: true }])
   assert.deepEqual(emptyWs.keep, [{ key: 'delKeepCommittedAny' }])
+  assert.equal(emptyWs.free, null)
 
   // 6. Dirty workspaces without per-workspace overlayBytes: NEVER substitutes sandbox total overlays; shows size-unknown wording; singular 1 file uses *One key
   const noWsBytes = M.deleteSandboxPlan({
@@ -265,6 +266,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.deepEqual(singleNoBytesStale.keep, [
     { key: 'delKeepCommitted', values: { branch: 'exp' } },
   ])
+  assert.equal(singleNoBytesStale.free, null)
 })
 
 test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive refusal in dialog until user checks force, and avoids stale disk bytes', async (t) => {
@@ -308,10 +310,12 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   assert.equal(dirtyConfirm.props.plain, undefined)
   assert.equal(dirtyConfirm.props.force?.label, M.locales.zh.delForce)
   const dirtyContent = M.text(dirtyConfirm.props.children)
-  assert.match(dirtyContent, /Workspace exp 里没提交的改动：12 个文件（160 KiB）/)
-  assert.match(dirtyContent, /正在执行的命令 npm test，会被中断/)
+  assert.match(dirtyContent, /Workspace exp 里未提交的改动：12 个文件（160 KiB）/)
+  assert.match(dirtyContent, /正在执行的命令 npm test（会被中断）/)
   assert.match(dirtyContent, /已提交的内容，还在分支 exp 上/)
-  assert.match(dirtyContent, /腾出 30 MiB 磁盘空间/)
+  assert.match(dirtyContent, /释放 30 MiB 磁盘空间/)
+  const freeEl = M.elements(dirtyConfirm.props.children).find((el) => el.props?.['data-del-free'] !== undefined)
+  assert.ok(freeEl && freeEl.type === 'p', 'delKeepFree renders as standalone paragraph below Not affected list')
 
   await assert.rejects(() => dirtyConfirm.props.run(false), (e) => e?.code === 'InUse')
   assert.equal(deleted, 0)
@@ -346,7 +350,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   const cleanConfirm0 = M.elements(cleanTree.tree).find((e) => e.type === M.ConfirmDialog)
   assert.equal(cleanConfirm0.props.name, undefined)
   assert.equal(cleanConfirm0.props.force, undefined)
-  assert.match(M.text(cleanConfirm0.props.children), /没有没提交的改动，不会丢东西/)
+  assert.match(M.text(cleanConfirm0.props.children), /没有未提交的改动，不会丢失数据/)
   await assert.rejects(() => cleanConfirm0.props.run(false), (e) => e?.code === 'InUse')
   assert.equal(cleanDeleted, 0)
   assert.deepEqual(cleanCalls, [{ name: 'box-clean', force: false }])
@@ -419,7 +423,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   })
   const unreadConfirm = M.elements(unreadTree.tree).find((e) => e.type === M.ConfirmDialog)
   assert.equal(unreadConfirm.props.name, 'box-lost')
-  assert.match(M.text(unreadConfirm.props.children), /没提交的改动（读不到数量）/)
+  assert.match(M.text(unreadConfirm.props.children), /未提交的改动（读不到数量）/)
 })
 
 test('StopMachineDialog uses plain ConfirmDialog with mStopTitle/mStopBody/mStopAction and runs stop', async () => {

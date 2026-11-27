@@ -19,6 +19,7 @@ import { clockTime } from '../ui/locale-sync.ts'
 import { cachedAnswer } from '../ui/use-query.ts'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { MachineGlyph, SandboxGlyph } from './icons.tsx'
+import { agoWords } from './images.ts'
 import { locales } from './locale.ts'
 import { unitsOf, upTime } from './metrics.ts'
 import {
@@ -287,8 +288,10 @@ function formatDoing(
   if (st === 'deleting') return { text: t('stDeleting'), busy: true }
   if (st === 'machineDown') return { text: t('doingMachineDown'), busy: false }
   if (st === 'stopped') {
-    const ago = r.row.endedAt != null ? upTime(r.row.endedAt, now, unitsOf(t)) : null
-    if (ago && ago !== '—') return { text: t('doingStopped', { ago }), busy: false }
+    const ago = r.row.endedAt != null && Number.isFinite(r.row.endedAt)
+      ? agoWords(new Date(r.row.endedAt).toISOString(), now)
+      : null
+    if (ago) return { text: t('doingStopped', { ago: tw(ago) }), busy: false }
     return { text: t('stStopped'), busy: false }
   }
   if (st === 'running') {
