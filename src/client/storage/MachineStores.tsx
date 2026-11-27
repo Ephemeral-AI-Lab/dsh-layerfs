@@ -6,7 +6,7 @@
  * Detach, and `+ Attach Store`). The choice is remembered per viewer and
  * machine.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago, bytes } from '../files/format.ts'
@@ -69,6 +69,7 @@ interface BoardProps extends CardProps {
 
 function StoresBoard(props: BoardProps): ReactNode {
   const { scope, t, words } = props
+  const stackRef = useRef<HTMLDivElement | null>(null)
   const [kind, setKindState] = useState<StoreKind>(() => startKind(props, readStoreKind(scope)))
   const setKind = (k: StoreKind) => { setKindState(k); writeStoreKind(scope, k) }
   const tiles: { kind: StoreKind, label: string, figure: string, why: string | null }[] = [
@@ -91,7 +92,7 @@ function StoresBoard(props: BoardProps): ReactNode {
   }
   const sqlite = kind === 'sqlite'
   return (
-    <div className={css.stack} data-machine-stores={scope}>
+    <div ref={stackRef} className={css.stack} data-machine-stores={scope}>
       {/* One line: the kind switch (its note and any reason on hover) and the kind's add button. */}
       <div className={css.bar}>
         <div className={css.tiles} role="tablist" aria-label={t('msKindLabel')} onKeyDown={onKey}>
@@ -111,7 +112,7 @@ function StoresBoard(props: BoardProps): ReactNode {
       <section id={`lfs-ms-${scope}-panel`} role="tabpanel" aria-labelledby={`lfs-ms-${scope}-${kind}`} className={css.panel}>
         {sqlite
           ? props.sqlite.length
-            ? <SqliteHere key={props.machine} machine={props.machine} view={props.view} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} />
+            ? <SqliteHere key={props.machine} machine={props.machine} view={props.view} t={t} now={props.now} onOpenStore={props.onOpenStore} stores={props.sqlite} containerRef={stackRef} />
             : <p className={css.empty}>{words.sqlite.empty}</p>
           : props.postgresql.length
             ? <AttachedHere {...props} stores={props.postgresql} />
@@ -213,41 +214,46 @@ function sqliteEntries(stores: StoreRow[], machineState: string | null | undefin
 }
 
 const DEFAULT_SORT: { key: SqliteSortKey, dir: SqliteSortDir } = { key: 'name', dir: 'asc' }
+/** Matches `@container (max-width: 599px)` on `.stack` in MachineStores.module.css. */
+const NARROW_MAX_WIDTH = 599
 
 /**
  * The SQLite Stores on this machine, as a sortable columnar table pointing to
  * the Store page: sortable headers (name, projects, size) and each Store's
  * name, project count, live/cached size, and Open in Stores link.
  */
-function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
-  machine: string, view: StorageView, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[]
+function SqliteHere({ machine, view, t, now, onOpenStore, stores, containerRef }: {
+  machine: string, view: StorageView, t: StorageT, now: number, onOpenStore: (name: string) => void, stores: StoreRow[], containerRef: RefObject<HTMLDivElement | null>
 }): ReactNode {
   const mc = useMachinesMaybe()
   const mt = (k: 'storesEntry' | 'actOpenStore') => mc?.t(k) ?? machineLocales.en[k]
   const machineState = view.machines.find((m) => m.name === machine)?.state
   const [sort, setSort] = useState<{ key: SqliteSortKey, dir: SqliteSortDir }>(DEFAULT_SORT)
   const [narrow, setNarrow] = useState(false)
-  const tableRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
-    const el = tableRef.current
+    const el = containerRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const update = () => setNarrow(el.clientWidth > 0 && el.clientWidth <= 599)
-    update()
-    const ro = new ResizeObserver(update)
+    const update = (width: number) => setNarrow(width > 0 && width <= NARROW_MAX_WIDTH)
+    update(el.getBoundingClientRect().width)
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      const width = entry?.contentBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width ?? el.getBoundingClientRect().width
+      update(width)
+    })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [containerRef])
   const activeSort = narrow ? DEFAULT_SORT : sort
   const entries = sortSqliteEntries(sqliteEntries(stores, machineState, t, now), activeSort.key, activeSort.dir)
   const cols: { key: SqliteSortKey, label: 'colName' | 'colProjects' | 'colSize', cls?: string }[] = [
     { key: 'name', label: 'colName', cls: css.hereColName },
     { key: 'projects', label: 'colProjects', cls: css.hereColLeft },
-    { key: 'size', label: 'colSize', cls: clsx(css.hereColLeft, css.hereColSize) },
+    { key: 'size', label: 'colSize', cls: css.hereColLeft },
   ]
   return (
     <>
       <p className={css.panelNote}>{mt('storesEntry')}</p>
-      <div ref={tableRef} className={clsx(rowsCss.list, css.hereTable)} data-sqlite-here={machine}>
+      <div className={clsx(rowsCss.list, css.hereTable)} data-sqlite-here={machine} role="table" aria-label={t('sqlite')}>
         <div className={clsx(rowsCss.cols, css.hereCols)} role="row">
           {cols.map((col) => {
             const label = t(col.label)
@@ -257,8 +263,9 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
                 aria-sort={active ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" className={css.sortBtn} data-sort-col={col.key}
                   data-sort-dir={active ? activeSort.dir : undefined}
+                  disabled={narrow}
                   title={t('spSortBy', { column: label })}
-                  onClick={() => setSort((cur) => nextSqliteSort(cur, col.key))}>
+                  onClick={() => { if (!narrow) setSort((cur) => nextSqliteSort(cur, col.key)) }}>
                   <span>{label}</span>
                 </button>
               </span>
@@ -266,16 +273,16 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
           })}
           <span />
         </div>
-        <ul className={rowsCss.rows} aria-label={t('sqlite')}>
+        <ul className={rowsCss.rows} role="rowgroup">
           {entries.map(({ s, projects, size, seen, sizeTitle }) => (
-            <li key={s.name} className={rowsCss.row} data-store={s.name} data-kind="sqlite">
-              <div className={css.hereTableRow}>
-                <span className={clsx(rowsCss.line1, css.hereName)}>
+            <li key={s.name} className={rowsCss.row} data-store={s.name} data-kind="sqlite" role="none">
+              <div className={css.hereTableRow} role="row">
+                <span role="cell" className={clsx(rowsCss.line1, css.hereName)}>
                   <StoreGlyph kind="sqlite" size={14} />
                   <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
                 </span>
-                <span className={clsx(rowsCss.cell, rowsCss.num, css.hereProjects)}>{projects}</span>
-                <span className={clsx(rowsCss.cell, css.hereSizeCell)}>
+                <span role="cell" className={clsx(rowsCss.cell, rowsCss.num, css.hereProjects)}>{projects}</span>
+                <span role="cell" className={clsx(rowsCss.cell, css.hereSizeCell)}>
                   {size ? (
                     <span className={css.hereSize} title={sizeTitle}>
                       <span className={rowsCss.num}>{size}</span>
@@ -283,7 +290,7 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores }: {
                     </span>
                   ) : <span className={rowsCss.muted}>{t('msSizeUnknown')}</span>}
                 </span>
-                <span className={css.hereAction}>
+                <span role="cell" className={css.hereAction}>
                   <button type="button" className={rowsCss.link} onClick={() => onOpenStore(s.name)} title={t('openStore', { name: s.name })}>
                     {mt('actOpenStore')}
                   </button>

@@ -7,12 +7,13 @@
 //   node --test test/machine-stores-entry-rd12.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { chromium } from 'playwright-core'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
@@ -57,7 +58,7 @@ const stubPrimitives = {
         `export default fallback`,
         ...[...names].map((n) => `export const ${n} = ${rich[n] ?? 'fallback'}`),
       ]
-      return { contents: lines.join('\n'), loader: 'js' }
+      return { contents: lines.join('\n'), loader: 'js', resolveDir: root }
     })
   },
 }
@@ -349,4 +350,186 @@ test('RD12 sortSqliteEntries & nextSqliteSort cover name/projects/size asc/desc 
   assert.deepEqual(sort, { key: 'projects', dir: 'desc' })
   sort = M.nextSqliteSort(sort, 'projects')
   assert.deepEqual(sort, { key: 'projects', dir: 'asc' })
+})
+
+function findChrome() {
+  const candidates = [
+    process.env.RD12_CHROME,
+    process.env.CHROME_PATH,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+  ].filter(Boolean)
+  for (const p of candidates) if (existsSync(p)) return p
+  const pupDir = join(process.env.HOME ?? '', '.cache/puppeteer/chrome')
+  if (existsSync(pupDir)) {
+    for (const ver of readdirSync(pupDir).sort().reverse()) {
+      const bin = join(pupDir, ver, 'chrome-linux64', 'chrome')
+      if (existsSync(bin)) return bin
+    }
+  }
+  return undefined
+}
+
+test('RD12 SQLite table narrow boundary matches CSS container 600/601/599, ignores hidden clicks, and exposes table ARIA roles', async () => {
+  const fixtureEntry = `
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { MachineStores } from './src/client/storage/MachineStores.tsx'
+import { MachinesProvider } from './src/client/machines/context.tsx'
+import { locales as storageLocales } from './src/client/storage/locale.ts'
+import { locales as machineLocales } from './src/client/machines/locale.ts'
+
+const makeT = (dict, fallback) => (key, values) => {
+  const raw = dict[key] ?? fallback[key] ?? key
+  if (!values) return raw
+  return raw.replace(/\\{(\\w+)\\}/g, (_, k) => (values[k] == null ? '{' + k + '}' : String(values[k])))
+}
+const lang = 'zh'
+const st = makeT(storageLocales[lang], storageLocales.en)
+const mt = makeT(machineLocales[lang], machineLocales.en)
+const noopActions = () => new Proxy({}, { get: () => () => {} })
+const view = {
+  stores: [
+    { name: 'alpha-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: ['a'], projectsCount: 1, created: 1000, size: { bytes: 1024 }, links: [], job: null },
+    { name: 'beta-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: ['b', 'c'], projectsCount: 2, created: 2000, size: { bytes: 4096 }, links: [], job: null },
+    { name: 'gamma-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: [], projectsCount: 0, created: 3000, size: { bytes: 2048 }, links: [], job: null },
+    { name: 'unread-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: ['d'], projectsCount: 1, created: 4000, size: null, links: [], job: null },
+  ],
+  machines: [{ name: 'native', platform: 'native', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] }],
+  buckets: [], jobs: [], at: 10000,
+}
+const mProps = {
+  t: mt, api: { call: async () => ({}), openSession: () => {} }, doctorT: (k) => k,
+  useMachines: (s) => s({ data: { available: false, reason: 'none' }, loading: false, error: null }),
+  useStartups: (s) => s({}), useRuntime: (s) => s({ data: { ready: true }, loading: false, error: null }),
+  useConnected: (s) => s(true), useCreations: (s) => s({}), openTab: () => {},
+}
+createRoot(document.getElementById('host')).render(
+  <MachinesProvider props={mProps}>
+    <MachineStores machine="native" view={view} t={st} now={10000} actionsFor={noopActions}
+      onPushHere={() => {}} onAttachStore={() => {}} onOpenStore={() => {}} />
+  </MachinesProvider>
+)
+`
+  const built = await build({
+    absWorkingDir: root,
+    stdin: { contents: fixtureEntry, resolveDir: root, loader: 'tsx' },
+    bundle: true,
+    write: false,
+    outfile: join(out, 'boundary-fixture.js'),
+    platform: 'browser',
+    format: 'iife',
+    jsx: 'automatic',
+    loader: { '.module.css': 'local-css', '.css': 'css', '.svg': 'text' },
+    define: { 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'error',
+    plugins: [stubPrimitives],
+  })
+  const js = built.outputFiles.find((f) => f.path.endsWith('.js')).text
+  const css = built.outputFiles.find((f) => f.path.endsWith('.css')).text
+  const executablePath = findChrome()
+  const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), headless: true })
+  try {
+    const defaultOrder = ['alpha-store', 'beta-store', 'gamma-store', 'unread-store']
+    const sizeDescOrder = ['beta-store', 'gamma-store', 'alpha-store', 'unread-store']
+
+    async function mountAt(containerWidth) {
+      const page = await browser.newPage({ viewport: { width: Math.max(containerWidth + 40, 700), height: 800 } })
+      await page.route('http://rd12-boundary.test/', (r) => r.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><body style="margin:0"><div id="host" style="width:${containerWidth}px"></div></body>`,
+      }))
+      await page.goto('http://rd12-boundary.test/')
+      await page.addStyleTag({ content: `${css}\n:root { --dsw-alias-border-l2: rgba(0, 0, 0, 0.1); }` })
+      await page.addScriptTag({ content: js })
+      await page.locator('[data-sqlite-here="native"]').waitFor()
+      await page.waitForTimeout(80)
+      return page
+    }
+
+    const readOrder = (page) => page.$$eval('[data-sqlite-here] li[data-store]', (els) => els.map((e) => e.dataset.store))
+    const readHead = (page) => page.evaluate(() => {
+      const stack = document.querySelector('[data-machine-stores]')
+      const table = document.querySelector('[data-sqlite-here]')
+      const headRow = table.querySelector(':scope > div[role="row"]')
+      const headers = [...table.querySelectorAll('[role="columnheader"]')]
+      return {
+        stackWidth: stack.getBoundingClientRect().width,
+        tableClientWidth: table.clientWidth,
+        colsDisplay: getComputedStyle(headRow).display,
+        tableRole: table.getAttribute('role'),
+        headersInTable: headers.map((h) => !!h.closest('[role="table"]')),
+        ariaSort: Object.fromEntries(headers.map((h) => [h.querySelector('button')?.dataset.sortCol, h.getAttribute('aria-sort')])),
+        rowCount: table.querySelectorAll('ul[role="rowgroup"] > li[role="none"] > [role="row"]').length,
+        cellCounts: [...table.querySelectorAll('ul[role="rowgroup"] [role="row"]')].map((r) => r.querySelectorAll(':scope > [role="cell"]').length),
+      }
+    })
+
+    // 600px and 601px: header is visible and clicking Size sorts immediately to size descending
+    for (const width of [600, 601]) {
+      const page = await mountAt(width)
+      try {
+        const before = await readHead(page)
+        assert.equal(before.stackWidth, width, `stack width ${width}`)
+        assert.equal(before.colsDisplay, 'grid', `header visible at ${width}px`)
+        assert.deepEqual(await readOrder(page), defaultOrder, `default order before click at ${width}px`)
+
+        await page.locator('[data-sort-col="size"]').click()
+        const after = await readHead(page)
+        assert.deepEqual(await readOrder(page), sizeDescOrder, `clicking Size at ${width}px sorts descending`)
+        assert.equal(after.ariaSort.size, 'descending', `Size aria-sort becomes descending at ${width}px`)
+        assert.equal(after.ariaSort.name, 'none', `Name aria-sort clears at ${width}px`)
+
+        assert.equal(after.tableRole, 'table', `table role present at ${width}px`)
+        assert.deepEqual(after.headersInTable, [true, true, true], `all columnheaders inside role="table" at ${width}px`)
+        assert.equal(after.rowCount, 4, `data rows have role="row" at ${width}px`)
+        assert.deepEqual(after.cellCounts, [4, 4, 4, 4], `each data row has 4 cells at ${width}px`)
+      } finally {
+        await page.close()
+      }
+    }
+
+    // 599px: header is hidden, order stays default, and hidden clicks do not get recorded for later widening
+    const page = await mountAt(599)
+    try {
+      const narrowState = await readHead(page)
+      assert.equal(narrowState.stackWidth, 599)
+      assert.equal(narrowState.colsDisplay, 'none', 'header hidden at 599px')
+      assert.deepEqual(await readOrder(page), defaultOrder, 'default order at 599px')
+      // Verify two-layer narrow layout stays intact (name/action on line 1, projects/size on line 2)
+      const narrowLayout = await page.evaluate(() => {
+        const row = document.querySelector('[data-sqlite-here] [role="rowgroup"] [role="row"]')
+        if (!row) return null
+        const [name, proj, size, action] = [...row.children].map((el) => el.getBoundingClientRect())
+        return { nameTop: name.top, actionTop: action.top, projTop: proj.top, sizeTop: size.top, projLeft: proj.left, sizeLeft: size.left }
+      })
+      assert.ok(narrowLayout, 'narrow row exists with role="row"')
+      assert.ok(Math.abs(narrowLayout.nameTop - narrowLayout.actionTop) < 8, 'narrow row keeps name and action on first line')
+      assert.ok(narrowLayout.projTop > narrowLayout.nameTop, 'narrow row places projects on second line')
+      assert.ok(Math.abs(narrowLayout.projTop - narrowLayout.sizeTop) < 8, 'narrow row keeps projects and size on second line')
+      assert.ok(narrowLayout.sizeLeft > narrowLayout.projLeft, 'narrow row keeps size right of projects')
+
+      // Attempt a click on the hidden Size button directly in DOM, then widen past 600px
+      await page.evaluate(() => {
+        const btn = document.querySelector('[data-sort-col="size"]')
+        btn?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        btn?.click()
+      })
+      await page.waitForTimeout(50)
+      assert.deepEqual(await readOrder(page), defaultOrder, 'still default order at 599px after hidden click')
+
+      await page.evaluate(() => { document.getElementById('host').style.width = '800px' })
+      await page.waitForTimeout(100)
+      const wideAfter = await readHead(page)
+      assert.equal(wideAfter.colsDisplay, 'grid', 'header visible after widening to 800px')
+      assert.deepEqual(await readOrder(page), defaultOrder, 'hidden click at 599px must not take effect after widening')
+      assert.equal(wideAfter.ariaSort.name, 'ascending', 'name remains ascending after widening')
+      assert.equal(wideAfter.ariaSort.size, 'none', 'size remains unsorted after widening')
+    } finally {
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
 })
