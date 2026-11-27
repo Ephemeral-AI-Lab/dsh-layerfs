@@ -210,7 +210,8 @@ export function SpaceCell({ m, fallback }: { m: MachineInfo, fallback: ReactNode
     <span className={css.cellStack} data-card-space={m.name}>
       <SpaceBar space={space} className={css.cellBar} />
       <span className={css.cellText} data-tone={warn ? 'warning' : undefined} data-disk-level={warn ? 'low' : 'ok'} title={title} data-space-legend>
-        {t('spaceShort', { layerfs: size(space.layerfs), free: size(space.disk.free) })}
+        <span className={css.diskFull}>{t('spaceShort', { layerfs: size(space.layerfs), free: size(space.disk.free) })}</span>
+        <span className={css.diskFree}>{t('mFree', { free: size(space.disk.free) })}</span>
       </span>
     </span>
   )

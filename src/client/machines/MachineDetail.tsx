@@ -225,10 +225,12 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       title={name}
       badge={headBadge}
       intro={(
-        <span className={css.mHeadMeta}>
-          <span>{platformDesc}</span>
-          {spaceMeta && <span>{spaceMeta}</span>}
-          <span>{sandboxMeta}</span>
+        <span className={css.metaClip}>
+          <span className={css.mHeadMeta}>
+            <span>{platformDesc}</span>
+            {spaceMeta && <span>{spaceMeta}</span>}
+            <span>{sandboxMeta}</span>
+          </span>
         </span>
       )}
       actions={(

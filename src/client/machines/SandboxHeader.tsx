@@ -73,11 +73,13 @@ export function SandboxHeader({
         badge={<SandboxState state={uiState} />}
         headerProps={{ 'data-sandbox-header': name, 'data-sandbox-state': uiState }}
         intro={(
-          <span className={css.mHeadMeta} data-sandbox-meta>
-            {project && <span className={css.sbMetaMono}>{project}</span>}
-            {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
-            <LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton>
-            {created && <span>{t('metaCreated', { date: created })}</span>}
+          <span className={css.metaClip}>
+            <span className={css.mHeadMeta} data-sandbox-meta>
+              {project && <span className={css.sbMetaMono}>{project}</span>}
+              {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
+              <span><LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton></span>
+              {created && <span>{t('metaCreated', { date: created })}</span>}
+            </span>
           </span>
         )}
         actions={(

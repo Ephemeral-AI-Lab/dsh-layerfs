@@ -2954,7 +2954,12 @@
 }
 
 /* Narrow: memory and holds go first, then the disk. */
+.diskFree { display: none; }
+
 @container (max-width: 760px) {
+  .diskFull { display: none; }
+  .diskFree { display: inline; }
+
   .fleetTable {
     grid-template-columns: 20px minmax(140px, 1.6fr) minmax(72px, auto) minmax(130px, 1fr) minmax(64px, auto);
   }
@@ -3870,19 +3875,35 @@
 
 /* ---------- Machine page redesign (RD6, DESIGN-zh.md §4.2, §5.1-§5.3) ---------- */
 
+.metaClip {
+  display: block;
+  overflow: hidden;
+  padding-block: 3px;
+  margin-block: -3px;
+}
+
 .mHeadMeta {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 0;
+  row-gap: 4px;
+  margin-inline-start: -17px;
   font-size: 12.5px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
 
-.mHeadMeta > * + *::before {
+.mHeadMeta > span {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.mHeadMeta > span::before {
   content: '·';
-  margin: 0 8px;
+  display: inline-block;
+  width: 17px;
+  text-align: center;
   color: var(--dsw-alias-label-tertiary);
 }
 
