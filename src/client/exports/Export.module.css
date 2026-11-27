@@ -13,7 +13,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
 }
 
 .cardIcon {
@@ -129,14 +129,14 @@
   display: block;
   height: 4px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-border-l2);
 }
 
 .bar > span {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
   transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -226,7 +226,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   background: none;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -256,7 +256,7 @@
   gap: 6px;
   height: 28px;
   padding: 0 4px 0 8px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: var(--dsw-elevation-panel);
   font-size: 11px;

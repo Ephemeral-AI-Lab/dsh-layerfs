@@ -15,7 +15,7 @@
   max-width: 100%;
   padding: 2px;
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-module-platform);
 }
 
@@ -26,7 +26,7 @@
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lf-radius-control);
   background: none;
   font: inherit;
   font-size: 12.5px;
@@ -61,7 +61,7 @@
   min-width: 0;
   padding: 12px 14px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -294,7 +294,7 @@ button.storeName {
 .inline:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
   outline-offset: 1px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
 }
 
 /* ---------- no bucket yet ---------- */
@@ -305,7 +305,7 @@ button.storeName {
   gap: 12px;
   padding: 14px 16px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -315,7 +315,7 @@ button.storeName {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
 }

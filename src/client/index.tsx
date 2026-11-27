@@ -24,6 +24,7 @@ import { registerViews } from './views/index.tsx'
 import { registerSetup } from './setup/index.tsx'
 import { syncLocale } from './ui/locale-sync.ts'
 import './ui/tones.module.css'
+import './ui/radius.module.css'
 
 export const inject = ['slots', 'locale', 'remote', 'layout']
 
