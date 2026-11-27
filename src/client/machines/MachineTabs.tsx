@@ -34,7 +34,7 @@ export function OverviewAttention({ m, view, onTab, onDisk }: { m: MachineInfo, 
   const { t } = useMachinesContext()
   const records = sandboxesOn(view, m)
   const { read } = useMachineSpace(m)
-  const a = sandboxAttention(records, read.data?.space?.sandboxes ?? null, sandboxNeedsYou)
+  const a = sandboxAttention(records, read.data?.space?.sandboxes ?? null, (b) => sandboxNeedsYou(b, m))
   return (
     <>
       <DiskNotice m={m} action={onDisk ? <LinkButton onClick={onDisk}>{t('ovWhereItGoes')}</LinkButton> : undefined} />

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compareNeeds, visibleFailures, worstTone } from '../src/client/storage/home-notices.ts'
+import { compareNeeds, visibleFailures } from '../src/client/storage/home-notices.ts'
 
 test('Home priority is independent of inventory order, including ties', () => {
   const keys = ['setup', 'job:a', 'job:b', 'unavailable:m', 'unreachable:m', 'gone:m', 'record:m', 'needs:m', 'down:s', 'stopped:m']
@@ -16,10 +16,4 @@ test('only an actual later success clears the same failure; dismissed and remove
   assert.deepEqual(visibleFailures([failed, unknown, success], stores, new Set()), [])
   assert.deepEqual(visibleFailures([failed], stores, new Set(['a'])), [])
   assert.deepEqual(visibleFailures([failed], [], new Set()), [])
-})
-
-test('a tab reports the worst visible signal, healthy rows remain quiet', () => {
-  assert.equal(worstTone([]), undefined)
-  assert.equal(worstTone([undefined, 'warning']), 'warning')
-  assert.equal(worstTone(['danger', 'warning']), 'danger')
 })

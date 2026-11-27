@@ -141,7 +141,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const sandboxCount = machineSandboxes.length
   const storeCount = storeLines(view, m).length
   const diskFree = (spaceRead.offered ? spaceRead.read.data?.space?.disk.free : null) ?? observed.read?.stats?.resources.diskFree ?? live?.freeDisk ?? null
-  const diskTotal = (spaceRead.offered ? spaceRead.read.data?.space?.disk.total : null) ?? observed.read?.stats?.resources.diskTotal ?? m.disk ?? null
+  const diskTotal = (spaceRead.offered ? spaceRead.read.data?.space?.disk.total : null) ?? observed.read?.stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
   const lowSpace = isLowSpace(diskFree, diskTotal)
   const labels: Record<MachineTab, string> = {
     overview: t('mTabOverview'), sandboxes: t('mTabSandboxes'), images: t('mTabImages'),
@@ -225,10 +225,12 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       title={name}
       badge={headBadge}
       intro={(
-        <span className={css.mHeadMeta}>
-          <span>{platformDesc}</span>
-          {spaceMeta && <span>{spaceMeta}</span>}
-          <span>{sandboxMeta}</span>
+        <span className={css.metaClip}>
+          <span className={css.mHeadMeta}>
+            <span>{platformDesc}</span>
+            {spaceMeta && <span>{spaceMeta}</span>}
+            <span>{sandboxMeta}</span>
+          </span>
         </span>
       )}
       actions={(
@@ -310,7 +312,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       {machineHead}
       {banners}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
-        <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
+        <TabBar className={!banners ? css.tabsAfterHead : undefined} label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
           actions={tab === 'sandboxes' && sandboxCount > 0 ? (
             <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
               title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>

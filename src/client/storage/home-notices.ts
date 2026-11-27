@@ -15,8 +15,3 @@ export function visibleFailures(jobs: readonly StorageJob[], stores: readonly { 
   return jobs.filter((j): j is StorageJob & { ended: number } => j.ended != null && !dismissed.has(j.id)
     && (!!j.error || !!j.outcome && j.outcome !== 'succeeded') && !failureSuperseded(j, successes, stores))
 }
-
-type Tone = 'danger' | 'warning' | undefined
-export function worstTone(tones: readonly Tone[]): Tone {
-  return tones.includes('danger') ? 'danger' : tones.includes('warning') ? 'warning' : undefined
-}

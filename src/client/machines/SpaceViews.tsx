@@ -119,12 +119,16 @@ export function machineSpaceParts(space: MachineSpace): { total: number, free: n
 
 /** "6 GiB free" in the warning or danger tone when the disk is getting full; nothing while it is not. */
 export function DiskWarning({ m }: { m: MachineInfo }): ReactNode {
-  const { t } = useMachinesContext()
-  const { level, free, total } = useDiskLevel(m)
-  if (!level || level === 'ok') return null
+  const { t, useMachines } = useMachinesContext()
+  const live = useMachines((s) => (s.data?.available ? s.data.live[m.name] : undefined))
+  const { read } = useMachineStats(m)
+  const r = read?.stats?.resources
+  const free = r?.diskFree ?? live?.freeDisk ?? null
+  const total = r?.diskTotal ?? m.disk ?? live?.totalDisk ?? null
+  if (m.state !== 'ready' || !isLowSpace(free, total)) return null
   return (
-    <span className={css.spaceChip} data-tone={level === 'critical' ? 'danger' : 'warning'} data-disk-level={level} role="status"
-      title={t(level === 'critical' ? 'diskCriticalTitle' : 'diskLowTitle', { free: gib(free), total: gib(total) })}>
+    <span className={css.spaceChip} data-tone="warning" data-disk-level="low" role="status"
+      title={t('diskLowTitle', { free: gib(free), total: gib(total) })}>
       {t('diskLowChip', { free: gib(free) })}
     </span>
   )
@@ -161,11 +165,14 @@ function legend(space: MachineSpace, t: ReturnType<typeof useMachinesContext>['t
  * machine.stats) shows; without either, nothing.
  */
 export function CardSpace({ m }: { m: MachineInfo }): ReactNode {
-  const { t } = useMachinesContext()
+  const { t, useMachines } = useMachinesContext()
   const { offered, read } = useMachineSpace(m)
+  const live = useMachines((s) => (s.data?.available ? s.data.live[m.name] : undefined))
+  const stats = useMachineStats(m).read
   const space = offered ? read.data?.space ?? null : null
-  const { level } = useDiskLevel(m)
-  const warn = level === 'low' || level === 'critical'
+  const free = space?.disk.free ?? stats?.stats?.resources.diskFree ?? live?.freeDisk ?? null
+  const total = space?.disk.total ?? stats?.stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
+  const warn = m.state === 'ready' && isLowSpace(free, total)
   if (!space && !warn) return null
   const mostlyOutside = space?.outside != null && space.layerfs != null && space.outside > space.layerfs
   return (
@@ -180,28 +187,31 @@ export function CardSpace({ m }: { m: MachineInfo }): ReactNode {
 
 /**
  * A machine row's disk: the space bar and "4.6 GiB LayerFS · 292 GiB free",
- * in the warning or danger tone when the disk is getting full, the full
- * split and the warning on hover. `fallback` when machine.stats --with space has no
- * answer for this machine (not offered, not running, not read yet).
+ * in the warning tone when free disk is below 8%, matching MachineStrip and
+ * MachineDetail. `fallback` when machine.stats --with space has no answer.
  */
 export function SpaceCell({ m, fallback }: { m: MachineInfo, fallback: ReactNode }): ReactNode {
-  const { t } = useMachinesContext()
+  const { t, useMachines } = useMachinesContext()
   const { offered, read } = useMachineSpace(m)
+  const live = useMachines((s) => (s.data?.available ? s.data.live[m.name] : undefined))
+  const stats = useMachineStats(m).read
   const space = offered ? read.data?.space ?? null : null
-  const { level, free, total } = useDiskLevel(m)
   if (!space || !diskSpans(space)) return fallback
-  const warn = level === 'low' || level === 'critical'
+  const free = space.disk.free ?? stats?.stats?.resources.diskFree ?? live?.freeDisk ?? null
+  const total = space.disk.total ?? stats?.stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
+  const warn = m.state === 'ready' && isLowSpace(free, total)
   const mostlyOutside = space.outside != null && space.layerfs != null && space.outside > space.layerfs
   const title = [
     legend(space, t),
-    warn ? t(level === 'critical' ? 'diskCriticalTitle' : 'diskLowTitle', { free: gib(free), total: gib(total) }) : null,
+    warn ? t('diskLowTitle', { free: gib(free), total: gib(total) }) : null,
     warn && mostlyOutside ? t('spaceMostlyOutside') : null,
   ].filter(Boolean).join('\n')
   return (
     <span className={css.cellStack} data-card-space={m.name}>
       <SpaceBar space={space} className={css.cellBar} />
-      <span className={css.cellText} data-tone={level === 'critical' ? 'danger' : warn ? 'warning' : undefined} data-disk-level={level ?? undefined} title={title} data-space-legend>
-        {t('spaceShort', { layerfs: size(space.layerfs), free: size(space.disk.free) })}
+      <span className={css.cellText} data-tone={warn ? 'warning' : undefined} data-disk-level={warn ? 'low' : 'ok'} title={title} data-space-legend>
+        <span className={css.diskFull}>{t('spaceShort', { layerfs: size(space.layerfs), free: size(space.disk.free) })}</span>
+        <span className={css.diskFree}>{t('mFree', { free: size(space.disk.free) })}</span>
       </span>
     </span>
   )
@@ -209,14 +219,17 @@ export function SpaceCell({ m, fallback }: { m: MachineInfo, fallback: ReactNode
 
 /** A notice on the machine's page while its disk is getting full: how much is free and, when known, how much is not LayerFS's. */
 export function DiskNotice({ m, action }: { m: MachineInfo, action?: ReactNode }): ReactNode {
-  const { t, tw } = useMachinesContext()
-  const { level, free, total } = useDiskLevel(m)
+  const { t, tw, useMachines } = useMachinesContext()
+  const live = useMachines((s) => (s.data?.available ? s.data.live[m.name] : undefined))
+  const stats = useMachineStats(m).read
   const { offered, read } = useMachineSpace(m)
   const space = offered ? read.data?.space ?? null : null
-  if (!level || level === 'ok') return null
+  const free = space?.disk.free ?? stats?.stats?.resources.diskFree ?? live?.freeDisk ?? null
+  const total = space?.disk.total ?? stats?.stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
+  if (m.state !== 'ready' || !isLowSpace(free, total)) return null
   return (
-    <Notice tone={level === 'critical' ? 'danger' : 'warning'} role="status">
-      <p data-disk-notice={level}>{t(level === 'critical' ? 'diskNoticeCritical' : 'diskNoticeLow', { free: gib(free), total: gib(total) })}</p>
+    <Notice tone="warning" role="status">
+      <p data-disk-notice="low">{t('diskNoticeLow', { free: gib(free), total: gib(total) })}</p>
       {space?.outside != null && space.layerfs != null && (
         <p>{t('diskNoticeSplit', { layerfs: size(space.layerfs), outside: size(space.outside) })} {tw(outsideWords(space.disk.scope))}</p>
       )}

@@ -42,7 +42,7 @@ await build({
       "export { SandboxHeader } from './src/client/machines/SandboxHeader.tsx'",
       "export { SandboxStopped } from './src/client/machines/SandboxStopped.tsx'",
       "export { SandboxList, resolveRow, arrangeRows } from './src/client/machines/SandboxList.tsx'",
-      "export { MenuSelect, Notice, Field } from './src/client/ui/index.tsx'",
+      "export { MenuSelect, Notice, Field, PageHead } from './src/client/ui/index.tsx'",
       "export { locales } from './src/client/machines/locale.ts'",
     ].join('\n'),
     resolveDir: root,
@@ -175,6 +175,7 @@ function expand(node) {
     node.type.name === 'Stub'
     || node.type === M.Notice
     || node.type === M.Field
+    || node.type === M.PageHead
   )) {
     return expand(node.type(node.props))
   }

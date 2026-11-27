@@ -116,7 +116,7 @@
 }
 
 .mono {
-  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--ds-font-family-code);
 }
 
 .sourceRow {

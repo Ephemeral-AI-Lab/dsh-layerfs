@@ -112,7 +112,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
         onDeleted={() => go({ kind: 'machine', name: machine })}
       />
 
-      <TabBar className={logCss.tabsTop}
+      <TabBar className={css.tabsAfterHead}
         label={t('machineTabs', { name })}
         active={tab}
         onSelect={(key) => setTab(key as typeof tab)}

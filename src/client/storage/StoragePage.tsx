@@ -23,8 +23,8 @@ import { LogsPage, type LogsT } from '../logs/index.tsx'
 import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
 import { MachineDetail } from '../machines/MachineDetail.tsx'
-import { NewSandboxDialog } from '../machines/Sandboxes.tsx'
-import { canAddMachine, shortSandbox, type MachineInfo } from '../machines/model.ts'
+import { NewSandboxDialog, machineSupportsNewSandbox, projectSupportsMachine } from '../machines/Sandboxes.tsx'
+import { canAddMachine, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { SandboxDetail } from '../machines/SandboxDetail.tsx'
 import { PresetsDialog, type PresetsT } from '../presets/index.tsx'
 import { projectDialog } from '../projects/dialog.ts'
@@ -35,7 +35,6 @@ import { fleetFix, type RunnableFix } from '../../shared/doctor.ts'
 import { fixCall } from './fix-call.ts'
 import { BackupFilePage, BucketPage, providerWords } from './BucketPage.tsx'
 import { StorageDialogs, type StorageDialog } from './dialogs.tsx'
-import { SandboxMachinePicker, sandboxMachines } from './SandboxMachinePicker.tsx'
 import { HomeOverview } from './HomeOverview.tsx'
 import { useHostEvents, useNow, useStorageJobs } from './hooks.ts'
 import type { StorageT } from './locale.ts'
@@ -54,6 +53,11 @@ import { useDoctorCount } from '../doctor/use-doctor-count.ts'
 import css from './Storage.module.css'
 
 const POLL_MS = 15_000
+
+/** Mirror NewSandboxDialog's project filter. A stopped machine can start as part of creation. */
+function sandboxMachines(view: AvailableView, projects: readonly ProjectSummary[]): MachineInfo[] {
+  return view.machines.filter((m) => machineSupportsNewSandbox(m, view) && projects.some((p) => projectSupportsMachine(p, m)))
+}
 
 /** The props the DSH `main` slot renderer gives the Storage page: Storage's `t`, and the Machines controller's face with its `t`. */
 export interface StorageMainProps extends Omit<MachinesPageProps, 't'> {
@@ -201,7 +205,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const [failed, setFailed] = useState<unknown>(undefined)
   const [listing, setListing] = useState<ReadonlySet<string>>(() => new Set())
   const [listingAll, setListingAll] = useState(false)
-  const [sandbox, setSandbox] = useState<'pick' | MachineInfo | null>(null)
+  const [sandbox, setSandbox] = useState(false)
   const [newMachine, setNewMachine] = useState(false)
   const [presetsOpen, setPresetsOpen] = useState(false)
 
@@ -460,7 +464,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     { id: 'session', label: t('addNewSession'), run: () => projectDialog.open({ mode: 'pick' }) },
     { id: 'project', label: t('newProject'), run: () => projectDialog.open({ mode: 'new' }) },
     { id: 'import', label: t('addImportFolder'), run: () => projectDialog.open({ mode: 'import' }) },
-    { id: 'sandbox', label: t('newSandbox'), disabledReason: sandboxReason, run: () => { if (!sandboxReason) setSandbox('pick') } },
+    { id: 'sandbox', label: t('newSandbox'), disabledReason: sandboxReason, run: () => { if (!sandboxReason) setSandbox(true) } },
     // from a machine's page the new Store defaults to that machine (when it runs and is not broken)
     { id: 'store', label: t('newStore'), run: () => setDialog({ kind: 'new-store', machine: active.startsWith('machine:') ? active.slice(8) : undefined }) },
     { id: 'database', label: t('connectDatabaseRow'), run: () => setDialog({ kind: 'connect' }) },
@@ -473,11 +477,9 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     <>
       <PresetsDialog api={api} t={more.presets} open={presetsOpen} onClose={() => setPresetsOpen(false)} />
       <StorageDialogs api={api} t={t} dialog={dialog} view={view} onClose={() => setDialog(null)} done={refresh} onDialog={setDialog} />
-      {sandbox === 'pick' ? (
-        <SandboxMachinePicker t={t} machines={candidates} reason={sandboxReason} onPick={setSandbox} onClose={() => setSandbox(null)} />
-      ) : sandbox ? (
-        <NewSandboxDialog machine={sandbox} taken={sandboxes.map((b) => b.name)} onClose={() => setSandbox(null)} />
-      ) : null}
+      {sandbox && (
+        <NewSandboxDialog machine={null} taken={sandboxes.map((b) => b.name)} onClose={() => setSandbox(false)} />
+      )}
       {newMachine && fleet ? (
         <AddMachineDialog view={fleet} platforms={fleet.platforms} onClose={() => setNewMachine(false)} onMade={(name) => { setNewMachine(false); open(`machine:${name}`) }} />
       ) : null}
@@ -521,7 +523,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           <HomeOverview view={view} error={storage.error} t={t} setup={more.setup} now={now} doctor={doctor} jobs={jobs} dismissed={dismissed} sandboxes={sandboxes}
             onOpen={open} onRefresh={refresh} onCheckAgain={() => setChecks((n) => n + 1)}
             onNewStore={() => setDialog({ kind: 'new-store' })} onConnect={() => setDialog({ kind: 'connect' })}
-            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox('pick') }} sandboxReason={sandboxReason} onPresets={() => setPresetsOpen(true)} presetsLabel={more.presets('openTitle')}
+            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox(true) }} sandboxReason={sandboxReason} onPresets={() => setPresetsOpen(true)} presetsLabel={more.presets('openTitle')}
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
               kind: 'confirm', title: t('removeProjectTitle', { name: project }), body: t('removeProjectBody'), action: t('deleteAction'), name: project,

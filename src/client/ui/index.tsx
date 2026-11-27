@@ -39,8 +39,9 @@ export interface CrumbStep {
 }
 
 /** The head every page shares: optional crumbs, the icon and title block, and actions at the end. */
-export function PageHead({ title, intro, actions, crumbs, current, icon, badge, hideTitle }: {
+export function PageHead({ title, titleMono, intro, actions, crumbs, current, icon, iconTone, badge, hideTitle, headerProps }: {
   title: string
+  titleMono?: boolean | undefined
   /** The title is for assistive technology only (the tab or panel around the page already shows it). */
   hideTitle?: boolean
   intro?: ReactNode
@@ -49,19 +50,21 @@ export function PageHead({ title, intro, actions, crumbs, current, icon, badge, 
   crumbs?: readonly CrumbStep[]
   current?: string
   icon?: ReactNode
+  iconTone?: 'danger' | undefined
   /** Next to the title (a state chip). */
   badge?: ReactNode
+  headerProps?: Record<`data-${string}`, string | undefined> | undefined
 }): ReactNode {
   return (
-    <header className={css.head} data-window-drag>
+    <header {...headerProps} className={css.head} data-window-drag>
       {/* The last crumb names the page; the title right below already does when they match. */}
       {crumbs && crumbs.length > 0 && <Crumbs steps={crumbs} current={current === title ? undefined : current} />}
       <div className={css.headRow}>
         <div className={css.heading}>
-          {icon && <span className={css.headIcon} aria-hidden="true">{icon}</span>}
+          {icon && <span className={css.headIcon} data-tone={iconTone} aria-hidden="true">{icon}</span>}
           <div className={css.headingText}>
             <div className={css.titleRow}>
-              <h1 className={hideTitle ? css.srOnly : css.title} title={title}>{title}</h1>
+              <h1 className={hideTitle ? css.srOnly : clsx(css.title, titleMono && css.titleMono)} title={title}>{title}</h1>
               {badge}
             </div>
             {intro && <p className={css.intro}>{intro}</p>}
@@ -163,7 +166,7 @@ function dotOf(tone: Tone, live: boolean): StateDotState {
  * A machine's, Store's or Sandbox's state as the SDK gives it: a state dot and
  * the word; an operation in flight follows in mono.
  */
-export function StateChip({ tone, label, live, dot, dashed, op, title, className }: {
+export function StateChip({ tone, label, live, dot, dashed, op, title, className, ...rest }: {
   tone: Tone
   label: string
   live?: boolean | undefined
@@ -171,10 +174,10 @@ export function StateChip({ tone, label, live, dot, dashed, op, title, className
   dashed?: boolean | undefined
   op?: string | null | undefined
   title?: string | undefined
-  className?: string
-}): ReactNode {
+  className?: string | undefined
+} & Record<`data-${string}`, string | undefined>): ReactNode {
   return (
-    <span className={clsx(css.chip, className)} data-tone={tone} data-dashed={dashed || undefined} title={title}>
+    <span {...rest} className={clsx(css.chip, className)} data-tone={tone} data-dashed={dashed || undefined} title={title}>
       {live || dot ? <span className={css.chipDot}><StatusDot state={dotOf(tone, !!live)} /></span> : null}
       <span className={css.chipLabel}>{label}</span>
       {op && <span className={css.chipOp}>· {op}</span>}

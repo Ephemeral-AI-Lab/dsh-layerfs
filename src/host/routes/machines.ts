@@ -218,6 +218,7 @@ export function machineLive(name: string, got: any, error?: any) {
   return {
     name,
     freeDisk: num(live?.disk_free_bytes),
+    totalDisk: num(live?.disk_total_bytes),
     toolVersion: text(live?.tool_version),
     worker: live?.worker && typeof live.worker === 'object' ? { protocol: live.worker.protocol == null ? null : String(live.worker.protocol), bundle: text(live.worker.bundle) } : null,
     ...(error ? { error: { code: typeof error?.code === 'string' ? error.code : 'Unknown', message: String(error?.message ?? error), ...fixOf(error) } } : {}),
@@ -351,10 +352,23 @@ export class Machines {
     offered: async () => (await cliFeatures(this.host)).inspect.machineStats,
   })
 
-  /** The view with each Sandbox's `live` from the sampler's newest point (absent where it has none). */
+  /** The view with each Sandbox's `live` and each machine's observed disk totals/free fallback from cached stats/space. */
   private withLive(answer: any): any {
-    if (!Array.isArray(answer?.sandboxes)) return answer
-    return { ...answer, sandboxes: answer.sandboxes.map((b: any) => ({ ...b, ...this.metrics.liveOf(b.name) })) }
+    if (!answer || typeof answer !== 'object') return answer
+    const nextSandboxes = Array.isArray(answer.sandboxes)
+      ? answer.sandboxes.map((b: any) => ({ ...b, ...this.metrics.liveOf(b.name) }))
+      : answer.sandboxes
+    const nextLive = answer.live && typeof answer.live === 'object'
+      ? Object.fromEntries(Object.entries(answer.live).map(([name, entry]) => {
+          const e = (entry ?? {}) as Record<string, any>
+          const spaceDisk = this.spaceKept.get(name)?.space?.disk
+          const res = this.metrics.machine(name)?.latest?.stats?.resources
+          const totalDisk = e.totalDisk ?? spaceDisk?.total ?? res?.diskTotal ?? null
+          const freeDisk = e.freeDisk ?? spaceDisk?.free ?? res?.diskFree ?? null
+          return [name, totalDisk === e.totalDisk && freeDisk === e.freeDisk ? entry : { ...e, totalDisk, freeDisk }]
+        }))
+      : answer.live
+    return { ...answer, sandboxes: nextSandboxes, live: nextLive }
   }
 
   /**

@@ -16,7 +16,7 @@ export const NAMES_SHOWN = 3
 export const LOW_SPACE_SHARE = 0.08
 export const TAB_TIP_DELAY_MS = 120
 
-export type TabWarnKind = 'stopped' | 'machineDown' | 'machineStopped' | 'lowSpace'
+export type TabWarnKind = 'stopped' | 'machineDown' | 'machineStopped' | 'lowSpace' | 'storeDanger' | 'storeWarning'
 
 export interface TabWarning {
   kind: TabWarnKind
@@ -108,12 +108,52 @@ export function machineTabWarnings(machines: readonly MachineWarningInput[], t: 
   return out
 }
 
+export interface StoreWarningInput {
+  name: string
+  projects: readonly string[]
+  tone?: 'warning' | 'danger' | undefined
+  reason?: string | undefined
+}
+
+/** Compute Stores and Projects tab warnings from Store trouble states. */
+export function storeTabWarnings(
+  stores: readonly StoreWarningInput[],
+  t: Translate,
+): { storeWarnings: TabWarning[], projectWarnings: TabWarning[] } {
+  const dangerStores: string[] = []
+  const warnStores: string[] = []
+  const dangerProjects: string[] = []
+  const warnProjects: string[] = []
+
+  for (const s of stores) {
+    if (!s.tone) continue
+    const label = s.reason ? t('tipSbMachineItem', { sandbox: s.name, machine: s.reason }) : s.name
+    if (s.tone === 'danger') {
+      dangerStores.push(label)
+      for (const p of s.projects) dangerProjects.push(`${s.name}/${p}`)
+    } else {
+      warnStores.push(label)
+      for (const p of s.projects) warnProjects.push(`${s.name}/${p}`)
+    }
+  }
+
+  const storeWarnings: TabWarning[] = []
+  if (dangerStores.length) storeWarnings.push({ kind: 'storeDanger', dot: 'error', n: dangerStores.length, line: t('tipStoresError', { n: String(dangerStores.length), names: formatWarningNames(dangerStores, t) }) })
+  if (warnStores.length) storeWarnings.push({ kind: 'storeWarning', dot: 'warning', n: warnStores.length, line: t('tipStoresWarn', { n: String(warnStores.length), names: formatWarningNames(warnStores, t) }) })
+
+  const projectWarnings: TabWarning[] = []
+  if (dangerProjects.length) projectWarnings.push({ kind: 'storeDanger', dot: 'error', n: dangerProjects.length, line: t('tipProjectsError', { n: String(dangerProjects.length), names: formatWarningNames(dangerProjects, t) }) })
+  if (warnProjects.length) projectWarnings.push({ kind: 'storeWarning', dot: 'warning', n: warnProjects.length, line: t('tipProjectsWarn', { n: String(warnProjects.length), names: formatWarningNames(warnProjects, t) }) })
+
+  return { storeWarnings, projectWarnings }
+}
+
 /** Accessible hint text for `TabItem.hint` when warnings exist; undefined when clean. */
 export function tabWarningHint(
   total: number | string,
   warnings: readonly TabWarning[],
   t: Translate,
-  unit: 'sandboxes' | 'machines' = 'sandboxes',
+  unit: 'sandboxes' | 'machines' | 'projects' | 'stores' = 'sandboxes',
 ): string | undefined {
   if (!warnings.length) return undefined
   const lines = warnings.map((x) => x.line).join(t('tipJoinLines'))
@@ -144,7 +184,7 @@ export function tabWithWarnings(opts: {
   total: number | string
   warnings: readonly TabWarning[]
   t: Translate
-  unit?: 'sandboxes' | 'machines' | undefined
+  unit?: 'sandboxes' | 'machines' | 'projects' | 'stores' | undefined
   id?: string | undefined
   controls?: string | undefined
   fid?: string | undefined

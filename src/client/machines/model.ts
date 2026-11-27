@@ -171,6 +171,7 @@ export interface MachineSandbox {
 export interface MachineLive {
   name: string
   freeDisk: number | null
+  totalDisk?: number | null
   toolVersion: string | null
   worker: { protocol: string | null, bundle: string | null } | null
   error?: { code: string, message: string }

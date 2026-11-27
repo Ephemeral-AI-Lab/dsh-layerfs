@@ -250,10 +250,7 @@ function WorkspacesCard({
             ))}
           </MachineSkeleton>
         ) : isMachineDown ? (
-          <MachineEmpty
-            compact
-            title={listedWorkspaces === 0 ? t('sbNoWorkspacesBody') : t('changesUnknown')}
-          />
+          <p className={css.sbBodyNote}>{t('changesUnknown')}</p>
         ) : (
           <MachineError
             compact
@@ -263,10 +260,12 @@ function WorkspacesCard({
             onRetry={onRetry}
           />
         )
+      ) : isMachineDown ? (
+        <p className={css.sbBodyNote}>{t('changesUnknown')}</p>
       ) : workspaces.length === 0 ? (
         <MachineEmpty
           compact
-          title={isMachineDown && listedWorkspaces && listedWorkspaces > 0 ? t('changesUnknown') : t('sbNoWorkspacesBody')}
+          title={t('sbNoWorkspacesBody')}
           action={canMount ? (
             <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)}>
               {t('actMount')}
@@ -380,26 +379,26 @@ function SpaceCard({
         </div>
       </header>
       {!spaceOffered || !m ? (
-        <p className={css.muted}>{t(unavailableKey)}</p>
+        <p className={css.mSpaceNote}>{t(unavailableKey)}</p>
       ) : !row ? (
-        read.data === undefined ? <Loading label={t('sbovReadingDisk')} /> : <p className={css.muted}>{t(unavailableKey)}</p>
+        read.data === undefined ? <Loading label={t('sbovReadingDisk')} /> : <p className={css.mSpaceNote}>{t(unavailableKey)}</p>
       ) : why ? (
-        <p className={css.muted}>{t('spaceNotReadBecause', { reason: tw(why) })}</p>
+        <p className={css.mSpaceNote}>{t('spaceNotReadBecause', { reason: tw(why) })}</p>
       ) : parts ? (
         <>
-          <div className={css.sbSpaceBar} role="img" aria-label={parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+          <div className={css.mSpaceBar} role="img" aria-label={parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
             {sum > 0 && parts.map((x) => x.size > 0 && (
-              <span key={x.key} className={css.sbSpaceSeg} data-part={x.key} style={{ width: `${(x.size / sum) * 100}%` }} />
+              <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / sum) * 100}%` }} />
             ))}
           </div>
-          <div className={css.sbLegend}>
+          <ul className={css.mLegend}>
             {parts.map((x) => (
-              <span key={x.key} className={css.sbLegendItem}>
-                <i className={css.sbLegendSwatch} data-part={x.key} aria-hidden="true" />
-                {`${x.label} ${spaceSize(x.size)}`}
-              </span>
+              <li key={x.key} data-part={x.key}>
+                <span>{x.label}</span>
+                <b>{spaceSize(x.size)}</b>
+              </li>
             ))}
-          </div>
+          </ul>
         </>
       ) : null}
     </section>
@@ -430,15 +429,19 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
   ].filter(Boolean).join(' · ')
 
   return (
-    <details className={css.sbTech} data-sandbox-tech>
+    <details className={css.mTech} data-sandbox-tech>
       <summary>{t('secTech')}</summary>
-      <dl className={css.sbTechFacts}>
-        <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
-        <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
-        <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
-        <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
-        <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
-      </dl>
+      <div className={css.mTechBody}>
+        <div className={css.mPanel}>
+          <dl className={css.sbTechFacts}>
+            <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
+            <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
+            <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
+            <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+            <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
+          </dl>
+        </div>
+      </div>
     </details>
   )
 }

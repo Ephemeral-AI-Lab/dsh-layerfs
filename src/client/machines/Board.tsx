@@ -25,7 +25,7 @@ import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerBu
 import { ObservedDisk, useMachineStats } from './MachineStats.tsx'
 import { MemoryCell } from './MetricsViews.tsx'
 import { Blocked } from './Readiness.tsx'
-import { SpaceCell } from './SpaceViews.tsx'
+import { SpaceCell, isLowSpace } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
@@ -125,15 +125,17 @@ export function DiskLine({ m, view }: { m: MachineInfo, view: AvailableView }): 
 function RecordDisk({ m, view }: { m: MachineInfo, view: AvailableView }): ReactNode {
   const { t } = useMachinesContext()
   const live = view.live[m.name]
-  const used = m.disk && live?.freeDisk != null ? Math.max(0, m.disk - live.freeDisk) : null
-  const share = used !== null && m.disk ? used / m.disk : null
+  const total = m.disk ?? live?.totalDisk ?? null
+  const used = total != null && live?.freeDisk != null ? Math.max(0, total - live.freeDisk) : null
+  const share = used !== null && total ? used / total : null
+  const warn = m.state === 'ready' && isLowSpace(live?.freeDisk, total)
   if (live?.freeDisk == null) {
-    return <span className={css.muted}>{m.disk != null ? t('mxAllocatedDisk', { size: gib(m.disk) }) : t(unreportedDiskKey(m))}</span>
+    return <span className={css.muted}>{total != null ? t('mxAllocatedDisk', { size: gib(total) }) : t(unreportedDiskKey(m))}</span>
   }
   return (
-    <span className={css.diskLine}>
+    <span className={css.diskLine} data-tone={warn ? 'warning' : undefined}>
       {share !== null && <Meter share={share} label={t('diskUse')} className={css.diskMeter} />}
-      <span>{m.disk != null ? t('diskFreeOf', { free: gib(live.freeDisk), total: gib(m.disk) }) : t('diskFree', { free: gib(live.freeDisk) })}</span>
+      <span>{total != null ? t('diskFreeOf', { free: gib(live.freeDisk), total: gib(total) }) : t('diskFree', { free: gib(live.freeDisk) })}</span>
     </span>
   )
 }
@@ -148,16 +150,20 @@ function DiskCell({ m, view }: { m: MachineInfo, view: AvailableView }): ReactNo
   const { t } = useMachinesContext()
   const { offered, read } = useMachineStats(m)
   const r = offered ? read?.stats?.resources : undefined
+  const live = view.live[m.name]
+  const obsFree = r?.diskFree ?? live?.freeDisk ?? null
+  const obsTotal = r?.diskTotal ?? m.disk ?? live?.totalDisk ?? null
+  const warn = m.state === 'ready' && isLowSpace(obsFree, obsTotal)
   const observed = r?.diskTotal != null && r.diskUsed != null && r.diskTotal > 0
     ? (
       <span className={css.cellStack} data-mx-disk>
         <Meter share={r.diskUsed / r.diskTotal} label={t('diskUse')} className={css.cellBar} />
-        <span className={css.cellText} title={t('mxDiskOf', { used: gib(r.diskUsed), total: gib(r.diskTotal) })}>
+        <span className={css.cellText} data-tone={warn ? 'warning' : undefined} title={t('mxDiskOf', { used: gib(r.diskUsed), total: gib(r.diskTotal) })}>
           {r.diskFree != null ? t('diskFreeOf', { free: gib(r.diskFree), total: gib(r.diskTotal) }) : t('mxDiskOf', { used: gib(r.diskUsed), total: gib(r.diskTotal) })}
         </span>
       </span>
     )
-    : <span className={css.cellText}><RecordDisk m={m} view={view} /></span>
+    : <span className={css.cellText} data-tone={warn ? 'warning' : undefined}><RecordDisk m={m} view={view} /></span>
   return <SpaceCell m={m} fallback={observed} />
 }
 

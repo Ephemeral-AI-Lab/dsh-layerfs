@@ -292,7 +292,7 @@ function formatDoing(
       ? agoWords(new Date(r.row.endedAt).toISOString(), now)
       : null
     if (ago) return { text: t('doingStopped', { ago: tw(ago) }), busy: false }
-    return { text: t('stStopped'), busy: false }
+    return { text: '—', busy: false }
   }
   if (st === 'running') {
     const summary = r.activitySummary
@@ -401,7 +401,7 @@ function RowActions({ r, t, onOpen, onOpenMachine, onDelete }: {
           <Button variant="outline" size="sm" icon={<IconCodeOutlineRegular size={13} />} onClick={() => onOpen(name, 'workspace')}>
             {t('actTerminal')}
           </Button>
-          <Button variant="ghost" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpen(name, 'files')}>
+          <Button variant="ghost" size="sm" className={css.secondaryAct} icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpen(name, 'files')}>
             {t('actFiles')}
           </Button>
         </>
@@ -420,6 +420,11 @@ function RowActions({ r, t, onOpen, onOpenMachine, onDelete }: {
             <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); onOpen(name, 'overview') }}>
               {t('actDetails')}
             </MenuItemButton>
+            {st === 'running' && (
+              <MenuItemButton icon={<IconFolderCloseRegular size={14} />} onSelect={() => { close(); onOpen(name, 'files') }}>
+                {t('actFiles')}
+              </MenuItemButton>
+            )}
             <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { close(); void copyText(name) }}>
               {t('actCopyName')}
             </MenuItemButton>
@@ -858,7 +863,7 @@ export function SandboxList({
                         onFocus={() => { focusedRowRef.current = s.name }}
                         onClick={clickable ? () => togglePeek(s.name) : undefined}
                       >
-                        <td>
+                        <td data-col="name">
                           <div className={css.nameCell}>
                             <button
                               ref={(el) => {
@@ -885,7 +890,7 @@ export function SandboxList({
                           )}
                         </td>
                         {!hideMachine && (
-                          <td>
+                          <td data-col="machine" data-label={t('colMachine')}>
                             <span className={css.machineCell}>
                               {r.row.machine && <MachineGlyph platform={r.row.machine.platform} os={r.row.machineOs} size={14} />}
                               <span>{r.row.machineTitle ?? s.machine ?? '—'}</span>
@@ -893,15 +898,15 @@ export function SandboxList({
                           </td>
                         )}
                         {!peekOpen && (
-                          <td>
+                          <td data-col="doing" data-label={t('sbListColDoing')}>
                             <span className={css.doing} data-busy={d.busy || undefined} title={d.title}>
                               {d.busy && <StatusDot state="ongoing" size={10} />}
                               <span>{d.text}</span>
                             </span>
                           </td>
                         )}
-                        {!peekOpen && <td title={changes.title}>{changes.node}</td>}
-                        <td className={css.num} title={spaceTitle}>
+                        {!peekOpen && <td data-col="changes" data-label={t('sbListColChanges')} title={changes.title}>{changes.node}</td>}
+                        <td className={css.num} data-col="space" data-label={t('sbListColSpace')} title={spaceTitle}>
                           {r.uiState === 'creating'
                             ? '—'
                             : r.spaceCell.status === 'ready'
@@ -911,7 +916,7 @@ export function SandboxList({
                               : '—'}
                         </td>
                         {!peekOpen && (
-                          <td className={css.actionsCell}>
+                          <td className={css.actionsCell} data-col="actions">
                             <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />
                           </td>
                         )}
