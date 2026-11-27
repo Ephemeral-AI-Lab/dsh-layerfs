@@ -71,14 +71,14 @@ export function chipOpWords(look: Pick<StateLook, 'label'> & { op?: SdkOperation
 
 /**
  * What a machine's empty Sandboxes list says: unread, none, or how to see them
- * (start it, or its worker). A machine whose record LayerFS cannot read says
- * so: starting it is not offered.
+ * (start it). A machine whose record LayerFS cannot read says so: starting it
+ * is not offered.
  */
 export function sandboxesEmptyKey(m: MachineInfo, view: Pick<AvailableView, 'readErrors'>, running: boolean): MachinesKey {
   if (view.readErrors?.sandboxes) return 'sandboxesUnread'
   if (unreadableRecord(m)) return 'sandboxesRecordUnreadable'
   if (running) return 'noSandboxesHere'
-  return m.platform === 'docker' ? 'sandboxesAfterWorker' : 'sandboxesAfterStart'
+  return 'sandboxesAfterStart'
 }
 
 /**

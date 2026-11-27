@@ -105,6 +105,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
         info={info}
         listed={listed}
         uiState={uiState}
+        hideContinue={tab === 'overview'}
         closing={closing}
         onOpenTerminals={() => openTerminals()}
         onMachine={() => go({ kind: 'machine', name: machine })}

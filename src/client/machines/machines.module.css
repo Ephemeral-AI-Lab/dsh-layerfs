@@ -3717,6 +3717,12 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.consequences p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+
 /* ---------- New Sandbox prefill & fixed machine (RD10) ---------- */
 
 .fixedMachine {

@@ -249,7 +249,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
                     </MenuItemButton>
                     <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling}
                       onSelect={guarded(() => { close(); void run('stop', { kind: 'stop', name: m.name }) })}>
-                      {t('powerFor', { action: t(m.platform === 'docker' ? 'actStop' : 'stopUnreachable'), name })}
+                      {t('powerFor', { action: t(m.platform === 'docker' ? 'stop' : 'stopUnreachable'), name })}
                     </MenuItemButton>
                   </>
                 )}
@@ -289,7 +289,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
         <div className={css.mBanner} data-tone="neutral" role="status" data-machine-banner="stopped">
           <p>{sandboxCount === 0 ? t('mDownEmpty', { machine: name }) : t(sandboxCount === 1 ? 'mDownOne' : 'mDown', { machine: name, n: String(sandboxCount) })}</p>
           <Button variant="outline" size="sm" disabled={pending !== null || startGuard.settling} aria-disabled={startGuard.settling || undefined}
-            aria-label={`${t('actStartMachine')} (${name})`}
+            aria-label={t('powerFor', { action: t('actStartMachine'), name })}
             onClick={startGuard(() => { void run('start', startAction(m)) })}>
             {t('actStartMachine')}
           </Button>

@@ -203,19 +203,19 @@ test('sandboxTabWarnings, machineTabWarnings, hint wording, and >3 names truncat
   const mEn = M.machineTabWarnings(machines, enT)
   assert.deepEqual(mZh.map((x) => [x.kind, x.dot, x.n]), [['machineStopped', 'idle', 1], ['lowSpace', 'warning', 1]])
   assert.equal(mZh[0].line, '1 台已停止：lima-build')
-  assert.equal(mZh[1].line, '1 台空间快满了：docker（剩 3.2 GiB）')
+  assert.equal(mZh[1].line, '1 台空间快满了：docker（剩余 3.2 GiB）')
   assert.equal(mEn[1].line, '1 almost full: docker (3.2 GiB free)')
   assert.equal(
     M.tabWarningHint(3, mZh, zhT, 'machines'),
-    '共 3 台；1 台已停止：lima-build；1 台空间快满了：docker（剩 3.2 GiB）',
+    '共 3 台；1 台已停止：lima-build；1 台空间快满了：docker（剩余 3.2 GiB）',
   )
 
-  // >3 names truncation: "a、b、c 等 5 个" in zh, "a, b, c (5 in all)" in en
+  // >3 names truncation: "a、b、c 等" in zh, "a, b, c, …" in en
   const manyStopped = ['s1', 's2', 's3', 's4', 's5'].map((name) => ({ name, machine: 'native', state: 'broken', reason: 'lost' }))
   const manyZh = M.sandboxTabWarnings(manyStopped, machines, zhT)
   const manyEn = M.sandboxTabWarnings(manyStopped, machines, enT)
-  assert.equal(manyZh[0].line, '5 个意外停止：s1、s2、s3 等 5 个')
-  assert.equal(manyEn[0].line, '5 stopped unexpectedly: s1, s2, s3 (5 in all)')
+  assert.equal(manyZh[0].line, '5 个意外停止：s1、s2、s3 等')
+  assert.equal(manyEn[0].line, '5 stopped unexpectedly: s1, s2, s3, …')
 
   // Clean tabs have no hint and numeric count
   const cleanTab = M.tabWithWarnings({ key: 'sandboxes', label: 'Sandbox', total: 2, warnings: [], t: zhT })

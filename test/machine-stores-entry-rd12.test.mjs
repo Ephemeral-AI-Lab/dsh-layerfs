@@ -157,7 +157,7 @@ const baseView = {
 }
 
 test('RD12 locale copy matches spec verbatim in EN and ZH without forbidden words', () => {
-  assert.equal(M.machineLocales.en.storesEntry, "A Store's contents and actions live on the Stores page; this lists which are on this machine.")
+  assert.equal(M.machineLocales.en.storesEntry, 'A Store’s contents and actions live on the Stores page; this lists the Stores on this machine.')
   assert.equal(M.machineLocales.zh.storesEntry, 'Store 的内容和操作都在 Store 页。这里只列出这台机器上有哪些。')
   assert.equal(M.machineLocales.en.actOpenStore, 'Open in Stores')
   assert.equal(M.machineLocales.zh.actOpenStore, '在 Store 页打开')

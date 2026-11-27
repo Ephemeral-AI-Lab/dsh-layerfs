@@ -148,7 +148,7 @@ test('locale dictionary matches RD11 & UI-TEXTCHECK fixes in EN and ZH', () => {
   assert.equal(M.locales.en.stateLoading, 'Loading…')
   assert.equal(M.locales.zh.stateLoading, '正在读取…')
   assert.equal(M.locales.en.stateLoadError, 'Couldn’t load this view')
-  assert.equal(M.locales.zh.stateLoadError, '暂时读不到内容')
+  assert.equal(M.locales.zh.stateLoadError, '暂时无法读取内容')
   assert.equal(M.locales.en.stateLoadErrorBody, 'Try again in a moment; details are below.')
   assert.equal(M.locales.zh.stateLoadErrorBody, '请稍后重试；原始错误可在下方查看。')
   assert.equal(M.locales.en.stateErrorBusy, 'LayerFS is busy with another operation. Try again in a moment.')

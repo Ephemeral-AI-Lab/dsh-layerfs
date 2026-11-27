@@ -329,7 +329,7 @@ test('RD6 MachineOverview renders Space 5-part bar, What runs here 4 tiles, and 
     const txt = stripTags(html)
     // Section headings
     assert.ok(txt.includes(lang === 'en' ? 'Space' : '空间'))
-    assert.ok(txt.includes(lang === 'en' ? 'What runs here' : '上面跑着什么'))
+    assert.ok(txt.includes(lang === 'en' ? 'On this machine' : '机器上的内容'))
     assert.ok(txt.includes(lang === 'en' ? 'Technical details' : '技术细节'))
     // 5 legend parts
     for (const partKey of ['partSandboxes', 'partStores', 'partImages', 'partOther', 'partFree']) {
@@ -452,7 +452,7 @@ test('RD6 MachineDetail running vs stopped vs low-space banners, header actions,
   assert.ok(runText.includes('Diagnose') || runText.includes('Run diagnostics'))
   // Low space warning banner + Images button
   assert.match(runHtml, /data-tone="warning"/)
-  assert.ok(runText.includes('has only 5 GiB left'))
+  assert.ok(runText.includes('has only 5 GiB free'))
   // Tabs in RD6 order: Overview · Sandboxes · Images · Files · Log · Stores
   const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
   assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])

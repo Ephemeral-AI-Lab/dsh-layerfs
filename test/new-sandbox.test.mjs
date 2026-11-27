@@ -209,13 +209,13 @@ test('NewSandboxDialog prefills project, branch, fixed sqlite machine + free spa
   const tree = expand(rootEl.tree)
   const fullText = M.text(tree)
 
-  // Continue notice, prefilled project & branch, fixed sqlite machine with free space and explanation, non-colliding name
-  assert.match(fullText, /挂上 draft，从 abc-2 最后一次提交接着做。abc-2 没提交的改动不会带过来。/)
+  // Continue notice under Branch field, prefilled project & branch, fixed sqlite machine with free space and explanation, non-colliding name
+  assert.match(fullText, /abc-2 中未提交的改动不会带入新 Sandbox。/)
   const selects = M.elements(tree).filter((el) => el.type === M.MenuSelect)
   assert.equal(selects.find((s) => s.props.label === '项目').props.value, 'notes/handbook')
   assert.equal(selects.find((s) => s.props.label === '分支').props.value, 'draft')
-  assert.match(fullText, /剩 49 GiB/)
-  assert.match(fullText, /sqlite 项目的 Sandbox 跑在它的 Store 所在的机器上。/)
+  assert.match(fullText, /剩余 49 GiB/)
+  assert.match(fullText, /SQLite 项目的 Sandbox 运行在所属 Store 所在的机器上。/)
 
   const nameInput = M.elements(tree).find((el) => el.type === 'Input')
   assert.equal(nameInput.props.value, 'abc-3')
@@ -262,7 +262,7 @@ test('NewSandboxDialog clears branch and updates fixed machine when user changes
   assert.equal(selectsAfter.find((s) => s.props.label === 'Project').props.value, 'crm/core')
   assert.equal(selectsAfter.find((s) => s.props.label === 'Branch').props.value, '')
   const afterText = M.text(expand(rootEl.tree))
-  assert.doesNotMatch(afterText, /Mounts .* last commit/)
+  assert.doesNotMatch(afterText, /won’t carry over/)
   assert.match(afterText, /12 GiB free/)
 
   // Create without picking a branch -> omits mount
@@ -494,13 +494,16 @@ test('changing Continue branch hides source commit notice; reopening same projec
   assert.ok(branchSel.props.options.some((o) => o.value === 'z-last'), 'page 21 branch must be selectable')
   assert.equal(branchSel.props.options.some((o) => o.value === 'main'), false)
 
-  // Switching branch removes "from abc-2's last commit" notice; switching back restores it
+  // Switching branch removes "won't carry over" hint; switching back restores it
   branchSel.props.onChange('exp')
   first.render()
-  assert.doesNotMatch(M.text(expand(first.tree)), /last commit/)
-  branchSel.props.onChange('draft')
+  await first.settle()
+  assert.doesNotMatch(M.text(expand(first.tree)), /won’t carry over/)
+  const branchSel2 = M.elements(first.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch')
+  branchSel2.props.onChange('draft')
   first.render()
-  assert.match(M.text(expand(first.tree)), /Mounts draft from abc-2’s last commit/)
+  await first.settle()
+  assert.match(M.text(expand(first.tree)), /Uncommitted changes in abc-2 won’t carry over\./)
 
   // Reopen same project while refresh is pending: previous branches remain selectable
   const reopened = M.mount(M.NewSandboxDialog, {
@@ -519,5 +522,22 @@ test('changing Continue branch hides source commit notice; reopening same projec
   reopened.render()
   const switchedBranches = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch').props.options.map((o) => o.value)
   assert.equal(switchedBranches.includes('z-last'), false)
+  // Branch load error takes priority over Continue hint under Branch field
+  const errCtx = makeCtx('zh')
+  errCtx.ctx.api.call = async () => { throw new Error('branches failed') }
+  globalThis.__rd10 = { ctx: errCtx.ctx }
+  const errDlg = M.mount(M.NewSandboxDialog, {
+    machine: native,
+    taken: ['abc-2'],
+    project: 'notes/handbook',
+    branch: 'draft',
+    from: 'abc-2',
+    onClose: () => {},
+  })
+  await errDlg.settle()
+  const errText = M.text(expand(errDlg.tree))
+  assert.match(errText, /读不到分支列表/)
+  assert.doesNotMatch(errText, /未提交的改动不会带入新 Sandbox/)
+
   release({ items: [{ name: 'z-last' }], next: null })
 })
