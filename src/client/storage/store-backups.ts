@@ -134,13 +134,6 @@ export function backupCounts(backups: readonly StoreBackup[]): Record<BackupHeal
   return n
 }
 
-/** The distinct providers of `s`'s backups, most backups first (the card's stacked marks). */
-export function backupProviders(backups: readonly StoreBackup[]): (string | null)[] {
-  const n = new Map<string | null, number>()
-  for (const b of backups) n.set(b.provider, (n.get(b.provider) ?? 0) + 1)
-  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p)
-}
-
 /** A bucket Back up can write to: the backup it would update, if `s` already has one there. */
 export interface BackupTarget { bucket: BucketRow, backup: StoreBackup | null }
 

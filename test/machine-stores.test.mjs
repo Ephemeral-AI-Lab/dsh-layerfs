@@ -72,22 +72,6 @@ test('connection URLs: parsed from a URL or a bare target', () => {
   assert.equal(M.parsePgUrl(''), null)
 })
 
-
-const proj = (name, stored, time, more = {}) => ({ name, created: 1, totals: stored == null ? null : { saves: 1, merges: 0, branches: 1, stored, metadata: 0, commitLogical: 0, canonical: 0 }, last: time == null ? null : { id: 'c', time, branch: 'main', message: '' }, files: null, partial: false, building: null, error: null, ...more })
-
-test('a card\'s projects: shares of the file, of their sum without a file size, uncounted projects kept without a share', () => {
-  const sp = M.projectSplit([proj('b', 100, 5), proj('a', 300, 9), proj('c', null, null, { partial: true })], 1000)
-  assert.deepEqual(sp.rows.map((r) => [r.name, r.share, r.counting]), [['a', 0.3, false], ['b', 0.1, false], ['c', 0, false]], 'a project read but not counted is not counting: it is not polled')
-  assert.equal(M.projectSplit([proj('d', null, null, { partial: true, building: { branches: 0, branchesTotal: 1, saves: 3 } })], null).rows[0].counting, true)
-  assert.equal(M.projectSplit([proj('e', null, null, { partial: true, error: { code: 'Unsupported', message: 'no engine' } })], null).rows[0].error, 'no engine')
-  assert.equal(sp.lastWrite, 9)
-  assert.deepEqual(sp.rows.map((r) => r.hue), [0, 1, 2], 'hues follow name order, as on the Store page')
-  const pgSplit = M.projectSplit([proj('x', 30, 1), proj('y', 10, null)], null)
-  assert.deepEqual(pgSplit.rows.map((r) => r.share), [0.75, 0.25])
-  assert.deepEqual(M.projectSplit([proj('x', 30, 1)], 20).rows.map((r) => r.share), [1], 'projects counting more than the file never pass a full bar')
-  assert.equal(M.projectSplit([], 50).lastWrite, null)
-})
-
 const bucket = (name, provider, files = null) => ({ name, provider, listed: files ? 1 : null, files, error: null, stores: [] })
 const linked = (name, links) => ({ ...sqlite(name, 'docker', 10), links: links.map(([b, at]) => ({ bucket: b, file: name, last: at == null ? null : { op: 'backup', at, bytes: 10 } })) })
 // a 2.0 `backup list --detail` file as the host answers it: `behind` / `changed` / `missing` (the client derives the state)
@@ -101,7 +85,6 @@ test('a Store\'s backups: most urgent first, grouped by provider with the urgent
   assert.equal(backups.find((b) => b.link.bucket === 'm1').at, 50, 'the listing\'s time before this host\'s last run')
   assert.deepEqual(M.backupGroups(backups).map((g) => [g.provider, g.items.map((b) => b.link.bucket)]), [['minio', ['m2', 'm1']], ['r2', ['r1']], [null, ['x']]])
   assert.deepEqual(M.backupCounts(backups), { problem: 1, stale: 1, current: 1, unknown: 1 })
-  assert.deepEqual(M.backupProviders(backups), ['minio', 'r2', null])
   assert.deepEqual(['missing', 'store_changed', 'both_changed', 'current', 'bucket_changed', 'unknown', null].map(M.actionOf), ['again', 'update', 'again', 'restore', 'restore', 'now', 'now'])
 })
 

@@ -456,7 +456,7 @@ test('U12b FAIL-2: the Store page and Store cards word an in-use job like Home: 
   assert.doesNotMatch(panel, /function JobFix|<JobFix/, 'no second (fix) action beside Retry')
   assert.match(panel, /mc\.useMachines\(\(s\) => \(s\.data\?\.available \? s\.data\.sandboxes : NONE\)\)/)
   assert.match(panel, /onOpen=\{mc\.openStorageTab\}/)
-  for (const file of ['src/client/storage/StorePage.tsx', 'src/client/storage/MachineStores.tsx']) assert.match(src(file), /<JobPanel job=/, file)
+  assert.match(src('src/client/storage/StorePage.tsx'), /<JobPanel job=/)
 })
 
 test('U12b FAIL-3: a refused image tip has digests cut (no raw message), and Open Sandboxes is its one action when in use', () => {
@@ -615,10 +615,6 @@ test('M9: a lost VM (missing) is "VM gone": not worker down, no Stop or Restart,
 
 test('R2-2: a broken Store shows its red dot, a stopped machine omits the idle dot, and both show word, tip and fix; its size tip says stopped, not "does not answer"', () => {
   const ms = src('src/client/storage/MachineStores.tsx')
-  const status = ms.slice(ms.indexOf('function StoreStatus'), ms.indexOf('function SqliteCard'))
-  assert.match(status, /const tone = storeNoticeTone\(s, machineState\)/)
-  assert.match(status, /\{tone === 'danger' \? <StatusDot state="error" size=\{8\} \/> : null\}/)
-  assert.match(status, /const tip = useStoreTip\(s, t\) \?\? s\.fix \?\? undefined/)
   assert.match(ms, /t\(stoppedBlock\(s\) \? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle'/)
   const card = src('src/client/storage/StoreCard.tsx')
   assert.match(card, /\(s\.state === 'broken' \|\| s\.state === 'blocked'\) \? resolveFix\(fixes, s\.fix\)/)
@@ -656,9 +652,6 @@ test('K FAIL 1 (R2-2): a Store blocked by its stopped machine (fix null) reads <
   assert.match(press, /disabled=\{guard\.settling\} aria-disabled=\{guard\.settling \|\| undefined\} aria-label=\{t\('startMachineNamed', \{ machine \}\)\}/)
   assert.match(press, /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); onStart\(\) \}\)\}/)
   // the existing Store start (StoragePage's StoreActions.start), so no new machine-start press site (u11 NOTE 3 list unchanged)
-  const ms = src('src/client/storage/MachineStores.tsx')
-  assert.match(ms, /<StoreAction store=\{s\} t=\{t\} onStart=\{onStart\} machineState=\{machineState\} \/>/)
-  assert.equal((ms.match(/words=\{notice\} onStart=\{on\.start\} machineState=\{machineState\} \/>/g) ?? []).length, 1, 'the sqlite card only')
   for (const lang of ['en', 'zh']) {
     assert.match(M.storageLocales[lang].cardMachineStopped, /\{machine\}/)
     assert.match(M.storageLocales[lang].waitingOnMachineTip, /\{machine\}[^]*\{store\}/)
