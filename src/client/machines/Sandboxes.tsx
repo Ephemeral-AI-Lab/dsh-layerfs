@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, IconTrashOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc } from '../api.ts'
-import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, type Choice } from '../ui/index.tsx'
+import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, StatusDot, type Choice } from '../ui/index.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { useMachinesContext } from './context.tsx'
 import { MachineGlyph, SandboxGlyph } from './icons.tsx'
@@ -20,7 +20,7 @@ import {
 } from './model.ts'
 import { nativeGlyphOs, osOfView } from './needs.ts'
 import { statsAskable } from './stats.ts'
-import { useSpaceOffered } from './SpaceViews.tsx'
+import { isLowSpace, useSpaceOffered } from './SpaceViews.tsx'
 import { cachedAnswer, useQuery, type Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
 
@@ -373,6 +373,8 @@ export function NewSandboxDialog({
 
   const machineStats = useMachineStats(targetMachine ?? { name: '', state: 'unknown' })
   const freeBytes = targetMachine ? (machineStats.read?.stats?.resources?.diskFree ?? fleet?.live[targetMachine.name]?.freeDisk ?? null) : null
+  const totalBytes = targetMachine ? (machineStats.read?.stats?.resources?.diskTotal ?? targetMachine.disk ?? fleet?.live[targetMachine.name]?.totalDisk ?? null) : null
+  const lowSpace = targetMachine?.state === 'ready' && isLowSpace(freeBytes, totalBytes)
   const machineTitle = targetMachine ? targetMachine.name : ''
   const machineOs = targetMachine && fleet && targetMachine.platform === 'native' ? nativeGlyphOs(osOfView(fleet)) : undefined
 
@@ -475,7 +477,17 @@ export function NewSandboxDialog({
                       <span className={css.fixedMachine} data-new-machine-fixed>
                         <MachineGlyph platform={targetMachine.platform} os={machineOs} size={14} />
                         <span>{machineTitle}</span>
-                        {freeBytes != null && <span className={css.muted}>{t('mFree', { free: gib(freeBytes) })}</span>}
+                        {targetMachine.state === 'stopped' && (
+                          <span className={css.fixedState}>
+                            <StatusDot state="idle" size={6} />
+                            {t('mStopped')} · {t('newMachineStarts')}
+                          </span>
+                        )}
+                        {freeBytes != null && (
+                          <span className={lowSpace ? css.fixedWarn : css.muted} data-tone={lowSpace ? 'warning' : undefined}>
+                            {lowSpace ? t('newMachineLowSpace', { free: gib(freeBytes) }) : t('mFree', { free: gib(freeBytes) })}
+                          </span>
+                        )}
                       </span>
                     </Field>
                   )}
