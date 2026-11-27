@@ -51,7 +51,7 @@
 }
 
 .mono {
-  font-family: var(--dsw-font-mono);
+  font-family: var(--ds-font-family-code);
   font-size: 12px;
 }
 

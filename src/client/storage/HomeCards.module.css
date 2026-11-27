@@ -83,6 +83,7 @@
 }
 
 .finderSearch {
+  box-sizing: border-box;
   flex: 0 1 300px;
   min-width: 180px;
   height: 32px;

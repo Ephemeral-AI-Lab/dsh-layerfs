@@ -387,19 +387,19 @@ function SpaceCard({
         <p className={css.muted}>{t('spaceNotReadBecause', { reason: tw(why) })}</p>
       ) : parts ? (
         <>
-          <div className={css.sbSpaceBar} role="img" aria-label={parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+          <div className={css.mSpaceBar} role="img" aria-label={parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
             {sum > 0 && parts.map((x) => x.size > 0 && (
-              <span key={x.key} className={css.sbSpaceSeg} data-part={x.key} style={{ width: `${(x.size / sum) * 100}%` }} />
+              <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / sum) * 100}%` }} />
             ))}
           </div>
-          <div className={css.sbLegend}>
+          <ul className={css.mLegend}>
             {parts.map((x) => (
-              <span key={x.key} className={css.sbLegendItem}>
-                <i className={css.sbLegendSwatch} data-part={x.key} aria-hidden="true" />
-                {`${x.label} ${spaceSize(x.size)}`}
-              </span>
+              <li key={x.key} data-part={x.key}>
+                <span>{x.label}</span>
+                <b>{spaceSize(x.size)}</b>
+              </li>
             ))}
-          </div>
+          </ul>
         </>
       ) : null}
     </section>
@@ -430,15 +430,19 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
   ].filter(Boolean).join(' · ')
 
   return (
-    <details className={css.sbTech} data-sandbox-tech>
+    <details className={css.mTech} data-sandbox-tech>
       <summary>{t('secTech')}</summary>
-      <dl className={css.sbTechFacts}>
-        <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
-        <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
-        <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
-        <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
-        <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
-      </dl>
+      <div className={css.mTechBody}>
+        <div className={css.mPanel}>
+          <dl className={css.sbTechFacts}>
+            <TechItem label={t('image')} data-sbov="image">{info ? <ImageName info={info} machine={machine} /> : null}</TechItem>
+            <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
+            <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
+            <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+            <TechItem label={t('sbovDaemon')} data-sbov="control">{controlSummary}</TechItem>
+          </dl>
+        </div>
+      </div>
     </details>
   )
 }

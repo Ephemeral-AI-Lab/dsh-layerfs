@@ -27,7 +27,14 @@
 }
 
 .search {
+  box-sizing: border-box;
   width: min(410px, 100%);
+  height: 32px;
+}
+
+.search input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
 }
 
 .grow {
@@ -69,6 +76,11 @@
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 16px;
 }
 
 .table tbody:last-child tr:last-child td {
@@ -133,7 +145,7 @@
   border-radius: 3px;
   background: none;
   color: var(--dsw-alias-label-primary);
-  font: 500 13.5px/20px var(--dsw-font-mono);
+  font: 500 13.5px/20px var(--ds-font-family-code);
   text-align: left;
   cursor: pointer;
 }
@@ -159,14 +171,17 @@
 
 .branch {
   color: var(--dsw-alias-label-secondary);
-  font-family: var(--dsw-font-mono);
-  font-size: 12px;
+  font-family: var(--ds-font-family-code);
+  font-size: 12.5px;
+  line-height: 18px;
 }
 
 .machineCell {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  vertical-align: middle;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
 }
@@ -175,6 +190,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  vertical-align: middle;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -221,6 +238,7 @@
 
 .actionsCell {
   width: 1%;
+  text-align: right;
   white-space: nowrap;
 }
 
@@ -337,7 +355,7 @@
 
 .peekTitle h2 {
   margin: 0;
-  font: 500 15px/22px var(--dsw-font-mono);
+  font: 500 15px/22px var(--ds-font-family-code);
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
 }
@@ -420,7 +438,7 @@
 
 .branchName {
   color: var(--dsw-alias-label-primary);
-  font-family: var(--dsw-font-mono);
+  font-family: var(--ds-font-family-code);
   font-size: 12px;
   overflow-wrap: anywhere;
 }

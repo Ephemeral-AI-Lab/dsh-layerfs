@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
-import { StatusDot, type Tone } from '../ui/index.tsx'
+import { StateChip, type Tone } from '../ui/index.tsx'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { locales, type MachinesKey } from './locale.ts'
 import type { SandboxState as SandboxUiState } from './model.ts'
@@ -35,9 +35,13 @@ export function SandboxState({ state, compact, t, className }: {
   const dot: StateDotState = known?.dot ?? 'idle'
   const word = known ? tr(known.key) : state === 'unknown' ? tr('stateUnknown') : state
   return (
-    <span className={clsx(css.sbState, compact && css.sbStateCompact, className)} data-tone={tone} data-sandbox-state={state}>
-      <StatusDot state={dot} size={10} />
-      <span>{word}</span>
-    </span>
+    <StateChip
+      tone={tone}
+      dot={dot !== 'ongoing'}
+      live={dot === 'ongoing'}
+      label={word}
+      className={clsx(compact && css.sbStateCompact, className)}
+      data-sandbox-state={state}
+    />
   )
 }

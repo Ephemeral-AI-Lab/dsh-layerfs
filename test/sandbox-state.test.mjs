@@ -150,10 +150,10 @@ test('SandboxState renders dot + text in the same state tone and handles raw unk
     } else {
       assert.match(zhHtml, new RegExp(`data-state="${dot}"[^>]*aria-hidden="true"`))
     }
-    assert.ok(zhHtml.includes(`<span>${zhWord}</span>`), zhHtml)
+    assert.ok(zhHtml.includes(`>${zhWord}</span>`), zhHtml)
 
     const enHtml = renderToStaticMarkup(createElement(M.SandboxState, { state: st, t: enT }))
-    assert.ok(enHtml.includes(`<span>${enWord}</span>`), enHtml)
+    assert.ok(enHtml.includes(`>${enWord}</span>`), enHtml)
   }
 
   const compactHtml = renderToStaticMarkup(createElement(M.SandboxState, { state: 'running', compact: true, t: enT }))

@@ -310,7 +310,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       {machineHead}
       {banners}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
-        <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
+        <TabBar className={!banners ? css.tabsAfterHead : undefined} label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
           actions={tab === 'sandboxes' && sandboxCount > 0 ? (
             <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
               title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>

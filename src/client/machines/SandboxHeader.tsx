@@ -9,7 +9,7 @@ import {
   MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
-import { ConfirmDialog, LinkButton, MoreMenu, Notice, Refusal } from '../ui/index.tsx'
+import { ConfirmDialog, LinkButton, MoreMenu, Notice, PageHead, Refusal } from '../ui/index.tsx'
 import { dateTime } from '../ui/locale-sync.ts'
 import { useMachinesContext } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
@@ -65,76 +65,67 @@ export function SandboxHeader({
 
   return (
     <>
-      <header className={css.sbHead} data-sandbox-header={name} data-sandbox-state={uiState}>
-        <div className={css.sbHeadMain}>
-          <div className={css.sbHeadIcon} data-tone={stopped ? 'danger' : undefined} aria-hidden="true">
-            <SandboxGlyph size={22} />
-          </div>
-          <div className={css.sbHeadText}>
-            <div className={css.sbHeadTitle}>
-              <h1 className={css.sbHeadName}>{name}</h1>
-              <SandboxState state={uiState} />
-            </div>
-            <div className={css.sbHeadMeta} data-sandbox-meta>
-              {project && <span className={css.mono}>{project}</span>}
-              {project && branches.length > 0 && <span aria-hidden="true">·</span>}
-              {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
-              {(project || branches.length > 0) && <span aria-hidden="true">·</span>}
-              <LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton>
-              {created && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{t('metaCreated', { date: created })}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className={css.sbHeadActions}>
-          {uiState === 'running' && (
-            <Button variant="primary" size="sm" onClick={onOpenTerminals}>{t('actOpenTerminal')}</Button>
-          )}
-          {stopped && !hideContinue && (
-            <Button variant="outline" size="sm" disabled={!parent} onClick={() => setContinuing(true)}>{t('actContinue')}</Button>
-          )}
-          {uiState === 'machineDown' && (
-            <PowerButton
-              m={parent?.state === 'stopped' ? parent : { ...(parent ?? { name: machine, platform: 'lima', backend: 'lima', cpus: null, memory: null, disk: null, stores: [], sandboxes: [] }), state: 'stopped' }}
-              pending={machineRun.pending}
-              run={machineRun.run}
-              startLabel={t('actStartMachine')}
-            />
-          )}
-          <MoreMenu label={t('sbActionsMenu')} disabled={closing.busy}>
-            {(dismiss) => (
-              transitioning ? (
-                <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
-                  {copied ? t('copied') : t('actCopyName')}
-                </MenuItemButton>
-              ) : (
-                <>
-                  <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { dismiss(); void startDoctor('sandbox', name) }}>
-                    {t('actDiagnose')}
-                  </MenuItemButton>
+      <PageHead
+        icon={<SandboxGlyph size={22} />}
+        iconTone={stopped ? 'danger' : undefined}
+        title={name}
+        titleMono
+        badge={<SandboxState state={uiState} />}
+        headerProps={{ 'data-sandbox-header': name, 'data-sandbox-state': uiState }}
+        intro={(
+          <span className={css.mHeadMeta} data-sandbox-meta>
+            {project && <span className={css.sbMetaMono}>{project}</span>}
+            {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
+            <LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton>
+            {created && <span>{t('metaCreated', { date: created })}</span>}
+          </span>
+        )}
+        actions={(
+          <>
+            {uiState === 'running' && (
+              <Button variant="primary" size="sm" onClick={onOpenTerminals}>{t('actOpenTerminal')}</Button>
+            )}
+            {stopped && !hideContinue && (
+              <Button variant="outline" size="sm" disabled={!parent} onClick={() => setContinuing(true)}>{t('actContinue')}</Button>
+            )}
+            {uiState === 'machineDown' && (
+              <PowerButton
+                m={parent?.state === 'stopped' ? parent : { ...(parent ?? { name: machine, platform: 'lima', backend: 'lima', cpus: null, memory: null, disk: null, stores: [], sandboxes: [] }), state: 'stopped' }}
+                pending={machineRun.pending}
+                run={machineRun.run}
+                startLabel={t('actStartMachine')}
+              />
+            )}
+            <MoreMenu label={t('sbActionsMenu')} disabled={closing.busy}>
+              {(dismiss) => (
+                transitioning ? (
                   <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
                     {copied ? t('copied') : t('actCopyName')}
                   </MenuItemButton>
-                  <MenuItemButton
-                    danger
-                    separatorBefore
-                    icon={<IconCloseOutlineRegular size={14} />}
-                    disabled={closing.busy}
-                    onSelect={() => { dismiss(); setForceDelete(false); setConfirmDelete(true) }}
-                  >
-                    {t('actDelete')}
-                  </MenuItemButton>
-                </>
-              )
-            )}
-          </MoreMenu>
-        </div>
-      </header>
+                ) : (
+                  <>
+                    <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { dismiss(); void startDoctor('sandbox', name) }}>
+                      {t('actDiagnose')}
+                    </MenuItemButton>
+                    <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
+                      {copied ? t('copied') : t('actCopyName')}
+                    </MenuItemButton>
+                    <MenuItemButton
+                      danger
+                      separatorBefore
+                      icon={<IconCloseOutlineRegular size={14} />}
+                      disabled={closing.busy}
+                      onSelect={() => { dismiss(); setForceDelete(false); setConfirmDelete(true) }}
+                    >
+                      {t('actDelete')}
+                    </MenuItemButton>
+                  </>
+                )
+              )}
+            </MoreMenu>
+          </>
+        )}
+      />
 
       {machineRun.error != null && (
         <Notice tone="warning" className={css.sbNoticeBanner}>

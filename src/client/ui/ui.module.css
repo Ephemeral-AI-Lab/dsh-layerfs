@@ -102,6 +102,12 @@
   white-space: nowrap;
 }
 
+.titleMono {
+  font-family: var(--ds-font-family-code);
+  white-space: normal;
+  word-break: break-word;
+}
+
 .intro {
   margin: 4px 0 0;
   font-size: 13px;
@@ -141,6 +147,12 @@
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-lg);
   color: var(--dsw-alias-label-secondary);
+}
+
+.headIcon[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
 }
 
 /* ---------- crumb ---------- */
@@ -704,6 +716,14 @@
 .field > :global(span):has(> input) {
   width: 100%;
   box-sizing: border-box;
+  height: 32px;
+}
+
+.page input::placeholder,
+.field input::placeholder,
+.confirmMono input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
 }
 
 .field[data-invalid] > :global(span):has(> input) {
