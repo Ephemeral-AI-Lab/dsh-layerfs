@@ -574,7 +574,6 @@ button.crumb[aria-expanded='true'],
 /* ---------- tablet & phone breadcrumbs + Option C Address field ---------- */
 
 .addrField,
-.addrEllipsis,
 .moreCount {
   display: none;
 }
@@ -610,10 +609,24 @@ button.crumb[aria-expanded='true'],
   gap: 8px;
 }
 
-/* Touch: the bar keeps a single row, uses 8 px gap between controls, and never truncates the current crumb unless all ancestors are folded. */
+/* Touch: keep horizontal crumb scrolling in 641–834 (matching base), 8 px control gap, and never truncate the current crumb. */
 @media (pointer: coarse), (max-width: 834px) {
+  .bar {
+    gap: 4px var(--lfs-gap-control, 8px);
+  }
+
   .tools {
     gap: var(--lfs-gap-control, 8px);
+  }
+
+  .crumbList {
+    gap: var(--lfs-gap-control, 8px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .crumbList::-webkit-scrollbar {
+    display: none;
   }
 
   .crumbItem:has(.crumbCurrent) {
@@ -658,31 +671,35 @@ button.crumb[aria-expanded='true'],
 }
 
 .addrEarlier {
-  flex: 0 100000 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
   white-space: nowrap;
   color: var(--dsw-alias-label-tertiary);
 }
 
+.addrEllipsis {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .addrParent {
-  flex: 0 1000 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
   white-space: nowrap;
 }
 
 .addrHere {
-  flex: 0 1 auto;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 0 auto;
+  max-width: none;
   white-space: nowrap;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
+}
+
+.addrField[data-squeezed] .addrHere {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .addrSearch {
@@ -709,7 +726,7 @@ button.crumb[aria-expanded='true'],
 @media (max-width: 640px) {
   .bar {
     padding: 4px 10px;
-    gap: 0 8px;
+    gap: 0 var(--lfs-gap-control, 8px);
   }
 
   .crumbs,
@@ -722,6 +739,11 @@ button.crumb[aria-expanded='true'],
 
   .addrField {
     display: flex;
+    padding: 0 8px;
+  }
+
+  .addrSearch {
+    padding-left: 0;
   }
 
   .moreTool {
@@ -742,8 +764,7 @@ button.crumb[aria-expanded='true'],
   }
 
   .secondaryTool,
-  .addText,
-  .addrEarlier {
+  .addText {
     display: none;
   }
 
@@ -759,21 +780,10 @@ button.crumb[aria-expanded='true'],
     margin: 0 -1px;
   }
 
-  .addrHere {
-    flex: 0 0 auto;
-    max-width: calc(100% - 76px);
-  }
-
   .addrSearch {
     width: 13px;
     height: 13px;
     padding-left: 0;
-  }
-
-  .addrEllipsis {
-    display: inline;
-    flex: none;
-    color: var(--dsw-alias-label-tertiary);
   }
 
   .addButton {

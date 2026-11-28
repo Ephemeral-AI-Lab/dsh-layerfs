@@ -574,11 +574,11 @@
 /* chevron · name · the kind's cells · ⋯ */
 .cols[data-kind='sqlite'],
 .head[data-kind='sqlite'] {
-  grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(160px, 1fr) 64px minmax(110px, 170px) 72px minmax(150px, 220px) max(28px, var(--lfs-tap-track, 0px));
+  grid-template-columns: 20px minmax(160px, 1fr) 64px minmax(110px, 170px) 72px minmax(150px, 220px) 28px;
 }
 .cols[data-kind='postgresql'],
 .head[data-kind='postgresql'] {
-  grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) max(28px, var(--lfs-tap-track, 0px));
+  grid-template-columns: 20px minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) 28px;
 }
 .cols {
   box-sizing: border-box;
@@ -742,7 +742,7 @@
     display: none;
   }
   .head[data-kind] {
-    grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(0, 1fr) max(28px, var(--lfs-tap-track, 0px));
+    grid-template-columns: 20px minmax(0, 1fr) 28px;
     grid-template-areas: 'toggle main menu' '. cells cells';
     row-gap: 4px;
     height: auto;
@@ -814,7 +814,7 @@ li > .staticLine:active {
 }
 /* glyph · name · words · end · × */
 .attachedLine {
-  grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto max(20px, var(--lfs-tap-track, 0px));
+  grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto 20px;
 }
 /* glyph · name · Sandboxes · size */
 .projectLine {
@@ -895,6 +895,16 @@ li > .staticLine:active {
     height: var(--lfs-tap, 44px);
   }
 
+  /* Keep the 44 px tap target centered on the 20 px column without shifting .main or shrinking .cells. */
+  .toggle {
+    margin-inline: -9px -15px;
+    padding-inline-end: 6px;
+  }
+
+  .toggle:focus-visible {
+    outline-offset: -2px;
+  }
+
   .linkPlain {
     min-height: var(--lfs-tap, 44px);
     line-height: var(--lfs-tap, 44px);
@@ -913,6 +923,14 @@ li > .staticLine:active {
     min-height: var(--lfs-tap, 44px);
     padding: 0;
     margin: 0;
+  }
+
+  /* Expand the hit area across the adjacent gap and pane padding without widening the 20 px track. */
+  .detach {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    margin-inline: -10px -14px;
+    padding-inline-end: 4px;
   }
 
   .groupCount {

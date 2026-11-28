@@ -10,7 +10,7 @@
  * sideways without going back. Jump to lists every machine, Store, project,
  * Sandbox, bucket and available session with where it lives, filtered as you type.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'
 import { Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular, Menu, MenuItemButton, Modal, ShortcutKeys, modalSelector } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -138,15 +138,18 @@ function HomeIcon({ size = 15 }: { size?: number }): ReactNode {
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, findings, refreshing, onRefresh, add, onOpen }: NavBarProps): ReactNode {
-  const [jumping, setJumping] = useState(false)
+  const [jumping, setJumping] = useState<false | 'desktop' | 'address'>(false)
   const barRef = useRef<HTMLElement>(null)
   const crumbListRef = useRef<HTMLOListElement | null>(null)
+  const jumpRef = useRef<HTMLButtonElement>(null)
+  const addrRef = useRef<HTMLButtonElement>(null)
+  const jumpFocusedRef = useRef<null | 'desktop' | 'address'>(null)
   // A phone's breadcrumb scrolls sideways: keep the page showing in sight when
   // the path changes (Home is current, or Logs, Doctor, a Store …). The crumbs are
   // a new array on every render (a poll, a job's progress), so the effect keys on
   // the path: a re-render must not snap back a strip the reader has swiped.
   const path = crumbs.map((c) => c.key).join('\u0000')
-  // Fold ancestors into "…" until the strip fits; recount on a new path or width.
+  // Fold ancestors into "…" until the strip fits on desktop; 641–834 scrolls sideways like base.
   const order = useMemo(() => foldOrder(crumbs.length), [crumbs.length])
   const [widthTick, setWidthTick] = useState(0)
   const [foldState, setFoldState] = useState({ key: '', n: 0 })
@@ -155,6 +158,7 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
   useLayoutEffect(() => {
     const list = crumbListRef.current
     if (!list || typeof list.getClientRects !== 'function' || list.getClientRects().length === 0) return
+    if (typeof getComputedStyle === 'function' && getComputedStyle(list).overflowX === 'auto') return
     if (list.scrollWidth > list.clientWidth + 1 && fold < order.length) setFoldState({ key: foldKey, n: fold + 1 })
   })
   const hidden = new Set(order.slice(0, fold))
@@ -163,7 +167,37 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
   useLayoutEffect(() => {
     const list = crumbListRef.current
     if (list) list.scrollLeft = list.scrollWidth
-  }, [path])
+  }, [path, widthTick])
+  const syncJumpFocus = useCallback(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mobile = window.matchMedia('(max-width: 640px)').matches
+    const active = document.activeElement
+    const modalOpen = !!document.querySelector(modalSelector)
+    const fromDesktop = active === jumpRef.current || (!modalOpen && active === document.body && jumpFocusedRef.current === 'desktop')
+    const fromAddress = active === addrRef.current || (!modalOpen && active === document.body && jumpFocusedRef.current === 'address')
+    if (mobile && fromDesktop && addrRef.current) {
+      jumpFocusedRef.current = 'address'
+      addrRef.current.focus({ preventScroll: true })
+    } else if (!mobile && fromAddress && jumpRef.current) {
+      jumpFocusedRef.current = 'desktop'
+      jumpRef.current.focus({ preventScroll: true })
+    }
+  }, [])
+  // Hand off focus immediately when the 640px breakpoint flips between .jumpField and <AddressField>.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (!jumpRef.current?.contains(target) && !addrRef.current?.contains(target)) jumpFocusedRef.current = null
+    }
+    const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 640px)') : null
+    mq?.addEventListener('change', syncJumpFocus)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      mq?.removeEventListener('change', syncJumpFocus)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [syncJumpFocus])
   // Keep the current crumb in sight if the strip narrows (viewport resize or orientation change)
   // without snapping back on same-path polls when the width has not changed.
   useEffect(() => {
@@ -171,6 +205,7 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
     if (!list || typeof ResizeObserver === 'undefined') return
     let width = list.clientWidth + (barRef.current?.clientWidth ?? 0) * 10000
     const ro = new ResizeObserver(() => {
+      syncJumpFocus()
       const next = list.clientWidth + (barRef.current?.clientWidth ?? 0) * 10000
       if (next !== width) {
         width = next
@@ -181,7 +216,7 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
     ro.observe(list)
     if (barRef.current) ro.observe(barRef.current)
     return () => ro.disconnect()
-  }, [])
+  }, [syncJumpFocus])
   // ⌘K / Ctrl+K opens Jump to while this page shows and nothing modal is open over it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -189,7 +224,8 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
       const bar = barRef.current
       if (!bar || bar.getClientRects().length === 0 || document.querySelector(modalSelector)) return
       e.preventDefault()
-      setJumping(true)
+      jumpFocusedRef.current = null
+      setJumping('desktop')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -220,10 +256,17 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
           })}
         </ol>
       </nav>
-      <AddressField crumbs={crumbs} t={t} onClick={() => setJumping(true)} />
+      <AddressField buttonRef={addrRef} crumbs={crumbs} t={t}
+        onFocus={() => { jumpFocusedRef.current = 'address' }}
+        onBlur={(e) => { if (e.relatedTarget && e.relatedTarget !== jumpRef.current) jumpFocusedRef.current = null }}
+        onClick={() => { jumpFocusedRef.current = null; setJumping('address') }} />
       <span className={css.tools}>
         {running.length > 0 ? <Jobs jobs={running} t={t} onOpen={onOpen} /> : null}
-        <button type="button" className={css.jumpField} onClick={() => setJumping(true)} aria-label={t('jumpTo')} title={t('jumpTo')} aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
+        <button ref={jumpRef} type="button" className={css.jumpField}
+          onFocus={() => { jumpFocusedRef.current = 'desktop' }}
+          onBlur={(e) => { if (e.relatedTarget && e.relatedTarget !== addrRef.current) jumpFocusedRef.current = null }}
+          onClick={() => { jumpFocusedRef.current = null; setJumping('desktop') }}
+          aria-label={t('jumpTo')} title={t('jumpTo')} aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
           <IconSearchOutlineRegular size={14} className={css.jumpIcon} aria-hidden="true" />
           <span className={css.jumpText}>{t('jumpTo')}</span>
           <ShortcutKeys keys={[isMac ? '⌘' : 'Ctrl', 'K']} className={css.jumpKeys} />
@@ -241,7 +284,7 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
         <AddMenu items={add} t={t} />
         <NavMore t={t} findings={findings} refreshing={refreshing} onRefresh={onRefresh} onOpen={onOpen} jobs={running} history={history} />
       </span>
-      {jumping ? <JumpDialog here={crumbs} items={jump} sessions={sessions} onSession={(id) => { setJumping(false); onSession(id) }} t={t} onClose={() => setJumping(false)} onOpen={(id) => { setJumping(false); onOpen(id) }} /> : null}
+      {jumping ? <JumpDialog here={jumping === 'address' ? crumbs : undefined} items={jump} sessions={sessions} onSession={(id) => { setJumping(false); onSession(id) }} t={t} onClose={() => setJumping(false)} onOpen={(id) => { setJumping(false); onOpen(id) }} /> : null}
     </header>
   )
 }
@@ -378,25 +421,85 @@ function FoldCrumb({ crumbs, t }: { crumbs: readonly Crumb[], t: StorageT }): Re
   )
 }
 
-/** Option C phone address field: Home, earlier ancestors (collapsed to "…" below 480px), immediate parent, current page; opens Jump to with Where you are first. */
-function AddressField({ crumbs, t, onClick }: { crumbs: readonly Crumb[], t: StorageT, onClick: () => void }): ReactNode {
+type AddressMode = 'all' | 'no-earlier' | 'ellipsis-trail' | 'no-ellipsis' | 'cur-only'
+
+function addressModes(n: number): AddressMode[] {
+  if (n >= 4) return ['all', 'no-earlier', 'ellipsis-trail', 'no-ellipsis', 'cur-only']
+  if (n === 3) return ['all', 'ellipsis-trail', 'no-ellipsis', 'cur-only']
+  if (n === 2) return ['all', 'cur-only']
+  return ['cur-only']
+}
+
+/** Option C phone address field: collapses ancestors before ever ellipsizing the current page; opens Jump to with Where you are first. */
+function AddressField({ buttonRef, crumbs, t, onClick, onFocus, onBlur }: {
+  buttonRef?: RefObject<HTMLButtonElement>
+  crumbs: readonly Crumb[]
+  t: StorageT
+  onClick: () => void
+  onFocus?: () => void
+  onBlur?: (e: React.FocusEvent<HTMLButtonElement>) => void
+}): ReactNode {
   const cur = crumbs[crumbs.length - 1]!
   const trail = crumbs.slice(1, -1)
   const earlier = trail.slice(0, -1)
   const parent = trail[trail.length - 1]
+  const path = crumbs.map((c) => c.key).join('\u0000')
+  const modes = useMemo(() => addressModes(crumbs.length), [crumbs.length])
+  const [widthTick, setWidthTick] = useState(0)
+  const [stepState, setStepState] = useState({ key: '', n: 0 })
+  const stepKey = `${path}|${widthTick}`
+  const step = stepState.key === stepKey ? stepState.n : 0
+  const mode = modes[Math.min(step, modes.length - 1)]!
+  const squeezed = step >= modes.length - 1
+  const localRef = useRef<HTMLButtonElement>(null)
+  const ref = buttonRef ?? localRef
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) return
+    if (el.scrollWidth > el.clientWidth + 1 && step < modes.length - 1) setStepState({ key: stepKey, n: step + 1 })
+  })
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let w = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== w) {
+        w = el.clientWidth
+        setWidthTick((n) => n + 1)
+      }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  const showHome = mode !== 'cur-only'
+  const showEarlier = mode === 'all' && earlier.length > 0
+  const showEllipsis = (mode === 'no-earlier' && earlier.length > 0) || (mode === 'ellipsis-trail' && trail.length > 0)
+  const showParent = (mode === 'all' || mode === 'no-earlier') && !!parent
   return (
-    <button type="button" className={css.addrField} onClick={onClick}
-      aria-label={`${t('crumbsLabel')}: ${crumbs.map((c) => c.label).join(' › ')}. ${t('jumpTo')}`}>
-      <span className={css.addrHome}><HomeIcon /></span>
-      {crumbs.length > 1 ? <IconChevronRightOutlineRegular size={12} className={css.crumbSep} aria-hidden="true" /> : null}
-      {earlier.length ? (
+    <button ref={ref} type="button" className={css.addrField} data-squeezed={squeezed || undefined}
+      onClick={onClick} onFocus={onFocus} onBlur={onBlur}
+      aria-label={t('jumpTo')} title={t('jumpTo')}
+      aria-description={`${t('crumbsLabel')}: ${crumbs.map((c) => c.label).join(' › ')}`}
+      aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
+      {showHome ? (
+        <>
+          <span className={css.addrHome}><HomeIcon /></span>
+          {crumbs.length > 1 ? <IconChevronRightOutlineRegular size={12} className={css.crumbSep} aria-hidden="true" /> : null}
+        </>
+      ) : null}
+      {showEarlier ? (
         <>
           <span className={css.addrEarlier}>{earlier.map((c) => c.label).join(' › ')}</span>
+          <IconChevronRightOutlineRegular size={12} className={css.crumbSep} aria-hidden="true" />
+        </>
+      ) : null}
+      {showEllipsis ? (
+        <>
           <span className={css.addrEllipsis} aria-hidden="true">…</span>
           <IconChevronRightOutlineRegular size={12} className={css.crumbSep} aria-hidden="true" />
         </>
       ) : null}
-      {parent ? (
+      {showParent ? (
         <>
           <span className={css.addrParent}>{parent.label}</span>
           <IconChevronRightOutlineRegular size={12} className={css.crumbSep} aria-hidden="true" />
@@ -459,7 +562,8 @@ function JumpDialog({ here, items, sessions, onSession, t, onClose, onOpen }: { 
       })).reverse(),
       ...(cur?.siblings ?? []).filter((x) => x.id !== cur?.id).map((x) => ({ id: x.id, group: t('navBeside'), label: x.label, where: x.meta ?? '' })),
     ]
-    const entries = [...local, ...items, ...available]
+    const localIds = new Set(local.map((x) => x.id))
+    const entries = [...local, ...(localIds.size ? items.filter((x) => !localIds.has(x.id)) : items), ...available]
     const scored = entries
       .filter((x) => { const hay = `${x.label} ${x.where}`.toLowerCase(); return words.every((w) => hay.includes(w)) })
       // a name that starts with the query first, then the rest in their groups' order
