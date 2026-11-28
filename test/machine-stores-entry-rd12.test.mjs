@@ -131,12 +131,12 @@ const stripTags = (html) => html
 const baseView = {
   stores: [
     {
-      name: 'alpha-store', kind: 'sqlite', machine: 'native', state: 'ready',
+      name: 'alpha-store', kind: 'sqlite', machine: 'linux-host', state: 'ready',
       projects: ['api-core', 'web-app'], projectsCount: 2, created: 1000,
       size: { bytes: 270336 }, links: [], job: null,
     },
     {
-      name: 'notes-db', kind: 'sqlite', machine: 'native', state: 'ready',
+      name: 'notes-db', kind: 'sqlite', machine: 'linux-host', state: 'ready',
       projects: ['handbook'], projectsCount: 1, created: 2000,
       size: null, links: [], job: null,
     },
@@ -144,11 +144,11 @@ const baseView = {
       name: 'pg-team', kind: 'postgresql', machine: null, state: 'ready',
       projects: ['svc'], projectsCount: 1, created: 3000, size: null, links: [], job: null,
       postgresql: { url: 'postgresql://db.lan:5432/team', target: 'db.lan:5432/team', server: 'db.lan:5432', database: 'team', user: 'app', passwordSaved: true, passwordChangedAt: null, synchronousCommit: null, host: { at: 1, ok: true, latencyMs: 2, version: '17.6', error: null } },
-      attached: [{ machine: 'native', reached: 'ok', reach: { at: 1, ok: true, latencyMs: 2, version: '17.6', error: null } }],
+      attached: [{ machine: 'linux-host', reached: 'ok', reach: { at: 1, ok: true, latencyMs: 2, version: '17.6', error: null } }],
     },
   ],
   machines: [
-    { name: 'native', platform: 'native', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] },
+    { name: 'linux-host', platform: 'host', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] },
     { name: 'docker', platform: 'docker', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] },
   ],
   buckets: [],
@@ -177,14 +177,14 @@ test('RD12 SQLite panel renders entry note and StoreRows-style rows without SQLi
     const html = renderToStaticMarkup(
       createElement(M.MachinesProvider, { props: makeMachinesProps(lang, () => {}) },
         createElement(M.MachineStores, {
-          machine: 'native', view: baseView, t: st,
+          machine: 'linux-host', view: baseView, t: st,
           now: 10_000, actionsFor: noopActions,
           onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
         }))
     )
     const text = stripTags(html)
     assert.ok(text.includes(M.machineLocales[lang].storesEntry), `${lang} includes storesEntry`)
-    assert.ok(html.includes('data-sqlite-here="native"'), `${lang} renders sqlite-here table`)
+    assert.ok(html.includes('data-sqlite-here="linux-host"'), `${lang} renders sqlite-here table`)
     for (const col of ['colName', 'colProjects', 'colSize']) {
       assert.ok(text.includes(st(col)), `${lang} includes table header ${col}`)
     }
@@ -220,17 +220,17 @@ test('RD12 empty SQLite machine keeps author empty state and PostgreSQL tab keep
   assert.ok(!emptyHtml.includes('data-sqlite-here="docker"'))
 
   // PostgreSQL tab selected via stored kind keeps AttachedHere + Detach + Attach Store
-  localStorage.setItem('layerfs.machineStoreKind', JSON.stringify({ native: 'postgresql' }))
+  localStorage.setItem('layerfs.machineStoreKind', JSON.stringify({ 'linux-host': 'postgresql' }))
   const pgHtml = renderToStaticMarkup(
     createElement(M.MachinesProvider, { props: makeMachinesProps('en', () => {}) },
       createElement(M.MachineStores, {
-        machine: 'native', view: baseView, t: st,
+        machine: 'linux-host', view: baseView, t: st,
         now: 10_000, actionsFor: noopActions,
         onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
       }))
   )
   const pgText = stripTags(pgHtml)
-  assert.ok(pgHtml.includes('data-attached-here="native"'))
+  assert.ok(pgHtml.includes('data-attached-here="linux-host"'))
   assert.ok(pgText.includes('pg-team'))
   assert.ok(pgText.includes(st('rowDetachShort')))
   assert.ok(pgText.includes(st('rowAttachStore')))
@@ -295,12 +295,12 @@ test('RD12 SQLite table header exposes keyboard-focusable sort buttons with aria
     const html = renderToStaticMarkup(
       createElement(M.MachinesProvider, { props: makeMachinesProps(lang, () => {}) },
         createElement(M.MachineStores, {
-          machine: 'native', view: baseView, t: st,
+          machine: 'linux-host', view: baseView, t: st,
           now: 10_000, actionsFor: noopActions,
           onPushHere: () => {}, onAttachStore: () => {}, onOpenStore: () => {},
         }))
     )
-    const tableHead = html.slice(html.indexOf('data-sqlite-here="native"'), html.indexOf('<ul'))
+    const tableHead = html.slice(html.indexOf('data-sqlite-here="linux-host"'), html.indexOf('<ul'))
     assert.ok(!tableHead.includes('aria-hidden="true"'), `${lang} sortable header is not aria-hidden`)
     assert.ok(tableHead.includes('aria-sort="ascending"'), `${lang} defaults colName to aria-sort="ascending"`)
     assert.equal((tableHead.match(/aria-sort="none"/g) ?? []).length, 2, `${lang} marks inactive columns aria-sort="none"`)
@@ -391,12 +391,12 @@ const mt = makeT(machineLocales[lang], machineLocales.en)
 const noopActions = () => new Proxy({}, { get: () => () => {} })
 const view = {
   stores: [
-    { name: 'alpha-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: ['a'], projectsCount: 1, created: 1000, size: { bytes: 1024 }, links: [], job: null },
-    { name: 'beta-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: ['b', 'c'], projectsCount: 2, created: 2000, size: { bytes: 4096 }, links: [], job: null },
-    { name: 'gamma-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: [], projectsCount: 0, created: 3000, size: { bytes: 2048 }, links: [], job: null },
-    { name: 'unread-store', kind: 'sqlite', machine: 'native', state: 'ready', projects: ['d'], projectsCount: 1, created: 4000, size: null, links: [], job: null },
+    { name: 'alpha-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['a'], projectsCount: 1, created: 1000, size: { bytes: 1024 }, links: [], job: null },
+    { name: 'beta-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['b', 'c'], projectsCount: 2, created: 2000, size: { bytes: 4096 }, links: [], job: null },
+    { name: 'gamma-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: [], projectsCount: 0, created: 3000, size: { bytes: 2048 }, links: [], job: null },
+    { name: 'unread-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['d'], projectsCount: 1, created: 4000, size: null, links: [], job: null },
   ],
-  machines: [{ name: 'native', platform: 'native', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] }],
+  machines: [{ name: 'linux-host', platform: 'host', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] }],
   buckets: [], jobs: [], at: 10000,
 }
 const mProps = {
@@ -407,7 +407,7 @@ const mProps = {
 }
 createRoot(document.getElementById('host')).render(
   <MachinesProvider props={mProps}>
-    <MachineStores machine="native" view={view} t={st} now={10000} actionsFor={noopActions}
+    <MachineStores machine="linux-host" view={view} t={st} now={10000} actionsFor={noopActions}
       onPushHere={() => {}} onAttachStore={() => {}} onOpenStore={() => {}} />
   </MachinesProvider>
 )
@@ -443,7 +443,7 @@ createRoot(document.getElementById('host')).render(
       await page.goto('http://rd12-boundary.test/')
       await page.addStyleTag({ content: `${css}\n:root { --dsw-alias-border-l2: rgba(0, 0, 0, 0.1); }` })
       await page.addScriptTag({ content: js })
-      await page.locator('[data-sqlite-here="native"]').waitFor()
+      await page.locator('[data-sqlite-here="linux-host"]').waitFor()
       await page.waitForTimeout(80)
       return page
     }

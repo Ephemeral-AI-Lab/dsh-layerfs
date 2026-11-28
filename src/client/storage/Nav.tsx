@@ -134,6 +134,22 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
     const list = crumbListRef.current
     if (list) list.scrollLeft = list.scrollWidth
   }, [path])
+  // Keep the current crumb in sight if the strip narrows (viewport resize or orientation change)
+  // without snapping back on same-path polls when the width has not changed.
+  useEffect(() => {
+    const list = crumbListRef.current
+    if (!list || typeof ResizeObserver === 'undefined') return
+    let width = list.clientWidth
+    const ro = new ResizeObserver(() => {
+      const next = list.clientWidth
+      if (next !== width) {
+        width = next
+        if (list.scrollWidth > next) list.scrollLeft = list.scrollWidth
+      }
+    })
+    ro.observe(list)
+    return () => ro.disconnect()
+  }, [])
   // ⌘K / Ctrl+K opens Jump to while this page shows and nothing modal is open over it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -366,9 +366,14 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 640px) {
   .bar {
     flex-wrap: wrap;
+  }
+
+  .crumbs {
+    flex: 1 1 200px;
+    min-width: 0;
   }
 }
 
@@ -562,11 +567,10 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-/* A phone: one row. Back and Forward, the page's crumb, then search, Add and
-   the tools menu — each a thumb target, none squeezed off the edge. */
+/* A phone: two rows when needed (history + full-width breadcrumb on row 1,
+   compact search / Add / tools menu on row 2), each a thumb target. */
 @media (max-width: 480px) {
   .bar {
-    flex-wrap: nowrap;
     min-height: 0;
     padding: 6px 10px;
     gap: 4px;
@@ -574,11 +578,6 @@ button.crumb[aria-expanded='true'],
 
   .history {
     gap: var(--lfs-gap-control, 4px);
-  }
-
-  .crumbs {
-    flex: 1 1 0;
-    min-width: 0;
   }
 
   .crumbList {
@@ -633,6 +632,15 @@ button.crumb[aria-expanded='true'],
   /* A tablet-or-phone tool cluster: no cluster narrower than 8 px. */
   .tools {
     gap: var(--lfs-gap-control, 8px);
+  }
+
+  .crumbList {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .crumbList::-webkit-scrollbar {
+    display: none;
   }
 
   .crumbItem:has(.crumbCurrent) {

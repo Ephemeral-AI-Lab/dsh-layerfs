@@ -68,9 +68,10 @@ test('the hero leaves DSH\'s title and menu rows alone', () => {
 test('DSH modals: our scroll region rides contentClassName, our fields ride Input className', () => {
   const confirm = read('src/client/ui/ConfirmDialog.tsx')
   assert.match(confirm, /contentClassName=\{css\.confirmContent\}/)
-  for (const [file, cls] of [['src/client/storage/parts.tsx', 'css'], ['src/client/storage/SandboxMachinePicker.tsx', 'css'], ['src/client/storage/BackupDialogs.tsx', 'scss']]) {
+  for (const [file, cls] of [['src/client/storage/parts.tsx', 'css'], ['src/client/storage/BackupDialogs.tsx', 'scss']]) {
     assert.match(read(file), new RegExp(`className=\\{${cls}\\.modal\\} contentClassName=\\{${cls}\\.modalContent\\}`), `${file} scrolls through contentClassName`)
   }
+  assert.match(read('src/client/machines/Sandboxes.tsx'), /className=\{css\.dialog\} contentClassName=\{css\.dialogContent\}/, 'Sandboxes.tsx scrolls through contentClassName')
   const storage = read('src/client/storage/Storage.module.css')
   assert.match(storage, /\.modalContent \{[^}]*overflow-y: auto/)
   assert.match(read('src/client/storage/parts.tsx'), /<Input className=\{clsx\(css\.fieldInput, mono && css\.monoInput\)\}/)
