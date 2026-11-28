@@ -1,4 +1,4 @@
-<!-- source: 9c8b5dfa6e70 -->
+<!-- source: 628382afe484 -->
 # 组件
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -13,6 +13,10 @@
 
 当前主页导航栏，标号 1–3 分别是诊断、日志和设置。
 
+在手机上（宽 480 px 及以下），整条栏只剩一行：后退和前进、当前的面包屑、
+只剩图标的跳转到、**+ 添加**，以及一个 **⋯ 更多**（More）菜单。诊断、日志、设置、正在进行的传输，以及页面上有刷新时的刷新，
+都收进 **更多**，其余行为不变。
+
 ![主页导航栏：1 诊断、2 日志、3 设置（隔离测试数据，当前界面）](../img/home-navigation.png)
 
 *隔离测试数据。*
@@ -24,15 +28,16 @@
 | # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
 | 1, 2 | 后退 · 前进 | 箭头 | 按下 → 上一个或下一个 Center 页面（最多保留 50 个） | —（本地历史） | 到头时不可用 |
-| 3 | 面包屑 | `主页 › Store › demo-starter › bookshelf` | 按一个面包屑 → 去那一页 | — | 最后一个面包屑就是你所在的页面 |
+| 3 | 面包屑 | `主页 › Store › demo-starter › bookshelf` | 按一个面包屑 → 去那一页 | — | 最后一个面包屑就是你所在的页面。触摸尺寸下每个面包屑至少 44 px 宽，很短的名称也容易按到；当前这一级保留自然宽度，绝不以省略号结尾，上级面包屑会收缩或滚到一边，列表跟着当前页走 |
 | 4 | 面包屑切换 | 面包屑后面的一个箭头（**从 {name} 切换**，Switch from {name}），或当前面包屑上的一个小三角，在那个位置有同级项时出现 | 按下 → 列出它的同级项（每个 Store、这个 Store 里的每个项目……），带上种类和位置 → 打开其中一个 | —（使用 Center 已读到的内容） | 只有同级项多于一个时才出现 |
 | | 传输 | **{n} 个传输**（{n} transfers），带百分比和进度条，在迁移、备份或恢复进行时出现 | 按下 → 那个 Store 的页面（只有一个任务时），或一个列出它们的菜单（有多个时） | —（Center 已在跟踪的任务） | 没有任务运行时隐藏 |
-| 5 | **跳转到…**（Jump to…） | 一个带 **⌘K**（**Ctrl+K**）的输入框 | 点它或按快捷键 → **跳转到会话、项目、Store、机器、Sandbox 或存储桶**（Jump to a session, project, Store, machine, Sandbox or bucket），按项目、Store、机器、Sandbox、存储桶、页面和会话分组。会话结果显示标题与 ID，选中后打开对话。**↑ ↓ 移动 · Enter 打开 · Esc 关闭**（↑ ↓ to move · Enter to open · Esc to close） | —（在 Center 已读到的内容中搜索） | **没有与“{q}”匹配的项**（Nothing matches “{q}”）。最多 60 条结果。有对话框打开时快捷键不可用 |
+| 5 | **跳转到…**（Jump to…） | 一个带 **⌘K**（**Ctrl+K**）的输入框；手机上是一个 44 px 的图标 | 点它或按快捷键 → **跳转到会话、项目、Store、机器、Sandbox 或存储桶**（Jump to a session, project, Store, machine, Sandbox or bucket），按项目、Store、机器、Sandbox、存储桶、页面和会话分组。会话结果显示标题与 ID，选中后打开对话。**↑ ↓ 移动 · Enter 打开 · Esc 关闭**（↑ ↓ to move · Enter to open · Esc to close） | —（在 Center 已读到的内容中搜索） | **没有与“{q}”匹配的项**（Nothing matches “{q}”）。最多 60 条结果。有对话框打开时快捷键不可用 |
 | 6 | 刷新 | 一个环形箭头，除主页、诊断和日志外每个页面都有（这三页各自有刷新） | 按下 → 页面重新读取它的数据 | 页面自己的读取 | 读取时显示一个圆点 |
 | 7 | **+ 添加**（+ Add） | **新建会话**（New session）、**新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store，从机器页打开时预选那台机器）、**连接数据库**（Connect a database）、**新建机器**（New machine）、**添加存储桶**（Add bucket）、**试用预设**（Try a preset） | 打开对应的对话框 | `store create` · `store connect`、`store get` · `machine create` · `backup connect` · 预设自己的脚本。新建项目：`store create`、`project init`、`store move` | 新建机器和新建 Sandbox 不可用时仍显示，并说明原因 |
-| | 诊断 | 带计数的盾牌图标，提示为 **诊断：{n} 项发现**（Doctor: {n} findings） | 按下 → `LayerFS › 诊断`（[诊断](health.md)） | 读取主机保存的结果。如果还没有结果，打开主页时会运行一次 `home doctor` | 有错误时计数为红色，有警告时为琥珀色 |
-| | 日志 | 列表图标 | 按下 → `LayerFS › 日志`（[日志](logs.md)） | — | |
-| | 设置 | 齿轮图标 | 按下 → 设置 LayerFS | `home get`（读取） | |
+| | 诊断 | 带计数的盾牌图标，提示为 **诊断：{n} 项发现**（Doctor: {n} findings）；手机上在 **更多** 里 | 按下 → `LayerFS › 诊断`（[诊断](health.md)） | 读取主机保存的结果。如果还没有结果，打开主页时会运行一次 `home doctor` | 有错误时计数为红色，有警告时为琥珀色 |
+| | 日志 | 列表图标；手机上在 **更多** 里 | 按下 → `LayerFS › 日志`（[日志](logs.md)） | — | |
+| | 设置 | 齿轮图标；手机上在 **更多** 里 | 按下 → 设置 LayerFS | `home get`（读取） | |
+| | 更多 | **⋯ 更多**（More），手机上唯一的工具菜单 | 按下 → **诊断** 及其计数、**日志**、**设置**、页面上有刷新时的 **刷新**，以及正在进行的传输 | 各项自己的调用 | 只在手机上有；诊断有发现时显示圆点，有错误为红色 |
 
 ![面包屑的切换菜单](../img/home-crumb-switcher.png)
 
@@ -67,6 +72,9 @@
 | 4 | 试用预设 | 预设图标 | 按下 → [预设](presets.md) | — | |
 | 5 | 刷新 | 一个环形箭头。提示：**重新读取 Store、机器和存储桶，并重新运行 Home 检查 · Checked {ago}**（Read the Stores, machines and buckets again, and re-run the home checks · Checked {ago}） | 按下 → 重新读取 Store、机器和存储桶，并重新运行主目录检查 | `home get`、`project list`、`store list` (读取)，然后 `home doctor` | 检查运行期间显示进行中圆点 |
 
+手机上，状态行在标题下方单独占一条：文字按需要的宽度换行，操作按钮按拇指大小挪到下一行，
+所以两者都不会压在上面那一行上。
+
 Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker unavailable）胶囊；按它可以查看原因和它点名的 docker 机器。
 按 **还有 {n} 个**（+{n} more）可在状态行下方展开或收起其余待处理事项及对应的修复按钮。被拒绝的操作显示在那里，可按 **关闭**（Dismiss）收起。
 
@@ -79,7 +87,7 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 组件 | 级别 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | **完成 LayerFS 设置**（Finish setting up LayerFS，在你选了 **稍后**，Later，之后出现） | 警告 | **设置 LayerFS…**（Set up LayerFS…） → 打开对话框 | `home get` | 设置完成后消失 |
-| 失败的任务：**{what} {place} 在{phase}时失败**（{what} {place} failed while {phase}）、**推送到 {place} 在{phase}时失败 · Store 留在 native**（Push to {place} failed while {phase} · Store stays on native）、**已中断 · 最终结果不可用**（Interrupted · final result unavailable）、**结果未知 · 请检查 Store**（Outcome unknown · inspect the Store） | 危险 | [修复按钮](#fix-buttons)（**启动 {name}**，Start {name}；**重启 {name}**，Restart {name}；**压缩 {name}**，Compact {name}；**保存登录…**，Save a login…；**重新连接…**，Connect again…；**运行 {n} 步修复…**，Run the {n}-step fix…），或 **打开 {name}**（Open {name}，存放该 Store 的 Sandbox），或 **重试**（Retry；迁移已拉回 native 时为 **重试推送**，Retry push）。**关闭**（Dismiss） | 修复的调用（例如 `machine start`）。**重试** 会重复这个任务（`store move` 等）；**重试推送** 直接从 native 推送而不重复拉回 | 之后成功一次（含迁移失败后的推送成功）、Store 被移除或按了关闭后消失 |
+| 失败的任务：**{what} {place} 在{phase}时失败**（{what} {place} failed while {phase}）、**推送到 {place} 在{phase}时失败 · Store 留在本机**（Push to {place} failed while {phase} · Store stays on this computer）、**已中断 · 最终结果不可用**（Interrupted · final result unavailable）、**结果未知 · 请检查 Store**（Outcome unknown · inspect the Store） | 危险 | [修复按钮](#fix-buttons)（**启动 {name}**，Start {name}；**重启 {name}**，Restart {name}；**压缩 {name}**，Compact {name}；**保存登录…**，Save a login…；**重新连接…**，Connect again…；**运行 {n} 步修复…**，Run the {n}-step fix…），或 **打开 {name}**（Open {name}，存放该 Store 的 Sandbox），或 **重试**（Retry；迁移已拉回本机时为 **重试推送**，Retry push）。**关闭**（Dismiss） | 修复的调用（例如 `machine start`）。**重试** 会重复这个任务（`store move` 等）；**重试推送** 直接从本机推送而不重复拉回 | 之后成功一次（含迁移失败后的推送成功）、Store 被移除或按了关闭后消失 |
 | **{kind} 现在无法在此运行：{reason}**（{kind} can’t run here now: {reason}） | 警告 | **打开**（Open） → 这台机器 | — | 平台可用后消失 |
 | **{machine} 的 worker 无响应[，{stores} 无法打开]**（{machine}'s worker is not answering[, so {stores} cannot open]） | 危险 | **打开**（Open）。**停止 {machine}**（Stop {machine}） → **确认：停止 {machine}**（Confirm: stop {machine}，关闭 {machine} 的虚拟机并记录为已停止） | `machine stop` | worker 有响应后消失 |
 | **{machine} 的虚拟机已不存在[，{stores} 无法打开]**（{machine}’s VM is gone[, so {stores} cannot open]） | 危险 | 修复，或 **打开**（Open） | 修复的调用 | |
@@ -120,7 +128,7 @@ Store、机器和平台信息（`home get`、`machine get`、`machine list`、`s
   （Add project）；备份标签页的 **备份到…**（Back up to…）、**立即备份**（Back up now）、
   **另存为新文件…**（Back up as new file…）和 **恢复…**（Restore…）；备份对话框的行内按钮与底部
   **备份到另一个存储桶**（Back up to another bucket）；存储桶页的 **立即备份**。
-- **菜单项**：Store 菜单的 **推送到…**、**拉回 native**（Pull to native）、**迁移到其他机器…**
+- **菜单项**：Store 菜单的 **推送到…**、**拉回本机**（Pull to this computer）、**迁移到其他机器…**
   （Move to another machine…）、**备份到…**、**立即备份 · *存储桶*/*文件***（Back up now · …）和
   **压缩…**（Compact…）；PostgreSQL 登录组的 **移除登录**（Remove login，有 Store 在用时不可用）；
   机器菜单的 **重启 worker**（Restart worker，它的修复需要 `--force` 时）和 **移除…**（Remove…）；
@@ -136,6 +144,12 @@ Store、机器和平台信息（`home get`、`machine get`、`machine list`、`s
 它们正是读者要复制的内容。这覆盖[修复](components.md#fix-buttons)里的 CLI 命令行、诊断行里的 **调用**（Call）、
 [设置 LayerFS](entry-points.md#set-up-layerfs) 里的固定版本、[文件标签页](project.md#files)上的路径与 ID、
 运行时或提交号徽标，以及[项目对话框](entry-points.md#project-dialog)里的文件夹、存储名称、数据库 URL、登录名和用户输入框。
+
+## 文字对比度
+
+小号弱化文字和链接在两种主题下都通过 WCAG AA（4.5:1）。浅色主题里，弱化标签在所在表面上达到 5.8:1，
+链接达到 5.4:1；深色主题共用的链接是 5.99:1，继续使用原来的颜色。分支标签的标签文字会按泳道颜色
+选择浅色或深色墨色，所以无论这个分支家族分到什么颜色，标签都读得清。
 
 ## 文件视图
 
@@ -197,8 +211,7 @@ LayerFS 拒绝读取时，视图会显示拒绝的关键词，并把 LayerFS 的
 
 ## Store 卡片
 
-每个 Store 一张卡片。主页 › Store 显示所有 Store，机器的 Store 标签页显示
-这台机器上的 Store。两处用的是同一种卡片。
+机器的 Store 标签页里，每个 Store 一张卡片。主页 › Store 把同样的部分做成折叠行，底部操作放在这一行的 ⋯ 里。
 
 ![Store 卡片（带编号）](../img/store-card.png)
 
@@ -207,12 +220,12 @@ LayerFS 拒绝读取时，视图会显示拒绝的关键词，并把 LayerFS 的
 | 1 | 名称 | 图标和 Store 名 | 点击 → [Store 页](store.md) | `store list` (读取) | |
 | 2 | ⋯ | [Store 菜单](#store-menu) | 见 Store 菜单 | 每项各不相同 | |
 | | 数字 | SQLite：文件大小和 **最近写入**（last write）*时间*。PostgreSQL：打包后的字节数（或 **n 个项目**）和数据库名。悬停可看服务器和 **数据库 ID**（Database id） | — | `store list`；PostgreSQL 还有 `store get --with stats` (读取) | **大小未知**（Size unknown）。可能过时的大小显示为 **大小读取于**（size seen）*时间*，提示为 **……它的机器已停止**（…its machine is stopped）或 **……现在没有响应**（…does not answer now）。统计被拒绝时显示 `—` |
-| 3 | **存放于**（Stored on）标签（SQLite，仅在主页上） | 所在机器（`native` 也一样）及其图标 | 点击 → 机器页 | `home get` (读取) | 机器损坏时有红点，其余情况没有圆点（停机的状态写在标签的提示里，不用圆点） |
+| 3 | **存放于**（Stored on）标签（SQLite，主页的行上） | 所在机器（`macos-host` 也一样）及其图标 | 点击 → 机器页 | `home get` (读取) | 机器损坏时有红点，其余情况没有圆点（停机的状态写在标签的提示里，不用圆点） |
 | 4 | 项目行 | 最多三个项目（有状态显示时只有一个），各带打包后的字节数和占比条 | 点击 → 项目页 | `project list`、`project stats`、`branch get` (读取；统计期间每 2 秒轮询一次) | **读取中…**（Reading…）、`—` 加 **此处未统计**（Not counted here）、**初始化后尚无提交**（No commits since Init）、**没有项目 · 添加项目**（No projects · Add project，`project init`） |
 | | 状态行 | 只在有事发生时出现：一张正在运行或刚结束的[任务卡片](#job-card)、**另一个客户端正在运行 …**（Another client runs …），或者一个说明需要你处理什么的词（**Waiting on docker**、**Broken · …**），加上它唯一的操作（**启动**（Start）*m*、一个[修复](#fix-buttons)，或 **修复**（Repair）*m*） | 那个操作 | `machine start`，或修复的调用 | |
 | 5 | 备份徽标（SQLite） | 服务商标志、**n 个备份**（n backup(s)），以及一个表示最糟状态的圆点。提示：**x 个需要处理，y 个已过期，z 个最新，w 个未列出**（x need attention, y out of date, z current, w not listed） | 点击 → *store* 的备份（Backups of *store*）对话框。没有备份时显示 **无备份**（No backup），点击打开备份对话框 | 打开对话框时，对每个关联的存储桶运行 `backup list` (读取) | |
 | | **另有 n 个项目**（+n projects） | 这个 Store 的项目比卡片上显示的多 | 点击 → Store 页 | — | |
-| 6 | 底部操作（SQLite） | native 上的 Store 显示 **推送到…**（Push to…），机器上的 Store 显示 **拉取**（Pull） | **推送到…** → 推送对话框。**拉取** → 一个拉取任务 | `store move <s> <m>`，或先 `store get` 再 `store move <s> native` | Store 不是就绪状态时不可用。任务运行时隐藏 |
+| 6 | 底部操作（SQLite；主页的行上在 ⋯ 里） | 主机上的 Store 显示 **推送到…**（Push to…），机器上的 Store 显示 **拉取**（Pull） | **推送到…** → 推送对话框。**拉取** → 一个拉取任务 | `store move <s> <m>`，或先 `store get` 再 `store move <s> macos-host` | Store 不是就绪状态时不可用。任务运行时隐藏 |
 
 PostgreSQL Store 没有卡片：机器页把挂接到它的 Store 列成行（地址、那台机器上次的检查和
 **解除挂接**，Detach），主页 › Store 列出全部（见 [Store › 主页 › Store 行](store.md)）。
@@ -225,9 +238,9 @@ Store 页面头部和每张 Store 卡片上的 ⋯。
 
 | 组件 | 适用于 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| **推送到…**（Push to…） | native 上的 SQLite | 推送对话框 → 一个任务 | `store move <s> <m>` | 未就绪时不可用 |
-| **拉回 native**（Pull to native） | 机器上的 SQLite | 立即开始一个任务 | `store get`、`store move <s> native` | 未就绪时不可用 |
-| **迁移到其他机器…**（Move to another machine…） | 机器上的 SQLite | 迁移对话框 → 一个任务 | `store get`，然后经由 native 运行两次 `store move` | 未就绪时不可用 |
+| **推送到…**（Push to…） | 主机上的 SQLite | 推送对话框 → 一个任务 | `store move <s> <m>` | 未就绪时不可用 |
+| **拉回本机**（Pull to this computer） | 机器上的 SQLite | 立即开始一个任务 | `store get`、`store move <s> macos-host` | 未就绪时不可用 |
+| **迁移到其他机器…**（Move to another machine…） | 机器上的 SQLite | 迁移对话框 → 一个任务 | `store get`，然后经由主机运行两次 `store move` | 未就绪时不可用 |
 | **备份到…**（Back up to…） | SQLite | 备份对话框。还没有存储桶时先添加存储桶 | `backup create`，然后 `backup list` | 未就绪时不可用 |
 | **立即备份 · *bucket*/*file***（Back up now · *bucket*/*file*） | SQLite，每个关联的存储桶一行 | 立即开始一个任务 | `backup create`，然后 `backup list` | 未就绪时不可用 |
 | **压缩…**（Compact…） | 两种都有，前提是运行时支持 `store compact` | 普通确认 → 一个任务 | `store get`、`store compact` | 未就绪时不可用。提示：**请先启动机器** *m*（Start machine *m* first）、**请先修复机器** *m*（Repair machine *m* first）、**Store 当前未就绪**（The Store is not ready）。如果某个故障 Store 的修复就是压缩，也会在它上面提供 |
@@ -245,8 +258,8 @@ Store 页面头部下方、Store 卡片的状态行里，以及在[诊断](healt
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 进行中 | 圆点、任务正在做什么（**正在推送到** / **正在从…拉回** / **正在迁移到** *m*，Pushing to / Pulling from / Moving to；**正在…上创建** *m*，Creating on；**正在备份到** *b*，Backing up to；**正在从…恢复** *b/f*，Restoring from；**压缩中** *s*，Compacting）、按完整步骤表计算的 **第 n/N 步**（Step n of N；迁移带前缀 **1/2 拉回 Home ·** 或 **2/2 推送 ·**）及步骤名（检查、拍快照、发送、校验、安装、记录、清理、上传、下载、计算哈希、标记、构建、交换）、**已完成量 / 总量**、与导航栏传输条及 Home 卡片共用口径的单调递增百分比（结束前上限 99%），以及一个进度条。主页 › Store 紧凑卡片将标题 + 百分比与步骤 + 字节数分作两行 | — | 任务自己的调用，它会流式报告进度（`store move`、`backup create`、`backup restore`、`store compact`）。卡片跟随 `storage-job` 事件更新 | |
-| 结束 | **已推送到** / **已从…拉回** / **已迁移到** / **已在…上创建** / **已备份到** / **已从…恢复** / **已压缩** …（Pushed to / Pulled from / Moved to / Created on / Backed up to / Restored from / Compacted；**· 没有可回收的空间**，· nothing to reclaim；**· 释放** *n*，· freed）。失败时：*种类 位置* **在** *步骤* **时失败**（failed while）、**推送到** *位置* **在** *步骤* **时失败 · Store 留在 native**（拉回半程失败为 **Store 仍留在** *from*；清理阶段失败为 **已移至** *位置* **· native 上的旧副本未删除**）、**…：正在使用**（… : in use）、**结果未知 · 请检查 Store**（Outcome unknown · inspect the Store），或 **已中断 · 最终结果不可用**（Interrupted · final result unavailable）。拒绝的代码、说明和修复都在提示里 | — | — | 绿色或红色圆点 |
-| 操作（仅失败的任务） | 一个按钮：Center 能运行时是[修复](#fix-buttons)，否则是 **打开** *Sandbox*（Open，存放该 Store 的 Sandbox），再否则是 **重试**（Retry；迁移已拉回 native 时为 **重试推送**，Retry push） | **重试** 再运行一次同样的任务；**重试推送** 直接从 native 推送而不重复拉回。**打开** 去 Sandbox 页 | 重试会重复任务的调用：推送 `store move`；拉回 `store get` + `store move`；迁移 `store move` ×2（**重试推送** 为 `store move` ×1）；备份 `backup create`；恢复 `backup restore`；压缩 `store compact` | |
+| 结束 | **已推送到** / **已从…拉回** / **已迁移到** / **已在…上创建** / **已备份到** / **已从…恢复** / **已压缩** …（Pushed to / Pulled from / Moved to / Created on / Backed up to / Restored from / Compacted；**· 没有可回收的空间**，· nothing to reclaim；**· 释放** *n*，· freed）。失败时：*种类 位置* **在** *步骤* **时失败**（failed while）、**推送到** *位置* **在** *步骤* **时失败 · Store 留在本机**（拉回半程失败为 **Store 仍留在** *from*；清理阶段失败为 **已移至** *位置* **· 本机上的旧副本未删除**）、**…：正在使用**（… : in use）、**结果未知 · 请检查 Store**（Outcome unknown · inspect the Store），或 **已中断 · 最终结果不可用**（Interrupted · final result unavailable）。拒绝的代码、说明和修复都在提示里 | — | — | 绿色或红色圆点 |
+| 操作（仅失败的任务） | 一个按钮：Center 能运行时是[修复](#fix-buttons)，否则是 **打开** *Sandbox*（Open，存放该 Store 的 Sandbox），再否则是 **重试**（Retry；迁移已拉回本机时为 **重试推送**，Retry push） | **重试** 再运行一次同样的任务；**重试推送** 直接从本机推送而不重复拉回。**打开** 去 Sandbox 页 | 重试会重复任务的调用：推送 `store move`；拉回 `store get` + `store move`；迁移 `store move` ×2（**重试推送** 为 `store move` ×1）；备份 `backup create`；恢复 `backup restore`；压缩 `store compact` | |
 | **关闭**（Dismiss） | | 隐藏一个已结束的任务 | —（记在这个浏览器里） | |
 | 其他客户端 | **另一个客户端正在此 Store 上运行** *op · phase*（Another client runs *op · phase* on this Store） | — | `store list` (读取) | 没有操作 |
 
@@ -268,6 +281,9 @@ Store 页面头部下方、Store 卡片的状态行里，以及在[诊断](healt
 | **取消**（Cancel） / × / Escape | | 关闭。什么都不运行 | — | 运行期间不可用 |
 | 操作按钮 | 移除类操作为红色（**移除**，Remove；**删除**，Delete；**断开连接**，Disconnect；**运行这些步骤**，Run the steps），**压缩**（Compact）为普通样式 | 运行操作。被拒绝时，拒绝信息留在表单下方 | 调用方的调用 | 运行时转圈 |
 
+手机上，确认对话框是底部面板：整宽，贴在面板底部，头部的控件和操作按钮固定，中间内容滚动，
+底部避开主屏幕指示条。两个按钮各占一半宽度，拇指够得着。
+
 用到它的地方：
 
 - 移除 Store（输入名称，`store remove`）。
@@ -279,6 +295,16 @@ Store 页面头部下方、Store 卡片的状态行里，以及在[诊断](healt
 - 日志的 **重置…**（Reset…，`logs.reset`）。
 - 诊断页的 **删除项目**（Delete project，`project delete`）。
 - 会删除数据的修复链（输入名称）。
+
+## 对话框
+
+每个 LayerFS 对话框都放在 DSH 的模态框外框里：宽度和卡片四周的边距由外框决定，里面只有我们的内容。
+在粗指针（手机或平板）上，对话框里的每个控件都是 44 px 的点击目标，底部避开主屏幕指示条；
+内容很长时，中间的主体滚动，头部和底部固定不动。
+
+有两个对话框在手机上占满整个屏幕：[调用详情](logs.md#call-detail)和
+[设置 LayerFS](entry-points.md#set-up-layerfs) 会变成全高面板。[确认对话框](#confirm-dialog)是底部面板；
+[项目对话框](entry-points.md#project-dialog)保留外框给的卡片，长到外框允许的高度，头部和底部固定。
 
 ## 修复按钮
 
@@ -319,7 +345,7 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | **打开**（Open） | 只在面板上有 | 打开机器页 | — | |
-| **启动 worker (docker)**（Start worker (docker)） / **停止 worker (docker)**（Stop worker (docker)） / **启动 (name)**（Start (name)） / **停止 (name)**（Stop (name)） | 与机器当前状态相符的电源操作 | 启动机器（显示启动进度）或停止它 | `machine start` / `machine stop` | 有其他电源操作在运行时不可用。native 上不显示 |
+| **启动 worker (docker)**（Start worker (docker)） / **停止 worker (docker)**（Stop worker (docker)） / **启动 (name)**（Start (name)） / **停止 (name)**（Stop (name)） | 与机器当前状态相符的电源操作 | 启动机器（显示启动进度）或停止它 | `machine start` / `machine stop` | 有其他电源操作在运行时不可用 |
 | **重启 worker (name)**（Restart worker (name)），加上 **停止 worker**（Stop worker） / **停止（关闭虚拟机）**（Stop (shut down the VM)） | worker 不正常（无响应、版本过旧、无法连接）时，替换上面那一项 | **重启** 运行 LayerFS 建议的修复。**停止** 停止机器 | `machine get`，然后 `machine stop` 和 `machine start`（或只有 `machine start`）；`machine stop` | 如果因为机器上有 Sandbox，LayerFS 的修复需要 `--force`，**重启** 不可用。悬停可看原因 |
 | **强制停止…**（Force stop…，红色） | CLI 的 `machine stop` 支持强制、且机器正在运行或上面有 Sandbox 时出现。ssh 和 Firecracker 机器没有 | **强制停止 *name*？**（Force stop *name*?） → **Force stop** | `machine stop --force` | |
 | **更新设置…**（Update settings…） | 仅 Docker 机器 | **Update settings**（Docker 套接字：**自动**，Automatic，或它找到的某个套接字） → **保存**（Save） | `machine update docker --docker <socket>`（留空表示自动） | |
@@ -338,7 +364,7 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 | 状态标签 | **运行中**（Running）、**守护进程未运行**（Daemon not running）、**需要修复**（Needs repair）……悬停可看 LayerFS 的消息 | — | `sandbox list` (读取) | |
 | ⋯ | **删除 Sandbox…**（Delete Sandbox…；删除结果不明确时改为 **读取 Sandbox**，Read Sandbox）、**强制删除 Sandbox…**（Force delete Sandbox…） | 打开一个[确认框](#confirm-dialog) | `sandbox remove` / `sandbox remove --force`（**读取 Sandbox** 用 `sandbox get`） | 有操作在运行时 **删除** 不可用 |
 | 副标题行 | 项目 · **up *time*** · ***n* 个 Workspace**（*n* Workspaces） | — | 指标采样器；`sandbox list` | 列表没有报告 Workspace 数时不显示 |
-| **镜像**（Image） | 镜像名，链接到镜像标签页；名称未知时显示短 ID | → 镜像标签页 | `machine images` (读取) | native 上不显示 |
+| **镜像**（Image） | 镜像名，链接到镜像标签页；名称未知时显示短 ID | → 镜像标签页 | `machine images` (读取) | macOS 主机上不显示 |
 | 数字 | **处理器**（Processor，*n* **of** *cpus*）、**内存**（Memory）、**占用空间**（On disk，一个分成 Workspace 改动、Sandbox 自己的文件、运行时和日志三段的进度条） | — | 采样器的 `machine stats`；`machine stats --with space` (读取) | 某个数字未知时显示破折号并说明原因。宿主进程类型：**未读取处理器和内存：*why*。**（Processor and memory not read: *why*.） |
 | 已消失 / 已损坏提示 | **文件夹仍在磁盘上**（Folder kept on disk，*大小*）或 **不可用 · 记录仍在**（Unusable · records kept） | **关闭**（Close） | `sandbox remove` | 取代数字区域 |
 | **终端**（Terminals） / **文件**（Files） | | 打开 Sandbox 页的 Workspace 或文件视图 | — | Sandbox 已消失时隐藏 |

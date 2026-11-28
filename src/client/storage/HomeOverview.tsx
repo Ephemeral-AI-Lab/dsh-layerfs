@@ -117,7 +117,9 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const startups = mc.useStartups((s) => s)
   const fleet: AvailableView | null = fleetRead.data?.available ? fleetRead.data : null
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
-  const setupRead = useSetupStatus(mc.api)
+  // The boot mount (`setup/index.tsx`) already read the setup check to decide whether
+  // to open the modal; Home's copy only decorates the first card, so it reads after paint.
+  const setupRead = useSetupStatus(mc.api, false, true)
   const setup = setupRead.data
   const startDoctor = useStartDoctor(mc.api)
   const dockerDetailsId = useId()
@@ -446,7 +448,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             />
           </div>
           {bucketsShown ? (
-            <BucketCards view={view} t={t} now={now} jobs={runningJobs} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
+            <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
               onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
           ) : stores.length === 0 ? (
             <Card>

@@ -14,6 +14,9 @@ import type { MachinesKey } from './locale.ts'
 import type { StatsStale } from './stats.ts'
 import { gib, type Words } from './model.ts'
 
+/** Free-disk share below which the redesign shows low-space warnings and banners. */
+export const LOW_SPACE_SHARE = 0.08
+
 const w = (key: MachinesKey, values?: Record<string, string>): Words => ({ key, ...(values ? { values } : {}) })
 
 /** One recorded Sandbox's run folder by part (host `SandboxSpace`). */

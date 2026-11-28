@@ -17,11 +17,10 @@ import { Notice } from '../ui/index.tsx'
 import { useQuery, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { useMachineStats } from './MachineStats.tsx'
-import { LOW_SPACE_SHARE } from './TabWarnings.tsx'
 import { gib, type MachineInfo } from './model.ts'
 import { statsAskable } from './stats.ts'
 import {
-  diskLevel, diskSpans, spaceSize, outsideWords, sandboxSpaceReason,
+  LOW_SPACE_SHARE, diskLevel, diskSpans, spaceSize, outsideWords, sandboxSpaceReason,
   type DiskLevel, type MachineSpace, type SpaceView,
 } from './space.ts'
 import css from './machines.module.css'
@@ -60,7 +59,7 @@ export function useMachineSpace(m: Pick<MachineInfo, 'name' | 'state'>): { offer
     if (!askable) return null
     const now = fresh.current
     fresh.current = false
-    return api.call('GET', `/api/machines/${enc(m.name)}/space${now ? '?fresh=1' : ''}`)
+    return api.call('GET', `/api/machines/${enc(m.name)}/space${now ? '?fresh=1' : ''}`, undefined, { share: true })
   }, [m.name, askable], { refresh: [tick], cache: `space:${m.name}` })
   return { offered, askable, read, refresh: () => { fresh.current = true; read.reload() } }
 }

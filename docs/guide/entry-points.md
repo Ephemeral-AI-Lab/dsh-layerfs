@@ -41,7 +41,8 @@ and the Files, History and Sandbox tabs ([Conversation](conversation.md)).
 ![The LayerFS view of the Workspaces list](img/entry-layerfs-view.png)
 
 The switch trades DSH's Workspaces list (folders) for LayerFS's (projects with sessions on
-this DSH), and back. The choice is remembered in this browser.
+this DSH), and back. The choice is remembered in this browser. On a phone or a tablet every
+project and session row is a 44 px target, and the row's actions show without hover.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
@@ -51,8 +52,23 @@ this DSH), and back. The choice is remembered in this browser.
 | 4 ⚙ | **Set up {project}** (on hover or keyboard focus) | Press → the [project dialog](#project-dialog) on that project | — (opens a dialog) | — |
 | 5 + | **New session in {project}** (on hover) | Press → a new project conversation (see [below](#new-session-in-a-project)) | `sessions.choose`: `project get` (+ `branch list`, `branch fork` on the first claim) | disabled, with **Can’t start a session here: {reason}** |
 | | **Start {machine}** | Shown in place of + when the project's machine is stopped; press → it starts | `machine start` | settles before it can be pressed again |
-| 6 Session line | **New session** | Press → that conversation | `sessions.open`: none when its log is here; else `branch list`, `project export` | **Interrupted** with the error as its tip |
-| | Archive icon | **Archive {session}** → it leaves the list (DSH's Archived list brings it back) | — (DSH's archive) | **Not archived** with **Try again** |
+| 6 Session line | The conversation's title, then a readiness word when it is not a plain local session: **Starting**, **Active**, **Interrupted**, **Stored elsewhere**, **Unavailable** or **Not started** | Press the row → that conversation; while the project cannot run the row is disabled, and the reason under it says why | `sessions.open`: none when its log is here; else `branch list`, `project export` | **Interrupted** with its error as the tip; a host state with no word stays hidden |
+| | Archive icon | **Archive {session}** → it leaves the list (DSH's Archived list brings it back) | — (DSH's archive) | **Not archived** with **Try again**; shown without hover on touch |
+
+A session row says whether it can run right now in words only: the readiness word beside the
+title and, when there is one, the reason under the row. There is no **Open**, **Start
+{machine}** or **Open Store** button on a session row — the row itself opens or imports the
+conversation. **Unavailable** means the project cannot run (its machine is stopped or
+broken, or its Store does not open): the row is disabled and its reason says why; the
+project row above carries **Start {machine}** when the machine is stopped. **Starting**,
+**Active** and **Not started** are the host's own states; a state with no word stays hidden.
+
+A project conversation that was opened but never received a message is not listed: a
+conversation whose saved log holds only its creation metadata stays out of the sidebar (and
+out of the project's Sessions list) until it gets a title or a first message. The host can
+clean these drafts up for good with `sessions.pruneNeverStarted` — a dry run unless called
+with `dryRun: false`; `node tools/prune-never-started.mjs` lists the candidates and
+`--apply` deletes them, keeping the open conversation and every loaded one.
 
 The sessions list reads local sessions every 15 s and the Store's archived conversations every
 60 s (`sessions.list`: `branch list`, `file read`, read). Empty: **No project sessions yet** with
@@ -79,7 +95,7 @@ the folder becomes scratch.
 |---|---|---|---|---|
 | Chip | **No project** or the project; aria **LayerFS project: {project}** | Press → the menu | `session.place` (host state, no call) | — |
 | **No project** | Checked when the session has none | Choose → a plain DSH session | — | — |
-| Project rows | **bookshelf** and **handbook**, both on **native**: the name and where it runs; a ⚙ **Set up {project}** on hover | Choose → the session joins the project (the agent preset becomes **LayerFS**) · ⚙ → the [project dialog](#project-dialog) | `sessions.choose`: `project get`, and on the first claim `branch list`, `branch fork`; then a background Store sync | **Could not open the project: {message}** |
+| Project rows | **bookshelf** and **handbook**, both on **macos-host**: the name and where it runs; a ⚙ **Set up {project}** on hover | Choose → the session joins the project (the agent preset becomes **LayerFS**) · ⚙ → the [project dialog](#project-dialog) | `sessions.choose`: `project get`, and on the first claim `branch list`, `branch fork`; then a background Store sync | **Could not open the project: {message}** |
 | **New project…** · **Import a folder…** | — | → the [project dialog](#project-dialog) in that mode | see there | — |
 | Import progress | **Importing {name}…** · Counting files, Checking, Sending files, Writing layers, Recording the project, Opening | — | `project init` (polled job) | **Import failed** with **Dismiss** |
 
@@ -90,8 +106,12 @@ A default project that has been removed drops back to **No project**.
 Every **New session** button (here, Home's project rows, the sidebar's +, the project dialog)
 does the same: if no folder is selected it makes the **Scratch** DSH workspace, connects it
 as the session's folder, then places the session in the project (`sessions.choose`: `project get`,
-plus `branch list` and `branch fork` the first time a project is claimed). The conversation opens
-with the **LayerFS** agent preset.
+plus `branch list` and `branch fork` the first time a project is claimed). A refused placement
+creates no conversation: the blank session is archived and the refusal is shown where the button
+was pressed. The conversation opens with the **LayerFS** agent preset. While it opens, a centred
+**Opening the conversation…** status sits over the pane: a status pill, not a backdrop, so
+nothing is dimmed and nothing is blocked, and it goes as soon as the open lands or is
+refused.
 
 ## Scratch folder picker
 
@@ -113,7 +133,7 @@ In the project draft pictured below, **Scratch: default-workspace** (1) opens th
 | Workspaces list (DSH view) | Project sessions are left out: LayerFS marks each one's row and hides it, so they are listed only under their project in LayerFS view. Its DSH group can look empty. | Switch to LayerFS view to see them | `session.place` per row (host state, no call) | — |
 | 1 Scratch folder · 2 Project | **Scratch: default-workspace** and **handbook** | Press either control to open its picker | `sessions.scratchOptions` / `session.place` | — |
 | 3 Agent preset | **LayerFS** in the draft controls; its tip: "LayerFS project sessions: everything through bash and the LayerFS CLI ($DSH_LAYERFS_CLI), so a project on any machine works the same way." | — | — | — |
-| Tabs | **Trajectory**, **Files**, **History**, **Sandbox**, **Stats** | → [Conversation](conversation.md) | see there | — |
+| Tabs | **Trajectory**, **Files**, **History**, **Sandbox**, **Stats** | → [Conversation](conversation.md) | see there | on a phone DSH hides them behind its **⋯**; each view then opens with **<view> · this session** |
 
 ## Project dialog
 
@@ -130,21 +150,28 @@ with **Cancel** and **Create and open** at the bottom. There is no steps rail to
 what you need, in any order, and the line beside the buttons says what is still missing and
 in which part (**Project: Not named yet**, **Store: Needs a name**).
 
+The shell sets the dialog's width and margin; only the content inside is ours. On a phone
+the dialog grows to the height the shell allows: the head with **Close**, and the footer with
+**Cancel** and **Create and open**, stay put while the form between them scrolls. Every
+control — fields, tiles, links and buttons — is a 44 px target, and the footer wraps above
+the home indicator. Long notes and errors wrap instead of ending in an ellipsis.
+
+![New project on a phone: a full-height dialog](img/entry-project-phone.png)
+
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Kind | **SQLite** "A file on one machine." · **PostgreSQL** "A server any machine can use." | Choose → the Store part changes with it, and **Machine** becomes **Runs on** for PostgreSQL | — | — |
-| Start from | **Empty** · **Folder on this Mac** (**Folder on this computer** on Linux) | **Folder on this Mac** → a Folder field with **Browse…** | — | — |
+| 1 | Save to | **Existing** Stores (each with its engine, machine and project count; the last used one is marked) · **New SQLite Store** · **Connect PostgreSQL…** | Choose a Store, or make one: the Store and Machine parts follow the choice | `GET /api/storage` (read) | A taken name is prefilled free (`demo-store-2`) with the line "Store {taken} is already taken — automatically renamed to {store}. Edit it above, or switch to Existing."; a name that is not lowercase letters, digits, dots, underscores and hyphens is refused |
 | Name | **Also the name of its folder in the Store.** / **Saved as {slug}** | Type | — | a name another project already uses is refused here |
-| Store | **New Store** · **Existing · {n}**; the new Store is named after the project's slug, and a **Store name** field appears beside them when that name is taken or was edited | Choose or type | `GET /api/storage` (read) | A taken name is prefilled free (`demo-store-2`) with the line "Store {taken} is already taken — automatically renamed to {store}. Edit it above, or switch to Existing."; a name that is not lowercase letters, digits, dots, underscores and hyphens is refused |
+| From folder… | **Folder on this Mac** (**Folder on this computer** on Linux) | Press → a Folder field with **Browse…** | — | — |
 | 2 | Cancel | — | Closes; nothing is made | — | — |
-| 3 | Create and open | — | Runs the parts in order: check the folder, make the Store, init the project, place the Store, open a session | `store create`, `project init` (polled job), `store move` (a job, when not on native), `sessions.choose`; folder check `POST /api/project-sources/check` (host only) | progress per part; **Create stopped** with **Edit {part}** on a refusal |
+| 3 | Create and open | — | Runs the parts in order: check the folder, make the Store, init the project, place the Store, open a session | `store create`, `project init` (polled job), `store move` (a job, when not on the host machine), `sessions.choose`; folder check `POST /api/project-sources/check` (host only) | progress per part; **Create stopped** with **Edit {part}** on a refusal |
 
 ![The Store part](img/entry-project-store.png)
 ![The Machine part](img/entry-project-machine.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Machines | Tiles: **docker**, **native** (This Mac, unisolated, or This computer, sandboxed; **Default**), **New machine** | Choose where the Store file lives: "Where the Store file lives. Its projects’ sessions run there." · **New machine** → closes the dialog and opens Home › Machines with Add machine | `GET /api/platforms`: `home get` (read) | a tile says **Running** / **Stopped**; a stopped machine offers **Start {machine}** first (`machine start`) |
+| Machines | Tiles: **docker**, **macos-host** (This Mac, unisolated, or This computer, sandboxed; **Default**), **New machine** | Choose where the Store file lives: "Where the Store file lives. Its projects’ sessions run there." · **New machine** → closes the dialog and opens Home › Machines with Add machine | `GET /api/platforms`: `home get` (read) | a tile says **Running** / **Stopped**; a stopped machine offers **Start {machine}** first (`machine start`) |
 
 ![PostgreSQL](img/entry-project-pg.png)
 
@@ -206,8 +233,8 @@ load on its own when something is missing (unless you chose **Later**). It reads
 |---|---|---|---|---|
 | LayerFS | **Ready** or **{n} to fix** | — | — | — |
 | Folder | The LayerFS folder's path | A copyable fix line when it cannot be used | `home get` (read) | **Ready**, **Created just now**, **Made by an older LayerFS**, **Not created yet**, **Can’t be read** |
-| Runtime | **LayerFS 2.0.0** `ed911896` (Incomplete · No Linux bundle) | 1 **Change…** (or **Choose…**) → the runtime picker · **Details** → its pieces (CLI, Native daemon, Linux bundle, Node SDK, Terminal line) with copy buttons | `--version --json`, `help --json` (read) | **Use this daemon** when the native machine records another daemon: `machine get native`, `machine update native --daemon` |
-| Machines | **{n} of {total} available**: Native, Docker, Lima, Apple Container (the providers; not the LayerFS home) | **Install…** / **Set up…** → how-to; **Check** → reads again | `GET /api/machines?fresh=1`: `home get`, `machine get`, `machine list` (read) | **Ready**, **Available**, **Not installed**, **Not running**, **Needs setup**, **Needs the Linux bundle** |
+| Runtime | **LayerFS 2.0.0** `ed911896` (Incomplete · No Linux bundle) | 1 **Change…** (or **Choose…**) → the runtime picker · **Details** → its pieces (CLI, Host daemon, Linux bundle, Node SDK, Terminal line) with copy buttons | `--version --json`, `help --json` (read) | **Use this daemon** when the host machine records another daemon: `machine get macos-host`, `machine update macos-host --daemon` |
+| Machines | **{n} of {total} available**: Host, Docker, Lima, Apple Container (the providers; not the LayerFS home) | **Install…** / **Set up…** → how-to; **Check** → reads again | `GET /api/machines?fresh=1`: `home get`, `machine get`, `machine list` (read) | **Ready**, **Available**, **Not installed**, **Not running**, **Needs setup**, **Needs the Linux bundle** |
 | 2 Check again | — | Reads everything again | as above | — |
 | **Later** | Only when something is missing | Closes; the need moves to Home's Overview head | — (remembered in this browser) | — |
 | 3 Done | — | Closes | — | disabled while something is missing |
@@ -216,7 +243,7 @@ load on its own when something is missing (unless you chose **Later**). It reads
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Installed runtimes | One row per installed runtime | **Use** → pins it | `runtime.save`: `--version --json`, `help --json`, `machine update native` | **No installed runtimes** |
+| Installed runtimes | One row per installed runtime | **Use** → pins it | `runtime.save`: `--version --json`, `help --json`, `machine update macos-host` | **No installed runtimes** |
 | **Other build…** | — | Pick a CLI, daemon and bundle by path | as above | — |
 | **Cancel** | — | Closes the picker | — | — |
 
@@ -240,7 +267,7 @@ folder to start using projects and machines." (or **Finish setting up LayerFS**)
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
 | Project dialog | sidebar +, project control, ⚙, Home | New project, Import a folder, Pick, settings | `store create`, `project init`, `store move`, `sessions.choose` | delete the project on Home |
-| Set up LayerFS | Home's runtime and Center’s **Settings**, Set up card, on its own | Folder, runtime, machines | `home get`, `machine update native` | choose the old runtime again |
+| Set up LayerFS | Home's runtime and Center’s **Settings**, Set up card, on its own | Folder, runtime, machines | `home get`, `machine update macos-host` | choose the old runtime again |
 | Choose scratch folder | **Enter a folder path…** | Sets a project session's scratch | — | choose another |
 
 ## States and signals

@@ -88,7 +88,7 @@ function makeFleet(overrides = {}) {
     available: true,
     computer: { os: 'linux', name: 'Ubuntu', arch: 'x86_64' },
     machines: [
-      { name: 'native', platform: 'native', backend: 'native', state: 'ready', cpus: 8, memory: 16 * GIB, disk: null, stores: [], sandboxes: [], supports: ['sqlite'] },
+      { name: 'linux-host', platform: 'host', backend: 'process', state: 'ready', cpus: 8, memory: 16 * GIB, disk: null, stores: [], sandboxes: [], supports: ['sqlite'] },
       { name: 'docker', platform: 'docker', backend: 'docker', state: 'ready', cpus: 4, memory: 8 * GIB, disk: 60 * GIB, stores: [], sandboxes: [], supports: ['sqlite', 'postgresql_sandbox'] },
       { name: 'lima-build', platform: 'lima', backend: 'namespaces', state: 'stopped', cpus: 4, memory: 8 * GIB, disk: 40 * GIB, stores: [], sandboxes: [], supports: ['sqlite'] },
     ],
@@ -96,13 +96,13 @@ function makeFleet(overrides = {}) {
     stores: [],
     postgresql: [],
     sandboxes: [
-      { name: 'box-1', machine: 'native', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['exp'] },
-      { name: 'abc-2', machine: 'native', project: 's/app', state: 'broken', reason: 'lost', workspaces: 1, branches: ['draft'] },
+      { name: 'box-1', machine: 'linux-host', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['exp'] },
+      { name: 'abc-2', machine: 'linux-host', project: 's/app', state: 'broken', reason: 'lost', workspaces: 1, branches: ['draft'] },
       { name: 'api-dev', machine: 'docker', project: 's/api', state: 'ready', live: true, workspaces: 1, branches: ['feat-login'] },
       { name: 'ci-old', machine: 'lima-build', project: 's/web', state: 'ready', live: null, liveReason: 'machine_stopped', workspaces: 1, branches: ['release'] },
     ],
     live: {
-      native: { name: 'native', freeDisk: 49 * GIB, toolVersion: '2.0', worker: null },
+      'linux-host': { name: 'linux-host', freeDisk: 49 * GIB, toolVersion: '2.0', worker: null },
       docker: { name: 'docker', freeDisk: 3.2 * GIB, toolVersion: '2.0', worker: null },
       'lima-build': { name: 'lima-build', freeDisk: 31 * GIB, toolVersion: '2.0', worker: null },
     },
@@ -139,7 +139,7 @@ function makeCtx(lang = 'en', opts = {}) {
       openStorageTab: () => {},
       closeSandbox: opts.closeSandbox ?? (async () => []),
       readSandbox: async () => ({}),
-      sandboxSpace: async () => ({ machine: 'native', observedAt: 1000, sandboxes: [] }),
+      sandboxSpace: async () => ({ machine: 'linux-host', observedAt: 1000, sandboxes: [] }),
       sandboxActivity: async () => [],
       cancelInspect: () => {},
     },
@@ -152,7 +152,6 @@ function expand(node) {
   if (typeof node.type === 'function' && (
     node.type.name === 'Stub'
     || node.type === M.MachineStrip
-    || node.type === M.HomeHero
     || node.type.name === 'MachineEmpty'
     || node.type.name === 'MachineSkeleton'
     || node.type.name === 'MachineError'
@@ -175,7 +174,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
   const zh = M.homeTabsSummary(fleet, creations, zhMT)
   assert.equal(zh.sandboxTotal, 5)
   assert.deepEqual(zh.machineItems.map((m) => [m.name, m.sandboxCount, m.lowSpace, m.stale]), [
-    ['native', 2, false, false],
+    ['linux-host', 2, false, false],
     ['docker', 2, true, false],
     ['lima-build', 1, false, false],
   ])
@@ -203,7 +202,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
   assert.deepEqual(
     zh.machineItems.map((m) => [m.name, m.free, m.total, m.lowSpace]),
     [
-      ['native', 49 * GIB, null, false],
+      ['linux-host', 49 * GIB, null, false],
       ['docker', 3.2 * GIB, 60 * GIB, true],
       ['lima-build', 31 * GIB, 40 * GIB, false],
     ],
@@ -233,7 +232,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
   const staleFleet = makeFleet({
     live: {
       ...fleet.live,
-      native: { name: 'native', freeDisk: null, toolVersion: '2.0', worker: null, error: { code: 'Busy', message: 'busy' } },
+      'linux-host': { name: 'linux-host', freeDisk: null, toolVersion: '2.0', worker: null, error: { code: 'Busy', message: 'busy' } },
     },
   })
   const staleZh = M.homeTabsSummary(staleFleet, {}, zhMT)
@@ -250,7 +249,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
 test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space, and status flags', () => {
   const selectedCalls = []
   const items = [
-    { name: 'native', title: 'LayerFS Home', platform: 'native', os: 'linux', state: 'ready', sandboxCount: 1, free: 49 * GIB, total: 100 * GIB, lowSpace: false },
+    { name: 'linux-host', title: 'LayerFS Home', platform: 'host', os: 'linux', state: 'ready', sandboxCount: 1, free: 49 * GIB, total: 100 * GIB, lowSpace: false },
     { name: 'docker', title: 'docker', platform: 'docker', state: 'ready', sandboxCount: 2, free: 3.2 * GIB, total: 60 * GIB, lowSpace: true },
     { name: 'lima-build', title: 'lima-build', platform: 'lima', state: 'stopped', sandboxCount: 0, free: 31 * GIB, total: 40 * GIB, lowSpace: false },
     { name: 'stale-box', title: 'stale-box', platform: 'docker', state: 'ready', sandboxCount: 1, free: null, total: 40 * GIB, lowSpace: false, stale: true },
@@ -279,7 +278,7 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
   btns[2].props.onClick()
   btns[1].props.onClick()
   btns[0].props.onClick()
-  assert.deepEqual(selectedCalls, [null, 'native', null])
+  assert.deepEqual(selectedCalls, [null, 'linux-host', null])
 })
 
 test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedControl and opens DeleteSandboxDialog', () => {
@@ -293,10 +292,10 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.deepEqual(listEl.props.rows.map((r) => r.sandbox.name), ['abc-2', 'box-1', 'api-dev', 'ci-old'])
   assert.equal(listEl.props.hasExternalFilter, false)
 
-  // Selecting 'native' in MachineStrip filters rows to native and sets hasExternalFilter=true
+  // Selecting 'linux-host' in MachineStrip filters rows to host and sets hasExternalFilter=true
   let stripTree = expand(listEl.props.beforeToolbar)
-  const nativeChip = M.elements(stripTree).find((el) => el.type === 'button' && el.props['data-machine-chip'] === 'native')
-  nativeChip.props.onClick()
+  const hostChip = M.elements(stripTree).find((el) => el.type === 'button' && el.props['data-machine-chip'] === 'linux-host')
+  hostChip.props.onClick()
   rootEl.render()
   listEl = M.elements(rootEl.tree).find((el) => el.type === M.SandboxList)
   assert.deepEqual(listEl.props.rows.map((r) => r.sandbox.name), ['abc-2', 'box-1'])
@@ -340,7 +339,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   // Clicking a machine chip with 0 Sandboxes keeps SandboxList mounted AND keeps its toolbar
   // (search, SegmentedControl, sort) so active filters like Running can be clicked off directly
   const singleFleet = makeFleet({
-    sandboxes: [{ name: 'box-1', machine: 'native', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] }],
+    sandboxes: [{ name: 'box-1', machine: 'linux-host', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] }],
   })
   globalThis.__rd4 = makeCtx('en', { fleet: singleFleet })
   const zeroEl = M.mount(M.HomeSandboxes, {})
@@ -390,7 +389,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   listEl.props.onOpen('box-1', 'workspace')
   listEl.props.onOpenMachine('docker')
   assert.deepEqual(opened, [
-    { kind: 'sandbox', machine: 'native', name: 'box-1', tab: 'terminals' },
+    { kind: 'sandbox', machine: 'linux-host', name: 'box-1', tab: 'terminals' },
     { kind: 'machine', name: 'docker', tab: 'overview' },
   ])
   listEl.props.onDelete('abc-2')
@@ -489,7 +488,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
 
   const heroEl = M.elements(rootEl.tree).find((el) => el.type === M.HomeHero)
   assert.ok(heroEl, 'expected HomeHero')
-  const heroTree = expand(M.HomeHero(heroEl.props))
+  const heroTree = expand(M.mount(M.HomeHero, heroEl.props).tree)
   const tabEls = M.elements(heroTree).filter((el) => el.type === 'button' && el.props.role === 'tab')
   assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines', 'ov-tab-sandboxes'])
 

@@ -11,5 +11,6 @@
   --lf-radius-field: var(--dsw-radius-md);       /* 12: 32-36px fields and segmented tracks, as DSH Input / SegmentedControl */
   --lf-radius-float: var(--dsw-radius-lg);       /* 16: popovers and floating panels, as DSH Menu / HoverCard */
   --lf-radius-card: var(--dsw-radius-xl);        /* 20: top-level page containers: cards, table frames, panels, drawers */
+  --lf-radius-panel: var(--dsw-radius-panel);    /* 28: modals, as DSH Modal */
   --lf-radius-pill: 999px;                       /* status and count badges, every thin bar and its fill */
 }

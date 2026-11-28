@@ -3,9 +3,9 @@
  * they open), the open files as tabs, and the selected file read-only. Shared
  * by Storage's project page and the per-session LayerFS panel.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { FileTypeIcon, IconCloseOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, FileTypeIcon, IconCloseOutlineRegular, IconFlatListOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { removesMachine } from '../../shared/doctor.ts'
 import { filesApi } from './api.ts'
@@ -77,7 +77,21 @@ export function SavedProjectFiles(props: Pick<ProjectFilesProps, 'api' | 'projec
 /** The project view's row order: folders first, then by name. */
 const byKind = (a: FsEntry, b: FsEntry) => Number(b.kind === 'dir') - Number(a.kind === 'dir') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 
-function FilesFrame({ api, project, t, branches, initialBranch, initialPin, initialPath, tick = 0, onBranchChange, onVersionChange, className, more, savedOnly = false }: ProjectFilesProps & { branches: BranchInfo[], more: (() => void) | undefined, savedOnly?: boolean }) {
+/**
+ * Where focus goes when the reader opens or closes the tree drawer: into the
+ * drawer (the open file's row, else the first row, else the find field) when it
+ * opens, back to the toggle when it closes. Only a change the reader asked for
+ * moves focus; nothing moves when the drawer is not shown (a wide Files frame).
+ */
+export function drawerFocusTarget(open: boolean, side: HTMLElement | null, toggle: HTMLElement | null): HTMLElement | null {
+  if (!open) return toggle
+  return side?.querySelector<HTMLElement>('[data-active]')
+    ?? side?.querySelector<HTMLElement>('[data-tree-key], [role="tree"] button')
+    ?? side?.querySelector<HTMLElement>('input')
+    ?? null
+}
+
+export function FilesFrame({ api, project, t, branches, initialBranch, initialPin, initialPath, tick = 0, onBranchChange, onVersionChange, className, more, savedOnly = false }: ProjectFilesProps & { branches: BranchInfo[], more: (() => void) | undefined, savedOnly?: boolean }) {
   const [ref, setRef] = useState(() => (initialBranch && branches.some((b) => b.name === initialBranch) ? initialBranch : branches.find((b) => b.name === 'main')?.name ?? branches[0]!.name))
   const [pin, setPin] = useState<string | undefined>(initialPin)
   const head = branches.find((b) => b.name === ref)?.head ?? undefined
@@ -88,6 +102,20 @@ function FilesFrame({ api, project, t, branches, initialBranch, initialPin, init
   const [tabs, setTabs] = useState<string[]>(initialPath ? [initialPath] : [])
   const [active, setActive] = useState<string | undefined>(initialPath)
   const [query, setQuery] = useState('')
+  // At tablet and phone widths the folder tree is a drawer over the file, so the
+  // open file keeps the width; it opens on the row of the file in view.
+  const [treeOpen, setTreeOpenState] = useState(false)
+  const treeId = useId()
+  const treeScroll = useRef<HTMLDivElement>(null)
+  const side = useRef<HTMLElement>(null)
+  const treeToggle = useRef<HTMLButtonElement>(null)
+  // Set when the reader opens or closes the drawer; the effect below then moves focus.
+  const askedFocus = useRef(false)
+  const setTreeOpen = (next: boolean) => {
+    if (next === treeOpen) return
+    askedFocus.current = true
+    setTreeOpenState(next)
+  }
   // Code, Blame or History stays chosen across files.
   const [mode, setMode] = useState<FileMode>('code')
   const openRef = useRef(open)
@@ -128,6 +156,7 @@ function FilesFrame({ api, project, t, branches, initialBranch, initialPin, init
   const openFile = (entry: FsEntry) => {
     setTabs((all) => (all.includes(entry.path) ? all : [...all, entry.path]))
     setActive(entry.path)
+    setTreeOpen(false)
   }
   const closeFile = (path: string) => {
     const next = tabs.filter((p) => p !== path)
@@ -135,12 +164,38 @@ function FilesFrame({ api, project, t, branches, initialBranch, initialPin, init
     if (active === path) setActive(next.at(-1))
   }
   const choose = (name: string) => { setRef(name); setPin(undefined); onBranchChange?.(name) }
+  // Focus follows the drawer: in when it opens, back to its toggle when it closes
+  // (Esc, its close button, a file opened from it). A wide frame shows no drawer
+  // and no toggle; a hidden element takes no focus, so nothing moves there.
+  useEffect(() => {
+    if (!askedFocus.current) return
+    askedFocus.current = false
+    const target = drawerFocusTarget(treeOpen, side.current, treeToggle.current)
+    if (target && target.offsetParent !== null) target.focus({ preventScroll: true })
+  }, [treeOpen])
+  // A drawer opened elsewhere in the tree comes back to the file on screen:
+  // the row is scrolled into the drawer, never the page.
+  useEffect(() => {
+    if (!treeOpen) return
+    const box = treeScroll.current
+    const row = box?.querySelector<HTMLElement>('[data-active]')
+    if (!box || !row) return
+    const r = row.getBoundingClientRect()
+    const b = box.getBoundingClientRect()
+    if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - 8
+  }, [treeOpen, active, ref, at])
 
   return (
     <div className={clsx(css.frameWrap, className)}><div className={css.frame}>
-      <aside className={css.side} aria-label={t('files_tree')}>
+      <aside ref={side} id={treeId} className={css.side} data-open={treeOpen || undefined} aria-label={t('files_tree')}
+        onKeyDown={(e) => { if (e.key === 'Escape' && treeOpen) { e.stopPropagation(); setTreeOpen(false) } }}>
         <div className={css.sideHead}>
-          {!savedOnly ? <BranchPicker branches={branches} value={ref} onChange={choose} t={t} /> : null}
+          <div className={css.sideTop}>
+            {!savedOnly ? <BranchPicker branches={branches} value={ref} onChange={choose} t={t} /> : null}
+            <button type="button" className={css.drawerClose} aria-label={t('files_close', { name: t('files_tree') })} onClick={() => setTreeOpen(false)}>
+              <IconCloseOutlineRegular size={16} />
+            </button>
+          </div>
           {more ? <button type="button" className={css.linkButton} onClick={more}>{t('files_moreBranches')}</button> : null}
           <p className={css.savedAt} title={at}>
             {t('files_saved', { id: shortId(at) })}
@@ -149,13 +204,18 @@ function FilesFrame({ api, project, t, branches, initialBranch, initialPin, init
           <Input className={css.find} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('files_findPlaceholder')} aria-label={t('files_findPlaceholder')}
             value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }} />
         </div>
-        <div className={css.treeScroll}>
+        <div className={css.treeScroll} ref={treeScroll}>
           <FileTree dirs={dirs} open={open} nexts={nexts} selected={active} order={byKind} filter={query}
             onToggle={toggle} onOpen={openFile} onMore={load} labels={treeLabels(t)} />
         </div>
       </aside>
       <section className={css.main}>
-        <div className={css.tabs} role="tablist" aria-label={t('files_openFiles')}>
+        <div className={css.tabsRow}>
+          <button ref={treeToggle} type="button" className={css.treeToggle} aria-label={t('files_tree')} title={t('files_tree')}
+            aria-expanded={treeOpen} aria-controls={treeId} onClick={() => setTreeOpen(!treeOpen)}>
+            <IconFlatListOutlineRegular size={16} />
+          </button>
+          <div className={css.tabs} role="tablist" aria-label={t('files_openFiles')}>
           {tabs.map((p) => {
             const name = p.split('/').pop() || p
             const on = p === active
@@ -172,11 +232,17 @@ function FilesFrame({ api, project, t, branches, initialBranch, initialPin, init
             )
           })}
           {tabs.length === 0 ? <span className={css.tabsNote}>{t('files_readOnly')}</span> : null}
+          </div>
         </div>
         <div className={css.viewer}>
           {active
             ? <FileViewer key={`${ref}:${active}:${at}`} api={api} project={project} branch={ref} path={active} pin={at} t={t} mode={mode} onModeChange={setMode} />
-            : <EmptyState title={t('files_openFromTree')} icon={<FileTypeIcon kind="other" size={20} />}>{t('files_openFromTreeBody')}</EmptyState>}
+            : <EmptyState title={t('files_openFromTree')} icon={<FileTypeIcon kind="other" size={20} />}
+              actionClassName={css.treeShow}
+              action={<Button variant="outline" size="sm" icon={<IconFlatListOutlineRegular size={14} />}
+                aria-controls={treeId} onClick={() => setTreeOpen(true)}>{t('files_showTree')}</Button>}>
+              {t('files_openFromTreeBody')}
+            </EmptyState>}
         </div>
       </section>
     </div></div>

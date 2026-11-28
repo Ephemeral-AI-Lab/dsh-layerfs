@@ -23,7 +23,7 @@ import type { LayerfsApi } from '../api.ts'
 import { MachineGlyph } from '../machines/icons.tsx'
 import type { MachinesKey } from '../machines/locale.ts'
 import { kindKey, type AvailableView, type MachinesView, type Words } from '../machines/model.ts'
-import { nativeGlyphOs, osOfView, stepReasons, type HostOs } from '../machines/needs.ts'
+import { hostGlyphOs, osOfView, stepReasons, type HostOs } from '../machines/needs.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { CopyLine } from '../ui/index.tsx'
 import { useQuery } from '../ui/use-query.ts'
@@ -89,7 +89,7 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
   const checking = manual && status.loading
   const close = () => setupDialog.close()
   // Check (a machine row) and Check again: a fresh probe of the platforms, then the view rereads
-  const recheck = async () => { try { if (usable) await api.call('GET', '/api/machines?fresh=1') } finally { setTick((n) => n + 1) } }
+  const recheck = async () => { try { if (usable) await api.call('GET', '/api/machines?fresh=1', undefined, { fresh: true }) } finally { setTick((n) => n + 1) } }
   return (
     <Modal open headless onClose={close} title={t('title')} className={clsx(dialog.dialog, css.modal)}>
       <div className={dialog.form} data-setup-modal="">
@@ -99,7 +99,7 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
             <span className={dialog.headText}>
               <h2 className={dialog.title}>{t('title')}</h2>
             </span>
-            <Button variant="ghost" size="sm" className={dialog.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')} onClick={close} />
+            <Button variant="ghost" size="sm" className={clsx(dialog.close, css.close)} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')} onClick={close} />
           </div>
         </header>
         <div ref={pane} className={css.scroll}>
@@ -269,7 +269,7 @@ function PieceRow({ label, path, value }: { label: string, path: string | null, 
   )
 }
 
-/** The native machine records another build's daemon: record this runtime's (never automatic: hosts sharing a home would flip it). */
+/** The host machine records another build's daemon: record this runtime's (never automatic: hosts sharing a home would flip it). */
 function RecordDaemon({ api, t }: { api: LayerfsApi, t: SetupModalT }): ReactNode {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -306,7 +306,7 @@ function PlatformLine({ row, os, open, onOpen, t, tm, tw, recheck }: {
 }): ReactNode {
   const [checking, setChecking] = useState(false)
   const check = () => { setChecking(true); void recheck().finally(() => setChecking(false)) }
-  const native = row.platform === 'native'
+  const host = row.platform === 'host'
   const key = kindKey(row.platform)
   const name = key ? tm(key) : row.platform
   const blocked = row.state !== 'ready' && row.state !== 'available'
@@ -319,7 +319,7 @@ function PlatformLine({ row, os, open, onOpen, t, tm, tw, recheck }: {
       : null
   return (
     <>
-      <Row data={row.platform} tile={<MachineGlyph platform={row.platform} os={native ? nativeGlyphOs(os) : undefined} size={16} />} title={name}
+      <Row data={row.platform} tile={<MachineGlyph platform={row.platform} os={host ? hostGlyphOs(os) : undefined} size={16} />} title={name}
         line={line} lineWarn={blocked} state={t(STATE_KEY[row.state])} warn={blocked} action={action} />
       {open && (row.action === 'install' || row.action === 'setup') ? (
         <div className={css.howto}>

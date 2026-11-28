@@ -6,7 +6,7 @@
  * Start while its machine is stopped). Also the project data the dialog's
  * picker reads (`useProjectData`, `useRecent`).
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconArchiveOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTriangleRightFillRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
@@ -26,6 +26,7 @@ import { ReadDeadlineError, readWithDeadline, steadyRead } from './read-deadline
 import { sidebarStatus } from './readiness.ts'
 import { sidebarHidden, sidebarProjects, type RecentProject } from './recent.ts'
 import { formatSessionFailure, pgStoreFailure, type LocalizedFailure } from './session-failure.ts'
+import { sessionReadiness, type SessionReadiness } from './session-readiness.ts'
 import { archivable, visibleProjectSessions } from './session-visibility.ts'
 import { primaryMachine, runsOn } from './setup/model.ts'
 
@@ -80,8 +81,8 @@ export interface ProjectItem { row: ProjectRow, store: StoreRow | undefined, run
 /** Catalog, machines and Stores, joined per project (§8: readiness follows the machine it runs on). */
 export function useProjectData(api: LayerfsApi) {
   const machines = useProjectMachines(api)
-  const catalog = useSteady(api, 'projects.catalog', () => listProjects(api), ['storage', 'layerfs-availability', 'layerfs-workspaces-changed', 'machine-progress', 'connection'])
-  const storage = useSteady(api, 'GET /api/storage', () => api.call<StorageView>('GET', '/api/storage'), ['storage', 'storage-job', 'machine-progress', 'connection'])
+  const catalog = useSteady(api, 'projects.catalog', () => listProjects(api, { share: true }), ['storage', 'layerfs-availability', 'layerfs-workspaces-changed', 'machine-progress', 'connection'])
+  const storage = useSteady(api, 'GET /api/storage', () => api.call<StorageView>('GET', '/api/storage', undefined, { share: true }), ['storage', 'storage-job', 'machine-progress', 'connection'])
   const item = (row: ProjectRow): ProjectItem => {
     const store = storage.data?.stores.find((s) => s.name === storeOf(row))
     const machine = primaryMachine(store, storage.data?.machines) ?? row.machine ?? null
@@ -136,42 +137,85 @@ export function archiveConversation(api: Pick<LayerfsApi, 'op'>, sessionId: stri
 }
 
 /**
- * One conversation under a project: its title (a press opens it), Interrupted
- * when so, and Archive where DSH can archive it ({@link archivable}). A
- * refused Archive reads "Not archived" with DSH's message as the tip and one
- * action, Try again (RV4 FAIL 2: no refusal is dropped).
+ * One conversation under a project: its title (a press opens it), the
+ * readiness word beside it, its reason under the row, then Archive where DSH
+ * can archive it ({@link archivable}). Readiness is words only: there is no
+ * Open, Start or Open Store button on the row (docs/guide/entry-points.md).
+ * A refused Archive reads "Not archived" with DSH's message as the tip and
+ * one action, Try again (RV4 FAIL 2: no refusal is dropped).
+ *
+ * The row stays focusable while it cannot open (opening, or the project
+ * cannot run): it is `aria-disabled` and ignores presses instead of
+ * `disabled`, so keyboard focus is not dropped mid-open, and it is described
+ * by the reason line under it.
  */
-export function SessionLine({ session, title, selected, t, failure, onOpen, onArchive, onOpenStore }: {
+export function SessionLine({ session, title, selected, t, failure, readiness, onOpen, onArchive }: {
   session: ProjectSession, title: string, selected: boolean, t: ListT
+  /** The interrupted session's failure in words (its tip and failure code). */
   failure?: LocalizedFailure | null
-  onOpen: () => void
+  /** The row's readiness word and reason ({@link sessionReadiness}). */
+  readiness: SessionReadiness
+  /** Opens it; a refusal comes back as a rejected promise and is shown under this row. */
+  onOpen: () => void | Promise<unknown>
   /** Archives it: null when done, else the refusal's message. */
   onArchive: () => Promise<string | null>
-  onOpenStore?: (() => void) | undefined
 }): ReactNode {
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
+  // An open can be refused by DSH (a stored-only row, an identity mismatch):
+  // that answer belongs beside this row, not only at the project, and one Retry
+  // asks again. Keeping it per row leaves the other sessions pressable.
+  const [opening, setOpening] = useState(false)
+  const [openFailure, setOpenFailure] = useState<{ sessionId: string, code?: string, message: string } | null>(null)
+  const row = useRef<HTMLButtonElement>(null)
+  const reasonId = useId()
+  const unavailable = readiness.key === 'unavailable'
   const archive = () => { setBusy(true); setRefusal(null); void onArchive().then(setRefusal).finally(() => setBusy(false)) }
-  const interruptedTip = failure?.message ?? session.error ?? t('interruptedHint')
+  const open = () => {
+    if (opening || unavailable) return
+    setOpening(true)
+    setOpenFailure(null)
+    void Promise.resolve().then(onOpen).then(
+      () => setOpenFailure(null),
+      (e: unknown) => setOpenFailure({ sessionId: session.sessionId, message: String((e as Error)?.message ?? e), ...((e as { code?: unknown })?.code ? { code: String((e as { code?: unknown }).code) } : {}) }),
+    ).finally(() => setOpening(false))
+  }
+  // The row's session list is read again on events and on a slow poll; a read
+  // that brings new data for this row replaces a refusal about the old data.
+  // `sessions` is rebuilt on every render, so compare the row's contents, not
+  // the object (which would drop a fresh refusal on the next render).
+  const listed = JSON.stringify([session.local, session.state, session.executionState, session.updatedAt, session.title, session.error])
+  useEffect(() => { setOpenFailure(null) }, [listed])
+  // The readiness word and its reason (session-readiness.ts).
+  const interrupted = readiness.key === 'interrupted'
+  const wordTip = interrupted ? failure?.message ?? session.error ?? t('interruptedHint') : readiness.reason
+  const reason = readiness.reason
   return <>
     <li className={css.sessionItem}>
-      <button type="button" className={css.session} data-selected={selected || undefined} onClick={onOpen}>
+      <button ref={row} type="button" className={css.session} data-selected={selected || undefined} data-open-session={session.sessionId}
+        aria-disabled={opening || unavailable || undefined} aria-busy={opening || undefined}
+        aria-describedby={reason ? reasonId : undefined}
+        title={unavailable ? reason : undefined} onClick={open}>
         <span className={css.slot} aria-hidden="true" />
         <span className={css.title}>{title}</span>
-        {session.executionState === 'interrupted' ? <span className={css.interrupted} title={interruptedTip}>{t('interrupted')}</span> : null}
+        {readiness.word ? <span className={interrupted ? css.interrupted : css.word} data-session-state={readiness.key} title={wordTip}>{readiness.word}</span> : null}
       </button>
-      {/* B2 #7: the row's one action, Archive (DSH's archive set; DSH's archived list unarchives it), only where DSH can */}
+      {/* B2 #7: the row's second action, Archive (DSH's archive set; DSH's archived list unarchives it), only where DSH can */}
       {archivable(session) ? <Button className={clsx(css.iconButton, css.sessionAction)} variant="ghost" size="sm" icon={<IconArchiveOutlineRegular size={14} />} disabled={busy}
         aria-label={t('archiveSession', { session: title })} title={t('archiveSession', { session: title })} data-archive-session={session.sessionId}
         onClick={archive} /> : null}
     </li>
-    {session.executionState === 'interrupted' && failure ? <li className={css.sessionReason} data-session-failure={failure.code}>
-      <span>{failure.message}</span>
-      {failure.openStore && onOpenStore ? <button type="button" className={css.inlineLink} onClick={onOpenStore}>{t('sfOpenStore')}</button> : null}
+    {reason ? <li className={css.sessionReason} id={reasonId} data-session-reason={readiness.key} data-session-failure={interrupted ? failure?.code : undefined}>
+      <span>{reason}</span>
     </li> : null}
     {refusal !== null ? <li className={clsx(css.notice, css.error)} data-archive-refused={session.sessionId}>
       <span role="alert" title={refusal}>{t('archiveRefused')}</span>
       <Button variant="ghost" size="sm" disabled={busy} onClick={archive}>{t('archiveAgain')}</Button>
+    </li> : null}
+    {openFailure !== null ? <li className={clsx(css.notice, css.error)} data-open-refused={openFailure.sessionId}>
+      <span role="alert">{openFailure.code === 'session/not-listed' ? t('notListed') : openFailure.message}</span>
+      {/* The notice goes when the open starts again: keep focus on the row it is about. */}
+      <Button variant="ghost" size="sm" disabled={opening} onClick={() => { row.current?.focus(); open() }}>{t('openAgain')}</Button>
     </li> : null}
   </>
 }
@@ -196,7 +240,14 @@ function SidebarRow({ item, showStore, api, titles, t, onChanged }: { item: Proj
   const blockedTip = t('cannotRun', { reason })
   const sessionReason = !availability.canRun ? blockedTip : actions.busy ? t('openingSession') : undefined
   const startReason = actions.busy ? t('starting') : startGuard.settling ? t('reviewStart') : undefined
-  const resume = (sessionId: string) => { void api.op('sessions.open', { sessionId, project: project.key }).catch(() => {}) }
+  // The open is tracked by SessionLine, which shows DSH's refusal at that row;
+  // a success reloads the list (the opening state and the refusal live there).
+  // The open changes this project's local rows only: reloading the archive here
+  // walked the Store again on every click (a second of the click-to-open wait).
+  // The workspace matters: DSH announces a session to clients when it is attached
+  // to one, and the client's catalog cannot navigate to an id it has not been
+  // announced. Without it the open silently left the pane on New Session.
+  const resume = (sessionId: string) => api.op('sessions.open', { sessionId, project: project.key, workspaceId: api.selectedWorkspaceId() }).then(() => { read.reloadLocal() })
   const where = item.runsOn.join(', ')
   const archiveFail = read.error ? formatSessionFailure(null, errorMessage(read.error, t), t, storeName, item.store) : null
   const hasInterruptedFailure = sessions.some((s) => s.executionState === 'interrupted' && !!formatSessionFailure(s.failure, s.error, t, storeName, item.store))
@@ -211,9 +262,10 @@ function SidebarRow({ item, showStore, api, titles, t, onChanged }: { item: Proj
       <span className={css.rowActions}>
         <Button className={css.iconButton} variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={14} />} aria-label={t('configure', { project: label })} title={t('configure', { project: label })}
           onClick={() => projectDialog.open({ mode: 'configure', project: { key: project.key, projectId: project.projectId, name: nameOf(project), store: storeName } })} />
-        {availability.canStart ? null : <Button className={css.iconButton} variant="ghost" size="sm" disabled={actions.busy || !availability.canRun} icon={<IconPlusOutlineRegular size={14} />}
+        {/* While the new session opens the button stays focusable (aria-disabled, presses ignored): disabling it dropped focus to the page. */}
+        {availability.canStart ? null : <Button className={css.iconButton} variant="ghost" size="sm" disabled={!availability.canRun} aria-disabled={actions.busy || undefined} icon={<IconPlusOutlineRegular size={14} />}
           aria-label={t('newSession', { project: label })} aria-description={sessionReason} title={sessionReason ?? t('newSession', { project: label })}
-          onClick={() => { setOpen(true); void actions.create(project) }} />}
+          onClick={() => { if (actions.busy) return; setOpen(true); void actions.create(project) }} />}
         {availability.canStart
           ? <Button className={css.start} variant="ghost" size="sm" disabled={actions.busy || startGuard.settling} aria-disabled={startGuard.settling || undefined} title={startReason} aria-description={startReason} aria-label={t('startMachineFor', { machine: availability.machine ?? '', project: label })} onClick={startGuard(() => void actions.start(availability.machine!))}>{t('startNamed', { machine: availability.machine ?? '' })}</Button>
           : null}
@@ -227,13 +279,14 @@ function SidebarRow({ item, showStore, api, titles, t, onChanged }: { item: Proj
           {archiveFail?.openStore && !hasInterruptedFailure ? <button type="button" className={css.inlineLink} onClick={() => openStorage(api, `store:${archiveFail.store ?? storeName}`)}>{t('sfOpenStore')}</button> : null}
           <button type="button" className={css.inlineLink} onClick={read.reload}>{t('retry')}</button>
         </span>
-      </li> : read.loading ? <li className={css.notice}>{t('archiveLoading')}</li> : null}
+      </li> : read.loading && !read.loaded ? <li className={css.notice}>{t('archiveLoading')}</li> : null}
       {sessions.length ? sessions.map((session) => {
         const title = titles[session.sessionId]?.title || session.title || t('untitled')
-        const sessionFail = session.executionState === 'interrupted' ? formatSessionFailure(session.failure, session.error, t, storeName, item.store) : null
+        const readiness = sessionReadiness(session, availability, storeName, t, item.store)
+        const sessionFail = readiness.key === 'interrupted' ? formatSessionFailure(session.failure, session.error, t, storeName, item.store) : null
         return <SessionLine key={session.sessionId} session={session} title={title} selected={selected === session.sessionId} t={t}
+          readiness={readiness}
           failure={sessionFail}
-          onOpenStore={sessionFail?.openStore ? () => openStorage(api, `store:${sessionFail.store ?? storeName}`) : undefined}
           onOpen={() => resume(session.sessionId)}
           onArchive={() => archiveConversation(api, session.sessionId).then((refusal) => { if (refusal === null) read.reload(); return refusal })} />
       }) : !read.error && !read.loading ? <li className={css.notice}>{t('noSessions')}</li> : null}

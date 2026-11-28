@@ -192,7 +192,7 @@ export type MachineSupports = readonly string[]
 /** GET /api/storage. */
 export interface StorageView {
   machines: { name: string, platform: string, state: string | null, supports: MachineSupports | null, reason?: string | null }[]
-  /** This computer (the native machine); absent from an older host. */
+  /** This computer (the host machine). */
   computer?: { os: 'macos' | 'linux' | 'windows' | 'other', name: string | null, arch: string }
   stores: StoreRow[]
   buckets: BucketRow[]
@@ -245,6 +245,8 @@ export interface WorkspaceInfo { ws: string, name?: string | null, branch: strin
 export interface SandboxInfo {
   id: string
   name: string
+  /** The conversation that owns this Sandbox today (a project session's own Sandbox); absent for any other. */
+  sessionId?: string
   state: string
   /** A broken one's reason (`lost`, `missing`: its daemon ended; the machine pages call it Lost). */
   reason?: string

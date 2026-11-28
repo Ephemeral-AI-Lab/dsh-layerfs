@@ -7,11 +7,12 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import type { LayerfsApi } from '../api.ts'
+import type { HostCallOptions, LayerfsApi } from '../api.ts'
 import { Field, MenuSelect } from '../ui/index.tsx'
 import type { PickerKey } from './locale.ts'
 import { defaultStoreName, lastStore, locationsOf, preferredStore, rememberStore, slugify, type Location } from './location.ts'
 import css from './picker.module.css'
+import { isHostName } from '../../shared/host-machine.ts'
 
 type Translate = (key: PickerKey, params?: Record<string, string | number>) => string
 
@@ -34,12 +35,12 @@ export const NAME = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/
 export const messageOf = (e: unknown) => String((e as any)?.message ?? e)
 
 /** Projects and the Scratch project's key. */
-export async function listProjects(api: LayerfsApi): Promise<{ rows: ProjectRow[], scratchKey: string | null }> {
-  return api.op<{ rows: ProjectRow[], scratchKey: string | null }>('projects.catalog')
+export async function listProjects(api: LayerfsApi, options?: HostCallOptions): Promise<{ rows: ProjectRow[], scratchKey: string | null }> {
+  return api.op<{ rows: ProjectRow[], scratchKey: string | null }>('projects.catalog', undefined, options)
 }
 
 /** The machine a project's SQLite Store lives on when it is not this host (its Sandboxes run there), else null. */
-export const remoteMachine = (p: ProjectRow): string | null => (p.kind !== 'postgresql' && p.machine && p.machine !== 'native' ? p.machine : null)
+export const remoteMachine = (p: ProjectRow): string | null => (p.kind !== 'postgresql' && p.machine && !isHostName(p.machine) ? p.machine : null)
 
 /** Poll an Init job until it ends; throws its refusal. */
 export async function waitProject(api: LayerfsApi, job: ProjectInitJob, onUpdate?: (job: ProjectInitJob) => void): Promise<ProjectInitJob> {
@@ -94,7 +95,7 @@ export function NewProjectForm({ api, t, scratchKey, withSource, optionalSource 
   const loadStores = useCallback(() => {
     setLocations(null)
     setStoresError(null)
-    api.call<any>('GET', '/api/storage').then((view) => {
+    api.call<any>('GET', '/api/storage', undefined, { share: true }).then((view) => {
       const found = locationsOf(view, scratchStore)
       setLocations(found)
       setFreshStore(defaultStoreName(view))
@@ -111,7 +112,7 @@ export function NewProjectForm({ api, t, scratchKey, withSource, optionalSource 
   const valid = locations !== null && !!target && NAME.test(slug) && !sourceError && (!withSource || !!source.trim()) && !busy
   const chosen = locations?.find((l) => l.store === store) ?? null
   const machineLabel = (m: string) => m
-  const locationLabel = (l: Location) => `${l.store} · ${l.kind === 'postgresql' ? (l.server ?? 'PostgreSQL') : 'native'}`
+  const locationLabel = (l: Location) => `${l.store} · ${l.kind === 'postgresql' ? (l.server ?? 'PostgreSQL') : t('hostLocation')}`
 
   const changeSource = (value: string) => { setSource(value); if (!named) setName(slugify(basename(value))) }
   const browse = async () => {

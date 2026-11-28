@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Screenshots for the UI guide (docs/guide), taken on a dev server.
-//   DSH_LAYERFS_DEV_DIR=<dev dir> node tools/guide/shoot.mjs tools/guide/shots/<page>.mjs [--only <file>] [--out docs/guide/img]
+//   DSH_LAYERFS_DEV_DIR=<dev dir> node tools/guide/shoot.mjs tools/guide/shots/<page>.mjs [--only <file>[,<file>…]] [--out docs/guide/img]
 //
 // A shot module exports `default` an array of shots (or `(h) => shots`):
 //   { file: 'store-overview',            // -> <out>/store-overview.png
@@ -25,7 +25,7 @@ const args = process.argv.slice(2)
 const flag = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback }
 const modulePath = args[0]?.startsWith('--') ? undefined : args[0]
 if (!modulePath) { console.error('usage: shoot.mjs <shots module> [--only <file>] [--out <dir>]'); process.exit(2) }
-const only = flag('--only')
+const only = flag('--only')?.split(',')
 const out = resolve(flag('--out', fileURLToPath(new URL('../../docs/guide/img', import.meta.url))))
 mkdirSync(out, { recursive: true })
 
@@ -39,7 +39,13 @@ function helpers(page) {
     async center() {
       await dismiss(page)
       if (!(await bar().isVisible().catch(() => false))) {
-        await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'LayerFS', exact: true }).first().click()
+        const panels = page.getByRole('navigation', { name: 'Global panels' })
+        // At phone widths the sidebar is off-canvas until its opener is pressed.
+        if (!(await panels.isVisible().catch(() => false))) {
+          const open = page.getByRole('button', { name: 'Open sidebar' })
+          if (await open.count()) { await open.first().click(); await page.waitForTimeout(600) }
+        }
+        await panels.getByRole('button', { name: 'LayerFS', exact: true }).first().click()
         await bar().waitFor({ timeout: 20000 })
       }
       await page.waitForTimeout(600)
@@ -99,7 +105,7 @@ try {
   const first = await pageFor('1440x900')
   const shots = typeof mod.default === 'function' ? await mod.default(helpers(first)) : mod.default
   for (const shot of shots) {
-    if (only && shot.file !== only) continue
+    if (only && !only.includes(shot.file)) continue
     const page = await pageFor(shot.size ?? '1440x900')
     const h = helpers(page)
     try {

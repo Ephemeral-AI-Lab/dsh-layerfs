@@ -10,10 +10,11 @@ import type { TabItem } from '../ui/TabBar.tsx'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { locales } from './locale.ts'
 import { gib, sandboxState, type SandboxStateInput } from './model.ts'
+import { LOW_SPACE_SHARE } from './space.ts'
 import css from './machines.module.css'
 
 export const NAMES_SHOWN = 3
-export const LOW_SPACE_SHARE = 0.08
+export { LOW_SPACE_SHARE }
 export const TAB_TIP_DELAY_MS = 120
 
 export type TabWarnKind = 'stopped' | 'machineDown' | 'machineStopped' | 'lowSpace' | 'storeDanger' | 'storeWarning'

@@ -39,7 +39,7 @@ The page remembers the tab per Sandbox.
 | **Diagnose** | | Press → the Doctor page runs this Sandbox's checks | `sandbox doctor` (on the Doctor page) | |
 | **Refresh** | | Reads the Sandbox now | `sandbox get` (read) | |
 | ⋯ | **Delete Sandbox…** (**Read Sandbox** after an uncertain delete), **Force delete Sandbox…** | See [Modals](#modals-opened-here) | `sandbox remove` / `sandbox remove --force` | **Delete** off while an operation runs |
-| Usage card | **Processor** (*n* **of** *m* **processors**, a bar), **Memory** (now, **peak**, file cache and tmpfs), **Processes** (**now**), **Out-of-memory kills** (**since it started**, red above 0), **read** *time* | — | — (the host's metrics sampler reads `machine stats` on the machine every 15 s) | A Sandbox with no cgroup of its own (native): **Not measured for this Sandbox:** *reason***. The whole machine is shown instead.**; an older worker: **This machine's worker is an older build: it sends no per-Sandbox values.** |
+| Usage card | **Processor** (*n* **of** *m* **processors**, a bar), **Memory** (now, **peak**, file cache and tmpfs), **Processes** (**now**), **Out-of-memory kills** (**since it started**, red above 0), **read** *time* | — | — (the host's metrics sampler reads `machine stats` on the machine every 15 s) | A Sandbox with no cgroup of its own (the macOS host machine): **Not measured for this Sandbox:** *reason***. The whole machine is shown instead.**; an older worker: **This machine's worker is an older build: it sends no per-Sandbox values.** |
 | Usage line | Without `machine stats`: **Usage** CPU time, memory now and peak, processes, from `sandbox get` | — | `sandbox get` (read) | Older CLIs |
 | On disk | Total, a bar and **Workspace changes**, **Own files**, **Runtime and log** | — | `machine stats --with space` on its machine (read, kept a minute) | **Reading disk use…**; not read with why |
 | Daemon | **Daemon reachable** / **Daemon not reached** / **Daemon not running** / **Daemon not reported**, one square per control slot, ***n* of *m* slots free · pid *n* · started *time***, ***n* retained failures** | **View** / **Hide** → a table of **Retained daemon failures** (slot, cause, age) | `sandbox get` (read) | |
@@ -115,10 +115,10 @@ Only when the pinned CLI can list a Sandbox's files. Read-only.
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | View | **Workspaces** (each mounted Workspace as a folder of its saved files), **Sandbox folders** (home, daemon log), **Whole filesystem (/)** when offered | Click → that view | **Workspaces**: `branch get`, `file list` (read, through the project at the Workspace's base Commit); others: `sandbox files <sandbox>` (read) | **No Workspaces are mounted.** |
+| 1 | View | **Workspaces** (each mounted Workspace as a folder of its saved files), **Sandbox folders** (home, daemon log), **Whole filesystem (/)** when offered | Click → that view | **Workspaces**: `branch get`, `file list` (read, through the project at the Workspace's base Commit; on a fork with no Commit of its own, its base Layer); others: `sandbox files <sandbox>` (read) | **No Workspaces are mounted.** |
 | 2 | Path | The path shown, editable | **Go to path** → opens it | `sandbox files <sandbox> <path>` (read) | |
 | 3 | **Filter loaded entries** | | Filters what was read | — | |
-| 4 | Workspace row | **Workspace** *name* with its Branch and changes | Click → its files | `file list` (read) | |
+| 4 | Workspace row | **Workspace** *name* with its Branch and changes | Click → its saved files at that base (here `guide-ws` on a fresh fork of main: main's files) | `file list --at` (read) | |
 | 5 | A file | Its text, a window at a time | Click → opens it | `file read`, `file stat` (read; Sandbox folders: `sandbox files --byte-offset --byte-length`) | The daemon log offers **Read in the Daemon log tab** |
 
 **Refresh** reads the open folders again; a long read shows its seconds and **Cancel**. The
@@ -136,11 +136,15 @@ gone, a refused read stops polling (**Stopped reading**).
 
 ## Variants
 
-- **A project conversation's Sandbox** (named `dsh-…`, on native for `handbook`): its
+- **A project conversation's Sandbox** (named `dsh-…`, on `macos-host` for `handbook`): its
   Workspace is the conversation's. **Delete Sandbox…** closes it the way the conversation
   does: a checkpoint is saved first (`workspace status`, `workspace commit`), then
-  `sandbox remove --force`.
-- **native** Sandboxes run as host processes: the Image fact reads **None · host
+  `sandbox remove --force`. It is session-owned today: its card on the project's
+  Sandboxes tab carries a quiet **Session** tag (hover: *This Sandbox belongs to one
+  conversation and is removed when it closes.*), and it is removed when the conversation
+  closes. A project-owned Sandbox (one per project) was considered and is not planned.
+- **macos-host** Sandboxes run as host processes (the host machine is a machine like any other): the
+  Image fact reads **None · host
   processes**, and the Usage card shows the whole machine, muted, with why.
 - **A gone Sandbox** (its daemon ended with the machine): no **New workspace**, the Daemon
   card says **Daemon not running**, and its card on the machine page offers **Close**.

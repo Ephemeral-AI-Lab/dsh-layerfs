@@ -51,17 +51,19 @@ const find = (tree, pred) => M.elements(tree).filter((e) => pred(e.props ?? {}, 
 test('FAIL 1: the views\' session read (mount, events, the 10 s poll) asks for the read that changes nothing', () => {
   // the host side is test/sessions.test.mjs "an observed session.state …"; this is the one client caller
   const callers = []
-  const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (/'session\.state'/.test(readFileSync(p, 'utf8'))) callers.push(relative(root, p)) } }
+  const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (/\.op(?:<[^>]*>)?\('session\.state'/.test(readFileSync(p, 'utf8'))) callers.push(relative(root, p)) } }
   walk(join(root, 'src/client'))
   assert.deepEqual(callers, ['src/client/views/hooks.ts'])
   assert.match(src('src/client/views/hooks.ts'), /api\.op<SessionStateView>\('session\.state', \{ sessionId: root, observe: true \}\)/)
-  assert.match(src('src/host/sessions/index.ts'), /sessions\.view\(need\(args, 'sessionId'\), \{ observe: args\?\.observe === true \}\)/)
+  // `debug` (opt-in phase timing) rides along; a caller without it behaves as before.
+  assert.match(src('src/host/sessions/index.ts'), /sessions\.view\(need\(args, 'sessionId'\), \{ observe: args\?\.observe === true(?:, debug: args\?\.debug === true)? \}\)/)
 })
 
 // ---------------------------------------------------------------- FAIL 2
 
 const t = tOf(M.listLocales, 'en')
-const line = (session, onArchive = async () => null) => M.mount(M.SessionLine, { session, title: 'Chat', selected: false, t, onOpen: () => {}, onArchive })
+// Archive does not depend on readiness: these rows carry the wordless `unknown`.
+const line = (session, onArchive = async () => null) => M.mount(M.SessionLine, { session, title: 'Chat', selected: false, t, readiness: { key: 'unknown' }, onOpen: () => {}, onArchive })
 const archiveButtons = (tree) => find(tree, (p) => 'data-archive-session' in p)
 
 test('FAIL 2: Archive shows only on conversations DSH holds that are not running; a Store-only row has none', () => {
@@ -190,10 +192,10 @@ test('NOTE 3: each start a page press sends names its machine in the label or th
   assert.match(src('src/client/storage/HomeCards.tsx'), /t\('ovRestartWorker', \{ machine: m\.name \}\)/)
 })
 
-test('NOTE 3: Build and Reset name every machine they may start before the press (studio: demo-build, demo-research, docker)', () => {
-  const studio = { projectGroups: [{ machine: 'native' }, { machine: 'docker' }, { machine: 'demo-build' }, { machine: 'demo-research' }] }
+test('NOTE 3: Build and Reset name every machine they may start before the press (studio: demo-build, demo-research, docker, the host machine)', () => {
+  const studio = { projectGroups: [{ machine: 'macos-host' }, { machine: 'docker' }, { machine: 'demo-build' }, { machine: 'demo-research' }] }
   const plan = { scope: 'environment', startMachines: ['demo-build'] }
-  assert.deepEqual(M.machinesStarted(studio, plan, true), ['demo-build', 'demo-research', 'docker'], 'never native')
+  assert.deepEqual(M.machinesStarted(studio, plan, true), ['demo-build', 'demo-research', 'docker', 'macos-host'], 'the host machine too: it can be stopped')
   assert.deepEqual(M.machinesStarted(studio, plan, false), ['demo-build'], 'a Reset alone starts only what it needs to reach')
   assert.deepEqual(M.machinesStarted(studio, { scope: 'machines', stopMachines: ['demo-build'] }, false), [], 'Stop machines starts none')
   assert.match(src('src/client/presets/PresetsSection.tsx'), /starts=\{machinesStarted\(preset, dialog\.plan, dialog\.kind === 'build'\)\}/)
