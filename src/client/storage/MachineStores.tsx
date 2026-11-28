@@ -26,6 +26,7 @@ import { readStoreKind, writeStoreKind } from './tabs.ts'
 import type { StorageView, StoreRow } from './types.ts'
 import rowsCss from './StoreRows.module.css'
 import css from './MachineStores.module.css'
+import { isHostName } from '../../shared/host-machine.ts'
 
 export interface MachineStoresProps {
   machine: string
@@ -132,10 +133,10 @@ export function MachineStores(props: MachineStoresProps): ReactNode {
     <StoresBoard {...props} {...stores} scope={machine} words={{
       sqlite: {
         role: t('msHeldHere'),
-        note: machine === 'native' ? t('msSqliteBodyHome') : t('msSqliteBody', { machine: place }),
+        note: isHostName(machine) ? t('msSqliteBodyHome') : t('msSqliteBody', { machine: place }),
         add: <ExplainedButton variant="outline" size="sm" icon={plus} disabled={!!stores.noSqlite} disabledReason={stores.noSqlite ?? undefined}
-          onClick={() => props.onPushHere(machine)}>{machine === 'native' ? t('msAddSqliteHome') : t('msPushHere')}</ExplainedButton>,
-        empty: stores.noSqlite ?? (machine === 'native' ? t('msSqliteEmptyHome') : t('msSqliteEmpty', { machine: place })),
+          onClick={() => props.onPushHere(machine)}>{isHostName(machine) ? t('msAddSqliteHome') : t('msPushHere')}</ExplainedButton>,
+        empty: stores.noSqlite ?? (isHostName(machine) ? t('msSqliteEmptyHome') : t('msSqliteEmpty', { machine: place })),
       },
       postgresql: {
         role: t('msRunsHere'),
@@ -318,7 +319,7 @@ function AttachedHere({ machine, view, t, actionsFor, sandboxes, onOpenStore, st
         const on = actionsFor(s)
         const attached = (s.attached ?? []).find((a) => a.machine === machine)
         const status = reachStatus(attached?.reach ?? null, { machine: record ? { state: record.state } : null })
-        const boxes = (sandboxes ?? []).filter((b) => (b.machine ?? 'native') === machine && b.project?.startsWith(`${s.name}/`)).length
+        const boxes = (sandboxes ?? []).filter((b) => b.machine === machine && b.project?.startsWith(`${s.name}/`)).length
         const address = pgAddress(s)
         return (
           <li key={s.name} className={rowsCss.row} data-store={s.name}>

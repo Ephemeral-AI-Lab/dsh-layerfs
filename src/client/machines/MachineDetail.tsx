@@ -4,12 +4,13 @@
  * §4.2 order (`Overview`, `Sandboxes`, `Images`, `Files`, `Log`, `Stores`) with
  * RD1 `TabWarnings` on `Sandboxes`, and RD3 `SandboxesTab` list.
  */
+import clsx from 'clsx'
 import { useEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
 import {
   Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction, useStartDoctor } from '../doctor/Doctor.tsx'
-import { LinkButton, MoreMenu, Notice, Page, PageHead, Refusal, StateChip, refusalOf, usePressGuard } from '../ui/index.tsx'
+import { LinkButton, MoreMenu, Notice, Page, PageHead, Refusal, StateChip, refusalOf, touchLinks, usePressGuard } from '../ui/index.tsx'
 import { TabBar } from '../ui/TabBar.tsx'
 import { DiskLine, attentionOf, blockedOf, glyphOs } from './Board.tsx'
 import { useMachinesContext } from './context.tsx'
@@ -135,8 +136,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const observed = useMachineStats(m)
   const hasDisk = useSpaceOffered()
   const spaceRead = useMachineSpace(m)
-  // Images: Stage 1 machines keep Sandbox image copies (not macOS native, whose Sandboxes run on the Mac itself)
-  const hasImages = view.features?.imageStage === 1 && m.backend !== 'native'
+  // Images: Stage 1 machines keep Sandbox image copies (not the macOS host machine, whose Sandboxes run on the Mac itself)
+  const hasImages = view.features?.imageStage === 1 && m.backend !== 'process'
   const machineSandboxes = sandboxesOn(view, m)
   const sandboxCount = machineSandboxes.length
   const storeCount = storeLines(view, m).length
@@ -234,7 +235,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
         </span>
       )}
       actions={(
-        <>
+        <span className={css.headActions}>
           {power}
           <MoreMenu label={t('mActionsMenu')}>
             {(close) => (
@@ -280,7 +281,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
               </>
             )}
           </MoreMenu>
-        </>
+        </span>
       )}
     />
   )
@@ -340,7 +341,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       </TabWarnings>
 
       {tab === 'files' ? (
-        <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
+        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
           {notices}
           <InspectFiles kind="machine" name={m.name} label={t('filesOf', { name })} onOpenLog={hasLog ? () => setTab('log') : undefined} logTab={hasLog ? t('mTabLog') : undefined}
             onOpenSandboxLog={view.features?.inspect?.sandboxLog === true ? (folder) => {
@@ -351,20 +352,20 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             stopped={state.state === 'stopped' || engine} />
         </div>
       ) : tab === 'log' ? (
-        <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
+        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
           {notices}
           <LogPane kind="machine" name={m.name} label={t('workerLogOf', { name })}
             unavailable={state.state === 'stopped' ? { message: t('logMachineStopped') } : null} />
         </div>
       ) : tab !== 'overview' ? (
-        <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
+        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
           {notices}
           {tab === 'sandboxes' ? <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />
             : tab === 'stores' ? (storesTab ? storesTab(m.name) : <StoresTab m={m} view={view} onAddStore={onAddStore} />)
             : <ImagesTab m={m} taken={view.sandboxes.map((b) => b.name)} canCreate={canSandbox} />}
         </div>
       ) : (
-      <div className={logCss.tabPanel} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
+      <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
         <MachineOverview m={m} view={view} live={live} pending={pending} onTab={setTab} onDisk={hasDisk ? () => setSpaceOpen(true) : null}
           troubled={!!(reason || block || error !== null || state.state === 'unresolved')}
           notices={notices}

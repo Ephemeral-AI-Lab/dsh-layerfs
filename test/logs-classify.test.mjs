@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isWrite } from '../src/shared/logs.ts'
-import { pinned } from './routes-helper.mjs'
+import { pinned, liveSkipReason } from './routes-helper.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,10 +27,10 @@ test('family-only reads are not writes', () => {
   for (const argv of [['doctor'], ['doctor', 'machine', 'docker'], ['help', '--json'], ['logs', 'list'], ['--version', '--json']]) assert.equal(isWrite(argv), false, argv.join(' '))
   // the monitoring reads (they write no call-log line, and a line of one would be a read)
   for (const argv of [['machine', 'files', 'docker', '/etc'], ['sandbox', 'files', 'sb'], ['machine', 'stats', 'docker'], ['machine', 'log', 'docker'], ['sandbox', 'log', 'sb'], ['home', 'log'], ['home', 'doctor'], ['machine', 'doctor', 'docker']]) assert.equal(isWrite(argv), false, argv.join(' '))
-  assert.equal(isWrite(['doctor', 'fix', 'native:run-folder:x']), true, 'doctor fix removes a leftover')
+  assert.equal(isWrite(['doctor', 'fix', 'macos-host:run-folder:x']), true, 'doctor fix removes a leftover')
 })
 
-test('every pinned CLI call is classified as its kind', { skip: !pinned() && 'no pinned CLI' }, () => {
+test('every pinned CLI call is classified as its kind', { skip: !pinned() && liveSkipReason() }, () => {
   const home = mkdtempSync(join(tmpdir(), 'lfs-classify-'))
   const help = JSON.parse(execFileSync(pinned().cli, ['help', '--json'], { env: { ...process.env, LAYERFS_HOME: home }, encoding: 'utf8', timeout: 15000 }))
   rmSync(home, { recursive: true, force: true })

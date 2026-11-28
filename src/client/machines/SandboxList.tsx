@@ -8,13 +8,14 @@
  * (capped at 50 names) and machines trigger `/api/machines/:id/sandbox-space`
  * via `useQuery` with cache so tab switches draw immediately without blanking.
  */
+import clsx from 'clsx'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Button, IconChevronRightOutlineRegular, IconCodeOutlineRegular, IconCopyOutlineRegular,
   IconFolderCloseRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
   Input, MenuItemButton, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { MenuSelect, MoreMenu, StatusDot, copyText } from '../ui/index.tsx'
+import { MenuSelect, MoreMenu, StatusDot, copyText, touchField } from '../ui/index.tsx'
 import { clockTime } from '../ui/locale-sync.ts'
 import { cachedAnswer } from '../ui/use-query.ts'
 import { useMachinesMaybe, type Translate } from './context.tsx'
@@ -775,7 +776,7 @@ export function SandboxList({
       <div className={css.toolbar}>
         <Input
           type="search"
-          className={css.search}
+          className={clsx(touchField, css.search)}
           icon={<IconSearchOutlineRegular size={14} aria-hidden="true" />}
           value={query}
           placeholder={t('sbListSearch')}

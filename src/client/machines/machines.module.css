@@ -121,7 +121,7 @@
 
 .runtimeCommit {
   font-family: var(--ds-font-family-code);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -155,7 +155,7 @@
 
 .rows th {
   padding: 10px 12px 6px 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 400;
   color: var(--dsw-alias-label-tertiary);
@@ -245,6 +245,15 @@
 .dialogContent {
   min-height: 0;
   overflow-y: auto;
+}
+
+/* A machine page's head actions (power and menu) keep one line and wrap as
+   a group when the head is narrow. */
+.headActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .form {
@@ -856,7 +865,7 @@
 .lineMenu {
   display: inline-flex;
   flex: none;
-  margin-left: 2px;
+  margin-left: var(--lfs-gap-control, 4px);
 }
 
 @media (hover: hover) {
@@ -953,7 +962,7 @@
   padding: 0 5px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-xs);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
@@ -1041,7 +1050,7 @@
   }
 }
 
-/* Inside a fact row a fact reads at the row's weight, even a muted one (native's shared disk). */
+/* Inside a fact row a fact reads at the row's weight, even a muted one (the host machine's shared disk). */
 .factRow dd .muted {
   color: inherit;
 }
@@ -1680,7 +1689,10 @@
 }
 .sbFigure .mxWhy {
   max-width: 100%;
-  white-space: nowrap;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }
 .sbFigure .sbMeter,
 .sbBar {
@@ -1965,7 +1977,7 @@
 }
 
 .dtItem dt {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -2348,8 +2360,8 @@
   border-radius: 5px;
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
-  font-family: var(--ds-font-family-code);
-  font-size: 11px;
+  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
 }
@@ -2393,7 +2405,7 @@
   corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
   color: var(--dsw-alias-link);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
 }
 .imgRemove {
@@ -2488,7 +2500,7 @@
   corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
   color: var(--dsw-alias-link);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -2515,7 +2527,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 10px;
+  margin-bottom: 10px;
   padding: 8px 10px 8px 12px;
   border-radius: 8px;
   background: var(--dsw-alias-bg-module-platform);
@@ -2530,8 +2542,8 @@
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--dsw-alias-settings-card-fill);
-  font-family: var(--ds-font-family-code);
-  font-size: 11.5px;
+  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-size: 12px;
   white-space: nowrap;
 }
 @container (max-width: 520px) {
@@ -2766,7 +2778,9 @@
 /* ---------- the machines table (Board.tsx): a row per machine, open to show what it holds ---------- */
 
 /* One card; the rows share the table's columns through subgrid so every
-   machine's state, memory, disk and actions line up. */
+   machine's state, memory, disk and actions line up. The chevron's track is
+   20px with a mouse and at least the tap size on touch (--lfs-tap-track), so
+   the 44px toggle stays inside it. */
 .fleet {
   overflow: hidden;
   padding: 0;
@@ -2776,7 +2790,7 @@
 .fleetTable {
   display: grid;
   grid-template-columns:
-    20px minmax(160px, 1.15fr) minmax(78px, auto) minmax(110px, 0.8fr)
+    max(20px, var(--lfs-tap-track, 0px)) minmax(160px, 1.15fr) minmax(78px, auto) minmax(110px, 0.8fr)
     minmax(150px, 1.3fr) minmax(84px, auto) minmax(64px, auto);
   column-gap: 16px;
 }
@@ -2858,7 +2872,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--lfs-gap-control, 4px);
   font-size: 12.5px;
 }
 
@@ -2931,7 +2945,7 @@
   .diskFree { display: inline; }
 
   .fleetTable {
-    grid-template-columns: 20px minmax(140px, 1.6fr) minmax(72px, auto) minmax(130px, 1fr) minmax(64px, auto);
+    grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(140px, 1.6fr) minmax(72px, auto) minmax(130px, 1fr) minmax(64px, auto);
   }
 
   .fleetMemory,
@@ -2951,7 +2965,7 @@
 
 @container (max-width: 520px) {
   .fleetTable {
-    grid-template-columns: 20px minmax(0, 1fr) auto minmax(64px, auto);
+    grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(0, 1fr) auto minmax(64px, auto);
   }
 
   .fleetDisk {
@@ -4607,5 +4621,344 @@ button.mTile:focus-visible {
   .spCols {
     grid-template-columns: 1fr;
     gap: 18px;
+  }
+}
+
+/* ---------- touch and narrow pages ----------
+   One scale, from ../ui/responsive.css: a coarse pointer (an iPad at any
+   width) and every page at or under 834 px get 44 px controls; the phone
+   breakpoints then reflow the boards, cards and dialogs instead of cutting
+   their words. No new breakpoints beyond phone 480, compact 640 and
+   tablet 834. */
+
+@media (pointer: coarse), (max-width: 834px) {
+  /* the board's own controls: the row handle, the machine's name, its
+     columns' add verbs and every power/menu button */
+  .fleet :is(button, a[href], input, select) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .fleet button {
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  .fleetToggle {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .fleetRow .blockName,
+  .blockName {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .columnAction {
+    height: var(--lfs-tap, 44px);
+    padding-inline: 8px;
+  }
+
+  /* a row's detail actions (Set up, New Sandbox) stay reachable */
+  .fleetDetail :is(button, a[href]) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  /* dialogs: every action, field and row is a thumb target */
+  .dialog :is(button, a[href], input, select),
+  .wideDialog :is(button, a[href], input, select),
+  .spaceDialog :is(button, a[href], input, select),
+  .dialogContent :is(button, a[href], input, select) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .dialogContent button {
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  .dialogContent :global(label:has(> input[type='checkbox'])) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  /* the dialog's last action keeps the device's bottom inset, at a tablet's
+     coarse pointer as much as on a phone */
+  .dialogContent {
+    padding-bottom: max(16px, var(--lfs-safe-bottom, 0px));
+  }
+
+  /* a machine page's head actions live outside the tab panel */
+  .headActions :is(button, a[href]) {
+    min-height: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  .sbCardHead .mxRowName {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  /* A board cell's sentence, an image's registry and tag
+     and the disk legend wrap to two lines instead of being cut: a touch
+     tablet has the room, just not in one line. */
+  .cellText,
+  .blockSub {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+
+  .cellText {
+    line-height: 16px;
+  }
+
+  .imgRegistry {
+    flex: none;
+    max-width: 100%;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .imgTagChip {
+    flex: none;
+    max-width: 100%;
+  }
+
+  .imgDiskSub,
+  .imgLegendName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+
+  .imgLegendItem {
+    max-width: 100%;
+  }
+}
+
+/* Tablet: a metric's long aside wraps. */
+@media (max-width: 834px) {
+  .ovColHead {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}
+
+/* Compact and phone: tables become stacked cards, metrics stack, and the
+   wide dialog narrows to the page it is on. */
+@media (max-width: 640px) {
+  /* The board: the handle and the name on the first line, the state beside
+     them, the actions on their own line under the name; memory, disk and what
+     the machine holds are the open row's business. */
+  .fleetTable {
+    grid-template-columns: var(--lfs-tap, 44px) minmax(0, 1fr) auto;
+  }
+
+  .fleetMemory,
+  .fleetDisk,
+  .fleetHolds {
+    display: none;
+  }
+
+  .fleetRow {
+    row-gap: 2px;
+    padding-block: 8px;
+  }
+
+  .fleetHead {
+    display: none;
+  }
+
+  .fleetToggle {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .blockIdentity {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .fleetState {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .fleetActions {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+
+  /* the tab bar's actions keep their own row (the tab strip already scrolls) */
+  .fleetDetail .inventory {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fleetDetail .inventoryColumn + .inventoryColumn {
+    border-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  /* Overview: the three metrics become one column of wide rows, and their
+     long asides wrap rather than being cut. */
+  .ovCols,
+  .ovCols[data-cols='2'],
+  .ovCols[data-cols='4'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ovCol + .ovCol,
+  .ovCols[data-cols='4'] > .ovCol:nth-child(3) {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .ovCols[data-cols='4'] > .ovCol:nth-child(n + 3) {
+    margin-top: 12px;
+  }
+
+  .ovColHead {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+  }
+
+  /* a Sandbox card's figures stack under their labels */
+  .sbFigures {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .sbFigure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+
+  .sbFigure dt {
+    grid-column: 1;
+  }
+
+  .sbFigure dd {
+    grid-column: 2;
+    text-align: end;
+  }
+
+  .sbFigure .mxDash {
+    grid-column: 1 / -1;
+    align-items: flex-end;
+  }
+
+  /* the Images toolbar takes a line of its own */
+  .tabToolbar {
+    gap: 8px;
+  }
+
+  /* Images: Docker rows without their size column, and the build hint wraps its command. */
+  .imgRow {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+
+  .imgRowSize {
+    display: none;
+  }
+
+  .imgRowAction {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .imgHint {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .imgHintText,
+  .imgCode {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* dialogs run to the page's edges (16 px each side), scroll their content
+     and leave the safe area at the bottom for the form's last action */
+  .dialog,
+  .wideDialog,
+  .spaceDialog {
+    width: calc(100vw - 32px);
+    max-height: min(760px, calc(100dvh - 32px));
+  }
+
+  .dialogContent {
+    padding-bottom: max(16px, var(--lfs-safe-bottom, 0px));
+  }
+
+  .platformRow {
+    flex-wrap: wrap;
+  }
+
+  .platformSub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+
+  .elsewhereToggle {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* Phone: the rows keep one control per line and every word wraps. */
+@media (max-width: 480px) {
+  .fleetRow {
+    padding-inline: 8px 10px;
+  }
+
+  .fleetActions :is(button, a[href]) {
+    flex: none;
+  }
+
+  .fleetDetail {
+    padding-inline: 8px;
+  }
+
+  .sbFigure {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sbFigure dd {
+    grid-column: 1;
+    text-align: start;
+  }
+
+  .sbCardHead {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .tabToolbar > button {
+    white-space: normal;
+  }
+
+  .ovUsageHead {
+    padding-inline: 12px;
+  }
+
+  .ovCol,
+  .ovDetails {
+    padding-inline: 12px;
   }
 }

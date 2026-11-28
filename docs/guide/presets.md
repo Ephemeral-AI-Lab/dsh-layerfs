@@ -23,7 +23,7 @@ script** lists every one before you run it.
 | 4 | **View script** | Every CLI command the build runs |
 | 5 | **Build…** / **Rebuild…** | Wipes the home and builds the library (two confirms) |
 | 6 | ⋯ (**More actions**) | **Stop machines…** |
-| 7 | A project | Its machine and Store above it, its planned history, its build status (**Failed** here) |
+| 7 | A project | Its machine and Store above it, its planned history (**552 commits · 19 side branches** here), its status while a build runs or after it fails |
 | 8 | # (**View script for *project***) | The script filtered to that project's commands |
 | 9 | **Last build** | The last operation: summary, stages, error, **Log**, **Details** |
 
@@ -44,7 +44,7 @@ LayerFS call.
 |---|---|---|---|---|
 | Preset list | **Starter** (*One project on SQLite in a Docker container, with 19 branches and 552 commits…*), **Studio** (*8 sample projects on 4 machines…*: Docker, Lima, 41,640 commits) | Click → shows that preset | `GET /api/demo-presets` (no LayerFS call: the host's preset records) | **Loading presets…**; **Could not read the presets** with **Retry** |
 | Status line | See #3 | **Open Home** → Center's Home | — | **Checking the environment…** while a plan is read |
-| Topology | Per machine (**Docker · Container**, **Native · Local machine**, **demo-build · Lima virtual machine · 2 CPUs · 4G memory · 20G disk**) its Store (**store demo-starter**, **PostgreSQL store demo-services**) and projects: name, description, ***done* / *planned* commits · *n* side branches · *elapsed*** | Click a project → **Selected resource** (below). **#** → its script | — | Project status while building: **Waiting**, **Running**, **Created**, **Failed**, **Stopped** |
+| Topology | Per machine (**Docker · Container**, **This computer · Local machine**, **demo-build · Lima virtual machine · 2 CPUs · 4G memory · 20G disk**) its Store (**store demo-starter**, **PostgreSQL store demo-services**) and projects: name, description, ***done* / *planned* commits · *n* side branches · *elapsed*** | Click a project → **Selected resource** (below). **#** → its script | — | Project status while building: **Waiting**, **Running**, **Created**, **Failed**, **Stopped** |
 | **Selected resource** | The project's description, its error, **Store** (*store* on *machine*), **Planned history** / **Verified history** (commits · merges · main Layers), **Side branches** (**View names**), **CLI progress** (*done* / *total* commands), **Elapsed** | **×** closes it | — | |
 | Running build | **Building** / **Stopping machines** with progress | — | the build's calls (see below) | Stages **Checking** · **Resetting** · **Building** · **Verifying** |
 | **Last build** | Outcome line, ***n* running · *done* / *total* completed · *n* failed · *time* elapsed**, workspace revisions, the four stages, the error in red | **Log** → the job's log (each CLI call it ran, timed). **Details** → the home, cleanup verified or not, what was kept, forgotten workspaces, deleted sessions | — | **Previous build** when a newer one replaced it; **Last machine stop** after a stop |
@@ -52,11 +52,12 @@ LayerFS call.
 
 ![bookshelf selected, and the last build's log](img/presets-resource.png)
 
-On this server the Starter build ended partway: **PresetVerificationFailed:** *Preset step
-dense.001.integration.publish.1: publication replaced a newer main head*. The stages show it
-failed in **Building**; **CLI progress** reads **250 / 679 commands** and the project
-**235 / 552 commits**. The library is kept as built so far (Home lists `bookshelf` with 235
-commits), and Starter reads **Needs a rebuild**.
+On this server the Starter build ran to the end: Starter reads **Built**, the status line
+**Built and verified · *when* · File commands only**, and **Last build** **Build complete**
+with **0 running · 1 / 1 completed · 0:09 elapsed**. All 679 build commands ran, and the
+project reads **552 commits · 19 side branches**; its **Selected resource** shows the
+**Verified history**: **552 commits · 6 merges · 115 main Layers**. The **Log** ends with the
+last `file write` / `branch publish` pairs, then the verification reads.
 
 ![Studio: four machines, eight projects](img/presets-studio.png)
 
@@ -74,10 +75,12 @@ commits), and Starter reads **Needs a rebuild**.
 | Phases (4) | **Reset environment**, **Build preset**, **Verify result**: numbered commands with notes, **Branch lane**, **Shell command / exec input**, **Step and dependencies**, **File content / standard input** | Open a disclosure | — | **No commands for this resource in the current plan.** |
 | Filter | From a project's #: ***kind*: *name*** | **Show all commands** / **Show related commands** | — | |
 
-For Starter the script is 765 commands: the reset (`machine list`, `store list`, `sandbox
-list`, then `sandbox remove` and `store remove` for what the home holds now), then `store
-create`, `project init`, and per commit `file write` with `branch fork`, `branch merge` and
-`branch publish` on the side Branches, then the verification reads.
+For Starter on this server the script is 762 commands. The reset is 10 (`machine list`,
+`store list`, `sandbox list`, then `sandbox get` and `sandbox remove` for `guide-box`, `store
+remove demo-starter` and `machine stop docker`: what the home holds now). The build is 684:
+`home get`, `machine start`, `store create`, `project init`, `store move`, then 546 `file
+write`, 13 `branch fork`, 114 `branch publish` and 6 `branch merge` on the side Branches. The
+verification is 68 reads (`branch list`, a `commit list` per Branch, `file read`, `file glob`).
 
 ## Variants
 
@@ -86,7 +89,7 @@ create`, `project init`, and per commit `file write` with `branch fork`, `branch
   Stores, 8 projects and about 41,640 commits.
 - **Also commit through sandbox workspaces** (the build's mixed mode): about 30% of commits
   run a shell command in a Sandbox Workspace and commit it (`sandbox create`, `workspace
-  mount`, `workspace exec`, `workspace commit`); needs the native daemon.
+  mount`, `workspace exec`, `workspace commit`); needs the host daemon.
 - **Stop machines…** is off until the home has machines (**This LayerFS home has no machines
   yet.**).
 
@@ -108,8 +111,7 @@ cannot run it. Step 2 was not opened for this guide: its **Continue** prepares t
 
 ## States and signals
 
-- **Needs a rebuild**: the saved library is out of date, or its last build did not verify
-  (as here). **Rebuild…** replaces it.
+- **Needs a rebuild**: the saved library is out of date, or its last build did not verify. **Rebuild…** replaces it.
 - **Failed** on a project, red error under **Last build**: the step and LayerFS's reason;
   the **Log** shows the calls up to it, and [Logs](logs.md) has each one.
 - **Wait for the preset operation to finish…**: a build or stop is running; the buttons are

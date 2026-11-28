@@ -21,12 +21,13 @@
  *   after 1 s, with Cancel. Refresh reads the open folders again; nothing polls.
  * - Entries LayerFS lists but never opens (restricted, unreadable, system,
  *   mounts, links, other kinds) are rows that cannot be activated.
- * - Below 600 px the tree drills in: one folder a screen.
+ * - Below 640 px the tree drills in: one folder a screen.
  *
  * Reads: at most two of this tab at a time (inspect-files.ts), each dropped
  * when its folder collapses or the view is left. A refusal stays inside the
  * folder or file it is about.
  */
+import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject, type ReactNode } from 'react'
 import {
   Button, FileTypeIcon, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconFolderCloseRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input, SegmentedControl,
@@ -37,7 +38,7 @@ import type { Translate as FilesTranslate } from '../files/types.ts'
 import { WindowedText, type TextWindow } from '../files/WindowedText.tsx'
 import { HostError } from '../api.ts'
 import { readFilesPlace, watchFilesPlace, writeFilesPlace, type DetailKind, type FilesPlace, type FilesViewId } from '../storage/tabs.ts'
-import { LinkButton, Notice } from '../ui/index.tsx'
+import { LinkButton, Notice, touchField } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { LockGlyph, MountGlyph, SandboxGlyph, SystemGlyph } from './icons.tsx'
@@ -52,8 +53,9 @@ import css from './inspect-files.module.css'
 import machinesCss from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
-/** The width under which the tree drills in instead of expanding in place. */
-const NARROW_PX = 600
+/** The width under which the tree drills in instead of expanding in place
+ * (the responsive scale's compact edge, ../ui/responsive.css). */
+const NARROW_PX = 640
 
 /**
  * A label per role LayerFS answers (machine.files: `data` … `image`; sandbox.files: `home`).
@@ -164,6 +166,10 @@ function useInspectFolders(kind: DetailKind, name: string, reader: MutableRefObj
    */
   const load = useCallback((asked: string, view: FilesViewId, cursor: string | null = null, quiet = false) => {
     const key = readKey(asked)
+    // A tab reads each folder once: a second mount effect (or a refresh while
+    // its first page is already on the wire) joins that read instead of
+    // issuing the identical roots request again with another `rid`.
+    if (cursor === null && controllers.current.has(key)) return
     controllers.current.get(key)?.abort()
     const controller = new AbortController()
     controllers.current.set(key, controller)
@@ -653,7 +659,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     const path = file!
     const kept = offset === undefined && probed.current?.path === path ? probed.current.view : null
     probed.current = null
-    const answer = kept ? Promise.resolve(kept) : reader.current(route, { path, offset }, fileSignal(fileKey))
+    const answer = kept ? Promise.resolve(kept) : reader.current(route, { path, offset, file: true }, fileSignal(fileKey))
     return answer.then((got) => {
       if (got.kind === 'file') return { text: got.content, binary: got.binary, size: got.size, next: got.next }
       if (got.kind === 'refused') throw refusalError(got.stale)
@@ -678,7 +684,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
             options={offered(whole).map((id) => ({ value: id, label: viewName(id) })) as [never, ...never[]]} onChange={switchView} />
         ) : null}
         <form className={css.pathForm} onSubmit={submitPath} data-files-pathbar>
-          <Input className={css.pathInput} value={typed ?? shownPath} placeholder={t('filesPathPlaceholder')} aria-label={t('filesPath')} spellCheck={false} autoComplete="off" autoCapitalize="off"
+          <Input className={clsx(touchField, css.pathInput)} value={typed ?? shownPath} placeholder={t('filesPathPlaceholder')} aria-label={t('filesPath')} spellCheck={false} autoComplete="off" autoCapitalize="off"
             aria-invalid={pathProblem ? true : undefined} onChange={(e) => { setTyped(e.target.value); setPathProblem(null) }}
             onKeyDown={(e) => { if (e.key === 'Escape' && typed !== null) { e.preventDefault(); setTyped(null); setPathProblem(null) } }} />
           <Button type="submit" variant="outline" size="sm" disabled={going !== null}>{t('filesGo')}</Button>
@@ -719,7 +725,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                 </nav>
               ) : null}
               {narrow && vs.base !== null ? <p className={css.here} title={vs.base}>{vs.base}</p> : null}
-              <Input className={css.filter} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('filesFilter')} aria-label={t('filesFilter')}
+              <Input className={clsx(touchField, css.filter)} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('filesFilter')} aria-label={t('filesFilter')}
                 value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.preventDefault(); setFilter('') } }} />
             </div>
             <div className={css.treeScroll} data-files-tree>
@@ -731,7 +737,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
               ) : (
                 <FileTree<InspectEntry, string> root={top} dirs={treeDirs} open={narrow ? NO_OPEN : vs.open} nexts={nexts} selected={file ?? undefined} filter={filter}
                   row={row} onToggle={toggle} onOpen={openEntry} onMore={(path, cursor) => load(path, shown, cursor)}
-                  pending={pendingNote} failed={failedNote} more={moreOf} after={afterNote}
+                  pending={pendingNote} failed={failedNote} more={moreOf} after={afterNote} wrapNames
                   labels={{ tree: label, reading: t('files_reading'), failed: t('files_folderFailed'), empty: top === WS_ROOTS ? t(sandboxStopped ? 'filesStoppedNoWorkspaces' : 'filesNoWorkspaces') : t('files_emptyFolder'), more: t('filesMore'), noMatch: t('files_noMatch') }} />
               )}
             </div>

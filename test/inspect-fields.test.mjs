@@ -25,7 +25,7 @@ test.after(() => rmSync(out, { recursive: true, force: true }))
 
 // 2.0 `sandbox get --detail [--with stats]`: Workspaces `{ workspace, branch, path, commands }`, their overlay and usage in `stats.workspaces`
 const item = (n, more = {}) => ({ workspace: `sb:w${n}`, branch: `b${n}`, path: `/run/workspaces/${n}`, ...more })
-const record = (workspaces, more = {}) => ({ sandbox: 'sb', project: 's/p', machine: 'native', workspaces, ...more })
+const record = (workspaces, more = {}) => ({ sandbox: 'sb', project: 's/p', machine: 'macos-host', workspaces, ...more })
 const iso = (ms) => new Date(ms).toISOString()
 
 function routes(answer, { labelTags, own = [] } = {}) {
@@ -47,6 +47,16 @@ test('host: an older answer has none of the fields (absent stays absent)', async
     assert.equal('workspaceCapacity' in info, false)
     assert.equal('running' in info.workspaces[0], false)
     assert.equal('overlayBytes' in info.workspaces[0], false)
+  } finally { done() }
+})
+
+test('host: a Workspace on a fork with no Commit of its own has its Layer as base, as `workspace status` names it', async () => {
+  const { groups, done } = routes(record([item(1, { commit: null, base_layer: 'L1' }), item(2, { commit: 'C2', base_layer: 'L2' }), item(3)]))
+  try {
+    const [fork, saved, older] = (await get(groups)).workspaces
+    assert.deepEqual([fork.base, fork.baseLayer], ['L1', 'L1'], 'commit null: the base Layer lists its saved files')
+    assert.deepEqual([saved.base, saved.baseLayer], ['C2', 'L2'], 'a base Commit wins')
+    assert.deepEqual([older.base, older.baseLayer], [null, null], 'neither named: no base')
   } finally { done() }
 })
 

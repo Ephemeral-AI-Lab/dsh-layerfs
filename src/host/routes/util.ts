@@ -34,8 +34,8 @@ export interface RouteHost {
   bundle?(): string | null
   /** The pinned CLI's discovery (identity, call table, commands). */
   discover(): Promise<Discovery>
-  /** Record the native daemon once (never throws). */
-  ensureNative(): Promise<unknown>
+  /** Record the host machine's daemon once (never throws). */
+  ensureHostDaemon(): Promise<unknown>
   /** Publish a host event. */
   emit(type: string, data?: unknown): void
   /** Log a line (warnings). */
@@ -52,6 +52,12 @@ export interface RouteHost {
   machinesStopped?(machines: string[]): Promise<void>
   /** A confirmed Sandbox close invalidates its local mounts. */
   sandboxClosed?(name: string): Promise<void>
+  /**
+   * The conversation a Sandbox belongs to: a project session binding's
+   * `sandbox` names it (a shared subagent binding owns no Sandbox), else
+   * undefined. Read from the sessions state; never inferred from the name.
+   */
+  sessionOf?(name: string): string | undefined
   /**
    * What each session tag (`dsh:<session>:<receipt>`) means to a project
    * session on this host: its title, turn and checkpoint, as the Logs page

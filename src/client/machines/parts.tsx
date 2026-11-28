@@ -7,7 +7,7 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { ConfirmDialog, CopyLine, Field, FixAction, FixContext, MoreMenu, Refusal, StateChip, Contained, usePressGuard } from '../ui/index.tsx'
+import { ConfirmDialog, CopyLine, Field, FixAction, FixContext, MoreMenu, Refusal, StateChip, Contained, touchField, usePressGuard } from '../ui/index.tsx'
 import { runnableFix } from '../../shared/doctor.ts'
 import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
@@ -78,7 +78,7 @@ function powerKey(m: MachineInfo, power: 'start' | 'stop', engine = false) {
   return m.platform === 'docker' ? (power === 'stop' ? 'stopWorker' : 'startWorker') : (power === 'stop' ? 'stop' : 'start')
 }
 
-/** Start or Stop, when the machine is non-native and running or stopped. */
+/** Start or Stop, when the machine is running or stopped. */
 /** `compact`: an icon button (the board's rows) while nothing runs; the words come back for a start, a stop or a worker to restart. */
 /** `engine`: the Docker Engine is not running and this Start launches it first (needs.ts engineStart). */
 export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false, startLabel, stopLabel }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean, startLabel?: string, stopLabel?: string }): ReactNode {
@@ -283,7 +283,7 @@ function ForceStopDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => v
     <ConfirmDialog
       onClose={onClose}
       title={t('forceStopTitle', { name: m.name })}
-      body={t(m.platform === 'native' ? 'forceStopNativeBody' : 'forceStopBody', { name: m.name })}
+      body={t(m.platform === 'host' ? 'forceStopHostBody' : 'forceStopBody', { name: m.name })}
       action={t('forceStopAction')}
       labels={{ cancel: t('cancel'), close: t('close'), refusal }}
       run={() => {
@@ -335,12 +335,12 @@ function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose:
           ? <SocketChoices setting={setting} value={chosen} onChange={setChoice} disabled={pending !== null} />
           : (
             <Field label={t('dockerSocket')}>
-              <Input value={socket} onChange={(e) => setSocket(e.target.value)} placeholder="/var/run/docker.sock" spellCheck={false} />
+              <Input className={touchField} value={socket} onChange={(e) => setSocket(e.target.value)} placeholder="/var/run/docker.sock" spellCheck={false} />
             </Field>
           )}
         {m.wsl !== undefined && (
           <Field label={t('wslDistribution')}>
-            <Input value={wsl} onChange={(e) => setWsl(e.target.value)} placeholder="Ubuntu-24.04" spellCheck={false} />
+            <Input className={touchField} value={wsl} onChange={(e) => setWsl(e.target.value)} placeholder="Ubuntu-24.04" spellCheck={false} />
           </Field>
         )}
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}

@@ -4,10 +4,11 @@
  * explicit action), and the New Sandbox dialog that creates one on a machine
  * from an eligible project.
  */
+import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, IconTrashOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc } from '../api.ts'
-import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, StatusDot, type Choice } from '../ui/index.tsx'
+import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, StatusDot, touchField, type Choice } from '../ui/index.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { useMachinesContext } from './context.tsx'
 import { MachineGlyph, SandboxGlyph } from './icons.tsx'
@@ -15,10 +16,10 @@ import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from '.
 import { FreeSpaceDialog } from './MachineImages.tsx'
 import { useMachineStats } from './MachineStats.tsx'
 import {
-  BUILT_IN, SANDBOX_NAME, clearingCall, gib, opWords, projectRef, shortImage, stateLook, supports,
+  BUILT_IN_NAMES, SANDBOX_NAME, clearingCall, gib, opWords, projectRef, shortImage, stateLook, supports,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView, type ProjectSummary, type SandboxActivity, type SandboxInfo,
 } from './model.ts'
-import { machineBlock, nativeGlyphOs, osOfView } from './needs.ts'
+import { hostGlyphOs, machineBlock, osOfView } from './needs.ts'
 import { statsAskable } from './stats.ts'
 import { isLowSpace, useSpaceOffered } from './SpaceViews.tsx'
 import { cachedAnswer, useQuery, type Query } from '../ui/use-query.ts'
@@ -210,7 +211,7 @@ export function suggestSandboxName(opts: {
     }
     const stem = baseStem.slice(0, Math.min(50, 62 - suffix.length))
     const candidate = `${stem}-${suffix}`
-    if (!takenSet.has(candidate) && !BUILT_IN.has(candidate) && SANDBOX_NAME.test(candidate)) return candidate
+    if (!takenSet.has(candidate) && !BUILT_IN_NAMES.has(candidate) && SANDBOX_NAME.test(candidate)) return candidate
   }
   return 'sandbox-1'
 }
@@ -332,7 +333,6 @@ export function NewSandboxDialog({
   const creations = useCreations((all) => all)
   // names a create still running (or failed, until dismissed) holds
   const taken = [...existing, ...Object.values(creations).filter((c) => c.phase !== 'done').map((c) => c.input.name)]
-
   const [projects, setProjects] = useState<{ data: ProjectSummary[] | null, error: unknown, loading: boolean }>({ data: null, error: null, loading: true })
   const loadProjects = useCallback(() => {
     setProjects({ data: null, error: null, loading: true })
@@ -372,8 +372,8 @@ export function NewSandboxDialog({
 
   const images = useSandboxImages(targetMachine)
   const answer = images.data ?? null
-  // macOS native runs Sandboxes on the Mac itself: no Image row (its backend says so before the answer does)
-  const host = targetMachine ? (answer ? answer.mode === 'host' : targetMachine.backend === 'native') : false
+  // macOS host machine runs Sandboxes on the Mac itself (`process` backend): no Image row (its backend says so before the answer does)
+  const host = targetMachine ? (answer ? answer.mode === 'host' : targetMachine.backend === 'process') : false
   // undefined: not chosen, the default (D7) follows the answer; null: LayerFS's default
   const [chosen, setChosen] = useState<string | null | undefined>(image)
   const pick = !targetMachine || host ? null : chosen === undefined ? defaultPick(answer) : chosen === null ? null : findPick(answer, chosen) ?? defaultPick(answer)
@@ -386,7 +386,7 @@ export function NewSandboxDialog({
   const totalBytes = targetMachine ? (machineStats.read?.stats?.resources?.diskTotal ?? targetMachine.disk ?? fleet?.live[targetMachine.name]?.totalDisk ?? null) : null
   const lowSpace = targetMachine?.state === 'ready' && isLowSpace(freeBytes, totalBytes)
   const machineTitle = targetMachine ? targetMachine.name : ''
-  const machineOs = targetMachine && fleet && targetMachine.platform === 'native' ? nativeGlyphOs(osOfView(fleet)) : undefined
+  const machineOs = targetMachine && fleet && targetMachine.platform === 'host' ? hostGlyphOs(osOfView(fleet)) : undefined
 
   const branches = useProjectBranches(project)
   const branchChoices = useMemo<Choice<string>[]>(() => {
@@ -412,8 +412,7 @@ export function NewSandboxDialog({
     }
     setError(null)
   }
-
-  const valid = SANDBOX_NAME.test(name) && !BUILT_IN.has(name) && !taken.includes(name)
+  const valid = SANDBOX_NAME.test(name) && !BUILT_IN_NAMES.has(name) && !taken.includes(name)
   const ready = !busy && !uncertain && valid && !imagesPending && !!targetMachine && eligible.some((p) => p.key === project)
   // Free space (a Docker pick whose copy does not fit): a dialog on top of this one, so the form is kept (D14)
   const [freeing, setFreeing] = useState(false)
@@ -502,7 +501,7 @@ export function NewSandboxDialog({
                     </Field>
                   )}
                   {targetMachine && (host
-                    ? <p className={css.muted}>{t('nativeOwnSystem')}</p>
+                    ? <p className={css.muted}>{t('hostOwnSystem')}</p>
                     : (
                       <Field label={t('image')} hint={plan.note && !imagesFailed ? tw(plan.note) : undefined}>
                         <ImageMenu machine={targetMachine} images={images} value={pick?.id ?? null} disabled={busy || uncertain}
@@ -516,7 +515,7 @@ export function NewSandboxDialog({
                     </>
                   )}
                   <Field label={t('newName')} hint={t('sandboxNameHint')} error={name && !valid ? t('errSandboxName') : null}>
-                    <Input className={css.monoInput} value={name} onChange={(e) => setName(e.target.value)} disabled={busy || uncertain} spellCheck={false} maxLength={63} />
+                    <Input className={clsx(touchField, css.monoInput)} value={name} onChange={(e) => setName(e.target.value)} disabled={busy || uncertain} spellCheck={false} maxLength={63} />
                   </Field>
                 </>
               )}

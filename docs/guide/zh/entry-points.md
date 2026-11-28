@@ -1,4 +1,4 @@
-<!-- source: 325a6bc33121 -->
+<!-- source: af22f485d684 -->
 # 入口
 
 > 截图来自独立的指南环境，使用固定版本的 LayerFS 运行时和预置的 `handbook` 项目。
@@ -40,7 +40,8 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 ![Workspaces 列表的 LayerFS 视图](../img/entry-layerfs-view.png)
 
 这个开关把 DSH 的 Workspaces 列表（文件夹）换成 LayerFS 的列表（在这个 DSH 上有会话的项目），再按一次换回来。
-你的选择会记在这个浏览器里。
+你的选择会记在这个浏览器里。在手机或平板（粗指针）上，每个项目行和会话行都是 44 px 的点击目标，
+行上的操作不需要悬停就会显示。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
@@ -50,8 +51,20 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 | 4 ⚙ | **设置 {project}**（Set up {project}，悬停或键盘聚焦时出现） | 按下 → 打开这个项目的[项目对话框](#project-dialog) | —（打开对话框） | — |
 | 5 + | **在 {project} 中新建会话**（New session in {project}，悬停时出现） | 按下 → 一个新的项目对话（见[下文](#new-session-in-a-project)） | `sessions.choose`：`project get`（第一次认领时还有 `branch list`、`branch fork`） | 不可用，并显示 **无法在此新建会话：{reason}**（Can’t start a session here: {reason}） |
 | | **启动 {machine}**（Start {machine}） | 项目的机器停止时代替 + 出现；按下 → 启动它 | `machine start` | 操作结束后才能再按 |
-| 6 会话行 | **New session** | 按下 → 打开那个对话 | `sessions.open`：日志在本机时没有调用；否则 `branch list`、`project export` | **已中断**（Interrupted），提示文字是错误信息 |
-| | 归档图标 | **归档 {session}**（Archive {session}）→ 它离开列表（在 DSH 的 Archived 列表里可以找回） | —（DSH 的归档） | **未归档**（Not archived），附 **重试**（Try again） |
+| 6 会话行 | 对话标题，然后是非普通本地会话的说明词：**正在启动**（Starting）、**活动中**（Active）、**已中断**（Interrupted）、**存储在其他位置**（Stored elsewhere）、**不可用**（Unavailable）或 **未开始**（Not started） | 按下这一行 → 打开那个对话；项目不能运行时这一行不可用，下方的原因说明为什么 | `sessions.open`：日志在本机时没有调用；否则 `branch list`、`project export` | **已中断**（Interrupted），提示文字是错误信息；宿主状态没有对应词时不显示 |
+| | 归档图标 | **归档 {session}**（Archive {session}）→ 它离开列表（在 DSH 的 Archived 列表里可以找回） | —（DSH 的归档） | **未归档**（Not archived），附 **重试**（Try again）；触摸设备上不需要悬停就会显示 |
+
+会话行只用文字说明它现在能不能运行：标题旁的说明词，以及行下方的原因（如果有）。会话行上没有
+**打开**（Open）、**启动 {machine}**（Start {machine}）或 **打开 Store**（Open Store）按钮——
+行本身就是打开或导入对话的地方。**不可用**（Unavailable）表示项目不能运行（机器已停止或损坏，
+或 Store 打不开）：这一行不可用，原因写在下面；机器停止时，上方的项目行有 **启动 {machine}**。
+**正在启动**（Starting）、**活动中**（Active）和 **未开始**（Not started）是宿主自己的状态；
+没有对应词的状态不显示。
+
+打开过、但从未收到消息的项目对话不会列出：保存的日志里只有创建元数据的对话，在它有标题或第一条
+消息之前，不会出现在侧边栏（也不会出现在项目的会话列表里）。宿主可以用
+`sessions.pruneNeverStarted` 彻底清掉这些草稿——默认只是试运行，传入 `dryRun: false` 才删除；
+`node tools/prune-never-started.mjs` 列出候选，`--apply` 执行删除，并保留当前打开的和所有已加载的对话。
 
 会话列表每 15 秒读一次本地会话，每 60 秒读一次 Store 里归档的对话（`sessions.list`：`branch list`、
 `file read`，读取）。为空时显示 **还没有项目会话**（No project sessions yet）和 **新建项目**（New project）。
@@ -77,7 +90,7 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 |---|---|---|---|---|
 | 控件块 | **无项目**（No project）或项目名；aria 为 **LayerFS 项目：{project}**（LayerFS project: {project}） | 按下 → 菜单 | `session.place`（主机状态，没有调用） | — |
 | **无项目**（No project） | 会话没有项目时打勾 | 选择 → 普通的 DSH 会话 | — | — |
-| 项目行 | **bookshelf** 和 **handbook** 均显示 **native**：名称和运行位置；悬停时有 ⚙ **设置 {project}**（Set up {project}） | 选择 → 会话加入这个项目（智能体预设变成 **LayerFS**）· ⚙ → [项目对话框](#project-dialog) | `sessions.choose`：`project get`，第一次认领时还有 `branch list`、`branch fork`；之后在后台同步 Store | **无法打开项目：{message}**（Could not open the project: {message}） |
+| 项目行 | **bookshelf** 和 **handbook** 均显示 **macos-host**：名称和运行位置；悬停时有 ⚙ **设置 {project}**（Set up {project}） | 选择 → 会话加入这个项目（智能体预设变成 **LayerFS**）· ⚙ → [项目对话框](#project-dialog) | `sessions.choose`：`project get`，第一次认领时还有 `branch list`、`branch fork`；之后在后台同步 Store | **无法打开项目：{message}**（Could not open the project: {message}） |
 | **新建项目…**（New project…）· **导入文件夹…**（Import a folder…） | — | → 以对应模式打开[项目对话框](#project-dialog) | 见那里 | — |
 | 导入进度 | **正在导入 {name}…**（Importing {name}…）· 正在统计文件（Counting files）、正在检查（Checking）、正在发送文件（Sending files）、正在写入层（Writing layers）、正在记录项目（Recording the project）、正在打开（Opening） | — | `project init`（轮询的任务） | **导入失败**（Import failed），附 **关闭**（Dismiss） |
 
@@ -88,7 +101,10 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 所有 **新建会话**（New session）按钮（这里、主页的项目行、侧边栏的 +、项目对话框）做的事都一样：
 如果没选文件夹，就建一个 **Scratch** DSH 工作区，把它接为会话的文件夹，然后把会话放进项目
 （`sessions.choose`：`project get`，项目第一次被认领时还有 `branch list` 和 `branch fork`）。
-对话打开时带 **LayerFS** 智能体预设。
+放置被拒绝时不会留下会话：空白会话会被归档，拒绝信息会在按下按钮的地方显示。
+对话打开时带 **LayerFS** 智能体预设。打开期间，面板中央会显示 **正在打开对话…**
+（Opening the conversation…）：它是一枚状态胶囊，不是遮罩，不会让任何东西变暗，也不会挡住操作；
+打开成功或被拒绝时立刻消失。
 
 ## 草稿目录选择器
 
@@ -110,7 +126,7 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 | Workspaces 列表（DSH 视图） | 项目会话不在这里：LayerFS 给每个项目会话的行打上标记并把它藏起来，所以它们只列在 LayerFS 视图里各自的项目下面。它所在的 DSH 分组可能为空。 | 切到 LayerFS 视图才能看到它们 | 每行一次 `session.place`（主机状态，没有调用） | — |
 | 1 草稿目录 · 2 项目 | **Scratch: default-workspace** 和 **handbook** | 点击可打开各自的选择器 | `sessions.scratchOptions` / `session.place` | — |
 | 3 智能体预设 | 草稿控件里的 **LayerFS**；提示文字：“LayerFS project sessions: everything through bash and the LayerFS CLI ($DSH_LAYERFS_CLI), so a project on any machine works the same way.” | — | — | — |
-| 标签 | **轨迹**（Trajectory）、**文件**（Files）、**历史**（History）、**Sandbox**、**统计**（Stats） | → [对话](conversation.md) | 见那里 | — |
+| 标签 | **轨迹**（Trajectory）、**文件**（Files）、**历史**（History）、**Sandbox**、**统计**（Stats） | → [对话](conversation.md) | 见那里 | 手机上 DSH 把它们收进 **⋯**；这时每个视图开头会写 **<视图> · 本会话** |
 
 ## 项目对话框
 
@@ -127,12 +143,18 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 按钮旁的一行会说明还缺什么、缺在哪一部分（**项目：尚未命名**（Project: Not named yet）、
 **存储：需要名称**（Store: Needs a name））。
 
+对话框的宽度和外边距由 DSH 的外壳决定，里面只有我们的内容。手机上，对话框会长到外壳允许的高度：
+带 **关闭**（Close）的头部和带 **取消** / **创建并打开** 的底部固定不动，中间的表单区域滚动。
+每个控件——输入框、磁贴、链接和按钮——都是 44 px 的点击目标，底部会绕过手机的主屏幕指示条；
+过长的说明和错误会换行，而不是以省略号结尾。
+
+![手机上的新建项目：一张全高对话框](../img/entry-project-phone.png)
+
 | # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 类型 | **SQLite**“一台机器上的一个文件。”（A file on one machine.）· **PostgreSQL**“任何机器都能使用的服务器。”（A server any machine can use.） | 选择 → 存储部分随之变化；选 PostgreSQL 时 **机器** 变成 **运行于**（Runs on） | — | — |
-| 起点 | **空项目**（Empty）· **本机上的文件夹**（Folder on this Mac；Linux 上是 Folder on this computer） | **本机上的文件夹** → 出现一个文件夹字段，带 **浏览…**（Browse…） | — | — |
+| 1 | 保存到（Save to） | **已有存储**（Existing）里的各个 Store（各带引擎、机器和项目数；上次使用的那个标为 **上次使用**（Last used））· **新建 SQLite 存储**（New SQLite Store）· **连接 PostgreSQL…**（Connect PostgreSQL…） | 选一个 Store，或新建一个：存储和机器部分随所选而变 | `GET /api/storage` (读取) | 名称已被占用时预填一个可用的名字（如 `demo-store-2`），并显示“存储名 {taken} 已被占用，已自动改为 {store}。可直接在上方修改，或切换到“已有”。”；只能用的小写字母、数字、点、下划线和连字符，否则被拒绝 |
 | 名称 | **也是它在存储中的文件夹名。**（Also the name of its folder in the Store.）/ **保存为 {slug}**（Saved as {slug}） | 输入 | — | 别的项目已经用过的名称会在这里被拒绝 |
-| 存储 | **新建存储**（New Store）· **已有 · {n}**（Existing · {n}）；新存储默认按项目 slug 命名，当这个名字已被占用或被改过时，旁边才出现 **存储名称**（Store name）字段 | 选择或输入 | `GET /api/storage` (读取) | 名称已被占用时预填一个可用的名字（如 `demo-store-2`），并显示“存储名 {taken} 已被占用，已自动改为 {store}。可直接在上方修改，或切换到“已有”。”；只能用的小写字母、数字、点、下划线和连字符，否则被拒绝 |
+| 从文件夹…（From folder…） | **本机上的文件夹**（Folder on this Mac；Linux 上是 Folder on this computer） | 按下 → 出现一个文件夹字段，带 **浏览…**（Browse…） | — | — |
 | 2 | 取消（Cancel） | — | 关闭；什么都不会创建 | — | — |
 | 3 | 创建并打开（Create and open） | — | 按顺序执行各部分：检查文件夹、创建 Store、初始化项目、放置 Store、打开会话 | `store create`、`project init`（轮询的任务）、`store move`（任务，不在本机时才有）、`sessions.choose`；文件夹检查 `POST /api/project-sources/check`（仅主机） | 每一部分显示进度；被拒绝时显示 **创建已停止**（Create stopped），附 **修改{part}**（Edit {part}） |
 
@@ -141,7 +163,7 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 机器 | 磁贴：**docker**、**native**（本机，无隔离（This Mac, unisolated），或这台电脑，已沙箱化（This computer, sandboxed）；**默认**（Default））、**新建机器**（New machine） | 选择 Store 文件放在哪里：“存储文件所在的位置，其中项目的会话也在那里运行。”（Where the Store file lives. Its projects’ sessions run there.）· **新建机器**（New machine）→ 关闭对话框，打开 主页 › 机器，并展开添加机器（Add a machine） | `GET /api/platforms`：`home get` (读取) | 磁贴上写 **运行中**（Running）/ **已停止**（Stopped）；已停止的机器会先提供 **启动 {machine}**（Start {machine}）（`machine start`） |
+| 机器 | 磁贴：**docker**、**macos-host**（本机，无隔离（This Mac, unisolated），或这台电脑，已沙箱化（This computer, sandboxed）；**默认**（Default））、**新建机器**（New machine） | 选择 Store 文件放在哪里：“存储文件所在的位置，其中项目的会话也在那里运行。”（Where the Store file lives. Its projects’ sessions run there.）· **新建机器**（New machine）→ 关闭对话框，打开 主页 › 机器，并展开添加机器（Add a machine） | `GET /api/platforms`：`home get` (读取) | 磁贴上写 **运行中**（Running）/ **已停止**（Stopped）；已停止的机器会先提供 **启动 {machine}**（Start {machine}）（`machine start`） |
 
 ![PostgreSQL](../img/entry-project-pg.png)
 
@@ -202,8 +224,8 @@ Store 已经不在的项目会显示：“此项目的存储已不在这个 Laye
 |---|---|---|---|---|
 | LayerFS | **就绪**（Ready）或 **{n} 项待处理**（{n} to fix） | — | — | — |
 | 文件夹 | LayerFS 文件夹的路径 | 不能用时给出一行可复制的修复命令 | `home get` (读取) | **就绪**（Ready）、**刚刚创建**（Created just now）、**由旧版 LayerFS 创建**（Made by an older LayerFS）、**尚未创建**（Not created yet）、**无法读取**（Can’t be read） |
-| 运行时 | **LayerFS 2.0.0** `ed911896`（Incomplete，缺少 Linux 包） | 1 **更改…**（Change…）（或 **选择…**（Choose…））→ 运行时选择器 · **详情**（Details）→ 它的各个部分（CLI、本机守护进程（Native daemon）、Linux 包（Linux bundle）、Node SDK、终端（Terminal）命令行），带复制按钮 | `--version --json`、`help --json` (读取) | 本机机器记录的是另一个守护进程时，显示 **使用此守护进程**（Use this daemon）：`machine get native`、`machine update native --daemon` |
-| 机器 | **{n}/{total} 可用**（{n} of {total} available）：原生、Docker、Lima、Apple Container（服务商；不是 LayerFS 主目录） | **安装…**（Install…）/ **设置…**（Set up…）→ 操作说明；**检查**（Check）→ 重新读取 | `GET /api/machines?fresh=1`：`home get`、`machine get`、`machine list` (读取) | **就绪**（Ready）、**可用**（Available）、**未安装**（Not installed）、**未运行**（Not running）、**需要设置**（Needs setup）、**需要 Linux 包**（Needs the Linux bundle） |
+| 运行时 | **LayerFS 2.0.0** `ed911896`（Incomplete，缺少 Linux 包） | 1 **更改…**（Change…）（或 **选择…**（Choose…））→ 运行时选择器 · **详情**（Details）→ 它的各个部分（CLI、主机守护进程（Host daemon）、Linux 包（Linux bundle）、Node SDK、终端（Terminal）命令行），带复制按钮 | `--version --json`、`help --json` (读取) | 主机记录的是另一个守护进程时，显示 **使用此守护进程**（Use this daemon）：`machine get macos-host`、`machine update macos-host --daemon` |
+| 机器 | **{n}/{total} 可用**（{n} of {total} available）：主机、Docker、Lima、Apple Container（服务商；不是 LayerFS 主目录） | **安装…**（Install…）/ **设置…**（Set up…）→ 操作说明；**检查**（Check）→ 重新读取 | `GET /api/machines?fresh=1`：`home get`、`machine get`、`machine list` (读取) | **就绪**（Ready）、**可用**（Available）、**未安装**（Not installed）、**未运行**（Not running）、**需要设置**（Needs setup）、**需要 Linux 包**（Needs the Linux bundle） |
 | 2 重新检查（Check again） | — | 全部重新读取 | 同上 | — |
 | **稍后**（Later） | 只在缺东西时出现 | 关闭；待办挪到主页的概览头部上 | —（记在这个浏览器里） | — |
 | 3 完成（Done） | — | 关闭 | — | 缺东西时不可用 |
@@ -212,7 +234,7 @@ Store 已经不在的项目会显示：“此项目的存储已不在这个 Laye
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 已安装的运行时 | 每个已安装的运行时一行 | **使用**（Use）→ 固定使用它 | `runtime.save`：`--version --json`、`help --json`、`machine update native` | **没有已安装的运行时**（No installed runtimes） |
+| 已安装的运行时 | 每个已安装的运行时一行 | **使用**（Use）→ 固定使用它 | `runtime.save`：`--version --json`、`help --json`、`machine update macos-host` | **没有已安装的运行时**（No installed runtimes） |
 | **其他构建…**（Other build…） | — | 按路径挑选 CLI、守护进程和 Linux 包 | 同上 | — |
 | **取消**（Cancel） | — | 关闭选择器 | — | — |
 
@@ -235,7 +257,7 @@ LayerFS 还没设置好时，它会出现在 Center 里、代替主页的标签�
 | 对话框 | 打开方式 | 作用 | LayerFS 调用 | 撤销 |
 |---|---|---|---|---|
 | 项目对话框 | 侧边栏 +、项目控件、⚙、主页 | 新建项目、导入文件夹、挑选、设置 | `store create`、`project init`、`store move`、`sessions.choose` | 在主页删除项目 |
-| 设置 LayerFS | 主页的运行时按钮、Center 导航栏的 **设置**（Settings）、设置卡片、自动弹出 | 文件夹、运行时、机器 | `home get`、`machine update native` | 重新选回原来的运行时 |
+| 设置 LayerFS | 主页的运行时按钮、Center 导航栏的 **设置**（Settings）、设置卡片、自动弹出 | 文件夹、运行时、机器 | `home get`、`machine update macos-host` | 重新选回原来的运行时 |
 | 选择草稿目录（Choose scratch folder） | **输入文件夹路径…**（Enter a folder path…） | 设置项目会话的草稿目录 | — | 另选一个 |
 
 ## 状态与提示
