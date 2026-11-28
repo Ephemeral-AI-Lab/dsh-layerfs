@@ -17,11 +17,10 @@ import { Notice } from '../ui/index.tsx'
 import { useQuery, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { useMachineStats } from './MachineStats.tsx'
-import { LOW_SPACE_SHARE } from './TabWarnings.tsx'
 import { gib, type MachineInfo } from './model.ts'
 import { statsAskable } from './stats.ts'
 import {
-  diskLevel, diskSpans, spaceSize, outsideWords, sandboxSpaceReason,
+  LOW_SPACE_SHARE, diskLevel, diskSpans, spaceSize, outsideWords, sandboxSpaceReason,
   type DiskLevel, type MachineSpace, type SpaceView,
 } from './space.ts'
 import css from './machines.module.css'

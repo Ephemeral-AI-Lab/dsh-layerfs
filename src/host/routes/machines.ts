@@ -247,10 +247,11 @@ const livenessAt = (probe: { at: number, got?: any } | undefined): string | null
 /** A machine's `--with live` section (`machine get`): free disk, the provider tool's version, its worker; or why the probe was not made. */
 export function machineLive(name: string, got: any, error?: any) {
   const live = got?.live && typeof got.live === 'object' ? got.live : null
+  const totalDisk = num(live?.disk_total_bytes)
   return {
     name,
     freeDisk: num(live?.disk_free_bytes),
-    totalDisk: num(live?.disk_total_bytes),
+    ...(totalDisk != null ? { totalDisk } : {}),
     toolVersion: text(live?.tool_version),
     worker: live?.worker && typeof live.worker === 'object' ? { protocol: live.worker.protocol == null ? null : String(live.worker.protocol), bundle: text(live.worker.bundle) } : null,
     ...(error ? { error: { code: typeof error?.code === 'string' ? error.code : 'Unknown', message: String(error?.message ?? error), ...fixOf(error) } } : {}),
@@ -434,20 +435,25 @@ export class Machines {
     this.host.emit('machine-progress', { type: 'machine-progress', name, kind: 'probe', progress: { stage: 'probe', state: text(probe.got?.state) ?? null } })
   }
 
-  /** The view with each Sandbox's `live` and each machine's observed disk totals/free fallback from cached stats/space. */
+  /** The view with each Sandbox's `live` and each ready machine's observed disk totals/free fallback from cached stats/space. */
   private withLive(answer: any): any {
     if (!answer || typeof answer !== 'object') return answer
     const nextSandboxes = Array.isArray(answer.sandboxes)
       ? answer.sandboxes.map((b: any) => ({ ...b, ...this.metrics.liveOf(b.name) }))
       : answer.sandboxes
+    const states = new Map<string, string>(
+      Array.isArray(answer.machines) ? answer.machines.map((m: any) => [String(m?.name ?? ''), String(m?.state ?? '')]) : [],
+    )
     const nextLive = answer.live && typeof answer.live === 'object'
       ? Object.fromEntries(Object.entries(answer.live).map(([name, entry]) => {
+          if (states.get(name) !== 'ready') return [name, entry]
           const e = (entry ?? {}) as Record<string, any>
           const spaceDisk = this.spaceKept.get(name)?.space?.disk
           const res = this.metrics.machine(name)?.latest?.stats?.resources
           const totalDisk = e.totalDisk ?? spaceDisk?.total ?? res?.diskTotal ?? null
           const freeDisk = e.freeDisk ?? spaceDisk?.free ?? res?.diskFree ?? null
-          return [name, totalDisk === e.totalDisk && freeDisk === e.freeDisk ? entry : { ...e, totalDisk, freeDisk }]
+          if (totalDisk === (e.totalDisk ?? null) && freeDisk === e.freeDisk) return [name, entry]
+          return [name, { ...e, ...(totalDisk != null ? { totalDisk } : {}), freeDisk }]
         }))
       : answer.live
     return { ...answer, sandboxes: nextSandboxes, live: nextLive }
