@@ -41,7 +41,7 @@
   padding: 0;
   overflow-y: auto;
   list-style: none;
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-settings-card-fill);
   box-shadow: inset 0 0 0 0.5px var(--dsw-alias-settings-card-stroke);
 }

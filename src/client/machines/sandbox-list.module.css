@@ -45,7 +45,7 @@
   min-width: 0;
   overflow-x: auto;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -147,7 +147,7 @@
 .nameButton {
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-token);
   background: none;
   color: var(--dsw-alias-label-primary);
   font: 500 13.5px/20px var(--ds-font-family-code);
@@ -274,7 +274,7 @@
 .skChip {
   width: 168px;
   height: 62px;
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
 }
 
 .skToolbar {
@@ -288,7 +288,7 @@
   display: flex;
   flex-direction: column;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
   overflow: hidden;
 }
@@ -333,7 +333,7 @@
   box-sizing: border-box;
   padding: 16px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
   box-shadow: var(--dsw-elevation-panel);
   outline: none;
@@ -368,7 +368,7 @@
 .peekNote {
   margin: 0;
   padding: 8px 10px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   font-size: 12.5px;
   line-height: 18px;
 }
@@ -405,7 +405,7 @@
 .link {
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-token);
   background: none;
   color: var(--dsw-alias-link);
   font: inherit;
@@ -522,7 +522,7 @@
     width: min(380px, calc(100vw - 24px));
     max-width: 100%;
     overflow-y: auto;
-    border-radius: var(--dsw-radius-xl) 0 0 var(--dsw-radius-xl);
+    border-radius: var(--lf-radius-card) 0 0 var(--lf-radius-card);
     box-shadow: var(--dsw-elevation-prominent);
     animation: peekSlideIn 160ms ease-out;
   }

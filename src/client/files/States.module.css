@@ -14,7 +14,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   background: var(--lf-tone-danger-bg);
 }
 
@@ -49,7 +49,7 @@
 .code {
   margin-left: 8px;
   padding: 1px 6px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-bg-module-platform);
   font-family: var(--ds-font-family-code);
   font-size: 11.5px;
@@ -74,7 +74,7 @@
   height: 40px;
   margin-bottom: 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-tertiary);
 }
 

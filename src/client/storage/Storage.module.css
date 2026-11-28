@@ -53,7 +53,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   background: var(--lf-tone-danger-bg);
 }
 
@@ -92,14 +92,14 @@
   gap: 8px;
   margin: 0;
   padding: 10px 14px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
 
 .job[data-compact] {
   gap: 6px;
   padding: 6px 10px;
-  border-radius: var(--dsw-radius-m, 8px);
+  border-radius: var(--lf-radius-control);
 }
 
 .job[data-compact] .jobLine {
@@ -187,7 +187,7 @@
   display: block;
   height: 4px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-border-l2);
 }
 
@@ -195,7 +195,7 @@
 .barFill {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
   transition: width 300ms ease;
 }
@@ -640,7 +640,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   background: none;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -701,7 +701,7 @@
   max-height: 200px;
   overflow: auto;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
 }
 
 .choiceRow {
@@ -785,7 +785,7 @@
 .textLink:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-link));
   outline-offset: 1px;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-token);
 }
 
 .choiceEmpty {
@@ -981,7 +981,7 @@
   width: calc(100% + 16px);
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -1126,7 +1126,7 @@
   min-width: 0;
   margin: 0 0 12px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12.5px;
   line-height: 18px;
@@ -1171,7 +1171,7 @@
   gap: 8px 12px;
   margin: 16px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
 .storeBrokenWord {
@@ -1224,7 +1224,7 @@
   gap: 6px;
   padding: 9px 11px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-m, 8px);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   min-width: 0;
 }
@@ -1244,7 +1244,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
 .loginFixHead {

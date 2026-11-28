@@ -17,7 +17,7 @@
   margin: 0;
   padding: 0 2px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-token);
   background: none;
   cursor: default;
 }

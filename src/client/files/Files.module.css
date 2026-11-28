@@ -21,7 +21,7 @@
   min-height: 0;
   height: 100%;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   overflow: hidden;
   background: var(--dsw-alias-bg-base);
 }
@@ -156,7 +156,7 @@
   min-height: 28px;
   padding: 4px 8px 4px calc(6px + var(--files-depth) * 14px);
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -353,7 +353,7 @@
   gap: 2px;
   height: 28px;
   padding: 0 2px 0 8px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   font-size: 12.5px;
 }
@@ -394,7 +394,7 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   background: none;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -564,7 +564,7 @@
   display: flex;
   flex-direction: column;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   overflow: hidden;
   font-size: 12px;
 }
@@ -688,7 +688,7 @@
   grid-template-columns: minmax(180px, 32%) minmax(0, 1fr);
   min-height: 0;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   overflow: hidden;
 }
 
@@ -722,7 +722,7 @@
   min-width: 0;
   padding: 5px 8px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: none;
   color: inherit;
   font: inherit;
@@ -790,7 +790,7 @@
   padding: 0;
   list-style: none;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--lf-radius-control);
   overflow: hidden;
 }
 
