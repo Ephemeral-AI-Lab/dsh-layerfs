@@ -8,7 +8,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../../ui/StatusDot.tsx'
 import type { LayerfsApi } from '../../api.ts'
 import { useQuery } from '../../files/use-query.ts'
@@ -19,21 +19,23 @@ import { slugify } from '../../picker/location.ts'
 import { useHostEvents } from '../../storage/hooks.ts'
 import { hasPgUrlLogin, isLinuxLocalhostUrl, PgLocalhostNotice, replaceLocalhostWithIpv4 } from '../../storage/pg-fields.tsx'
 import { Signal } from '../../storage/Signal.tsx'
-import type { StorageView, StoreRow } from '../../storage/types.ts'
-import { refusalOf, usePressGuard } from '../../ui/index.tsx'
+import type { PgAttached, StorageView, StoreRow } from '../../storage/types.ts'
+import { ConfirmDialog, refusalOf, usePressGuard } from '../../ui/index.tsx'
 import { projectDialog, type DialogRequest, type ProjectRef } from '../dialog.ts'
 import type { ListT } from '../list-locale.ts'
 import { openStorage } from '../navigation.ts'
-import { useProjectData, useRecent, type ProjectItem } from '../ProjectList.tsx'
+import { refusalLabels, removeProjectConversations, useProjectData, useRecent, type ProjectItem } from '../ProjectList.tsx'
 import { sidebarStatus } from '../readiness.ts'
 import { sidebarHidden } from '../recent.ts'
 import { formatSessionFailure, pgStoreFailure } from '../session-failure.ts'
 import { setupStateWord, type SetupT } from './locale.ts'
 import type { MachinePlatformInfo } from '../../machines/model.ts'
-import { createSteps, defaultMachine, machinesFor, needsStart, pgLoginProblem, pickable, resolveNewStoreName, stoppedOf, tileBlocks, lastUsedStore, defaultStoreChoice, type StoreChoice, type CreatePlan, type PgLogin, type PgLoginProblem, type Step, type StoreKind } from './model.ts'
+import { createSteps, defaultMachine, machinesFor, needsStart, pgLoginProblem, pickable, resolveNewStoreName, stoppedOf, tileBlocks, lastUsedStore, defaultStoreChoice, type StoreChoice, type CreatePlan, type PgLogin, type PgLoginProblem, type Step, type StoreKind, isRunning, type Machine, type TileBlock } from './model.ts'
 import { pgDefaultMachine, pgPlaceable } from '../../storage/model.ts'
-import { LocationPicker, StartFirst, Tick, type LocationWords } from './MachineTiles.tsx'
-import { placeStore, runStep, startMachine } from './run.ts'
+import { machineNote, StartFirst, type LocationWords } from './MachineTiles.tsx'
+import { capChecked, capWith, CheckGrid, ChoiceList, ChoiceTile, ListFoot, MachineGrid, machineOrder, machineTileParts, TILE_CAP, TileActions, TileGrid, type ListGroup } from './Tiles.tsx'
+import { bytes } from '../../files/format.ts'
+import { attachMachines, detachMachine, placeStore, runStep, startMachine } from './run.ts'
 import css from './dialog.module.css'
 import { isHostName } from '../../../shared/host-machine.ts'
 
@@ -70,35 +72,55 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
   const close = () => { if (!busy) projectDialog.close() }
   const back = request.mode !== 'pick' ? request.back : undefined
   const body = request.mode === 'configure'
-    ? <Configure api={api} t={t} project={request.project} back={back} onBusy={setBusy} />
+    ? <Configure api={api} t={t} tl={tl} project={request.project} back={back} onBusy={setBusy} />
     : request.mode === 'pick'
       ? <Pick api={api} t={t} tl={tl} />
       : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} onBusy={setBusy} />
   const title = request.mode === 'configure' ? request.project.name ?? request.project.key.split('/')[1] ?? request.project.key
     : request.mode === 'pick' ? t('pickTitle') : request.mode === 'import' ? t('importTitle') : t('newTitle')
-  return <Modal open headless onClose={close} title={title} className={clsx(css.dialog, (request.mode === 'new' || request.mode === 'import') && css.narrow)}>
+  return <Modal open headless onClose={close} title={title} className={clsx(css.dialog, request.mode !== 'pick' && css.narrow)}>
     {body}
   </Modal>
 }
 
-/** The dialog's head: Back (when opened from the picker), the LayerFS mark, the title, a line under it, and Close. */
-function Head({ title, sub, t, back }: { title: string, sub: ReactNode, t: SetupT, back?: DialogRequest | undefined }): ReactNode {
-  return <header className={css.head}>
-    {back
+/** The dialog's head: Back (when opened from the picker), the LayerFS mark (or Back to the form, in a list view), the title, a line under it, and Close. */
+function Head({ title, sub, t, back, onBack, subTitle, className }: { title: string, sub: ReactNode, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, subTitle?: string | undefined, className?: string | undefined }): ReactNode {
+  return <header className={clsx(css.head, className)}>
+    {back && !onBack
       ? <button type="button" className={css.back} onClick={() => projectDialog.open(back)}>
         <IconChevronLeftOutlineRegular size={14} /><span>{t('backToProjects')}</span>
       </button>
       : null}
     <div className={css.headRow}>
-      <span className={css.headTile} aria-hidden="true"><LayerfsGlyph size={20} /></span>
+      {onBack
+        ? <Button type="button" variant="ghost" size="sm" className={css.headBack} icon={<IconChevronLeftOutlineRegular size={16} />} aria-label={t('back')} title={t('back')} onClick={onBack} />
+        : <span className={css.headTile} aria-hidden="true"><LayerfsGlyph size={18} /></span>}
       <span className={css.headText}>
         <h2 className={css.title}>{title}</h2>
-        <span className={css.sub}>{sub}</span>
+        <span className={css.sub} title={subTitle}>{sub}</span>
       </span>
       <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')}
         onClick={() => projectDialog.close()} />
     </div>
   </header>
+}
+
+/** A quiet line under a section: an icon and the words (`warn`: something to act on first). */
+function SectionNote({ children, tone }: { children: ReactNode, tone?: 'warn' | undefined }): ReactNode {
+  return <p className={css.sectionNote} data-tone={tone}><IconInfoOutlineRegular size={13} /><span>{children}</span></p>
+}
+
+/** "2 h ago" in the dialog's words. */
+function agoWords(at: number, t: SetupT): string {
+  const r = relativeTime(at < 1e12 ? at * 1000 : at, Date.now())
+  switch (r.unit) {
+    case 'minutes': return t('agoMinutes', { n: r.n })
+    case 'hours': return t('agoHours', { n: r.n })
+    case 'days': return t('agoDays', { n: r.n })
+    case 'months': return t('agoMonths', { n: r.n })
+    case 'years': return t('agoYears', { n: r.n })
+    default: return t('agoNow')
+  }
 }
 
 function Loading({ read, t }: { read: { error: unknown, reload: () => void }, t: SetupT }): ReactNode {
@@ -108,18 +130,55 @@ function Loading({ read, t }: { read: { error: unknown, reload: () => void }, t:
 }
 
 /** A labelled control: every field in the dialog shares this label, hint and error. */
-function Field({ label, hint, error, children, after, id }: { label: string, hint?: string | null | undefined, error?: string | null | undefined, children: ReactNode, after?: ReactNode, id?: string }): ReactNode {
+function Field({ label, hint, error, children, after, id, hideLabel, info }: {
+  label: string, hint?: string | null | undefined, error?: string | null | undefined, children: ReactNode, after?: ReactNode, id?: string
+  /** The control's name for assistive tech only (the placeholder says it on screen). */
+  hideLabel?: boolean | undefined
+  /** An explanation on hover beside the label (instead of a line under the control). */
+  info?: string | undefined
+}): ReactNode {
   const message = error ? <span className={css.error} role="alert">{error}</span> : hint ? <span className={css.hint}>{hint}</span> : null
+  const labelClass = hideLabel ? css.srOnly : css.label
+  const tip = info ? <Info text={info} /> : null
   // buttons beside the control (`after`) stay outside the <label>, so they are not part of the control's name: `id` names the control
   if (after) return <div className={css.field} data-invalid={error ? '' : undefined}>
-    <label className={css.label} htmlFor={id}>{label}</label>
+    <label className={labelClass} htmlFor={id}>{label}{tip}</label>
     <span className={css.inline}>{children}{after}</span>
     {message}
   </div>
   return <div className={css.field} data-invalid={error ? '' : undefined}>
-    <label className={css.field}><span className={css.label}>{label}</span>{children}</label>
+    <label className={css.field}><span className={labelClass}>{label}{tip}</span>{children}</label>
     {message}
   </div>
+}
+
+/** ⓘ beside a label: its explanation on hover and to assistive tech. */
+function Info({ text }: { text: string }): ReactNode {
+  return <span className={css.labelInfo} title={text} role="img" aria-label={text}><IconInfoOutlineRegular size={12} /></span>
+}
+
+/** A section's head: its label (with ⓘ when it has an explanation) and, on the right, its tabs or link. */
+function SectionHead({ label, info, id, right }: { label: string, info?: string | undefined, id?: string | undefined, right?: ReactNode }): ReactNode {
+  return <div className={css.labelRow}>
+    <h3 id={id} className={css.label}>{label}{info ? <Info text={info} /> : null}</h3>
+    {right ?? null}
+  </div>
+}
+
+/** One line under the tiles saying what a choice costs (a transfer, a shared Store losing a machine). */
+function NoteLine({ children }: { children: ReactNode }): ReactNode {
+  return <p className={css.noteLine} role="note"><IconInfoOutlineRegular size={13} /><span>{children}</span></p>
+}
+
+/** The footer's ⋯: Hide from sidebar (the words once it is hidden) and Delete conversations…. */
+function MoreMenu({ t, hidden, disabled, onHide, onDelete }: { t: SetupT, hidden: boolean, disabled?: boolean | undefined, onHide: () => void, onDelete?: (() => void) | undefined }): ReactNode {
+  const [open, setOpen] = useState(false)
+  const items = [...(hidden ? [] : [{ id: 'hide', label: t('hide') }]), ...(onDelete ? [{ id: 'delete', label: t('deleteConversations'), icon: <IconTrashOutlineRegular size={14} /> }] : [])]
+  if (!items.length) return <span className={css.footNote}>{t('hidden')}</span>
+  return <Menu open={open} onClose={() => setOpen(false)} portal align="start" items={items}
+    onSelect={(id) => { setOpen(false); if (id === 'hide') onHide(); else if (id === 'delete') onDelete?.() }}
+    anchor={<Button type="button" variant="ghost" size="sm" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} title={t('more')} aria-haspopup="menu" aria-expanded={open}
+      disabled={disabled} onClick={() => setOpen((v) => !v)} />} />
 }
 
 /** A group with the same label style as a field. */
@@ -134,14 +193,10 @@ function Group({ label, hint, children }: { label: string, hint?: string | undef
 // ---------- pieces ----------
 
 /** The tiles' words; `os` names the host machine (This Mac, unisolated; This computer, sandboxed; This PC). */
-const wordsOf = (t: SetupT, os?: string): LocationWords => ({ thisMac: t(os === 'linux' ? 'thisLinux' : os === 'windows' ? 'thisPc' : 'thisMac'), hostOs: os === 'linux' ? 'linux' : os === 'windows' || os === 'other' ? 'pc' : 'mac', running: t('running'), stopped: t('stopped'), default: t('default'), here: t('here'), blocked: t('machineBlocked'), engineDown: t('engineDown'), state: (s) => setupStateWord(s, t) })
+const wordsOf = (t: SetupT, os?: string): LocationWords => ({ thisMac: t(os === 'linux' ? 'thisLinux' : os === 'windows' ? 'thisPc' : 'thisMac'), hostOs: os === 'linux' ? 'linux' : os === 'windows' || os === 'other' ? 'pc' : 'mac', running: t('running'), stopped: t('stopped'), default: t('default'), here: t('here'), blocked: t('machineBlocked'), engineDown: t('engineDown'), state: (s) => setupStateWord(s, t), hostShort: t(hostWordKey(os)), platform: (p) => (p === 'docker' ? t('platDocker') : p === 'lima' ? t('platLima') : p === 'host' ? t(hostWordKey(os)) : p || t('running')) })
 
-function NewMachineTile({ api, t }: { api: LayerfsApi, t: SetupT }): ReactNode {
-  return <button type="button" className={clsx(css.machine, css.newMachine)} onClick={() => { projectDialog.close(); openStorage(api, 'machines:new') }}>
-    <IconPlusOutlineRegular size={16} />
-    <span>{t('newMachine')}</span>
-  </button>
-}
+/** + New machine: Home's New machine page (the dialog closes). */
+const newMachine = (api: LayerfsApi) => () => { projectDialog.close(); openStorage(api, 'machines:new') }
 
 type StepState = { step: Step, state: 'pending' | 'running' | 'done' | 'failed' }
 
@@ -230,8 +285,6 @@ function pgMissing(problem: PgLoginProblem | 'url' | null, t: SetupT): string {
 }
 /** What the project starts from: nothing, or a copy of a folder on this computer. */
 type StartFrom = 'empty' | 'folder'
-/** Existing Stores shown before the list folds (the last-used first; the chosen one always shows). */
-const FOLD = 4
 /** The host machine in a summary line: This Mac, This PC or This computer, by the host's OS. */
 const hostWordKey = (os?: string): 'hostMac' | 'hostPc' | 'hostLinux' => (os === 'windows' ? 'hostPc' : os === 'macos' || os === undefined ? 'hostMac' : 'hostLinux')
 
@@ -254,6 +307,8 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const nameInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const details = useRef<HTMLDivElement>(null)
+  const storeSection = useRef<HTMLElement>(null)
+  const machineSection = useRef<HTMLElement>(null)
   const [name, setName] = useState('')
   // the name follows the folder until it is typed in
   const [nameTyped, setNameTyped] = useState(false)
@@ -264,16 +319,17 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const [pickerMissing, setPickerMissing] = useState(false)
   // null: the default (model.ts defaultStoreChoice), which follows the Stores and recent projects as they load
   const [choice, setChoice] = useState<StoreChoice | null>(null)
-  const [moveOpen, setMoveOpen] = useState(false)
-  const [showAll, setShowAll] = useState(false)
+  // All N Stores / All N machines open in place of the form
+  const [sub, setSub] = useState<'stores' | 'machines' | null>(null)
   const [attempted, setAttempted] = useState(false)
-  const [query, setQuery] = useState('')
   const [storeName, setStoreName] = useState<string | null>(null)
   const [url, setUrl] = useState('')
   const [pgUser, setPgUser] = useState('')
   const [pgPassword, setPgPassword] = useState('')
   const [sqliteMachine, setSqliteMachine] = useState<string | null>(null)
+  // PostgreSQL: where the first session runs, and the machines the person checked to attach
   const [pgChoice, setPgChoice] = useState<string | null>(null)
+  const [pgAdds, setPgAdds] = useState<string[]>([])
   const [steps, setSteps] = useState<StepState[] | null>(null)
   const [shown, setShown] = useState<CreatePlan | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -296,13 +352,18 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const fallback = defaultMachine(offered, blocks)
   const slug = slugify(name)
   const chosenSqlite = sqliteMachine ?? (existing?.machine ?? fallback)
-  // PostgreSQL: the first session's own machine (spec v23: nothing Store-wide)
-  const pgPicked = pgChoice && offered.some((m) => m.name === pgChoice) ? pgChoice : null
-  // the project's last attached machine, else the only attached one, else none: the person picks (never a guessed default)
-  const chosenPg = pgPicked ?? (existing ? pgDefaultMachine(existing, (data?.machines ?? []).filter((m) => !blocks.has(m.name))) : null)
-  const chosen = kind === 'sqlite' ? [chosenSqlite] : chosenPg ? [chosenPg] : []
-  // a pick not attached yet is attached by Create (createSteps); the dialog says so
-  const willAttach = kind === 'postgresql' && chosenPg && !(existing?.attached ?? []).some((a) => a.machine === chosenPg) ? chosenPg : null
+  // PostgreSQL: the machines already attached (kept: detaching is the project settings' job) and the ones checked to attach
+  const attachedNow = kind === 'postgresql' ? (existing?.attached ?? []).map((a) => a.machine) : []
+  const adds = kind === 'postgresql' ? pgAdds.filter((m) => offered.some((x) => x.name === m) && !attachedNow.includes(m)) : []
+  const pgChecked = [...attachedNow, ...adds]
+  // where the first session can run: a checked machine that is not broken and can run here (a stopped one has its Start)
+  const firstOptions = pgChecked.filter((m) => { const mm = data?.machines.find((x) => x.name === m); return !!mm && mm.state !== 'broken' && pickable(m, blocks) })
+  // the person's pick, else the project's last attached machine (or the only one), else the only option: never a guessed default
+  const pgDefault = existing ? pgDefaultMachine(existing, (data?.machines ?? []).filter((m) => !blocks.has(m.name))) : null
+  const chosenPg = pgChoice && firstOptions.includes(pgChoice) ? pgChoice
+    : pgDefault && firstOptions.includes(pgDefault) ? pgDefault : firstOptions.length === 1 ? firstOptions[0]! : null
+  // the first session's machine first, then the rest to attach (createSteps attaches each one not attached yet)
+  const chosen = kind === 'sqlite' ? [chosenSqlite] : chosenPg ? [chosenPg, ...adds.filter((m) => m !== chosenPg)] : []
   const running = steps !== null && !error && !failure
   useEffect(() => { onBusy(running) }, [running])
   const words = wordsOf(t, data?.computer?.os)
@@ -356,7 +417,9 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const ok: Record<Part, boolean> = {
     0: NAME.test(slug) && !nameError && !folderError && (!importing || !!source.trim()),
     1: existing ? storeUsable(existing) : NAME.test(chosenStoreName) && !storeNameError && (kind === 'sqlite' || (!!url.trim() && !urlError && !loginProblem)),
-    2: chosen.length > 0 && chosen.every((m) => offered.some((x) => x.name === m) && pickable(m, blocks)) && stopped.length === 0,
+    2: kind === 'sqlite'
+      ? chosen.length > 0 && chosen.every((m) => offered.some((x) => x.name === m) && pickable(m, blocks)) && stopped.length === 0
+      : !!chosenPg && adds.every((m) => offered.some((x) => x.name === m)) && stopped.length === 0,
   }
   const valid = !!data && ok[0] && ok[1] && ok[2]
 
@@ -394,94 +457,81 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   }
 
   const choose = (next: StoreChoice) => {
-    setChoice(next); setStoreName(null); setPgChoice(null); setSqliteMachine(null); setMoveOpen(false)
-    // the row opens in place: bring what it asks into view
-    requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    setChoice(next); setStoreName(null); setPgChoice(null); setPgAdds([]); setSqliteMachine(null)
+    // a new Store's panel opens under the tiles: bring it into view
+    if (next.kind !== 'existing') requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
-  // Edit on a stopped Create, or a submit with something missing: the name or folder, else the chosen row's panel
+  // Edit on a stopped Create, or a submit with something missing: the name or folder, the Store, else the machine
   const edit = (part: Part) => {
     if (part === 0) { (importing && !source.trim() ? folderInput : nameInput).current?.focus(); return }
-    if (part === 2 && existing && kind === 'sqlite') setMoveOpen(true)
-    requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    requestAnimationFrame(() => (part === 1 ? details.current ?? storeSection.current : machineSection.current)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
-  const head = <Head title={importing ? t('importTitle') : t('newTitle')} sub={importing ? t('importSub') : t('newSub')} t={t} back={running ? undefined : back} />
+  const storeKey = existing?.name ?? chosenStoreName
+  const keyLine = slug ? <span className={css.mono}>{storeKey ? `${storeKey}/${slug}` : slug}</span> : importing ? t('importSub') : t('newSub')
+  const head = <Head title={importing ? t('importTitle') : t('newTitle')} sub={keyLine} t={t} back={running ? undefined : back} />
   // the default Store follows the recent projects: wait for them (or their failure) so it does not jump
   if (!data || (recent.data === undefined && !recent.error)) return <>{head}<div className={css.body}><Loading read={view} t={t} /></div></>
 
   const partTitles: Record<Part, string> = { 0: t('name'), 1: t('store'), 2: t('stepMachine') }
-  const q = query.trim().toLowerCase()
-  // the last-used Store first, then by name; a long list folds after FOLD rows (the chosen one always shows)
-  const ordered = [...stores].sort((a, b) => Number(b.name === last?.name) - Number(a.name === last?.name) || a.name.localeCompare(b.name))
-  const matched = ordered.filter((s) => !q || s.name.toLowerCase().includes(q) || (s.postgresql?.target ?? '').toLowerCase().includes(q))
-  const folding = !q && !showAll && matched.length > FOLD + 1
-  const listed = folding ? matched.filter((s, i) => i < FOLD || s.name === existing?.name) : matched
+  // the last-used Store first, then the most recently used, then by name
+  const usedAt = new Map<string, number>()
+  for (const r of recent.data?.projects ?? []) {
+    const s = r.project.split('/')[0] ?? ''
+    usedAt.set(s, Math.max(usedAt.get(s) ?? 0, r.lastActivity))
+  }
+  const ordered = [...stores].sort((a, b) => Number(b.name === last?.name) - Number(a.name === last?.name) || (usedAt.get(b.name) ?? 0) - (usedAt.get(a.name) ?? 0) || a.name.localeCompare(b.name))
+  const storeKindOf = (s: StoreRow): StoreKind => (s.kind === 'postgresql' ? 'postgresql' : 'sqlite')
+  // the tab: only this kind's Stores; tiles hold usable ones (a broken one shows in All N with its fix)
+  const kindStores = ordered.filter((s) => storeKindOf(s) === kind)
+  const tileStores = capWith(kindStores.filter(storeUsable), TILE_CAP, (s) => s.name === existing?.name)
+  const kindTitle = kind === 'postgresql' ? t('kindPgTitle') : t('kindSqliteTitle')
+  // switching the tab chooses that kind's last-used Store, else a new one of that kind
+  const switchKind = (k: StoreKind) => {
+    if (k === kind) return
+    const first = ordered.find((s) => storeKindOf(s) === k && storeUsable(s))
+    choose(first ? { kind: 'existing', store: first.name } : { kind: k === 'postgresql' ? 'pg' : 'sqlite' })
+  }
   const moving = kind === 'sqlite' && existing && existing.machine !== chosenSqlite
-  const where = existing ? existing.name : kind === 'sqlite' ? t('sumNewSqlite') : t('sumNewPg')
-  const isOn = (c: StoreChoice) => (c.kind === 'existing' ? existing?.name === c.store : !existing && picked.kind === c.kind)
   const fellBack = choice === null && auto.fellBack && last
+  const countWords = (s: StoreRow) => { const n = s.projectsCount ?? s.projects.length; return n === 1 ? t('oneProject') : t('projects', { n }) }
+  const storeNote = (s: StoreRow) => storeKindOf(s) === 'postgresql'
+    ? `${s.postgresql?.target ?? ''}${s.name === last?.name ? ` · ${t('lastUsedNote')}` : ''}`
+    : [machineWord(s.machine ?? ''), s.name === last?.name ? t('lastUsedNote') : (s.projectsCount ?? s.projects.length) ? countWords(s) : null].filter(Boolean).join(' · ')
+  const mlist = kind === 'sqlite' ? machines : offered
+  const mcurrent = existing?.machine ?? null
+  const mfallback = !existing ? fallback : null
+  const toggleAdd = (m: string) => setPgAdds((had) => (had.includes(m) ? had.filter((x) => x !== m) : [...had, m]))
+  const pgTileList = kind === 'postgresql' ? pgTilesOf({ all: pgMachinesOf(data, existing), attached: existing?.attached ?? [], adds, removes: [], offered, blocks, words, t, lock: true }) : []
 
-  // what the chosen row needs, in place under it: the new Store's name and login, the machine, and anything to act on
-  const panel = <div ref={details} className={css.rowPanel}>
-    {creatingStore ? <Field label={t('storeName')} error={storeNameError} hint={storeConflictNotice ? null : t('storeNameHint')}>
-      <Input value={storeName ?? autoStoreName} className={css.mono} placeholder={autoStoreName || 'projects'} autoComplete="off" spellCheck={false}
-        onChange={(e) => setStoreName(e.target.value)} />
-    </Field> : null}
-    {storeConflictNotice ? <p className={css.storeConflictNotice} role="status">{t('storeNameAutoHint', { taken: slug, store: chosenStoreName })}</p> : null}
-    {creatingStore && kind === 'postgresql' ? <>
-      <Field label={t('url')} hint={t('urlHint')} error={urlError}>
-        <Input value={url} className={css.mono} placeholder="postgresql://db.internal:5432/app" autoComplete="off" spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
-      </Field>
-      {linuxLocalhost ? <PgLocalhostNotice message={t('urlLocalhostWarn')} actionLabel={t('urlLocalhostUseIpv4')} onReplace={() => setUrl(replaceLocalhostWithIpv4(url))} /> : null}
-      <div className={css.pair}>
-        <Field label={t('user')} error={attempted && loginProblem === 'user' ? t('needUser') : null}>
-          <Input value={pgUser} className={css.mono} autoComplete="off" spellCheck={false} aria-label={t('user')} onChange={(e) => setPgUser(e.target.value)} />
-        </Field>
-        <Field label={t('password')} error={attempted && loginProblem === 'password' ? t('needPassword') : null}>
-          <Input value={pgPassword} className={css.mono} type="password" autoComplete="new-password" spellCheck={false} aria-label={t('password')} onChange={(e) => setPgPassword(e.target.value)} />
-        </Field>
-      </div>
-      <p className={css.hint}>{t('passwordHint')}</p>
-    </> : null}
-    {existing && kind === 'sqlite' && !moveOpen
-      ? <p className={css.hint}>{t('storeOn', { machine: machineWord(existing.machine ?? '') })}{' '}
-        <button type="button" className={css.inlineLink} onClick={() => setMoveOpen(true)}>{t('moveStore')}</button></p>
-      : <Group label={kind === 'sqlite' ? t('storeFileOn') : t('sessionRunsOn')} hint={kind === 'sqlite' ? (existing ? undefined : t('storeFileHint')) : t('runsOnPg')}>
-        {kind === 'sqlite'
-          ? <LocationPicker machines={machines} value={chosenSqlite} onChange={setSqliteMachine} words={words} label={t('storeFileOn')}
-            current={existing?.machine ?? null} fallback={fallback} blocks={blocks}>
-            <NewMachineTile api={api} t={t} />
-          </LocationPicker>
-          : <LocationPicker machines={offered} value={chosenPg ?? ''} onChange={setPgChoice} words={words} label={t('sessionRunsOn')}
-            current={null} blocks={blocks}>
-            <NewMachineTile api={api} t={t} />
-          </LocationPicker>}
-        {existing && kind === 'sqlite'
-          ? <button type="button" className={css.inlineLink} onClick={() => { setMoveOpen(false); setSqliteMachine(null) }}>{t('keepStore')}</button>
-          : null}
-      </Group>}
-    {willAttach ? <p className={css.hint}>{t('pgWillAttach', { machine: willAttach })}</p> : null}
-    {moving ? <p className={css.warn}>{t('moveWarn', { store: existing!.name, machine: machineWord(chosenSqlite), n: Math.max(0, (existing!.projectsCount ?? existing!.projects.length) ) })}</p> : null}
-    {offered.length === 0 ? <p className={css.notice}>{t('noMachines')}</p> : null}
-    {/* Create starts no machine: each stopped one it needs has its own Start here */}
-    <StartFirst names={stopped} words={startWords} start={(m) => startMachine(api, m)} onStarted={view.reload} />
-    {attempted && !ok[1] && existing ? <span className={css.error} role="alert">{t('pickStore')}</span> : null}
-  </div>
-
-  const storeRow = (c: StoreChoice, glyph: StoreKind | 'plus', main: ReactNode, note: ReactNode, extra?: { tag?: ReactNode, broken?: boolean, title?: string | undefined, fix?: ReactNode }) => {
-    const on = isOn(c)
-    return <div key={c.kind === 'existing' ? c.store : `@${c.kind}`} className={css.storeItem}>
-      <div className={clsx(css.storeRowWrap, on && css.storeRowOn, extra?.broken && css.storeRowDisabled)}>
-        <button type="button" role="radio" aria-checked={on} disabled={extra?.broken} className={css.storeRowBtn} title={extra?.title} onClick={() => choose(c)}>
-          <span className={css.rowMark} aria-hidden="true">{glyph === 'plus' ? <IconPlusOutlineRegular size={14} /> : <StoreKindGlyph kind={glyph} size={16} />}</span>
-          <span className={css.storeName}>{main}</span>
-          {extra?.tag ?? null}
-          <span className={css.storeNote}>{note}</span>
-          {on ? <IconCheckOutlineRegular size={14} className={css.storeCheck} /> : null}
-        </button>
-        {extra?.fix ?? null}
-      </div>
-      {on ? panel : null}
-    </div>
+  // All N Stores / All N machines: the whole list in place of the form; picking one goes back
+  if (sub && !running) {
+    const back = () => setSub(null)
+    if (sub === 'stores') {
+      const groups = new Map<string, ListGroup>()
+      for (const s of [...kindStores].sort((a, b) => Number(b.name === last?.name) - Number(a.name === last?.name) || a.name.localeCompare(b.name))) {
+        const sKind = storeKindOf(s)
+        const label = sKind === 'postgresql' ? t('kindPgTitle') : machineWord(s.machine ?? '')
+        const fail = sKind === 'postgresql' ? formatSessionFailure(pgStoreFailure(s), null, t, s.name, s) : null
+        const broken = !storeUsable(s)
+        const g = groups.get(label) ?? { label, items: [] }
+        g.items.push({
+          key: s.name, mark: <StoreKindGlyph kind={sKind} size={15} />, name: s.name, search: `${s.machine ?? ''} ${s.postgresql?.target ?? ''}`,
+          note: fail ? fail.short : sKind === 'postgresql' ? s.postgresql?.target ?? '' : s.name === last?.name ? `${countWords(s)} · ${t('lastUsedNote')}` : countWords(s),
+          tone: fail ? 'warn' : undefined, title: fail?.message, selected: existing?.name === s.name, disabled: broken,
+          after: broken ? <Button type="button" variant="ghost" size="sm" onClick={() => { projectDialog.close(); openStorage(api, `store:${s.name}`) }}>{t('sfOpenStore')}</Button> : undefined,
+          onPick: () => { choose({ kind: 'existing', store: s.name }); back() },
+        })
+        groups.set(label, g)
+      }
+      return <>
+        <Head title={t('chooseStore')} sub={t('forProject', { name: slug || t('notNamed') })} t={t} onBack={back} />
+        <ChoiceList groups={[...groups.values()]} label={t('chooseStore')} placeholder={t('filterStoresList')} empty={t('noStoreMatch')} />
+        <ListFoot addLabel={kind === 'postgresql' ? t('connectPg') : t('newSqlite')} onAdd={() => { choose({ kind: kind === 'postgresql' ? 'pg' : 'sqlite' }); back() }} backLabel={t('back')} onBack={back} />
+      </>
+    }
+    if (kind === 'postgresql') return <PgListView t={t} api={api} tiles={pgTileList} sub={t('forProject', { name: slug || t('notNamed') })} onToggle={toggleAdd} onBack={back} />
+    return <MachineListView t={t} api={api} machines={mlist} value={chosenSqlite} current={mcurrent} fallback={mfallback} blocks={blocks} words={words}
+      sub={t('forProject', { name: slug || t('notNamed') })} onPick={(m) => { setSqliteMachine(m); back() }} onBack={back} />
   }
 
   return <form className={css.form} aria-busy={running}
@@ -504,80 +554,226 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
             </>}>
             <Input id={`${id}-folder`} ref={folderInput} value={source} className={css.mono} placeholder="/Users/me/code/shop" autoComplete="off" spellCheck={false} onChange={(e) => typeSource(e.target.value)} />
           </Field> : null}
-          <Field label={t('name')} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : importing && !nameTyped && source.trim() ? t('nameFollows') : null} id={`${id}-name`}
-            after={importing ? undefined : <Button type="button" variant="outline" size="sm" icon={<IconFolderOpenOutlineRegular size={14} />} onClick={() => chooseFrom('folder')}>{t('fromFolderBtn')}</Button>}>
-            <Input id={`${id}-name`} ref={nameInput} value={name} placeholder={t('namePlaceholder')} autoComplete="off" spellCheck={false} data-modal-autofocus="" onChange={(e) => { setName(e.target.value); setNameTyped(e.target.value.trim() !== '') }} />
+          <Field label={t('name')} hideLabel={!importing} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : importing && !nameTyped && source.trim() ? t('nameFollows') : null} id={`${id}-name`}
+            after={importing ? undefined : <Button type="button" variant="outline" size="sm" icon={<IconFolderOpenOutlineRegular size={14} />} aria-label={t('fromFolderBtn')} title={t('fromFolderBtn')} onClick={() => chooseFrom('folder')} />}>
+            <Input id={`${id}-name`} ref={nameInput} value={name} placeholder={importing ? t('namePlaceholder') : t('projectNamePlaceholder')} autoComplete="off" spellCheck={false} data-modal-autofocus="" onChange={(e) => { setName(e.target.value); setNameTyped(e.target.value.trim() !== '') }} />
           </Field>
 
-          <section className={css.field} aria-labelledby={`${id}-save`}>
-            <div className={css.saveHead}>
-              <h3 id={`${id}-save`} className={css.label}>{t('saveTo')}</h3>
-              {stores.length > FOLD + 1 ? <span className={css.saveFilter}>
-                <IconSearchOutlineRegular size={13} className={css.searchIcon} />
-                <input className={css.search} value={query} placeholder={t('filterStores', { n: stores.length })} aria-label={t('filterStores', { n: stores.length })}
-                  onChange={(e) => setQuery(e.target.value)} />
-              </span> : null}
-            </div>
-            {fellBack ? <p className={css.hint}>{t('lastFellBack', { store: last.name })}</p> : null}
-            <div className={css.storeList} role="radiogroup" aria-labelledby={`${id}-save`}>
-              {stores.length ? <div className={css.storeGroup}>{t('existingGroup')}</div> : null}
-              {listed.map((s) => {
-                const storeFail = s.kind === 'postgresql' ? formatSessionFailure(pgStoreFailure(s), null, t, s.name, s) : null
-                const broken = !storeUsable(s)
-                const count = s.projectsCount ?? s.projects.length
-                const sKind: StoreKind = s.kind === 'postgresql' ? 'postgresql' : 'sqlite'
-                return storeRow({ kind: 'existing', store: s.name }, sKind, s.name,
-                  <>{sKind === 'postgresql' ? `${t('kindPgTitle')} · ${s.postgresql?.target ?? ''}` : `${t('kindSqliteTitle')} · ${machineWord(s.machine ?? '')}`}{' · '}{count === 1 ? t('oneProject') : t('projects', { n: count })}</>,
-                  {
-                    tag: <>{s.name === last?.name ? <span className={css.lastUsed}>{t('lastUsed')}</span> : null}{storeFail ? <span className={clsx(css.storeStatusTag, broken ? css.storeStatusError : css.storeStatusWarn)}>{storeFail.short}</span> : null}</>,
-                    broken, title: storeFail?.message,
-                    fix: broken ? <Button type="button" variant="ghost" size="sm" className={css.storeFixBtn} onClick={() => { projectDialog.close(); openStorage(api, `store:${s.name}`) }}>{t('sfOpenStore')}</Button> : undefined,
-                  })
-              })}
-              {folding ? <button type="button" className={css.moreRow} onClick={() => setShowAll(true)}>{t('moreStores', { n: matched.length - listed.length })}</button>
-                : !q && showAll && matched.length > FOLD + 1 ? <button type="button" className={css.moreRow} onClick={() => setShowAll(false)}>{t('fewerStores')}</button> : null}
-              {stores.length && matched.length === 0 ? <p className={css.empty}>{t('noStoreMatch')}</p> : null}
-              <div className={css.storeGroup}>{t('newGroup')}</div>
-              {storeRow({ kind: 'sqlite' }, 'plus', t('newSqlite'), t('newSqliteNote'))}
-              {storeRow({ kind: 'pg' }, 'plus', t('connectPg'), t('newConnectionNote'))}
-            </div>
+          <section ref={storeSection} className={css.field} aria-labelledby={`${id}-store`}>
+            <SectionHead label={t('store')} id={`${id}-store`} right={
+              <div className={css.kindTabs} role="tablist" aria-label={t('storeKind')}>
+                {(['sqlite', 'postgresql'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={css.kindTab} onClick={() => switchKind(k)}>
+                  <StoreKindGlyph kind={k} size={12} />{k === 'postgresql' ? t('kindPgTitle') : t('kindSqliteTitle')}
+                  <span className={css.kindCount}>{stores.filter((s) => storeKindOf(s) === k).length}</span>
+                </button>)}
+              </div>} />
+            {fellBack ? <SectionNote>{t('lastFellBack', { store: last.name })}</SectionNote> : null}
+            {tileStores.length ? <TileGrid label={t('store')}>
+              {tileStores.map((s) => <ChoiceTile key={s.name} mark={<StoreKindGlyph kind={storeKindOf(s)} size={15} />} name={s.name} note={storeNote(s)}
+                selected={existing?.name === s.name} onSelect={() => choose({ kind: 'existing', store: s.name })} data={{ 'data-store': s.name }} />)}
+            </TileGrid> : null}
+            <TileActions all={kindStores.length > tileStores.length ? { label: t('allN', { n: kindStores.length }), onClick: () => setSub('stores') } : null}
+              add={{ label: kind === 'postgresql' ? t('connectPg') : t('newSqlite'), selected: creatingStore, onClick: () => { if (!creatingStore) choose({ kind: kind === 'postgresql' ? 'pg' : 'sqlite' }) } }} />
+            {creatingStore ? <div ref={details} className={css.newStorePanel}>
+              <Field label={t('storeName')} error={storeNameError} >
+                <Input value={storeName ?? autoStoreName} className={css.mono} placeholder={autoStoreName || 'projects'} autoComplete="off" spellCheck={false}
+                  onChange={(e) => setStoreName(e.target.value)} />
+              </Field>
+              {storeConflictNotice ? <p className={css.storeConflictNotice} role="status">{t('storeNameAutoHint', { taken: slug, store: chosenStoreName })}</p> : null}
+              {kind === 'postgresql' ? <>
+                <Field label={t('url')} info={t('urlHint')} error={urlError}>
+                  <Input value={url} className={css.mono} placeholder="postgresql://db.internal:5432/app" autoComplete="off" spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
+                </Field>
+                {linuxLocalhost ? <PgLocalhostNotice message={t('urlLocalhostWarn')} actionLabel={t('urlLocalhostUseIpv4')} onReplace={() => setUrl(replaceLocalhostWithIpv4(url))} /> : null}
+                <div className={css.pair}>
+                  <Field label={t('user')} error={attempted && loginProblem === 'user' ? t('needUser') : null}>
+                    <Input value={pgUser} className={css.mono} autoComplete="off" spellCheck={false} aria-label={t('user')} onChange={(e) => setPgUser(e.target.value)} />
+                  </Field>
+                  <Field label={t('password')} info={t('passwordHint')} error={attempted && loginProblem === 'password' ? t('needPassword') : null}>
+                    <Input value={pgPassword} className={css.mono} type="password" autoComplete="new-password" spellCheck={false} aria-label={t('password')} onChange={(e) => setPgPassword(e.target.value)} />
+                  </Field>
+                </div>
+              </> : null}
+            </div> : null}
+            {attempted && !ok[1] && existing ? <span className={css.error} role="alert">{t('pickStore')}</span> : null}
+          </section>
+
+          <section ref={machineSection} className={css.field} aria-labelledby={`${id}-machine`}>
+            <SectionHead id={`${id}-machine`} label={kind === 'sqlite' ? t('stepMachine') : t('attachedMachines')} info={kind === 'sqlite' ? t('locationHint') : t('pgAnyAttached')} />
+            {kind === 'sqlite' ? <>
+              <MachineGrid machines={machines} value={chosenSqlite} onChange={setSqliteMachine} words={words} label={t('stepMachine')}
+                current={mcurrent} fallback={mfallback} blocks={blocks}
+                allLabel={t('allN', { n: machines.length })} onAll={() => setSub('machines')} newLabel={t('newMachine')} onNew={newMachine(api)} />
+              {moving
+                ? <NoteLine>{transferWords(t, existing!, machineWord(chosenSqlite), Math.max(0, existing!.projectsCount ?? existing!.projects.length))}</NoteLine>
+                : null}
+            </> : <>
+              <PgGrid t={t} api={api} tiles={pgTileList} onToggle={toggleAdd} onAll={() => setSub('machines')}
+                // several machines could run the first session: the chosen one wears First session, the others offer to take it
+                tagOf={firstOptions.length > 1 ? (m) => (m === chosenPg ? <span className={css.tileTag}>{t('firstSession')}</span>
+                  : firstOptions.includes(m) ? <button type="button" className={clsx(css.tileTag, css.tileTagBtn)} data-needed={chosenPg ? undefined : ''} onClick={() => setPgChoice(m)}>{t('makeFirst')}</button> : null) : undefined} />
+              {attempted && !chosenPg ? <span className={css.error} role="alert">{pgChecked.length ? t('pickFirst') : t('needAttach')}</span> : null}
+            </>}
+            {(kind === 'sqlite' ? machines.length : pgTileList.length) === 0 ? <p className={css.notice}>{t('noMachines')}</p> : null}
+            {/* Create starts no machine: each stopped one it needs has its own Start here */}
+            <StartFirst names={stopped} words={startWords} start={(m) => startMachine(api, m)} onStarted={view.reload} />
           </section>
         </div>
       </fieldset>
     </div>
     <footer className={css.foot}>
-      <span className={css.footNote}>{t('footLine', { name: slug || t('notNamed'), where })}</span>
+      <span />
       <div className={css.footActions}>
         <Button type="button" variant="outline" disabled={running} onClick={() => projectDialog.close()}>{t('cancel')}</Button>
         <Button type="submit" variant="primary" disabled={running || !data} aria-busy={running} icon={running ? <StatusDot state="ongoing" size={13} /> : undefined}>
-          {running ? t('creating') : importing ? t('import') : t('create')}
+          {running ? t('creating')
+            : moving ? t(importing ? 'transferAndImport' : 'transferAndCreate')
+                : importing ? t('import') : t('create')}
         </Button>
       </div>
     </footer>
   </form>
 }
 
+/** All N machines: every machine the section offers, grouped Running, Stopped and Can't run here; picking one goes back. */
+function MachineListView({ t, api, machines, value, current, fallback, blocks, words, sub, onPick, onBack }: {
+  t: SetupT, api: LayerfsApi, machines: readonly Machine[], value: string, current: string | null, fallback: string | null | undefined
+  blocks: ReadonlyMap<string, TileBlock>, words: LocationWords, sub: string, onPick: (machine: string) => void, onBack: () => void
+}): ReactNode {
+  const groups: ListGroup[] = [{ label: t('grpRunning'), items: [] }, { label: t('grpStopped'), items: [] }, { label: t('grpCantRun'), items: [] }]
+  for (const m of machineOrder(machines, current ?? fallback, blocks)) {
+    const badge = current ? (m.name === current ? words.here : null) : m.name === fallback ? words.default : null
+    const p = machineTileParts(m, words, blocks.get(m.name), badge, value === m.name)
+    const g = blocks.has(m.name) || m.state === 'broken' ? 2 : isRunning(m) ? 0 : 1
+    groups[g]!.items.push({ key: m.name, mark: p.mark, name: m.name, note: p.note, tone: p.tone, selected: value === m.name, disabled: p.disabled, search: m.platform ?? '', onPick: () => onPick(m.name) })
+  }
+  return <>
+    <Head title={t('chooseMachine')} sub={sub} t={t} onBack={onBack} />
+    <ChoiceList groups={groups} label={t('chooseMachine')} placeholder={t('filterMachines')} empty={t('noMachineMatch')} />
+    <ListFoot addLabel={t('newMachine')} onAdd={newMachine(api)} backLabel={t('back')} onBack={onBack} />
+  </>
+}
+
+/** The SQLite transfer in one line: the Store, where to, its size, and who goes with it. */
+function transferWords(t: SetupT, store: StoreRow, to: string, others: number): string {
+  const size = store.size ? bytes(store.size.bytes) : null
+  return [t('transferTo', { store: store.name, to }), size, others === 1 ? t('othersGoOne') : others > 1 ? t('othersGo', { n: others }) : null].filter(Boolean).join(' · ')
+}
+
+/** One PostgreSQL machine tile: checked (attached, or to attach), what it shows, and whether it can change here. */
+interface PgTile { m: Machine, mark: ReactNode, checked: boolean, locked: boolean, disabled: boolean, note: string, tone?: 'warn' | 'accent' | undefined, group: 0 | 1 | 2 }
+
+/** The machines a PostgreSQL Store can be attached to (those that run PostgreSQL Sandboxes), and every one attached already. */
+function pgMachinesOf(data: StorageView | undefined, store: StoreRow | null | undefined): Machine[] {
+  const can = machinesFor(data, 'postgresql')
+  const extra = (store?.attached ?? []).map((a) => data?.machines.find((m) => m.name === a.machine)).filter((m): m is Machine => !!m && !can.some((x) => x.name === m.name))
+  return [...can, ...extra]
+}
+
+/**
+ * The PostgreSQL machine tiles: attached first (with how the Store answered
+ * from there), then those that can be attached now, then the rest (stopped,
+ * or not runnable here), which cannot be checked. `lock`: attached machines
+ * stay attached here (New project); otherwise unchecking one detaches it.
+ */
+function pgTilesOf({ all, attached, adds, removes, offered, blocks, words, t, lock }: {
+  all: readonly Machine[], attached: readonly PgAttached[], adds: readonly string[], removes: readonly string[], offered: readonly Machine[]
+  blocks: ReadonlyMap<string, TileBlock>, words: LocationWords, t: SetupT, lock: boolean
+}): PgTile[] {
+  const tiles = all.map((m): PgTile => {
+    const mark = <MachineGlyph platform={m.platform || m.name} os={isHostName(m.name) ? words.hostOs : undefined} size={15} />
+    const row = attached.find((a) => a.machine === m.name)
+    if (row) {
+      const removing = removes.includes(m.name)
+      const reach = row.reached === 'ok' ? (row.reach?.latencyMs != null ? t('pgReachOk', { ms: row.reach.latencyMs }) : t('reachable'))
+        : row.reached === 'failed' ? t('cantReach') : t('notChecked')
+      const note = removing ? t('willDetach') : isRunning(m) ? reach : `${t('stopped')} · ${reach}`
+      return { m, mark, checked: !removing, locked: lock, disabled: false, note, tone: removing || row.reached === 'failed' ? 'warn' : undefined, group: 0 }
+    }
+    if (offered.some((x) => x.name === m.name)) {
+      const adding = adds.includes(m.name)
+      return { m, mark, checked: adding, locked: false, disabled: false, note: adding ? t('willAttach') : words.platform?.(m.platform ?? '') ?? t('running'), tone: adding ? 'accent' : undefined, group: 1 }
+    }
+    const block = blocks.get(m.name)
+    return { m, mark, checked: false, locked: false, disabled: true, note: block ? machineNote(m, words, block) : m.state === 'broken' ? setupStateWord('broken', t) : t('stopped'), tone: block ? 'warn' : undefined, group: 2 }
+  })
+  return tiles.sort((a, b) => a.group - b.group || Number(isHostName(b.m.name)) - Number(isHostName(a.m.name)) || a.m.name.localeCompare(b.m.name))
+}
+
+/** The PostgreSQL machine tiles (checkboxes): at most TILE_CAP, every checked one shown, then All N machines and New machine. */
+function PgGrid({ t, api, tiles, onToggle, onAll, disabled, tagOf }: {
+  t: SetupT, api: LayerfsApi, tiles: PgTile[], onToggle: (machine: string) => void, onAll: () => void, disabled?: boolean | undefined
+  /** A tag on a checked tile (First session, or the button that makes it the first). */
+  tagOf?: ((machine: string) => ReactNode) | undefined
+}): ReactNode {
+  const shown = capChecked(tiles, TILE_CAP, (x) => x.checked)
+  return <>
+    {shown.length ? <CheckGrid label={t('attachedMachines')}>
+      {shown.map((x) => <ChoiceTile key={x.m.name} multi locked={x.locked} mark={x.mark}
+        name={x.m.name} note={x.note} tone={x.tone} selected={x.checked} disabled={disabled || x.disabled} title={x.locked ? `${x.m.name} · ${t('detachInSettings')}` : undefined}
+        onSelect={() => onToggle(x.m.name)} data={{ 'data-machine': x.m.name }} tag={x.checked ? tagOf?.(x.m.name) : undefined} />)}
+    </CheckGrid> : null}
+    <TileActions all={tiles.length > shown.length ? { label: t('allN', { n: tiles.length }), onClick: onAll } : null} add={{ label: t('newMachine'), onClick: newMachine(api) }} />
+  </>
+}
+
+/** All N machines for a PostgreSQL Store: checkboxes grouped Attached, Can attach and Can't attach now; the list stays open. */
+function PgListView({ t, api, tiles, sub, onToggle, onBack }: { t: SetupT, api: LayerfsApi, tiles: PgTile[], sub: string, onToggle: (machine: string) => void, onBack: () => void }): ReactNode {
+  const groups: ListGroup[] = [{ label: t('grpAttached'), items: [] }, { label: t('grpCanAttach'), items: [] }, { label: t('grpCantAttach'), items: [] }]
+  for (const x of tiles) {
+    groups[x.group]!.items.push({ key: x.m.name, mark: x.mark, name: x.m.name, note: x.note, tone: x.tone,
+      selected: x.checked, disabled: x.disabled, locked: x.locked, search: x.m.platform ?? '', onPick: () => onToggle(x.m.name) })
+  }
+  return <>
+    <Head title={t('chooseMachines')} sub={sub} t={t} onBack={onBack} />
+    <ChoiceList multi groups={groups.filter((g) => g.items.length)} label={t('attachedMachines')} placeholder={t('filterMachines')} empty={t('noMachineMatch')} />
+    <ListFoot addLabel={t('newMachine')} onAdd={newMachine(api)} backLabel={t('done')} onBack={onBack} />
+  </>
+}
+
 // ---------- configure ----------
 
 /** Configure: the Store, where it runs (a SQLite Store moves; a PostgreSQL Store's sessions run there), and Hide from sidebar. */
-function Configure({ api, t, project, back, onBusy }: { api: LayerfsApi, t: SetupT, project: ProjectRef, back?: DialogRequest | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+function Configure({ api, t, tl, project, back, onBusy }: { api: LayerfsApi, t: SetupT, tl: ListT, project: ProjectRef, back?: DialogRequest | undefined, onBusy: (busy: boolean) => void }): ReactNode {
   const view = useStorage(api)
   const platforms = usePlatforms(api)
+  const recent = useRecent(api)
   const [target, setTarget] = useState<string | null>(null)
   const [busy, setBusyState] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [sub, setSub] = useState(false)
+  // PostgreSQL: machines checked to attach and attached ones unchecked to detach, saved together
+  const [pgAdds, setPgAdds] = useState<string[]>([])
+  const [pgRemoves, setPgRemoves] = useState<string[]>([])
   const name = project.name ?? project.key.split('/')[1] ?? project.key
   const storeName = project.store ?? project.key.split('/')[0] ?? ''
   const store: StoreRow | undefined = view.data?.stores.find((s) => s.name === storeName)
   const setBusy = (value: string | null) => { setBusyState(value); onBusy(!!value) }
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label); setError(null)
-    try { await work(); setTarget(null) } catch (e) { setError(messageOf(e)) } finally { setBusy(null); view.reload() }
+    try { await work(); setTarget(null); setPgAdds([]); setPgRemoves([]) } catch (e) { setError(messageOf(e)) } finally { setBusy(null); view.reload() }
   }
-  const head = <Head title={name} sub={<span className={css.mono}>{project.key}</span>} t={t} back={busy ? undefined : back} />
-  const hide = hidden ? <span className={css.footNote}>{t('hidden')}</span>
-    : <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { sidebarHidden.hide(project.projectId ?? project.key); setHidden(true) }}>{t('hide')}</Button>
+  // the head's line: its sessions and when the last one ran (the key, until there is one)
+  const mine = (recent.data?.projects ?? []).filter((r) => (project.projectId && r.projectId === project.projectId) || r.project === project.key)
+  const sessions = mine.reduce((n, r) => n + r.sessionIds.length, 0)
+  const lastAt = mine.reduce((at, r) => Math.max(at, r.lastActivity), 0)
+  const headLine = sessions && lastAt
+    ? t('sessionsLast', { sessions: sessions === 1 ? t('oneSession') : t('sessions', { n: sessions }), ago: agoWords(lastAt, t) })
+    : <span className={css.mono}>{project.key}</span>
+  const head = <Head title={name} sub={headLine} subTitle={project.key} t={t} back={busy ? undefined : back} />
+  // Delete conversations (projects.removeConversations, matched by projectId when there is one): the project and its files stay
+  const gone = view.data && !view.data.stores.some((s) => s.name === storeName)
+  const deleteBody = gone ? (sessions === 1 ? tl('removeBodyOne') : tl('removeBodyMany', { n: sessions }))
+    : sessions === 1 ? tl('removeLiveOne') : tl('removeLiveMany', { n: sessions })
+  const hide = <>
+    <MoreMenu t={t} hidden={hidden} disabled={!!busy} onHide={() => { sidebarHidden.hide(project.projectId ?? project.key); setHidden(true) }}
+      onDelete={sessions ? () => setDeleting(true) : undefined} />
+    {deleting ? <ConfirmDialog onClose={() => setDeleting(false)} title={tl('removeTitle', { project: name })} body={deleteBody} action={tl('removeAction')}
+      labels={{ cancel: tl('cancel'), close: tl('close'), refusal: refusalLabels(tl) }}
+      run={() => removeProjectConversations(api, { key: project.key, ...(project.projectId ? { projectId: project.projectId } : {}) }).then(() => projectDialog.close())} /> : null}
+  </>
   if (!view.data) return <>{head}<div className={css.body}><Loading read={view} t={t} /></div></>
   if (!store) {
     return <>{head}
@@ -593,41 +789,52 @@ function Configure({ api, t, project, back, onBusy }: { api: LayerfsApi, t: Setu
   const machines = machinesFor(view.data, pg ? 'postgresql' : 'sqlite')
   const blocks = tileBlocks(view.data.machines, platforms, view.data.computer?.os)
   const startWords = startWordsOf(t)
-  const kindWords = pg ? t('kindPg') : t('kindSqlite')
   const pgFail = pg ? formatSessionFailure(pgStoreFailure(store), null, t, store.name, store) : null
-  const storeCard = <Group label={t('store')}>
+  const storeCard = <section className={css.field}>
+    <div className={css.labelRow}>
+      <h3 className={css.label}>{t('store')}</h3>
+      <button type="button" className={css.labelLink} onClick={() => { projectDialog.close(); openStorage(api, `store:${store.name}`) }}>{t('open')}</button>
+    </div>
     <div className={css.storeCard}>
-      <span className={css.kindMark}><StoreKindGlyph kind={store.kind} size={20} /></span>
+      <span className={css.tileMark} aria-hidden="true"><StoreKindGlyph kind={store.kind} size={18} /></span>
       <span className={css.kindText}>
         <span className={css.storeCardHead}>
           <span className={css.kindName}>{store.name}</span>
           {pg && pgFail ? <span className={clsx(css.storeStatusTag, store.state === 'broken' ? css.storeStatusError : css.storeStatusWarn)}>{pgFail.short}</span>
-            : pg && store.state === 'ready' ? <span className={css.storeStatusReady}>{t('pgReadyBadge')}</span> : null}
+            : null}
         </span>
-        <span className={css.kindBlurb}>{[kindWords, pg ? store.postgresql?.target : null, others === 1 ? t('sharedOne') : others ? t('shared', { n: others }) : t('alone')].filter(Boolean).join(' · ')}</span>
+        <span className={css.kindBlurb}>
+          {pg ? <span className={css.monoNote}>{store.postgresql?.target ?? ''}</span> : (isHostName(store.machine ?? '') ? t(hostWordKey(view.data.computer?.os)) : store.machine)}
+          {[store.size ? bytes(store.size.bytes) : null, others + 1 === 1 ? t('oneProject') : t('projects', { n: others + 1 })].filter(Boolean).map((w) => ` · ${w}`).join('')}
+        </span>
       </span>
-      <Button type="button" variant="outline" size="sm" className={css.openStoreBtn}
-        onClick={() => { projectDialog.close(); openStorage(api, `store:${store.name}`) }}>{t('sfOpenStore')}</Button>
     </div>
     {pgFail ? <p className={clsx(css.pgStoreNotice, store.state === 'broken' && css.pgStoreNoticeError)} role="alert">{pgFail.message}</p> : null}
-  </Group>
+  </section>
 
   const words = wordsOf(t, view.data?.computer?.os)
+  const hostWord = (m: string) => (isHostName(m) ? t(hostWordKey(view.data?.computer?.os)) : m)
   if (!pg) {
     const current = store.machine ?? ''
     const chosen = target ?? current
+    if (sub && !busy) {
+      return <MachineListView t={t} api={api} machines={machines} value={chosen} current={current} fallback={null} blocks={blocks} words={words}
+        sub={name} onPick={(m) => { setTarget(m === current ? null : m); setSub(false) }} onBack={() => setSub(false)} />
+    }
     return <>{head}
       <div className={css.body}><div className={css.fields}>
         {storeCard}
-        <Group label={t('stepMachine')} hint={t('locationHint')}>
-          <LocationPicker machines={machines} value={chosen} onChange={setTarget} words={words} label={t('stepMachine')} current={current} disabled={!!busy} blocks={blocks}>
-            <NewMachineTile api={api} t={t} />
-          </LocationPicker>
-        </Group>
-        {chosen !== current ? <p className={css.warn}>{t('moveWarn', { store: store.name, machine: chosen, n: others })}</p> : null}
-        {/* moving starts no machine: each stopped one it needs has its own Start here */}
-        {chosen !== current ? <StartFirst names={stoppedOf([current, chosen], view.data)} words={startWords} start={(m) => startMachine(api, m)} onStarted={view.reload} /> : null}
-        {error ? <p className={css.error} role="alert">{error}</p> : null}
+        <section className={css.field}>
+          <SectionHead label={t('stepMachine')} info={t('locationHint')} />
+          <MachineGrid machines={machines} value={chosen} onChange={(m) => setTarget(m === current ? null : m)} words={words} label={t('stepMachine')} current={current}
+            disabled={!!busy} blocks={blocks} allLabel={t('allN', { n: machines.length })} onAll={() => setSub(true)} newLabel={t('newMachine')} onNew={newMachine(api)} />
+          {chosen !== current
+            ? <NoteLine>{transferWords(t, store, hostWord(chosen), others)}</NoteLine>
+            : null}
+          {/* moving starts no machine: each stopped one it needs has its own Start here */}
+          {chosen !== current ? <StartFirst names={stoppedOf([current, chosen], view.data)} words={startWords} start={(m) => startMachine(api, m)} onStarted={view.reload} /> : null}
+          {error ? <p className={css.error} role="alert">{error}</p> : null}
+        </section>
       </div></div>
       <footer className={css.foot}>
         {hide}
@@ -646,38 +853,44 @@ function Configure({ api, t, project, back, onBusy }: { api: LayerfsApi, t: Setu
     </>
   }
   // a PostgreSQL Store has no machine of its own: each session runs on one of the machines attached to it
-  const reaches = store.attached ?? []
+  const attached = store.attached ?? []
+  const pgOffered = machinesFor(view.data, 'postgresql').filter((m) => pgPlaceable(m) && !blocks.has(m.name))
+  const adds = pgAdds.filter((m) => pgOffered.some((x) => x.name === m) && !attached.some((a) => a.machine === m))
+  const removes = pgRemoves.filter((m) => attached.some((a) => a.machine === m))
+  const tiles = pgTilesOf({ all: pgMachinesOf(view.data, store), attached, adds, removes, offered: pgOffered, blocks, words, t, lock: false })
+  const toggle = (m: string) => {
+    if (attached.some((a) => a.machine === m)) setPgRemoves((had) => (had.includes(m) ? had.filter((x) => x !== m) : [...had, m]))
+    else setPgAdds((had) => (had.includes(m) ? had.filter((x) => x !== m) : [...had, m]))
+  }
+  const changed = adds.length > 0 || removes.length > 0
+  const save = () => run('save', async () => {
+    await attachMachines(api, store.name, adds)
+    for (const m of removes) await detachMachine(api, store.name, m)
+  })
+  if (sub && !busy) return <PgListView t={t} api={api} tiles={tiles} sub={name} onToggle={toggle} onBack={() => setSub(false)} />
   return <>{head}
     <div className={css.body}><div className={css.fields}>
       {storeCard}
-      <Group label={t('runsOn')} hint={t('pgPlacedPerSession')}>
-        {reaches.length ? (
-          <div className={css.reachList}>
-            {reaches.map((c) => {
-              const machine = c.machine
-              const mInfo = view.data?.machines.find((m) => m.name === machine)
-              const err = c.reach?.error ?? null
-              const statusText = c.reached === 'ok'
-                ? (c.reach?.latencyMs != null ? t('pgReachOk', { ms: c.reach.latencyMs }) : t('pgReachOkPlain'))
-                : c.reached === 'failed'
-                  ? t('pgReachFailed')
-                  : t('pgReachUnchecked')
-              return <span key={machine} className={css.reachChip} data-reach={c.reached} title={err ?? undefined}>
-                <MachineGlyph platform={mInfo?.platform ?? 'unknown'} size={12} mono />
-                <span>{machine}</span>
-                <span className={css.reachSep} aria-hidden="true">·</span>
-                <span className={css.reachState}>{statusText}</span>
-              </span>
-            })}
-          </div>
-        ) : <p className={css.notice}>{t('pgNotConnectedYet')}</p>}
-      </Group>
-      {error ? <p className={css.error} role="alert">{error}</p> : null}
+      <section className={css.field}>
+        <SectionHead label={t('attachedMachines')} info={t('pgAnyAttached')} />
+        <PgGrid t={t} api={api} tiles={tiles} onToggle={toggle} onAll={() => setSub(true)} disabled={!!busy} />
+        {removes.length && others
+          ? <NoteLine>{t(others === 1 ? 'loseOne' : 'loseMany', { machines: removes.join(', '), n: others })}</NoteLine>
+          : !attached.length && !adds.length ? <NoteLine>{t('pgNotConnectedYet')}</NoteLine> : null}
+        {error ? <p className={css.error} role="alert">{error}</p> : null}
+      </section>
     </div></div>
     <footer className={css.foot}>
       {hide}
       <div className={css.footActions}>
-        <Button variant="primary" disabled={!!busy} onClick={() => projectDialog.close()}>{t('done')}</Button>
+        {changed
+          ? <>
+            <Button variant="outline" disabled={!!busy} onClick={() => { setPgAdds([]); setPgRemoves([]) }}>{t('cancel')}</Button>
+            <Button variant="primary" disabled={!!busy} icon={busy ? <StatusDot state="ongoing" size={13} /> : undefined} onClick={() => void save()}>
+              {busy ? t('saving') : t('save')}
+            </Button>
+          </>
+          : <Button variant="primary" disabled={!!busy} onClick={() => projectDialog.close()}>{t('done')}</Button>}
       </div>
     </footer>
   </>
@@ -708,7 +921,7 @@ function Pick({ api, t, tl }: { api: LayerfsApi, t: SetupT, tl: ListT }): ReactN
   const rank = (i: ProjectItem) => (i.availability.canRun || i.availability.canStart ? 0 : i.row.catalogState === 'removed' || i.row.catalogState === 'identity-mismatch' ? 2 : 1)
   items.sort((a, b) => rank(a) - rank(b) || sessionsOf(b.row) - sessionsOf(a.row) || nameOf(a.row).localeCompare(nameOf(b.row)))
   return <>
-    <Head title={t('pickTitle')} sub={t('pickSub')} t={t} />
+    <Head title={t('pickTitle')} sub={t('pickSub')} t={t} className={css.pickHead} />
     <div className={css.searchRow}>
       <IconSearchOutlineRegular size={15} className={css.searchIcon} />
       <input className={css.search} value={query} placeholder={t('search')} aria-label={t('search')} data-modal-autofocus="" onChange={(e) => setQuery(e.target.value)} />

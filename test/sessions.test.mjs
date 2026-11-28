@@ -1159,6 +1159,54 @@ test('Presets Reset deletes this home\'s project sessions only; loaded ones are 
   assert.ok(f.events.some((e) => e.type === 'layerfs-workspaces-changed' && e.data.project === 'demo/app'))
 })
 
+function removeFixture() {
+  const state = S.initialState()
+  state.sessions.bound = { sessionId: 'bound', kind: 'project', project: 'demo/app', sandbox: 'dsh-bound', anchor: '/a', scratch: '/s', state: 'closed' }
+  state.sessions.other = { sessionId: 'other', kind: 'project', project: 'live/app', anchor: '/a', scratch: '/s', state: 'closed' }
+  state.sessions.folder = { sessionId: 'folder', kind: 'folder', anchor: '/a', scratch: '/s', state: 'closed' }
+  state.pending.draft = { project: 'demo/app' }
+  const deleted = [], closed = []
+  const f = sessions({ state, lfs: { sandbox: { remove: async (name) => { closed.push(name); return { ok: true } } } } })
+  // `renamed` routes to the project's old address; `reused` is another project that took its address since.
+  const owners = { routed: { project: 'demo/app' }, renamed: { project: 'demo/old-name' }, reused: { project: 'demo/app' }, foreign: { project: 'live/app' } }
+  const ids = { routed: 'P1', renamed: 'P1', reused: 'P9', foreign: 'P2', bound: 'P1' }
+  const persistence = {
+    ownedSessionIds: () => Object.keys(owners),
+    ownerOf: (id) => owners[id],
+    projectIdOf: (id) => ids[id],
+    deleteSessions: async (list) => { deleted.push(...list); return list },
+  }
+  Object.assign(f.s.ctx, {
+    get: (name) => (name === 'sessionPersistence' ? persistence : undefined),
+    sessions: { get: () => undefined },
+    workspaceRegistry: { archiveSession: async () => {} },
+  })
+  Object.defineProperty(f.s, 'store', { value: { forget: () => {} } })
+  return { ...f, deleted, closed }
+}
+
+test('Remove on a project row deletes its conversations by identity, live project or not', async () => {
+  const f = removeFixture()
+  const removed = await f.s.deleteConversationsOfProject('demo/app', 'P1')
+  assert.deepEqual(removed, ['bound', 'draft', 'renamed', 'routed'], 'by identity, plus the address for a conversation that records none')
+  assert.deepEqual(f.deleted.sort(), removed)
+  assert.deepEqual(f.closed, ['dsh-bound'])
+  assert.deepEqual(Object.keys(f.state().sessions).sort(), ['folder', 'other'])
+  assert.deepEqual(f.state().pending, {})
+  const g = removeFixture()
+  assert.deepEqual(await g.s.deleteConversationsOfProject('demo/app'), ['bound', 'draft', 'reused', 'routed'], 'without an identity the address decides')
+})
+
+test('Delete on a conversation row deletes that project conversation only', async () => {
+  const f = removeFixture()
+  assert.deepEqual(await f.s.deleteConversation('renamed'), ['renamed'])
+  assert.deepEqual(await f.s.deleteConversation('bound'), ['bound'])
+  assert.deepEqual(f.deleted, ['renamed', 'bound'])
+  assert.deepEqual(Object.keys(f.state().sessions).sort(), ['folder', 'other'])
+  await assert.rejects(f.s.deleteConversation('folder'), /not a LayerFS project conversation/, 'a DSH folder conversation is not ours to delete')
+  await assert.rejects(f.s.deleteConversation('nope'), /not a LayerFS project conversation/)
+})
+
 // ---------------------------------------------------------------- checkpoint receipts
 
 const hex = (c) => c.repeat(66)
