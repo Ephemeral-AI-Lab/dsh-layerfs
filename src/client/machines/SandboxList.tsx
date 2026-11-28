@@ -15,7 +15,7 @@ import {
   IconFolderCloseRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
   Input, MenuItemButton, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { MenuSelect, MoreMenu, StatusDot, copyText, touchField } from '../ui/index.tsx'
+import { MenuSelect, MoreMenu, StatusDot, copyText, touchField, touchSegments } from '../ui/index.tsx'
 import { clockTime } from '../ui/locale-sync.ts'
 import { cachedAnswer } from '../ui/use-query.ts'
 import { useMachinesMaybe, type Translate } from './context.tsx'
@@ -785,6 +785,7 @@ export function SandboxList({
         />
         <SegmentedControl<SandboxListFilter>
           id={filterId}
+          className={touchSegments}
           label={t('sbListFilterLabel')}
           value={filter}
           onChange={setFilter}

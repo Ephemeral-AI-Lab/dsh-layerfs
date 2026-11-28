@@ -367,14 +367,6 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-@media (max-width: 540px) {
-  .bar {
-    flex-wrap: wrap;
-    padding: 4px 12px;
-    gap: 0 8px;
-  }
-}
-
 /* ---------- Jump to ---------- */
 
 /* doubled: over the headless Modal's own padding and gap */
@@ -524,6 +516,20 @@ button.crumb[aria-expanded='true'],
     font-size: 12px;
     line-height: 18px;
   }
+
+  .jumpInput {
+    min-height: var(--lfs-tap, 44px);
+    font-size: 16px;
+  }
+
+  .jumpGroup {
+    font-size: 12px;
+  }
+
+  .jumpItem {
+    min-height: var(--lfs-tap, 44px);
+    box-sizing: border-box;
+  }
 }
 
 @media (pointer: coarse), (max-width: 834px) {
@@ -565,81 +571,49 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-/* A phone: keep c2a28a3's natural wrapping (1 row at 480px, 2 rows at 375px),
-   collapse secondary tools into the 44px More menu, and keep tight vertical padding
-   so two 44px touch rows stay compact. */
-@media (max-width: 480px) {
-  .bar {
-    min-height: 0;
-    padding: 4px 10px;
-    gap: 0 4px;
-  }
+/* ---------- tablet & phone breadcrumbs + Option C Address field ---------- */
 
-  .history {
-    gap: var(--lfs-gap-control, 4px);
-  }
-
-  .crumbList {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .crumbList::-webkit-scrollbar {
-    display: none;
-  }
-
-  .crumb {
-    max-width: 100%;
-  }
-
-  .tools {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-    gap: var(--lfs-gap-control, 4px);
-    margin-left: auto;
-  }
-
-  .jumpField {
-    width: var(--lfs-tap, 44px);
-    min-width: var(--lfs-tap, 44px);
-    margin-inline-end: 0;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .jumpText,
-  .jumpKeys,
-  .secondaryTool,
-  .jobs {
-    display: none;
-  }
-
-  .moreTool {
-    display: inline-flex;
-  }
-
-  .addButton {
-    padding: 0 10px;
-  }
+.addrField,
+.addrEllipsis,
+.moreCount {
+  display: none;
 }
 
-/* Touch: the page showing is never the crumb that gets cut. The current crumb
-   keeps its natural width; the ancestors shrink or scroll away, and the list
-   is scrolled to the current page when it changes (NavBar's effect). */
+.crumbList {
+  overflow-x: hidden;
+}
+
+.crumbList:not([data-squeezed]) .crumbItem {
+  flex: none;
+}
+
+.crumbList[data-squeezed] .crumbItem:last-child,
+.crumbList[data-squeezed] .crumbCurrent {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crumbList[data-squeezed] .crumbCurrent .crumbLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbFold {
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.moreRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Touch: the bar keeps a single row, uses 8 px gap between controls, and never truncates the current crumb unless all ancestors are folded. */
 @media (pointer: coarse), (max-width: 834px) {
-  /* A tablet-or-phone tool cluster: no cluster narrower than 8 px. */
   .tools {
     gap: var(--lfs-gap-control, 8px);
-  }
-
-  .crumbList {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .crumbList::-webkit-scrollbar {
-    display: none;
   }
 
   .crumbItem:has(.crumbCurrent) {
@@ -656,4 +630,188 @@ button.crumb[aria-expanded='true'],
     text-overflow: clip;
     white-space: nowrap;
   }
+}
+
+.addrField {
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--lfs-tap, 44px);
+  padding: 0 12px 0 10px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.addrHome {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.addrEarlier {
+  flex: 0 100000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.addrParent {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.addrHere {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.addrSearch {
+  flex: none;
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  box-sizing: content-box;
+}
+
+@media (hover: hover) {
+  .addrField:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.addrField:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with the tactile address field + More menu. */
+@media (max-width: 640px) {
+  .bar {
+    padding: 4px 10px;
+    gap: 0 8px;
+  }
+
+  .crumbs,
+  .jumpField,
+  .forwardButton,
+  .secondaryTool:not(.countButton),
+  .jobs {
+    display: none;
+  }
+
+  .addrField {
+    display: flex;
+  }
+
+  .moreTool {
+    display: inline-flex;
+  }
+
+  .tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .bar {
+    padding: 4px 6px;
+    gap: 0 4px;
+  }
+
+  .secondaryTool,
+  .addText,
+  .addrEarlier {
+    display: none;
+  }
+
+  .addrField {
+    gap: 2px;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+
+  .addrField .crumbSep {
+    width: 10px;
+    height: 10px;
+    margin: 0 -1px;
+  }
+
+  .addrHere {
+    flex: 0 0 auto;
+    max-width: calc(100% - 76px);
+  }
+
+  .addrSearch {
+    width: 13px;
+    height: 13px;
+    padding-left: 0;
+  }
+
+  .addrEllipsis {
+    display: inline;
+    flex: none;
+    color: var(--dsw-alias-label-tertiary);
+  }
+
+  .addButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    padding: 0;
+  }
+
+  .addButton > span:not(.addText) {
+    margin: 0;
+  }
+
+  .moreCount {
+    display: inline-block;
+  }
+}
+
+/* Doctor findings count badge rides on More at <= 480 px. */
+.moreCount {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.moreCount[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
 }

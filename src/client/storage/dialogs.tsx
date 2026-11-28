@@ -4,13 +4,14 @@
  * host, which never keeps or answers it. PostgreSQL's own dialogs (Connect,
  * Edit connection, the attach picker) are in PgDialogs.tsx.
  */
+import clsx from 'clsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { bytes } from '../files/format.ts'
 import { useQuery } from '../files/use-query.ts'
-import { ConfirmDialog as SharedConfirmDialog, Contained, Field, MenuSelect, Notice, Refusal } from '../ui/index.tsx'
+import { ConfirmDialog as SharedConfirmDialog, Contained, Field, MenuSelect, Notice, Refusal, touchSegments } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { backupStateOf, bucketParts, canMove, diskFit, inHome, listStatusWords, reconnectOf, storeStateWords, storeWaitsFor, type BackupState, type Reconnect } from './model.ts'
 import { BucketProviderGlyph } from '../machines/icons.tsx'
@@ -221,7 +222,7 @@ function NewStoreDialog({ api, t, view, opened, initialPane, onClose, done, onDi
         <TileChoice label={t('kindOfStore')} value="sqlite" onChange={(v) => { if (v === 'postgresql') { onClose(); onDialog({ kind: 'connect' }) } }}
           options={[{ value: 'sqlite', label: t('sqlite'), icon: <StoreGlyph kind="sqlite" /> }, { value: 'postgresql', label: t('postgresql'), icon: <StoreGlyph kind="postgresql" /> }]} />
       ) : null}
-      <SegmentedControl<NewPane> id="lfs-new-store-sqlite" className={css.selfStart} value={pane} onChange={setPane} label={t('sqlite')}
+      <SegmentedControl<NewPane> id="lfs-new-store-sqlite" className={clsx(css.selfStart, touchSegments)} value={pane} onChange={setPane} label={t('sqlite')}
         options={[{ value: 'empty', label: t('storeEmpty') }, { value: 'restore', label: t('storeRestore') }]} />
       {pane === 'restore' ? (
         noBuckets ? (

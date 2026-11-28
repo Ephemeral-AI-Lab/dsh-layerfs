@@ -360,3 +360,22 @@
     row-gap: 6px;
   }
 }
+
+@media (pointer: coarse), (max-width: 834px) {
+  .dismiss {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .crumb {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .stoppedNotice summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+}

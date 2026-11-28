@@ -99,3 +99,14 @@
   gap: 8px;
   margin-top: 12px;
 }
+
+@media (pointer: coarse), (max-width: 834px) {
+  .emptyAction {
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .emptyAction :global(button),
+  .emptyAction :global(a[href]) {
+    min-height: var(--lfs-tap, 44px);
+  }
+}

@@ -574,11 +574,11 @@
 /* chevron · name · the kind's cells · ⋯ */
 .cols[data-kind='sqlite'],
 .head[data-kind='sqlite'] {
-  grid-template-columns: 20px minmax(160px, 1fr) 64px minmax(110px, 170px) 72px minmax(150px, 220px) 28px;
+  grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(160px, 1fr) 64px minmax(110px, 170px) 72px minmax(150px, 220px) max(28px, var(--lfs-tap-track, 0px));
 }
 .cols[data-kind='postgresql'],
 .head[data-kind='postgresql'] {
-  grid-template-columns: 20px minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) 28px;
+  grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) max(28px, var(--lfs-tap-track, 0px));
 }
 .cols {
   box-sizing: border-box;
@@ -742,10 +742,11 @@
     display: none;
   }
   .head[data-kind] {
-    grid-template-columns: 20px minmax(0, 1fr) 28px;
+    grid-template-columns: max(20px, var(--lfs-tap-track, 0px)) minmax(0, 1fr) max(28px, var(--lfs-tap-track, 0px));
     grid-template-areas: 'toggle main menu' '. cells cells';
     row-gap: 4px;
     height: auto;
+    min-height: max(44px, var(--lfs-tap, 44px));
     padding-block: 9px;
   }
   .head[data-kind] > .toggle {
@@ -813,7 +814,7 @@ li > .staticLine:active {
 }
 /* glyph · name · words · end · × */
 .attachedLine {
-  grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto 20px;
+  grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto max(20px, var(--lfs-tap-track, 0px));
 }
 /* glyph · name · Sandboxes · size */
 .projectLine {
@@ -864,5 +865,57 @@ li > .staticLine:active {
   .pane + .pane {
     border-inline-start: 0;
     border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+}
+
+/* Touch: filter pills, row toggles, row action menus, inline links, copy & detach. */
+@media (pointer: coarse), (max-width: 834px) {
+  .barActions {
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .barActions :global(button),
+  .kindAside :global(button),
+  .foot :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .tile {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .head[data-kind] {
+    height: auto;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .toggle,
+  .menuCell :global(button) {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .linkPlain {
+    min-height: var(--lfs-tap, 44px);
+    line-height: var(--lfs-tap, 44px);
+  }
+
+  .link,
+  .projectLine {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .copy,
+  .detach {
+    align-items: center;
+    justify-content: center;
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+    padding: 0;
+    margin: 0;
+  }
+
+  .groupCount {
+    font-size: 12px;
   }
 }

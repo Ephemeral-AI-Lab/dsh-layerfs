@@ -25,6 +25,8 @@ export const toneScope = tones.lfTone
 export const touchField = css.touchField
 /** A surface whose LinkButtons are thumb targets on the touch layout (a machine's tab panel). */
 export const touchLinks = css.touchLinks
+/** A DSH SegmentedControl whose segment tabs grow to thumb height on the touch layout. */
+export const touchSegments = css.touchSegments
 export { ConfirmDialog, type ConfirmDialogProps, type ConfirmForce, type ConfirmLabels } from './ConfirmDialog.tsx'
 
 // ---------- page shell ----------

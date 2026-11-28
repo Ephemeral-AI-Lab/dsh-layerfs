@@ -15,7 +15,7 @@ import { SetupCard, unset } from '../setup/SetupCard.tsx'
 import { missingWords } from '../setup/SetupDialog.tsx'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { EmptyState } from '../files/States.tsx'
-import { Card, FixContext, LoadError, Loading, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
+import { Card, FixContext, LoadError, Loading, Refusal, resolveFix, touchSegments, usePressGuard } from '../ui/index.tsx'
 import { isOverviewTab, type OverviewTab, type TabId } from './tabs.ts'
 import { BucketCards } from './BucketCards.tsx'
 import { StoreRows } from './StoreRows.tsx'
@@ -435,6 +435,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <SegmentedControl
               id="ov-stores-view"
+              className={touchSegments}
               label={t('ovStores')}
               value={bucketsShown ? 'buckets' : 'stores'}
               onChange={(next) => {

@@ -38,7 +38,7 @@ import type { Translate as FilesTranslate } from '../files/types.ts'
 import { WindowedText, type TextWindow } from '../files/WindowedText.tsx'
 import { HostError } from '../api.ts'
 import { readFilesPlace, watchFilesPlace, writeFilesPlace, type DetailKind, type FilesPlace, type FilesViewId } from '../storage/tabs.ts'
-import { LinkButton, Notice, touchField } from '../ui/index.tsx'
+import { LinkButton, Notice, touchField, touchSegments } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { LockGlyph, MountGlyph, SandboxGlyph, SystemGlyph } from './icons.tsx'
@@ -680,7 +680,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       {sandboxStopped ? <p className={machinesCss.filesStoppedLead} data-files-readonly={name}>{t('filesLeftNote', { name })}</p> : null}
       <div className={css.bar}>
         {offered(whole).length > 1 ? (
-          <SegmentedControl id={switchId} label={t('filesView')} value={shown}
+          <SegmentedControl id={switchId} className={touchSegments} label={t('filesView')} value={shown}
             options={offered(whole).map((id) => ({ value: id, label: viewName(id) })) as [never, ...never[]]} onChange={switchView} />
         ) : null}
         <form className={css.pathForm} onSubmit={submitPath} data-files-pathbar>

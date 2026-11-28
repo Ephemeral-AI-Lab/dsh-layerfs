@@ -1036,6 +1036,10 @@
     min-height: var(--lfs-control-h, 44px);
   }
 
+  .find input {
+    font-size: 16px;
+  }
+
   .tab {
     height: var(--lfs-row-h, 44px);
   }

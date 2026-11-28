@@ -4698,6 +4698,35 @@ button.mTile:focus-visible {
     min-height: var(--lfs-tap, 44px);
   }
 
+  .mBanner :global(button),
+  .mBanner :global(a[href]),
+  .sbStateBanner :global(button),
+  .sbStateBanner :global(a[href]),
+  .stateAction :global(button),
+  .stateAction :global(a[href]),
+  .sbFilter {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .mHeadMeta .sbMetaLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .mTech > summary,
+  .raw summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .tabWarnMark b,
+  .stripFlag,
+  .spSteps li::before {
+    font-size: 12px;
+  }
+
   /* A board cell's sentence, an image's registry and tag
      and the disk legend wrap to two lines instead of being cut: a touch
      tablet has the room, just not in one line. */
