@@ -72,7 +72,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
   color: var(--dsw-alias-state-business-primary);
 }
@@ -1040,7 +1040,7 @@
   padding: 9px 12px;
   box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-2);
   color: inherit;
   font: inherit;
@@ -1161,7 +1161,7 @@
   margin: 0;
   padding: 0 12px;
   border: 0.5px solid transparent;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -1221,7 +1221,7 @@
   margin: -2px -6px;
   padding: 2px 6px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-state-business-primary);
   font: inherit;
@@ -1240,7 +1240,7 @@
   align-self: flex-start;
   padding: 2px;
   gap: 2px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-field);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
 }
 
@@ -1251,7 +1251,7 @@
   height: 26px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -1275,7 +1275,7 @@
   gap: 12px;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
 }
 
 /* the head's Back in a list view, where the mark would be */
@@ -1312,7 +1312,7 @@
   height: 32px;
   padding: 0 10px 0 30px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -1350,7 +1350,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
 }
 
 .listRowOn {
@@ -1367,7 +1367,7 @@
   margin: 0;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1423,7 +1423,7 @@
   width: 14px;
   height: 14px;
   box-sizing: border-box;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   border: 1px solid var(--dsw-alias-border-l4);
   color: var(--dsw-alias-label-primary-inverted);
 }
@@ -1446,7 +1446,7 @@
   display: inline-flex;
   padding: 2px;
   gap: 2px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-field);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
 }
 
@@ -1457,7 +1457,7 @@
   height: 24px;
   padding: 0 10px;
   border: 0.5px solid transparent;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -1490,7 +1490,7 @@
   margin: 0;
   padding: 8px 10px;
   border: 0.5px solid color-mix(in oklab, var(--lf-tone-warning-fg) 45%, transparent);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
@@ -1548,7 +1548,7 @@
   height: 18px;
   padding: 0 7px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font: inherit;
   font-size: 11px;

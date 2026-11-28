@@ -77,7 +77,8 @@
 .pending {
   display: inline-block;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
   animation: pt-pending 1.6s var(--ds-ease-in-out) infinite;
 }
