@@ -358,6 +358,7 @@ button.crumb[aria-expanded='true'],
     width: auto;
     margin-inline-end: 2px;
     padding: 0 8px;
+    justify-content: center;
   }
 
   .jumpText,
@@ -366,14 +367,11 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 540px) {
   .bar {
     flex-wrap: wrap;
-  }
-
-  .crumbs {
-    flex: 1 1 200px;
-    min-width: 0;
+    padding: 4px 12px;
+    gap: 0 8px;
   }
 }
 
@@ -567,13 +565,14 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-/* A phone: two rows when needed (history + full-width breadcrumb on row 1,
-   compact search / Add / tools menu on row 2), each a thumb target. */
+/* A phone: keep c2a28a3's natural wrapping (1 row at 480px, 2 rows at 375px),
+   collapse secondary tools into the 44px More menu, and keep tight vertical padding
+   so two 44px touch rows stay compact. */
 @media (max-width: 480px) {
   .bar {
     min-height: 0;
-    padding: 6px 10px;
-    gap: 4px;
+    padding: 4px 10px;
+    gap: 0 4px;
   }
 
   .history {
