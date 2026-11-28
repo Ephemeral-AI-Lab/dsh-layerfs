@@ -8,12 +8,12 @@
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconArchiveOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTriangleRightFillRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconTriangleRightFillRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { listProjects, type ProjectRow } from '../picker/NewProjectForm.tsx'
 import { useQuery } from '../files/use-query.ts'
-import { usePressGuard } from '../ui/index.tsx'
+import { ConfirmDialog, MoreMenu, usePressGuard, type RefusalLabels } from '../ui/index.tsx'
 import { useHostEvents } from '../storage/hooks.ts'
 import type { StorageView, StoreRow } from '../storage/types.ts'
 import { projectAvailability, type ProjectAvailability } from './availability.ts'
@@ -29,6 +29,7 @@ import { formatSessionFailure, pgStoreFailure, type LocalizedFailure } from './s
 import { sessionReadiness, type SessionReadiness } from './session-readiness.ts'
 import { archivable, visibleProjectSessions } from './session-visibility.ts'
 import { primaryMachine, runsOn } from './setup/model.ts'
+import { ago, marksTip, ProjectMarks, shortAgo, type MarkContext } from './marks.tsx'
 
 interface SessionSummary { title?: string, blank?: boolean }
 /** DSH's session summaries (`sessions.list`), for live titles and unused drafts. */
@@ -92,6 +93,8 @@ export function useProjectData(api: LayerfsApi) {
     catalog, item,
     /** A machine's platform (docker, lima, …) for its mark. */
     platformOf: (machine: string) => storage.data?.machines.find((m) => m.name === machine)?.platform ?? machine,
+    /** This computer's OS, for the host machine's mark and name. */
+    hostOs: storage.data?.computer?.os,
     liveStores: storage.data ? new Set(storage.data.stores.map((x) => x.name)) : undefined,
     scratchKey: catalog.data?.scratchKey ?? null,
     reload: () => { catalog.reload(); storage.reload(); machines.reload() },
@@ -131,6 +134,11 @@ function ActionError({ api, t, error, store, storeRow }: { api: LayerfsApi, t: L
   </div>
 }
 
+/** Deletes one project conversation on this DSH for good (`sessions.delete`). */
+export function deleteConversation(api: Pick<LayerfsApi, 'op'>, sessionId: string): Promise<unknown> {
+  return api.op('sessions.delete', { sessionId })
+}
+
 /** Archives one conversation in DSH (`sessions.archive`): null when archived, else DSH's refusal in its own words. */
 export function archiveConversation(api: Pick<LayerfsApi, 'op'>, sessionId: string): Promise<string | null> {
   return api.op('sessions.archive', { sessionId }).then(() => null, (e: unknown) => String((e as Error)?.message ?? e))
@@ -138,8 +146,9 @@ export function archiveConversation(api: Pick<LayerfsApi, 'op'>, sessionId: stri
 
 /**
  * One conversation under a project: its title (a press opens it), the
- * readiness word beside it, its reason under the row, then Archive where DSH
- * can archive it ({@link archivable}). Readiness is words only: there is no
+ * readiness word beside it, its reason under the row, then Archive and
+ * Delete (confirmed, for good) where DSH can archive it ({@link archivable}):
+ * a running conversation offers neither. Readiness is words only: there is no
  * Open, Start or Open Store button on the row (docs/guide/entry-points.md).
  * A refused Archive reads "Not archived" with DSH's message as the tip and
  * one action, Try again (RV4 FAIL 2: no refusal is dropped).
@@ -149,7 +158,7 @@ export function archiveConversation(api: Pick<LayerfsApi, 'op'>, sessionId: stri
  * `disabled`, so keyboard focus is not dropped mid-open, and it is described
  * by the reason line under it.
  */
-export function SessionLine({ session, title, selected, t, failure, readiness, onOpen, onArchive }: {
+export function SessionLine({ session, title, selected, t, failure, readiness, onOpen, onArchive, onDelete }: {
   session: ProjectSession, title: string, selected: boolean, t: ListT
   /** The interrupted session's failure in words (its tip and failure code). */
   failure?: LocalizedFailure | null
@@ -159,8 +168,11 @@ export function SessionLine({ session, title, selected, t, failure, readiness, o
   onOpen: () => void | Promise<unknown>
   /** Archives it: null when done, else the refusal's message. */
   onArchive: () => Promise<string | null>
+  /** Deletes it for good once confirmed; a refusal rejects and stays in the dialog. */
+  onDelete?: () => Promise<unknown>
 }): ReactNode {
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   // An open can be refused by DSH (a stored-only row, an identity mismatch):
   // that answer belongs beside this row, not only at the project, and one Retry
@@ -204,7 +216,12 @@ export function SessionLine({ session, title, selected, t, failure, readiness, o
       {archivable(session) ? <Button className={clsx(css.iconButton, css.sessionAction)} variant="ghost" size="sm" icon={<IconArchiveOutlineRegular size={14} />} disabled={busy}
         aria-label={t('archiveSession', { session: title })} title={t('archiveSession', { session: title })} data-archive-session={session.sessionId}
         onClick={archive} /> : null}
+      {onDelete && archivable(session) ? <Button className={clsx(css.iconButton, css.sessionAction)} variant="ghost" size="sm" icon={<IconTrashOutlineRegular size={14} />} disabled={busy}
+        aria-label={t('deleteSession', { session: title })} title={t('deleteSession', { session: title })} data-delete-session={session.sessionId}
+        onClick={() => setDeleting(true)} /> : null}
     </li>
+    {deleting && onDelete ? <ConfirmDialog onClose={() => setDeleting(false)} title={t('deleteTitle', { session: title })} body={t('deleteBody')} action={t('deleteAction')}
+      labels={{ cancel: t('cancel'), close: t('close'), refusal: refusalLabels(t) }} run={onDelete} /> : null}
     {reason ? <li className={css.sessionReason} id={reasonId} data-session-reason={readiness.key} data-session-failure={interrupted ? failure?.code : undefined}>
       <span>{reason}</span>
     </li> : null}
@@ -220,10 +237,30 @@ export function SessionLine({ session, title, selected, t, failure, readiness, o
   </>
 }
 
+export function refusalLabels(t: ListT): RefusalLabels {
+  return {
+    category: (kind) => kind === 'usage' ? t('refusalUsage') : kind === 'unavailable' ? t('refusalUnavailable') : kind === 'unknown' ? t('refusalUnknown') : t('refusalRefusal'),
+    inTheWay: t('inTheWay'),
+    kind: (kind) => kind.charAt(0).toUpperCase() + kind.slice(1),
+    phase: (phase) => t('phase', { phase }),
+    operation: (op) => t('operation', { op }),
+  }
+}
+
+/**
+ * Deletes a Removed project's conversations on this DSH (`projects.removeConversations`);
+ * the host refuses while LayerFS still has the project.
+ */
+export function removeProjectConversations(api: Pick<LayerfsApi, 'op'>, project: Pick<ProjectRow, 'key' | 'projectId'>): Promise<unknown> {
+  return api.op('projects.removeConversations', { project: project.key, ...(project.projectId ? { projectId: project.projectId } : {}) })
+}
+
 /** One sidebar row (§4). */
-function SidebarRow({ item, showStore, api, titles, t, onChanged }: { item: ProjectItem, showStore: boolean, api: LayerfsApi, titles: Record<string, SessionSummary>, t: ListT, onChanged: () => void }): ReactNode {
+function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles, t, onChanged }: { item: ProjectItem, showStore: boolean, hideKey: string, lastActivity: number, marks: MarkContext, api: LayerfsApi, titles: Record<string, SessionSummary>, t: ListT, onChanged: () => void }): ReactNode {
   const { row: project, availability } = item
   const [open, setOpen] = useState(false)
+  // a project LayerFS no longer has offers no New session (its settings hold Delete conversations)
+  const gone = project.catalogState === 'removed'
   const actions = useActions(api, onChanged)
   const storeName = storeOf(project)
   // A name two listed projects share carries its Store, on screen and in every accessible name.
@@ -252,18 +289,33 @@ function SidebarRow({ item, showStore, api, titles, t, onChanged }: { item: Proj
   const archiveFail = read.error ? formatSessionFailure(null, errorMessage(read.error, t), t, storeName, item.store) : null
   const hasInterruptedFailure = sessions.some((s) => s.executionState === 'interrupted' && !!formatSessionFailure(s.failure, s.error, t, storeName, item.store))
   return <li data-layerfs-project={idOf(project)} data-ready={availability.canRun || undefined} className={css.projectItem}>
-    <div className={clsx(css.projectRow, !availability.canRun && css.inactive)} data-open={open || undefined} data-actions={availability.canStart ? 1 : 2}>
+    <div className={clsx(css.projectRow, !availability.canRun && css.inactive)} data-open={open || undefined} data-actions={availability.canStart || gone ? 2 : 3}>
       <button className={css.projectToggle} type="button"
         title={`${nameOf(project)} · ${storeName}${where ? ` · ${where}` : ''}`} aria-expanded={open} aria-label={t('expandProject', { project: label })} onClick={() => setOpen(!open)}>
         <LeadingSlot open={open} />
         <span className={css.title}>{nameOf(project)}{showStore ? <span className={css.store}> · {storeName}</span> : null}</span>
-        {!availability.canRun && availability.state !== 'checking' ? <span className={clsx(css.why, storeFail && css.whyError)} title={blockedTip}>{statusWord}</span> : null}
+        {gone
+          ? <span className={css.tag} title={blockedTip}>{statusWord}</span>
+          : !availability.canRun && availability.state !== 'checking'
+            ? <span className={clsx(css.why, storeFail && css.whyError)} title={blockedTip}>{statusWord}</span>
+            : availability.canStart ? null
+              : <span className={css.meta} title={[marksTip(item, marks), lastActivity ? t('lastSessionTip', { ago: ago(lastActivity, t) }) : ''].filter(Boolean).join(' · ')}>
+                <ProjectMarks item={item} ctx={marks} />
+                {lastActivity ? <span className={css.when}>{shortAgo(lastActivity, t)}</span> : null}
+              </span>}
       </button>
       <span className={css.rowActions}>
         <Button className={css.iconButton} variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={14} />} aria-label={t('configure', { project: label })} title={t('configure', { project: label })}
           onClick={() => projectDialog.open({ mode: 'configure', project: { key: project.key, projectId: project.projectId, name: nameOf(project), store: storeName } })} />
+        {/* Home's row menu, plus Hide from sidebar (only hides the row in this browser: nothing is deleted, a newer session shows it again) */}
+        <MoreMenu className={css.iconButton} label={t('projectMore', { project: label })}>
+          {(close) => <>
+            {gone ? null : <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); openStorage(api, `project:${project.key}`) }}>{t('openInHome')}</MenuItemButton>}
+            <MenuItemButton icon={<IconCloseOutlineRegular size={14} />} onSelect={() => { close(); sidebarHidden.hide(hideKey) }}>{t('hideProject', { project: label })}</MenuItemButton>
+          </>}
+        </MoreMenu>
         {/* While the new session opens the button stays focusable (aria-disabled, presses ignored): disabling it dropped focus to the page. */}
-        {availability.canStart ? null : <Button className={css.iconButton} variant="ghost" size="sm" disabled={!availability.canRun} aria-disabled={actions.busy || undefined} icon={<IconPlusOutlineRegular size={14} />}
+        {availability.canStart || gone ? null : <Button className={css.iconButton} variant="ghost" size="sm" disabled={!availability.canRun} aria-disabled={actions.busy || undefined} icon={<IconPlusOutlineRegular size={14} />}
           aria-label={t('newSession', { project: label })} aria-description={sessionReason} title={sessionReason ?? t('newSession', { project: label })}
           onClick={() => { if (actions.busy) return; setOpen(true); void actions.create(project) }} />}
         {availability.canStart
@@ -288,7 +340,8 @@ function SidebarRow({ item, showStore, api, titles, t, onChanged }: { item: Proj
           readiness={readiness}
           failure={sessionFail}
           onOpen={() => resume(session.sessionId)}
-          onArchive={() => archiveConversation(api, session.sessionId).then((refusal) => { if (refusal === null) read.reload(); return refusal })} />
+          onArchive={() => archiveConversation(api, session.sessionId).then((refusal) => { if (refusal === null) read.reload(); return refusal })}
+          onDelete={() => deleteConversation(api, session.sessionId).then(() => { read.reload(); onChanged() })} />
       }) : !read.error && !read.loading ? <li className={css.notice}>{t('noSessions')}</li> : null}
     </ul> : null}
   </li>
@@ -303,9 +356,10 @@ export function missingKey(rows: readonly { row: { key: string, catalogState?: u
 export function useSidebarProjects(api: LayerfsApi, sessionSource?: SessionSource) {
   const summaries = useSummaries(sessionSource)
   const hidden = useSyncExternalStore(sidebarHidden.subscribe, sidebarHidden.get)
+  const shown = useSyncExternalStore(sidebarHidden.subscribe, sidebarHidden.getShown)
   const data = useProjectData(api)
   const recent = useRecent(api)
-  const rows = recent.data ? sidebarProjects(recent.data.projects, data.catalog.data ? data.catalog.data.rows : null, hidden, data.liveStores) : null
+  const rows = recent.data ? sidebarProjects(recent.data.projects, data.catalog.data ? data.catalog.data.rows : null, hidden, data.liveStores, shown) : null
   // A project with sessions the catalog doesn't list yet (just created): read the catalog again,
   // once per such set of projects. A catalog read that still lacks them (or was refused) is a
   // result, not a reason to read again on the next sessions poll.
@@ -313,8 +367,17 @@ export function useSidebarProjects(api: LayerfsApi, sessionSource?: SessionSourc
   const asked = useRef<string | null>(null)
   useEffect(() => { if (missing && asked.current !== missing) { asked.current = missing; data.catalog.reload() } }, [missing])
   return {
-    items: rows?.map((r) => ({ ...data.item(r.row), showStore: r.showStore, hideKey: r.hideKey })) ?? null,
+    // lastActivity is when its newest session ran; a project added without one has none to show
+    items: rows?.map((r) => ({ ...data.item(r.row), showStore: r.showStore, hideKey: r.hideKey, sessionCount: r.sessions, lastActivity: r.sessions ? r.lastActivity : 0 })) ?? null,
+    /** A catalog row joined to its Store and machines (the chooser's rows). */
+    item: data.item,
+    marks: { platformOf: data.platformOf, hostOs: data.hostOs },
     scratchKey: data.scratchKey,
+    /** Every project LayerFS lists (Projects in sidebar offers them), and when each was last used here. */
+    catalog: data.catalog.data?.rows ?? null,
+    lastUsed: (key: string, projectId?: string) => Math.max(0, ...(recent.data?.projects ?? []).filter((r) => (projectId && r.projectId === projectId) || r.project === key).map((r) => r.lastActivity)),
+    /** How many conversations it has on this DSH. */
+    sessionsOf: (key: string, projectId?: string) => (recent.data?.projects ?? []).filter((r) => (projectId && r.projectId === projectId) || r.project === key).reduce((n, r) => n + r.sessionIds.length, 0),
     error: recent.error ?? data.catalog.error,
     titles: summaries.byId,
     reload: () => { recent.reload(); data.reload() },
@@ -322,9 +385,15 @@ export function useSidebarProjects(api: LayerfsApi, sessionSource?: SessionSourc
 }
 export type SidebarData = ReturnType<typeof useSidebarProjects>
 
-/** The sidebar's LayerFS list (§4): project rows. */
+/** Rows the sidebar shows before Show N more. */
+export const SIDEBAR_FOLD = 8
+
+/** The sidebar's LayerFS list (§4): project rows, folded after SIDEBAR_FOLD (the selected session's project always shows). */
 export function SidebarProjects({ api, t, data }: { api: LayerfsApi, t: ListT, data: SidebarData }): ReactNode {
   const { items } = data
+  const [all, setAll] = useState(false)
+  const folding = !!items && items.length > SIDEBAR_FOLD + 1
+  const listed = items && folding && !all ? items.slice(0, SIDEBAR_FOLD) : items
   return <div className={css.tree}>
     {data.error ? <div className={css.notice} role="alert">{t('failed', { message: errorMessage(data.error, t) })}<Button variant="ghost" size="sm" onClick={data.reload}>{t('retry')}</Button></div> : null}
     {!items && !data.error && <div className={css.notice}>{t('loading')}</div>}
@@ -333,6 +402,12 @@ export function SidebarProjects({ api, t, data }: { api: LayerfsApi, t: ListT, d
       <div className={css.emptyActions}>
         <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={14} />} onClick={() => projectDialog.open({ mode: 'new' })}>{t('newProject')}</Button>
       </div>
-    </div> : <ul className={css.projects}>{items.map((item) => <SidebarRow key={idOf(item.row)} item={item} showStore={item.showStore} api={api} titles={data.titles} t={t} onChanged={data.reload} />)}</ul>)}
+    </div> : <>
+      <ul className={css.projects}>{(listed ?? []).map((item) => <SidebarRow key={idOf(item.row)} item={item} showStore={item.showStore} hideKey={item.hideKey} lastActivity={item.lastActivity} marks={{ t, ...data.marks }} api={api} titles={data.titles} t={t} onChanged={data.reload} />)}</ul>
+      {folding ? <button type="button" className={css.foldRow} aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? <IconChevronUpOutlineRegular size={12} /> : <IconChevronDownOutlineRegular size={12} />}
+        <span>{all ? t('showFewer') : t('showMore', { n: items.length - SIDEBAR_FOLD })}</span>
+      </button> : null}
+    </>)}
   </div>
 }
