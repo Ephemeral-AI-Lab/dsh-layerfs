@@ -133,7 +133,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
 
@@ -193,7 +193,7 @@
   margin: 8px 0 0;
   padding: 10px 12px;
   overflow: auto;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-family: var(--ds-font-family-code);
   font-size: 12px;
@@ -260,14 +260,14 @@
   position: relative;
   height: 4px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-border-l2);
 }
 
 .segment > span {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
   transition: width 240ms ease;
 }
@@ -364,7 +364,7 @@
   min-width: 0;
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-field);
   background: none;
   color: inherit;
   font: inherit;
@@ -448,7 +448,7 @@
   gap: 8px;
   margin: 8px 0 8px 32px;
   padding: 12px 14px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
 
@@ -628,7 +628,7 @@
   margin: 4px 0 0;
   padding: 8px 10px;
   overflow: auto;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-family: var(--ds-font-family-code);
   font-size: 12px;
@@ -749,7 +749,7 @@
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;

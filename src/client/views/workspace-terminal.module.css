@@ -28,7 +28,7 @@
   flex-shrink: 0;
   padding: 0 6px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   color: var(--dsw-alias-label-secondary);
   line-height: 1.6;
@@ -58,7 +58,7 @@
   padding: 10px 10px 8px;
   overflow-y: auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 9px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-markdown-code-block);
   font-size: 11px;
   overscroll-behavior: contain;

@@ -1,0 +1,16 @@
+/*
+ * Corner radius vocabulary (docs: /data/work/cards/UI-REDESIGN/RADIUS-PLAN-zh.md, plan A).
+ * Every border-radius in src/client uses one of these, or 0 / 50% / inherit.
+ * The three tiers we own are control / card, plus DSH's Modal (--dsw-radius-panel);
+ * field and float only follow DSH Input and Menu so our look-alikes match them.
+ */
+:global(body) {
+  --lf-radius-mark: 2px;                         /* legend swatches, line samples, chart columns, text highlights */
+  --lf-radius-token: var(--dsw-radius-xs);       /* 4: branch / image tag / inline code, icon buttons <= 24px, inline focus rings */
+  --lf-radius-control: var(--dsw-radius-sm);     /* 8: own controls, row hover, icon tiles, notices, blocks inside a card or dialog */
+  --lf-radius-field: var(--dsw-radius-md);       /* 12: 32-36px fields and segmented tracks, as DSH Input / SegmentedControl */
+  --lf-radius-float: var(--dsw-radius-lg);       /* 16: popovers and floating panels, as DSH Menu / HoverCard */
+  --lf-radius-card: var(--dsw-radius-xl);        /* 20: top-level page containers: cards, table frames, panels, drawers */
+  --lf-radius-panel: var(--dsw-radius-panel);    /* 28: modals, as DSH Modal */
+  --lf-radius-pill: 999px;                       /* status and count badges, every thin bar and its fill */
+}

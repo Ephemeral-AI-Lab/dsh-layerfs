@@ -43,7 +43,7 @@
   margin: -4px 0 0 -6px;
   padding: 2px 6px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -67,7 +67,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
@@ -212,7 +212,7 @@
 .warn {
   margin: 0;
   padding: 8px 12px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
   font-size: 12px;
@@ -234,7 +234,7 @@
   box-sizing: border-box;
   margin: 0;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-2);
   color: inherit;
   font: inherit;
@@ -289,7 +289,7 @@
 }
 
 .tickSquare {
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
 }
 
 .tickOn {
@@ -316,7 +316,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
 }
@@ -345,7 +345,7 @@
 .storeConflictNotice {
   margin: 0;
   padding: 6px 10px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
   font-size: 12px;
@@ -355,7 +355,7 @@
 /* Existing Stores: a search and rows in one bordered list; the step pane scrolls, the list does not. */
 .storeList {
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   margin-top: -8px;
 }
 
@@ -368,7 +368,7 @@
   gap: 8px;
   padding: 0 12px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md) var(--dsw-radius-md) 0 0;
+  border-radius: var(--lf-radius-control) var(--lf-radius-control) 0 0;
   background: var(--dsw-alias-bg-layer-2);
 }
 
@@ -417,7 +417,7 @@
 }
 
 [role='radiogroup'] > .storeRowWrap:last-child {
-  border-radius: 0 0 var(--dsw-radius-md) var(--dsw-radius-md);
+  border-radius: 0 0 var(--lf-radius-control) var(--lf-radius-control);
 }
 
 .storeRowBtn {
@@ -465,7 +465,7 @@
 .storeStatusReady {
   flex: none;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
   line-height: 16px;
@@ -494,7 +494,7 @@
   gap: 12px;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
 }
 
 .storeCardHead {
@@ -512,7 +512,7 @@
 .pgStoreNotice {
   margin: 0;
   padding: 8px 12px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
   font-size: 12px;
@@ -536,7 +536,7 @@
   gap: 6px;
   padding: 4px 10px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
@@ -592,7 +592,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
 }
@@ -638,7 +638,7 @@
 .badge {
   margin-left: auto;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
   line-height: 16px;
@@ -665,7 +665,7 @@
   gap: 8px;
   margin-bottom: 20px;
   padding: 12px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-1);
 }
 
@@ -804,7 +804,7 @@
   align-items: center;
   gap: 4px;
   padding: 0 4px 0 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
 }
 
 @media (hover: hover) {
@@ -822,7 +822,7 @@
   gap: 12px;
   padding: 8px 12px;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -846,7 +846,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
@@ -988,7 +988,7 @@
 .lastUsed {
   flex: none;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
   line-height: 16px;
@@ -1047,7 +1047,7 @@
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   border: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
 }
@@ -1105,7 +1105,7 @@
   width: min(200px, 50%);
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
 }
 
 .saveFilter .search {

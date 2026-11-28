@@ -75,7 +75,7 @@
 .tile {
   min-width: 0;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -191,7 +191,7 @@
   gap: 2px;
   height: 28px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
 
@@ -202,7 +202,7 @@
   justify-content: center;
   min-width: 4px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-mark);
   transition: opacity 120ms ease;
 }
 
@@ -273,7 +273,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-mark);
   background: var(--part);
 }
 
@@ -463,7 +463,7 @@
   min-width: 0;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: 12px;
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-bg-base);
 }
 
@@ -513,7 +513,7 @@
 .projectSort:focus-visible {
   outline: 2px solid var(--dsw-alias-link);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-token);
 }
 
 .projectRows {
@@ -599,7 +599,7 @@
   max-width: 40%;
   padding: 0 5px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-settings-card-fill);
   font-family: var(--ds-font-family-code);
   font-size: 11px;
@@ -640,7 +640,7 @@
   width: 100%;
   height: 3px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -648,7 +648,7 @@
   display: block;
   height: 100%;
   margin-inline-start: auto;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-label-tertiary);
 }
 
@@ -667,7 +667,7 @@
   align-items: center;
   gap: 4px;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--lf-tone-success-bg);
   font-size: 11px;
@@ -718,7 +718,7 @@
 
 .statePill {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-settings-card-fill);
   font-size: 11px;

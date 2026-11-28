@@ -95,7 +95,7 @@
   height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -140,7 +140,7 @@ span.crumb {
   margin-left: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -234,7 +234,7 @@ button.crumb[aria-expanded='true'],
 .toolCount {
   min-width: 16px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
   line-height: 18px;
@@ -260,7 +260,7 @@ button.crumb[aria-expanded='true'],
   padding: 0 8px 0 10px;
   box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -303,7 +303,7 @@ button.crumb[aria-expanded='true'],
   padding: 0 10px;
   box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -335,14 +335,14 @@ button.crumb[aria-expanded='true'],
   width: 48px;
   height: 4px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-border-l2);
 }
 
 .jobsFill {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
   transition: width 300ms ease;
 }
@@ -436,7 +436,7 @@ button.crumb[aria-expanded='true'],
   gap: 10px;
   min-width: 0;
   padding: 7px 10px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   font-size: 13.5px;
   line-height: 20px;
   cursor: pointer;
