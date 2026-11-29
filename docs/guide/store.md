@@ -16,12 +16,12 @@ A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postg
 | 2 | Head | The Store's glyph, name, a state chip when it is not ready, and its family and place (**docker** opens that machine) |
 | 3 | **Check integrity** | Runs the Store's doctor and opens the Doctor page |
 | 4 | ⋯ | The Store menu: [Components › Store menu](components.md#store-menu) |
-| 5 | Tabs | **Overview** · **Projects** *n* · **Backups** *n* |
+| 5 | Tabs | **Overview** · **Projects** *n* · **Backups** *n*, each count in a badge |
 | 6 | Tiles | Database file, Projects with their commits, Running now, Last backup |
 | 7 | What fills the database file | Content, metadata and free pages, and the compression ratio |
 | 8 | Which projects wrote it | Each project's share of the packed bytes |
 | 9 | Health | Machine, backups and free pages |
-| 10 | Store details | Folded: created, file size, and **Remove…** |
+| 10 | Store details | Folded: created and file size in one card, **Remove Store** in a red card under it |
 
 ## Layout
 
@@ -45,7 +45,7 @@ The tabs' own reads (`store get --with stats`, the project ledgers) refresh on `
 | Needs-you notice | The state word and its reason: **Broken · …**, **Waiting on docker**, **docker is stopped.**, **Blocked · docker broken**; LayerFS's sentence on hover | The one action beside it: **Start docker** (a stopped machine), the Store's [fix button](components.md#fix-buttons), or **Repair docker** (opens the broken machine) | `machine start`, or the fix's own call | hidden while the Store is Ready and its machine runs |
 | Job card | The running or just-ended job on this Store | [Components › Job card](components.md#job-card): **Retry** (or **Retry push** when a move's push failed), **Dismiss**, **Open** *Sandbox* | see Job card | shown until a minute after success, or until dismissed after a failure |
 | Another client's operation | **Another client runs** *op* **on this Store** | — | `store list` (read: its `op`) | only while another process holds the Store |
-| Tabs | **Overview**, **Projects** *n*, **Backups** *n* | Click → that tab | — (the tab is remembered in the browser) | |
+| Tabs | **Overview**, **Projects** *n*, **Backups** *n* (**Machines** *n* on a PostgreSQL Store), the counts in badges | Click → that tab | — (the tab is remembered in the browser) | |
 
 ## Overview
 
@@ -55,7 +55,7 @@ What the Store weighs, who wrote it and whether anything needs attention.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| **Database file** tile (SQLite) | The file's size, with **size seen** *when* if its machine did not answer | — | `store list` (read) | **Size unavailable** |
+| **Database file** tile (SQLite) | The file's size, with **last read** *when* if its machine did not answer | — | `store list` (read) | **Size unknown** |
 | **Projects** tile | The project count and **n commits** (or **n commits so far** while ledgers are counted) | Click → Projects tab | `project list`, `project stats`, `branch get` (read) | **Not read: …** when the Store refused |
 | **Running now** tile | Sandboxes of this Store's projects whose daemon runs | — | `machine list`, `sandbox list` (read, `GET /api/machines`) | |
 | **Last backup** tile (SQLite) | How long ago (from the newest dated copy) and its bucket; or the known backup state when no time was recorded | Click → Backups tab | `store list` (read: its links), `backup list` (read) | muted **No backup yet** when unlinked |
@@ -63,7 +63,7 @@ What the Store weighs, who wrote it and whether anything needs attention.
 | How the Store grew | File, content and metadata over this host's past reads; gaps longer than the journal's are breaks | — | — (host journal of earlier `store get --with stats` reads) | only once a read was journaled; **The chart starts with this host's reads of the Store: one so far.** |
 | Which projects wrote it | A vertical list of projects with packed bytes and shares; **Init and earlier** for bytes no Commit counted | — | `project stats` (read), `store get --with stats` (read) | **No project has committed content yet.** |
 | Health | **Machine** (*docker* **is running** / stopped), **Backups** (green **up to date** only when every copy is verified current; neutral **changed since the last backup** using only the behind copy's time, **Bucket changed**, **Not checked**, **Not listed**, or **No backup yet**; red **Missing** / **Both changed**), **Free pages** (reusable share) | — | from the reads above | green, grey, red dots |
-| Store details | **Created**, **Database file**; then **Remove Store** | **Remove…** → [typed-name confirm](#modals-opened-here) | `store remove` ↻ | folded by default |
+| Store details | A card with **Created** and **Database file**; under it a red card, **Remove Store**, with **Remove** | **Remove** → [typed-name confirm](#modals-opened-here) | `store remove` ↻ | folded by default |
 
 ![Store details, unfolded](img/store-details.png)
 
@@ -156,18 +156,18 @@ reference: [Components › Store menu](components.md#store-menu).
 
 ## Machine › Stores tab
 
-`LayerFS › Home › Machines › <machine> › Stores` is the Stores board for one machine; Home ›
-Stores is the same board for every Store. The machine page itself is described in
-[machine.md](machine.md).
+`LayerFS › Home › Machines › <machine> › Stores` lists the Stores on one machine and leads to
+each Store's page, where its contents and actions are. Home › Stores is the full board for
+every Store. The machine page itself is described in [machine.md](machine.md).
 
 ![docker › Stores, numbered](img/store-machine-board.png)
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Kind switch | **SQLite** *n* **Stores · size** and **PostgreSQL** *n* **databases**; the note on hover (**The Store file lives on docker's disk. Pull brings it back to this computer.**) | Click or ←/→ → that kind | — (remembered per machine in the browser) | a kind the machine cannot hold says why on hover |
+| 1 | Kind switch | **SQLite** *n* **Store(s) · size** and **PostgreSQL** *n* **Stores**; the note on hover (**The Store file lives on docker's disk. Pull brings it back to this computer.**) | Click or ←/→ → that kind | — (remembered per machine in the browser) | a kind the machine cannot hold says why on hover |
 | 2 | **Push a Store here** (SQLite; **Add Store** on the host machine) | | Press → [Add a Store to *machine*](#modals-opened-here) | `store move` (push, pull, or pull then push) | off with a reason (**This machine cannot hold SQLite Stores.**) via `ExplainedButton` when the machine holds no SQLite Stores |
-| 2 | **+ Attach Store** (PostgreSQL) | | Press → the [attach picker](#modals-opened-here) listing PostgreSQL Stores not attached to this machine | `store attach` | |
-| 3 | Store card | [Components › Store card](components.md#store-card) | Name → Store page; ⋯ → Store menu; **Pull** / **Push to…** | `store move` | |
+| 2 | **Attach Store** (PostgreSQL) | | Press → the [attach picker](#modals-opened-here) listing PostgreSQL Stores not attached to this machine | `store attach` | |
+| 3 | Store list | A note (**A Store’s contents and actions live on the Stores page; this lists the Stores on this machine.**), then a table: **Name**, **Projects**, **Size** (sortable), **Open in Stores** | The name or **Open in Stores** → the Store page | `GET /api/storage` (read) | **Size unknown**; **last read** *when* while the machine does not answer |
 | | Empty line | **No SQLite Store is on docker. Push one here to run its Sandboxes on it.** (**No SQLite Store is on this computer. Create one or pull one back from a machine.** on the host machine) / **No PostgreSQL Store is attached to docker.** | — | — | |
 
 The Home › Stores row (the same parts as a machine's Store card, plus **Stored on**; **Push to…** is in its ⋯):
@@ -178,14 +178,16 @@ See [Components › Store card](components.md#store-card) for each numbered part
 
 ![docker › Stores › PostgreSQL, empty](img/store-machine-board-pg.png)
 
-On the PostgreSQL side each Store attached to the machine is one row: its name, the address
-(**Copy**), this machine's status in the [shared labels](#status-labels) with its one action,
-and **Detach** (or **n Sandboxes** while they run there, which keeps it attached).
+On the PostgreSQL side each Store attached to the machine is one row: its name, this
+machine's status in the [shared labels](#status-labels), and **Detach** (or a Sandbox count
+while they run there, which keeps it attached: ***n* Sandboxes of this Store run on *machine*:
+close them to detach it**).
 
 ### Home › Stores rows
 
 Home › Stores lists Stores as accordion rows, one kind at a time (**SQLite** *n* /
-**PostgreSQL** *n*, remembered in the browser; **Buckets** stays beside them). A folded row
+**PostgreSQL** *n*, remembered in the browser). **Buckets** is the other side of the tab's
+**Stores** / **Buckets** switch, above the kinds. A folded row
 says enough to decide whether to open it; the open rows are remembered per viewer.
 
 | Row | Folded | Unfolded |
@@ -202,7 +204,7 @@ failed. **Connect a database** and **New Store** start new ones.
   included (a link). The menu offers **Push to…** on the host machine, **Pull to this computer** and
   **Move to another machine…** on a machine; Health's Machine row follows the machine's state.
   A machine-held Store whose machine is stopped shows **docker is stopped.** with **Start
-  docker**, and its size as **size seen** *when*.
+  docker**, and its size as **last read** *when*.
 - **PostgreSQL.** Its own page ([above](#postgresql-store-page)); the menu is Check / Edit
   connection… / Attach a machine… / Compact… / Disconnect…. A PostgreSQL Store is on no
   machine: its Sandboxes run only on an attached machine, and each session picks one of them.
@@ -256,7 +258,7 @@ failed. **Connect a database** and **New Store** start new ones.
 - Muted **No backup yet** / Health **changed since the last backup** (grey dot): back up, or
   ignore it (missing or older backups are not an error); only **Missing** and **Both changed**
   are red.
-- **size seen** *when*: the machine did not answer; the size is the last one read.
+- **last read** *when*: the machine did not answer; the size is the last one read.
 
 ## Where next
 

@@ -155,8 +155,9 @@ the Branches they touched and the Sandboxes on the right. The play bar replays t
 (**Pause**/**Play**, **1×**…**100×**, **Live**) and **Activity** lists them. A Sandbox
 that belongs to one conversation carries a small quiet **Session** tag (hover: *This
 Sandbox belongs to one conversation and is removed when it closes.*). See
-[Components › Sandbox card](components.md#sandbox-card) and [Terminal
-pane](components.md#terminal-pane) for the parts it shares with machine pages.
+[Components › Sandbox list](components.md#sandbox-list) for the list on Home and machine
+pages, and [Terminal pane](components.md#terminal-pane) for the part it shares with the
+Sandbox page.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
