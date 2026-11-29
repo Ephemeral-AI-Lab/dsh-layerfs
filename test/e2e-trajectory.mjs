@@ -291,7 +291,21 @@ try {
       }))
       assert.equal(overflow.document, 0, `390: no horizontal page scroll (${JSON.stringify(overflow)})`)
       assert.ok(overflow.body <= 0, `390: the body does not scroll sideways (${JSON.stringify(overflow)})`)
-      console.log(`${c.width}px:`, { viewArea: viewWidth, frame: frameWidth, folded: true, overflow })
+      // Files: the tree is a drawer when the Files container (359px here) is 600px or
+      // less, and it covers that frame, not the viewport (upstream eacb356).
+      await openFilesView()
+      const side390 = page.locator('aside[aria-label="Files"]').first()
+      const files390 = await page.locator('[class~="Files_frame"]').first().boundingBox()
+      assert.equal(await side390.evaluate((el) => getComputedStyle(el).position), 'absolute', '390: Files .side is a drawer')
+      assert.equal(await side390.isVisible(), false, '390: the Files tree starts closed')
+      await page.locator('button[aria-label="Files"]').first().click()
+      await page.waitForTimeout(400)
+      const drawer = await side390.boundingBox()
+      assert.ok(drawer && files390, '390: the Files drawer opens')
+      near(drawer.width, files390.width - 2, 1, '390: the Files drawer covers the frame width')
+      near(drawer.x, files390.x + 1, 1, '390: the Files drawer starts at the frame edge')
+      near(drawer.x + drawer.width, files390.x + files390.width - 1, 1, '390: the Files drawer ends at the frame edge')
+      console.log(`${c.width}px:`, { viewArea: viewWidth, frame: frameWidth, folded: true, filesSide: 'drawer', overflow })
       continue
     }
     assert.equal(expanded, 'true', `${c.width}: two turns start open on a desktop`)
@@ -307,18 +321,20 @@ try {
     assert.equal(inspectorPosition, c.inline ? 'static' : 'absolute', `${c.width}: inspector is ${c.inline ? 'inline' : 'a drawer'}`)
     await inspector.getByRole('button', { name: 'Close details' }).click()
     await inspector.waitFor({ state: 'detached', timeout: 5000 })
-    // Files: a 240px side list beside the file pane, or (at 834) the viewport drawer rule.
+    // Files: a 240px side list beside the file pane; at 834 the Files container is
+    // 731px, so the upstream eacb356 container rule (<=600) keeps the tree at 200px
+    // beside the file rather than the old viewport-rule drawer.
     await openFilesView()
     const side = page.locator('aside[aria-label="Files"]').first()
     const filesBox = await page.locator('[class~="Files_frame"]').first().boundingBox()
     if (c.width === 834) {
-      assert.equal(await side.evaluate((el) => getComputedStyle(el).position), 'fixed', '834: Files .side is a viewport drawer')
-      await page.locator('button[aria-label="Files"]').first().click()
-      await page.waitForTimeout(400)
-      const drawer = await side.boundingBox()
-      assert.ok(drawer, '834: the Files drawer opens')
-      near(drawer.width, c.width, 1, '834: the Files drawer spans the viewport')
-      near(drawer.height, c.height, 1, '834: the Files drawer fills the viewport height')
+      assert.equal(await side.evaluate((el) => getComputedStyle(el).position), 'static', '834: Files .side is in the flow (container 731 > 600)')
+      const sideBox = await side.boundingBox()
+      assert.ok(sideBox, '834: Files shows its side list')
+      near(sideBox.width, 200, 1, '834: Files .side is 200px beside the file')
+      assert.ok(filesBox, '834: Files frame measured')
+      assert.ok(Math.abs(sideBox.x - filesBox.x) <= 1, '834: the side list starts at the frame')
+      assert.ok(sideBox.x + sideBox.width < filesBox.x + filesBox.width, '834: the side list sits beside the main pane')
     } else {
       const sideBox = await side.boundingBox()
       assert.ok(sideBox, `${c.width}: Files shows its side list`)
@@ -329,7 +345,7 @@ try {
     }
     console.log(`${c.width}px:`, {
       viewArea: viewWidth, frame: frameWidth, trajectory: bodyWidth,
-      inspector: c.inline ? 'inline' : 'drawer', filesSide: c.width === 834 ? 'drawer' : 240,
+      inspector: c.inline ? 'inline' : 'drawer', filesSide: c.width === 834 ? 200 : 240,
     })
   }
 
