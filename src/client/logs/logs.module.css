@@ -88,11 +88,13 @@
 }
 
 .table th {
-  padding: 10px 12px 8px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 8px 12px 7.5px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
+  line-height: 16px;
+  font-weight: 400;
   color: var(--dsw-alias-label-secondary);
   text-align: left;
   white-space: nowrap;

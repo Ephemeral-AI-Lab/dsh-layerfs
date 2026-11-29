@@ -224,7 +224,7 @@
   .hereTableRow > .hereSizeCell { grid-area: size; justify-content: flex-end; justify-self: end; padding-inline-start: 0; }
 }
 .emptyCard {
-  padding: 14px 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
 }
 .empty {
   margin: 0;

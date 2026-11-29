@@ -213,7 +213,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
 }
 
 .zoneText {
@@ -974,7 +974,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 14px 24px;
   margin: 0;
-  padding: 14px 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
@@ -1930,7 +1930,7 @@
 /* ---------- the Details card (Spec.tsx): three groups of facts, label over value ---------- */
 
 .ovDetails {
-  padding: 14px 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
 }
 
 .ovDetails > header {
@@ -2235,7 +2235,7 @@
 /* Images tab: the disk bar, the stored images as cards, the Docker images as rows */
 .imgInventory {
   min-width: 0;
-  padding: 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
 }
 .imgInventory > .imgDisk {
   padding: 0 0 12px;
@@ -3342,7 +3342,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
@@ -3580,7 +3580,7 @@
   background: var(--dsw-alias-settings-card-fill);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
-  padding: 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
 }
 
 .sbPanelHead {
@@ -4228,7 +4228,7 @@
 }
 
 .mPanel {
-  padding: 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
