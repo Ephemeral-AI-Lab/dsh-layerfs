@@ -28,9 +28,9 @@ tab's body. On a project session's LayerFS tabs
 the message box steps aside: the composer is hidden while Trajectory, Files, History, Sandbox
 or Stats is on screen, and comes back on **Chat** with your draft intact. Approvals and questions still show.
 
-The five LayerFS views draw in one centred reading column, as wide as Chat's own column;
-Trajectory and Sandbox take a wider one on a desktop, and a phone gives them the pane.
-Chat's column is DSH's, not ours. On a phone (640 px or less) DSH folds non-core
+The five LayerFS views fill the conversation pane; only **Chat** keeps a narrow reading
+column, DSH's own. Files, History, Stats and Trajectory stop at 1600 px on an ultrawide
+window; the Sandbox map has no cap. On a phone (640 px or less) DSH folds non-core
 conversation tabs into its **⋯** menu, so each LayerFS view carries a one-line marker at
 the top: **Trajectory · this session**, **Files · this session**, **History · this
 session**, **Sandbox · this session** or **Stats · this session**. Chat carries none: it
@@ -73,9 +73,9 @@ the session runs.
 | ⊟ **Turns** (1) | Folds every turn, or unfolds them (⊞). By default the last 3 turns are open | Press → all turns fold / unfold | — (view state) | |
 | ⊟ **LayerFS calls** (2) | Folds the LayerFS call lines under every tool call (⊞ unfolds) | Press → **Collapse LayerFS calls** / **Expand LayerFS calls** for all | — | Only for project sessions |
 | **Only LayerFS writes** (3) | A filter | On → only tool calls whose LayerFS calls wrote something (or saved a version) stay | — | Only for project sessions. **Nothing matches the filter** when none did. On a phone it is inside **Filters** |
-| Counts (4) | **Versions created: *n* · by tool calls: *m* · Total *duration*** | — | `session.trajectory` (no LayerFS call: the session log and its annotations) | In the fixture every version came from a turn checkpoint, so **by tool calls: 0**. On a phone the counts line gives way to the timeline's summary line: duration and versions, plus checkpoints when there are any |
+| Counts (4) | **Versions created: *n* · by tool calls: *m* · Total *duration***, in the **Trajectory timeline** header | — | `session.trajectory` (no LayerFS call: the session log and its annotations) | In the fixture every version came from a turn checkpoint, so **by tool calls: 0**. The header shows these numbers at every width, folded or open |
 | **Search** (5) | Filters records by their text | Type → matching records, with their turns open and context messages shown in place | — | |
-| Timeline (6) | Four lanes: **Input**, **Model**, **Tools**, **LayerFS**, over the conversation's time. The **LayerFS** lane ticks every checkpoint the session has, including turns this page has not loaded | Click a mark → that record is selected, its turn opens, filters that hide it are lifted, and the table scrolls to it. A checkpoint tick whose turn is loaded selects that row; one whose turn is not loaded opens the **History** tab at that commit | — | **No timing data**; *label* **(and *n* more nearby)** on crowded marks. On a phone the whole timeline folds behind one summary line |
+| Timeline (6) | Four lanes: **Input**, **Model**, **Tools**, **LayerFS**, over the conversation's time. The **LayerFS** lane ticks every checkpoint the session has, including turns this page has not loaded | Click a mark → that record is selected, its turn opens, filters that hide it are lifted, and the table scrolls to it. A checkpoint tick whose turn is loaded selects that row; one whose turn is not loaded opens the **History** tab at that commit. Press the header → fold / unfold the lanes | — | **No timing data**; *label* **(and *n* more nearby)** on crowded marks. Folds at every width; a session of one turn or none starts folded, and a phone starts it folded |
 | **By DSH** (7) | A **LAYERFS** row per turn for the calls DSH itself made (the Sandbox create, the Workspace mount, a save). Writes and refusals are listed; reads are counted | Click → the inspector lists them | — | **Reads not shown: *n***. A refusal here (`sandbox get … Refused: NotFound` before the first create) is normal |
 | Turn header (8) | **Turn *n*** · start time · duration; **Before the first turn** for what came before | Click → fold / unfold that turn | — | |
 | **Context messages: *n*** (9) | Messages DSH added to the turn (instructions, reminders) | Click → show them (**Hide context messages** folds them again) | — | |
@@ -93,16 +93,17 @@ from saved receipts are shown.** appears for a session stored in LayerFS but not
 
 ### On a phone
 
-The pane belongs to the turn list: the filters and the timeline fold away, and the turns
-fill what is left.
+The pane belongs to the turn list: the filters fold away, the timeline starts folded, and
+the turns fill what is left.
 
 - **Filters**, a 44 px target, replaces the toolbar row. Press it to show the fold buttons,
   **Only LayerFS writes** and **Search**; press it again to put them away.
-- The timeline becomes one line: the span's duration, **N versions** and — when there are
-  any — **N checkpoints**, with **Timeline** at its end. Press the line to unfold the four
-  lanes, press it again to fold them. The choice is remembered for the session while the
-  page stays open, and the counts line inside the unfolded timeline is not repeated: the
-  summary line carries those numbers.
+- The **Trajectory timeline** header is the timeline's toggle at every width: chevron, name,
+  and the counts (versions, by tool calls, total). A phone starts it folded, showing only
+  that header; press it to unfold the four lanes, press it again to fold them. The choice is
+  remembered for the session while the page stays open; on a desktop the last one you made
+  is also the default for later sessions (kept in this browser's localStorage). Without a
+  choice, a session of one turn or none starts folded and a longer one starts open.
 - Every checkpoint is a tick on the **LayerFS** lane, including those whose turns are not
   loaded yet (the base checkpoint included), so the lane is the session's whole save
   history, not just the page's. A tick whose turn is loaded selects that checkpoint row; a
@@ -111,9 +112,7 @@ fill what is left.
   neighbouring checkpoints can be a few pixels apart, and a larger target would open the
   wrong one.
 
-![Trajectory on a phone: Filters and the folded timeline summary](img/conversation-phone.png)
-
-A wider window keeps the filters and the timeline open, as before.
+![Trajectory on a phone: Filters and the folded Trajectory timeline header](img/conversation-phone.png)
 
 ### Inspector
 
