@@ -138,6 +138,12 @@ test('the replaced head row and the summary are gone from the stylesheet', () =>
   assert.equal(stripped(css).includes('.timelineSummary'), false, 'no .timelineSummary rule exists')
 })
 
+test('the timeline name is styled in the base layer, not width-gated', () => {
+  const gated = rules.filter((rule) => rule.at !== '' && matches(rule, '.timelineName'))
+  assert.deepEqual(gated.map((rule) => rule.selector), [], 'no media/container query restyles the name')
+  assert.equal(effective('.timelineName').get('color'), 'var(--dsw-alias-label-tertiary)', 'the name keeps its muted label color')
+})
+
 // ------------------------------------------------------------------ the markup
 
 const sessions = { getSnapshot: () => ({ byId: {} }), subscribe: () => () => {} }
@@ -158,6 +164,22 @@ function fakeApi(answer) {
         listeners.set(name, list)
         return () => {}
       },
+    },
+  }
+}
+/** Replies in order (an Error rejects, a Promise is awaited); the last reply repeats. */
+function fakeApiSequence(replies) {
+  const calls = []
+  return {
+    calls,
+    api: {
+      op: async (name, args) => {
+        const reply = replies[Math.min(calls.length, replies.length - 1)]
+        calls.push({ name, args })
+        if (reply instanceof Error) throw reply
+        return typeof reply === 'function' ? reply() : reply
+      },
+      onEvent: () => () => {},
     },
   }
 }
@@ -187,6 +209,64 @@ test('the toggle is the header: chevron, name and counts', async () => {
     assert.match(M.text(toggle), /Versions created: 2 · by tool calls: 1/, 'the counts are in the toggle')
     const counts = inside.find((element) => /counts/.test(element.props?.className ?? ''))
     assert.ok(counts, 'the counts have their own element')
+  } finally {
+    view.unmount()
+  }
+})
+
+test('a failed fresh read leaves a cached answer undecided; a retry decides', async () => {
+  const sessionId = 'timeline-fold-stale-failure'
+  const seed = mountView(fakeApi(answerOf(sessionId, [turn(1), turn(2)])).api, sessionId)
+  try {
+    assert.equal(toggleOf(await settled(seed)).props['aria-expanded'], true, 'the cache is seeded with an open 2-turn page')
+  } finally {
+    seed.unmount()
+  }
+
+  const fresh = answerOf(sessionId, [turn(1), turn(2), turn(3)])
+  const { api, calls } = fakeApiSequence([new Error('trajectory read failed'), fresh])
+  const props = { api, sessionId, t, sessions, hideComposer: () => () => {} }
+  const view = M.mount(M.TrajectoryView, props)
+  try {
+    let tree = await settled(view)
+    assert.equal(calls.length, 1, 'the fresh read ran and failed')
+    assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the cached 2-turn page did not decide the fold')
+    // A view request makes the mounted view read again without a retry button.
+    view.render({ ...props, viewRequest: { view: 'trajectory', focus: 'retry' } })
+    tree = await settled(view)
+    assert.equal(calls.length, 2, 'the retry read ran')
+    assert.equal(toggleOf(tree).props['aria-expanded'], true, 'the successful read decided from its 3 turns')
+  } finally {
+    view.unmount()
+  }
+})
+
+test('a successful read decides from its own page, not the cached answer, and only once', async () => {
+  const sessionId = 'timeline-fold-fresh-page'
+  const seed = mountView(fakeApi(answerOf(sessionId, [turn(1), turn(2)])).api, sessionId)
+  try {
+    assert.equal(toggleOf(await settled(seed)).props['aria-expanded'], true, 'the cache is seeded with an open 2-turn page')
+  } finally {
+    seed.unmount()
+  }
+
+  let release
+  const pending = new Promise((resolve) => { release = resolve })
+  const later = answerOf(sessionId, [turn(1), turn(2), turn(3)])
+  const { api, calls } = fakeApiSequence([pending, later])
+  const props = { api, sessionId, t, sessions, hideComposer: () => () => {} }
+  const view = M.mount(M.TrajectoryView, props)
+  try {
+    let tree = await settled(view)
+    assert.equal(calls.length, 1, 'the fresh read is in flight')
+    assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the cached 2-turn answer does not decide while loading')
+    release(answerOf(sessionId, [turn(1)]))
+    tree = await settled(view)
+    assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the fresh 1-turn page decides folded')
+    view.render({ ...props, viewRequest: { view: 'trajectory', focus: 'later' } })
+    tree = await settled(view)
+    assert.equal(calls.length, 2, 'a later read ran')
+    assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the fold was decided once; 3 later turns do not reopen it')
   } finally {
     view.unmount()
   }

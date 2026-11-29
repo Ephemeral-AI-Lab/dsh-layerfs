@@ -32,7 +32,7 @@ import css from './trajectory.module.css'
 
 /** DSH's Trajectory view id; this view shadows it while a project session is on screen. */
 export const TRAJECTORY_VIEW = 'trajectory'
-/** A session's timeline fold, remembered for the page's lifetime: the first decision is kept per session, and only a toggle changes it. */
+/** A session's explicit fold choice (a toggle click), remembered for the page's lifetime; the decide-once marker is `decidedRef`. */
 const timelineBySession = new Map<string, boolean>()
 /** The global fold choice a toggle leaves behind; a phone still starts folded without one. */
 const TIMELINE_STORAGE_KEY = 'dsh-layerfs:trajectory-timeline'
@@ -92,7 +92,7 @@ function useTrajectory(api: LayerfsApi, sessionId: string, running: boolean) {
     return () => clearInterval(timer)
   }, [running, reload])
   const answer = query.data?.sessionId === sessionId ? query.data.answer : null
-  return { answer, error: answer ? null : query.error ?? null, loading: query.loading, reload }
+  return { answer, error: answer ? null : query.error ?? null, readError: query.error, loading: query.loading, reload }
 }
 
 /** What a selection points at in the answer. */
@@ -349,7 +349,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   const { api, t, sessionId, sessions, openView, viewRequest, completeViewRequest } = props
   const { byId } = useSessionRows(sessions)
   const running = !!byId[sessionId]?.running
-  const { answer: first, error, loading, reload } = useTrajectory(api, sessionId, running)
+  const { answer: first, error, readError, loading, reload } = useTrajectory(api, sessionId, running)
   // Older pages loaded on request, merged under the first page they were read
   // for (`base`). A new first page (a poll, an event, a reconnect) keeps them:
   // they are merged onto it by seq (`rebaseOlder`); only a new session drops them.
@@ -413,11 +413,13 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     cache.clear(); diffs.clear()
   }, [sessionId, cache, diffs])
 
-  // Fold the timeline once per session, when the page it reads is known. A
-  // cached first frame (`loading`) does not decide, and neither does a read
-  // that failed: the fold would be based on no turns at all.
+  // Fold the timeline once per session, when a fresh page is known. A cached
+  // first frame (`loading`) does not decide, and neither does a failed read
+  // that kept a cached answer: the fold would be frozen from stale turns, so
+  // `decidedRef` stays unset and a reload can still decide.
   useEffect(() => {
     if (loading || !answer) return
+    if (readError) return
     if (decidedRef.current === sessionId) return
     decidedRef.current = sessionId
     let phone = false
@@ -433,7 +435,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
       stored,
       turns: answer.turns.filter((turn) => turn.turn > 0).length,
     }))
-  }, [answer, sessionId, loading])
+  }, [answer, sessionId, readError, loading])
 
   /** Ask for the next older page; one request at a time, and only while this first page says there is one. */
   const loadOlder = useCallback(() => {

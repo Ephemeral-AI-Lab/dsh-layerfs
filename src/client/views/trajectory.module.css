@@ -197,7 +197,7 @@
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
-/* Timeline (stock TrajectoryTimeline: 8px spans on a 14px lane pitch) */
+/* Timeline (stock TrajectoryTimeline: 8px spans on an 18px lane pitch) */
 
 .timeline {
   display: grid;
@@ -1396,7 +1396,7 @@
 .timelineBlock { display: none; }
 .timelineBlock[data-open] { display: block; }
 
-.timelineName { flex: none; }
+.timelineName { flex: none; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
 
 @media (max-width: 640px) {
   .toolbar {
@@ -1423,12 +1423,6 @@
     display: flex;
     flex: 1 1 100%;
     width: 100%;
-  }
-
-  .timelineName {
-    color: var(--dsw-alias-label-tertiary);
-    font-size: 12px;
-    white-space: nowrap;
   }
 }
 
