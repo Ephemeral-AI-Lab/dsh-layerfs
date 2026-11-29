@@ -1,7 +1,7 @@
 /**
  * The LayerFS trajectory's timeline strip: four lanes (Input, Model, Tools,
  * LayerFS) across the session's time span, drawn like DSH's stock strip
- * (8px spans on a 14px lane pitch). A mark selects its record.
+ * (8px spans on an 18px lane pitch). A mark selects its record.
  */
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'

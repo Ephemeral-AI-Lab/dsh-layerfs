@@ -1,7 +1,8 @@
 # LayerFS trajectory: the Trajectory tab of a project session
 
 > **Status:** Implemented (2026-11-13). Replaces the LayerFS tab of
-> `layerfs-trace.md` (removed). Read only; nothing new is stored.
+> `layerfs-trace.md` (removed). Read only on the LayerFS side: the only state
+> it writes is the timeline's open/folded choice in the browser's localStorage.
 
 ## 1. Outcome
 
@@ -16,7 +17,13 @@ Two modes, chosen by what is on screen:
 In LayerFS mode:
 
 - Every turn's user, context and assistant records and tool calls, with a
-  timeline of four lanes: Input, Model, Tools, **LayerFS**.
+  timeline of four lanes: Input, Model, Tools, **LayerFS**. The timeline folds
+  at every width behind one header (chevron, "Trajectory timeline", counts); it
+  starts folded for a first page with 0 or 1 turn and on a phone, and open for
+  a longer first page. A choice is kept per session for the page, and the last
+  explicit one in localStorage (`dsh-layerfs:trajectory-timeline`, `open` /
+  `folded`) also seeds later desktop sessions; a phone starts folded. Lanes
+  are 18 px apart with 14 px marks.
 - Under each tool call, the LayerFS calls it made and the 0..n saved versions
   they created (`+`), saved unchanged (`=`) or pointed at (`→`).
 - Each turn ends with its checkpoint rows; DSH's own writes outside tool calls
@@ -50,7 +57,7 @@ Trajectory tab on screen throughout:
 - **Off:** remove that target, re-enable the stock entry
   (`Entry.update({ disabled: null })`), then remove this plugin's entries.
 
-Nothing is persisted: the bundle row and the host half (`remote.toolResults`)
+The mode is not persisted: the bundle row and the host half (`remote.toolResults`)
 stay as they are, an entry the bundle disabled is left alone, a reload starts
 in DSH mode, and unloading this plugin re-enables the stock entry. DSH's
 `ui-attachment` declares the stock package as a dependency; attachments keep
@@ -207,8 +214,8 @@ again, and an append after the answer moves the next read's revision.
 `402 in the loaded window · Load older records (window)` and the action runs the
 whole parse behind that cursor; the footer stays visible when a filter empties
 the table, so the full history can still be loaded. The counts line gains "· in
-the loaded window"; the phone summary says "N versions in the loaded window",
-and a note under the toolbar says totals, counts and per-turn counts cover the
+the loaded window" in the timeline header, folded or open, and a note under the
+toolbar says totals, counts and per-turn counts cover the
 loaded records only, while the READS row keeps counting the whole
 session. After the merge, the footer returns to "Load older records (n not
 loaded)" with the full counts.
