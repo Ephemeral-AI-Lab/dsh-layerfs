@@ -16,6 +16,8 @@
   --ov-danger: var(--lf-tone-danger-dot);
   --ov-radius-lg: 8px;
   --ov-radius-sm: 6px;
+  /* under the tab bar: the same step as a panel's filter row to its rows */
+  --ov-tab-gap: 12px;
   --ov-shadow: var(--dsw-elevation-soft);
   --ov-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -65,9 +67,10 @@
 .section {
   display: flex;
   flex-direction: column;
-  /* the same section rhythm the page uses between hero/toolbar/content, so
+  /* a tab panel sits close under its tab bar (not a page section away), and
      the finder-to-card run matches the toolbar-to-content run */
-  gap: var(--lfs-section-gap);
+  gap: var(--ov-tab-gap);
+  margin-top: calc(var(--ov-tab-gap) - var(--lfs-section-gap));
   min-width: 0;
 }
 
