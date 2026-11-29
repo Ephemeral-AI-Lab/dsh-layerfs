@@ -272,6 +272,68 @@ test('a successful read decides from its own page, not the cached answer, and on
   }
 })
 
+/** Leaves a cached answer behind for `sessionId`, opening the timeline by a click when asked. */
+async function seed(sessionId, turns, { click = false } = {}) {
+  const view = mountView(fakeApi(answerOf(sessionId, turns)).api, sessionId)
+  try {
+    const tree = await settled(view)
+    if (click) {
+      toggleOf(tree).props.onClick()
+      await settled(view)
+    }
+  } finally {
+    view.unmount()
+  }
+}
+const neverAnswers = () => fakeApiSequence([new Promise(() => {})]).api
+
+test("a session's own choice draws at once on a remount, before and without a fresh read", async () => {
+  const sessionId = 'timeline-fold-saved-remount'
+  await seed(sessionId, [turn(1)], { click: true })
+  for (const [what, api] of [['pending', neverAnswers()], ['failed', fakeApiSequence([new Error('busy')]).api]]) {
+    const view = mountView(api, sessionId)
+    try {
+      assert.equal(toggleOf(view.tree).props['aria-expanded'], true, `${what} read: the first frame is already open`)
+      assert.equal(toggleOf(await settled(view)).props['aria-expanded'], true, `${what} read: it stays open`)
+    } finally {
+      view.unmount()
+    }
+  }
+})
+
+test('the stored choice draws before a fresh read lands', async () => {
+  const sessionId = 'timeline-fold-stored-early'
+  await seed(sessionId, [turn(1)])
+  await withStoredChoice('open', async () => {
+    const view = mountView(neverAnswers(), sessionId)
+    try {
+      assert.equal(toggleOf(view.tree).props['aria-expanded'], true, 'the first frame is already open')
+      assert.equal(toggleOf(await settled(view)).props['aria-expanded'], true, 'it stays open')
+    } finally {
+      view.unmount()
+    }
+  })
+})
+
+test("switching sessions takes the new session's choice at once, never the old one's", async () => {
+  const opened = 'timeline-fold-switch-open'
+  const untouched = 'timeline-fold-switch-plain'
+  await seed(opened, [turn(1)], { click: true })
+  await seed(untouched, [turn(1)])
+  const api = neverAnswers()
+  const props = { api, sessionId: untouched, t, sessions, hideComposer: () => () => {} }
+  const view = M.mount(M.TrajectoryView, props)
+  try {
+    assert.equal(toggleOf(await settled(view)).props['aria-expanded'], false, 'no choice yet')
+    view.render({ ...props, sessionId: opened })
+    assert.equal(toggleOf(await settled(view)).props['aria-expanded'], true, 'its own choice, with the read still pending')
+    view.render({ ...props, sessionId: untouched })
+    assert.equal(toggleOf(await settled(view)).props['aria-expanded'], false, 'and not carried back')
+  } finally {
+    view.unmount()
+  }
+})
+
 test('aria-controls names the block and aria-expanded follows data-open', async () => {
   const sessionId = 'timeline-fold-aria'
   const view = mountView(fakeApi(answerOf(sessionId, [turn(1), turn(2)])).api, sessionId)

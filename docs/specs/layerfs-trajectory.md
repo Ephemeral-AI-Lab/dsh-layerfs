@@ -22,8 +22,10 @@ In LayerFS mode:
   starts folded for a first page with 0 or 1 turn and on a phone, and open for
   a longer first page. A choice is kept per session for the page, and the last
   explicit one in localStorage (`dsh-layerfs:trajectory-timeline`, `open` /
-  `folded`) also seeds later desktop sessions; a phone starts folded. Lanes
-  are 18 px apart with 14 px marks.
+  `folded`) also seeds later desktop sessions; a phone starts folded. A saved
+  choice (and the phone's fold) draws at once, before any read; only the
+  turn-count default waits for a fresh page. Lanes are 18 px apart with 14 px
+  marks.
 - Under each tool call, the LayerFS calls it made and the 0..n saved versions
   they created (`+`), saved unchanged (`=`) or pointed at (`→`).
 - Each turn ends with its checkpoint rows; DSH's own writes outside tool calls

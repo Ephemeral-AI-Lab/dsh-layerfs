@@ -24,8 +24,8 @@ import { openLogs } from '../logs/request.ts'
 import { clock, durationText, KindCell, OlderFooter, OpLine, toolsDelta, usageText, Versions, type OpenVersion } from './TrajectoryParts.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
 import {
-  checkpointVersion, filterTurns, flattenRows, focusTarget, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, resolveTimelineOpen, ROW_PAGE, SAVES, totalRecords,
-  selectionTurn, timeSpan, type Row, type Selection,
+  checkpointVersion, filterTurns, flattenRows, focusTarget, knownTimelineOpen, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, resolveTimelineOpen, ROW_PAGE, SAVES, totalRecords,
+  selectionTurn, timeSpan, type Row, type Selection, type TimelineChoice,
 } from './trajectory-model.ts'
 import views from './views.module.css'
 import css from './trajectory.module.css'
@@ -36,6 +36,17 @@ export const TRAJECTORY_VIEW = 'trajectory'
 const timelineBySession = new Map<string, boolean>()
 /** The global fold choice a toggle leaves behind; a phone still starts folded without one. */
 const TIMELINE_STORAGE_KEY = 'dsh-layerfs:trajectory-timeline'
+/** What decides the fold without a page: this page's choice for the session, a phone, the stored choice. */
+function timelineChoice(sessionId: string): TimelineChoice {
+  let phone = false
+  let stored: boolean | undefined
+  try { phone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches } catch { /* no window: desktop */ }
+  try {
+    const choice = localStorage.getItem(TIMELINE_STORAGE_KEY)
+    stored = choice === 'open' ? true : choice === 'folded' ? false : undefined
+  } catch { /* no storage, or blocked: not stored */ }
+  return { phone, remembered: timelineBySession.get(sessionId), stored }
+}
 /** While the session runs, how often the trajectory is read again (shell receipts land when the turn settles). */
 const RUNNING_POLL_MS = 3000
 /** Events wait this long so a burst reads once. */
@@ -392,7 +403,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   const [tab, setTab] = useState<InspectorTab>('summary')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const timelineId = useId()
-  const [timelineOpen, setTimelineOpen] = useState(false)
+  const [timelineOpen, setTimelineOpen] = useState(() => knownTimelineOpen(timelineChoice(sessionId)) ?? false)
   /** The session whose fold was decided; a new session lets the decide effect take it again. */
   const decidedRef = useRef<string | null>(null)
   const [limit, setLimit] = useState(ROW_PAGE)
@@ -406,35 +417,24 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     setSelected(null); setTurnOverride(new Map()); setCallOverride(new Map()); setContextOpen(new Set()); setLimit(ROW_PAGE)
     setOlder(null); setOlderBusy(false); setOlderError(null)
     setFiltersOpen(false)
-    // A neutral state until the decide effect runs: never the previous
-    // session's fold, and no map write (the only writer is a toggle click).
-    setTimelineOpen(false)
+    // This session's own saved fold, or folded until a page decides: never the
+    // previous session's, and no map write (the only writer is a toggle click).
+    setTimelineOpen(knownTimelineOpen(timelineChoice(sessionId)) ?? false)
     decidedRef.current = null
     cache.clear(); diffs.clear()
   }, [sessionId, cache, diffs])
 
-  // Fold the timeline once per session, when a fresh page is known. A cached
-  // first frame (`loading`) does not decide, and neither does a failed read
-  // that kept a cached answer: the fold would be frozen from stale turns, so
-  // `decidedRef` stays unset and a reload can still decide.
+  // Fold the timeline once per session. A saved choice decides at once; with
+  // none, the turn count does, and only from a fresh page: a cached first frame
+  // (`loading`) does not decide, and neither does a failed read that kept a
+  // cached answer (the fold would be frozen from stale turns), so `decidedRef`
+  // stays unset and a reload can still decide.
   useEffect(() => {
-    if (loading || !answer) return
-    if (readError) return
     if (decidedRef.current === sessionId) return
+    const choice = timelineChoice(sessionId)
+    if (knownTimelineOpen(choice) === undefined && (loading || !answer || readError)) return
     decidedRef.current = sessionId
-    let phone = false
-    let stored: boolean | undefined
-    try { phone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches } catch { /* no window: desktop */ }
-    try {
-      const choice = localStorage.getItem(TIMELINE_STORAGE_KEY)
-      stored = choice === 'open' ? true : choice === 'folded' ? false : undefined
-    } catch { /* no storage, or blocked: not stored */ }
-    setTimelineOpen(resolveTimelineOpen({
-      phone,
-      remembered: timelineBySession.get(sessionId),
-      stored,
-      turns: answer.turns.filter((turn) => turn.turn > 0).length,
-    }))
+    setTimelineOpen(resolveTimelineOpen({ ...choice, turns: answer?.turns.filter((turn) => turn.turn > 0).length ?? 0 }))
   }, [answer, sessionId, readError, loading])
 
   /** Ask for the next older page; one request at a time, and only while this first page says there is one. */
