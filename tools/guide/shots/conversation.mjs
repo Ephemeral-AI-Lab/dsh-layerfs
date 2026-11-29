@@ -36,7 +36,7 @@ export default [
       (p) => p.getByRole('toolbar', { name: 'Trajectory toolbar' }).getByRole('button', { name: /(Collapse|Expand) turns/ }),
       (p) => p.getByRole('toolbar', { name: 'Trajectory toolbar' }).getByRole('button', { name: /LayerFS calls$/ }),
       (p) => p.getByRole('checkbox', { name: 'Only LayerFS writes' }),
-      (p) => p.locator('[class*=timelineHead] [class*=counts]').first(),
+      (p) => p.locator('[class*=timelineToggle] [class*=counts]').first(),
       (p) => p.getByRole('searchbox', { name: 'Search trajectory' }),
       (p) => p.locator('[class*=timelineBlock]').first(),
       (p) => p.locator('[data-row^="t:"]').first(),
