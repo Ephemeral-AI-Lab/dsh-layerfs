@@ -1,8 +1,8 @@
 /**
- * Tab warning marks and tooltip (DESIGN-zh.md §5.6, scheme 2: dot + count per
- * warning kind). Wraps `TabBar` without modifying it: reads `[role=tab][data-key]`
- * geometry on 120 ms hover or immediate keyboard focus, and passes marks/a11y
- * text through `TabBar`'s existing `count` and `hint` props.
+ * Tab warning marks and tooltip (dot + count per warning kind). Wraps
+ * `TabBar` without modifying it: reads `[role=tab][data-key]` geometry on
+ * 120 ms hover or immediate keyboard focus, and passes marks/a11y text through
+ * `TabBar`'s existing `count` and `hint` props.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StatusDot } from '../ui/index.tsx'
@@ -175,7 +175,7 @@ export function tabWarningHint(
   return `${prefix}${lines}`
 }
 
-/** Scheme 2 mark cluster passed as `TabItem.count`: total + coloured dot and count per warning kind. */
+/** Warning mark cluster passed as `TabItem.count`: total + coloured dot and count per warning kind. */
 export function TabWarningCount({ total, warnings }: { total: number | string, warnings: readonly TabWarning[] }): ReactNode {
   return (
     <span className={css.tabWarnCount}>

@@ -131,7 +131,6 @@ const en = {
   staleUnreadable: 'The record of {name} can’t be read; the others show their last read.',
   noMachinesTitle: 'Machines come with LayerFS 2.0',
   noMachinesBody: 'This home links LayerFS {version}, which has no machines. This page fills in once a LayerFS 2.0 runtime is pinned.',
-  powerNote: 'Machine power is manual: a machine runs between Start and Stop, and nothing starts or stops one by itself. Reading this page starts nothing.',
   factRunning: '{n} running',
   factStopped: '{n} stopped',
   factStartupOne: '1 startup in progress',
@@ -188,7 +187,6 @@ const en = {
   diskShared: 'Shared with this computer',
   diskUnreported: 'Free space not reported',
   diskUse: 'Disk use',
-  dockerStoppedNote: 'Docker’s LayerFS service is stopped. Docker Desktop can be running independently; start this machine to use LayerFS on Docker.',
   thisComputer: 'This computer',
 
   // power
@@ -208,7 +206,6 @@ const en = {
   /** The board's icon Stop after its first press: the second press stops. */
   powerConfirm: 'Confirm: {action}',
   starting: 'Starting…',
-  startingWorker: 'Starting…',
   stoppingFor: 'Stopping… {s}s',
   powerRunningTitle: '{name} is running.',
   powerStoppedTitle: '{name} is stopped: its Stores and Sandboxes can’t be used until it starts.',
@@ -254,7 +251,6 @@ const en = {
   progressUncertain: 'Outcome needs inspection',
   progressFailed: 'Startup needs attention',
   progressCreating: 'Creating machine',
-  startingWorkerTitle: 'Starting machine',
   startingMachine: 'Starting machine',
   progressPreparing: 'Preparing request…',
   progressUncertainNote: 'The final result could not be confirmed. Inspect the current state before trying again.',
@@ -309,7 +305,6 @@ const en = {
   addNone: 'This host offers no platform to create a machine on.',
   howToInstall: 'How to install',
   howToGetIt: 'How to get it',
-  thenRefresh: 'Then press Refresh.',
   needTool: '{tool} not found',
   needBundle: 'Needs the LayerFS Linux bundle',
   needAppleM3: 'Needs an M3 or later Mac for nested virtualization',
@@ -576,7 +571,6 @@ const en = {
   error: 'Error',
   sharedNative: 'Shared with this computer',
   sharedDocker: 'Managed by Docker',
-  diskUsedFree: '{used} used · {free} free',
   runAs: 'Run as',
   filesOver: 'Files reach them over',
   kernelNfs: 'Loopback NFS',
@@ -770,10 +764,8 @@ const en = {
   tabOverview: 'Overview',
   tabTerminals: 'Terminals',
   tabWorkspaces: 'Workspaces',
-  sbovMachine: 'Machine',
   sbovMachineKind: '{machine} ({kind})',
   sbovMounted: '{n} mounted',
-  sbovMountedOf: '{n} of {of} mounted',
   sbovDownTitle: '{machine} is stopped',
   sbovDownBody: 'Workspaces, uncommitted changes, and space are read from the machine and require it to be running.',
   sbovViewMachine: 'Open machine',
@@ -790,22 +782,9 @@ const en = {
   sbTechSlots: 'Slots',
   sbTechSlotsValue: '{free} of {total} free',
   sbovId: 'Id',
-  sbovUnmeasured: 'Not measured for this Sandbox: {reason}. The whole machine is shown instead.',
-  sbovMachineCpu: 'machine {share} of {n} processors',
-  sbovMachineMemory: 'machine {used} of {total}',
-  sbovNotCounted: 'not counted',
-  sbovMachineCpuNotRead: 'machine processor not read',
-  sbovOfProcessors: 'of {n} processors',
-  sbovNow: 'now',
-  sbovSinceStart: 'since it started',
-  sbovDiskChanges: 'Workspace changes',
-  sbovDiskFiles: 'Own files',
-  sbovDiskRuntime: 'Runtime and log',
   sbovReadingDisk: 'Reading disk use…',
-  sbovView: 'View',
-  sbovHide: 'Hide',
   tabWorkerLog: 'Machine log',
-  tabDaemonLog: 'Log',
+  tabDaemonLog: 'Logs',
   openWorkerLog: 'Open machine log',
   openDaemonLog: 'Open log',
   workerLogOf: 'Machine log of {name}',
@@ -878,7 +857,7 @@ const en = {
   filesNoWorkspaces: 'No Workspaces are mounted.',
   filesLogHere: 'Read in the {tab} tab',
   filesLogNoTab: 'A log: read with the logs calls, which this build does not offer here',
-  filesLogInSandbox: 'A Sandbox\'s log: read in that Sandbox\'s Log tab',
+  filesLogInSandbox: 'A Sandbox\'s log: read in that Sandbox\'s Logs tab',
   filesOpensInLayerfs: 'A LayerFS folder: opens under {view}',
   roleData: 'Data disk',
   roleStores: 'Stores',
@@ -1010,7 +989,6 @@ const en = {
   mxProcessorsMax: '{n} processors',
   mxPeak: 'peak {size}',
   mxFileShare: '{size} file cache and tmpfs',
-  mxOlderWorker: 'LayerFS on this machine is an older build: it sends no per-Sandbox values.',
   diskLowChip: '{free} free',
   diskLowTitle: 'This machine\'s data disk is getting full: {free} free of {total}.',
   diskCriticalTitle: 'This machine\'s data disk is almost full: {free} free of {total}. Writes may fail soon.',
@@ -1057,10 +1035,6 @@ const en = {
   spaceOutsideOther: 'Other files on this disk.',
   spaceOutsideRun: 'To see what fills it, run',
   spaceSandboxes: 'Sandboxes on {name} by disk',
-  spaceColTotal: 'On disk',
-  spaceColOverlays: 'Workspace write layer',
-  spaceColFiles: 'Own files',
-  spaceColRuntime: 'Runtime and log',
   spaceGone: 'gone · still on disk until closed',
   spaceSandboxFigure: 'On disk',
   spaceSandboxParts: 'Workspace write layer {overlays}, own files {files}, runtime and log {runtime}',
@@ -1184,7 +1158,7 @@ const en = {
   socketDeniedThen: 'Then log out and in again, and start docker.',
   socketMoveNote: 'The docker machine keeps its data volume and loaded image in one Docker Engine: on another socket it starts afresh there.',
 
-  // Sandbox states and tab warnings (RD1, DESIGN-zh.md §5.2, §5.6, §7)
+  // Sandbox states and tab warnings
   stRunning: 'Running',
   stStopped: 'Stopped unexpectedly',
   stMachineDown: 'Machine stopped',
@@ -1213,10 +1187,10 @@ const en = {
   tipJoinNames: ', ',
   tipJoinLines: '; ',
 
-  // RD2: Sandbox row unreadable reason
+  // Sandbox row unreadable reason
   changesUnknown: 'Unknown while its machine is stopped',
 
-  // RD11: shared empty, skeleton loading, and error states
+  // shared empty, skeleton loading, and error states
   stateLoading: 'Loading…',
   stateLoadError: 'Couldn’t load this view',
   stateLoadErrorBody: 'Try again in a moment; details are below.',
@@ -1235,7 +1209,7 @@ const en = {
   imagesEmptyTitle: 'No images on {machine} yet',
   imagesEmptyBody: 'The first Sandbox with an image copies it here.',
 
-  // RD3: shared SandboxList
+  // shared SandboxList
   sbListSearch: 'Search Sandboxes, projects, branches or machines',
   sbListFilterLabel: 'Filter by state',
   sbListFilterAll: 'All',
@@ -1281,7 +1255,7 @@ const en = {
   sbListLoadError: 'Couldn’t read the Sandboxes',
   sbListLoadErrorBody: 'LayerFS is busy with another operation. It will try again in 15 seconds.',
 
-  // RD7: Sandbox page head, tabs, running overview
+  // Sandbox page head, tabs, running overview
   metaCreated: 'Created {date}',
   secWorkspaces: 'Workspaces',
   secSpace: 'Space',
@@ -1306,7 +1280,7 @@ const en = {
   sbNoWorkspacesBody: 'No Workspaces mounted yet.',
   sbSpaceUnknown: 'Space usage will appear once read.',
 
-  // RD9: delete Sandbox and stop machine confirmations
+  // delete Sandbox and stop machine confirmations
   delTitle: 'Delete Sandbox {name}?',
   delLose: 'Will be lost',
   delKeep: 'Not affected',
@@ -1330,11 +1304,11 @@ const en = {
   mStopBody: 'Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.',
   mStopAction: 'Stop',
 
-  // RD5: Sandbox list Peek panel
+  // Sandbox list Peek panel
   stoppedLine: '{name} stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.',
   machineDownLine: '{machine} is stopped; {name} can be used once it starts.',
 
-  // RD10: New Sandbox prefill and branch mount
+  // New Sandbox prefill and branch mount
   newTitle: 'New Sandbox',
   newName: 'Name',
   newProject: 'Project',
@@ -1353,7 +1327,7 @@ const en = {
   newCreate: 'Create',
   actNewHere: 'New Sandbox here',
 
-  // RD4: Home Sandboxes tab & MachineStrip
+  // Home Sandboxes tab & MachineStrip
   allMachines: 'All machines',
   mSandboxesOne: '1 Sandbox',
   mSandboxes: '{n} Sandboxes',
@@ -1364,7 +1338,7 @@ const en = {
   noMachineTitle: 'No machine can run a Sandbox yet',
   noMachineBody: 'Add one under Machines first.',
 
-  // RD6: Machine page header, banners, tabs, and overview
+  // Machine page header, banners, tabs, and overview
   mFreeOf: '{free} free of {total}',
   mRunning: 'Running',
   mDown: '{machine} is stopped. Its {n} Sandboxes can’t be used until it starts; their files are still on disk.',
@@ -1390,7 +1364,7 @@ const en = {
   mRemove: 'Remove machine…',
   mActionsMenu: 'Machine actions',
 
-  // RD8: stopped Sandbox (SB) and machine-stopped Sandbox views
+  // stopped Sandbox and machine-stopped Sandbox views
   spTitle: '{name} stopped unexpectedly',
   spWhat: 'Its process on {machine} ended unexpectedly {ago}; nobody deleted or stopped it. Running commands were interrupted, and it can no longer run commands or commit.',
   spWhatNoTime: 'Its process on {machine} ended unexpectedly; nobody deleted or stopped it. Running commands were interrupted, and it can no longer run commands or commit.',
@@ -1419,7 +1393,7 @@ const en = {
   filesStoppedNoWorkspaces: 'Workspaces cannot be opened after the Sandbox stops. Switch to Sandbox folders to view files left on disk.',
   logStoppedEnd: 'End of log: the process ended after this',
 
-  // RD12: machine page Stores tab entry
+  // machine page Stores tab entry
   storesEntry: 'A Store’s contents and actions live on the Stores page; this lists the Stores on this machine.',
   actOpenStore: 'Open in Stores',
 }
@@ -1542,7 +1516,6 @@ const zh: typeof en = {
   staleUnreadable: '无法读取 {name} 的记录；其他机器显示上次读取的内容。',
   noMachinesTitle: '机器功能需要 LayerFS 2.0',
   noMachinesBody: '此主目录链接的是 LayerFS {version}，没有机器。固定 LayerFS 2.0 运行时后，本页会显示内容。',
-  powerNote: '机器电源为手动控制：机器在「启动」与「停止」之间运行，不会自行启动或停止。打开本页不会启动任何东西。',
   factRunning: '{n} 台运行中',
   factStopped: '{n} 台已停止',
   factStartupOne: '1 个启动进行中',
@@ -1598,7 +1571,6 @@ const zh: typeof en = {
   diskShared: '与这台电脑共享',
   diskUnreported: '未报告剩余空间',
   diskUse: '磁盘使用',
-  dockerStoppedNote: 'Docker 的 LayerFS 服务已停止。Docker Desktop 可以独立运行；启动这台机器后才能在 Docker 上使用 LayerFS。',
   thisComputer: '这台电脑',
 
   start: '启动',
@@ -1616,7 +1588,6 @@ const zh: typeof en = {
   stopWorker: '停止',
   powerConfirm: '确认：{action}',
   starting: '正在启动…',
-  startingWorker: '正在启动…',
   stoppingFor: '正在停止… {s} 秒',
   powerRunningTitle: '{name} 正在运行。',
   powerStoppedTitle: '{name} 已停止：启动前无法使用其 Store 和 Sandbox。',
@@ -1660,7 +1631,6 @@ const zh: typeof en = {
   progressUncertain: '结果需要检查',
   progressFailed: '启动需要处理',
   progressCreating: '正在创建机器',
-  startingWorkerTitle: '正在启动机器',
   startingMachine: '正在启动机器',
   progressPreparing: '正在准备请求…',
   progressUncertainNote: '无法确认最终结果。重试前请先检查当前状态。',
@@ -1713,7 +1683,6 @@ const zh: typeof en = {
   addNone: '此主机没有可用于创建机器的平台。',
   howToInstall: '如何安装',
   howToGetIt: '如何获取',
-  thenRefresh: '然后点击「刷新」。',
   needTool: '未找到 {tool}',
   needBundle: '需要 LayerFS Linux 包',
   needAppleM3: '嵌套虚拟化需要 M3 或更新的 Mac',
@@ -1840,7 +1809,7 @@ const zh: typeof en = {
   noteReady: '{image} 已在 {machine} 上。',
   noteReadyDefault: 'LayerFS 默认镜像已在 {machine} 上。',
   noteCopy: '将 {image}（{size}）复制到 {machine} 一次；之后的 Sandbox 会立即启动。',
-  noteStopped: '{machine} 已停止；创建时会先启动它。',
+  noteStopped: '{machine} 已停止；创建时将先启动。',
   noteNoSpace: '需要 {need}；{machine} 仅剩余 {free}。',
   noteDockerOff: 'Docker 未运行，只列出 {machine} 上已有的镜像。',
   noteDockerMissing: '未安装 Docker，只列出 {machine} 上已有的镜像。',
@@ -1976,7 +1945,6 @@ const zh: typeof en = {
   error: '错误',
   sharedNative: '与这台电脑共享',
   sharedDocker: '由 Docker 管理',
-  diskUsedFree: '已用 {used} · 剩余 {free}',
   runAs: '运行方式',
   filesOver: '文件访问方式',
   kernelNfs: '回环 NFS',
@@ -2167,10 +2135,8 @@ const zh: typeof en = {
   tabOverview: '概览',
   tabTerminals: '终端',
   tabWorkspaces: 'Workspace',
-  sbovMachine: '机器',
   sbovMachineKind: '{machine}（{kind}）',
   sbovMounted: '已挂载 {n} 个',
-  sbovMountedOf: '已挂载 {n} / {of} 个',
   sbovDownTitle: '{machine} 已停止',
   sbovDownBody: 'Workspace、未提交的改动和占用空间都要从机器读取，需等机器启动后才能显示。',
   sbovViewMachine: '查看机器详情',
@@ -2187,20 +2153,7 @@ const zh: typeof en = {
   sbTechSlots: '槽位',
   sbTechSlotsValue: '{free} / {total} 空闲',
   sbovId: 'ID',
-  sbovUnmeasured: '未单独测量此 Sandbox：{reason}。下面显示的是整台机器。',
-  sbovMachineCpu: '整机 {share}，共 {n} 个处理器',
-  sbovMachineMemory: '整机 {used} / {total}',
-  sbovNotCounted: '未统计',
-  sbovMachineCpuNotRead: '整机处理器未读取',
-  sbovOfProcessors: '/ {n} 个处理器',
-  sbovNow: '当前',
-  sbovSinceStart: '自启动以来',
-  sbovDiskChanges: 'Workspace 改动',
-  sbovDiskFiles: '自身文件',
-  sbovDiskRuntime: '运行时和日志',
   sbovReadingDisk: '正在读取磁盘占用…',
-  sbovView: '查看',
-  sbovHide: '收起',
   tabWorkerLog: '机器日志',
   tabDaemonLog: '日志',
   openWorkerLog: '打开机器日志',
@@ -2406,7 +2359,6 @@ const zh: typeof en = {
   mxProcessorsMax: '{n} 个处理器',
   mxPeak: '峰值 {size}',
   mxFileShare: '文件缓存和 tmpfs {size}',
-  mxOlderWorker: '这台机器上的 LayerFS 是较旧的构建：它不发送每个 Sandbox 的数值。',
   diskLowChip: '剩余 {free}',
   diskLowTitle: '这台机器的数据盘快满了：共 {total}，剩余 {free}。',
   diskCriticalTitle: '这台机器的数据盘几乎已满：共 {total}，剩余 {free}。写入可能很快失败。',
@@ -2453,10 +2405,6 @@ const zh: typeof en = {
   spaceOutsideOther: '这块磁盘上的其他文件。',
   spaceOutsideRun: '要查看占用情况，请运行',
   spaceSandboxes: '{name} 上各 Sandbox 的磁盘占用',
-  spaceColTotal: '磁盘占用',
-  spaceColOverlays: 'Workspace 读写层',
-  spaceColFiles: '自身文件',
-  spaceColRuntime: '运行时和日志',
   spaceGone: '已消失 · 关闭前仍占用磁盘',
   spaceSandboxFigure: '磁盘占用',
   spaceSandboxParts: 'Workspace 读写层 {overlays}，自身文件 {files}，运行时和日志 {runtime}',
@@ -2580,7 +2528,7 @@ const zh: typeof en = {
   socketDeniedThen: '然后注销并重新登录，再启动 docker。',
   socketMoveNote: 'docker 机器的数据卷和已加载镜像保存在同一个 Docker 引擎中：换到另一个套接字后会在那里从头开始。',
 
-  // Sandbox 状态与页签警告提示（RD1）
+  // Sandbox 状态与页签警告提示
   stRunning: '运行中',
   stStopped: '意外停止',
   stMachineDown: '机器已停止',
@@ -2610,7 +2558,7 @@ const zh: typeof en = {
   tipJoinLines: '；',
   changesUnknown: '机器停了，读不到',
 
-  // RD11: 机器区空、加载、出错状态
+  // 机器区空、加载、出错状态
   stateLoading: '正在读取…',
   stateLoadError: '暂时无法读取内容',
   stateLoadErrorBody: '请稍后重试；原始错误可在下方查看。',
@@ -2629,7 +2577,7 @@ const zh: typeof en = {
   imagesEmptyTitle: '{machine} 上还没有镜像',
   imagesEmptyBody: '第一个使用镜像的 Sandbox 会把它复制过来。',
 
-  // RD3: 共用 Sandbox 清单组件
+  // 共用 Sandbox 清单组件
   sbListSearch: '搜索 Sandbox、项目、分支或机器',
   sbListFilterLabel: '按状态筛选',
   sbListFilterAll: '全部',
@@ -2675,7 +2623,7 @@ const zh: typeof en = {
   sbListLoadError: '无法读取 Sandbox 列表',
   sbListLoadErrorBody: 'LayerFS 正在做另一项操作，暂时读不到。15 秒后会自动再读一次。',
 
-  // RD7: Sandbox page head, tabs, running overview
+  // Sandbox page head, tabs, running overview
   metaCreated: '创建于 {date}',
   secWorkspaces: 'Workspace',
   secSpace: '占用空间',
@@ -2700,7 +2648,7 @@ const zh: typeof en = {
   sbNoWorkspacesBody: '尚未挂载 Workspace。',
   sbSpaceUnknown: '读取到数据后将显示占用空间。',
 
-  // RD9: 删除 Sandbox 与停止机器确认框
+  // 删除 Sandbox 与停止机器确认框
   delTitle: '删除 Sandbox {name}？',
   delLose: '将会丢失',
   delKeep: '不受影响',
@@ -2724,11 +2672,11 @@ const zh: typeof en = {
   mStopBody: '上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。未提交的改动留在磁盘上，机器再启动后还在。',
   mStopAction: '停止',
 
-  // RD5: Sandbox 清单 Peek 侧栏
+  // Sandbox 清单 Peek 侧栏
   stoppedLine: '{name} 意外停止。已提交的内容都在；未提交的改动只能查看。',
   machineDownLine: '{machine} 已停止，{name} 要等机器启动后才能用。',
 
-  // RD10: 新建 Sandbox 预填与挂载分支
+  // 新建 Sandbox 预填与挂载分支
   newTitle: '新建 Sandbox',
   newName: '名称',
   newProject: '项目',
@@ -2747,7 +2695,7 @@ const zh: typeof en = {
   newCreate: '新建',
   actNewHere: '在此新建 Sandbox',
 
-  // RD4: 主页 Sandbox 页签与机器条
+  // 主页 Sandbox 页签与机器条
   allMachines: '所有机器',
   mSandboxesOne: '1 个 Sandbox',
   mSandboxes: '{n} 个 Sandbox',
@@ -2758,7 +2706,7 @@ const zh: typeof en = {
   noMachineTitle: '还没有能跑 Sandbox 的机器',
   noMachineBody: '先在「机器」页签添加一台。',
 
-  // RD6: 机器页页头、横幅、页签与概览
+  // 机器页页头、横幅、页签与概览
   mFreeOf: '剩余 {free}，共 {total}',
   mRunning: '运行中',
   mDown: '{machine} 已停止。上面的 {n} 个 Sandbox 暂时用不了，它们的文件都还在磁盘上。',
@@ -2784,7 +2732,7 @@ const zh: typeof en = {
   mRemove: '移除机器…',
   mActionsMenu: '机器操作',
 
-  // RD8: 停止状态的 Sandbox 页（SB）和机器停了的 Sandbox 页
+  // 停止状态的 Sandbox 页和机器停了的 Sandbox 页
   spTitle: '{name} 意外停止',
   spWhat: '它在 {machine} 上的进程 {ago}意外结束了，不是被删除或手动停止的。正在执行的命令已中断，现在不能再执行命令或提交。',
   spWhatNoTime: '它在 {machine} 上的进程意外结束了，不是被删除或手动停止的。正在执行的命令已中断，现在不能再执行命令或提交。',
@@ -2813,7 +2761,7 @@ const zh: typeof en = {
   filesStoppedNoWorkspaces: 'Sandbox 停止后无法打开 Workspace。切换到「Sandbox 文件夹」可查看留在磁盘上的文件。',
   logStoppedEnd: '日志到此为止：进程在这之后结束了',
 
-  // RD12: 机器页 Store 页签入口
+  // 机器页 Store 页签入口
   storesEntry: 'Store 的内容和操作都在 Store 页。这里只列出这台机器上有哪些。',
   actOpenStore: '在 Store 页打开',
 }

@@ -1019,7 +1019,7 @@ test('project size: one call a row (the Store alone, the record otherwise), coun
   }
 })
 
-// ---------------------------------------------------------------- RD2: branches, sandbox-space, sandbox-activity
+// ---------------------------------------------------------------- Sandbox list reads: branches, sandbox-space, sandbox-activity
 
 test('sandboxOf carries branches from sandbox list --detail records (null when workspaces are not listed)', async () => {
   const { http, root } = fakeGroups({

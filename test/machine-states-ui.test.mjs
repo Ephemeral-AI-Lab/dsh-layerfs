@@ -1,4 +1,4 @@
-// RD11: Shared empty, skeleton loading, and error states for the Machines area.
+// Shared empty, skeleton loading, and error states for the Machines area.
 //   node --test test/machine-states-ui.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -100,7 +100,7 @@ function makeCtx(lang, overrides = {}) {
   }
 }
 
-/** Expand stateless RD11 state primitives inside a miniReact tree for assertions. */
+/** Expand stateless state primitives inside a miniReact tree for assertions. */
 function expandStates(node) {
   if (!node || typeof node !== 'object') return node
   if (Array.isArray(node)) return node.map(expandStates)
@@ -117,7 +117,7 @@ function expandStates(node) {
   return { ...node, props: { ...node.props, children: expandStates(children) } }
 }
 
-test('locale dictionary matches RD11 & UI-TEXTCHECK fixes in EN and ZH', () => {
+test('shared empty/loading/error state locale keys match EN and ZH', () => {
   const rd11Keys = [
     'stateLoading',
     'stateLoadError',
@@ -144,7 +144,7 @@ test('locale dictionary matches RD11 & UI-TEXTCHECK fixes in EN and ZH', () => {
     assert.ok(M.locales.zh[k].trim().length > 0, `zh empty ${k}`)
   }
 
-  // UI-TEXTCHECK #49, #50, #51 applied on RD11 generic state copy
+  // generic loading, error, and busy state copy in EN and ZH
   assert.equal(M.locales.en.stateLoading, 'Loading…')
   assert.equal(M.locales.zh.stateLoading, '正在读取…')
   assert.equal(M.locales.en.stateLoadError, 'Couldn’t load this view')
@@ -345,11 +345,11 @@ test('ImagesTab loads images state and surfaces stale refusal on empty answer', 
 
 test('machines.module.css defines 1.4s skeleton breathing animation and prefers-reduced-motion stop', () => {
   const cssText = readFileSync(join(root, 'src/client/machines/machines.module.css'), 'utf8')
-  const idx = cssText.indexOf('/* ---------- shared empty / loading skeleton / error states (RD11) ---------- */')
-  assert.ok(idx !== -1, 'RD11 CSS section should exist')
+  const idx = cssText.indexOf('/* ---------- shared empty / loading skeleton / error states ---------- */')
+  assert.ok(idx !== -1, 'shared state CSS section should exist')
   const rd11Css = cssText.slice(idx)
   assert.match(rd11Css, /1\.4s\s+ease-in-out\s+infinite/)
   assert.match(rd11Css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/)
   assert.match(rd11Css, /animation:\s*none/)
-  assert.doesNotMatch(rd11Css, /#[0-9a-fA-F]{3,8}/, 'RD11 CSS must use --dsw-alias-* semantic tokens, no hex colors')
+  assert.doesNotMatch(rd11Css, /#[0-9a-fA-F]{3,8}/, 'shared state CSS must use --dsw-alias-* semantic tokens, no hex colors')
 })

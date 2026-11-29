@@ -1,5 +1,5 @@
-// Unit tests for RD1: sandboxState synthesis, SandboxState marker,
-// TabWarnings helpers/components, and RD1 locale entries.
+// Unit tests for sandboxState synthesis, SandboxState marker,
+// TabWarnings helpers/components, and state/warning locale entries.
 //   node --test test/sandbox-state.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -256,7 +256,7 @@ test('tabWithWarnings integrates with TabBar and TabWarnings without altering Ta
   assert.match(html, /共 2 个；1 个意外停止：abc-2/)
 })
 
-test('RD1 locale keys match between en and zh with identical placeholders and approved wording', () => {
+test('Sandbox state and tab warning locale keys match between en and zh with identical placeholders and approved wording', () => {
   const rd1Keys = [
     'stRunning', 'stStopped', 'stMachineDown', 'stCreating', 'stDeleting',
     'tipSandboxesOne', 'tipSandboxes', 'tipMachinesOne', 'tipMachines',

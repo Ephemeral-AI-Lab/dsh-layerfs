@@ -1,6 +1,6 @@
 /**
- * Shared empty, skeleton loading, and error states for the Machines area
- * (RD11, DESIGN-zh.md §4.4 & §5.3). Store views keep ../ui/index.tsx.
+ * Shared empty, skeleton loading, and error states for the Machines area.
+ * Store views keep ../ui/index.tsx.
  */
 import type { ReactNode } from 'react'
 import clsx from 'clsx'

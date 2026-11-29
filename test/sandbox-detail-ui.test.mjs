@@ -1,4 +1,4 @@
-// Unit tests for RD7: SandboxDetail persistent header across states/tabs,
+// Unit tests for SandboxDetail persistent header across states/tabs,
 // tab labels without "Daemon", running SandboxOverview (Workspaces + Space +
 // Technical details), StoragePage sandbox breadcrumb, and EN/ZH locale parity.
 //   node --test test/sandbox-detail-ui.test.mjs
@@ -243,7 +243,7 @@ function render(node, lang = 'en', opts = {}) {
   return renderToStaticMarkup(createElement(M.MachinesProvider, { props: makeCtx(lang, opts) }, node))
 }
 
-test('RD7 locale keys match EN/ZH placeholders and remove Daemon from RD7 UI text', () => {
+test('Sandbox detail locale keys match EN/ZH placeholders and remove Daemon from UI text', () => {
   const rd7Keys = [
     'tabDaemonLog', 'openDaemonLog', 'daemonLogOf', 'filesLogInSandbox', 'roleLog',
     'onBranch', 'metaCreated', 'secWorkspaces', 'secSpace', 'secTech',
@@ -262,7 +262,7 @@ test('RD7 locale keys match EN/ZH placeholders and remove Daemon from RD7 UI tex
     assert.doesNotMatch(M.locales.en[k], /\bdaemon\b/i, `en.${k} must not contain Daemon`)
     assert.doesNotMatch(M.locales.zh[k], /\bdaemon\b/i, `zh.${k} must not contain Daemon`)
   }
-  assert.equal(M.locales.en.tabDaemonLog, 'Log')
+  assert.equal(M.locales.en.tabDaemonLog, 'Logs')
   assert.equal(M.locales.zh.tabDaemonLog, '日志')
 })
 
@@ -315,7 +315,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   }
 })
 
-test('SandboxDetail renders persistent header above TabBar and uses Overview/Workspaces/Files/Log tabs', () => {
+test('SandboxDetail renders persistent header above TabBar and uses Overview/Workspaces/Files/Logs tabs', () => {
   const html = render(createElement(M.SandboxDetail, { machine: 'native', name: 'dev-box', go: () => {} }))
   const headerPos = html.indexOf('data-sandbox-header="dev-box"')
   const tabsPos = html.indexOf('role="tablist"')
@@ -323,7 +323,7 @@ test('SandboxDetail renders persistent header above TabBar and uses Overview/Wor
   assert.match(html, />Overview</)
   assert.match(html, />Workspaces</)
   assert.match(html, />Files</)
-  assert.match(html, />Log</)
+  assert.match(html, />Logs</)
   assert.doesNotMatch(html, />Daemon log</)
 })
 
@@ -407,7 +407,7 @@ test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under non-navi
   assert.match(navSrc, /c\.go \? <button[^>]*>\{body\}<\/button> : <span[^>]*>\{body\}<\/span>/)
 })
 
-test('C2/C3: SandboxHeader keeps listed branches when detail is null, and SandboxOverview uses RD11 error/skeleton states without empty lie', () => {
+test('SandboxHeader keeps listed branches when detail is null, and SandboxOverview uses shared error/skeleton states without empty lie', () => {
   const headerHtml = render(createElement(M.SandboxHeader, {
     name: 'dev-box',
     machine: 'lima1',

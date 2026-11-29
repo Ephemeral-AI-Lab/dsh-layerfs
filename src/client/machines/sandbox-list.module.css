@@ -1,4 +1,4 @@
-/* Shared SandboxList (RD3, DESIGN-zh.md §3, §5.1–§5.3). Semantic tokens only (--dsw-alias-*, --lf-tone-*). */
+/* Shared SandboxList. Semantic tokens only (--dsw-alias-*, --lf-tone-*). */
 
 .listWrap {
   container-type: inline-size;
@@ -318,7 +318,7 @@
   gap: 6px;
 }
 
-/* ---------- Peek side panel & narrow-screen drawer (RD5) ---------- */
+/* ---------- Peek side panel & narrow-screen drawer ---------- */
 
 .peekBackdrop {
   display: none;

@@ -1,4 +1,4 @@
-// Unit tests for RD10: NewSandboxDialog prefill (Continue in a new Sandbox &
+// Unit tests for NewSandboxDialog prefill (Continue in a new Sandbox &
 // machine-scoped New Sandbox), clearing branch on project change, non-colliding
 // name suggestions, host --mount forwarding, and top-of-list creating row order.
 //   node --test test/new-sandbox.test.mjs
@@ -425,7 +425,7 @@ test('SandboxStopped Continue button opens NewSandboxDialog with project, side b
   assert.equal(dialog.props.image, 'sha256:ec2e689d6e25')
 })
 
-test('RD10 locale keys match EN/ZH placeholders and contain no forbidden words', () => {
+test('NewSandboxDialog locale keys match EN/ZH placeholders and contain no forbidden words', () => {
   const keys = [
     'newTitle', 'newName', 'newProject', 'newBranch', 'newBranchNone', 'branchesLoading',
     'branchesNone', 'branchesFailed', 'newSbMachine', 'chooseMachine', 'mFree',

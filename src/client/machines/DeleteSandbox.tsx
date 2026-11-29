@@ -1,5 +1,5 @@
 /**
- * Unified Sandbox deletion confirmation dialog (RD9, DESIGN-zh.md §4.3, §5.3):
+ * Unified Sandbox deletion confirmation dialog:
  * lists uncommitted Workspace changes and running commands that will be lost,
  * committed Branches and disk space that remain unaffected, requires typing the
  * Sandbox name only when uncommitted changes exist or cannot be read, and offers

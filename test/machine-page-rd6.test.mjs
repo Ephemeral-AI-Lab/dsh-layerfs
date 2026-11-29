@@ -1,8 +1,8 @@
-// Regression tests for RD6: Machine page redesign (§4.2, §5.5 I11, §5.6 tab warnings).
-// Covers: machineSpaceParts, isLowSpace (8%), machineTabs order, EN/ZH RD6 locale parity,
+// Regression tests for the Machine page (overview space breakdown, tabs, and tab warnings).
+// Covers: machineSpaceParts, isLowSpace (8%), machineTabs order, EN/ZH locale parity,
 // MachineOverview (Space 5-part bar + legend, What runs here 4 tiles, Technical details
 // <details> collapsed by default), MachineDetail (header second line, stopped/low-space
-// banners, RD1 TabWarnings with includeMachineDown:false, Remove machine…, Start/Stop…),
+// banners, TabWarnings with includeMachineDown:false, Remove machine…, Start/Stop…),
 // LayerFS Home naming for native, and LogPane hiding raw "Unavailable".
 //   node --test test/machine-page-rd6.test.mjs
 import { test } from 'node:test'
@@ -237,7 +237,7 @@ const stripTags = (html) => html
   .replace(/\s+/g, ' ')
   .trim()
 
-test('RD6 machineSpaceParts builds 5 segments cleanly and handles incomplete walk + null total', () => {
+test('machineSpaceParts builds 5 segments cleanly and handles incomplete walk + null total', () => {
   assert.equal(M.machineSpaceParts({ disk: { total: null, used: null, free: null }, outside: null, parts: {}, items: [], stale: null }), null)
   const full = M.machineSpaceParts(makeSpace())
   assert.deepEqual(full.parts.map((p) => p.key), ['sandboxes', 'stores', 'images', 'other', 'free'])
@@ -256,7 +256,7 @@ test('RD6 machineSpaceParts builds 5 segments cleanly and handles incomplete wal
   assert.equal(noOutside.parts.find((p) => p.key === 'other').bytes, null)
 })
 
-test('RD6 isLowSpace uses strict 8% free threshold and guards null inputs', () => {
+test('isLowSpace uses strict 8% free threshold and guards null inputs', () => {
   assert.equal(M.isLowSpace(null, 100), false)
   assert.equal(M.isLowSpace(5, null), false)
   assert.equal(M.isLowSpace(5, 0), false)
@@ -265,13 +265,13 @@ test('RD6 isLowSpace uses strict 8% free threshold and guards null inputs', () =
   assert.equal(M.isLowSpace(32, 100), false)
 })
 
-test('RD6 machineTabs puts Overview · Sandboxes · Images · Files · Log · Stores', () => {
+test('machineTabs puts Overview · Sandboxes · Images · Files · Log · Stores', () => {
   assert.deepEqual(M.machineTabs({ images: true, files: true, log: true }), ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
   assert.deepEqual(M.machineTabs({ images: false, files: true, log: true }), ['overview', 'sandboxes', 'files', 'log', 'stores'])
   assert.deepEqual(M.machineTabs({ images: false, files: false, log: false }), ['overview', 'sandboxes', 'stores'])
 })
 
-test('RD6 locale keys match between en and zh with identical placeholders and clean copy', () => {
+test('Machine page locale keys match between en and zh with identical placeholders and clean copy', () => {
   const rd6Keys = [
     'mFree', 'mFreeOf', 'mSandboxes', 'mSandboxesOne', 'mRunning', 'mStopped',
     'mDown', 'mDownOne', 'mDownEmpty', 'mLowNote',
@@ -294,7 +294,7 @@ test('RD6 locale keys match between en and zh with identical placeholders and cl
   assert.equal(M.locales.zh.mTabLog, '日志')
 })
 
-test('RD6 MachineOverview renders Space 5-part bar, What runs here 4 tiles, and collapsed Technical details', () => {
+test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and collapsed Technical details', () => {
   globalThis.__rd6Space = makeSpace()
   globalThis.__rd6Snapshot = { machines: {}, sandboxes: {} }
   const m = makeMachine()
@@ -428,7 +428,7 @@ test('RD6 MachineOverview renders Space 5-part bar, What runs here 4 tiles, and 
   assert.match(fallbackHtml, /<span>Free<\/span><b>25 GiB<\/b>/)
 })
 
-test('RD6 MachineDetail running vs stopped vs low-space banners, header actions, and RD1 TabWarnings', () => {
+test('MachineDetail running vs stopped vs low-space banners, header actions, and TabWarnings', () => {
   globalThis.__rd6Snapshot = undefined
   // 1. Running machine with low space (<8%) and 1 broken sandbox -> Stop…, Diagnose, Remove machine…, yellow low-space banner, red Sandboxes tab dot
   globalThis.__rd6Space = makeSpace({ total: 100 * 1024 ** 3, free: 5 * 1024 ** 3 }) // 5% < 8%
@@ -453,11 +453,11 @@ test('RD6 MachineDetail running vs stopped vs low-space banners, header actions,
   // Low space warning banner + Images button
   assert.match(runHtml, /data-tone="warning"/)
   assert.ok(runText.includes('has only 5 GiB free'))
-  // Tabs in RD6 order: Overview · Sandboxes · Images · Files · Log · Stores
+  // Tabs in order: Overview · Sandboxes · Images · Files · Log · Stores
   const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
   assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
   assert.ok(!runText.includes('Worker log'))
-  // RD1 TabWarnings triggers red warning dot for broken sandbox on running machine
+  // TabWarnings triggers red warning dot for broken sandbox on running machine
   assert.match(runHtml, /machines_tabWarnMark" data-kind="stopped">.*?<b>1<\/b>/)
 
   // 2. Stopped machine -> Start primary, stopped banner with "Start machine", NO Sandboxes red dot even if sandboxes are stopped
@@ -481,8 +481,8 @@ test('RD6 MachineDetail running vs stopped vs low-space banners, header actions,
   assert.doesNotMatch(stopHtml, /machines_tabWarnMark/)
 })
 
-// Updated after MERGE4 (upstream 2c43482: "Owner-confirmed: native is a machine, not the LayerFS home")
-test('RD6 renders native machine cleanly and replaces raw Unavailable in LogPane', () => {
+// native is a machine, not the LayerFS home
+test('MachineDetail renders native machine cleanly and replaces raw Unavailable in LogPane', () => {
   globalThis.__rd6Space = makeSpace()
   const nativeView = {
     features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },

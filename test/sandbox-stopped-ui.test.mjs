@@ -1,4 +1,4 @@
-// Unit tests for RD8: stopped Sandbox (SB layout: SandboxStopped, banners,
+// Unit tests for stopped Sandbox (SandboxStopped summary panel, banners,
 // Workspaces/Files/Log states) and machine-stopped Sandbox (machineDown
 // WorkspacesCard synthesis + banner + Workspaces empty state) in EN and ZH.
 //   node --test test/sandbox-stopped-ui.test.mjs
@@ -232,7 +232,7 @@ function render(node, lang = 'en', opts = {}) {
   return renderToStaticMarkup(createElement(M.MachinesProvider, { props: makeCtx(lang, opts) }, node))
 }
 
-test('RD8 locale keys match EN/ZH placeholders and avoid forbidden jargon', () => {
+test('stopped Sandbox locale keys match EN/ZH placeholders and avoid forbidden jargon', () => {
   const rd8Keys = [
     'spTitle', 'spWhat', 'spWhatNoTime', 'spSafe', 'spCommitted', 'spCommittedMany', 'spCommittedNone',
     'spUncommitted', 'spUncommittedOne', 'spUncommittedSize', 'spUncommittedNoSize', 'spUncommittedNoSizeOne',
@@ -255,7 +255,7 @@ test('RD8 locale keys match EN/ZH placeholders and avoid forbidden jargon', () =
   assert.ok(M.locales.en.delForce && M.locales.zh.delForce)
 })
 
-test('SandboxStopped renders SB panel via RD2 sandboxSpaceCell, omits unavailable/stale values without —, and avoids feeding empty info to RD9', () => {
+test('SandboxStopped renders summary panel via sandboxSpaceCell, omits unavailable/stale values without —, and avoids feeding empty info to DeleteSandboxPlan', () => {
   const sandboxSpace = {
     machine: 'lima1',
     sandboxes: [{ name: 'agent-box', bytes: 1_200_000_000, overlays: 184 * 1024 * 1024, writes: 900_000_000, home: 100_000_000, runtime: 16_000_000, log: 0 }],
@@ -311,7 +311,7 @@ test('SandboxStopped renders SB panel via RD2 sandboxSpaceCell, omits unavailabl
   assert.doesNotMatch(noDataHtml, /Why it stopped/)
   assert.doesNotMatch(noDataHtml, /—/)
 
-  // Verify RD9 plan when stopped Sandbox has unreadable workspaces (no empty info passed) + positive overlay
+  // Verify delete plan when stopped Sandbox has unreadable workspaces (no empty info passed) + positive overlay
   const plan = M.deleteSandboxPlan({
     sandbox: { name: 'agent-box', state: 'ready', live: false, workspaces: 1, branches: ['feat/api'] },
     machine: { name: 'lima1', state: 'ready' },

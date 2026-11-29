@@ -1,11 +1,11 @@
 /**
- * RD8 (SB layout): unexpected-stop panel at the top of a Sandbox's Overview tab.
+ * Unexpected-stop panel at the top of a Sandbox's Overview tab.
  * Explains in plain words what happened, what committed work is safe vs what
  * uncommitted changes remain on disk, and offers the three concrete next steps
  * (View files left behind, Continue in a new Sandbox, Delete) plus a log link.
  *
  * Every sentence reads real host data (metrics `endedAt`, `sandbox.list`
- * `branches`, RD2 `sandbox-space` / `sandboxSpaceCell` bytes & overlays);
+ * `branches`, `sandbox-space` / `sandboxSpaceCell` bytes & overlays);
  * unreadable fields are omitted or fall back to uncounted wording rather than `—`.
  */
 import { useState, type ReactNode } from 'react'

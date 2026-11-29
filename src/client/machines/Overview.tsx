@@ -34,7 +34,7 @@ import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
 /**
- * Machine Overview (DESIGN-zh.md §4.2, §5.5 I11):
+ * Machine Overview:
  * - Space: 5-segment disk bar (Sandboxes, Stores, Images, Other, Free) and legend.
  * - What runs here: 4 stat tiles (Sandboxes, Running, Stopped unexpectedly, Stores).
  * - Technical details: collapsed `<details>` containing live Usage and 3-column Spec + DangerZone.

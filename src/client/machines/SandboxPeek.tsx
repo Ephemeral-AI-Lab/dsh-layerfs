@@ -1,8 +1,8 @@
 /**
- * Right-side summary panel (`SandboxPeek`) for `SandboxList` (RD5, DESIGN-zh.md §3,
- * §5.3–§5.4): receives resolved row data and callbacks from `SandboxList` without
- * issuing its own host reads, and collapses into an in-page right drawer on narrow
- * viewports via `sandbox-list.module.css`.
+ * Right-side summary panel (`SandboxPeek`) for `SandboxList`: receives resolved
+ * row data and callbacks from `SandboxList` without issuing its own host
+ * reads, and collapses into an in-page right drawer on narrow viewports via
+ * `sandbox-list.module.css`.
  */
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import {

@@ -1,5 +1,5 @@
 /**
- * Machine filter strip above the Home Sandboxes list (RD4, DESIGN-zh.md §3, §5.3):
+ * Machine filter strip above the Home Sandboxes list:
  * shows "All machines" + one chip per machine with status flag, Sandbox count,
  * free space, and thin disk meter. Clicking toggles filtering by that machine.
  */
