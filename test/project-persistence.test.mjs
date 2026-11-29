@@ -21,7 +21,7 @@ async function fixture(branches = ['main']) {
   // One project whose branches hold its UUID (`dsh.project.<uuid>`) once claimed.
   // 2.0 long forms: a project row, Branch rows keyed by `branch` (listed by prefix), a ready Store
   const info = (key) => ({ project: key, store: key.split('/')[0], engine: 'sqlite', machine: 'macos-host', created_at: '1970-01-01T00:00:00.100Z' })
-  ctx.provide('layerfs', { root: join(dir, 'plugin'), projectSessionHome: join(dir, 'project-home'), home: join(dir, 'layerfs-home'), lfs: {
+  ctx.provide('layerfs', { state: join(dir, 'plugin'), projectSessionHome: join(dir, 'project-home'), home: join(dir, 'layerfs', 'home'), lfs: {
     project: { list: async () => ({ items: [info('store/project')] }), get: async (key) => info(key) },
     branch: { list: async (_, o = {}) => ({ items: branches.filter((name) => !o.prefix || name.startsWith(o.prefix)).map((branch) => ({ branch })) }), fork: async (_, name) => { if (!branches.includes(name)) branches.push(name); return { commit: `32${'a'.repeat(64)}` } } },
     store: { get: async () => ({ state: 'ready' }) },
@@ -31,6 +31,20 @@ async function fixture(branches = ['main']) {
   return { dir, ctx, branches, p: ctx.get('sessionPersistence'), close: async () => { await fork.dispose(); rmSync(dir, { recursive: true, force: true }) } }
 }
 const header = (id) => ({ version: 4, id, createdAt: 123, cwd: '/original/local/folder', isSeeded: false })
+
+test('a session placed after its log was written keeps the stock log until migrateProject moves it', async () => {
+  const f = await fixture()
+  try {
+    const session = await f.p.create(header('placed-late'))
+    await session.flush()
+    f.ctx.provide('layerfsSessions', { state: { read: () => ({ sessions: {}, pending: { 'placed-late': { project: 'store/project' } } }) } })
+    assert.match((await f.p.stat('placed-late')).location.path, /\/normal\//)
+    await f.p.migrateProject('placed-late', 'store/project')
+    assert.match((await f.p.stat('placed-late')).location.path, /\/project-home\//)
+    assert.deepEqual((await session.read()).events, [])
+    await session.close()
+  } finally { await f.close() }
+})
 
 test('project ownership routes unpacked native logs, normal sessions stay stock, owner survives restart', async () => {
   const f = await fixture()
@@ -43,7 +57,8 @@ test('project ownership routes unpacked native logs, normal sessions stay stock,
     await f.p.migrateProject('project', 'store/project')
     assert.match((await f.p.stat('normal')).location.path, /\/normal\//)
     const location = (await f.p.stat('project')).location.path
-    assert.match(location, /\/project-home\/projects\/[0-9a-f-]{36}\/sessions\//)
+    // one shared stock store for every project, grouped by the creation folder (docs/specs/layerfs-folder.md §4)
+    assert.match(location, /\/project-home\/store\/[^/]+\/project\/session\.v4\.jsonl$/)
     assert.match(location, /\.jsonl$/)
     const physical = readFileSync(location, 'utf8').trim().split('\n').map(JSON.parse)
     assert.equal(physical[0].id, 'project')
@@ -67,6 +82,26 @@ test('project ownership routes unpacked native logs, normal sessions stay stock,
   } finally { await f.close() }
 })
 
+test('one shared store serves every project: a change of project before work re-routes the owner, the log stays put', async () => {
+  const f = await fixture()
+  try {
+    const handle = await f.p.create(header('moving'))
+    await handle.flush()
+    await f.p.migrateProject('moving', 'store/project')
+    const before = (await f.p.stat('moving')).location.path
+    const backups = () => readdirSync(join(f.dir, 'project-home', 'backups'))
+    const kept = backups()
+    await f.p.migrateProject('moving', 'store/other')
+    assert.equal((await f.p.stat('moving')).location.path, before, 'no copy between per-project stores')
+    assert.deepEqual(f.p.ownerOf('moving'), { project: 'store/other' })
+    assert.equal((await f.p.readSidecar('moving')).project, 'store/other', 'the binding names the new project')
+    assert.deepEqual(backups(), kept, 'no copy, so no migration backup (the first move from normal storage kept one)')
+    assert.equal(readdirSync(join(f.dir, 'project-home')).includes('projects'), false, 'no per-project folder')
+    assert.deepEqual((await handle.read()).events, [])
+    await handle.close()
+  } finally { await f.close() }
+})
+
 test('clearing owner before work returns original handle to normal storage without rewriting header', async () => {
   const f = await fixture()
   try {
@@ -77,21 +112,6 @@ test('clearing owner before work returns original handle to normal storage witho
     await session.flush()
     assert.match((await f.p.stat('clear')).location.path, /\/normal\//)
     assert.deepEqual(session.header, { ...header('clear'), delegationDepth: 0 })
-    await session.close()
-  } finally { await f.close() }
-})
-
-
-test('legacy binding keeps stock log readable until validated migration', async () => {
-  const f = await fixture()
-  try {
-    const session = await f.p.create(header('legacy'))
-    await session.flush()
-    f.ctx.provide('layerfsSessions', { state: { read: () => ({ sessions: { legacy: { project: 'store/project' } } }) } })
-    assert.match((await f.p.stat('legacy')).location.path, /\/normal\//)
-    await f.p.migrateProject('legacy', 'store/project')
-    assert.match((await f.p.stat('legacy')).location.path, /\/project-home\//)
-    assert.deepEqual((await session.read()).events, [])
     await session.close()
   } finally { await f.close() }
 })
@@ -200,89 +220,6 @@ test('shared-session archive retains parent provenance without recursive parent 
   } finally { await a.close(); await b.close() }
 })
 
-test('simulation archive/import preserves the exact handoff pin and never replays its private script', async () => {
-  const a = await fixture(), b = await fixture(a.branches)
-  const files = new Map()
-  try {
-    const handle = await a.p.create(header('portable'))
-    await handle.flush()
-    await a.p.migrateProject('portable', 'store/project')
-    const simulation = {
-      runId: 'finished-run', agentKey: 'release-main', scriptId: 'release-script', name: 'Billing release',
-      hash: 'b'.repeat(64), ordinaryModel: { provider: 'real', model: 'next-model', reasoningEffort: 'high' },
-      state: 'completed', handoffReady: true,
-      continuation: { kind: 'Layer', id: '01' + 'a'.repeat(64), branch: 'main' },
-    }
-    await a.p.updateSidecar('portable', sidecar => { sidecar.simulation = simulation })
-    const archiveA = archiveFixture(a, files)
-    archiveA.binding.branch = undefined // The script owns resources until the separate LLM workspace is established.
-    archiveA.binding.simulation = simulation
-    await archiveA.store.mirror('portable')
-    const archiveB = archiveFixture(b, files)
-    assert.equal((await archiveB.store.import('store/project', 'portable')).imported, true)
-    const imported = archiveB.state.sessions.portable
-    assert.deepEqual(imported.simulation, simulation)
-    assert.equal(imported.branch, undefined)
-    assert.equal(imported.ws, undefined)
-    assert.equal(imported.sandbox, undefined)
-    assert.equal(imported.state, 'closed')
-    assert.deepEqual((await b.p.readSidecar('portable')).simulation.continuation, simulation.continuation)
-    const reopened = await b.p.open('portable', 'read')
-    assert.deepEqual((await reopened.read()).events, [])
-    await reopened.close()
-    // Import reads only archive files and native logs; there is no local run package or executable script.
-    assert.equal((await archiveB.store.import('store/project', 'portable')).imported, false)
-    await handle.close()
-  } finally { await a.close(); await b.close() }
-})
-
-test('imported unfinished simulation remains inert and requires reconciliation', async () => {
-  const a = await fixture(), b = await fixture(a.branches)
-  const files = new Map()
-  try {
-    const handle = await a.p.create(header('portable'))
-    await handle.flush()
-    await a.p.migrateProject('portable', 'store/project')
-    const simulation = { runId: 'unfinished', agentKey: 'main', scriptId: 'main-script', name: 'Release', hash: 'c'.repeat(64), state: 'running', handoffReady: false }
-    await a.p.updateSidecar('portable', sidecar => { sidecar.simulation = simulation })
-    const archiveA = archiveFixture(a, files)
-    archiveA.binding.branch = undefined
-    archiveA.binding.simulation = simulation
-    await archiveA.store.mirror('portable')
-    const archiveB = archiveFixture(b, files)
-    await archiveB.store.import('store/project', 'portable')
-    assert.equal(archiveB.state.sessions.portable.simulation.state, 'interrupted')
-    assert.equal(archiveB.state.sessions.portable.simulation.handoffReady, false)
-    assert.equal(archiveB.state.sessions.portable.ws, undefined)
-    assert.equal(archiveB.state.sessions.portable.branch, undefined)
-    await handle.close()
-  } finally { await a.close(); await b.close() }
-})
-
-test('simulation import never mounts an archived mutable code branch in place of its saved pin', async () => {
-  const a = await fixture(), b = await fixture(a.branches)
-  const files = new Map()
-  try {
-    const handle = await a.p.create(header('portable'))
-    await handle.flush()
-    await a.p.migrateProject('portable', 'store/project')
-    const simulation = { runId: 'run', agentKey: 'main', scriptId: 'script', name: 'Release', hash: 'c'.repeat(64), state: 'completed', handoffReady: true, continuation: { kind: 'Commit', id: '02' + 'a'.repeat(64), branch: 'mutable-code' } }
-    await a.p.updateSidecar('portable', sidecar => { sidecar.simulation = simulation })
-    const archiveA = archiveFixture(a, files)
-    archiveA.binding.branch = 'mutable-code'
-    archiveA.binding.simulation = simulation
-    await archiveA.store.mirror('portable')
-    const archiveB = archiveFixture(b, files)
-    await archiveB.store.import('store/project', 'portable')
-    const imported = archiveB.state.sessions.portable
-    assert.equal(imported.branch, undefined, 'remote mutable branch must not bypass pin-aware fork')
-    assert.equal(imported.ws, undefined)
-    assert.equal(imported.resumeFromArchive, true)
-    assert.equal(imported.simulation.continuation.id, simulation.continuation.id)
-    await handle.close()
-  } finally { await a.close(); await b.close() }
-})
-
 test('one pinned export imports native JSONL, manifest and annotations with lines far beyond file.read windows', async () => {
   const a = await fixture(), b = await fixture(a.branches), files = new Map()
   try {
@@ -319,7 +256,7 @@ test('one pinned export imports native JSONL, manifest and annotations with line
     assert.equal(readFileSync((await b.p.stat('portable')).location.path, 'utf8'), nativeBytes, 'native DSH bytes remain exact')
     assert.deepEqual((await b.p.readSidecar('portable')).invocations, invocations.map(row => ({ ...row, imported: true })), 'receipts arrive whole, marked imported')
     assert.equal(archiveB.state.checkpoints.portable.length, 1000)
-    assert.deepEqual(readdirSync(join(b.ctx.layerfs.root, 'archive-imports')), [], 'only the owned export is cleaned, including read-only root metadata')
+    assert.deepEqual(readdirSync(join(b.ctx.layerfs.state, 'tmp', 'archive-imports')), [], 'only the owned export is cleaned, including read-only root metadata')
     await imported.close(); await handle.close()
   } finally { await a.close(); await b.close() }
 })
@@ -338,7 +275,7 @@ test('archive readers reject exported symlink components without following or de
     }
     await assert.rejects(archive.store.readManifest('store/project', 'dsh.session.portable'), error => error.code === 'InvalidInput' && /real directories/.test(error.message))
     assert.equal(readFileSync(sentinel, 'utf8'), '{"sessionId":"portable"}\n')
-    assert.deepEqual(readdirSync(join(b.ctx.layerfs.root, 'archive-imports')), [])
+    assert.deepEqual(readdirSync(join(b.ctx.layerfs.state, 'tmp', 'archive-imports')), [])
     assert.equal(await b.p.stat('portable'), undefined)
   } finally { await b.close() }
 })
@@ -351,7 +288,7 @@ test('failed exports leave no import state or owned temporary tree', async () =>
     await assert.rejects(archive.store.import('store/project', 'portable'), /export disconnected/)
     assert.equal(await b.p.stat('portable'), undefined)
     assert.equal(b.p.ownerOf('portable'), undefined)
-    assert.deepEqual(readdirSync(join(b.ctx.layerfs.root, 'archive-imports')), [])
+    assert.deepEqual(readdirSync(join(b.ctx.layerfs.state, 'tmp', 'archive-imports')), [])
   } finally { await b.close() }
 })
 
@@ -391,7 +328,7 @@ test('clipped or unproven manifest windows fall back to one exact export', async
       assert.deepEqual(await archive.store.readManifest('store/project', 'dsh.session.portable'), manifest)
       assert.equal(exports, before + 1)
     }
-    assert.deepEqual(readdirSync(join(b.ctx.layerfs.root, 'archive-imports')), [])
+    assert.deepEqual(readdirSync(join(b.ctx.layerfs.state, 'tmp', 'archive-imports')), [])
   } finally { await b.close() }
 })
 
@@ -508,26 +445,24 @@ test('a failed first archive save is retried as a first save; another writer\'s 
   } finally { await f.close() }
 })
 
-test('an owner recorded before project UUIDs keeps its history and is never adopted', async () => {
+test('an owner route must carry the project UUID as its key and identity', async () => {
   const f = await fixture()
   try {
-    const log = await f.p.create(header('legacy-owner')); await log.flush()
-    await f.p.migrateProject('legacy-owner', 'store/project')
+    const log = await f.p.create(header('routed')); await log.flush()
+    await f.p.migrateProject('routed', 'store/project')
     await log.close()
     const ownersPath = join(f.dir, 'project-home', 'owners.json')
     const owners = JSON.parse(readFileSync(ownersPath, 'utf8'))
-    const previousKey = owners.sessions['legacy-owner'].key
-    const legacyKey = createHash('sha256').update(JSON.stringify([f.ctx.layerfs.home, 'store/project', 'store-id', '1'])).digest('hex')
-    delete owners.sessions['legacy-owner'].identity
-    owners.sessions['legacy-owner'].key = legacyKey
-    const { renameSync } = await import('node:fs')
-    renameSync(join(f.dir, 'project-home', 'projects', previousKey), join(f.dir, 'project-home', 'projects', legacyKey))
-    writeFileSync(ownersPath, JSON.stringify(owners))
-    const fresh = new persistence.LayerfsSessionPersistence(f.ctx.isolate('sessionPersistence'), f.p.stock)
-    await assert.rejects(fresh.assertSessionIdentity('legacy-owner'), { code: 'ProjectIdentityChanged' })
-    assert.equal(fresh.projectIdOf('legacy-owner'), legacyKey)
-    assert.ok(await fresh.local.stat('legacy-owner'))
-    assert.ok((await fresh.catalogProjects()).some((row) => row.projectId === legacyKey))
+    const owner = owners.sessions.routed
+    assert.match(owner.key, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    assert.equal(owner.identity.id, owner.key)
+    assert.equal(f.p.projectIdOf('routed'), owner.key)
+    // A route without the UUID (a 64-hex key, or no identity) is a damaged index, never read as normal.
+    for (const damaged of [{ ...owner, key: createHash('sha256').update('old').digest('hex') }, { project: owner.project, key: owner.key }]) {
+      writeFileSync(ownersPath, JSON.stringify({ version: 1, sessions: { routed: damaged } }))
+      const fresh = new persistence.LayerfsSessionPersistence(f.ctx.isolate('sessionPersistence'), f.p.stock)
+      assert.throws(() => fresh.ownerOf('routed'), /Invalid LayerFS session owner identity/)
+    }
   } finally { await f.close() }
 })
 
@@ -559,14 +494,14 @@ test('events appended while the owner is being chosen move with the session', as
     const stock = f.p.stock, flush = stock.flush.bind(stock)
     stock.flush = async () => { await flush(); stock.flush = flush; await live.current.append([late]) }
     await f.p.migrateProject('racing', 'store/project')
-    assert.match((await f.p.stat('racing')).location.path, /\/project-home\/projects\//)
+    assert.match((await f.p.stat('racing')).location.path, /\/project-home\/store\//)
     const reader = await f.p.open('racing', 'read')
     try { assert.deepEqual((await reader.read()).events.map((e) => e.type), ['plugin:layerfs/test', 'turn/start']) } finally { await reader.close() }
     await live.close()
   } finally { await f.close() }
 })
 
-test('Presets Reset deletion: log folder, owner route and sidecar go; a deletion record blocks implicit import', async () => {
+test('conversation deletion: log folder, owner route and sidecar go; a deletion record blocks implicit import', async () => {
   const f = await fixture()
   try {
     const kept = await f.p.create(header('kept'))
@@ -580,7 +515,7 @@ test('Presets Reset deletion: log folder, owner route and sidecar go; a deletion
     }
     await f.p.recordInvocation({ id: 'op', sessionId: 'gone', operation: 'file.write' })
     const goneDir = dirname((await f.p.stat('gone')).location.path)
-    assert.ok(readdirSync(goneDir).includes('layerfs.json'))
+    assert.ok(readdirSync(join(goneDir, 'layerfs')).includes('binding.json'))
     // Implicit import (open by id) would find these in the Store.
     const imports = []
     f.ctx.provide('layerfsSessions', { state: { read: () => ({ sessions: {}, pending: {} }) }, store: { locate: async () => 'store/project', import: async (project, id) => { imports.push(id); return { imported: false } } } })

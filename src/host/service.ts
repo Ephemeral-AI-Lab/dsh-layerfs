@@ -1,14 +1,17 @@
 /**
  * `ctx.layerfs`: the pinned LayerFS runtime for this DSH host — which CLI and
- * daemon, which LAYERFS_HOME, the SDK-shaped client over them, host events,
+ * daemon, the LayerFS folder (LAYERFS_ROOT) and its home, the SDK-shaped client over them, host events,
  * and the plugin's own durable state file.
  */
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
-import { boolOptions, CliError, client, discover, execute, hasNativeLogs, knownIdentity, knownNativeLogs, plain, uninitialized, type Discovery, type Lfs } from './layerfs/cli.ts'
+import { CliError, client, discover, knownIdentity, plain, uninitialized, type Discovery, type Lfs } from './layerfs/cli.ts'
 import { managedCli } from './layerfs/tracing.ts'
+import { outputsDir } from './layerfs/call-output.ts'
+import { checkFolder, resolveFolder, writeJson, type FolderSource } from './folder.ts'
 import { HOST_MACHINE, isHostMachine, machineRows } from './layerfs/machine-records.ts'
 import { findSdk, managedSdk } from './layerfs/agent-sdk.ts'
 import { fileURLToPath } from 'node:url'
@@ -23,8 +26,9 @@ function packageRoot(): string {
     dir = up
   }
 }
-import { bundleStamp, cleanRuntimes, daemonStamp, installRuntime, installedRuntimes, leasePin, runningCommands, runtimeRoot, verdictOf, type BuildStamp, type RuntimeCleanup, type Verdict } from './layerfs/runtime-home.ts'
+import { bundleStamp, cleanRuntimes, daemonStamp, installRuntime, installedRuntimes, leasePin, runningCommands, runtimePieces, runtimeRoot, verdictOf, type BuildStamp, type RuntimeCleanup, type Verdict } from './layerfs/runtime-home.ts'
 import type { LayerfsRemote } from './remote.ts'
+import { FOLDER_PARTS, isFolderPart, type FolderContents, type FolderEntry } from '../shared/folder-parts.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -34,10 +38,10 @@ declare module '@deepseek-ai/cordis' {
 
 /** Plugin configuration (bundle patch row `layerfs`). */
 export interface LayerfsConfig {
-  /** Plugin root: this DSH install's dsh-layerfs state (docs/specs/homes.md); default `$DSH_HOME/layerfs`. */
-  root?: string
-  /** Unpacked project-session logs and annotations; default `<root>/project-sessions`, or DSH_LAYERFS_SESSION_HOME. */
-  projectSessionHome?: string
+  /** The LayerFS folder (docs/specs/layerfs-folder.md); else DSH_LAYERFS_FOLDER, else the `$DSH_HOME/layerfs.json` pointer, else `~/.layerfs`. */
+  folder?: string
+  /** The DSH x LayerFS home, this install's plugin state; else DSH_LAYERFS_STATE, else `<folder>/dsh`. */
+  state?: string
   /** Absolute pinned `layerfs` CLI; else runtime.json, else DSH_LAYERFS_CLI, else the newest runtime installed in the home. */
   cli?: string
   /** Absolute matching `layerfs-daemon` (the macOS host machine, `macos-host`). */
@@ -51,16 +55,12 @@ export interface LayerfsConfig {
    * DSH_LAYERFS_CACHE_HOME, else the host's own XDG_CACHE_HOME (else `~/.cache`).
    */
   cacheHome?: string
-  /** LAYERFS_HOME, LayerFS's own and independent of DSH; else DSH_LAYERFS_HOME, else LAYERFS_HOME, else `~/.layerfs`. */
-  home?: string
   /**
    * Where keys and passwords entered in the panel are saved (owner-only files,
    * passed to LayerFS as `file:` references); default `<home>/secret`, or
    * DSH_LAYERFS_SECRETS.
    */
   secrets?: string
-  /** The `<store>/<name>` project sessions without a project of their own work in (a SQLite Store on the host machine, made on first use). */
-  scratchProject?: string
   /** Checkpoint each turn that changed files. */
   checkpoints?: 'turn' | 'off'
   /** Close an idle session's Sandbox after this many minutes (0 = never). */
@@ -82,9 +82,11 @@ export interface RuntimeStatus {
   /** Prepared VM OS images installed there (`layerfs/machine-images/<provider>/<platform>/<image>/current.json`). */
   readonly preparedImages: number
   readonly home: string
+  /** The DSH x LayerFS home (this install's plugin state). */
   readonly root: string
+  /** The LayerFS folder. */
+  readonly folder: string
   readonly projectSessionHome: string
-  readonly scratchProject: string
   /** `layerfs`: the bundle's session persistence row runs (missing sessions are imported from LayerFS); `stock`: DSH's own. */
   readonly sessionPersistence: 'layerfs' | 'stock' | 'none'
   readonly checkpoints: 'turn' | 'off'
@@ -155,8 +157,6 @@ export type SetupNeed = 'runtime' | 'folder' | 'build'
 export interface SetupStatus {
   readonly at: number
   readonly runtime: RuntimeStatus
-  /** The pinned CLI has `home init` and `home get`; false: an older runtime (today's behaviour). */
-  readonly homeCalls: boolean
   readonly folder: {
     readonly path: string
     readonly state: HomeState
@@ -169,6 +169,15 @@ export interface SetupStatus {
     /** A folder that is not ready, in LayerFS's words: its sentence and its fix line (`home get`). */
     readonly message?: string | null
     readonly fix?: string | null
+    /** The LayerFS folder (docs/specs/layerfs-folder.md) and where it came from. */
+    readonly root: string
+    readonly rootSource: 'config' | 'env' | 'pointer' | 'default'
+    /** A folder chosen in the setup modal that takes effect after a restart, or null. */
+    readonly next: string | null
+    /** The DSH x LayerFS home: its path, and `<root>/dsh` when another DeepSeek Harness owns that one. */
+    readonly dsh: { readonly path: string, readonly taken: string | null }
+    /** The user's home folder, so the page can write the folder as `~/…`. */
+    readonly userHome: string
   }
   readonly pieces: { readonly cli: Piece | null, readonly daemon: Piece | null, readonly bundle: Piece | null }
   /** A home that is not ready, in LayerFS's words (`home get` `message` and `fix`). */
@@ -193,8 +202,6 @@ export interface InstalledView {
   readonly version: string | null
   readonly commit: string | null
   readonly dirty: boolean | null
-  /** Its CLI has `home init` / `home get`. */
-  readonly homeCalls: boolean
   readonly pieces: { readonly daemon: Piece | null, readonly bundle: Piece | null }
   /** An SDK built from its commit is installed (scripts/install-sdk.mjs). */
   readonly sdk: boolean
@@ -208,7 +215,6 @@ export interface InstalledView {
 const failedDiscovery = new Map<string, string>()
 
 const mixedAllowed = (): boolean => process.env.DSH_LAYERFS_ALLOW_MIXED === '1'
-const hasCall = (d: Discovery, name: string): boolean => d.calls.some((c) => `${c.family}.${c.call}` === name)
 
 /** A piece of the runtime at `path` with its build `stamp`, judged against the CLI's build. */
 function pieceOf(path: string | null, stamp: BuildStamp | null, cli: BuildStamp | null): Piece | null {
@@ -247,9 +253,20 @@ const abs = (v: unknown): string | undefined => typeof v === 'string' && isAbsol
 /** The LayerFS runtime service. */
 export class LayerfsService extends Service {
   static inject = ['layerfsRemote']
-  readonly root: string
-  /** The stand-in call log, `<root>/trace/calls.jsonl` (docs/specs/layerfs-logs.md §3). */
-  readonly callLog: string
+  /** The LayerFS folder: holds the home (or is it) and the DSH x LayerFS home. */
+  readonly folder: string
+  /** Where the folder came from. */
+  readonly folderSource: FolderSource
+  /** The DSH x LayerFS home: this install's plugin state (`<folder>/dsh`). */
+  readonly state: string
+  /** `<folder>/dsh` when it belongs to another DSH_HOME and `state` is this install's own fallback. */
+  readonly stateTaken: string | null
+  /** This install's id (64 hex): Sandbox names and the runtime pin lease. */
+  readonly install: string
+  /** `$DSH_HOME/layerfs.json`: the folder chosen in the setup modal. */
+  readonly pointer: string
+  /** `<state>/trace/outputs`: what calls made through DSH printed (docs/specs/layerfs-logs.md "Outputs"). */
+  readonly outputs: string
   readonly projectSessionHome: string
   readonly home: string
   /** The folder entered keys and passwords are saved in (see LayerfsConfig.secrets). */
@@ -258,16 +275,13 @@ export class LayerfsService extends Service {
   readonly jobDir: string
   /** Storage statistics in the LayerFS home: `<home>/stat` (storage-observations/, project-storage/). */
   readonly statDir: string
-  readonly scratchProject: string
   readonly checkpoints: 'turn' | 'off'
   readonly idleMinutes: number
-  /** `<root>/runtime.json`: the CLI/daemon chosen in the UI (wins over env). */
-  readonly settings: JsonFile<{ cli?: string, daemon?: string, bundle?: string, cacheHome?: string }>
+  /** `<state>/runtime.json`: the installed runtime chosen in the UI, by id (`runtime`; wins over env), and the image cache. */
+  readonly settings: JsonFile<{ runtime?: string, cacheHome?: string }>
   private pin!: { cli: string | null, daemon: string | null, bundle: string | null, cacheHome: string | null, cacheHomeSource: RuntimeStatus['cacheHomeSource'], source: RuntimeStatus['source'] }
   private sdk: Lfs | undefined
   private hostDaemonRecorded: Promise<unknown> | undefined
-  /** Set while an operation holds the whole home (a preset build or reset): why new Sandboxes must wait, or null. */
-  exclusive: (() => string | null) | undefined
   /** The LayerFS folder's last known state (the setup check); `outdated` closes the home gate. */
   private homeState: HomeState | null = null
   /** Goes up when the folder changes under a running check (set up, moved aside) or the pin moves: older answers are stale. */
@@ -288,21 +302,22 @@ export class LayerfsService extends Service {
 
   constructor(ctx: Context, private readonly config: LayerfsConfig = {}) {
     super(ctx, 'layerfs')
-    const dshHome = process.env.DSH_HOME ?? join(homedir(), '.dsh')
-    this.root = abs(config.root) ?? join(dshHome, 'layerfs')
-    this.callLog = join(this.root, 'trace', 'calls.jsonl')
-    this.projectSessionHome = abs(config.projectSessionHome) ?? abs(process.env.DSH_LAYERFS_SESSION_HOME) ?? join(this.root, 'project-sessions')
-    this.home = abs(config.home) ?? abs(process.env.DSH_LAYERFS_HOME) ?? abs(process.env.LAYERFS_HOME) ?? join(homedir(), '.layerfs')
+    const where = resolveFolder(config, process.env)
+    this.folder = where.folder
+    this.folderSource = where.folderSource
+    this.state = where.state
+    this.stateTaken = where.stateTaken
+    this.install = where.install
+    this.pointer = where.pointer
+    this.outputs = outputsDir(this.state)
+    this.projectSessionHome = join(this.state, 'sessions')
+    this.home = where.home
     this.secrets = abs(config.secrets) ?? abs(process.env.DSH_LAYERFS_SECRETS) ?? join(this.home, 'secret')
     this.jobDir = join(this.home, 'job')
     this.statDir = join(this.home, 'stat')
-    this.scratchProject = config.scratchProject ?? 'dsh-scratch/scratch'
-    if (!/^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?\/[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/.test(this.scratchProject)) {
-      throw new Error(`dsh-layerfs: scratchProject must be "<store>/<name>" in LayerFS names, not ${JSON.stringify(this.scratchProject)}`)
-    }
     this.checkpoints = config.checkpoints === 'off' ? 'off' : 'turn'
     this.idleMinutes = Number.isFinite(config.idleMinutes) ? Math.max(0, Number(config.idleMinutes)) : 30
-    this.settings = new JsonFile(join(this.root, 'runtime.json'), () => ({}))
+    this.settings = new JsonFile(join(this.state, 'runtime.json'), () => ({}))
     this.resolvePin()
   }
 
@@ -315,7 +330,7 @@ export class LayerfsService extends Service {
   startSetup(): void {
     if (this.started) return
     this.started = true
-    leasePin(this.home, this.root, this.pin.cli)
+    leasePin(this.home, this.state, this.pin.cli, this.install)
     this.ctx.effect(() => () => { clearTimeout(this.watchTimer); this.watcher?.close(); this.watcher = undefined }, 'dsh-layerfs: runtime watch')
     this.armWatch()
     const first = setTimeout(() => { void this.setup().catch(() => {}) }, 0)
@@ -358,13 +373,15 @@ export class LayerfsService extends Service {
 
   private resolvePin(): void {
     const saved = this.settings.read()
-    const c = abs(this.config.cli), s = abs(saved.cli), e = abs(process.env.DSH_LAYERFS_CLI)
+    // a saved pin names an installed runtime by id, found in this home (a moved home keeps its runtimes)
+    const r = typeof saved.runtime === 'string' && /^[0-9A-Za-z_.+-]+$/.test(saved.runtime) ? runtimePieces(this.home, saved.runtime) : undefined
+    const c = abs(this.config.cli), s = r?.cli, e = abs(process.env.DSH_LAYERFS_CLI)
     // nothing pinned: the newest runtime installed in the LayerFS home
     const h = c || s || e ? undefined : installedRuntimes(this.home)[0]
     const cli = c ?? s ?? e ?? h?.cli ?? null
     const source = c ? 'config' : s ? 'settings' : e ? 'env' : h ? 'home' : 'none'
-    const daemon = (c ? abs(this.config.daemon) : s ? abs(saved.daemon) : e ? abs(process.env.DSH_LAYERFS_DAEMON) : h?.daemon) ?? null
-    const bundle = (c ? abs(this.config.bundle) : s ? abs(saved.bundle) : h ? h.bundle ?? undefined : undefined) ?? abs(process.env.DSH_LAYERFS_BUNDLE) ?? abs(process.env.LAYERFS_BUNDLE) ?? null
+    const daemon = (c ? abs(this.config.daemon) : s ? r!.daemon : e ? abs(process.env.DSH_LAYERFS_DAEMON) : h?.daemon) ?? null
+    const bundle = (c ? abs(this.config.bundle) : s ? r!.bundle ?? undefined : h ? h.bundle ?? undefined : undefined) ?? abs(process.env.DSH_LAYERFS_BUNDLE) ?? abs(process.env.LAYERFS_BUNDLE) ?? null
     // prepared machine images: independent of which CLI is pinned
     const cc = abs(this.config.cacheHome), cs = abs(saved.cacheHome), ce = abs(process.env.DSH_LAYERFS_CACHE_HOME)
     const cacheHome = cc ?? cs ?? ce ?? null
@@ -376,15 +393,15 @@ export class LayerfsService extends Service {
     this.homeGeneration = (this.homeGeneration ?? 0) + 1
     this.hostDaemonRecorded = undefined
     // this host's lease on the runtime folder it pins, so no host's cleanup removes it (only once the plugin runs: never from a test)
-    if (this.started) leasePin(this.home, this.root, cli)
-    // Discover the CLI (identity, call log kind) now, so the first agent shell already gets $DSH_LAYERFS_SDK.
-    if (cli) void hasNativeLogs(cli)
+    if (this.started) leasePin(this.home, this.state, cli, this.install)
+    // Discover the CLI now, so the first agent shell already gets $DSH_LAYERFS_SDK.
+    if (cli) void discover({ cli }).catch(() => {})
   }
 
   /** The SDK over the pinned CLI. Throws `CliUnavailable` when nothing is pinned. */
   get lfs(): Lfs {
     if (!this.pin.cli) throw new CliError('CliUnavailable', 'No LayerFS runtime is chosen yet. Open Set up LayerFS in Center, or set DSH_LAYERFS_CLI.', null, 'unavailable')
-    return this.sdk ??= client({ cli: this.pin.cli, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, callLog: this.callLog, gate: (call) => this.gate(call) })
+    return this.sdk ??= client({ cli: this.pin.cli, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, outputs: this.outputs, gate: (call) => this.gate(call) })
   }
 
   /** The gate's refusal for a folder this LayerFS can't use as it is. */
@@ -422,49 +439,34 @@ export class LayerfsService extends Service {
 
   /**
    * The folder's state from `home get` (one read shared by every caller).
-   * A CLI with the home family whose `home get` fails leaves it `unknown`
-   * (the gate refuses; nothing writes it by accident); an older CLI says
-   * only whether `layerfs.json` is there. Never throws.
+   * A failed `home get` leaves it `unknown` (the gate refuses; nothing writes
+   * it by accident). Never throws.
    */
   private learnHome(): Promise<void> {
     return this.homeLearn ??= (async () => {
       const generation = this.homeGeneration
       let state: HomeState | null = null
       try {
-        if (await this.homeCalls()) {
-          try { state = homeStateOf((await this.lfs.home.get({ detail: true })) as HomeGet) } catch { state = 'unknown' }
-        } else state = existsSync(join(this.home, 'layerfs.json')) ? 'current' : 'missing'
+        await this.discovery()
+        try { state = homeStateOf((await this.lfs.home.get({ detail: true })) as HomeGet) } catch { state = 'unknown' }
       } catch { /* discovery failed: no call can run anyway */ } finally { this.homeLearn = null }
       if (generation === this.homeGeneration && this.homeState === null) this.homeState = state
     })()
   }
 
-  /** Whether the pinned CLI has `home init` and `home get`. */
-  private async homeCalls(): Promise<boolean> {
-    const d = await this.discovery()
-    return hasCall(d, 'home.get') && hasCall(d, 'home.init')
-  }
-
   /**
    * Sets a missing LayerFS folder up, once at a time: `home get` first (an
-   * older LayerFS's folder is left alone), then `home init`; an
-   * older CLI runs one `machine list` (outside the SDK's shared and kept
-   * reads, which a gated poll may hold), which creates it as before.
+   * older LayerFS's folder is left alone), then `home init`.
    */
   private ensureHome(): Promise<void> {
     return this.homeInit ??= (async () => {
       try {
-        if (await this.homeCalls()) {
-          const got: HomeGet = await this.lfs.home.get({ detail: true })
-          this.homeState = homeStateOf(got)
-          if (this.homeState !== 'missing') return
-          // 2.0 long form: `outcome` created | unchanged
-          const did = await this.lfs.home.init({ detail: true })
-          this.homeDid = { created: did?.outcome === 'created', at: Date.now() }
-        } else if (!existsSync(join(this.home, 'layerfs.json'))) {
-          await execute(this.lfs.spec, ['machine', 'list', '--'], { read: true, gated: true, timeout: 30_000 })
-          this.homeDid = { created: existsSync(join(this.home, 'layerfs.json')), at: Date.now() }
-        } else return
+        const got: HomeGet = await this.lfs.home.get({ detail: true })
+        this.homeState = homeStateOf(got)
+        if (this.homeState !== 'missing') return
+        // 2.0 long form: `outcome` created | unchanged
+        const did = await this.lfs.home.init({ detail: true })
+        this.homeDid = { created: did?.outcome === 'created', at: Date.now() }
         this.homeGeneration++
         this.homeState = existsSync(join(this.home, 'layerfs.json')) ? 'current' : this.homeState
         this.ctx.logger('layerfs').info('LayerFS folder %s set up', this.home)
@@ -480,7 +482,6 @@ export class LayerfsService extends Service {
    * running read the folder before: it is waited for and a fresh one answers.
    */
   async initHome(): Promise<SetupStatus> {
-    if (!(await this.homeCalls())) throw new CliError('Unsupported', 'This LayerFS runtime has no `home init`; choose a newer runtime')
     const did = await this.lfs.home.init({ detail: true })
     this.homeDid = { created: did?.outcome === 'created', at: Date.now() }
     this.homeGeneration++
@@ -497,6 +498,56 @@ export class LayerfsService extends Service {
     await this.ensureHostDaemon(true)
     this.emit('setup-changed')
     return await this.setup()
+  }
+
+  /**
+   * Opens the LayerFS folder, a home, or one of a home's listed folders
+   * (`FOLDER_PARTS`, by name only) in the file manager (Finder on macOS):
+   * the setup modal's Open and its folder tree.
+   */
+  openFolder(which: unknown, part?: unknown): { ok: true } {
+    if (part != null && !isFolderPart(which, part)) throw new CliError('InvalidInput', `${String(part)} is not a folder the setup modal opens`)
+    const base = which === 'home' ? this.home : which === 'dsh' ? this.state : this.folder
+    const path = part != null ? join(base, part) : base
+    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) throw new CliError('NotFound', `${path} is not there yet`)
+    const [cmd, args] = process.platform === 'darwin' ? ['open', [path]]
+      : process.platform === 'win32' ? ['explorer', [path]]
+        : ['xdg-open', [path]]
+    const child = spawn(cmd, args as string[], { stdio: 'ignore', detached: true })
+    child.on('error', () => {})
+    child.unref()
+    return { ok: true }
+  }
+
+  /** What each home holds, for the setup modal's folder tree: one directory listing per listed folder, nothing read inside. */
+  folderContents(): FolderContents {
+    const list = (base: string, names: readonly FolderEntry['name'][]): FolderEntry[] => names.flatMap((name) => {
+      let entries: string[]
+      try { entries = readdirSync(join(base, name)).filter((n) => !n.startsWith('.')).sort() } catch { return [] }
+      return [{ name, count: entries.length, names: entries.slice(0, 6) }]
+    })
+    return { home: list(this.home, FOLDER_PARTS.home), dsh: list(this.state, FOLDER_PARTS.dsh) }
+  }
+
+  /** The folder the pointer names when it is not the one in use (it takes effect after a restart), else null. */
+  private nextFolder(): string | null {
+    let pointed: unknown
+    try { pointed = JSON.parse(readFileSync(this.pointer, 'utf8'))?.folder } catch { return null }
+    return typeof pointed === 'string' && pointed !== this.folder ? pointed : null
+  }
+
+  /**
+   * Choose the LayerFS folder (the setup modal's Change…): saved in the
+   * `$DSH_HOME/layerfs.json` pointer and used from the next start. Refused
+   * while config or env names the folder; nothing is moved.
+   */
+  saveFolder(path: unknown): SetupStatus['folder']['next'] {
+    if (this.folderSource === 'config' || this.folderSource === 'env') throw new CliError('InvalidInput', `The LayerFS folder is set by ${this.folderSource === 'env' ? 'DSH_LAYERFS_FOLDER' : 'the plugin config'}; change it there.`)
+    const folder = checkFolder(path)
+    writeJson(this.pointer, { folder })
+    this.lastSetup = null
+    this.emit('setup-changed')
+    return this.nextFolder()
   }
 
   /**
@@ -523,18 +574,15 @@ export class LayerfsService extends Service {
     this.rescan()
     this.armWatch()
     const runtime = await this.status()
-    let homeCalls = false, got: HomeGet | null = null, error: SetupStatus['error'] = null
+    let got: HomeGet | null = null, error: SetupStatus['error'] = null
     if (runtime.ok) {
       try {
-        homeCalls = await this.homeCalls()
-        if (homeCalls) {
-          got = await this.lfs.home.get({ detail: true })
-          if (homeStateOf(got) === 'missing') { await this.ensureHome(); got = await this.lfs.home.get({ detail: true }) }
-        } else if (!existsSync(join(this.home, 'layerfs.json'))) await this.ensureHome()
+        got = await this.lfs.home.get({ detail: true })
+        if (homeStateOf(got) === 'missing') { await this.ensureHome(); got = await this.lfs.home.get({ detail: true }) }
       } catch (e: any) { error = { code: e?.code ?? 'Failed', message: String(e?.message ?? e) } }
     }
-    // never `current` from layerfs.json alone when the CLI could have said: a failed `home get` is unknown
-    const state: HomeState = got ? homeStateOf(got) : (homeCalls || (runtime.ok && error) ? 'unknown' : existsSync(join(this.home, 'layerfs.json')) ? 'current' : 'missing')
+    // never `current` from layerfs.json alone: a failed `home get` is unknown
+    const state: HomeState = got ? homeStateOf(got) : runtime.ok ? 'unknown' : existsSync(join(this.home, 'layerfs.json')) ? 'current' : 'missing'
     // a conversion, set up or pin change meanwhile: this answer is stale (setup() reads again)
     if (generation === this.homeGeneration) this.homeState = runtime.ok ? state : null
     const identity = runtime.ok && this.pin.cli ? knownIdentity(this.pin.cli) : null
@@ -556,10 +604,13 @@ export class LayerfsService extends Service {
     // development may run mixed builds on purpose: then it is a note, not a need
     if (runtime.ok && !mixedAllowed() && [bundle, daemon].some((p) => p?.verdict === 'other')) needs.push('build')
     const answer: SetupStatus = {
-      at: Date.now(), runtime, homeCalls,
+      at: Date.now(), runtime,
       folder: {
         path: this.home, state, layout: got?.layout ?? null, mode: got?.mode ?? null, modeOk: modeOk(got?.mode), did: this.homeDid,
         ...(got && got.state !== 'ready' ? { message: got.message ?? null, fix: got.fix ?? null } : {}),
+        root: this.folder, rootSource: this.folderSource, next: this.nextFolder(),
+        dsh: { path: this.state, taken: this.stateTaken },
+        userHome: homedir(),
       },
       pieces: { cli, daemon, bundle },
       // a home that is not ready: LayerFS's sentence and its fix (2.0 has no warnings list; `home doctor` reports the rest)
@@ -586,7 +637,6 @@ export class LayerfsService extends Service {
       return {
         id: r.id, cli: r.cli, daemon: r.daemon, bundle: r.bundle, at: r.at,
         version: d?.identity.version ?? null, commit: stamp?.commit ?? null, dirty: stamp?.dirty ?? null,
-        homeCalls: !!d && hasCall(d, 'home.get') && hasCall(d, 'home.init'),
         pieces: {
           daemon: process.platform === 'darwin' ? (pieceOf(r.daemon, daemonStamp(r.daemon), stamp) ?? { path: null, commit: null, dirty: null, verdict: 'missing' }) : null,
           bundle: pieceOf(r.bundle, bundleStamp(r.bundle), stamp) ?? { path: null, commit: null, dirty: null, verdict: 'missing' },
@@ -610,19 +660,17 @@ export class LayerfsService extends Service {
   }
 
   /**
-   * `<root>/agent-bin/layerfs`, the managed CLI agent shells run (rewritten when
-   * the pin or the call log source changes), or null when nothing is pinned.
+   * `<state>/bin/layerfs`, the managed CLI agent shells run (rewritten when
+   * the pin changes), or null when nothing is pinned.
    */
   agentCli(): string | null {
     const cli = this.pin.cli
     if (!cli) return null
-    const native = knownNativeLogs(cli)
-    if (native === undefined) void hasNativeLogs(cli)
-    return managedCli({ root: this.root, cli, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, callLog: this.callLog, native: native ?? false, bools: boolOptions(cli) })
+    return managedCli({ root: this.state, cli, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, outputs: this.outputs })
   }
 
   /**
-   * `<root>/agent-bin/sdk.mjs`, the LayerFS Node SDK agent shells import as
+   * `<state>/bin/sdk.mjs`, the LayerFS Node SDK agent shells import as
    * `$DSH_LAYERFS_SDK`, or null when no SDK built from the pinned CLI's commit is
    * installed (`DSH_LAYERFS_SDK_DIR`, else `.layerfs-sdk/<commit>/` in this
    * package; `scripts/install-sdk.mjs`) or the CLI is not discovered yet.
@@ -634,19 +682,13 @@ export class LayerfsService extends Service {
     if (!commit) { void discover({ cli }).catch(() => {}); return null }
     const sdk = findSdk(this.sdkDir(), commit)
     if (!sdk) return null
-    // As agentCli: until the call log kind is known, the stand-in log (the SDK falls back on its own).
-    const native = knownNativeLogs(cli)
-    if (native === undefined) void hasNativeLogs(cli)
-    return managedSdk({ root: this.root, sdk, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, callLog: this.callLog, native: native ?? false, bools: boolOptions(cli) })
+    return managedSdk({ root: this.state, sdk, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, outputs: this.outputs })
   }
 
   /** Where Node SDK installs are looked for (`<dir>/<commit>/`, or `<dir>` itself): `DSH_LAYERFS_SDK_DIR`, else `.layerfs-sdk/` in this package. */
   private sdkDir(): string {
     return process.env.DSH_LAYERFS_SDK_DIR || join(packageRoot(), '.layerfs-sdk')
   }
-
-  /** Whether the pinned CLI keeps LayerFS's own call log (else the plugin's stand-in). */
-  async nativeLogs(): Promise<boolean> { return !!this.pin.cli && await hasNativeLogs(this.pin.cli) }
 
   /** The pinned CLI path, if any. */
   get cli(): string | null { return this.pin.cli }
@@ -721,8 +763,8 @@ export class LayerfsService extends Service {
   async status(): Promise<RuntimeStatus> {
     const base = {
       cli: this.pin.cli, daemon: this.pin.daemon, bundle: this.pin.bundle, bundleInfo: this.bundleInfo(),
-      cacheHome: this.effectiveCacheHome(), cacheHomeSource: this.pin.cacheHomeSource, preparedImages: this.preparedImages(), home: this.home, root: this.root, projectSessionHome: this.projectSessionHome, source: this.pin.source,
-      scratchProject: this.scratchProject, checkpoints: this.checkpoints,
+      cacheHome: this.effectiveCacheHome(), cacheHomeSource: this.pin.cacheHomeSource, preparedImages: this.preparedImages(), home: this.home, root: this.state, folder: this.folder, projectSessionHome: this.projectSessionHome, source: this.pin.source,
+      checkpoints: this.checkpoints,
       sessionPersistence: this.persistenceKind(),
     }
     try {
@@ -752,7 +794,7 @@ export class LayerfsService extends Service {
     }
     if (next.cacheHome && (!abs(next.cacheHome) || !existsSync(next.cacheHome) || !statSync(next.cacheHome).isDirectory())) throw new CliError('InvalidInput', 'The machine image cache must be an absolute path to an existing folder')
     const cacheHome = next.cacheHome !== undefined ? next.cacheHome : next.cli === null ? null : this.settings.read().cacheHome ?? null
-    let pin: { cli: string | null, daemon: string | null, bundle?: string | null } = next
+    let pin: { id?: string, cli: string | null, daemon: string | null, bundle?: string | null } = next
     if (next.cli !== null) {
       if (!abs(next.cli) || !existsSync(next.cli)) throw new CliError('InvalidInput', 'The CLI must be an absolute path to an existing file')
       if (next.daemon !== null && (!abs(next.daemon) || !existsSync(next.daemon))) throw new CliError('InvalidInput', 'The daemon must be an absolute path to an existing file')
@@ -773,7 +815,7 @@ export class LayerfsService extends Service {
         throw new CliError(error?.code === 'InvalidInput' ? 'InvalidInput' : 'Failed', `Could not install the runtime into the LayerFS home: ${error?.message ?? error}`)
       }
     }
-    this.settings.write({ ...(pin.cli === null ? {} : { cli: pin.cli, ...(pin.daemon ? { daemon: pin.daemon } : {}), ...(pin.bundle ? { bundle: pin.bundle } : {}) }), ...(cacheHome ? { cacheHome } : {}) })
+    this.settings.write({ ...(pin.id ? { runtime: pin.id } : {}), ...(cacheHome ? { cacheHome } : {}) })
     this.resolvePin()
     // the host machine follows the new daemon (the installed copy in the home)
     if (pin.daemon) await this.ensureHostDaemon(true)
@@ -795,7 +837,8 @@ export class LayerfsService extends Service {
    */
   async cleanRuntimes(): Promise<RuntimeCleanup> {
     const saved = this.settings.read()
-    const pinned = [this.pin.cli, this.pin.daemon, this.pin.bundle, saved.cli, saved.daemon, saved.bundle,
+    const kept = typeof saved.runtime === 'string' ? runtimePieces(this.home, saved.runtime) : undefined
+    const pinned = [this.pin.cli, this.pin.daemon, this.pin.bundle, kept?.cli, kept?.daemon, kept?.bundle,
       this.config.cli, this.config.daemon, this.config.bundle,
       process.env.DSH_LAYERFS_CLI, process.env.DSH_LAYERFS_DAEMON, process.env.DSH_LAYERFS_BUNDLE, process.env.LAYERFS_BUNDLE]
     let machines: unknown = null

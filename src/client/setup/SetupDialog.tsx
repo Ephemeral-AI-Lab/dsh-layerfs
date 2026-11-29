@@ -18,7 +18,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconFolderCloseRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconFolderCloseRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { MachineGlyph } from '../machines/icons.tsx'
 import type { MachinesKey } from '../machines/locale.ts'
@@ -30,7 +30,8 @@ import { useQuery } from '../ui/use-query.ts'
 import { useHostEvents } from '../storage/hooks.ts'
 import type { SetupModalT } from './locale.ts'
 import { RuntimePicker } from './RuntimePicker.tsx'
-import { buildWords, canRun, platformRows, short, type PlatformRow } from './summary.ts'
+import { FolderTree } from './FolderTree.tsx'
+import { buildWords, canRun, platformRows, short, tildePath, type PlatformRow } from './summary.ts'
 import { verdictWords } from './verdict.ts'
 import { lately, setupDialog, useSetupStatus, type Piece, type SetupSection, type SetupStatus } from './store.ts'
 import dialog from '../projects/setup/dialog.module.css'
@@ -136,11 +137,11 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
 }
 
 /** One row of a section: a tile, a title and a line, a state word, and at most one action. */
-function Row({ tile, title, line, lineMono, lineWarn, state, warn, action, data }: {
-  tile: ReactNode, title: ReactNode, line?: ReactNode, lineMono?: boolean, lineWarn?: boolean, state: string, warn: boolean, action?: ReactNode, data?: string
+function Row({ tile, title, line, lineMono, lineWarn, state, warn, action, data, wide }: {
+  tile: ReactNode, title: ReactNode, line?: ReactNode, lineMono?: boolean, lineWarn?: boolean, state: string, warn: boolean, action?: ReactNode, data?: string, wide?: boolean
 }): ReactNode {
   return (
-    <div className={css.row} data-row={data}>
+    <div className={clsx(css.row, wide && css.rowWide)} data-row={data}>
       <span className={css.rowTile} aria-hidden="true">{tile}</span>
       <span className={css.rowText}>
         <span className={css.rowTitle}>{title}</span>
@@ -171,10 +172,11 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
     ? <>{r.version ? t('runtimeLine', { version: r.version }) : t('runtimeUnnamed')}{r.commit ? <span className={css.commit}>{short(r.commit)}</span> : null}</>
     : t('runtimeTitle')
   return (
-    <div className={css.rows}>
-      <FolderRow s={s} t={t} />
-      <Row data="build" tile={<LayerfsGlyph size={16} />} title={title} line={line} lineWarn={b.state !== 'ready'} state={t(b.word)} warn={b.state !== 'ready'}
-        action={changing ? null : <Button variant="outline" size="sm" onClick={() => setChanging('pick')}>{r.cli ? t('change') : t('choose')}</Button>} />
+    <div className={css.blocks}>
+      <FolderRow api={api} s={s} t={t} />
+      <div className={css.block} data-block="build">
+      <Row data="build" wide tile={<LayerfsGlyph size={16} />} title={title} line={line} lineWarn={b.state !== 'ready'} state={b.state === 'ready' ? '' : t(b.word)} warn={b.state !== 'ready'}
+        action={changing ? null : <Button variant="outline" size="sm" onClick={() => setChanging('pick')}>{r.cli ? t('changeVersion') : t('choose')}</Button>} />
       {s.daemonRecordable ? <RecordDaemon api={api} t={t} /> : null}
       {b.state === 'mixed' && s.mixedAllowed ? <p className={css.rowNote}>{t('mixedAllowedNote')}</p> : null}
       {formatsLine(r.formats, t) ? <p className={css.rowNote} data-formats>{formatsLine(r.formats, t)}</p> : null}
@@ -188,6 +190,7 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
           {details ? <Pieces s={s} t={t} /> : null}
         </div>
       ) : null}
+      </div>
     </div>
   )
 }
@@ -198,16 +201,40 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
  * (move it aside, then `layerfs home init`) to copy and run by hand; the page
  * never moves a folder.
  */
-function FolderRow({ s, t }: { s: SetupStatus, t: SetupModalT }): ReactNode {
+function FolderRow({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: SetupModalT }): ReactNode {
   const f = s.folder
+  const [error, setError] = useState<unknown>(null)
+  const [changing, setChanging] = useState(false)
+  // home/ and dsh/ start folded away, like the build's Details
+  const [contents, setContents] = useState(false)
+  const open = () => { setError(null); api.op('setup.open', { which: 'folder' }).catch((e: unknown) => setError(e)) }
   const did = lately(s)
   const word = f.state === 'current' ? (did === 'created' ? t('sumFolderCreated') : t('stateReady'))
     : f.state === 'outdated' ? t('sumFolderOld')
       : f.state === 'unknown' ? t('sumFolderUnknown')
         : t('sumFolderMissing')
-  return (
+  const locked = f.rootSource === 'config' || f.rootSource === 'env'
+  const actions = (
     <>
-      <Row data="folder" tile={<IconFolderCloseRegular size={16} />} title={t('folderTitle')} line={f.path} lineMono state={word} warn={f.state !== 'current'} />
+      <Button variant="outline" size="sm" onClick={open}>{t('openFolder')}</Button>
+      {locked ? null : <Button variant="outline" size="sm" onClick={() => setChanging(true)} disabled={changing}>{t('changeFolder')}</Button>}
+    </>
+  )
+  return (
+    <div className={css.block} data-block="folder">
+      <Row data="folder" wide tile={<IconFolderCloseRegular size={16} />} title={t('folderTitle')} line={<span title={f.root}>{tildePath(f.root, f.userHome)}</span>} lineMono state={f.state === 'current' && did !== 'created' ? '' : word} warn={f.state !== 'current'} action={actions} />
+      <div className={css.details} data-row="folder-contents">
+        <button type="button" className={css.detailsToggle} aria-expanded={contents} onClick={() => setContents(!contents)}>
+          {contents ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />}
+          {t('folderContents')}
+        </button>
+        {contents ? <FolderTree api={api} s={s} t={t} onError={setError} /> : null}
+      </div>
+      {locked ? <p className={css.rowNote}>{t(f.rootSource === 'env' ? 'folderSetByEnv' : 'folderSetByConfig')}</p> : null}
+      {f.dsh.taken ? <p className={css.rowNote}>{t('folderDshTaken', { taken: f.dsh.taken })}</p> : null}
+      {f.next ? <p className={css.rowNote} data-warn="">{t('folderNext', { next: f.next })}</p> : null}
+      {changing ? <FolderPicker api={api} t={t} current={f.next ?? f.root} onDone={() => setChanging(false)} /> : null}
+      {error != null ? <p className={dialog.error} role="alert">{t('openFolderFailed', { message: messageOf(error) })}</p> : null}
       {f.state === 'outdated' ? (
         <div className={css.noteBlock}>
           <span className={css.note} data-warn="" title={f.message ?? undefined}>{t('folderOldNote')}</span>
@@ -222,14 +249,34 @@ function FolderRow({ s, t }: { s: SetupStatus, t: SetupModalT }): ReactNode {
           <CopyLine text={`chmod 700 '${f.path}'`} copyLabel={t('copy')} copiedLabel={t('copied')} />
         </div>
       ) : null}
-    </>
+    </div>
+  )
+}
+
+/** Change… on the folder row: another LayerFS folder, saved for the next start (nothing is moved). */
+function FolderPicker({ api, t, current, onDone }: { api: LayerfsApi, t: SetupModalT, current: string, onDone: () => void }): ReactNode {
+  const [path, setPath] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const save = async () => {
+    setBusy(true); setError(null)
+    try { await api.op('setup.folder', { path: path.trim() }); onDone() } catch (e) { setError(e) } finally { setBusy(false) }
+  }
+  return (
+    <div className={css.rowFollow} data-row="folder-picker">
+      <span className={css.rowFollowText}>{t('folderChangeHint')}</span>
+      <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/path/to/folder" spellCheck={false} disabled={busy} aria-label={t('folderTitle')} />
+      <Button variant="primary" size="sm" disabled={busy || !path.trim() || path.trim() === current} onClick={() => void save()}>{t('folderUse')}</Button>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={onDone}>{t('hideChange')}</Button>
+      {error != null ? <p className={dialog.error} role="alert">{messageOf(error)}</p> : null}
+    </div>
   )
 }
 
 /** Details: one table, a piece per row (its word and path), then the terminal line; LayerFS's notes when it has any. */
 function Pieces({ s, t }: { s: SetupStatus, t: SetupModalT }): ReactNode {
   const r = s.runtime, p = s.pieces
-  const terminal = r.cli ? [`LAYERFS_HOME='${s.folder.path}'`, ...(r.bundle ? [`LAYERFS_BUNDLE='${r.bundle}'`] : []), `'${r.cli}'`].join(' ') : null
+  const terminal = r.cli ? [`LAYERFS_ROOT='${s.folder.root}'`, ...(r.bundle ? [`LAYERFS_BUNDLE='${r.bundle}'`] : []), `'${r.cli}'`].join(' ') : null
   return (
     <div className={css.detailsBody}>
       {r.error ? <p className={dialog.error} role="alert">{t('runtimeError', { code: r.error.code, message: r.error.message })}</p> : null}

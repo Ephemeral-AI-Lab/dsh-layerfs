@@ -2,7 +2,7 @@
 // reads clear of long work and terminals, reads have a default time budget, a timed-out call ends
 // its whole process group and settles, every call is one attempt (a Store-lease refusal is not run again),
 // argument shapes that would shift or invent CLI words are refused, the host daemon record is
-// retried after a failure (service.ts), and preset long work gets a long budget (presets/driver.ts).
+// retried after a failure (service.ts).
 //   node --test test/cli-lanes.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,7 +16,7 @@ const root = mkdtempSync(join(tmpdir(), 'dsh-cli-lanes-'))
 process.on('exit', () => rmSync(root, { recursive: true, force: true }))
 await build({
   stdin: {
-    contents: "export * from './src/host/layerfs/cli.ts'\nexport { presetTimeout, PRESET_TIMEOUT_MS, PRESET_LONG_TIMEOUT_MS } from './src/host/presets/driver.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
+    contents: "export * from './src/host/layerfs/cli.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
     resolveDir: process.cwd(), loader: 'ts',
   },
   outfile: join(root, 'cli.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24',
@@ -88,6 +88,8 @@ else if ((op === 'file.list' || op === 'file.write') && failing('race.count', 'F
   process.stderr.write(JSON.stringify({ error: 'Failed', message: 'daemon not reachable' }) + '\\n'); process.exit(125)
 } else if (op === 'machine.get' && process.env.FAKE_SLOW_MS) setTimeout(() => answer({ slow: true }), Number(process.env.FAKE_SLOW_MS))
 else if (op === 'sandbox.create' && a.includes('--progress')) { writeSync(2, JSON.stringify({ phase: 'send', done: 1, total: 2 }) + '\\n'); answer({ argv: a }) }
+else if (op === 'home.get') answer(existsSync(dir + '/home/layerfs.json') ? { state: 'ready' } : { state: 'broken', reason: 'missing' })
+else if (op === 'home.init') { writeFileSync(dir + '/home/layerfs.json', '{}'); answer({ outcome: 'created' }) }
 else if (op === 'machine.list' && process.env.FAKE_SLOW_LIST_MS) setTimeout(() => answer({ items: [] }), Number(process.env.FAKE_SLOW_LIST_MS))
 else answer({ argv: a })
 `, { mode: 0o700 })
@@ -214,7 +216,7 @@ test('a CLI that exits while a helper holds its stdout still answers; child.kill
   assert.ok(Date.now() - started < 20000, `answered after ${Date.now() - started} ms, not when the 30 s helper ended`)
   assert.equal(C.children.size, 0)
 
-  // shutdown (index.ts) and simulation cancel call child.kill: it reaches the helper too
+  // shutdown (index.ts) calls child.kill: it reaches the helper too
   let spawned
   const running = C.execute({ cli, home: join(dir, 'home') }, ['hold', 'x'], { onSpawn: (child) => { spawned = child } })
   for (let i = 0; i < 200 && !existsSync(join(dir, 'helper')); i++) await new Promise((r) => setTimeout(r, 10))
@@ -260,7 +262,7 @@ test('ensureHostDaemon retries after a failed record and caches a success', { sk
   const daemon = join(f.dir, 'layerfs-daemon'); writeFileSync(daemon, '')
   process.env.FAKE_UPDATE_FAILS = '1'
   t.after(() => { delete process.env.FAKE_UPDATE_FAILS })
-  const service = new C.LayerfsService(new C.Context(), { cli: f.cli, daemon, home: f.home, root: join(f.dir, 'root') })
+  const service = new C.LayerfsService(new C.Context(), { cli: f.cli, daemon, folder: f.dir, state: join(f.dir, 'root') })
   const updates = () => f.log().filter((argv) => argv[0] === 'machine' && argv[1] === 'update').length
   await service.ensureHostDaemon()
   assert.equal(updates(), 1)
@@ -268,15 +270,6 @@ test('ensureHostDaemon retries after a failed record and caches a success', { sk
   assert.equal(updates(), 2, 'the failed attempt is not kept')
   await service.ensureHostDaemon()
   assert.equal(updates(), 2, 'a recorded daemon is kept')
-})
-
-test('preset calls: reads and short writes keep 2 minutes, long work gets 30 minutes', () => {
-  assert.equal(C.presetTimeout(['machine', 'list'], true), C.PRESET_TIMEOUT_MS)
-  assert.equal(C.presetTimeout(['file', 'write', 'p/a', 'main', '/x'], false), C.PRESET_TIMEOUT_MS)
-  for (const argv of [['machine', 'create', 'vm', 'lima'], ['machine', 'start', 'vm'], ['store', 'move', 's', 'vm'], ['project', 'init', 'p/a', '/src'], ['sandbox', 'create', 'p/a', 'sb']]) {
-    assert.equal(C.presetTimeout(argv, false), C.PRESET_LONG_TIMEOUT_MS, argv.join(' '))
-  }
-  assert.equal(C.PRESET_LONG_TIMEOUT_MS, 30 * 60_000)
 })
 
 test('Stage 1 calls: machine.images is kept 5 s and cleared by machine.prune; sandbox.create sends the reference and --progress', { timeout: 20000 }, async () => {
@@ -399,21 +392,18 @@ test('monitoring reads run once, keep nothing, clear nothing and are not shared'
   await assert.rejects(lfs.machine.get('vm', { signal: new AbortController().signal }), (error) => error.code === 'InvalidInput' && /unknown option signal/.test(error.message))
 })
 
-test('monitoring reads write no call log line and keep no output, in stand-in mode too', { timeout: 20000 }, async () => {
+test('monitoring reads are untagged and keep no output', { timeout: 20000 }, async () => {
   const f = fresh()
-  const callLog = join(f.dir, 'trace', 'calls.jsonl')
-  const lfs = C.client({ cli: f.cli, home: f.home, callLog, nativeLogs: false })
+  const outputs = join(f.dir, 'trace', 'outputs')
+  const lfs = C.client({ cli: f.cli, home: f.home, outputs })
   await lfs.machine.log('vm')
   await lfs.sandbox.log('sb', { cursor: 'c' })
   await lfs.sandbox.files('sb')
   await lfs.machine.files('vm', '/layerfs')
-  assert.equal(existsSync(callLog), false, 'no call log line')
-  assert.equal(existsSync(join(f.dir, 'trace', 'outputs')), false, 'no output kept')
-  // the same client does log an ordinary call
+  assert.equal(existsSync(outputs), false, 'no output kept')
+  // the same client does keep an ordinary call's output
   await lfs.machine.get('vm')
-  const lines = readFileSync(callLog, 'utf8').trim().split('\n').map(JSON.parse)
-  assert.deepEqual(lines.map((l) => l.argv.slice(0, 2)), [['machine', 'get']])
-  assert.equal(existsSync(join(f.dir, 'trace', 'outputs')), true)
+  assert.equal(existsSync(outputs), true)
 })
 
 test('a monitoring read has at most 15 s: a longer budget is cut to it, and running out is Timeout, not Unknown', { timeout: 40000 }, async (t) => {
@@ -438,7 +428,7 @@ test('a caller-named lane never moves a monitoring read out of the inspect lane'
   t.after(() => writeFileSync(join(f.dir, 'release'), ''))
   const spec = { cli: f.cli, home: f.home }
   writeFileSync(join(f.dir, 'hold-inspect'), '')
-  // a bulk caller's wide lane (presets, simulations): three reads would all run in it
+  // a bulk caller's wide lane: three reads would all run in it
   const bulk = { name: 'bulk', limit: 16 }
   const reads = [1, 2, 3].map((i) => C.execute(spec, ['machine', 'files', '--', `vm${i}`], { lane: bulk, read: true }))
   assert.ok(await until(() => inspectSpawns(f).length === 2), 'two run')

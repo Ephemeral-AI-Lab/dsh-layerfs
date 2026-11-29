@@ -4,11 +4,14 @@ LayerFS Connect's Machines, Storage and explicit project-owned sessions
 (`sessions.choose` / `state.pending`): project files live in LayerFS, and the
 selected local folder is scratch. Normal sessions belong to DSH workspaces.
 Project conversations use native unpacked DSH logs with additive annotations
-under `projectSessionHome` (default `$DSH_HOME/layerfs/project-sessions`; dev must override), the LayerFS session store
+under `<state>/sessions/store` (the DSH x LayerFS home, default `~/.layerfs/dsh`; dev must override), the LayerFS session store
 and trajectory checkpoints, as a DeepSeek Harness (DSH) cordis plugin bundle.
-Current specs: `docs/specs/project-sessions.md`, and `docs/specs/homes.md` for
-the two homes (`LAYERFS_HOME`, default `~/.layerfs`, holds LayerFS's records,
-runtime and secrets; `$DSH_HOME/layerfs` holds this plugin's state). Earlier design docs:
+Current specs: `docs/specs/project-sessions.md`, `docs/specs/layerfs-folder.md` for
+where things live (the LayerFS folder `~/.layerfs`, LayerFS's root `LAYERFS_ROOT`: the LayerFS
+home found in it (`~/.layerfs` while it holds `layerfs.json`, else `~/.layerfs/home`), which
+holds LayerFS's records, runtime and secrets, and `~/.layerfs/dsh`, this plugin's state; DSH_HOME
+only gets the `layerfs.json` pointer), and `docs/specs/homes.md` for the runtime, secrets and
+storage state in the home. Earlier design docs:
 `../layerfs-connect/docs/dsh-layerfs/`.
 
 ## Hard rules
@@ -38,7 +41,7 @@ runtime and secrets; `$DSH_HOME/layerfs` holds this plugin's state). Earlier des
     until they make it the feature waits.
 - Never modify `../layerfs-connect` or `../layerfs` either (read-only references).
   Never edit the user's LayerFS home (`~/.layerfs`) by hand, and never point a dev
-  server or test at it: they always use a private home (`DSH_LAYERFS_HOME`). Only
+  server or test at it: they always use a private folder (`DSH_LAYERFS_FOLDER`). Only
   the app (3080) and the CLI change it.
 - **The LayerFS build tracks the latest `layerfs_v2_0_0`.** The pinned CLI, daemon
   and Linux bundle are built from the tip of
@@ -65,8 +68,8 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 1. **Develop and verify on the side.** Work in your own git worktree and/or on a
    private side server (`scripts/dev.mjs` with a `.dev*/` dir on a non-3080 port).
    Run the build, typecheck, unit tests and whichever e2e tests cover your change
-   there (fake-llm e2e, store import and preset home resets need a private home, so
-   they always run on a side server). Kill only your own side server (match its
+   there (fake-llm e2e and store import need a private home, so they always run on a
+   side server). Kill only your own side server (match its
    `.dev*/overlay.yml` path) and stop it when done.
 2. **Merge into the 3080 checkout.** Once verified, merge your work into the
    checkout 3080 links (find it with
@@ -87,7 +90,7 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   what you are about to merge or restart.
 - On 3080, name everything you create with a prefix unique to you (Stores,
   projects, sessions, machines), remove only your own when done, and leave the
-  LayerFS home alone (no preset Reset there without the user's OK).
+  LayerFS home alone.
 - The 3080 page needs its authenticated URL: pass it to `tools/shot.mjs <url>` /
   `openDev({ url })`; do not write the token into tracked files or chat.
 
@@ -95,29 +98,25 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 
 - `src/host/` host half (ESM, bundled to `lib/index.js`)
   - `remote.ts` the hand-written `layerfs` Remote (`call {op,args}` + `events` stream)
-  - `service.ts` `ctx.layerfs` (pinned CLI/daemon, LAYERFS_HOME, events, JSON state)
+  - `service.ts` `ctx.layerfs` (pinned CLI/daemon, the LayerFS folder and home, events, JSON state)
   - `layerfs/cli.ts` pinned-CLI SDK (`ctx.layerfs.lfs.<family>.<call>(...)`), port of Connect `host/cli`
   - `routes/` Connect's host HTTP API served as op `http` `{method,path,body}` -> `{status,body}`
   - `sessions/` session binding (`placeOf`: existing binding, pending placement,
-    durable persistence owner, subagent context, or a plain folder session), legacy anchors under
-    `<root>/projects` (fallback scratch parents, not DSH workspaces), checkpoints,
+    durable persistence owner, subagent context, or a plain folder session; never a folder path),
+    the Scratch folder `<state>/scratch` with a `<session>/` scratch folder per project session, checkpoints,
     LayerFS session store (mirror, discover, import, sync)
   - `session-persistence.ts` the `layerfs-session-persistence` row (`lib/session-persistence.js`):
-    owner routing over isolated stock JSONL backends, unpacked project logs,
-    additive `layerfs.json`, validated migration, and imports on a local miss
+    owner routing over one stock JSONL backend at `<state>/sessions/store`, unpacked project logs,
+    additive `layerfs/binding.json` + `layerfs/calls.jsonl` beside each log, validated migration, and imports on a local miss
+  - `folder.ts` the LayerFS folder, home and state resolution (`dsh.json` with the install id and `layout`)
   - `layerfs/tracing.ts` execution-scoped receipts: one receipt id and log tag
     (`LAYERFS_LOGS_TAG=dsh:<sessionId>:<receiptId>`) per call, SDK receipts, the managed
-    `agent-bin/layerfs` wrapper (node with the stand-in; a bash script with LayerFS's native
-    log, outputs teed to `trace/outputs/raw/`), receipts rebuilt from tagged call log lines (no spool);
+    `bin/layerfs` wrapper (a bash script; LayerFS writes the call log line, outputs teed to
+    `<state>/trace/outputs/raw/`), receipts rebuilt from tagged `home log` lines (no spool);
     `workspace.exec` never gets checkpoint links
-  - `layerfs/call-log.ts` the call log stand-in `<root>/trace/calls.jsonl` (LayerFS #659
-    lines: render, redact, append, rotate, list, reset) while the pinned CLI has no `logs` family
-  - `logs/` `logs.list` / `logs.reset` ops on the native log or the stand-in (`source.ts`),
+  - `layerfs/call-words.ts` a call's rendered words and saved fields (receipts, outputs)
+  - `logs/` `logs.list` / `logs.reset` ops on LayerFS's `home log` / `home clear-log` (`source.ts`),
     lines labelled with session, turn and checkpoint (`Checkpoint.receipt`), `logs` event
-  - `presets/` Presets: `manager.ts` (`/api/demo-presets…` on the `http` op, admission,
-    durable jobs in `<root>/presets/`), `driver.ts`, and LayerFS Connect's runner/recipe
-    kept as JavaScript (`runner.js`, `build.js`, `environment-reset.js`, `recipe/` copied
-    from Connect `tools/demo/`, typed through `js.ts`) so they stay diffable against Connect
   - `routes/project-exports.ts` project exports to a local folder (`project.export`, pinned Commit,
     progress, stop), docs/specs/project-exports.md
   - `sandbox-policy.ts` the `layerfs-sandbox-policy` row (`lib/sandbox-policy.js`)
@@ -125,7 +124,7 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   DSH's `__ModuleLoader__` factory format)
   - `api.ts` `LayerfsApi` (`call(method,path,body)`, `op(name,args)`, `onEvent`)
   - `exports/` project export views (Home dialog and row cell, History inspector and dock chip)
-  - `machines/`, `storage/`, `presets/`, `logs/`, `session/`, `picker/`, `hero/`, `views/` areas, each
+  - `machines/`, `storage/`, `logs/`, `session/`, `picker/`, `hero/`, `views/` areas, each
     `register<Area>(ctx, api)`; `picker/` owns the shared `NewProjectForm` + locale,
     `hero/` puts the project choice on the New Session row (`conversation.hero.options`
     + the `session.place` op), `views/` adds the Files/History/Sandbox conversation
@@ -143,7 +142,7 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 
 - Build: `node scripts/build.mjs` (both faces). Typecheck: `npx tsc -p tsconfig.json`.
 - Tests: `node --test test/*.test.mjs` (`routes.test.mjs` incl. a live pinned-CLI case;
-  `sessions.test.mjs` placeOf, Scratch project, pre-step guarantee, persistence row).
+  `sessions.test.mjs` placeOf, pre-step guarantee, persistence row).
 - Side server (for verification before merging into 3080, see above):
   `node scripts/dev.mjs [--port N]` with `DSH_LAYERFS_DEV_DIR=<abs dir>`
   for a private DSH_HOME + LayerFS home (default `.dev/`, port 3091). It installs
@@ -184,18 +183,9 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   persistence row, plain folder sessions, the LayerFS Projects group, the New Session
   project control, panel UI; cleans up unless `--keep`).
 - Session store portability: a second server sharing the LayerFS home
-  (`DSH_LAYERFS_DEV_DIR=$PWD/.dev-import DSH_LAYERFS_HOME=$PWD/.dev/layerfs-home ... --port 3096`),
+  (`DSH_LAYERFS_DEV_DIR=$PWD/.dev-import DSH_LAYERFS_FOLDER=$PWD/.dev/layerfs ... --port 3096`),
   then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs` (explicit
   import, open by id alone through the persistence row, folder sessions never stored).
-- Presets: `test/presets.test.mjs` (admission, request-ID reconciliation, restart recovery,
-  the router's exclusive guard, script paging, live reset of a private home). A real Studio
-  Build needs Docker, Lima and `DSH_LAYERFS_BUNDLE` (a Linux bundle built from the same `layerfs_v2_0_0` commit as the CLI) on the
-  dev server; it creates two Lima VMs (2 CPU, 4 GB) in the dev LayerFS home, so stop its
-  machines from the home's Presets dialog (head card → Presets → Studio → Stop machines…)
-  afterwards. A real Starter Build (`quickstart`: one SQLite Store on docker, 552 commits on
-  20 branches) needs only Docker and the bundle and takes under a minute; stop the dev home's
-  docker machine afterwards (`layerfs machine stop docker` with that home's
-  `LAYERFS_HOME` and `LAYERFS_BUNDLE`).
 - `node tools/cleanup-dev.mjs` removes leftover `e2e*`/`imp*` Stores through the host API.
 - After side verification passes, merge into the 3080 checkout and check it on 3080
   (see "Shared server on 3080"); that is the last step of every task.
@@ -231,4 +221,4 @@ run events arrive many times a second. Every view follows these:
   at a named Commit never changes.
 - **Host side:** polling reads go through the SDK client's kept answers (`KEPT_READS` in
   `src/host/layerfs/cli.ts`), and no request handler re-reads or re-parses a whole file
-  per call (see the call log's incremental parse in `src/host/layerfs/call-log.ts`).
+  per call.

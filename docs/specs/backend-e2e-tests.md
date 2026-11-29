@@ -34,7 +34,7 @@ Every suite runs on a private home and a side server (`scripts/dev.mjs` with
 | Signal | Source | Deterministic? |
 |---|---|---|
 | CLI spawns per action | count shim (§3.1) | yes: the primary budget |
-| CLI call durations, outcome | call log `{at, ms, argv, outcome, tag}` (`src/host/layerfs/call-log.ts`), read through the `logs.list` op (`since`, `outcome`, `tag` prefix `dsh:-:` for host calls) | durations no; counts and outcomes yes |
+| CLI call durations, outcome | LayerFS call log `{at, ms, argv, outcome, tag}` (`home log`), read through the `logs.list` op (`since`, `outcome`, `tag` prefix `dsh:-:` for host calls) | durations no; counts and outcomes yes |
 | Host requests from the page | wrap `window.__dshLayerfs.call` and `.op` (`src/client/index.tsx`, enabled by the `dsh-layerfs:debug` flag `tools/e2e-lib.mjs` sets); `call` uses `op` internally (`src/client/api.ts`), so wrap both | yes (count, status, transport) |
 | Long tasks, TTFC | `PerformanceObserver('longtask')` via `addInitScript`; panel click → content selector | no: trend only |
 | LayerFS state | `layerfs sandbox list`, `store list`, `doctor`, `mount`, the host daemon log under the private home | yes |
@@ -95,9 +95,9 @@ run it there). Point `DSH_LAYERFS_CLI` at it with `LFS_REAL_CLI` set to the pinn
 
 Built with plain CLI calls on a SQLite Store on the host machine (no Docker or Lima), cached
 under `.dev-perf-<tier>/` with a manifest of the CLI commit and fixture
-version. History comes from the preset recipe's plain argv steps
-(`projectHistorySteps` in `src/host/presets/recipe/recipe.js`: branch fork,
-file write, merge, publish) and initial trees from `sourceFiles`.
+version. History is plain argv steps (`baseProjectHistorySteps` in
+`tools/perf-recipe/history.js`: branch fork, file write, merge, publish) and
+initial trees from `sourceFiles`.
 
 | tier | Stores | projects | history | tree |
 |---|---|---|---|---|

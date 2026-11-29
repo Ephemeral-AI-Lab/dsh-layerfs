@@ -41,7 +41,6 @@ export interface SetupStatus {
     readonly sdkDir: string | null
     readonly error: { readonly code: string, readonly message: string } | null
   }
-  readonly homeCalls: boolean
   readonly folder: {
     readonly path: string
     readonly state: HomeState
@@ -52,6 +51,15 @@ export interface SetupStatus {
     /** A folder that is not ready, in LayerFS's words (`home get` `message` and `fix`). */
     readonly message?: string | null
     readonly fix?: string | null
+    /** The LayerFS folder (docs/specs/layerfs-folder.md) and where it came from. */
+    readonly root: string
+    readonly rootSource: 'config' | 'env' | 'pointer' | 'default'
+    /** A folder chosen in the setup modal that takes effect after a restart, or null. */
+    readonly next: string | null
+    /** The DSH x LayerFS home: its path, `<root>/dsh` when another DeepSeek Harness owns it, where it moved from. */
+    readonly dsh: { readonly path: string, readonly taken: string | null }
+    /** The user's home folder, so the page can write the folder as `~/…`. */
+    readonly userHome: string
   }
   readonly pieces: { readonly cli: Piece | null, readonly daemon: Piece | null, readonly bundle: Piece | null }
   readonly warnings: readonly { readonly code: string, readonly message: string }[]
@@ -71,7 +79,6 @@ export interface InstalledRuntime {
   readonly version: string | null
   readonly commit: string | null
   readonly dirty: boolean | null
-  readonly homeCalls: boolean
   readonly pieces: { readonly daemon: Piece | null, readonly bundle: Piece | null }
   readonly sdk: boolean
   readonly active: boolean

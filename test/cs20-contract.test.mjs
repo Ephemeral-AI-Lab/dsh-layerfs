@@ -1,8 +1,8 @@
 // The plugin against the real LayerFS 2.0 call table: every call it sends (home, machine,
 // store, backup, project, branch, commit, file, sandbox, workspace and the six doctors) is in
 // the pinned CLI's `help --json`, with the options, `--with` sections, `--progress` and
-// `--full` it passes, and every flag in a raw argv (presets, simulations) is one the call takes.
-// Runs DSH_LAYERFS_CS20_CLI or the dev runtime pin with a throwaway LAYERFS_HOME.
+// `--full` it passes, and every flag in a raw argv is one the call takes.
+// Runs DSH_LAYERFS_CS20_CLI or the dev runtime pin with a throwaway LayerFS root (LAYERFS_ROOT).
 //
 // The installed 2.0.0 CLI (ed911896) predates the Store attach/detach contract
 // (docs/specs/store-home-rows.md): it advertises neither store.attach nor
@@ -26,15 +26,15 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const CLI = process.env.DSH_LAYERFS_CS20_CLI ?? liveCli()?.cli
 const skip = CLI && existsSync(CLI) ? false : (liveSkipReason() || `no 2.0 CLI ${CLI ?? 'selected'}`)
 
-/** The pinned table, read once in a home of its own. */
+/** The pinned table, read once in a root of its own. */
 function table() {
-  const home = tmpRoot('dsh-cs20-home-')
+  const lfsRoot = tmpRoot('dsh-cs20-root-')
   try {
-    const text = execFileSync(CLI, ['help', '--json'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, LAYERFS_HOME: home } })
+    const text = execFileSync(CLI, ['help', '--json'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, LAYERFS_ROOT: lfsRoot } })
     const help = JSON.parse(text)
     const calls = new Map(help.calls.map((c) => [`${c.family}.${c.call}`, c]))
     return { help, calls }
-  } finally { rmSync(home, { recursive: true, force: true }) }
+  } finally { rmSync(lfsRoot, { recursive: true, force: true }) }
 }
 
 /** Every production source file (src/), as text. */
@@ -55,7 +55,7 @@ const optionNames = (c) => new Set((c.options ?? []).map((o) => o.name))
 const withNames = (c) => new Set(Object.keys(c.form?.with ?? {}))
 
 // What the plugin passes besides the positionals, per call (src/host/routes/*.ts,
-// service.ts, logs/source.ts, sessions/*.ts, presets/*.js, simulations/*.ts). `progress` is
+// service.ts, logs/source.ts, sessions/*.ts). `progress` is
 // an `on_progress` callback (`--progress`); `with` is a `--with` section.
 /**
  * The PostgreSQL connect/attach contract (docs/specs/store-home-rows.md;
@@ -85,7 +85,7 @@ const SENT = {
   'machine.create': { options: ['cpus', 'memory', 'disk', 'image', 'os_image'], progress: true },
   'machine.remove': { progress: true },
   'machine.update': { options: ['cpus', 'memory', 'image', 'docker', 'wsl', 'daemon'] },
-  // Storage (routes/storage.ts, jobs.ts; presets build/runner)
+  // Storage (routes/storage.ts, jobs.ts)
   'store.list': { with: ['stats'] },
   'store.get': { with: ['live', 'stats'] },
   'store.create': {},
@@ -116,7 +116,7 @@ const SENT = {
   'workspace.commit': { options: ['message'] },
   'workspace.unmount': { options: ['discard', 'force'] },
   'workspace.status': {},
-  // Projects, Branches, Commits and files (routes/projects.ts, project-storage.ts; sessions; presets)
+  // Projects, Branches, Commits and files (routes/projects.ts, project-storage.ts; sessions)
   'project.init': { progress: true },
   'project.list': { options: ['store', 'limit', 'cursor'] },
   'project.get': {},
@@ -195,7 +195,7 @@ test('the plugin sends neither home.leftovers nor home.prune, and has no route o
   assert.ok(scanned > 100, `the scan read the plugin's sources (${scanned})`)
 })
 
-test('every flag in a raw argv the plugin writes (presets, simulations) is a 2.0 switch or one the call takes', { skip }, () => {
+test('every flag in a raw argv the plugin writes is a 2.0 switch or one the call takes', { skip }, () => {
   const { help, calls } = table()
   const switches = new Set((help.switches ?? []).map((s) => s.name))
   const flagsOf = (c) => {
@@ -222,7 +222,7 @@ test('every flag in a raw argv the plugin writes (presets, simulations) is a 2.0
       }
     }
   }
-  assert.ok(checked > 30, `the scan checked the plugin's flags (${checked})`)
+  assert.ok(checked > 0, `the scan checked the plugin's flags (${checked})`)
 })
 
 test('secrets go on stdin: the content options the plugin passes have the shell flags it writes', { skip }, () => {
@@ -298,7 +298,7 @@ test('the Storage card\'s size and Compact send `store get --detail --with stats
     const home = join(dir, 'home'), log = join(dir, 'argv.log'), wrapper = join(dir, 'layerfs')
     writeFileSync(wrapper, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${CLI}' "$@"\n`)
     chmodSync(wrapper, 0o755)
-    const env = { ...process.env, LAYERFS_HOME: home }
+    const env = { ...process.env, LAYERFS_ROOT: dir }
     execFileSync(CLI, ['home', 'init'], { env, timeout: 30_000 })
     execFileSync(CLI, ['store', 'create', 's1'], { env, timeout: 30_000 })
     await build({
@@ -365,9 +365,7 @@ test('options 2.0 makes required are always sent: a new Store\'s connect user + 
   const connect = sites(/\.backup\.connect\([^)]*\)/g)
   assert.ok(connect.length > 0)
   for (const s of connect) assert.match(s.call, /access_key/, `${s.path}: ${s.call}`), assert.match(s.call, /secret_key/, `${s.path}: ${s.call}`)
-  const argv = sites(/\['store', 'connect'[^\]]*\]/g)
-  assert.ok(argv.length > 0)
-  for (const s of argv) assert.ok(s.call.includes("'--user'") && s.call.includes("'--password-stdin'"), `${s.path}: ${s.call}`)
+  for (const s of sites(/\['store', 'connect'[^\]]*\]/g)) assert.ok(s.call.includes("'--user'") && s.call.includes("'--password-stdin'"), `${s.path}: ${s.call}`)
   // the plugin itself makes no file edit (agents do, through the CLI): none to check, and none may appear without its strings
   for (const s of sites(/\.file\.edit\([^)]*\)/g)) assert.ok(/old_string/.test(s.call) && /new_string/.test(s.call), `${s.path}: ${s.call}`)
   for (const s of sites(/\['file', 'edit'[^\]]*\]/g)) assert.ok(s.call.includes("'--old-string'") && s.call.includes("'--new-string'"), `${s.path}: ${s.call}`)
@@ -388,7 +386,7 @@ async function recordingClient(dir, home) {
 
 // LayerFS N-F: an option other than `--with` and a repeatable one (`--env`) given twice is
 // a usage error (exit 2). The seam writes each option once and joins `--with` sections;
-// a raw argv the plugin writes (presets, simulations) never repeats a flag either.
+// a raw argv the plugin writes never repeats a flag either.
 test('no option is given twice: the seam joins --with, and no raw argv repeats a flag', { skip }, async () => {
   const { help, calls } = table()
   const repeatable = new Set(['--with'])
@@ -405,11 +403,11 @@ test('no option is given twice: the seam joins --with, and no raw argv repeats a
       for (const f of new Set(flags)) if (!repeatable.has(f)) assert.ok(flags.filter((x) => x === f).length === 1, `${m[1]} ${m[2]} (${path.slice(root.length)}) gives ${f} once`)
     }
   }
-  assert.ok(argvs > 30, `the scan read the plugin's raw argvs (${argvs})`)
+  assert.ok(argvs > 0, `the scan read the plugin's raw argvs (${argvs})`)
   const dir = tmpRoot('dsh-cs20-repeat-')
   try {
     const home = join(dir, 'home')
-    const env = { ...process.env, LAYERFS_HOME: home }
+    const env = { ...process.env, LAYERFS_ROOT: dir }
     execFileSync(CLI, ['home', 'init'], { env, timeout: 30_000 })
     // the rule exists in this pin: a repeated --detail is exit 2
     let status = 0
@@ -460,7 +458,7 @@ test('the table\'s required options are the pairs the call sites send; the seam 
   const dir = tmpRoot('dsh-cs20-required-')
   try {
     const home = join(dir, 'home')
-    execFileSync(CLI, ['home', 'init'], { env: { ...process.env, LAYERFS_HOME: home }, timeout: 30_000 })
+    execFileSync(CLI, ['home', 'init'], { env: { ...process.env, LAYERFS_ROOT: dir }, timeout: 30_000 })
     const { lfs, sent } = await recordingClient(dir, home)
     await assert.rejects(lfs.backup.connect('b', 'https://example.invalid', { secret_key: 's' }), (e) => e.code === 'InvalidInput' && /access_key is required/.test(e.message))
     assert.deepEqual(sent().filter((l) => /^backup connect/.test(l)), [], 'nothing spawned')
@@ -487,7 +485,7 @@ test('machine answers: an unreadable record is listed broken/failed and not prob
   const dir = tmpRoot('dsh-cs20-machines-')
   try {
     const home = join(dir, 'home')
-    const env = { ...process.env, LAYERFS_HOME: home }
+    const env = { ...process.env, LAYERFS_ROOT: dir }
     execFileSync(CLI, ['home', 'init'], { env, timeout: 30_000 })
     mkdirSync(join(home, 'machine', 'bad'), { recursive: true })
     writeFileSync(join(home, 'machine', 'bad', 'record.json'), '{not json')
@@ -515,7 +513,7 @@ test('CUT old state: each refusal\'s fix is the page\'s one action; exec env is 
   const dir = tmpRoot('dsh-cs20-cut-')
   try {
     const home = join(dir, 'home')
-    const env = { ...process.env, LAYERFS_HOME: home }
+    const env = { ...process.env, LAYERFS_ROOT: dir }
     execFileSync(CLI, ['home', 'init'], { env, timeout: 30_000 })
     const record = (kind, name, value) => {
       mkdirSync(join(home, kind, name), { recursive: true, mode: 0o700 })
