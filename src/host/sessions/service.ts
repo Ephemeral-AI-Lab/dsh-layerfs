@@ -3,7 +3,7 @@
  * local folder as scratch. Normal sessions retain stock DSH behavior.
  *
  * Explicit bindings, pending choices, and durable persistence ownership select
- * the project; recorded legacy anchors are supported for migration only.
+ * the project.
  * Host-machine and remote projects both use scratch as the local working directory.
  * Subagents share their parent's project execution context and scratch folder.
  * Conversation forks start project files from the matching saved checkpoint.
@@ -17,12 +17,11 @@ import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-agent'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
 import { CliError, pages, sandboxWorkspaces, type Lfs } from '../layerfs/cli.ts'
 import { JsonFile } from '../service.ts'
-import { initialState, type Binding, type Checkpoint, type SessionsState, type SimulationBinding, type SimulationTarget } from './state.ts'
+import { initialState, type Binding, type Checkpoint, type SessionsState } from './state.ts'
 import type { SessionStore } from './store.ts'
 import { withTraceContext, type Invocation } from '../layerfs/tracing.ts'
 import { classifyStore, storeOf, type StoreHealth } from './availability.ts'
@@ -30,6 +29,14 @@ import type { SessionFailure } from '../../shared/pg-failure.ts'
 import { branchFields, type BranchFields } from '../../shared/session-branch.ts'
 import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { HOST_MACHINE, isHostName, machineRows } from '../layerfs/machine-records.ts'
+
+/** The Scratch folder's README (`<state>/scratch`). */
+const SCRATCH_README = `# Scratch
+
+The DSH x LayerFS Scratch folder. Project sessions start here, and each gets
+its own scratch folder inside it (\`session-<id>/\`) unless you pick another
+folder for it. Scratch files are never saved into the project.
+`
 
 /** How long a passed identity and readiness check stands for pre-step checks. */
 const IDENTITY_FRESH_MS = 15_000
@@ -83,9 +90,6 @@ const OBSERVED_READY_FULL_MS = 60_000
  */
 const OBSERVED_MEMO_MS = 8_000
 
-/** A Store of this LayerFS home; `id` when the CLI reports Store identity. */
-export interface HomeStore { name: string, id?: string }
-
 declare module '@deepseek-ai/cordis' {
   interface Context {
     layerfsSessions: LayerfsSessions
@@ -127,8 +131,6 @@ export interface SessionView {
   readonly binding: ViewBinding | null
   readonly checkpoints: readonly Checkpoint[]
   readonly project: string | null
-  /** The session works in the Scratch project (it has no project of its own). */
-  readonly scratchProject: boolean
   readonly status: unknown
   readonly mirror: unknown
   readonly execution?: { state: 'inactive' | 'activating' | 'active' | 'interrupted', available: boolean, reason?: string, projectId?: string }
@@ -172,7 +174,6 @@ export class LayerfsSessions extends Service {
   readonly state: JsonFile<SessionsState>
   /** One operation at a time per session (bind, checkpoint, restore). */
   private readonly lanes = new Map<string, Promise<unknown>>()
-  private scratchReady: Promise<void> | undefined
   /** The LayerFS session store, while the sessions area is up (the persistence row imports through it). */
   store: SessionStore | undefined
   /** Last observed health of each Store a project conversation uses (read-only polling). */
@@ -191,16 +192,10 @@ export class LayerfsSessions extends Service {
 
   constructor(ctx: Context) {
     super(ctx, 'layerfsSessions')
-    this.state = new JsonFile(join(ctx.layerfs.root, 'sessions.json'), initialState)
+    this.state = new JsonFile(join(ctx.layerfs.state, 'sessions', 'state.json'), initialState)
   }
 
   get lfs(): Lfs { return this.ctx.layerfs.lfs }
-
-  /** Separate installations may resume one archived conversation in the same home. */
-  private simulationSandbox(sessionId: string): string {
-    const installation = createHash('sha256').update(this.ctx.layerfs.root).digest('hex').slice(0, 10)
-    return `${sandboxOf(sessionId)}-${installation}`
-  }
 
   /** Serialize work per session. */
   lane<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
@@ -220,39 +215,35 @@ export class LayerfsSessions extends Service {
 
   // ------------------------------------------------------------- workspaces
 
-  /** `<root>/projects/<store>/<name>`. */
+  /**
+   * The parent of a project session's default scratch folder: the Scratch
+   * folder `<state>/scratch` for every project (docs/specs/layerfs-folder.md
+   * §4).
+   */
   anchorOf(project: string): string {
     const [store, name] = project.split('/')
     if (!store || !name || project.split('/').length !== 2) throw new CliError('InvalidInput', `Not a project key: ${project}`)
-    return join(this.ctx.layerfs.root, 'projects', store, name)
+    return this.scratchAnchor
   }
 
-  get scratchAnchor(): string { return join(this.ctx.layerfs.root, 'scratch') }
-
-  /** Whether `project` is the Scratch project. */
-  isScratch(project: string | undefined): boolean { return project === this.ctx.layerfs.scratchProject }
+  get scratchAnchor(): string { return join(this.ctx.layerfs.state, 'scratch') }
 
   private writeAnchor(dir: string, text: string): void {
-    mkdirSync(join(dir, 'sessions'), { recursive: true })
+    mkdirSync(dir, { recursive: true })
     const readme = join(dir, 'README.md')
-    if (!existsSync(readme)) writeFileSync(readme, text)
+    if (!existsSync(readme) || readFileSync(readme, 'utf8') !== text) writeFileSync(readme, text)
   }
 
   /**
-   * The project's anchor directory (`<root>/projects/<store>/<name>`): the
-   * parent of its sessions' scratch folders. It is a real directory but no
-   * DSH workspace — sessions stay in whichever workspace they were placed in.
+   * Record a project this install works in (`state.projects`: the projects an
+   * open-by-id searches) and make the Scratch folder its sessions' default
+   * scratch folders go in; answers that folder.
    */
   ensureAnchor(project: string): string {
     const anchor = this.anchorOf(project)
-    this.writeAnchor(anchor, `# ${project}\n\nThe DeepSeek Harness scratch area of LayerFS project \`${project}\`.\n\nEach session works in its own LayerFS Workspace (branch \`dsh.<session>\`), used for project execution and checkpointed at the end of changed turns. \`sessions/<session>/\` is that\nsession's scratch folder: it is never saved into the project.\n`)
+    this.writeAnchor(anchor, SCRATCH_README)
     this.state.update((s) => { s.projects[project] ??= { project, anchor, createdAt: Date.now() } })
     return anchor
-  }
-
-  /** The anchor a recorded project entry points at, once workspaces held them. */
-  recordedWorkspace(project: string): string | undefined {
-    return this.state.read().projects[project]?.workspaceId
   }
 
   /** List a session (an imported one) under a DSH workspace. Never throws. */
@@ -273,6 +264,32 @@ export class LayerfsSessions extends Service {
     }
   }
 
+  /**
+   * After a start: a project session that has run is kept out of the folder
+   * workspaces. One still waiting for its first turn stays in the workspace it
+   * was opened in (DSH locks the composer of a session in none), and is put
+   * back when an earlier start took it out: only the workspace at its own
+   * folder accepts it.
+   */
+  async recoverMembership(owned: Iterable<string>): Promise<void> {
+    const { sessions, pending } = this.state.read()
+    for (const id of new Set([...Object.keys(sessions), ...Object.keys(pending), ...owned])) {
+      if (!pending[id]) { await this.detach(id); continue }
+      await this.reattach(id)
+    }
+  }
+
+  /** Put a waiting project session back in the workspace of the folder it was opened in. False: no workspace takes it. */
+  async reattach(sessionId: string): Promise<boolean> {
+    const workspaces = this.ctx.workspaceRegistry?.list?.() ?? []
+    if (workspaces.some((w) => w.sessionIds.includes(sessionId as never))) return true
+    for (const workspace of workspaces) {
+      // attachSession refuses a session whose folder is not the workspace's
+      if (await workspace.attachSession(sessionId as never).then(() => true, () => false)) return true
+    }
+    return false
+  }
+
   /** Change the local folder's scratch role without moving project ownership. */
   async selectScratch(sessionId: string, cwd: string): Promise<void> {
     if (!this.placeOfId(sessionId)?.project) throw new CliError('InvalidInput', 'Select a LayerFS project before choosing its scratch folder')
@@ -286,6 +303,8 @@ export class LayerfsSessions extends Service {
     }
     await this.moveTo(agent, real(cwd))
     if (binding) this.save({ ...binding, scratch: real(cwd), scratchManaged: false })
+    // Not bound yet: the pick waits on the pending placement and wins over a new folder at the first bind.
+    else this.state.update((s) => { const pending = s.pending[sessionId]; if (pending) pending.scratch = real(cwd) })
     for (const child of Object.values(this.state.read().sessions)) {
       if (child.kind !== 'shared' || child.parent !== sessionId) continue
       const childAgent = (this.ctx.get?.('agents' as never) as any)?.get?.(child.sessionId)
@@ -298,47 +317,10 @@ export class LayerfsSessions extends Service {
   /** Ensure the Scratch workspace: a plain folder workspace for sessions without a project. */
   async ensureScratchWorkspace(): Promise<{ workspaceId: string, anchor: string }> {
     const anchor = this.scratchAnchor
-    this.writeAnchor(anchor, `# Scratch\n\nA workspace for sessions without a LayerFS project: sessions here run as ordinary\nDeepSeek Harness sessions in this folder.\n`)
+    this.writeAnchor(anchor, SCRATCH_README)
     const workspace = await this.ctx.workspaceRegistry.create(anchor, 'Scratch')
     if (workspace.title !== 'Scratch') await workspace.setTitle('Scratch')
     return { workspaceId: String(workspace.id), anchor }
-  }
-
-  /** Make the Scratch project (a SQLite Store on the host machine, initialized empty) when it does not exist. */
-  async ensureScratchProject(): Promise<string> {
-    const key = this.ctx.layerfs.scratchProject
-    this.scratchReady ??= (async () => {
-      try { await this.lfs.project.get(key); return } catch (error: any) {
-        if (error?.code !== 'NotFound') throw error
-      }
-      await this.ctx.layerfs.ensureHostDaemon()
-      await this.lfs.store.create(key.split('/')[0]).catch((error: any) => { if (!exists(error)) throw error })
-      const sources = join(this.ctx.layerfs.root, 'project-sources')
-      mkdirSync(sources, { recursive: true, mode: 0o700 })
-      const empty = mkdtempSync(join(sources, 'scratch-'))
-      try {
-        await this.lfs.project.init(key, empty).catch((error: any) => { if (!exists(error)) throw error })
-      } finally {
-        rmSync(empty, { recursive: true, force: true })
-      }
-      this.ctx.layerfs.emit('storage-changed', { store: key.split('/')[0] })
-    })()
-    try { await this.scratchReady } catch (error) { this.scratchReady = undefined; throw error }
-    return key
-  }
-
-  /** Which project workspace a session `cwd` is, if it is one. */
-  classify(cwd: string | undefined): { project: string, anchor: string } | undefined {
-    if (!cwd) return undefined
-    const at = real(cwd)
-    const root = real(join(this.ctx.layerfs.root, 'projects'))
-    for (const entry of Object.values(this.state.read().projects)) {
-      if (!entry.workspaceId) continue
-      // Only anchors under the projects root: state may hold an old entry for
-      // the Scratch workspace, which is a plain folder now.
-      if (real(entry.anchor) === at && at.startsWith(`${root}/`)) return { project: entry.project, anchor: entry.anchor }
-    }
-    return undefined
   }
 
   /**
@@ -386,7 +368,9 @@ export class LayerfsSessions extends Service {
     // A placement change can change the place (and with it identity/readiness).
     this.forgetFreshReads(sessionId)
     this.state.update((s) => {
-      if (written) s.pending[sessionId] = written
+      // A scratch folder picked before the first turn stays picked across project changes.
+      const picked = s.pending[sessionId]?.scratch
+      if (written) s.pending[sessionId] = picked ? { ...written, scratch: picked } : written
       else delete s.pending[sessionId]
     })
     try {
@@ -468,8 +452,6 @@ export class LayerfsSessions extends Service {
     if (pending?.project) return { kind: 'project', project: pending.project, anchor: this.anchorOf(pending.project) }
     const owner = (this.ctx.get?.('sessionPersistence' as never) as any)?.ownerOf?.(sessionId)
     if (owner?.project) return { kind: 'project', project: owner.project, anchor: this.anchorOf(owner.project) }
-    const where = this.classify(header.cwd)
-    if (where) return { kind: 'project', ...where }
     if (parent?.project) return { kind: 'project', project: parent.project, anchor: parent.anchor }
     return { kind: 'folder', cwd: String(header.cwd ?? '') }
   }
@@ -479,20 +461,27 @@ export class LayerfsSessions extends Service {
    * row mark. A live session is asked for its place; one that is only
    * persisted answers from its recorded binding or its pending choice.
    */
-  placeOfId(sessionId: string): { project: string | null, scratch?: string } | null {
+  placeOfId(sessionId: string): { project: string | null, scratch?: string, draft?: boolean } | null {
     const persisted = this.binding(sessionId)
     const session = this.ctx.sessions.get(sessionId as never) as any
     if (!session) {
       if (persisted?.kind === 'shared') return { project: this.binding(String(persisted.parent))?.project ?? persisted.project ?? null }
-      if (persisted) return { project: persisted.project ?? null, ...(persisted.project ? { scratch: persisted.scratch } : {}) }
+      if (persisted) return { project: persisted.project ?? null, ...(persisted.project ? { scratch: persisted.scratch } : {}), ...(persisted.project && this.neverRan(sessionId) ? { draft: true } : {}) }
       const pending = this.state.read().pending[sessionId]?.project
       const owner = (this.ctx.get?.('sessionPersistence' as never) as any)?.ownerOf?.(sessionId)
-      return pending || owner?.project ? { project: pending ?? owner.project } : null
+      return pending || owner?.project ? { project: pending ?? owner.project, ...(pending ? { draft: true } : {}) } : null
     }
     const place = this.placeOf(session)
     if (place.kind === 'shared') return { project: this.binding(place.parent)?.project ?? null }
     if (place.kind === 'folder') return { project: null }
-    return { project: place.project, scratch: persisted?.scratch ?? this.ctx.workingDirectory?.get?.(session) ?? session.header?.cwd }
+    // Only a recorded or picked folder: a session that has not run has none yet
+    // (its own new one is made at the first message), whatever folder DSH opened it in.
+    return { project: place.project, scratch: persisted?.scratch ?? this.state.read().pending[sessionId]?.scratch, ...(this.neverRan(sessionId) && isFresh({ session }) ? { draft: true } : {}) }
+  }
+
+  /** Placed and still waiting for its first turn (a draft): the New Session row may replace it. */
+  private neverRan(sessionId: string): boolean {
+    return !!this.state.read().pending[sessionId] && !this.checkpoints(sessionId).length
   }
 
   // ------------------------------------------------------------- binding
@@ -509,57 +498,6 @@ export class LayerfsSessions extends Service {
     return !!state.sessions[sessionId] || !!state.pending[sessionId] || !!this.ctx.sessions?.get?.(sessionId as never)
   }
   checkpoints(sessionId: string): Checkpoint[] { return this.state.read().checkpoints[sessionId] ?? [] }
-
-  simulationOf(sessionId: string): SimulationBinding | undefined {
-    return this.binding(sessionId)?.simulation ?? this.state.read().pending[sessionId]?.simulation
-  }
-
-  /** Must precede agent creation so ownership is known before its first hook. */
-  async prepareSimulation(sessionId: string, project: string, metadata: Omit<SimulationBinding, 'state'> & { state?: SimulationBinding['state'] }): Promise<void> {
-    const previous = this.placeOfId(sessionId)?.project
-    if (previous && previous !== project) throw new CliError('SessionStarted', 'A script cannot change the session project')
-    const current = this.binding(sessionId)
-    if (current?.ws || (current?.simulation && (current.simulation.runId !== metadata.runId || current.simulation.scriptId !== metadata.scriptId))) {
-      throw new CliError('SessionStarted', 'Start a fresh project session for a different script')
-    }
-    this.ensureAnchor(project)
-    const simulation: SimulationBinding = { ...metadata, state: metadata.state ?? 'running', handoffReady: false }
-    this.forgetFreshReads(sessionId)
-    this.state.update((s) => {
-      s.pending[sessionId] = { project, simulation }
-      if (s.sessions[sessionId]) s.sessions[sessionId].simulation = simulation
-    })
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    await persistence?.migrateProject?.(sessionId, project)
-  }
-
-  /** Final metadata precedes a fresh archive; normal mounting happens lazily. */
-  async completeSimulation(sessionId: string, target: SimulationTarget | undefined, state: SimulationBinding['state'], error?: string): Promise<void> {
-    await this.lane(sessionId, async () => {
-      const simulation = this.simulationOf(sessionId)
-      if (!simulation) throw new CliError('NotFound', 'This session has no script binding')
-      if (target && (!['Commit', 'Layer'].includes(target.kind) || !/^[a-f0-9]{66}$/.test(target.id) || !target.branch)) throw new CliError('InvalidInput', 'A confirmed saved-version target is required')
-      const next = { ...simulation, state, continuation: target, handoffReady: !!target, error }
-      this.state.update((s) => {
-        if (s.sessions[sessionId]) s.sessions[sessionId].simulation = next
-        if (s.pending[sessionId]) s.pending[sessionId].simulation = next
-      })
-      await this.persistMetadata(sessionId)
-    })
-    // Caller restores the native model selection before calling this method.
-    this.store?.schedule(sessionId, 0)
-  }
-
-  /**
-   * Whether a script owns this session right now (running, stopping or handing
-   * off in this host). Any terminal state, a restart or an import leaves the
-   * session free for a real model; the script never runs again.
-   */
-  isSimulationManaged(sessionId: string): boolean {
-    const simulation = this.simulationOf(sessionId)
-    if (!simulation || simulation.state !== 'running') return false
-    return (this.ctx.get?.('layerfsSimulations' as never) as any)?.isActive?.(sessionId) === true
-  }
 
   /**
    * Clear an owner's remembered reads: a saved binding (a mount, a detach, an
@@ -700,7 +638,6 @@ export class LayerfsSessions extends Service {
       sidecar.bindingKind = binding?.kind
       sidecar.sharedParent = binding?.kind === 'shared' ? binding.parent : undefined
       sidecar.checkpoints = this.checkpoints(sessionId)
-      if (binding?.simulation) sidecar.simulation = binding.simulation
     })
   }
 
@@ -764,8 +701,6 @@ export class LayerfsSessions extends Service {
    * folder, so the answer is undefined.
    */
   private async mount(binding: Binding): Promise<string | undefined> {
-    const held = this.ctx.layerfs.exclusive?.()
-    if (held) throw new CliError('ConnectBusy', held)
     const { project, sandbox, branch } = binding as Required<Binding>
     const onHost = isHostName(binding.machine ?? HOST_MACHINE)
     if (onHost) await this.ctx.layerfs.ensureHostDaemon()
@@ -811,6 +746,11 @@ export class LayerfsSessions extends Service {
     }
   }
 
+  /** A project session that has not run stays on the `layerfs` preset: another pick (DSH's New Session re-applies the default) is moved back. */
+  async keepProjectPreset(agent: any): Promise<void> {
+    if (agent?.session && this.placeOf(agent.session).kind === 'project') await this.selectPreset(agent)
+  }
+
   /**
    * The `layerfs` preset belongs to project sessions only. A blank session with
    * no project that ends up on it (picked in the New Session row, the configured
@@ -844,14 +784,8 @@ export class LayerfsSessions extends Service {
     const persistence = this.ctx.get?.('sessionPersistence' as never) as any
     if (!this.binding(sessionId) && persistence?.ownerOf?.(sessionId)) {
       const metadata = await persistence.readSidecar(sessionId)
-      if (metadata?.simulation) {
-        const simulation = { ...metadata.simulation }
-        // Reopening history never restarts an unfinished script.
-        if (simulation.state === 'running') { simulation.state = 'interrupted'; simulation.handoffReady = false; simulation.continuation = undefined }
-        this.state.update((s) => { s.pending[sessionId] = { project: metadata.project, simulation } })
-      }
       if (metadata?.bindingKind === 'shared' && metadata.sharedParent) {
-        this.save({ sessionId, kind: 'shared', project: metadata.project, parent: metadata.sharedParent, anchor: this.anchorOf(metadata.project), scratch: '', state: 'closed', simulation: this.state.read().pending[sessionId]?.simulation, createdAt: Date.now(), updatedAt: Date.now() })
+        this.save({ sessionId, kind: 'shared', project: metadata.project, parent: metadata.sharedParent, anchor: this.anchorOf(metadata.project), scratch: '', state: 'closed', createdAt: Date.now(), updatedAt: Date.now() })
       }
     }
     const place = this.placeOf(agent.session)
@@ -859,13 +793,15 @@ export class LayerfsSessions extends Service {
     if (!strict) {
       // Opening a log only prepares local ownership metadata. Workspace setup
       // happens at pre-step, never in response to navigation or polling.
-      if (place.kind === 'project' && !this.binding(sessionId)) {
+      // One still waiting for its first turn keeps its folder: no binding, no new scratch folder.
+      const waiting = this.state.read().pending[sessionId]
+      if (place.kind === 'project' && !this.binding(sessionId) && !waiting) {
         const metadata = await persistence?.readSidecar?.(sessionId).catch(() => undefined)
         const anchor = this.ensureAnchor(place.project)
         const selected = this.selectedScratch(agent, anchor)
         this.save({ sessionId, kind: 'project', project: place.project, projectId: persistence?.projectIdOf?.(sessionId), anchor, ...selected,
           branch: metadata?.codeBranch, sandbox: metadata?.codeBranch ? sandboxOf(sessionId) : undefined,
-          simulation: metadata?.simulation, state: 'closed', executionState: 'inactive', createdAt: Date.now(), updatedAt: Date.now() })
+          state: 'closed', executionState: 'inactive', createdAt: Date.now(), updatedAt: Date.now() })
         if (metadata?.checkpoints) this.state.update((s) => { s.checkpoints[sessionId] ??= metadata.checkpoints })
       }
       if (place.kind === 'project') await this.selectPreset(agent)
@@ -874,7 +810,6 @@ export class LayerfsSessions extends Service {
     await this.lane(sessionId, async () => {
       try {
         await this.validateExecutionIdentity(sessionId)
-        if (this.isSimulationManaged(sessionId)) return await this.bindSimulation(agent, place)
         if (place.kind === 'shared') return await this.bindShared(agent, place.parent, place.anchor, strict)
         await this.hostOperation(sessionId, place.project, undefined, () => this.bindProject(agent, place.project, place.anchor, source))
       } catch (error: any) {
@@ -882,7 +817,7 @@ export class LayerfsSessions extends Service {
         this.ctx.logger('layerfs').warn('session %s: bind failed: %s', sessionId, error?.message ?? error)
         if (place.kind === 'project') {
           this.save({
-            ...(previous ?? { sessionId, kind: 'project', anchor: place.anchor, scratch: join(place.anchor, 'sessions', sessionId), createdAt: Date.now(), updatedAt: Date.now() }),
+            ...(previous ?? { sessionId, kind: 'project', anchor: place.anchor, scratch: join(this.scratchAnchor, sessionId), createdAt: Date.now(), updatedAt: Date.now() }),
             project: place.project, executionState: 'interrupted', state: 'failed', error: String(error?.message ?? error),
           } as Binding)
         }
@@ -902,9 +837,7 @@ export class LayerfsSessions extends Service {
     await this.settled(sessionId)
     const place = this.placeOf(agent.session ?? { id: sessionId })
     // Normal sessions are stock DSH: no LayerFS lock, identity or binding applies.
-    if (place.kind === 'folder' && !this.simulationOf(sessionId)) return
-    const held = this.ctx.layerfs.exclusive?.()
-    if (held) throw new CliError('ConnectBusy', held)
+    if (place.kind === 'folder') return
     // From here on every LayerFS call is this session's host work, so run it in
     // the session's trace context: successful reads fold into its receipt
     // counter (no receipt), writes and refusals keep theirs, and each call
@@ -918,14 +851,6 @@ export class LayerfsSessions extends Service {
   private async ensureBoundNow(agent: any, options: { rebind?: boolean } = {}): Promise<void> {
     const sessionId = String(agent.id)
     await this.validateExecutionIdentity(sessionId, { recent: true })
-    if (this.isSimulationManaged(sessionId)) {
-      if (agent.model?.current?.()?.provider !== 'simulation') throw new CliError('Busy', 'Stop the active project script before changing its model')
-      // Creation only records a closed binding; the script's first step binds
-      // project ownership and scratch (no automatic branch or mount).
-      if (this.binding(sessionId)?.state !== 'bound') return await this.bindAgent(agent, 'pre-step', true)
-      await this.detach(sessionId)
-      return
-    }
     let b = this.binding(sessionId)
     if (b?.kind === 'shared' && b.parent) b = this.binding(b.parent)
     if (b?.state === 'bound' && b.ws && (b.mount ? existsSync(b.mount) : true)) {
@@ -995,39 +920,23 @@ export class LayerfsSessions extends Service {
     }
   }
 
-  private async bindSimulation(agent: any, place: Exclude<Place, { kind: 'folder' }>): Promise<void> {
-    const sessionId = String(agent.id), simulation = this.simulationOf(sessionId)!
-    const parent = simulation.rootSessionId ?? (place.kind === 'shared' ? place.parent : undefined)
-    const root = parent ? this.binding(parent) : undefined
-    const project = place.kind === 'project' ? place.project : root?.project
-    if (!project) throw new CliError('Unavailable', 'The script parent project is unavailable')
-    const anchor = this.anchorOf(project), existing = this.binding(sessionId)
-    const selected = root ? { scratch: root.scratch, scratchManaged: root.scratchManaged } : this.selectedScratch(agent, anchor, existing)
-    await (this.ctx.get?.('sessionPersistence' as never) as any)?.migrateProject?.(agent.session, project)
-    this.save({ sessionId, kind: parent ? 'shared' : 'project', ...(parent ? { parent } : {}), project,
-      anchor, ...selected, state: 'bound', simulation, createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() })
-    this.state.update((s) => { delete s.pending[sessionId] })
-    await this.persistMetadata(sessionId)
-    await this.selectPreset(agent)
-    await this.moveTo(agent, selected.scratch)
-    await this.detach(sessionId)
-  }
-
-  private scratchFor(anchor: string, sessionId: string): string {
-    const dir = join(anchor, 'sessions', sessionId)
+  /** `<state>/scratch/<session>`: a project session's own new scratch folder. */
+  private scratchFor(sessionId: string): string {
+    const dir = join(this.scratchAnchor, sessionId)
     mkdirSync(dir, { recursive: true })
     return dir
   }
 
-  /** The selected folder is scratch on every machine; generated scratch is a fallback. */
-  private selectedScratch(agent: any, anchor: string, previous?: Binding): { scratch: string, scratchManaged: boolean } {
+  /**
+   * A project session's scratch folder: the one it already has (a folder the
+   * user picked, `sessions.scratch`, or one made earlier), else a new folder of
+   * its own. The folder it was created in never becomes its scratch.
+   */
+  private selectedScratch(agent: any, _anchor: string, previous?: Binding): { scratch: string, scratchManaged: boolean } {
     if (previous?.scratch && existsSync(previous.scratch) && statSync(previous.scratch).isDirectory()) return { scratch: previous.scratch, scratchManaged: previous.scratchManaged === true }
-    const cwd = this.ctx.workingDirectory?.get(agent.session) ?? agent.session.header?.cwd
-    if (cwd && isAbsolute(cwd) && !this.classify(cwd)) {
-      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new CliError('ScratchUnavailable', 'Select an existing local folder to use as scratch for this project session')
-      return { scratch: cwd, scratchManaged: false }
-    }
-    return { scratch: this.scratchFor(anchor, String(agent.id)), scratchManaged: true }
+    const picked = this.state.read().pending[String(agent.id)]?.scratch
+    if (picked && existsSync(picked) && statSync(picked).isDirectory()) return { scratch: picked, scratchManaged: false }
+    return { scratch: this.scratchFor(String(agent.id)), scratchManaged: true }
   }
 
   /** Move the session's working directory: silently before its first turn, with DSH's notice afterwards. */
@@ -1044,17 +953,12 @@ export class LayerfsSessions extends Service {
     // A subagent of a subagent follows the root binding.
     let root = this.binding(parent)
     while (root?.kind === 'shared' && root.parent) root = this.binding(root.parent)
-    // A finished script root gets its ordinary context first; children share it.
-    if (root?.simulation && !this.isSimulationManaged(root.sessionId) && !root.ws) {
-      const parentAgent = (this.ctx.get?.('agents' as never) as any)?.get?.(root.sessionId)
-      if (parentAgent) { await this.bindAgent(parentAgent, 'child-handoff', strict); root = this.binding(root.sessionId) }
-    }
     if (!root || root.state !== 'bound' || !(root.mount ?? root.scratch)) {
       if (strict) throw new CliError('Unavailable', 'The parent session\'s LayerFS Workspace is not bound')
       return
     }
     await (this.ctx.get?.('sessionPersistence' as never) as any)?.migrateProject?.(agent.session, root.project)
-    this.save({ sessionId, kind: 'shared', anchor, parent: root.sessionId, scratch: root.scratch, project: root.project, mount: root.mount, simulation: this.simulationOf(sessionId), projectId: (this.ctx.get?.('sessionPersistence' as never) as any)?.projectIdOf?.(sessionId), executionState: 'active', state: 'bound', createdAt: Date.now(), updatedAt: Date.now() })
+    this.save({ sessionId, kind: 'shared', anchor, parent: root.sessionId, scratch: root.scratch, project: root.project, mount: root.mount, projectId: (this.ctx.get?.('sessionPersistence' as never) as any)?.projectIdOf?.(sessionId), executionState: 'active', state: 'bound', createdAt: Date.now(), updatedAt: Date.now() })
     await this.persistMetadata(sessionId)
     await this.moveTo(agent, root.scratch)
     await this.detach(sessionId)
@@ -1062,29 +966,24 @@ export class LayerfsSessions extends Service {
 
   private async bindProject(agent: any, project: string, anchor: string, source: string): Promise<void> {
     const sessionId = String(agent.id)
-    const held = this.ctx.layerfs.exclusive?.()
-    if (held) throw new CliError('ConnectBusy', held)
-    if (this.isScratch(project)) await this.ensureScratchProject()
     const header = agent.session.header
     let existing = this.binding(sessionId)
     const persistence = this.ctx.get?.('sessionPersistence' as never) as any
     if (!existing && persistence?.ownerOf?.(sessionId)) {
       const metadata = await persistence.readSidecar(sessionId)
-      if (!metadata?.codeBranch && !metadata?.simulation && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
+      if (!metadata?.codeBranch && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
         throw new CliError('RecoveryRequired', 'This project conversation has no saved file-context metadata; recover its LayerFS annotations before continuing')
       }
       if (metadata?.checkpoints) this.state.update((s) => { s.checkpoints[sessionId] = metadata.checkpoints })
       if (metadata?.codeBranch) {
         existing = {
           sessionId, kind: 'project', project, anchor, scratch: '', branch: metadata.codeBranch,
-          machine: (await this.machineFor(project)) ?? undefined, sandbox: metadata.simulation ? this.simulationSandbox(sessionId) : sandboxOf(sessionId), ws: `${metadata.simulation ? this.simulationSandbox(sessionId) : sandboxOf(sessionId)}:${WS_NAME}`,
+          machine: (await this.machineFor(project)) ?? undefined, sandbox: sandboxOf(sessionId), ws: `${sandboxOf(sessionId)}:${WS_NAME}`,
           state: 'closed', createdAt: Date.now(), updatedAt: Date.now(),
-          simulation: metadata.simulation,
         }
       }
     }
-    // A finished script session without a pin starts "as if fresh" from the project's current files.
-    if (!existing?.branch && persistence?.ownerOf?.(sessionId) && !this.state.read().pending[sessionId] && !this.simulationOf(sessionId) && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
+    if (!existing?.branch && persistence?.ownerOf?.(sessionId) && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
       throw new CliError('RecoveryRequired', 'This conversation has no confirmed saved file context. Recover its annotations before continuing; execution cannot start from the current project files.')
     }
     const selected = this.selectedScratch(agent, anchor, existing)
@@ -1118,8 +1017,8 @@ export class LayerfsSessions extends Service {
       const machine = await this.machineFor(project, existing?.machine ?? this.state.read().pending[sessionId]?.machine)
       // no machine named and none (or several) attached: the person picks one; nothing is guessed
       if (!machine) throw this.unplaced(project)
-      const sandbox = this.simulationOf(sessionId) ? this.simulationSandbox(sessionId) : sandboxOf(sessionId)
-      const branch = existing?.resumeFromArchive ? `${branchOf(sessionId)}.resume.${randomUUID().replaceAll('-', '').slice(0, 12)}` : branchOf(sessionId)
+      const sandbox = sandboxOf(sessionId)
+      const branch = branchOf(sessionId)
       const start = this.forkSource(sessionId, header, project)
       try {
         forkReceipt = await this.tracedFork(sessionId, project, 0, branch, start.branch ?? 'main', start.commit ?? null)
@@ -1128,7 +1027,6 @@ export class LayerfsSessions extends Service {
       }
       binding = {
         sessionId, kind: 'project', project, anchor, ...selected, machine, branch,
-        simulation: this.simulationOf(sessionId),
         sandbox, ws: `${sandbox}:${WS_NAME}`,
         state: 'bound', createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now(),
         ...(start.session ? { from: { session: start.session, commit: start.commit, turn: start.turn } } : {}),
@@ -1145,7 +1043,7 @@ export class LayerfsSessions extends Service {
     this.save(binding)
     if (!this.checkpoints(sessionId).length) {
       await this.record(sessionId, {
-        kind: 'base', turn: 0, seq: agent.session.seq, endSeq: agent.session.seq, commit: binding.from?.commit ?? binding.simulation?.continuation?.id ?? binding.base ?? null, branch: binding.branch!,
+        kind: 'base', turn: 0, seq: agent.session.seq, endSeq: agent.session.seq, commit: binding.from?.commit ?? binding.base ?? null, branch: binding.branch!,
         changed: 0, at: Date.now(), message: binding.from ? `Forked from turn ${binding.from.turn ?? '?'}` : `Started from ${project}`,
         ...(forkReceipt ? { receipt: forkReceipt } : {}),
       })
@@ -1159,12 +1057,6 @@ export class LayerfsSessions extends Service {
 
   /** Where a new session's files start: a pending fork, a DSH fork's checkpoint, or `main`. */
   private forkSource(sessionId: string, header: any, project: string): { branch?: string | null, commit?: string | null, session?: string, turn?: number } {
-    const simulation = this.simulationOf(sessionId)
-    if (simulation?.handoffReady && simulation.continuation) {
-      return { branch: simulation.continuation.branch, commit: simulation.continuation.id }
-    }
-    // Stopped, interrupted or failed without a confirmed pin: start like a brand-new session.
-    if (simulation) return {}
     const pending = this.state.read().pending[sessionId]
     if (pending && pending.project === project) return { branch: pending.branch, commit: pending.commit, session: pending.session, turn: pending.turn }
     const parent = header.parentSession ? String(header.parentSession) : undefined
@@ -1185,7 +1077,6 @@ export class LayerfsSessions extends Service {
    * unchanged turns record no commit.
    */
   async checkpoint(sessionId: string, kind: Checkpoint['kind'], turn: number, message: string): Promise<Checkpoint | undefined> {
-    if (this.isSimulationManaged(sessionId)) return undefined
     const binding = this.binding(sessionId)
     if (!binding || binding.kind !== 'project' || binding.state !== 'bound' || !binding.ws) return undefined
     const session = this.ctx.sessions.get(sessionId as never) as any
@@ -1211,11 +1102,6 @@ export class LayerfsSessions extends Service {
       const changed = result?.unchanged !== true ? Math.max(entries, 1)
         : status?.branch_moved && commit ? await this.hostOperation(sessionId, binding.project!, turn, () => this.pathsChanged(binding.project!, status.commit ?? status.base_layer, commit)) : 0
       checkpoint = { kind, turn, seq, commit, branch: binding.branch!, changed, message, at: Date.now(), ...(receipt ? { receipt } : {}) }
-      if (commit && binding.simulation?.handoffReady) {
-        this.state.update((s) => {
-          s.sessions[sessionId].simulation!.continuation = { kind: 'Commit', id: commit, branch: binding.branch! }
-        })
-      }
     } catch (error: any) {
       // Conflict markers or an uncertain outcome: never retry blindly; the panel shows it.
       checkpoint = { kind, turn, seq, commit: null, branch: binding.branch!, changed: 0, message, at: Date.now(), error: errorOf(error), ...(receipt ? { receipt } : {}) }
@@ -1249,7 +1135,6 @@ export class LayerfsSessions extends Service {
    * new Branch from the checkpoint and remount it in place.
    */
   async restore(sessionId: string, commit: string): Promise<Binding> {
-    if (this.isSimulationManaged(sessionId)) throw new CliError('Busy', 'Stop script execution and establish its continuation context before restoring files')
     return await this.lane(sessionId, async () => {
       const binding = this.binding(sessionId)
       if (!binding || binding.kind !== 'project' || !binding.project || !binding.sandbox) throw new CliError('InvalidInput', 'This session has no LayerFS Workspace')
@@ -1268,7 +1153,6 @@ export class LayerfsSessions extends Service {
       // failed mount leaves a retry forking the next generation (never `Exists`),
       // and it claims no Workspace until the mount succeeds.
       const forked: Binding = { ...binding, branch, restores: generation, base: undefined, mount: undefined, ws: undefined, state: 'closed', executionState: 'activating', error: undefined, interruption: undefined }
-      if (forked.simulation?.handoffReady) forked.simulation = { ...forked.simulation, continuation: { kind: target.kind === 'base' ? forked.simulation.continuation?.kind ?? 'Commit' : 'Commit', id: commit, branch } }
       this.save(forked)
       await this.record(sessionId, {
         kind: 'restore', turn: target.turn, seq: session?.seq ?? 0, endSeq: session?.seq ?? 0, commit,
@@ -1334,7 +1218,6 @@ export class LayerfsSessions extends Service {
    * at the checkpoint's turn end, whose files start from the checkpoint.
    */
   async branchAt(sessionId: string, commit: string | null, turn: number): Promise<{ sessionId: string }> {
-    if (this.isSimulationManaged(sessionId)) throw new CliError('Busy', 'Stop script execution before forking its conversation')
     const binding = this.binding(sessionId)
     if (!binding?.project) throw new CliError('InvalidInput', 'This session has no LayerFS project')
     await this.validateExecutionIdentity(sessionId)
@@ -1391,6 +1274,11 @@ export class LayerfsSessions extends Service {
     }
   }
 
+  /** How many project conversations this host owns (the setup modal's folder tree). */
+  projectCount(): number {
+    return this.owners(() => true).length
+  }
+
   /** Owner bindings (not subagents' shared ones) matching `test`. */
   private owners(test: (binding: Binding) => boolean): Binding[] {
     return Object.values(this.state.read().sessions).filter((b) => b.kind === 'project' && test(b))
@@ -1432,12 +1320,11 @@ export class LayerfsSessions extends Service {
 
   /** Whether any conversation needs availability polling (active, or waiting to clear an availability error). */
   watchesAvailability(): boolean {
-    return this.owners((b) => !!b.project && !b.simulation && (b.state === 'bound' || (b.interruption?.kind === 'availability' && !!b.error))).length > 0
+    return this.owners((b) => !!b.project && (b.state === 'bound' || (b.interruption?.kind === 'availability' && !!b.error))).length > 0
   }
 
   private async pollAvailability(): Promise<void> {
-    if (this.ctx.layerfs.exclusive?.()) return
-    const watched = this.owners((b) => !!b.project && !b.simulation && (b.state === 'bound' || (b.interruption?.kind === 'availability' && !!b.error)))
+    const watched = this.owners((b) => !!b.project && (b.state === 'bound' || (b.interruption?.kind === 'availability' && !!b.error)))
     const stores = new Set(watched.map((b) => storeOf(b.project)).filter((s): s is string => !!s))
     if (!stores.size) return
     let rows: any[]
@@ -1515,7 +1402,6 @@ export class LayerfsSessions extends Service {
 
   /** Forget a binding without deleting the user's selected folder or local history. */
   async forget(sessionId: string): Promise<void> {
-    if (this.isSimulationManaged(sessionId)) throw new CliError('Busy', 'Settle script execution before forgetting its binding')
     const binding = this.binding(sessionId)
     if (!binding) return
     if (binding.kind === 'project' && binding.sandbox) await this.lfs.sandbox.remove(binding.sandbox, { force: true }).catch(() => {})
@@ -1535,42 +1421,6 @@ export class LayerfsSessions extends Service {
     // Session Sandboxes another DSH on this LayerFS home made (same naming) block removal too.
     const listed = await pages((paging) => this.lfs.sandbox.list({ project, ...paging })).catch(() => [] as any[])
     for (const s of listed) if (typeof s?.sandbox === 'string' && s.sandbox.startsWith('dsh-')) await this.lfs.sandbox.remove(s.sandbox, { force: true }).catch(() => {})
-  }
-
-  /**
-   * This LayerFS home's Stores, with their Store ID when the CLI reports one.
-   * `also` adds names known to belong here (a preset's Stores) so a failed or
-   * partial listing still covers them.
-   */
-  async homeStores(also: readonly string[] = []): Promise<HomeStore[]> {
-    // 2.0 answers no Store ID (`store get` has none): the Store name decides
-    const rows: any[] = await this.lfs.store.list().then((value: any) => value?.items ?? [], () => [])
-    const out = new Map<string, HomeStore>(also.map((name) => [name, { name }]))
-    for (const row of rows) if (typeof row?.store === 'string') out.set(row.store, { name: row.store })
-    return [...out.values()]
-  }
-
-  /**
-   * The project conversations (owner-routed logs, bindings, pending choices)
-   * whose Store is one of `stores`. A Store ID decides when both sides know it;
-   * otherwise the Store name does. The project-session home may be shared by
-   * several DSH homes, so conversations of other LayerFS homes stay.
-   */
-  projectConversations(stores: readonly HomeStore[]): { id: string, project: string }[] {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    const state = this.state.read()
-    const ours = (project: string | null | undefined, storeId?: string): boolean => {
-      const name = project ? storeOf(project) : undefined
-      return !!name && stores.some((s) => s.name === name && (!s.id || !storeId || s.id === storeId))
-    }
-    const found = new Map<string, string>()
-    for (const id of persistence?.ownedSessionIds?.() ?? []) {
-      const project = persistence.ownerOf?.(id)?.project
-      if (ours(project, persistence.storeIdOf?.(id))) found.set(id, project)
-    }
-    for (const b of Object.values(state.sessions)) if (b.project && (b.kind === 'project' || b.kind === 'shared') && ours(b.project)) found.set(b.sessionId, b.project)
-    for (const [id, p] of Object.entries(state.pending)) if (ours(p.project)) found.set(id, p.project)
-    return [...found].map(([id, project]) => ({ id, project })).sort((a, b) => a.project.localeCompare(b.project) || a.id.localeCompare(b.id))
   }
 
   /**
@@ -1633,7 +1483,7 @@ export class LayerfsSessions extends Service {
    * archived in DSH is never a draft to prune, and `exclude` keeps further ids
    * for a caller that already knows them. `dryRun` defaults to true, so only
    * `{ dryRun: false }` deletes; a real run removes each candidate's log and
-   * owner route through the persistence row (the same path Presets Reset uses),
+   * owner route through the persistence row (the same path a conversation's Delete uses),
    * its binding/pending choice and checkpoint/mirror rows, and emits one
    * `layerfs-session {deleted: true}` per id. Safe to re-run: a second run finds
    * no candidates.
@@ -1706,26 +1556,13 @@ export class LayerfsSessions extends Service {
   }
 
   /**
-   * Delete this home's project conversations (Presets Reset and Build). A
-   * loaded session is archived with its activity stopped first, through DSH's
-   * workspace registry, so it cannot start another turn; then its log, owner
-   * route, binding, checkpoints and store progress are removed. Sandboxes are
-   * force-closed; project files and the copies archived inside Stores are not
-   * touched (a deletion record keeps store sync from importing them back).
-   * @returns the deleted session ids.
-   */
-  async deleteProjectConversations(stores: readonly HomeStore[]): Promise<string[]> {
-    return this.deleteConversations(this.projectConversations(stores))
-  }
-
-  /**
    * Delete one project's conversations on this DSH (the sidebar's Remove):
    * every conversation routed, bound or pending to it. With a project identity
    * a conversation belongs by that identity (a renamed project's old address
    * included), and by address only when it records no identity, so a
    * different project that reused the address keeps its conversations. The
    * project itself (files, Branches, Store) is not touched; the deletion is
-   * {@link deleteProjectConversations}'s.
+   * {@link deleteConversations}'s.
    * @returns the deleted session ids.
    */
   async deleteConversationsOfProject(project: string, projectId?: string): Promise<string[]> {
@@ -1747,7 +1584,7 @@ export class LayerfsSessions extends Service {
 
   /**
    * Delete one project conversation on this DSH (a conversation row's Delete),
-   * as {@link deleteProjectConversations} does. A conversation that is not a
+   * as {@link deleteConversationsOfProject} does. A conversation that is not a
    * LayerFS project's is refused: DSH's own conversations are DSH's to delete.
    * @returns the deleted session ids (this one).
    */
@@ -1761,6 +1598,14 @@ export class LayerfsSessions extends Service {
     return this.deleteConversations([{ id, project }])
   }
 
+  /**
+   * A loaded session is archived with its activity stopped first, through DSH's
+   * workspace registry, so it cannot start another turn; then its log, owner
+   * route, binding, checkpoints and store progress are removed. Sandboxes are
+   * force-closed; project files and the copies archived inside Stores are not
+   * touched (a deletion record keeps store sync from importing them back).
+   * @returns the deleted session ids.
+   */
   private async deleteConversations(targets: readonly { id: string, project: string }[]): Promise<string[]> {
     if (!targets.length) return []
     const ids = targets.map((t) => t.id)
@@ -1937,7 +1782,6 @@ export class LayerfsSessions extends Service {
       checkpoints: effective ? this.checkpoints(effective.sessionId).length ? this.checkpoints(effective.sessionId) : archivedCheckpoints : [],
       project,
       execution: project ? { state: effective?.executionState ?? (effective?.state === 'bound' ? 'active' : effective?.state === 'failed' ? 'interrupted' : 'inactive'), available, reason, projectId: persistence?.projectIdOf?.(sessionId) } : undefined,
-      scratchProject: this.isScratch(effective?.project),
       status,
       mirror,
       archive: project ? {

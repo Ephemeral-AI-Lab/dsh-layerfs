@@ -27,9 +27,10 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { traceInvocation } from './tracing.ts'
-import { appendCall, callLine, loggable, renderCall } from './call-log.ts'
-import { outputRecord, outputsDir, outputSink, saveOutput, type OutputSink } from './call-output.ts'
-import { hostTag, OUTPUT_MAX, parseSimTag, simTag } from '../../shared/logs.ts'
+import { loggable, renderCall } from './call-words.ts'
+import { outputRecord, outputSink, saveOutput, type OutputSink } from './call-output.ts'
+import { hostTag, OUTPUT_MAX } from '../../shared/logs.ts'
+import { rootOf } from '../folder.ts'
 
 /** How a call failed: `refusal` = LayerFS answered a refusal; others are transport outcomes. */
 export type Transport = 'refusal' | 'transport-unknown' | 'unavailable' | 'usage-incompatible'
@@ -91,7 +92,7 @@ export function progressOf(frame: unknown): ProgressEvent | null {
 export interface CliSpec {
   /** Absolute pinned `layerfs` binary. */
   readonly cli: string
-  /** Absolute LAYERFS_HOME. */
+  /** Absolute LayerFS home; the CLI gets its root (`LAYERFS_ROOT`, {@link rootOf}). */
   readonly home: string
   /** Optional folder scope. */
   readonly scope?: { readonly project: string, readonly folder: string, readonly branch?: string }
@@ -106,15 +107,11 @@ export interface CliSpec {
    */
   readonly cacheHome?: string | null
   /**
-   * The plugin's stand-in call log (`$DSH_HOME/layerfs/trace/calls.jsonl`).
-   * Set: every non-discovery call appends one line there unless the pinned
-   * CLI writes LayerFS's own call log (docs/specs/layerfs-logs.md §3), carries
-   * a `dsh:` tag (a session receipt, else a host tag), and has its output kept
-   * in `trace/outputs/` next to it in both modes.
+   * `<state>/trace/outputs`. Set: every non-discovery call LayerFS's own call
+   * log keeps ({@link loggable}) carries a `dsh:` tag (a session receipt, else
+   * a host tag) and has its output kept there (docs/specs/layerfs-logs.md).
    */
-  readonly callLog?: string | null
-  /** Whether the CLI has the native `logs` family; undefined: detect from its call table. */
-  readonly nativeLogs?: boolean
+  readonly outputs?: string | null
   /**
    * The home gate, awaited before every call but discovery and the `home`
    * family (and an `execute` given `gated`): it may set the home up first (a
@@ -166,14 +163,19 @@ export interface Discovery {
 
 /**
  * The calls dsh-layerfs relies on, by their LayerFS 2.0 names; a CLI missing
- * one is refused at discovery (the platforms come from `home.get --with platforms`).
+ * one is refused at discovery (the platforms come from `home.get --with platforms`;
+ * `home.log` and `home.clear_log` are LayerFS's own call log, the Logs page's only source).
  */
 export const REQUIRED_CALLS = [
   'project.init', 'project.list', 'project.get', 'project.export', 'branch.fork', 'branch.list', 'commit.list', 'commit.diff',
   'file.read', 'file.list', 'file.apply', 'sandbox.create', 'sandbox.list', 'sandbox.get', 'sandbox.remove',
   'workspace.mount', 'workspace.commit', 'workspace.status', 'workspace.unmount', 'workspace.exec', 'workspace.cancel',
   'store.list', 'store.get', 'store.create',
-  'home.get', 'machine.list', 'machine.get',
+  'home.get', 'home.init', 'home.log', 'home.clear_log', 'machine.list', 'machine.get',
+  // Not called here: its presence marks a CLI that finds its home in LAYERFS_ROOT
+  // (layerfs f83bc8cd8b). An older CLI reads only LAYERFS_HOME and would fall back
+  // to ~/.layerfs, the user's home, whatever this host names.
+  'home.move',
 ] as const
 
 /** `--with` values a required call must list (2.0 `form.with`). */
@@ -259,15 +261,11 @@ interface ExecuteOptions {
    * ended. Either way it is refused `Cancelled`.
    */
   signal?: AbortSignal
-  /**
-   * `LAYERFS_LOGS_TAG` for this call. {@link execute} sets it from the trace
-   * context; outside one a caller may pass a `dsh-sim:<runId>:<stepKey>` tag
-   * (simulation setup/verification), other values are replaced by a host tag.
-   */
+  /** `LAYERFS_LOGS_TAG` for this call: {@link execute} sets it from the trace context, else a host tag is made. */
   tag?: string
   /** Where the call's output is collected for the output store (set by {@link logged}). */
   capture?: Capture
-  /** Filled by {@link logged} with the call log line's `at` and `ms`. */
+  /** Filled by {@link logged} with the call's start and duration (ms). */
   timing?: Timing
 }
 
@@ -328,7 +326,7 @@ export function admitStore<T>(home: string, store: string, run: () => Promise<T>
  * lease (`store/<name>/open/<pid>`); `store get` without it and `store list`
  * read records.
  * Accepts both argv shapes: SDK words (`family call [--flags] -- positionals`)
- * and the preset driver's (`family call positionals [--flags]`).
+ * and a raw argv's (`family call positionals [--flags]`).
  */
 export function storeOfCall(argv: readonly string[]): string | undefined {
   const [family, call] = argv
@@ -448,47 +446,32 @@ function killOnExit(): void {
 export function execute(spec: CliSpec, argv: readonly string[], options: ExecuteOptions = {}): Promise<any> {
   if (options.discovery) return executeRaw(spec, argv, options)
   const target = ['file', 'branch'].includes(argv[0]) || (argv[0] === 'workspace' && argv[1] === 'commit') ? renderCall(argv)[2] : undefined
-  // A session receipt's tag wins; else the caller's own `dsh-sim:` tag (simulation setup and verification).
-  // The receipt takes the line's own start and duration when a line is written.
+  // A session receipt's tag wins; else {@link logged} makes a host tag.
+  // The receipt takes the call's own start and duration when its output is kept.
   const timing: Timing = {}
-  return traceInvocation(argv.slice(0, 2).join('.').replaceAll('-', '_'), (tag) => logged(spec, argv, { ...options, tag: tag ?? callerTag(options.tag), timing }),
+  return traceInvocation(argv.slice(0, 2).join('.').replaceAll('-', '_'), (tag) => logged(spec, argv, { ...options, tag, timing }),
     argv[0] === 'workspace' ? undefined : target, argv[0] === 'workspace' ? target : undefined,
     () => ({ argv, input: options.input ?? null, bools: boolOptions(spec.cli), ...timing }))
 }
 
-/** A caller-supplied tag outside a trace context: only a valid `dsh-sim:` tag, else none (a host tag is made). */
-function callerTag(tag: string | undefined): string | undefined {
-  const sim = parseSimTag(tag)
-  return sim && simTag(sim.runId, sim.stepKey) === tag ? tag : undefined
-}
-
 /**
- * Run a call with a `dsh:` tag (the session receipt's, else a host tag); keep
- * its output in `trace/outputs/` and, in stand-in mode, append its call log
- * line, both before answering. Neither ever changes the call's outcome.
+ * Run a call with a `dsh:` tag (the session receipt's, else a host tag) and
+ * keep its output in `trace/outputs/` before answering. Keeping it never
+ * changes the call's outcome.
  */
 async function logged(spec: CliSpec, argv: readonly string[], options: ExecuteOptions): Promise<any> {
-  if (!spec.callLog || !loggable(argv)) return executeRaw(spec, argv, options)
+  if (!spec.outputs || !loggable(argv)) return executeRaw(spec, argv, options)
   const tag = options.tag ?? hostTag(randomUUID().replaceAll('-', ''))
   const capture: Capture = { stdout: outputSink(OUTPUT_MAX, 'head'), stderr: outputSink(OUTPUT_MAX, 'tail') }
   const at = Date.now(), started = performance.now()
-  let result: unknown, error: any, spawned = false
+  let error: any, spawned = false
   const onSpawn = (child: ChildProcess) => { spawned = true; options.onSpawn?.(child) }
-  try { result = await executeRaw(spec, argv, { ...options, tag, capture, onSpawn }); return result } catch (e) { error = e; throw e } finally {
-    // A call refused before the CLI started, or whose syntax it rejected, writes no line (#659 §10).
+  try { return await executeRaw(spec, argv, { ...options, tag, capture, onSpawn }) } catch (e) { error = e; throw e } finally {
+    // A call refused before the CLI started, or whose syntax it rejected, has no line (#659 §10).
     const ran = spawned && (!error || !['unavailable', 'usage-incompatible'].includes(error?.transport))
     if (ran) {
-      // The output first, so a page reloading on the new line already sees it.
-      try { saveOutput(outputsDir(spec.callLog), outputRecord({ tag, exit: capture.exit, stdout: capture.stdout, stderr: capture.stderr, refusal: capture.refusal, max: OUTPUT_MAX })) } catch { /* best effort */ }
-      const ms = performance.now() - started
-      if (options.timing) Object.assign(options.timing, { at, ms: Math.max(0, Math.round(ms)) })
-      if (!(spec.nativeLogs ?? await hasNativeLogs(spec.cli))) {
-        appendCall(spec.callLog, callLine({
-          at, ms, argv, input: options.input ?? null, result, tag,
-          outcome: error ? typeof error.code === 'string' && error.code.length <= 64 ? error.code : 'Failed' : 'ok',
-          bools: boolOptions(spec.cli),
-        }))
-      }
+      try { saveOutput(spec.outputs, outputRecord({ tag, exit: capture.exit, stdout: capture.stdout, stderr: capture.stderr, refusal: capture.refusal, max: OUTPUT_MAX })) } catch { /* best effort */ }
+      if (options.timing) Object.assign(options.timing, { at, ms: Math.max(0, Math.round(performance.now() - started)) })
     }
   }
 }
@@ -550,10 +533,10 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     // Dropped while it waited for the lane (the waiter was already woken): no process starts.
     if (signal?.aborted) { reject(cancelled()); return }
     // Its own process group, so a timeout or shutdown ends the CLI's helpers with it;
-    // `child.kill` signals that group for every holder (shutdown, simulation cancel).
+    // `child.kill` signals that group for every holder (shutdown).
     const child = spawn(spec.cli, [...argv], {
       shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: true,
-      env: { ...tagged(options), ...(spec.home ? { LAYERFS_HOME: spec.home } : {}), ...(spec.bundle ? { LAYERFS_BUNDLE: spec.bundle } : {}), ...(spec.cacheHome ? { XDG_CACHE_HOME: spec.cacheHome } : {}), LAYERFS_PROGRESS_JSON: '1' },
+      env: { ...tagged(options), ...(spec.home ? { LAYERFS_ROOT: rootOf(spec.home) } : {}), ...(spec.bundle ? { LAYERFS_BUNDLE: spec.bundle } : {}), ...(spec.cacheHome ? { XDG_CACHE_HOME: spec.cacheHome } : {}), LAYERFS_PROGRESS_JSON: '1' },
     })
     const kill = child.kill.bind(child)
     child.kill = ((signal: NodeJS.Signals | number = 'SIGTERM') => signalGroup(child, kill, signal as NodeJS.Signals)) as typeof child.kill
@@ -634,35 +617,6 @@ function tagged(options: ExecuteOptions): NodeJS.ProcessEnv {
 
 const known = new Map<string, Promise<Discovery>>()
 const settled = new Map<string, Discovery>()
-const nativeLogs = new Map<string, Promise<boolean>>()
-const nativeKnown = new Map<string, boolean>()
-
-/** Whether a call table has LayerFS's own call log reader (2.0: `home.log` and `home.clear_log`). */
-export const tableHasLogs = (calls: readonly CallEntry[]): boolean =>
-  calls.some((c) => c.family === 'home' && c.call === 'log') && calls.some((c) => c.family === 'home' && c.call === 'clear_log')
-
-/**
- * Whether the pinned CLI writes LayerFS's own call log: `home log` in
- * its discovered call table (no extra process; cached with the discovery,
- * refreshed when the pin changes). A failed discovery answers false and is
- * retried after a minute.
- */
-export function hasNativeLogs(cli: string): Promise<boolean> {
-  let pending = nativeLogs.get(cli)
-  if (!pending) {
-    pending = discover({ cli }).then((d) => tableHasLogs(d.calls), () => {
-      setTimeout(() => { if (nativeLogs.get(cli) === pending) nativeLogs.delete(cli) }, 60_000).unref()
-      return false
-    })
-    nativeLogs.set(cli, pending)
-    void pending.then((value) => { if (nativeLogs.get(cli) === pending) nativeKnown.set(cli, value) })
-  }
-  return pending
-}
-
-/** {@link hasNativeLogs} without waiting: undefined until it is known. */
-export function knownNativeLogs(cli: string): boolean | undefined { return nativeKnown.get(cli) }
-
 /** The identity (`--version --json`) of an already discovered CLI, without waiting. */
 export function knownIdentity(cli: string): Discovery['identity'] | undefined { return settled.get(cli)?.identity }
 
@@ -678,7 +632,7 @@ export function boolOptions(cli: string): string[] | undefined {
  * @param fresh - forget a cached discovery (after a pin change).
  */
 export function discover(spec: Pick<CliSpec, 'cli'>, fresh = false): Promise<Discovery> {
-  if (fresh) { known.delete(spec.cli); settled.delete(spec.cli); nativeLogs.delete(spec.cli); nativeKnown.delete(spec.cli) }
+  if (fresh) { known.delete(spec.cli); settled.delete(spec.cli) }
   if (!known.has(spec.cli)) {
     const pending = (async () => {
       const s = { cli: spec.cli, home: '' }

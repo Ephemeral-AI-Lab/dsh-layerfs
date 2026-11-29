@@ -19,7 +19,7 @@ import { mergeInvocations, withoutTraceContext } from '../layerfs/tracing.ts'
 import { CliError, pages } from '../layerfs/cli.ts'
 import { HOST_MACHINE } from '../layerfs/machine-records.ts'
 import type { LayerfsSessions } from './service.ts'
-import type { ArchivePiece, StreamMark, SimulationBinding } from './state.ts'
+import type { ArchivePiece, StreamMark } from './state.ts'
 
 export const STORE_PREFIX = 'dsh.session.'
 
@@ -430,7 +430,7 @@ export class SessionStore {
   /** Read one pinned Branch export. The windowed file.read API deliberately
    * truncates long lines, so it cannot transport native JSONL or annotations. */
   private async withArchive<T>(project: string, branch: string, consume: (read: (path: string) => Promise<string>) => Promise<T>): Promise<T> {
-    const parent = join(this.ctx.layerfs.root, 'archive-imports')
+    const parent = join(this.ctx.layerfs.state, 'tmp', 'archive-imports')
     await mkdir(parent, { recursive: true, mode: 0o700 })
     const owned = await mkdtemp(join(parent, 'read-'))
     const destination = join(owned, 'snapshot')
@@ -519,7 +519,6 @@ export class SessionStore {
       }
     }
     const anchor = this.sessions.ensureAnchor(project)
-    const list = workspaceId ?? this.sessions.recordedWorkspace(project)
     let events: any[] = []
     let header = manifest.header
     let inheritedEventCount = manifest.inheritedEventCount ?? 0
@@ -582,25 +581,17 @@ export class SessionStore {
     }
     // Receipts merge by id (local ones are kept, incoming ones marked imported); other fields as stored.
     if (sidecar) await provider?.updateSidecar?.(sessionId, (value: any) => { const local = value.invocations; Object.assign(value, sidecar); value.invocations = mergeInvocations(local, sidecar.invocations) })
-    const scratch = `${anchor}/sessions/${sessionId}`
+    const scratch = join(anchor, sessionId)
     mkdirSync(scratch, { recursive: true })
-    const simulation: SimulationBinding | undefined = sidecar?.simulation ? { ...sidecar.simulation } : undefined
-    if (simulation?.state === 'running') {
-      simulation.state = 'interrupted'
-      simulation.handoffReady = false
-      simulation.error = 'The imported script was interrupted. The script will not run again; a real model continues this session from the project\'s current files.'
-    }
-    if (simulation) await provider?.updateSidecar?.(sessionId, (value: any) => { value.simulation = simulation })
     // The session keeps its code branch and checkpoints; a new Sandbox mounts that branch on first use.
     this.sessions.state.update((s) => {
       s.checkpoints[sessionId] ??= sidecar?.checkpoints ?? manifest.checkpoints ?? []
-      if (!manifest.codeBranch && !simulation) s.pending[sessionId] ??= { project }
-      if ((manifest.codeBranch || simulation) && !s.sessions[sessionId]) {
+      if (!manifest.codeBranch) s.pending[sessionId] ??= { project }
+      if (manifest.codeBranch && !s.sessions[sessionId]) {
         s.sessions[sessionId] = {
           sessionId, kind: manifest.bindingKind === 'shared' && manifest.sharedParent ? 'shared' : 'project',
           ...(manifest.bindingKind === 'shared' && manifest.sharedParent ? { parent: manifest.sharedParent } : {}), project, anchor, scratch, scratchManaged: true, machine: HOST_MACHINE,
           branch: manifest.codeBranch, sandbox: `dsh-${compact(sessionId).slice(0, 20)}`, ws: `dsh-${compact(sessionId).slice(0, 20)}:main`,
-          ...(simulation ? { simulation, resumeFromArchive: true, sandbox: undefined, ws: undefined, branch: undefined } : {}),
           state: 'closed', createdAt: Date.now(), updatedAt: Date.now(),
         }
       }
@@ -608,7 +599,7 @@ export class SessionStore {
     })
     // The stored row is local now: the next list reads its log and sidecar, not the archive row.
     this.invalidateDiscovery(project)
-    await this.sessions.attach(list, sessionId)
+    await this.sessions.attach(workspaceId, sessionId)
     return { sessionId, imported: true }
   }
 
@@ -623,7 +614,7 @@ export class SessionStore {
       let imported = 0
       const persistence = this.ctx.get('sessionPersistence') as any
       for (const stored of await this.discover(project, { fresh: true })) {
-        // A conversation deleted here (Presets Reset) comes back only by an explicit import.
+        // A conversation deleted here comes back only by an explicit import.
         if (stored.local || persistence?.isDeleted?.(stored.sessionId)) continue
         try { if ((await this.import(project, stored.sessionId)).imported) imported++ } catch (error: any) {
           this.ctx.logger('layerfs').warn('session store: import %s from %s: %s', stored.sessionId, project, error?.message ?? error)
@@ -635,7 +626,7 @@ export class SessionStore {
     return run
   }
 
-  /** Sync every project this DSH has a workspace for (the Scratch project included). Never throws. */
+  /** Sync every project this DSH has a workspace for. Never throws. */
   async syncAll(): Promise<void> {
     for (const project of Object.keys(this.sessions.state.read().projects)) {
       await this.sync(project).catch((error: any) => this.ctx.logger('layerfs').warn('session store: sync %s: %s', project, error?.message ?? error))

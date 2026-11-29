@@ -8,7 +8,7 @@
  * Retry, never a false "No project". While an import runs, the control shows its
  * progress.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button, IconChevronDownOutlineRegular, IconFolderOpenOutlineRegular, IconCheckOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
@@ -43,6 +43,10 @@ export class Imports {
 }
 
 interface Place { projectId?: string, project: string | null, scratch?: string }
+
+/** Sessions this page has already replaced, and the ones it made doing so: neither is replaced again. */
+const replaced = new Set<string>()
+const REPLACE_AFTER = 800
 
 /**
  * A new session's default place that names a project the catalog lists as
@@ -102,7 +106,6 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
   const root = useRef<HTMLSpanElement>(null)
   const anchor = useRef<HTMLButtonElement>(null)
   const [rows, setRows] = useState<ProjectRow[] | null>(null)
-  const [scratchKey, setScratchKey] = useState<string | null>(null)
   const [storage, setStorage] = useState<StorageView | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [open, setOpen] = useState(false)
@@ -117,8 +120,7 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
     // two answers to Home's first render (a paint hint; Center reads on mount).
     const started = Date.now()
     listProjects(api, { share: true }).then((catalog) => {
-      const { rows: list, scratchKey: key } = catalog
-      setRows(list); setScratchKey(key)
+      setRows(catalog.rows)
       keepPrefetched('projects.catalog', catalog, started)
     }, () => setLoadError(true))
     // Where each project runs (its SQLite Store's machine, or the machine its PostgreSQL Store's sessions run on).
@@ -180,7 +182,34 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, rows, switching])
 
-  const project = !!place?.project
+  // A session in no workspace has no folder for DSH: its own "Choose workspace"
+  // chip stays (its picker is anchored there), and the scratch selector waits.
+  const watch = useCallback((changed: () => void) => api.onWorkspaces?.(changed) ?? (() => {}), [api])
+  const unlisted = useSyncExternalStore(watch, () => api.sessionUnlisted?.(sessionId) ?? false)
+  const project = !!place?.project && !unlisted
+  // Project mode never asks for a folder. A never-started session DSH lists in no
+  // workspace (left from a folder that is gone) gives way to a fresh one in the
+  // same project and is archived; picking a workspace instead would drop the project.
+  useEffect(() => {
+    const key = place?.project
+    // only the host's word that it never ran: a session with history is never archived here
+    if (!unlisted || !key || ownership.state !== 'project' || !ownership.draft || replaced.has(sessionId)) return
+    // the list can lag a session just made: replace only one that stays unlisted
+    const timer = setTimeout(() => {
+      if (!api.sessionUnlisted?.(sessionId)) return
+      replaced.add(sessionId)
+      void (async () => {
+        // only one no workspace will take: a list still loading after a restart is not that
+        const { listed } = await api.op<{ listed: boolean }>('sessions.reattach', { sessionId })
+        if (listed) { replaced.delete(sessionId); return }
+        const made = await api.openProjectSession(key, undefined, place?.projectId)
+        replaced.add(made.sessionId)
+        await api.op('sessions.archive', { sessionId })
+      })().catch((e) => setError(t('switchFailed', { message: messageOf(e) })))
+    }, REPLACE_AFTER)
+    return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlisted, place?.project, ownership.draft, sessionId])
   useEffect(() => {
     // DSH's order in both modes, the project control right after the preset:
     // folder · preset · project (hero.module.css). Native folder selection
@@ -238,7 +267,7 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
   // chip says the read failed (never "No project").
   const current = place?.projectId ?? place?.project ?? (ownership.state === 'unknown' ? ownership.projectId ?? ownership.project ?? null : null)
   const label = failed ? t('placeUnknown') : place === null ? '' : place.project ? nameOf(place.project) : t('noProject')
-  const projects = (rows ?? []).filter((r) => r.key !== scratchKey && (!r.catalogState || r.catalogState === 'available'))
+  const projects = (rows ?? []).filter((r) => (!r.catalogState || r.catalogState === 'available'))
   const items: MenuEntry[] = [
     { id: NONE, label: t('noProject'), icon: <IconFolderOpenOutlineRegular size={14} /> },
     { type: 'separator', id: 'none' },
@@ -276,7 +305,7 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
   ]
   return (
     <span ref={root} className={css.root} data-layerfs-hero="">
-      {place?.project ? <span className={css.scratchSlot} data-layerfs-scratch=""><ScratchPicker sessionId={sessionId} scratch={place.scratch} api={api} t={t} /></span> : null}
+      {project && place ? <span className={css.scratchSlot} data-layerfs-scratch=""><ScratchPicker sessionId={sessionId} scratch={place.scratch} api={api} t={t} /></span> : null}
       <Menu open={open && !switching} onClose={() => setOpen(false)} portal align="start" items={items} selectedId={current === null ? NONE : undefined} dense listClassName={css.projectMenu}
         onSelect={(id) => {
           setOpen(false)

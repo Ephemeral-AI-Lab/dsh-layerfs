@@ -1,10 +1,11 @@
-// The two homes (docs/specs/homes.md): LAYERFS_HOME holds LayerFS's records,
-// its runtime (runtime/<version>-<sha>/) and secrets (secret/); DSH_HOME holds
-// dsh-layerfs's own state.
+// The two homes (docs/specs/homes.md, placed by docs/specs/layerfs-folder.md):
+// the LayerFS home (found in the LayerFS folder, LayerFS's root: LAYERFS_ROOT)
+// holds LayerFS's records, its runtime (runtime/<version>-<sha>/)
+// and secrets (secret/); the LayerFS folder's dsh/ holds dsh-layerfs's own state.
 //   node --test test/homes.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -83,31 +84,107 @@ test('runtime install: a different daemon or bundle for the same CLI is refused,
   } finally { f.done() }
 })
 
-test('service defaults: the LayerFS home is ~/.layerfs-style and apart from DSH_HOME; secrets in <home>/secret; logs under <root>', () => {
+test('a saved pin names an installed runtime by id: it follows the home when the home moves into <folder>/home', () => {
   const f = fixture()
-  const saved = { DSH_HOME: process.env.DSH_HOME, DSH_LAYERFS_HOME: process.env.DSH_LAYERFS_HOME, LAYERFS_HOME: process.env.LAYERFS_HOME, DSH_LAYERFS_CLI: process.env.DSH_LAYERFS_CLI, DSH_LAYERFS_SESSION_HOME: process.env.DSH_LAYERFS_SESSION_HOME, DSH_LAYERFS_SECRETS: process.env.DSH_LAYERFS_SECRETS }
+  const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_DAEMON', 'DSH_LAYERFS_BUNDLE', 'LAYERFS_BUNDLE', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE']
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
   try {
-    for (const k of Object.keys(saved)) delete process.env[k]
+    for (const k of keys) delete process.env[k]
     process.env.DSH_HOME = join(f.dir, 'dsh')
-    process.env.LAYERFS_HOME = f.home
+    const folder = join(f.dir, 'folder')
+    process.env.DSH_LAYERFS_FOLDER = folder
+    // a home made before the root layout: the folder itself holds layerfs.json and runtime/
+    mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'layerfs.json'), '{}')
+    const a = H.installRuntime(folder, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') })
+    H.installRuntime(folder, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: null, bundle: null })
+    mkdirSync(join(folder, 'dsh'), { recursive: true })
+    writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ runtime: a.id }))
+    const before = new H.LayerfsService(new H.Context(), {})
+    assert.deepEqual([before.home, before.cli, before.daemon, before.bundle], [folder, a.cli, a.daemon, a.bundle])
+    // `layerfs home move <folder>/home`: LayerFS's entries move, dsh/ stays
+    mkdirSync(join(folder, 'home'))
+    for (const name of ['layerfs.json', 'runtime']) renameSync(join(folder, name), join(folder, 'home', name))
+    const after = new H.LayerfsService(new H.Context(), {})
+    const dir = join(folder, 'home', 'runtime', a.id)
+    assert.deepEqual([after.home, after.cli, after.daemon, after.bundle], [join(folder, 'home'), join(dir, 'bin', 'layerfs'), join(dir, 'bin', 'layerfs-daemon'), join(dir, 'bundle', 'linux-aarch64')])
+    // a pin naming a runtime that is gone points at its missing CLI, never at another runtime
+    writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ runtime: '2.0.0-000000000000' }))
+    assert.equal(new H.LayerfsService(new H.Context(), {}).cli, join(folder, 'home', 'runtime', '2.0.0-000000000000', 'bin', 'layerfs'))
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+    f.done()
+  }
+})
+
+test('the setup modal\'s folder tree: each home\'s listed folders with counts and first names; open takes listed names only', () => {
+  const f = fixture()
+  const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_SESSION_HOME', 'DSH_LAYERFS_SECRETS', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE']
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  try {
+    for (const k of keys) delete process.env[k]
+    process.env.DSH_HOME = join(f.dir, 'dsh')
+    const folder = join(f.dir, 'folder')
+    process.env.DSH_LAYERFS_FOLDER = folder
+    for (const m of ['lima1', 'docker', 'macos-host']) mkdirSync(join(folder, 'home', 'machine', m), { recursive: true })
+    for (let i = 0; i < 8; i++) mkdirSync(join(folder, 'home', 'store', `s${i}`), { recursive: true })
+    mkdirSync(join(folder, 'home', 'secret'), { recursive: true })
+    writeFileSync(join(folder, 'home', 'store', '.hidden'), '')
+    mkdirSync(join(folder, 'dsh', 'scratch', 'a'), { recursive: true })
     const s = new H.LayerfsService(new H.Context(), {})
-    assert.equal(s.home, f.home)
-    assert.equal(s.root, join(f.dir, 'dsh', 'layerfs'))
-    assert.equal(s.secrets, join(f.home, 'secret'))
-    assert.equal(s.projectSessionHome, join(f.dir, 'dsh', 'layerfs', 'project-sessions'))
+    const c = s.folderContents()
+    // only listed folders that are there, in the list's order; dotfiles and secret/ left out; six names at most
+    assert.deepEqual(c.home.map((e) => e.name), ['store', 'machine'])
+    assert.deepEqual(c.home[0], { name: 'store', count: 8, names: ['s0', 's1', 's2', 's3', 's4', 's5'] })
+    assert.deepEqual(c.home[1], { name: 'machine', count: 3, names: ['docker', 'lima1', 'macos-host'] })
+    assert.deepEqual(c.dsh.map((e) => e.name), ['scratch'])
+    // a name outside the list, or a path, is refused before anything runs
+    for (const [which, part] of [['home', 'secret'], ['home', '../dsh'], ['dsh', 'store'], ['folder', 'store'], ['home', '/etc']]) {
+      assert.throws(() => s.openFolder(which, part), (e) => e.code === 'InvalidInput', `${which}/${part}`)
+    }
+    // a listed folder that is not there yet
+    assert.throws(() => s.openFolder('home', 'backup'), (e) => e.code === 'NotFound')
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+    f.done()
+  }
+})
+
+test('service defaults: the LayerFS home is <folder>/home (or the folder itself while it holds layerfs.json) and apart from DSH_HOME; secrets in <home>/secret; plugin state in <folder>/dsh', () => {
+  const f = fixture()
+  const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_SESSION_HOME', 'DSH_LAYERFS_SECRETS', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE']
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  try {
+    for (const k of keys) delete process.env[k]
+    process.env.DSH_HOME = join(f.dir, 'dsh')
+    // never the real ~/.layerfs: the folder is a temp one (docs/specs/layerfs-folder.md §3)
+    const folder = join(f.dir, 'folder'), home = join(folder, 'home')
+    process.env.DSH_LAYERFS_FOLDER = folder
+    const s = new H.LayerfsService(new H.Context(), {})
+    assert.equal(s.home, home)
+    assert.ok(!s.home.startsWith(process.env.DSH_HOME))
+    assert.equal(s.folder, folder)
+    assert.equal(s.state, join(folder, 'dsh'))
+    assert.equal(s.secrets, join(home, 'secret'))
+    assert.equal(s.projectSessionHome, join(folder, 'dsh', 'sessions'))
+    assert.equal(s.outputs, join(folder, 'dsh', 'trace', 'outputs'))
+    assert.equal(JSON.parse(readFileSync(join(folder, 'dsh', 'dsh.json'), 'utf8')).owner, join(f.dir, 'dsh'))
     assert.equal(s.cli, null)
     // nothing pinned: the newest runtime installed in the home
-    const a = H.installRuntime(f.home, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') })
+    const a = H.installRuntime(home, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') })
     const t = new H.LayerfsService(new H.Context(), {})
     assert.deepEqual([t.cli, t.daemon, t.bundle], [a.cli, a.daemon, a.bundle])
     // an explicit pin still wins
     const u = new H.LayerfsService(new H.Context(), { cli: join(f.src, 'layerfs') })
     assert.equal(u.cli, join(f.src, 'layerfs'))
-    // without LAYERFS_HOME the default is ~/.layerfs, never under DSH_HOME
-    delete process.env.LAYERFS_HOME
-    const v = new H.LayerfsService(new H.Context(), {})
-    assert.match(v.home, /\/\.layerfs$/)
-    assert.ok(!v.home.startsWith(process.env.DSH_HOME))
+    // a home made before the root layout: the folder itself while it holds layerfs.json
+    writeFileSync(join(folder, 'layerfs.json'), '{}')
+    assert.equal(new H.LayerfsService(new H.Context(), {}).home, folder)
+    // LAYERFS_ROOT names the folder when DSH_LAYERFS_FOLDER does not
+    const other = join(f.dir, 'other')
+    delete process.env.DSH_LAYERFS_FOLDER
+    process.env.LAYERFS_ROOT = other
+    const w = new H.LayerfsService(new H.Context(), {})
+    assert.deepEqual([w.folder, w.home], [other, join(other, 'home')])
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
     f.done()
@@ -211,11 +288,12 @@ test('runtime cleanup: removes nothing when a fact is missing, and never a symli
 
 test('runtime cleanup: the service keeps its pin and what machine.list names; an unreadable machine list removes nothing', async () => {
   const f = fixture()
-  const saved = { DSH_HOME: process.env.DSH_HOME, DSH_LAYERFS_HOME: process.env.DSH_LAYERFS_HOME, LAYERFS_HOME: process.env.LAYERFS_HOME, DSH_LAYERFS_CLI: process.env.DSH_LAYERFS_CLI, DSH_LAYERFS_DAEMON: process.env.DSH_LAYERFS_DAEMON, DSH_LAYERFS_BUNDLE: process.env.DSH_LAYERFS_BUNDLE, LAYERFS_BUNDLE: process.env.LAYERFS_BUNDLE }
+  const saved = { DSH_HOME: process.env.DSH_HOME, LAYERFS_ROOT: process.env.LAYERFS_ROOT, DSH_LAYERFS_CLI: process.env.DSH_LAYERFS_CLI, DSH_LAYERFS_DAEMON: process.env.DSH_LAYERFS_DAEMON, DSH_LAYERFS_BUNDLE: process.env.DSH_LAYERFS_BUNDLE, LAYERFS_BUNDLE: process.env.LAYERFS_BUNDLE, DSH_LAYERFS_FOLDER: process.env.DSH_LAYERFS_FOLDER, DSH_LAYERFS_STATE: process.env.DSH_LAYERFS_STATE }
   try {
     for (const k of Object.keys(saved)) delete process.env[k]
-    process.env.DSH_HOME = join(f.dir, 'dsh')
-    process.env.LAYERFS_HOME = f.home
+    process.env.DSH_HOME = join(f.dir, 'dsh-home')
+    // the folder is the fixture's root: its home is f.home (<folder>/home)
+    process.env.DSH_LAYERFS_FOLDER = f.dir
     const r = runtimes(f.home, 7)
     // pinned through the config: the oldest runtime
     const s = new H.LayerfsService(new H.Context(), { cli: r[0].cli, daemon: r[0].daemon, bundle: r[0].bundle })

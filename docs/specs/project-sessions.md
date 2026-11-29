@@ -22,13 +22,18 @@ LayerFS Project                 DSH Workspace
 - A normal session belongs to a DSH workspace and retains stock DSH behavior.
 - A project session does not acquire a second owner merely because its selected
   local folder is also registered as a DSH workspace.
+- DSH locks the composer of a session that belongs to no workspace. A project
+  session waiting for its first turn therefore stays listed in the workspace it
+  was opened in, also across restarts (the startup pass puts it back if it was
+  taken out); once it has run it leaves the folder workspaces. One that cannot be
+  put back is replaced (below, section 2).
 - Both types reuse DSH's conversation runtime and log format. They differ in
   ownership, persistence routing, execution context, and LayerFS annotations.
 - Choose the owner before the first turn. Changing the project, or switching
   between project and normal mode after work begins, creates a new session.
   Moving existing history would require a separate explicit migration operation.
 
-## 2. A selected workspace becomes scratch in project mode
+## 2. Scratch in project mode
 
 Ownership and the selected local folder are independent:
 
@@ -37,9 +42,16 @@ Ownership and the selected local folder are independent:
 | Normal | DSH workspace | Ordinary working files |
 | Project | LayerFS project | Scratch: temporary files, downloads, local outputs |
 
-Users can select any available local workspace/folder, including an existing DSH
-workspace, for a project session. Do not require a generated per-session scratch
-folder. An optional default may be offered when no folder has been selected.
+By default a project session gets a new scratch folder of its own, made with its
+first message (`<state>/scratch/<session>`): the New Session row reads
+"Scratch: new folder", never the folder DSH opened the session in. Users can
+instead select any available local workspace/folder, including an existing DSH
+workspace.
+
+A project session never asks for a DSH workspace. One that has not run, is in
+none and that the host cannot put back in one (its folder is gone) is replaced by a fresh session in the same project and
+archived. It stays on the `layerfs` preset: another pick before the first turn is
+moved back.
 
 The scratch designation applies to the session, not globally to the folder.
 The same folder can remain the working folder of normal sessions. Scratch does
@@ -60,32 +72,35 @@ path from another machine.
 
 ## 3. Storage locations
 
-The project-session home defaults to `<DSH_HOME>/layerfs/project-sessions`
-(it was `~/.layerfs/dsh`, which is now inside the LayerFS home; see
-`homes.md`). Normal sessions remain in `<DSH_HOME>/sessions`.
+The project-session home is `<state>/sessions`, in the DSH x LayerFS home
+(`~/.layerfs/dsh`, see `layerfs-folder.md`). Normal sessions remain in
+`<DSH_HOME>/sessions`.
 
 ```text
-<DSH_HOME>/layerfs/project-sessions/
- └─ projects/<project-id>/
-     └─ sessions/<session-id>/
-         ├─ <standard DSH session files>
-         └─ layerfs.json
+~/.layerfs/dsh/sessions/
+ ├─ owners.json  deleted.json  projects.json  state.json  backups/
+ └─ store/<cwd-key>/<session-id>/
+     ├─ <standard DSH session files>
+     └─ layerfs/
+         ├─ binding.json
+         └─ calls.jsonl
 
 <DSH_HOME>/sessions/
  └─ <standard normal-session files>
 ```
 
-`<project-id>` is the project's UUID (§11, "Project identity"), so a directory
-name never comes from a display name and a recreated project with the same name
-never shares a directory with the old one.
+One stock backend holds every project's logs; `owners.json` names each
+session's project by its UUID (§11, "Project identity"), never by a folder name,
+so a recreated project with the same name never shares a conversation with the
+old one.
 
-The standard DSH files are the local durable conversation log. `layerfs.json` is
+The standard DSH files are the local durable conversation log. `layerfs/binding.json` is
 an additive sidecar for project identity, operation receipts, checkpoint links,
 and archive progress. Machine-local mount handles and folder preferences remain
 local and are excluded from portable session identity.
 
-The stock backend retains its native cwd partition beneath each project's
-`sessions/` root. The on-disk directory is therefore that backend's native
+The stock backend retains its native cwd partition beneath `store/` (project
+sessions start in the Scratch folder, so new ones share one `<cwd-key>`). The on-disk directory is therefore that backend's native
 layout, rather than a new session-file naming scheme. `owners.json` in the
 project-session home routes session IDs to project identities independently of
 DSH's workspace metadata. Owners recorded before project UUIDs keep their
@@ -170,8 +185,8 @@ operation (`family.call`), target project and outcome (`success`, `refusal`,
 `unknown`). Saved-version links carry the actual version identity and an effect
 such as `created`, `unchanged`, or `referenced`. Preserve typed Commit versus
 Layer identities. The receipt also carries the call itself (start, duration,
-redacted portable argv, log tag, outcome code, result kind, exec id and exit,
-the simulation step) so it renders without this machine's call log; the exact
+redacted portable argv, log tag, outcome code, result kind, exec id and exit)
+so it renders without this machine's call log; the exact
 fields, caps and the import merge are in docs/specs/layerfs-logs.md §4–§5a.
 Older sidecars may also hold `arguments`, `source`, `startedAt`, `finishedAt`
 and `error`, or lack the call fields; they are read as they are and those old
@@ -249,12 +264,11 @@ ID is made before the call, the child gets the tag, and the receipt is recorded
 from the returned result, preserving the SDK-facing operation identity.
 
 CLI calls receive the correlation context from the DSH tool execution through
-the managed CLI entry point (`agent-bin/layerfs`): `DSH_LAYERFS_TRACE_CONTEXT`
+the managed CLI entry point (`<state>/bin/layerfs`): `DSH_LAYERFS_TRACE_CONTEXT`
 stays per shell and names the tool call's receipt-ID prefix (`scope`); the
 wrapper makes a receipt ID per invocation and sets the tag for its child. The
-recording channel is the call log: LayerFS's own (#659) when the pinned CLI has
-the `logs` family, else the plugin's stand-in, whose line the wrapper appends
-itself. After each tool call (and again when the turn stops, for calls still
+recording channel is LayerFS's own call log (#659), which the pinned CLI must
+have. After each tool call (and again when the turn stops, for calls still
 running when their tool call returned) the host builds that call's receipts from
 lines tagged `dsh:<sessionId>:<scope>.…` since the call started, deduped by
 receipt ID. A line yields versions from its `kind` and `commit`/`layer`
@@ -350,7 +364,7 @@ ownership must not be inferred from a folder path.
 
 1. Normal sessions retain stock DSH storage and execution behavior.
 2. Project sessions are owned and listed by project, with local logs under the
-   configured project-session home, defaulting to `<DSH_HOME>/layerfs/project-sessions`.
+   project-session home `<state>/sessions`.
 3. An existing DSH workspace can serve as scratch for a project session without
    changing ownership or affecting normal sessions using the same folder.
 4. Project logs open using the standard DSH format without LayerFS annotations;
@@ -477,16 +491,13 @@ mismatches retain their catalog entries, native conversation logs, checkpoint
 references, pending selections and archive progress. Removal never deletes
 conversation history implicitly.
 
-Presets Reset and Build are the one deletion path. After their machines are
-stopped (Reset) or their Stores removed (Build), they delete every project
-conversation of that LayerFS home: native logs and sidecars, owner routes,
-bindings, checkpoint references, pending choices and archive progress. A
-conversation belongs to the home when its Store is one of the home's Stores (by
-Store ID when an older owner recorded one and the CLI reports it, else by name); conversations of other homes
-sharing the project-session home stay. A loaded conversation is archived with
-its activity stopped through DSH's workspace registry first. Copies archived
-inside a kept Store are not deleted (the CLI cannot delete branches); a deletion
-record keeps store sync and open-by-id from importing them back, and only an
+Conversations are deleted only on request (a conversation's Delete, a project's
+Remove, or pruning never-started drafts): native logs and sidecars, owner routes,
+bindings, checkpoint references, pending choices and archive progress go. A
+loaded conversation is archived with its activity stopped through DSH's workspace
+registry first. Copies archived inside a Store are not deleted (the CLI cannot
+delete branches); a deletion record keeps store sync and open-by-id from
+importing them back, and only an
 explicit open lifts it. The confirmation states how many conversations go.
 
 Availability refreshes automatically through read-only event/polling paths.

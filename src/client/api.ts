@@ -71,6 +71,10 @@ export interface LayerfsApi {
   pickDirectory(): Promise<string | null>
   /** Open a project-owned session using the selected local workspace as scratch. */
   /** `machine`: where a PostgreSQL project's Sandbox runs (the person's pick; else the host's default, placement.ts). */
+  /** True when DSH's workspace list is read and holds this session nowhere (DSH then asks for a workspace). */
+  sessionUnlisted?(sessionId: string): boolean
+  /** Runs `listener` when DSH's workspace list changes. */
+  onWorkspaces?(listener: () => void): () => void
   openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string): Promise<{ sessionId: string, workspaceId: string }>
   /** The conversation a `sessions.open` is resolving now, if any. */
   openingSession(): OpeningSession | undefined
@@ -334,7 +338,7 @@ const READ_OPS: ReadonlySet<string> = new Set([
   'runtime.installed', 'runtime.status',
   'session.state', 'session.trajectory', 'session.trajectory.record',
   'sessions.checkPlacement', 'sessions.list', 'sessions.places', 'sessions.scratchOptions',
-  'setup.status', 'simulation.script', 'simulation.status',
+  'setup.status',
 ])
 
 /** Whether a send writes: a non-GET `http` call, or a named operation not known to read. */
@@ -613,11 +617,18 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
       return picker.pickDirectory()
     },
     selectedSessionId: () => nav.currentSessionId?.(),
+    sessionUnlisted(sessionId) {
+      const snap = workspace()?.workspaces?.list?.getSnapshot?.()
+      return snap?.phase === 'ready' && !(snap.items ?? []).some((item: any) => item.sessionIds?.includes?.(sessionId))
+    },
+    onWorkspaces: (listener) => workspace()?.workspaces?.list?.subscribe?.(listener) ?? (() => {}),
     async openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string) {
       // Refuse before anything is made: identity, project, machine and Store are
       // checked read-only, so a refusal leaves no blank session behind.
       await op('sessions.checkPlacement', { project, projectId, ...(machine ? { machine } : {}) })
-      const target = workspaceId ?? selectedWorkspaceId()
+      // Project sessions start in the Scratch folder and get a scratch folder of their own
+      // (docs/specs/layerfs-folder.md §4); the folder selected in DSH is not used.
+      const target = workspaceId
         ?? (await op<{ workspaceId: string }>('sessions.prepareScratch', { navigate: false })).workspaceId
       if (!target) throw new HostError('no-workspace', 'Select a local folder to use as scratch for the project session', 0)
       // A workspace blank may already belong to another project. Request a fresh identity before binding it.

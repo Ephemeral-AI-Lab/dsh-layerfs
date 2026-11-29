@@ -3,6 +3,11 @@
 Status: implementation specification. §2–§6 are built in dsh-layerfs; §7 lists
 what LayerFS itself has to adopt, and §8 the decisions still open.
 
+> Since LayerFS `f83bc8cd8b`, LayerFS has no `LAYERFS_HOME`: callers name a root
+> (`LAYERFS_ROOT`, default `~/.layerfs`) and the home is found in it (the root
+> while it holds `layerfs.json`, else `<root>/home`). Read `LAYERFS_HOME` below
+> as "the home found in the root"; where things live is `layerfs-folder.md`.
+
 ## 1. The rule
 
 DSH uses LayerFS; it does not contain it. There are two homes, each owned by
@@ -17,7 +22,7 @@ one side:
 
 dsh-layerfs changes LayerFS records only through the CLI; it may read them
 (the bucket list, §5). The only files it writes into the LayerFS home itself
-are in `runtime/`, `secret/`, `job/`, `stat/` and `preset/` (§3–§5), folders whose layout
+are in `runtime/`, `secret/`, `job/` and `stat/` (§3–§5), folders whose layout
 this spec fixes and LayerFS should adopt (§7). None is named after a client:
 any client of the home (dsh-layerfs, Connect, the CLI) uses the same folders.
 
@@ -41,24 +46,11 @@ LAYERFS_HOME  (default ~/.layerfs)       LayerFS's
   stat/                                  (0700) storage statistics about this home (§5)
     storage-observations/                Store statistics journals
     project-storage/                     per-project storage ledgers (Stats tab)
-  preset/                                (0700) Presets state for this home (§5)
-    demo-fixtures.json                   ownership manifest: what the preset built here
-    demo-steps.ndjson  demo-preset-jobs.json  environment-reset.json  demo-sources/
 
 DSH_HOME                                 DSH's
   sessions/                              normal DSH sessions (stock)
-  layerfs/                               dsh-layerfs, this DSH install only
-    runtime.json                         the pinned CLI, daemon and bundle (paths into the home's runtime/), and the machine image cache
-    sessions.json                        session bindings and placements
-    trace/                               (0700) the call log stand-in, while the pinned CLI has no
-      calls.jsonl  calls.1.jsonl  calls.lock   `logs` family (docs/specs/layerfs-logs.md §3): LayerFS
-                                         #659 lines (0600) for calls made through DSH, rotated at 16 MiB
-      outputs/<sha256>.json              (0700/0600) what each call made through DSH printed, in both
-                                         modes (docs/specs/layerfs-logs.md §6a): 64 KiB per stream,
-                                         at most 2000 files / 64 MiB, cleared by the Logs page's Reset
-    agent-bin/layerfs  agent-bin/layerfs.mjs   the managed CLI agent shells run (tags calls, writes stand-in lines)
-    project-sessions/projects/<id>/sessions/<sid>/   project conversation logs (§6)
-    scratch/  projects/  project-sources/
+  layerfs.json                           pointer to the LayerFS folder; dsh-layerfs's own state is
+                                         the DSH x LayerFS home ~/.layerfs/dsh (layerfs-folder.md)
 ```
 
 The LayerFS home's folders are owner-only (0700): LayerFS's `doctor` reports
@@ -155,43 +147,22 @@ switching homes never carries one home's state into another:
   ledgers), 0700, created with the home owner-only if it does not exist yet.
   They are named for what they hold, never for a client, so any service using
   the home reads and writes the same files.
-- **Presets state** is in `<home>/preset/`: the ownership manifest names the
-  home it built in, so it lives in that home. An earlier build kept it in
-  `$DSH_HOME/layerfs/presets/homes/<digest of the home's path>/`; on first start
-  that folder is moved into the home and the absolute state path it recorded
-  (the manifest's `state`, source paths in the step journal) is rewritten. The
-  older flat `$DSH_HOME/layerfs/presets/` files are not consulted. Build and
-  Reset act only through LayerFS calls, so `preset/` survives a Reset.
-- An earlier build used `<home>/dsh-layerfs/`. On startup its files are moved
-  into `job/` and `stat/` (a file already there wins) and the empty folder is
-  removed.
 - Limit: the job tables are rewritten whole by the host that owns the job, so
   two DSH servers using one home at the same time can drop each other's job
   history (never Stores, projects or backups). One server per home is the
   supported setup.
-- Files left under `$DSH_HOME/layerfs` by earlier versions (`buckets.json`,
-  `storage-jobs.json`, `doctor-jobs.json`, `storage-observations/`,
-  `project-storage/`) belonged to whichever home was in use then; they are no
-  longer read.
 
-## 6. dsh-layerfs state under DSH_HOME
+## 6. dsh-layerfs state
 
-- `root` (default `$DSH_HOME/layerfs`) holds the plugin's state for this install:
-  the runtime pin, session bindings, scratch and legacy anchors.
-- Project conversation logs default to `<root>/project-sessions`
-  (`projectSessionHome`, or `DSH_LAYERFS_SESSION_HOME`). They are DSH-format logs
-  and belong with DSH. They are not the only copy: each project session is
-  mirrored into the LayerFS session store and imported again on a local miss.
-- The previous default, `~/.layerfs/dsh`, would now sit inside the LayerFS home
-  and is no longer used. Logs already there are not moved automatically; point
-  `DSH_LAYERFS_SESSION_HOME` at it, or move it, to keep them.
+Superseded by `layerfs-folder.md`: the plugin's state is the DSH x LayerFS home
+`~/.layerfs/dsh`.
 
 ## 7. What LayerFS has to adopt
 
 dsh-layerfs cannot change LayerFS; these are changes to LayerFS's home design
 (`layerfs/core/docs/proposals/host-platform-connections.md` §7.8 and §9):
 
-1. Reserve `runtime/<version>-<sha>/`, `secret/`, `job/`, `stat/` and `preset/` in the home
+1. Reserve `runtime/<version>-<sha>/`, `secret/`, `job/` and `stat/` in the home
    layout, with these file formats as the shared contract between clients.
 2. Preferably, a call that lists the connected buckets from the home's records
    without contacting them, so clients need not read `backup/*/record.json`.
@@ -205,19 +176,8 @@ dsh-layerfs cannot change LayerFS; these are changes to LayerFS's home design
 
 ## 8. Open decisions
 
-- **Presets and the real home.** Build clears and rebuilds the home it runs on.
-  Presets now run on the one LayerFS home; on a home with real work that is
-  destructive. Either Presets get their own home (sessions and the Storage pages
-  would then have to switch homes with them), or Build stays on the one home and
-  its confirmation keeps naming that scope. Decided so far: preset state lives
-  in the home it describes, `<home>/preset/` (§5, `src/host/presets/state-dir.ts`).
-  Moving a server to another home leaves the old home's preset resources
-  running until a Reset runs against that home.
-- **Moving an existing home.** Not done automatically. A server that used the
-  old default `$DSH_HOME/layerfs/home` keeps it by setting `DSH_LAYERFS_HOME` to
-  that path; otherwise it starts on `~/.layerfs`. Whether a LayerFS home can be
-  moved (its records hold absolute paths, such as the daemon's) is LayerFS's to
-  answer.
+- **Moving an existing home.** LayerFS now has `layerfs home move <to>`; the
+  home a server uses follows from its LayerFS folder (`layerfs-folder.md` §3).
 - **Sharing with Connect.** Connect keeps its own home
   (`~/.layerfs-connect/home-2`). Pointing it at `~/.layerfs` needs matching CLI
   builds per host (which §3 allows) and one agreed host daemon.

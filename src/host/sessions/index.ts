@@ -50,8 +50,7 @@ import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CliError, pages } from '../layerfs/cli.ts'
-import { notifyCallLog } from '../layerfs/call-log.ts'
-import { outputsDir, readOutput } from '../layerfs/call-output.ts'
+import { readOutput } from '../layerfs/call-output.ts'
 import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, receiptMetaOf, toolScope, traceEnvironment, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
 import { callsSince } from '../logs/source.ts'
 import { parseTag, TAG_PREFIX } from '../../shared/logs.ts'
@@ -78,7 +77,7 @@ const need = (args: any, key: string): string => {
 }
 
 /**
- * `<root>/agent-bin/layerfs`: the `layerfs` command agents get in bash. A thin wrapper
+ * `<state>/bin/layerfs`: the `layerfs` command agents get in bash. A thin wrapper
  * that exports this plugin's LayerFS home (and bundle) and execs the pinned
  * CLI — model shell calls get a scrubbed environment, so the home cannot come
  * from the host process's own env. Rewritten when the pin changes.
@@ -125,7 +124,7 @@ const RECENT_FACTS_MAX = 4096
  */
 function sidecarIdentity(path: string): string | undefined {
   try {
-    const s = statSync(join(dirname(path), 'layerfs.json'), { bigint: true })
+    const s = statSync(join(dirname(path), 'layerfs', 'binding.json'), { bigint: true })
     return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
   } catch { return undefined }
 }
@@ -166,8 +165,7 @@ export function apply(ctx: Context): void {
     }
     // A successful host read inside a tool call folds into the session's counter.
     // Resolve the persistence service through this context: it is a separate
-    // bundle with its own tracing module, so its `setReceiptAggregate` cannot
-    // reach the calls traced here.
+    // bundle with its own tracing module.
     const aggregate = async (invocation: Invocation): Promise<void> => {
       const persistence = ctx.get('sessionPersistence' as never) as any
       if (persistence?.aggregateInvocation) await persistence.aggregateInvocation(invocation)
@@ -175,7 +173,7 @@ export function apply(ctx: Context): void {
     /**
      * Receipts of calls the host did not see itself (agent shells' managed CLI):
      * the call log lines tagged `dsh:<sessionId>:<scope>.…` since each tool call
-     * started, from whichever source is active, deduped by receipt id.
+     * started, from LayerFS's call log, deduped by receipt id.
      */
     type ToolCall = { identity: TraceIdentity, since: number }
     const turnCalls = new Map<string, ToolCall[]>()
@@ -194,9 +192,9 @@ export function apply(ctx: Context): void {
         if (!call) continue
         known.add(tag.receiptId)
         // The line has no exit code; a `workspace exec` call's stored output holds it in its final frame.
-        const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(outputsDir(ctx.layerfs.callLog), line.tag), line.argv.includes('--stream')) : undefined
+        const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(ctx.layerfs.outputs, line.tag), line.argv.includes('--stream')) : undefined
         // Nor `fast_forward`: a merge's stored answer tells a new merge Commit from a moved pointer.
-        const fastForward = line.argv[0] === 'branch' && line.argv[1] === 'merge' && normalizeKind(line.kind ?? '') === 'merged' && line.tag ? fastForwardOfOutput(readOutput(outputsDir(ctx.layerfs.callLog), line.tag)) : undefined
+        const fastForward = line.argv[0] === 'branch' && line.argv[1] === 'merge' && normalizeKind(line.kind ?? '') === 'merged' && line.tag ? fastForwardOfOutput(readOutput(ctx.layerfs.outputs, line.tag)) : undefined
         await record(receiptFromLine(line, call.identity, tag.receiptId, exit, fastForward))
       }
     }
@@ -215,11 +213,7 @@ export function apply(ctx: Context): void {
       await sessions.ensureBound(agent, { rebind: false })
       let binding = sessions.binding(id)
       if (binding?.kind === 'shared' && binding.parent) binding = sessions.binding(binding.parent)
-      const simulations = ctx.get('layerfsSimulations' as never) as any
-      const scriptedWorkspace = simulations?.workspaceOfCall?.(id, String(execution.callId))
-      // A scripted step's receipts name the run and step, so they join the script without its private journal.
-      const step = simulations?.stepOfCall?.(id, String(execution.callId))
-      const identity: TraceIdentity = { origin: 'tool', sessionId: id, project: place.project, workspace: scriptedWorkspace ?? binding?.ws, turn: turnOf(agent.session), toolCallId: execution.callId, scope: toolScope(id, String(execution.callId)), ...(step ? { step } : {}) }
+      const identity: TraceIdentity = { origin: 'tool', sessionId: id, project: place.project, workspace: binding?.ws, turn: turnOf(agent.session), toolCallId: execution.callId, scope: toolScope(id, String(execution.callId)) }
       const call: ToolCall = { identity, since: Date.now() }
       const calls = turnCalls.get(id) ?? []
       calls.push(call)
@@ -228,8 +222,6 @@ export function apply(ctx: Context): void {
         return await withTraceContext({ ...identity, record, aggregate, onError: (e) => ctx.logger('layerfs').warn('record invocation: %s', String(e)) }, next)
       } finally {
         await collect(id, [call]).catch((e) => ctx.logger('layerfs').warn('collect invocations: %s', String(e)))
-        // Agent shells' wrappers append stand-in lines in their own processes.
-        if (!(await ctx.layerfs.nativeLogs().catch(() => true))) notifyCallLog(ctx.layerfs.callLog)
       }
     })
     const store = new SessionStore(ctx, sessions)
@@ -240,8 +232,7 @@ export function apply(ctx: Context): void {
       const timer = setTimeout(() => {
         void store.syncAll().then(async () => {
           const persistence = ctx.get('sessionPersistence' as never) as any
-          const ids = new Set([...Object.keys(sessions.state.read().sessions), ...(persistence?.ownedSessionIds?.() ?? [])])
-          for (const id of ids) await sessions.detach(id)
+          await sessions.recoverMembership(persistence?.ownedSessionIds?.() ?? [])
         }).catch((e) => ctx.logger('layerfs').warn('session recovery: %s', String(e)))
       }, 1500)
       return () => clearTimeout(timer)
@@ -264,12 +255,13 @@ export function apply(ctx: Context): void {
       return undefined
     })
 
-    // No project, no `layerfs` preset: a pick from the New Session row's preset
-    // chip is moved back off it (DSH offers no per-session roster filter).
+    // A project session runs `layerfs` and only it does: a pick from the New
+    // Session row's preset chip (or DSH re-applying its default) that puts a
+    // blank session on the wrong side of that rule is moved back (DSH offers no
+    // per-session roster filter).
     ctx.on('agent-preset/selected' as any, (sessionId: any, preset: string) => {
-      if (preset !== 'layerfs') return
       const agent = (ctx.get('agents' as never) as any)?.get?.(sessionId)
-      if (agent) queueMicrotask(() => { void sessions.enforceFolderPreset(agent).catch(() => {}) })
+      if (agent) queueMicrotask(() => { void (preset === 'layerfs' ? sessions.enforceFolderPreset(agent) : sessions.keepProjectPreset(agent)).catch(() => {}) })
     })
 
     ctx.on('agent/pre-step', async (payload: any, next: () => Promise<any>) => {
@@ -335,7 +327,7 @@ export function apply(ctx: Context): void {
           return {
             DSH_LAYERFS_CLI: cli,
             ...(sdk ? { DSH_LAYERFS_SDK: pathToFileURL(sdk).href } : {}),
-            DSH_LAYERFS_TRACE_CONTEXT: traceEnvironment({ origin: 'tool', sessionId: String(agent.id), project: b.project!, workspace: (scope.get('layerfsSimulations' as never) as any)?.workspaceOfCall?.(String(agent.id), String(execution.callId)) ?? b.ws, turn: turnOf(agent.session), toolCallId: execution.callId, scope: toolScope(String(agent.id), String(execution.callId)) }),
+            DSH_LAYERFS_TRACE_CONTEXT: traceEnvironment({ origin: 'tool', sessionId: String(agent.id), project: b.project!, workspace: b.ws, turn: turnOf(agent.session), toolCallId: execution.callId, scope: toolScope(String(agent.id), String(execution.callId)) }),
             ...(b.project ? { DSH_LAYERFS_PROJECT: b.project } : {}),
             ...(b.branch ? { DSH_LAYERFS_BRANCH: b.branch } : {}),
             ...(b.ws ? { DSH_LAYERFS_WS: b.ws } : {}),
@@ -358,10 +350,6 @@ export function apply(ctx: Context): void {
           let b = sessions.binding(String(id))
           if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
           if (!b) return ''
-          if (sessions.isSimulationManaged(String(id))) {
-            return `## LayerFS project\nProject files belong to ${JSON.stringify(b.project)}. The active model supplies explicit LayerFS commands and manages their saved contexts. Local commands run in scratch ${JSON.stringify(b.scratch)}; scratch is never checkpointed. Preserve actual tool results and report only confirmed changes.`
-          }
-
           return projectContext(b, { checkpoints: ctx.layerfs.checkpoints === 'turn', subagent: String(id) !== b.sessionId })
         },
       })
@@ -449,12 +437,10 @@ export function apply(ctx: Context): void {
       let invocations: any[] | undefined
       if (!options.whole && !loadedSessionEvents(id)) {
         const file = await logFile(id)
-        // Receipts live in `receipts.jsonl` beside the log: the `readSidecar` above
-        // converted a combined sidecar (receipts inside `layerfs.json`, the old
-        // layout, possibly half-converted by a crash) before this, so the window
-        // and the whole parse read the same split file. A session with no
-        // receipts file keeps the whole parse.
-        const receiptsFile = file ? tailFile(join(dirname(file.path), 'receipts.jsonl')) : undefined
+        // Receipts live in `layerfs/calls.jsonl` beside the log, so the window
+        // and the whole parse read the same file. A session with no receipts
+        // file keeps the whole parse.
+        const receiptsFile = file ? tailFile(join(dirname(file.path), 'layerfs', 'calls.jsonl')) : undefined
         if (file && mayReadTail(file.size, { loaded: false, splitReceipts: receiptsFile !== undefined })) {
           const page = tailPages(id, {
             logPath: file.path, logKey: file.key, logSize: file.size,
@@ -527,7 +513,7 @@ export function apply(ctx: Context): void {
     ctx.layerfsRemote.operate(ctx, {
       'projects.catalog': async () => {
         const provider = ctx.get('sessionPersistence' as never) as any
-        return { rows: await provider.catalogProjects(), scratchKey: ctx.layerfs.scratchProject }
+        return { rows: await provider.catalogProjects() }
       },
       // Projects with sessions on this DSH, newest activity first (docs/specs/layerfs-workspaces.md §4).
       // Local records only: no LayerFS call, so listing never resolves or claims a project.
@@ -535,10 +521,9 @@ export function apply(ctx: Context): void {
         const provider = ctx.get('sessionPersistence' as never) as any
         const persistence = localPersistence(ctx)
         const state = sessions.state.read()
-        const scratch = ctx.layerfs.scratchProject
         const rows = new Map<string, { project: string, projectId?: string, lastActivity: number, newestSession: number, sessionIds: string[] }>()
         const add = (id: string, project: string | undefined, at: number, created = at, projectId = provider?.projectIdOf?.(id) as string | undefined) => {
-          if (!project || project === scratch) return
+          if (!project) return
           const key = projectId ?? project
           const row = rows.get(key) ?? { project, ...(projectId ? { projectId } : {}), lastActivity: 0, newestSession: 0, sessionIds: [] }
           if (!row.sessionIds.includes(id)) row.sessionIds.push(id)
@@ -614,7 +599,6 @@ export function apply(ctx: Context): void {
       },
       'sessions.prepareScratch': async (args: any) => {
         const out = await sessions.ensureScratchWorkspace()
-        void store.sync(ctx.layerfs.scratchProject).catch(() => {})
         return { ...out, ...(args?.navigate === false ? {} : { navigate: { workspaceId: out.workspaceId } }) }
       },
       'sessions.list': async (args: any) => {
@@ -834,7 +818,7 @@ export function apply(ctx: Context): void {
         }
         // A project hint imports from that project; otherwise DSH's resume reaches the
         // session persistence row, which finds and imports the session itself.
-        // Opening a session explicitly lifts a Presets Reset deletion record.
+        // Opening a session explicitly lifts its deletion record.
         ;(ctx.get('sessionPersistence' as never) as any)?.undelete?.(sessionId)
         const out = args?.project ? await store.import(String(args.project), sessionId, workspaceId) : { sessionId, imported: true }
         // Resuming the session announces it to every client (api-session/added) and binds its Workspace.
@@ -853,6 +837,7 @@ export function apply(ctx: Context): void {
       'sessions.forget': async (args: any) => { await sessions.forget(need(args, 'sessionId')); return { ok: true } },
       // `observe: true` (the views' polls and effect reads): a read that changes nothing
       'session.state': (args: any) => sessions.view(need(args, 'sessionId'), { observe: args?.observe === true, debug: args?.debug === true }),
+      'sessions.count': () => ({ project: sessions.projectCount() }),
       'sessions.availability': async () => { await sessions.refreshAvailability(); return { stores: sessions.availability() } },
       // Metadata only. The receipts array is deliberately omitted, not
       // materialized: `readSidecar` keeps it lazy (a long session holds tens of
@@ -944,7 +929,7 @@ export function apply(ctx: Context): void {
         // route names has no place and is answered null without a per-id read.
         const owned = !allKnown && typeof persistence?.ownedSessionIds === 'function'
           ? new Set<string>(persistence.ownedSessionIds()) : undefined
-        const places: Record<string, { project: string, projectId?: string, scratch?: string } | null> = {}
+        const places: Record<string, { project: string, projectId?: string, scratch?: string, draft?: boolean } | null> = {}
         for (const id of values) {
           if (owned && !known.has(id) && !owned.has(id)) { places[id] = null; continue }
           const place = sessions.placeOfId(id)
@@ -952,9 +937,16 @@ export function apply(ctx: Context): void {
           // The project id is local routing metadata; a second batch inside the
           // service's window reuses it instead of re-reading the owner index per id.
           const projectId = typeof sessions.projectIdFor === 'function' ? sessions.projectIdFor(id) : persistence?.projectIdOf?.(id) as string | undefined
-          places[id] = { project: place.project, ...(projectId ? { projectId } : {}), ...(place.scratch ? { scratch: place.scratch } : {}) }
+          places[id] = { project: place.project, ...(projectId ? { projectId } : {}), ...(place.scratch ? { scratch: place.scratch } : {}), ...(place.draft ? { draft: true } : {}) }
         }
         return { places }
+      },
+      // Before the New Session row replaces a draft DSH lists in no workspace:
+      // the client's list can lag (just after a restart), so try to put it back.
+      // Anything that is not a draft counts as listed, and is never replaced.
+      'sessions.reattach': async (args: any) => {
+        const id = need(args, 'sessionId')
+        return { listed: sessions.placeOfId(id)?.draft ? await sessions.reattach(id) : true }
       },
       'session.place': (args: any) => {
         const id = need(args, 'sessionId')
@@ -970,32 +962,6 @@ export function apply(ctx: Context): void {
         return { place: sessions.placeOfId(id) }
       },
       'sessions.scratchOptions': () => ({ workspaces: ctx.workspaceRegistry.list().map((w) => ({ workspaceId: String(w.id), title: w.title, path: w.path })) }),
-      // Retire only generated legacy registrations. Registry deletion preserves
-      // directories, logs, and project bindings; recorded anchor identities stay
-      // available to migrate old conversation headers when they are resumed.
-      'sessions.retireLegacyWorkspaces': async (args: any) => {
-        const state = sessions.state.read()
-        const root = `${ctx.layerfs.root}/projects`
-        const candidates = ctx.workspaceRegistry.list().flatMap((workspace) => {
-          const entry = Object.values(state.projects).find((p) => p.anchor === workspace.path)
-          if (workspace.path !== root && (!entry || !workspace.path.startsWith(`${root}/`))) return []
-          const unknown = workspace.sessionIds.filter((id) => !entry?.project && !sessions.placeOfId(String(id))?.project)
-          return [{ workspaceId: String(workspace.id), title: workspace.title, path: workspace.path,
-            project: entry?.project ?? null, sessions: [...workspace.sessionIds],
-            unplacedSessions: unknown, retired: false }]
-        })
-        const before = new Map<string, boolean>()
-        if (args?.apply === true) for (const candidate of candidates) {
-          for (const id of candidate.sessions) before.set(String(id), !!await localPersistence(ctx)?.stat(String(id)))
-          // Unplaced conversations in the old root group become ordinary
-          // Ungrouped sessions. Deleting a registration never deletes its logs.
-          candidate.retired = await ctx.workspaceRegistry.delete(candidate.workspaceId as never)
-        }
-        if (candidates.some((c) => c.retired)) ctx.layerfs.emit('layerfs-workspaces-changed', {})
-        const preservedSessions = []
-        for (const [sessionId, localBefore] of before) preservedSessions.push({ sessionId, localBefore, localAfter: !!await localPersistence(ctx)?.stat(sessionId) })
-        return { candidates, preservedSessions }
-      },
       'session.mirror': async (args: any) => { await store.mirror(need(args, 'sessionId')); return { ok: true } },
       'checkpoints.create': async (args: any) => {
         const id = need(args, 'sessionId')

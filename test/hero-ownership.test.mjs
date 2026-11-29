@@ -37,7 +37,7 @@ const EN_DICT = M.locales.en
 /** The control's own inputs: no store, no session.place, a catalog that answers empty. */
 function props(ownership, retry = () => {}) {
   const api = {
-    op: async (name) => (name === 'projects.catalog' ? { rows: [], scratchKey: null } : {}),
+    op: async (name) => (name === 'projects.catalog' ? { rows: [] } : {}),
     call: async () => ({ stores: [] }),
     onEvent: () => () => {},
     pickDirectory: async () => null,
@@ -72,6 +72,42 @@ test('project: the chip names the project', async () => {
   assert.ok(chip, 'the project chip')
   assert.ok(M.text(chip).includes('app'))
   assert.doesNotMatch(M.text(tree), /No project/)
+})
+
+test('a project session in no workspace leaves DSH its own workspace chip: no scratch selector', async () => {
+  const ownership = { state: 'project', project: 'st/app', projectId: 'pid', scratch: '/tmp/scratch' }
+  const scratchShown = (tree) => M.elements(tree).some((e) => e.props && 'data-layerfs-scratch' in e.props)
+  const listed = await M.mount(M.HeroProjectControl, props(ownership)).settle()
+  assert.equal(scratchShown(listed), true)
+  const p = props(ownership)
+  p.api.sessionUnlisted = () => true
+  p.api.onWorkspaces = () => () => {}
+  const tree = await M.mount(M.HeroProjectControl, p).settle()
+  assert.equal(scratchShown(tree), false)
+  assert.ok(chipOf(tree, fill(EN_DICT.chipAria, { project: 'app' })), 'the project chip stays')
+})
+
+test('a draft in no workspace is replaced by a fresh one in the project; a started session never is', async () => {
+  const run = async (sessionId, draft, listed = false) => {
+    const calls = []
+    const p = props({ state: 'project', project: 'st/app', projectId: 'pid', ...(draft ? { draft: true } : {}) })
+    p.sessionId = sessionId
+    p.api.sessionUnlisted = () => true
+    p.api.onWorkspaces = () => () => {}
+    p.api.openProjectSession = async (...args) => { calls.push(['open', ...args]); return { sessionId: `${sessionId}-new` } }
+    const op = p.api.op
+    p.api.op = async (name, args) => {
+      if (name === 'sessions.reattach') return { listed }
+      if (name === 'sessions.archive') calls.push([name, args])
+      return op(name, args)
+    }
+    await M.mount(M.HeroProjectControl, p).settle()
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    return calls
+  }
+  assert.deepEqual(await run('old-draft', true), [['open', 'st/app', undefined, 'pid'], ['sessions.archive', { sessionId: 'old-draft' }]])
+  assert.deepEqual(await run('has-history', false), [])
+  assert.deepEqual(await run('list-lagging', true, true), [], 'the host put it back: nothing replaced')
 })
 
 test('notProject: the chip says No project', async () => {
