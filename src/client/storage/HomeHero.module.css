@@ -280,7 +280,7 @@
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-interactive-bg-hover);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 18px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
