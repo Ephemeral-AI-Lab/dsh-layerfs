@@ -76,6 +76,10 @@
   justify-content: flex-end;
 }
 
+.storesBody {
+  min-width: 0;
+}
+
 .viewSwitch {
   max-width: 100%;
 }
@@ -93,20 +97,7 @@
   }
 }
 
-@media (max-width: 479px) {
-  .viewSwitch {
-    display: grid;
-    width: 100%;
-  }
-
-  .switchRow .viewSwitch {
-    flex: 1 1 100%;
-  }
-}
-
-:where(.page) :where(button, input, select, textarea, summary) { font-family: inherit; }
-
-/* Touch: the status link and its signal keep a 44 px hit box via ::after without stretching wrapped text. */
+/* Touch: share one row with SQLite/PostgreSQL at >= 480 px while keeping the switch mounted in .switchRow. */
 @media (pointer: coarse), (max-width: 834px) {
   .link {
     position: relative;
@@ -123,7 +114,48 @@
     transform: translate(-50%, -50%);
   }
 
+  .storesSection {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px var(--lfs-gap-control, 8px);
+  }
+
+  .storesSection .switchRow {
+    order: 2;
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    max-width: 100%;
+  }
+
+  .storesBody {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-top: 4px;
+  }
+
   .viewSwitch [role='tab'] {
     padding: 0 12px;
   }
 }
+
+@media (max-width: 479px) {
+  .storesSection .switchRow {
+    order: 1;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .viewSwitch {
+    display: grid;
+    width: 100%;
+  }
+
+  .switchRow .viewSwitch {
+    flex: 1 1 100%;
+  }
+}
+
+:where(.page) :where(button, input, select, textarea, summary) { font-family: inherit; }

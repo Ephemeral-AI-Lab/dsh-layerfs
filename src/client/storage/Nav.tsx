@@ -450,13 +450,13 @@ function AddressField({ buttonRef, crumbs, t, onClick, onFocus, onBlur }: {
   const stepKey = `${path}|${widthTick}`
   const step = stepState.key === stepKey ? stepState.n : 0
   const mode = modes[Math.min(step, modes.length - 1)]!
-  const squeezed = step >= modes.length - 1
+  const squeezed = step >= modes.length
   const localRef = useRef<HTMLButtonElement>(null)
   const ref = buttonRef ?? localRef
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) return
-    if (el.scrollWidth > el.clientWidth + 1 && step < modes.length - 1) setStepState({ key: stepKey, n: step + 1 })
+    if (el.scrollWidth > el.clientWidth + 1 && step < modes.length) setStepState({ key: stepKey, n: step + 1 })
   })
   useEffect(() => {
     const el = ref.current

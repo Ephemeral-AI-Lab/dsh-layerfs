@@ -5,6 +5,10 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.panelWrap {
+  min-width: 0;
   container-type: inline-size;
 }
 
@@ -509,22 +513,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--lfs-gap-control, 8px);
-}
-.kindEnd {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--lfs-gap-control, 8px);
-  margin-inline-start: auto;
-  flex-wrap: wrap;
+  gap: 8px;
 }
 .kindAside {
   display: inline-flex;
-}
-.kindSwitch {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
+  margin-inline-start: auto;
 }
 .kindAside .link {
   display: inline-flex;
@@ -535,30 +528,27 @@
   display: inline-flex;
   gap: 2px;
   max-width: 100%;
-  padding: 4px;
+  padding: 2px;
   border-radius: var(--lf-radius-field);
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-bg-module-platform);
 }
 .tile {
   all: unset;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
   min-width: 0;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 .tile[aria-selected='true'] {
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-settings-card-fill);
   color: var(--dsw-alias-label-primary);
   box-shadow: var(--dsw-elevation-soft);
 }
@@ -882,10 +872,31 @@ li > .staticLine:active {
   }
 }
 
-/* Touch: filter pills, row toggles, row action menus, inline links, copy & detach. */
+/* Touch: filter pills (aligned with Store/Buckets switch), row toggles, row action menus, inline links, copy & detach. */
 @media (pointer: coarse), (max-width: 834px) {
+  .stack {
+    display: contents;
+  }
+
   .barActions {
+    order: 0;
+    flex: 1 1 100%;
+    justify-content: flex-end;
     gap: var(--lfs-gap-control, 8px);
+  }
+
+  .kindBar {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .panelWrap {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-top: 4px;
   }
 
   .barActions :global(button),
@@ -894,8 +905,23 @@ li > .staticLine:active {
     min-height: var(--lfs-tap, 44px);
   }
 
+  .tiles {
+    padding: 4px;
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
   .tile {
     height: var(--lfs-tap, 44px);
+    justify-content: center;
+    padding: 0 12px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+
+  .tile[aria-selected='true'] {
+    background: var(--dsw-alias-bg-layer-1);
+    color: var(--dsw-alias-label-primary);
+    box-shadow: var(--dsw-elevation-soft);
   }
 
   .head[data-kind] {
@@ -972,15 +998,9 @@ li > .staticLine:active {
 
 /* Below 480 px (e.g. 375 px phone), stack Store/Buckets over SQLite/PostgreSQL as full-width equal segments. */
 @media (max-width: 479px) {
-  .kindEnd {
-    order: -1;
+  .kindBar {
+    order: 2;
     width: 100%;
-    margin-inline-start: 0;
-  }
-
-  .kindSwitch {
-    flex: 1 1 100%;
-    order: -1;
   }
 
   .tiles {

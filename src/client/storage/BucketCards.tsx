@@ -48,7 +48,7 @@ function whereOf(b: BucketRow, t: StorageT): string {
   return providerWords(b.provider, t)
 }
 
-export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, listingAll, viewSwitch, onOpen, onAddBucket, onList, onReconnect, onRestore }: {
+export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, listingAll, onOpen, onAddBucket, onList, onReconnect, onRestore }: {
   view: StorageView, t: StorageT, now: number
   /** The home's jobs: running ones show on their bucket; an ended failed restore marks its file. */
   jobs: readonly StorageJob[]
@@ -56,7 +56,6 @@ export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, lis
   dismissed?: ReadonlySet<string> | undefined
   listingBuckets?: ReadonlySet<string> | undefined
   listingAll?: boolean | undefined
-  viewSwitch?: ReactNode
   onOpen: (id: TabId) => void
   onAddBucket: () => void
   /** Lists a bucket's files again. */
@@ -70,7 +69,6 @@ export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, lis
   if (view.buckets.length === 0) {
     return (
       <div className={css.stack}>
-        {viewSwitch ? <div className={css.topBar}><span className={css.topSwitch}>{viewSwitch}</span></div> : null}
         <div className={css.emptyCard}>
           <span className={css.emptyIcon}><BucketGlyph size={16} /></span>
           <span className={css.emptyText}>
@@ -90,21 +88,16 @@ export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, lis
   const shown = picked === 'all' ? all : all.filter((b) => b.provider === picked)
   return (
     <div className={css.stack}>
-      {providers.length > 1 || viewSwitch ? (
-        <div className={css.topBar}>
-          {providers.length > 1 ? (
-            <div className={css.seg} role="tablist" aria-label={t('bcProviders')}>
-              <button type="button" role="tab" aria-selected={picked === 'all'} onClick={() => setProvider('all')}>
-                {t('bcAll')}<span className={css.count}>{all.length}</span>
-              </button>
-              {providers.map((p) => (
-                <button key={p ?? ''} type="button" role="tab" aria-selected={picked === p} onClick={() => setProvider(p)}>
-                  <BucketMark provider={p} size={13} />{providerWords(p, t)}<span className={css.count}>{all.filter((b) => b.provider === p).length}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {viewSwitch ? <span className={css.topSwitch}>{viewSwitch}</span> : null}
+      {providers.length > 1 ? (
+        <div className={css.seg} role="tablist" aria-label={t('bcProviders')}>
+          <button type="button" role="tab" aria-selected={picked === 'all'} onClick={() => setProvider('all')}>
+            {t('bcAll')}<span className={css.count}>{all.length}</span>
+          </button>
+          {providers.map((p) => (
+            <button key={p ?? ''} type="button" role="tab" aria-selected={picked === p} onClick={() => setProvider(p)}>
+              <BucketMark provider={p} size={13} />{providerWords(p, t)}<span className={css.count}>{all.filter((b) => b.provider === p).length}</span>
+            </button>
+          ))}
         </div>
       ) : null}
       <div className={css.grid}>

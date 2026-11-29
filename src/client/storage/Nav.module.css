@@ -739,50 +739,24 @@ button.crumb[aria-expanded='true'],
   outline-offset: -2px;
 }
 
-/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with the tactile capsule address field + More menu. */
+/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with one consistent compact bar + tactile capsule address field. */
 @media (max-width: 640px) {
   .bar {
-    padding: 4px 10px;
-    gap: 0 var(--lfs-gap-control, 8px);
+    padding: 4px 6px;
+    gap: 0 4px;
   }
 
   .crumbs,
   .jumpField,
   .forwardButton,
-  .secondaryTool:not(.countButton),
+  .secondaryTool,
+  .addText,
   .jobs {
     display: none;
   }
 
   .addrField {
     display: flex;
-    padding: 0 12px;
-  }
-
-  .moreTool {
-    display: inline-flex;
-  }
-
-  .tools {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-    margin-left: auto;
-  }
-}
-
-/* Compact phone tools up to 600 px so 481 px keeps the same address room as 480 px instead of squeezing long project names. */
-@media (max-width: 600px) {
-  .bar {
-    padding: 4px 6px;
-    gap: 0 4px;
-  }
-
-  .secondaryTool,
-  .addText {
-    display: none;
-  }
-
-  .addrField {
     gap: 3px;
     padding: 0 10px;
     font-size: 12.5px;
@@ -804,14 +778,24 @@ button.crumb[aria-expanded='true'],
     margin: 0;
   }
 
+  .moreTool {
+    display: inline-flex;
+  }
+
   .moreCount {
     display: inline-block;
   }
+
+  .tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
 }
 
+/* Below 480 px: history navigation keeps its gap (checked by spacing-controls test). */
 @media (max-width: 480px) {
   .addrField {
-    gap: 3px;
     padding: 0 10px;
   }
 }
