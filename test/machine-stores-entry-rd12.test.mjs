@@ -1,4 +1,4 @@
-// Copyright / regression tests for RD12: Machine page Stores tab SQLite entry table.
+// Regression tests for Machine page Stores tab SQLite entry table.
 // Covers: EN/ZH copy (storesEntry, actOpenStore) in machines/locale.ts without
 // forbidden words, MachineStores SQLite entry list (note + name + project count
 // + size + Open in Stores; no SqliteCard push/pull/backups/project-bar controls),
@@ -156,7 +156,7 @@ const baseView = {
   at: 10_000,
 }
 
-test('RD12 locale copy matches spec verbatim in EN and ZH without forbidden words', () => {
+test('Machine Stores entry locale copy matches in EN and ZH without forbidden words', () => {
   assert.equal(M.machineLocales.en.storesEntry, 'A Store’s contents and actions live on the Stores page; this lists the Stores on this machine.')
   assert.equal(M.machineLocales.zh.storesEntry, 'Store 的内容和操作都在 Store 页。这里只列出这台机器上有哪些。')
   assert.equal(M.machineLocales.en.actOpenStore, 'Open in Stores')
@@ -170,7 +170,7 @@ test('RD12 locale copy matches spec verbatim in EN and ZH without forbidden word
   }
 })
 
-test('RD12 SQLite panel renders entry note and StoreRows-style rows without SQLite cards in EN and ZH', () => {
+test('MachineStores SQLite panel renders entry note and StoreRows-style rows without SQLite cards in EN and ZH', () => {
   for (const lang of ['en', 'zh']) {
     localStorage.removeItem('layerfs.machineStoreKind')
     const st = makeT(M.storageLocales[lang], M.storageLocales.en)
@@ -203,7 +203,7 @@ test('RD12 SQLite panel renders entry note and StoreRows-style rows without SQLi
   }
 })
 
-test('RD12 empty SQLite machine keeps author empty state and PostgreSQL tab keeps AttachedHere', () => {
+test('MachineStores empty SQLite machine keeps default empty state and PostgreSQL tab keeps AttachedHere', () => {
   localStorage.removeItem('layerfs.machineStoreKind')
   const st = makeT(M.storageLocales.en, M.storageLocales.en)
   const emptyHtml = renderToStaticMarkup(
@@ -237,7 +237,7 @@ test('RD12 empty SQLite machine keeps author empty state and PostgreSQL tab keep
   localStorage.removeItem('layerfs.machineStoreKind')
 })
 
-test('RD12 clicking Store name or Open in Stores invokes onOpenStore with the store name', () => {
+test('MachineStores clicking Store name or Open in Stores invokes onOpenStore with the store name', () => {
   const src = readFileSync(join(root, 'src/client/storage/MachineStores.tsx'), 'utf8')
   const sqliteHere = src.slice(src.indexOf('function SqliteHere'), src.indexOf('function AttachedHere'))
   assert.equal((sqliteHere.match(/onClick=\{\(\) => onOpenStore\(s\.name\)\}/g) ?? []).length, 2, 'both Store name and Open in Stores call onOpenStore(s.name)')
@@ -245,7 +245,7 @@ test('RD12 clicking Store name or Open in Stores invokes onOpenStore with the st
   assert.match(pageSrc, /onOpenStore=\{\(name\) => open\(`store:\$\{name\}`\)\}/, 'StoragePage routes onOpenStore to store:<name>')
 })
 
-test('RD12 stopped machine keeps SQLite rows and marks cached size visibly in EN and ZH', () => {
+test('MachineStores stopped machine keeps SQLite rows and marks cached size visibly in EN and ZH', () => {
   const stoppedView = {
     stores: [
       {
@@ -288,7 +288,7 @@ test('RD12 stopped machine keeps SQLite rows and marks cached size visibly in EN
   }
 })
 
-test('RD12 SQLite table header exposes keyboard-focusable sort buttons with aria-sort', () => {
+test('MachineStores SQLite table header exposes keyboard-focusable sort buttons with aria-sort', () => {
   for (const lang of ['en', 'zh']) {
     localStorage.removeItem('layerfs.machineStoreKind')
     const st = makeT(M.storageLocales[lang], M.storageLocales.en)
@@ -315,7 +315,7 @@ test('RD12 SQLite table header exposes keyboard-focusable sort buttons with aria
   }
 })
 
-test('RD12 sortSqliteEntries & nextSqliteSort cover name/projects/size asc/desc and keep unread size last', () => {
+test('sortSqliteEntries & nextSqliteSort cover name/projects/size asc/desc and keep unread size last', () => {
   const rows = [
     { s: { name: 'dz-10' }, projectsN: 1, sizeBytes: 400 },
     { s: { name: 'dz-web' }, projectsN: 0, sizeBytes: null },
@@ -371,7 +371,7 @@ function findChrome() {
   return undefined
 }
 
-test('RD12 SQLite table narrow boundary matches CSS container 600/601/599, ignores hidden clicks, and exposes table ARIA roles', async () => {
+test('MachineStores SQLite table narrow boundary matches CSS container 600/601/599, ignores hidden clicks, and exposes table ARIA roles', async () => {
   const fixtureEntry = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'

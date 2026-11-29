@@ -3122,7 +3122,7 @@
   }
 }
 
-/* ---------- Sandbox state marker and tab warnings (RD1, DESIGN-zh.md §5.2, §5.6) ---------- */
+/* ---------- Sandbox state marker and tab warnings ---------- */
 
 .sbState {
   display: inline-flex;
@@ -3234,7 +3234,7 @@
   gap: 8px;
 }
 
-/* ---------- shared empty / loading skeleton / error states (RD11) ---------- */
+/* ---------- shared empty / loading skeleton / error states ---------- */
 
 .stateBox {
   display: flex;
@@ -3388,7 +3388,7 @@
   margin: 16px;
 }
 
-/* RD7: Sandbox persistent page head + running overview */
+/* Sandbox persistent page head + running overview */
 
 .sbHead {
   display: flex;
@@ -3969,7 +3969,7 @@
   margin-bottom: 10px;
 }
 
-/* ---------- delete Sandbox consequence list (RD9, DESIGN-zh.md §4.3, §5.3) ---------- */
+/* ---------- delete Sandbox consequence list ---------- */
 
 .consequences h3 {
   margin: 4px 0 6px;
@@ -4024,7 +4024,7 @@
   line-height: 19px;
 }
 
-/* ---------- New Sandbox prefill & fixed machine (RD10) ---------- */
+/* ---------- New Sandbox prefill & fixed machine ---------- */
 
 .fixedMachine {
   display: inline-flex;
@@ -4054,7 +4054,7 @@
   font-family: var(--ds-font-family-code);
 }
 
-/* ---------- RD4: Home Sandboxes machine strip ---------- */
+/* ---------- Home Sandboxes machine strip ---------- */
 
 .strip {
   display: flex;
@@ -4156,7 +4156,7 @@
   );
 }
 
-/* ---------- Machine page redesign (RD6, DESIGN-zh.md §4.2, §5.1-§5.3) ---------- */
+/* ---------- Machine page header, banners, and overview ---------- */
 
 .metaClip {
   display: block;
@@ -4433,7 +4433,7 @@ button.mTile:focus-visible {
   }
 }
 
-/* ---------- RD8: stopped Sandbox panel (SB) and non-overview state banners ---------- */
+/* ---------- stopped Sandbox panel and non-overview state banners ---------- */
 
 .sbStateBanner {
   display: flex;

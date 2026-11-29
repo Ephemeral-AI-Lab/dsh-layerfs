@@ -1,5 +1,5 @@
-// Unit tests for RD4: Home Sandboxes tab, MachineStrip filter composition,
-// fleet-derived tab counts and scheme-2 warnings, empty/loading/error states,
+// Unit tests for Home Sandboxes tab, MachineStrip filter composition,
+// fleet-derived tab counts and grouped tab warnings, empty/loading/error states,
 // HomeOverview tab integration, StoragePage sandbox breadcrumb, and EN/ZH copy.
 //   node --test test/home-sandboxes.test.mjs
 import { test } from 'node:test'
@@ -506,7 +506,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   assert.match(sbCrumbBranch[0], /sectionCrumb\('sandboxes',\s*t\('jumpSandboxes'\)\)/)
 })
 
-test('RD4 locale keys match between en and zh with identical placeholders and approved wording', () => {
+test('Home Sandboxes and MachineStrip locale keys match between en and zh with identical placeholders and approved wording', () => {
   const rd4Keys = [
     'allMachines', 'mFree', 'mSandboxesOne', 'mSandboxes',
     'mStopped', 'mLow', 'mNoAnswer', 'mPartial', 'noMachineTitle', 'noMachineBody',

@@ -1,5 +1,5 @@
 /**
- * Persistent page header for a Sandbox (RD7): rendered above the tabs in
+ * Persistent page header for a Sandbox: rendered above the tabs in
  * SandboxDetail so switching tabs keeps identity, status, metadata, primary
  * action, and secondary menu anchored at the top of the page.
  */

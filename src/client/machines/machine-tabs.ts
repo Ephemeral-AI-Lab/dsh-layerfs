@@ -10,7 +10,7 @@ import type { SandboxSpace } from './space.ts'
 export type MachineTab = 'overview' | 'sandboxes' | 'stores' | 'images' | 'files' | 'log'
 
 /**
- * The tabs a machine page has, in order (DESIGN-zh.md §4.2):
+ * The tabs a machine page has, in order:
  * Overview, Sandboxes (2nd, most visited), Images (Stage 1, not macOS host),
  * Files (machine.files), Log (machine.log and machine supports log), Stores.
  */

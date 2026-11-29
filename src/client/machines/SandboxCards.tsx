@@ -1,5 +1,5 @@
 /**
- * The machine page's Sandboxes tab (RD3): wraps the shared `SandboxList`
+ * The machine page's Sandboxes tab: wraps the shared `SandboxList`
  * table (without the Machine column), maps in-flight background creations,
  * and confirms every deletion via `DeleteSandboxDialog` (never unconfirmed).
  */

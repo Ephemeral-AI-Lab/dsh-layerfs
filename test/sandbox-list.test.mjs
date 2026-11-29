@@ -1,4 +1,4 @@
-// Unit tests for RD3: shared SandboxList component (sorting, grouping,
+// Unit tests for shared SandboxList component (sorting, grouping,
 // filtering, search including branches, per-state row actions, empty/loading/error,
 // hideMachine, non-native unreadable branches, and SandboxesTab integration).
 //   node --test test/sandbox-list.test.mjs
@@ -330,7 +330,7 @@ test('row actions vary by state and non-native stopped rows show branchesUnreada
   }
 })
 
-test('SandboxList loading skeleton, error state, and empty state reuse RD11 components', () => {
+test('SandboxList loading skeleton, error state, and empty state reuse shared state components', () => {
   globalThis.__rd3 = { ctx: null }
   const loadRoot = M.mount(M.SandboxList, { rows: [], loading: true, onOpen: () => {}, onDelete: () => {}, t: enT, disableReads: true })
   const loadTree = expand(loadRoot.tree)
@@ -394,7 +394,7 @@ test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog an
   assert.ok(listEl, 'SandboxesTab must render SandboxList')
   assert.equal(listEl.props.hideMachine, true)
 
-  // Calling onDelete opens RD9 DeleteSandboxDialog instead of deleting directly
+  // Calling onDelete opens DeleteSandboxDialog instead of deleting directly
   listEl.props.onDelete('abc-2')
   tabEl.render()
   assert.equal(closeCalls.length, 0, 'delete must not execute before confirmation')
@@ -405,7 +405,7 @@ test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog an
   assert.equal(closeCalls.length, 0)
 })
 
-test('RD3 locale keys match between en and zh with identical placeholders and no forbidden words', () => {
+test('SandboxList locale keys match between en and zh with identical placeholders and no forbidden words', () => {
   const rd3Keys = [
     'sbListSearch', 'sbListFilterLabel', 'sbListFilterAll', 'sbListFilterRunning', 'sbListFilterAttention',
     'sbListSortLabel', 'sbListSortRecent', 'sbListSortName', 'sbListSortSpace',
@@ -460,7 +460,7 @@ test('externalFilter suppresses group headings and stale space marks both Uncomm
   assert.ok(staleMarks.every((td) => /last read was refused \(Busy\): lock held/.test(String(td.props.title ?? ''))))
 })
 
-test('RD5 Peek: clicking row toggles Peek, collapses Doing and Uncommitted columns, and Escape returns focus to name button', () => {
+test('SandboxPeek: clicking row toggles Peek, collapses Doing and Uncommitted columns, and Escape returns focus to name button', () => {
   const rows = [
     makeRow('alpha', {
       machine: 'native',
@@ -555,7 +555,7 @@ test('RD5 Peek: clicking row toggles Peek, collapses Doing and Uncommitted colum
   assert.equal(M.elements(rootEl.tree).some((el) => el.type === M.SandboxPeek), false)
 })
 
-test('RD5 Peek keyboard ArrowDown/ArrowUp moves selection across rows and skips synthetic rows', () => {
+test('SandboxPeek keyboard ArrowDown/ArrowUp moves selection across rows and skips synthetic rows', () => {
   const rows = [
     makeRow('mk-box', { state: 'busy', op: { id: 'o1', name: 'sandbox.create', phase: 'unpack', started: 1, uncertain: false }, synthetic: true }),
     makeRow('box-1', { createdAt: 200 }),
@@ -589,7 +589,7 @@ test('RD5 Peek keyboard ArrowDown/ArrowUp moves selection across rows and skips 
   assert.equal(M.elements(rootEl.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name, 'box-1')
 })
 
-test('RD5 SandboxPeek renders stopped/machineDown notes, per-Workspace changes, machine link, and state actions', () => {
+test('SandboxPeek renders stopped/machineDown notes, per-Workspace changes, machine link, and state actions', () => {
   const opened = []
   const openedMachines = []
   const deleted = []
@@ -690,7 +690,7 @@ test('RD5 SandboxPeek renders stopped/machineDown notes, per-Workspace changes, 
   assert.match(M.text(downTree), /Unknown while its machine is stopped/)
   assert.ok(M.elements(downTree).find((el) => el.type === 'Button' && M.text(el) === enT('actOpenMachine')))
 
-  // RD5 locale keys check
+  // SandboxPeek locale keys check
   for (const k of ['stoppedLine', 'machineDownLine']) {
     assert.equal(typeof M.locales.en[k], 'string')
     assert.equal(typeof M.locales.zh[k], 'string')
@@ -702,7 +702,7 @@ test('RD5 SandboxPeek renders stopped/machineDown notes, per-Workspace changes, 
   }
 })
 
-test('RD5 fix: Peek Delete… opens RD9 DeleteSandboxDialog, grouped ArrowDown crosses groups, and stale zero overlay never claims Clean', () => {
+test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown crosses groups, and stale zero overlay never claims Clean', () => {
   // 1. Grouped ArrowDown follows display order (attention group before rest group, crossing groups)
   const groupedRows = [
     makeRow('running-a', { lastActiveAt: 400 }),
@@ -775,7 +775,7 @@ test('RD5 fix: Peek Delete… opens RD9 DeleteSandboxDialog, grouped ArrowDown c
   assert.match(M.text(staleDirtyLi[0]), /4 KiB changed/)
   assert.match(M.text(staleDirtyLi[0]), /as of .*Busy/)
 
-  // 3. Peek Delete… inside MachinesProvider opens RD9 DeleteSandboxDialog without calling closeSandbox early
+  // 3. Peek Delete… inside MachinesProvider opens DeleteSandboxDialog without calling closeSandbox early
   let closeCalls = []
   globalThis.__rd3 = {
     ctx: {
@@ -819,7 +819,7 @@ test('RD5 fix: Peek Delete… opens RD9 DeleteSandboxDialog, grouped ArrowDown c
   peekProps.onDelete('run-dirty')
   rd9Root.render()
   const delDlg = M.elements(rd9Root.tree).find((el) => el.type === M.DeleteSandboxDialog)
-  assert.ok(delDlg, 'SandboxList must render RD9 DeleteSandboxDialog for Peek Delete…')
+  assert.ok(delDlg, 'SandboxList must render DeleteSandboxDialog for Peek Delete…')
   assert.equal(delDlg.props.name, 'run-dirty')
   assert.equal(closeCalls.length, 0)
 })

@@ -1,6 +1,6 @@
 /**
- * Home Sandboxes tab panel (RD4, DESIGN-zh.md §3, §4.4, §5.6) and shared pure
- * summary helper used by `HomeOverview` for tab counts and warning tooltips.
+ * Home Sandboxes tab panel and shared pure summary helper used by
+ * `HomeOverview` for tab counts and warning tooltips.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -51,7 +51,7 @@ export function machineDiskSummary(
 
 /**
  * Pure summary of fleet Sandboxes and Machines for HomeOverview's tabs and
- * MachineStrip: counts, scheme-2 tab warnings, and per-machine strip items.
+ * MachineStrip: counts, grouped tab warnings, and per-machine strip items.
  */
 export function homeTabsSummary(
   fleet: AvailableView | null,

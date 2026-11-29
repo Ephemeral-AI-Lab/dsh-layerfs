@@ -1,6 +1,6 @@
 /**
- * The one Sandbox state marker (DESIGN-zh.md §5.2): a StatusDot and its word in
- * the same state tone. The dot never carries meaning alone; unrecognized
+ * The shared Sandbox state marker: a StatusDot paired with its label in the
+ * same state tone so the dot never carries meaning alone; unrecognized
  * LayerFS states show raw in the neutral tone (matching `thingLook`).
  */
 import type { ReactNode } from 'react'

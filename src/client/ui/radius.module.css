@@ -1,5 +1,5 @@
 /*
- * Corner radius vocabulary (docs: /data/work/cards/UI-REDESIGN/RADIUS-PLAN-zh.md, plan A).
+ * Corner radius vocabulary.
  * Every border-radius in src/client uses one of these, or 0 / 50% / inherit.
  * The three tiers we own are control / card, plus DSH's Modal (--dsw-radius-panel);
  * field and float only follow DSH Input and Menu so our look-alikes match them.

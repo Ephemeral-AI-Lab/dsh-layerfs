@@ -1,8 +1,8 @@
 /**
  * One machine's page: persistent header (icon, title, state, meta, Start/Stop,
  * `...` menu), up to two status banners (stopped, < 8% free space), tabs in
- * §4.2 order (`Overview`, `Sandboxes`, `Images`, `Files`, `Log`, `Stores`) with
- * RD1 `TabWarnings` on `Sandboxes`, and RD3 `SandboxesTab` list.
+ * order (`Overview`, `Sandboxes`, `Images`, `Files`, `Log`, `Stores`) with
+ * `TabWarnings` on `Sandboxes`, and `SandboxesTab` list.
  */
 import clsx from 'clsx'
 import { useEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'

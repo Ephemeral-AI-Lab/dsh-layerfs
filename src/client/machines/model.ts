@@ -1149,7 +1149,7 @@ export const overlayDirty = (d: OverlayCounts | null | undefined): boolean => !!
 /** One number for an overlay's changes, for badges: the larger count (a new file is one of each). */
 export const overlayCount = (d: OverlayCounts | null | undefined): number => (d ? Math.max(d.inodes, d.entries) : 0)
 
-// ---------- Sandbox UI state (RD1, DESIGN-zh.md §5.2) ----------
+// ---------- Sandbox UI state ----------
 
 /** The five UI states every Sandbox view shares; an unrecognized LayerFS state passes through raw. */
 export type SandboxState = 'running' | 'stopped' | 'machineDown' | 'creating' | 'deleting'
@@ -1189,7 +1189,7 @@ export function sandboxState(
   return 'unknown'
 }
 
-// ---------- Sandbox list on-demand reads (RD2) ----------
+// ---------- Sandbox list on-demand reads ----------
 
 /** One Sandbox's disk bytes and overlays on a machine (`GET /api/machines/:id/sandbox-space`). */
 export interface SandboxSpaceEntry {

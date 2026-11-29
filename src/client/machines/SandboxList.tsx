@@ -1,10 +1,9 @@
 /**
  * Shared Sandbox list table (`SandboxList`), used by both the Machine page's
- * Sandboxes tab (RD6/RD3) and the Home Sandboxes tab (RD4) (DESIGN-zh.md §3,
- * §4.4, §5.2–§5.4).
+ * Sandboxes tab and the Home Sandboxes tab.
  *
  * Owns only transient search, state-filter, and sort state (never persisted to
- * localStorage). Visible running rows trigger RD2's `/api/sandbox-activity`
+ * localStorage). Visible running rows trigger `/api/sandbox-activity`
  * (capped at 50 names) and machines trigger `/api/machines/:id/sandbox-space`
  * via `useQuery` with cache so tab switches draw immediately without blanking.
  */
@@ -220,7 +219,7 @@ function compareRows(a: ResolvedSandboxRow, b: ResolvedSandboxRow, sort: Sandbox
     return y - x || a.row.sandbox.name.localeCompare(b.row.sandbox.name, undefined, { numeric: true })
   }
   // 'recent': in-flight creates sit at the very top; else use lastActiveAt when both carry it,
-  // else fallback to DESIGN-zh.md §6: needs attention (stopped before machineDown) -> running command -> created time.
+  // else order by attention priority: stopped unexpectedly -> machine stopped -> running command -> created time.
   const aCreating = a.uiState === 'creating'
   const bCreating = b.uiState === 'creating'
   if (aCreating !== bCreating) return aCreating ? -1 : 1

@@ -1,4 +1,4 @@
-// RD9: Delete Sandbox and Stop Machine confirmation dialogs.
+// Delete Sandbox and Stop Machine confirmation dialogs.
 //   node --test test/delete-sandbox.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -115,7 +115,7 @@ function expandConfirm(node) {
   }
 }
 
-test('RD9 locale keys exist in EN and ZH with identical placeholders and no "worker"', () => {
+test('Delete Sandbox and Stop Machine locale keys exist in EN and ZH with identical placeholders and no "worker"', () => {
   const keys = [
     'delTitle', 'delLose', 'delKeep', 'delLoseChanges', 'delLoseChangesOne',
     'delLoseChangesNoSize', 'delLoseChangesNoSizeOne', 'delLoseChangesUnknown',

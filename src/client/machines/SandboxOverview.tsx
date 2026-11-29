@@ -2,7 +2,7 @@
  * A Sandbox page's Overview tab (SandboxDetail.tsx renders the persistent head
  * above the tab bar):
  *
- * - Stopped (`uiState === 'stopped'`): top SB panel (SandboxStopped.tsx) +
+ * - Stopped (`uiState === 'stopped'`): unexpected-stop summary panel (SandboxStopped.tsx) +
  *   Space + collapsed Technical details.
  * - Running / machine-stopped: Workspaces ("+ Mount a Workspace..." when
  *   running; "Machine stopped — unreadable" without action buttons when
