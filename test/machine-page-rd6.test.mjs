@@ -138,7 +138,7 @@ function makeT(lang = 'en') {
 
 function makeProviderProps({ lang = 'en', view, startups = {}, runtime = { ready: true } } = {}) {
   const t = makeT(lang)
-  const fullView = { available: true, live: {}, notices: [], platforms: [], os: 'darwin', ...view }
+  const fullView = { available: true, computer: { os: 'macos', name: null, arch: 'arm64' }, live: {}, notices: [], platforms: [], os: 'darwin', ...view }
   const machinesRead = { status: 'ready', data: fullView, error: null, updatedAt: Date.now() }
   const runtimeRead = { status: 'ready', data: runtime, error: null, updatedAt: Date.now() }
   const select = (val) => (fn) => (typeof fn === 'function' ? fn(val) : val)

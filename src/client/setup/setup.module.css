@@ -423,7 +423,7 @@
 
 .tree {
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-1);
   overflow: hidden;
 }
@@ -506,7 +506,7 @@
 
 .treeChip {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-base);
