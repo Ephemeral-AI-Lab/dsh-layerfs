@@ -1,4 +1,4 @@
-<!-- source: 1ce81ea99c4d -->
+<!-- source: 14795c4037ad -->
 # DSH 中的 LayerFS：界面指南
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -72,7 +72,7 @@ LayerFS 在 DSH 侧边栏里只有一行。它打开 **Center**：一个页面�
 | 2 | 导航栏 | 后退、前进、面包屑、跳转、诊断、日志、设置和添加 | [导航栏](components.md#nav-bar) |
 | 3 | 诊断 | 打开诊断页查看检查结果。按钮上会显示发现数量 | [诊断](health.md) |
 | 4 | 概览头部 | 标题、固定使用的运行时、最紧急的提示和刷新 | [主页](home.md) |
-| 5 | 标签页 | 项目、Store、机器 | [主页](home.md) |
+| 5 | 标签页 | 项目、Store、机器和 Sandbox | [主页](home.md) |
 | 6 | 项目表 | 项目及其 Store、会话和 Sandbox | [项目](home.md#projects) |
 
 ```mermaid
@@ -80,14 +80,15 @@ flowchart TD
   SB["DSH 侧边栏"] --> L["LayerFS 行"]
   SB --> WS["工作区切换<br/><small>DSH 工作区 / LayerFS 项目</small>"]
   NS["新会话行"] --> PC["项目控件"]
-  L --> H["主页<br/><small>项目 · Store · 机器</small>"]
+  L --> H["主页<br/><small>项目 · Store · 机器 · Sandbox</small>"]
   H --> ST["Store<br/><small>概览 · 项目 · 备份或连接</small>"]
-  H --> MA["机器<br/><small>概览 · 镜像 · 文件 · Sandbox · Store · Worker 日志</small>"]
+  H --> MA["机器<br/><small>概览 · Sandbox · 镜像 · 文件 · 日志 · Store</small>"]
   H --> PR["项目<br/><small>文件 · 历史 · Sandbox · 会话 · 统计</small>"]
   ST --> PR
   ST --> BK["存储桶"]
   BK --> BF["备份文件"]
-  MA --> SX["Sandbox<br/><small>概览 · Workspace · 文件 · Daemon 日志</small>"]
+  H --> SX["Sandbox<br/><small>概览 · Workspace · 文件 · 日志</small>"]
+  MA --> SX
   PR --> SX
   H --> DR["诊断"]
   H --> LG["日志"]
@@ -103,12 +104,12 @@ flowchart TD
 | 页面 | 打开它来…… | 位置 |
 |---|---|---|
 | [入口](entry-points.md) | 在 DSH 窗口里找到 LayerFS：侧边栏行、工作区切换、新会话的项目控件、设置对话框和项目对话框 | DSH 窗口 |
-| [主页](home.md) | 一次看到全部：项目、Store、机器，以及需要你处理的事 | `LayerFS › 主页` |
+| [主页](home.md) | 一次看到全部：项目、Store、机器、Sandbox，以及需要你处理的事 | `LayerFS › 主页` |
 | [Store](store.md) | 照看一个 Store：大小、项目、备份或连接，以及在机器之间移动 | `LayerFS › 主页 › Store › <store>` |
 | [存储桶](bucket.md) | 查看存储桶里的备份文件，并恢复其中一个 | `LayerFS › 主页 › Store › <bucket>` |
 | [项目](project.md) | 浏览项目的文件和历史、它的 Sandbox、会话和数据 | `LayerFS › … › <store> › <project>` |
 | [机器](machine.md) | 管理一台机器：电源、就绪情况、Sandbox、Store、镜像、文件和日志 | `LayerFS › 主页 › 机器 › <machine>` |
-| [Sandbox](sandbox.md) | 在 Sandbox 里工作：Workspace、终端、文件、Daemon 日志 | `LayerFS › … › <machine> › <sandbox>` |
+| [Sandbox](sandbox.md) | 在 Sandbox 里工作：Workspace、终端、文件和日志；Sandbox 停止后，看看还剩下什么 | `LayerFS › 主页 › Sandbox › <sandbox>` |
 | [对话](conversation.md) | 跟进一个项目会话：轨迹、文件、历史、Sandbox 和数据 | 一个项目会话 |
 | [诊断](health.md) | 检查 LayerFS 及其运行的一切是否健康，并修复出问题的地方 | `LayerFS › 诊断` |
 | [日志](logs.md) | 查看应用发起的每条 LayerFS 调用，以及原因 | `LayerFS › 日志` |
@@ -127,7 +128,8 @@ flowchart TD
 | 把 Store 移到另一台机器 | [Store 菜单](components.md#store-menu) | `store move`（两次，经由主机） |
 | 连接 PostgreSQL 数据库 | [Store › PostgreSQL Store 页面](store.md#postgresql-store-page) | `store connect`、`store attach`、`store doctor` |
 | 启动、停止或修复机器 | [机器](machine.md)、[机器菜单](components.md#machine-menu) | `machine start`、`machine stop` |
-| 创建 Sandbox 并在里面运行命令 | [机器 › Sandbox](machine.md#sandboxes)、[Sandbox › Workspace](sandbox.md#workspaces) | `sandbox create`、`workspace mount`、`workspace exec`、`workspace commit` |
+| 创建 Sandbox 并在里面运行命令 | [主页 › Sandbox](home.md#sandboxes)、[机器 › Sandbox](machine.md#sandboxes)、[Sandbox › Workspace](sandbox.md#workspaces) | `sandbox create`、`workspace mount`、`workspace exec`、`workspace commit` |
+| 看每个 Sandbox 在做什么，以及停止的 Sandbox 留下了什么 | [主页 › Sandbox](home.md#sandboxes)、[Sandbox › 意外停止](sandbox.md#stopped-unexpectedly) | `sandbox get`、`workspace status`、`machine stats --with space` |
 | 释放机器上的磁盘空间 | [机器 › 概览 › 磁盘空间](machine.md#disk-space-dialog)、[镜像](machine.md#images) | `machine stats --with space`、`machine prune` |
 | 找出问题并修复 | [诊断](health.md)、[待处理提示](components.md#needs-you-notices) | `<family> doctor`，然后执行 LayerFS 给出的修复 |
 | 看一次点击运行了哪条 LayerFS 调用 | [日志](logs.md) | —（读取调用日志） |

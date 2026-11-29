@@ -20,6 +20,8 @@ Storage writes marked ↻ then read the Storage view again (`home get`, `project
 | `POST /api/stores/:id/disconnect` | `storage.disconnectStore` | `store disconnect` ↻ |  |
 | `POST /api/stores/:id/connection` | `storage.updateConnection` | `store connect`, `store doctor` ↻ | a PostgreSQL Store's connection, only what changed: { url?, user?, passwordValue?, synchronousCommit? }; then checked again |
 | `POST /api/stores/:id/attach` | `storage.attach` | `store attach` | machines a PostgreSQL Store's Sandboxes may run on: { machines: [...] }, each attached (and checked from there) in turn |
+| `POST /api/stores/:id/attach-test` | `storage.testAttach` | `store attach` | one machine's connection tested without attaching it (store attach --dry-run): { machine } |
+| `POST /api/stores/:id/connection-test` | `storage.testConnection` | `store connect` ↻ | the connection as it would be saved, tested from this computer and every attached machine (store connect --dry-run): { url?, user?, passwordValue? } |
 | `POST /api/stores/:id/detach` | `storage.detach` | `store detach` ↻ | one machine detached from a PostgreSQL Store: { machine }; refused InUse while its Sandboxes run there |
 | `GET /api/stores/:id/check` | `storage.checkStore` | `store doctor` ↻ | the connection check (store doctor): this computer, then attached machines; ?machine=<name>: that attached machine alone |
 | `POST /api/stores/:id/push` | `storage.push` | `backup list`, `store move` | a sqlite Store on the host machine to a machine (store move): { machine } |
@@ -40,6 +42,7 @@ Storage writes marked ↻ then read the Storage view again (`home get`, `project
 | `GET /api/metrics` | `metrics.view` | host only | machine and Sandbox metrics: ?machines=a,b&since=<seq>, answered from the sampler's memory (no LayerFS call, layerfs-project#182 D2) |
 | `GET /api/sandbox-creates` | `sandbox-creates.list` | host only |  |
 | `DELETE /api/sandbox-creates/:id` | `sandbox-creates.dismiss` | host only |  |
+| `GET /api/sandbox-activity` | `router.ts (inline)` | `sandbox get`, `workspace status` | on-demand activity (running commands + uncommitted file count) for visible Sandboxes: ?names=a,b or ?sandbox=a&sandbox=b, optional ?rid= |
 | `GET /api/image-loads` | `image-loads.list` | host only |  |
 | `DELETE /api/image-loads/:id` | `image-loads.dismiss` | host only |  |
 | `GET /api/machines` | `machines.view` | `home get`, `machine get`, `machine list`, `sandbox list`, `store list` |  |
@@ -48,11 +51,12 @@ Storage writes marked ↻ then read the Storage view again (`home get`, `project
 | `GET /api/machines/:id/files` | `machines.machineFiles` | `machine files` | the machine's files (machine.files): its roots without ?path=; a folder page (?cursor=, ?depth=, ?limit=) or a file window (?offset=, ?length=); ?rid= as the log |
 | `GET /api/machines/:id/stats` | `machines.machineStats` | none: the metrics sampler's last `machine stats` read | what the machine has and uses now, as the metrics sampler last read it (no LayerFS call); a gap answers as `stale` |
 | `GET /api/machines/:id/space` | `machines.machineSpace` | `machine stats` | where its data disk goes (machine.stats --with space): kept a minute per machine, ?fresh=1 reads now; a refusal answers as `stale` |
+| `GET /api/machines/:id/sandbox-space` | `machines.sandboxSpace` | `machine list`, `machine stats` | each Sandbox's disk bytes and overlays on this machine (reuses machineSpace's cache; stopped machines are not asked) |
 | `GET /api/machines/:id/sandbox-images` | `machines.sandboxImages` | `machine get`, `machine images`, `sandbox list` | what a Sandbox on it can run (the New Sandbox menu, the Images section); never starts it |
 | `POST /api/machines/:id/prune-images` | `machines.pruneImages` | `machine prune` | { images?: id[], unused?: boolean } -> { removed, freed, refused }: 501 while the pinned CLI has no machine.prune |
 | `POST /api/machines/:id/load-image` | `machines.loadImage` | `machine load-image` | { image } -> 202 { load }: machine.load_image in the background (`image-load` events); 501 while the pinned CLI has no machine.load_image |
-| `POST /api/machines/:id/start` | `machines.start` | `machine get`, `machine list`, `machine start`, `machine stats` |  |
-| `POST /api/machines/:id/restart` | `machines.restart` | `machine get`, `machine list`, `machine start`, `machine stats`, `machine stop` | an outdated worker's fix: machine stop then machine start, refused InUse while Sandboxes are on it |
+| `POST /api/machines/:id/start` | `machines.start` | `machine get`, `machine start` |  |
+| `POST /api/machines/:id/restart` | `machines.restart` | `machine get`, `machine start`, `machine stop` | an outdated worker's fix: machine stop then machine start, refused InUse while Sandboxes are on it |
 | `POST /api/machines/:id/stop` | `machines.stop` | `machine stop` |  |
 | `POST /api/machines` | `machines.create` | `home get`, `machine create` |  |
 | `DELETE /api/machines/:id` | `machines.remove` | `machine remove` |  |
@@ -63,12 +67,12 @@ Storage writes marked ↻ then read the Storage view again (`home get`, `project
 | `POST /api/projects` | `projects.create` | `project init` |  |
 | `GET /api/projects/:id` | `projects.state` | `branch list`, `project get`, `sandbox list`, `store get` |  |
 | `DELETE /api/projects/:id` | `projects.remove` | `project delete` |  |
-| `POST /api/projects/:id/sandboxes` | `projects.createSandbox` | `machine start`, `project get`, `sandbox create`, `sandbox list`, `store get` | a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), start?, background? } |
+| `POST /api/projects/:id/sandboxes` | `projects.createSandbox` | `machine start`, `project get`, `sandbox create`, `sandbox list`, `store get` | a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), mount?, start?, background? } |
 | `POST /api/projects/:id/close-sandboxes` | `projects.closeSandboxes` | `sandbox list`, `sandbox remove` | closes every Sandbox of the project: { force? } |
 | `GET /api/projects/:id/history` | `projects.history` | `branch get`, `branch list`, `commit diff`, `commit get`, `commit list` |  |
 | `GET /api/projects/:id/storage` | `projects.projectStorage` | `project get`, `project stats`, `store get` | this project's own storage from its saves' counters (see project-storage.ts): ?refresh=1 |
-| `GET /api/projects/:id/size` | `projects.projectSize` | `project get`, `project stats`, `store get` | the Overview card's size: packed bytes (the Store's when alone in it: ?alone=1) and main's raw bytes |
-| `GET /api/projects/:id/branches` | `projects.branches` | `branch get`, `branch list` |  |
+| `GET /api/projects/:id/size` | `projects.projectSize` | `project get`, `store get` | the Overview card's size: packed bytes (the Store's when alone in it: ?alone=1) and main's raw bytes |
+| `GET /api/projects/:id/branches` | `projects.branches` | `branch get`, `branch list`, `commit get` |  |
 | `GET /api/projects/:id/file-query` | `projects.fileQuery` | `branch get`, `commit diff`, `commit get`, `file blame`, `file history`, `file read`, `file stat` |  |
 | `GET /api/projects/:id/stats` | `projects.projectStats` | `branch get`, `project stats` |  |
 | `GET /api/projects/:id/commits` | `projects.commits` | `branch get`, `commit diff`, `commit list` |  |
@@ -91,3 +95,9 @@ Storage writes marked ↻ then read the Storage view again (`home get`, `project
 | `POST /api/project-sources/check` | `projects.checkSource` | host only | a folder an Init may copy from, checked before a Store is made: { source } -> { source (real path) } |
 | `GET /api/project-inits` | `projects.initJobs` | host only |  |
 | `GET /api/project-inits/:id` | `projects.init` | host only |  |
+| `GET /api/project-exports` | `g.exports.list` | host only |  |
+| `POST /api/project-exports` | `g.exports.start` | host only |  |
+| `GET /api/project-exports/:id` | `g.exports.get` | host only |  |
+| `POST /api/project-exports/:id/stop` | `g.exports.stop` | host only |  |
+| `POST /api/project-exports/:id/reveal` | `g.exports.reveal` | host only |  |
+| `DELETE /api/project-exports/:id` | `g.exports.dismiss` | host only |  |

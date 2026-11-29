@@ -415,7 +415,7 @@ If the user wants sessions on a particular image, that belongs in LayerFS's mach
 
 #### Sandbox create
 
-`POST /api/projects/:key/sandboxes { name, image?, machine?, start?: boolean, background?: boolean }`
+`POST /api/projects/:key/sandboxes { name, image?, machine?, mount?, start?: boolean, background?: boolean }`
 
 - **`image` is a string.**
   - Stage 0 accepts only a full `sha256:` digest. Anything else is refused before any CLI call
@@ -423,6 +423,10 @@ If the user wants sessions on a particular image, that belongs in LayerFS's mach
     silently.
   - Stage 1 passes a reference, a Docker Id or a digest through unchanged.
   - The object form (`{ archive, digest }`) is removed.
+- **`mount`** names a side Branch to mount as a Workspace when the Sandbox is made
+  (`sandbox create --mount`; the New Sandbox dialog's branch choice). It is checked as a
+  Branch name first, and `main` is refused `400 InvalidInput` (`Only side Branches are
+  mounted: fork a Branch from main and mount that.`). Empty or absent mounts nothing.
 - **`start: true`** first runs `machine.start` (relayed as phase `machine` and as the usual
   `machine-progress`) and then creates the Sandbox. This is the "Start and create" button, an
   explicit user action, so the manual-power rule (#535 D11) still holds.
@@ -438,7 +442,7 @@ If the user wants sessions on a particular image, that belongs in LayerFS's mach
   ```
   interface Creation {
     id: string,                 // `c-<base36 time>-<4 random>`, made by the host at admission
-    input: { project, name, machine, image?: string, start?: boolean },
+    input: { project, name, machine, image?: string, mount?: string, start?: boolean },
     phase: 'queued' | 'machine' | 'inspect' | 'export' | 'send' | 'unpack' | 'start' | 'done' | 'failed',
     done?: number, total?: number,          // bytes, only while a phase reports them
     error?: { code, message, detail? },     // phase 'failed'
@@ -744,7 +748,7 @@ Deleted: `DockerImagePicker.tsx` (whole file). CSS removed: `.dockerList`, `.doc
 |---|---|---|
 | Image menu, Images section, Free space | `GET /api/machines/:id/sandbox-images` | `useQuery(..., [machine], { cache: 'machines:images:'+machine, refresh: [tick] })` |
 | Pending rows | `GET /api/sandbox-creates` + `sandbox-progress` events | controller `creations` cell |
-| Create | `POST /api/projects/:p/sandboxes { name, machine, image?, start?, background: true }` → the job entry on admission | then one `reload()` |
+| Create | `POST /api/projects/:p/sandboxes { name, machine, image?, mount?, start?, background: true }` → the job entry on admission | then one `reload()` |
 | Remove / Free space | `POST /api/machines/:id/prune-images { images: [id] }` → `{ removed, freed, refused }` | bumps the machine's tick |
 | Retry / dismiss | Retry re-POSTs the job's input to the create route; dismiss is `DELETE /api/sandbox-creates/:id` | reload |
 

@@ -1,4 +1,4 @@
-<!-- source: fa4a6d181169 -->
+<!-- source: 5828357d3ca5 -->
 # 每个操作及其 LayerFS 调用
 
 每一行是你能做的一件事（或者一个视图为了绘制自己所做的一次读取），它调用的主机路由或操作，以及背后的
@@ -35,10 +35,15 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **⋯ › 删除项目…**（⋯ › Delete project…） | `主页 › 项目` | `DELETE /api/projects/:key` | `project delete` |
 | PostgreSQL 行：大小、连接与连通情况 | `主页 › Store › PostgreSQL` | `GET /api/stores/:id/stats`, `GET /api/storage` | `store get` |
 | 机器表 | `主页 › 机器` | `GET /api/machines`, `GET /api/metrics`, `GET /api/machines/:id/space` | `home get`, `machine get`, `machine list`, `sandbox list`, `store list`；采样器内存；`machine stats` |
-| 行内电源 **启动**（Start）、**停止**（Stop）→ **确认：停止**（Confirm: Stop） | `主页 › 机器` | `POST /api/machines/:id/stop` / `start` | `machine stop` / `machine start` |
+| 行内电源 **启动**（Start）、**停止**（Stop）→ **停止 *machine*？**（Stop *machine*?）→ **停止**（Stop） | `主页 › 机器` | `POST /api/machines/:id/stop` / `start` | `machine stop` / `machine start` |
 | 行内 **添加 Store**（Add Store） | `主页 › 机器` | `POST /api/machines/:id/stores` | `store move`（一个任务） |
 | 行内 **新建 Sandbox**（New Sandbox） | `主页 › 机器` | `POST /api/projects/:id/sandboxes` | (`machine start`), `project get`, `sandbox create`, `store get` |
 | **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | `POST /api/doctor/runs` `{kind: home}` | `home doctor` |
+| Sandbox 标签页：机器条、各行 | `主页 › Sandbox` | `GET /api/machines` | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (读取) |
+| Sandbox 列表的 **当前活动**（Activity）、**未提交的改动**（Uncommitted） | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/sandbox-activity?names=…&rid=` | 每个 Sandbox 一次 `sandbox get --detail`，运行中的 Sandbox 再对每个 Workspace 一次 `workspace status --detail` (读取；只读屏幕上的行，最多 50 个；整个主机同时最多 4 个) |
+| Sandbox 列表的 **占用**（Space） | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (读取，缓存 1 分钟；已停止的机器不去问) |
+| 离开列表、屏幕上的行变了 | Sandbox 列表 | op `inspect.cancel` | — （仅主机：丢弃排队中和进行中的活动读取） |
+| **新建 Sandbox**（New Sandbox） | `主页 › Sandbox`，标签栏 | `POST /api/projects/:id/sandboxes` | 见下文的新建 Sandbox |
 | LayerFS 侧边栏行 | DSH 侧边栏 | — | — |
 | Workspace 切换 | DSH 侧边栏 | — （当前浏览器） | — |
 | LayerFS 视图的行 | DSH 侧边栏，LayerFS 视图 | op `projects.recent`, `projects.catalog`, `GET /api/storage`, `GET /api/machines` | `project list`, `branch list`, `store get` (读取) |
@@ -157,18 +162,19 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 磁盘空间对话框、**刷新**（Refresh） | `… › <machine> › 概览` | `GET /api/machines/:id/space[?fresh=1]` | `machine stats --with space` (读取) |
 | **运行诊断**（Run diagnostics） | 机器概览 | 诊断（`/api/doctor/…`） | `machine doctor` |
 | **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | 诊断 | `home doctor` |
-| **启动 worker**（Start worker）/ **启动**（Start） | 机器头部、看板、菜单 | `POST /api/machines/:id/start` | `machine start` |
-| **停止 worker**（Stop worker）/ **停止**（Stop） | 机器头部、看板、菜单 | `POST /api/machines/:id/stop` | `machine stop` |
-| **重启 worker**（Restart worker）（修复） | 机器头部、菜单 | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
-| **重启 worker**（Restart worker）（worker 已过时） | `… › <machine> › 镜像` | 先 `POST …/stop` 再 `POST …/start` | `machine stop`, `machine start` |
+| **启动**（Start） | 机器头部、看板、菜单 | `POST /api/machines/:id/start` | `machine start` |
+| **停止…**（Stop…）/ **停止**（Stop）→ **停止 *machine*？**（Stop *machine*?）→ **停止**（Stop） | 机器头部、看板、菜单 | `POST /api/machines/:id/stop` | `machine stop` |
+| **重启并更新**（Restart to update）（修复） | 机器头部、菜单 | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
+| **重启并更新**（Restart to update）（机器上的 LayerFS 已过时） | `… › <machine> › 镜像` | 先 `POST …/stop` 再 `POST …/start` | `machine stop`, `machine start` |
 | **强制停止…**（Force stop…）→ **强制停止**（Force stop） | 机器 ⋯ | `POST /api/machines/:id/stop` `{force}` | `machine stop --force` |
 | **更新设置…**（Update settings…）→ **保存**（Save） | 机器 ⋯、详情 | `POST /api/machines/:id/update` | `machine update` |
-| **移除…**（Remove…）→ **移除**（Remove）/ **全部移除**（Remove everything） | 机器 ⋯、危险操作 | `DELETE /api/sandboxes/:s?force=1` ×n, `DELETE /api/stores/:s` ×n, `DELETE /api/machines/:id` | `sandbox remove --force`, `store remove`, `machine remove` |
+| **移除机器…**（Remove machine…）/ **移除…**（Remove…）→ **移除**（Remove）/ **全部移除**（Remove everything） | 机器 ⋯、危险操作 | `DELETE /api/sandboxes/:s?force=1` ×n, `DELETE /api/stores/:s` ×n, `DELETE /api/machines/:id` | `sandbox remove --force`, `store remove`, `machine remove` |
 | **新建机器**（New machine）→ **创建**（Create） | `主页 › 机器`、添加菜单 | `POST /api/machines` | `home get`, `machine create` |
 | **检查当前状态**（Inspect current state） | 添加机器，失败之后 | `GET /api/machines/:id/inspect` | `machine get` (读取) |
 | 新建 Sandbox：项目列表 | 新建 Sandbox 对话框 | `GET /api/projects` | `project list` (读取) |
+| 新建 Sandbox：分支列表 | 新建 Sandbox 对话框 | `GET /api/projects/:id/branches` | `branch list` (读取) |
 | 新建 Sandbox：镜像菜单、镜像标签页 | 新建 Sandbox 对话框、`… › 镜像` | `GET /api/machines/:id/sandbox-images` | `machine get`, `machine images --with docker`, `sandbox list` (读取) |
-| 新建 Sandbox → **创建**（Create）/ **启动并创建**（Start and create） | 新建 Sandbox 对话框 | `POST /api/projects/:id/sandboxes` `{background}` | `store get`, `project get`, (`machine start`), `sandbox create` |
+| 新建 Sandbox → **创建**（Create）/ **启动并创建**（Start and create） | 新建 Sandbox 对话框 | `POST /api/projects/:id/sandboxes` `{background, mount?}` | `store get`, `project get`, (`machine start`), `sandbox create [--mount <branch>]` |
 | **重试**（Retry）一次失败的创建 | 创建中的行 | `POST /api/projects/:id/sandboxes` | `sandbox create` |
 | **关闭**（Dismiss）一次失败的创建 | 创建中的行 | `DELETE /api/sandbox-creates/:id` | — （仅主机） |
 | 把镜像复制到机器 | `… › 镜像` 的 Docker 列表 | `POST /api/machines/:id/load-image` | `machine load-image`（在后台） |
@@ -176,12 +182,15 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 移除一个镜像 / **释放空间…**（Free space…）→ **移除 n 个镜像**（Remove n images） | 镜像卡片、释放空间对话框 | `POST /api/machines/:id/prune-images` | 每个镜像一次 `machine prune <m> <image>` |
 | 文件标签页（机器） | `… › <machine> › 文件` | `GET /api/machines/:id/files` | `machine files` (读取) |
 | 取消文件或日志读取、离开标签页 | 文件、日志 | op `inspect.cancel` | — （仅主机） |
-| Worker 日志 | `… › <machine> › Worker 日志` | `GET /api/machines/:id/log` | `machine log` (读取) |
-| Sandbox 页面、**刷新**（Refresh） | `… › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (读取) |
-| **诊断**（Diagnose） | Sandbox 概览 | 诊断 | `sandbox doctor` |
-| **删除 Sandbox…**（Delete Sandbox…）→ **删除 Sandbox**（Delete Sandbox） | Sandbox ⋯、卡片 ⋯、看板行 ⋯ | `DELETE /api/sandboxes/:id` | `sandbox remove`（对话的 Sandbox：`workspace status`, `workspace commit`, `sandbox remove --force`） |
-| **强制删除 Sandbox…**（Force delete Sandbox…） | 同上 | `DELETE /api/sandboxes/:id?force=1` | `sandbox remove --force` |
-| **关闭**（Close）（已消失的 Sandbox） | Sandbox 卡片 | `DELETE /api/sandboxes/:id` | `sandbox remove` |
+| 日志（机器） | `… › <machine> › 日志` | `GET /api/machines/:id/log` | `machine log` (读取) |
+| Sandbox 页面 | `主页 › Sandbox › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (读取) |
+| Sandbox 概览：各 Workspace 未提交的文件 | `… › <sandbox> › 概览` | `GET /api/sandbox-activity?names=<sandbox>` | `sandbox get --detail`, `workspace status --detail` (读取) |
+| **诊断**（Diagnose） | Sandbox ⋯ | 诊断 | `sandbox doctor` |
+| **删除…**（Delete…）→ **删除 Sandbox**（Delete Sandbox） | Sandbox ⋯ | `DELETE /api/sandboxes/:id` | `sandbox remove`（对话的 Sandbox：`workspace status`, `workspace commit`, `sandbox remove --force`） |
+| **删除…**（Delete…）→ **删除**（Delete）（逐项列出） | Sandbox 列表行 ⋯、预览、已停止 Sandbox 的页面、看板行 ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove`（勾选 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）时加 `--force`） |
+| **强制删除 Sandbox**（Force delete Sandbox） | 删除被拒绝之后 | `DELETE /api/sandboxes/:id?force=1` | `sandbox remove --force` |
+| **在新 Sandbox 中继续**（Continue in a new Sandbox）→ **创建**（Create） | 已停止 Sandbox 的页面 | `POST /api/projects/:id/sandboxes` `{mount}` | `sandbox create --mount <branch>` |
+| **启动机器**（Start machine） | Sandbox 头部，机器已停止 | `POST /api/machines/:id/start` | `machine start` |
 | 新建 Workspace：分支列表 | `… › <sandbox> › Workspace` 表单 | `GET /api/projects/:id/branches` | `branch list`, `branch get` (读取) |
 | **挂载**（Mount） | Workspace 表单 | `POST /api/sandboxes/:id/workspaces` | `workspace mount`（新分支：先 `sandbox get`, `branch fork`） |
 | 运行命令（Enter） | 终端窗格 | `POST /api/workspaces/:ws/commands` | `workspace exec` |
@@ -191,7 +200,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | × 关闭窗格 | 终端头部 | `DELETE /api/workspaces/:ws?discard=1&force=1` | `workspace unmount --discard --force` |
 | Sandbox 文件（Sandbox 文件夹、整个文件系统） | `… › <sandbox> › 文件` | `GET /api/sandboxes/:id/files` | `sandbox files` (读取) |
 | Sandbox 文件（Workspace 视图） | `… › <sandbox> › 文件` | `GET /api/projects/:id/fs`, `/file` | `branch get`, `file list`, `file read`, `file stat` (读取) |
-| Daemon 日志 | `… › <sandbox> › Daemon 日志` | `GET /api/sandboxes/:id/log` | `sandbox log` (读取) |
+| 日志（Sandbox） | `… › <sandbox> › 日志` | `GET /api/sandboxes/:id/log` | `sandbox log` (读取) |
 
 ## 项目会话、诊断、日志
 

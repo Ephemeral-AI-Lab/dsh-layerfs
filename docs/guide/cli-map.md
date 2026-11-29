@@ -37,10 +37,15 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 | **⋯ › Delete project…** | `Home › Projects` | `DELETE /api/projects/:key` | `project delete` |
 | PostgreSQL rows: sizes, connection and reaches | `Home › Stores › PostgreSQL` | `GET /api/stores/:id/stats`, `GET /api/storage` | `store get` |
 | Machines table | `Home › Machines` | `GET /api/machines`, `GET /api/metrics`, `GET /api/machines/:id/space` | `home get`, `machine get`, `machine list`, `sandbox list`, `store list`; sampler memory; `machine stats` |
-| Row power **Start**, **Stop** → **Confirm: Stop** | `Home › Machines` | `POST /api/machines/:id/stop` / `start` | `machine stop` / `machine start` |
+| Row power **Start**, **Stop** → **Stop *machine*?** → **Stop** | `Home › Machines` | `POST /api/machines/:id/stop` / `start` | `machine stop` / `machine start` |
 | Row **Add Store** | `Home › Machines` | `POST /api/machines/:id/stores` | `store move` (a job) |
 | Row **New Sandbox** | `Home › Machines` | `POST /api/projects/:id/sandboxes` | (`machine start`), `project get`, `sandbox create`, `store get` |
 | **Diagnose this host** | `Home › Machines`, tab bar | `POST /api/doctor/runs` `{kind: home}` | `home doctor` |
+| Sandboxes tab: machine strip, rows | `Home › Sandboxes` | `GET /api/machines` | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read) |
+| Sandbox list **Activity**, **Uncommitted** | `Home › Sandboxes`, `… › <machine> › Sandboxes` | `GET /api/sandbox-activity?names=…&rid=` | `sandbox get --detail` per Sandbox, then `workspace status --detail` per Workspace of a running one (read; rows on screen, at most 50; 4 at a time across the host) |
+| Sandbox list **Space** | `Home › Sandboxes`, `… › <machine> › Sandboxes` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (read, kept 1 min; a stopped machine is not asked) |
+| Leave the list, change the rows on screen | Sandbox list | op `inspect.cancel` | — (host only: drops queued and running activity reads) |
+| **New Sandbox** | `Home › Sandboxes`, tab bar | `POST /api/projects/:id/sandboxes` | see New Sandbox below |
 | LayerFS sidebar row | DSH sidebar | — | — |
 | Workspaces switch | DSH sidebar | — (this browser) | — |
 | LayerFS view rows | DSH sidebar, LayerFS view | ops `projects.recent`, `projects.catalog`, `GET /api/storage`, `GET /api/machines` | `project list`, `branch list`, `store get` (read) |
@@ -159,18 +164,19 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | Disk space dialog, **Refresh** | `… › <machine> › Overview` | `GET /api/machines/:id/space[?fresh=1]` | `machine stats --with space` (read) |
 | **Run diagnostics** | machine Overview | Doctor (`/api/doctor/…`) | `machine doctor` |
 | **Diagnose this host** | `Home › Machines`, tab bar | Doctor | `home doctor` |
-| **Start worker** / **Start** | machine head, board, menu | `POST /api/machines/:id/start` | `machine start` |
-| **Stop worker** / **Stop** | machine head, board, menu | `POST /api/machines/:id/stop` | `machine stop` |
-| **Restart worker** (fix) | machine head, menu | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
-| **Restart worker** (outdated worker) | `… › <machine> › Images` | `POST …/stop` then `POST …/start` | `machine stop`, `machine start` |
+| **Start** | machine head, board, menu | `POST /api/machines/:id/start` | `machine start` |
+| **Stop…** / **Stop** → **Stop *machine*?** → **Stop** | machine head, board, menu | `POST /api/machines/:id/stop` | `machine stop` |
+| **Restart to update** (fix) | machine head, menu | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
+| **Restart to update** (outdated LayerFS on the machine) | `… › <machine> › Images` | `POST …/stop` then `POST …/start` | `machine stop`, `machine start` |
 | **Force stop…** → **Force stop** | machine ⋯ | `POST /api/machines/:id/stop` `{force}` | `machine stop --force` |
 | **Update settings…** → **Save** | machine ⋯, Details | `POST /api/machines/:id/update` | `machine update` |
-| **Remove…** → **Remove** / **Remove everything** | machine ⋯, Danger zone | `DELETE /api/sandboxes/:s?force=1` ×n, `DELETE /api/stores/:s` ×n, `DELETE /api/machines/:id` | `sandbox remove --force`, `store remove`, `machine remove` |
+| **Remove machine…** / **Remove…** → **Remove** / **Remove everything** | machine ⋯, Danger zone | `DELETE /api/sandboxes/:s?force=1` ×n, `DELETE /api/stores/:s` ×n, `DELETE /api/machines/:id` | `sandbox remove --force`, `store remove`, `machine remove` |
 | **New machine** → **Create** | `Home › Machines`, Add menu | `POST /api/machines` | `home get`, `machine create` |
 | **Inspect current state** | Add machine, after a failure | `GET /api/machines/:id/inspect` | `machine get` (read) |
 | New Sandbox: project list | New Sandbox dialog | `GET /api/projects` | `project list` (read) |
+| New Sandbox: Branch list | New Sandbox dialog | `GET /api/projects/:id/branches` | `branch list` (read) |
 | New Sandbox: image menu, Images tab | New Sandbox dialog, `… › Images` | `GET /api/machines/:id/sandbox-images` | `machine get`, `machine images --with docker`, `sandbox list` (read) |
-| New Sandbox → **Create** / **Start and create** | New Sandbox dialog | `POST /api/projects/:id/sandboxes` `{background}` | `store get`, `project get`, (`machine start`), `sandbox create` |
+| New Sandbox → **Create** / **Start and create** | New Sandbox dialog | `POST /api/projects/:id/sandboxes` `{background, mount?}` | `store get`, `project get`, (`machine start`), `sandbox create [--mount <branch>]` |
 | **Retry** a failed create | creating row | `POST /api/projects/:id/sandboxes` | `sandbox create` |
 | **Dismiss** a failed create | creating row | `DELETE /api/sandbox-creates/:id` | — (host only) |
 | Copy an image to the machine | `… › Images` Docker list | `POST /api/machines/:id/load-image` | `machine load-image` (in the background) |
@@ -178,12 +184,15 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | Remove an image / **Free space…** → **Remove n images** | Images card, Free space dialog | `POST /api/machines/:id/prune-images` | `machine prune <m> <image>` per image |
 | Files tab (machine) | `… › <machine> › Files` | `GET /api/machines/:id/files` | `machine files` (read) |
 | Cancel a Files or log read, leave the tab | Files, logs | op `inspect.cancel` | — (host only) |
-| Worker log | `… › <machine> › Worker log` | `GET /api/machines/:id/log` | `machine log` (read) |
-| Sandbox page, **Refresh** | `… › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (read) |
-| **Diagnose** | Sandbox Overview | Doctor | `sandbox doctor` |
-| **Delete Sandbox…** → **Delete Sandbox** | Sandbox ⋯, card ⋯, board row ⋯ | `DELETE /api/sandboxes/:id` | `sandbox remove` (a conversation's Sandbox: `workspace status`, `workspace commit`, `sandbox remove --force`) |
-| **Force delete Sandbox…** | same | `DELETE /api/sandboxes/:id?force=1` | `sandbox remove --force` |
-| **Close** (a gone Sandbox) | Sandbox card | `DELETE /api/sandboxes/:id` | `sandbox remove` |
+| Log (machine) | `… › <machine> › Log` | `GET /api/machines/:id/log` | `machine log` (read) |
+| Sandbox page | `Home › Sandboxes › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (read) |
+| Sandbox Overview: Workspaces' uncommitted files | `… › <sandbox> › Overview` | `GET /api/sandbox-activity?names=<sandbox>` | `sandbox get --detail`, `workspace status --detail` (read) |
+| **Diagnose** | Sandbox ⋯ | Doctor | `sandbox doctor` |
+| **Delete…** → **Delete Sandbox** | Sandbox ⋯ | `DELETE /api/sandboxes/:id` | `sandbox remove` (a conversation's Sandbox: `workspace status`, `workspace commit`, `sandbox remove --force`) |
+| **Delete…** → **Delete** (itemized) | Sandbox list row ⋯, Peek, stopped Sandbox page, board row ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` (`--force` with **Also unmount Workspaces and stop running commands**) |
+| **Force delete Sandbox** | after a refused delete | `DELETE /api/sandboxes/:id?force=1` | `sandbox remove --force` |
+| **Continue in a new Sandbox** → **Create** | stopped Sandbox page | `POST /api/projects/:id/sandboxes` `{mount}` | `sandbox create --mount <branch>` |
+| **Start machine** | Sandbox head, machine stopped | `POST /api/machines/:id/start` | `machine start` |
 | New workspace: Branch list | `… › <sandbox> › Workspaces` form | `GET /api/projects/:id/branches` | `branch list`, `branch get` (read) |
 | **Mount** | Workspaces form | `POST /api/sandboxes/:id/workspaces` | `workspace mount` (a new Branch: `sandbox get`, `branch fork` first) |
 | Run a command (Enter) | terminal pane | `POST /api/workspaces/:ws/commands` | `workspace exec` |
@@ -193,7 +202,7 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | × close a pane | terminal head | `DELETE /api/workspaces/:ws?discard=1&force=1` | `workspace unmount --discard --force` |
 | Sandbox Files (Sandbox folders, Whole filesystem) | `… › <sandbox> › Files` | `GET /api/sandboxes/:id/files` | `sandbox files` (read) |
 | Sandbox Files (Workspaces view) | `… › <sandbox> › Files` | `GET /api/projects/:id/fs`, `/file` | `branch get`, `file list`, `file read`, `file stat` (read) |
-| Daemon log | `… › <sandbox> › Daemon log` | `GET /api/sandboxes/:id/log` | `sandbox log` (read) |
+| Log (Sandbox) | `… › <sandbox> › Log` | `GET /api/sandboxes/:id/log` | `sandbox log` (read) |
 
 ## Project sessions, Doctor and Logs
 

@@ -1,4 +1,4 @@
-<!-- source: b1827deebbcc -->
+<!-- source: 7f4c2c58a691 -->
 # 项目
 
 > **位置：** `LayerFS › 主页 › Store › <store> › <project>` · **打开方式：** 主页 › 项目或某个 Store 的项目标签页中的项目名、跳转到、Store 卡片 · **源码：** 见文末
@@ -142,8 +142,8 @@ Sandbox 调用过 LayerFS 的对话（及其子智能体），以及在对话之
 指本主机自己的调用，**其他客户端**（Other clients）），都经由 LayerFS 中枢连到它们碰过的分支和右侧
 的 Sandbox。属于一个对话的 Sandbox 会带一个安静的小 **会话**（Session）标签（悬停：*这个 Sandbox
 属于一个对话，对话关闭时会被移除。*）。播放条可以回放这些调用（**暂停**（Pause）/**播放**（Play）、**1×**…**100×**、
-**实时**（Live）），**活动**（Activity）把它们列出来。它和机器页共用的部分见
-[组件 › Sandbox 卡片](components.md#sandbox-card)和[终端
+**实时**（Live）），**活动**（Activity）把它们列出来。主页和机器页上的列表见
+[组件 › Sandbox 列表](components.md#sandbox-list)；它和 Sandbox 页共用的部分见[终端
 面板](components.md#terminal-pane)。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
