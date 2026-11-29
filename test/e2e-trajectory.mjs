@@ -11,7 +11,10 @@
 // the chip opens the History tab on that commit; Chat's Inspect on a call
 // opens it on that call. Each mode shows one Trajectory tab: a plain folder
 // session (DSH mode) keeps DSH's stock Trajectory (its "Duration" toolbar), and
-// returning to the project session brings ours back.
+// returning to the project session brings ours back. At 1440/1180/834/390 the
+// tab's frame fills the pane, the timeline folds by default (desktop open with
+// more than one turn, folded for one turn and on a phone), and the inspector
+// moves from an inline pane to a drawer.
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -38,6 +41,51 @@ const until = async (what, fn, ms = 30000) => {
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(500) }
 }
 const tools = (turn) => turn.records.filter((r) => r.kind === 'tool')
+
+/** The timeline fold the view reads at its first decision; a width case clears it before mounting. */
+const TIMELINE_KEY = 'dsh-layerfs:trajectory-timeline'
+const timelineToggle = () => page.locator('[class*="timelineToggle"]').first()
+const widthOf = async (locator) => (await locator.boundingBox())?.width ?? 0
+const near = (actual, expected, tolerance, message) => assert.ok(
+  Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance,
+  `${message}: ${actual} (expected ${expected} ± ${tolerance})`,
+)
+/** Open a conversation view by name: its tab when shown, or its row in the More menu on a phone. */
+const openView = async (name) => {
+  const tab = page.getByRole('tab', { name, exact: true }).first()
+  if (await tab.isVisible().catch(() => false)) { await tab.click(); return }
+  const more = page.getByRole('button', { name: 'More conversation views' }).first()
+  await more.waitFor({ timeout: 10000 })
+  await more.click()
+  await page.getByRole('menuitem', { name, exact: true }).first().click()
+}
+/** A fresh page at this viewport, with no stored fold, so the next mount decides from turns alone. */
+const reloadAt = async (width, height) => {
+  await page.setViewportSize({ width, height })
+  await page.evaluate((key) => localStorage.removeItem(key), TIMELINE_KEY)
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForFunction(() => window.__dshLayerfs, null, { timeout: 30000 })
+  await dismiss(page)
+  await page.waitForTimeout(400)
+  if (width <= 834) await page.waitForSelector('[data-sidebar-collapsed]', { timeout: 10000 })
+  // 834 is still a desktop shell: it auto-collapses the sidebar to its 56px rail. Wait for that width, not just the flag.
+  if (width === 834) await page.waitForFunction(() => [...document.querySelectorAll('[class*="sidebarCol"]')]
+    .some((el) => Math.round(el.getBoundingClientRect().width) === 56), null, { timeout: 10000 })
+}
+const openProjectSessionUI = async (sessionId) => {
+  await must('sessions.open', { sessionId, project })
+  await page.getByRole('tab', { name: 'Chat', exact: true }).first().waitFor({ timeout: 15000 })
+  await page.waitForTimeout(1200)
+}
+const openTrajectoryView = async () => {
+  await openView('Trajectory')
+  await timelineToggle().waitFor({ timeout: 15000 })
+  await page.waitForTimeout(800)
+}
+const openFilesView = async () => {
+  await openView('Files')
+  await page.waitForTimeout(1200)
+}
 
 const tag = Date.now().toString(36)
 const store = `e2etj${tag}`, name = 'demo', project = `${store}/${name}`
@@ -119,6 +167,7 @@ try {
   await must('sessions.open', { sessionId: sid, project })
   const tab = page.getByRole('tab', { name: 'Trajectory', exact: true }).first()
   await tab.waitFor({ timeout: 15000 })
+  await page.evaluate((key) => localStorage.removeItem(key), TIMELINE_KEY)
   await tab.click()
   const onlyWrites = page.getByRole('checkbox', { name: 'Only LayerFS writes' }).first()
   await onlyWrites.waitFor({ timeout: 15000 })
@@ -128,6 +177,13 @@ try {
   // `shortId` keeps the 0x12/0x32 tag and 14 characters (`layerfs commit get` accepts the prefix).
   const chip = page.locator(`button[aria-label^="New version ${version.id.slice(0, 14)}"]`).first()
   await chip.waitFor({ timeout: 5000 })
+  // The fold is decided once per session: two turns start open with no stored choice.
+  // Assert the toggle itself (the group only renders while open), and click only if a
+  // fold slipped through, never merely waiting for the group.
+  await timelineToggle().waitFor({ timeout: 5000 })
+  const expandedByDefault = await timelineToggle().getAttribute('aria-expanded')
+  assert.equal(expandedByDefault, 'true', 'two turns start open on a desktop with no stored fold')
+  if (expandedByDefault !== 'true') await timelineToggle().click()
   await page.getByRole('group', { name: 'Trajectory timeline' }).first().waitFor({ timeout: 5000 })
   await page.waitForTimeout(400)
   await page.screenshot({ path: join(shots, 'e2e-trajectory-tab.png') })
@@ -208,8 +264,93 @@ try {
   await page.locator('input[type=file]').first().setInputFiles(png)
   await until('attachment chip', async () => (await page.locator('img').count()) > imgs, 10000)
 
+  step('UI: the tab frame fills the pane and the timeline folds at four widths')
+  const widthCases = [
+    { width: 1440, height: 900, viewArea: 1153, inline: true },
+    { width: 1180, height: 820, viewArea: 893, inline: true },
+    { width: 834, height: 1194, viewArea: 771, inline: false },
+    { width: 390, height: 844, viewArea: 383, inline: null },
+  ]
+  for (const c of widthCases) {
+    await reloadAt(c.width, c.height)
+    await openProjectSessionUI(sid)
+    await openTrajectoryView()
+    const expanded = await timelineToggle().getAttribute('aria-expanded')
+    const viewWidth = await widthOf(page.locator('[class*="viewArea"]').first())
+    const frameWidth = await widthOf(page.locator('[class~="views_frame"]').first())
+    const bodyWidth = await widthOf(page.locator('[class~="trajectory_body"]').first())
+    near(viewWidth, c.viewArea, 2, `${c.width}: viewArea width`)
+    near(frameWidth, viewWidth, 2, `${c.width}: the frame fills the viewArea`)
+    if (c.width === 390) {
+      // A phone folds even a two-turn session, and the fold must not push the page sideways.
+      assert.equal(expanded, 'false', '390: the timeline starts folded on a phone')
+      assert.equal(await page.getByRole('group', { name: 'Trajectory timeline' }).first().isVisible(), false, '390: the lanes are folded')
+      const overflow = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        body: document.body.scrollWidth - document.body.clientWidth,
+      }))
+      assert.equal(overflow.document, 0, `390: no horizontal page scroll (${JSON.stringify(overflow)})`)
+      assert.ok(overflow.body <= 0, `390: the body does not scroll sideways (${JSON.stringify(overflow)})`)
+      console.log(`${c.width}px:`, { viewArea: viewWidth, frame: frameWidth, folded: true, overflow })
+      continue
+    }
+    assert.equal(expanded, 'true', `${c.width}: two turns start open on a desktop`)
+    // `.frame.frame` pads by clamp(12px, 2vw, 24px) each side; derive it from this viewport,
+    // so a different browser scrollbar (which moves the viewArea) does not change the check.
+    const inset = Math.min(24, Math.max(12, 0.02 * c.width))
+    near(bodyWidth, viewWidth - 2 * inset, 1, `${c.width}: the trajectory body fills the frame`)
+    // The inspector is inline while the body is wider than its 820px drawer breakpoint.
+    await page.locator('button[aria-pressed]').filter({ hasText: 'TOOL' }).filter({ hasText: 'workspace commit' }).first().click()
+    const inspector = page.getByRole('complementary', { name: 'Record details' })
+    await inspector.waitFor({ timeout: 5000 })
+    const inspectorPosition = await inspector.evaluate((el) => getComputedStyle(el).position)
+    assert.equal(inspectorPosition, c.inline ? 'static' : 'absolute', `${c.width}: inspector is ${c.inline ? 'inline' : 'a drawer'}`)
+    await inspector.getByRole('button', { name: 'Close details' }).click()
+    await inspector.waitFor({ state: 'detached', timeout: 5000 })
+    // Files: a 240px side list beside the file pane, or (at 834) the viewport drawer rule.
+    await openFilesView()
+    const side = page.locator('aside[aria-label="Files"]').first()
+    const filesBox = await page.locator('[class~="Files_frame"]').first().boundingBox()
+    if (c.width === 834) {
+      assert.equal(await side.evaluate((el) => getComputedStyle(el).position), 'fixed', '834: Files .side is a viewport drawer')
+      await page.locator('button[aria-label="Files"]').first().click()
+      await page.waitForTimeout(400)
+      const drawer = await side.boundingBox()
+      assert.ok(drawer, '834: the Files drawer opens')
+      near(drawer.width, c.width, 1, '834: the Files drawer spans the viewport')
+      near(drawer.height, c.height, 1, '834: the Files drawer fills the viewport height')
+    } else {
+      const sideBox = await side.boundingBox()
+      assert.ok(sideBox, `${c.width}: Files shows its side list`)
+      near(sideBox.width, 240, 0.5, `${c.width}: Files .side is 240px`)
+      assert.ok(filesBox, `${c.width}: Files frame measured`)
+      assert.ok(Math.abs(sideBox.x - filesBox.x) <= 1, `${c.width}: the side list starts at the frame's left`)
+      assert.ok(sideBox.x + sideBox.width < filesBox.x + filesBox.width, `${c.width}: the side list sits beside the main pane`)
+    }
+    console.log(`${c.width}px:`, {
+      viewArea: viewWidth, frame: frameWidth, trajectory: bodyWidth,
+      inspector: c.inline ? 'inline' : 'drawer', filesSide: c.width === 834 ? 'drawer' : 240,
+    })
+  }
+
+  step('UI: a one-turn session starts with the timeline folded on a desktop')
+  await reloadAt(1440, 900)
+  const one = await page.evaluate(async (key) => window.__dshLayerfs.openProjectSession(key), project)
+  const oneSid = one.sessionId
+  await page.waitForTimeout(1500)
+  const oneTurn = await runTurn(page, { message: 'bash: echo one turn', newSession: false })
+  assert.ok(oneTurn.ok, `one-turn session: ${oneTurn.error}`)
+  await openTrajectoryView()
+  const oneExpanded = await timelineToggle().getAttribute('aria-expanded')
+  assert.equal(oneExpanded, 'false', 'one turn starts folded on a desktop')
+  assert.equal(await page.getByRole('group', { name: 'Trajectory timeline' }).first().isVisible(), false, 'the lanes are folded for one turn')
+  await timelineToggle().click()
+  await page.getByRole('group', { name: 'Trajectory timeline' }).first().waitFor({ timeout: 5000 })
+  console.log('one turn:', { expanded: oneExpanded, openedByClick: true })
+
   if (!process.argv.includes('--keep')) {
     step('cleanup')
+    await must('sessions.forget', { sessionId: oneSid })
     await must('sessions.forget', { sessionId: sid })
     await http('DELETE', `/api/projects/${encodeURIComponent(project)}`)
     await http('DELETE', `/api/stores/${encodeURIComponent(store)}?confirm=${encodeURIComponent(store)}`).catch((e) => console.log('store kept:', e.message))
