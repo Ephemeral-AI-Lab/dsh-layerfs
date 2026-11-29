@@ -19,8 +19,8 @@ In LayerFS mode:
 - Every turn's user, context and assistant records and tool calls, with a
   timeline of four lanes: Input, Model, Tools, **LayerFS**. The timeline folds
   at every width behind one header (chevron, "Trajectory timeline", counts); it
-  starts folded for a session of 0 or 1 turn and on a phone, and open for a
-  longer first page. A choice is kept per session for the page, and the last
+  starts folded for a first page with 0 or 1 turn and on a phone, and open for
+  a longer first page. A choice is kept per session for the page, and the last
   explicit one in localStorage (`dsh-layerfs:trajectory-timeline`, `open` /
   `folded`) also seeds later desktop sessions; a phone starts folded. Lanes
   are 18 px apart with 14 px marks.

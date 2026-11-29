@@ -75,7 +75,7 @@ the session runs.
 | **Only LayerFS writes** (3) | A filter | On → only tool calls whose LayerFS calls wrote something (or saved a version) stay | — | Only for project sessions. **Nothing matches the filter** when none did. On a phone it is inside **Filters** |
 | Counts (4) | **Versions created: *n* · by tool calls: *m* · Total *duration***, in the **Trajectory timeline** header | — | `session.trajectory` (no LayerFS call: the session log and its annotations) | In the fixture every version came from a turn checkpoint, so **by tool calls: 0**. The header shows these numbers at every width, folded or open |
 | **Search** (5) | Filters records by their text | Type → matching records, with their turns open and context messages shown in place | — | |
-| Timeline (6) | Four lanes: **Input**, **Model**, **Tools**, **LayerFS**, over the conversation's time. The **LayerFS** lane ticks every checkpoint the session has, including turns this page has not loaded | Click a mark → that record is selected, its turn opens, filters that hide it are lifted, and the table scrolls to it. A checkpoint tick whose turn is loaded selects that row; one whose turn is not loaded opens the **History** tab at that commit. Press the header → fold / unfold the lanes | — | **No timing data**; *label* **(and *n* more nearby)** on crowded marks. Folds at every width; a session of one turn or none starts folded, and a phone starts it folded |
+| Timeline (6) | Four lanes: **Input**, **Model**, **Tools**, **LayerFS**, over the conversation's time. The **LayerFS** lane ticks every checkpoint the session has, including turns this page has not loaded | Click a mark → that record is selected, its turn opens, filters that hide it are lifted, and the table scrolls to it. A checkpoint tick whose turn is loaded selects that row; one whose turn is not loaded opens the **History** tab at that commit. Press the header → fold / unfold the lanes | — | **No timing data**; *label* **(and *n* more nearby)** on crowded marks. Folds at every width; a first page with one turn or none starts folded, and a phone starts it folded |
 | **By DSH** (7) | A **LAYERFS** row per turn for the calls DSH itself made (the Sandbox create, the Workspace mount, a save). Writes and refusals are listed; reads are counted | Click → the inspector lists them | — | **Reads not shown: *n***. A refusal here (`sandbox get … Refused: NotFound` before the first create) is normal |
 | Turn header (8) | **Turn *n*** · start time · duration; **Before the first turn** for what came before | Click → fold / unfold that turn | — | |
 | **Context messages: *n*** (9) | Messages DSH added to the turn (instructions, reminders) | Click → show them (**Hide context messages** folds them again) | — | |
@@ -103,7 +103,7 @@ the turns fill what is left.
   that header; press it to unfold the four lanes, press it again to fold them. The choice is
   remembered for the session while the page stays open; on a desktop the last one you made
   is also the default for later sessions (kept in this browser's localStorage). Without a
-  choice, a session of one turn or none starts folded and a longer one starts open.
+  choice, a first page with one turn or none starts folded and a longer first page starts open.
 - Every checkpoint is a tick on the **LayerFS** lane, including those whose turns are not
   loaded yet (the base checkpoint included), so the lane is the session's whole save
   history, not just the page's. A tick whose turn is loaded selects that checkpoint row; a

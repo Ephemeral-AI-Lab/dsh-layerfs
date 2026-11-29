@@ -11,7 +11,7 @@
 - **核心基准**：专业性能分析器（Profiler / Trace Timeline）四泳道对齐构图
 - **卡片内部结构（`.controlsCard`）**：
   - **顶部工具栏（`.toolbar`）**：左侧为等高（`30px`）图标+文字筛选开关组（`轮次`、`LayerFS 调用`、`只看 LayerFS 写入`），右侧为等高（`30px`）紧凑搜索框，左右对齐 `16px` 边距，底部分割线 `0.5px`。
-  - **卡片标题（`.timelineToggle`）**：整行都是时间线的折叠开关——左侧箭头 + `轨迹时间线`，右侧为 `12.5px` 等宽数字汇总（`tabular-nums`），基线居中；折叠时只留这一行。`.timelineHead` 已隐藏，不占位。
+  - **卡片标题（`.timelineToggle`）**：整行都是时间线的折叠开关——左侧箭头 + `轨迹时间线`，右侧为 `12.5px` 等宽数字汇总（`tabular-nums`），基线居中；计数就在这个开关里，折叠时只留这一行。
   - **四泳道时间轴（`.timeline`）**：左侧 `80px` 标签列右对齐（距轴线 `12px`），右侧弹性泳道区包含顶部刻度轴（`0 / 50% / 100%`）与四条 `18px` 节距的泳道（`输入 / 模型 / 工具 / LayerFS`），整块高 `108px`（轴 `22px` + 四泳道 `72px` + 底部留白 `14px`）。
 
 ## 3. 锁定态色彩系统 (60/30/10)
@@ -31,7 +31,7 @@
 - **Display / Body**：系统无衬线字体栈（继承 `--ds-font-family-base`）
 - **Mono（命令、工具名、版本号、刻度数字）**：`var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace)`
 - **字阶规范**：
-  - 时间线开关（`.timelineToggle`）：`13px` / 行高 `20px`；标题名不再单设 `14px` 字阶（`.timelineHead` 及其 `h2` 已隐藏）
+  - 时间线开关（`.timelineToggle`）：`13px` / 行高 `20px`；标题名不再单设 `14px` 字阶，计数与它同一行
   - 工具栏按钮与搜索框（`.action`、`.searchInput`）：`13px` / `line-height: 1`
   - 统计摘要（`.counts`）与泳道标签（`.laneLabel`）：`12.5px` / `tabular-nums`
   - 时间轴刻度（`.axis`）：`11.5px` / `tabular-nums` / 次级文字色
@@ -45,7 +45,7 @@
   - 折叠/展开图标替换粗糙 Unicode 字符为统一 `14x14` 线性 SVG 图标，所有图标设 `display: block; flex: none;`，与文字 `gap: 6px` 严格垂直居中。
   - `.action[aria-checked='true']` 使用轻度品牌色描边与柔和填充，明确区分开启状态。
 - **时间轴对称留白与清晰度**：
-  - `.timelineToggle`：`min-height: 44px; padding: 0 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l2);`（`.timelineHead` 隐藏，不再占位）
+  - `.timelineToggle`：`min-height: 44px; padding: 0 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l2);`（开关就是卡片标题，计数在它里面）
   - `.timeline`：`grid-template-columns: 80px minmax(0, 1fr); padding-bottom: 14px;`
   - `.axis`：`padding: 0 16px 6px 0;` 与 `.lanes` 左右完全对齐
   - `.laneLabels`：`padding: 0 12px 0 16px; border-right: 0.5px solid var(--dsw-alias-border-l2);`
