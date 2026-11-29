@@ -997,6 +997,7 @@
 
   .dialog input:not([type='checkbox']):not([type='radio']) {
     height: var(--lfs-tap, 44px);
+    font-size: 16px;
   }
 
   .inlineLink {
@@ -1581,4 +1582,37 @@
 
 .monoNote {
   font-family: var(--ds-font-family-code);
+}
+
+/* Touch text floor and hover-less tag button visibility (must follow base rules above). */
+@media (pointer: coarse), (max-width: 834px) {
+  .listGroupLabel,
+  .tileTag {
+    font-size: 12px;
+  }
+}
+
+@media (hover: none) {
+  .tileTagBtn {
+    opacity: 1;
+  }
+}
+
+/* Phone: one column of tiles so each tile's note reads in full without clipping. */
+@media (max-width: 480px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tile {
+    height: auto;
+    min-height: 56px;
+  }
+
+  .tileNote {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

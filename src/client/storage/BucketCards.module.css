@@ -344,8 +344,27 @@ button.storeName {
 }
 
 /* Touch: the bucket name, every file row, Restore, the store link and the
-   foot's verbs are thumb targets. */
+   foot's verbs are thumb targets; cards sit below the shared Stores/Buckets row. */
 @media (pointer: coarse), (max-width: 834px) {
+  .stack {
+    display: contents;
+  }
+
+  .seg {
+    order: 1;
+    min-width: 0;
+  }
+
+  .grid,
+  .emptyCard {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+    box-sizing: border-box;
+  }
+
   .seg button {
     min-height: var(--lfs-tap, 44px);
   }

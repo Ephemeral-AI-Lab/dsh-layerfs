@@ -5,6 +5,10 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.panelWrap {
+  min-width: 0;
   container-type: inline-size;
 }
 
@@ -746,6 +750,7 @@
     grid-template-areas: 'toggle main menu' '. cells cells';
     row-gap: 4px;
     height: auto;
+    min-height: max(44px, var(--lfs-tap, 44px));
     padding-block: 9px;
   }
   .head[data-kind] > .toggle {
@@ -864,5 +869,149 @@ li > .staticLine:active {
   .pane + .pane {
     border-inline-start: 0;
     border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+}
+
+/* Touch: filter pills (aligned with Store/Buckets switch), row toggles, row action menus, inline links, copy & detach. */
+@media (pointer: coarse), (max-width: 834px) {
+  .stack {
+    display: contents;
+  }
+
+  .barActions {
+    order: 0;
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .kindBar {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .panelWrap {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .barActions :global(button),
+  .kindAside :global(button),
+  .foot :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .tiles {
+    padding: 4px;
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .tile {
+    height: var(--lfs-tap, 44px);
+    justify-content: center;
+    padding: 0 12px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+
+  .tile[aria-selected='true'] {
+    background: var(--dsw-alias-bg-layer-1);
+    color: var(--dsw-alias-label-primary);
+    box-shadow: var(--dsw-elevation-soft);
+  }
+
+  .head[data-kind] {
+    height: auto;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .toggle,
+  .menuCell :global(button) {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  /* Keep the 44 px tap target centered on the 20 px column without shifting .main or shrinking .cells. */
+  .toggle {
+    margin-inline: -9px -15px;
+    padding-inline-end: 6px;
+  }
+
+  .toggle:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .linkPlain {
+    display: inline-flex;
+    align-items: center;
+    height: var(--lfs-tap, 44px);
+    min-height: 0;
+    line-height: 18px;
+    margin-block: -13px;
+  }
+
+  .link {
+    position: relative;
+    min-height: 0;
+  }
+
+  .link::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: max(var(--lfs-tap, 44px), 100%);
+    height: max(var(--lfs-tap, 44px), 100%);
+    transform: translate(-50%, -50%);
+  }
+
+  .projectLine {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .copy,
+  .detach {
+    align-items: center;
+    justify-content: center;
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+    padding: 0;
+    margin: 0;
+  }
+
+  /* Expand the hit area across the adjacent gap and pane padding without widening the 20 px track. */
+  .detach {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    margin-inline: -10px -14px;
+    padding-inline-end: 4px;
+  }
+
+  .groupCount {
+    font-size: 12px;
+  }
+}
+
+/* Below 480 px (e.g. 375 px phone), stack Store/Buckets over SQLite/PostgreSQL as full-width equal segments. */
+@media (max-width: 479px) {
+  .kindBar {
+    order: 2;
+    width: 100%;
+  }
+
+  .tiles {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tile {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0 12px;
   }
 }

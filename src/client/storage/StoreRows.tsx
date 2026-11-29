@@ -134,7 +134,7 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
           </span>
         ) : null}
       </div>
-      <section id="lfs-rows-panel" role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
+      <section id="lfs-rows-panel" className={css.panelWrap} role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
         {kind === 'sqlite' ? (
           <KindTable kind="sqlite" t={t} count={sqlite.length} empty={t('hsSqliteEmpty')}
             columns={[t('colName'), t('colProjects'), t('colMachine'), t('colSize'), t('colBackups')]}>

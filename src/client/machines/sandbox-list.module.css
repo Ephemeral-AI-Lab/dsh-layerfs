@@ -251,7 +251,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--lfs-gap-control, 4px);
   min-width: 172px;
 }
 
@@ -480,7 +480,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--lfs-gap-control, 4px);
 }
 
 .peekActions button {
@@ -598,4 +598,42 @@
     color: var(--dsw-alias-label-tertiary);
   }
   .secondaryAct { display: none; }
+}
+
+/* Touch: search field, name/link controls, row and peek actions, 12px text floor,
+   and safe-area inset on the fixed slide-over peek sheet. */
+@media (pointer: coarse), (max-width: 834px) {
+  .search input {
+    font-size: 16px;
+  }
+
+  .actions,
+  .peekActions {
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .actions :global(button),
+  .peekActions :global(button),
+  .peekHead :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .nameButton {
+    min-height: var(--lfs-tap, 44px);
+    line-height: var(--lfs-tap, 44px);
+  }
+
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .staleMeta {
+    font-size: 12px;
+  }
+
+  .peek {
+    padding-bottom: max(16px, var(--lfs-safe-bottom, 0px));
+  }
 }

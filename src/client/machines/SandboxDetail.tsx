@@ -134,7 +134,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
       )}
       {machineRun.error != null && <Refusal error={machineRun.error} labels={refusal} />}
       {((!hideStateBanner && ((info && (info.refusal || (info.state !== 'ready' && info.message))) || calls || (info && detail.error != null))) || closing.error !== null || !!closing.unknown?.length) && (
-        <Notice tone="danger" className={css.sbNoticeBanner}>
+        <Notice tone="danger" className={clsx(css.sbNoticeBanner, touchLinks)}>
           {!hideStateBanner && info && info.state !== 'ready' && info.message && (
             <p>{t('wsUnavailable', { reason: info.message })}{hasLog && tab !== 'log' ? <> · <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton></> : null}</p>
           )}

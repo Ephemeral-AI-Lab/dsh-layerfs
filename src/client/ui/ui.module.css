@@ -1015,6 +1015,12 @@
     height: var(--lfs-tap, 44px);
   }
 
+  .dangerPrimary,
+  .dangerSolid,
+  .dangerOutline {
+    min-height: var(--lfs-tap, 44px);
+  }
+
   /* a long Store or project name wraps instead of ending in an ellipsis */
   .title {
     overflow-wrap: anywhere;
@@ -1028,6 +1034,21 @@
 @media (pointer: coarse), (max-width: 834px) {
   .touchField {
     height: var(--lfs-tap, 44px);
+  }
+
+  .touchField input {
+    font-size: 16px;
+  }
+
+  .touchSegments [role='tab'] {
+    height: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .disclosure > summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
   }
 
   /* a text link is inline by default, where min-height would not apply */

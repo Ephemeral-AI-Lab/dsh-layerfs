@@ -535,8 +535,14 @@
   }
 
   .tab,
-  .runtime {
+  .runtime,
+  .dockerNotice {
+    min-height: var(--lfs-tap, 44px);
     height: var(--lfs-tap, 44px);
+  }
+
+  .count {
+    font-size: 12px;
   }
 }
 

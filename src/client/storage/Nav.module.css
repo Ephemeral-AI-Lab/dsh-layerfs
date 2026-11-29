@@ -367,14 +367,6 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-@media (max-width: 540px) {
-  .bar {
-    flex-wrap: wrap;
-    padding: 4px 12px;
-    gap: 0 8px;
-  }
-}
-
 /* ---------- Jump to ---------- */
 
 /* doubled: over the headless Modal's own padding and gap */
@@ -524,6 +516,20 @@ button.crumb[aria-expanded='true'],
     font-size: 12px;
     line-height: 18px;
   }
+
+  .jumpInput {
+    min-height: var(--lfs-tap, 44px);
+    font-size: 16px;
+  }
+
+  .jumpGroup {
+    font-size: 12px;
+  }
+
+  .jumpItem {
+    min-height: var(--lfs-tap, 44px);
+    box-sizing: border-box;
+  }
 }
 
 @media (pointer: coarse), (max-width: 834px) {
@@ -565,75 +571,56 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-/* A phone: keep c2a28a3's natural wrapping (1 row at 480px, 2 rows at 375px),
-   collapse secondary tools into the 44px More menu, and keep tight vertical padding
-   so two 44px touch rows stay compact. */
-@media (max-width: 480px) {
-  .bar {
-    min-height: 0;
-    padding: 4px 10px;
-    gap: 0 4px;
-  }
+/* ---------- tablet & phone breadcrumbs + Option C Address field ---------- */
 
-  .history {
-    gap: var(--lfs-gap-control, 4px);
-  }
-
-  .crumbList {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .crumbList::-webkit-scrollbar {
-    display: none;
-  }
-
-  .crumb {
-    max-width: 100%;
-  }
-
-  .tools {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-    gap: var(--lfs-gap-control, 4px);
-    margin-left: auto;
-  }
-
-  .jumpField {
-    width: var(--lfs-tap, 44px);
-    min-width: var(--lfs-tap, 44px);
-    margin-inline-end: 0;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .jumpText,
-  .jumpKeys,
-  .secondaryTool,
-  .jobs {
-    display: none;
-  }
-
-  .moreTool {
-    display: inline-flex;
-  }
-
-  .addButton {
-    padding: 0 10px;
-  }
+.addrField,
+.moreCount {
+  display: none;
 }
 
-/* Touch: the page showing is never the crumb that gets cut. The current crumb
-   keeps its natural width; the ancestors shrink or scroll away, and the list
-   is scrolled to the current page when it changes (NavBar's effect). */
+.crumbList {
+  overflow-x: hidden;
+}
+
+.crumbList:not([data-squeezed]) .crumbItem {
+  flex: none;
+}
+
+.crumbList[data-squeezed] .crumbItem:last-child,
+.crumbList[data-squeezed] .crumbCurrent {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crumbList[data-squeezed] .crumbCurrent .crumbLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbFold {
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.moreRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Touch: keep horizontal crumb scrolling in 641–834 (matching base), 8 px control gap, and never truncate the current crumb. */
 @media (pointer: coarse), (max-width: 834px) {
-  /* A tablet-or-phone tool cluster: no cluster narrower than 8 px. */
+  .bar {
+    gap: 4px var(--lfs-gap-control, 8px);
+  }
+
   .tools {
     gap: var(--lfs-gap-control, 8px);
   }
 
   .crumbList {
+    gap: var(--lfs-gap-control, 8px);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -656,4 +643,184 @@ button.crumb[aria-expanded='true'],
     text-overflow: clip;
     white-space: nowrap;
   }
+}
+
+.addrField {
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--lfs-tap, 44px);
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Pseudo balance spacer matches the trailing 14 px search glyph so the path sits centered when space allows, and steps aside when squeezed. */
+.addrField:not([data-squeezed])::before {
+  content: '';
+  flex: 0 1000 14px;
+  min-width: 0;
+}
+
+.addrField > :first-child {
+  margin-left: auto;
+}
+
+.addrHome {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.addrEarlier {
+  flex: none;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.addrEllipsis {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.addrParent {
+  flex: none;
+  white-space: nowrap;
+}
+
+.addrHere {
+  flex: 0 0 auto;
+  max-width: none;
+  white-space: nowrap;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.addrField[data-squeezed] .addrHere {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.addrSearch {
+  flex: none;
+  margin-left: auto;
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media (hover: hover) {
+  .addrField:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.addrField:active {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.addrField:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with one consistent compact bar + tactile capsule address field. */
+@media (max-width: 640px) {
+  .bar {
+    padding: 4px 6px;
+    gap: 0 4px;
+  }
+
+  .crumbs,
+  .jumpField,
+  .forwardButton,
+  .secondaryTool,
+  .addText,
+  .jobs {
+    display: none;
+  }
+
+  .addrField {
+    display: flex;
+    gap: 3px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .addrField .crumbSep {
+    width: 10px;
+    height: 10px;
+    margin: 0 -1px;
+  }
+
+  .addButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    padding: 0;
+  }
+
+  .addButton > span:not(.addText) {
+    margin: 0;
+  }
+
+  .moreTool {
+    display: inline-flex;
+  }
+
+  .moreCount {
+    display: inline-block;
+  }
+
+  .tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
+}
+
+/* Below 480 px: history navigation keeps its gap (checked by spacing-controls test). */
+@media (max-width: 480px) {
+  .addrField {
+    padding: 0 10px;
+  }
+}
+
+/* Doctor findings count badge rides on More at <= 480 px. */
+.moreCount {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.moreCount[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
 }
