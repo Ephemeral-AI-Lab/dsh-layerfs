@@ -8,6 +8,27 @@
 
 /* ---------- the provider switch ---------- */
 
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lfs-gap-control, 8px);
+}
+
+.topSwitch {
+  display: inline-flex;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+@media (max-width: 479px) {
+  .topSwitch {
+    order: -1;
+    width: 100%;
+    margin-inline-start: 0;
+  }
+}
+
 .seg {
   display: inline-flex;
   align-self: flex-start;

@@ -509,11 +509,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--lfs-gap-control, 8px);
+}
+.kindEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lfs-gap-control, 8px);
+  margin-inline-start: auto;
+  flex-wrap: wrap;
 }
 .kindAside {
   display: inline-flex;
-  margin-inline-start: auto;
+}
+.kindSwitch {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
 }
 .kindAside .link {
   display: inline-flex;
@@ -906,11 +917,29 @@ li > .staticLine:active {
   }
 
   .linkPlain {
-    min-height: var(--lfs-tap, 44px);
-    line-height: var(--lfs-tap, 44px);
+    display: inline-flex;
+    align-items: center;
+    height: var(--lfs-tap, 44px);
+    min-height: 0;
+    line-height: 18px;
+    margin-block: -13px;
   }
 
-  .link,
+  .link {
+    position: relative;
+    min-height: 0;
+  }
+
+  .link::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: max(var(--lfs-tap, 44px), 100%);
+    height: max(var(--lfs-tap, 44px), 100%);
+    transform: translate(-50%, -50%);
+  }
+
   .projectLine {
     min-height: var(--lfs-tap, 44px);
   }
@@ -935,5 +964,31 @@ li > .staticLine:active {
 
   .groupCount {
     font-size: 12px;
+  }
+}
+
+/* Below 480 px (e.g. 375 px phone), stack Store/Buckets over SQLite/PostgreSQL as full-width equal segments. */
+@media (max-width: 479px) {
+  .kindEnd {
+    order: -1;
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .kindSwitch {
+    flex: 1 1 100%;
+    order: -1;
+  }
+
+  .tiles {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tile {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0 8px;
   }
 }

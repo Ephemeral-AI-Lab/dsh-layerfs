@@ -1,5 +1,6 @@
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
+import clsx from 'clsx'
 import { Button, IconAgentPresetOutlineRegular, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
@@ -430,46 +431,51 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
       ) : null}
 
       {/* ---------- 2. Stores (SQLite/PostgreSQL rows) & Buckets switcher ---------- */}
-      {tab === 'stores' || tab === 'buckets' ? (
-        <section id={panelId('stores')} role="tabpanel" className={css.section} aria-label={t(bucketsShown ? 'ovBuckets' : 'ovStores')}>
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <SegmentedControl
-              id="ov-stores-view"
-              className={touchSegments}
-              label={t('ovStores')}
-              value={bucketsShown ? 'buckets' : 'stores'}
-              onChange={(next) => {
-                setShowBuckets(next === 'buckets')
-                if (next === 'stores' && tab === 'buckets') props.onTab('stores')
-              }}
-              options={[
-                { value: 'stores', label: `${t('ovStores')} ${stores.length}` },
-                { value: 'buckets', label: `${t('ovBuckets')} ${view.buckets.length}` },
-              ]}
-            />
-          </div>
-          {bucketsShown ? (
-            <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
-              onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
-          ) : stores.length === 0 ? (
-            <Card>
-              <EmptyState title={t('noStores')} icon={<StoreGlyph kind="sqlite" size={20} />}
-                action={(
-                  <>
-                    <Button variant="primary" size="sm" icon={plus} onClick={props.onNewStore}>{t('newStore')}</Button>
-                    <Button variant="outline" size="sm" onClick={props.onConnect}>{t('connectDatabase')}</Button>
-                  </>
-                )}>
-                {t('noStoresBody')}
-              </EmptyState>
-            </Card>
-          ) : (
-            <StoreRows actionHost={storeActionsHost} api={mc.api} stores={stores} view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} actionsFor={props.actionsFor} sandboxes={props.sandboxes}
-              onOpenStore={(name) => props.onOpen(`store:${name}`)} onOpenProject={(key) => props.onOpen(`project:${key}`)}
-              onNewStore={props.onNewStore} onConnect={props.onConnect} />
-          )}
-        </section>
-      ) : null}
+      {tab === 'stores' || tab === 'buckets' ? (() => {
+        const viewSwitch = (
+          <SegmentedControl
+            id="ov-stores-view"
+            className={clsx(touchSegments, css.viewSwitch)}
+            label={t('ovStores')}
+            value={bucketsShown ? 'buckets' : 'stores'}
+            onChange={(next) => {
+              setShowBuckets(next === 'buckets')
+              if (next === 'stores' && tab === 'buckets') props.onTab('stores')
+            }}
+            options={[
+              { value: 'stores', label: `${t('ovStores')} ${stores.length}` },
+              { value: 'buckets', label: `${t('ovBuckets')} ${view.buckets.length}` },
+            ]}
+          />
+        )
+        return (
+          <section id={panelId('stores')} role="tabpanel" className={css.section} aria-label={t(bucketsShown ? 'ovBuckets' : 'ovStores')}>
+            {bucketsShown ? (
+              <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} viewSwitch={viewSwitch} onOpen={props.onOpen}
+                onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
+            ) : stores.length === 0 ? (
+              <>
+                <div className={css.switchRow}>{viewSwitch}</div>
+                <Card>
+                  <EmptyState title={t('noStores')} icon={<StoreGlyph kind="sqlite" size={20} />}
+                    action={(
+                      <>
+                        <Button variant="primary" size="sm" icon={plus} onClick={props.onNewStore}>{t('newStore')}</Button>
+                        <Button variant="outline" size="sm" onClick={props.onConnect}>{t('connectDatabase')}</Button>
+                      </>
+                    )}>
+                    {t('noStoresBody')}
+                  </EmptyState>
+                </Card>
+              </>
+            ) : (
+              <StoreRows actionHost={storeActionsHost} viewSwitch={viewSwitch} api={mc.api} stores={stores} view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} actionsFor={props.actionsFor} sandboxes={props.sandboxes}
+                onOpenStore={(name) => props.onOpen(`store:${name}`)} onOpenProject={(key) => props.onOpen(`project:${key}`)}
+                onNewStore={props.onNewStore} onConnect={props.onConnect} />
+            )}
+          </section>
+        )
+      })() : null}
 
       {/* ---------- 3. machines: the board, each over its Stores and Sandboxes ---------- */}
       {tab === 'machines' ? (

@@ -647,25 +647,27 @@ button.crumb[aria-expanded='true'],
 
 .addrField {
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex: 1 1 auto;
   min-width: 0;
   height: var(--lfs-tap, 44px);
-  padding: 0 12px 0 10px;
+  padding: 0 12px;
   box-sizing: border-box;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-elevation-soft);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 13.5px;
+  line-height: 18px;
   text-align: left;
   cursor: pointer;
 }
 
 .addrHome {
   display: inline-flex;
+  align-items: center;
   flex: none;
   color: var(--dsw-alias-label-secondary);
 }
@@ -690,7 +692,7 @@ button.crumb[aria-expanded='true'],
   flex: 0 0 auto;
   max-width: none;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -705,9 +707,7 @@ button.crumb[aria-expanded='true'],
 .addrSearch {
   flex: none;
   margin-left: auto;
-  padding-left: 6px;
-  color: var(--dsw-alias-label-tertiary);
-  box-sizing: content-box;
+  color: var(--dsw-alias-label-secondary);
 }
 
 @media (hover: hover) {
@@ -717,12 +717,16 @@ button.crumb[aria-expanded='true'],
   }
 }
 
+.addrField:active {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 .addrField:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
 }
 
-/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with the tactile address field + More menu. */
+/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with the tactile capsule address field + More menu. */
 @media (max-width: 640px) {
   .bar {
     padding: 4px 10px;
@@ -739,11 +743,7 @@ button.crumb[aria-expanded='true'],
 
   .addrField {
     display: flex;
-    padding: 0 8px;
-  }
-
-  .addrSearch {
-    padding-left: 0;
+    padding: 0 12px;
   }
 
   .moreTool {
@@ -757,7 +757,8 @@ button.crumb[aria-expanded='true'],
   }
 }
 
-@media (max-width: 480px) {
+/* Compact phone tools up to 600 px so 481 px keeps the same address room as 480 px instead of squeezing long project names. */
+@media (max-width: 600px) {
   .bar {
     padding: 4px 6px;
     gap: 0 4px;
@@ -769,8 +770,8 @@ button.crumb[aria-expanded='true'],
   }
 
   .addrField {
-    gap: 2px;
-    padding: 0 6px;
+    gap: 4px;
+    padding: 0 12px;
     font-size: 12.5px;
   }
 
@@ -778,12 +779,6 @@ button.crumb[aria-expanded='true'],
     width: 10px;
     height: 10px;
     margin: 0 -1px;
-  }
-
-  .addrSearch {
-    width: 13px;
-    height: 13px;
-    padding-left: 0;
   }
 
   .addButton {
@@ -798,6 +793,12 @@ button.crumb[aria-expanded='true'],
 
   .moreCount {
     display: inline-block;
+  }
+}
+
+@media (max-width: 480px) {
+  .addrField {
+    gap: 3px;
   }
 }
 

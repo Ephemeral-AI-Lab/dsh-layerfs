@@ -825,16 +825,14 @@
     min-height: var(--lfs-tap, 44px);
   }
 
-  .storeMeta > button,
-  .storeMeta > button * {
-    min-height: var(--lfs-tap, 44px);
-  }
-
   .storeMeta > button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    min-height: 0;
+    margin-block: -13px;
   }
 
   /* DSH's small segmented tab fixes 30px; the coarse pointer keeps it a

@@ -67,6 +67,8 @@ export interface StoreRowsProps {
   actionsFor: (s: StoreRow) => StoreActions
   /** Where the tab's actions go (the tab bar's right end). */
   actionHost: HTMLSpanElement | null
+  /** Optional Store/Buckets segmented switch placed at the right end of the kind bar. */
+  viewSwitch?: ReactNode
   onOpenStore: (name: string) => void
   onOpenProject: (key: string) => void
   onNewStore: () => void
@@ -126,11 +128,16 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
             </button>
           ))}
         </div>
-        {kind === 'postgresql' && pg.length ? (
-          <span className={css.kindAside}>
-            <button type="button" className={css.link} disabled={checkingAll} onClick={checkAll}>
-              {checkingAll ? <StatusDot state="ongoing" size={11} /> : <IconRefreshOutlineRegular size={12} />}{t('rowsCheckAll')}
-            </button>
+        {(kind === 'postgresql' && pg.length) || props.viewSwitch ? (
+          <span className={css.kindEnd}>
+            {kind === 'postgresql' && pg.length ? (
+              <span className={css.kindAside}>
+                <button type="button" className={css.link} disabled={checkingAll} onClick={checkAll}>
+                  {checkingAll ? <StatusDot state="ongoing" size={11} /> : <IconRefreshOutlineRegular size={12} />}{t('rowsCheckAll')}
+                </button>
+              </span>
+            ) : null}
+            {props.viewSwitch ? <span className={css.kindSwitch}>{props.viewSwitch}</span> : null}
           </span>
         ) : null}
       </div>

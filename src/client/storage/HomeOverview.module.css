@@ -71,6 +71,15 @@
   min-width: 0;
 }
 
+.switchRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.viewSwitch {
+  max-width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .link {
     transition: none;
@@ -84,13 +93,37 @@
   }
 }
 
+@media (max-width: 479px) {
+  .viewSwitch {
+    display: grid;
+    width: 100%;
+  }
+
+  .switchRow .viewSwitch {
+    flex: 1 1 100%;
+  }
+}
+
 :where(.page) :where(button, input, select, textarea, summary) { font-family: inherit; }
 
-/* Touch: the status link and its signal are thumb targets. */
+/* Touch: the status link and its signal keep a 44 px hit box via ::after without stretching wrapped text. */
 @media (pointer: coarse), (max-width: 834px) {
   .link {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--lfs-tap, 44px);
+    position: relative;
+    min-height: 0;
+  }
+
+  .link::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: max(var(--lfs-tap, 44px), 100%);
+    height: max(var(--lfs-tap, 44px), 100%);
+    transform: translate(-50%, -50%);
+  }
+
+  .viewSwitch [role='tab'] {
+    padding: 0 12px;
   }
 }
