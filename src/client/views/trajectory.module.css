@@ -86,8 +86,13 @@
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent);
 }
 
+.action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
 @media (hover: hover) {
-  .action:hover {
+  .action:not(:disabled):hover {
     color: var(--dsw-alias-label-primary);
     background: var(--dsw-alias-interactive-bg-hover);
   }

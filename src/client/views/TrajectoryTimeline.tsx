@@ -18,7 +18,7 @@ export const TrajectoryTimeline = memo(function TrajectoryTimeline({ turns, now,
   /** Draw the LayerFS lane (a project session); a normal session has three lanes. */
   layerfs?: boolean
   now: number
-  /** The strip's time span (`timeSpan` of the same turns), null without timing. */
+  /** The strip's time span (`timeSpan` of the whole conversation, filtered or not), null without timing. */
   span: { start: number, end: number } | null
   selected: Selection | null
   onSelect: (key: Selection) => void

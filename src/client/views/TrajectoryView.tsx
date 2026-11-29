@@ -225,10 +225,10 @@ function Chevron({ open }: { open: boolean }): ReactNode {
   return open ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />
 }
 
-/** Fold/unfold toggle with crisp 14px SVG glyph. */
-function FoldToggle({ folded, label, expand, collapse, onClick }: { folded: boolean, label: string, expand: string, collapse: string, onClick: () => void }): ReactNode {
+/** Folds or unfolds a kind of row; disabled, with `why` as its tooltip, while no such row is shown. */
+function FoldToggle({ folded, label, expand, collapse, why, onClick }: { folded: boolean, label: string, expand: string, collapse: string, why?: string | undefined, onClick: () => void }): ReactNode {
   return (
-    <button type="button" className={css.action} aria-label={folded ? expand : collapse} title={folded ? expand : collapse} onClick={onClick}>
+    <button type="button" className={css.action} aria-label={folded ? expand : collapse} title={why ?? (folded ? expand : collapse)} disabled={why !== undefined} onClick={onClick}>
       <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" className={css.actionIcon} aria-hidden="true">
         <rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2.5" />
         <path d={folded ? 'M5.5 8h5M8 5.5v5' : 'M5.5 8h5'} />
@@ -561,9 +561,11 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     }
     select(key); reveal(key)
   }, [answer, checkpoints, onOpen, select, reveal])
-  const span = useMemo(() => timeSpan(filtered, now, checkpoints), [filtered, now, checkpoints])
+  // The axis and the header's total are the conversation's: a filter drops marks, never rescales them.
+  const span = useMemo(() => timeSpan(turns, now, checkpoints), [turns, now, checkpoints])
   const allTurnsFolded = filtered.length > 0 && filtered.every((turn) => !turnOpen(turn.turn))
-  const allCallsFolded = filtered.some((turn) => turn.records.some((r) => r.kind === 'tool' && r.ops.length))
+  const hasCalls = filtered.some((turn) => turn.records.some((r) => r.kind === 'tool' && r.ops.length))
+  const allCallsFolded = hasCalls
     && filtered.every((turn) => turn.records.every((r) => r.kind !== 'tool' || !r.ops.length || !callOpen(r)))
 
   const inspected = answer && selected ? inspectedOf(answer, selected, t) : null
@@ -594,10 +596,12 @@ export function TrajectoryView(props: ViewProps): ReactNode {
           </button>
           <div className={css.actions}>
             <FoldToggle folded={allTurnsFolded} label={t('trajTurns')} expand={t('trajExpandTurns')} collapse={t('trajCollapseTurns')}
+              why={filtered.length ? undefined : t('trajNoTurns')}
               onClick={() => { setTurnsDefault(allTurnsFolded ? 'all' : 'none'); setTurnOverride(new Map()) }} />
             {layerfs ? (
               <>
                 <FoldToggle folded={allCallsFolded} label={t('trajLayerfsCalls')} expand={t('trajExpandCalls')} collapse={t('trajCollapseCalls')}
+                  why={hasCalls ? undefined : t('trajNoCalls')}
                   onClick={() => { setCallsDefault(allCallsFolded); setCallOverride(new Map()) }} />
                 <button type="button" role="checkbox" aria-checked={onlyWrites} className={css.action} onClick={() => setOnlyWrites(!onlyWrites)}>
                   <IconDatabaseOutlineRegular size={14} className={css.actionIcon} /><span>{t('trajOnlyWrites')}</span>
