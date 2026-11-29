@@ -1,4 +1,4 @@
-<!-- source: 5828357d3ca5 -->
+<!-- source: 07b9fd29eda6 -->
 # 每个操作及其 LayerFS 调用
 
 每一行是你能做的一件事（或者一个视图为了绘制自己所做的一次读取），它调用的主机路由或操作，以及背后的
@@ -186,9 +186,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | Sandbox 页面 | `主页 › Sandbox › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (读取) |
 | Sandbox 概览：各 Workspace 未提交的文件 | `… › <sandbox> › 概览` | `GET /api/sandbox-activity?names=<sandbox>` | `sandbox get --detail`, `workspace status --detail` (读取) |
 | **诊断**（Diagnose） | Sandbox ⋯ | 诊断 | `sandbox doctor` |
-| **删除…**（Delete…）→ **删除 Sandbox**（Delete Sandbox） | Sandbox ⋯ | `DELETE /api/sandboxes/:id` | `sandbox remove`（对话的 Sandbox：`workspace status`, `workspace commit`, `sandbox remove --force`） |
-| **删除…**（Delete…）→ **删除**（Delete）（逐项列出） | Sandbox 列表行 ⋯、预览、已停止 Sandbox 的页面、看板行 ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove`（勾选 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）时加 `--force`） |
-| **强制删除 Sandbox**（Force delete Sandbox） | 删除被拒绝之后 | `DELETE /api/sandboxes/:id?force=1` | `sandbox remove --force` |
+| **删除…**（Delete…）→ **删除**（Delete） | Sandbox ⋯、Sandbox 列表行 ⋯、预览、已停止 Sandbox 的页面、看板行 ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove`（勾选 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）时加 `--force`；对话的 Sandbox：`workspace status`, `workspace commit`, `sandbox remove --force`） |
 | **在新 Sandbox 中继续**（Continue in a new Sandbox）→ **创建**（Create） | 已停止 Sandbox 的页面 | `POST /api/projects/:id/sandboxes` `{mount}` | `sandbox create --mount <branch>` |
 | **启动机器**（Start machine） | Sandbox 头部，机器已停止 | `POST /api/machines/:id/start` | `machine start` |
 | 新建 Workspace：分支列表 | `… › <sandbox> › Workspace` 表单 | `GET /api/projects/:id/branches` | `branch list`, `branch get` (读取) |

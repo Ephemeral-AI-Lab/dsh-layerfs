@@ -9,9 +9,10 @@ import {
   MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
-import { ConfirmDialog, LinkButton, MoreMenu, Notice, PageHead, Refusal } from '../ui/index.tsx'
+import { LinkButton, MoreMenu, Notice, PageHead, Refusal } from '../ui/index.tsx'
 import { dateTime } from '../ui/locale-sync.ts'
 import { useMachinesContext } from './context.tsx'
+import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import type { MachineInfo, MachineSandbox, SandboxInfo, SandboxState as SandboxUiState } from './model.ts'
 import { PowerButton, useMachineRun } from './parts.tsx'
@@ -44,7 +45,6 @@ export function SandboxHeader({
 
   const [continuing, setContinuing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [forceDelete, setForceDelete] = useState(false)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -113,13 +113,13 @@ export function SandboxHeader({
                       {copied ? t('copied') : t('actCopyName')}
                     </MenuItemButton>
                     <MenuItemButton
-                      danger
+                      danger={!closing.uncertain}
                       separatorBefore
                       icon={<IconCloseOutlineRegular size={14} />}
                       disabled={closing.busy}
-                      onSelect={() => { dismiss(); setForceDelete(false); setConfirmDelete(true) }}
+                      onSelect={() => { dismiss(); if (closing.uncertain) void closing.close(false); else setConfirmDelete(true) }}
                     >
-                      {t('actDelete')}
+                      {closing.uncertain ? t('readSandbox') : t('actDelete')}
                     </MenuItemButton>
                   </>
                 )
@@ -145,25 +145,13 @@ export function SandboxHeader({
       )}
 
       {confirmDelete && (
-        <ConfirmDialog
+        <DeleteSandboxDialog
+          name={name}
+          sandbox={listed}
+          info={info ?? undefined}
+          closing={closing}
           onClose={() => setConfirmDelete(false)}
-          title={t(forceDelete ? 'forceDeleteTitle' : 'deleteTitle', { name })}
-          body={t(forceDelete ? 'forceDeleteBody' : 'deleteBody', { name })}
-          action={t(forceDelete ? 'forceDeleteAction' : 'deleteAction')}
-          labels={{ cancel: t('cancel'), close: t('close'), refusal }}
-          run={async () => {
-            try {
-              const ok = await closing.close(forceDelete, { rethrow: true })
-              if (ok) onDeleted()
-            } catch (e) {
-              if ((e as { code?: string } | null)?.code === 'Unknown') {
-                setConfirmDelete(false)
-                return
-              }
-              if (closing.forceAllowed) setForceDelete(true)
-              throw e
-            }
-          }}
+          onDeleted={onDeleted}
         />
       )}
     </>

@@ -35,7 +35,8 @@ await build({
     contents: [
       "export { mount, elements, text } from 'react'",
       "export { deleteSandboxPlan, DeleteSandboxDialog } from './src/client/machines/DeleteSandbox.tsx'",
-      "export { SandboxMenu } from './src/client/machines/Sandboxes.tsx'",
+      "export { SandboxMenu, useClose } from './src/client/machines/Sandboxes.tsx'",
+      "export { SandboxHeader } from './src/client/machines/SandboxHeader.tsx'",
       "export { StopMachineDialog, MachineDialogs, PowerButton } from './src/client/machines/parts.tsx'",
       "export { ConfirmDialog } from './src/client/ui/ConfirmDialog.tsx'",
       "export { locales } from './src/client/machines/locale.ts'",
@@ -472,4 +473,96 @@ test('ForceStopDialog ignores immediate press within settle window and PowerButt
   t.mock.timers.tick(650)
   await dlg.props.run(false)
   assert.deepEqual(calls, [['stop', { kind: 'stop', name: 'lima-1', force: true }, { rethrow: true }]])
+})
+
+test('SandboxHeader Delete… opens DeleteSandboxDialog, keeps InUse refusal until forced, calls onDeleted, and offers Read Sandbox on Unknown', async () => {
+  const expandMenu = (node) => {
+    if (!node || typeof node !== 'object') return node
+    if (Array.isArray(node)) return node.map(expandMenu)
+    if (typeof node.type === 'function' && node.type.name === 'Stub') return expandMenu(node.type(node.props))
+    const out = { ...node, props: { ...node.props } }
+    if (typeof out.props.children === 'function') out.props.children = out.props.children(() => {})
+    for (const [k, v] of Object.entries(out.props)) {
+      if (v && typeof v === 'object' && ('type' in v || Array.isArray(v))) out.props[k] = expandMenu(v)
+    }
+    return out
+  }
+
+  // Case 1: InUse refusal -> force delete -> onDeleted
+  const closeCalls = []
+  let readCalls = 0
+  let deleted = 0
+  globalThis.__rd9 = {
+    ctx: makeCtx('en', {
+      closeSandbox: async (name, force) => {
+        closeCalls.push({ name, force })
+        if (!force) throw new M.HostError('InUse', 'still holds 1 Workspace(s)', 409, { code: 'MountsActive', workspaces: ['/w/1'] })
+        return []
+      },
+      readSandbox: async () => { readCalls += 1; return {} },
+    }),
+  }
+
+  const useCloseHost = M.mount(({ name }) => M.useClose(name), { name: 'box-hdr' })
+  const makeHeaderProps = () => ({
+    name: 'box-hdr',
+    machine: 'docker',
+    machineTitle: 'docker (Docker)',
+    parent: { name: 'docker', platform: 'docker', backend: 'docker', state: 'ready', cpus: 4, memory: 8e9, disk: 80e9, stores: [], sandboxes: [] },
+    info: { name: 'box-hdr', state: 'ready', project: 's1/p', machine: 'docker', image: null, workspaces: [] },
+    listed: { name: 'box-hdr', machine: 'docker', project: 's1/p', state: 'ready', live: true, workspaces: 0, branches: [] },
+    uiState: 'running',
+    closing: useCloseHost.tree,
+    onOpenTerminals: () => {},
+    onMachine: () => {},
+    onDeleted: () => { deleted += 1 },
+  })
+
+  const hdr = M.mount(M.SandboxHeader, makeHeaderProps())
+  const delItem = M.elements(expandMenu(hdr.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === 'Delete…')
+  assert.ok(delItem, 'SandboxHeader menu shows Delete…')
+  delItem.props.onSelect()
+  hdr.render(makeHeaderProps())
+
+  const delDlgEl = M.elements(hdr.tree).find((e) => e.type === M.DeleteSandboxDialog)
+  assert.ok(delDlgEl, 'SandboxHeader opens DeleteSandboxDialog instead of legacy ConfirmDialog')
+  assert.equal(delDlgEl.props.closing, useCloseHost.tree)
+
+  const dlg = M.mount(M.DeleteSandboxDialog, delDlgEl.props)
+  const confirm0 = M.elements(dlg.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(confirm0.props.title, 'Delete Sandbox box-hdr?')
+  assert.equal(confirm0.props.force, undefined)
+  await assert.rejects(() => confirm0.props.run(false), (e) => e?.code === 'InUse')
+  assert.equal(deleted, 0)
+  dlg.render(delDlgEl.props)
+  const confirm1 = M.elements(dlg.tree).find((e) => e.type === M.ConfirmDialog)
+  assert.equal(confirm1.props.force?.label, M.locales.en.delForce)
+  await confirm1.props.run(true)
+  assert.equal(deleted, 1)
+  assert.deepEqual(closeCalls, [{ name: 'box-hdr', force: false }, { name: 'box-hdr', force: true }])
+
+  // Case 2: Unknown outcome -> dialog returns cleanly to close and menu switches to Read Sandbox
+  globalThis.__rd9 = {
+    ctx: makeCtx('en', {
+      closeSandbox: async () => { throw new M.HostError('Unknown', 'delete timed out', 504) },
+      readSandbox: async () => { readCalls += 1; return {} },
+    }),
+  }
+  const uncClose = M.mount(({ name }) => M.useClose(name), { name: 'box-unc' })
+  const makeUncProps = () => ({ ...makeHeaderProps(), name: 'box-unc', closing: uncClose.tree })
+  const hdrUnc = M.mount(M.SandboxHeader, makeUncProps())
+  const delUnc = M.elements(expandMenu(hdrUnc.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === 'Delete…')
+  delUnc.props.onSelect()
+  hdrUnc.render(makeUncProps())
+  const dlgUncEl = M.elements(hdrUnc.tree).find((e) => e.type === M.DeleteSandboxDialog)
+  const dlgUnc = M.mount(M.DeleteSandboxDialog, dlgUncEl.props)
+  const confirmUnc = M.elements(dlgUnc.tree).find((e) => e.type === M.ConfirmDialog)
+  await confirmUnc.props.run(false) // must not reject on Unknown
+  uncClose.render({ name: 'box-unc' })
+  assert.equal(uncClose.tree.uncertain, true)
+  hdrUnc.render(makeUncProps())
+  const readItem = M.elements(expandMenu(hdrUnc.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === M.locales.en.readSandbox)
+  assert.ok(readItem, 'menu offers Read Sandbox after Unknown outcome')
+  await readItem.props.onSelect()
+  assert.equal(readCalls, 1)
 })

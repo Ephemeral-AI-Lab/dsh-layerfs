@@ -1,4 +1,4 @@
-<!-- source: 6669efb759d3 -->
+<!-- source: 9266f37d0ff8 -->
 # Sandbox
 
 > **位置：** `LayerFS › 主页 › Sandbox › <sandbox>` · **打开方式：** [Sandbox 列表](components.md#sandbox-list)里的一行或它的预览（主页的 Sandbox 标签页、机器的 Sandbox 标签页）、机器看板、项目的 Sandbox 标签页、跳转到（**Sandbox**（Sandboxes）分组）、磁盘空间对话框里的 **最大的 Sandbox**（Largest Sandboxes） · **源码：** 见文末
@@ -171,18 +171,14 @@ Workspace 视图会指向 **Sandbox 文件夹**（Sandbox folders）。所在机
 
 | 对话框 | 打开方式 | 作用 | LayerFS 调用 | 撤销 |
 |---|---|---|---|---|
-| **删除 Sandbox _name_？**（Delete Sandbox *name*?） | ⋯ › **删除…**（Delete…） | **这会停止并移除其运行时并释放其名称。已提交的项目历史会保留。已挂载的 Workspace 或正在运行的命令会阻止删除。**（This stops and removes its runtime and frees its name. Committed project history is kept. Mounted Workspaces or running commands prevent deletion.）→ **删除 Sandbox**（Delete Sandbox） | `sandbox remove` | 无：新建一个 Sandbox |
-| **删除 Sandbox _name_？**（Delete Sandbox *name*?）（逐项列出） | 已停止页面、[Sandbox 列表](components.md#sandbox-list)的行或它的预览里的 **删除…**（Delete…） | **将会丢失**（Will be lost）和 **不受影响**（Not affected），逐项列出；只有会丢东西时才要求输入名称；有命令在运行时显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）。见[确认对话框](components.md#confirm-dialog) | `sandbox remove` / `sandbox remove --force` | 无 |
-| **强制删除 Sandbox _name_？**（Force delete Sandbox *name*?） | 因为有 Workspace 挂载着或有命令在运行而删除被拒绝之后 | **…即使机器不可用，也会停止正在运行的命令并移除其运行时。未提交的 Workspace 改动可能丢失。**（…stops running commands and removes its runtime, even when the machine is unavailable. Uncommitted Workspace changes may be lost.）→ **强制删除 Sandbox**（Force delete Sandbox） | `sandbox remove --force` | 无 |
+| **删除 Sandbox _name_？**（Delete Sandbox *name*?） | ⋯ › **删除…**（Delete…）、已停止页面、[Sandbox 列表](components.md#sandbox-list)的行或它的预览里的 **删除…**（Delete…） | **将会丢失**（Will be lost）和 **不受影响**（Not affected），逐项列出；只有会丢东西或读不到改动时才要求输入名称；有命令在运行时（或被拒绝之后）显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）。见[确认对话框](components.md#confirm-dialog) | `sandbox remove` / `sandbox remove --force` | 无：新建一个 Sandbox |
 | [提交 *name*](#commit-dialog)（Commit *name*） | 窗格 ⋯ › **提交…**（Commit…） | 提交 Workspace | `workspace commit` | 无：提交会留在分支历史里 |
 
 ![删除 Sandbox guide-box？](../img/sandbox-delete.png)
 
-![强制删除 Sandbox guide-box？](../img/sandbox-force-delete.png)
-
 ![Sandbox 菜单](../img/sandbox-menu.png)
 
-如果因为有 Workspace 挂载着或有命令在运行而被拒绝，拒绝信息会留在[确认对话框](components.md#confirm-dialog)表单下方；如果返回的结果不确定，菜单会提供
+如果因为有 Workspace 挂载着或有命令在运行而被拒绝，拒绝信息会留在[确认对话框](components.md#confirm-dialog)表单下方并显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）；如果返回的结果不确定，菜单会提供
 **读取 Sandbox**（Read Sandbox），而不是让你再删一次。删除成功后页面回到你来的地方。
 
 ## 状态与提示

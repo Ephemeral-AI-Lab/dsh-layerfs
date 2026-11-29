@@ -178,18 +178,14 @@ Workspaces view points to **Sandbox folders**. A Sandbox on a stopped machine sa
 
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
-| **Delete Sandbox *name*?** | ⋯ › **Delete…** | **This stops and removes its runtime and frees its name. Committed project history is kept. Mounted Workspaces or running commands prevent deletion.** → **Delete Sandbox** | `sandbox remove` | None: create a new Sandbox |
-| **Delete Sandbox *name*?** (itemized) | **Delete…** on the stopped page, in a [Sandbox list](components.md#sandbox-list) row or its Peek | **Will be lost** and **Not affected**, item by item; the name is asked for only when something would be lost; **Also unmount Workspaces and stop running commands** when a command runs. See [Confirm dialog](components.md#confirm-dialog) | `sandbox remove` / `sandbox remove --force` | None |
-| **Force delete Sandbox *name*?** | After a delete refused because Workspaces are mounted or a command runs | **…stops running commands and removes its runtime, even when the machine is unavailable. Uncommitted Workspace changes may be lost.** → **Force delete Sandbox** | `sandbox remove --force` | None |
+| **Delete Sandbox *name*?** | ⋯ › **Delete…**, **Delete…** on the stopped page, in a [Sandbox list](components.md#sandbox-list) row or its Peek | **Will be lost** and **Not affected**, item by item; the name is asked for only when something would be lost or changes could not be read; **Also unmount Workspaces and stop running commands** when a command runs (or after a refusal). See [Confirm dialog](components.md#confirm-dialog) | `sandbox remove` / `sandbox remove --force` | None: create a new Sandbox |
 | [Commit *name*](#commit-dialog) | Pane ⋯ › **Commit…** | Commits the Workspace | `workspace commit` | None: the Commit stays in the Branch's history |
 
 ![Delete Sandbox guide-box?](img/sandbox-delete.png)
 
-![Force delete Sandbox guide-box?](img/sandbox-force-delete.png)
-
 ![The Sandbox menu](img/sandbox-menu.png)
 
-A delete refused because Workspaces are mounted or a command runs stays under the form in the [confirm dialog](components.md#confirm-dialog); after an
+A delete refused because Workspaces are mounted or a command runs stays under the form in the [confirm dialog](components.md#confirm-dialog) and reveals **Also unmount Workspaces and stop running commands**; after an
 uncertain answer the menu offers **Read Sandbox** instead of a second delete. After a delete
 the page returns to where you came from.
 
