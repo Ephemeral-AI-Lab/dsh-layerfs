@@ -479,7 +479,7 @@ function AddressField({ buttonRef, crumbs, t, onClick, onFocus, onBlur }: {
     <button ref={ref} type="button" className={css.addrField} data-squeezed={squeezed || undefined}
       onClick={onClick} onFocus={onFocus} onBlur={onBlur}
       aria-label={t('jumpTo')} title={t('jumpTo')}
-      aria-description={`${t('crumbsLabel')}: ${crumbs.map((c) => c.label).join(' › ')}`}
+      aria-description={t('crumbsDesc', { path: crumbs.map((c) => c.label).join(' › ') })}
       aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
       {showHome ? (
         <>

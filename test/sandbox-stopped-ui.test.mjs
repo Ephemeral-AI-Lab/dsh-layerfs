@@ -366,7 +366,7 @@ test('SandboxOverview renders SandboxStopped for stopped, removing StoppedDaemon
   assert.match(downHtml, /Workspace、未提交的改动和占用空间都要从机器读取，需等机器启动后才能显示。/)
   assert.match(downHtml, /data-workspace-row="main"/)
   assert.match(downHtml, /data-workspace-row="feat\/y"/)
-  assert.match(downHtml, /打开机器页/)
+  assert.match(downHtml, /查看机器详情/)
   assert.doesNotMatch(downHtml, /data-sandbox-disk=/)
   assert.doesNotMatch(downHtml, /启动机器/)
   assert.doesNotMatch(downHtml, /挂载 Workspace/)

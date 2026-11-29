@@ -234,7 +234,9 @@ function WorkspacesSection({
   const totalFiles = wsCounts.reduce<number>((sum, c) => sum + (c ?? 0), 0)
   const filesText = totalFiles === 1 ? t('changesOne') : t('changesN', { n: String(totalFiles) })
   const summary = info && workspaces.length > 0 ? [
-    busyCount > 0 ? t('sbovTileBusy', { n: String(busyCount) }) : t('sbovTileIdle'),
+    busyCount > 0
+      ? (busyCount === 1 ? t('sbovTileBusyOne') : t('sbovTileBusy', { n: String(busyCount) }))
+      : (workspaces.length === 1 ? t('sbovTileIdleOne') : t('sbovTileIdle')),
     allCounts ? (totalFiles === 0 ? t('sbovTileChangesNone') : t('sbWsUncommitted', { files: filesText })) : null,
   ].filter(Boolean) : []
 
@@ -301,7 +303,7 @@ function WorkspacesSection({
               <span role="columnheader">{t('sbWsColName')}</span>
               <span role="columnheader">{t('sbListColDoing')}</span>
               <span role="columnheader" className={css.sbWsHeadRight}>{t('sbListColChanges')}</span>
-              <span role="columnheader"><span className={uiCss.srOnly}>{t('sbActionsMenu')}</span></span>
+              <span role="columnheader"><span className={uiCss.srOnly}>{t('sbWsColActions')}</span></span>
             </div>
             {workspaces.map((ws) => {
               const label = workspaceName(ws)
@@ -467,7 +469,7 @@ function SpaceSideCard({
             <p className={css.mSpaceNote}>{fig.note}</p>
           ) : fig.parts ? (
             <>
-              <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+              <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(t('tipJoinNames'))}>
                 {fig.sum > 0 && fig.parts.map((x) => x.size > 0 && (
                   <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / fig.sum) * 100}%` }} />
                 ))}
@@ -522,7 +524,7 @@ function SpaceCard({
         <p className={css.mSpaceNote}>{fig.note}</p>
       ) : fig.parts ? (
         <>
-          <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(', ')}>
+          <div className={css.mSpaceBar} role="img" aria-label={fig.parts.map((x) => `${x.label} ${spaceSize(x.size)}`).join(t('tipJoinNames'))}>
             {fig.sum > 0 && fig.parts.map((x) => x.size > 0 && (
               <span key={x.key} className={css.mSpaceSeg} data-part={x.key} style={{ width: `${(x.size / fig.sum) * 100}%` }} />
             ))}

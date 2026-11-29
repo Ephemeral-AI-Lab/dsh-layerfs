@@ -143,8 +143,20 @@ export function storeTabWarnings(
   if (warnStores.length) storeWarnings.push({ kind: 'storeWarning', dot: 'warning', n: warnStores.length, line: t('tipStoresWarn', { n: String(warnStores.length), names: formatWarningNames(warnStores, t) }) })
 
   const projectWarnings: TabWarning[] = []
-  if (dangerProjects.length) projectWarnings.push({ kind: 'storeDanger', dot: 'error', n: dangerProjects.length, line: t('tipProjectsError', { n: String(dangerProjects.length), names: formatWarningNames(dangerProjects, t) }) })
-  if (warnProjects.length) projectWarnings.push({ kind: 'storeWarning', dot: 'warning', n: warnProjects.length, line: t('tipProjectsWarn', { n: String(warnProjects.length), names: formatWarningNames(warnProjects, t) }) })
+  if (dangerProjects.length) {
+    const names = formatWarningNames(dangerProjects, t)
+    const line = dangerProjects.length === 1
+      ? t('tipProjectsErrorOne', { names })
+      : t('tipProjectsError', { n: String(dangerProjects.length), names })
+    projectWarnings.push({ kind: 'storeDanger', dot: 'error', n: dangerProjects.length, line })
+  }
+  if (warnProjects.length) {
+    const names = formatWarningNames(warnProjects, t)
+    const line = warnProjects.length === 1
+      ? t('tipProjectsWarnOne', { names })
+      : t('tipProjectsWarn', { n: String(warnProjects.length), names })
+    projectWarnings.push({ kind: 'storeWarning', dot: 'warning', n: warnProjects.length, line })
+  }
 
   return { storeWarnings, projectWarnings }
 }

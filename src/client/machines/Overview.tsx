@@ -111,7 +111,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
             <div
               className={css.mSpaceBar}
               role="img"
-              aria-label={barParts.map((p) => `${t(PART_LABEL[p.key])} ${p.bytes == null ? '—' : spaceSize(p.bytes)}`).join(', ')}
+              aria-label={barParts.map((p) => `${t(PART_LABEL[p.key])} ${p.bytes == null ? '—' : spaceSize(p.bytes)}`).join(t('tipJoinNames'))}
             >
               {barSegs.map((p) => (
                 <span
