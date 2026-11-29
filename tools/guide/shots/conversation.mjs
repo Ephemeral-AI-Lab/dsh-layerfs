@@ -142,7 +142,8 @@ export default [
     clip: (p) => p.getByRole('button', { name: 'Show DSH workspaces' }).first().locator('xpath=ancestor::*[.//ul[contains(@class,"list_projects")]][1]'),
   },
   {
-    // 390x844: Filters replaces the toolbar and the timeline folds to one summary line
+    // 390x844: Filters replaces the toolbar and the timeline starts folded to its header
+    // (chevron, name and counts; there is no separate summary line any more)
     file: 'conversation-phone', size: '390x844',
     run: async (page, h) => {
       await h.session(SESSION)
