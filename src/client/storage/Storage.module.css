@@ -302,8 +302,6 @@
 }
 
 .table thead th {
-  box-sizing: border-box;
-  height: 32px;
   padding: 8px 16px 7.5px;
   line-height: 16px;
   font-weight: 400;
