@@ -1432,7 +1432,6 @@
   }
 
   .timelineName {
-    margin-left: auto;
     color: var(--dsw-alias-label-tertiary);
     font-size: 12px;
     white-space: nowrap;

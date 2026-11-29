@@ -14,6 +14,16 @@ export const OPEN_RECENT_TURNS = 3
 /** Rows rendered before "Show more". */
 export const ROW_PAGE = 400
 
+/**
+ * Whether the timeline starts open. A session's remembered choice wins; a
+ * phone starts folded; otherwise the stored choice, then a page with more than
+ * one turn (turn 0 is the base checkpoint, not a turn). Pure: the caller reads
+ * the phone and storage.
+ */
+export function resolveTimelineOpen({ phone, remembered, stored, turns }: { phone: boolean, remembered?: boolean, stored?: boolean, turns: number }): boolean {
+  return remembered ?? (phone ? false : stored ?? turns > 1)
+}
+
 /** Records the answer carries; older ones may still be unread (`hasMore` names their cursor). */
 export function loadedRecords(answer: TrajectoryAnswer): number {
   return answer.turns.reduce((n, turn) => n + turn.records.length, 0)
