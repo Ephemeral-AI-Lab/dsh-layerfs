@@ -320,8 +320,8 @@ Used by:
 - **Compact…** (plain, `store compact`).
 - Bucket **Disconnect** (`backup disconnect`).
 - Project **Delete** (typed name, `project delete`).
-- **Close Sandbox** (Project › Sandboxes; `sandbox remove`), and **Delete Sandbox** / **Force delete Sandbox** from the Sandbox page head's ⋯ (`sandbox remove` / `sandbox remove --force`).
-- **Delete Sandbox *name*?** from the [Sandbox list](#sandbox-list), its Peek and a stopped Sandbox's page: **Will be lost** (each Workspace's uncommitted changes with their files and size, a running command that will be interrupted, or **No uncommitted changes; nothing will be lost**) and **Not affected** (committed work on its Branches, **Frees *size* of disk space**). The name is asked for only when something would be lost or the changes could not be read; **Also unmount Workspaces and stop running commands** shows when a command runs (`sandbox remove` / `sandbox remove --force`).
+- **Close Sandbox** (Project › Sandboxes; `sandbox remove`).
+- **Delete Sandbox *name*?** from the Sandbox page head's ⋯, the [Sandbox list](#sandbox-list), its Peek and a stopped Sandbox's page: **Will be lost** (each Workspace's uncommitted changes with their files and size, a running command that will be interrupted, or **No uncommitted changes; nothing will be lost**) and **Not affected** (committed work on its Branches, **Frees *size* of disk space**). The name is asked for only when something would be lost or the changes could not be read; **Also unmount Workspaces and stop running commands** shows when a command runs or after a refusal (`sandbox remove` / `sandbox remove --force`).
 - **Stop *machine*?** from every Stop button and menu item (plain, `machine stop`).
 - Logs **Reset…** (`logs.reset`).
 - Doctor **Delete project** (`project delete`).

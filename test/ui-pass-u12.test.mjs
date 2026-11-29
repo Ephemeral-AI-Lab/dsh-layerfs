@@ -628,9 +628,10 @@ test('M5: the record-only remove names the Stores it holds', () => {
 })
 
 test('M8/M1: Delete Sandbox titles and the platform Create name their resource', () => {
-  for (const lang of ['en', 'zh']) for (const key of ['deleteTitle', 'forceDeleteTitle', 'delTitle']) assert.match(M.machineLocales[lang][key], /\{name\}/, `${lang} ${key}`)
+  for (const lang of ['en', 'zh']) assert.match(M.machineLocales[lang].delTitle, /\{name\}/, `${lang} delTitle`)
   assert.match(src('src/client/machines/DeleteSandbox.tsx'), /title=\{t\('delTitle', \{ name \}\)\}/)
   assert.match(src('src/client/machines/Sandboxes.tsx'), /<DeleteSandboxDialog name=\{name\}/)
+  assert.match(src('src/client/machines/SandboxHeader.tsx'), /<DeleteSandboxDialog\b/)
   assert.match(src('src/client/machines/AddMachineDialog.tsx'), /aria-label=\{t\('createPlatformNamed', \{ platform: kind\(p\.platform\) \}\)\}/)
   for (const lang of ['en', 'zh']) assert.match(M.machineLocales[lang].createPlatformNamed, /\{platform\}/)
 })

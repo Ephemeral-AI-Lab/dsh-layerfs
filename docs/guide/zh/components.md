@@ -1,4 +1,4 @@
-<!-- source: f58d9f6746a1 -->
+<!-- source: dc05550d4e22 -->
 # 组件
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -300,8 +300,8 @@ Store 页面头部下方、Store 卡片的状态行里，以及在[诊断](healt
 - **压缩…**（Compact…，普通确认，`store compact`）。
 - 存储桶的 **断开连接**（Disconnect，`backup disconnect`）。
 - 项目的 **删除**（Delete，输入名称，`project delete`）。
-- **关闭 Sandbox**（Close Sandbox，项目 › Sandbox；`sandbox remove`），以及 Sandbox 页头部 ⋯ 里的 **删除 Sandbox** / **强制删除 Sandbox**（Delete Sandbox / Force delete Sandbox，`sandbox remove` / `sandbox remove --force`）。
-- 从 [Sandbox 列表](#sandbox-list)、它的预览和已停止 Sandbox 的页面打开的 **删除 Sandbox *name*？**（Delete Sandbox *name*?）：**将会丢失**（Will be lost：每个 Workspace 未提交的改动及其文件和大小、会被中断的正在执行的命令，或 **没有未提交的改动，不会丢失数据**，No uncommitted changes; nothing will be lost）和 **不受影响**（Not affected：分支上已提交的内容，**释放 *size* 磁盘空间**，Frees *size* of disk space）。只有会丢东西、或读不到改动时才要求输入名称；有命令在运行时显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）（`sandbox remove` / `sandbox remove --force`）。
+- **关闭 Sandbox**（Close Sandbox，项目 › Sandbox；`sandbox remove`）。
+- 从 Sandbox 页头部的 ⋯、[Sandbox 列表](#sandbox-list)、它的预览和已停止 Sandbox 的页面打开的 **删除 Sandbox *name*？**（Delete Sandbox *name*?）：**将会丢失**（Will be lost：每个 Workspace 未提交的改动及其文件和大小、会被中断的正在执行的命令，或 **没有未提交的改动，不会丢失数据**，No uncommitted changes; nothing will be lost）和 **不受影响**（Not affected：分支上已提交的内容，**释放 *size* 磁盘空间**，Frees *size* of disk space）。只有会丢东西、或读不到改动时才要求输入名称；有命令在运行或被拒绝后显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）（`sandbox remove` / `sandbox remove --force`）。
 - 每个停止按钮和菜单项打开的 **停止 *machine*？**（Stop *machine*?，普通确认，`machine stop`）。
 - 日志的 **重置…**（Reset…，`logs.reset`）。
 - 诊断页的 **删除项目**（Delete project，`project delete`）。

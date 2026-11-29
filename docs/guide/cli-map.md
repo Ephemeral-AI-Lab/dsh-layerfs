@@ -188,9 +188,7 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | Sandbox page | `Home › Sandboxes › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (read) |
 | Sandbox Overview: Workspaces' uncommitted files | `… › <sandbox> › Overview` | `GET /api/sandbox-activity?names=<sandbox>` | `sandbox get --detail`, `workspace status --detail` (read) |
 | **Diagnose** | Sandbox ⋯ | Doctor | `sandbox doctor` |
-| **Delete…** → **Delete Sandbox** | Sandbox ⋯ | `DELETE /api/sandboxes/:id` | `sandbox remove` (a conversation's Sandbox: `workspace status`, `workspace commit`, `sandbox remove --force`) |
-| **Delete…** → **Delete** (itemized) | Sandbox list row ⋯, Peek, stopped Sandbox page, board row ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` (`--force` with **Also unmount Workspaces and stop running commands**) |
-| **Force delete Sandbox** | after a refused delete | `DELETE /api/sandboxes/:id?force=1` | `sandbox remove --force` |
+| **Delete…** → **Delete** | Sandbox ⋯, Sandbox list row ⋯, Peek, stopped Sandbox page, board row ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` (`--force` with **Also unmount Workspaces and stop running commands**; a conversation's Sandbox: `workspace status`, `workspace commit`, `sandbox remove --force`) |
 | **Continue in a new Sandbox** → **Create** | stopped Sandbox page | `POST /api/projects/:id/sandboxes` `{mount}` | `sandbox create --mount <branch>` |
 | **Start machine** | Sandbox head, machine stopped | `POST /api/machines/:id/start` | `machine start` |
 | New workspace: Branch list | `… › <sandbox> › Workspaces` form | `GET /api/projects/:id/branches` | `branch list`, `branch get` (read) |
