@@ -39,7 +39,8 @@ import { liveOf, spaceAnswer, type MachineSpace, type MachineSpaceView, type Mac
 import { Answer, cliFeatures, featuresOf, fixOf, pages, refuse, type CliFeatures, type RouteHost } from './util.ts'
 import { ImageLoads, type LoadReport } from './image-loads.ts'
 import { createPhase, legacySandbox, workspaceProjects } from './projects.ts'
-import { attachedOf, companionsOf, isHostName, machineOf, opOf, unreadableRecord, probedRecord } from '../layerfs/machine-records.ts'
+import { attachedOf, companionsOf, HOST_MACHINE, isHostName, machineOf, opOf, unreadableRecord, probedRecord } from '../layerfs/machine-records.ts'
+import { HOST_ENVIRONMENT } from '../layerfs/sandbox-records.ts'
 import { PROBE_TIMEOUT_MS } from '../layerfs/cli.ts'
 
 export { machineOf, opOf, STATES } from '../layerfs/machine-records.ts'
@@ -316,7 +317,9 @@ export function sandboxOf(b: any, named?: ReadonlyMap<string, string> | null) {
   const projects = new Set<string>()
   if (named) for (const [ws, project] of named) if (ws.startsWith(`${name}:`)) projects.add(project)
   return {
-    name, machine: text(b.machine), project: text(b.project), stores, projects: [...projects].sort(),
+    // the host environment (host mode) is the host machine's; a plain list row names no machine
+    name, machine: text(b.machine) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null), project: text(b.project), stores, projects: [...projects].sort(),
+    ...(name === HOST_ENVIRONMENT ? { builtin: true } : {}),
     workspaces: workspaces ? workspaces.length : null, branches, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform),
     ...(legacySandbox(b) ? { legacy: true } : {}),
   }

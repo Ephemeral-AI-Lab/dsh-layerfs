@@ -788,6 +788,9 @@ export function sandboxStores(s: { project?: string | null, stores?: readonly st
  * What a Sandbox holds, in a line: its Workspaces' projects (`<store>/<project>`),
  * else the Stores its daemons serve, else '' (a new Sandbox holds nothing yet).
  */
+/** The built-in host environment (LayerFS host mode): Workspaces mounted on this host; never deleted, only unmounted. */
+export function builtinSandbox(name: string): boolean { return name === 'host' }
+
 export function sandboxPlace(s: { project?: string | null, projects?: readonly string[] | null, stores?: readonly string[] | null, workspaces?: unknown }): string {
   const projects = sandboxProjects(s)
   return projects.length ? projects.join(', ') : sandboxStores(s).join(', ')

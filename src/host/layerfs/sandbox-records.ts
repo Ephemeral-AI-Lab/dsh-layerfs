@@ -18,6 +18,14 @@ import { pages } from './cli.ts'
  * count of its `workspace list` rows) and serves no Store, or when a refusal
  * says so. Never read from its name.
  */
+/**
+ * The built-in host environment (LayerFS b09f95fb51, host mode): Workspaces
+ * mounted on this host with no Sandbox (`workspace mount <project> <branch>
+ * --host [--path P]`, handles `host:<name>`). `sandbox list` names it once it
+ * holds a Workspace; it runs on the host machine and is never removed.
+ */
+export const HOST_ENVIRONMENT = 'host'
+
 export function legacySandbox(s: any, records = 0): boolean {
   if (!s || typeof s !== 'object') return false
   if (s.layout === 3 || s.legacy === true) return true

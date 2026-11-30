@@ -16,7 +16,7 @@ import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from '.
 import { FreeSpaceDialog } from './MachineImages.tsx'
 import { useMachineStats } from './MachineStats.tsx'
 import {
-  BUILT_IN_NAMES, SANDBOX_NAME, clearingCall, gib, opWords, projectRef, sandboxProjects, shortImage, stateLook, supports,
+  BUILT_IN_NAMES, SANDBOX_NAME, builtinSandbox, clearingCall, gib, opWords, projectRef, sandboxProjects, shortImage, stateLook, supports,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView, type ProjectSummary, type SandboxActivity, type SandboxInfo,
 } from './model.ts'
 import { hostGlyphOs, machineBlock, osOfView } from './needs.ts'
@@ -165,16 +165,20 @@ export function SandboxMenu({ name, op, closing, onOpen, onDeleted }: { name: st
   const { t } = useMachinesContext()
   const { busy, close, uncertain } = closing
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // the built-in host environment is never deleted: only its Workspaces unmount
+  if (builtinSandbox(name) && !onOpen) return null
   return (
     <>
       <MoreMenu label={t('moreForSandbox', { name })} disabled={busy}>
         {(dismiss) => (
           <>
             {onOpen && <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { dismiss(); onOpen() }}>{t('open')}</MenuItemButton>}
-            <MenuItemButton danger separatorBefore={!!onOpen} icon={<IconTrashOutlineRegular size={14} />} disabled={busy || (!!op && !op.uncertain)}
-              onSelect={() => { dismiss(); if (uncertain) void close(false); else setConfirmOpen(true) }}>
-              {uncertain ? t('readSandbox') : t('actDelete')}
-            </MenuItemButton>
+            {!builtinSandbox(name) && (
+              <MenuItemButton danger separatorBefore={!!onOpen} icon={<IconTrashOutlineRegular size={14} />} disabled={busy || (!!op && !op.uncertain)}
+                onSelect={() => { dismiss(); if (uncertain) void close(false); else setConfirmOpen(true) }}>
+                {uncertain ? t('readSandbox') : t('actDelete')}
+              </MenuItemButton>
+            )}
           </>
         )}
       </MoreMenu>

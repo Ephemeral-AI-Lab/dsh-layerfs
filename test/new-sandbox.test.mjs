@@ -489,6 +489,42 @@ test('host createSandbox (records layout 4): an environment with no project, the
     assert.deepEqual(seen, [['mount', 's1/p', 'draft', { sandbox: 'b2', name: 'w' }]])
     const unnamed = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/b2/workspaces', body: { branch: 'draft' } })
     assert.equal(unnamed.status, 400)
+    // no `--host` in this CLI: the host environment is refused, nothing runs
+    seen.length = 0
+    const noHost = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'draft' } })
+    assert.equal(noHost.status, 501)
+    assert.deepEqual(seen, [])
+  } finally {
+    rmSync(rootDir, { recursive: true, force: true })
+  }
+})
+
+test('host mount (host mode, LayerFS b09f95fb51): the `host` environment mounts with --host [--path], never --sandbox host; it is never removed', async () => {
+  const seen = []
+  const lfs = {
+    branch: { fork: async (...args) => { seen.push(['fork', ...args]); return {} } },
+    workspace: { mount: async (...args) => { seen.push(['mount', ...args]); return { workspace: `host:${args[2].name ?? args[1]}`, path: '/h' } } },
+    sandbox: { remove: async (...args) => { seen.push(['remove', ...args]); return {} } },
+  }
+  const rootDir = mkdtempSync(join(tmpdir(), 'dsh-host-mount-'))
+  const calls = [
+    { family: 'sandbox', call: 'create', args: [{ name: 'name', kind: 'name' }], options: [{ name: 'machine', kind: 'name' }, { name: 'workspaces', kind: 'int' }] },
+    { family: 'workspace', call: 'mount', args: [{ name: 'project', kind: 'project' }, { name: 'branch', kind: 'name' }], options: [{ name: 'sandbox', kind: 'name' }, { name: 'host', kind: 'flag' }, { name: 'path', kind: 'path' }, { name: 'name', kind: 'name' }] },
+  ]
+  const t = testHost({ lfs, root: rootDir, home: join(rootDir, 'home'), discovery: async () => ({ identity: { version: '2.0.0-test', features: [] }, calls }) })
+  const groups = R.createGroups(t.host, async () => ({}))
+  try {
+    const a = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'draft', fork: true } })
+    assert.equal(a.status, 200, JSON.stringify(a.body))
+    assert.equal(a.body.workspace, 'host:draft')
+    const b = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/q', branch: 'b2', name: 'w', path: '/Users/me/w' } })
+    assert.equal(b.status, 200, JSON.stringify(b.body))
+    assert.deepEqual(seen, [['fork', 's1/p', 'draft', 'main'], ['mount', 's1/p', 'draft', { host: true }], ['mount', 's1/q', 'b2', { host: true, path: '/Users/me/w', name: 'w' }]])
+    seen.length = 0
+    assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'x', path: 'rel/dir' } })).status, 400, 'an absolute path')
+    assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { branch: 'x' } })).status, 400, 'names its project')
+    assert.equal((await R.handle(groups, { method: 'DELETE', path: '/api/sandboxes/host' })).status, 400, 'the host environment is never removed')
+    assert.deepEqual(seen, [])
   } finally {
     rmSync(rootDir, { recursive: true, force: true })
   }

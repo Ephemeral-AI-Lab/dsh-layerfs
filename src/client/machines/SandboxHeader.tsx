@@ -16,7 +16,7 @@ import { dateTime } from '../ui/locale-sync.ts'
 import { useMachinesContext } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { SandboxGlyph } from './icons.tsx'
-import { sandboxPlace, type MachineInfo, type MachineSandbox, type SandboxInfo, type SandboxState as SandboxUiState } from './model.ts'
+import { builtinSandbox, sandboxPlace, type MachineInfo, type MachineSandbox, type SandboxInfo, type SandboxState as SandboxUiState } from './model.ts'
 import { PowerButton, useMachineRun } from './parts.tsx'
 import { NewSandboxDialog, sandboxContinueState, type useClose } from './Sandboxes.tsx'
 import { SandboxState } from './SandboxState.tsx'
@@ -103,15 +103,17 @@ export function SandboxHeader({
               <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
                 {copied ? t('copied') : t('actCopyName')}
               </MenuItemButton>
-              <MenuItemButton
-                danger={!closing.uncertain}
-                separatorBefore
-                icon={<IconCloseOutlineRegular size={14} />}
-                disabled={closing.busy}
-                onSelect={() => { dismiss(); if (closing.uncertain) void closing.close(false); else setConfirmDelete(true) }}
-              >
-                {closing.uncertain ? t('readSandbox') : t('actDelete')}
-              </MenuItemButton>
+              {!builtinSandbox(name) && (
+                <MenuItemButton
+                  danger={!closing.uncertain}
+                  separatorBefore
+                  icon={<IconCloseOutlineRegular size={14} />}
+                  disabled={closing.busy}
+                  onSelect={() => { dismiss(); if (closing.uncertain) void closing.close(false); else setConfirmDelete(true) }}
+                >
+                  {closing.uncertain ? t('readSandbox') : t('actDelete')}
+                </MenuItemButton>
+              )}
             </>
           )
         )}

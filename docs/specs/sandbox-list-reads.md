@@ -147,6 +147,25 @@ then mounts `mount` from the project (job phase `mount`). `POST
 /api/sandboxes/:name/workspaces { project, branch, fork?, name? }` names the
 project.
 
+### Host mode: the built-in `host` environment
+
+LayerFS b09f95fb51 also mounts a Workspace straight on this host, with no
+Sandbox: `workspace mount <project> <branch> --host [--path P]`, handle
+`host:<name>`, at `<home>/sandbox/host/workspaces/<name>` unless `--path` names
+an empty folder. `features.hostMode` is true when `workspace mount` takes `host`.
+
+- `POST /api/sandboxes/host/workspaces` `{ project, branch, fork?, name?, path? }`
+  (the ordinary mount route, Sandbox name `host`) sends `--host [--path P]`,
+  never `--sandbox host`. `path` is absolute; `fork` forks the Branch from main
+  first. Without `hostMode` it is refused 501 `Unsupported` and nothing runs.
+  The answer is the CLI's `{ workspace: 'host:<name>', path }`.
+- `sandbox list` names `host` once it holds a Workspace (its `stores`, its
+  Workspaces; `--detail` rows name `machine`). Rows and `GET /api/sandboxes/host`
+  carry `builtin: true` and the host machine (`sandbox get host` names no
+  machine); its stats name no daemon, so no daemon is judged ended.
+- It is never removed: `DELETE /api/sandboxes/host` is refused 400 (LayerFS
+  refuses too) and the client offers no Delete for it; its Workspaces unmount.
+
 ## Client
 
 | View | Read | Key / refresh |

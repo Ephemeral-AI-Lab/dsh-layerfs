@@ -45,7 +45,7 @@ const viewLfs = (extra = {}, sandboxes = []) => ({
 
 const NO_INSPECT = { machineLog: false, sandboxLog: false, files: false, machineFiles: false, machineStats: false }
 /** The features read from one call or option each (layerfs-project#164, #180): absent from this table's CLIs. */
-const NO_OBSERVE = { machineSpace: false, storeUpgrade: false, storeFormat: false, formats: null }
+const NO_OBSERVE = { machineSpace: false, hostMode: false, storeUpgrade: false, storeFormat: false, formats: null }
 const NONE = { forceStop: false, images: false, imageLoad: false, imagePrune: false, imageRefs: false, createProgress: false, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE }
 
 test('features: the machines view says what the pinned CLI has, Stage 1 only with every piece', async () => {
@@ -71,13 +71,17 @@ test('features: featuresOf reads the call table and identity; `image` of kind te
   const store = (call, withs) => ({ family: 'store', call, args: [], options: [], form: { with: Object.fromEntries(withs.map((w) => [w, {}])) } })
   const upgraded = featuresOf({ calls: [...PINNED, store('upgrade', []), store('get', ['live', 'stats', 'format']), store('list', ['stats', 'format'])], identity: { features: [], formats: { sqlite: 3, postgresql: 4 } } })
   assert.deepEqual([upgraded.storeUpgrade, upgraded.storeFormat, upgraded.formats], [true, true, { sqlite: 3, postgresql: 4 }])
+  // host mode (records layout 4): `workspace mount` takes `host`
+  const mount = (options) => ({ family: 'workspace', call: 'mount', args: [], options: options.map((name) => ({ name })) })
+  assert.equal(featuresOf({ calls: [mount(['sandbox', 'host', 'path'])] }).hostMode, true)
+  assert.equal(featuresOf({ calls: [mount(['sandbox'])] }).hostMode, false)
   const half = featuresOf({ calls: [store('get', ['format']), store('list', ['stats'])], identity: { formats: { sqlite: 'x' } } })
   assert.deepEqual([half.storeUpgrade, half.storeFormat, half.formats], [false, false, null], 'format needs both reads; a malformed formats is none')
   // records layout 4: `workspace mount --sandbox` and a `sandbox create` that names no project
   const create = (args) => ({ family: 'sandbox', call: 'create', args, options: [{ name: 'machine', kind: 'name' }, { name: 'workspaces', kind: 'int' }] })
-  const mount = { family: 'workspace', call: 'mount', args: [{ name: 'project', kind: 'project' }, { name: 'branch', kind: 'name' }], options: [{ name: 'sandbox', kind: 'name' }] }
-  assert.equal(featuresOf({ calls: [create([{ name: 'name', kind: 'name' }]), mount] }).sandboxEnvironments, true)
-  assert.equal(featuresOf({ calls: [create([{ name: 'project', kind: 'project' }, { name: 'name', kind: 'name' }]), mount] }).sandboxEnvironments, false, 'a create that still names a project is the earlier layout')
+  const envMount = { family: 'workspace', call: 'mount', args: [{ name: 'project', kind: 'project' }, { name: 'branch', kind: 'name' }], options: [{ name: 'sandbox', kind: 'name' }] }
+  assert.equal(featuresOf({ calls: [create([{ name: 'name', kind: 'name' }]), envMount] }).sandboxEnvironments, true)
+  assert.equal(featuresOf({ calls: [create([{ name: 'project', kind: 'project' }, { name: 'name', kind: 'name' }]), envMount] }).sandboxEnvironments, false, 'a create that still names a project is the earlier layout')
   assert.equal(featuresOf({ calls: [create([{ name: 'name', kind: 'name' }])] }).sandboxEnvironments, false, 'no mount --sandbox, no layout 4')
 })
 

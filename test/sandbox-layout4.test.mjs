@@ -20,6 +20,7 @@ await build({
       "export { legacySandbox, workspaceProjects, workspaceRecords } from './src/host/layerfs/sandbox-records.ts'",
       "export { sandboxOf } from './src/host/routes/machines.ts'",
       "export { sandboxInfo } from './src/host/routes/projects.ts'",
+      "export { processOf } from './src/host/routes/observed.ts'",
       "export { sandboxPlace, sandboxProjects, sandboxStores } from './src/client/machines/model.ts'",
     ].join('\n'),
     resolveDir: root,
@@ -83,4 +84,16 @@ test('client: what a Sandbox holds, from its Workspaces\' projects, else its Sto
   assert.equal(M.sandboxPlace({ stores: ['s1'], projects: [] }), 's1')
   assert.equal(M.sandboxPlace({ stores: ['s1'], projects: ['s1/a', 's1/b'] }), 's1/a, s1/b')
   assert.equal(M.sandboxPlace({ stores: [] }), '')
+})
+
+test('host mode: the built-in `host` environment is the host machine\'s, marked builtin; its stats name no daemon, so none is judged', () => {
+  const row = M.sandboxOf({ sandbox: 'host', stores: ['s1'], workspaces: [{ workspace: 'host:w', branch: 'w' }] }, new Map([['host:w', 's1/p']]))
+  assert.equal(typeof row.machine, 'string')
+  assert.ok(row.machine.endsWith('-host'), row.machine)
+  assert.deepEqual([row.builtin, row.legacy, row.projects, row.workspaces], [true, undefined, ['s1/p'], 1])
+  const info = M.sandboxInfo({ sandbox: 'host', state: 'ready', workspaces: [{ workspace: 'host:w', branch: 'w' }] }, [{ workspace: 'host:w', branch: 'w' }])
+  assert.deepEqual([info.builtin, info.machine, info.legacy], [true, row.machine, undefined])
+  assert.equal(M.sandboxOf({ sandbox: 'box', machine: 'docker' }).builtin, undefined)
+  assert.deepEqual(M.processOf({ stats: { usage_reason: 'host_process', workspaces: [] } }).daemon, undefined, 'no daemon key: no word on a daemon')
+  assert.equal(M.processOf({ stats: { daemon: null } }).daemon, null)
 })

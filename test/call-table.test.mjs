@@ -247,6 +247,8 @@ const GATED = [
   // `sandboxEnvironments` picks the call shape: create with `--workspaces`, mount with `<project> <branch> --sandbox`;
   // an earlier CLI's `sandbox create <project> <name> --mount` only without it
   { site: /^(sandbox\.create option (workspaces|mount)|workspace\.mount option sandbox)$/, file: 'src/host/routes/projects.ts', gate: /sandboxEnvironments|\benvironments\b/, lines: 12 },
+  // host mode (LayerFS b09f95fb51): `workspace mount --host [--path P]` behind features.hostMode
+  { site: /^workspace\.mount option (host|path)$/, file: 'src/host/routes/projects.ts', gate: /features\.hostMode/, lines: 10 },
   { site: /^workspace\.mount option sandbox$/, file: 'src/host/sessions/service.ts', gate: /\benvironments\b/, lines: 3 },
   { site: /^home\.get --(with|detail)$/, file: 'src/host/routes/doctor.ts', gate: /const hasTree = hasTreeRead\(\(await this\.host\.discover\(\)\)\.calls\)\n\s+if \(!hasTree\) throw refuse\(501, 'Unsupported'/, lines: 6 },
 ]

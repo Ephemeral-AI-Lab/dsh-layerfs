@@ -12,7 +12,7 @@ import type { Translate } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { SandboxState } from './SandboxState.tsx'
 import { spaceSize } from './space.ts'
-import { sandboxProjects, sandboxStores } from './model.ts'
+import { builtinSandbox, sandboxProjects, sandboxStores } from './model.ts'
 import type { ResolvedSandboxRow, SandboxListTab } from './SandboxList.tsx'
 import css from './sandbox-list.module.css'
 
@@ -307,15 +307,17 @@ export function SandboxPeek({
                 {t('actDetails')}
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className={css.dangerGhost}
-              icon={<IconTrashOutlineRegular size={13} />}
-              onClick={() => onDelete(s.name)}
-            >
-              {t('actDelete')}
-            </Button>
+            {!builtinSandbox(s.name) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={css.dangerGhost}
+                icon={<IconTrashOutlineRegular size={13} />}
+                onClick={() => onDelete(s.name)}
+              >
+                {t('actDelete')}
+              </Button>
+            )}
           </div>
         )}
       </aside>

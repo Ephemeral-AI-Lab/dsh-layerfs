@@ -295,7 +295,8 @@ export function processOf(record: any): {
   const s = record.stats
   if (!s || typeof s !== 'object') return { daemon: null, usage: null }
   const d = s.daemon
-  out.daemon = d && typeof d === 'object' ? { pid: count(d.pid), startedAt: msOf(d.started_at) } : null
+  // the host environment's stats name no daemon at all (its Store daemons run on the host): no word either
+  if ('daemon' in s) out.daemon = d && typeof d === 'object' ? { pid: count(d.pid), startedAt: msOf(d.started_at) } : null
   // records layout 4: the Sandbox is an environment with one daemon per Store (`daemons`), and
   // `stats.daemon` names no process (`{ pid: null, started_at: null }`): that is no word on whether
   // anything ended, so it is left out (the page goes by `daemons` and the sampler's `live`)

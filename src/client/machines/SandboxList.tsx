@@ -23,7 +23,7 @@ import { agoWords } from './images.ts'
 import { locales } from './locale.ts'
 import { unitsOf, upTime } from './metrics.ts'
 import {
-  sandboxActivitySummary, sandboxPlace, sandboxProjects, sandboxSpaceCell, sandboxState, sandboxStores,
+  builtinSandbox, sandboxActivitySummary, sandboxPlace, sandboxProjects, sandboxSpaceCell, sandboxState, sandboxStores,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
   type SandboxActivity, type SandboxState as SandboxUiState,
 } from './model.ts'
@@ -429,9 +429,11 @@ function RowActions({ r, t, onOpen, onOpenMachine, onDelete }: {
             <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { close(); void copyText(name) }}>
               {t('actCopyName')}
             </MenuItemButton>
-            <MenuItemButton danger separatorBefore icon={<IconTrashOutlineRegular size={14} />} onSelect={() => { close(); onDelete(name) }}>
-              {t('actDelete')}
-            </MenuItemButton>
+            {!builtinSandbox(name) && (
+              <MenuItemButton danger separatorBefore icon={<IconTrashOutlineRegular size={14} />} onSelect={() => { close(); onDelete(name) }}>
+                {t('actDelete')}
+              </MenuItemButton>
+            )}
           </>
         )}
       </MoreMenu>

@@ -40,7 +40,7 @@ import { HOST_MACHINE, companionsOf, isHostName, machineRows, msAt, opOf } from 
 import { Answer, PAGE, cliFeatures, fixOf, invalidateSandbox, keyOf, pages, projectRef, refuse, sandboxObservation, type RouteHost } from './util.ts'
 import { processOf, usageOf, type Usage } from './observed.ts'
 import { SandboxCreates, type Report } from './sandbox-creates.ts'
-import { legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
+import { HOST_ENVIRONMENT, legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
 
 export { legacySandbox, workspaceProjects, workspaceRecords }
 
@@ -211,7 +211,9 @@ export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?:
     ...(Array.isArray(s.daemons) ? { daemons: s.daemons.filter((d: any) => typeof d?.store === 'string').map(daemonOf) } : {}),
     ...(legacySandbox(s) ? { legacy: true } : {}),
     image: s.image ?? null,
-    machine: s.machine ?? null,
+    // `sandbox get host` names no machine: the host environment is the host machine's
+    machine: s.machine ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null),
+    ...(name === HOST_ENVIRONMENT ? { builtin: true } : {}),
     created: msAt(s.created_at),
     // the daemon's control admission and retained failures (`--with stats`, best effort)
     daemonCapacity: stats?.daemon_capacity ?? null,
@@ -868,12 +870,24 @@ export class Projects {
    * An earlier LayerFS (one project per Sandbox) takes no `project`. Answers
    * workspace.mount's result.
    */
-  async mount(sandbox: string, { project: rawProject, branch, fork = false, name }: any = {}) {
+  async mount(sandbox: string, { project: rawProject, branch, fork = false, name, path, host = false }: any = {}) {
     if (typeof sandbox !== 'string' || !sandbox) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
     checkBranch(branch)
     if (branch === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
     const lfs = this.lfs
-    const environments = (await cliFeatures(this.host)).sandboxEnvironments
+    const features = await cliFeatures(this.host)
+    const environments = features.sandboxEnvironments
+    // host mode: the built-in `host` environment (or `host: true`) mounts on this host, `--host [--path P]`
+    if (host === true || sandbox === HOST_ENVIRONMENT) {
+      if (!features.hostMode) throw refuse(501, 'Unsupported', 'The pinned LayerFS mounts Workspaces only in Sandboxes: pin one with host mode to mount on this host.')
+      if (path !== undefined && path !== null && (typeof path !== 'string' || !isAbsolute(path))) throw refuse(400, 'InvalidInput', 'The host path is an absolute folder (an empty one of yours).')
+      const key = typeof rawProject === 'string' && rawProject ? projectRef(rawProject).key : null
+      if (!key) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
+      if (fork) await lfs.branch.fork(key, branch, 'main')
+      try {
+        return await lfs.workspace.mount(key, branch, { host: true, ...(path ? { path } : {}), ...(name ? { name } : {}) })
+      } finally { invalidateSandbox(lfs, HOST_ENVIRONMENT) }
+    }
     let project = typeof rawProject === 'string' && rawProject ? projectRef(rawProject).key : null
     // an earlier LayerFS's Sandbox has one project: read only to fork a Branch of it
     if (!environments && fork && !project) project = (await lfs.sandbox.get(sandbox, { detail: true }))?.project ?? null
@@ -896,6 +910,7 @@ export class Projects {
   /** sandbox.remove(name, { force }); answers its long form (`unmounted`: the Workspaces a forced removal ended). */
   async closeSandbox(name: string, { force = false } = {}) {
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox to close.')
+    if (name === HOST_ENVIRONMENT) throw Object.assign(refuse(400, 'InvalidInput', 'host is the built-in host environment and is never removed: unmount its Workspaces.'), { fix: 'layerfs workspace list --sandbox host' })
     // A session's Sandbox holds its mounted Workspace: save a checkpoint and close it as the session does.
     // An earlier build's Sandbox (records layout 3) runs nothing here, so nothing can be saved from it:
     // its refusal (`Unsupported`, "earlier build") falls through to removing its records.
