@@ -17,7 +17,7 @@ await build({
   absWorkingDir: root,
   stdin: {
     contents: [
-      "export { legacySandbox, workspaceProjects, workspaceRecords } from './src/host/layerfs/sandbox-records.ts'",
+      "export { legacySandbox, machineWorkspaces, workspaceProjects, workspaceRecords } from './src/host/layerfs/sandbox-records.ts'",
       "export { sandboxOf } from './src/host/routes/machines.ts'",
       "export { sandboxInfo } from './src/host/routes/projects.ts'",
       "export { processOf } from './src/host/routes/observed.ts'",
@@ -96,4 +96,20 @@ test('host mode: the built-in `host` environment is the host machine\'s, marked 
   assert.equal(M.sandboxOf({ sandbox: 'box', machine: 'docker' }).builtin, undefined)
   assert.deepEqual(M.processOf({ stats: { usage_reason: 'host_process', workspaces: [] } }).daemon, undefined, 'no daemon key: no word on a daemon')
   assert.equal(M.processOf({ stats: { daemon: null } }).daemon, null)
+})
+
+test('machineWorkspaces: the Workspaces in one machine\'s Sandboxes, newest first, only those naming a project and Branch', async () => {
+  const lfs = {
+    sandbox: { list: async (o) => ({ items: o.machine === 'macos-host' ? [{ sandbox: 'box' }, { sandbox: 'host' }] : [{ sandbox: 'far' }] }) },
+    workspace: { list: async () => ({ items: [
+      { workspace: 'box:a', sandbox: 'box', project: 's/p', branch: 'a', mounted_at: '2026-11-30T10:00:00Z' },
+      { workspace: 'host:b', sandbox: 'host', project: 's/q', branch: 'b', mounted_at: '2026-11-30T11:00:00Z' },
+      { workspace: 'far:c', sandbox: 'far', project: 's/r', branch: 'c', mounted_at: '2026-11-30T12:00:00Z' },
+      { workspace: 'box:old', sandbox: 'box', project: null, branch: 'x' },
+    ] }) },
+  }
+  const rows = await M.machineWorkspaces(lfs, 'macos-host')
+  assert.deepEqual(rows.map((r) => r.workspace), ['host:b', 'box:a'])
+  assert.equal(rows[0].mountedAt, Date.parse('2026-11-30T11:00:00Z'))
+  assert.deepEqual(await M.machineWorkspaces({ sandbox: { list: async () => { throw new Error('no') } }, workspace: lfs.workspace }, 'macos-host'), [])
 })

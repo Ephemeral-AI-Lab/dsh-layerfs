@@ -65,3 +65,19 @@ test('COMMIT_ID takes a Commit id or its prefix, nothing else', () => {
   assert.ok(!M.COMMIT_ID.test('abc') && !M.COMMIT_ID.test('xyz1234') && !M.COMMIT_ID.test('a'.repeat(129)))
   assert.equal(M.shortCommit('3f9a1c2deadbeef'), '3f9a1c2')
 })
+
+test('recentPicks: remembered picks first, then Branches mounted on the machine now (newest first, no session or main Branch), each once, only offered projects', () => {
+  const keys = new Set(['hh/notes', 'big/sdk', 'hh/todo'])
+  const remembered = [{ project: 'big/sdk', branch: 'main', fork: true, at: null }, { project: 'hh/notes', branch: 'draft-2', fork: false, at: null }]
+  const mounted = [
+    { workspace: 'box:a', sandbox: 'box', project: 'hh/notes', branch: 'draft-2', mountedAt: 3 },
+    { workspace: 'dsh-x:main', sandbox: 'dsh-x', project: 'hh/notes', branch: 'dsh.abc', mountedAt: 2 },
+    { workspace: 'host:t', sandbox: 'host', project: 'hh/todo', branch: 'review', mountedAt: 2 },
+    { workspace: 'far:z', sandbox: 'far', project: 'pg/web', branch: 'x', mountedAt: 1 },
+    { workspace: 'box:b', sandbox: 'box', project: 'hh/todo', branch: 'review', mountedAt: 1 },
+  ]
+  const picks = M.recentPicks(remembered, mounted, keys)
+  assert.deepEqual(picks.map((r) => `${r.project}@${r.branch}${r.fork ? ' fork' : ''}${r.mounted ? ` (${r.mounted})` : ''}`),
+    ['big/sdk@main fork', 'hh/notes@draft-2', 'hh/todo@review (host:t)'])
+  assert.equal(M.recentPicks([], mounted, keys, 1).length, 1)
+})

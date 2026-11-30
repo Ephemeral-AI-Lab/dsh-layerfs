@@ -523,6 +523,7 @@ const GETS = [
   ['sandboxes/:id/files', '/api/sandboxes/box1/files?path=%2Ftmp&cursor=%2Ftmp%2Fa'],
   ['sandboxes/:id', '/api/sandboxes/box1'],
   ['sandboxes/:id/commands', '/api/sandboxes/box1/commands'],
+  ['workspaces', '/api/workspaces?machine=macos-host'],
   ['workspaces/:id/commands', '/api/workspaces/box1:w/commands'],
   ['workspaces/:id/status', '/api/workspaces/box1:w/status'],
   ['project-inits', '/api/project-inits'],

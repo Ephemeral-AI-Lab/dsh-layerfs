@@ -56,3 +56,31 @@ export async function workspaceRecords(lfs: any, sandbox?: string): Promise<Map<
   } catch { /* none read */ }
   return out
 }
+
+/** One mounted Workspace of a machine, as the Mount card's Recent offers it again. */
+export interface MountedOnMachine { workspace: string, sandbox: string, project: string, branch: string, mountedAt: number | null }
+
+/**
+ * The Workspaces mounted in `machine`'s Sandboxes (the host environment
+ * included), newest first by `mounted_at`, from `sandbox list --machine` and
+ * `workspace list --detail`; only rows naming a project and a Branch (an
+ * earlier build's name none). At most `limit`; empty when either read fails.
+ */
+export async function machineWorkspaces(lfs: any, machine: string, limit = 20): Promise<MountedOnMachine[]> {
+  try {
+    const [boxes, rows] = await Promise.all([
+      pages((p) => lfs.sandbox.list({ ...p, machine })),
+      pages((p) => lfs.workspace.list({ ...p, detail: true })),
+    ])
+    const names = new Set(boxes.map((b: any) => String(b?.sandbox ?? b?.name ?? '')).filter(Boolean))
+    const out: MountedOnMachine[] = []
+    for (const r of rows) {
+      const ws = typeof r?.workspace === 'string' ? r.workspace : null
+      const sandbox = typeof r?.sandbox === 'string' && r.sandbox ? r.sandbox : ws?.slice(0, ws.indexOf(':')) ?? ''
+      if (!ws || !names.has(sandbox) || typeof r?.project !== 'string' || !r.project || typeof r?.branch !== 'string' || !r.branch) continue
+      const at = typeof r.mounted_at === 'string' ? Date.parse(r.mounted_at) : NaN
+      out.push({ workspace: ws, sandbox, project: r.project, branch: r.branch, mountedAt: Number.isFinite(at) ? at : null })
+    }
+    return out.sort((a, b) => (b.mountedAt ?? 0) - (a.mountedAt ?? 0)).slice(0, limit)
+  } catch { return [] }
+}

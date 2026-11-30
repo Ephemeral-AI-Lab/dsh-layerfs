@@ -22,7 +22,7 @@ import type { CommitInfo } from '../files/types.ts'
 import { useMachinesContext } from './context.tsx'
 import { bytes, overlayCount, overlayDirty, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
 import { PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces } from './terminal.ts'
-import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, saveRecent, shortCommit, type MountRecent, type StoreGroup } from './mount-form.ts'
+import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, recentPicks, saveRecent, shortCommit, type MountedPick, type RecentPick, type StoreGroup } from './mount-form.ts'
 import { TerminalPane } from './TerminalPane.tsx'
 import { recordUsage, type UsageTrack } from './workspace-usage.ts'
 import { SandboxGlyph } from './icons.tsx'
@@ -285,6 +285,22 @@ export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info
   )
 }
 
+/** The Workspaces mounted on `machine` now, newest first; null while read, none when it fails. */
+function useMountedOnMachine(machine: string | null | undefined): MountedPick[] | null {
+  const { api } = useMachinesContext()
+  const [read, setRead] = useState<{ machine: string, items: MountedPick[] } | null>(null)
+  useEffect(() => {
+    if (!machine) return
+    let live = true
+    api.call<{ items: MountedPick[] }>('GET', `/api/workspaces?machine=${enc(machine)}`).then(
+      (answer) => { if (live) setRead({ machine, items: Array.isArray(answer?.items) ? answer.items : [] }) },
+      () => { if (live) setRead({ machine, items: [] }) })
+    return () => { live = false }
+  }, [api, machine])
+  if (!machine) return []
+  return read?.machine === machine ? read.items : null
+}
+
 const LATEST = ''
 const PASTE = '\u0000paste'
 
@@ -300,7 +316,8 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   const projects = useMountableProjects(info)
   const keys = useMemo(() => new Set((projects.groups ?? []).flatMap((g) => g.projects.map((p) => p.key))), [projects.groups])
   const [recents] = useState(() => readRecents(machine))
-  const shownRecents = recents.filter((r) => keys.has(r.project))
+  const mounted = useMountedOnMachine(machine)
+  const shownRecents = useMemo(() => recentPicks(recents, mounted ?? [], keys), [recents, mounted, keys])
   const [project, setProject] = useState('')
   const [branch, setBranch] = useState('')
   const [fork, setFork] = useState(false)
@@ -315,10 +332,11 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   const [error, setError] = useState<unknown>(null)
   // the newest remembered pick still mountable here, else the first project
   useEffect(() => {
-    if (project || !projects.groups?.length) return
+    // waits for the machine's mounted Workspaces (a failed read is none) so the chips and the preselection agree
+    if (project || !projects.groups?.length || mounted === null) return
     const r = shownRecents[0]
     if (r) { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setChip(0) } else setProject(projects.groups[0]!.projects[0]!.key)
-  }, [project, projects.groups, shownRecents])
+  }, [project, projects.groups, shownRecents, mounted])
   const branches = useBranches(project)
   // none until the chosen project's Branches are read (no project: none, so no default overrides a remembered pick)
   const groups = useMemo(() => project && branches.names ? branchGroups(branches.names) : null, [project, branches.names])
@@ -333,7 +351,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   const forking = fork || isMain
   useEffect(() => { if (!freshTyped && branch) setFresh(forkName(branch, branches.names ?? [])) }, [branch, branches.names, freshTyped])
   const commits = useCommits(project, branch, forking && !!branch)
-  const pick = (r: MountRecent, i: number) => { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setPasted(''); setFreshTyped(false); setChip(i); setProblem(null) }
+  const pick = (r: RecentPick, i: number) => { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setPasted(''); setFreshTyped(false); setChip(i); setProblem(null) }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const target = forking ? fresh.trim() : branch
@@ -372,7 +390,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
     { value: PASTE, label: t('mountPaste') },
   ]
   const starts = at === PASTE ? t('mountStartsPasted') : at ? t('mountStartsAt', { commit: shortCommit(at), branch }) : t('mountStartsHead', { branch })
-  const recentLabel = (r: MountRecent) => {
+  const recentLabel = (r: RecentPick) => {
     const p = r.project.slice(r.project.indexOf('/') + 1)
     return r.fork ? t('mountRecentFork', { project: p, branch: r.branch }) : `${p} · ${r.branch}`
   }
@@ -385,7 +403,8 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
         <Field label={t('mountRecent')}>
           <div className={css.recentChips} data-mount-recents>
             {shownRecents.map((r, i) => (
-              <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)}>
+              <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)}
+                title={r.mounted ? t('mountRecentMounted', { workspace: r.mounted }) : undefined} data-recent={r.mounted ? 'mounted' : 'remembered'}>
                 <IconClockOutlineRegular size={12} aria-hidden="true" />{recentLabel(r)}
               </button>
             ))}

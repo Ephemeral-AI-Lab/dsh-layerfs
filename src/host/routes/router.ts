@@ -12,6 +12,7 @@ import { ProjectExports } from './project-exports.ts'
 import { Storage } from './storage.ts'
 import { Answer, fixOf, invalidateSandbox, wire, type RouteHost } from './util.ts'
 import type { SandboxCreates } from './sandbox-creates.ts'
+import { machineWorkspaces } from '../layerfs/sandbox-records.ts'
 
 /** LayerFS refusal codes and the HTTP status each answers. Anything else is 500. */
 export const STATUS: Record<string, number> = {
@@ -312,6 +313,12 @@ export async function route(g: Groups, method: string, parts: string[], query: U
   // the commands this host ran in the Sandbox's Workspaces, newest first, at most 50 (commands.ts)
   if (group === 'sandboxes' && id && sub === 'commands' && method === 'GET') return g.commands.list(id)
   // one Workspace's commands, newest first
+  // the Workspaces mounted on one machine, newest first (the Mount card's Recent): ?machine=M
+  if (group === 'workspaces' && !id && method === 'GET') {
+    const machine = query.get('machine')
+    if (!machine) throw httpError(400, 'InvalidInput', 'Name the machine: ?machine=<name>.')
+    return { items: await machineWorkspaces(projects.lfs, machine) }
+  }
   if (group === 'workspaces' && id && sub === 'commands' && method === 'GET') return g.commands.listWorkspace(id)
   // workspace.exec in the background: { command } -> the running entry; 409 CommandRunning while one runs there
   if (group === 'workspaces' && id && sub === 'commands' && method === 'POST') return g.commands.start(id, body ?? {})

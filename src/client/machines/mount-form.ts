@@ -93,3 +93,27 @@ export function saveRecent(machine: string | null | undefined, pick: MountRecent
 export const shortCommit = (id: string): string => id.slice(0, 7)
 /** What `at` accepts: a Commit id (or its prefix), 4 to 128 hex characters (LayerFS ids are 66). */
 export const COMMIT_ID = /^[0-9a-f]{4,128}$/i
+
+/** A Workspace mounted on the machine now (`GET /api/workspaces?machine=`), newest first. */
+export interface MountedPick { workspace: string, sandbox: string, project: string, branch: string, mountedAt: number | null }
+
+/** A Recent chip: a remembered pick, or a Branch mounted on this machine now (`mounted` names where). */
+export type RecentPick = MountRecent & { mounted?: string }
+
+/**
+ * The Recent chips: the remembered picks first, then the Branches mounted on
+ * the machine now (newest first; a session's own `dsh.` Branch is left out),
+ * each project/Branch once, only projects the card offers (`keys`), at most `max`.
+ */
+export function recentPicks(remembered: readonly MountRecent[], mounted: readonly MountedPick[], keys: ReadonlySet<string>, max = 4): RecentPick[] {
+  const out: RecentPick[] = []
+  const seen = new Set<string>()
+  const add = (r: RecentPick, key: string) => { if (out.length < max && keys.has(r.project) && !seen.has(key)) { seen.add(key); out.push(r) } }
+  for (const r of remembered) add(r, `${r.project}\u0000${r.branch}\u0000${r.fork}\u0000${r.at ?? ''}`)
+  for (const m of mounted) {
+    if (m.branch === 'main' || m.branch.startsWith('dsh.')) continue
+    if (remembered.some((r) => !r.fork && r.project === m.project && r.branch === m.branch)) continue
+    add({ project: m.project, branch: m.branch, fork: false, at: null, mounted: m.workspace }, `${m.project}\u0000${m.branch}\u0000false\u0000`)
+  }
+  return out
+}
