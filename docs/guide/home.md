@@ -124,6 +124,8 @@ opens the project's Sessions or Sandboxes list, which keeps its own switch and a
 
 ![Home on a phone: the one-row nav bar, the scrolling tabs and project cards](img/home-phone.png)
 
+![The phone address pill and Jump to dialog](img/home-phone-jump.png)
+
 *Isolated fixture data.*
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
@@ -214,14 +216,17 @@ hold".
 
 ## Sandboxes
 
+![Home › Sandboxes, numbered](img/home-sandboxes.png)
+
 Every Sandbox of this home, on every machine, in one [Sandbox list](components.md#sandbox-list).
 Answers "what is running, what stopped, what would I lose, how much room is left".
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Machine strip | Once there is a Sandbox: **All machines**, then one tile per machine: glyph, name, state (**Stopped**, **Almost full**, **Not answering**), ***n* Sandboxes**, ***size* free** and a thin disk bar | Press a tile → the list shows only that machine's Sandboxes; **All machines** → every one | the machines view (read: `machine get --with live`, the sampler) | **Almost full** below 8 % free; ***machine* is not answering; its Sandboxes show the last read.** |
-| New Sandbox | **New Sandbox**, at the right end of the tab bar | Press → the [New Sandbox dialog](machine.md#new-sandbox-dialog), no machine chosen | `sandbox create` | Shown once there is a Sandbox; off with the reason when no machine can run one |
-| Sandbox list | Search, **All** / **Running** / **Needs attention**, **Sort**, then rows: **Sandbox**, **Machine**, **Activity**, **Uncommitted**, **Space** | Press a row → its Peek; **View details** → the [Sandbox](sandbox.md) page | `sandbox list` (read); `GET /api/sandbox-activity`, `GET /api/machines/:id/sandbox-space` (read, for the rows on screen) | See [Components › Sandbox list](components.md#sandbox-list) |
+| 1 Machine strip | Once there is a Sandbox: **All machines**, then one tile per machine: glyph, name, state (**Stopped**, **Almost full**, **Not answering**), ***n* Sandboxes**, ***size* free** and a thin disk bar | Press a tile → the list shows only that machine's Sandboxes; **All machines** → every one | the machines view (read: `machine get --with live`, the sampler) | **Almost full** below 8 % free; ***machine* is not answering; its Sandboxes show the last read.** |
+| 2 New Sandbox | **New Sandbox**, at the right end of the tab bar | Press → the [New Sandbox dialog](machine.md#new-sandbox-dialog), no machine chosen | `sandbox create` | Shown once there is a Sandbox; off with the reason when no machine can run one |
+| 3 Search, filter and **Sort** | Search, **All** / **Running** / **Needs attention**, **Sort** | Filter and order the rows | — (view state) | See [Components › Sandbox list](components.md#sandbox-list) |
+| 4 Sandbox rows | **Sandbox**, **Machine**, **Activity**, **Uncommitted**, **Space** | Press a row → its Peek; **View details** → the [Sandbox](sandbox.md) page | `sandbox list` (read); `GET /api/sandbox-activity`, `GET /api/machines/:id/sandbox-space` (read, for the rows on screen) | See [Components › Sandbox list](components.md#sandbox-list) |
 
 Empty: **No Sandboxes yet** — "A Sandbox is an isolated place to run a project’s commands.
 Create one and mount a branch to start." — with **New Sandbox**. With no machine that can

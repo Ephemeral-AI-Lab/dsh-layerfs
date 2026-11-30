@@ -27,7 +27,10 @@ await page.goto(pathToFileURL(file).href + '#store', { waitUntil: 'domcontentloa
 await page.evaluate(() => localStorage.removeItem('layerfs-guide-lang'))
 await page.reload({ waitUntil: 'domcontentloaded' })
 let s = await state()
-expect(s.lang === 'en' && s.button === '中文' && s.articles === 17, `English by default (${JSON.stringify(s)})`)
+// One <article> per guide page plus the calls index; take the page count from
+// the navigation so a removed/added page does not need this number edited.
+const guidePages = await page.evaluate(() => document.querySelectorAll('.navitem').length)
+expect(s.lang === 'en' && s.button === '中文' && guidePages > 0 && s.articles === guidePages, `English by default (${JSON.stringify(s)}; ${guidePages} pages)`)
 const target = await page.evaluate(() => [...document.querySelectorAll('article.doc:not([hidden]) h2')][2]?.id)
 await page.goto(pathToFileURL(file).href + '#' + target, { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(200)

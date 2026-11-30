@@ -14,6 +14,23 @@ export const OPEN_RECENT_TURNS = 3
 /** Rows rendered before "Show more". */
 export const ROW_PAGE = 400
 
+/** What is known before any page is read: a session's remembered choice, a phone (folded), or the stored choice. */
+export interface TimelineChoice { phone: boolean, remembered?: boolean | undefined, stored?: boolean | undefined }
+
+/** Whether the timeline starts open without reading turns; undefined when only a page can say. */
+export function knownTimelineOpen({ phone, remembered, stored }: TimelineChoice): boolean | undefined {
+  return remembered ?? (phone ? false : stored)
+}
+
+/**
+ * Whether the timeline starts open: the known choice, else a page with more
+ * than one turn (turn 0 is the base checkpoint, not a turn). Pure: the caller
+ * reads the phone and storage.
+ */
+export function resolveTimelineOpen({ turns, ...choice }: TimelineChoice & { turns: number }): boolean {
+  return knownTimelineOpen(choice) ?? turns > 1
+}
+
 /** Records the answer carries; older ones may still be unread (`hasMore` names their cursor). */
 export function loadedRecords(answer: TrajectoryAnswer): number {
   return answer.turns.reduce((n, turn) => n + turn.records.length, 0)

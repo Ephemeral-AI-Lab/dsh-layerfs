@@ -1,5 +1,5 @@
 // Shots for docs/guide/README.md: the whole window, once on Center and once on a project conversation.
-const SESSION = 'session-64678a65-777f-4a45-9d48-2a548a901691'
+const SESSION = 'session-bf3466b3-6f90-49de-8539-a63b3964ed88'
 
 export default [
   {

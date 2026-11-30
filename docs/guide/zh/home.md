@@ -1,4 +1,4 @@
-<!-- source: c928be4511aa -->
+<!-- source: 32373f7a6ffa -->
 # 主页
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -120,6 +120,8 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 
 ![手机上的主页：单行导航栏、可横向滑动的标签和项目卡片](../img/home-phone.png)
 
+![手机地址栏胶囊和跳转对话框](../img/home-phone-jump.png)
+
 *隔离的示例数据。*
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
@@ -207,14 +209,17 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 
 ## Sandbox
 
+![主页 › Sandbox，带编号标注](../img/home-sandboxes.png)
+
 这个主目录在所有机器上的每个 Sandbox，都在一个 [Sandbox 列表](components.md#sandbox-list)里。
 回答的是“什么在运行、什么停了、会丢掉什么、还剩多少空间”。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 机器条 | 有 Sandbox 之后出现：先是 **所有机器**（All machines），然后每台机器一块：图标、名称、状态（**已停止**（Stopped）、**空间快满了**（Almost full）、**无响应**（Not answering））、***n* 个 Sandbox**（*n* Sandboxes）、**剩余 *size***（*size* free）和一条细细的磁盘条 | 按一块 → 列表只显示那台机器的 Sandbox；**所有机器** → 全部 | 机器视图（读取：`machine get --with live`、采样器） | 剩余不到 8 % 时为 **空间快满了**；**{machine} 无响应，其上的 Sandbox 显示的是上次读取的结果。**（*machine* is not answering; its Sandboxes show the last read.） |
-| 新建 Sandbox | **新建 Sandbox**（New Sandbox），在标签栏右端 | 按下 → [新建 Sandbox 对话框](machine.md#new-sandbox-dialog)，不预选机器 | `sandbox create` | 有 Sandbox 之后才显示；没有机器能运行 Sandbox 时不可用并说明原因 |
-| Sandbox 列表 | 搜索、**全部**（All）/ **运行中**（Running）/ **需要处理**（Needs attention）、**排序**（Sort），然后是各行：**Sandbox**、**机器**（Machine）、**当前活动**（Activity）、**未提交的改动**（Uncommitted）、**占用**（Space） | 按一行 → 它的预览；**查看详情**（View details）→ [Sandbox](sandbox.md) 页 | `sandbox list` (读取)；`GET /api/sandbox-activity`、`GET /api/machines/:id/sandbox-space` (读取，只读屏幕上的行) | 见[组件 › Sandbox 列表](components.md#sandbox-list) |
+| 1 机器条 | 有 Sandbox 之后出现：先是 **所有机器**（All machines），然后每台机器一块：图标、名称、状态（**已停止**（Stopped）、**空间快满了**（Almost full）、**无响应**（Not answering））、***n* 个 Sandbox**（*n* Sandboxes）、**剩余 *size***（*size* free）和一条细细的磁盘条 | 按一块 → 列表只显示那台机器的 Sandbox；**所有机器** → 全部 | 机器视图（读取：`machine get --with live`、采样器） | 剩余不到 8 % 时为 **空间快满了**；**{machine} 无响应，其上的 Sandbox 显示的是上次读取的结果。**（*machine* is not answering; its Sandboxes show the last read.） |
+| 2 新建 Sandbox | **新建 Sandbox**（New Sandbox），在标签栏右端 | 按下 → [新建 Sandbox 对话框](machine.md#new-sandbox-dialog)，不预选机器 | `sandbox create` | 有 Sandbox 之后才显示；没有机器能运行 Sandbox 时不可用并说明原因 |
+| 3 搜索、筛选和 **排序**（Sort） | 搜索、**全部**（All）/ **运行中**（Running）/ **需要处理**（Needs attention）、**排序**（Sort） | 筛选和排序各行 | —（视图状态） | 见[组件 › Sandbox 列表](components.md#sandbox-list) |
+| 4 Sandbox 行 | **Sandbox**、**机器**（Machine）、**当前活动**（Activity）、**未提交的改动**（Uncommitted）、**占用**（Space） | 按一行 → 它的预览；**查看详情**（View details）→ [Sandbox](sandbox.md) 页 | `sandbox list` (读取)；`GET /api/sandbox-activity`、`GET /api/machines/:id/sandbox-space` (读取，只读屏幕上的行) | 见[组件 › Sandbox 列表](components.md#sandbox-list) |
 
 没有 Sandbox 时：**还没有 Sandbox**（No Sandboxes yet）——“Sandbox 是给一个项目跑命令的隔离环境。新建一个，挂上分支就能开始。”——并给出 **新建 Sandbox**。
 没有机器能运行 Sandbox 时：**还没有能跑 Sandbox 的机器**（No machine can run a Sandbox yet）——**先在「机器」页签添加一台。**（Add one under Machines first.）

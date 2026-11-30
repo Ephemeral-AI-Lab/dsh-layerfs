@@ -143,6 +143,8 @@ last line is followed by **End of log: the process ended after this**.
 
 ## Stopped unexpectedly
 
+![A Sandbox that stopped unexpectedly](img/sandbox-stopped.png)
+
 A Sandbox whose process ended while its machine still runs (nobody stopped or deleted it).
 LayerFS cannot restart one yet, so the page says what is left and how to carry on.
 

@@ -511,7 +511,7 @@
 }
 .dockerMachines { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
 
-.storeActions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.storeActions { display: inline-flex; align-items: center; gap: inherit; flex-wrap: wrap; justify-content: flex-end; }
 
 /* Touch: the hero's tabs and tools are thumb targets; on a phone the tab strip
    scrolls sideways instead of squeezing or stacking into two rows. */

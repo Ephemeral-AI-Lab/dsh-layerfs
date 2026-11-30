@@ -193,13 +193,10 @@ export default [
   {
     file: 'store-backups-dialog',
     run: async (page, h) => {
-      // the backups badge is on a machine's Store cards (Home lists Stores as rows without it)
-      await h.center()
-      await page.locator('header[aria-label="Home navigation"]').getByRole('button', { name: 'Jump to' }).first().click()
-      await page.getByRole('combobox', { name: 'Jump to' }).fill('macos-host'); await h.wait(500)
-      await page.getByRole('option', { name: /^macos-host Host/ }).first().click(); await h.wait(1500)
-      await machineStores(page, h, 'macos-host')
-      await card(page, 'guide-notes').getByRole('button', { name: /^Backups of guide-notes/ }).click()
+      await homeStores(page, h)
+      await card(page, 'guide-notes').getByRole('button', { name: 'guide-notes actions' }).click()
+      await menu(page).waitFor()
+      await menu(page).getByRole('menuitem', { name: 'Restore…' }).click()
       await dialog(page).waitFor()
       await h.wait(3000)
     },
@@ -236,7 +233,7 @@ export default [
     callouts: [
       (page) => page.getByRole('tablist', { name: 'Kind of Store' }),
       (page) => page.getByRole('button', { name: 'Push a Store here' }),
-      (page) => card(page, 'demo-starter'),
+      (page) => page.locator('[data-sqlite-here="docker"]'),
     ],
   },
   {

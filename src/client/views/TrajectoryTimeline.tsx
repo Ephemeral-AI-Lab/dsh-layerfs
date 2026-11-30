@@ -1,7 +1,7 @@
 /**
  * The LayerFS trajectory's timeline strip: four lanes (Input, Model, Tools,
  * LayerFS) across the session's time span, drawn like DSH's stock strip
- * (8px spans on a 14px lane pitch). A mark selects its record.
+ * (8px spans on an 18px lane pitch). A mark selects its record.
  */
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -18,7 +18,7 @@ export const TrajectoryTimeline = memo(function TrajectoryTimeline({ turns, now,
   /** Draw the LayerFS lane (a project session); a normal session has three lanes. */
   layerfs?: boolean
   now: number
-  /** The strip's time span (`timeSpan` of the same turns), null without timing. */
+  /** The strip's time span (`timeSpan` of the whole conversation, filtered or not), null without timing. */
   span: { start: number, end: number } | null
   selected: Selection | null
   onSelect: (key: Selection) => void
