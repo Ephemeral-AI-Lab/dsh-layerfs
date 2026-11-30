@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const out = mkdtempSync(join(root, 'lib', '.test-inspect-fields-'))
 await build({
   absWorkingDir: root,
-  stdin: { contents: "export { SANDBOX_CAPACITY, alsoRunning, runnerOf, runningSummary, workspaceCapacity } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { SANDBOX_CAPACITY, alsoRunning, runnerOf, runningSummary, workspaceCapacity, workspaceUse, fullStoreOf } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' },
   outfile: join(out, 'model.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning',
 })
 const M = await import(pathToFileURL(join(out, 'model.mjs')).href)
@@ -145,6 +145,29 @@ test('model: capacity falls back to 16 only when sandbox.get does not say', () =
   assert.equal(M.workspaceCapacity({}), M.SANDBOX_CAPACITY)
   assert.equal(M.workspaceCapacity(null), 16)
   assert.equal(M.workspaceCapacity({ workspaceCapacity: 0 }), 16)
+})
+
+test('model: records layout 4 counts the limit per Store daemon; a Sandbox is full only when every daemon is and no daemon slot is free', () => {
+  const d = (store, mounted, workspaces = 16, ended = false) => ({ store, workspaces, mounted, started: true, ended, message: null })
+  const slots = (vacant) => ({ admission: { pool_vacant: vacant, pool_running: 3, reserved_vacant: 0, reserved_running: 0 } })
+  const ld = { workspaceCapacity: 16, daemons: [d('ld1', 16), d('ld2', 4), d('ld3', 4)], daemonCapacity: slots(7), workspaces: [] }
+  const use = M.workspaceUse(ld, 24)
+  assert.equal(use.perStore, true)
+  assert.equal(use.share, 1, 'the fullest daemon')
+  assert.equal(use.full, false, 'ld2 and ld3 have room')
+  assert.deepEqual(use.stores.map((r) => [r.store, r.mounted, r.full]), [['ld1', 16, true], ['ld2', 4, false], ['ld3', 4, false]])
+  assert.equal(M.fullStoreOf(use, 'ld1/app1')?.store, 'ld1')
+  assert.equal(M.fullStoreOf(use, 'ld2/app1'), null)
+  assert.equal(M.fullStoreOf(use, null), null)
+  assert.equal(M.workspaceUse({ ...ld, daemons: [d('ld1', 16), d('ld2', 16)], daemonCapacity: slots(0) }, 32).full, true, 'all full, no daemon slot for another Store')
+  assert.equal(M.workspaceUse({ ...ld, daemons: [d('ld1', 16), d('ld2', 16)], daemonCapacity: slots(2) }, 32).full, false, 'another Store can start a daemon')
+  assert.equal(M.workspaceUse({ ...ld, daemons: [d('ld1', 16, 16, true)], daemonCapacity: slots(0) }, 0).full, false, 'an ended daemon starts again')
+  // mounted unknown: the Workspaces from that Store
+  const counted = M.workspaceUse({ workspaceCapacity: 2, daemons: [{ store: 's', workspaces: null, mounted: null, started: true, ended: false, message: null }], workspaces: [{ project: 's/a' }, { project: 's/b' }, { project: 't/c' }] }, 3)
+  assert.deepEqual(counted.stores.map((r) => [r.mounted, r.max, r.full]), [[2, 2, true]])
+  // an earlier build: one K for the whole Sandbox
+  assert.deepEqual(M.workspaceUse({ workspaceCapacity: 16 }, 16), { perStore: false, capacity: 16, share: 1, full: true, stores: [] })
+  assert.equal(M.workspaceUse(null, 3).full, false)
 })
 
 test('model: "also running" leaves out own commands by exact id; absent and null show nothing', () => {

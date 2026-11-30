@@ -1135,6 +1135,40 @@ export const workspaceName = (ws: WorkspaceInfo): string => ws.name || ws.path.s
 export const workspaceCapacity = (info: Pick<SandboxInfo, 'workspaceCapacity'> | null | undefined): number =>
   (typeof info?.workspaceCapacity === 'number' && info.workspaceCapacity > 0 ? info.workspaceCapacity : SANDBOX_CAPACITY)
 
+/** One Store's daemon in a Sandbox: its Workspaces mounted of the K it holds at most. */
+export interface StoreRoom { store: string, mounted: number, max: number, full: boolean }
+
+/**
+ * How full a Sandbox is. Records layout 4 (`daemons` listed): a Sandbox runs
+ * one daemon per Store, each holding at most K Workspaces, so the limit is per
+ * Store (`perStore`): `share` is the fullest running daemon's, `stores` each
+ * daemon's room, and `full` only when no Store can take one more (every running
+ * daemon holds its K and no daemon slot is free). A daemon that ended idle
+ * starts again on a mount, so it is never full. Earlier builds: `count` of the
+ * Sandbox's one K (`capacity`).
+ */
+export interface WorkspaceUse { perStore: boolean, capacity: number, share: number, full: boolean, stores: StoreRoom[] }
+export function workspaceUse(info: Pick<SandboxInfo, 'workspaceCapacity' | 'daemons' | 'daemonCapacity' | 'workspaces'> | null | undefined, count: number): WorkspaceUse {
+  const capacity = workspaceCapacity(info)
+  if (!info || !Array.isArray(info.daemons)) return { perStore: false, capacity, share: capacity > 0 ? Math.min(1, count / capacity) : 0, full: count >= capacity, stores: [] }
+  const byStore = (store: string) => (info.workspaces ?? []).filter((w) => w.project && projectRef(w.project).store === store).length
+  const stores = info.daemons.map((d): StoreRoom => {
+    const max = typeof d.workspaces === 'number' && d.workspaces > 0 ? d.workspaces : capacity
+    const mounted = typeof d.mounted === 'number' ? d.mounted : byStore(d.store)
+    return { store: d.store, mounted, max, full: !d.ended && mounted >= max }
+  })
+  const share = stores.reduce((m, r) => Math.max(m, r.max > 0 ? Math.min(1, r.mounted / r.max) : 0), 0)
+  const slots = info.daemonCapacity ? daemonSlots(info as SandboxInfo) : null
+  const full = stores.length > 0 && stores.every((r) => r.full) && slots !== null && slots.free === 0
+  return { perStore: true, capacity, share, full, stores }
+}
+
+/** The Store of `project` whose daemon in the Sandbox is full, if it is. */
+export function fullStoreOf(use: WorkspaceUse, project: string | null | undefined): StoreRoom | null {
+  const store = project ? projectRef(project).store : null
+  return (store && use.stores.find((r) => r.store === store && r.full)) || null
+}
+
 /**
  * The commands in a Workspace that this pane did not start: `running` without
  * the ones the host marks its own and without the exact exec ids the pane's

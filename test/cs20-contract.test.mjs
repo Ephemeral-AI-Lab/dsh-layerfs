@@ -131,6 +131,7 @@ const SENT = {
   'branch.list': { options: ['prefix', 'limit', 'cursor'] },
   'branch.get': {},
   'branch.fork': { options: ['at'] },
+  'branch.remove': {},
   'branch.merge': { options: ['into', 'message'] },
   'branch.publish': { options: ['at'] },
   'commit.list': { options: ['at', 'limit', 'cursor'] },

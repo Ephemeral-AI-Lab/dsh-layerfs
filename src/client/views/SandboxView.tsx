@@ -59,7 +59,7 @@ const REFRESH_MS = 4000
 /** Agents whose newest page is read at the same time (the host's log reads are cheap since its tail cache, F15). */
 const READERS = 3
 const EVENT_ROWS = 50
-/** Workspaces a Sandbox can hold mounted at once. */
+/** Workspaces a Store daemon holds at most by default (records layout 4: K per Store, not per Sandbox). */
 const WS_SLOTS = 16
 type Kind = 'agent' | 'project' | 'branch' | 'ws' | 'sandbox'
 const node = (kind: Kind, id: string) => `${kind}:${id}`
@@ -964,7 +964,8 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
                   title={[box.name, machineLabel(kindOf(machine), machine ?? t('machineUnknown')), t('workspacesMounted', { n: used, max: WS_SLOTS })].join('\n')}
                   style={{ ['--lane' as string]: use ? laneOf(use.agent) : creation ? laneOf(creation.agent) : undefined }}>
                   <MachineMark kind={kindOf(machine)} label={machineLabel(kindOf(machine), machine)} /><span className={css.rowName}>{box.name}</span>
-                  {!ghost ? <span className={clsx(css.count, used >= WS_SLOTS - 1 && css.errorText)} title={t('workspacesMounted', { n: used, max: WS_SLOTS })}>{used}/{WS_SLOTS}</span> : null}
+                  {/* records layout 4: up to WS_SLOTS per Store daemon, not per Sandbox, so the count stands alone */}
+                  {!ghost ? <span className={css.count} title={t('workspacesMounted', { n: used, max: WS_SLOTS })}>{used}</span> : null}
                   <span className={css.status}><i className={clsx(css.dot, creating ? css.dotLane : known?.bad ? css.dotBad : stateLive && css.dotLive)} />{state}</span>
                 </button>
                 {boxActions ? <div className={css.boxActions}>{boxActions(box.name)}</div> : null}

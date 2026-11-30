@@ -20,7 +20,7 @@ import { filesApi } from '../files/api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import type { CommitInfo } from '../files/types.ts'
 import { useMachinesContext } from './context.tsx'
-import { bytes, overlayCount, overlayDirty, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
+import { bytes, fullStoreOf, overlayCount, overlayDirty, workspaceName, workspaceUse, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
 import { PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces } from './terminal.ts'
 import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, recentPicks, saveRecent, shortCommit, type MountedPick, type RecentPick, type StoreGroup } from './mount-form.ts'
 import { askWorkspaceView, TerminalPane, type WorkspaceView } from './TerminalPane.tsx'
@@ -125,10 +125,12 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
   const { t } = useMachinesContext()
   const reachable = info.state === 'ready' && !info.refusal && !info.unread
   const workspaces = useMemo(() => orderWorkspaces(reachable || info.workspaces.length ? info.workspaces : []), [info.workspaces, reachable])
-  // "n of N": what sandbox.get says a Sandbox holds, else the constant it had before it said
-  const capacity = workspaceCapacity(info)
+  // "n of N": what sandbox.get says a Sandbox holds, else the constant it had before it said;
+  // records layout 4: up to N per Store daemon, so the count stands alone and only all-full stops a mount
+  const use = workspaceUse(info, workspaces.length)
+  const capacity = use.capacity
   // a Sandbox whose daemon is gone never takes a Workspace: no New workspace; otherwise off with its reason
-  const offer = workspaceOffer(info, workspaces.length, capacity)
+  const offer = workspaceOffer(info, workspaces.length, use.perStore ? (use.full ? workspaces.length : Infinity) : capacity)
   const canAdd = offer.show && offer.why === null
   const overlays = useMemo(() => {
     const sizes = workspaces.map((w) => w.overlayBytes).filter((n): n is number => typeof n === 'number')
@@ -158,7 +160,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
     document.getElementById(tabId(ws.ws))?.focus()
   }
   const newWorkspace = offer.show ? (
-    <Tooltip label={offer.why ? t(offer.why, { cap: String(capacity) }) : t('termNewWorkspace')}>
+    <Tooltip label={offer.why ? t(offer.why === 'termFull' && use.perStore ? 'termFullStores' : offer.why, { cap: String(capacity) }) : t('termNewWorkspace')}>
       <Button size="sm" className={css.iconButton} aria-label={t('termNewWorkspace')} aria-pressed={adding || undefined} icon={<IconPlusOutlineRegular size={14} />}
         disabled={!canAdd} data-new-workspace={offer.why ?? 'on'} onClick={() => setAdding(true)} />
     </Tooltip>
@@ -174,8 +176,8 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
       <nav className={css.side} aria-label={t('tabWorkspaces')}>
         <div className={css.sideHead}>
           <span className={css.sideTitle}>{t('tabWorkspaces')}</span>
-          <span className={css.sideCount} title={t('sbWorkspaceCount', { n: String(workspaces.length), cap: String(capacity) })} data-ws-count>
-            {workspaces.length}/{capacity}
+          <span className={css.sideCount} title={t(use.perStore ? 'sbWorkspaceCountPerStore' : 'sbWorkspaceCount', { n: String(workspaces.length), cap: String(capacity) })} data-ws-count>
+            {use.perStore ? workspaces.length : `${workspaces.length}/${capacity}`}
           </span>
           <span className={css.spacer} />
           {newWorkspace}
@@ -200,7 +202,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
           {!workspaces.length && <p className={css.sideEmpty}>{t('termNoWorkspaces')}</p>}
         </div>
         <div className={css.sideFoot}>
-          <span className={css.capacity} aria-hidden="true"><span style={{ width: `${Math.min(100, (workspaces.length / Math.max(1, capacity)) * 100).toFixed(1)}%` }} /></span>
+          <span className={css.capacity} aria-hidden="true"><span style={{ width: `${(use.share * 100).toFixed(1)}%` }} /></span>
           {overlays != null && <span className={css.sideFootSize} title={t('wsOverlayTotal', { size: bytes(overlays) })} data-ws-overlays>{bytes(overlays)}</span>}
         </div>
       </nav>
@@ -327,6 +329,8 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   const keys = useMemo(() => new Set((projects.groups ?? []).flatMap((g) => g.projects.map((p) => p.key))), [projects.groups])
   const [recents] = useState(() => readRecents(machine))
   const mounted = useMountedOnMachine(machine)
+  // records layout 4: a Store whose daemon here already holds its K takes no more
+  const use = useMemo(() => workspaceUse(info, info.workspaces?.length ?? 0), [info])
   const shownRecents = useMemo(() => recentPicks(recents, mounted ?? [], keys), [recents, mounted, keys])
   const [project, setProject] = useState('')
   const [branch, setBranch] = useState('')
@@ -359,6 +363,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   }, [groups, branch, known])
   const isMain = branch === 'main'
   const forking = fork || isMain
+  const storeFull = fullStoreOf(use, project)
   useEffect(() => { if (!freshTyped && branch) setFresh(forkName(branch, branches.names ?? [])) }, [branch, branches.names, freshTyped])
   const commits = useCommits(project, branch, forking && !!branch)
   const pick = (r: RecentPick, i: number) => { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setPasted(''); setFreshTyped(false); setChip(i); setProblem(null) }
@@ -367,6 +372,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
     const target = forking ? fresh.trim() : branch
     const commit = at === PASTE ? pasted.trim() : at
     if (!project) { setProblem(t('wsProjectNone')); return }
+    if (storeFull) return
     if (!branch || !target) { setProblem(t('termBranchRequired')); return }
     if (forking && (!NAME.test(target) || target === 'main')) { setProblem(t('termNameInvalid')); return }
     if (forking && known.includes(target)) { setProblem(t('mountNameTaken', { name: target })); return }
@@ -384,7 +390,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
   const projectGroups = (projects.groups ?? []).map((g) => ({
-    label: t('mountStoreGroup', { store: g.store, engine: g.kind === 'postgresql' ? 'PostgreSQL' : 'SQLite' }),
+    label: t(use.stores.some((r) => r.store === g.store && r.full) ? 'mountStoreGroupFull' : 'mountStoreGroup', { store: g.store, engine: g.kind === 'postgresql' ? 'PostgreSQL' : 'SQLite' }),
     options: g.projects.map((p) => ({ value: p.key, label: p.name, icon: <LayerfsGlyph size={14} /> })),
   }))
   const chosenProject = (projects.groups ?? []).flatMap((g) => g.projects).find((p) => p.key === project)
@@ -457,11 +463,12 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
       </Field>
       {projects.error != null && <Refusal error={projects.error} labels={refusal} compact />}
       {branches.error != null && <p className={css.formError}>{t('termBranchesFailed')}</p>}
+      {storeFull && <p className={css.formError} data-store-full={storeFull.store}>{t('mountStoreFull', { store: storeFull.store, n: String(storeFull.max), sandbox: info.name })}</p>}
       {problem && <p className={css.formError}>{problem}</p>}
       {error != null && <Refusal error={error} labels={refusal} compact />}
       <div className={css.formActions}>
         <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={busy}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" size="sm" disabled={busy}>{busy ? (forking ? t('mountForking') : t('termMounting')) : forking ? t('mountForkAndMount') : t('termMount')}</Button>
+        <Button type="submit" variant="primary" size="sm" disabled={busy || !!storeFull}>{busy ? (forking ? t('mountForking') : t('termMounting')) : forking ? t('mountForkAndMount') : t('termMount')}</Button>
       </div>
     </form>
   )

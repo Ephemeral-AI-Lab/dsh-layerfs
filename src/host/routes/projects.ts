@@ -893,21 +893,46 @@ export class Projects {
       if (path !== undefined && path !== null && (typeof path !== 'string' || !isAbsolute(path))) throw refuse(400, 'InvalidInput', 'The host path is an absolute folder (an empty one of yours).')
       const key = typeof rawProject === 'string' && rawProject ? projectRef(rawProject).key : null
       if (!key) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
-      if (fork) await lfs.branch.fork(key, branch, forkFrom, forkOpts)
+      if (fork) { await this.assertRoom(HOST_ENVIRONMENT, key); await lfs.branch.fork(key, branch, forkFrom, forkOpts) }
       try {
-        return await lfs.workspace.mount(key, branch, { host: true, ...(path ? { path } : {}), ...(name ? { name } : {}) })
+        return await this.forkedMount(fork, key, branch, () => lfs.workspace.mount(key, branch, { host: true, ...(path ? { path } : {}), ...(name ? { name } : {}) }))
       } finally { invalidateSandbox(lfs, HOST_ENVIRONMENT) }
     }
     let project = typeof rawProject === 'string' && rawProject ? projectRef(rawProject).key : null
     // an earlier LayerFS's Sandbox has one project: read only to fork a Branch of it
     if (!environments && fork && !project) project = (await lfs.sandbox.get(sandbox, { detail: true }))?.project ?? null
     if (!project && (environments || fork)) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
-    if (fork) await lfs.branch.fork(project, branch, forkFrom, forkOpts)
+    if (fork) { if (environments) await this.assertRoom(sandbox, project!); await lfs.branch.fork(project!, branch, forkFrom, forkOpts) }
     try {
-      return environments
-        ? await lfs.workspace.mount(project, branch, { sandbox, ...(name ? { name } : {}) })
-        : await lfs.workspace.mount(sandbox, branch, name ? { name } : {})
+      return await this.forkedMount(fork, project, branch, () => environments
+        ? lfs.workspace.mount(project, branch, { sandbox, ...(name ? { name } : {}) })
+        : lfs.workspace.mount(sandbox, branch, name ? { name } : {}))
     } finally { invalidateSandbox(lfs, sandbox) }
+  }
+
+  /**
+   * Records layout 4: a Sandbox runs one daemon per Store, each holding at most
+   * K Workspaces. Before a fork, a full daemon for `project`'s Store is refused
+   * in LayerFS's own Capacity shape, so the refusal leaves no new Branch behind.
+   * A read that fails, or a Store with no daemon yet, leaves the answer to the mount.
+   */
+  private async assertRoom(sandbox: string, project: string): Promise<void> {
+    let record: any
+    try { record = await this.lfs.sandbox.get(sandbox, { detail: true, timeout_ms: READ_TIMEOUT_MS }) } catch { return }
+    const store = projectRef(project).store
+    const daemon = Array.isArray(record?.daemons) ? record.daemons.find((d: any) => d?.store === store) : null
+    if (!daemon || daemon.ended || !Number.isSafeInteger(daemon.workspaces) || !Number.isSafeInteger(daemon.mounted)) return
+    if (daemon.mounted < daemon.workspaces) return
+    throw Object.assign(refuse(507, 'Capacity', `Sandbox ${sandbox}'s daemon of Store ${store} already holds ${daemon.workspaces} Workspaces. Unmount one you are done with, or mount in another Sandbox.`),
+      { detail: { sandbox, store, workspaces: daemon.workspaces, mounted: daemon.mounted }, fix: `layerfs workspace list --sandbox ${sandbox}` })
+  }
+
+  /** The mount after a fork: when LayerFS refuses it, the Branch just forked for it is removed again (best effort; its name stays taken until compaction). */
+  private async forkedMount<T>(fork: boolean, project: string | null, branch: string, mount: () => Promise<T>): Promise<T> {
+    try { return await mount() } catch (error: any) {
+      if (fork && project && error?.transport === 'refusal') await this.lfs.branch.remove(project, branch).catch(() => {})
+      throw error
+    }
   }
 
   /** workspace.unmount(ws, { discard, force }): refused while it has changes unless discarded, and while busy unless forced. */

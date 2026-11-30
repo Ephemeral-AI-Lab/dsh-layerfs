@@ -537,3 +537,67 @@ test('host mount (host mode, LayerFS b09f95fb51): the `host` environment mounts 
     rmSync(rootDir, { recursive: true, force: true })
   }
 })
+
+test('mount with a fork (records layout 4): a full Store daemon is refused before the fork; a refused mount removes the Branch it forked', async () => {
+  const seen = []
+  let daemons = [{ store: 's1', workspaces: 16, mounted: 16, started: true, ended: false }, { store: 's2', workspaces: 16, mounted: 4, started: true, ended: false }]
+  let mountError = null
+  const lfs = {
+    branch: { fork: async (...args) => { seen.push(['fork', ...args]); return {} }, remove: async (...args) => { seen.push(['remove', ...args]); return {} } },
+    sandbox: { get: async (name, opts) => { seen.push(['get', name, opts.timeout_ms > 0]); return { name, state: 'ready', daemons } } },
+    workspace: { mount: async (...args) => { seen.push(['mount', ...args]); if (mountError) throw mountError; return { workspace: `${args[2].sandbox ?? 'host'}:${args[2].name ?? args[1]}` } } },
+  }
+  const rootDir = mkdtempSync(join(tmpdir(), 'dsh-mount-room-'))
+  const calls = [
+    { family: 'sandbox', call: 'create', args: [{ name: 'name', kind: 'name' }], options: [{ name: 'machine', kind: 'name' }, { name: 'workspaces', kind: 'int' }] },
+    { family: 'workspace', call: 'mount', args: [{ name: 'project', kind: 'project' }, { name: 'branch', kind: 'name' }], options: [{ name: 'sandbox', kind: 'name' }, { name: 'host', kind: 'flag' }, { name: 'path', kind: 'path' }, { name: 'name', kind: 'name' }] },
+  ]
+  const t = testHost({ lfs, root: rootDir, home: join(rootDir, 'home'), discovery: async () => ({ identity: { version: '2.0.0-test', features: [] }, calls }) })
+  const groups = R.createGroups(t.host, async () => ({}))
+  const post = (box, body) => R.handle(groups, { method: 'POST', path: `/api/sandboxes/${box}/workspaces`, body })
+  try {
+    const full = await post('box', { project: 's1/p', branch: 'new1', fork: true, name: 'w' })
+    assert.equal(full.status, 507, JSON.stringify(full.body))
+    assert.equal(full.body.code, 'Capacity')
+    assert.match(full.body.message, /daemon of Store s1 already holds 16 Workspaces/)
+    assert.deepEqual(seen, [['get', 'box', true]], 'read fresh, and nothing forked')
+    seen.length = 0
+    const room = await post('box', { project: 's2/q', branch: 'new2', fork: true, name: 'w' })
+    assert.equal(room.status, 200, JSON.stringify(room.body))
+    assert.deepEqual(seen.map((s) => s[0]), ['get', 'fork', 'mount'])
+    // a Store with no daemon yet: the mount answers (a new daemon starts)
+    seen.length = 0
+    assert.equal((await post('box', { project: 's3/r', branch: 'new3', fork: true })).status, 200)
+    assert.deepEqual(seen.map((s) => s[0]), ['get', 'fork', 'mount'])
+    // LayerFS refuses the mount after all (a race): the forked Branch goes again
+    seen.length = 0
+    daemons = []
+    mountError = Object.assign(new Error('Sandbox box\'s daemon of Store s1 already holds 16 Workspaces.'), { code: 'Capacity', transport: 'refusal' })
+    const raced = await post('box', { project: 's1/p', branch: 'new4', fork: true })
+    assert.notEqual(raced.status, 200)
+    assert.deepEqual(seen.map((s) => s[0]), ['get', 'fork', 'mount', 'remove'])
+    assert.deepEqual(seen[3], ['remove', 's1/p', 'new4'])
+    // not a refusal (the call's outcome is unknown): the Branch stays, it may be mounted
+    seen.length = 0
+    mountError = Object.assign(new Error('timed out'), { code: 'Timeout', transport: 'transport-unknown' })
+    await post('box', { project: 's1/p', branch: 'new5', fork: true })
+    assert.deepEqual(seen.map((s) => s[0]), ['get', 'fork', 'mount'])
+    // no fork: no room check, nothing removed
+    seen.length = 0
+    mountError = Object.assign(new Error('no'), { code: 'Capacity', transport: 'refusal' })
+    await post('box', { project: 's1/p', branch: 'old' })
+    assert.deepEqual(seen.map((s) => s[0]), ['mount'])
+    // the host environment checks its daemons too
+    seen.length = 0
+    mountError = null
+    daemons = [{ store: 's1', workspaces: 2, mounted: 2, started: true, ended: false }]
+    assert.equal((await post('host', { project: 's1/p', branch: 'h1', fork: true })).status, 507)
+    assert.deepEqual(seen, [['get', 'host', true]])
+    // an ended host daemon (it stopped idle) starts again with room
+    seen.length = 0
+    daemons = [{ store: 's1', workspaces: 2, mounted: 2, started: true, ended: true }]
+    assert.equal((await post('host', { project: 's1/p', branch: 'h2', fork: true })).status, 200)
+  } finally {
+    rmSync(rootDir, { recursive: true, force: true })
+  }
+})

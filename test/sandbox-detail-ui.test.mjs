@@ -357,7 +357,11 @@ test('SandboxOverview (running) is the Machine page shape: Usage, Store daemons 
   }))
   // Usage: Workspaces of its capacity, uncommitted files, space with its parts and the live figures
   assert.match(html, /data-ov-usage="dev-box"/)
-  assert.match(html, /Workspaces · 2 of 4/)
+  // records layout 4: the limit is per Store daemon (shop holds its 2): the count stands alone, the meter is the fullest daemon's,
+  // and Mount stays on (daemon slots are free for another Store)
+  assert.match(html, /Workspaces · 2 · up to 4 per Store/)
+  assert.match(html, /aria-valuenow="100"/)
+  assert.doesNotMatch(html, /<button type="button" data-variant="outline" disabled="">Mount a Workspace/)
   assert.match(html, /1 running a command/)
   assert.match(html, /npm test/)
   assert.match(html, /in ws-1/)

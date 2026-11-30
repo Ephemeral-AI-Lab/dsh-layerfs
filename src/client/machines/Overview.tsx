@@ -30,7 +30,7 @@ import { cpuShare, sandboxMemory } from './machine-tabs.ts'
 import { latest, machineCpu, percent, sandboxTable } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
 import { HostEnvRead, RunningHereCard, hostFigures, type HostEnv } from './HostOverview.tsx'
-import { gib, sandboxesOn, sandboxState, workspaceCapacity, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
+import { gib, sandboxesOn, sandboxState, workspaceUse, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { spaceSize } from './space.ts'
 import { SpaceBar, isLowSpace, useMachineSpace } from './SpaceViews.tsx'
 import { DangerZone, MachineDetailsCard } from './Spec.tsx'
@@ -110,15 +110,16 @@ function HostWorkspacesColumn({ env }: { env: HostEnv }): ReactNode {
   const { t } = useMachinesContext()
   const f = hostFigures(env)
   const n = f.workspaces.length
-  const capacity = env.info ? workspaceCapacity(env.info) : 0
+  const use = env.info ? workspaceUse(env.info, n) : null
+  const capacity = use?.capacity ?? 0
   const doing = !n ? t('hoNoneMountedYet') : f.busy.length ? (f.busy.length === 1 ? t('sbovTileBusyOne') : t('sbovTileBusy', { n: String(f.busy.length) })) : n > 1 ? t('sbovTileIdle') : t('stateIdle')
   const files = !n ? null : !f.known ? t('hoChangesUnknown') : f.uncommitted > 0 ? t('hoUncommittedN', { n: f.uncommitted.toLocaleString() }) : t('hoAllClean')
   return (
     <Column label={t('ovGroupHostWs')} data-ov-tile="host-workspaces">
       {env.loading ? <div className={css.ovValue}>—</div> : (
         <>
-          <div className={css.ovValue} data-host-mounted={n}>{n}<span className={css.ovValueOf}>{capacity ? t('hoMountedOf', { total: String(capacity) }) : t('hoMounted')}</span></div>
-          <Meter share={capacity > 0 ? n / capacity : 0} label={t('ovGroupHostWs')} tone="neutral" className={css.ovBar} />
+          <div className={css.ovValue} data-host-mounted={n}>{n}<span className={css.ovValueOf}>{!capacity ? t('hoMounted') : use?.perStore ? t('hoMountedPerStore', { k: String(capacity) }) : t('hoMountedOf', { total: String(capacity) })}</span></div>
+          <Meter share={use?.share ?? 0} label={t('ovGroupHostWs')} tone="neutral" className={css.ovBar} />
           <div className={css.ovFoot}>
             <span>{[doing, files].filter(Boolean).join(' · ')}</span>
             {f.daemons.length > 0 && <span data-host-daemons={f.running}>{t(f.daemons.length === 1 ? 'hoDaemonsRunningOne' : 'hoDaemonsRunning', { n: String(f.running), total: String(f.daemons.length) })}</span>}

@@ -23,7 +23,7 @@ import { useImageName, useSandboxImages } from './ImageMenu.tsx'
 import { useMetrics } from './MachineStats.tsx'
 import { latest, processors, sandboxFigures, upTime, unitsOf, type MetricsSnapshot } from './metrics.ts'
 import {
-  daemonSlots, gib, overlayCount, projectRef, sandboxStores, workspaceCapacity, workspaceName,
+  daemonSlots, gib, overlayCount, projectRef, sandboxStores, workspaceName, workspaceUse,
   type MachineInfo, type MachineSandbox, type SandboxActivity, type SandboxDaemon, type SandboxImagesView, type SandboxInfo,
   type SandboxState as SandboxUiState, type WorkspaceInfo,
 } from './model.ts'
@@ -146,7 +146,8 @@ function UsageCard({ name, info, uiState, activity, fig }: {
 }): ReactNode {
   const { t } = useMachinesContext()
   const workspaces = orderWorkspaces(info.workspaces)
-  const capacity = workspaceCapacity(info)
+  const use = workspaceUse(info, workspaces.length)
+  const capacity = use.capacity
   const nowMs = Date.now()
   const busy = workspaces.filter((ws) => wsRuns(ws, activity).length > 0)
   const counts = workspaces.map((ws) => ({ ws, n: wsChangeCount(ws, activity) }))
@@ -160,11 +161,11 @@ function UsageCard({ name, info, uiState, activity, fig }: {
         <h3 className={css.columnTitle}>{t('ovUsage')}</h3>
       </header>
       <div className={css.ovCols} data-cols={3}>
-        <Column label={t('secWorkspaces')} aside={t('sbovOfCapacity', { n: String(workspaces.length), total: String(capacity) })} data-ov-tile="workspaces">
+        <Column label={t('secWorkspaces')} aside={use.perStore ? t('sbovPerStore', { n: String(workspaces.length), k: String(capacity) }) : t('sbovOfCapacity', { n: String(workspaces.length), total: String(capacity) })} data-ov-tile="workspaces">
           <div className={css.ovValue}>
             {!running ? t('stateStopped') : busy.length ? (busy.length === 1 ? t('sbovTileBusyOne') : t('sbovTileBusy', { n: String(busy.length) })) : workspaces.length > 1 ? t('sbovTileIdle') : t('stateIdle')}
           </div>
-          <Meter share={capacity > 0 ? workspaces.length / capacity : 0} label={t('secWorkspaces')} tone="neutral" className={css.ovBar} />
+          <Meter share={use.share} label={t('secWorkspaces')} tone="neutral" className={css.ovBar} />
           <div className={css.ovFoot}>
             <span>{busy.length ? formatDoing(busy[0]!, activity, uiState, nowMs, t) : workspaces.length ? t('sbovNoProgram') : t('sbNoWorkspacesBody')}</span>
           </div>
@@ -278,10 +279,12 @@ function SandboxDetailsCard({ name, machine, machineTitle, info, uiState, onMach
   const { t } = useMachinesContext()
   const [mounting, setMounting] = useState(false)
   const workspaces = info ? orderWorkspaces(info.workspaces) : []
-  const capacity = info ? workspaceCapacity(info) : 0
-  const offer = info ? workspaceOffer(info, workspaces.length, capacity) : { show: false, why: null }
+  const use = workspaceUse(info, workspaces.length)
+  const capacity = info ? use.capacity : 0
+  // records layout 4: up to K per Store daemon, so only every daemon full (and no daemon slot free) stops a mount
+  const offer = info ? workspaceOffer(info, workspaces.length, use.perStore ? (use.full ? workspaces.length : Infinity) : capacity) : { show: false, why: null }
   const canMount = !!info && offer.show && offer.why === null
-  const mountTip = offer.why === 'termFull' ? t('sbMountDisabledFull', { n: String(capacity) }) : offer.why === 'termAddOffline' ? t('sbMountDisabledStopped') : undefined
+  const mountTip = offer.why === 'termFull' ? t(use.perStore ? 'sbMountDisabledStoresFull' : 'sbMountDisabledFull', { n: String(capacity) }) : offer.why === 'termAddOffline' ? t('sbMountDisabledStopped') : undefined
   const created = info?.created != null ? dateTime(info.created < 1e12 ? info.created * 1000 : info.created) : null
   const stores = info ? sandboxStores(info) : []
   const pick = (map: Record<string, Parameters<typeof t>[0]>, key: string | null | undefined) => (key ? (map[key] ? t(map[key]!) : key) : null)
