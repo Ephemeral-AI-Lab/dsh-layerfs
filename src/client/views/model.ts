@@ -105,12 +105,16 @@ export function targetsOf(argv: readonly string[]): CallTargets {
       if (['get', 'commits', 'get-commit', 'publish', 'fork', 'merge'].includes(call) && real(p[1])) out.branch = p[1]
       break
     case 'sandbox':
-      if (call === 'create') { if (real(p[1])) out.sandbox = p[1]; if (real(p[2])) out.machine = p[2] }
-      else if (['get', 'close'].includes(call) && real(p[0])) out.sandbox = p[0]
+      // Records layout 4: `sandbox create <name> [--machine M]`; before it: `sandbox create <project> <name> [<machine>]`.
+      if (call === 'create' && p.length < 2) { if (real(p[0])) out.sandbox = p[0]; if (typeof options.machine === 'string' && real(options.machine)) out.machine = options.machine }
+      else if (call === 'create') { if (real(p[1])) out.sandbox = p[1]; if (real(p[2])) out.machine = p[2] }
+      else if (['get', 'close', 'remove'].includes(call) && real(p[0])) out.sandbox = p[0]
       break
     case 'workspace':
       if (call === 'mount') {
-        if (real(p[0])) out.sandbox = p[0]
+        // Records layout 4: `workspace mount <project> <branch> --sandbox S | --host`; before it: `workspace mount <sandbox> <branch>`.
+        const into = typeof options.sandbox === 'string' ? options.sandbox : options.host === true ? 'host' : p[0]
+        if (real(into)) out.sandbox = into
         if (real(p[1])) out.branch = p[1]
         const name = typeof options.name === 'string' ? options.name : undefined
         if (out.sandbox && real(name)) out.ws = `${out.sandbox}:${name}`
@@ -137,6 +141,8 @@ export interface LiveSandboxes {
   /** When the list was read, ms since the epoch. */
   at: number
   sandboxes: readonly { name: string, machine?: string | null, workspaces: readonly { id: string, branch?: string }[] }[]
+  /** False: the list only tells which Sandboxes are closed; it adds none to the map (every Sandbox on every machine). */
+  seed?: boolean
 }
 export interface MapSandbox {
   name: string
@@ -312,9 +318,9 @@ export function mergeCalls<L extends CallLine>(kept: readonly L[], fresh: readon
  * @param agents - `agentTree` of the root.
  * @param binding - the root's binding (its branch and workspace are always shown).
  * @param calls - each agent's call log lines.
- * @param live - the Sandboxes open now, when known (a project's page): they
- *   and their workspaces are always shown, and a Sandbox the calls name that
- *   is not among them is closed, unless a call on it is newer than the list.
+ * @param live - the Sandboxes open now, when known: they and their workspaces
+ *   are always shown (unless `seed` is false), and a Sandbox the calls name
+ *   that is not among them is closed, unless a call on it is newer than the list.
  */
 export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly (CallLine & { dsh?: { turn?: number } })[]>>, live?: LiveSandboxes): SandboxMapModel {
   const branches = new Set<string>()
@@ -344,7 +350,7 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
   if (binding?.branch) branches.add(binding.branch)
   if (binding?.sandbox) { const box = sandbox(binding.sandbox); if (binding.machine) box.machine = binding.machine }
   if (binding?.ws) { if (isSessionWorkspace(binding.ws)) reserve(binding.ws, binding.branch); else workspace(binding.ws, binding.branch) }
-  for (const open of live?.sandboxes ?? []) {
+  for (const open of live?.seed === false ? [] : live?.sandboxes ?? []) {
     const box = sandbox(open.name)
     if (open.machine) box.machine = open.machine
     for (const ws of open.workspaces) { if (isSessionWorkspace(ws.id)) reserve(ws.id, ws.branch); else workspace(ws.id, ws.branch) }
@@ -413,6 +419,24 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
     for (const box of sandboxes.values()) if (!open.has(box.name) && (newest.get(box.name) ?? 0) < live.at) box.closed = true
   }
   return { agents, branches: [...branches], sandboxes: [...sandboxes.values()], events, duration: events.length ? duration + TAIL_S : 0 }
+}
+
+/**
+ * The Sandboxes open now from `GET /api/machines` (its `sandboxes`, every page
+ * of `sandbox list`), as read at `at` (ms epoch), for a conversation's map: it
+ * marks closed Sandboxes and seeds none (`seed: false`). Undefined when that list is
+ * not known whole (LayerFS unavailable, or the Sandbox read failed): then no
+ * Sandbox is drawn closed.
+ */
+export function liveFromMachines(view: unknown, at: number): LiveSandboxes | undefined {
+  const v = view as { available?: boolean, sandboxes?: unknown, readErrors?: Record<string, unknown> } | null | undefined
+  if (!v || v.available === false || !Array.isArray(v.sandboxes) || v.readErrors?.sandboxes) return undefined
+  const rows = v.sandboxes as { name?: unknown, machine?: unknown, state?: unknown }[]
+  const sandboxes: LiveSandboxes['sandboxes'][number][] = rows.filter((b) => typeof b?.name === 'string' && b.state !== 'gone')
+    .map((b) => ({ name: b.name as string, ...(typeof b.machine === 'string' ? { machine: b.machine } : {}), workspaces: [] }))
+  // The built-in `host` environment is listed only while it holds a Workspace, and is never closed.
+  if (!sandboxes.some((b) => b.name === 'host')) sandboxes.push({ name: 'host', workspaces: [] })
+  return { at, sandboxes, seed: false }
 }
 
 /** How long a result travels back along the wires after a call ends, seconds. */

@@ -157,11 +157,18 @@ Nodes are derived, not configured:
   "N more subagents without LayerFS calls" row. A subagent's own Sandbox tab
   shows its root's tree, with "This chat" on it.
 - Branches: the binding's branch and any branch named by a call (`file|branch|commit <project> <branch>`,
-  `workspace mount <sandbox> <branch>`, `branch fork <project> <name>`).
+  `workspace mount <project> <branch>`, `branch fork <project> <name>`).
 - Sandboxes and workspaces: the binding's sandbox/workspace plus those named by
-  calls (`sandbox create <project> <name> <machine>`,
-  `workspace mount … --name <ws>` → `<sandbox>:<ws>`,
-  `workspace exec|commit|status|unmount <sandbox>:<ws>`).
+  calls (`sandbox create <name> [--machine M]`,
+  `workspace mount <project> <branch> --sandbox S | --host [--name <ws>]` → `S:<ws>` (`host:<ws>`),
+  `workspace exec|commit|status|unmount <sandbox>:<ws>`; the layout-3 forms
+  `sandbox create <project> <name> <machine>` and `workspace mount <sandbox> <branch>` still read).
+- Closed: a Sandbox the calls name that is not open now (and has no call newer
+  than that list) is drawn as one "`<name>` closed" line. The conversation map
+  takes the open list from `GET /api/machines` (`sandboxes`, re-read when its
+  calls move on; it adds no Sandbox to the map, and the built-in `host` is never
+  closed); the project page's Sandboxes tab uses its own list, which also seeds
+  the map. A failed read closes nothing.
 
 Each call from the agents' call logs becomes an event (polling reads such as
 `project.get`, `file.list`, `workspace.status` and the `list` calls are left

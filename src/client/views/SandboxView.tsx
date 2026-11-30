@@ -23,11 +23,12 @@ import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
 import type { Translate } from './locale.ts'
 import { useLocaleRevision } from '../ui/locale-sync.ts'
+import { useQuery } from '../ui/use-query.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { Whale } from './marks.tsx'
 import { WorkspaceTerminal } from './WorkspaceTerminal.tsx'
 import {
-  RESULT_S, RIPPLE_S, TAIL_S, activeAt, agentTree, buildSandboxMap, stateWords, recentBranches, onlyBranches, wallAt, countEnded, easeOut, indexEvents, isQuietCall, lastEnded, mergeCalls, mountedAt, phaseOf, requestS, rippleAt, stamp, startedBy, windowAt,
+  RESULT_S, RIPPLE_S, TAIL_S, activeAt, agentTree, buildSandboxMap, liveFromMachines, stateWords, recentBranches, onlyBranches, wallAt, countEnded, easeOut, indexEvents, isQuietCall, lastEnded, mergeCalls, mountedAt, phaseOf, requestS, rippleAt, stamp, startedBy, windowAt,
   type LiveSandboxes, type MapAgent, type MapBinding, type MapEvent, type MapWorkspace, type SandboxMapModel,
 } from './model.ts'
 import css from './sandbox.module.css'
@@ -205,22 +206,23 @@ function guessKind(name: string): MachineKind {
   for (const platform of ['docker', 'lima', 'apple-container', 'microsandbox']) if (n.includes(platform.split('-')[0])) return { platform }
   return { platform: 'unknown' }
 }
-/** The kinds of the machines the map names, read once per set of machines. */
-function useMachineKinds(api: ViewProps['api'], names: readonly string[]) {
-  const key = [...new Set(names)].sort().join('|')
-  const [known, setKnown] = useState<Record<string, MachineKind>>({})
-  useEffect(() => {
-    if (!key) return
-    let live = true
-    Promise.resolve().then(() => api.call<MachinesView>('GET', '/api/machines')).then((view) => {
-      if (!live || !view || !('machines' in view) || !Array.isArray(view.machines)) return
-      setKnown(Object.fromEntries(view.machines.map((m) => [m.name, {
-        platform: m.platform, os: m.backend === 'namespaces' ? 'linux' : m.backend == null && m.platform === 'host' ? 'pc' : undefined,
-      } satisfies MachineKind])))
-    }, () => {})
-    return () => { live = false }
-  }, [api, key])
-  return useCallback((name: string | undefined): MachineKind => name ? known[name] ?? guessKind(name) : { platform: 'unknown' }, [known])
+/**
+ * `GET /api/machines`, read once and again whenever the calls shown move on
+ * (`after`, the newest call's time; the map's reads are already coalesced):
+ * each machine's kind, and the Sandboxes open now (`liveFromMachines`), so a
+ * Sandbox closed since its calls is drawn closed.
+ */
+function useMachinesNow(api: ViewProps['api'], after: number) {
+  const read = useQuery(() => Promise.resolve().then(() => api.call<MachinesView>('GET', '/api/machines')).then((view) => ({ at: Date.now(), view })),
+    [api], { refresh: [after], cache: 'sandbox-map:machines' })
+  const view = read.data?.view
+  const known = useMemo<Record<string, MachineKind>>(() => !view || !('machines' in view) || !Array.isArray(view.machines) ? {}
+    : Object.fromEntries(view.machines.map((m) => [m.name, {
+      platform: m.platform, os: m.backend === 'namespaces' ? 'linux' : m.backend == null && m.platform === 'host' ? 'pc' : undefined,
+    } satisfies MachineKind])), [view])
+  const kindOf = useCallback((name: string | undefined): MachineKind => name ? known[name] ?? guessKind(name) : { platform: 'unknown' }, [known])
+  const live = useMemo(() => read.data && liveFromMachines(read.data.view, read.data.at), [read.data])
+  return { kindOf, live }
 }
 
 /** Replay clock renders per second at most. */
@@ -443,7 +445,11 @@ function chainOf(L: Layout, e: MapEvent): { d: string, target: string } | null {
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 export function SandboxMap({ api, t, project, agents, calls, loaded, binding, live, sessionId, startLive, name, groupTitle, boxState, boxActions, note, emptyCopy, crumbs }: SandboxMapProps): ReactNode {
-  const full = useMemo(() => buildSandboxMap(agents, binding, calls, live), [agents, binding, calls, live])
+  // The project page knows its open Sandboxes (`live`); a conversation's map asks the machines list.
+  const newestCall = useMemo(() => Object.values(calls).reduce((m, lines) => lines.reduce((n, l) => Math.max(n, l.at), m), 0), [calls])
+  const machinesNow = useMachinesNow(api, newestCall)
+  const open = live ?? machinesNow.live
+  const full = useMemo(() => buildSandboxMap(agents, binding, calls, open), [agents, binding, calls, open])
   const clock = useClock(full.duration, startLive)
   // Only the Branches active in the 5 minutes before the playhead (Live: before
   // now), with a Workspace mounted, or the session Branch. The set is keyed by
@@ -457,7 +463,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
   const hiddenBranches = full.branches.length - model.branches.length
   const speedId = useId()
   const machineLabel = (kind: MachineKind, name: string | undefined) => [PLATFORM_LABEL[kind.platform] ? t(PLATFORM_LABEL[kind.platform]) : null, name].filter(Boolean).join(' · ')
-  const kindOf = useMachineKinds(api, model.sandboxes.map((b) => b.machine ?? (binding?.sandbox === b.name ? binding.machine : undefined) ?? ''))
+  const kindOf = machinesNow.kindOf
   const now = clock.t
   const [onlyChat, setOnlyChat] = useState(false)
   const [showQuiet, setShowQuiet] = useState(false)

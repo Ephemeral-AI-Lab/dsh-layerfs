@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isSessionWorkspace, recentBranchModel, recentBranches, wallAt, LIVE_BRANCH_WINDOW_MS, agentTree, buildSandboxMap, countEnded, execWords, indexEvents, isQuietCall, lastEnded, mergeCalls, startedBy, windowAt, innerCommand, mountedAt, phaseOf, replayClock, sanitizeCommand, rootOf, targetsOf, CALL_GAP_S, FLASH_S, MAX_CALL_S, MIN_CALL_S, RESULT_S, TAIL_S, requestS } from '../src/client/views/model.ts'
+import { isSessionWorkspace, recentBranchModel, recentBranches, wallAt, LIVE_BRANCH_WINDOW_MS, agentTree, buildSandboxMap, liveFromMachines, countEnded, execWords, indexEvents, isQuietCall, lastEnded, mergeCalls, startedBy, windowAt, innerCommand, mountedAt, phaseOf, replayClock, sanitizeCommand, rootOf, targetsOf, CALL_GAP_S, FLASH_S, MAX_CALL_S, MIN_CALL_S, RESULT_S, TAIL_S, requestS } from '../src/client/views/model.ts'
 
 const byId = {
   root: { running: false },
@@ -35,6 +35,11 @@ test('targetsOf reads branches, workspaces and sandboxes from CLI words', () => 
   assert.deepEqual(targetsOf(['sandbox', 'close', 'sbx']), { sandbox: 'sbx' })
   assert.deepEqual(targetsOf(['workspace', 'mount', 'sbx', 'main', '--name', 'ws']), { sandbox: 'sbx', branch: 'main', ws: 'sbx:ws' })
   assert.deepEqual(targetsOf(['workspace', 'exec', 'sbx:ws', '<12 bytes>']), { ws: 'sbx:ws', sandbox: 'sbx' })
+  // records layout 4: Sandboxes belong to no project
+  assert.deepEqual(targetsOf(['sandbox', 'create', 'sbx', '--workspaces', '16', '--machine', 'docker']), { sandbox: 'sbx', machine: 'docker' })
+  assert.deepEqual(targetsOf(['sandbox', 'remove', 'sbx']), { sandbox: 'sbx' })
+  assert.deepEqual(targetsOf(['workspace', 'mount', 'st/p', 'main', '--sandbox', 'sbx', '--name', 'ws']), { sandbox: 'sbx', branch: 'main', ws: 'sbx:ws' })
+  assert.deepEqual(targetsOf(['workspace', 'mount', 'st/p', 'review', '--host', '--path', '/tmp/x']), { sandbox: 'host', branch: 'review' })
   assert.deepEqual(targetsOf(['workspace', 'commit', 'sbx:ws', '--message', '<9 bytes>']), { ws: 'sbx:ws', sandbox: 'sbx' })
 })
 
@@ -155,6 +160,24 @@ test('a project map: open Sandboxes seed the map, closed ones retire, a re-creat
   assert.equal(buildSandboxMap(agents, null, { host: [line(4000, ['sandbox', 'create', 's/p', 'gone', 'm2'])] }, { ...live, at: 5000 }).sandboxes.find((b) => b.name === 'gone').closed, true)
   const reopened = buildSandboxMap(agents, null, { host: [line(1000, ['sandbox', 'close', 'x']), line(2000, ['sandbox', 'create', 's/p', 'x', 'm'])] })
   assert.equal(reopened.sandboxes[0].closed, false, 'a create after a close reopens')
+})
+
+test('a conversation map: the machines list marks a deleted Sandbox closed, adds no other, and never closes host', () => {
+  const line = (at, argv, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
+  const agents = [{ id: 'root', depth: 0, running: false }]
+  const view = { available: true, sandboxes: [{ name: 'box', machine: 'm1' }, { name: 'other', machine: 'm1' }, { name: 'dead', state: 'gone' }] }
+  const live = liveFromMachines(view, 5000)
+  assert.deepEqual(live.sandboxes.map((b) => b.name), ['box', 'other', 'host'])
+  const model = buildSandboxMap(agents, { sandbox: 'dsh-6e9b', ws: 'dsh-6e9b:main', branch: 'dsh.x' }, { root: [
+    line(1000, ['workspace', 'mount', 's/p', 'dsh.x', '--sandbox', 'dsh-6e9b']),
+    line(2000, ['workspace', 'exec', 'box:w', '--', 'ls']),
+    line(3000, ['workspace', 'exec', 'host:t', '--', 'ls']),
+    line(3500, ['workspace', 'exec', 'dead:z', '--', 'ls']),
+  ] }, live)
+  const byName = Object.fromEntries(model.sandboxes.map((b) => [b.name, b.closed]))
+  assert.deepEqual(byName, { 'dsh-6e9b': true, box: false, host: false, dead: true }, 'no "other": the list seeds nothing')
+  assert.equal(liveFromMachines({ available: false }, 1), undefined)
+  assert.equal(liveFromMachines({ available: true, sandboxes: [], readErrors: { sandboxes: {} } }, 1), undefined, 'a failed read closes nothing')
 })
 
 test('mountedAt: a workspace shows from its mount until an unmount after it ends', () => {
