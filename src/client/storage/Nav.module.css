@@ -540,12 +540,34 @@ button.crumb[aria-expanded='true'],
 
 /* ---------- phone tools ---------- */
 
-/* The one 44 px menu that stands in for Doctor, Logs, Settings and Refresh
-   when the bar is a phone's width. It is in the DOM everywhere (so its menu
-   keeps one behaviour) and shows only where the others collapse. */
+/* The one menu for Doctor, Logs, Settings and Refresh. It is in the DOM
+   everywhere (so its menu keeps one behaviour); on pages other than Home it
+   shows at every width (data-always), on Home only at a phone's width, where
+   the head card's tools fold. */
 .moreTool {
   position: relative;
   display: none;
+  gap: 4px;
+}
+
+.moreTool[data-always] {
+  display: inline-flex;
+}
+
+.moreTool[data-always] .moreCount {
+  display: inline-block;
+}
+
+.moreTool:has(.moreCount) {
+  width: auto;
+  padding: 0 6px;
+}
+
+/* Back and Forward with nowhere to go (a fresh Home) step out of the bar on desktop. */
+@media (min-width: 641px) {
+  .history[data-idle] {
+    display: none;
+  }
 }
 
 .moreDot {

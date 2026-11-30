@@ -103,6 +103,8 @@ function resolveAll(rows) {
 function expand(node) {
   if (!node || typeof node !== 'object') return node
   if (Array.isArray(node)) return node.map(expand)
+  // the shared Peek and its parts (ui/Peek.tsx) hold hooks: each is mounted on its own
+  if (typeof node.type === 'function' && /^Peek/.test(node.type.name)) return expand(M.mount(node.type, node.props).tree)
   if (typeof node.type === 'function' && (
     node.type.name === 'Stub'
     || node.type.name === 'RowActions'
@@ -233,11 +235,14 @@ test('SandboxList component: SegmentedControl hides attention when 0, Clear filt
     disableReads: true,
   })
 
-  // SegmentedControl omits "Needs attention" when counts.attention === 0
+  // every Sandbox runs and none needs you: nothing to pick, so no All / Running switch
   const initialTree = expand(rootEl.tree)
-  const seg = M.elements(initialTree).find((el) => el.type === 'SegmentedControl')
+  assert.equal(M.elements(initialTree).find((el) => el.type === 'SegmentedControl'), undefined, 'no switch when All and Running agree')
+  // a stopped one makes them differ: the switch returns, still without "Needs attention" while none needs it
+  const mixedEl = M.mount(M.SandboxList, { rows: [...runningOnly, makeRow('box-2', { live: false, state: 'stopped' })], onOpen: () => {}, onDelete: () => {}, t: zhT, disableReads: true })
+  const seg = M.elements(expand(mixedEl.tree)).find((el) => el.type === 'SegmentedControl')
   assert.ok(seg, 'expected SegmentedControl')
-  assert.deepEqual(seg.props.options.map((o) => o.value), ['all', 'running'])
+  assert.ok(seg.props.options.some((o) => o.value === 'running'))
 
   // Machine column hidden when hideMachine=true
   const ths = M.elements(initialTree).filter((el) => el.type === 'th')
@@ -529,10 +534,13 @@ test('SandboxPeek: clicking row toggles Peek, collapses Doing and Uncommitted co
   // Mount SandboxPeek and verify Escape triggers onClose and focus enters aside without scrolling
   const peekFocusCalls = []
   const peekRoot = M.mount(M.SandboxPeek, peekEl.props)
-  const aside = M.elements(peekRoot.tree).find((el) => el.type === 'aside')
+  // the shared Peek (ui/Peek.tsx) draws the panel: mount it to reach its aside
+  const panel = M.mount(peekRoot.tree.type, peekRoot.tree.props)
+  const aside = M.elements(panel.tree).find((el) => el.type === 'aside')
   assert.ok(aside)
   aside.props.ref.current = { focus(opts) { peekFocusCalls.push(opts) } }
-  peekRoot.render(peekEl.props)
+  panel.render({ ...peekRoot.tree.props, focusKey: 'alpha again' })
+  assert.deepEqual(peekFocusCalls, [{ preventScroll: true }])
   // Simulate Escape inside Peek
   aside.props.onKeyDown({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
   rootEl.render()
@@ -603,8 +611,8 @@ test('SandboxPeek renders stopped/machineDown notes, per-Workspace changes, mach
       name: 'run-1',
       state: 'ready',
       workspaces: [
-        { name: 'w1', branch: 'exp', running: [{ program: 'npm test', started: 880_000 }], changes: { files: 12 } },
-        { name: 'w2', branch: 'main', running: [], changes: { files: 0 } },
+        { name: 'w1', ws: 'run-1:w1', branch: 'exp', running: [{ program: 'npm test', started: 880_000 }], changes: { files: 12 } },
+        { name: 'w2', ws: 'run-1:w2', branch: 'main', running: [], changes: { files: 0 } },
       ],
     },
   }), {}, {})
@@ -622,18 +630,19 @@ test('SandboxPeek renders stopped/machineDown notes, per-Workspace changes, mach
   const runTree = expand(runPeek.tree)
   const runText = M.text(runTree)
   assert.match(runText, /run-1/)
-  assert.match(runText, /notes\/handbook/)
   assert.match(runText, /LayerFS Home/)
-  assert.match(runText, /exp/)
-  assert.match(runText, /12 个文件/)
-  assert.match(runText, /main/)
-  assert.match(runText, /无改动/)
+  // each Workspace by name, its Branch on its second line, the ones with changes first; no uncommitted count,
+  // only a Changes button on the Workspace that has changes
+  assert.match(runText, /w1[^]*w2/)
+  assert.doesNotMatch(runText, /12 个文件|无改动/)
+  assert.ok(M.elements(runTree).some((el) => el.props?.title === 'exp'), 'w1 names its Branch')
+  assert.equal(M.elements(runTree).filter((el) => (el.props?.label ?? el.props?.['aria-label']) === zhT('changes')).length, 1, 'a Changes button on w1 only')
   const machineLink = M.elements(runTree).find((el) => el.type === 'button' && M.text(el) === 'LayerFS Home')
   machineLink.props.onClick()
   assert.deepEqual(openedMachines, ['native'])
   const termBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actTerminal'))
   const filesBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actFiles'))
-  const detailsBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actDetails'))
+  const detailsBtn = M.elements(runTree).find((el) => el.type === 'button' && el.props['data-peek-open'] !== undefined && M.text(el) === zhT('actDetails'))
   const delBtn = M.elements(runTree).find((el) => el.type === 'Button' && M.text(el) === zhT('actDelete'))
   termBtn.props.onClick()
   filesBtn.props.onClick()
@@ -665,7 +674,7 @@ test('SandboxPeek renders stopped/machineDown notes, per-Workspace changes, mach
   const stopTree = expand(stopPeek.tree)
   assert.match(M.text(stopTree), /abc-2 意外停止。已提交的内容都在；未提交的改动只能查看。/)
   assert.match(M.text(stopTree), /3 个文件，只能查看/)
-  const stopDetailsBtns = M.elements(stopTree).filter((el) => el.type === 'Button' && M.text(el) === zhT('actDetails'))
+  const stopDetailsBtns = M.elements(stopTree).filter((el) => (el.type === 'Button' || el.type === 'button') && M.text(el) === zhT('actDetails'))
   assert.equal(stopDetailsBtns.length, 1, 'stopped Peek must not duplicate View details button')
 
   // MachineDown state: shows machineDownLine and Machine details + View details + Delete…

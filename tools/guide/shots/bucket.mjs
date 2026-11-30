@@ -1,11 +1,12 @@
-// Shots for docs/guide/bucket.md: the bucket cards on Home › Buckets, the Bucket page and a Backup file page.
+// Shots for docs/guide/bucket.md: the bucket rows and their Peek on Home › Buckets, the Bucket page and a Backup file page.
 // Opening a bucket page lists it once (backup list, a read); nothing here backs up, restores or disconnects.
 //   DSH_LAYERFS_DEV_DIR=$PWD/.dev-guide node tools/guide/shoot.mjs tools/guide/shots/bucket.mjs [--only <file>]
 
 const bar = (page) => page.locator('header[aria-label="Home navigation"]')
 const dialog = (page) => page.getByRole('dialog').last()
 const menu = (page) => page.getByRole('menu').last()
-const bucketCard = (page) => page.locator('article[data-bucket="guide-backups"]')
+const bucketCard = (page) => page.locator('[role="rowgroup"][data-bucket="guide-backups"]')
+const bucketPeek = (page) => page.locator('[data-bucket-peek="guide-backups"]')
 
 const homeTab = (page) => page.getByRole('tablist', { name: 'Projects, Stores, backups, connections and machines' }).getByRole('tab', { name: /^Stores\b/ })
 const bucketsSwitch = (page) => page.getByRole('tablist', { name: 'Stores', exact: true }).getByRole('tab', { name: /^Buckets\b/ })
@@ -40,13 +41,18 @@ const paneBar = (page) => page.locator('[data-storage-page] header[class*=paneBa
 export default [
   {
     file: 'bucket-cards',
-    run: async (page, h) => { await buckets(page, h) },
+    run: async (page, h) => {
+      await buckets(page, h)
+      await bucketCard(page).getByRole('row').click({ position: { x: 400, y: 20 } })
+      await bucketPeek(page).waitFor({ timeout: 10000 })
+      await h.wait(800)
+    },
     callouts: [
       (page) => bucketsSwitch(page),
-      (page) => bucketCard(page).locator('header'),
-      (page) => bucketCard(page).locator('p').first(),
-      (page) => bucketCard(page).locator('ul'),
-      (page) => bucketCard(page).locator('footer'),
+      (page) => bucketCard(page).getByRole('row'),
+      (page) => bucketPeek(page).locator('[data-peek-stats]'),
+      (page) => bucketPeek(page).locator('[data-peek-list="files"]'),
+      (page) => bucketPeek(page).locator('[data-peek-actions]'),
       (page) => page.getByRole('button', { name: 'List bucket files' }),
       (page) => page.getByRole('button', { name: 'Add bucket', exact: true }),
     ],
@@ -59,7 +65,7 @@ export default [
       await menu(page).waitFor()
       await h.wait(1000)
     },
-    clip: (page) => page.locator('[class*=grid]').filter({ has: bucketCard(page) }).first(), pad: 60,
+    clip: (page) => page.getByRole('table').filter({ has: bucketCard(page) }).first(), pad: 60,
   },
   {
     file: 'bucket-overview',

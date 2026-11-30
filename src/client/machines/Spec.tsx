@@ -3,7 +3,10 @@
  * says about one machine — platform, readiness, tool version and what is on
  * it; how its Sandboxes run and reach their files, the worker, PostgreSQL
  * support; where Store calls run, the LayerFS version and the connection —
- * in a grid of three groups, then, for a created VM, Remove. Reads only;
+ * in a grid of groups, then, for a created VM, Remove. The host machine
+ * (this computer) shows how its host Workspaces run instead of Sandboxes
+ * (Sandboxes too where they are isolated, on Linux) and the machines it can
+ * run (`home get --with platforms`). Reads only;
  * nothing here changes the machine except the buttons.
  */
 import type { ReactNode } from 'react'
@@ -17,13 +20,14 @@ import { useMachineStats } from './MachineStats.tsx'
 import { upTime, unitsOf } from './metrics.ts'
 import css from './machines.module.css'
 
-const RUNS_AS: Record<string, MachinesKey> = { docker: 'runsContainers', process: 'runsProcessesNotIsolated', namespaces: 'runsNamespacesCgroup' }
-const KERNEL: Record<string, MachinesKey> = { nfs: 'kernelNfs', fuse: 'kernelFuse' }
+export const RUNS_AS: Record<string, MachinesKey> = { docker: 'runsContainers', process: 'runsProcessesNotIsolated', namespaces: 'runsNamespacesCgroup' }
+export const KERNEL: Record<string, MachinesKey> = { nfs: 'kernelNfs', fuse: 'kernelFuse' }
 const CALLS: Record<string, MachinesKey> = { in_process: 'callsInProcess', worker: 'callsWorker' }
 const HOW: Record<string, MachinesKey> = { built_in: 'howBuiltIn', created: 'howCreated' }
 
 /** One fact of the Details grid: a small label above its value. An empty value is a dash. */
-function Item({ label, children, mono, tone, title }: { label: string, children?: ReactNode, mono?: boolean, tone?: 'danger' | 'success' | 'muted' | undefined, title?: string | undefined }): ReactNode {
+/** One label and value of a Details card (— when there is nothing to say). */
+export function Item({ label, children, mono, tone, title }: { label: string, children?: ReactNode, mono?: boolean, tone?: 'danger' | 'success' | 'muted' | undefined, title?: string | undefined }): ReactNode {
   const none = children === null || children === undefined || children === '' || children === false
   return (
     <div className={css.dtItem} data-tone={none ? 'muted' : tone}>
@@ -34,7 +38,8 @@ function Item({ label, children, mono, tone, title }: { label: string, children?
 }
 
 /** One group of the Details grid, titled. */
-function Group({ title, children }: { title: string, children: ReactNode }): ReactNode {
+/** A titled column of Items in a Details card. */
+export function Group({ title, children }: { title: string, children: ReactNode }): ReactNode {
   return (
     <section className={css.dtGroup} aria-label={title}>
       <h4 className={css.dtGroupTitle}>{title}</h4>
@@ -59,6 +64,12 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
   const postgresql = pgStoresHere(view, m).length
   const unreadable = unreadableRecord(m)
   const pick = (map: Record<string, MachinesKey>, key: string | null | undefined) => (key ? (map[key] ? t(map[key]) : key) : null)
+  // the host (this computer): how its own Workspaces run and Sandboxes only where they are isolated (Linux namespaces);
+  // the machines it runs and the platforms it can run are its Overview's Running here card (HostOverview.tsx)
+  const host = m.platform === 'host'
+  const isolated = m.backend === 'namespaces'
+  // the host: one line when SQLite and PostgreSQL calls run in the same place (its own process)
+  const sameCalls = host && !!p?.sqlite && p.sqlite === p.postgresql.store_calls
   return (
     <Card className={css.ovDetails} data-machine-details={m.name}>
       <header className={css.columnHead}>
@@ -67,7 +78,7 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
         {actions}
       </header>
       <div className={css.dtGrid}>
-        <Group title={t('ovGroupMachine')}>
+        <Group title={t(host ? 'ovGroupThisComputer' : 'ovGroupMachine')}>
           <Item label={t('platform')} title={p?.description ?? undefined}>{[kind(m.platform), p?.how ? pick(HOW, p.how) : null].filter(Boolean).join(' · ')}</Item>
           {/* an unreadable record names no platform: its readiness is not known, not "not offered" */}
           <Item label={t('readiness')} tone={missing.length || vmGone(m) ? 'danger' : p ? 'success' : undefined} title={unreadable ? m.message ?? undefined : undefined}>
@@ -85,23 +96,39 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
           {/* a fix the page runs is the head's one action; only a line it cannot run stays here to copy */}
           {m.fix && !unreadable && fixAction(m)?.kind === 'copy' && <Item label={t('fix')} mono>{m.fix}</Item>}
         </Group>
-        <Group title={t('sandboxes')}>
-          <Item label={t('ovSandboxesRun')}>{pick(RUNS_AS, m.backend) ?? t('runsUnknown')}</Item>
-          {p?.route && <Item label={t('filesOver')}>{pick(KERNEL, p.route)}</Item>}
-          {worker && (
-            <Item label={t('worker')}>
-              {[worker.version ? t('workerVersion', { version: worker.version }) : null, worker.startedAt != null ? t('mxUpFor', { time: upTime(worker.startedAt, Date.now(), unitsOf(t)) }) : null].filter(Boolean).join(' · ') || null}
+        {host && (
+          <Group title={t('ovGroupHostWs')}>
+            <Item label={t('hwRunAs')}>{t('hwRunAsYou')}</Item>
+            {p?.route && <Item label={t('filesOver')}>{p.route === 'fuse' ? t('hwFuse') : pick(KERNEL, p.route)}</Item>}
+            {/* idle end and writeback on one line: both say how a Workspace's daemon behaves */}
+            <Item label={t('hwIdle')}>
+              {p?.route ? t('hwIdleAndWriteback', { idle: t('hwIdleValue'), writeback: t(p.route === 'nfs' ? 'hwWritebackNoShort' : 'hwWritebackOptInShort') }) : t('hwIdleValue')}
             </Item>
+          </Group>
+        )}
+        {(!host || isolated) && (
+          <Group title={t('sandboxes')}>
+            <Item label={t('ovSandboxesRun')}>{pick(RUNS_AS, m.backend) ?? t('runsUnknown')}</Item>
+            {p?.route && <Item label={t('filesOver')}>{pick(KERNEL, p.route)}</Item>}
+            {worker && (
+              <Item label={t('worker')}>
+                {[worker.version ? t('workerVersion', { version: worker.version }) : null, worker.startedAt != null ? t('mxUpFor', { time: upTime(worker.startedAt, Date.now(), unitsOf(t)) }) : null].filter(Boolean).join(' · ') || null}
+              </Item>
+            )}
+            <Item label={t('pgSandboxes')} tone={supports(m, 'postgresql_sandbox') === false ? 'muted' : undefined}>
+              {supports(m, 'postgresql_sandbox')
+                ? t(pgSupportKey(postgresql), { n: String(postgresql) })
+                : supports(m, 'postgresql_sandbox') === false ? t('no') : t('notSaid')}
+            </Item>
+          </Group>
+        )}
+        <Group title={t(host ? 'ovGroupStoreCalls' : 'ovGroupCalls')}>
+          {sameCalls ? <Item label={t('storeCallsIn')}>{pick(CALLS, p!.sqlite)}</Item> : (
+            <>
+              {p?.sqlite && <Item label={t('sqliteCallsIn')}>{pick(CALLS, p.sqlite)}</Item>}
+              {p?.postgresql.store_calls && <Item label={t('pgCallsIn')}>{pick(CALLS, p.postgresql.store_calls)}</Item>}
+            </>
           )}
-          <Item label={t('pgSandboxes')} tone={supports(m, 'postgresql_sandbox') === false ? 'muted' : undefined}>
-            {supports(m, 'postgresql_sandbox')
-              ? t(pgSupportKey(postgresql), { n: String(postgresql) })
-              : supports(m, 'postgresql_sandbox') === false ? t('no') : t('notSaid')}
-          </Item>
-        </Group>
-        <Group title={t('ovGroupCalls')}>
-          {p?.sqlite && <Item label={t('sqliteCallsIn')}>{pick(CALLS, p.sqlite)}</Item>}
-          {p?.postgresql.store_calls && <Item label={t('pgCallsIn')}>{pick(CALLS, p.postgresql.store_calls)}</Item>}
           <Item label={t('layerfs')} mono>{view.layerfs}</Item>
           {m.docker && <Item label={t('dockerSocket')} mono>{m.docker}</Item>}
           {m.wsl && <Item label={t('wslDistribution')}>{m.wsl}</Item>}

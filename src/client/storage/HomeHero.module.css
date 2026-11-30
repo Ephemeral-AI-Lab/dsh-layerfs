@@ -6,8 +6,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 6px;
-  padding: 18px 20px;
+  /* One height whatever the status line says: the lockup row and one status line. */
+  box-sizing: border-box;
+  min-height: 108px;
+  padding: 16px 16px 14px 20px;
+  container-type: inline-size;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
@@ -119,9 +124,42 @@
 
 /* Clean open status line with native semantic status dot colors. */
 .status {
+  flex-wrap: nowrap;
   gap: 6px 8px;
-  min-height: 24px;
+  min-width: 0;
+  height: 28px;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
+  white-space: nowrap;
+}
+
+/* A failed fix's refusal is the one thing allowed a second line. */
+.status:has(.refusal) {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+/* What needs you, small: the signal and the reason in one tinted pill, cut to one line. */
+.alert {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 0.5px solid var(--lf-tone-warning-border);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--lf-tone-warning-bg);
+}
+
+.alert[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+  background: var(--lf-tone-danger-bg);
+}
+
+.when {
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .signalWrap {
@@ -131,14 +169,14 @@
 }
 
 .headline {
-  flex: 1 1 200px;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 65ch;
+  overflow: hidden;
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
 }
 
 .status[data-alert] .headline {
@@ -149,6 +187,68 @@
 .tools,
 .actions {
   gap: 6px;
+}
+
+/* Doctor, Logs, Settings and Refresh: one quiet group in the card's top right. */
+.tools {
+  gap: 2px;
+  padding: 2px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: color-mix(in srgb, var(--dsw-alias-settings-card-fill) 72%, transparent);
+}
+
+.toolTextButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
+}
+
+.toolSep {
+  flex: none;
+  width: 0.5px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--dsw-alias-border-l2);
+}
+
+/* Doctor's findings count: amber for warnings, red when a finding refuses calls. */
+.toolCount {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.toolCount[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}
+
+/* A narrow card keeps the tools as icons (their names stay as labels and tooltips). */
+@container (max-width: 900px) {
+  .toolText {
+    display: none;
+  }
+
+  .toolTextButton {
+    width: 30px;
+    padding: 0;
+  }
 }
 
 .toolButton {
@@ -332,7 +432,7 @@
 .statusActions {
   display: inline-flex;
   flex: none;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   margin-left: auto;
@@ -342,7 +442,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
+  height: 26px;
   padding: 0 10px;
   font-size: 12.5px;
   line-height: 1;
@@ -428,7 +528,10 @@
     justify-self: end;
   }
 
+  /* a phone stacks the fix under the reason instead of cutting it */
   .status {
+    flex-wrap: wrap;
+    height: auto;
     gap: 8px;
     margin-top: 4px;
     padding-top: 10px;

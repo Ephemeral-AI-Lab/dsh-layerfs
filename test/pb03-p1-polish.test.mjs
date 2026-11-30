@@ -24,7 +24,7 @@ test('P1-4: MachineDetail opens on the tab bar for all machines (head in Overvie
   assert.doesNotMatch(detail, /data-docker=/, 'factRow must not special-case docker')
   // the head (name, kind, free disk, count) is the Overview's, for every machine; the other tabs keep the whole page,
   // and the machine's state, power and ⋯ menu stay at the tab bar's end on every tab
-  assert.match(detail, /<Page wide label=\{name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{tab !== 'overview' && <h1 className=\{css\.srOnly\}>\{name\}<\/h1>\}\s*\{banners\}\s*<TabWarnings/,
+  assert.match(detail, /<Page wide label=\{name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{tab !== 'overview' && <h1 className=\{css\.srOnly\}>\{host \? hostTitle : name\}<\/h1>\}\s*\{banners\}\s*<TabWarnings/,
     'banners, TabWarnings and TabBar open every machine page; only an accessible title stands above them')
   assert.match(detail, /aria-labelledby=\{`\$\{ids\}-overview`\}>\s*<div className=\{css\.ovHead\}>\{machineHead\}<\/div>/, 'the Overview tab opens on the machine head')
   assert.match(detail, /data-machine-controls=\{m\.name\}>[\s\S]*?\{headBadge\}\s*\{machineActions\}/, 'state, power and ⋯ sit in the tab bar actions')

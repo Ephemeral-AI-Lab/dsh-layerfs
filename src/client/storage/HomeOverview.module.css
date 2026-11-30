@@ -74,6 +74,11 @@
   min-width: 0;
 }
 
+/* a tab kept mounted only for its open Peek (HomeOverview `kept`) */
+.section[hidden] {
+  display: none;
+}
+
 .storesBody {
   min-width: 0;
 }

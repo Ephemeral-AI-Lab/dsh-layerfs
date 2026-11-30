@@ -58,11 +58,11 @@ whole. So the panel:
 
 ## 3. The Storage page
 
-- **Home › Stores › SQLite › Buckets (`BucketCards`).** The SQLite board's
-  second view (with a provider switch when several providers are connected):
-  one card per bucket with its provider mark (Cloudflare R2, MinIO, other),
-  file count, size, list time, up to five file rows (linked Stores first, then
-  unlinked files with Restore…), and Open bucket. Opening a bucket opens
+- **Home › Buckets (`BucketCards`).** One row per bucket, every provider in
+  one table (buckets that could not be read first, then by provider and name):
+  its provider mark (Cloudflare R2, MinIO, other), Store files, size, From this
+  home and list time. Pressing a row opens its Peek: up to five file rows
+  (linked Stores first, then unlinked files with Restore…), and Open. Opening a bucket opens
   `bucket:<bucket>`; opening a file from the Bucket page opens
   `backup:<bucket>/<file>`.
 - **Store cards, Store page and Backups dialogs.** Each SQLite Store card

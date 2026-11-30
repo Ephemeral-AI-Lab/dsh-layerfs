@@ -747,3 +747,387 @@
     min-height: var(--lfs-tap, 44px);
   }
 }
+
+/* ---------------------------------------------------------------- a Workspace's Changes panel (WorkspaceChanges.tsx) */
+
+/* the changes chip opens the panel */
+button.chip {
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  button.chip:hover {
+    border-color: var(--dsw-alias-border-l3);
+  }
+
+  button.chip[data-tone='warning']:hover {
+    border-color: var(--lf-tone-warning-border);
+  }
+}
+
+button.chip[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px var(--lf-tone-warning-dot);
+}
+
+.ideTerm {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* a Workspace's Changes or Files tab: the list on the left, the chosen file on the right */
+.wc {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.wc > .wcHead {
+  grid-column: 1 / -1;
+}
+
+.wc > :not(.wcHead) {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wc > :nth-child(2) {
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* nothing but a note under the header (reading, a refusal, no changes): across both columns */
+.wc > .wcNote:last-child:nth-child(2),
+.wc > div.wcNote:last-child:nth-child(2) {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+
+.wcPlaceholder {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* the Workspace's tabs: Terminal, Changes, Files, beside the figure chips */
+.ideBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.ideTabs {
+  display: flex;
+  gap: 2px;
+}
+
+.ideTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ideTab[aria-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .ideTab:hover:not([aria-selected='true']) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.ideTabCount {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ideTabCount[data-tone='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.ideView {
+  /* Changes and Files stack by the view's own width, not the tab's (the sidebar takes part of it) */
+  container: lfs-ws-view / inline-size;
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ideTerm[hidden] {
+  display: none;
+}
+
+.wcHead,
+.wcDiffHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.wcTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.wcSince {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.wcNote {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.wcList {
+  padding: 4px 4px 8px;
+}
+
+.wcGroup {
+  margin: 0;
+  padding: 8px 8px 2px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wcMore {
+  display: flex;
+  padding: 6px 8px 0;
+}
+
+.wcFile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .wcFile:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.wcFile[aria-current='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.wcMark {
+  flex: none;
+  width: 14px;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  text-align: center;
+}
+
+.wcMark[data-op='modified'] { color: var(--lf-tone-warning-fg); }
+.wcMark[data-op='added'] { color: var(--lf-tone-success-fg); }
+.wcMark[data-op='removed'] { color: var(--lf-tone-danger-fg); }
+
+.wcPath {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+.wcDir {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wcDiff {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.wcCounts {
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.wcCounts [data-op='added'] { color: var(--lf-tone-success-fg); }
+.wcCounts [data-op='removed'] { color: var(--lf-tone-danger-fg); }
+
+.wcRows {
+  padding: 4px 0 8px;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+.wcRow {
+  display: grid;
+  grid-template-columns: 32px 32px 14px max-content;
+  min-width: 100%;
+  width: max-content;
+}
+
+.wcRow[data-op='added'] { background: var(--lf-tone-success-bg); }
+
+/* the Files panel: a file as it is now, one line number */
+.wfLine {
+  display: grid;
+  grid-template-columns: 36px max-content;
+  min-width: 100%;
+  width: max-content;
+}
+
+.wfIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.wcFile[data-removed='true'] .wcPath {
+  color: var(--dsw-alias-label-tertiary);
+  text-decoration: line-through;
+}
+
+.wfCrumbs {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  /* squeezed, the deepest folders stay in view */
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+.wfCrumb {
+  flex: none;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wfCrumb + .wfCrumb::before {
+  content: '/';
+  margin-inline-end: 4px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wfCrumb[aria-current='true'] {
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .wfCrumb:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.wfModes {
+  display: flex;
+  gap: 4px;
+}
+.wcRow[data-op='removed'] { background: var(--lf-tone-danger-bg); }
+
+.wcNum {
+  padding-inline-end: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: end;
+  user-select: none;
+}
+
+.wcOp {
+  color: var(--dsw-alias-label-secondary);
+  user-select: none;
+}
+
+.wcText {
+  white-space: pre;
+  padding-inline-end: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.wcSkip {
+  padding: 2px 12px 2px 78px;
+  font-family: var(--ds-font-family-sans, inherit);
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+/* a narrow view: the file goes under its list */
+@container lfs-ws-view (max-width: 480px) {
+  .wc {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-content: start;
+    overflow: auto;
+  }
+
+  .wc > :not(.wcHead) {
+    overflow: visible;
+  }
+
+  .wc > :nth-child(2) {
+    border-right: 0;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .wcHead .wcSince {
+    display: none;
+  }
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .wcFile {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .wcHead :global(button),
+  button.chip {
+    min-height: var(--lfs-tap, 44px);
+  }
+}

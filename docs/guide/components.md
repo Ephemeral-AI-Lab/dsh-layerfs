@@ -235,7 +235,7 @@ How the tree loads, so you know what you're looking at while it fills in:
 
 ## Store card
 
-Home › Stores shows these parts as an accordion row; the row's ⋯ holds the foot action. A
+Home › Stores shows these parts as a row and its [Peek](#peek); the row's ⋯ holds the foot action. A
 machine's Stores tab only lists its Stores by name, projects and size, and leads to the Store
 page ([Store › Machine › Stores tab](store.md#machine--stores-tab)).
 
@@ -348,7 +348,7 @@ less, gets the touch layout on top of it: 44 px targets, 16 px text in fields so
 not zoom, no text under 12 px, and rows that wrap instead of overflowing. The touch layout
 only changes sizes and arrangement; what a control does is the same in both. Some places
 rearrange more: the [nav bar](#nav-bar) at 834 and 640 px, Home's Stores tab (the
-**SQLite** / **PostgreSQL** switch takes its own row under the tab's actions), and the Sandbox list's [Peek](#sandbox-list), which becomes a drawer. When you check
+**SQLite** / **PostgreSQL** switch takes its own row under the tab's actions), and the [Peek](#peek), which becomes a full-height sheet below 768 px. When you check
 a change to one of these pages, look at both.
 
 ## Fix buttons
@@ -400,28 +400,59 @@ settings…** and **Remove machine…**, with power on the head's own button (se
 | **Update settings…** | Docker machines only | **Update settings** (Docker socket: Automatic or a socket it found) → **Save** | `machine update docker --docker <socket>` (empty means Automatic) | |
 | **Remove…** (red, set apart) | | **Remove *name* and its disk?** If the machine still holds Sandboxes or Stores, it lists them, asks you to **Type *name* to confirm**, then shows **Remove everything** | `sandbox remove --force` for each Sandbox, `store remove` for each Store, then `machine remove` | Built-in machines: off with **Built in · can’t be removed**, unless LayerFS's own fix is to remove the record. Also off for a record that can't be read, and while an action runs |
 
+## Peek
+
+One item's summary, in a panel over the right edge of the page. Pressing a row on Home's
+Projects, Stores, Buckets, Machines or Sandboxes tab (and in a machine's Sandboxes tab) opens
+the row's Peek; the page under it keeps its width. It opens 480 px wide; drag its left edge to
+make it wider (up to all but 160 px of the page) or narrower (down to 360 px), or focus the edge
+and use **← →**; double-click the edge to go back to 480 px. The width is kept for every page
+and the next visit. Only one is open at a time: pressing another
+row shows that one; on Home it stays open, showing the same item, when you switch tabs (the new tab opens nothing by itself; pressing one of its rows moves the Peek there) and when you leave Home for a page and come back; pressing the same row again, **×** or **Esc** closes it, and **↑ ↓** move
+to the next row. On a window under 768 px wide it is a full-height sheet over the page. It
+reads nothing of its own beyond what its rows already read, except a project's sessions and
+a Store's projects.
+
+| Part | What it shows | Interaction → result |
+|---|---|---|
+| Head | The item's icon tile, name and state chip, one line under it (its Store, machine or address), **×** | **×** closes |
+| Edge | A short grip on the left edge (hidden on a phone) | Drag → wider or narrower; **← →** when focused; double-click → 480 px |
+| Details | Label and value lines, different for each kind, from what the row already read (a line with nothing to say is left out): a project's **Store**, **Machine**, **Updated**, **Created**; a SQLite Store's **Machine**, **Format** (with **Upgrade…** beside an older format LayerFS can upgrade), **Backed up to**, **Sandboxes** (how many use it), **Created**; a PostgreSQL Store's **Server**, **Database**, **User**, **Password**, **Commit mode**, **Format**, **Created**; a bucket's **Provider**, **Address**, **Backs up**, **Not from this home**, **Last listed**; a machine's **Hardware**, **Sandboxes run as**, **Image**, **Tool**, **LayerFS**, **PostgreSQL Sandboxes**; a Sandbox's **Machine**, **Daemon**, **Image**, **Files reach them over**, **Stores**, **Projects**, **Branches** | Press a linked value (a Store, machine or bucket) → its page |
+| Tiles | Four figures, two by two, in one row once the panel is 560 px wide; a thin bar under a share (disk, memory) | — |
+| Note | Why the item needs you, in its tone: a stopped machine with **Start**, a failed host check with **Edit connection…** | its one action |
+| Lists | A titled list with its count and its add verb (**+ New**, **+ Add**, **+ Add bucket**, **+ Attach**); five rows, then **+*n* more** | a row opens what it names; **+*n* more** → the item's page |
+| Actions | The main action filled, the others outlined, **Open** at the end | as named; **Open** → the item's page |
+
+| Item | Tiles | Lists | Actions |
+|---|---|---|---|
+| Project | **Commits**, **Branches**, **Size**, **Updated** | **Sessions** (each opens in DSH; **+ New**), **Sandboxes** (each opens its page) | **New session**, **Export…** |
+| SQLite Store | **Projects**, **Size**, **Lives on**, **Last backup** | **Projects** (**+ Add**), **Backups** (**Back up** per bucket; **+ Add bucket**) | **Add bucket**, **Add project** |
+| PostgreSQL Store | **Projects**, **Machines** | **Projects** (**+ Add**), **Machines** (reach, its fix, **×** detach; **+ Attach**) | **Check**, **Attach machine**, copy address |
+| Machine | **Memory**, **Disk**, **Stores**, **Sandboxes** | **Stores** (**Add Store**), **Sandboxes** (**New Sandbox**), each row with its menu | **Start** / **Stop**, **New Sandbox** |
+| Sandbox | **Activity**, **Space** | **Workspaces**, each with what runs in it and its project, Branch and Commit | **Terminal**, **Files**, **Delete…**, **View details** |
+
 ## Sandbox list
 
 One table of Sandboxes, used by Home's [Sandboxes tab](home.md#sandboxes) (every machine)
 and a machine's [Sandboxes tab](machine.md#sandboxes) (that machine, without the Machine
-column). A row says what the Sandbox is doing and what would be lost; pressing it opens the
-Peek on the right. Sandboxes that need you are grouped first.
+column). A row says what the Sandbox is doing and what would be lost; pressing it opens its
+[Peek](#peek) over the right edge of the page. Sandboxes that need you are grouped first.
 
 ![A Sandbox row (1) with its Peek open on the right (2)](img/home-sandbox-peek.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | Search | **Search Sandboxes, projects, branches or machines** | Type → matching rows | — (filters rows already read) | **No matching Sandboxes** with **Clear filters** |
-| Filter | **All** *n*, **Running** *n*, **Needs attention** *n* | Press → only those | — (view state) | |
+| Filter | **All** *n*, **Running** *n*, **Needs attention** *n* | Press → only those | — (view state) | Hidden while every Sandbox runs and none needs you (nothing to pick); back when the counts differ, a filter is on or nothing is listed |
 | **Sort** | **Recent activity**, **Name**, **Space used** | Pick → reorders inside each group | — | |
 | Groups | **Needs attention** (stopped unexpectedly) above **Everything else** | — | — | Only when something needs attention |
-| **Sandbox** | Name, state, project and **branch *b*** (or **branches …**) | — | `sandbox list` (read, in `GET /api/machines`: its Branches) | **Running**, **Stopped unexpectedly** (red), **Machine stopped** (grey), **Creating**, **Deleting**; **Branches unreadable** |
+| **Sandbox** | Its icon (light blue while it runs, red when broken), name and state; a running one adds ***n* Workspaces** (and, outside Home, its uncommitted files in amber or **Clean**), with its projects and Branches on hover; others show project and **branch *b*** (or **branches …**) | — | `sandbox list` (read, in `GET /api/machines`: its Branches) | **Running**, **Stopped unexpectedly** (red), **Machine stopped** (grey), **Creating**, **Deleting**; **Branches unreadable** |
 | **Activity** | **Running *cmd* · *time***, **Idle for *time***, **Stopped unexpectedly *ago***, **Waiting for its machine**, **Preparing its image** | — | `sandbox get --detail` for running rows on screen (read, `GET /api/sandbox-activity`, at most 50 at a time) | Read only for the rows you can see; again every 15 s while the page shows |
-| **Uncommitted** | **Clean**, **1 file**, ***n* files**, or ***size* changed**; **…, view only** on a stopped Sandbox | — | `workspace status --detail` per Workspace of a running Sandbox (read, same request); size from `machine stats --with space` | **Unknown while its machine is stopped** |
+| **Uncommitted** (not on Home) | **Clean**, **1 file**, ***n* files**, or ***size* changed**; **…, view only** on a stopped Sandbox | — | `workspace status --detail` per Workspace of a running Sandbox (read, same request); size from `machine stats --with space` | **Unknown while its machine is stopped** |
 | **Space** | The Sandbox's disk use | — | `machine stats --with space` (read, `GET /api/machines/:id/sandbox-space`, kept a minute) | A stopped machine is not asked |
 | ⋯ **More** | **Terminal**, **Files**, **View details**, **Machine details**, **Copy name**, **Delete…** | As named; **Delete…** → the [Delete Sandbox](#confirm-dialog) dialog | `sandbox remove` (`--force`) | |
 | Creating row | A Sandbox being created: its phase and a bar while the image copies | Failed: **Retry**, **Free space**, LayerFS's fix, or dismiss | **Retry**: `sandbox create` | |
-| Peek | The pressed row's summary: state, project, machine, **Activity**, each Workspace with its Branch and uncommitted changes, **Space**; for a stopped Sandbox one line on what is left (***name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.**, or ***machine* is stopped; *name* can be used once it starts.**) | **Terminal**, **Files**, **View details** → the Sandbox page on that tab; **Machine details**; **Delete…**. **↑ ↓** moves to the next row, **Esc** closes | — (what the row already read) | A drawer over the list on narrow windows |
+| Peek | The pressed row's [Peek](#peek): state and machine, **Activity** and **Space** as tiles; its Workspaces, the ones with changes first, each with what runs in it (or **Idle**) as a chip, a press → the Workspaces tab on its Terminal, and icon buttons for its **Changes** (only when it has some), **Files** and **Terminal** (**No Workspaces yet** when there are none); under each Workspace's name the project it was mounted from (the Workspace's own record: a Sandbox is bound to no project), its Branch and, when the Peek is wide enough, its Commit; what the Sandbox runs as and its image (a digest cut to 12 digits) follow its machine under its name; for a stopped Sandbox one line on what is left (***name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.**, or ***machine* is stopped; *name* can be used once it starts.**) | **Terminal**, **Files**, **View details** → the Sandbox page on that tab; **Machine details**; **Delete…**. **↑ ↓** moves to the next row, **Esc** closes | — (what the row already read) | A full-height sheet on a phone |
 
 The list keeps what it drew while it reads again, and a page change cancels reads no longer
 needed. Empty: **No Sandboxes yet** — "A Sandbox is an isolated place to run a project’s

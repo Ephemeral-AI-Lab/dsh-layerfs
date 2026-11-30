@@ -304,7 +304,7 @@ export function pgStoreOf(s: any) {
  * the metrics sampler's `live` (withLive), not a list read. Records layout 4:
  * `stores` are the Stores its daemons serve, `projects` those of its
  * Workspaces (`projects`, a `workspace list --detail` read; the list row names
- * none), and `project` only an earlier build's single project; `legacy` marks
+ * none), `mounts` each Workspace with its Branch and project (null when not listed), and `project` only an earlier build's single project; `legacy` marks
  * that earlier build's Sandbox, which only Remove clears.
  */
 export function sandboxOf(b: any, named?: ReadonlyMap<string, string> | null) {
@@ -316,11 +316,18 @@ export function sandboxOf(b: any, named?: ReadonlyMap<string, string> | null) {
   const stores = Array.isArray(b.stores) ? [...new Set<string>(b.stores.filter((x: unknown): x is string => typeof x === 'string' && !!x))].sort() : []
   const projects = new Set<string>()
   if (named) for (const [ws, project] of named) if (ws.startsWith(`${name}:`)) projects.add(project)
+  // each mounted Workspace with the project it was mounted from (its own record: a Sandbox is bound to none)
+  const mountOf = (ws: string, branch: string | null, project: string | null) => ({ ws, name: ws.slice(ws.indexOf(':') + 1), branch, project: project ?? named?.get(ws) ?? null })
+  const mounts = workspaces
+    ? workspaces.filter((w: any) => typeof w?.workspace === 'string').map((w: any) => mountOf(w.workspace, text(w.branch), text(w.project)))
+    : named && [...named.keys()].some((ws) => ws.startsWith(`${name}:`))
+      ? [...named.keys()].filter((ws) => ws.startsWith(`${name}:`)).sort().map((ws) => mountOf(ws, null, null))
+      : null
   return {
     // the host environment (host mode) is the host machine's; a plain list row names no machine
     name, machine: text(b.machine) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null), project: text(b.project), stores, projects: [...projects].sort(),
     ...(name === HOST_ENVIRONMENT ? { builtin: true } : {}),
-    workspaces: workspaces ? workspaces.length : null, branches, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform),
+    workspaces: workspaces ? workspaces.length : null, branches, mounts, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform),
     ...(legacySandbox(b) ? { legacy: true } : {}),
   }
 }

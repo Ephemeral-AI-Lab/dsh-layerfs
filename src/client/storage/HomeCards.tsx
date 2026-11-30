@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { downReason, sandboxProjects, workerDown, type AvailableView, type MachineInfo, type MachineSandbox } from '../machines/model.ts'
+import { downReason, sandboxProjects, workerDown, type AvailableView, type MachineInfo, type MachineSandbox, type SandboxMount } from '../machines/model.ts'
 import { machineBlock } from '../machines/needs.ts'
 import { usePressGuard } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
@@ -74,6 +74,22 @@ export function JobLine({ job, t, label }: { job: StorageJob, t: StorageT, label
       <span className={css.bar}><span style={{ width: `${share}%` }} /></span>
     </span>
   )
+}
+
+/** A Workspace mounted from a project, with the Sandbox it is mounted in. */
+export interface ProjectMount extends SandboxMount { sandbox: MachineSandbox }
+
+/**
+ * The Workspaces mounted from `store/project`, by each Workspace's own record
+ * (`MachineSandbox.mounts`): a Sandbox is bound to no project, its Workspaces
+ * each name theirs. Those in running Sandboxes first, then by Sandbox and name.
+ */
+export function mountsOfProject(sandboxes: readonly MachineSandbox[], stores: readonly StoreRow[], store: string, project: string, runs: (b: MachineSandbox) => boolean): ProjectMount[] {
+  const unique = stores.filter((x) => x.projects.includes(project)).length === 1
+  const mine = (p: string | null) => !!p && (p === `${store}/${project}` || (unique && p === project))
+  const out: ProjectMount[] = []
+  for (const b of sandboxes) for (const m of b.mounts ?? []) if (mine(m.project)) out.push({ ...m, sandbox: b })
+  return out.sort((a, b) => Number(runs(b.sandbox)) - Number(runs(a.sandbox)) || a.sandbox.name.localeCompare(b.sandbox.name) || a.name.localeCompare(b.name))
 }
 
 export function sandboxesOfProject(sandboxes: readonly MachineSandbox[], stores: readonly StoreRow[], store: string, project: string): MachineSandbox[] {

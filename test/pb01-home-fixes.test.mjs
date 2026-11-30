@@ -76,7 +76,8 @@ await build({
       export { Signal } from './src/client/storage/Signal.tsx'
       export { FixContext } from './src/client/ui/index.tsx'
       export { storeTrouble, troubleAction } from './src/client/storage/HomeCards.tsx'
-      export { BucketCards } from './src/client/storage/BucketCards.tsx'
+      export { BucketCards, BucketPeek } from './src/client/storage/BucketCards.tsx'
+      export { StorePeek } from './src/client/storage/StoreRows.tsx'
       export { BucketPage } from './src/client/storage/BucketPage.tsx'
       export { HomeOverview } from './src/client/storage/HomeOverview.tsx'
       export { locales as storageLocales } from './src/client/storage/locale.ts'
@@ -321,7 +322,7 @@ test('P0-2 (Option A) & P1-2: Hero identity shows LayerFS version + 8-char SHA; 
   assert.match(homeTsx, /<HomeHero\s+title=\{t\('overview'\)\}\s+identity=\{runtimeBadge\}/)
 })
 
-test('Bucket card: an unlinked file whose last restore failed is marked beside Restore; a later success or another file clears it', () => {
+test('Bucket Peek: an unlinked file whose last restore failed is marked beside Restore; a later success or another file clears it', () => {
   const t = makeT('en')
   const file = (name) => ({ file: name, store: null, bytes: 100, modified: null, behind: null, changed: null, missing: false, message: null })
   const bucket = { name: 'minio', provider: 'minio', listed: 1, files: [file('shop'), file('blog')], error: null }
@@ -329,9 +330,11 @@ test('Bucket card: an unlinked file whose last restore failed is marked beside R
     error: outcome === 'failed' ? { code: 'Unsupported', message, phase: null } : null })
   const render = (jobs, dismissed) => {
     globalThis.__pb01Buttons = []
-    return renderToStaticMarkup(createElement(M.BucketCards, {
+    // the files are in the bucket's Peek (outside a page it draws where it is rendered)
+    return renderToStaticMarkup(createElement(M.BucketPeek, {
+      b: bucket, listing: false, onClose: () => {},
       view: { stores: [], machines: [], buckets: [bucket], jobs, at: 0 }, t, now: 61000, jobs, dismissed,
-      onOpen: () => {}, onAddBucket: () => {}, onList: () => {}, onReconnect: () => {}, onRestore: () => {},
+      onOpen: () => {}, onList: () => {}, onReconnect: () => {}, onRestore: () => {},
     }))
   }
   const normal = render([])
@@ -351,4 +354,32 @@ test('Bucket card: an unlinked file whose last restore failed is marked beside R
   assert.match(running, /data-restore-failed="shop"/, 'a restore still running does not hide the last failure')
   const gone = render([job('a', 'shop', 1000, 'failed', 'x')], new Set(['a']))
   assert.doesNotMatch(gone, /data-restore-failed/, 'a dismissed failure is not marked')
+})
+
+test('Store Peek: Upgrade… goes with the Store format, beside it and in the actions, only when LayerFS can upgrade it', () => {
+  const t = makeT('en')
+  const store = (format) => ({ name: 'shop', kind: 'sqlite', machine: 'host', projects: [], projectsCount: 0, created: null, size: null, state: 'ready', links: [], job: null, format })
+  const render = (s, upgrade, jobs = []) => {
+    globalThis.__pb01Buttons = []
+    const on = { upgrade, compact: () => {}, backup: () => {}, addProject: () => {}, openMachine: () => {}, start: () => {}, backupTo: () => {} }
+    return renderToStaticMarkup(createElement(M.StorePeek, {
+      s, checking: false, onCheck: () => {}, onClose: () => {}, api: { call: async () => ({}), op: async () => ({}) },
+      view: { stores: [s], machines: [], buckets: [], jobs, at: 0 }, stores: [s], t, now: 1000, jobs, dismissed: new Set(),
+      actionsFor: () => on, actionHost: null, onOpenStore: () => {}, onOpenProject: () => {}, onNewStore: () => {}, onConnect: () => {},
+    }))
+  }
+  const upgrade = () => {}
+  const outdated = render(store({ version: 2, latest: 3, status: 'outdated', fix: 'layerfs store upgrade shop' }), upgrade)
+  assert.ok(outdated.includes(t('fmtBehind', { v: '2', latest: '3' })), 'the Format line says how far behind it is')
+  assert.match(outdated, /data-store-upgrade-fact="shop"/, 'Upgrade… sits on the Format line')
+  assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore') && b.variant === 'outline'), 'and in the action row')
+
+  const current = render(store({ version: 3, latest: 3, status: 'current', fix: null }), upgrade)
+  assert.doesNotMatch(current, /data-store-upgrade-fact/, 'a current format offers no upgrade')
+  assert.ok(!globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore')), 'nor in the action row')
+
+  const noRuntime = render(store({ version: 2, latest: 3, status: 'outdated', fix: null }), undefined)
+  assert.doesNotMatch(noRuntime, /data-store-upgrade-fact/, 'a runtime without store upgrade offers none')
+  assert.ok(!globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore')))
+  assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('compactStore')), 'Compact… is always in the action row')
 })

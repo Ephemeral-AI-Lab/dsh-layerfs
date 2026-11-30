@@ -368,6 +368,91 @@ test('MachineOverview shows technical details only: Usage (or the fact row) and 
   assert.doesNotMatch(usageHtml, /data-overview-status="healthy"/)
 })
 
+test('host Overview: a Host Workspaces column, Running here (Workspaces and machines) and a shorter Details card', () => {
+  globalThis.__machineSpace = null
+  const gib = 1024 ** 3
+  const host = makeMachine({ name: 'macos-host', platform: 'host', backend: 'process', cpus: null, memory: null, disk: null, supports: [] })
+  const docker = makeMachine({ name: 'docker', platform: 'docker', backend: 'docker', memory: null })
+  const lima = makeMachine({ name: 'lima1', platform: 'lima', backend: 'lima', memory: 4 * gib })
+  const call = (p) => ({ ready: true, missing: [], version: null, options: [], description: p, socket: undefined, route: null, backend: p, sqlite: null, postgresql: { store_calls: '', sandbox: false, reason: null } })
+  const view = {
+    available: true,
+    live: {},
+    notices: [],
+    os: 'darwin',
+    layerfs: '2.0.0',
+    features: { hostMode: true, inspect: { machineStats: true } },
+    platforms: [
+      { ...call('host'), platform: 'host', how: 'built_in', backend: 'process', route: 'nfs', sqlite: 'host_process', postgresql: { store_calls: 'host_process', sandbox: false, reason: null } },
+      { ...call('docker'), platform: 'docker', how: 'built_in' },
+      { ...call('lima'), platform: 'lima', how: 'created' },
+      { ...call('apple-container'), platform: 'apple-container', how: 'created' },
+      { ...call('microsandbox'), platform: 'microsandbox', how: 'created', ready: false, missing: ['msb'] },
+    ],
+    machines: [host, docker, lima],
+    sandboxes: [],
+    stores: [],
+  }
+  const sampleAt = Date.now()
+  globalThis.__machineSnapshot = {
+    loaded: true,
+    machines: {
+      'macos-host': {
+        points: [{ t: sampleAt }],
+        latest: {
+          stats: {
+            platform: 'host', observedAt: sampleAt, worker: null, dataDisk: { fs: 'apfs' }, stores: [], sandboxes: {}, complete: true,
+            resources: { diskTotal: 900 * gib, diskFree: 300 * gib, memoryTotal: 36 * gib, memoryUsed: 30 * gib, cpuBusyUsec: null, reason: 'cpu_unsupported', scope: 'host' },
+          },
+          at: sampleAt, readAt: sampleAt, stale: false,
+        },
+      },
+    },
+    sandboxes: {},
+  }
+  for (const lang of ['en', 'zh']) {
+    const L = M.locales[lang]
+    const html = renderToStaticMarkup(
+      createElement(M.MachinesProvider, { props: makeProviderProps({ lang, view }) },
+        createElement(M.MachineOverview, {
+          m: host, view, live: undefined, troubled: false, notices: null, fallback: null, actions: null, pending: null, onDisk: null, onRemove: () => {}, onNewMachine: () => {},
+        }))
+    )
+    const txt = stripTags(html)
+    // Usage: the host's Workspaces first, where macOS has no processor column; nothing mounted yet
+    assert.match(html, /data-cols="3"/)
+    assert.ok(html.indexOf('data-ov-tile="host-workspaces"') < html.indexOf('data-ov-tile="memory"'))
+    assert.doesNotMatch(html, /data-ov-tile="cpu"/)
+    assert.match(html, /data-host-mounted="0"/)
+    assert.ok(txt.includes(L.hoNoneMountedYet))
+    // Running here: Mount a Workspace… and New machine; no host Workspace yet, so no link to the host Sandbox
+    assert.match(html, /data-running-here="macos-host"/)
+    assert.ok(txt.includes(L.hoMountWorkspace) && txt.includes(L.newMachine))
+    assert.doesNotMatch(html, /data-open-host-sandbox/)
+    assert.ok(txt.includes(L.hoNoWorkspaces))
+    // the machines it runs (never the host), then the platforms that create machines and have none
+    assert.match(html, /data-host-machine="docker"/)
+    assert.match(html, /data-host-machine="lima1"/)
+    assert.doesNotMatch(html, /data-host-machine="macos-host"/)
+    assert.ok(txt.includes('4 GiB'))
+    assert.match(html, /data-host-platform="apple-container" data-ready=""/)
+    assert.doesNotMatch(html, /data-host-platform="lima"/)
+    assert.ok(txt.includes(L.hoCanRunNone))
+    assert.ok(txt.includes(L.canRunNeeds.replace('{list}', 'msb')))
+    // Details: This computer, Host Workspaces (idle and writeback on one line), Store calls (one line when they match); no Machines it can run
+    assert.match(html, /data-machine-details="macos-host"/)
+    assert.ok(txt.includes(L.ovGroupThisComputer) && txt.includes(L.ovGroupStoreCalls))
+    assert.ok(txt.includes(L.hwIdleAndWriteback.replace('{idle}', L.hwIdleValue).replace('{writeback}', L.hwWritebackNoShort)))
+    assert.ok(txt.includes(L.storeCallsIn))
+    // no separate SQLite and PostgreSQL lines (the merged label holds the PostgreSQL words once)
+    assert.ok(!txt.includes(L.sqliteCallsIn))
+    assert.equal(txt.split(L.pgCallsIn).length - 1, 1)
+    assert.ok(!txt.includes(`${L.hwWriteback} ${L.hwWritebackNo}`))
+    assert.ok(!txt.includes(lang === 'en' ? 'Machines it can run' : '可运行的机器'))
+  }
+  globalThis.__machineSnapshot = undefined
+})
+
 test('MachineDetail running vs stopped vs low-space banners, header actions, and TabWarnings', () => {
   globalThis.__machineSnapshot = undefined
   // 1. Running machine with low space (<8%) and 1 broken sandbox -> Stop…, Diagnose, Remove machine…, yellow low-space banner, red Sandboxes tab dot

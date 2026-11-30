@@ -142,6 +142,9 @@ export interface MachinePgStore {
 }
 
 /** A Sandbox on a machine (sandbox.list()). */
+/** One Workspace a Sandbox list row names (`MachineSandbox.mounts`). */
+export interface SandboxMount { ws: string, name: string, branch: string | null, project: string | null }
+
 export interface MachineSandbox {
   state?: string
   op?: SdkOperation | null
@@ -166,6 +169,11 @@ export interface MachineSandbox {
   workspaces: number | null
   /** Mounted Workspace Branch names from `sandbox list --detail`, or null when unreadable. */
   branches?: string[] | null
+  /**
+   * Each mounted Workspace with its Branch and the project it was mounted from
+   * (`<store>/<project>`, its own record: a Sandbox is bound to none); null when not listed.
+   */
+  mounts?: SandboxMount[] | null
   /**
    * Whether its daemon process runs now (sandbox.list `live`, layerfs-project#164):
    * absent from a CLI without the option, `null` when LayerFS could not
@@ -203,6 +211,8 @@ export interface CliFeatures {
   sandboxRuntime?: boolean
   /** 1: images from Docker, sizes and free space; 0: the ready group from the archive only. */
   imageStage?: 0 | 1
+  /** workspace.mount takes `--host` (records layout 4): the host machine's Workspaces tab can mount. */
+  hostMode?: boolean
   /** Monitoring reads the pinned CLI has (layerfs-project#178, #164): a part shows only when its call is there. Absent from an older host. */
   inspect?: { machineLog: boolean, sandboxLog: boolean, files: boolean, machineFiles: boolean, machineStats?: boolean }
   /** `layerfs machine stats --with space`: where a machine's data disk goes. */
@@ -628,6 +638,8 @@ export const GIB = 2 ** 30
 export const VM_KINDS = ['apple-container', 'microsandbox', 'lima'] as const
 /** The built-in machines' platforms: the host machine (`host`) and `docker`. */
 export const BUILT_IN = new Set([HOST_PLATFORM, 'docker'])
+/** The host's built-in environment (records layout 4): `workspace mount … --host` mounts in it, `sandbox list` and `get` read it like a Sandbox, and it is never created or removed. */
+export const HOST_ENVIRONMENT = 'host'
 /** The built-in machines' names, refused for a new machine or Sandbox. */
 export const BUILT_IN_NAMES = new Set(['macos-host', 'linux-host', 'docker'])
 
@@ -1268,7 +1280,11 @@ export type MachineSandboxSpaceView =
 export interface WorkspaceActivity {
   name: string
   ws?: string
+  /** The project it was mounted from (`<store>/<project>`), from the Workspace's own record. */
+  project?: string
   branch?: string
+  /** The Commit it was mounted at. */
+  commit?: string
   running: { program: string | null, started: number }[] | null
   changes: { files: number } | null
 }

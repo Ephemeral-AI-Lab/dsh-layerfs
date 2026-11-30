@@ -1052,6 +1052,33 @@ test('sandboxOf carries branches from sandbox list --detail records (null when w
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test('sandboxOf names each mounted Workspace with its Branch and its own project (a Sandbox is bound to none)', async () => {
+  const { http, root } = fakeGroups({
+    ...base,
+    sandbox: {
+      list: async () => ({
+        items: [
+          { sandbox: 'mixed', machine: 'native', state: 'ready', workspaces: [{ workspace: 'mixed:a', branch: 'feat' }, { workspace: 'mixed:b', branch: 'main', project: 's2/beta' }] },
+          { sandbox: 'unlisted', machine: 'native', state: 'blocked', workspaces: null, workspaces_not_listed: true },
+          { sandbox: 'empty', machine: 'native', state: 'ready', workspaces: [] },
+        ],
+      }),
+    },
+    workspace: { list: async () => ({ items: [{ workspace: 'mixed:a', project: 's1/alpha' }, { workspace: 'unlisted:z', project: 's1/alpha' }] }) },
+  })
+  try {
+    const res = await http('GET', '/api/machines')
+    assert.equal(res.status, 200)
+    const byName = new Map(res.body.sandboxes.map((s) => [s.name, s]))
+    assert.deepEqual(byName.get('mixed').mounts, [
+      { ws: 'mixed:a', name: 'a', branch: 'feat', project: 's1/alpha' },
+      { ws: 'mixed:b', name: 'b', branch: 'main', project: 's2/beta' },
+    ])
+    assert.deepEqual(byName.get('unlisted').mounts, [{ ws: 'unlisted:z', name: 'z', branch: null, project: 's1/alpha' }])
+    assert.deepEqual(byName.get('empty').mounts, [])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('sandbox-space: stopped machines skip stats and report unread reason; running machines reuse machineSpace SPACE_KEEP_MS cache', async () => {
   const spaceCalls = []
   const withSpaceDiscovery = async () => ({
@@ -1203,6 +1230,38 @@ test('sandbox-activity: enforces max 4 concurrent CLI processes with determinist
     assert.equal(byName.get('sStopped').workspaces, null)
   } finally {
     for (const gate of gates.values()) gate.resolve({})
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('sandbox-activity: each Workspace names its own project (its record, else workspace list) and the Commit it was mounted at', async () => {
+  const lists = []
+  const { http, root } = fakeGroups({
+    ...base,
+    sandbox: {
+      ...base.sandbox,
+      get: async () => ({
+        sandbox: 'box', state: 'ready',
+        workspaces: [
+          { workspace: 'box:a', project: 's1/alpha', branch: 'feat', commit: 'c0ffee1234567890', commands: [] },
+          { workspace: 'box:b', branch: 'main', base_layer: 'b45e000011112222', commands: [] },
+        ],
+      }),
+    },
+    workspace: {
+      status: async () => ({ changes: [], changes_count: 0 }),
+      list: async (o) => { lists.push(o.sandbox); return { items: [{ workspace: 'box:b', project: 's2/beta' }, { workspace: 'other:x', project: 's9/x' }] } },
+    },
+  })
+  try {
+    const res = await http('GET', '/api/sandbox-activity?names=box')
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body[0].workspaces, [
+      { name: 'a', ws: 'box:a', project: 's1/alpha', branch: 'feat', commit: 'c0ffee1234567890', running: [], changes: { files: 0 } },
+      { name: 'b', ws: 'box:b', project: 's2/beta', branch: 'main', commit: 'b45e000011112222', running: [], changes: { files: 0 } },
+    ])
+    assert.deepEqual(lists, ['box'], 'one workspace list for the Sandbox whose record names no project')
+  } finally {
     rmSync(root, { recursive: true, force: true })
   }
 })

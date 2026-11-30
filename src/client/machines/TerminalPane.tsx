@@ -23,9 +23,27 @@ import { bytes, shortId } from '../files/format.ts'
 import { MoreMenu, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { sessionParts } from '../logs/session-words.ts'
-import { alsoRunning, runnerOf, workspaceChanges, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo } from './model.ts'
+import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo } from './model.ts'
 import { duration, historyStep, mountLabel, paneStore, transcript, type Row } from './terminal.ts'
 import { cpuWords, latestRate, type UsageTrack } from './workspace-usage.ts'
+import { WorkspaceChanges } from './WorkspaceChanges.tsx'
+import { WorkspaceFiles } from './WorkspaceFiles.tsx'
+
+/** The tabs of a Workspace in the IDE: its terminal, what is uncommitted, its files. */
+const WORKSPACE_VIEWS = ['terminal', 'changes', 'files'] as const
+export type WorkspaceView = typeof WORKSPACE_VIEWS[number]
+const VIEW_LABEL = { terminal: 'wsViewTerminal', changes: 'wcTitle', files: 'wfTitle' } as const
+/** A tab asked for from another page (`openWorkspaceAt`, SandboxTerminals.tsx), read once by the Workspace's pane. */
+const VIEW_ASK_KEY = 'dsh-layerfs:sandbox-workspace-view:'
+export function askWorkspaceView(sandbox: string, ws: string, view: WorkspaceView): void {
+  try { sessionStorage.setItem(VIEW_ASK_KEY + sandbox, JSON.stringify({ ws, view })) } catch { /* a blocked store shows the terminal */ }
+}
+function askedWorkspaceView(sandbox: string, ws: string): WorkspaceView | null {
+  try {
+    const ask = JSON.parse(sessionStorage.getItem(VIEW_ASK_KEY + sandbox) ?? 'null') as { ws?: unknown, view?: unknown } | null
+    return ask?.ws === ws && (WORKSPACE_VIEWS as readonly unknown[]).includes(ask.view) ? ask.view as WorkspaceView : null
+  } catch { return null }
+}
 import css from './terminal.module.css'
 
 const POLL_MS = 1500
@@ -91,6 +109,21 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   const [notice, setNotice] = useState<{ text: string, tone?: 'error' } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [committing, setCommitting] = useState(false)
+  // the Workspace's tabs (ide layout): its terminal, what is uncommitted, its files; the terminal unless another page asked for one
+  const [view, setView] = useState<WorkspaceView>(() => (layout === 'ide' ? askedWorkspaceView(sandbox, ws.ws) ?? 'terminal' : 'terminal'))
+  // the ask is answered once: the next visit shows the terminal again
+  useEffect(() => {
+    if (layout === 'ide' && askedWorkspaceView(sandbox, ws.ws)) try { sessionStorage.removeItem(VIEW_ASK_KEY + sandbox) } catch { /* kept */ }
+  }, [layout, sandbox, ws.ws])
+  const tabKeys = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const at = WORKSPACE_VIEWS.indexOf(view)
+    const next = e.key === 'ArrowRight' ? (at + 1) % WORKSPACE_VIEWS.length : e.key === 'ArrowLeft' ? (at + WORKSPACE_VIEWS.length - 1) % WORKSPACE_VIEWS.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? WORKSPACE_VIEWS.length - 1 : -1
+    if (next < 0) return
+    e.preventDefault()
+    setView(WORKSPACE_VIEWS[next]!)
+    document.getElementById(`lfs-ws-tab-${ws.ws}-${WORKSPACE_VIEWS[next]}`)?.focus()
+  }
   const input = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -112,6 +145,8 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   }
   const alsoLine = (r: RunningCommand): string => t('alsoRunning', { program: r.program ?? t('alsoProgramUnknown'), age: r.started > 0 ? duration(Math.max(1, Math.floor((now - r.started) / 1000)) * 1000) : '—', who: who(r) })
   const rows = transcript(entries, pane.clearedAt, now)
+  // what moves the Changes panel: a command that ended, the overlay's counts, a commit's notice
+  const changesTick = `${entries.filter((e) => e.state !== 'running').length}:${ws.dirty?.entries ?? ''}:${ws.dirty?.inodes ?? ''}:${notice?.text ?? ''}`
   const name = workspaceName(ws)
   const label = mountLabel(ws.path)
   const prompt = ws.name ? `${ws.name}:${label}` : label
@@ -207,6 +242,40 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     if (!window.getSelection()?.toString()) input.current?.focus({ preventScroll: true })
   }
 
+  // the terminal: what else runs here, the transcript, and the prompt (beside the Changes panel when it is open)
+  const terminal = (
+    <>
+      {others.length > 0 && (
+        // view-only (layerfs-project#178 D3): this page cancels only the commands it started
+        <div className={css.also} data-also-running={others.length} title={[t('alsoViewOnly'), ...(others.length > 1 ? others.map(alsoLine) : [])].join('\n')}>
+          <StatusDot state="ongoing" size={7} />
+          <span className={css.alsoText}>{alsoLine(others[0]!)}</span>
+          {others.length > 1 && <span className={css.alsoMore}>{t('alsoRunningMore', { n: String(others.length - 1) })}</span>}
+        </div>
+      )}
+
+      <div ref={scroller} className={css.scroll} onScroll={onScroll} role="log" aria-live="off" tabIndex={0}>
+        {log.items != null && rows.length === 0 && !notice && <div className={clsx(css.line, css.meta, css.emptyHint)}>{t('termEmptyHint')}</div>}
+        {rows.map((row) => <TranscriptRow key={row.id} row={row} prompt={prompt} />)}
+        {notice && <div className={clsx(css.line, notice.tone === 'error' ? css.err : css.meta)}>{notice.text}</div>}
+        {log.error != null && !log.items && <Refusal error={log.error} labels={refusal} compact />}
+      </div>
+      {behind && <button type="button" className={css.jump} onClick={toBottom}>↓ {t('termJump')}</button>}
+
+      {error != null && <div className={css.errorRow}><Refusal error={error} labels={refusal} compact /></div>}
+      {canRun
+        ? (
+          <label className={css.promptRow}>
+            <span className={css.prompt}>{prompt} <span className={css.dollar}>$</span></span>
+            <input ref={input} data-term-input className={css.input} value={pane.draft} spellCheck={false} autoComplete="off" autoCapitalize="off"
+              aria-label={t('termInputLabel', { name })} onKeyDown={onKey}
+              onChange={(e) => paneStore.patch(ws.ws, { draft: e.target.value, cursor: -1 })} />
+          </label>
+        )
+        : <div className={clsx(css.promptRow, css.offline)}>{t('termOffline')}</div>}
+    </>
+  )
+
   return (
     <section className={clsx(css.pane, layout === 'ide' && css.paneIde)} data-active={active || undefined} data-max={maximized || undefined}
       aria-label={t('termInputLabel', { name })} onMouseUp={focusPrompt} onFocusCapture={onFocus}>
@@ -234,14 +303,30 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
                 icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
             </Tooltip>
           </div>
+          <div className={css.ideBar}>
+          <div className={css.ideTabs} role="tablist" aria-label={t('wsViews', { name })}>
+            {WORKSPACE_VIEWS.map((key) => {
+              const on = view === key
+              // the Changes tab's count: the overlay's, a ! while a merge is pending, none when LayerFS does not report it (the host's)
+              const count = key === 'changes' ? (ws.pendingMerge ? '!' : ws.dirty != null && overlayDirty(ws.dirty) ? String(overlayCount(ws.dirty)) : null) : null
+              return (
+                <button key={key} type="button" role="tab" id={`lfs-ws-tab-${ws.ws}-${key}`} aria-selected={on} aria-controls={`lfs-ws-view-${ws.ws}`} tabIndex={on ? 0 : -1}
+                  className={css.ideTab} data-ws-tab={key} title={key === 'changes' && changes ? tw(changes) : undefined}
+                  onClick={(e) => { e.stopPropagation(); setView(key) }} onKeyDown={tabKeys}>
+                  {t(VIEW_LABEL[key])}
+                  {count && <span className={css.ideTabCount} data-tone={changes?.tone}>{count}</span>}
+                </button>
+              )
+            })}
+          </div>
           <div className={css.ideChips}>
             {busy
               ? <span className={css.chip} data-tone="active" data-chip="running"><StatusDot state="ongoing" size={7} />{running ? running.command : t('wsCardIdle')}</span>
               : <span className={css.chip} data-chip="idle">{t('wsCardIdle')}</span>}
-            {changes && <span className={css.chip} data-tone={changes.tone} data-chip="changes" title={overlayTip}>{tw(changes)}</span>}
-            {typeof ws.overlayBytes === 'number' && <span className={css.chip} data-chip="overlay"><span className={css.chipKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
+            {typeof ws.overlayBytes === 'number' && <span className={css.chip} data-chip="overlay" title={overlayTip}><span className={css.chipKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
             {cpuWords(latestRate(track)) != null && <span className={css.chip} data-chip="cpu"><span className={css.chipKey}>{t('wsCardCpu')}</span>{t('wsCardCpuValue', { n: cpuWords(latestRate(track))! })}</span>}
             {ws.usage?.memoryCurrent != null && <span className={css.chip} data-chip="memory"><span className={css.chipKey}>{t('wsCardMemory')}</span>{bytes(ws.usage.memoryCurrent)}</span>}
+          </div>
           </div>
         </header>
       ) : (
@@ -271,34 +356,14 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
       </header>
       )}
 
-      {others.length > 0 && (
-        // view-only (layerfs-project#178 D3): this page cancels only the commands it started
-        <div className={css.also} data-also-running={others.length} title={[t('alsoViewOnly'), ...(others.length > 1 ? others.map(alsoLine) : [])].join('\n')}>
-          <StatusDot state="ongoing" size={7} />
-          <span className={css.alsoText}>{alsoLine(others[0]!)}</span>
-          {others.length > 1 && <span className={css.alsoMore}>{t('alsoRunningMore', { n: String(others.length - 1) })}</span>}
+      {layout === 'ide' ? (
+        <div className={css.ideView} id={`lfs-ws-view-${ws.ws}`} role="tabpanel" aria-labelledby={`lfs-ws-tab-${ws.ws}-${view}`} data-ws-view={view}>
+          {/* the terminal stays mounted behind the other tabs: its scroll and stream go on */}
+          <div className={css.ideTerm} hidden={view !== 'terminal'}>{terminal}</div>
+          {view === 'changes' && <WorkspaceChanges ws={ws} tick={changesTick} />}
+          {view === 'files' && <WorkspaceFiles ws={ws} tick={changesTick} />}
         </div>
-      )}
-
-      <div ref={scroller} className={css.scroll} onScroll={onScroll} role="log" aria-live="off" tabIndex={0}>
-        {log.items != null && rows.length === 0 && !notice && <div className={clsx(css.line, css.meta, css.emptyHint)}>{t('termEmptyHint')}</div>}
-        {rows.map((row) => <TranscriptRow key={row.id} row={row} prompt={prompt} />)}
-        {notice && <div className={clsx(css.line, notice.tone === 'error' ? css.err : css.meta)}>{notice.text}</div>}
-        {log.error != null && !log.items && <Refusal error={log.error} labels={refusal} compact />}
-      </div>
-      {behind && <button type="button" className={css.jump} onClick={toBottom}>↓ {t('termJump')}</button>}
-
-      {error != null && <div className={css.errorRow}><Refusal error={error} labels={refusal} compact /></div>}
-      {canRun
-        ? (
-          <label className={css.promptRow}>
-            <span className={css.prompt}>{prompt} <span className={css.dollar}>$</span></span>
-            <input ref={input} data-term-input className={css.input} value={pane.draft} spellCheck={false} autoComplete="off" autoCapitalize="off"
-              aria-label={t('termInputLabel', { name })} onKeyDown={onKey}
-              onChange={(e) => paneStore.patch(ws.ws, { draft: e.target.value, cursor: -1 })} />
-          </label>
-        )
-        : <div className={clsx(css.promptRow, css.offline)}>{t('termOffline')}</div>}
+      ) : terminal}
 
       {committing && (
         <CommitDialog ws={ws} name={name} onClose={() => setCommitting(false)}

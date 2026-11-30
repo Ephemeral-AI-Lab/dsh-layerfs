@@ -219,7 +219,7 @@ test('#6: Nav bar stays single-row at 760px by compacting jumpField under 900px 
   assert.match(navCss, /@media\s*\(max-width:\s*900px\)\s*\{[\s\S]*?\.jumpField/)
 })
 
-test('#7: ProjectGrid wraps row expand button inside role=cell and unifies branch width & numeric alignment', () => {
+test('#7: a ProjectGrid row opens its Peek (no expand button) and unifies branch width & numeric alignment', () => {
   const ptCss = readSrc('src/client/storage/ProjectTable.module.css')
   assert.match(ptCss, /\.branch\s*\{[^}]*flex:\s*none;/)
   assert.doesNotMatch(ptCss, /\.table\[data-store-column\]\s*:is\(\.colSessions/)
@@ -243,17 +243,20 @@ test('#7: ProjectGrid wraps row expand button inside role=cell and unifies branc
     tick: 0,
     onOpen: () => {},
   }))
-  assert.match(html, /role="row"><span role="cell"[^>]*><button type="button"[^>]*aria-expanded=/)
+  assert.match(html, /role="row" aria-selected="false" tabindex="0"[^>]*><span class="[^"]*" role="cell">/)
+  assert.doesNotMatch(html, /aria-expanded=/)
 })
 
-test('#9: toolbar diagnose button and all three segmented switchers share unified heights', () => {
+test('#9: toolbar diagnose button and the Store kind switcher share unified heights; Buckets has no provider switch', () => {
   const homeTsx = readSrc('src/client/storage/HomeOverview.tsx')
   const rowsCss = readSrc('src/client/storage/StoreRows.module.css')
   const bcCss = readSrc('src/client/storage/BucketCards.module.css')
 
   assert.match(homeTsx, /<Button variant="outline" size="sm" className=\{heroCss\.actionButton\}[\s\S]*?\{mc\.doctorT\('diagnoseHost'\)\}<\/Button>/)
   assert.match(rowsCss, /\.tile\s*\{[^}]*height:\s*28px;/)
-  assert.match(bcCss, /\.seg button\s*\{[^}]*height:\s*28px;/)
+  // every provider sits in one bucket table: no provider tabs above it
+  assert.doesNotMatch(bcCss, /\.seg\b/)
+  assert.doesNotMatch(readSrc('src/client/storage/BucketCards.tsx'), /role="tablist"/)
 })
 
 test('#10: BucketPage deduplicates empty copy (Stores not Projects) and disables Back up now with reason on stopped/broken Stores', () => {
@@ -341,8 +344,6 @@ test('#12: Inventory/ProjectGrid use h2 (no skipped h3)', () => {
   assert.match(invHtml, /<h2[^>]*>sandboxes<\/h2>/)
   assert.ok(!invHtml.includes('<h3'), 'Inventory must not skip to <h3>')
 
-  // Open a project row via localStorage so ProjectGrid renders ListHead
-  localStorage.setItem('dsh-layerfs:projects-open', JSON.stringify({ 'ready-store/api': 'sandboxes' }))
   const row = {
     key: 'ready-store/api',
     store: { name: 'ready-store', kind: 'sqlite', state: 'ready' },
@@ -354,8 +355,7 @@ test('#12: Inventory/ProjectGrid use h2 (no skipped h3)', () => {
     api: noopApi, t: makeStorageT('zh'), now: 5000, rows: [row], label: '项目',
     showStore: true, fleet: null, place: (m) => m ?? '', tick: 0, onOpen: () => {},
   }))
-  assert.match(ptHtml, /<h2[^>]*>Sandbox<\/h2>/)
-  assert.ok(!ptHtml.includes('<h3'), 'ProjectGrid ListHead must not skip to <h3>')
+  assert.ok(!ptHtml.includes('<h3'), 'ProjectGrid must not skip to <h3>')
 })
 
 test('fix1 #1: prototype property names (constructor/toString/valueOf) fall back cleanly without leaking Object internals', () => {

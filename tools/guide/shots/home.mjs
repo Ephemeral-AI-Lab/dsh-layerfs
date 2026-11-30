@@ -22,9 +22,10 @@ async function storesOn(page, h, kind, view) {
   await h.wait(1500)
 }
 
-/** Open a toggle (row) unless it is open already: the choice is remembered per browser. */
-async function ensureOpen(button) {
-  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+/** Press a row so its Peek (ui/Peek.tsx) opens, unless it is open already. */
+async function peek(row, panel) {
+  if (!(await panel.count())) await row.click({ position: { x: 360, y: 20 } })
+  await panel.waitFor()
 }
 
 export default [
@@ -110,15 +111,14 @@ export default [
     file: 'home-projects-row',
     run: async (page, h) => {
       await homeOn(page, h, 'Projects'); await h.see('handbook')
-      const toggle = page.getByRole('button', { name: /^(Show|Hide) handbook's sessions and Sandboxes$/ })
-      await ensureOpen(toggle); await h.wait(2500)
+      await peek(page.locator('[data-project-card="handbook"] [role=row]').first(), page.locator('[data-project-peek]')); await h.wait(2500)
     },
     callouts: [
-      (p) => p.getByRole('button', { name: "Hide handbook's sessions and Sandboxes" }),
+      (p) => p.locator('[data-project-card="handbook"] [role=row]').first(),
       (p) => p.getByRole('tabpanel').getByRole('button', { name: 'handbook', exact: true }),
       (p) => p.getByRole('tabpanel').getByRole('button', { name: /^(guide-notes|demo-starter)$/ }).first(),
-      (p) => p.locator('[data-session]').first(),
-      (p) => p.locator('[data-list-switch]').first(),
+      (p) => p.locator('[data-project-peek] [data-session]').first(),
+      (p) => p.locator('[data-project-peek] [data-peek-actions]'),
       (p) => p.getByRole('button', { name: 'handbook actions' }),
     ],
   },
@@ -163,17 +163,17 @@ export default [
     file: 'home-machines',
     run: async (page, h) => {
       await homeOn(page, h, 'Machines'); await h.see('Docker · Linux namespaces')
-      await ensureOpen(page.getByRole('button', { name: /^(Show|Hide) what docker holds$/ })); await h.wait(2500)
+      await peek(page.locator('[data-machine="docker"] [role=row]').first(), page.locator('[data-machine-peek="docker"]')); await h.wait(2500)
     },
     callouts: [
       (p) => p.getByRole('button', { name: 'New machine' }),
       (p) => p.getByRole('button', { name: 'Diagnose this host' }),
-      (p) => p.getByRole('button', { name: 'Hide what docker holds' }),
+      (p) => p.locator('[data-machine="docker"] [role=row]').first(),
       (p) => p.getByRole('button', { name: 'docker', exact: true }),
       (p) => p.locator('[data-machine="docker"] button[data-machine="docker"]'),
       (p) => p.getByRole('button', { name: 'More for docker' }),
-      (p) => p.getByRole('button', { name: 'Add Store' }),
-      (p) => p.getByRole('button', { name: 'New Sandbox' }),
+      (p) => p.locator('[data-machine-peek="docker"]').getByRole('button', { name: 'Add Store' }),
+      (p) => p.locator('[data-machine-peek="docker"] [data-peek-actions]').getByRole('button', { name: 'New Sandbox' }),
     ],
   },
   {

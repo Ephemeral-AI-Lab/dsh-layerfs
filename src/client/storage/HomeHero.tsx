@@ -34,6 +34,7 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
   identity?: ReactNode
   /** Optional inline disclosure beside the title (e.g. Docker status). */
   titleAside?: ReactNode
+  /** Shown under the card (not in it), so the card keeps its height. */
   titleDetail?: ReactNode
   /** Semantic severity of the active primary need, when present. */
   tone?: 'danger' | 'warning' | 'neutral' | undefined
@@ -43,7 +44,7 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
   headline?: ReactNode
   /** The verb that fixes the headline, and how many more need you. */
   actions?: ReactNode
-  /** The home's pages and Refresh, as icon buttons. */
+  /** The home's pages (Doctor, Logs, Settings) and Refresh, in the card's top right. */
   tools: ReactNode
   toolsLabel: string
   tabs: readonly [HeroTab, ...HeroTab[]]
@@ -80,11 +81,11 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
     document.getElementById(`ov-tab-${target.key}`)?.focus()
   }
 
-  const showStatus = !!(signal || headline || actions)
+  const alert = tone && tone !== 'neutral' ? tone : undefined
 
   return (
     <>
-      <header className={css.hero} data-tone={tone && tone !== 'neutral' ? tone : undefined}>
+      <header className={css.hero} data-tone={alert}>
         <div className={css.heroTop}>
           <div className={css.heading}>
             {/* the page's name for assistive technology; the lockup is what shows */}
@@ -94,15 +95,23 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
           </div>
           <div role="group" className={css.tools} aria-label={toolsLabel}>{tools}</div>
         </div>
-        {titleDetail}
-        {showStatus ? (
-          <div className={css.status} data-alert={tone && tone !== 'neutral' ? tone : undefined}>
-            {signal ? <span className={css.signalWrap}>{signal}</span> : null}
-            {headline ? <span className={css.headline}>{headline}</span> : null}
-            {actions}
-          </div>
-        ) : null}
+        {/* one line, always there: the card keeps its height whether or not something needs you */}
+        <div className={css.status} data-alert={alert}>
+          {alert && (signal || headline) ? (
+            <span className={css.alert} data-tone={alert}>
+              {signal ? <span className={css.signalWrap}>{signal}</span> : null}
+              {headline ? <span className={css.headline} title={typeof headline === 'string' ? headline : undefined}>{headline}</span> : null}
+            </span>
+          ) : (
+            <>
+              {signal ? <span className={css.signalWrap}>{signal}</span> : null}
+              {headline ? <span className={css.headline}>{headline}</span> : null}
+            </>
+          )}
+          {actions}
+        </div>
       </header>
+      {titleDetail}
       {notices}
       <div className={css.toolbar}>
         <div ref={tabList} className={css.tabList} role="tablist" aria-label={tabsLabel}>

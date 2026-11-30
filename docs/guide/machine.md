@@ -69,6 +69,21 @@ How the machine is doing and how it works, nothing folded; what is on it is on t
 | **Update settings…** | docker only | Press → [Settings dialog](#settings-dialog) | — | |
 | Danger zone | Under Details, a created VM only: **Remove *name*…** | Press → [Remove dialog](#remove-dialog) | — | Off with why while it holds Stores or Sandboxes, or while its record is unreadable |
 
+### Host machine Overview
+
+The host machine (**This Mac**, `macos-host`; `linux-host` on Linux) shows what runs on this
+computer in place of its free disk and the platforms it could run.
+
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| Head | `macos-host` · **runs Workspaces as your processes** (on Linux **…, Sandboxes isolated** and ***n* Sandboxes**) · **hosts *n* machines** · **LayerFS** *version* | — | the machines view (read) | |
+| Usage · **Host Workspaces** | The first column, where macOS has no Processor: ***n* of *capacity* mounted** over a bar; busy or idle (**All idle**, ***n* running commands**) · uncommitted files (**all clean**); ***n* of *m* Store daemons running** | — | `sandbox get host` with the Workspaces' activity (read) | **None mounted** before the first mount |
+| **Running here** · Host Workspaces | One row per host Workspace: name, project, uncommitted files (**Clean**), **Daemon runs** / **No daemon** (its Store's daemon); a line when a Store's daemon has ended | **Open the host Sandbox ›** → the host Sandbox's page, with its Store daemons | `sandbox get host` (read) | **Nothing mounted here yet…** before the first mount |
+| **Running here** · Machines it runs | Every other machine: name, state, kind and memory, ***n* Sandboxes**; then each platform that creates machines and has none: **Can run here · none created**, or **Needs** *pieces* | Click a name → that machine's page | the machines view, `home get --with platforms` (read) | |
+| **Mount a Workspace…** | In Running here's head, with host mode | Press → the Mount a Workspace dialog on this computer | `workspace mount … --host` | |
+| **New machine** | In Running here's head | Press → [Add machine dialog](#add-machine-dialog) | — | |
+| Details | **This computer** (**Platform**, **Readiness**), **Host Workspaces** (**Run as**, **Files reach them over**, **Idle daemons end after** with writeback: **60 s · no writeback over NFS**), **Store calls** (**SQLite and PostgreSQL calls run in** when both match, **LayerFS**) | **Run diagnostics** | the machines view (read) | |
+
 ### Disk space dialog
 
 ![Where the disk of docker goes](img/machine-space.png)
@@ -312,7 +327,8 @@ created.** One row per platform at its step of readiness.
   settings…**, and **Remove machine…** off with **Built in · can’t be removed**. Its **Images** tab
   depends on how its Sandboxes run: the macOS host machine runs them on the Mac's own system and
   has none, a Linux one runs them in namespaces and has it. **Force stop…** shows while it has
-  Sandboxes, with the host machine's wording.
+  Sandboxes, with the host machine's wording. Its Overview shows what runs here: see
+  [Host machine Overview](#host-machine-overview).
 - **docker**: **Update settings…** for the socket; with the Docker Engine down on macOS the
   state is **Docker not running** and Start becomes **Start Docker and machine**. Remove is off
   unless LayerFS's own fix removes its record.

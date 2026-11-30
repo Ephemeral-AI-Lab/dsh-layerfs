@@ -338,8 +338,12 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
 
   // Clicking a machine chip with 0 Sandboxes keeps SandboxList mounted AND keeps its toolbar
   // (search, SegmentedControl, sort) so active filters like Running can be clicked off directly
+  // two machines hold Sandboxes, so the strip is there to pick from
   const singleFleet = makeFleet({
-    sandboxes: [{ name: 'box-1', machine: 'linux-host', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] }],
+    sandboxes: [
+      { name: 'box-1', machine: 'linux-host', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] },
+      { name: 'ci-old', machine: 'lima-build', project: 's/web', state: 'ready', live: null, liveReason: 'machine_stopped', workspaces: 1, branches: ['release'] },
+    ],
   })
   globalThis.__homeSandboxes = makeCtx('en', { fleet: singleFleet })
   const zeroEl = M.mount(M.HomeSandboxes, {})
@@ -382,7 +386,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.equal(zeroSeg.props.value, 'all', 'Running filter can be clicked off directly at 0 rows')
   zeroList.props.onClearExternalFilter()
   zeroEl.render()
-  assert.equal(M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList).props.rows.length, 1)
+  assert.equal(M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList).props.rows.length, 2)
 
   // Row navigation & DeleteSandboxDialog
   globalThis.__homeSandboxes = { ctx }

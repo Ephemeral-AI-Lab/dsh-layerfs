@@ -590,7 +590,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   return (
     <div className={css.shell}>
       <NavBar t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} findings={doctor.data?.findings ?? []} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
-        onRefresh={active === 'overview' || active === 'health' || active === 'logs' ? undefined : refresh} add={add} onOpen={open} />
+        onRefresh={active === 'overview' || active === 'health' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
       {refusal}
       <div className={css.panels}>
         <div key={active} className={css.tabBody} data-storage-page={active}><PageReading.Provider value={setDetailReading}>{pageOf(active)}</PageReading.Provider></div>

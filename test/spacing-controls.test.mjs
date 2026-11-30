@@ -67,22 +67,14 @@ const media = (css, condition) => {
 
 test('small row controls: the 44 px hit target is a pseudo box, the visual stays small', () => {
   const css = src('storage/ProjectTable.module.css')
-  assert.match(block(css, '.toggle {'), /position:\s*relative/)
+  // a row opens its Peek (ui/Peek.tsx): there is no chevron to give a hit box
+  assert.doesNotMatch(css, /\.toggle\b/)
   assert.match(block(css, '.store,\n.cellLink'), /position:\s*relative/)
-  const { bodies, rest } = media(css, '(pointer: coarse), (max-width: 834px)')
+  const { rest } = media(css, '(pointer: coarse), (max-width: 834px)')
   // A count's box applies at every pointer.
   const link = block(rest, '.cellLink::after')
   assert.match(link, /width:\s*max\(44px, 100%\)/)
   assert.match(link, /height:\s*max\(44px, 100%\)/)
-  // The chevron's box is touch only: on a desktop its 20px column and 16px gap are
-  // narrower than 44px, so the box would cover the project mark beside it.
-  assert.doesNotMatch(rest, /\.toggle::after/, 'no chevron hit box outside the touch layout')
-  const touch = bodies.join('\n')
-  const hit = block(touch, '.toggle::after')
-  assert.match(hit, /width:\s*max\(44px, 100%\)/)
-  assert.match(hit, /height:\s*max\(44px, 100%\)/)
-  // the coarse rule still grows the chevron itself
-  assert.match(touch, /\.toggle\s*\{[^}]*width:\s*var\(--lfs-tap, 44px\)/)
 })
 
 test('machines rows: row-to-menu and fleet actions use the control gap', () => {

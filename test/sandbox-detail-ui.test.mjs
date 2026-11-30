@@ -282,9 +282,11 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
 
   const runningHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'running' }))
   assert.match(runningHtml, /<h1[^>]*>dev-box<\/h1>/)
-  assert.match(runningHtml, /alpha/)
-  assert.match(runningHtml, /branches main, feat\/demo/)
+  // one line: the machine, how it runs, what it holds, how long it has been up
   assert.match(runningHtml, /LayerFS Home \(Native\)/)
+  assert.match(runningHtml, />2 Workspaces</)
+  assert.match(runningHtml, />up [^<]+</)
+  assert.doesNotMatch(runningHtml, /branches main/)
   assert.match(runningHtml, /Open terminal/)
   assert.match(runningHtml, /Diagnose/)
   assert.match(runningHtml, /Copy name/)
@@ -329,73 +331,65 @@ test('SandboxDetail opens on the TabBar (controls at its end), the head opens Ov
   assert.doesNotMatch(html, />Daemon log</)
 })
 
-test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, Space card with memory & disk, and collapsed Technical details', () => {
+test('SandboxOverview (running) is the Machine page shape: Usage, Store daemons with the control process, and Details', () => {
   const html = render(createElement(M.SandboxOverview, {
-    name: 'dev-box',
-    machine: 'native',
-    uiState: 'running',
-    info: baseInfo(),
-    loading: false,
-    fallback: null,
-    onWorkspaces: () => {},
-    onOpenFiles: () => {},
-    onChanged: () => {},
-    hasFiles: true,
-  }))
-  assert.match(html, /<h2[^>]*>Workspaces<\/h2>/)
-  assert.match(html, /1 running a command/)
-  assert.match(html, /1 file uncommitted/)
-  assert.doesNotMatch(html, /data-sandbox-tiles/)
-  assert.match(html, /<span role="columnheader">Name<\/span>/)
-  assert.match(html, /Mount a Workspace…/)
-  assert.match(html, /ws-1/)
-  assert.match(html, /feat\/demo/)
-  assert.match(html, /data-state-dot="ongoing"/)
-  assert.match(html, /npm test/)
-  assert.match(html, /1 file/)
-  assert.match(html, /12 MiB/)
-  assert.match(html, /data-none="true"/)
-  assert.match(html, /data-variant="ghost"[^>]*>.*Terminal/)
-  assert.match(html, /data-variant="ghost"[^>]*>.*Files/)
-  assert.match(html, /Space/)
-  assert.match(html, /data-sandbox-perf[^>]*><div><dt>Memory<\/dt><dd>256 MiB<\/dd><\/div><div><dt>CPU<\/dt><dd>0\.4 \/ 8<\/dd><\/div>/)
-  assert.match(html, /512 MiB/)
-  assert.match(html, /data-part="changes"/)
-  assert.match(html, /Changes &amp; write layer/)
-  assert.match(html, /data-part="files"/)
-  assert.match(html, /data-part="runtime"/)
-  assert.match(html, /Its own files/)
-  assert.match(html, /Runtime and logs/)
-  assert.match(html, /data-sandbox-tech/)
-  assert.match(html, /Technical details/)
-  assert.match(html, /overlayfs/)
-  assert.match(html, /sb-1234567890/)
-  assert.match(html, /<dt>PID<\/dt><dd[^>]*>4321<\/dd>/)
-  assert.match(html, /<dt>Started<\/dt><dd>[^<]+<\/dd>/)
-  assert.match(html, /<dt>Slots<\/dt><dd>4 of 5 free<\/dd>/)
-  assert.doesNotMatch(html, /Control process/)
-  assert.doesNotMatch(html, /<details[^>]*open/)
-  assert.doesNotMatch(html, /data-sandbox-details=/)
-  assert.doesNotMatch(html, /data-ov-usage=/)
-
-  const sameBranchHtml = render(createElement(M.SandboxOverview, {
     name: 'dev-box',
     machine: 'native',
     uiState: 'running',
     info: baseInfo({
       workspaces: [
-        { ws: 'dev-box:feat-a', name: 'feat-a', branch: 'feat-a', path: '/tmp/ws/feat-a', overlayBytes: 1024, dirty: { inodes: 1, entries: 1 }, running: [] },
+        { ws: 'dev-box:ws-1', name: 'ws-1', project: 'shop/alpha', branch: 'main', path: '/tmp/ws/1', overlayBytes: 12 * 1024 * 1024, dirty: { inodes: 1, entries: 0 }, running: [{ execId: 'e1', started: Date.now() - 30_000, tag: null, program: 'npm test' }] },
+        { ws: 'dev-box:ws-2', name: 'ws-2', project: 'shop/beta', branch: 'feat/demo', path: '/tmp/ws/2', overlayBytes: 0, dirty: { inodes: 0, entries: 0 }, running: [] },
       ],
+      daemons: [
+        { store: 'shop', workspaces: 2, started: true, mounted: 2, ended: false, message: null },
+        { store: 'old', workspaces: 3, started: true, mounted: 3, ended: true, message: 'stopped after its last Workspace left' },
+      ],
+      daemonCapacity: { admission: { pool_vacant: 3, pool_running: 1, reserved_vacant: 1, reserved_running: 0 }, retained: { count: 0 } },
     }),
     loading: false,
     fallback: null,
     onWorkspaces: () => {},
     onOpenFiles: () => {},
     onChanged: () => {},
+    onOpenLog: () => {},
     hasFiles: true,
   }))
-  assert.equal((sameBranchHtml.match(/>feat-a</g) ?? []).length, 1, 'omits duplicate branch tag when branch matches workspace name')
-  assert.doesNotMatch(sameBranchHtml, /sbBranch/)
+  // Usage: Workspaces of its capacity, uncommitted files, space with its parts and the live figures
+  assert.match(html, /data-ov-usage="dev-box"/)
+  assert.match(html, /Workspaces · 2 of 4/)
+  assert.match(html, /1 running a command/)
+  assert.match(html, /npm test/)
+  assert.match(html, /in ws-1/)
+  assert.match(html, /data-sandbox-disk="dev-box"/)
+  assert.match(html, /512 MiB/)
+  for (const part of ['changes', 'files', 'runtime']) assert.match(html, new RegExp(`data-part="${part}"`))
+  assert.match(html, /Changes &amp; write layer/)
+  assert.match(html, /data-sandbox-perf/)
+  assert.match(html, /Memory 256 MiB/)
+  assert.match(html, /CPU 0\.4 \/ 8/)
+  // Store daemons: one row per Store, an ended one counts nothing, then the control process and its slots
+  assert.match(html, /data-store-daemons="dev-box"/)
+  assert.match(html, /data-daemon="shop" data-daemon-state="running"/)
+  assert.match(html, /data-daemon="old" data-daemon-state="ended"/)
+  assert.match(html, /2 mounted/)
+  assert.doesNotMatch(html, /3 mounted/)
+  assert.match(html, /ws-1, ws-2/)
+  assert.match(html, /stopped after its last Workspace left/)
+  assert.match(html, /Control process/)
+  assert.match(html, /pid 4321/)
+  assert.match(html, /1 of 5 in use/)
+  assert.match(html, /no refused calls/)
+  assert.match(html, /Open log/)
+  // Details: always open, no folded Technical details
+  assert.match(html, /data-sandbox-tech/)
+  assert.doesNotMatch(html, /<details/)
+  assert.doesNotMatch(html, /Technical details/)
+  assert.match(html, /Mount a Workspace…/)
+  assert.match(html, /overlayfs/)
+  assert.match(html, /sb-1234567890/)
+  assert.match(html, /shop\/alpha · main/)
+  assert.match(html, /shop\/beta · feat\/demo/)
 })
 
 test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under non-navigable Sandboxes crumb when no Sandboxes section exists', () => {
@@ -423,7 +417,7 @@ test('SandboxHeader keeps listed branches when detail is null, and SandboxOvervi
     onMachine: () => {},
     onDeleted: () => {},
   }), 'zh')
-  assert.match(headerHtml, /分支 draft、build/)
+  assert.match(headerHtml, /2 个工作区/)
 
   const errHtml = render(createElement(M.SandboxOverview, {
     name: 'dev-box',

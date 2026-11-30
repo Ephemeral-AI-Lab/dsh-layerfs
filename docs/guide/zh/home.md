@@ -1,4 +1,4 @@
-<!-- source: 3392990e8e07 -->
+<!-- source: 2b625332402a -->
 # 主页
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -18,7 +18,7 @@
 | 2 | 概览头部 | [组件 › 概览头部](components.md#overview-head)：标题、固定使用的运行时、需要你关注的事项，以及刷新按钮 |
 | 3 | 标签页 | **项目**（Projects）*n* · **Store**（Stores）*n* · **机器**（Machines）*n* · **Sandbox**（Sandboxes）*n*，每个都带总数；总数后面，标签页里每一类问题各有一个圆点和计数（见[状态与信号](#states-and-signals)） |
 | 4 | 搜索和排序 | 筛选项目列表，并决定它的顺序 |
-| 5 | 项目行 | 一个项目：它的 Store、会话、Sandbox、最近会话和最近提交、大小。手机上它是卡片，不是表格行 |
+| 5 | 项目行 | 一个项目：它的 Store、会话、Workspace、最近会话和最近提交、大小。手机上它是卡片，不是表格行 |
 
 ## 布局
 
@@ -27,7 +27,8 @@
 项目、Store、存储桶、机器和 Sandbox。
 每个标签页的操作（**新建项目**，New project；**新建 Store**，New Store；**连接数据库**，Connect a database；
 **添加存储桶**，Add bucket；**新建机器**，New machine；**诊断这台主机**，Diagnose this host；**新建 Sandbox**，New Sandbox）
-放在标签栏的右端。主页在两次访问之间什么都不记，只记住 Store 标签页选中的种类和视图，以及哪些行是展开的。
+放在标签栏的右端。在任一标签页按一行，会打开它的[预览](components.md#peek)：盖在页面右侧的面板，
+显示这一项的数字、列表和操作；拖动它的左边缘可调整宽度。主页在两次访问之间什么都不记，只记住 Store 标签页选中的种类和视图，以及预览的宽度。
 
 手机上，概览头部的状态行会单独占一条：文字按需要换行，操作按钮挪到下一行，不压住上面的标题和按钮。
 标签条可以左右滑动，选中的标签会被完整滚进视野。在任何触屏上，以及宽度不超过 834 px 的窗口里，
@@ -109,14 +110,14 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 
 ## 项目
 
-![展开的项目行](../img/home-projects-row.png)
+![项目行和它的预览](../img/home-projects-row.png)
 
 这个主目录里每个 Store 中的每个项目。回答的是“它在哪儿、谁在用、有多大、
 最近什么时候改过”。
 
 手机上列表是卡片，不是表格。每张卡片带项目名和绿色的运行中标签、**最近会话**（Last session）
-及其时间、最新提交那一行，以及 ⋯；Store、会话数、Sandbox 数、提交数、分支数和大小这些数字都离开卡片。
-箭头仍然打开项目的会话或 Sandbox 列表，列表里的切换和操作都还在。
+及其时间、最新提交那一行，以及 ⋯；Store、会话数、Workspace 数、提交数、分支数和大小这些数字都离开卡片。
+按一张卡片会以整高面板打开项目的预览。
 
 ![手机上的主页：单行导航栏、可横向滑动的标签和项目卡片](../img/home-phone.png)
 
@@ -128,16 +129,15 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 |---|---|---|---|---|
 | 搜索 | **搜索项目和 Store**（Search projects and Stores） | 输入 → 只留下项目名或 Store 名匹配的行；**/** 聚焦，**Esc** 清空；标签页计数显示为 **{n} / {total}**（{n} of {total}） | —（筛选已读到的行） | **没有匹配“{query}”的项目**（No project matches “{query}”），带 **清除搜索**（Clear search） |
 | 排序 | **最近会话，从新到旧**（Last session, newest first） | 可选 **默认顺序**（Default order）、**大小，从大到小**（Size, largest first）或 **名称，A 到 Z**（Name, A to Z） | —（本地排序） | — |
-| 1 行展开 | 一个箭头；手机上就是卡片自己的箭头 | 按下 → 这一行展开，显示它的会话（或 Sandbox） | 会话：`sessions.list`（只在本地，不调用 LayerFS）；Sandbox：`sandbox list` (读取，在 `GET /api/machines` 中) | 展开的行保持展开 |
+| 1 行 | 整行（手机上是卡片） | 按下 → 项目的[预览](components.md#peek)：磁贴 **提交**、**分支**、**文件**、**大小**；**详情**（Details：它的 **Store** 和 **机器**，各自可打开其页面，以及 **更新**、**创建时间**）；**最新提交**（Latest commit）；它的 **会话**；以及它的 **Workspace**：从它挂载的每个 Workspace，依据 Workspace 自己的记录（Sandbox 不绑定任何项目），附上它所在的 Sandbox、Branch、机器以及那个 Sandbox 是否在运行，按下 → Sandbox 的 Workspace 标签页并选中它；再按一次或按 **Esc** 关闭 | 会话：`sessions.list`（只在本地，不调用 LayerFS）；Workspace：`sandbox list` 和 `workspace list --detail`（读取，在 `GET /api/machines` 中） | 预览打开时这一行带底色 |
 | 2 项目名 | **handbook**、绿色的 **{n} 个运行中**（{n} running）标签，以及最新提交那一行（`Session ef98eca3 · events 0–59`，或者一条提交说明和分支） | 按下 → [项目](project.md)页 | `project list` (读取)；提交那一行用 `branch get`、`project stats` (读取，`GET /api/stores/:id/projects`) | — |
 | 3 Store | Store 的图标和名称 | 按下 → [Store](store.md) 页 | —（页面跳转） | 手机卡片上没有 |
-| 会话 · Sandbox | 只有计数（绿色的 **{n} 个运行中**（{n} running）标签在项目名旁边）；会话数只在有活动会话时才有悬停提示，Sandbox 数的悬停提示列出每个 Sandbox 的名称和位置（有运行中的还会注明运行数量） | 按一个计数 → 这一行展开到那个列表 | 同行展开 | 没有时显示 `—`；手机卡片上没有（用箭头打开列表） |
+| 会话 · Workspace | 只有计数（绿色的 **{n} 个运行中**（{n} running）标签在项目名旁边：它在运行中 Sandbox 里的 Workspace）；会话数只在有活动会话时才有悬停提示，Workspace 数的悬停提示列出每个 Workspace 及其 Sandbox 和 Branch（有运行中的还会注明运行数量） | 按一个计数 → 预览 | 同行 | 没有时显示 `—`；手机卡片上没有 |
 | 最近会话 · 最近提交 | 相对时间 | — | `branch get` (读取) | 没有时显示 `—`。手机上 **最近会话** 及其时间单独占名称下面一行，再下面是提交行 |
 | 提交 · 分支 · 大小 | 数字 | — | `project stats` (读取)；大小用 `GET /api/projects/:key/size`：`project get`、`project stats`、`store get` (读取) | —；手机卡片上没有 |
-| 4 会话行 | **Fake session**、它的状态词——**活动中**（Active）、**已中断**（Interrupted）或 **在 Store 中**（In Store），空闲的会话不显示状态词——以及时间 | 按下 → 在 DSH 中打开这个对话 | `sessions.open`：日志在本地时不调用；否则 `branch list`、`project export`（从 Store 导入） | — |
-| | 列表头部的 **+ 新会话**（+ New session） | 按下 → 新建一个项目对话（见[入口 › 在项目中新建会话](entry-points.md#new-session-in-a-project)） | `sessions.choose`：`project get`（第一次还有 `branch list`、`branch fork`） | — |
-| 5 列表切换 | **Sandbox {n}**（Sandboxes {n}） / **会话 {n}**（Sessions {n}） | 按下 → 切到另一个列表 | 同行展开 | — |
-| | 一条 Sandbox 行，**运行中**（Running） / **已停止**（Stopped） | 按下 → [Sandbox](sandbox.md) 页 | —（页面跳转） | — |
+| 4 会话行 | 预览里：**Fake session**、它的状态词——**活动中**（Active）、**已中断**（Interrupted）或 **在 Store 中**（In Store），空闲的会话不显示状态词——以及时间 | 按下 → 在 DSH 中打开这个对话 | `sessions.open`：日志在本地时不调用；否则 `branch list`、`project export`（从 Store 导入） | Store 不可用时不可按 |
+| 5 预览操作 | **新会话**（New session，会话标题处也有 **+ 新建**）、**导出…**（Export…）、**打开**（Open） | **新会话** → 新建一个项目对话（见[入口 › 在项目中新建会话](entry-points.md#new-session-in-a-project)）；**导出…** → 导出对话框；**打开** → 项目页 | `sessions.choose`：`project get`（第一次还有 `branch list`、`branch fork`） | Store 不可用时 **新会话** 不可按 |
+| | 预览里的一条 Sandbox 行，**运行中**（Running） / **已停止**（Stopped） | 按下 → [Sandbox](sandbox.md) 页 | —（页面跳转） | — |
 | 6 ⋯ | **{name} 的操作**（{name} actions） | 按下 → **打开**（Open）、**新会话**（New session）、**删除项目…**（Delete project…） | 见下表 | — |
 
 ![项目菜单](../img/home-project-menu.png)
@@ -161,8 +161,8 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 1 种类 | 两个磁贴：**SQLite** *{n}* 和 **PostgreSQL** *{n}* | 按下 → 该种类的行；会被记住 | —（本地视图状态） | — |
-| 2 新建 Store | **新建 Store**（New Store，SQLite），或 **全部检查**（Check all）和 **连接数据库**（Connect a database，PostgreSQL），在标签栏右端 | 按下 → 新建 Store / 连接数据库对话框；**全部检查** 会检查每个 PostgreSQL Store 并展开检查失败的行 | `store create` / `store connect` / `store doctor` | — |
-| 3 Store 行 | 折叠时：名称、所在机器、大小、项目数、上次备份、状态圆点。展开后：**项目**（5 个，之后为 **另有 n 个项目 →**）、**位于** 附 **迁移…**、**备份** 附 **备份** / **恢复…** | 按下该行 → 展开（按查看者记住）；名称 → Store 页面；⋯ 里是 [Store 菜单](components.md#store-menu) | `GET /api/storage` (读取)；项目 `GET /api/stores/:id/projects` (读取，展开时)；**迁移…** 用 `store move` | 迁移或备份进行时显示任务行；**机器已停止** 附 **启动** |
+| 2 新建 Store | **新建 Store**（New Store，SQLite），或 **全部检查**（Check all）和 **连接数据库**（Connect a database，PostgreSQL），在标签栏右端 | 按下 → 新建 Store / 连接数据库对话框；**全部检查** 会检查每个 PostgreSQL Store，并在预览中打开第一个检查失败的 Store | `store create` / `store connect` / `store doctor` | — |
+| 3 Store 行 | 一行：名称、所在机器、大小、项目数、上次备份、状态圆点 | 按下该行 → 它的[预览](components.md#peek)：**项目**、**大小**、**所在机器**、**上次备份**；**详情**；**项目**（5 个，之后为 **另有 n 个**）、**备份**（每个存储桶一个 **备份**）；**添加存储桶**、**添加项目**、**升级…**（Upgrade…，只在格式较旧且 LayerFS 能升级时出现；详情里 **格式** 旁也有），**压缩…**（Compact…，会先确认；Store 在等待时置灰并显示原因）；名称 → Store 页面；⋯ 里是 [Store 菜单](components.md#store-menu) | `GET /api/storage` (读取)；项目 `GET /api/stores/:id/projects` (读取，预览打开时) | 迁移或备份进行时显示任务行；**机器已停止** 附 **启动** |
 
 没有 Store 时：**还没有 SQLite Store。**（No SQLite Store yet.） / **还没有连接 PostgreSQL 数据库。**（No PostgreSQL database connected yet.）整个主页既没有 Store 也没有存储桶时，标签页显示 **还没有 Store**（No Stores yet）——“在 Home 中新建 Store、从备份恢复，或连接 PostgreSQL 数据库。”——并给出 **新建 Store**（New Store）和 **连接数据库**（Connect a database）。
 
@@ -173,7 +173,7 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 1 存储桶 | 主页的 **存储桶** *n*（Buckets *n*）标签页，已选中：SQLite Store 的备份去往这里 | — | — | — |
 | 2 列出存储桶文件 | **列出存储桶文件**（List bucket files），在标签栏右端 | 按下 → 重新列出每个存储桶 | `backup list`（每个存储桶一次），然后读取存储视图 | 列出时显示一个圆点 |
 | 3 添加存储桶 | **添加存储桶**（Add bucket），就在旁边 | 按下 → 添加存储桶对话框（[存储桶](bucket.md)） | `backup connect`（密钥通过 stdin 传入） | — |
-| 4 存储桶卡片 | 提供方、名称、`MinIO · 1 个 Store 文件 · 385 KB · 列出于 {ago}`、其中的文件及其 Store 和日期、**{n} 个来自此主目录** | 按名称或 **打开存储桶**（Open bucket） → [存储桶](bucket.md)页；按文件名 → [备份文件](bucket.md#backup-file)页；对不属于这个主目录的文件按 **恢复…**（Restore…） → 恢复对话框 | `backup list` (读取)；**恢复…** 用 `backup restore` | **文件未知**（Files unknown），带 **重新连接…**（Connect again…） / **重新列出**（List again）；**未列出**（Not listed），带 **列出文件**（List files）；列出期间显示 **正在列出…**（Listing…） |
+| 4 存储桶行 | 提供方标志、名称、提供方；**Store 文件**（Store files，数量 · 大小）、**来自此主目录**（From this home）、**列出于**（Listed）*多久前* | 按下这一行 → 它的[预览](components.md#peek)：**Store 文件**、**大小**、**来自此主目录**、**列出于**；**详情**；最多五个 Store 文件及其 Store 和日期，不属于这个主目录的文件显示 **恢复…**（Restore…）；**列出文件**（List files）/ **重新列出**（List again）、**打开**（Open）；名称 → [存储桶](bucket.md)页 | `backup list` (读取)；**恢复…** 用 `backup restore` | **文件未知**（Files unknown），带 **重新连接…**（Connect again…） / **重新列出**（List again）；**未列出**（Not listed），带 **列出文件**（List files）；列出期间显示 **正在列出…**（Listing…） |
 | 5 ⋯ | **{bucket} 的更多操作**（More actions for {bucket}） | **列出文件**（List files）/ **重新列出**（List again）、**打开存储桶**（Open bucket） | `backup list` | 列出期间禁用 |
 
 ![Store，PostgreSQL](../img/home-stores-pg.png)
@@ -182,11 +182,11 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 |---|---|---|---|---|
 | 1 PostgreSQL | 被选中的磁贴 | — | — | — |
 | 2 连接数据库 | 该种类的添加按钮，在标签栏右端，**全部检查** 旁边 | 按下 → 连接数据库 | `store connect`（密码经标准输入） | — |
-| 3 行 | 每个数据库一行。折叠时：**从这台电脑检查** 的圆点、名称、`user@host:port/database` 与 **复制**、项目数、机器（一台时显示名称与状态圆点，多台时显示 **+n** 与 **n 台机器**，没有时显示 **没有机器** 与 **挂接…**），以及一个词：**n 台未通过**、**n 台已停止** 或 **本地地址**。展开后：**项目**、**运行于**（每台机器的状态及其操作、**×**、**+ 挂接机器**） | 按下该行 → 展开；名称 → Store 页面 | `GET /api/storage` (读取：每个 Store 的 `store get`)；项目 `GET /api/stores/:id/projects` (读取)；**×** 用 `store detach`；**+ 挂接机器** 用 `store attach` | **还没有连接 PostgreSQL 数据库。**（示例数据里没有）；挂接后尚未检查的机器显示 **未检查** |
+| 3 行 | 每个数据库一行：**从这台电脑检查** 的圆点、名称、`user@host:port/database` 与 **复制**、项目数、机器（一台时显示名称与状态圆点，多台时显示 **+n** 与 **n 台机器**，没有时显示 **没有机器** 与 **挂接…**），以及一个词：**n 台未通过**、**n 台已停止** 或 **本地地址** | 按下该行 → 它的预览：**项目**、**机器**（每台机器的状态及其操作、**×**、**+ 挂接**）、**检查**、**挂接机器**；名称 → Store 页面 | `GET /api/storage` (读取：每个 Store 的 `store get`)；项目 `GET /api/stores/:id/projects` (读取)；**×** 用 `store detach`；**+ 挂接机器** 用 `store attach` | **还没有连接 PostgreSQL 数据库。**（示例数据里没有）；挂接后尚未检查的机器显示 **未检查** |
 
 ## 机器
 
-![机器，docker 已展开](../img/home-machines.png)
+![机器，以及 docker 的预览](../img/home-machines.png)
 
 这个主目录的所有机器，放在一张表里。回答的是“它在运行吗、用了多少、上面
 有什么”。
@@ -195,15 +195,15 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 |---|---|---|---|---|
 | 1 新建机器 | **+ 新建机器**（+ New machine），在标签栏右端 | 按下 → 新建机器对话框（[机器](machine.md)） | `home get`、`machine create` | 按钮一直在；没有能创建机器的平台时它不可用，原因在悬停提示里 |
 | 2 诊断这台主机 | 旁边的 **</>** 按钮（Diagnose this host） | 按下 → 运行主目录检查，并在[诊断](health.md)页打开结果 | `home doctor` | — |
-| 3 行展开 | 一个箭头 | 按下 → 它上面有什么；会被记住 | — | 需要你处理、正在启动或只有这一台机器时默认展开 |
+| 3 行 | 整行 | 按下 → 机器的[预览](components.md#peek)：需要你处理的原因（附修复或 **运行诊断**）、**内存**、**磁盘**、**Store**、**Sandbox**，它的 Store 和 Sandbox，电源和 **新建 Sandbox** | — | 预览打开时这一行带底色 |
 | 4 名称 | **docker**、`Docker · Linux namespaces`（macos-host 为 `主机 · 主机进程`） | 按下 → [机器](machine.md)页 | `home get`、`machine get`、`machine list`、`sandbox list`、`store list` (读取) | — |
 | 状态 | 一个标签：**运行中**（Running）、**已停止**（Stopped）、**启动中**（Starting）…… | — | 同上 | **受阻**（Blocked）的行会说明原因，并给出修复 |
 | 内存 · 磁盘 | 进度条 | — | 内存：`GET /api/metrics` (读取，主机内存)；磁盘：`machine stats` (读取) | 停止时显示 `—`；剩余不到 8 % 时磁盘为琥珀色 |
 | 包含 | **1 个 Store**（1 Store）、**1 个 Sandbox**（1 Sandbox） | — | 同上 | — |
 | 5 电源 | **停止**（Stop） / **启动**（Start） | **启动** → 机器启动。**停止** → **停止 *machine*？**（Stop *machine*?）（**上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。未提交的改动留在磁盘上，机器再启动后还在。**，Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.）→ **停止**（Stop） | `machine stop` / `machine start` | 状态切换期间不可用 |
 | 6 ⋯ | **{name} 的更多操作**（More for {name}） | [组件 › 机器菜单](components.md#machine-menu) | 见该处 | — |
-| 7 添加 Store | **添加 Store**（Add Store） | 按下 → 将 SQLite Store 移动到这台机器的对话框（含大小、目标剩余磁盘、**当前被占用** 与 **启动** *m* 检查；在主机上附 **或者直接在此新建：新建 Store**） | `store move`（一个任务） | — |
-| 8 新建 Sandbox | **新建 Sandbox**（New Sandbox） | 按下 → 在这台机器上打开[新建 Sandbox 对话框](machine.md#new-sandbox-dialog) | `sandbox create` | — |
+| 7 添加 Store | 预览里 Store 标题处的 **添加 Store**（Add Store） | 按下 → 将 SQLite Store 移动到这台机器的对话框（含大小、目标剩余磁盘、**当前被占用** 与 **启动** *m* 检查；在主机上附 **或者直接在此新建：新建 Store**） | `store move`（一个任务） | — |
+| 8 新建 Sandbox | 预览操作行和 Sandbox 标题处的 **新建 Sandbox**（New Sandbox） | 按下 → 在这台机器上打开[新建 Sandbox 对话框](machine.md#new-sandbox-dialog) | `sandbox create` | — |
 
 ## Sandbox
 
@@ -214,10 +214,10 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 1 机器条 | 有 Sandbox 之后出现：先是 **所有机器**（All machines），然后每台机器一块：图标、名称、状态（**已停止**（Stopped）、**空间快满了**（Almost full）、**无响应**（Not answering））、***n* 个 Sandbox**（*n* Sandboxes）、**剩余 *size***（*size* free）和一条细细的磁盘条 | 按一块 → 列表只显示那台机器的 Sandbox；**所有机器** → 全部 | 机器视图（读取：`machine get --with live`、采样器） | 剩余不到 8 % 时为 **空间快满了**；**{machine} 无响应，其上的 Sandbox 显示的是上次读取的结果。**（*machine* is not answering; its Sandboxes show the last read.） |
+| 1 机器条 | Sandbox 分布在不止一台机器上时出现：先是 **所有机器**（All machines），然后每台机器一块：图标、名称、状态（**已停止**（Stopped）、**空间快满了**（Almost full）、**无响应**（Not answering））、***n* 个 Sandbox**（*n* Sandboxes）、**剩余 *size***（*size* free）和一条细细的磁盘条 | 按一块 → 列表只显示那台机器的 Sandbox；**所有机器** → 全部 | 机器视图（读取：`machine get --with live`、采样器） | 剩余不到 8 % 时为 **空间快满了**；**{machine} 无响应，其上的 Sandbox 显示的是上次读取的结果。**（*machine* is not answering; its Sandboxes show the last read.） |
 | 2 新建 Sandbox | **新建 Sandbox**（New Sandbox），在标签栏右端 | 按下 → [新建 Sandbox 对话框](machine.md#new-sandbox-dialog)，不预选机器 | `sandbox create` | 有 Sandbox 之后才显示；没有机器能运行 Sandbox 时不可用并说明原因 |
 | 3 搜索、筛选和 **排序**（Sort） | 搜索、**全部**（All）/ **运行中**（Running）/ **需要处理**（Needs attention）、**排序**（Sort） | 筛选和排序各行 | —（视图状态） | 见[组件 › Sandbox 列表](components.md#sandbox-list) |
-| 4 Sandbox 行 | **Sandbox**、**机器**（Machine）、**当前活动**（Activity）、**未提交的改动**（Uncommitted）、**占用**（Space） | 按一行 → 它的预览；**查看详情**（View details）→ [Sandbox](sandbox.md) 页 | `sandbox list` (读取)；`GET /api/sandbox-activity`、`GET /api/machines/:id/sandbox-space` (读取，只读屏幕上的行) | 见[组件 › Sandbox 列表](components.md#sandbox-list) |
+| 4 Sandbox 行 | **Sandbox**、**机器**（Machine）、**当前活动**（Activity）、**占用**（Space）（这里不显示未提交数：有改动的 Workspace 在预览里有 **改动** 按钮） | 按一行 → 它的预览；**查看详情**（View details）→ [Sandbox](sandbox.md) 页 | `sandbox list` (读取)；`GET /api/sandbox-activity`、`GET /api/machines/:id/sandbox-space` (读取，只读屏幕上的行) | 见[组件 › Sandbox 列表](components.md#sandbox-list) |
 
 没有 Sandbox 时：**还没有 Sandbox**（No Sandboxes yet）——“Sandbox 是给一个项目跑命令的隔离环境。新建一个，挂上分支就能开始。”——并给出 **新建 Sandbox**。
 没有机器能运行 Sandbox 时：**还没有能跑 Sandbox 的机器**（No machine can run a Sandbox yet）——**先在「机器」页签添加一台。**（Add one under Machines first.）

@@ -1,4 +1,4 @@
-<!-- source: 22c139f27d0a -->
+<!-- source: 35f6529f0160 -->
 # Sandbox
 
 > **位置：** `LayerFS › 主页 › Sandbox › <sandbox>` · **打开方式：** [Sandbox 列表](components.md#sandbox-list)里的一行或它的预览（主页的 Sandbox 标签页、机器的 Sandbox 标签页）、机器看板、项目的 Sandbox 标签页、跳转到（**Sandbox**（Sandboxes）分组）、磁盘空间对话框里的 **最大的 Sandbox**（Largest Sandboxes） · **源码：** 见文末
@@ -12,19 +12,20 @@ Sandbox 是一台机器上为一个项目运行的环境：一个 daemon 负责�
 | # | 组件 | 说明 |
 |---|---|---|
 | 1 | 标签栏 | **概览**（Overview）· **Workspace**（Workspaces）· **文件**（Files）· **日志**（Log）（后两个只在提供时出现）。每个标签页上，它的右端都有 Sandbox 的状态、主操作（按状态显示 **打开终端**（Open terminal）、**在新 Sandbox 中继续**（Continue in a new Sandbox）或 **启动机器**（Start machine））和 **Sandbox 操作**（Sandbox actions，⋯） |
-| 2 | 头部 | 只在概览里：图标、名称，以及一行信息：项目、**分支 *b***（branch *b*）、机器（一个链接）、**创建于 *date***（Created *date*） |
-| 3 | Workspace | 每个已挂载的 Workspace：它的分支、里面在运行什么、有哪些未提交的改动、**终端**（Terminal）和 **文件**（Files） |
-| 4 | 占用空间 | Sandbox 用掉的磁盘，拆分为改动与读写层、自有文件、运行时与日志 |
-| 5 | 技术细节 | 默认折叠：镜像、运行时、文件系统路由、ID，以及 Sandbox 的进程（PID、启动时间、槽位） |
+| 2 | 头部 | 方块图标、名称，以及一行信息：机器（一个链接）、运行方式、它的工作区和 Store 守护进程，以及已运行多久（或创建时间）。只在概览上显示 |
+| 3 | 使用情况 | 它的工作区（忙或空闲，以及能容纳多少）、未提交的文件，以及占用的空间，和机器页面的使用情况卡片一样 |
+| 4 | Store 守护进程 | 工作区来自的每个 Store 一行，以及 Sandbox 的控制进程和它的槽位 |
+| 5 | 详情 | 始终展开：机器、运行方式、镜像、创建时间；已挂载的工作区；文件访问方式、Store 和 ID |
 
 头部上方是[导航栏](components.md#nav-bar)：`主页 › Sandbox › guide-box`。最后一个面包屑可以切换到
 任意其他 Sandbox，名称旁边会显示它的机器和项目。
 
 ## 布局
 
-和机器页面一样，最上面是标签栏，它的右端在每个标签页上都留着 Sandbox 的状态、主操作和 ⋯ 菜单。头部只在概览里显示，所以 Workspace、文件和日志都能用满整页。
-头部和标签直接用机器视图里的 Sandbox 列表绘制，所以页面不会等某一次慢读取；Workspace 要等 `sandbox get`，
-第一次显示骨架占位，之后保留屏幕上已有的内容。标签栏下方的红色提示会告诉你：Workspace 无法读取
+和机器页面一样，最上面是标签栏，它的右端在每个标签页上都留着 Sandbox 的状态、主操作和 ⋯ 菜单。
+头部只在概览上显示，所以 Workspace、文件和日志标签页可以用满整个页面。头部和标签直接用机器视图里的
+Sandbox 列表绘制，所以页面不会等某一次慢读取；Workspace 要等 `sandbox get`，第一次显示骨架占位，
+之后保留屏幕上已有的内容。标签栏下方的红色提示会告诉你：Workspace 无法读取
 （**Workspace 不可用：**（Workspaces unavailable:）*原因*，附 **打开日志**（Open log））、某次拒绝，
 或者 Sandbox 处于未决状态以及能解决它的调用。页面会按 Sandbox 记住你上次所在的标签。
 
@@ -41,12 +42,12 @@ Sandbox 是一台机器上为一个项目运行的环境：一个 daemon 负责�
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 头部 | 名称、状态、项目、**分支 *b***（branch *b*；或 **分支 …**，branches …）、机器、**创建于 *date***（Created *date*） | 机器 → 机器页面 | `sandbox list` (读取，来自机器视图：它的状态和分支)，然后 `sandbox get` (读取：运行中每 15 秒一次，有命令在运行时每 5 秒一次，每条命令结束后再读一次) | **运行中**（Running）、**意外停止**（Stopped unexpectedly）、**机器已停止**（Machine stopped）、**正在创建**（Creating）、**正在删除**（Deleting） |
+| 头部 | 名称、机器、运行方式（**进程，不隔离**、**容器**、**Linux 命名空间和 cgroup**）、**_n_ 个工作区**（*n* Workspaces）、**_n_ 个 Store 守护进程**（*n* Store daemons），运行中时显示 **已运行 _时长_**（up *time*），否则显示 **创建于 *date***（Created *date*） | 机器 → 机器页面；悬停工作区数量 → 它们的项目 | `sandbox list` (读取，来自机器视图)，然后 `sandbox get` (读取：运行中每 15 秒一次，有命令在运行时每 5 秒一次，每条命令结束后再读一次) | **运行中**（Running）、**意外停止**（Stopped unexpectedly）、**机器已停止**（Machine stopped）、**正在创建**（Creating）、**正在删除**（Deleting） |
 | **打开终端**（Open terminal） | 运行中时 | 按下 → Workspace 标签页 | — | |
 | ⋯ **Sandbox 操作**（Sandbox actions） | **诊断**（Diagnose）、**复制名称**（Copy name）、**删除…**（Delete…）（创建或删除过程中只有 **复制名称**） | **诊断** → 诊断页面运行这个 Sandbox 的检查；**删除…** → 见[对话框](#modals-opened-here) | `sandbox doctor`（在诊断页面上）；`sandbox remove` | 有操作在运行时 **删除…** 不可用 |
-| Workspace | **Workspace**（Workspaces）· **已挂载 _n_ 个**（*n* mounted），然后每个 Workspace 一行：**名称**（Name，附其分支）、**当前活动**（Activity：*程序*（*时长*），或空闲）、**未提交的改动**（Uncommitted：**干净**（Clean）或 ***n* 个文件**（*n* files））、**终端**（Terminal）、**文件**（Files）。列表上方：**_n_ 个正在执行命令**（*n* running commands）或 **全部空闲**（All idle），以及 **无未提交改动**（No uncommitted changes）或 **_n_ 处未提交**（*n* uncommitted） | **挂载 Workspace…**（Mount a Workspace…）→ [新建 Workspace 表单](#new-workspace-form)；**终端** → 它的终端；**文件** → 文件标签页 | `sandbox get` (读取)；每个 Workspace 一次 `workspace status --detail` (读取) | **尚未挂载 Workspace。**（No Workspaces mounted yet.）；**挂载 Workspace…** 不可用并提示 **已挂载全部 16 个 Workspace 槽位。**（All 16 Workspace slots are mounted.） |
-| 占用空间 | 总量、一条进度条，以及 **改动与读写层**（Changes & write layer）、**Sandbox 自有文件**（Its own files）、**运行时与日志**（Runtime and logs），并附当前的 **内存**（Memory）和 **CPU**（*n* / *m*） | — | 在其所在机器上 `machine stats --with space` (读取，缓存 1 分钟)；采样器的 `machine stats` | **正在读取磁盘占用…**（Reading disk use…）；**读取到数据后将显示占用空间。**（Space usage will appear once read.）；未读取时说明原因 |
-| 技术细节 | 默认折叠：**镜像**（Image，镜像名；bundle 自带的镜像显示 **LayerFS 默认**（LayerFS default），否则显示短 ID）、**运行时**（Runtime）、**文件系统路由**（Filesystem route）、**ID**（Id）；**PID**、**启动于**（Started）、**槽位**（Slots，**_m_ 个中 _n_ 个空闲**，*n* of *m* free） | 按下 → 展开 | `sandbox get` (读取)；镜像名称来自 `machine images` (读取) | 进程不在了时显示 **进程已结束**（Process ended） |
+| 使用情况 | 三栏，与机器页面一样。**Workspace · _n_ / _m_**：**空闲**（Idle）、**全部空闲**（All idle）或 **_n_ 个正在执行命令**，一条显示占用多少的进度条，以及正在运行的程序（或 **没有程序在运行**，No program running）。**未提交**（Uncommitted）：**_n_ 个文件**，以及哪些工作区有改动（或 **所有工作区都是干净的**，Every Workspace is clean）。**占用空间**：总量、一条进度条，以及 **改动与读写层**、**Sandbox 自有文件**、**运行时与日志**，并附当前的 **内存** 和 **CPU** | — | `sandbox get`、每个 Workspace 一次 `workspace status --detail` (读取)；在其所在机器上 `machine stats --with space` (读取，缓存 1 分钟)；采样器的 `machine stats` | **正在读取磁盘占用…**；未读取占用时说明原因；第一次 `sandbox get` 之前：骨架屏，或读不到的原因并附 **重试** |
+| Store 守护进程 | 工作区来自的每个 Store 一行：**Store**、**状态**（**运行中**、**启动中**、**已结束**）、**Workspace**（**已挂载 _n_ 个**；已结束的不计）、**说明**（它的工作区，或 LayerFS 的原话）。下面是 **控制进程**（Control process）：**pid _n_**、**启动于 _时间_ · 已运行 _时长_**、**槽位** **已用 _n_ / _m_**，以及 **没有被拒绝的调用** 或 **保留了 _n_ 次被拒绝的调用** | Store → 它的页面；**打开日志** → 日志标签页 | `sandbox get` (读取：`daemons`、`daemon`，以及 `--with stats` 的 `daemon_capacity`) | 只在运行中时显示；**没有 Store 守护进程在运行。挂载工作区会为它的 Store 启动一个。** |
+| 详情 | 始终展开，分三组。**Sandbox**：**机器**、**运行方式**、**镜像**（镜像名；bundle 自带的镜像显示 **LayerFS 默认**，否则显示短 ID）、**创建时间**。**Workspace**：每个已挂载的工作区及其项目和分支（显示四个，之后是 **工作区标签页里还有 _n_ 个**）。**文件和 Store**：**文件访问方式**、**Store**、**ID** | **挂载 Workspace…** → [新建 Workspace 表单](#new-workspace-form)；机器 → 它的页面 | `sandbox get` (读取)；镜像名称来自 `machine images` (读取) | **挂载 Workspace…** 不可用并提示 **已挂载全部 16 个 Workspace 槽位。**；只在运行中时可挂载 |
 
 ## Workspace
 

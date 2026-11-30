@@ -48,14 +48,14 @@ export default [
   { file: 'sandbox-overview',
     run: async (page, h) => {
       await box(page, h); await tab(page, h, 'Overview', 5000)
-      await page.locator('[data-sandbox-workspaces="guide-box"]').waitFor()
+      await page.locator('[data-ov-usage="guide-box"]').waitFor()
       await page.locator('[data-sandbox-disk-total]').waitFor()
     },
     callouts: [
       (p) => p.getByRole('tablist').first().locator('xpath=ancestor::*[.//*[@data-sandbox-controls]][1]'),
       (p) => p.locator('[data-sandbox-header="guide-box"]'),
-      (p) => p.locator('[data-sandbox-workspaces="guide-box"]'),
-      (p) => p.locator('[data-sandbox-disk="guide-box"]'),
+      (p) => p.locator('[data-ov-usage="guide-box"]'),
+      (p) => p.locator('[data-store-daemons="guide-box"]'),
       (p) => p.locator('[data-sandbox-tech]'),
     ] },
   { file: 'sandbox-menu',

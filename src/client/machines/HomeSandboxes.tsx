@@ -247,6 +247,8 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     if (read.status === 'error') {
       return (
         <SandboxList
+        peekId="home/sandboxes"
+        hideChanges
           rows={[]}
           error={read.error}
           onRetry={reload}
@@ -257,6 +259,8 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     }
     return (
       <SandboxList
+        peekId="home/sandboxes"
+        hideChanges
         rows={[]}
         loading
         onOpen={handleOpen}
@@ -278,6 +282,8 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   if (fleet!.readErrors?.sandboxes && allRows.length === 0) {
     return (
       <SandboxList
+        peekId="home/sandboxes"
+        hideChanges
         rows={[]}
         error={fleet!.readErrors.sandboxes.error}
         onRetry={reload}
@@ -317,6 +323,8 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   if (allRows.length === 0) {
     return (
       <SandboxList
+        peekId="home/sandboxes"
+        hideChanges
         rows={[]}
         beforeToolbar={failedBanner}
         emptyAction={onNewSandbox ? (
@@ -337,7 +345,9 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     )
   }
 
-  const strip = (
+  // the strip picks a machine: shown once Sandboxes span more than one machine (or one is picked)
+  const spread = new Set(allRows.map((r) => r.sandbox.machine).filter(Boolean)).size > 1
+  const strip = !spread && selectedMachine === null ? null : (
     <MachineStrip
       machines={summary.machineItems}
       totalSandboxes={allRows.length}
@@ -354,12 +364,15 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   return (
     <>
       <SandboxList
+        peekId="home/sandboxes"
+        hideChanges
         rows={filteredRows}
         beforeToolbar={<>{strip}{staleNotice}{failedBanner}</>}
         hasExternalFilter={selectedMachine !== null}
         onClearExternalFilter={() => setSelectedMachine(null)}
         onOpen={handleOpen}
         onOpenMachine={(machine) => go({ kind: 'machine', name: machine, tab: 'overview' })}
+        onOpenProject={(ref) => mc.openStorageTab(`project:${ref}`)}
         onDelete={(name) => setDeleteTarget(name)}
         deleting={deleting}
       />

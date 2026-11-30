@@ -1,7 +1,8 @@
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { LogsPanelIcon } from '../logs/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
@@ -9,6 +10,7 @@ import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
 import { canAddMachine, downReason, machineOrder, machineState, recordOutdated, vmGone, workerDown, type AvailableView, type Creation } from '../machines/model.ts'
 import { HomeSandboxes, homeTabsSummary } from '../machines/HomeSandboxes.tsx'
+import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
 import { storeTabWarnings, TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
 import { machineBlock, stepReasons } from '../machines/needs.ts'
 import type { SetupModalT } from '../setup/locale.ts'
@@ -37,6 +39,7 @@ import { brokenWords, endedWords, holderTab, jobEnd, movePushFailed, needsLogin,
 import { refusalLabels, StoreGlyph } from './parts.tsx'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import type { DoctorCount } from '../../shared/doctor.ts'
+import { usePeekOwner } from '../ui/peek-memory.ts'
 import css from './HomeOverview.module.css'
 import heroCss from './HomeHero.module.css'
 
@@ -124,6 +127,9 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
   const [showNeeds, setShowNeeds] = useState(false)
   const tab = props.tab
+  // the tab whose row's Peek is open: kept mounted out of sight while another tab shows, so its Peek stays (ui/peek-memory.ts)
+  const peekTab = usePeekOwner('home')?.split('/')[1] ?? null
+  const kept = (key: string) => tab === key || peekTab === key
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
   const finder = useProjectFinder(view?.stores ?? [], props.refreshKey)
 
@@ -319,6 +325,9 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     return s ? <StoreMenu store={s} on={props.actionsFor(s)} t={t} machine={s.kind === 'postgresql' ? machine : undefined} /> : null
   }
   const checked = doctor.data?.at ? t('ovChecked', { ago: ago(doctor.data.at, now, t as Translate) }) : null
+  const findings = doctor.data?.findings ?? []
+  const findingCount = findings.length
+  const findingTone = findings.some((f) => f.severity === 'error') ? 'danger' : findingCount ? 'warning' : undefined
   const rt = setup?.runtime
   const runtimeWords = !rt ? t('ovRuntimeChecking') : rt.ok && rt.version ? t('ovRuntimeReady', { version: rt.version }) : t('ovRuntimeDown')
   const runtimeTone = !rt ? undefined : rt.ok ? undefined : 'danger'
@@ -352,7 +361,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             signal={top
               ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
               : null}
-            headline={top ? top.title : dockerBlock ? null : t('ovHealthAllGood')}
+            headline={top ? top.title : dockerBlock ? null : <>{t('ovHealthAllGood')}{checked ? <span className={heroCss.when}>{' · '}{checked}</span> : null}</>}
             actions={top ? (
               <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
                 more={rest.length ? <Button variant="ghost" size="sm" aria-controls="ov-more-needs" aria-expanded={showNeeds} onClick={() => setShowNeeds(!showNeeds)}>{t('ovMoreProjects', { n: rest.length })}</Button> : null} />
@@ -360,6 +369,18 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             toolsLabel={t('ovToolsLabel')}
             tools={(
               <>
+                <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<IconShieldOutlineRegular size={15} />} onClick={() => props.onOpen('health')}
+                  aria-label={findingCount ? t('navHealthFindings', { n: findingCount }) : t('navHealth')} title={findingCount ? t('navHealthFindings', { n: findingCount }) : t('navHealth')}>
+                  <span className={heroCss.toolText}>{t('navHealth')}</span>
+                  {findingTone ? <span className={heroCss.toolCount} data-tone={findingTone} aria-hidden="true">{findingCount}</span> : null}
+                </Button>
+                <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<LogsPanelIcon size={15} />} onClick={() => props.onOpen('logs')} aria-label={t('navLogs')} title={t('navLogs')}>
+                  <span className={heroCss.toolText}>{t('navLogs')}</span>
+                </Button>
+                <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<IconSettingsOutlineRegular size={15} />} onClick={() => setupDialog.open()} aria-label={t('navSettings')} title={t('navSettings')}>
+                  <span className={heroCss.toolText}>{t('navSettings')}</span>
+                </Button>
+                <span className={heroCss.toolSep} aria-hidden="true" />
                 <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={doctor.loading ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={15} />}
                   disabled={doctor.loading} onClick={refreshAll} aria-label={t('refresh')} title={[t(doctor.loading ? 'ovChecksRunning' : 'ovRefreshTitle'), checked].filter(Boolean).join(' · ')} />
               </>
@@ -404,8 +425,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
       </TabWarnings>
 
       {/* ---------- 1. projects, each with its Store and machines ---------- */}
-      {tab === 'projects' ? (
-        <section id={panelId('projects')} role="tabpanel" className={css.section} aria-label={t('ovProjects')}>
+      {kept('projects') ? (
+        <section id={panelId('projects')} role="tabpanel" hidden={tab !== 'projects' || undefined} className={css.section} aria-label={t('ovProjects')}>
           {projectCount === 0 ? (
             <Card>
               <EmptyState title={t('ovNoProjects')} icon={<LayerfsGlyph size={20} />}
@@ -419,15 +440,16 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             <>
               <ProjectFinderBar finder={finder} t={t} />
               <ProjectTable api={mc.api} now={now} tick={props.refreshKey} query={finder.query} sort={finder.sort} frozen={finder.frozen} stores={stores} view={view} fleet={fleet} t={t} jobs={runningJobs} place={place} onOpen={props.onOpen} onRemove={props.onRemoveProject}
-              onRestart={(m) => mc.act({ kind: 'start', name: m.name, platform: m.platform })} />
+              onRestart={(m) => mc.act({ kind: 'start', name: m.name, platform: m.platform })}
+              onOpenWorkspace={(m) => { openWorkspaceAt(m.sandbox.name, m.ws); mc.go({ kind: 'sandbox', machine: m.sandbox.machine ?? '', name: m.sandbox.name, tab: 'terminals' }) }} />
             </>
           )}
         </section>
       ) : null}
 
       {/* ---------- 2. Stores: SQLite / PostgreSQL rows ---------- */}
-      {tab === 'stores' ? (
-        <section id={panelId('stores')} role="tabpanel" className={clsx(css.section, css.storesSection)} aria-label={t('ovStores')}>
+      {kept('stores') ? (
+        <section id={panelId('stores')} role="tabpanel" hidden={tab !== 'stores' || undefined} className={clsx(css.section, css.storesSection)} aria-label={t('ovStores')}>
           {stores.length === 0 ? (
             <div className={css.storesBody}>
               <Card>
@@ -445,29 +467,29 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
           ) : (
             <StoreRows actionHost={storeActionsHost} api={mc.api} stores={stores} view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} actionsFor={props.actionsFor} sandboxes={props.sandboxes}
               onOpenStore={(name) => props.onOpen(`store:${name}`)} onOpenProject={(key) => props.onOpen(`project:${key}`)}
-              onNewStore={props.onNewStore} onConnect={props.onConnect} />
+              onOpenBucket={(name) => props.onOpen(`bucket:${name}`)} onNewStore={props.onNewStore} onConnect={props.onConnect} />
           )}
         </section>
       ) : null}
 
       {/* ---------- 3. Buckets: where SQLite Stores' backups go ---------- */}
-      {tab === 'buckets' ? (
-        <section id={panelId('buckets')} role="tabpanel" className={css.section} aria-label={t('ovBuckets')}>
+      {kept('buckets') ? (
+        <section id={panelId('buckets')} role="tabpanel" hidden={tab !== 'buckets' || undefined} className={css.section} aria-label={t('ovBuckets')}>
           <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
             onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
         </section>
       ) : null}
 
       {/* ---------- 4. machines: the board, each over its Stores and Sandboxes ---------- */}
-      {tab === 'machines' ? (
-        <section id={panelId('machines')} role="tabpanel" className={css.section} aria-label={t('ovMachines')}>
-          <Board go={mc.go} onAddStore={props.onAddStore} storeMenu={storeMenuOn} />
+      {kept('machines') ? (
+        <section id={panelId('machines')} role="tabpanel" hidden={tab !== 'machines' || undefined} className={css.section} aria-label={t('ovMachines')}>
+          <Board go={mc.go} onAddStore={props.onAddStore} storeMenu={storeMenuOn} peekId="home/machines" />
         </section>
       ) : null}
 
       {/* ---------- 5. Sandboxes: machine strip + shared SandboxList ---------- */}
-      {tab === 'sandboxes' ? (
-        <section id={panelId('sandboxes')} role="tabpanel" className={css.section} aria-label={t('tabSandboxes')}>
+      {kept('sandboxes') ? (
+        <section id={panelId('sandboxes')} role="tabpanel" hidden={tab !== 'sandboxes' || undefined} className={css.section} aria-label={t('tabSandboxes')}>
           <HomeSandboxes
             onNewSandbox={props.onNewSandbox}
             sandboxReason={props.sandboxReason}

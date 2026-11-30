@@ -116,26 +116,26 @@ test('every touch media query is (pointer: coarse), (max-width: 834px)', () => {
   assert.match(read('src/client/files/HistoryGraph.tsx'), new RegExp(`export const TOUCH_QUERY = '${TOUCH.replace(/[()]/g, '\\$&')}'`))
 })
 
-test('ProjectTable and the machines table: a 44px chevron or menu never spills out of its column', () => {
+test('ProjectTable and the machines table: no fold-out chevron, and a 44px menu never spills out of its column', () => {
   const table = read('src/client/storage/ProjectTable.module.css')
-  // On touch the toggle and every row button are 44px wide...
+  // a row opens its Peek (ui/Peek.tsx): there is no chevron track or toggle
+  assert.doesNotMatch(table, /--pt-chevron|\.toggle \{/)
+  // On touch every row button is 44px wide...
   const touch = blocks(table, `@media ${TOUCH} {`).join('\n')
-  assert.match(touch, /\.toggle \{[^}]*width: var\(--lfs-tap, 44px\)/)
   assert.match(touch, /\.row button \{[^}]*min-width: var\(--lfs-tap, 44px\)/)
-  // ...so the first and last tracks of every multi-column layout are at least the touch track.
+  // ...so the last track of every multi-column layout is at least the touch track.
   const tracks = [...table.matchAll(/grid-template-columns:\s*([^;]+);/g)].map((m) => m[1].replace(/\s+/g, ' ').trim())
     .filter((t) => t !== 'subgrid' && t !== 'minmax(0, 1fr)' && !t.startsWith('14px'))
   assert.ok(tracks.length >= 5, tracks.join('\n'))
   for (const t of tracks) {
-    assert.match(t, /^(var\(--pt-chevron\)|var\(--lfs-tap, 44px\)) /, `first track fits the toggle: ${t}`)
     assert.match(t, / (var\(--pt-menu\)|max\(28px, var\(--lfs-tap-track, 0px\)\)|var\(--lfs-tap, 44px\))$/, `last track fits the menu: ${t}`)
   }
-  assert.match(table, /--pt-chevron: max\(20px, var\(--lfs-tap-track, 0px\)\);/)
   assert.match(table, /--pt-menu: max\(40px, var\(--lfs-tap-track, 0px\)\);/)
   const machines = read('src/client/machines/machines.module.css')
+  assert.doesNotMatch(machines, /\.fleetToggle/)
   const fleet = [...machines.matchAll(/\.fleetTable \{\s*(?:display: grid;\s*)?grid-template-columns:\s*([^;]+);/g)].map((m) => m[1].replace(/\s+/g, ' ').trim())
   assert.ok(fleet.length >= 3, fleet.join('\n'))
-  for (const t of fleet) assert.match(t, /^(max\(20px, var\(--lfs-tap-track, 0px\)\)|var\(--lfs-tap, 44px\)) /, `the fleet chevron track fits its 44px toggle: ${t}`)
+  for (const t of fleet) assert.doesNotMatch(t, /^(max\(20px, var\(--lfs-tap-track, 0px\)\)|var\(--lfs-tap, 44px\)) /, `no chevron track: ${t}`)
 })
 
 // ---------------------------------------------------------------- 3. Files drawer

@@ -279,7 +279,11 @@ export interface RunningCommand {
 export interface WorkspaceActivity {
   name: string
   ws?: string
+  /** The project this Workspace was mounted from (`<store>/<project>`), from its own record: a Sandbox is bound to none. */
+  project?: string
   branch?: string
+  /** The Commit it was mounted at (`sandbox get`'s `commit`, else its base Layer). */
+  commit?: string
   running: { program: string | null, started: number }[] | null
   changes: { files: number } | null
 }
@@ -1506,10 +1510,16 @@ export class Projects {
         return { name, state, workspaces: null }
       }
       const isRunning = state === 'ready'
+      // each Workspace's project from its own record: `sandbox get` names it, else `workspace list --detail` (kept answers)
+      const named = record.workspaces.some((w: any) => !(typeof w?.project === 'string' && w.project))
+        ? await this.runActivityTask(() => workspaceProjects(this.lfs, name), signal).catch(() => new Map<string, string>())
+        : new Map<string, string>()
       const workspaces = await Promise.all(record.workspaces.map(async (w: any): Promise<WorkspaceActivity> => {
         const handle = typeof w?.workspace === 'string' ? w.workspace : ''
         const wsName = handle.includes(':') ? handle.slice(handle.indexOf(':') + 1) : handle
         const running = activityRunningOf(w)
+        const project = (typeof w?.project === 'string' && w.project) || named.get(handle) || null
+        const commit = [w?.commit, w?.base_layer].find((c): c is string => typeof c === 'string' && !!c) ?? null
         let changes: { files: number } | null = null
         if (isRunning && handle && !signal?.aborted) {
           try {
@@ -1523,7 +1533,9 @@ export class Projects {
         return {
           name: wsName,
           ...(handle ? { ws: handle } : {}),
+          ...(project ? { project } : {}),
           ...(typeof w?.branch === 'string' ? { branch: w.branch } : {}),
+          ...(commit ? { commit } : {}),
           running,
           changes,
         }

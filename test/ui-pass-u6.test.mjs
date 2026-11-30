@@ -110,7 +110,7 @@ test('FAIL 6: at phone width the project table is a card (the name keeps the roo
   const css = src('src/client/storage/ProjectTable.module.css')
   const phone = css.slice(css.indexOf('@container (max-width: 480px)'))
   assert.ok(phone.length > 30, 'a phone rule')
-  assert.match(phone, /grid-template-columns: var\(--lfs-tap, 44px\) minmax\(0, 1fr\) var\(--lfs-tap, 44px\)/)
+  assert.match(phone, /grid-template-columns: minmax\(0, 1fr\) var\(--lfs-tap, 44px\)/)
   assert.match(phone, /\.head \{\s*display: none;/)
   assert.match(phone, /\.colActivity,[\s\S]*?\.colUpdated,[\s\S]*?\.colWhere \{\s*display: none;/)
   assert.match(phone, /\.name,[\s\S]*?flex: 1 1 auto;/)

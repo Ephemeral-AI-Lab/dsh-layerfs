@@ -20,6 +20,8 @@ import { builtinSandbox, sandboxPlace, type MachineInfo, type MachineSandbox, ty
 import { PowerButton, useMachineRun } from './parts.tsx'
 import { NewSandboxDialog, sandboxContinueState, type useClose } from './Sandboxes.tsx'
 import { SandboxState } from './SandboxState.tsx'
+import { RUNS_AS } from './Spec.tsx'
+import { upTime, unitsOf } from './metrics.ts'
 import css from './machines.module.css'
 
 export interface SandboxHeaderProps {
@@ -67,11 +69,16 @@ export function SandboxHeader({
 
   const stopped = uiState === 'stopped'
   const transitioning = uiState === 'creating' || uiState === 'deleting'
-  const { branches, dialogProps } = sandboxContinueState({ name, info, listed })
+  const { dialogProps } = sandboxContinueState({ name, info, listed })
   // records layout 4: what it holds (its Workspaces' projects, else the Stores its daemons serve)
   const place = sandboxPlace(info ?? listed ?? {})
   const rawCreated = info?.created
   const created = rawCreated != null ? dateTime(rawCreated < 1e12 ? rawCreated * 1000 : rawCreated) : null
+  // one line: where and how it runs, what it holds, how long it has been up (the Machine page's head)
+  const runsAs = info?.backend ? (RUNS_AS[info.backend] ? t(RUNS_AS[info.backend]!) : info.backend) : null
+  const wsCount = info ? info.workspaces.length : listed?.workspaces ?? null
+  const daemonCount = info?.daemons ? info.daemons.length : null
+  const upSince = uiState === 'running' ? info?.daemon?.startedAt ?? null : null
 
   const actions = (
     <>
@@ -131,10 +138,12 @@ export function SandboxHeader({
       intro={(
         <span className={css.metaClip}>
           <span className={css.mHeadMeta} data-sandbox-meta>
-            {place && <span className={css.sbMetaMono} data-sandbox-place>{place}</span>}
-            {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
             <span><LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton></span>
-            {created && <span>{t('metaCreated', { date: created })}</span>}
+            {runsAs && <span>{runsAs}</span>}
+            {wsCount != null && <span data-sandbox-place={place ?? undefined} title={place ?? undefined}>{wsCount === 1 ? t('sbovHeadWorkspacesOne') : t('sbovHeadWorkspaces', { n: String(wsCount) })}</span>}
+            {daemonCount != null && <span>{daemonCount === 1 ? t('sbovHeadDaemonsOne') : t('sbovHeadDaemons', { n: String(daemonCount) })}</span>}
+            {upSince != null ? <span title={created ?? undefined}>{t('mxUpFor', { time: upTime(upSince, Date.now(), unitsOf(t)) })}</span>
+              : created && <span>{t('metaCreated', { date: created })}</span>}
           </span>
         </span>
       )}

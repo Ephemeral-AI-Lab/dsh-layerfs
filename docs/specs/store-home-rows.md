@@ -55,33 +55,32 @@
 
 Home's tabs are Projects, Stores, Machines and Buckets (the bucket cards moved
 out of Stores). Stores has a **SQLite | PostgreSQL** switch (remembered per
-viewer) and shows one kind at a time as a **table of accordion rows**, one per
-Store, under column headings. Several rows may be open at once; the open set is
-remembered per viewer (localStorage, wrapped in try/catch). After "Check all",
-a row whose host check just failed opens itself.
+viewer) and shows one kind at a time as a **table of rows**, one per Store,
+under column headings. Pressing a row opens the Store's **Peek** (ui/Peek.tsx,
+docs/guide/components.md#peek): a panel over the right edge of the page, one
+Store at a time; pressing it again, × or Esc closes it, ↑/↓ move to the next
+row. After "Check all", the first Store whose host check just failed opens in
+the Peek.
 
-A row's head is one line, built as on the Machines board: the **chevron**
-(folds the row; the whole head folds too), the Store's **glyph with its state
-dot** and its **name** (opens the Store page), the kind's cells, then the
-Store's **⋯ menu** (Open <name> first, then the Store page's own actions).
+A row is one line, built as on the Machines board: the Store's **glyph with
+its state dot** and its **name** (opens the Store page), the kind's cells, then
+the Store's **⋯ menu** (Open <name> first, then the Store page's own actions).
 Glyphs keep their brand colours (project lines use the LayerFS mark); the dot
 on a glyph's corner shows state.
 
-Unfolded, the row shows the Machines board's **bordered two-column panel**
-(inset 10 px from the row's edges, not aligned to the table's columns). Each
-column section has the Machines board head: title, count, then its actions at
-the end (`+ Add project`, `Move…`, `+ Add bucket`, `Check`, `+ Attach
-machine`). Lines are the Machines board's lines: glyph (with its state dot),
-name, quiet words, then the line's own state and action at the end.
+The Peek's head names the Store, its state chip (and format chip) and where it
+lives; four tiles give its figures; then its lists, each with a count and its
+add verb (`+ Add`, `+ Add bucket`, `+ Attach`); then its action row ending in
+`Open`. List lines: glyph, name, quiet words, then the line's own state and
+action at the end.
 
 - **Projects** (both kinds, left): one line per project: LayerFS glyph, name
   (opens it), a box icon + count when Sandboxes run, its size or "no commits
-  yet" / "No commits since Init". Largest first; max 5, then `+N projects →`
+  yet" / "No commits since Init". Largest first; max 5, then `+N more`
   (the Store page). `+ Add project` opens "Add project to <Store>" (import a
   folder or create an empty project) and shows only while the Store is ready
   and no operation runs. Empty: "Add a project to start using this Store."
-  Host failed (PostgreSQL): the lines are greyed and the head says "last read
-  <time>".
+  Host failed (PostgreSQL): a note says "last read <time>".
 
 ### PostgreSQL row
 
@@ -92,12 +91,13 @@ name, quiet words, then the line's own state and action at the end.
 | Machine | One machine: its glyph with its reach dot and its name. Several: one glyph per provider with a count and the worst member's dot; the tooltip lists each machine and its reach. None: `Attach…` |
 | Address | `user@host:port/database` in mono with Copy; when the host check failed, the failure label (danger) and `Edit connection…` |
 
-Unfolded, right column **Machines N** (`Check`: this Store's host, then its
-machines; `+ Attach machine`): one line per attached machine: provider glyph
-with its reach dot, name (opens it), provider, a box icon + count when
-Sandboxes run, the reach words with their one fix (Edit connection… / Start /
-Update), then `×` (detach; disabled with why while Sandboxes run there). Max 5,
-then `+N machines →`. Empty: "No machines yet. Attach one to run Sandboxes."
+Peek: tiles **Projects** and **Machines**; the host check's failure as a note
+with `Edit connection…`; **Projects**; **Machines N** (`+ Attach`): one line per
+attached machine: provider glyph, name (opens it), provider, a box icon + count
+when Sandboxes run, the reach words, then `×` (detach; disabled with why while
+Sandboxes run there). Empty: "No machines yet. Attach one to run Sandboxes."
+Actions: `Check` (this Store's host, then its machines), `Attach machine`, copy
+the address.
 
 ⋯ menu: Open <name>, Check, Edit connection…, Attach a machine…, Compact…,
 Disconnect…. View actions: `Check all` beside the switch; `New Store` and
@@ -116,11 +116,12 @@ Disconnect…. View actions: `Check all` beside the switch; `New Store` and
 While an operation runs, its progress line takes the Machine, Size and Backups
 columns.
 
-Unfolded, right column: **Backups N** (`+ Add bucket`; one line per linked
-bucket: provider glyph, name, `provider · last success` or "last attempt
-failed" (danger) with the last success in the tooltip, `Back up`; empty: "Not
-backed up to any bucket"). The machine is not repeated there: its name in the
-head opens it, and Push/Pull/Move are in the ⋯ menu.
+Peek: tiles **Projects**, **Size**, **Lives on**, **Last backup** (or `N
+failed`); a stopped machine as a note with `Start`; **Projects**; **Backups N**
+(`+ Add bucket`; one line per linked bucket: provider glyph, name, the last
+success or "last attempt failed" (danger), `Back up`; empty: "Not backed up to
+any bucket"). Actions: `Add bucket`, `Add project`. Push/Pull/Move are in the
+⋯ menu.
 
 ⋯ menu: Open <name>, Push to… / Pull / Move to…, Back up to…, Back up now per
 bucket, Restore… (when backed up), Compact…, Remove….
@@ -160,7 +161,7 @@ Breadcrumb, header (name, `PostgreSQL · size · N projects`, `Check`, `⋯` wit
 sorted by size, link to the Projects tab filtered by this Store) and a side
 column with **Connection** (address, database, user, "password saved", last host
 check; `Edit…`; tooltips for synchronous_commit and the Store id) and **Runs on**
-(the machine rows as in the unfolded row, without the 5 cap). Disconnect says what
+(the machine rows as in the Peek). Disconnect says what
 it hides ("N projects will no longer show on this computer; data in the database
 stays") and stays refused while Sandboxes run.
 
@@ -184,9 +185,9 @@ on rows (full text in the tooltip or the Store page).
   `title` and a copy action where it is an address. At a table width of 880 px
   and more the cells sit in their columns under the headings; below that the
   headings hide and the cells move to their own line under the name (counts in
-  words). Below 640 px the unfolded panel's columns stack (projects first).
+  words). Below 768 px the Peek is a full-height sheet over the page.
 - Numbers right-aligned in a fixed column; sizes formatted (B/KB/MB/GB), counts
-  with `+N` caps: 4 provider icons in a cell, 5 lines in unfolded lists.
+  with `+N` caps: 4 provider icons in a cell, 5 lines in a Peek's lists.
 - Long machine, bucket and project names truncate inside their row; the
   trailing status/action never gets pushed out or overlaps.
 - Both locales (en, zh): no fixed widths sized for one language; check zh and en.

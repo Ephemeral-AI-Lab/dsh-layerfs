@@ -1,4 +1,4 @@
-<!-- source: 2fe0353e439e -->
+<!-- source: c459e6428403 -->
 # 机器
 
 > **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器名、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、Sandbox 的 **机器**（Machine）一项 · **源码：** 见文末
@@ -54,6 +54,20 @@
 | **运行诊断**（Run diagnostics） | | 按下 → 诊断页运行这台机器的检查 | `machine doctor`（在诊断页上） | 启动期间不可用 |
 | **更新设置…**（Update settings…） | 仅 docker | 按下 → [设置对话框](#settings-dialog) | — | |
 | 危险操作 | 在详情下方，仅限创建的虚拟机：**移除 *名称*…**（Remove *name*…） | 按下 → [移除对话框](#remove-dialog) | — | 上面还有 Store 或 Sandbox、或记录无法读取时不可用，并说明原因 |
+
+### 主机的概览
+
+主机（**这台 Mac**（This Mac），`macos-host`；Linux 上是 `linux-host`）在概览里显示这台电脑上正在运行什么，代替剩余磁盘和它能运行的平台。
+
+| 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|
+| 页头 | `macos-host` · **以你的进程运行 Workspace**（runs Workspaces as your processes；Linux 上为 **…，Sandbox 隔离** 和 ***n* 个 Sandbox**）· **托管 *n* 台机器**（hosts *n* machines）· **LayerFS** *版本* | — | 机器视图（读取） | |
+| 用量 · **主机 Workspace**（Host Workspaces） | 第一栏，位于 macOS 没有的处理器一栏的位置：**已挂载 *n* 个，共 *容量* 个**，下方一条进度条；忙碌或空闲（**全部空闲**（All idle）、***n* 个正在执行命令**）· 未提交的文件（**全部无改动**（all clean））；***m* 个 Store 守护进程中 *n* 个运行** | — | `sandbox get host` 及各 Workspace 的活动（读取） | 第一次挂载之前为 **未挂载**（None mounted） |
+| **在这里运行**（Running here）· 主机 Workspace | 每个主机 Workspace 一行：名称、项目、未提交的文件（**无改动**（Clean））、**守护进程运行中**（Daemon runs）/ **无守护进程**（No daemon）（它所属 Store 的守护进程）；某个 Store 的守护进程结束时多一行说明 | **打开主机 Sandbox ›**（Open the host Sandbox ›）→ 主机 Sandbox 的页面，含它的 Store 守护进程 | `sandbox get host`（读取） | 第一次挂载之前为 **这里还没有挂载……**（Nothing mounted here yet…） |
+| **在这里运行** · 它运行的机器（Machines it runs） | 其他每台机器：名称、状态、类型和内存、***n* 个 Sandbox**；然后是每个能创建机器但还没有机器的平台：**可在这里运行 · 尚未创建**（Can run here · none created），或 **需要** *缺少的部分* | 点击名称 → 那台机器的页面 | 机器视图、`home get --with platforms`（读取） | |
+| **挂载 Workspace…**（Mount a Workspace…） | 在“在这里运行”的标题行，开启主机模式时 | 按下 → 在这台电脑上挂载 Workspace 的对话框 | `workspace mount … --host` | |
+| **新建机器**（New machine） | 在“在这里运行”的标题行 | 按下 → [添加机器对话框](#add-machine-dialog) | — | |
+| 详情 | **这台电脑**（This computer：**平台**、**就绪状态**）、**主机 Workspace**（**运行身份**、**文件通过…到达**、**空闲守护进程结束于** 与回写缓存合为一行：**60 秒 · NFS 下无回写缓存**）、**Store 调用**（Store calls：两者相同时为 **SQLite 与 PostgreSQL 调用运行于**，以及 **LayerFS**） | **运行诊断**（Run diagnostics） | 机器视图（读取） | |
 
 ### 磁盘空间对话框
 
@@ -264,7 +278,7 @@ created.）每个平台一行，显示它当前的就绪程度。
 
 ## 变体
 
-- **`macos-host`** / **`linux-host`**（[截图](../img/machine-host.png)）：主机，即这台电脑本身。和其他机器一样有 **启动**（Start）/ **停止**（Stop）（停止会让它的 Sandbox 停下，直到再次启动；电脑本身继续运行），macOS 上没有处理器一栏，没有 **日志**（Log），没有 **更新设置…**（Update settings…），**移除机器…**（Remove machine…）不可用并显示 **内置 · 无法移除**（Built in · can’t be removed）。**镜像**（Images）标签页取决于它的 Sandbox 怎么运行：macOS 主机让 Sandbox 使用 Mac 自己的系统，没有这一页；Linux 上在命名空间里运行，有这一页。上面有 Sandbox 时会显示 **强制停止…**（Force stop…），使用主机版的说明文字。
+- **`macos-host`** / **`linux-host`**（[截图](../img/machine-host.png)）：主机，即这台电脑本身。和其他机器一样有 **启动**（Start）/ **停止**（Stop）（停止会让它的 Sandbox 停下，直到再次启动；电脑本身继续运行），macOS 上没有处理器一栏，没有 **日志**（Log），没有 **更新设置…**（Update settings…），**移除机器…**（Remove machine…）不可用并显示 **内置 · 无法移除**（Built in · can’t be removed）。**镜像**（Images）标签页取决于它的 Sandbox 怎么运行：macOS 主机让 Sandbox 使用 Mac 自己的系统，没有这一页；Linux 上在命名空间里运行，有这一页。上面有 Sandbox 时会显示 **强制停止…**（Force stop…），使用主机版的说明文字。它的概览显示这台电脑上正在运行什么：见 [主机的概览](#host-machine-overview)。
 - **docker**：**更新设置…**（Update settings…）用来设置套接字；macOS 上 Docker 引擎没运行时，状态是 **Docker 未运行**（Docker not running），启动按钮变成 **启动 Docker 和机器**（Start Docker and machine）。除非 LayerFS 自己的修复要求移除它的记录，否则移除不可用。
 - **创建的虚拟机**（Lima、Apple Container）：**启动**（Start）/ **停止**（Stop）（机器上的 LayerFS 没有响应时为 **停止（关闭虚拟机）**（Stop (shut down the VM)）），详情下方有危险操作区和 **移除 *名称*…**（Remove *name*…），菜单里有 **移除机器…**（Remove machine…），没有设置。
 - **只在部分情况下出现的标签页**：**镜像**（Images）需要支持 Sandbox 镜像副本的 CLI（镜像阶段 1）以及从镜像启动 Sandbox 的机器（不是 macOS 主机，它让 Sandbox 使用 Mac 自己的系统）；**文件**（Files）需要 CLI 的 `machine files`；**日志**（Log）需要 CLI 的 `machine log`，以及 LayerFS 表示有日志的机器（`supports: log`）。这些都不按平台名称判断。

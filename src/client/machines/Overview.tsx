@@ -14,6 +14,11 @@
  *   machine.stats the page's fact row stands in (`fallback`).
  * - Details (Spec.tsx): the machine's facts in a grid of three groups.
  *
+ * The host machine (this computer) adds what runs here (HostOverview.tsx):
+ * a Host Workspaces column in Usage (mounted of capacity, busy or idle,
+ * uncommitted files, Store daemons), then the Running here card (its
+ * Workspaces and the machines it runs) above a shorter Details card.
+ *
  * Then, for a created VM, Remove.
  */
 import { useMemo, type ReactNode } from 'react'
@@ -24,7 +29,8 @@ import { useMetrics } from './MachineStats.tsx'
 import { cpuShare, sandboxMemory } from './machine-tabs.ts'
 import { latest, machineCpu, percent, sandboxTable } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
-import { gib, sandboxesOn, sandboxState, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
+import { HostEnvRead, RunningHereCard, hostFigures, type HostEnv } from './HostOverview.tsx'
+import { gib, sandboxesOn, sandboxState, workspaceCapacity, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { spaceSize } from './space.ts'
 import { SpaceBar, isLowSpace, useMachineSpace } from './SpaceViews.tsx'
 import { DangerZone, MachineDetailsCard } from './Spec.tsx'
@@ -32,7 +38,7 @@ import { diskScopeWords, resourceScopeWords, statsAskable } from './stats.ts'
 import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
-export function MachineOverview({ m, view, live, troubled, notices, fallback, actions, pending, onDisk, onRemove }: {
+export function MachineOverview({ m, view, live, troubled, notices, fallback, actions, pending, onDisk, onRemove, onNewMachine }: {
   m: MachineInfo
   view: AvailableView
   live: MachineLive | undefined
@@ -43,6 +49,8 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
   pending: string | null
   onDisk: (() => void) | null
   onRemove: () => void
+  /** The host: Running here's New machine. */
+  onNewMachine?: (() => void) | undefined
 }): ReactNode {
   const { offered, snapshot } = useMetrics(m.name)
   const spaceRead = useMachineSpace(m)
@@ -55,6 +63,20 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
   const low = m.state === 'ready' && isLowSpace(free, total)
   const clear = !troubled && !low && stoppedCount === 0
 
+  if (m.platform === 'host') {
+    return (
+      <HostEnvRead m={m} view={view}>
+        {(env) => (
+          <div className={css.ovStack} data-machine-overview={m.name}>
+            {notices}
+            {stats ? <UsageCard m={m} healthy={clear} onDisk={onDisk} space={spaceRead} extra={<HostWorkspacesColumn env={env} />} /> : fallback}
+            <RunningHereCard m={m} view={view} env={env} onNewMachine={onNewMachine ?? (() => {})} />
+            <MachineDetailsCard m={m} live={live} view={view} actions={actions} />
+          </div>
+        )}
+      </HostEnvRead>
+    )
+  }
   return (
     <div className={css.ovStack} data-machine-overview={m.name}>
       {notices}
@@ -83,8 +105,32 @@ function NotRead({ why }: { why: string }): ReactNode {
   return <><div className={css.ovNotRead}>{t('ovNotRead')}</div><div className={css.ovWhy} title={why}>{why}</div></>
 }
 
-/** Processor, memory and data disk side by side, as the last read found them. */
-function UsageCard({ m, healthy, onDisk, space }: { m: MachineInfo, healthy: boolean, onDisk: (() => void) | null, space: ReturnType<typeof useMachineSpace> }): ReactNode {
+/** The host's Workspaces as one Usage column: mounted of capacity, busy or idle, uncommitted files and Store daemons. */
+function HostWorkspacesColumn({ env }: { env: HostEnv }): ReactNode {
+  const { t } = useMachinesContext()
+  const f = hostFigures(env)
+  const n = f.workspaces.length
+  const capacity = env.info ? workspaceCapacity(env.info) : 0
+  const doing = !n ? t('hoNoneMountedYet') : f.busy.length ? (f.busy.length === 1 ? t('sbovTileBusyOne') : t('sbovTileBusy', { n: String(f.busy.length) })) : n > 1 ? t('sbovTileIdle') : t('stateIdle')
+  const files = !n ? null : !f.known ? t('hoChangesUnknown') : f.uncommitted > 0 ? t('hoUncommittedN', { n: f.uncommitted.toLocaleString() }) : t('hoAllClean')
+  return (
+    <Column label={t('ovGroupHostWs')} data-ov-tile="host-workspaces">
+      {env.loading ? <div className={css.ovValue}>—</div> : (
+        <>
+          <div className={css.ovValue} data-host-mounted={n}>{n}<span className={css.ovValueOf}>{capacity ? t('hoMountedOf', { total: String(capacity) }) : t('hoMounted')}</span></div>
+          <Meter share={capacity > 0 ? n / capacity : 0} label={t('ovGroupHostWs')} tone="neutral" className={css.ovBar} />
+          <div className={css.ovFoot}>
+            <span>{[doing, files].filter(Boolean).join(' · ')}</span>
+            {f.daemons.length > 0 && <span data-host-daemons={f.running}>{t(f.daemons.length === 1 ? 'hoDaemonsRunningOne' : 'hoDaemonsRunning', { n: String(f.running), total: String(f.daemons.length) })}</span>}
+          </div>
+        </>
+      )}
+    </Column>
+  )
+}
+
+/** Processor, memory and data disk side by side, as the last read found them (the host's Workspaces, `extra`, first). */
+function UsageCard({ m, healthy, onDisk, space, extra }: { m: MachineInfo, healthy: boolean, onDisk: (() => void) | null, space: ReturnType<typeof useMachineSpace>, extra?: ReactNode }): ReactNode {
   const { t, tw } = useMachinesContext()
   const w = useWords()
   const { snapshot } = useMetrics(m.name)
@@ -114,7 +160,9 @@ function UsageCard({ m, healthy, onDisk, space }: { m: MachineInfo, healthy: boo
         {healthy && <span className={css.ovHealthy} role="status" data-overview-status="healthy"><IconCheckCircleOutlineRegular size={13} />{t('ovHealthy')}</span>}
         {at != null && <span className={css.columnCount}>{t('ovReadAt', { time: clockTime(at) })}</span>}
       </header>
-      <div className={css.ovCols} data-cols={hasCpu ? 3 : 2}>
+      <div className={css.ovCols} data-cols={(hasCpu ? 3 : 2) + (extra ? 1 : 0)}>
+        {/* the host's Workspaces first, where macOS has no processor column */}
+        {extra}
         {hasCpu && (
           <Column label={t('mxProcessor')} aside={r.cpus != null ? t('mxProcessorsMax', { n: String(r.cpus) }) : scope ? tw(scope) : null} data-ov-tile="cpu">
             {cpuNow && cpuNow.v != null ? (

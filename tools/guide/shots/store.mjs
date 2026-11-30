@@ -204,14 +204,13 @@ export default [
   },
   // ---------- Store cards and the machine Stores board ----------
   {
-    // Home lists Stores as accordion rows: the same parts as a machine's Store card,
-    // with the foot action (Push to…) now in the row's ⋯ menu.
+    // Home lists Stores as rows; a row opens its Peek (ui/Peek.tsx) with the
+    // Store's projects and backups, and the foot action (Push to…) is in its ⋯ menu.
     file: 'store-card',
     run: async (page, h) => {
       await homeStores(page, h)
       const row = card(page, 'guide-notes')
-      const toggle = row.getByRole('button', { name: /Show or hide guide-notes/ })
-      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+      if (!(await page.locator('[data-store-peek="guide-notes"]').count())) await row.locator('[role=row]').first().click({ position: { x: 300, y: 20 } })
       await h.wait(1000)
       await row.getByRole('button', { name: 'guide-notes actions' }).click()
       await menu(page).waitFor()
@@ -221,11 +220,10 @@ export default [
       (page) => card(page, 'guide-notes').getByRole('button', { name: 'guide-notes', exact: true }),
       (page) => card(page, 'guide-notes').getByRole('button', { name: 'guide-notes actions' }),
       (page) => card(page, 'guide-notes').getByRole('button', { name: 'Open macos-host on Machines' }),
-      (page) => card(page, 'guide-notes').getByRole('button', { name: /handbook/ }).first(),
-      (page) => card(page, 'guide-notes').getByText('Backups', { exact: true }),
+      (page) => page.locator('[data-store-peek="guide-notes"]').getByRole('button', { name: /handbook/ }).first(),
+      (page) => page.locator('[data-store-peek="guide-notes"] [data-peek-list="backups"]'),
       (page) => page.getByRole('menuitem', { name: 'Push to…' }),
     ],
-    clip: (page) => card(page, 'guide-notes'), pad: 28,
   },
   {
     file: 'store-machine-board',

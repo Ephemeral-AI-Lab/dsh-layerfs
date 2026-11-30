@@ -1,7 +1,7 @@
-<!-- source: 0b946148e6ba -->
+<!-- source: 138f1f7c1b24 -->
 # 存储桶
 
-> **位置：** `LayerFS › 主页 › 存储桶 › <bucket>`（单个备份文件是 `… › <bucket> › <file>`） · **打开方式：** 主页 › 存储桶上的存储桶卡片、跳转到、Store 的备份标签页 · **源码：** 见文末
+> **位置：** `LayerFS › 主页 › 存储桶 › <bucket>`（单个备份文件是 `… › <bucket> › <file>`） · **打开方式：** 主页 › 存储桶上的存储桶行、跳转到、Store 的备份标签页 · **源码：** 见文末
 
 存储桶是一个兼容 S3 的存储位置（MinIO 或 Cloudflare R2），SQLite Store 备份在这里，每个备份文件对应一个
 `store.sqlite` 对象。存储桶页面列出其中的每个 Store 文件：它备份的是这个主目录里的哪个 Store、
@@ -63,26 +63,25 @@ LayerFS 只有恢复它才能读到其中的项目。
 | 5 | 关联的 Store | 此主目录中每个关联到该文件的 Store 一行：Store 和位置、状态、**上次传输**（Last transfer）（**备份**（Backed up）/ **恢复**（Restored）于*多久前* 或 **此 Home 从未传输过**（Never moved by this home））、**立即备份**（Back up now）/ **另存为新文件…**（Back up as new file…）、**恢复…**（Restore…） | 与存储桶页面相同 | `backup create` / `backup restore` | **此 Home 中没有 Store 关联此文件。…**（No Store of this home links this file. …） |
 | | 文件缺失 | ***bucket* 中没有文件 *file***（No file *file* in *bucket*），附 **列出**（List）/ **重新列出**（List again）和 **打开存储桶**（Open bucket） | **列出** → 列出存储桶；**打开存储桶** → 存储桶页面 | `backup list --bucket` (读取) | 某次列出中不再有它之后 |
 
-## 主页 › 存储桶上的存储桶卡片
+## 主页 › 存储桶上的存储桶行
 
-`LayerFS › 主页 › 存储桶`：主页自己的存储桶标签页，每个存储桶一张卡片。
-主页本身见 [home.md](home.md)；这里只介绍这些卡片。
+`LayerFS › 主页 › 存储桶`：主页自己的存储桶标签页，表格中每个存储桶一行，按下的那一行会打开它的
+[预览](components.md#peek)。主页本身见 [home.md](home.md)；这里介绍这些行和预览。
 
 ![主页 › 存储桶，带编号标注](../img/bucket-cards.png)
 
 | # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
-| 1 | **存储桶**（Buckets）标签 | 主页的 **存储桶**（Buckets）*n* 标签 | 点击 → 存储桶卡片 | — | |
-| 2 | 卡片头部 | 提供方标志、名称、无法列出或记录损坏时的红点、⋯ | 名称 → 存储桶页面；⋯ → **列出文件**（List files）/ **重新列出**（List again）、**打开存储桶**（Open bucket） | 按 **列出文件** / **重新列出** 时 `backup list` (读取) | 列出期间菜单中的列出项禁用 |
-| 3 | 说明行 | 提供方 · **n 个 Store 文件 · 大小 · 列出于**（n Store files · size · Listed）*多久前* | 悬停在失败上 → LayerFS 的原话 | 最近一次 `backup list` | **未列出**（Not listed）、**正在列出…**（Listing…）；失败字样显示为红色 |
-| 4 | 文件行 | 最多五行：文件、大小，然后是它备份的 Store（名称、日期或状态），不在此主目录中的文件则显示 **恢复…**（Restore…）；正在向该存储桶备份或从中恢复的任务排在最上面 | 文件名 → [备份文件页面](#backup-file)；Store 名称 → Store 页面；**恢复…**（Restore…）→ 以新 Store [恢复](#modals-opened-here) | `backup restore` | **还没有 Store 文件**（No Store files yet）；**文件未知 · 重新连接…**（Files unknown · Connect again…）/ **重新列出**（List again）；**列出后查看其中的备份文件 · 列出文件**（List to see Store files · List files）；**正在列出…**（Listing…） |
-| 5 | 底部 | **n 个来自此主目录**（n from this home）（已列出过的存储桶密钥失效时显示 **重新连接…**）、**另有 n 个文件 · 打开存储桶**（+n files · Open bucket） | **打开存储桶**（Open bucket）→ 存储桶页面 | — | |
+| 1 | **存储桶**（Buckets）标签 | 主页的 **存储桶**（Buckets）*n* 标签 | 点击 → 存储桶行 | — | |
+| 2 | 存储桶行 | 提供方标志（无法列出或记录损坏时带红点）、名称、提供方；**Store 文件**（Store files，数量 · 大小）、**来自此主目录**（From this home）、**列出于**（Listed）*多久前*、⋯ | 按下这一行 → 它的预览（再按一次、× 或 Esc → 关闭）；名称 → 存储桶页面；⋯ → **列出文件**（List files）/ **重新列出**（List again）、**打开存储桶**（Open bucket） | 按 **列出文件** / **重新列出** 时 `backup list` (读取) | **未列出**（Not listed）、**正在列出…**（Listing…）；失败字样显示为红色（悬停 → LayerFS 的原话）；正在向该存储桶备份或从中恢复的任务显示在行下 |
+| 3 | 存储桶预览 | 头部：标志、名称、提供方、**正在列出…** 或失败标签；小块 **Store 文件**、**大小**（Size）、**来自此主目录**、**列出于** | ↑/↓ → 下一个或上一个存储桶；**打开**（Open）→ 存储桶页面 | 最近一次 `backup list` | 失败时附 **重新连接…**（Connect again…）/ **重新列出**（List again） |
+| 4 | 预览的 **Store 文件** | 最多五行：文件、大小，然后是它备份的 Store（名称、日期或状态），不在此主目录中的文件则显示 **恢复…**（Restore…）；**另有 n 个**（+n more） | 文件 → [备份文件页面](#backup-file)；**恢复…** → 以新 Store [恢复](#modals-opened-here)；**另有 n 个** → 存储桶页面 | `backup restore` | **还没有 Store 文件**（No Store files yet）；**文件未知**（Files unknown）；**列出后查看其中的备份文件**（List to see Store files），带 **列出文件**；**正在列出…** |
+| 5 | 预览的操作 | **列出文件** / **重新列出**、**打开 →** | **列出文件** → 列出该存储桶；**打开** → 存储桶页面 | `backup list` (读取) | 列出期间禁用 |
 | 6 | **列出存储桶文件**（List bucket files） | | 按下 → 重新列出每个存储桶 | 每个存储桶一次 `backup list` (读取) | 列出期间显示加载点并禁用；有存储桶时才显示 |
 | 7 | **添加存储桶**（Add bucket） | | 按下 → [添加存储桶](store.md#modals-opened-here) | `backup connect` ↻ | |
-| | 提供方切换 | **全部**（All），以及每个提供方一个标签 | 点击 → 只显示该提供方的卡片 | — | 有两个及以上提供方时才显示 |
 | | 空卡片 | **尚未连接存储桶。**（No bucket connected.）**连接一个 S3 兼容的存储桶来备份 SQLite Store。**（Connect an S3-compatible bucket to back up your SQLite Stores.） | **添加存储桶**（Add bucket） | `backup connect` ↻ | |
 
-![存储桶卡片的 ⋯ 菜单](../img/bucket-card-menu.png)
+![存储桶行的 ⋯ 菜单](../img/bucket-card-menu.png)
 
 ## 变体
 

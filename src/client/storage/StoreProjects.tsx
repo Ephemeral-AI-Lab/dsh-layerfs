@@ -3,7 +3,7 @@
  * shared project table (ProjectTable.tsx ProjectGrid), the same one Home ›
  * Projects shows, without the Store column. Its headings sort (Last session
  * first, held still while sessions run); a row's size has a thin bar for its share of this Store; a row
- * opens to its sessions or Sandboxes, and its name opens the project page.
+ * opens to its sessions or Workspaces, and its name opens the project page.
  */
 import { useState, type ReactNode } from 'react'
 import { IconPlusOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -15,7 +15,7 @@ import { Card, ExplainedButton } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
-import { sandboxesOfProject } from './HomeCards.tsx'
+import { mountsOfProject } from './HomeCards.tsx'
 import { ProjectGrid, placeholderProject, useSessionLists, useSessionOrder } from './ProjectTable.tsx'
 import { commitTotal, commitTotalWords, orderProjects, type ProjectOrder, type StoreProject } from './store-page.ts'
 import css from './StorePage.module.css'
@@ -30,7 +30,7 @@ export interface StoreProjectsProps {
   stored: number | null
   /** The Store could not be read (its stats were refused): no Commit total is claimed. */
   unread?: boolean | undefined
-  /** Every Store, to tell a bare project name in a Sandbox apart (HomeCards sandboxesOfProject). */
+  /** Every Store, to tell a bare project name in a Workspace's record apart (HomeCards mountsOfProject). */
   stores: readonly StoreRow[]
   fleet: AvailableView | null
   t: StorageT
@@ -56,8 +56,8 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
     ? byFrozen(orderProjects(rows, 'recent', query), frozen, (p) => `${store.name}/${p.name}`)
     : orderProjects(rows, order, query)
   const sandboxes: readonly MachineSandbox[] = fleet?.sandboxes ?? []
-  const boxesOf = (name: string) => sandboxesOfProject(sandboxes, stores, store.name, name)
-  const runningAll = names.reduce((a, n) => a + boxesOf(n).filter(sandboxRuns).length, 0)
+  const mountsOf = (name: string) => mountsOfProject(sandboxes, stores, store.name, name, sandboxRuns)
+  const runningAll = names.reduce((a, n) => a + mountsOf(n).filter((m) => sandboxRuns(m.sandbox)).length, 0)
   const commits = commitTotal(rows)
   const summary = [
     unread && !commits.commits ? t('spCommitsUnread')
@@ -83,7 +83,7 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
             key: `${store.name}/${p.name}`,
             store,
             p,
-            boxes: boxesOf(p.name),
+            mounts: mountsOf(p.name),
             share: stored && p.totals ? Math.min(1, p.totals.stored / stored) : null,
             sessions: sessions.lists.get(`${store.name}/${p.name}`) ?? null,
           }))} />

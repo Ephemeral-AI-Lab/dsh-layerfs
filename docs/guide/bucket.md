@@ -1,6 +1,6 @@
 # Bucket
 
-> **Where:** `LayerFS › Home › Buckets › <bucket>` (and `… › <bucket> › <file>` for one backup file) · **Opens from:** a bucket card on Home › Buckets, Jump to, a Store's Backups tab · **Source:** see the end
+> **Where:** `LayerFS › Home › Buckets › <bucket>` (and `… › <bucket> › <file>` for one backup file) · **Opens from:** a bucket row on Home › Buckets, Jump to, a Store's Backups tab · **Source:** see the end
 
 A bucket is an S3-compatible place (MinIO or Cloudflare R2) where SQLite Stores are backed
 up, one `store.sqlite` object per backup file. Its page lists every Store file in it, which
@@ -65,26 +65,26 @@ SQLite Store; LayerFS reads its projects only by restoring it.
 | 5 | Linked Stores | One row per Store of this home linked to the file: Store and place, state, **Last transfer** (**Backed up** / **Restored** *ago* or **Never moved by this home**), **Back up now** / **Back up as new file…**, **Restore…** | As on the bucket page | `backup create` / `backup restore` | **No Store of this home links this file. …** |
 | | Missing file | **No file** *file* **in** *bucket*, with **List** / **List again** and **Open bucket** | **List** → lists the bucket; **Open bucket** → the bucket page | `backup list --bucket` (read) | after a listing no longer has it |
 
-## Bucket cards on Home › Buckets
+## Bucket rows on Home › Buckets
 
-`LayerFS › Home › Buckets`: the home's own Buckets tab, one card per
-bucket. Home's page is described in [home.md](home.md); the cards are described here.
+`LayerFS › Home › Buckets`: the home's own Buckets tab, one row per bucket in a table, and
+the [Peek](components.md#peek) of the row you press. Home's page is described in
+[home.md](home.md); the rows and the Peek are described here.
 
 ![Home › Buckets, numbered](img/bucket-cards.png)
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | **Buckets** tab | Home's **Buckets** *n* tab | Click → the bucket cards | — | |
-| 2 | Card head | The provider's mark, the name, a red dot when the bucket could not be listed or its record is broken, ⋯ | Name → the bucket page; ⋯ → **List files** / **List again**, **Open bucket** | `backup list` (read) on **List files** / **List again** | menu list action disabled while listing |
-| 3 | Line | Provider · **n Store files · size · Listed** *ago* | Hover a failure → LayerFS's sentence | the last `backup list` | **Not listed**, **Listing…**; a failure word in red |
-| 4 | File rows | Up to five: file, size, then the Store it backs up (name, date or state) or **Restore…** for a file not in this home; a running backup or restore into the bucket on top | File name → [Backup file page](#backup-file); Store name → Store page; **Restore…** → [Restore](#modals-opened-here) as a new Store | `backup restore` | **No Store files yet**; **Files unknown · Connect again…** / **List again**; **List to see Store files · List files**; **Listing…** |
-| 5 | Foot | **n from this home** (or **Connect again…** when a previously listed bucket's key was refused), **+n files · Open bucket** | **Open bucket** → the bucket page | — | |
+| 1 | **Buckets** tab | Home's **Buckets** *n* tab | Click → the bucket rows | — | |
+| 2 | Bucket row | The provider's mark (a red dot when the bucket could not be listed or its record is broken), the name, the provider; **Store files** (count · size), **From this home**, **Listed** *ago*, ⋯ | Press the row → its Peek (press it again, ×, or Esc → closed); name → the bucket page; ⋯ → **List files** / **List again**, **Open bucket** | `backup list` (read) on **List files** / **List again** | **Not listed**, **Listing…**; a failure word in red (hover → LayerFS's sentence); a running backup or restore into the bucket under the row |
+| 3 | Bucket Peek | Head: mark, name, provider, a **Listing…** or failure chip; tiles **Store files**, **Size**, **From this home**, **Listed** | ↑/↓ → the next or previous bucket; **Open** → the bucket page | the last `backup list` | the failure with **Connect again…** / **List again** |
+| 4 | Peek's **Store files** | Up to five: file, size, then the Store it backs up (name, date or state) or **Restore…** for a file not in this home; **+n more** | File → [Backup file page](#backup-file); **Restore…** → [Restore](#modals-opened-here) as a new Store; **+n more** → the bucket page | `backup restore` | **No Store files yet**; **Files unknown**; **List to see Store files** with **List files**; **Listing…** |
+| 5 | Peek's actions | **List files** / **List again**, **Open →** | **List files** → lists the bucket; **Open** → the bucket page | `backup list` (read) | off while listing |
 | 6 | **List bucket files** | | Press → lists every bucket again | `backup list` once per bucket (read) | spinner dot and off while listing; only with a bucket |
 | 7 | **Add bucket** | | Press → [Add bucket](store.md#modals-opened-here) | `backup connect` ↻ | |
-| | Provider switch | **All** and one tab per provider | Click → only that provider's cards | — | only with two or more providers |
 | | Empty card | **No bucket connected.** **Connect an S3-compatible bucket to back up your SQLite Stores.** | **Add bucket** | `backup connect` ↻ | |
 
-![A bucket card's ⋯ menu](img/bucket-card-menu.png)
+![A bucket row's ⋯ menu](img/bucket-card-menu.png)
 
 ## Variants
 

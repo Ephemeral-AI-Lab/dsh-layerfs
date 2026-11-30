@@ -344,6 +344,7 @@ test('SandboxOverview renders SandboxStopped for stopped, removing StoppedDaemon
   assert.match(stoppedHtml, /data-sandbox-disk="agent-box"/)
   assert.match(stoppedHtml, /data-sandbox-tech/)
   assert.doesNotMatch(stoppedHtml, /data-sandbox-daemon/)
+  assert.doesNotMatch(stoppedHtml, /data-store-daemons/, 'a stopped Sandbox runs no Store daemon: no card')
   assert.doesNotMatch(stoppedHtml, /data-sandbox-usage/)
   assert.doesNotMatch(stoppedHtml, /Daemon not running/)
 

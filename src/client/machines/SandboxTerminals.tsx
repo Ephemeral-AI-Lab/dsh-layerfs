@@ -23,7 +23,7 @@ import { useMachinesContext } from './context.tsx'
 import { bytes, overlayCount, overlayDirty, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
 import { PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces } from './terminal.ts'
 import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, recentPicks, saveRecent, shortCommit, type MountedPick, type RecentPick, type StoreGroup } from './mount-form.ts'
-import { TerminalPane } from './TerminalPane.tsx'
+import { askWorkspaceView, TerminalPane, type WorkspaceView } from './TerminalPane.tsx'
 import { recordUsage, type UsageTrack } from './workspace-usage.ts'
 import { SandboxGlyph } from './icons.tsx'
 import { MachineEmpty } from './states.tsx'
@@ -42,6 +42,16 @@ function readPick(sandbox: string): string | null {
 }
 function savePick(sandbox: string, ws: string): void {
   try { localStorage.setItem(PICK_KEY + sandbox, ws) } catch { /* a blocked store keeps the first */ }
+}
+
+/**
+ * Show `ws` on the `view` tab the next time this browser opens the Sandbox's Workspaces tab:
+ * call it, then open the Sandbox on 'workspace' (a Peek's Changes button). A Workspace no longer
+ * mounted then shows the first one, on its terminal.
+ */
+export function openWorkspaceAt(sandbox: string, ws: string, view: WorkspaceView = 'terminal'): void {
+  savePick(sandbox, ws)
+  askWorkspaceView(sandbox, ws, view)
 }
 
 /** The IDE's height: from its top to the bottom of the window, measured again when either moves. */

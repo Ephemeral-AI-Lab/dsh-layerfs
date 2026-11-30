@@ -1,4 +1,4 @@
-<!-- source: df178a938588 -->
+<!-- source: 5b3d58dc788b -->
 # 组件
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -219,7 +219,7 @@ LayerFS 拒绝读取时，视图会显示拒绝的关键词，并把 LayerFS 的
 
 ## Store 卡片
 
-主页 › Store 把这些部分做成折叠行，底部操作放在这一行的 ⋯ 里。机器的 Store 标签页只按名称、项目和大小列出它的 Store，
+主页 › Store 把这些部分做成一行和它的[预览](#peek)，底部操作放在这一行的 ⋯ 里。机器的 Store 标签页只按名称、项目和大小列出它的 Store，
 并通向 Store 页（[Store › 机器 › Store 标签页](store.md#machine--stores-tab)）。
 
 ![Store 卡片（带编号）](../img/store-card.png)
@@ -323,7 +323,7 @@ Store 页面头部下方、Store 卡片的状态行里，以及在[诊断](healt
 或宽度不超过 834 px 的窗口，在桌面布局之上再叠加触屏布局：44 px 的点击目标、输入框里 16 px 的文字（免得手机自动放大）、
 没有小于 12 px 的文字，行放不下时换行而不是溢出。触屏布局只改尺寸和排列，控件的作用两边一样。
 有些地方改得更多：[导航栏](#nav-bar)在 834 和 640 px 处变化；主页的 Store 标签页（**SQLite** / **PostgreSQL**
-切换在标签页操作下方单独占一行）；Sandbox 列表的[预览](#sandbox-list)变成抽屉。
+切换在标签页操作下方单独占一行）；[预览](#peek)在窄于 768 px 时变成盖满高度的面板。
 改动这些页面后检查时，两种布局都要看。
 
 ## 修复按钮
@@ -372,27 +372,54 @@ settings…）和 **移除机器…**（Remove machine…），电源在头部�
 | **更新设置…**（Update settings…） | 仅 Docker 机器 | **Update settings**（Docker 套接字：**自动**，Automatic，或它找到的某个套接字） → **保存**（Save） | `machine update docker --docker <socket>`（留空表示自动） | |
 | **移除…**（Remove…，红色，单独放置） | | **移除 *name* 及其磁盘？**（Remove *name* and its disk?）如果机器上还有 Sandbox 或 Store，会把它们列出来，要求你 **输入 *name* 以确认**（Type *name* to confirm），然后显示 **全部移除**（Remove everything） | 每个 Sandbox 运行 `sandbox remove --force`，每个 Store 运行 `store remove`，然后 `machine remove` | 内置机器：不可用，显示 **内置 · 无法移除**（Built in · can’t be removed），除非 LayerFS 自己给出的修复就是移除记录。记录无法读取时、以及有操作在运行时也不可用 |
 
+## 预览
+
+一项内容的摘要，显示在盖在页面右侧的面板里。在主页的项目、Store、存储桶、机器或 Sandbox 标签页（以及机器的
+Sandbox 标签页）里按一行，就会打开这一行的预览（Peek）；下面的页面宽度不变。它打开时宽 480 px；拖动它的左边缘
+可以加宽（最多只给页面留 160 px）或变窄（最窄 360 px），也可以聚焦边缘后用 **← →**；双击边缘回到 480 px。
+这个宽度对所有页面和下次访问都保留。一次只打开一个：按另一行显示那一行；在主页上切换标签页时它保持打开，仍显示同一项（新标签页不会自己打开预览；按它的一行，预览就移到那一行），离开主页去某个页面再回来时也一样；
+再按同一行、**×** 或 **Esc** 关闭，**↑ ↓** 移到下一行。窗口窄于 768 px 时，它是盖住页面的整高面板。
+除了项目的会话和 Store 的项目，它不另外读取，只用行里已读到的内容。
+
+| 部分 | 显示内容 | 操作 → 结果 |
+|---|---|---|
+| 头部 | 图标方块、名称和状态标签，下面一行（它的 Store、机器或地址），**×** | **×** 关闭 |
+| 边缘 | 左边缘上的一小段把手（手机上隐藏） | 拖动 → 加宽或变窄；聚焦时 **← →**；双击 → 480 px |
+| 详情 | 标签和值的行，每种内容各不相同，只用行里已读到的内容（没有可说的行不显示）：项目的 **Store**、**机器**、**更新**、**创建时间**；SQLite Store 的 **机器**、**格式**（较旧且 LayerFS 能升级时旁边有 **升级…**）、**备份到**、**Sandbox**（有几个在用）、**创建时间**；PostgreSQL Store 的 **服务器**、**数据库**、**用户**、**密码**、**提交模式**、**格式**、**创建时间**；存储桶的 **提供方**、**地址**、**备份了**、**不来自此主目录**、**上次列出**；机器的 **硬件**、**Sandbox 运行方式**、**镜像**、**工具**、**LayerFS**、**PostgreSQL Sandbox**；Sandbox 的 **机器**、**守护进程**、**镜像**、**文件访问方式**、**Store**、**项目**、**分支** | 按带链接的值（Store、机器或存储桶） → 它的页面 |
+| 磁贴 | 四个数字，两两一排，面板宽到 560 px 时排成一排；占比（磁盘、内存）下面有一条细进度条 | — |
+| 提示 | 需要你处理的原因，带相应色调：已停止的机器附 **启动**（Start），主机检查失败附 **编辑连接…**（Edit connection…） | 它的那个操作 |
+| 列表 | 带计数和添加按钮（**+ 新建**，+ New；**+ 添加**，+ Add；**+ 添加存储桶**，+ Add bucket；**+ 挂接**，+ Attach）的列表；最多五行，之后是 **另有 *n* 个**（+*n* more） | 按一行打开它所指的内容；**另有 *n* 个** → 该项的页面 |
+| 操作 | 主操作为实心按钮，其余为描边按钮，最后是 **打开**（Open） | 如其名；**打开** → 该项的页面 |
+
+| 项 | 磁贴 | 列表 | 操作 |
+|---|---|---|---|
+| 项目 | **提交**、**分支**、**大小**、**更新** | **会话**（每个在 DSH 中打开；**+ 新建**）、**Sandbox**（每个打开它的页面） | **新会话**、**导出…** |
+| SQLite Store | **项目**、**大小**、**所在机器**、**上次备份** | **项目**（**+ 添加**）、**备份**（每个存储桶一个 **备份**；**+ 添加存储桶**） | **添加存储桶**、**添加项目** |
+| PostgreSQL Store | **项目**、**机器** | **项目**（**+ 添加**）、**机器**（连通状态、它的修复、**×** 解除挂接；**+ 挂接**） | **检查**、**挂接机器**、复制地址 |
+| 机器 | **内存**、**磁盘**、**Store**、**Sandbox** | **Store**（**添加 Store**）、**Sandbox**（**新建 Sandbox**），每行带自己的菜单 | **启动** / **停止**、**新建 Sandbox** |
+| Sandbox | **当前活动**、**占用** | **Workspace**，每个带正在运行的程序及其项目、Branch 和 Commit | **终端**、**文件**、**删除…**、**查看详情** |
+
 ## Sandbox 列表
 
 一张 Sandbox 表格，用在主页的 [Sandbox 标签页](home.md#sandboxes)（所有机器）和机器的
 [Sandbox 标签页](machine.md#sandboxes)（那台机器，没有“机器”这一列）。每一行说明这个 Sandbox
-在做什么、会丢掉什么；按一行会在右侧打开它的预览。需要你处理的 Sandbox 归在最前面一组。
+在做什么、会丢掉什么；按一行会在页面右侧打开它的[预览](#peek)。需要你处理的 Sandbox 归在最前面一组。
 
 ![一行 Sandbox（1）及其右侧打开的预览（2）](../img/home-sandbox-peek.png)
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 搜索 | **搜索 Sandbox、项目、分支或机器**（Search Sandboxes, projects, branches or machines） | 输入 → 匹配的行 | —（筛选已读到的行） | **没有符合的 Sandbox**（No matching Sandboxes），带 **清除筛选**（Clear filters） |
-| 筛选 | **全部**（All）*n*、**运行中**（Running）*n*、**需要处理**（Needs attention）*n* | 按下 → 只看这些 | —（视图状态） | |
+| 筛选 | **全部**（All）*n*、**运行中**（Running）*n*、**需要处理**（Needs attention）*n* | 按下 → 只看这些 | —（视图状态） | 每个 Sandbox 都在运行且没有需要处理的时隐藏（没有可选的）；数量不同、开着筛选或列表为空时出现 |
 | **排序**（Sort） | **最近活动**（Recent activity）、**名称**（Name）、**占用空间**（Space used） | 选一项 → 在每组内重新排序 | — | |
 | 分组 | **需要处理**（Needs attention，意外停止的）在 **其余**（Everything else）上面 | — | — | 只在有需要处理的 Sandbox 时分组 |
-| **Sandbox** | 名称、状态、项目和 **分支 *b***（branch *b*；或 **分支 …**，branches …） | — | `sandbox list` (读取，在 `GET /api/machines` 里：它的分支) | **运行中**（Running）、**意外停止**（Stopped unexpectedly，红色）、**机器已停止**（Machine stopped，灰色）、**正在创建**（Creating）、**正在删除**（Deleting）；**分支读不到**（Branches unreadable） |
+| **Sandbox** | 图标（运行中为浅蓝，损坏为红色）、名称和状态；运行中的再加 ***n* 个 Workspace**（主页以外还有琥珀色的未提交文件数或 **无改动**），悬停显示项目和分支；其他的显示项目和 **分支 *b***（branch *b*；或 **分支 …**，branches …） | — | `sandbox list` (读取，在 `GET /api/machines` 里：它的分支) | **运行中**（Running）、**意外停止**（Stopped unexpectedly，红色）、**机器已停止**（Machine stopped，灰色）、**正在创建**（Creating）、**正在删除**（Deleting）；**分支读不到**（Branches unreadable） |
 | **当前活动**（Activity） | **正在执行 *cmd* · *time***（Running *cmd* · *time*）、**空闲 *time***（Idle for *time*）、***ago* 意外停止**（Stopped unexpectedly *ago*）、**等机器启动**（Waiting for its machine）、**正在准备镜像**（Preparing its image） | — | 屏幕上运行中的行用 `sandbox get --detail` (读取，`GET /api/sandbox-activity`，同时最多 50 个) | 只读你看得见的行；页面显示时每 15 秒再读一次 |
-| **未提交的改动**（Uncommitted） | **干净**（Clean）、**1 个文件**（1 file）、***n* 个文件**（*n* files）或 **改动 *size***（*size* changed）；已停止的 Sandbox 上为 **…，只能查看**（…, view only） | — | 运行中的 Sandbox 的每个 Workspace 一次 `workspace status --detail` (读取，同一个请求)；大小来自 `machine stats --with space` | **机器停了，读不到**（Unknown while its machine is stopped） |
+| **未提交的改动**（Uncommitted，主页上没有） | **干净**（Clean）、**1 个文件**（1 file）、***n* 个文件**（*n* files）或 **改动 *size***（*size* changed）；已停止的 Sandbox 上为 **…，只能查看**（…, view only） | — | 运行中的 Sandbox 的每个 Workspace 一次 `workspace status --detail` (读取，同一个请求)；大小来自 `machine stats --with space` | **机器停了，读不到**（Unknown while its machine is stopped） |
 | **占用**（Space） | 这个 Sandbox 用掉的磁盘 | — | `machine stats --with space` (读取，`GET /api/machines/:id/sandbox-space`，缓存 1 分钟) | 已停止的机器不去问 |
 | ⋯ **更多**（More） | **终端**（Terminal）、**文件**（Files）、**查看详情**（View details）、**机器详情**（Machine details）、**复制名称**（Copy name）、**删除…**（Delete…） | 如其名；**删除…** → [删除 Sandbox](#confirm-dialog) 对话框 | `sandbox remove`（`--force`） | |
 | 创建中的行 | 正在创建的 Sandbox：它的阶段，复制镜像时还有一条进度条 | 失败时：**重试**（Retry）、**释放空间**（Free space）、LayerFS 的修复，或关闭 | **重试**：`sandbox create` | |
-| 预览 | 所按行的摘要：状态、项目、机器、**当前活动**、每个 Workspace 及其分支和未提交的改动、**占用**；已停止的 Sandbox 用一行说明还剩什么（**{name} 意外停止。已提交的内容都在；未提交的改动只能查看。**，*name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.；或 **{machine} 已停止，{name} 要等机器启动后才能用。**，*machine* is stopped; *name* can be used once it starts.） | **终端**、**文件**、**查看详情** → Sandbox 页的对应标签页；**机器详情**；**删除…**。**↑ ↓** 移到下一行，**Esc** 关闭 | —（行里已读到的内容） | 窄窗口里是盖在列表上的抽屉 |
+| 预览 | 所按行的[预览](#peek)：状态和机器，**当前活动**和**占用**磁贴；它的 Workspace，有改动的排在前面，每个都以标签显示正在运行的程序（或 **空闲**），按下 → Workspace 标签页的终端，另有 **改动**（只在有改动时）、**文件**和**终端**图标按钮（没有时显示 **还没有 Workspace**）；每个 Workspace 名称下方是它挂载自的项目（来自 Workspace 自己的记录：Sandbox 不绑定任何项目）、它的 Branch，预览够宽时还有它的 Commit；Sandbox 的运行方式和镜像（摘要只显示前 12 位）跟在名称下方的机器后面；已停止的 Sandbox 用一行说明还剩什么（**{name} 意外停止。已提交的内容都在；未提交的改动只能查看。**，*name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.；或 **{machine} 已停止，{name} 要等机器启动后才能用。**，*machine* is stopped; *name* can be used once it starts.） | **终端**、**文件**、**查看详情** → Sandbox 页的对应标签页；**机器详情**；**删除…**。**↑ ↓** 移到下一行，**Esc** 关闭 | —（行里已读到的内容） | 手机上是整高面板 |
 
 列表重新读取时保留已画出的内容，换页会取消不再需要的读取。没有 Sandbox 时：**还没有 Sandbox**（No Sandboxes yet）——
 “Sandbox 是给一个项目跑命令的隔离环境。新建一个，挂上分支就能开始。”——并给出 **新建 Sandbox**（New Sandbox）。

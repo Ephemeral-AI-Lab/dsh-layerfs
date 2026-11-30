@@ -7,7 +7,7 @@
 import { sandboxGone, type MachineSandbox } from './model.ts'
 import type { SandboxSpace } from './space.ts'
 
-export type MachineTab = 'overview' | 'sandboxes' | 'stores' | 'images' | 'files' | 'log'
+export type MachineTab = 'overview' | 'terminals' | 'sandboxes' | 'stores' | 'machines' | 'images' | 'files' | 'log'
 
 /**
  * The tabs a machine page has, in order:
@@ -17,6 +17,19 @@ export type MachineTab = 'overview' | 'sandboxes' | 'stores' | 'images' | 'files
 export function machineTabs(has: { images: boolean, files: boolean, log: boolean }): MachineTab[] {
   return ['overview', 'sandboxes', ...(has.images ? ['images' as const] : []),
     ...(has.files ? ['files' as const] : []), ...(has.log ? ['log' as const] : []), 'stores']
+}
+
+/**
+ * The host machine's tabs (this computer), in order: Overview, Workspaces
+ * (`terminals`: the built-in `host` environment's Workspaces, host mode),
+ * then Sandboxes and Images only where its Sandboxes are isolated
+ * (`namespaces`: Linux; a Mac's are folders only, so it offers none), then
+ * Stores, Machines (the VMs and containers this computer runs), Files and
+ * Logs (`log`: the host daemons' log, while the `host` environment exists).
+ */
+export function hostTabs(has: { isolated: boolean, images: boolean, files: boolean, log: boolean }): MachineTab[] {
+  return ['overview', 'terminals', ...(has.isolated ? ['sandboxes' as const] : []), ...(has.isolated && has.images ? ['images' as const] : []),
+    'stores', 'machines', ...(has.files ? ['files' as const] : []), ...(has.log ? ['log' as const] : [])]
 }
 
 /** What the Sandboxes tab needs of one sampler row (metrics.ts `sandboxTable`): its memory now, null when not read. */

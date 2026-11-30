@@ -15,10 +15,6 @@
   align-items: start;
 }
 
-.listAndPeek[data-peek] {
-  grid-template-columns: minmax(0, 1fr) 380px;
-}
-
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -157,6 +153,18 @@
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
+}
+
+.rowIcon[data-tone='accent'] {
+  border-color: var(--lf-tone-info-border);
+  background: var(--lf-tone-info-bg);
+  color: var(--lf-tone-info-fg);
+}
+
+.rowIcon[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
 }
 
 .nameText {
@@ -355,88 +363,6 @@
 
 /* ---------- Peek side panel & narrow-screen drawer ---------- */
 
-.peekBackdrop {
-  display: none;
-}
-
-.peek {
-  position: sticky;
-  top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-sizing: border-box;
-  padding: var(--lfs-card-padding, 14px 16px);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-settings-card-fill);
-  box-shadow: var(--dsw-elevation-panel);
-  outline: none;
-}
-
-.peekHead {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.peekIcon {
-  padding-top: 2px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.peekTitle {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.peekTitle h2 {
-  margin: 0;
-  font: 500 15px/22px var(--ds-font-family-code);
-  color: var(--dsw-alias-label-primary);
-  overflow-wrap: anywhere;
-}
-
-.peekNote {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--lf-radius-control);
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-.peekNote[data-tone='danger'] {
-  background: var(--lf-tone-danger-bg);
-  color: var(--lf-tone-danger-fg);
-}
-
-.peekNote[data-tone='neutral'] {
-  background: var(--lf-tone-neutral-bg);
-  color: var(--lf-tone-neutral-fg);
-}
-
-.peekFacts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 14px;
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-.peekFacts dt {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.peekFacts dd {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  overflow-wrap: anywhere;
-}
-
 .link {
   padding: 0;
   border: 0;
@@ -459,114 +385,53 @@
   }
 }
 
-.peekMountsSection {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-.peekMountsHead {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.peekMountsCount {
-  font-variant-numeric: tabular-nums;
-}
-
-.peekMounts {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.peekMounts li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 0;
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-.peekMounts li + li {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-.branchName {
-  color: var(--dsw-alias-label-primary);
-  font-family: var(--ds-font-family-code);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 .peekMountVal {
   text-align: right;
 }
 
-.peekActions {
-  display: flex;
-  flex-wrap: wrap;
+.wsActs {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: var(--lfs-gap-control, 4px);
+  gap: 2px;
+  padding-right: 4px;
 }
 
-.peekActions button {
-  padding-inline: 8px;
+.wsAct {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .wsAct:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.wsAct:focus-visible {
+  outline: 2px solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .wsAct {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
 }
 
 .dangerGhost {
   color: var(--lf-tone-danger-fg);
-}
-
-@keyframes peekSlideIn {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@container (max-width: 820px) {
-  .listAndPeek[data-peek] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .peekBackdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    background: var(--dsw-alias-bg-mask-1);
-  }
-
-  .peek {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 31;
-    width: min(380px, calc(100vw - 24px));
-    max-width: 100%;
-    overflow-y: auto;
-    border-radius: var(--lf-radius-card) 0 0 var(--lf-radius-card);
-    box-shadow: var(--dsw-elevation-prominent);
-    animation: peekSlideIn 160ms ease-out;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .peek {
-    animation: none;
-  }
 }
 
 @container (max-width: 600px) {
@@ -637,21 +502,17 @@
   .secondaryAct { display: none; }
 }
 
-/* Touch: search field, name/link controls, row and peek actions, 12px text floor,
-   and safe-area inset on the fixed slide-over peek sheet. */
+/* Touch: search field, name/link controls, row actions, 12px text floor. */
 @media (pointer: coarse), (max-width: 834px) {
   .search input {
     font-size: 16px;
   }
 
-  .actions,
-  .peekActions {
+  .actions {
     gap: var(--lfs-gap-control, 8px);
   }
 
-  .actions :global(button),
-  .peekActions :global(button),
-  .peekHead :global(button) {
+  .actions :global(button) {
     min-height: var(--lfs-tap, 44px);
   }
 
@@ -669,8 +530,56 @@
   .staleMeta {
     font-size: 12px;
   }
+}
 
-  .peek {
-    padding-bottom: max(16px, var(--lfs-safe-bottom, 0px));
+/* the Peek's head line after the machine: what the Sandbox runs as, its image */
+.peekSubPart {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peekSubPart::before {
+  content: '·';
+  margin-inline-end: 4px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.peekSubPart[data-mono] {
+  font-family: var(--ds-font-family-code);
+  font-size: 11.5px;
+}
+
+/* a Peek Workspace's second line: project · Branch · Commit (the Commit leaves a narrow Peek) */
+.wsSubPart {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wsSubPart + .wsSubPart::before {
+  content: '·';
+  margin-inline-end: 1px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wsSubPart[data-mono] {
+  display: block;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+}
+
+.wsSubPart[data-commit] {
+  flex: none;
+}
+
+@container (max-width: 440px) {
+  .wsSubPart[data-commit] {
+    display: none;
   }
 }

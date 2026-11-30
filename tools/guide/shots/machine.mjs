@@ -20,13 +20,15 @@ const docker = (page, h) => jump(page, h, 'docker', /^docker Docker/)
 const panel = (page) => page.getByRole('tabpanel').first()
 const dialog = (page) => page.getByRole('dialog').first()
 
-/** Home's Machines tab with the docker row open. */
+/** Home's Machines tab with the docker row's Peek open. */
 async function board(page, h) {
   await h.home()
   await page.getByRole('tab', { name: /^Machines/ }).first().click()
   await h.wait(2500)
-  const toggle = page.getByRole('button', { name: 'Show what docker holds' })
-  if (await toggle.count()) { await toggle.first().click(); await h.wait(800) }
+  if (!(await page.locator('[data-machine-peek="docker"]').count())) {
+    await page.locator('[data-machine="docker"] [role=row]').first().click({ position: { x: 360, y: 20 } })
+    await h.wait(800)
+  }
 }
 
 export default [

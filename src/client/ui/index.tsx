@@ -3,7 +3,7 @@
  * share so they read as native DSH pages. Every visible word arrives as a
  * prop from the caller's locale `t`; nothing here owns copy.
  */
-import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular,
@@ -13,6 +13,7 @@ import {
 import { removesSomething, runnableFix, typedNameOf, type RunnableFix } from '../../shared/doctor.ts'
 import { StatusDot, coreOf } from './StatusDot.tsx'
 import tones from './tones.module.css'
+import { PeekSlot, type PeekSlotValue } from './Peek.tsx'
 import css from './ui.module.css'
 
 export { css as uiCss, StatusDot, coreOf }
@@ -27,15 +28,54 @@ export const touchField = css.touchField
 export const touchLinks = css.touchLinks
 /** A DSH SegmentedControl whose segment tabs grow to thumb height on the touch layout. */
 export const touchSegments = css.touchSegments
+export { Peek, PeekChip, PeekItem, PeekItems, PeekLink, PeekFacts, PeekNote, PeekSection, PeekStats, PeekSlot, type PeekFact, type PeekStat, type PeekTone } from './Peek.tsx'
 export { ConfirmDialog, type ConfirmDialogProps, type ConfirmForce, type ConfirmLabels } from './ConfirmDialog.tsx'
 
 // ---------- page shell ----------
 
-/** The page's scroll container with its centered column. */
+/**
+ * The page's scroll container with its centered column, and the Peek dock over
+ * its right edge (Peek.tsx): hidden until a Peek inside the page opens, then an
+ * overlay panel over the page.
+ */
+/** The Peek's width: dragged by its left edge, kept for every page. */
+const PEEK_WIDTH = 480
+const PEEK_MIN = 360
+/** How much of the page stays in sight beside the widest Peek. */
+const PEEK_PAGE_KEPT = 160
+const PEEK_KEY = 'dsh-layerfs:peek-width'
+function readPeekWidth(): number {
+  try {
+    const n = Number(globalThis.localStorage?.getItem(PEEK_KEY))
+    return Number.isFinite(n) && n >= PEEK_MIN ? n : PEEK_WIDTH
+  } catch { return PEEK_WIDTH }
+}
+function writePeekWidth(n: number): void {
+  try { globalThis.localStorage?.setItem(PEEK_KEY, String(n)) } catch { /* private mode */ }
+}
+
 export function Page({ wide, children, label }: { wide?: boolean, children: ReactNode, label?: string }): ReactNode {
+  const [dock, setDock] = useState<HTMLDivElement | null>(null)
+  const [held, setHeld] = useState(0)
+  const [width, setWidth] = useState(readPeekWidth)
+  const hold = useCallback(() => { setHeld((n) => n + 1); return () => setHeld((n) => n - 1) }, [])
+  const slot = useMemo<PeekSlotValue>(() => ({
+    el: dock,
+    hold,
+    width,
+    resize: (next, save) => {
+      const room = dock?.parentElement?.clientWidth
+      const w = Math.round(Math.max(PEEK_MIN, room ? Math.min(next, room - PEEK_PAGE_KEPT) : next))
+      setWidth(w)
+      if (save) writePeekWidth(w)
+    },
+  }), [dock, hold, width])
   return (
-    <div className={clsx(css.page, tones.lfTone)} data-wide={wide || undefined} role="region" aria-label={label}>
-      <div className={css.column}>{children}</div>
+    <div className={css.frame} data-peek-open={held > 0 || undefined} style={{ '--lfs-peek-width': `${width}px` } as CSSProperties}>
+      <div className={clsx(css.page, tones.lfTone)} data-wide={wide || undefined} role="region" aria-label={label}>
+        <div className={css.column}><PeekSlot.Provider value={slot}>{children}</PeekSlot.Provider></div>
+      </div>
+      <div ref={setDock} className={clsx(css.dock, tones.lfTone)} data-peek-dock="" />
     </div>
   )
 }

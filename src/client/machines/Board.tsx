@@ -1,17 +1,21 @@
 /**
  * The machines board: one table, a row per machine (those that need you
  * first) with aligned columns (name, state, memory, disk, what it holds,
- * power and menu). A row opens to show its Stores and Sandboxes, each column
- * with its add verb (Add Store, New Sandbox) and each row a menu; the row's
- * name opens the machine's tab. It is the home page's Machines tab
+ * power and menu). A row opens the machine's Peek in the page's right dock
+ * (ui/Peek.tsx): why it needs you, its memory and disk, its Stores and
+ * Sandboxes (each with its add verb and each row a menu), power and New
+ * Sandbox; ↑/↓ there move to the next machine. The row's name opens the
+ * machine's tab. It is the home page's Machines tab
  * (HomeOverview.tsx), whose tab bar carries New machine and Diagnose host;
  * the `machines` page id opens that tab.
  */
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { IconChevronRightOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction } from '../doctor/Doctor.tsx'
-import { Card, Empty, LoadError, Loading, Meter, Notice, Refusal, refusalOf } from '../ui/index.tsx'
+import { Card, Empty, LoadError, Loading, Meter, Notice, Peek, PeekFacts, PeekSection, PeekStats, Refusal, refusalOf, type PeekTone } from '../ui/index.tsx'
+import { supports } from './model.ts'
+import type { MachinesKey } from './locale.ts'
 import { useMachinesContext } from './context.tsx'
 import { MachineGlyph, MachinesGlyph } from './icons.tsx'
 import type { View } from './context.tsx'
@@ -29,15 +33,21 @@ import { SpaceCell, isLowSpace } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
+import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 
 /**
  * `onAddStore`: Storage's Add Store dialog for a machine (move a SQLite Store
  * there, or connect a PostgreSQL one); `storeMenu`: a Store row's menu for a
  * machine (Storage's Store actions). Without them the Stores column has
- * neither.
+ * neither. `only`: the machines to list (the host page's Machines tab lists
+ * every machine but the host); `empty`: what to draw when none is left.
  */
-export function Board({ go, onAddStore, storeMenu }: {
+export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
   go: (view: View) => void
+  /** Keep the Peek open across tabs and visits (ui/peek-memory.ts), as Home does. */
+  peekId?: string | undefined
+  only?: ((m: MachineInfo) => boolean) | undefined
+  empty?: ReactNode | undefined
   onAddStore?: ((machine: string) => void) | undefined
   storeMenu?: ((machine: string) => StoreMenuOf) | undefined
 }): ReactNode {
@@ -50,9 +60,18 @@ export function Board({ go, onAddStore, storeMenu }: {
   const machines = useMemo(() => {
     if (!available) return []
     const rank = (m: MachineInfo) => (starting.has(m.name) ? RANK.busy : RANK[machineState(m, available.live[m.name]).key])
-    return machineOrder(available.machines).sort((a, b) => rank(a) - rank(b))
-  }, [available, starting])
-  const [choices, choose] = useOpenChoices()
+    return machineOrder(available.machines.filter((m) => !only || only(m))).sort((a, b) => rank(a) - rank(b))
+  }, [available, starting, only])
+  // the machine in the page's Peek (one at a time); a machine that leaves the board closes it
+  const mem = usePeekMemory(peekId)
+  const peek = resolvePeek(mem, machines.map((m) => m.name))
+  const setPeek = mem.set
+  const peeked = peek === null || !available ? undefined : machines.find((m) => m.name === peek)
+  const move = (delta: number) => {
+    const at = machines.findIndex((m) => m.name === peek)
+    const next = machines[(at + delta + machines.length) % machines.length]
+    if (next) setPeek(next.name)
+  }
 
   return (
     <>
@@ -75,15 +94,21 @@ export function Board({ go, onAddStore, storeMenu }: {
                   <p title={`${e.error.code}: ${e.error.message}`}>{t('partUnreadWord', { part, time: clockTime(e.at) })}</p>
                 </Notice>
               ))}
+              {machines.length === 0 && empty ? empty : (
               <Card className={css.fleet}>
                 <div className={css.fleetTable} role="table" aria-label={t('panel')}>
                   <FleetHead />
                   {machines.map((m) => (
-                    <MachineRow key={m.name} m={m} view={available} only={machines.length === 1} chosen={choices[m.name]} onToggle={(open) => choose(m.name, open)}
-                      onOpen={() => go({ kind: 'machine', name: m.name })} onAddStore={onAddStore} storeMenu={storeMenu?.(m.name)} />
+                    <MachineRow key={m.name} m={m} view={available} peeked={m.name === peek} onPeek={() => setPeek(peek === m.name ? null : m.name)}
+                      onOpen={() => go({ kind: 'machine', name: m.name })} />
                   ))}
                 </div>
               </Card>
+              )}
+              {peeked && available ? (
+                <MachinePeek key={peeked.name} m={peeked} view={available} onClose={() => setPeek(null)} onMove={machines.length > 1 ? move : undefined}
+                  onOpen={() => go({ kind: 'machine', name: peeked.name })} onAddStore={onAddStore} storeMenu={storeMenu?.(peeked.name)} />
+              ) : null}
             </>
           )}
     </>
@@ -187,7 +212,6 @@ function FleetHead(): ReactNode {
   const { t } = useMachinesContext()
   return (
     <div className={clsx(css.fleetRow, css.fleetHead)} role="row">
-      <span role="columnheader" aria-hidden="true" />
       <span role="columnheader">{t('colMachine')}</span>
       <span role="columnheader">{t('state')}</span>
       <span role="columnheader" className={css.fleetMemory}>{t('memory')}</span>
@@ -206,53 +230,31 @@ function fromControl(e: MouseEvent<HTMLElement>): boolean {
 }
 
 /**
- * One machine: its row (name, state, memory, disk, what it holds, power and
- * menu) and, when open, what it holds (its Stores and Sandboxes) with the
- * reason it needs you. The row toggles; its name opens the machine's tab.
- * Open by default when it needs you, is blocked or is starting, or is the
- * only machine; a choice made here is kept for this viewer.
+ * One machine's row: name, state, memory, disk, what it holds, power and
+ * menu. Pressing the row opens its Peek (`onPeek`); its name opens the
+ * machine's tab.
  */
-function MachineRow({ m, view, chosen, onToggle, onOpen, onAddStore, storeMenu, only }: {
-  m: MachineInfo, view: AvailableView, chosen: boolean | undefined, onToggle: (open: boolean) => void, onOpen: () => void
-  onAddStore?: ((machine: string) => void) | undefined, storeMenu?: StoreMenuOf | undefined, only: boolean
+function MachineRow({ m, view, peeked, onPeek, onOpen }: {
+  m: MachineInfo, view: AvailableView, peeked: boolean, onPeek: () => void, onOpen: () => void
 }): ReactNode {
-  const { t, tw, kind, api, doctorT, useStartups, refusal, stateWord } = useMachinesContext()
+  const { t, kind, tw, useStartups } = useMachinesContext()
   const startup = useStartups((all) => all[m.name])
   const live = view.live[m.name]
   const startingNow = startup?.status === 'running'
-  const reason = startingNow ? null : downReason(m, live)
   const attention = startingNow ? null : attentionOf(m, view)
   const block = startingNow ? null : blockedOf(m, view)
   // only the Docker Engine is not running: Start launches it, then the machine
   const engine = engineStart(m, block, osOfView(view))
-  const { run, pending: localPending, error } = useMachineRun()
+  const { run, pending: localPending } = useMachineRun()
   const pending = localPending ?? (startingNow ? startup.kind : null)
   const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | null>(null)
-  const [creating, setCreating] = useState(false)
   const name = m.name
-  const open = chosen ?? (only || attention !== null || startingNow || error !== null)
-  const detailId = `machine-detail-${m.name}`
-  const plus = <IconPlusOutlineRegular size={11} />
-  // an unreadable record: nothing goes on the machine until diagnostics say what is wrong (the reason Remove gives too)
-  const noUse = unreadableRecord(m) ? t('recordUnreadableNoRemove') : null
-  const storeAction = onAddStore && !block
-    ? <button type="button" className={css.columnAction} disabled={noUse !== null} onClick={() => onAddStore(m.name)} title={noUse ?? t('addStoreTo', { name })} data-no-use={noUse ? '' : undefined}>{plus}{t('addStore')}</button>
-    : null
-  // a Sandbox on a stopped machine starts it first (the dialog says so); not while a start or stop runs
-  const sandboxAction = !block
-    ? <button type="button" className={css.columnAction} disabled={pending !== null || noUse !== null} onClick={() => setCreating(true)} title={noUse ?? t('newSandboxOn', { name })} data-no-use={noUse ? '' : undefined}>{plus}{t('newSandbox')}</button>
-    : null
   const sub = m.platform ? `${kind(m.platform)} · ${tw(runtimeOf(m))}` : t('platformUnknown')
-  // an unreadable record: the page's sentence, LayerFS's own words as its tip
-  const unreadable = unreadableRecord(m)
   return (
-    <div className={css.fleetMachine} data-machine={m.name} data-open={open || undefined} data-tone={attention ?? undefined} role="rowgroup" aria-label={name}>
-      <div className={css.fleetRow} role="row" onClick={(e) => { if (!fromControl(e)) onToggle(!open) }}>
-        <button type="button" className={css.fleetToggle} aria-expanded={open} aria-controls={detailId}
-          aria-label={t(open ? 'collapseMachine' : 'expandMachine', { name })} title={t(open ? 'collapseMachine' : 'expandMachine', { name })}
-          onClick={() => onToggle(!open)}>
-          <IconChevronRightOutlineRegular size={12} />
-        </button>
+    <div className={css.fleetMachine} data-machine={m.name} data-peeked={peeked || undefined} data-tone={attention ?? undefined} role="rowgroup" aria-label={name}>
+      <div className={css.fleetRow} role="row" aria-selected={peeked} tabIndex={0} title={t('peekMachine', { name })}
+        onClick={(e) => { if (!fromControl(e)) onPeek() }}
+        onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onPeek() } }}>
         <span className={css.blockIdentity} role="cell">
           <span className={css.blockGlyph} aria-hidden="true"><MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={16} /></span>
           <span className={css.blockNames}>
@@ -263,7 +265,7 @@ function MachineRow({ m, view, chosen, onToggle, onOpen, onAddStore, storeMenu, 
         <span role="cell" className={css.fleetState}><MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} /></span>
         <span role="cell" className={css.fleetMemory}><MemoryCell m={m} /></span>
         <span role="cell" className={css.fleetDisk}>
-          {/* a blocked machine reports no disk: why it cannot run shows here, without opening the row */}
+          {/* a blocked machine reports no disk: why it cannot run shows here */}
           {block ? <span className={css.cellStack}><span className={css.cellText} title={stepReasons(block, tw)}>{stepReasons(block, tw)}</span></span> : <DiskCell m={m} view={view} />}
         </span>
         <span role="cell" className={css.fleetHolds}><HoldsCell m={m} view={view} /></span>
@@ -272,38 +274,103 @@ function MachineRow({ m, view, chosen, onToggle, onOpen, onAddStore, storeMenu, 
           <MachineMenu m={m} pending={pending} run={run} onOpen={onOpen} onDialog={setDialog} />
         </span>
       </div>
-      {open && (
-        <div className={css.fleetDetail} id={detailId}>
-          {block && <Blocked m={m} block={block} action={engine ? <PowerButton m={m} pending={pending} run={run} engine /> : undefined} />}
-          {!block && (reason || attention === 'danger') && (
-            <div className={css.blockReason}>
-              {/* the state's word, LayerFS's message as its tip; the row's fix button is its one action, else Run diagnostics */}
-              <span className={css.blockReasonText} title={reason ?? undefined}>{unreadable ? t('recordUnreadable') : reason ? stateWord(machineState(m, live)) : t('needsInspect', { state: t(machineState(m, live).label ?? 'stateUnknown') })}</span>
-              {attention === 'danger' && !runsFix(m) && <DoctorAction api={api} t={doctorT} target="machine" name={m.name} label={doctorT('runDiagnostics')} />}
-            </div>
-          )}
-          {error !== null && <div className={css.blockReason}><Refusal error={error} labels={refusal} compact /></div>}
-          {startingNow && <div className={css.blockProgress}><MachineProgress name={m.name} compact /></div>}
-          <Inventory m={m} view={view} storeAction={storeAction} sandboxAction={sandboxAction} storeMenu={storeMenu} sandboxMenus flat />
-        </div>
-      )}
       <MachineDialogs m={m} dialog={dialog} onClose={() => setDialog(null)} pending={pending} run={run} />
-      {creating && <NewSandboxDialog machine={m} taken={view.sandboxes.map((b) => b.name)} onClose={() => setCreating(false)} />}
     </div>
   )
 }
 
-const OPEN_KEY = 'dsh-layerfs:machines-open'
+/**
+ * A machine's Peek (ui/Peek.tsx): why it needs you or cannot run here (with
+ * its fix, or Run diagnostics), a start's progress, its memory and disk and
+ * how many Stores and Sandboxes it holds as tiles, then its Stores and
+ * Sandboxes (each list with its add verb, each row its menu), power, New
+ * Sandbox and Open →.
+ */
+/** The machine tile keeps its brand mark on gray; a dot on its corner says its state. */
+const MACHINE_DOT: Record<string, PeekTone | undefined> = { running: 'accent', busy: 'accent', needs: 'danger', stopped: 'neutral' }
 
-/** The rows opened or closed here, kept for this viewer (a convenience: nothing breaks without storage). */
-function useOpenChoices(): [Record<string, boolean>, (name: string, open: boolean) => void] {
-  const [choices, setChoices] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, boolean> } catch { return {} }
-  })
-  const choose = (name: string, open: boolean) => setChoices((all) => {
-    const next = { ...all, [name]: open }
-    try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)) } catch { /* storage unavailable */ }
-    return next
-  })
-  return [choices, choose]
+/** How a machine's Sandboxes run, by its backend. */
+const RUNS_AS: Record<string, MachinesKey> = { docker: 'runsContainers', process: 'runsProcessesNotIsolated', namespaces: 'runsNamespacesCgroup' }
+
+function MachinePeek({ m, view, onClose, onMove, onOpen, onAddStore, storeMenu }: {
+  m: MachineInfo, view: AvailableView, onClose: () => void, onMove?: ((delta: number) => void) | undefined, onOpen: () => void
+  onAddStore?: ((machine: string) => void) | undefined, storeMenu?: StoreMenuOf | undefined
+}): ReactNode {
+  const { t, tw, kind, api, doctorT, useStartups, useCreations, refusal, stateWord } = useMachinesContext()
+  const startup = useStartups((all) => all[m.name])
+  const creations = useCreations((all) => all)
+  const live = view.live[m.name]
+  const startingNow = startup?.status === 'running'
+  const reason = startingNow ? null : downReason(m, live)
+  const attention = startingNow ? null : attentionOf(m, view)
+  const block = startingNow ? null : blockedOf(m, view)
+  const engine = engineStart(m, block, osOfView(view))
+  const { run, pending: localPending, error } = useMachineRun()
+  const pending = localPending ?? (startingNow ? startup.kind : null)
+  const [creating, setCreating] = useState(false)
+  const name = m.name
+  const plus = <IconPlusOutlineRegular size={11} />
+  // an unreadable record: nothing goes on the machine until diagnostics say what is wrong (the reason Remove gives too)
+  const noUse = unreadableRecord(m) ? t('recordUnreadableNoRemove') : null
+  const storeAction = onAddStore && !block
+    ? <button type="button" className={css.columnAction} disabled={noUse !== null} onClick={() => onAddStore(m.name)} title={noUse ?? t('addStoreTo', { name })} data-no-use={noUse ? '' : undefined}>{plus}{t('addStore')}</button>
+    : null
+  // a Sandbox on a stopped machine starts it first (the dialog says so); not while a start or stop runs
+  const canCreate = !block && pending === null && noUse === null
+  const sandboxAction = !block
+    ? <button type="button" className={css.columnAction} disabled={pending !== null || noUse !== null} onClick={() => setCreating(true)} title={noUse ?? t('newSandboxOn', { name })} data-no-use={noUse ? '' : undefined}>{plus}{t('newSandbox')}</button>
+    : null
+  const sub = m.platform ? `${kind(m.platform)} · ${tw(runtimeOf(m))}` : t('platformUnknown')
+  const unreadable = unreadableRecord(m)
+  const stores = storeLines(view, m).length
+  const boxes = sandboxesOn(view, m).length + creatingOn(creations, m.name, sandboxesOn(view, m)).length
+  const platform = view.platforms.find((x) => x.platform === m.platform)
+  return (
+    <Peek label={name} title={name} icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />} iconDot={MACHINE_DOT[machineState(m, live).key]} sub={sub}
+      state={<MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} />}
+      closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={name} data={{ 'data-machine-peek': name }} className={css.machinePeek}
+      actions={(
+        <>
+          {block && !engine ? null : <PowerButton m={m} pending={pending} run={run} engine={engine} />}
+          {!block ? <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canCreate} title={noUse ?? t('newSandboxOn', { name })} onClick={() => setCreating(true)}>{t('newSandbox')}</Button> : null}
+        </>
+      )}
+      open={{ label: t('open'), onClick: onOpen }}>
+      {block && <Blocked m={m} block={block} action={engine ? <PowerButton m={m} pending={pending} run={run} engine /> : undefined} />}
+      {!block && (reason || attention === 'danger') && (
+        <div className={css.blockReason}>
+          {/* the state's word, LayerFS's message as its tip; the fix button is its one action, else Run diagnostics */}
+          <span className={css.blockReasonText} title={reason ?? undefined}>{unreadable ? t('recordUnreadable') : reason ? stateWord(machineState(m, live)) : t('needsInspect', { state: t(machineState(m, live).label ?? 'stateUnknown') })}</span>
+          {attention === 'danger' && !runsFix(m) && <DoctorAction api={api} t={doctorT} target="machine" name={m.name} label={doctorT('runDiagnostics')} />}
+        </div>
+      )}
+      {error !== null && <div className={css.blockReason}><Refusal error={error} labels={refusal} compact /></div>}
+      {startingNow && <div className={css.blockProgress}><MachineProgress name={m.name} compact /></div>}
+      <PeekStats items={[
+        { label: t('memory'), value: <span className={css.peekCell}><MemoryCell m={m} /></span> },
+        { label: t('disk'), value: block ? '—' : <span className={css.peekCell}><DiskCell m={m} view={view} /></span> },
+        { label: t('stores'), value: stores.toLocaleString() },
+        { label: t('sandboxes'), value: boxes.toLocaleString() },
+      ]} />
+      <PeekSection title={t('details')} data={{ 'data-peek-list': 'details' }}>
+        <PeekFacts items={[
+          m.cpus != null || m.memory != null ? {
+            label: t('pkHardware'),
+            value: [m.cpus != null ? t(m.cpus === 1 ? 'coresOne' : 'cores', { n: String(m.cpus) }) : null, m.memory != null ? gib(m.memory) : null].filter(Boolean).join(' · '),
+            aside: (live?.totalDisk ?? m.disk) ? t('pkDiskTotal', { size: gib(live?.totalDisk ?? m.disk) }) : undefined,
+          } : null,
+          m.backend ? { label: t('ovSandboxesRun'), value: RUNS_AS[m.backend] ? t(RUNS_AS[m.backend]!) : m.backend } : null,
+          m.image ? { label: t('image'), value: m.image, mono: true, title: m.osImage ?? m.image } : null,
+          (live?.toolVersion ?? platform?.version) ? { label: t('tool'), value: `${kind(m.platform)} ${live?.toolVersion ?? platform?.version}` } : null,
+          view.layerfs ? { label: t('layerfs'), value: view.layerfs, mono: true } : null,
+          supports(m, 'postgresql_sandbox') != null ? { label: t('pgSandboxes'), value: supports(m, 'postgresql_sandbox') ? t('pkSupported') : t('no') } : null,
+        ]} />
+      </PeekSection>
+      <div className={css.peekInventory}>
+        <Inventory m={m} view={view} storeAction={storeAction} sandboxAction={sandboxAction} storeMenu={storeMenu} sandboxMenus flat />
+      </div>
+      {creating && <NewSandboxDialog machine={m} taken={view.sandboxes.map((b) => b.name)} onClose={() => setCreating(false)} />}
+    </Peek>
+  )
 }
+
