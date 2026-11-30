@@ -193,7 +193,7 @@ test('suggestSandboxName avoids taken names for Continue and project suggestions
   assert.equal(M.suggestSandboxName({ project: 's/My App!', taken: [] }), 'my-app-1')
 })
 
-test('NewSandboxDialog prefills project, branch, fixed sqlite machine + free space, blue Continue notice, and mounts via --mount on submit', async () => {
+test('Continue in a new Sandbox: no Project or Branch field, the project\'s fixed sqlite machine + free space, a mount notice, and create + mount on submit', async () => {
   const { ctx, created, calls } = makeCtx('zh')
   globalThis.__newSandbox = { ctx }
   let closed = 0
@@ -210,15 +210,15 @@ test('NewSandboxDialog prefills project, branch, fixed sqlite machine + free spa
   const tree = expand(rootEl.tree)
   const fullText = M.text(tree)
 
-  // Continue notice under Branch field, prefilled project & branch, fixed sqlite machine with free space and explanation, non-colliding name
+  // records layout 4: a Sandbox is bound to no project; Continue says what it mounts once it starts
+  assert.match(fullText, /启动后会挂载 notes\/handbook 的 draft。/)
   assert.match(fullText, /abc-2 中未提交的改动不会带入新 Sandbox。/)
   const selects = M.elements(tree).filter((el) => el.type === M.MenuSelect)
-  assert.equal(selects.find((s) => s.props.label === '项目').props.value, 'notes/handbook')
-  assert.equal(selects.find((s) => s.props.label === '分支').props.value, 'draft')
+  assert.equal(selects.some((s) => s.props.label === '项目' || s.props.label === '分支'), false, 'no Project or Branch field')
   assert.match(fullText, /剩余 49 GiB/)
   assert.match(fullText, /SQLite 项目的 Sandbox 运行在所属 Store 所在的机器上。/)
 
-  const nameInput = M.elements(tree).find((el) => el.type === 'Input')
+  const nameInput = M.elements(tree).find((el) => el.type === 'Input' && el.props.maxLength === 63)
   assert.equal(nameInput.props.value, 'abc-3')
 
   const createBtn = M.elements(tree).find((el) => el.type === 'Button' && M.text(el) === '新建')
@@ -231,46 +231,39 @@ test('NewSandboxDialog prefills project, branch, fixed sqlite machine + free spa
     project: 'notes/handbook',
     input: { name: 'abc-3', machine: 'native', mount: 'draft' },
   }])
-  assert.equal(calls.some(([m, p]) => m === 'POST' && p.includes('/workspaces')), false, 'must mount at create via --mount, never post-mount')
+  assert.equal(calls.some(([m, p]) => m === 'POST' && p.includes('/workspaces')), false, 'the host mounts after its create; the dialog posts one create')
 })
 
-test('NewSandboxDialog clears branch and updates fixed machine when user changes project', async () => {
+test('New Sandbox names no project: machine, image, name and an optional Workspaces per Store', async () => {
   const { ctx, created } = makeCtx('en')
   globalThis.__newSandbox = { ctx }
-  const native = ctx.useMachines((s) => s.data.machines[0])
-  const rootEl = M.mount(M.NewSandboxDialog, {
-    machine: native,
-    taken: ['abc-2'],
-    project: 'notes/handbook',
-    branch: 'draft',
-    from: 'abc-2',
-    onClose: () => {},
-  })
+  const rootEl = M.mount(M.NewSandboxDialog, { taken: ['sandbox-1'], onClose: () => {} })
   await rootEl.settle()
+  let tree = expand(rootEl.tree)
+  const selects = M.elements(tree).filter((el) => el.type === M.MenuSelect)
+  assert.equal(selects.some((s) => s.props.label === 'Project' || s.props.label === 'Branch'), false, 'no Project or Branch field')
+  const machineSelect = selects.find((s) => s.props.label === 'Machine')
+  assert.deepEqual(machineSelect.props.options.map((o) => o.value), ['native', 'docker'], 'any machine that runs Sandboxes')
+  assert.match(M.text(tree), /Workspaces from any project can be mounted into it later\./)
+  const nameInput = M.elements(tree).find((el) => el.type === 'Input' && el.props.maxLength === 63)
+  assert.equal(nameInput.props.value, 'sandbox-2', 'a free name with no project to name it after')
 
-  const selects = M.elements(rootEl.tree).filter((el) => el.type === M.MenuSelect)
-  const projectSelect = selects.find((s) => s.props.label === 'Project')
-  assert.equal(projectSelect.props.value, 'notes/handbook')
-  const branchSelectBefore = selects.find((s) => s.props.label === 'Branch')
-  assert.equal(branchSelectBefore.props.value, 'draft')
-
-  // Switch project -> branch clears, Continue notice disappears, machine switches to docker for crm/core
-  projectSelect.props.onChange('crm/core')
-  rootEl.render()
-  await rootEl.settle()
-
-  const selectsAfter = M.elements(rootEl.tree).filter((el) => el.type === M.MenuSelect)
-  assert.equal(selectsAfter.find((s) => s.props.label === 'Project').props.value, 'crm/core')
-  assert.equal(selectsAfter.find((s) => s.props.label === 'Branch').props.value, '')
-  const afterText = M.text(expand(rootEl.tree))
-  assert.doesNotMatch(afterText, /won’t carry over/)
-  assert.match(afterText, /12 GiB free/)
-
-  // Create without picking a branch -> omits mount
-  const createBtn = M.elements(expand(rootEl.tree)).find((el) => el.type === 'Button' && M.text(el) === 'Create')
+  // K: 1 to 256; anything else holds Create back
+  const k = () => M.elements(expand(rootEl.tree)).find((el) => el.type === 'Input' && el.props['data-new-workspaces'] !== undefined)
+  k().props.onChange({ target: { value: '300' } })
+  rootEl.render(); await rootEl.settle()
+  tree = expand(rootEl.tree)
+  assert.match(M.text(tree), /Enter a whole number from 1 to 256\./)
+  assert.ok(M.elements(tree).find((el) => el.type === 'Button' && M.text(el) === 'Create').props.disabled)
+  k().props.onChange({ target: { value: '4' } })
+  machineSelect.props.onChange('docker')
+  rootEl.render(); await rootEl.settle()
+  tree = expand(rootEl.tree)
+  const createBtn = M.elements(tree).find((el) => el.type === 'Button' && M.text(el) === 'Create')
+  assert.ok(!createBtn.props.disabled)
   await createBtn.props.onClick()
   await rootEl.settle()
-  assert.deepEqual(created, [{ project: 'crm/core', input: { name: 'core-1', machine: 'docker' } }])
+  assert.deepEqual(created, [{ project: null, input: { name: 'sandbox-2', machine: 'docker', workspaces: 4 } }])
 })
 
 test('host createSandbox passes mount to sandbox.create and refuses mounting main', async () => {
@@ -456,89 +449,47 @@ test('suggestSandboxName terminates cleanly on long numeric suffixes within 63 c
   assert.match(out61, /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/)
 })
 
-test('changing Continue branch hides source commit notice; reopening same project keeps cached branches', async () => {
-  let reads = 0
-  let release
-  const pending = new Promise((r) => { release = r })
-  const base = makeCtx('en')
-  const proj = 'notes/cache-proj'
-  base.ctx.projects = async () => [
-    { name: 'cache-proj', key: proj, kind: 'sqlite', machine: 'native' },
-    { name: 'core', key: 'crm/core', kind: 'sqlite', machine: 'docker' },
-  ]
-  base.ctx.api.call = async (_method, path) => {
-    const pos = new URLSearchParams(path.split('?')[1] ?? '').get('pos') ?? '0'
-    if (path.includes('cache-proj')) {
-      reads++
-      if (reads <= 22) {
-        const n = Number(pos)
-        const items = n === 20 ? [{ name: 'draft' }, { name: 'exp' }, { name: 'z-last' }] : Array.from({ length: 5 }, (_, i) => ({ name: `b-${n}-${i}` }))
-        return { items: n === 0 ? [{ name: 'main' }, ...items] : items, next: n < 20 ? String(n + 1) : null }
-      }
-      return pending
-    }
-    return { items: [{ name: 'main' }, { name: 'other-only' }], next: null }
+test('host createSandbox (records layout 4): an environment with no project, then the Branch mounted from the project into it', async () => {
+  const seen = []
+  const lfs = {
+    project: { get: async (key) => ({ project: key, store: 's1', machine: 'native', engine: 'sqlite' }) },
+    store: { get: async (name) => ({ store: name, engine: 'sqlite', machine: 'native', state: 'ready' }) },
+    sandbox: { create: async (...args) => { seen.push(['create', ...args]); return { ok: true } } },
+    workspace: { mount: async (...args) => { seen.push(['mount', ...args]); return { workspace: `${args[2].sandbox}:draft`, path: '/w' } } },
   }
-  globalThis.__newSandbox = { ctx: base.ctx }
-  const native = base.ctx.useMachines((s) => s.data.machines[0])
+  const rootDir = mkdtempSync(join(tmpdir(), 'dsh-new-sandbox-host4-'))
+  const calls = [
+    { family: 'sandbox', call: 'create', args: [{ name: 'name', kind: 'name' }], options: [{ name: 'machine', kind: 'name' }, { name: 'image', kind: 'image' }, { name: 'workspaces', kind: 'int' }] },
+    { family: 'workspace', call: 'mount', args: [{ name: 'project', kind: 'project' }, { name: 'branch', kind: 'name' }], options: [{ name: 'sandbox', kind: 'name' }, { name: 'name', kind: 'name' }] },
+  ]
+  const t = testHost({ lfs, root: rootDir, home: join(rootDir, 'home'), discovery: async () => ({ identity: { version: '2.0.0-test', features: [] }, calls }) })
+  const groups = R.createGroups(t.host, async () => ({}))
+  try {
+    // Continue: the project's machine (a SQLite Store's), then the mount names the project
+    const ok = await R.handle(groups, { method: 'POST', path: '/api/projects/s1%2Fp/sandboxes', body: { name: 'b1', mount: 'draft', background: true } })
+    assert.equal(ok.status, 202)
+    assert.deepEqual(ok.body.creation.input, { project: 's1/p', name: 'b1', machine: 'native', mount: 'draft' })
+    await new Promise((r) => setTimeout(r, 20))
+    assert.deepEqual(seen, [['create', 'b1', { machine: 'native' }], ['mount', 's1/p', 'draft', { sandbox: 'b1' }]])
 
-  const first = M.mount(M.NewSandboxDialog, {
-    machine: native,
-    taken: ['abc-2'],
-    project: proj,
-    branch: 'draft',
-    from: 'abc-2',
-    onClose: () => {},
-  })
-  for (let i = 0; i < 4; i++) await first.settle()
-  const branchSel = M.elements(first.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch')
-  assert.ok(branchSel.props.options.some((o) => o.value === 'z-last'), 'page 21 branch must be selectable')
-  assert.equal(branchSel.props.options.some((o) => o.value === 'main'), false)
+    // a plain New Sandbox: no project, K passed on, the host machine left to LayerFS's default
+    seen.length = 0
+    const plain = await R.handle(groups, { method: 'POST', path: '/api/sandboxes', body: { name: 'b2', workspaces: 4 } })
+    assert.equal(plain.status, 200, JSON.stringify(plain.body))
+    assert.deepEqual(seen, [['create', 'b2', { workspaces: 4 }]])
+    const badK = await R.handle(groups, { method: 'POST', path: '/api/sandboxes', body: { name: 'b3', workspaces: 0 } })
+    assert.equal(badK.status, 400)
+    const noProject = await R.handle(groups, { method: 'POST', path: '/api/sandboxes', body: { name: 'b4', mount: 'draft' } })
+    assert.equal(noProject.status, 400, 'a mount names its project')
 
-  // Switching branch removes "won't carry over" hint; switching back restores it
-  branchSel.props.onChange('exp')
-  first.render()
-  await first.settle()
-  assert.doesNotMatch(M.text(expand(first.tree)), /won’t carry over/)
-  const branchSel2 = M.elements(first.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch')
-  branchSel2.props.onChange('draft')
-  first.render()
-  await first.settle()
-  assert.match(M.text(expand(first.tree)), /Uncommitted changes in abc-2 won’t carry over\./)
-
-  // Reopen same project while refresh is pending: previous branches remain selectable
-  const reopened = M.mount(M.NewSandboxDialog, {
-    machine: native,
-    taken: ['abc-2'],
-    project: proj,
-    onClose: () => {},
-  })
-  await reopened.settle()
-  const reopenedBranches = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch').props.options.map((o) => o.value)
-  assert.ok(reopenedBranches.includes('z-last'))
-
-  // Switch to another project: does not leak previous project's branches
-  const projSel = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Project')
-  projSel.props.onChange('crm/core')
-  reopened.render()
-  const switchedBranches = M.elements(reopened.tree).find((el) => el.type === M.MenuSelect && el.props.label === 'Branch').props.options.map((o) => o.value)
-  assert.equal(switchedBranches.includes('z-last'), false)
-  // Branch load error takes priority over Continue hint under Branch field
-  const errCtx = makeCtx('zh')
-  errCtx.ctx.api.call = async () => { throw new Error('branches failed') }
-  globalThis.__newSandbox = { ctx: errCtx.ctx }
-  const errDlg = M.mount(M.NewSandboxDialog, {
-    machine: native,
-    taken: ['abc-2'],
-    project: 'notes/handbook',
-    branch: 'draft',
-    from: 'abc-2',
-    onClose: () => {},
-  })
-  await errDlg.settle()
-  const errText = M.text(expand(errDlg.tree))
-  assert.match(errText, /读不到分支列表/)
-  assert.doesNotMatch(errText, /未提交的改动不会带入新 Sandbox/)
-
-  release({ items: [{ name: 'z-last' }], next: null })
+    // New workspace names the project at mount time
+    seen.length = 0
+    const mounted = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/b2/workspaces', body: { project: 's1/p', branch: 'draft', name: 'w' } })
+    assert.equal(mounted.status, 200, JSON.stringify(mounted.body))
+    assert.deepEqual(seen, [['mount', 's1/p', 'draft', { sandbox: 'b2', name: 'w' }]])
+    const unnamed = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/b2/workspaces', body: { branch: 'draft' } })
+    assert.equal(unnamed.status, 400)
+  } finally {
+    rmSync(rootDir, { recursive: true, force: true })
+  }
 })

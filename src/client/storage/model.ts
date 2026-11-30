@@ -519,12 +519,12 @@ export function doingWords(j: StorageJob, t: StorageT): string {
 /** A job refused because something holds its Store (a compaction while Workspaces are mounted: `InUse`, `MountsActive`). UI pass 3 F10. */
 export const inUseJob = (j: Pick<StorageJob, 'error'>): boolean => j.error?.code === 'InUse' || j.error?.code === 'MountsActive'
 
-/** What holds a Store, by the Sandboxes whose projects are in it (the in-use refusal names only a count). */
-export const storeHolders = <B extends { name: string, project?: string | null }>(store: string, sandboxes: readonly B[]): B[] =>
-  sandboxes.filter((b) => !!b.project && b.project.startsWith(`${store}/`))
+/** What holds a Store, by the Sandboxes running its daemon (records layout 4: `stores`; an earlier build's, its one `project`). The in-use refusal names only a count. */
+export const storeHolders = <B extends { name: string, project?: string | null, stores?: readonly string[] | null }>(store: string, sandboxes: readonly B[]): B[] =>
+  sandboxes.filter((b) => (b.stores?.length ? b.stores.includes(store) : !!b.project && b.project.startsWith(`${store}/`)))
 
 /** A Sandbox as the job notices name it: what holds a Store. */
-type Holder = { name: string, machine?: string | null, project?: string | null }
+type Holder = { name: string, machine?: string | null, project?: string | null, stores?: readonly string[] | null }
 
 /**
  * A failed job's tip and what holds its Store, the same on Home and on its

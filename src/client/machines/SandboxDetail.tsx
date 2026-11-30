@@ -24,6 +24,7 @@ import { SandboxHeader } from './SandboxHeader.tsx'
 import { SandboxMenu, useClose, useSandboxRead } from './Sandboxes.tsx'
 import { SandboxOverview } from './SandboxOverview.tsx'
 import { SandboxTerminals } from './SandboxTerminals.tsx'
+import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import css from './machines.module.css'
 import logCss from './log.module.css'
 
@@ -47,6 +48,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
   ]
   const [tab, setTab] = useDetailTab('sandbox', name, tabs.map((x) => x.value), 'overview')
   const [focus, setFocus] = useState<{ ws: string, n: number } | null>(null)
+  const [removing, setRemoving] = useState(false)
   const ids = useId()
   const info = detail.data
   const targetMachine = info?.machine ?? listed?.machine
@@ -88,6 +90,8 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
   const machineWithKind = t('sbovMachineKind', { machine: machineTitle, kind: parent ? kind(parent.platform) : info?.platform ?? '—' })
   const ended = sandboxGone({ state, reason })
   const hideStateBanner = uiState === 'stopped' || uiState === 'machineDown'
+  // an earlier LayerFS build's Sandbox (records layout 3): nothing runs it now; Remove is its one fix
+  const legacy = !!(info?.legacy || listed?.legacy)
 
   const openTerminals = (ws?: string) => {
     if (ws) setFocus((f) => ({ ws, n: (f?.n ?? 0) + 1 }))
@@ -139,6 +143,16 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
         </div>
       )}
       {machineRun.error != null && <Refusal error={machineRun.error} labels={refusal} />}
+      {legacy && (
+        <div className={css.sbStateBanner} data-tone="warning" role="status" data-sandbox-banner="legacy">
+          <p>{t('legacyLine', { name })}</p>
+          <Button variant="outline" size="sm" disabled={closing.busy} onClick={() => setRemoving(true)}>{t('actDelete')}</Button>
+        </div>
+      )}
+      {removing && (
+        <DeleteSandboxDialog name={name} sandbox={listed} info={info ?? undefined} closing={closing}
+          onClose={() => setRemoving(false)} onDeleted={() => go({ kind: 'machine', name: machine })} />
+      )}
       {((!hideStateBanner && ((info && (info.refusal || (info.state !== 'ready' && info.message))) || calls || (info && detail.error != null))) || closing.error !== null || !!closing.unknown?.length) && (
         <Notice tone="danger" className={clsx(css.sbNoticeBanner, touchLinks)}>
           {!hideStateBanner && info && info.state !== 'ready' && info.message && (

@@ -6,7 +6,9 @@
  * figure chips (TerminalPane `layout="ide"`). No views to pick. On a phone the
  * sidebar folds into a picker above the terminal.
  *
- * "New workspace" mounts a Branch of the Sandbox's own project.
+ * "New workspace" mounts a Branch of any project the Sandbox's machine can
+ * reach (records layout 4: a Sandbox is bound to no project; the mount names
+ * it, and the first mount from a Store starts that Store's daemon).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, Input, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -15,7 +17,7 @@ import { enc } from '../api.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { Field, MenuSelect, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
-import { bytes, overlayCount, overlayDirty, workspaceCapacity, workspaceName, type SandboxInfo, type WorkspaceInfo } from './model.ts'
+import { bytes, overlayCount, overlayDirty, projectRef, sandboxProjects, sandboxStores, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
 import { PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces } from './terminal.ts'
 import { TerminalPane } from './TerminalPane.tsx'
 import { recordUsage, type UsageTrack } from './workspace-usage.ts'
@@ -216,13 +218,13 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
   )
 }
 
-/** The Branches a Workspace can mount: the project's, without main (LayerFS refuses to mount it). */
+/** The Branches a Workspace can mount: the project's, without main (LayerFS refuses to mount it); null until `project`'s are read. */
 function useBranches(project: string | null | undefined): { names: string[] | null, error: unknown } {
   const { api } = useMachinesContext()
-  const [names, setNames] = useState<string[] | null>(null)
-  const [error, setError] = useState<unknown>(null)
+  // tagged with the project they were read for, so a switch never shows the last project's
+  const [read, setRead] = useState<{ project: string, names: string[] | null, error: unknown } | null>(null)
   useEffect(() => {
-    if (!project) { setNames([]); return }
+    if (!project) return
     let live = true
     void (async () => {
       try {
@@ -232,34 +234,65 @@ function useBranches(project: string | null | undefined): { names: string[] | nu
           all.push(...listed.items.map((b: { name: string }) => b.name))
           pos = listed.next ?? null
         }
-        if (live) setNames(all.filter((b) => b !== 'main'))
-      } catch (e) { if (live) setError(e) }
+        if (live) setRead({ project, names: all.filter((b) => b !== 'main'), error: null })
+      } catch (e) { if (live) setRead({ project, names: null, error: e }) }
     })()
     return () => { live = false }
   }, [api, project])
-  return { names, error }
+  if (!project) return { names: [], error: null }
+  return read?.project === project ? { names: read.names, error: read.error } : { names: null, error: null }
+}
+
+/**
+ * The projects a Workspace of `info` can come from: a SQLite project whose
+ * Store is on the Sandbox's machine, or any PostgreSQL project (LayerFS refuses
+ * a machine it cannot reach the database from). The Sandbox's own projects and
+ * Stores first; null while they are read.
+ */
+function useMountableProjects(info: SandboxInfo): { list: ProjectSummary[] | null, error: unknown } {
+  const { projects } = useMachinesContext()
+  const [list, setList] = useState<ProjectSummary[] | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => {
+    let live = true
+    projects().then((all) => { if (live) setList(all) }, (e) => { if (live) setError(e) })
+    return () => { live = false }
+  }, [projects])
+  const sorted = useMemo(() => {
+    if (!list) return null
+    const own = new Set(sandboxProjects(info)), stores = new Set(sandboxStores(info))
+    const rank = (p: ProjectSummary) => (own.has(p.key) ? 0 : stores.has(projectRef(p.key).store ?? '') ? 1 : 2)
+    return list
+      .filter((p) => p.kind === 'postgresql' || !info.machine || !p.machine || p.machine === info.machine)
+      .sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key))
+  }, [list, info])
+  return { list: sorted, error }
 }
 
 export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { info: SandboxInfo, taken: string[], onCancel: () => void, onMounted: (ws: string) => void, hideTitle?: boolean }): ReactNode {
   const { t, api, refusal } = useMachinesContext()
-  const branches = useBranches(info.project)
+  const projects = useMountableProjects(info)
+  const [project, setProject] = useState<string>('')
+  useEffect(() => { if (!project && projects.list?.length) setProject(projects.list[0]!.key) }, [project, projects.list])
+  const branches = useBranches(project)
   const [branch, setBranch] = useState<string>('')
   const [fresh, setFresh] = useState('')
   const [name, setName] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  useEffect(() => { if (!branch && branches.names) setBranch(branches.names[0] ?? NEW_BRANCH) }, [branch, branches.names])
+  useEffect(() => { if (!branch && project && branches.names) setBranch(branches.names[0] ?? NEW_BRANCH) }, [branch, project, branches.names])
   const isNew = branch === NEW_BRANCH
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const target = isNew ? fresh.trim() : branch
+    if (!project) { setProblem(t('wsProjectNone')); return }
     if (!target) { setProblem(t('termBranchRequired')); return }
     if (isNew && (!NAME.test(target) || target === 'main')) { setProblem(t('termNameInvalid')); return }
     if (name && !NAME.test(name)) { setProblem(t('termNameInvalid')); return }
     setProblem(null); setBusy(true); setError(null)
     try {
-      const made = await api.call<{ workspace?: string, path?: string }>('POST', `/api/sandboxes/${enc(info.name)}/workspaces`, { branch: target, fork: isNew, ...(name ? { name } : {}) })
+      const made = await api.call<{ workspace?: string, path?: string }>('POST', `/api/sandboxes/${enc(info.name)}/workspaces`, { project, branch: target, fork: isNew, ...(name ? { name } : {}) })
       onMounted(mountedWorkspace(info.name, made, name, target))
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
@@ -267,8 +300,12 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   return (
     <form className={css.newForm} onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
       {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
+      <Field label={t('wsProject')} hint={projects.list && !projects.list.length ? t('wsProjectNone') : undefined}>
+        <MenuSelect value={project} options={(projects.list ?? []).map((p) => ({ value: p.key, label: p.key }))} placeholder={projects.list ? t('chooseProject') : t('projectsLoading')}
+          onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setFresh('') } setProblem(null) }} label={t('wsProject')} disabled={busy || !projects.list?.length} />
+      </Field>
       <Field label={t('termBranch')}>
-        <MenuSelect value={branch} options={options} onChange={(v) => { setBranch(v); setProblem(null) }} label={t('termBranch')} disabled={busy || !branches.names} />
+        <MenuSelect value={branch} options={options} onChange={(v) => { setBranch(v); setProblem(null) }} label={t('termBranch')} disabled={busy || !project || !branches.names} />
       </Field>
       {isNew && (
         <Field label={t('termBranchName')}>
@@ -279,6 +316,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
         <Input className={touchField} value={name} onChange={(e) => { setName(e.target.value); setProblem(null) }} aria-label={t('termWsName')} spellCheck={false} disabled={busy}
           aria-invalid={!!name && taken.includes(name)} />
       </Field>
+      {projects.error != null && <Refusal error={projects.error} labels={refusal} compact />}
       {branches.error != null && <p className={css.formError}>{t('termBranchesFailed')}</p>}
       {problem && <p className={css.formError}>{problem}</p>}
       {error != null && <Refusal error={error} labels={refusal} compact />}

@@ -807,10 +807,15 @@ test('live: a Sandbox, a forked side Branch mounted in it, its status, unmount a
   execFileSync(pin.cli, ['store', 'create', 'sbd', '--machine', sandboxHost], { env, timeout: 120_000 })
   execFileSync(pin.cli, ['project', 'init', 'sbd/demo', src], { env, timeout: 120_000 })
   await ok('POST', `/api/projects/${key}/sandboxes`, { name: 'rtsb' })
-  const ws = await ok('POST', '/api/sandboxes/rtsb/workspaces', { branch: 'side', fork: true, name: 'w' })
+  // records layout 4: the mount names the project (an earlier CLI reads it from the Sandbox)
+  const ws = await ok('POST', '/api/sandboxes/rtsb/workspaces', { project: 'sbd/demo', branch: 'side', fork: true, name: 'w' })
   assert.equal(ws.branch ?? 'side', 'side')
   const sb = await ok('GET', '/api/sandboxes/rtsb')
   assert.equal(sb.workspaces.length, 1)
+  if (R.util.featuresOf(await R.cli.discover({ cli: pin.cli })).sandboxEnvironments) {
+    assert.deepEqual([sb.stores, sb.projects, sb.workspaces[0].project, sb.legacy], [['sbd'], ['sbd/demo'], 'sbd/demo', undefined])
+    assert.deepEqual(sb.daemons.map((d) => [d.store, d.started]), [['sbd', true]])
+  }
   const handle = sb.workspaces[0].ws
   await ok('GET', `/api/workspaces/${encodeURIComponent(handle)}/status`)
   const main = await http('POST', '/api/sandboxes/rtsb/workspaces', { branch: 'main' })

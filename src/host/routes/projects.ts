@@ -12,8 +12,12 @@
  *                 Store's facts, no Sandbox asked
  *   sandboxes     sandbox.list; Workspaces are not read (`unread`), the client asks
  *                 GET /api/sandboxes/:name (sandbox.get) for each it shows
- *   createSandbox sandbox.create(key, name, { machine, image }), after
- *                 machine.start with `start`, as a job with `background`
+ *   createSandbox the project's Sandbox: createEnvironment on the machine its
+ *                 Store's Sandboxes run on, then (`mount`) workspace.mount of
+ *                 the Branch into it (records layout 4: no Sandbox is bound to
+ *                 a project; LayerFS before it: sandbox.create(key, name))
+ *   createEnvironment sandbox.create(name, { machine, image, workspaces }),
+ *                 after machine.start with `start`, as a job with `background`
  *   closeSandbox  sandbox.remove(name, { force })
  *   commits       commit.list, newest first, each Commit's changed paths from
  *                 commit.diff against its parent
@@ -32,10 +36,13 @@ import { StorageObservations } from './storage-observations.ts'
 import { ProjectStorageLedgers } from './project-storage.ts'
 import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { READ_TIMEOUT_MS } from '../layerfs/cli.ts'
-import { HOST_MACHINE, companionsOf, machineRows, msAt, opOf } from '../layerfs/machine-records.ts'
+import { HOST_MACHINE, companionsOf, isHostName, machineRows, msAt, opOf } from '../layerfs/machine-records.ts'
 import { Answer, PAGE, cliFeatures, fixOf, invalidateSandbox, keyOf, pages, projectRef, refuse, sandboxObservation, type RouteHost } from './util.ts'
 import { processOf, usageOf, type Usage } from './observed.ts'
 import { SandboxCreates, type Report } from './sandbox-creates.ts'
+import { legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
+
+export { legacySandbox, workspaceProjects, workspaceRecords }
 
 /** Calls in flight at once for one answer (stats, diffs). */
 const WIDTH = 4
@@ -171,10 +178,22 @@ export function sessionOfSandbox(name: string, sessions: Record<string, any> | u
  * pending_merge, commands }`; `stats.workspaces` adds its overlay and usage.
  * `sessionOf` names the conversation that owns this Sandbox, when one does
  * (`sessionId`); it is passed in so the function stays a pure row shaper.
+ *
+ * Records layout 4: a Sandbox is bound to no project. `stores` are the Stores
+ * its daemons serve (list and get), `daemons` one row per daemon (get only),
+ * and each Workspace's `project` comes from `projects` (a `workspace list
+ * --detail` read, {@link workspaceProjects}); `projects` are those of its
+ * Workspaces. `project` is only an earlier build's (layout 3) single project.
+ * `legacy` marks a layout-3 Sandbox: this LayerFS never runs it, and removing
+ * it (its records only) is the one fix.
  */
-export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?: (name: string) => string | undefined) {
+export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?: (name: string) => string | undefined, projects?: ReadonlyMap<string, string> | null) {
   const name = String(s.sandbox ?? s.name)
   const sessionId = sessionOf?.(name)
+  const stores = Array.isArray(s.stores) ? [...new Set<string>(s.stores.filter((x: unknown): x is string => typeof x === 'string' && !!x))] : []
+  const projectOf = (handle: string): string | null => projects?.get(handle) ?? null
+  const known = new Set<string>()
+  if (projects) for (const [handle, project] of projects) if (handle.startsWith(`${name}:`)) known.add(project)
   const stats = s.stats && typeof s.stats === 'object' ? s.stats : null
   const perWorkspace = new Map<string, any>((Array.isArray(stats?.workspaces) ? stats.workspaces : []).map((w: any) => [String(w?.workspace), w]))
   return {
@@ -186,7 +205,11 @@ export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?:
     ...companionsOf(s),
     backend: s.backend ?? null,
     route: s.route ?? null,
-    project: s.project ?? null,
+    project: typeof s.project === 'string' && s.project ? s.project : null,
+    stores,
+    projects: [...known].sort(),
+    ...(Array.isArray(s.daemons) ? { daemons: s.daemons.filter((d: any) => typeof d?.store === 'string').map(daemonOf) } : {}),
+    ...(legacySandbox(s) ? { legacy: true } : {}),
     image: s.image ?? null,
     machine: s.machine ?? null,
     created: msAt(s.created_at),
@@ -196,7 +219,7 @@ export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?:
     workspaces: (workspaces ?? []).filter((w) => typeof w?.workspace === 'string').map((w) => {
       const handle = String(w.workspace)
       return {
-        ws: handle, name: handle.slice(handle.indexOf(':') + 1), branch: w.branch ?? '', path: w.path ?? null,
+        ws: handle, name: handle.slice(handle.indexOf(':') + 1), branch: w.branch ?? '', project: (typeof w.project === 'string' && w.project) || projectOf(handle), path: w.path ?? null,
         state: typeof w.state === 'string' ? w.state : 'ready', op: opOf(w.op), ...companionsOf(w),
         // `sandbox get` names no Commit for a fork that has none of its own; its Layer is the base, as `workspace status` names it
         base: w.commit ?? w.base_layer ?? null, baseLayer: w.base_layer ?? null, headMovedSinceMount: w.branch_moved ?? null, pendingMerge: w.pending_merge ?? null,
@@ -210,6 +233,30 @@ export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?:
     ...(workspaces ? {} : { unread: true }),
   }
 }
+
+/** One daemon of a layout-4 Sandbox (`sandbox get --detail` `daemons[]`): its Store, its K, and whether it runs. */
+export interface SandboxDaemon {
+  store: string
+  /** K: the Workspaces it holds at most, as recorded when it started. */
+  workspaces: number | null
+  /** False while a mount starts it. */
+  started: boolean
+  /** Workspaces mounted when it answered. */
+  mounted: number | null
+  /** A host daemon that ended itself idle. */
+  ended: boolean
+  /** Why it did not answer. */
+  message: string | null
+}
+
+const daemonOf = (d: any): SandboxDaemon => ({
+  store: String(d.store),
+  workspaces: Number.isSafeInteger(d.workspaces) ? d.workspaces : null,
+  started: d.started !== false,
+  mounted: Number.isSafeInteger(d.mounted) ? d.mounted : null,
+  ended: d.ended === true,
+  message: typeof d.message === 'string' && d.message ? d.message : null,
+})
 
 /** One command LayerFS says is running in a Workspace (sandbox.get `running`), whoever started it. */
 export interface RunningCommand {
@@ -617,6 +664,7 @@ export class Projects {
           }),
       pages((p) => this.lfs.sandbox.list({ project, ...p, detail: true })).catch((error: any) => (this.log(`[host] sandbox.list of ${project}: ${error?.message ?? error}`), [] as any[])),
     ])
+    const named = await this.namedWorkspaces(sandboxes)
     const facts = companionsOf(status)
     const storeFacts = { storeState: status?.state ?? null, storeOp: opOf(status?.op), storeBlockedBy: facts.blockedBy ?? null, storeReason: facts.reason ?? null, storeFix: facts.fix ?? null }
     // the Store's size is `store get --with stats` (it opens the Store): the Storage tab reads it
@@ -626,7 +674,7 @@ export class Projects {
         project: { ...this.summary(record), ...storeFacts, refusal: listed.refused },
         branches: [],
         layers: [],
-        sandboxes: sandboxes.map((s) => sandboxInfo(s, null, this.sessionOf)),
+        sandboxes: sandboxes.map((s) => sandboxInfo(s, null, this.sessionOf, named)),
         last: null,
         commits: null,
         store,
@@ -641,7 +689,7 @@ export class Projects {
       branches: branchInfos(listed),
       // 2.0 lists none of main's Layers but its newest (§9 Q3)
       layers: main?.commit ? [{ id: main.commit, message: '', at: null, from: null }] : [],
-      sandboxes: sandboxes.map((s) => sandboxInfo(s, null, this.sessionOf)),
+      sandboxes: sandboxes.map((s) => sandboxInfo(s, null, this.sessionOf, named)),
       last: null,
       commits: null,
       store,
@@ -654,64 +702,100 @@ export class Projects {
   async sandboxes(key: string) {
     const { key: project } = projectRef(key)
     const listed = await pages((p) => this.lfs.sandbox.list({ project, ...p, detail: true }))
-    return listed.map((s) => sandboxInfo(s, null, this.sessionOf))
+    const named = await this.namedWorkspaces(listed)
+    return listed.map((s) => sandboxInfo(s, null, this.sessionOf, named))
+  }
+
+  /** The projects of the Workspaces `rows` list ({@link workspaceProjects}); none read when no row lists a Workspace. */
+  private async namedWorkspaces(rows: any[]): Promise<Map<string, string>> {
+    if (!rows.some((r) => Array.isArray(r?.workspaces) ? r.workspaces.length > 0 : r?.workspaces_not_listed === true)) return new Map()
+    return workspaceProjects(this.lfs)
   }
 
   /**
-   * A new Sandbox of the project: `{ name, machine?, image?, mount?, start?, background? }`
+   * A new Sandbox for the project: `{ name, machine?, image?, workspaces?, mount?, start?, background? }`
    * (docs/specs/sandbox-images.md §4.1). A sqlite project's Sandboxes run on
    * its Store's machine (another is Unsupported); a PostgreSQL project's on
    * `machine` when one is named (any machine whose platform runs PostgreSQL
    * Sandboxes; LayerFS refuses the rest), else placement.ts's order (its
    * last machine, a machine its database was reached from, the host machine; never a
-   * broken or stopped one).
+   * broken or stopped one). Records layout 4 binds no Sandbox to the project:
+   * this is {@link createEnvironment} on that machine, then `mount` (a side
+   * Branch) mounted from the project into it ("Continue in a new Sandbox").
+   */
+  async createSandbox(key: string, body: any = {}) {
+    const record = await this.record(key)
+    const project = keyOf(record)
+    // a sqlite project's Sandboxes run on its Store's machine (LayerFS's default); a PostgreSQL one's on the machine named, else placement.ts's
+    // (null: none named, and LayerFS's refusal, with its attach fix or `next.machines`, is the answer)
+    const storeName = String(record.store ?? project.split('/')[0])
+    const storeRecord: any = await this.lfs.store.get(storeName, { detail: true }).catch(() => null)
+    const postgresql = (storeRecord?.engine ?? record.engine) === 'postgresql'
+    let machine: string | null = storeRecord?.machine ?? record.machine ?? null
+    if (postgresql) {
+      const named = typeof body?.machine === 'string' && body.machine ? body.machine : null
+      if (!named) {
+        const sandboxes = await this.lfs.sandbox.list({ project, detail: true }).then((r: any) => r?.items ?? [], () => [])
+        machine = pgPlacement(await machineRows(this.lfs), { last: lastUsed(sandboxes), attached: attachedFrom(storeRecord) })
+      } else machine = named
+    }
+    return this.createEnvironment({ ...(body ?? {}), project, machine, legacyMachine: postgresql && machine ? machine : null })
+  }
+
+  /**
+   * A new Sandbox: `{ name, machine?, image?, workspaces?, start?, background?, project?, mount? }`
+   * (`POST /api/sandboxes`). Records layout 4: an environment on `machine`
+   * (default: this host's machine) bound to no project; its first mount from a
+   * Store starts that Store's daemon in it. `workspaces` is K, the Workspaces
+   * each of its daemons holds (1 to 256; default: the machine's, else 16).
+   * With `project` and `mount` (a side Branch), the Branch is mounted into it
+   * once it runs (phase `mount`).
    *
    * `image` is a string. Until the pinned CLI declares references (Stage 1,
    * `imageRefs`), only a full `sha256:` digest is taken: anything else is
    * refused 501 `Unsupported` with `detail.need: 'image-refs'`, since the CLI
-   * would drop it silently. `mount` names a side Branch to mount at creation
-   * (`sandbox create --mount`). `start: true` runs machine.start first (the
+   * would drop it silently. `start: true` runs machine.start first (the
    * "Start and create" button). `background: true` answers `202 { creation }`
    * and runs the create as a job ({@link SandboxCreates}); without it the
    * route waits and answers sandbox.create's result.
    */
-  async createSandbox(key: string, body: any = {}) {
-    const record = await this.record(key)
+  async createEnvironment(body: any = {}) {
     const { name, image, mount: rawMount } = body ?? {}
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'A Sandbox needs a name.')
+    const project = typeof body.project === 'string' && body.project ? projectRef(body.project).key : undefined
     let mount: string | undefined
     if (rawMount !== undefined && rawMount !== null && rawMount !== '') {
       checkBranch(rawMount)
       if (rawMount === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
+      if (!project) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
       mount = rawMount
     }
-    // a sqlite project's Sandboxes run on its Store's machine (LayerFS's default); a PostgreSQL one's on the machine named, else placement.ts's
-    // (null: none named, and LayerFS's refusal, with its attach fix or `next.machines`, is the answer)
-    const storeName = String(record.store ?? keyOf(record).split('/')[0])
-    const storeRecord: any = await this.lfs.store.get(storeName, { detail: true }).catch(() => null)
-    const postgresql = (storeRecord?.engine ?? record.engine) === 'postgresql'
-    let machine: string | null = storeRecord?.machine ?? record.machine
-    if (postgresql) {
-      const named = typeof body.machine === 'string' && body.machine ? body.machine : null
-      if (!named) {
-        const sandboxes = await this.lfs.sandbox.list({ project: keyOf(record), detail: true }).then((r: any) => r?.items ?? [], () => [])
-        machine = pgPlacement(await machineRows(this.lfs), { last: lastUsed(sandboxes), attached: attachedFrom(storeRecord) })
-      } else machine = named
+    let workspaces: number | undefined
+    if (body.workspaces !== undefined && body.workspaces !== null && body.workspaces !== '') {
+      const k = Number(body.workspaces)
+      if (!Number.isSafeInteger(k) || k < 1 || k > 256) throw refuse(400, 'InvalidInput', 'Workspaces per daemon is a whole number from 1 to 256.')
+      workspaces = k
     }
+    const machine: string | null = typeof body.machine === 'string' && body.machine ? body.machine : null
     if (image !== undefined && image !== null && image !== '' && typeof image !== 'string') throw refuse(400, 'InvalidInput', 'Name the image as a string: its id (a sha256 digest) or a reference.')
     const picked = typeof image === 'string' && image ? image : undefined
     const features = await cliFeatures(this.host)
     if (picked && !DIGEST.test(picked) && features.imageStage < 1) {
       throw Object.assign(refuse(501, 'Unsupported', `The pinned LayerFS CLI takes a Sandbox image only by its full sha256 digest, not ${JSON.stringify(picked)}. Pick an image from the list, or pin a LayerFS that takes image references.`), { detail: { need: 'image-refs' } })
     }
+    if (!features.sandboxEnvironments) {
+      if (!project) throw Object.assign(refuse(501, 'Unsupported', 'The pinned LayerFS CLI binds each Sandbox to one project: pin a LayerFS whose Sandboxes take Workspaces from any project.'), { detail: { need: 'sandbox-environments' } })
+      if (workspaces !== undefined) throw Object.assign(refuse(501, 'Unsupported', 'The pinned LayerFS CLI takes no Workspaces per daemon.'), { detail: { need: 'sandbox-environments' } })
+    }
     // Stage 1: a Docker image whose copy cannot fit is refused before the export starts (D8), in LayerFS's own `Capacity` shape (its refusal is the real answer)
-    if (picked && features.imageStage === 1 && machine) {
-      const short = await this.spaceFor(String(machine), picked)
-      if (short) throw Object.assign(refuse(507, 'Capacity', `${picked} needs ${short.need} bytes on ${machine}; it has ${short.free} free.`), { detail: { needed_bytes: short.need, free_bytes: short.free, path: null }, fix: `layerfs machine prune ${machine} --unused` })
+    const target = machine ?? HOST_MACHINE
+    if (picked && features.imageStage === 1) {
+      const short = await this.spaceFor(target, picked)
+      if (short) throw Object.assign(refuse(507, 'Capacity', `${picked} needs ${short.need} bytes on ${target}; it has ${short.free} free.`), { detail: { needed_bytes: short.need, free_bytes: short.free, path: null }, fix: `layerfs machine prune ${target} --unused` })
     }
     const start = body.start === true
-    const project = keyOf(record)
-    const input = { project, name, machine: machine ?? '', ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...(start ? { start: true } : {}) }
+    const input = { ...(project ? { project } : {}), name, machine: machine ?? '', ...(picked ? { image: picked } : {}), ...(workspaces ? { workspaces } : {}), ...(mount ? { mount } : {}), ...(start ? { start: true } : {}) }
+    const legacyMachine: string | null = typeof body.legacyMachine === 'string' && body.legacyMachine ? body.legacyMachine : null
     const run = async (report: Report) => {
       if (start && input.machine) {
         report({ phase: 'machine' })
@@ -721,9 +805,20 @@ export class Projects {
       await this.host.ensureHostDaemon()
       // the CLI's create phases (inspect, lock, export, send, unpack, start) as the job's, bytes while a phase reports them
       const progress = features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}
-      const made = await this.lfs.sandbox.create(project, name, { ...(postgresql && machine ? { machine } : {}), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...progress })
-      this.sandboxCreates.created(project, name)
+      let made: any
+      if (features.sandboxEnvironments) {
+        // the host machine is LayerFS's default: named only when it is another
+        const on = machine && !isHostName(machine) ? { machine } : {}
+        made = await this.lfs.sandbox.create(name, { ...on, ...(picked ? { image: picked } : {}), ...(workspaces ? { workspaces } : {}), ...progress })
+      } else {
+        made = await this.lfs.sandbox.create(project, name, { ...(legacyMachine ? { machine: legacyMachine } : {}), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...progress })
+      }
+      this.sandboxCreates.created(name)
       this.sandboxMade(name)
+      if (mount && project && features.sandboxEnvironments) {
+        report({ phase: 'mount' })
+        try { await this.lfs.workspace.mount(project, mount, { sandbox: name }) } finally { this.forget(name) }
+      }
       return made
     }
     if (body.background === true) return new Answer(202, { creation: this.sandboxCreates.admit(input, run) })
@@ -742,8 +837,11 @@ export class Projects {
   /** One Sandbox with its Workspaces (sandbox.get). */
   async sandbox(name: string) {
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
-    const record = await sandboxObservation(this.lfs, name)
-    const info = sandboxInfo({ ...record, sandbox: record?.sandbox ?? name }, Array.isArray(record?.workspaces) ? record.workspaces : [], this.sessionOf)
+    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name)])
+    const named = new Map([...records].filter((e): e is [string, string] => !!e[1]))
+    // an earlier build's Sandbox: `sandbox get` asks it nothing (no daemons), its Workspace records remain
+    const legacy = legacySandbox(record, [...records.keys()].filter((ws) => ws.startsWith(`${name}:`)).length)
+    const info = sandboxInfo({ ...record, sandbox: record?.sandbox ?? name, ...(legacy ? { legacy: true } : {}) }, Array.isArray(record?.workspaces) ? record.workspaces : [], this.sessionOf, named)
     // running commands: which ones this host's Sandbox pages started (by exact exec id), and whose session a tag names
     const tags = new Set<string>()
     for (const w of info.workspaces) for (const r of w.running ?? []) if (r.tag) tags.add(r.tag)
@@ -762,20 +860,30 @@ export class Projects {
   ownExec?: (ws: string, execId: string) => boolean
 
   /**
-   * Mounts a Workspace in Sandbox `name`: `{ branch, fork?, name? }`. Only
-   * side Branches are mounted (owner D14: mounting main is refused), so
-   * `fork: true` first forks `branch` from main. Answers workspace.mount's result.
+   * Mounts a Workspace in Sandbox `name`: `{ project, branch, fork?, name? }`.
+   * Records layout 4: the mount names the project (`workspace mount <project>
+   * <branch> --sandbox S`), and its first mount from a Store starts that
+   * Store's daemon in the Sandbox. Only side Branches are mounted (owner D14:
+   * mounting main is refused), so `fork: true` first forks `branch` from main.
+   * An earlier LayerFS (one project per Sandbox) takes no `project`. Answers
+   * workspace.mount's result.
    */
-  async mount(sandbox: string, { branch, fork = false, name }: any = {}) {
+  async mount(sandbox: string, { project: rawProject, branch, fork = false, name }: any = {}) {
     if (typeof sandbox !== 'string' || !sandbox) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
     checkBranch(branch)
     if (branch === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
     const lfs = this.lfs
-    if (fork) {
-      const { project } = await lfs.sandbox.get(sandbox, { detail: true })
-      await lfs.branch.fork(project, branch, 'main')
-    }
-    try { return await lfs.workspace.mount(sandbox, branch, name ? { name } : {}) } finally { invalidateSandbox(lfs, sandbox) }
+    const environments = (await cliFeatures(this.host)).sandboxEnvironments
+    let project = typeof rawProject === 'string' && rawProject ? projectRef(rawProject).key : null
+    // an earlier LayerFS's Sandbox has one project: read only to fork a Branch of it
+    if (!environments && fork && !project) project = (await lfs.sandbox.get(sandbox, { detail: true }))?.project ?? null
+    if (!project && (environments || fork)) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
+    if (fork) await lfs.branch.fork(project, branch, 'main')
+    try {
+      return environments
+        ? await lfs.workspace.mount(project, branch, { sandbox, ...(name ? { name } : {}) })
+        : await lfs.workspace.mount(sandbox, branch, name ? { name } : {})
+    } finally { invalidateSandbox(lfs, sandbox) }
   }
 
   /** workspace.unmount(ws, { discard, force }): refused while it has changes unless discarded, and while busy unless forced. */
@@ -789,9 +897,18 @@ export class Projects {
   async closeSandbox(name: string, { force = false } = {}) {
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox to close.')
     // A session's Sandbox holds its mounted Workspace: save a checkpoint and close it as the session does.
-    if (!force && await this.host.closeSessionSandbox?.(name).finally(() => this.forget(name))) {
-      this.sandboxClosedHook?.(name)
-      return { ok: true, outcome: 'removed', sandbox: name, unmounted: [], session: true }
+    // An earlier build's Sandbox (records layout 3) runs nothing here, so nothing can be saved from it:
+    // its refusal (`Unsupported`, "earlier build") falls through to removing its records.
+    if (!force) {
+      let closed = false
+      try { closed = !!await this.host.closeSessionSandbox?.(name) } catch (error: any) {
+        if (!legacySandbox(error)) throw error
+        force = true
+      } finally { this.forget(name) }
+      if (closed) {
+        this.sandboxClosedHook?.(name)
+        return { ok: true, outcome: 'removed', sandbox: name, unmounted: [], session: true }
+      }
     }
     const result = await this.lfs.sandbox.remove(name, { detail: true, ...(force ? { force: true } : {}) }).finally(() => this.forget(name))
     await this.host.sandboxClosed?.(name)

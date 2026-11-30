@@ -278,7 +278,7 @@ export type MachinesView =
   | {
     available: true
     machines: { name: string, platform: string, state: string, supports?: MachineSupports }[]
-    sandboxes: { name: string, machine: string | null, project: string | null, state?: string }[]
+    sandboxes: { name: string, machine: string | null, project: string | null, stores?: string[], projects?: string[], state?: string }[]
     live: Record<string, { freeDisk: number | null }>
   }
   | { available: false, reason: string }

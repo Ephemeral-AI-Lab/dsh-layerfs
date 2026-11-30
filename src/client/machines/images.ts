@@ -5,7 +5,7 @@
  * a background create's phase in words (docs/specs/sandbox-images.md §5).
  */
 import type { MachinesKey } from './locale.ts'
-import { bytes, projectRef, sandboxCreating, type Creation, type DockerImage, type ImageLoad, type ImageReason, type MachineSandbox, type ReadyImage, type SandboxImagesView, type Words } from './model.ts'
+import { bytes, projectRef, sandboxCreating, sandboxProjects, type Creation, type DockerImage, type ImageLoad, type ImageReason, type MachineSandbox, type ReadyImage, type SandboxImagesView, type Words } from './model.ts'
 
 const words = (key: MachinesKey, values?: Record<string, string>): Words => (values ? { key, values } : { key })
 
@@ -156,8 +156,8 @@ export interface SandboxGroup { project: string, rows: MachineSandbox[], creatin
 /** The project a Sandbox or a create is grouped under: its project's name, '' for none recorded. */
 export const groupOf = (project: string | null | undefined): string => (project ? projectRef(project).name : '')
 
-/** The Store a create's row names (its `input.project` is `<store>/<project>`), as a real row names its own. */
-export const creationStore = (c: Pick<Creation, 'input'>): string => projectRef(c.input.project).store ?? ''
+/** The Store a create's row names (its `input.project`, when it mounts a project's Branch, is `<store>/<project>`), as a real row names its own; '' for a Sandbox that mounts nothing yet. */
+export const creationStore = (c: Pick<Creation, 'input'>): string => (c.input.project ? projectRef(c.input.project).store ?? '' : '')
 
 /**
  * The background creates of Sandboxes on a machine, newest first: running,
@@ -191,7 +191,7 @@ export function sandboxGroups(rows: readonly MachineSandbox[], creating: readonl
     if (!g) groups.set(project, g = { project, rows: [], creating: [] })
     return g
   }
-  for (const b of rows) at(groupOf(b.project)).rows.push(b)
+  for (const b of rows) { const projects = sandboxProjects(b); at(projects.length === 1 ? groupOf(projects[0]) : '').rows.push(b) }
   for (const c of creating) at(groupOf(c.input.project)).creating.push(c)
   const all = [...groups.values()]
   return [...all.filter((g) => !g.rows.length), ...all.filter((g) => g.rows.length)]

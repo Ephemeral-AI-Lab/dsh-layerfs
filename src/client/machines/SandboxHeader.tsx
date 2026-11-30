@@ -16,7 +16,7 @@ import { dateTime } from '../ui/locale-sync.ts'
 import { useMachinesContext } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { SandboxGlyph } from './icons.tsx'
-import type { MachineInfo, MachineSandbox, SandboxInfo, SandboxState as SandboxUiState } from './model.ts'
+import { sandboxPlace, type MachineInfo, type MachineSandbox, type SandboxInfo, type SandboxState as SandboxUiState } from './model.ts'
 import { PowerButton, useMachineRun } from './parts.tsx'
 import { NewSandboxDialog, sandboxContinueState, type useClose } from './Sandboxes.tsx'
 import { SandboxState } from './SandboxState.tsx'
@@ -67,7 +67,9 @@ export function SandboxHeader({
 
   const stopped = uiState === 'stopped'
   const transitioning = uiState === 'creating' || uiState === 'deleting'
-  const { project, branches, dialogProps } = sandboxContinueState({ name, info, listed })
+  const { branches, dialogProps } = sandboxContinueState({ name, info, listed })
+  // records layout 4: what it holds (its Workspaces' projects, else the Stores its daemons serve)
+  const place = sandboxPlace(info ?? listed ?? {})
   const rawCreated = info?.created
   const created = rawCreated != null ? dateTime(rawCreated < 1e12 ? rawCreated * 1000 : rawCreated) : null
 
@@ -127,7 +129,7 @@ export function SandboxHeader({
       intro={(
         <span className={css.metaClip}>
           <span className={css.mHeadMeta} data-sandbox-meta>
-            {project && <span className={css.sbMetaMono}>{project}</span>}
+            {place && <span className={css.sbMetaMono} data-sandbox-place>{place}</span>}
             {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
             <span><LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton></span>
             {created && <span>{t('metaCreated', { date: created })}</span>}

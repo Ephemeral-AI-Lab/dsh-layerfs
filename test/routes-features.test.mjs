@@ -46,7 +46,7 @@ const viewLfs = (extra = {}, sandboxes = []) => ({
 const NO_INSPECT = { machineLog: false, sandboxLog: false, files: false, machineFiles: false, machineStats: false }
 /** The features read from one call or option each (layerfs-project#164, #180): absent from this table's CLIs. */
 const NO_OBSERVE = { machineSpace: false, storeUpgrade: false, storeFormat: false, formats: null }
-const NONE = { forceStop: false, images: false, imageLoad: false, imagePrune: false, imageRefs: false, createProgress: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE }
+const NONE = { forceStop: false, images: false, imageLoad: false, imagePrune: false, imageRefs: false, createProgress: false, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE }
 
 test('features: the machines view says what the pinned CLI has, Stage 1 only with every piece', async () => {
   const pinned = fixture(viewLfs())
@@ -55,8 +55,8 @@ test('features: the machines view says what the pinned CLI has, Stage 1 only wit
   try {
     assert.deepEqual((await pinned.http('GET', '/api/machines')).body.features, NONE)
     // no `sandbox-runtime` identity feature: everything else is there, still Stage 0 (D11)
-    assert.deepEqual((await almost.http('GET', '/api/machines')).body.features, { forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE })
-    assert.deepEqual((await full.http('GET', '/api/machines')).body.features, { forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, sandboxRuntime: true, imageStage: 1, inspect: NO_INSPECT, ...NO_OBSERVE })
+    assert.deepEqual((await almost.http('GET', '/api/machines')).body.features, { forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE })
+    assert.deepEqual((await full.http('GET', '/api/machines')).body.features, { forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, sandboxEnvironments: false, sandboxRuntime: true, imageStage: 1, inspect: NO_INSPECT, ...NO_OBSERVE })
   } finally { pinned.close(); almost.close(); full.close() }
 })
 
@@ -73,6 +73,12 @@ test('features: featuresOf reads the call table and identity; `image` of kind te
   assert.deepEqual([upgraded.storeUpgrade, upgraded.storeFormat, upgraded.formats], [true, true, { sqlite: 3, postgresql: 4 }])
   const half = featuresOf({ calls: [store('get', ['format']), store('list', ['stats'])], identity: { formats: { sqlite: 'x' } } })
   assert.deepEqual([half.storeUpgrade, half.storeFormat, half.formats], [false, false, null], 'format needs both reads; a malformed formats is none')
+  // records layout 4: `workspace mount --sandbox` and a `sandbox create` that names no project
+  const create = (args) => ({ family: 'sandbox', call: 'create', args, options: [{ name: 'machine', kind: 'name' }, { name: 'workspaces', kind: 'int' }] })
+  const mount = { family: 'workspace', call: 'mount', args: [{ name: 'project', kind: 'project' }, { name: 'branch', kind: 'name' }], options: [{ name: 'sandbox', kind: 'name' }] }
+  assert.equal(featuresOf({ calls: [create([{ name: 'name', kind: 'name' }]), mount] }).sandboxEnvironments, true)
+  assert.equal(featuresOf({ calls: [create([{ name: 'project', kind: 'project' }, { name: 'name', kind: 'name' }]), mount] }).sandboxEnvironments, false, 'a create that still names a project is the earlier layout')
+  assert.equal(featuresOf({ calls: [create([{ name: 'name', kind: 'name' }])] }).sandboxEnvironments, false, 'no mount --sandbox, no layout 4')
 })
 
 const hex = (c) => c.repeat(64)

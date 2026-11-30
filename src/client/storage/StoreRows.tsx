@@ -23,6 +23,7 @@
  * from store-rows.ts.
  */
 import { createPortal } from 'react-dom'
+import { sandboxProjects, sandboxStores } from '../machines/model.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
@@ -406,7 +407,7 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
         {shown.map((a) => {
           const record = view.machines.find((m) => m.name === a.machine)
           const status = reachStatus(a.reach, { checking: checking?.has(a.machine), machine: record ? { state: record.state, reason: record.reason ?? null } : null })
-          const boxes = (sandboxes ?? []).filter((b) => b.machine === a.machine && b.project?.startsWith(`${s.name}/`)).length
+          const boxes = (sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
           const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
           const beside = providerBeside(a.machine, provider)
           const busy = boxes ? t('rowDetachBusy', { n: boxes, machine: a.machine }) : null
@@ -451,7 +452,7 @@ function AttachedLines({ s, view, t, on, checking, sandboxes, onMore }: {
         {shown.map((a) => {
           const record = view.machines.find((m) => m.name === a.machine)
           const status = reachStatus(a.reach, { checking: checking.has(a.machine), machine: record ? { state: record.state, reason: record.reason ?? null } : null })
-          const boxes = (sandboxes ?? []).filter((b) => b.machine === a.machine && b.project?.startsWith(`${s.name}/`)).length
+          const boxes = (sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
           const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
           const busy = boxes ? t('rowDetachBusy', { n: boxes, machine: a.machine }) : null
           return (
@@ -494,7 +495,7 @@ export function ProjectsList({ api, s, t, now, sandboxes, onOpenProject, onOpenS
 }): ReactNode {
   const q = useQuery(() => api.call<StoreProjectsView>('GET', `/api/stores/${enc(s.name)}/projects`), [api, s.name],
     { refresh: [s.projects.length, s.size?.bytes], cache: `store-projects:${s.name}` })
-  const running = runningByProject(s.name, (sandboxes ?? []).map((b) => ({ project: b.project ?? null, state: b.state, live: b.live })))
+  const running = runningByProject(s.name, (sandboxes ?? []).flatMap((b) => sandboxProjects(b).map((project) => ({ project, state: b.state, live: b.live }))))
   const rows = (q.data?.projects ?? s.projects.map((name) => ({ name, totals: null, last: null }) as never)).map((p: StoreProjectsView['projects'][number]) => ({
     name: p.name, bytes: p.totals ? p.totals.stored : null,
     // no commit at all; a project with its Init publication only says so

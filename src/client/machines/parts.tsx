@@ -13,7 +13,7 @@ import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
 import { PowerGlyph } from './icons.tsx'
 import type { MachinesKey } from './locale.ts'
-import { BUILT_IN, duration, fixAction, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, unreadableRecord, workerDown, type MachineInfo, type MachineLive } from './model.ts'
+import { BUILT_IN, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, unreadableRecord, workerDown, type MachineInfo, type MachineLive } from './model.ts'
 import { chipOpWords } from './notices.ts'
 import { socketSetting, socketSourceWords, type SocketChoice, type SocketSetting } from './socket.ts'
 import css from './machines.module.css'
@@ -440,7 +440,7 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
           {held.sandboxes.length ? (
             <section>
               <h3 className={css.removeHeldTitle}>{t('removeHeldSandboxes', { n: String(held.sandboxes.length) })}</h3>
-              <ul className={css.removeHeldList}>{held.sandboxes.map((b) => <li key={b.name}><code>{b.name}</code>{b.project ? <span className={css.muted}> · {b.project}</span> : null}</li>)}</ul>
+              <ul className={css.removeHeldList}>{held.sandboxes.map((b) => <li key={b.name}><code>{b.name}</code>{sandboxPlace(b) ? <span className={css.muted}> · {sandboxPlace(b)}</span> : null}</li>)}</ul>
               <p className={css.muted}>{t('removeHeldSandboxesNote')}</p>
             </section>
           ) : null}

@@ -155,7 +155,14 @@ export interface MachineSandbox {
   image?: string | null
   name: string
   machine: string | null
+  /** An earlier LayerFS build's one project (records layout 3); null for a layout-4 Sandbox, which is bound to no project. */
   project: string | null
+  /** Records layout 4: the Stores its daemons serve. */
+  stores?: string[]
+  /** Records layout 4: the projects of its mounted Workspaces (`workspace list --detail`). */
+  projects?: string[]
+  /** An earlier LayerFS build's Sandbox (layout 3): never run again; Remove is its one fix. */
+  legacy?: boolean
   workspaces: number | null
   /** Mounted Workspace Branch names from `sandbox list --detail`, or null when unreadable. */
   branches?: string[] | null
@@ -246,6 +253,8 @@ export interface WorkspaceInfo {
   /** The Workspace's own id (sandbox.get's `workspace`), as a files answer names a Workspace mount. */
   wsId?: string | null
   name?: string | null
+  /** The project it was mounted from (`<store>/<project>`; records layout 4 names it at mount); null when not known. */
+  project?: string | null
   branch: string
   path: string
   activity?: string | null
@@ -334,6 +343,16 @@ export interface SandboxCommand {
   error: { code: string, message: string } | null
 }
 
+/** One daemon of a layout-4 Sandbox (`sandbox get` `daemons[]`): the Store it serves, its K, and whether it runs. */
+export interface SandboxDaemon {
+  store: string
+  workspaces: number | null
+  started: boolean
+  mounted: number | null
+  ended: boolean
+  message: string | null
+}
+
 /** GET /api/sandboxes/<name> (sandbox.get). */
 export interface SandboxInfo {
   id: string
@@ -350,7 +369,16 @@ export interface SandboxInfo {
   observedAt?: number
   backend?: string | null
   route?: string | null
+  /** An earlier LayerFS build's one project (records layout 3); null for a layout-4 Sandbox. */
   project?: string | null
+  /** Records layout 4: the Stores its daemons serve. */
+  stores?: string[]
+  /** Records layout 4: the projects of its mounted Workspaces. */
+  projects?: string[]
+  /** Records layout 4 (`sandbox get`): one daemon per Store it serves. */
+  daemons?: SandboxDaemon[]
+  /** An earlier LayerFS build's Sandbox (layout 3): never run again; Remove is its one fix. */
+  legacy?: boolean
   refusal?: { code: string, message: string, detail?: unknown } | null
   image: string | null
   machine: string | null
@@ -451,7 +479,8 @@ export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export'
 /** A Sandbox create the host runs in the background: the admission answer, `GET /api/sandbox-creates` and `sandbox-progress`. */
 export interface Creation {
   id: string
-  input: { project: string, name: string, machine: string, image?: string, mount?: string, start?: boolean }
+  /** `project` with `mount`: the Branch mounted once it runs; none for a Sandbox that mounts nothing yet (records layout 4). */
+  input: { project?: string, name: string, machine: string, image?: string, workspaces?: number, mount?: string, start?: boolean }
   phase: CreationPhase
   done?: number
   total?: number
@@ -737,11 +766,39 @@ export function storesOn(view: AvailableView, m: MachineInfo): MachineStore[] {
   return [...listed, ...m.stores.filter((name) => !listed.some((s) => s.name === name)).map((name) => ({ name, machine: m.name, projects: 0, size: null }))]
 }
 
-/** A machine's Sandboxes from sandbox.list() (all of them; the record names 20), by project then name; one it omits still shows by name. */
+/**
+ * The projects of a Sandbox's Workspaces (records layout 4: `projects`, from
+ * `workspace list --detail`), else an earlier build's one `project`.
+ */
+export function sandboxProjects(s: { project?: string | null, projects?: readonly string[] | null, workspaces?: unknown }): string[] {
+  const listed = Array.isArray(s.workspaces) ? (s.workspaces as { project?: string | null }[]).map((w) => w?.project).filter((p): p is string => !!p) : []
+  const all = [...(s.projects ?? []), ...listed]
+  if (!all.length && s.project) all.push(s.project)
+  return [...new Set(all)].sort()
+}
+
+/** The Stores a Sandbox's daemons serve (records layout 4: `stores`), else the Store of an earlier build's one `project`. */
+export function sandboxStores(s: { project?: string | null, stores?: readonly string[] | null }): string[] {
+  if (s.stores?.length) return [...new Set(s.stores)].sort()
+  const store = s.project ? projectRef(s.project).store : null
+  return store ? [store] : []
+}
+
+/**
+ * What a Sandbox holds, in a line: its Workspaces' projects (`<store>/<project>`),
+ * else the Stores its daemons serve, else '' (a new Sandbox holds nothing yet).
+ */
+export function sandboxPlace(s: { project?: string | null, projects?: readonly string[] | null, stores?: readonly string[] | null, workspaces?: unknown }): string {
+  const projects = sandboxProjects(s)
+  return projects.length ? projects.join(', ') : sandboxStores(s).join(', ')
+}
+
+/** A machine's Sandboxes from sandbox.list() (all of them; the record names 20), by what they hold then name; one it omits still shows by name. */
 export function sandboxesOn(view: AvailableView, m: MachineInfo): MachineSandbox[] {
   const listed = view.sandboxes.filter((x) => x.machine === m.name)
-  const rows = [...listed, ...m.sandboxes.filter((b) => !listed.some((x) => x.name === b)).map((b) => ({ name: b, machine: m.name, project: null, workspaces: null, branches: null }))]
-  return rows.sort((a, b) => Number(!a.project) - Number(!b.project) || (a.project ?? '').localeCompare(b.project ?? '') || a.name.localeCompare(b.name, undefined, { numeric: true }))
+  const rows: MachineSandbox[] = [...listed, ...m.sandboxes.filter((b) => !listed.some((x) => x.name === b)).map((b) => ({ name: b, machine: m.name, project: null, workspaces: null, branches: null }))]
+  const place = new Map(rows.map((r) => [r.name, sandboxPlace(r)]))
+  return rows.sort((a, b) => Number(!place.get(a.name)) - Number(!place.get(b.name)) || place.get(a.name)!.localeCompare(place.get(b.name)!) || a.name.localeCompare(b.name, undefined, { numeric: true }))
 }
 
 /** The facts line's numbers. */
@@ -1117,7 +1174,7 @@ export function shortSandbox(name: string): string {
  * machine, so every other one is left to Storage.
  */
 export function pgUsable(view: Pick<AvailableView, 'postgresql' | 'sandboxes'>, m: Pick<MachineInfo, 'name'>): MachinePgStore[] {
-  const here = new Set(view.sandboxes.filter((b) => b.machine === m.name && b.project).map((b) => b.project!.split('/')[0]))
+  const here = new Set(view.sandboxes.filter((b) => b.machine === m.name).flatMap((b) => sandboxStores(b)))
   return (view.postgresql ?? []).filter((s) => (s.attached ?? []).some((c) => c.machine === m.name) || here.has(s.name))
 }
 

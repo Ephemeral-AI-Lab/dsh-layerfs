@@ -102,7 +102,7 @@ export interface MachinesFace {
   /** Drop a pending inspect/activity read on the host by its request id (`rid`). */
   cancelInspect: (rid: string) => void
   /** Starts a background create (`background: true`); resolves on admission with its job, or null from a host that created it at once. */
-  createSandbox: (project: string, input: NewSandbox) => Promise<Creation | null>
+  createSandbox: (project: string | null, input: NewSandbox) => Promise<Creation | null>
   /** Sends a failed create's input again (a new job). */
   retryCreation: (creation: Creation) => Promise<Creation | null>
   /** Dismisses a failed create (DELETE /api/sandbox-creates/<id>). */
@@ -116,8 +116,12 @@ export interface MachinesFace {
   openPanel: (id: string) => void
 }
 
-/** What New Sandbox sends: `image` is the picked row's id; `mount` mounts a side Branch at creation; `start` starts a stopped machine first (D5). */
-export interface NewSandbox { name: string, machine: string, image?: string, mount?: string, start?: boolean }
+/**
+ * What New Sandbox sends: `image` is the picked row's id; `workspaces` is K (each daemon's
+ * Workspaces); `mount` mounts a side Branch of the create's project once it runs (records
+ * layout 4: create, then mount); `start` starts a stopped machine first (D5).
+ */
+export interface NewSandbox { name: string, machine: string, image?: string, workspaces?: number, mount?: string, start?: boolean }
 
 const POLL_MS = 15_000
 /** How long progress events settle before the machines view is read again (the data-loading rule). */
@@ -208,7 +212,7 @@ export class MachinesController {
       createSandbox: (project, input) => this.create(project, input),
       retryCreation: async (creation) => {
         const { project, ...input } = creation.input
-        const next = await this.create(project, input)
+        const next = await this.create(project ?? null, input)
         this.drop(creation.id)
         return next
       },
@@ -403,10 +407,15 @@ export class MachinesController {
 
   // ---------- background Sandbox creates ----------
 
-  /** POST the create in the background; the job's row shows at once, before its first event. */
-  private async create(project: string, input: NewSandbox): Promise<Creation | null> {
+  /**
+   * POST the create in the background; the job's row shows at once, before its first event.
+   * Records layout 4: a Sandbox is bound to no project (`POST /api/sandboxes`); with a project
+   * (Continue in a new Sandbox) its route places it on the project's machine and mounts `mount`.
+   */
+  private async create(project: string | null, input: NewSandbox): Promise<Creation | null> {
     try {
-      const answer = await this.api.call<{ creation?: Creation } | null>('POST', `/api/projects/${enc(project)}/sandboxes`, { ...input, background: true })
+      const path = project ? `/api/projects/${enc(project)}/sandboxes` : '/api/sandboxes'
+      const answer = await this.api.call<{ creation?: Creation } | null>('POST', path, { ...input, background: true })
       const creation = answer && typeof answer === 'object' && answer.creation && typeof answer.creation.id === 'string' ? answer.creation : null
       // the job's first events can arrive before this answer: the admission (`queued`) never moves a row back
       if (creation && !this.creations.getSnapshot()[creation.id] && !this.finished.has(creation.id)) this.put(creation)
@@ -459,11 +468,11 @@ export class MachinesController {
     } else this.update(name, id, (s) => ({ ...s, status: 'success', endedAt: c.updatedAt }))
   }
 
-  /** Shows a job; as on the host, a new job for the same project and name replaces that name's failed ones. */
+  /** Shows a job; as on the host, a new job for the same name replaces that name's failed ones. */
   private put(creation: Creation): void {
     const next: Record<string, Creation> = {}
     for (const [id, c] of Object.entries(this.creations.getSnapshot())) {
-      if (id !== creation.id && c.phase === 'failed' && c.input.project === creation.input.project && c.input.name === creation.input.name) continue
+      if (id !== creation.id && c.phase === 'failed' && c.input.name === creation.input.name) continue
       next[id] = c
     }
     next[creation.id] = creation

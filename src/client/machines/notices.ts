@@ -4,7 +4,7 @@
  * one action. Pure helpers; the components translate the keys.
  */
 import type { MachinesKey } from './locale.ts'
-import { busyWordOf, opWords, sandboxGone, sandboxesOn, unreadableRecord, type AvailableView, type MachineInfo, type SandboxInfo, type SdkOperation, type StateLook } from './model.ts'
+import { busyWordOf, opWords, sandboxGone, sandboxStores, sandboxesOn, unreadableRecord, type AvailableView, type MachineInfo, type SandboxInfo, type SdkOperation, type StateLook } from './model.ts'
 
 /** A name from a refusal's list entry: a string, or `{ name }` / `{ sandbox }`. */
 const nameOf = (x: unknown): string | null => {
@@ -87,7 +87,7 @@ export function sandboxesEmptyKey(m: MachineInfo, view: Pick<AvailableView, 'rea
  */
 export function pgStoresHere(view: Pick<AvailableView, 'postgresql' | 'sandboxes'> & Partial<Pick<AvailableView, 'machines'>>, m: MachineInfo): string[] {
   const boxes = sandboxesOn({ sandboxes: view.sandboxes } as AvailableView, m)
-  const busy = new Set(boxes.map((b) => b.project?.split('/')[0]).filter((x): x is string => !!x))
+  const busy = new Set(boxes.flatMap((b) => sandboxStores(b)))
   return (view.postgresql ?? []).filter((s) => (s.attached ?? []).some((c) => c.machine === m.name) || busy.has(s.name)).map((s) => s.name).sort()
 }
 

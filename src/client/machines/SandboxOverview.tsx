@@ -21,7 +21,7 @@ import { useMetrics } from './MachineStats.tsx'
 import { latest, processors, sandboxFigures, upTime, unitsOf, type MetricsSnapshot } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
 import {
-  daemonSlots, gib, overlayCount, workspaceCapacity, workspaceName,
+  daemonSlots, gib, overlayCount, sandboxStores, workspaceCapacity, workspaceName,
   type MachineInfo, type MachineSandbox, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
   type SandboxState as SandboxUiState, type WorkspaceInfo,
 } from './model.ts'
@@ -562,6 +562,11 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
   const pid = d ? (d.pid != null ? String(d.pid) : t('sbControlProcessEnded')) : d === null ? t('sbProcessNotObserved') : null
   const started = d?.startedAt != null ? dateTime(d.startedAt) : null
   const slotText = slots ? t('sbTechSlotsValue', { free: String(slots.free), total: String(slots.total) }) : null
+  // records layout 4: one daemon per Store it serves (sandbox get `daemons`)
+  const daemonWords = info?.daemons?.length ? (() => {
+    const parts = info.daemons!.map((x) => `${x.store} · ${!x.started ? t('sbDaemonStarting') : x.ended ? t('sbDaemonEnded') : x.mounted != null ? t('sbDaemonMounted', { n: String(x.mounted) }) : '—'}`)
+    return { text: parts.join(', '), title: info.daemons!.map((x) => (x.message ? `${x.store}: ${x.message}` : x.store)).join('\n') }
+  })() : null
 
   return (
     <details className={css.mTech} data-sandbox-tech>
@@ -572,6 +577,8 @@ function TechDetails({ info, machine }: { info: SandboxInfo | null, machine: str
           <TechItem label={t('runtime')} data-sbov="runtime">{info ? info.backend ?? null : null}</TechItem>
           <TechItem label={t('filesystemRoute')} data-sbov="route">{info?.route}</TechItem>
           <TechItem label={t('sbovId')} mono title={info?.id ?? undefined} data-sbov="id">{info?.id}</TechItem>
+          <TechItem label={t('sbStores')} data-sbov="stores">{info ? sandboxStores(info).join(', ') : null}</TechItem>
+          <TechItem label={t('sbDaemons')} data-sbov="daemons" title={daemonWords?.title}>{daemonWords?.text}</TechItem>
         </dl>
         <dl className={css.sbTechList}>
           <TechItem label={t('sbTechPid')} mono data-sbov="control">{pid}</TechItem>

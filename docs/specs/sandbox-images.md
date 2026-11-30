@@ -415,7 +415,18 @@ If the user wants sessions on a particular image, that belongs in LayerFS's mach
 
 #### Sandbox create
 
-`POST /api/projects/:key/sandboxes { name, image?, machine?, mount?, start?: boolean, background?: boolean }`
+Records layout 4 (LayerFS b09f95fb51, 2026-11-30): a Sandbox is bound to no project.
+`POST /api/sandboxes { name, machine?, image?, workspaces?, start?, background? }` (the New
+Sandbox dialog: machine, image, name, optional K) runs `sandbox.create(name, { machine, image,
+workspaces })`, naming the machine unless it is the host's. The project route below keeps
+working: it places the Sandbox on the project's machine, creates it the same way and then,
+with `mount`, runs `workspace.mount(project, mount, { sandbox })` (job phase `mount`; "Continue
+in a new Sandbox"). `sessions/service.ts` `mount()` creates its session Sandbox as
+`sandbox.create(sandbox, { machine })` and mounts with `workspace.mount(project, branch,
+{ sandbox, name })`. An earlier CLI (`cliFeatures().sandboxEnvironments` false) keeps the
+calls below.
+
+`POST /api/projects/:key/sandboxes { name, image?, machine?, workspaces?, mount?, start?: boolean, background?: boolean }`
 
 - **`image` is a string.**
   - Stage 0 accepts only a full `sha256:` digest. Anything else is refused before any CLI call
@@ -442,8 +453,8 @@ If the user wants sessions on a particular image, that belongs in LayerFS's mach
   ```
   interface Creation {
     id: string,                 // `c-<base36 time>-<4 random>`, made by the host at admission
-    input: { project, name, machine, image?: string, mount?: string, start?: boolean },
-    phase: 'queued' | 'machine' | 'inspect' | 'export' | 'send' | 'unpack' | 'start' | 'done' | 'failed',
+    input: { project?, name, machine, image?: string, workspaces?: number, mount?: string, start?: boolean },
+    phase: 'queued' | 'machine' | 'inspect' | 'export' | 'send' | 'unpack' | 'start' | 'mount' | 'done' | 'failed',
     done?: number, total?: number,          // bytes, only while a phase reports them
     error?: { code, message, detail? },     // phase 'failed'
     startedAt: number, updatedAt: number,
@@ -457,7 +468,7 @@ If the user wants sessions on a particular image, that belongs in LayerFS's mach
   `inspect` … `start` need `sandbox.create`'s `on_progress` (`createProgress`); without it the
   job goes `queued` (or `machine`) → `done`/`failed`.
 - **`GET /api/sandbox-creates`** → `{ creations: Creation[] }`: running jobs, and failed ones for
-  10 minutes or until the same `input.project`/`input.name` is created again. Retry is the client
+  10 minutes or until the same `input.name` is created again (a Sandbox name is unique in the home). Retry is the client
   re-sending `input` to the create route (a new job id). `DELETE /api/sandbox-creates/:id`
   dismisses a failed job. A remount or reload draws the progress rows from this list. Closing
   the dialog cancels nothing.
@@ -748,7 +759,7 @@ Deleted: `DockerImagePicker.tsx` (whole file). CSS removed: `.dockerList`, `.doc
 |---|---|---|
 | Image menu, Images section, Free space | `GET /api/machines/:id/sandbox-images` | `useQuery(..., [machine], { cache: 'machines:images:'+machine, refresh: [tick] })` |
 | Pending rows | `GET /api/sandbox-creates` + `sandbox-progress` events | controller `creations` cell |
-| Create | `POST /api/projects/:p/sandboxes { name, machine, image?, mount?, start?, background: true }` → the job entry on admission | then one `reload()` |
+| Create | `POST /api/sandboxes { name, machine, image?, workspaces?, start?, background: true }` (Continue: `POST /api/projects/:p/sandboxes { …, mount }`) → the job entry on admission | then one `reload()` |
 | Remove / Free space | `POST /api/machines/:id/prune-images { images: [id] }` → `{ removed, freed, refused }` | bumps the machine's tick |
 | Retry / dismiss | Retry re-POSTs the job's input to the create route; dismiss is `DELETE /api/sandbox-creates/:id` | reload |
 

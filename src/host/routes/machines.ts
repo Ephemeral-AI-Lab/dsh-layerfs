@@ -38,7 +38,7 @@ import { MetricsSampler, STOPPED, type Clock } from './metrics.ts'
 import { liveOf, spaceAnswer, type MachineSpace, type MachineSpaceView, type MachineStatsView } from './observed.ts'
 import { Answer, cliFeatures, featuresOf, fixOf, pages, refuse, type CliFeatures, type RouteHost } from './util.ts'
 import { ImageLoads, type LoadReport } from './image-loads.ts'
-import { createPhase } from './projects.ts'
+import { createPhase, legacySandbox, workspaceProjects } from './projects.ts'
 import { attachedOf, companionsOf, isHostName, machineOf, opOf, unreadableRecord, probedRecord } from '../layerfs/machine-records.ts'
 import { PROBE_TIMEOUT_MS } from '../layerfs/cli.ts'
 
@@ -300,14 +300,26 @@ export function pgStoreOf(s: any) {
  * One `sandbox list --detail` row: the six-state `state` with its companions,
  * its Workspace count (null where the machine's worker keeps them,
  * `workspaces_not_listed`, or when blocked). Whether its daemon runs now is
- * the metrics sampler's `live` (withLive), not a list read.
+ * the metrics sampler's `live` (withLive), not a list read. Records layout 4:
+ * `stores` are the Stores its daemons serve, `projects` those of its
+ * Workspaces (`projects`, a `workspace list --detail` read; the list row names
+ * none), and `project` only an earlier build's single project; `legacy` marks
+ * that earlier build's Sandbox, which only Remove clears.
  */
-export function sandboxOf(b: any) {
+export function sandboxOf(b: any, named?: ReadonlyMap<string, string> | null) {
+  const name = String(b.sandbox ?? b.name)
   const workspaces = Array.isArray(b.workspaces) ? b.workspaces : null
   const branches = workspaces
     ? [...new Set(workspaces.map((w: any) => text(w?.branch)).filter((x: string | null): x is string => x !== null))].sort()
     : null
-  return { name: String(b.sandbox ?? b.name), machine: text(b.machine), project: text(b.project), workspaces: workspaces ? workspaces.length : null, branches, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform) }
+  const stores = Array.isArray(b.stores) ? [...new Set<string>(b.stores.filter((x: unknown): x is string => typeof x === 'string' && !!x))].sort() : []
+  const projects = new Set<string>()
+  if (named) for (const [ws, project] of named) if (ws.startsWith(`${name}:`)) projects.add(project)
+  return {
+    name, machine: text(b.machine), project: text(b.project), stores, projects: [...projects].sort(),
+    workspaces: workspaces ? workspaces.length : null, branches, state: text(b.state) ?? 'ready', op: opOf(b.op), ...companionsOf(b), image: text(b.image), platform: text(b.platform),
+    ...(legacySandbox(b) ? { legacy: true } : {}),
+  }
 }
 
 /** One Sandbox's disk bytes and overlays on a machine (`GET /api/machines/:id/sandbox-space`). */
@@ -496,7 +508,11 @@ export class Machines {
       this.platforms().then((p) => { host = p.host || null; return p.platforms }, failed('platforms')),
       lfs.store.list({ detail: true }).then((a: any) => list(a?.items), failed('stores')),
       // records only: a row's Workspaces where the home keeps them
-      pages(listSandboxes).then((rows) => rows.map(sandboxOf), failed('sandboxes')),
+      pages(listSandboxes).then(async (rows) => {
+        // the projects of their Workspaces: one `workspace list --detail` (list rows name none), only when one lists any
+        const named = rows.some((r: any) => (Array.isArray(r?.workspaces) && r.workspaces.length > 0) || r?.workspaces_not_listed === true) ? await workspaceProjects(lfs) : null
+        return rows.map((r: any) => sandboxOf(r, named))
+      }, failed('sandboxes')),
     ])
     await probing
     const probed = new Map<string, { at: number, got?: any, error?: any }>()
@@ -847,7 +863,7 @@ export class Machines {
   private async sandboxCounts(machine: string): Promise<Map<string, number>> {
     const counts = new Map<string, number>()
     try {
-      for (const b of (await pages((p) => this.lfs.sandbox.list({ machine, ...p, detail: true }))).map(sandboxOf)) {
+      for (const b of (await pages((p) => this.lfs.sandbox.list({ machine, ...p, detail: true }))).map((r) => sandboxOf(r))) {
         if (b.machine === machine && b.image) counts.set(b.image, (counts.get(b.image) ?? 0) + 1)
       }
     } catch {}

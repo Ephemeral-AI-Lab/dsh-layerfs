@@ -1,6 +1,7 @@
 /**
  * Sandbox creations the host runs in the background (docs/specs/sandbox-images.md
- * §4.1, D10): `POST /api/projects/:key/sandboxes { …, background: true }`
+ * §4.1, D10): `POST /api/sandboxes { …, background: true }` (or a project's
+ * `POST /api/projects/:key/sandboxes`, which also mounts its Branch)
  * answers `202 { creation }` at once and the create runs here, in memory.
  * Every phase change is a `sandbox-progress { creation }` event at once; byte
  * updates within a phase (and steps within the image copy once its bytes are
@@ -8,7 +9,7 @@
  * last known bytes carry over ({@link bytesAfter}).
  *
  * `GET /api/sandbox-creates` lists the running jobs and the failed ones
- * (for 10 minutes, or until the same project and name are created again);
+ * (for 10 minutes, or until the same name is created again);
  * a done job leaves the list. `DELETE /api/sandbox-creates/:id` dismisses a
  * failed job. Retry is the client re-sending `input` (a new job). Closing the
  * dialog cancels nothing: the job belongs to the host.
@@ -22,7 +23,8 @@ export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export'
 export interface Creation {
   /** `c-<base36 time>-<4 random>`. */
   id: string
-  input: { project: string, name: string, machine: string, image?: string, mount?: string, start?: boolean }
+  /** `project` and `mount`: the Branch mounted once it runs (records layout 4 binds no Sandbox to a project). */
+  input: { project?: string, name: string, machine: string, image?: string, workspaces?: number, mount?: string, start?: boolean }
   phase: CreationPhase
   /** Bytes, only while a phase reports them. */
   done?: number
@@ -74,10 +76,11 @@ export class SandboxCreates {
 
   /**
    * Admits a job and starts `run` in the background; answers the `queued`
-   * entry. A failed job for the same project and name leaves the list.
+   * entry. A failed job for the same name leaves the list (a Sandbox name is
+   * unique in the home).
    */
   admit(input: Creation['input'], run: (report: Report) => Promise<unknown>): Creation {
-    this.forgetFailed(input.project, input.name)
+    this.forgetFailed(input.name)
     const now = Date.now()
     const job: Creation = { id: newId(), input: { ...input }, phase: 'queued', startedAt: now, updatedAt: now }
     this.jobs.set(job.id, job)
@@ -112,11 +115,11 @@ export class SandboxCreates {
     return this.list()
   }
 
-  /** A create of `project`/`name` succeeded anywhere (also without `background`): its failed jobs go. */
-  created(project: string, name: string): void { this.forgetFailed(project, name) }
+  /** A create of `name` succeeded anywhere (also without `background`): its failed jobs go. */
+  created(name: string): void { this.forgetFailed(name) }
 
-  private forgetFailed(project: string, name: string): void {
-    for (const [id, j] of this.jobs) if (j.phase === 'failed' && j.input.project === project && j.input.name === name) this.jobs.delete(id)
+  private forgetFailed(name: string): void {
+    for (const [id, j] of this.jobs) if (j.phase === 'failed' && j.input.name === name) this.jobs.delete(id)
   }
 
   private expire(): void {
@@ -158,7 +161,7 @@ export class SandboxCreates {
     this.pending.delete(id)
     if (phase === 'done') {
       this.jobs.delete(id)
-      this.forgetFailed(job.input.project, job.input.name)
+      this.forgetFailed(job.input.name)
     }
     try { this.settled() } catch {}
   }

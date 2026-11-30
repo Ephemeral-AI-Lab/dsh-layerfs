@@ -7,6 +7,7 @@
  * machine.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { sandboxStores } from '../machines/model.ts'
 import clsx from 'clsx'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago } from '../files/format.ts'
@@ -319,7 +320,7 @@ function AttachedHere({ machine, view, t, actionsFor, sandboxes, onOpenStore, st
         const on = actionsFor(s)
         const attached = (s.attached ?? []).find((a) => a.machine === machine)
         const status = reachStatus(attached?.reach ?? null, { machine: record ? { state: record.state } : null })
-        const boxes = (sandboxes ?? []).filter((b) => b.machine === machine && b.project?.startsWith(`${s.name}/`)).length
+        const boxes = (sandboxes ?? []).filter((b) => b.machine === machine && sandboxStores(b).includes(s.name)).length
         const address = pgAddress(s)
         return (
           <li key={s.name} className={rowsCss.row} data-store={s.name}>

@@ -29,6 +29,8 @@ import type { SessionFailure } from '../../shared/pg-failure.ts'
 import { branchFields, type BranchFields } from '../../shared/session-branch.ts'
 import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { HOST_MACHINE, isHostName, machineRows } from '../layerfs/machine-records.ts'
+import { legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
+import { featuresOf } from '../routes/util.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
 const SCRATCH_README = `# Scratch
@@ -704,16 +706,26 @@ export class LayerfsSessions extends Service {
     const { project, sandbox, branch } = binding as Required<Binding>
     const onHost = isHostName(binding.machine ?? HOST_MACHINE)
     if (onHost) await this.ctx.layerfs.ensureHostDaemon()
+    const environments = featuresOf(await this.ctx.layerfs.discovery?.().catch(() => null)).sandboxEnvironments
     let observed: any
     try { observed = await sandboxWorkspaces(this.lfs, sandbox) } catch (error: any) {
+      // an earlier build's Sandbox (records layout 3) is never run or migrated: its refusal, with
+      // its `sandbox remove` fix, is the answer; nothing here removes it unasked
       if (error?.code !== 'NotFound') throw error
+    }
+    if (observed && environments && legacySandbox(observed, observed.workspaces?.length ? 0 : (await workspaceRecords(this.lfs, sandbox)).size)) {
+      throw new CliError('Unsupported', `Sandbox ${sandbox} was made by an earlier LayerFS build, which this one does not run. Remove it on the Sandboxes page, then send the message again.`, null, 'refusal', `layerfs sandbox remove ${sandbox}`)
     }
     // a Sandbox whose daemon is gone (broken: lost, missing, not answering, unresolved) is removed and made again
     if (!observed || observed.state === 'broken') {
       if (observed) await this.lfs.sandbox.remove(sandbox, { force: true }).catch(() => {})
       const machine = binding.machine ?? HOST_MACHINE
-      // `--machine` defaults to the Store's machine (a PostgreSQL project's: this computer)
-      await this.lfs.sandbox.create(project, sandbox, !isHostName(machine) ? { machine } : {})
+      const on = !isHostName(machine) ? { machine } : {}
+      // records layout 4: an environment bound to no project, on the session's machine (LayerFS's
+      // default is this host's); the mount below starts the project's Store daemon in it.
+      // Before it, `--machine` defaulted to the Store's machine (a PostgreSQL project's: this computer).
+      if (environments) await this.lfs.sandbox.create(sandbox, on)
+      else await this.lfs.sandbox.create(project, sandbox, on)
       observed = { workspaces: [] }
     }
     const handle = `${sandbox}:${WS_NAME}`
@@ -726,7 +738,9 @@ export class LayerfsSessions extends Service {
       return onHost ? existing.path : undefined
     }
     if (existing) await this.lfs.workspace.unmount(handle, { force: true, discard: false }).catch(() => this.lfs.workspace.unmount(handle, { force: true, discard: true }))
-    const mounted = await this.lfs.workspace.mount(sandbox, branch, { name: WS_NAME, detail: true })
+    const mounted = environments
+      ? await this.lfs.workspace.mount(project, branch, { sandbox, name: WS_NAME, detail: true })
+      : await this.lfs.workspace.mount(sandbox, branch, { name: WS_NAME, detail: true })
     binding.base ??= mounted.commit ?? mounted.base_layer ?? null
     if (typeof mounted.workspace === 'string') binding.ws = mounted.workspace
     return onHost ? mounted.path : undefined
@@ -1419,8 +1433,18 @@ export class LayerfsSessions extends Service {
       if (b.sandbox) await this.lfs.sandbox.remove(b.sandbox, { force: true }).catch(() => {})
     }
     // Session Sandboxes another DSH on this LayerFS home made (same naming) block removal too.
+    // Records layout 4: `--project` lists every Sandbox running a daemon of the project's Store,
+    // other projects' sessions included, so only a Sandbox whose Workspaces all come from this
+    // project (`workspace list --detail` names each one's) is removed.
     const listed = await pages((paging) => this.lfs.sandbox.list({ project, ...paging })).catch(() => [] as any[])
-    for (const s of listed) if (typeof s?.sandbox === 'string' && s.sandbox.startsWith('dsh-')) await this.lfs.sandbox.remove(s.sandbox, { force: true }).catch(() => {})
+    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && s.sandbox.startsWith('dsh-'))
+    if (!sessionBoxes.length) return
+    const named = await workspaceProjects(this.lfs)
+    for (const s of sessionBoxes) {
+      const own = [...named].filter(([ws]) => ws.startsWith(`${s.sandbox}:`))
+      const ours = typeof s.project === 'string' ? s.project === project : own.length > 0 && own.every(([, p]) => p === project)
+      if (ours) await this.lfs.sandbox.remove(s.sandbox, { force: true }).catch(() => {})
+    }
   }
 
   /**

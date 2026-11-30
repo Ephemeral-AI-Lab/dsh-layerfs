@@ -199,7 +199,8 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
         sandbox: {
           name: c.input.name,
           machine: c.input.machine,
-          project: c.input.project,
+          project: null,
+        projects: c.input.project ? [c.input.project] : [],
           state: 'busy',
           op: { id: c.id, name: 'sandbox.create', phase: c.phase, started: c.startedAt, uncertain: false },
           workspaces: null,

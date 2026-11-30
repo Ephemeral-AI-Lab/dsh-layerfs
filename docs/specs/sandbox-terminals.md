@@ -6,9 +6,15 @@ and Commands list (`src/client/machines/SandboxDetail.tsx`,
 
 ## What the page is
 
-A Sandbox is bound to one project (`sandbox.create(project, …)`; mounts send
-the project from the Sandbox record, so no other project's Branches can be
-mounted). The page shows the Sandbox's Workspaces as terminals, tiled like a
+Records layout 4 (LayerFS b09f95fb51, 2026-11-30): a Sandbox is bound to no
+project. `sandbox.create(name, { machine, image, workspaces })` makes the
+environment and `workspace.mount(project, branch, { sandbox, name })` names the
+project, so Workspaces from any project the machine reaches can be mounted; the
+first mount from a Store starts that Store's daemon, and each daemon holds at
+most K Workspaces (`--workspaces`, else the machine's, else 16). The head shows
+what the Sandbox holds (its Workspaces' projects, else its Stores). An earlier
+build's Sandbox (layout 3) runs nothing here: its page says so, with Remove.
+(Before layout 4 a Sandbox was bound to one project.) The page shows the Sandbox's Workspaces as terminals, tiled like a
 TUI, in DSH's light theme. It shows no overlay, layer or file view.
 
 ```
@@ -27,8 +33,8 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
 
 ## LayerFS facts it rests on (`origin/layerfs_v2_0_0`)
 
-- **Path = namespace.** `workspace.mount(sandbox, branch, {name})` takes no path. The daemon mounts at `<sandbox dir>/workspaces/<namespace>`. Namespaces start at 1, only count up, and are never reused by a daemon; a new daemon starts at 1 again. On Linux sandboxes the path is in the guest.
-- **What can be mounted.** `main` is refused. Any other Branch of the bound project can be mounted, including the same Branch in several Workspaces (no check refuses it). `name` is optional; the name `Exists` and the 16-Workspace `Capacity` limit (`WORKSPACES = 16`) are the only refusals.
+- **Path = name.** `workspace.mount(project, branch, {sandbox, name})` takes no path (records layout 4; before it `workspace.mount(sandbox, branch, {name})`). The daemon mounts at `<sandbox dir>/workspaces/<namespace>`. Namespaces start at 1, only count up, and are never reused by a daemon; a new daemon starts at 1 again. On Linux sandboxes the path is in the guest.
+- **What can be mounted.** `main` is refused. Any other Branch of any project the Sandbox's machine reaches can be mounted (a SQLite project's Store must be on that machine), including the same Branch in several Workspaces (no check refuses it). `name` is optional; the name `Exists` and the per-daemon `Capacity` limit (K, default 16) are the only refusals; a layout-3 Sandbox is refused `Unsupported`.
 - **Workspace ref.** Use `workspaces[].ws` from `sandbox.get` as given (`<sandbox>:<name>`, or `<sandbox>:<path>` when unnamed).
 - **What `workspace.exec` does.** It runs `bash -c <line>` in the Workspace directory, with the environment cleared to `PATH` and `HOME=<sandbox>/tmp`. There is no stdin, no PTY and no timeout, and output arrives only when the command ends (inline up to 1 MiB per stream, spooled beyond). Several commands may run at once in one Workspace. `exec_cancel` sends SIGTERM, then SIGKILL after 5 s (exit 128 + signal).
 - **Unmount** refuses `Dirty` (uncommitted changes) or `Busy` (`detail.execs`: running commands). `discard` drops changes; `force` also cancels commands.
@@ -58,7 +64,7 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
   - **Narrow** (the tab under 640 px wide): the sidebar folds into a Workspace picker with the + beside it, above the terminal.
   - **Open terminal** in the Sandbox's tab bar leads to this tab, so it is hidden here.
 - **New workspace.**
-  - A form in the editor (+ in the sidebar) with two fields: Branch, either an existing side branch of the bound project from `branch.list` (main hidden, already-mounted branches allowed) or "New branch from main…" with a name; and an optional Workspace name.
+  - A form in the editor (+ in the sidebar) with three fields: Project (the projects the Sandbox's machine reaches: a SQLite project on that machine or any PostgreSQL project; the Sandbox's own projects and Stores first); Branch, either an existing side branch of that project from `branch.list` (main hidden, already-mounted branches allowed, read again when the project changes) or "New branch from main…" with a name; and an optional Workspace name. It posts `{ project, branch, fork, name }`.
   - Mount calls `POST /api/sandboxes/<name>/workspaces {branch, fork?, name?}`, then selects the new Workspace and focuses its prompt.
 - **Close (×) unmounts at once, with no confirmation.** It calls `DELETE /api/workspaces/<ws>?discard=1&force=1`: uncommitted changes are dropped and running commands are cancelled. To keep changes, commit first with **Commit…** in the strip. Any other refusal shows in the pane.
 - **Sandbox down.**

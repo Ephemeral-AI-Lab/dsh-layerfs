@@ -106,6 +106,12 @@ export interface CliFeatures {
   readonly imageRefs: boolean
   /** sandbox.create takes `on_progress` (inspect, export, send, unpack, start phases). */
   readonly createProgress: boolean
+  /**
+   * Records layout 4: a Sandbox is an environment bound to no project
+   * (`sandbox create <name> [--workspaces K]`), and `workspace mount <project>
+   * <branch> --sandbox S` names the project at mount time.
+   */
+  readonly sandboxEnvironments: boolean
   /** identity feature `sandbox-runtime`: the bundle's runtime layer runs images without glibc or bash. */
   readonly sandboxRuntime: boolean
   /** 1 when every Stage 1 piece is there (images, load, prune, refs, runtime), else 0. */
@@ -143,6 +149,7 @@ export function featuresOf(discovery: Partial<Pick<Discovery, 'calls' | 'identit
     forceStop: option('machine', 'stop', 'force'),
     images, imageLoad, imagePrune, imageRefs,
     createProgress: option('sandbox', 'create', 'on_progress'),
+    sandboxEnvironments: option('workspace', 'mount', 'sandbox') && !call('sandbox', 'create')?.args?.some((a: { kind?: string }) => a.kind === 'project'),
     sandboxRuntime,
     imageStage: images && imageLoad && imagePrune && imageRefs && sandboxRuntime ? 1 : 0,
     inspect: { machineLog: !!call('machine', 'log'), sandboxLog: !!call('sandbox', 'log'), files: !!call('sandbox', 'files'), machineFiles: !!call('machine', 'files'), machineStats: !!call('machine', 'stats') },

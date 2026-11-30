@@ -4415,6 +4415,12 @@
   color: var(--lf-tone-neutral-fg);
 }
 
+.sbStateBanner[data-tone='warning'] {
+  background: var(--lf-tone-warning-bg);
+  border-color: var(--lf-tone-warning-border);
+  color: var(--lf-tone-warning-fg);
+}
+
 .spPanel {
   padding: 20px;
   border: 0.5px solid var(--lf-tone-danger-border);

@@ -12,6 +12,7 @@ import type { Translate } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { SandboxState } from './SandboxState.tsx'
 import { spaceSize } from './space.ts'
+import { sandboxProjects, sandboxStores } from './model.ts'
 import type { ResolvedSandboxRow, SandboxListTab } from './SandboxList.tsx'
 import css from './sandbox-list.module.css'
 
@@ -246,8 +247,10 @@ export function SandboxPeek({
         )}
 
         <dl className={css.peekFacts}>
-          <dt>{t('project')}</dt>
-          <dd>{s.project || '—'}</dd>
+          <dt>{t('sbProjects')}</dt>
+          <dd>{sandboxProjects(s).join(', ') || t('sbHoldsNothing')}</dd>
+          <dt>{t('sbStores')}</dt>
+          <dd>{sandboxStores(s).join(', ') || '—'}</dd>
           <dt>{t('colMachine')}</dt>
           <dd>
             {s.machine && onOpenMachine ? (

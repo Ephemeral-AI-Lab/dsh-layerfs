@@ -16,7 +16,7 @@ import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from '.
 import { FreeSpaceDialog } from './MachineImages.tsx'
 import { useMachineStats } from './MachineStats.tsx'
 import {
-  BUILT_IN_NAMES, SANDBOX_NAME, clearingCall, gib, opWords, projectRef, shortImage, stateLook, supports,
+  BUILT_IN_NAMES, SANDBOX_NAME, clearingCall, gib, opWords, projectRef, sandboxProjects, shortImage, stateLook, supports,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView, type ProjectSummary, type SandboxActivity, type SandboxInfo,
 } from './model.ts'
 import { hostGlyphOs, machineBlock, osOfView } from './needs.ts'
@@ -291,7 +291,10 @@ export function sandboxContinueState({
   branches: string[]
   dialogProps: Pick<NewSandboxDialogProps, 'image' | 'project' | 'branch' | 'from'>
 } {
-  const project = info?.project ?? listed?.project ?? null
+  // records layout 4: each Workspace names its project; Continue mounts the first side Branch whose project is known
+  const projects = sandboxProjects(info ?? listed ?? {})
+  const first = (info?.workspaces ?? []).find((w) => !!w.branch && w.branch !== 'main' && !!(w.project ?? info?.project))
+  const project = first?.project ?? info?.project ?? listed?.project ?? (projects.length === 1 ? projects[0]! : null)
   const detailBranches = (info?.workspaces ?? []).map((w) => w.branch).filter((b): b is string => !!b)
   const fallbackBranches = (listed?.branches ?? extraBranches ?? []).filter((b): b is string => !!b)
   const branches = [...new Set(detailBranches.length > 0 ? detailBranches : fallbackBranches)]
@@ -301,17 +304,20 @@ export function sandboxContinueState({
     dialogProps: {
       image: info?.image ?? listed?.image ?? undefined,
       project: project ?? undefined,
-      branch: branches.find((b) => b !== 'main'),
+      branch: project ? first?.branch ?? branches.find((b) => b !== 'main') : undefined,
       from: name,
     },
   }
 }
 
 /**
- * New Sandbox dialog: supports prefilled project, branch (`--mount`),
- * machine, and "Continue in a new Sandbox" banner (`from`). SQLite projects
- * stay pinned to the machine holding their Store (with free space shown);
- * changing the project clears the branch selection.
+ * New Sandbox dialog. Records layout 4: a Sandbox is an environment bound to
+ * no project, so the dialog asks only where it runs (the machine), its image,
+ * its name and, optionally, K (the Workspaces each of its Store daemons holds);
+ * Workspaces from any project are mounted into it afterwards. "Continue in a
+ * new Sandbox" (`project`, `branch`, `from`) creates it on the machine the
+ * project's Sandboxes run on (a SQLite project's: its Store's) and then mounts
+ * that Branch into it.
  */
 export function NewSandboxDialog({
   machine: initialMachine = null,
@@ -322,53 +328,52 @@ export function NewSandboxDialog({
   from,
   onClose,
 }: NewSandboxDialogProps): ReactNode {
-  const { t, tw, projects: readProjects, createSandbox, readSandbox, refusal, openStorageTab, useCreations, useMachines } = useMachinesContext()
+  const { t, tw, projects: readProjects, createSandbox, readSandbox, refusal, useCreations, useMachines } = useMachinesContext()
   const fleet = useMachines((s) => (s.data?.available ? s.data : null))
   const knownMachines = useMemo(() => fleet?.machines ?? (initialMachine ? [initialMachine] : []), [fleet, initialMachine])
   const usableMachines = useMemo(
     () => knownMachines.filter((m) => machineSupportsNewSandbox(m, fleet)),
     [knownMachines, fleet],
   )
-  const lockedMachine = initialMachine && initialProject === undefined && from === undefined ? initialMachine : null
+  // Continue mounts this project's Branch once the Sandbox runs
+  const continuing = !!(initialProject && initialBranch && initialBranch !== 'main')
+  const mount = continuing ? initialBranch! : ''
+  const lockedMachine = initialMachine && !continuing ? initialMachine : null
   const creations = useCreations((all) => all)
   // names a create still running (or failed, until dismissed) holds
   const taken = [...existing, ...Object.values(creations).filter((c) => c.phase !== 'done').map((c) => c.input.name)]
-  const [projects, setProjects] = useState<{ data: ProjectSummary[] | null, error: unknown, loading: boolean }>({ data: null, error: null, loading: true })
-  const loadProjects = useCallback(() => {
-    setProjects({ data: null, error: null, loading: true })
+  // the continued project's kind and machine (a SQLite project's Sandboxes run on its Store's machine); nothing is read otherwise
+  const [projects, setProjects] = useState<{ data: ProjectSummary[] | null, error: unknown, loading: boolean }>({ data: null, error: null, loading: continuing })
+  useEffect(() => {
+    if (!continuing) return
     readProjects().then((data) => setProjects({ data, error: null, loading: false }), (error) => setProjects({ data: null, error, loading: false }))
-  }, [readProjects])
-  useEffect(() => { loadProjects() }, [loadProjects])
+  }, [readProjects, continuing])
+  const continued = continuing ? (projects.data ?? []).find((p) => p.key === initialProject) ?? null : null
 
-  const eligible = useMemo(() => {
-    const all = projects.data ?? []
-    if (lockedMachine) return all.filter((p) => projectSupportsMachine(p, lockedMachine))
-    if (fleet || initialMachine) return all.filter((p) => usableMachines.some((m) => projectSupportsMachine(p, m)))
-    return all
-  }, [projects.data, lockedMachine, fleet, initialMachine, usableMachines])
-
-  const initialMount = initialBranch && initialBranch !== 'main' ? initialBranch : ''
-  const [project, setProject] = useState(initialProject ?? '')
-  const [branch, setBranch] = useState(initialMount)
   const [machineName, setMachineName] = useState(initialMachine?.name ?? '')
-  const [name, setName] = useState(() => (initialProject || from ? suggestSandboxName({ project: initialProject, from, taken }) : ''))
+  const [name, setName] = useState(() => suggestSandboxName({ project: initialProject, from, taken }))
+  const [k, setK] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [observation, setObservation] = useState('')
   const uncertain = (error as { code?: string } | null)?.code === 'Unknown'
 
-  const selectedProj = eligible.find((p) => p.key === project) ?? (projects.data ?? []).find((p) => p.key === project) ?? null
   const pgMachines = useMemo(() => usableMachines.filter((m) => supports(m, 'postgresql_sandbox') === true), [usableMachines])
+  // where it may run: the locked machine; a continued SQLite project's Store machine; a continued PostgreSQL project's PostgreSQL machines; else any usable machine
+  const choices = useMemo<MachineInfo[]>(() => {
+    if (lockedMachine) return [lockedMachine]
+    if (continued?.kind === 'sqlite') return usableMachines.filter((m) => m.name === continued.machine)
+    if (continued?.kind === 'postgresql') return pgMachines
+    return usableMachines
+  }, [lockedMachine, continued, usableMachines, pgMachines])
   const targetMachine = useMemo<MachineInfo | null>(() => {
     if (lockedMachine) return lockedMachine
-    if (selectedProj?.kind === 'sqlite') {
-      return usableMachines.find((m) => m.name === selectedProj.machine) ?? null
-    }
-    if (selectedProj?.kind === 'postgresql') {
-      return pgMachines.find((m) => m.name === machineName) ?? pgMachines[0] ?? null
-    }
-    return usableMachines.find((m) => m.name === machineName) ?? null
-  }, [lockedMachine, selectedProj, usableMachines, pgMachines, machineName])
+    return choices.find((m) => m.name === machineName)
+      ?? choices.find((m) => m.platform === 'host' && m.state === 'ready')
+      ?? choices.find((m) => m.state === 'ready')
+      ?? choices[0]
+      ?? null
+  }, [lockedMachine, choices, machineName])
 
   const images = useSandboxImages(targetMachine)
   const answer = images.data ?? null
@@ -385,35 +390,12 @@ export function NewSandboxDialog({
   const freeBytes = targetMachine ? (machineStats.read?.stats?.resources?.diskFree ?? fleet?.live[targetMachine.name]?.freeDisk ?? null) : null
   const totalBytes = targetMachine ? (machineStats.read?.stats?.resources?.diskTotal ?? targetMachine.disk ?? fleet?.live[targetMachine.name]?.totalDisk ?? null) : null
   const lowSpace = targetMachine?.state === 'ready' && isLowSpace(freeBytes, totalBytes)
-  const machineTitle = targetMachine ? targetMachine.name : ''
-  const machineOs = targetMachine && fleet && targetMachine.platform === 'host' ? hostGlyphOs(osOfView(fleet)) : undefined
+  const machineOs = (m: MachineInfo) => (fleet && m.platform === 'host' ? hostGlyphOs(osOfView(fleet)) : undefined)
 
-  const branches = useProjectBranches(project)
-  const branchChoices = useMemo<Choice<string>[]>(() => {
-    const names = [...branches.names]
-    if (branch && !names.includes(branch)) names.unshift(branch)
-    return [{ value: '', label: t('newBranchNone') }, ...names.map((b) => ({ value: b, label: b }))]
-  }, [branches.names, branch, t])
-
-  const choose = (key: string) => {
-    if (key !== project) setBranch('')
-    setProject(key)
-    const pickedProj = eligible.find((p) => p.key === key)
-    setName(suggestSandboxName({ project: key, projectName: pickedProj?.name, taken }))
-    if (!lockedMachine && pickedProj) {
-      if (pickedProj.kind === 'sqlite' && pickedProj.machine) {
-        if (pickedProj.machine !== machineName) setChosen(undefined)
-        setMachineName(pickedProj.machine)
-      } else if (pickedProj.kind === 'postgresql' && !pgMachines.some((m) => m.name === machineName)) {
-        const next = pgMachines[0]?.name ?? ''
-        if (next !== machineName) setChosen(undefined)
-        setMachineName(next)
-      }
-    }
-    setError(null)
-  }
   const valid = SANDBOX_NAME.test(name) && !BUILT_IN_NAMES.has(name) && !taken.includes(name)
-  const ready = !busy && !uncertain && valid && !imagesPending && !!targetMachine && eligible.some((p) => p.key === project)
+  const kValue = k.trim() === '' ? undefined : Number(k.trim())
+  const kValid = kValue === undefined || (Number.isSafeInteger(kValue) && kValue >= 1 && kValue <= 256)
+  const ready = !busy && !uncertain && valid && kValid && !imagesPending && !!targetMachine && (!continuing || !projects.loading)
   // Free space (a Docker pick whose copy does not fit): a dialog on top of this one, so the form is kept (D14)
   const [freeing, setFreeing] = useState(false)
   const need = pick?.from === 'docker' && answer?.docker?.available ? answer.docker.images.find((r) => r.id === pick.id)?.need ?? null : null
@@ -424,18 +406,35 @@ export function NewSandboxDialog({
     setError(null)
     try {
       // always the picked row's id; none when the images could not be read (LayerFS's default)
-      await createSandbox(project, {
+      await createSandbox(continuing ? initialProject! : null, {
         name,
         machine: targetMachine.name,
-        ...(branch ? { mount: branch } : {}),
+        ...(kValue !== undefined ? { workspaces: kValue } : {}),
+        ...(mount ? { mount } : {}),
         ...(pick ? { image: pick.id } : {}),
         ...(plan.label === 'start' ? { start: true } : {}),
       })
       onClose()
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
-  const showContinueNote = !!(from && initialMount && branch === initialMount && (!initialProject || project === initialProject))
-  const canPickPgMachine = !lockedMachine && selectedProj?.kind === 'postgresql' && pgMachines.length > 1
+  const machineHint = continued?.kind === 'sqlite' ? t('newMachineFixed') : continuing ? undefined : t('newMachineAny')
+  const fixedMachine = (m: MachineInfo) => (
+    <span className={css.fixedMachine} data-new-machine-fixed>
+      <MachineGlyph platform={m.platform} os={machineOs(m)} size={14} />
+      <span>{m.name}</span>
+      {m.state === 'stopped' && (
+        <span className={css.fixedState}>
+          <StatusDot state="idle" size={6} />
+          {t('mStopped')} · {t('newMachineStarts')}
+        </span>
+      )}
+      {freeBytes != null && (
+        <span className={lowSpace ? css.fixedWarn : css.muted} data-tone={lowSpace ? 'warning' : undefined}>
+          {lowSpace ? t('newMachineLowSpace', { free: gib(freeBytes) }) : t('mFree', { free: gib(freeBytes) })}
+        </span>
+      )}
+    </span>
+  )
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} title={t('newTitle')} closeLabel={t('close')} className={css.dialog} contentClassName={css.dialogContent}
       footer={(
@@ -446,79 +445,46 @@ export function NewSandboxDialog({
           </Button>
         </>
       )}>
-      <form className={css.form} onSubmit={(e) => { e.preventDefault(); void make() }}>
-        {projects.error != null
-          ? (
-            <>
-              <Refusal error={projects.error} labels={refusal} className={css.errorText} />
-              <div><Button type="button" size="sm" variant="outline" onClick={loadProjects}>{t('retryProjects')}</Button></div>
-            </>
-          )
-          : projects.loading
-            ? <p role="status" className={css.muted}>{t('projectsLoading')}</p>
-            : eligible.length === 0
-              ? (
-                <>
-                  <p role="status" className={css.muted}>{t('projectsNone', { machine: (lockedMachine ?? targetMachine)?.name ?? '' })}</p>
-                  <div><Button type="button" size="sm" variant="outline" icon={<IconRightUpOutlineRegular size={13} />} onClick={() => { onClose(); openStorageTab('overview') }}>{t('openStorage')}</Button></div>
-                </>
-              )
-              : (
-                <>
-                  <Field label={t('newProject')}>
-                    <MenuSelect label={t('newProject')} value={project} placeholder={t('chooseProject')} disabled={busy || uncertain}
-                      options={eligible.map((p) => ({ value: p.key, label: p.key }))} onChange={choose} />
-                  </Field>
-                  <Field label={t('newBranch')} hint={branches.error != null ? t('branchesFailed') : showContinueNote ? t('newContinue', { old: from! }) : !branches.loading && project && branches.names.length === 0 ? t('branchesNone') : undefined}>
-                    <MenuSelect label={t('newBranch')} value={branch}
-                      placeholder={branches.loading ? t('branchesLoading') : t('newBranchNone')}
-                      disabled={busy || uncertain || !project}
-                      options={branchChoices} onChange={setBranch} />
-                  </Field>
-                  {canPickPgMachine ? (
-                    <Field label={t('newSbMachine')}>
-                      <MenuSelect label={t('newSbMachine')} value={targetMachine?.name ?? ''} placeholder={t('chooseMachine')} disabled={busy || uncertain}
-                        options={pgMachines.map((m) => ({ value: m.name, label: m.name }))}
-                        onChange={(next) => { setMachineName(next); setChosen(undefined) }} />
-                    </Field>
-                  ) : targetMachine && (
-                    <Field label={t('newSbMachine')} hint={selectedProj?.kind === 'sqlite' ? t('newMachineFixed') : undefined} group>
-                      <span className={css.fixedMachine} data-new-machine-fixed>
-                        <MachineGlyph platform={targetMachine.platform} os={machineOs} size={14} />
-                        <span>{machineTitle}</span>
-                        {targetMachine.state === 'stopped' && (
-                          <span className={css.fixedState}>
-                            <StatusDot state="idle" size={6} />
-                            {t('mStopped')} · {t('newMachineStarts')}
-                          </span>
-                        )}
-                        {freeBytes != null && (
-                          <span className={lowSpace ? css.fixedWarn : css.muted} data-tone={lowSpace ? 'warning' : undefined}>
-                            {lowSpace ? t('newMachineLowSpace', { free: gib(freeBytes) }) : t('mFree', { free: gib(freeBytes) })}
-                          </span>
-                        )}
-                      </span>
-                    </Field>
-                  )}
-                  {targetMachine && (host
-                    ? <p className={css.muted}>{t('hostOwnSystem')}</p>
-                    : (
-                      <Field label={t('image')} hint={plan.note && !imagesFailed ? tw(plan.note) : undefined}>
-                        <ImageMenu machine={targetMachine} images={images} value={pick?.id ?? null} disabled={busy || uncertain}
-                          onChange={(next) => setChosen(next?.id ?? null)} />
-                      </Field>
-                    ))}
-                  {imagesFailed && (
-                    <>
-                      <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
-                      <div><Button type="button" size="sm" variant="ghost" onClick={images.reload}>{t('imagesRetry')}</Button></div>
-                    </>
-                  )}
-                  <Field label={t('newName')} hint={t('sandboxNameHint')} error={name && !valid ? t('errSandboxName') : null}>
-                    <Input className={clsx(touchField, css.monoInput)} value={name} onChange={(e) => setName(e.target.value)} disabled={busy || uncertain} spellCheck={false} maxLength={63} />
-                  </Field>
-                </>
-              )}
+      <form className={css.form} onSubmit={(e) => { e.preventDefault(); void make() }} data-new-sandbox>
+        {continuing && (
+          <Notice>
+            <p data-new-continue>{t('newContinueMount', { project: initialProject!, branch: mount })}{from ? ` ${t('newContinue', { old: from })}` : ''}</p>
+          </Notice>
+        )}
+        {projects.error != null && <Refusal error={projects.error} labels={refusal} className={css.errorText} />}
+        {!targetMachine
+          ? <p role="status" className={css.muted}>{projects.loading ? t('projectsLoading') : t('noMachineForSandbox')}</p>
+          : choices.length > 1 ? (
+            <Field label={t('newSbMachine')} hint={machineHint}>
+              <MenuSelect label={t('newSbMachine')} value={targetMachine.name} placeholder={t('chooseMachine')} disabled={busy || uncertain}
+                options={choices.map((m) => ({ value: m.name, label: m.name }))}
+                onChange={(next) => { setMachineName(next); setChosen(undefined) }} />
+            </Field>
+          ) : (
+            <Field label={t('newSbMachine')} hint={machineHint} group>
+              {fixedMachine(targetMachine)}
+            </Field>
+          )}
+        {targetMachine && (host
+          ? <p className={css.muted}>{t('hostOwnSystem')}</p>
+          : (
+            <Field label={t('image')} hint={plan.note && !imagesFailed ? tw(plan.note) : undefined}>
+              <ImageMenu machine={targetMachine} images={images} value={pick?.id ?? null} disabled={busy || uncertain}
+                onChange={(next) => setChosen(next?.id ?? null)} />
+            </Field>
+          ))}
+        {imagesFailed && (
+          <>
+            <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
+            <div><Button type="button" size="sm" variant="ghost" onClick={images.reload}>{t('imagesRetry')}</Button></div>
+          </>
+        )}
+        <Field label={t('newName')} hint={t('sandboxNameHint')} error={name && !valid ? t('errSandboxName') : null}>
+          <Input className={clsx(touchField, css.monoInput)} value={name} onChange={(e) => setName(e.target.value)} disabled={busy || uncertain} spellCheck={false} maxLength={63} />
+        </Field>
+        <Field label={t('newWorkspaces')} hint={t('newWorkspacesHint')} error={!kValid ? t('errWorkspaces') : null}>
+          <Input className={clsx(touchField, css.monoInput)} value={k} inputMode="numeric" placeholder="16" onChange={(e) => setK(e.target.value)} disabled={busy || uncertain} maxLength={3} data-new-workspaces />
+        </Field>
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}
         {uncertain && (
           <Notice>

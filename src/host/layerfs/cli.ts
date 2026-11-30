@@ -367,6 +367,8 @@ export const KEPT_READS = new Map<string, number>([
   ['store.get', 2000], ['store.list', 2000], ['project.get', 2000], ['project.list', 2000], ['branch.list', 2000],
   ['machine.get', 2000], ['machine.list', 5000], ['machine.images', 5000], ['home.get', 2000],
   ['sandbox.get', 2000], ['workspace.status', 2000],
+  // records layout 4: the project of each Workspace (pages read every Sandbox's at once)
+  ['workspace.list', 5000],
 ])
 /** Non-inspect reads whose callers may cancel a queued or running invocation via `signal`. */
 const ABORTABLE_READS = new Set(['sandbox.get', 'workspace.status'])

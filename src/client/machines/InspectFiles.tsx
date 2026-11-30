@@ -74,7 +74,7 @@ export interface InspectFilesProps {
   label: string
   /** A Sandbox's Workspaces (sandbox.get), for its Workspace rows and where their files are read; null while that read has not answered. */
   workspaces?: readonly WorkspaceInfo[] | null | undefined
-  /** A Sandbox's project: its Workspaces' saved files are read from it. */
+  /** An earlier build's Sandbox's one project (a layout-4 Workspace names its own): its Workspaces' saved files are read from it. */
   project?: string | null | undefined
   /** Opens the page's log tab (the daemon or worker log's own row); absent when the page has no such tab. */
   onOpenLog?: (() => void) | undefined
@@ -242,10 +242,12 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
   const { t, tw, api } = useMachinesContext()
   const ft = t as unknown as FilesTranslate
   // a path under a Workspace's mount is read from its saved files (LayerFS lists no mount); every other path from the files route
+  // records layout 4: each Workspace names the project it was mounted from; an earlier build's Sandbox had one `project`
   const sourceOf = (path: string | null | undefined): WorkspaceSource | null => {
-    if (!path || !project) return null
+    if (!path) return null
     const ws = (workspaces ?? []).find((w) => !!w.base && !!w.path && isUnder(path, w.path))
-    return ws ? { root: ws.path, project, branch: ws.branch, base: ws.base! } : null
+    const from = ws?.project ?? project
+    return ws && from ? { root: ws.path, project: from, branch: ws.branch, base: ws.base! } : null
   }
   const reader = useRef<Reader>(() => Promise.reject(new Error('unready')))
   reader.current = (route, ask, signal) => {

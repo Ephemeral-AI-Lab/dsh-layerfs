@@ -243,6 +243,11 @@ const GATED = [
   // GC (layerfs-project#41): project.delete replaced project.remove; Projects.remove sends the one the call table has
   { site: /^project\.(delete|remove)$/, file: 'src/host/routes/projects.ts', gate: /const hasDelete = \(await this\.host\.discover\(\)\)\.calls\.some\(/, lines: 3 },
   // the Doctor page (call surface 2.0): the records tree is read only when the call table lists `tree` among `home get`'s --with values; else the route refuses `Unsupported`
+  // records layout 4 (LayerFS b09f95fb51, docs/specs/sandbox-list-reads.md): a Sandbox is bound to no project.
+  // `sandboxEnvironments` picks the call shape: create with `--workspaces`, mount with `<project> <branch> --sandbox`;
+  // an earlier CLI's `sandbox create <project> <name> --mount` only without it
+  { site: /^(sandbox\.create option (workspaces|mount)|workspace\.mount option sandbox)$/, file: 'src/host/routes/projects.ts', gate: /sandboxEnvironments|\benvironments\b/, lines: 12 },
+  { site: /^workspace\.mount option sandbox$/, file: 'src/host/sessions/service.ts', gate: /\benvironments\b/, lines: 3 },
   { site: /^home\.get --(with|detail)$/, file: 'src/host/routes/doctor.ts', gate: /const hasTree = hasTreeRead\(\(await this\.host\.discover\(\)\)\.calls\)\n\s+if \(!hasTree\) throw refuse\(501, 'Unsupported'/, lines: 6 },
 ]
 

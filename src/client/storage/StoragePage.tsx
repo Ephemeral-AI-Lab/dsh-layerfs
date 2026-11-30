@@ -24,7 +24,7 @@ import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
 import { MachineDetail } from '../machines/MachineDetail.tsx'
 import { NewSandboxDialog, machineSupportsNewSandbox, projectSupportsMachine } from '../machines/Sandboxes.tsx'
-import { canAddMachine, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
+import { canAddMachine, sandboxPlace, sandboxStores, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { SandboxDetail } from '../machines/SandboxDetail.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { takeStorageRequest, useStorageRequest } from '../projects/navigation.ts'
@@ -415,7 +415,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
         .map((b) => ({
           id: `sandbox:${b.machine ?? ''}/${b.name}`,
           label: shortSandbox(b.name),
-          meta: [b.machine ? machineWord(b.machine) : null, b.project ? t('jumpBound', { project: b.project }) : null].filter(Boolean).join(' · ') || undefined,
+          meta: [b.machine ? machineWord(b.machine) : null, sandboxPlace(b) ? t('jumpBound', { project: sandboxPlace(b) }) : null].filter(Boolean).join(' · ') || undefined,
         }))
       return [root, sectionCrumb('sandboxes', t('jumpSandboxes')), { key: id, label: shortSandbox(name), id, siblings: beside }]
     }
@@ -443,7 +443,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     ...places.map((p) => ({ id: `machine:${p.name}` as TabId, group: t('jumpMachines'), label: machineWord(p.name), where: mc.kind(p.platform) })),
     ...sandboxes.map((b) => ({
       id: `sandbox:${b.machine ?? ''}/${b.name}` as TabId, group: t('jumpSandboxes'), label: b.name,
-      where: [machineWord(b.machine ?? ''), b.project ? t('jumpBound', { project: b.project }) : null].filter(Boolean).join(' · '),
+      where: [machineWord(b.machine ?? ''), sandboxPlace(b) ? t('jumpBound', { project: sandboxPlace(b) }) : null].filter(Boolean).join(' · '),
     })),
     ...(view?.buckets ?? []).map((b) => ({ id: `bucket:${b.name}` as TabId, group: t('jumpBuckets'), label: b.name, where: providerWords(b.provider, t) })),
     ...pages.map((p) => ({ id: p.id, group: t('jumpPages'), label: p.label, where: t('title') })),
@@ -501,7 +501,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           // before the Stores are read the tab says so (no empty list that the cards then replace)
           storesTab={(machine) => (!view ? <Loading label={t('readingStores')} /> : (
             <MachineStores machine={machine} view={view} t={t} now={now} actionsFor={actionsFor} sandboxes={sandboxes}
-              busy={new Set(sandboxes.filter((b) => b.machine === machine && b.project).map((b) => b.project!.split('/')[0]!))}
+              busy={new Set(sandboxes.filter((b) => b.machine === machine).flatMap((b) => sandboxStores(b)))}
               onPushHere={(m) => setDialog({ kind: 'to-machine', machine: m })} onAttachStore={(m) => setDialog({ kind: 'attach', machine: m })}
               onOpenStore={(name) => open(`store:${name}`)} />
           ))} />

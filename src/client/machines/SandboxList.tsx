@@ -23,7 +23,7 @@ import { agoWords } from './images.ts'
 import { locales } from './locale.ts'
 import { unitsOf, upTime } from './metrics.ts'
 import {
-  sandboxActivitySummary, sandboxSpaceCell, sandboxState,
+  sandboxActivitySummary, sandboxPlace, sandboxProjects, sandboxSpaceCell, sandboxState, sandboxStores,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
   type SandboxActivity, type SandboxState as SandboxUiState,
 } from './model.ts'
@@ -178,7 +178,8 @@ export function arrangeRows(
       const sb = r.row.sandbox
       const fields = [
         sb.name,
-        sb.project ?? '',
+        ...sandboxProjects(sb),
+        ...sandboxStores(sb),
         sb.machine ?? '',
         r.row.machineTitle ?? '',
         ...(r.branches ?? []),
@@ -883,9 +884,10 @@ export function SandboxList({
                             </button>
                             <SandboxState state={r.uiState} compact t={t} />
                           </div>
-                          {(s.project || (r.branches && r.branches.length > 0) || branchText) && (
+                          {(s.legacy || sandboxPlace(s) || (r.branches && r.branches.length > 0) || branchText) && (
                             <div className={css.where}>
-                              {s.project && <span>{s.project}</span>}
+                              {s.legacy && <span className={css.dim} data-sandbox-legacy>{t('legacyState')}</span>}
+                              {sandboxPlace(s) && <span>{sandboxPlace(s)}</span>}
                               {r.branches?.map((branch) => (
                                 <span key={branch} className={css.branch}>{t('onBranch', { branch })}</span>
                               ))}

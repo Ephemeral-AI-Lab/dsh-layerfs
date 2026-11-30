@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { downReason, workerDown, type AvailableView, type MachineInfo, type MachineSandbox } from '../machines/model.ts'
+import { downReason, sandboxProjects, workerDown, type AvailableView, type MachineInfo, type MachineSandbox } from '../machines/model.ts'
 import { machineBlock } from '../machines/needs.ts'
 import { usePressGuard } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
@@ -78,5 +78,6 @@ export function JobLine({ job, t, label }: { job: StorageJob, t: StorageT, label
 
 export function sandboxesOfProject(sandboxes: readonly MachineSandbox[], stores: readonly StoreRow[], store: string, project: string): MachineSandbox[] {
   const unique = stores.filter((x) => x.projects.includes(project)).length === 1
-  return sandboxes.filter((b) => b.project === `${store}/${project}` || (unique && b.project === project))
+  // records layout 4: a Sandbox holds Workspaces of any project (`projects`); an earlier build's had one `project`
+  return sandboxes.filter((b) => sandboxProjects(b).some((p) => p === `${store}/${project}` || (unique && p === project)))
 }

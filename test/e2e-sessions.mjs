@@ -344,7 +344,8 @@ try {
   await page.getByRole('tab', { name: 'Chat', exact: true }).first().click()
 
   step("Sandbox create: a project session's names no image (LayerFS's default rule, docs/specs/sandbox-images.md D6, §4.5)")
-  const creates = (await must('logs.list', { project, limit: 1000 })).lines.filter((line) => line.argv[0] === 'sandbox' && line.argv[1] === 'create' && line.argv[2] === project)
+  // records layout 4: `sandbox create <sandbox>` names no project (the session's own calls, by its tag); before it `sandbox create <project> <sandbox>`
+  const creates = (await must('logs.list', { tag: `dsh:${sid}:`, limit: 1000 })).lines.filter((line) => line.argv[0] === 'sandbox' && line.argv[1] === 'create' && (line.argv[2] === project || String(line.argv[2]).startsWith('dsh-')))
   assert.ok(creates.length >= 1, `the call log has the project's sandbox create (${creates.length})`)
   for (const line of creates) assert.ok(!line.argv.some((a) => a === '--image' || a.startsWith('--image=')), `no --image injected: ${line.argv.join(' ')}`)
 

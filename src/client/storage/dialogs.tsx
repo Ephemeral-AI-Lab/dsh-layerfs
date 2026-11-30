@@ -5,6 +5,7 @@
  * Edit connection, the attach picker) are in PgDialogs.tsx.
  */
 import clsx from 'clsx'
+import { sandboxStores } from '../machines/model.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -338,7 +339,7 @@ function PlaceDialog({ api, t, kind, store: s, onClose, done }: { api: LayerfsAp
   const chosen = targets.find((m) => m.name === target)
   const free = chosen ? view?.live[chosen.name]?.freeDisk ?? null : null
   const fit = chosen ? diskFit(free, s.size?.bytes ?? null) : null
-  const sandboxes = (view?.sandboxes ?? []).filter((b) => b.project?.startsWith(`${s.name}/`) && b.state !== 'gone')
+  const sandboxes = (view?.sandboxes ?? []).filter((b) => sandboxStores(b).includes(s.name) && b.state !== 'gone')
   const push = kind === 'push'
   const stopped = chosen?.state === 'stopped' ? [chosen.name] : []
   const targetNotReady = !!chosen && chosen.state !== 'ready'
@@ -423,7 +424,7 @@ function ToMachineDialog({ api, t, view, machine, onClose, done, onDialog }: {
   const pick = rows.find((r) => r.s.name === chosen && !r.why)
   const free = liveView?.live[machine]?.freeDisk ?? null
   const fit = pick ? diskFit(free, pick.s.size?.bytes ?? null) : null
-  const sandboxes = pick ? (liveView?.sandboxes ?? []).filter((b) => b.project?.startsWith(`${pick.s.name}/`) && b.state !== 'gone') : []
+  const sandboxes = pick ? (liveView?.sandboxes ?? []).filter((b) => sandboxStores(b).includes(pick.s.name) && b.state !== 'gone') : []
   const mState = m?.state ?? 'ready'
   const stopped = !isHostName(machine) && mState === 'stopped' ? [machine] : []
   const targetNotReady = !isHostName(machine) && mState !== 'ready'
@@ -548,7 +549,7 @@ function RestoreDialog({ api, t, dialog, view, onClose, done }: { api: LayerfsAp
   const state = backupStateOf(entry) ?? undefined
   const fleet = machines.data?.available ? machines.data : null
   const heldBy = linked
-    ? (fleet?.sandboxes ?? []).filter((b) => b.project?.startsWith(`${linked.name}/`) && b.state !== 'gone').map((b) => b.name)
+    ? (fleet?.sandboxes ?? []).filter((b) => sandboxStores(b).includes(linked.name) && b.state !== 'gone').map((b) => b.name)
     : []
   const refusal = linked ? replaceRefusal(linked, state, dialog.bucket, t, { listed, bucketError: bucketRow?.error, file: dialog.file, heldBy }) : null
   const [mode, setMode] = useState<'new' | 'replace'>(linked && !refusal && state === 'bucket_changed' ? 'replace' : 'new')

@@ -1,0 +1,50 @@
+/**
+ * What a records-layout-4 Sandbox's rows leave out, read from LayerFS's own
+ * answers: whether a row is an earlier build's Sandbox (layout 3), and the
+ * project of each Workspace (`workspace list --detail`; `sandbox list` and
+ * `sandbox get` name only the Stores its daemons serve).
+ */
+import { pages } from './cli.ts'
+
+/**
+ * A Sandbox an earlier LayerFS build recorded (records layout 3: one project,
+ * one daemon). This build never runs or migrates it: every call that would run
+ * it is refused `Unsupported` ("created by an earlier build", fix `layerfs
+ * sandbox remove <name>`), and `sandbox remove` forgets its records. `sandbox
+ * list` and `sandbox get` still answer it, as `ready`, with no `stores` and no
+ * `daemons`, while its Workspace records remain: a layout-4 Sandbox with a
+ * Workspace always has the Store daemon that serves it. So a row is an
+ * earlier build's when it lists Workspaces (`workspaces`, or `records`, the
+ * count of its `workspace list` rows) and serves no Store, or when a refusal
+ * says so. Never read from its name.
+ */
+export function legacySandbox(s: any, records = 0): boolean {
+  if (!s || typeof s !== 'object') return false
+  if (s.layout === 3 || s.legacy === true) return true
+  const words = `${s.message ?? ''} ${s.reason ?? ''}`
+  if ((s.reason === 'unsupported' || s.code === 'Unsupported') && /earlier build/i.test(words)) return true
+  const listed = Array.isArray(s.workspaces) ? s.workspaces.length : 0
+  return Array.isArray(s.stores) && s.stores.length === 0 && (!Array.isArray(s.daemons) || s.daemons.length === 0) && (listed > 0 || records > 0)
+}
+
+/**
+ * The project of each Workspace (`<sandbox>:<name>` -> `<store>/<project>`):
+ * `workspace list --detail` rows name it (records layout 4; `sandbox get` and
+ * `sandbox list` do not). Best effort: a CLI without the call, a read that
+ * fails, or a row without a project leaves those Workspaces unnamed.
+ */
+export async function workspaceProjects(lfs: any, sandbox?: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (const [ws, project] of await workspaceRecords(lfs, sandbox)) if (project) out.set(ws, project)
+  return out
+}
+
+/** Every Workspace record `workspace list --detail` answers, with its project (null: an earlier build's, or none named); empty when it cannot be read. */
+export async function workspaceRecords(lfs: any, sandbox?: string): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>()
+  try {
+    const rows = await pages((p) => lfs.workspace.list({ ...p, detail: true, ...(sandbox ? { sandbox } : {}) }))
+    for (const r of rows) if (typeof r?.workspace === 'string') out.set(r.workspace, typeof r?.project === 'string' && r.project ? r.project : null)
+  } catch { /* none read */ }
+  return out
+}

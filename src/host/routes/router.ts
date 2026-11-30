@@ -276,7 +276,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (projectId) await g.host.assertProjectIdentity?.(id, projectId)
     if (!sub && method === 'GET') return projects.state(id)
     if (!sub && method === 'DELETE') return projects.remove(id)
-    // a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), mount?, start?, background? }
+    // a new Sandbox on the machine the project's Sandboxes run on, its Branch `mount` mounted: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), workspaces?, mount?, start?, background? }
     if (sub === 'sandboxes' && method === 'POST') return projects.createSandbox(id, body ?? {})
     // closes every Sandbox of the project: { force? }
     if (sub === 'close-sandboxes' && method === 'POST') return projects.closeSandboxes(id, { force: body?.force === true })
@@ -299,6 +299,8 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (sub === 'file') return projects.file(id, branch, query.get('path'), query.get('pin'), query.get('line') ?? 1)
     return undefined
   }
+  // a new Sandbox bound to no project (records layout 4): { name, machine?, image?, workspaces?, start?, background?, project?, mount? }
+  if (group === 'sandboxes' && !id && method === 'POST') return projects.createEnvironment(body ?? {})
   // sandbox.remove(name, { force }): ?force=1; drops the Sandbox's command logs once removed
   if (group === 'sandboxes' && id && !sub && method === 'DELETE') return projects.closeSandbox(id, { force: query.get('force') === '1' })
   // the Sandbox's daemon log (sandbox.log), as the machine's; never waits on sandbox.get
@@ -322,7 +324,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     const lfs = projects.lfs
     try { return await lfs.workspace.commit(id, { detail: true, ...(message ? { message } : {}) }) } finally { invalidateSandbox(lfs, sandbox) }
   }
-  // a Workspace in it: { branch, fork?, name? } (only side Branches are mounted, D14)
+  // a Workspace in it: { project, branch, fork?, name? } (only side Branches are mounted, D14; layout 4 names the project at mount)
   if (group === 'sandboxes' && id && sub === 'workspaces' && method === 'POST') return projects.mount(id, body ?? {})
   // workspace.status, the long form: changes, branch_moved, state and companions, overlay counts, pending_merge
   if (group === 'workspaces' && id && sub === 'status' && method === 'GET') return projects.lfs.workspace.status(id, { detail: true })

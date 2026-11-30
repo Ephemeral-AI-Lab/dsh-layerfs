@@ -98,6 +98,55 @@ Each Sandbox's disk bytes and overlay count on one machine.
 - **Sandbox create** takes `mount` (see
   [sandbox-images.md › Sandbox create](sandbox-images.md#sandbox-create)).
 
+## Records layout 4: Sandboxes bound to no project
+
+Status (2026-11-30): implemented against LayerFS `layerfs_v2_0_0` b09f95fb51.
+A Sandbox is an environment on a machine; `workspace mount <project> <branch>
+--sandbox S` names the project, and the first mount from a Store starts that
+Store's daemon in it (one daemon per Store). The host reads it as follows (the
+call shape is picked by `cliFeatures().sandboxEnvironments`: `workspace mount`
+takes `sandbox` and `sandbox create` names no project; an earlier CLI keeps the
+old calls).
+
+| Field | Where | From |
+|---|---|---|
+| `stores: string[]` | `sandboxOf`, `sandboxInfo` (list and get) | `sandbox list`/`get` `stores`: the Stores its daemons serve |
+| `projects: string[]` | `sandboxOf`, `sandboxInfo` | the Workspaces' projects: one `workspace list --detail` (kept 5 s, `KEPT_READS`), read only when a row lists a Workspace; list and get rows name none |
+| `workspaces[].project` | `sandboxInfo` (`GET /api/sandboxes/:name`) | `workspace list --sandbox S --detail` |
+| `daemons[]` | `sandboxInfo` (get only) | `sandbox get --detail` `daemons`: `{ store, workspaces (K), started, mounted, ended, message }` |
+| `legacy: true` | `sandboxOf`, `sandboxInfo` | an earlier build's Sandbox (records layout 3, below) |
+| `project` | both | only a layout-3 Sandbox's one project; null otherwise |
+
+**Layout-3 Sandboxes.** LayerFS never runs or migrates a Sandbox an earlier
+build recorded. `sandbox list` and `sandbox get` still answer it as `ready`,
+with `stores: []` and `daemons: []`, while its Workspace records remain; every
+call that would run it (mount, exec, status, commit) is refused `Unsupported`
+("created by an earlier build", fix `layerfs sandbox remove <name>`), and
+`sandbox remove` forgets its records (a daemon it left is not signalled). A
+layout-4 Sandbox with a Workspace always records the daemon serving it, so the
+host marks a row `legacy` when it lists Workspaces (or has Workspace records)
+and serves no Store, or when a refusal says so (`legacySandbox`,
+`src/host/layerfs/sandbox-records.ts`); never from its name. The Sandbox page
+shows "From an earlier LayerFS" with Remove as its one fix, the list row tags
+it, a project session refuses to run in it (nothing removes it unasked), and
+closing a session's layout-3 Sandbox falls through to removing its records
+since nothing can be saved from it.
+
+**Who is affected by `--project`.** `sandbox list --project P` lists every
+Sandbox running a daemon of P's Store, other projects' included. A project's
+Sandboxes tab shows those rows with their Stores and projects; removing a
+project's session Sandboxes (`closeProject`) removes only `dsh-` Sandboxes
+whose Workspaces all come from that project.
+
+**Creates.** `POST /api/sandboxes { name, machine?, image?, workspaces?, start?,
+background? }` makes an environment (K, `workspaces`, 1 to 256, default the
+machine's, else 16). A project's `POST /api/projects/:key/sandboxes { …, mount }`
+("Continue in a new Sandbox") places it on the machine the project's Sandboxes
+run on (a SQLite Store's machine; a PostgreSQL one's by placement), creates it,
+then mounts `mount` from the project (job phase `mount`). `POST
+/api/sandboxes/:name/workspaces { project, branch, fork?, name? }` names the
+project.
+
 ## Client
 
 | View | Read | Key / refresh |
@@ -109,5 +158,5 @@ Each Sandbox's disk bytes and overlay count on one machine.
 
 Source: `src/host/routes/projects.ts` (`sandboxActivity`), `src/host/routes/machines.ts`
 (`sandboxSpace`, `sandboxOf`, `machineLive`, `withLive`), `src/host/routes/router.ts`,
-`src/host/layerfs/cli.ts` (`KEPT_READS`, `ABORTABLE_READS`), `src/client/machines/Sandboxes.tsx`,
+`src/host/layerfs/cli.ts` (`KEPT_READS`, `ABORTABLE_READS`), `src/host/layerfs/sandbox-records.ts`, `src/client/machines/Sandboxes.tsx`,
 `SandboxList.tsx`, `SandboxPeek.tsx`, `MachineStrip.tsx`.

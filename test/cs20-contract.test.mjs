@@ -63,7 +63,9 @@ const withNames = (c) => new Set(Object.keys(c.form?.with ?? {}))
  * runtime has it: these calls and options are not asked of an older table.
  */
 // store.upgrade (LayerFS #804) is sent only behind `cliFeatures(...).storeUpgrade` (call-table.test.mjs GATED) until the pinned runtime has it
-const AHEAD = { 'store.attach': null, 'store.detach': null, 'store.connect': ['user', 'password', 'dry_run'], 'store.upgrade': null }
+// records layout 4 (LayerFS b09f95fb51): `sandbox create --workspaces` and `workspace mount --sandbox`, sent only behind
+// `cliFeatures(...).sandboxEnvironments` (call-table.test.mjs GATED); an earlier table lacks them
+const AHEAD = { 'store.attach': null, 'store.detach': null, 'store.connect': ['user', 'password', 'dry_run'], 'store.upgrade': null, 'sandbox.create': ['workspaces', 'mount'], 'workspace.mount': ['sandbox'] }
 const ahead = (name, option) => name in AHEAD && (option === undefined || AHEAD[name] === null || AHEAD[name].includes(option))
 const flagAhead = (name, flag) => name in AHEAD && (AHEAD[name] === null || ['--user', '--password-stdin', '--dry-run'].includes(flag))
 
@@ -104,13 +106,14 @@ const SENT = {
   'backup.create': { options: ['file'], progress: true },
   'backup.restore': { progress: true },
   // Sandboxes and Workspaces (routes/projects.ts, machines.ts, commands.ts, router.ts; sessions)
-  'sandbox.create': { options: ['machine', 'image'], progress: true },
+  'sandbox.create': { options: ['machine', 'image', 'workspaces', 'mount'], progress: true },
   'sandbox.list': { options: ['project', 'limit', 'cursor'] },
   'sandbox.get': { with: ['stats'] },
   'sandbox.remove': { options: ['force'] },
   'sandbox.files': { options: ['depth', 'limit', 'cursor', 'byte_offset', 'byte_length'] },
   'sandbox.log': { options: ['limit', 'cursor'] },
-  'workspace.mount': { options: ['name'] },
+  'workspace.mount': { options: ['name', 'sandbox'] },
+  'workspace.list': { options: ['sandbox', 'limit', 'cursor'] },
   'workspace.exec': { progress: true },
   'workspace.cancel': { options: ['exec'] },
   'workspace.commit': { options: ['message'] },

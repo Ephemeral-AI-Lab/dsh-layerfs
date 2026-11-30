@@ -19,7 +19,7 @@ import { FreeSpaceDialog } from './MachineImages.tsx'
 import { SandboxMenu, useClose } from './Sandboxes.tsx'
 import { SandboxState } from './SandboxState.tsx'
 import {
-  SANDBOX_CAPACITY, bytes, machineState, pgUsable, projectRef, sandboxesOn, sandboxState, shortSandbox, storesOn,
+  SANDBOX_CAPACITY, bytes, machineState, pgUsable, projectRef, sandboxPlace, sandboxesOn, sandboxState, shortSandbox, storesOn,
   type AvailableView, type Creation, type MachineInfo, type MachineSandbox, thingLook,
 } from './model.ts'
 import { storeSizes, useMachineStats } from './MachineStats.tsx'
@@ -150,11 +150,11 @@ export function CreatingRow({ c, showProject, bare }: { c: Creation, showProject
   return (
     <li>
       <div className={clsx(css.line, css.sandboxLine, css.creatingLine)} data-failed={failed || undefined} aria-busy={!failed || undefined}
-        title={`${c.input.name} · ${c.input.project}`}>
+        title={c.input.project ? `${c.input.name} · ${c.input.project}` : c.input.name}>
         <span className={css.lineIcon} aria-hidden="true"><SandboxGlyph size={14} /></span>
         <span className={clsx(css.lineName, css.mono)}>{shortSandbox(c.input.name)}</span>
         <span className={css.lineMeta}>
-          {bare ? null : showProject ? <span className={css.tag}>{projectRef(c.input.project).name}</span> : <span className={css.muted}>{creationStore(c)}</span>}
+          {bare ? null : showProject && c.input.project ? <span className={css.tag}>{projectRef(c.input.project).name}</span> : <span className={css.muted}>{creationStore(c)}</span>}
         </span>
         {failed
           ? (
@@ -239,7 +239,7 @@ function SandboxRows({ rows, machine, machineState: parentState, menus }: { rows
         return (
           <li key={b.name} className={css.lineRow}>
             <button type="button" className={clsx(css.line, css.sandboxLine)} data-tone={bad ? 'danger' : undefined} data-sandbox-row={b.name} data-live={b.live === undefined ? undefined : String(b.live)}
-              onClick={() => go({ kind: 'sandbox', machine, name: b.name })} title={`${b.name}${b.project ? ` · ${b.project}` : ''}${note ? ` · ${note}` : ''}`}
+              onClick={() => go({ kind: 'sandbox', machine, name: b.name })} title={`${b.name}${sandboxPlace(b) ? ` · ${sandboxPlace(b)}` : ''}${note ? ` · ${note}` : ''}`}
               aria-label={`${t('openSandbox', { name: b.name })}${note ? ` · ${note}` : ''}`}>
               <span className={css.lineIcon} aria-hidden="true"><SandboxGlyph size={14} /></span>
               <span className={clsx(css.lineName, css.mono)}>{shortSandbox(b.name)}</span>
