@@ -1138,3 +1138,15 @@
     font-size: 16px;
   }
 }
+
+/* a MenuSelect choice with a leading mark (a project's LayerFS glyph) */
+.selectIconValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.selectIconValue > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

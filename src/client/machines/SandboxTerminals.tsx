@@ -11,12 +11,13 @@
  * it, and the first mount from a Store starts that Store's daemon).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconClockOutlineRegular, IconPlusOutlineRegular, Input, SegmentedControl, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconClockOutlineRegular, IconPlusOutlineRegular, Input, Modal, SegmentedControl, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
 import { enc } from '../api.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { Field, MenuSelect, Refusal, touchField, touchSegments } from '../ui/index.tsx'
 import { filesApi } from '../files/api.ts'
+import { LayerfsGlyph } from '../overview/glyph.tsx'
 import type { CommitInfo } from '../files/types.ts'
 import { useMachinesContext } from './context.tsx'
 import { bytes, overlayCount, overlayDirty, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
@@ -27,6 +28,7 @@ import { recordUsage, type UsageTrack } from './workspace-usage.ts'
 import { SandboxGlyph } from './icons.tsx'
 import { MachineEmpty } from './states.tsx'
 import css from './terminal.module.css'
+import mcss from './machines.module.css'
 import { workspaceOffer } from './notices.ts'
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/
@@ -142,7 +144,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
     const at = Math.max(0, workspaces.findIndex((w) => w.ws === current?.ws))
     const next = e.key === 'Home' ? 0 : e.key === 'End' ? workspaces.length - 1 : (at + (e.key === 'ArrowDown' ? 1 : -1) + workspaces.length) % workspaces.length
     const ws = workspaces[next]!
-    setAdding(false); setPick(ws.ws)
+    setPick(ws.ws)
     document.getElementById(tabId(ws.ws))?.focus()
   }
   const newWorkspace = offer.show ? (
@@ -151,12 +153,10 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
         disabled={!canAdd} data-new-workspace={offer.why ?? 'on'} onClick={() => setAdding(true)} />
     </Tooltip>
   ) : null
-  const form = (
-    <div className={css.ideForm}>
-      <NewWorkspace key="adding" info={info} taken={workspaces.map((w) => w.name).filter((n): n is string => !!n)}
-        onCancel={() => setAdding(false)} onMounted={(ws) => { setAdding(false); setPick(ws); onChanged() }} />
-    </div>
-  )
+  const dialog = adding ? (
+    <MountWorkspaceDialog info={info} taken={workspaces.map((w) => w.name).filter((n): n is string => !!n)}
+      onClose={() => setAdding(false)} onMounted={(ws) => { setAdding(false); setPick(ws); onChanged() }} />
+  ) : null
 
   return (
     <div className={css.ideWrap}>
@@ -172,12 +172,12 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
         </div>
         <div className={css.sideList} role="tablist" aria-orientation="vertical" aria-label={t('tabWorkspaces')} onKeyDown={onListKey}>
           {workspaces.map((ws) => {
-            const on = !adding && ws.ws === current?.ws
+            const on = ws.ws === current?.ws
             const runs = (ws.running?.length ?? 0) > 0
             const dirty = overlayDirty(ws.dirty)
             return (
-              <button key={ws.ws} id={tabId(ws.ws)} type="button" role="tab" aria-selected={on} tabIndex={on || (adding && ws === workspaces[0]) ? 0 : -1}
-                aria-controls="lfs-ws-editor" className={css.sideItem} data-ws-item={ws.ws} onClick={() => { setAdding(false); setPick(ws.ws) }}>
+              <button key={ws.ws} id={tabId(ws.ws)} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
+                aria-controls="lfs-ws-editor" className={css.sideItem} data-ws-item={ws.ws} onClick={() => setPick(ws.ws)}>
                 <StatusDot state={runs ? 'ongoing' : 'idle'} size={7} />
                 <span className={css.sideName}>{workspaceName(ws)}</span>
                 {ws.pendingMerge
@@ -187,7 +187,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
               </button>
             )
           })}
-          {!workspaces.length && !adding && <p className={css.sideEmpty}>{t('termNoWorkspaces')}</p>}
+          {!workspaces.length && <p className={css.sideEmpty}>{t('termNoWorkspaces')}</p>}
         </div>
         <div className={css.sideFoot}>
           <span className={css.capacity} aria-hidden="true"><span style={{ width: `${Math.min(100, (workspaces.length / Math.max(1, capacity)) * 100).toFixed(1)}%` }} /></span>
@@ -197,15 +197,14 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
 
       {/* a phone: the sidebar folds into a picker above the terminal */}
       <div className={css.picker}>
-        <MenuSelect value={adding ? '' : current?.ws ?? ''} label={t('tabWorkspaces')} className={touchField}
+        <MenuSelect value={current?.ws ?? ''} label={t('tabWorkspaces')} className={touchField}
           options={workspaces.map((ws) => ({ value: ws.ws, label: `${workspaceName(ws)}${overlayDirty(ws.dirty) ? ` · ${overlayCount(ws.dirty)}` : ''}` }))}
-          onChange={(v) => { setAdding(false); setPick(v) }} disabled={!workspaces.length} />
+          onChange={(v) => setPick(v)} disabled={!workspaces.length} />
         {newWorkspace}
       </div>
 
-      <div id="lfs-ws-editor" className={css.editor} role="tabpanel" aria-labelledby={current && !adding ? tabId(current.ws) : undefined}>
-        {adding ? form
-          : current ? (
+      <div id="lfs-ws-editor" className={css.editor} role="tabpanel" aria-labelledby={current ? tabId(current.ws) : undefined}>
+        {current ? (
             <TerminalPane key={current.ws} layout="ide" sandbox={info.name} ws={current} canRun={reachable} maximized={false} active
               onFocus={() => {}} onMaximize={() => {}} onChanged={onChanged} onAnnounce={say} onOpenFiles={onOpenFiles} track={tracks.get(current.ws)} />
           )
@@ -216,6 +215,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
       </div>
     </div>
     <div className={clsx(css.srOnly)} aria-live="polite">{announce}</div>
+    {dialog}
     </div>
   )
 }
@@ -273,6 +273,16 @@ function useMountableProjects(info: SandboxInfo): { groups: StoreGroup[] | null,
   }, [projects])
   const out = useMemo(() => list ? mountableProjects(list, info.machine) : null, [list, info.machine])
   return { groups: out?.groups ?? null, elsewhere: out?.elsewhere ?? 0, error }
+}
+
+/** Mount a Workspace in a dialog (the Workspaces tab's +, the Overview's Mount a Workspace…): the card without its own box. */
+export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info: SandboxInfo, taken: string[], onClose: () => void, onMounted: (ws: string) => void }): ReactNode {
+  const { t } = useMachinesContext()
+  return (
+    <Modal open onClose={onClose} title={t('sbWorkspaceMount')} closeLabel={t('close')} className={mcss.dialog} contentClassName={mcss.dialogContent}>
+      <NewWorkspace info={info} taken={taken} hideTitle onCancel={onClose} onMounted={onMounted} />
+    </Modal>
+  )
 }
 
 const LATEST = ''
@@ -347,7 +357,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   }
   const projectGroups = (projects.groups ?? []).map((g) => ({
     label: t('mountStoreGroup', { store: g.store, engine: g.kind === 'postgresql' ? 'PostgreSQL' : 'SQLite' }),
-    options: g.projects.map((p) => ({ value: p.key, label: p.name })),
+    options: g.projects.map((p) => ({ value: p.key, label: p.name, icon: <LayerfsGlyph size={14} /> })),
   }))
   const chosenProject = (projects.groups ?? []).flatMap((g) => g.projects).find((p) => p.key === project)
   const branchOptions = groups ? [

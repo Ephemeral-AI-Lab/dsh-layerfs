@@ -10,7 +10,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCodeOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Loading, StateChip, uiCss } from '../ui/index.tsx'
 import { dateTime } from '../ui/locale-sync.ts'
 import { cachedAnswer, type Query } from '../ui/use-query.ts'
@@ -28,7 +28,7 @@ import {
 import { workspaceOffer } from './notices.ts'
 import { useSandboxActivity } from './Sandboxes.tsx'
 import { SandboxStopped } from './SandboxStopped.tsx'
-import { NewWorkspace } from './SandboxTerminals.tsx'
+import { MountWorkspaceDialog } from './SandboxTerminals.tsx'
 import { sandboxSpaceReason, spaceSize, type SpaceView } from './space.ts'
 import { useMachineSpace } from './SpaceViews.tsx'
 import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
@@ -341,22 +341,12 @@ function WorkspacesSection({
         )}
 
         {mounting && info && (
-          <Modal
-            open
+          <MountWorkspaceDialog
+            info={info}
+            taken={workspaces.map((w) => w.name ?? '').filter(Boolean)}
             onClose={() => setMounting(false)}
-            title={t('sbWorkspaceMount')}
-            closeLabel={t('close')}
-            className={css.dialog}
-            contentClassName={css.dialogContent}
-          >
-            <NewWorkspace
-              info={info}
-              taken={workspaces.map((w) => w.name ?? '').filter(Boolean)}
-              hideTitle
-              onCancel={() => setMounting(false)}
-              onMounted={() => { setMounting(false); onChanged() }}
-            />
-          </Modal>
+            onMounted={() => { setMounting(false); onChanged() }}
+          />
         )}
       </div>
     </>

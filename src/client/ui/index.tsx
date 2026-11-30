@@ -534,7 +534,7 @@ export function Field({ label, error, invalid, hint, children, className, group 
 }
 
 /** One choice of a {@link MenuSelect}. */
-export interface Choice<V extends string> { readonly value: V, readonly label: string }
+export interface Choice<V extends string> { readonly value: V, readonly label: string, /** A leading mark, in the menu row and the button. */ readonly icon?: ReactNode }
 /**
  * A group of a {@link MenuSelect}'s options: under a heading (`label`), or, with
  * `fold`, behind one row of that name opening them as a submenu (a long tail,
@@ -570,6 +570,8 @@ export function SelectAnchor({ label, value, placeholder, open, disabled, onTogg
   )
 }
 
+const itemOf = <V extends string>(o: Choice<V>) => ({ id: o.value, label: o.label, ...(o.icon ? { icon: o.icon } : {}) })
+
 /** A selection: an outline button showing the choice, opening a DSH `Menu` of the options. */
 export function MenuSelect<V extends string>({ value, options, groups, shown, onChange, label, disabled, placeholder, className }: {
   value: V | ''
@@ -590,15 +592,15 @@ export function MenuSelect<V extends string>({ value, options, groups, shown, on
   const chosen = all.find((o) => o.value === value)
   const items: MenuEntry[] = groups
     ? groups.flatMap((g, i): MenuEntry[] => g.fold
-      ? (g.options.length ? [{ id: `\u0000fold${i}`, label: g.fold, submenu: g.options.map((o) => ({ id: o.value, label: o.label })) }] : [])
-      : [...(g.label && g.options.length ? [{ type: 'label' as const, id: `\u0000label${i}`, text: g.label }] : []), ...g.options.map((o) => ({ id: o.value, label: o.label }))])
-    : options.map((o) => ({ id: o.value, label: o.label }))
+      ? (g.options.length ? [{ id: `\u0000fold${i}`, label: g.fold, submenu: g.options.map(itemOf) }] : [])
+      : [...(g.label && g.options.length ? [{ type: 'label' as const, id: `\u0000label${i}`, text: g.label }] : []), ...g.options.map(itemOf)])
+    : options.map(itemOf)
   return (
     <Menu open={open} onClose={() => setOpen(false)} portal autoFocus minWidthFromAnchor selection="check" selectedId={value || undefined}
       listClassName={clsx(tones.lfTone, css.menuTouch)}
       items={items}
       onSelect={(id) => { if (/^\u0000(fold|label)\d+$/.test(id)) return; setOpen(false); onChange(id as V) }}
-      anchor={<SelectAnchor label={label} value={chosen ? shown ?? chosen.label : undefined} placeholder={placeholder} open={open} disabled={disabled} onToggle={setOpen} className={className} />} />
+      anchor={<SelectAnchor label={label} value={chosen ? (chosen.icon ? <span className={css.selectIconValue}>{chosen.icon}<span>{shown ?? chosen.label}</span></span> : shown ?? chosen.label) : undefined} placeholder={placeholder} open={open} disabled={disabled} onToggle={setOpen} className={className} />} />
   )
 }
 
