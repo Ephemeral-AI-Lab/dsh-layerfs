@@ -408,6 +408,8 @@ and a machine's [Sandboxes tab](machine.md#sandboxes) (that machine, without the
 column). A row says what the Sandbox is doing and what would be lost; pressing it opens the
 Peek on the right. Sandboxes that need you are grouped first.
 
+![A Sandbox row (1) with its Peek open on the right (2)](img/home-sandbox-peek.png)
+
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | Search | **Search Sandboxes, projects, branches or machines** | Type → matching rows | — (filters rows already read) | **No matching Sandboxes** with **Clear filters** |

@@ -1,4 +1,4 @@
-<!-- source: f58d9f6746a1 -->
+<!-- source: ea50d2ff82aa -->
 # 组件
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -377,6 +377,8 @@ settings…）和 **移除机器…**（Remove machine…），电源在头部�
 一张 Sandbox 表格，用在主页的 [Sandbox 标签页](home.md#sandboxes)（所有机器）和机器的
 [Sandbox 标签页](machine.md#sandboxes)（那台机器，没有“机器”这一列）。每一行说明这个 Sandbox
 在做什么、会丢掉什么；按一行会在右侧打开它的预览。需要你处理的 Sandbox 归在最前面一组。
+
+![一行 Sandbox（1）及其右侧打开的预览（2）](../img/home-sandbox-peek.png)
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|

@@ -41,27 +41,28 @@ async function terminals(page, h) {
     await page.locator('input[data-term-input]').press('Enter')
   }
   await ran.waitFor()
-  await page.getByText('Neighborhood library').first().waitFor({ timeout: 20000 }).catch(() => {})
+  await page.getByText('A small library index').first().waitFor({ timeout: 20000 }).catch(() => {})
   await h.wait(1000)
 }
 /** Open the Sandbox menu on the Overview. */
 async function menu(page, h) {
   await box(page, h); await tab(page, h, 'Overview', 2000)
-  await page.getByRole('button', { name: 'More for Sandbox guide-box' }).first().click(); await h.wait(600)
+  await page.getByRole('button', { name: 'Sandbox actions' }).first().click(); await h.wait(600)
 }
 
 export default [
   { file: 'sandbox-overview',
-    run: async (page, h) => { await box(page, h); await tab(page, h, 'Overview', 5000); await page.locator('[data-sandbox-daemon]').waitFor() },
+    run: async (page, h) => {
+      await box(page, h); await tab(page, h, 'Overview', 5000)
+      await page.locator('[data-sandbox-workspaces="guide-box"]').waitFor()
+      await page.locator('[data-sandbox-disk-total]').waitFor()
+    },
     callouts: [
+      (p) => p.locator('[data-sandbox-header="guide-box"]'),
       (p) => p.getByRole('tablist').first(),
-      (p) => p.locator('[data-sandbox-details]'),
-      (p) => p.getByRole('button', { name: 'Diagnose' }),
-      (p) => panel(p).getByRole('button', { name: 'Refresh' }),
-      (p) => p.getByRole('button', { name: 'More for Sandbox guide-box' }),
-      (p) => p.locator('[data-ov-usage]'),
-      (p) => p.locator('[data-sandbox-disk]'),
-      (p) => p.locator('[data-sandbox-daemon]'),
+      (p) => p.locator('[data-sandbox-workspaces="guide-box"]'),
+      (p) => p.locator('[data-sandbox-disk="guide-box"]'),
+      (p) => p.locator('[data-sandbox-tech]'),
     ] },
   { file: 'sandbox-menu',
     run: menu,
@@ -128,7 +129,7 @@ export default [
       await page.getByRole('tab', { name: 'Workspaces', exact: true }).last().click(); await h.wait(2500)
       await page.getByRole('treeitem', { name: /^Workspace guide-ws/ }).getByRole('button').first().click(); await h.wait(2500)
       await page.getByRole('treeitem', { name: /^README\.md/ }).getByRole('button').first().click(); await h.wait(2500)
-      await h.see('Neighborhood library')
+      await h.see('A small library index')
     },
     callouts: [
       (p) => p.getByRole('tablist', { name: 'View' }),
@@ -138,6 +139,6 @@ export default [
       (p) => p.getByRole('treeitem', { name: /^README\.md/ }).getByRole('button').first(),
     ] },
   { file: 'sandbox-log',
-    run: async (page, h) => { await box(page, h); await tab(page, h, 'Daemon log', 4000); await h.see(/Following/) },
+    run: async (page, h) => { await box(page, h); await tab(page, h, 'Logs', 4000); await h.see(/Following/) },
   },
 ]

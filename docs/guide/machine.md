@@ -224,6 +224,12 @@ machine's checks), **Force stop…**, **Update settings…** (docker) and **Remo
 (off on a built-in machine). Power is the head's own button. The Machines board's row menu is
 [Components › Machine menu](components.md#machine-menu).
 
+### Stop dialog
+
+![Stop docker?](img/machine-stop.png)
+
+**Stop *machine*?** **Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.** **Stop** runs `machine stop`; **Cancel** closes.
+
 ### Force stop dialog
 
 ![Force stop docker?](img/machine-force-stop.png)

@@ -1,4 +1,4 @@
-<!-- source: 8c97357f5b09 -->
+<!-- source: 3210f847a6ca -->
 # 机器
 
 > **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器名、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、Sandbox 的 **机器**（Machine）一项 · **源码：** 见文末
@@ -191,6 +191,12 @@ Lines read earlier stay below.），并附启动按钮。
 在这个页面上，头部的 ⋯ 是 **机器操作**（Machine actions）：**诊断**（Diagnose，诊断页运行这台机器的检查）、**强制停止…**（Force stop…）、
 **更新设置…**（Update settings…，docker）和 **移除机器…**（Remove machine…，内置机器上不可用）。电源是头部自己的按钮。机器面板每行的菜单见
 [组件 › 机器菜单](components.md#machine-menu)。
+
+### 停止对话框
+
+![停止 docker？](../img/machine-stop.png)
+
+**停止 *机器*？**（Stop *machine*?）**上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。未提交的改动留在磁盘上，机器再启动后还在。**（Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.）**停止**（Stop）运行 `machine stop`；**取消**（Cancel）关闭对话框。
 
 ### 强制停止对话框
 
