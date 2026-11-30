@@ -91,9 +91,10 @@ test('machines rows: row-to-menu and fleet actions use the control gap', () => {
   assert.match(block(css, '.fleetActions'), /gap:\s*var\(--lfs-gap-control, 4px\)/)
 })
 
-test('home: one section rhythm and a phone hero inset', () => {
+test('home: a narrow step under the tab bar and a phone hero inset', () => {
   const overview = src('storage/HomeOverview.module.css')
-  assert.match(block(overview, '.section'), /gap:\s*var\(--lfs-section-gap\)/)
+  assert.match(block(overview, '.section'), /gap:\s*var\(--ov-tab-gap\)/)
+  assert.match(block(overview, '.section'), /margin-top:\s*calc\(var\(--ov-tab-gap\) - var\(--lfs-section-gap\)\)/)
   const hero = src('storage/HomeHero.module.css')
   assert.match(block(hero, '@media (max-width: 480px)'), /padding:\s*14px var\(--lfs-space-4, 16px\)/)
   const touch = hero.slice(hero.indexOf(coarse))

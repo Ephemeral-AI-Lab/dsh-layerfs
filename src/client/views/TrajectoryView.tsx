@@ -7,7 +7,7 @@
  * commit; Chat's "inspect" opens this view on a call (`focus` is its call id).
  * Read only: built by the host's `session.trajectory` op.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDatabaseOutlineRegular, IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -24,16 +24,29 @@ import { openLogs } from '../logs/request.ts'
 import { clock, durationText, KindCell, OlderFooter, OpLine, toolsDelta, usageText, Versions, type OpenVersion } from './TrajectoryParts.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
 import {
-  checkpointVersion, filterTurns, flattenRows, focusTarget, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, ROW_PAGE, SAVES, totalRecords,
-  selectionTurn, timeSpan, type Row, type Selection,
+  checkpointVersion, filterTurns, flattenRows, focusTarget, knownTimelineOpen, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, resolveTimelineOpen, ROW_PAGE, SAVES, totalRecords,
+  selectionTurn, timeSpan, type Row, type Selection, type TimelineChoice,
 } from './trajectory-model.ts'
 import views from './views.module.css'
 import css from './trajectory.module.css'
 
 /** DSH's Trajectory view id; this view shadows it while a project session is on screen. */
 export const TRAJECTORY_VIEW = 'trajectory'
-/** A phone's timeline starts folded; a toggle's state survives a tab switch for the page's lifetime. */
-const phoneTimeline = new Map<string, boolean>()
+/** A session's explicit fold choice (a toggle click), remembered for the page's lifetime; the decide-once marker is `decidedRef`. */
+const timelineBySession = new Map<string, boolean>()
+/** The global fold choice a toggle leaves behind; a phone still starts folded without one. */
+const TIMELINE_STORAGE_KEY = 'dsh-layerfs:trajectory-timeline'
+/** What decides the fold without a page: this page's choice for the session, a phone, the stored choice. */
+function timelineChoice(sessionId: string): TimelineChoice {
+  let phone = false
+  let stored: boolean | undefined
+  try { phone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches } catch { /* no window: desktop */ }
+  try {
+    const choice = localStorage.getItem(TIMELINE_STORAGE_KEY)
+    stored = choice === 'open' ? true : choice === 'folded' ? false : undefined
+  } catch { /* no storage, or blocked: not stored */ }
+  return { phone, remembered: timelineBySession.get(sessionId), stored }
+}
 /** While the session runs, how often the trajectory is read again (shell receipts land when the turn settles). */
 const RUNNING_POLL_MS = 3000
 /** Events wait this long so a burst reads once. */
@@ -90,7 +103,7 @@ function useTrajectory(api: LayerfsApi, sessionId: string, running: boolean) {
     return () => clearInterval(timer)
   }, [running, reload])
   const answer = query.data?.sessionId === sessionId ? query.data.answer : null
-  return { answer, error: answer ? null : query.error ?? null, reload }
+  return { answer, error: answer ? null : query.error ?? null, readError: query.error, loading: query.loading, reload }
 }
 
 /** What a selection points at in the answer. */
@@ -223,10 +236,10 @@ function Chevron({ open }: { open: boolean }): ReactNode {
   return open ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />
 }
 
-/** Fold/unfold toggle with crisp 14px SVG glyph. */
-function FoldToggle({ folded, label, expand, collapse, onClick }: { folded: boolean, label: string, expand: string, collapse: string, onClick: () => void }): ReactNode {
+/** Folds or unfolds a kind of row; disabled, with `why` as its tooltip, while no such row is shown. */
+function FoldToggle({ folded, label, expand, collapse, why, onClick }: { folded: boolean, label: string, expand: string, collapse: string, why?: string | undefined, onClick: () => void }): ReactNode {
   return (
-    <button type="button" className={css.action} aria-label={folded ? expand : collapse} title={folded ? expand : collapse} onClick={onClick}>
+    <button type="button" className={css.action} aria-label={folded ? expand : collapse} title={why ?? (folded ? expand : collapse)} disabled={why !== undefined} onClick={onClick}>
       <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" className={css.actionIcon} aria-hidden="true">
         <rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2.5" />
         <path d={folded ? 'M5.5 8h5M8 5.5v5' : 'M5.5 8h5'} />
@@ -347,7 +360,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   const { api, t, sessionId, sessions, openView, viewRequest, completeViewRequest } = props
   const { byId } = useSessionRows(sessions)
   const running = !!byId[sessionId]?.running
-  const { answer: first, error, reload } = useTrajectory(api, sessionId, running)
+  const { answer: first, error, readError, loading, reload } = useTrajectory(api, sessionId, running)
   // Older pages loaded on request, merged under the first page they were read
   // for (`base`). A new first page (a poll, an event, a reconnect) keeps them:
   // they are merged onto it by seq (`rebaseOlder`); only a new session drops them.
@@ -389,7 +402,10 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [tab, setTab] = useState<InspectorTab>('summary')
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [timelineOpen, setTimelineOpen] = useState(() => phoneTimeline.get(sessionId) ?? false)
+  const timelineId = useId()
+  const [timelineOpen, setTimelineOpen] = useState(() => knownTimelineOpen(timelineChoice(sessionId)) ?? false)
+  /** The session whose fold was decided; a new session lets the decide effect take it again. */
+  const decidedRef = useRef<string | null>(null)
   const [limit, setLimit] = useState(ROW_PAGE)
   const [scrollTo, setScrollTo] = useState<Selection | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -401,11 +417,27 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     setSelected(null); setTurnOverride(new Map()); setCallOverride(new Map()); setContextOpen(new Set()); setLimit(ROW_PAGE)
     setOlder(null); setOlderBusy(false); setOlderError(null)
     setFiltersOpen(false)
-    setTimelineOpen(phoneTimeline.get(sessionId) ?? false)
+    // This session's own saved fold, or folded until a page decides: never the
+    // previous session's, and no map write (the only writer is a toggle click).
+    setTimelineOpen(knownTimelineOpen(timelineChoice(sessionId)) ?? false)
+    decidedRef.current = null
     cache.clear(); diffs.clear()
   }, [sessionId, cache, diffs])
 
-  /** Ask for the next older page; one request at a time, and only while the answer on screen says there is one. */
+  // Fold the timeline once per session. A saved choice decides at once; with
+  // none, the turn count does, and only from a fresh page: a cached first frame
+  // (`loading`) does not decide, and neither does a failed read that kept a
+  // cached answer (the fold would be frozen from stale turns), so `decidedRef`
+  // stays unset and a reload can still decide.
+  useEffect(() => {
+    if (decidedRef.current === sessionId) return
+    const choice = timelineChoice(sessionId)
+    if (knownTimelineOpen(choice) === undefined && (loading || !answer || readError)) return
+    decidedRef.current = sessionId
+    setTimelineOpen(resolveTimelineOpen({ ...choice, turns: answer?.turns.filter((turn) => turn.turn > 0).length ?? 0 }))
+  }, [answer, sessionId, readError, loading])
+
+  /** Ask for the next older page; one request at a time, and only while this first page says there is one. */
   const loadOlder = useCallback(() => {
     if (!first || !answer || olderBusy || !answer.hasMore || answer.olderBefore === undefined) return
     const base = first
@@ -529,22 +561,14 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     }
     select(key); reveal(key)
   }, [answer, checkpoints, onOpen, select, reveal])
-  const span = useMemo(() => timeSpan(filtered, now, checkpoints), [filtered, now, checkpoints])
+  // The axis and the header's total are the conversation's: a filter drops marks, never rescales them.
+  const span = useMemo(() => timeSpan(turns, now, checkpoints), [turns, now, checkpoints])
   const allTurnsFolded = filtered.length > 0 && filtered.every((turn) => !turnOpen(turn.turn))
-  const allCallsFolded = filtered.some((turn) => turn.records.some((r) => r.kind === 'tool' && r.ops.length))
+  const hasCalls = filtered.some((turn) => turn.records.some((r) => r.kind === 'tool' && r.ops.length))
+  const allCallsFolded = hasCalls
     && filtered.every((turn) => turn.records.every((r) => r.kind !== 'tool' || !r.ops.length || !callOpen(r)))
 
   const inspected = answer && selected ? inspectedOf(answer, selected, t) : null
-  // The phone's one folded line: how long, how many versions, how many checkpoints.
-  const timelineSummary = answer
-    ? [
-      span ? durationText(t, span.end - span.start) : null,
-      answer.counts.versionsCreated === 1
-        ? t(answer.windowed ? 'trajSummaryVersionOneWindow' : 'trajSummaryVersionOne')
-        : t(answer.windowed ? 'trajSummaryVersionsWindow' : 'trajSummaryVersions', { n: answer.counts.versionsCreated }),
-      checkpoints.length === 1 ? t('trajSummaryCheckpointOne') : checkpoints.length ? t('trajSummaryCheckpoints', { n: checkpoints.length }) : null,
-    ].filter(Boolean).join(' · ')
-    : ''
   const handlers: RowHandlers = {
     t, now, selected, onSelect: select, onOpen,
     onToggleTurn: (turn, open) => setTurnOverride((m) => new Map(m).set(turn, open)),
@@ -552,11 +576,16 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     onToggleContext: (turn, open) => setContextOpen((s) => { const n = new Set(s); if (open) n.add(turn); else n.delete(turn); return n }),
   }
 
-  if (!answer && error) return <div className={clsx(views.frame, views.dataFrame)}><ErrorState title={t('readFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
-  if (!answer) return <div className={clsx(views.frame, views.dataFrame)}><Loading label={t('loading')} /></div>
+  if (!answer && error) return <div className={views.frame}><ErrorState title={t('readFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
+  if (!answer) return <div className={views.frame}><Loading label={t('loading')} /></div>
   const empty = !turns.some((turn) => turn.records.length || turn.orphanCalls.length || turn.hostOps.length || turn.checkpoints.length)
+  // The header's counts: the version totals the old head line showed, then the span.
+  const countsText = [
+    layerfs ? t(answer.windowed ? 'trajCountsWindow' : 'trajCounts', { n: answer.counts.versionsCreated, m: answer.counts.callsWithVersions }) : null,
+    span ? t('trajTotal', { duration: durationText(t, span.end - span.start) }) : null,
+  ].filter(Boolean).join(' · ')
   return (
-    <div className={clsx(views.frame, views.dataFrame, css.frame)}>
+    <div className={clsx(views.frame, css.frame)}>
       <ViewCrumb label={t('tabTrajectory')} t={t} />
       <div className={css.controlsCard}>
         <div className={css.toolbar} role="toolbar" aria-label={t('trajToolbar')} data-filters={filtersOpen || undefined}>
@@ -567,10 +596,12 @@ export function TrajectoryView(props: ViewProps): ReactNode {
           </button>
           <div className={css.actions}>
             <FoldToggle folded={allTurnsFolded} label={t('trajTurns')} expand={t('trajExpandTurns')} collapse={t('trajCollapseTurns')}
+              why={filtered.length ? undefined : t('trajNoTurns')}
               onClick={() => { setTurnsDefault(allTurnsFolded ? 'all' : 'none'); setTurnOverride(new Map()) }} />
             {layerfs ? (
               <>
                 <FoldToggle folded={allCallsFolded} label={t('trajLayerfsCalls')} expand={t('trajExpandCalls')} collapse={t('trajCollapseCalls')}
+                  why={hasCalls ? undefined : t('trajNoCalls')}
                   onClick={() => { setCallsDefault(allCallsFolded); setCallOverride(new Map()) }} />
                 <button type="button" role="checkbox" aria-checked={onlyWrites} className={css.action} onClick={() => setOnlyWrites(!onlyWrites)}>
                   <IconDatabaseOutlineRegular size={14} className={css.actionIcon} /><span>{t('trajOnlyWrites')}</span>
@@ -587,26 +618,18 @@ export function TrajectoryView(props: ViewProps): ReactNode {
         </div>
         {!answer.logLoaded ? <p className={clsx(css.note, css.frameNote)}>{t('trajNoLog')}</p> : null}
         {answer.windowed ? <p className={clsx(css.note, css.frameNote)}>{t('trajWindowNote', { n: totalRecords(answer) })}</p> : null}
-        <button type="button" className={css.timelineToggle} aria-expanded={timelineOpen}
-          onClick={() => setTimelineOpen((open) => {
-            const next = !open
-            phoneTimeline.set(sessionId, next)
-            return next
-          })}>
+        <button type="button" className={css.timelineToggle} aria-expanded={timelineOpen} aria-controls={timelineId}
+          onClick={() => {
+            const next = !timelineOpen
+            timelineBySession.set(sessionId, next)
+            setTimelineOpen(next)
+            try { localStorage.setItem(TIMELINE_STORAGE_KEY, next ? 'open' : 'folded') } catch { /* no storage: this page still remembers */ }
+          }}>
           <IconChevronRightOutlineRegular size={12} className={clsx(css.chevron, timelineOpen && css.chevronOpen)} />
-          <span className={css.timelineSummary}>{timelineSummary}</span>
           <span className={css.timelineName}>{t('trajTimeline')}</span>
+          <span className={css.counts}>{countsText}</span>
         </button>
-        <div className={css.timelineBlock} data-open={timelineOpen || undefined}>
-        <div className={css.timelineHead}>
-          <h2>{t('trajTimeline')}</h2>
-          <span className={css.counts}>
-            {[
-              layerfs ? t(answer.windowed ? 'trajCountsWindow' : 'trajCounts', { n: answer.counts.versionsCreated, m: answer.counts.callsWithVersions }) : null,
-              span ? t('trajTotal', { duration: durationText(t, span.end - span.start) }) : null,
-            ].filter(Boolean).join(' · ')}
-          </span>
-        </div>
+        <div className={css.timelineBlock} id={timelineId} data-open={timelineOpen || undefined}>
         <TrajectoryTimeline turns={filtered} now={now} span={span} selected={selected} onSelect={onTimeline} t={t} layerfs={layerfs}
           checkpoints={checkpoints} />
         </div>
