@@ -1,4 +1,4 @@
-<!-- source: 9266f37d0ff8 -->
+<!-- source: 6f144d7c7f11 -->
 # Sandbox
 
 > **位置：** `LayerFS › 主页 › Sandbox › <sandbox>` · **打开方式：** [Sandbox 列表](components.md#sandbox-list)里的一行或它的预览（主页的 Sandbox 标签页、机器的 Sandbox 标签页）、机器看板、项目的 Sandbox 标签页、跳转到（**Sandbox**（Sandboxes）分组）、磁盘空间对话框里的 **最大的 Sandbox**（Largest Sandboxes） · **源码：** 见文末
@@ -139,6 +139,8 @@ Sandbox 的日志，实时跟随：一个[日志窗格](components.md#log-pane)�
 （End of log: the process ended after this）。
 
 ## 意外停止
+
+![意外停止的 Sandbox](../img/sandbox-stopped.png)
 
 机器还在运行，Sandbox 的进程却结束了（没有人停止或删除它）。LayerFS 目前还不能重启它，所以页面会告诉你
 还剩下什么、怎么接着做。

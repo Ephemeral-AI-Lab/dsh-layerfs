@@ -31,64 +31,68 @@ async function board(page, h) {
 
 export default [
   { file: 'machine-overview',
-    run: async (page, h) => { await docker(page, h); await tab(page, h, 'Overview', 4000); await h.see('Healthy') },
+    run: async (page, h) => {
+      await docker(page, h); await tab(page, h, 'Overview', 4000)
+      await page.locator('[data-machine-space="docker"]').waitFor()
+      await page.locator('[data-machine-on="docker"]').waitFor()
+    },
     callouts: [
+      (p) => p.getByRole('heading', { name: 'docker', level: 1 }).locator('xpath=ancestor::header[1]'),
       (p) => p.getByRole('tablist').first(),
-      (p) => p.getByRole('heading', { name: 'docker', level: 1 }),
-      (p) => p.getByRole('button', { name: 'Stop worker (docker)' }),
-      (p) => p.getByRole('button', { name: 'More for docker' }),
-      (p) => p.locator('[data-ov-usage]'),
-      (p) => p.getByRole('button', { name: 'Where it goes' }),
-      (p) => p.locator('[data-machine-details]'),
-      (p) => p.getByRole('button', { name: 'Run diagnostics' }),
-      (p) => p.locator('[data-machine-details]').getByRole('button', { name: 'Update settings…' }),
+      (p) => p.locator('[data-machine-space="docker"]'),
+      (p) => p.locator('[data-machine-on="docker"]'),
+      (p) => p.locator('[data-machine-tech]'),
     ] },
   { file: 'machine-menu',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 1500)
-      await page.getByRole('button', { name: 'More for docker' }).click(); await h.wait(600)
+      await page.getByRole('button', { name: 'Machine actions' }).click(); await h.wait(600)
     },
     clip: (p) => p.getByRole('menu'), pad: 60 },
   { file: 'machine-force-stop',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 1500)
-      await page.getByRole('button', { name: 'More for docker' }).click(); await h.wait(500)
+      await page.getByRole('button', { name: 'Machine actions' }).click(); await h.wait(500)
       await page.getByRole('menuitem', { name: 'Force stop…' }).click(); await h.wait(800)
       await dialog(page).getByText('Force stop docker?').waitFor()
+    },
+    clip: (p) => dialog(p), pad: 24 },
+  { file: 'machine-stop',
+    run: async (page, h) => {
+      await docker(page, h); await tab(page, h, 'Overview', 1500)
+      await page.getByRole('button', { name: 'Stop… (docker)' }).click(); await h.wait(800)
+      await dialog(page).getByText('Stop docker?').waitFor()
     },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'machine-settings',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 1500)
-      await page.locator('[data-machine-details]').getByRole('button', { name: 'Update settings…' }).click(); await h.wait(800)
+      await page.getByRole('button', { name: 'Machine actions' }).click(); await h.wait(500)
+      await page.getByRole('menuitem', { name: 'Update settings…' }).click(); await h.wait(800)
       await dialog(page).getByText('Update settings').first().waitFor()
     },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'machine-space', size: '1440x1500',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 3000)
+      if (!(await page.locator('[data-machine-tech][open]').count())) {
+        await page.locator('[data-machine-tech] summary').click(); await h.wait(600)
+      }
       await page.getByRole('button', { name: 'Where it goes' }).click(); await h.wait(1500)
       await page.locator('[data-space-breakdown]').waitFor({ timeout: 20000 })
     },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'machine-sandboxes',
-    run: async (page, h) => { await docker(page, h); await tab(page, h, 'Sandboxes', 4000); await page.locator('[data-sb-card="guide-box"]').waitFor() },
+    run: async (page, h) => { await docker(page, h); await tab(page, h, 'Sandboxes', 4000); await page.locator('[data-sandbox-row="guide-box"]').waitFor({ timeout: 20000 }) },
     callouts: [
-      (p) => p.getByRole('group', { name: 'Show Sandboxes' }),
-      (p) => panel(p).getByRole('button', { name: 'New Sandbox' }),
-      (p) => p.locator('[data-sb-card="guide-box"] button').first(),
-      (p) => p.locator('[data-sb-card="guide-box"]').getByRole('button', { name: 'More for Sandbox guide-box' }),
-      (p) => p.locator('[data-sb-card="guide-box"] [data-sb-image]'),
-      (p) => p.locator('[data-sb-card="guide-box"] dl'),
-      (p) => p.locator('[data-sb-card="guide-box"]').getByRole('button', { name: 'Terminals' }),
+      (p) => p.locator('[data-sandbox-list] [class*=toolbar]').first(),
+      (p) => p.getByRole('button', { name: 'New Sandbox here' }),
+      (p) => p.locator('[data-sandbox-list] table'),
     ] },
-  { file: 'machine-sandbox-card',
-    run: async (page, h) => { await docker(page, h); await tab(page, h, 'Sandboxes', 4000); await page.locator('[data-sb-card="guide-box"]').waitFor() },
-    clip: (p) => p.locator('[data-sb-card="guide-box"]'), pad: 16 },
   { file: 'machine-new-sandbox',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Sandboxes', 2000)
-      await panel(page).getByRole('button', { name: 'New Sandbox' }).click(); await h.wait(1500)
+      await page.getByRole('button', { name: 'New Sandbox here' }).click(); await h.wait(1500)
       const d = dialog(page)
       await d.getByRole('button', { name: 'Project' }).click(); await h.wait(500)
       await page.getByRole('menuitem', { name: 'demo-starter/bookshelf' }).click()
@@ -121,7 +125,7 @@ export default [
       (p) => p.getByRole('treeitem', { name: /^Logs/ }),
     ] },
   { file: 'machine-log',
-    run: async (page, h) => { await docker(page, h); await tab(page, h, 'Worker log', 4000); await h.see(/Following/) },
+    run: async (page, h) => { await docker(page, h); await tab(page, h, 'Log', 4000); await h.see(/Following/) },
     callouts: [
       (p) => p.getByRole('textbox', { name: 'Find in loaded lines' }),
       (p) => p.locator('[data-log-status]'),
@@ -131,7 +135,7 @@ export default [
       (p) => p.locator('[data-log-scroll]'),
     ] },
   { file: 'machine-host',
-    run: async (page, h) => { await jump(page, h, 'macos-host', /^macos-host Host/); await tab(page, h, 'Overview', 4000); await page.locator('[data-machine-details]').waitFor() },
+    run: async (page, h) => { await jump(page, h, 'macos-host', /^macos-host Host/); await tab(page, h, 'Overview', 4000); await page.locator('[data-machine-tech]').waitFor() },
   },
   { file: 'machine-board',
     run: async (page, h) => { await board(page, h); await page.locator('[data-machine="docker"] [data-sandbox-row="guide-box"]').waitFor() },
@@ -142,7 +146,7 @@ export default [
       (p) => p.locator('[data-machine="docker"] [role="row"] [role="cell"]').nth(2),
       (p) => p.locator('[data-machine="docker"] [role="row"] [role="cell"]').nth(3),
       (p) => p.locator('[data-machine="docker"] [role="row"] [role="cell"]').nth(4),
-      (p) => p.getByRole('button', { name: 'Stop worker (docker)' }),
+      (p) => p.getByRole('button', { name: 'Stop (docker)' }),
       (p) => p.getByRole('button', { name: 'More for docker' }),
       (p) => p.locator('[data-machine="docker"]').getByRole('button', { name: /Add Store/ }),
       (p) => p.locator('[data-machine="docker"]').getByRole('button', { name: /New Sandbox/ }),

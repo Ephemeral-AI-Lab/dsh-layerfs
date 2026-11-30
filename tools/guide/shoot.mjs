@@ -92,7 +92,7 @@ const pages = new Map()
 async function pageFor(size) {
   if (pages.has(size)) return pages.get(size)
   const [width, height] = size.split('x').map(Number)
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 })
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, locale: 'en-US' })
   await page.addInitScript(() => { try { localStorage.setItem('dsh-layerfs:debug', '1') } catch {} })
   await page.goto(devUrl(), { waitUntil: 'networkidle' })
   await page.locator('[data-composer-input=true], [role=treeitem]').first().waitFor({ timeout: 30000 }).catch(() => {})

@@ -27,7 +27,7 @@ await page.goto(pathToFileURL(file).href + '#store', { waitUntil: 'domcontentloa
 await page.evaluate(() => localStorage.removeItem('layerfs-guide-lang'))
 await page.reload({ waitUntil: 'domcontentloaded' })
 let s = await state()
-expect(s.lang === 'en' && s.button === '中文' && s.articles === 17, `English by default (${JSON.stringify(s)})`)
+expect(s.lang === 'en' && s.button === '中文' && s.articles === 16, `English by default (${JSON.stringify(s)})`)
 const target = await page.evaluate(() => [...document.querySelectorAll('article.doc:not([hidden]) h2')][2]?.id)
 await page.goto(pathToFileURL(file).href + '#' + target, { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(200)
