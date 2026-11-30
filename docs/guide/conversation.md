@@ -16,7 +16,7 @@ agent did to the project.
 | 2 | Trajectory | Each turn's messages and tool calls, the LayerFS calls each made and the versions they saved. Takes the place of DSH's own Trajectory tab |
 | 3 | Files | The project's files on this session's Branch ([File views](components.md#file-views)) |
 | 4 | History | The project's Branches and Commits, opened on this session's Branch ([History views](components.md#history-views)) |
-| 5 | Sandbox | A map of the agents, the Branches and the Sandbox, replaying every LayerFS call |
+| 5 | Workspaces | A map of the agents, the Branches and the Workspaces with the Sandboxes they sit in, replaying every LayerFS call |
 | 6 | Stats | The project's storage: snapshots to packed bytes, its share of the Store, saves |
 
 **Chat** stays DSH's own; the **⋯** at the end of the row holds DSH's other views.
@@ -25,15 +25,15 @@ agent did to the project.
 
 The conversation header (title and the **LayerFS** preset label), then the tab row, then the
 tab's body. On a project session's LayerFS tabs
-the message box steps aside: the composer is hidden while Trajectory, Files, History, Sandbox
+the message box steps aside: the composer is hidden while Trajectory, Files, History, Workspaces
 or Stats is on screen, and comes back on **Chat** with your draft intact. Approvals and questions still show.
 
 The five LayerFS views fill the conversation pane; only **Chat** keeps a narrow reading
 column, DSH's own. Files, History, Stats and Trajectory stop at 1600 px on an ultrawide
-window; the Sandbox map has no cap. On a phone (640 px or less) DSH folds non-core
+window; the Workspaces map has no cap. On a phone (640 px or less) DSH folds non-core
 conversation tabs into its **⋯** menu, so each LayerFS view carries a one-line marker at
 the top: **Trajectory · this session**, **Files · this session**, **History · this
-session**, **Sandbox · this session** or **Stats · this session**. Chat carries none: it
+session**, **Workspaces · this session** or **Stats · this session**. Chat carries none: it
 is DSH's.
 
 While a conversation opens — from the sidebar, a Home project row, a Logs row's session
@@ -158,11 +158,11 @@ that Commit.
 LayerFS calls are those of the history views (`branch list`, `commit list`, `commit diff`,
 read).
 
-## Sandbox
+## Workspaces
 
-![The Sandbox tab, numbered](img/conversation-sandbox.png)
+![The Workspaces tab, numbered](img/conversation-sandbox.png)
 
-The Sandbox tab answers "who called LayerFS, on which Branch and in which Sandbox, and what
+The Workspaces tab (named Sandbox before records layout 4) answers "who called LayerFS, on which Branch and in which Sandbox, and what
 came back". Agents are on the left, the LayerFS hub with the project's Branches in the middle,
 Sandboxes and their Workspaces on the right. Every call travels agent → hub → Branch (→
 Workspace), lands with a ripple and returns green (**Result**) or red (**Refused**). The map

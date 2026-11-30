@@ -39,7 +39,7 @@ the conversation's tab row gains LayerFS's tabs:
 | 1 | Trajectory | Each tool call, the LayerFS calls it made, and the versions they left. Replaces DSH's own Trajectory tab. | [Conversation](conversation.md#trajectory) |
 | 2 | Files | The project's files on the session's Branch, at any Commit | [Conversation](conversation.md#files) |
 | 3 | History | The project's Branches and Commits as a graph | [Conversation](conversation.md#history) |
-| 4 | Sandbox | The Sandbox the session runs in, live | [Conversation](conversation.md#sandbox) |
+| 4 | Workspaces | The session's Workspaces and the Sandboxes they sit in, live | [Conversation](conversation.md#workspaces) |
 | 5 | Stats | The session's LayerFS numbers | [Conversation](conversation.md#stats) |
 
 Switch to a DSH session and these tabs go away, and DSH's own tabs come back.

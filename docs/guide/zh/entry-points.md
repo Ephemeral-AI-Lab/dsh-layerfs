@@ -22,7 +22,7 @@ LayerFS 项目之间切换的 Workspaces 开关、New Session 行上的项目控
 DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More 并列）以及 Workspaces 列表。
 在 DSH 视图中，**显示 LayerFS 项目**（Show LayerFS projects）位于侧边栏底部的 More 上方，LayerFS 视图的开关在 Workspaces 标题中；在 LayerFS 视图里，列表显示的是项目而不是文件夹。
 在 New Session 行上，文件夹和模式选择器旁边，LayerFS 加了项目控件；会话一旦有了项目，它的文件夹
-选择器就变成草稿目录选择器。项目对话带有 **LayerFS** 智能体预设，以及文件、历史和 Sandbox 标签
+选择器就变成草稿目录选择器。项目对话带有 **LayerFS** 智能体预设，以及文件、历史和工作区标签
 （[对话](conversation.md)）。
 
 ## 侧边栏 LayerFS 行
@@ -126,7 +126,7 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 | Workspaces 列表（DSH 视图） | 项目会话不在这里：LayerFS 给每个项目会话的行打上标记并把它藏起来，所以它们只列在 LayerFS 视图里各自的项目下面。它所在的 DSH 分组可能为空。 | 切到 LayerFS 视图才能看到它们 | 每行一次 `session.place`（主机状态，没有调用） | — |
 | 1 草稿目录 · 2 项目 | **Scratch: default-workspace** 和 **handbook** | 点击可打开各自的选择器 | `sessions.scratchOptions` / `session.place` | — |
 | 3 智能体预设 | 草稿控件里的 **LayerFS**；提示文字：“LayerFS project sessions: everything through bash and the LayerFS CLI ($DSH_LAYERFS_CLI), so a project on any machine works the same way.” | — | — | — |
-| 标签 | **轨迹**（Trajectory）、**文件**（Files）、**历史**（History）、**Sandbox**、**统计**（Stats） | → [对话](conversation.md) | 见那里 | 手机上 DSH 把它们收进 **⋯**；这时每个视图开头会写 **<视图> · 本会话** |
+| 标签 | **轨迹**（Trajectory）、**文件**（Files）、**历史**（History）、**工作区**（Workspaces）、**统计**（Stats） | → [对话](conversation.md) | 见那里 | 手机上 DSH 把它们收进 **⋯**；这时每个视图开头会写 **<视图> · 本会话** |
 
 ## 项目对话框
 

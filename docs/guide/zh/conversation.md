@@ -139,11 +139,11 @@ DSH 关闭 **显示代码工作视图**（Show coding view，即 Developer tools
 在选中提交的文件列表里点一个改动过的文件，会在 **文件**（Files）标签里打开它在那个提交时的样子。
 LayerFS 调用就是历史视图的那些（`branch list`、`commit list`、`commit diff`，读取）。
 
-## Sandbox
+## 工作区
 
-![Sandbox 标签，带编号标注](../img/conversation-sandbox.png)
+![工作区标签，带编号标注](../img/conversation-sandbox.png)
 
-Sandbox 标签回答的是“谁调用了 LayerFS、在哪个分支和哪个 Sandbox 上、返回了什么”。左边是智能体，
+工作区标签（records layout 4 之前叫 Sandbox）回答的是“谁调用了 LayerFS、在哪个分支和哪个 Sandbox 上、返回了什么”。左边是智能体，
 中间是 LayerFS 枢纽和项目的分支，右边是 Sandbox 和它们的 Workspace。每次调用都沿着
 智能体 → 枢纽 → 分支（→ Workspace）走一遍，落点处泛起涟漪，然后以绿色（**结果**（Result））
 或红色（**被拒绝**（Refused））返回。这张图根据调用日志回放对话里的调用。

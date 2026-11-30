@@ -9,7 +9,7 @@
 // session store and persistence row, plain folder sessions (Scratch workspace
 // and DSH's default workspace run as stock DSH), the Workspaces header switch to
 // LayerFS projects (project page, new session), the New Session project control,
-// the conversation's Files/History/Sandbox tabs (no LayerFS side panel) and the
+// the conversation's Files/History/Workspaces tabs (no LayerFS side panel) and the
 // Logs page (checkpoint receipts, the call detail with its stored output, Reset).
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -331,10 +331,10 @@ try {
   })
   assert.equal(bstate.binding.project, `${store}/blank`)
 
-  step('UI: a project session has Files, History and Sandbox tabs; no LayerFS side panel')
+  step('UI: a project session has Files, History and Workspaces tabs; no LayerFS side panel')
   await must('sessions.open', { sessionId: sid, project })
-  for (const name of ['Files', 'History', 'Sandbox']) await page.getByRole('tab', { name, exact: true }).first().waitFor({ timeout: 15000 })
-  await page.getByRole('tab', { name: 'Sandbox', exact: true }).first().click()
+  for (const name of ['Files', 'History', 'Workspaces']) await page.getByRole('tab', { name, exact: true }).first().waitFor({ timeout: 15000 })
+  await page.getByRole('tab', { name: 'Workspaces', exact: true }).first().click()
   await page.getByText('Agents', { exact: true }).first().waitFor({ timeout: 15000 })
   assert.equal(await page.locator('[data-composer-seat] [contenteditable="true"]:visible').count(), 0, 'LayerFS tabs hide the composer')
   assert.equal(await page.getByRole('button', { name: new RegExp(`^Project ${project.replace('/', '\\/')}`) }).count(), 0, 'no LayerFS header button')

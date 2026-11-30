@@ -24,7 +24,7 @@ Workspaces list. LayerFS offers **Show LayerFS projects** above More in the side
 shows projects instead of folders. On the New Session row, next to the folder and mode
 pickers, LayerFS adds the project control; once a session has a project, its folder picker
 becomes the scratch folder picker. A project conversation carries the **LayerFS** agent preset
-and the Files, History and Sandbox tabs ([Conversation](conversation.md)).
+and the Files, History and Workspaces tabs ([Conversation](conversation.md)).
 
 ## Sidebar LayerFS row
 
@@ -133,7 +133,7 @@ In the project draft pictured below, **Scratch: default-workspace** (1) opens th
 | Workspaces list (DSH view) | Project sessions are left out: LayerFS marks each one's row and hides it, so they are listed only under their project in LayerFS view. Its DSH group can look empty. | Switch to LayerFS view to see them | `session.place` per row (host state, no call) | — |
 | 1 Scratch folder · 2 Project | **Scratch: default-workspace** and **handbook** | Press either control to open its picker | `sessions.scratchOptions` / `session.place` | — |
 | 3 Agent preset | **LayerFS** in the draft controls; its tip: "LayerFS project sessions: everything through bash and the LayerFS CLI ($DSH_LAYERFS_CLI), so a project on any machine works the same way." | — | — | — |
-| Tabs | **Trajectory**, **Files**, **History**, **Sandbox**, **Stats** | → [Conversation](conversation.md) | see there | on a phone DSH hides them behind its **⋯**; each view then opens with **<view> · this session** |
+| Tabs | **Trajectory**, **Files**, **History**, **Workspaces**, **Stats** | → [Conversation](conversation.md) | see there | on a phone DSH hides them behind its **⋯**; each view then opens with **<view> · this session** |
 
 ## Project dialog
 

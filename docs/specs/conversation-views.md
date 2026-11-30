@@ -1,4 +1,4 @@
-# Conversation views: Trajectory, Files, History, Sandbox, Stats
+# Conversation views: Trajectory, Files, History, Workspaces, Stats
 
 Status: implemented with DSH's public `conversation.view` slot; no DSH change.
 
@@ -9,7 +9,7 @@ custom Trajectory with its owed parity, and the brand inks — are recorded in
 A project session's conversation gets five LayerFS tabs beside DSH's Chat:
 
 ```text
-Chat · Trajectory · Files · History · Sandbox · Stats
+Chat · Trajectory · Files · History · Workspaces · Stats
  DSH     dsh-layerfs
 ```
 
@@ -40,7 +40,7 @@ show.
 | Trajectory | `trajectory` | 10 (priority -1; the stock entry of the same id is suspended) |
 | Files | `layerfs-files` | 20 |
 | History | `layerfs-history` | 30 |
-| Sandbox | `layerfs-sandbox` | 50 |
+| Workspaces | `layerfs-sandbox` | 50 |
 | Stats | `layerfs-stats` | 60 |
 
 Each entry receives the owner props `openView(view, focus)`, `viewRequest` and
@@ -84,8 +84,8 @@ Constraints of the seam (reported, not worked around):
 A subagent shares its root's project context (`binding.kind === 'shared'`).
 Views resolve the root through DSH's session list (`useSessions`:
 `byId[id].parentSessionId` while `origin === 'subagent'`) and read
-`session.state` for that root. Files, History, Sandbox and Stats show the
-root's project; the Sandbox map also lists every subagent under the root.
+`session.state` for that root. Files, History, Workspaces and Stats show the
+root's project; the Workspaces map also lists every subagent under the root.
 Trajectory is the mounted session's own view (`session.trajectory`), so a
 subagent's Trajectory shows its own records.
 
@@ -129,9 +129,13 @@ a file from a commit opens Files at that saved version (`openView`).
 Session checkpoints are out of scope for now. They are still made and stored
 (`session.state`, the session archive), but no view lists or restores them.
 
-## 5. Sandbox
+## 5. Workspaces
 
-A map of where the session's work runs. The LayerFS mark sits in a round hub
+A map of where the session's work runs. The tab is named for what a session
+owns, its Workspaces (a Branch mounted in a Sandbox or on the host); since
+records layout 4 a Sandbox is a machine's shared environment, not the
+session's, and the project page keeps a Sandboxes tab for those. The view id
+stays `layerfs-sandbox` and the code `SandboxView`. The LayerFS mark sits in a round hub
 at the centre; branches are pills on an arc around it (an ellipse when there
 are many); agents wire into the hub from the left; sandboxes with their
 workspaces sit on the right:
@@ -154,7 +158,7 @@ Nodes are derived, not configured:
   The root is "Main agent"; a subagent is named by the label it was delegated
   under (the `subagent` projection, e.g. "Docs worker"), else its title.
   Subagents with no LayerFS calls (theirs or their subagents') fold into one
-  "N more subagents without LayerFS calls" row. A subagent's own Sandbox tab
+  "N more subagents without LayerFS calls" row. A subagent's own Workspaces tab
   shows its root's tree, with "This chat" on it.
 - Branches: the binding's branch and any branch named by a call (`file|branch|commit <project> <branch>`,
   `workspace mount <project> <branch>`, `branch fork <project> <name>`).

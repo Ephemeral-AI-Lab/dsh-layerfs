@@ -569,7 +569,7 @@ const openSession = async (tab) => {
   await page.getByRole('tab', { name: tab, exact: true }).first().click()
   await sleep(400)
 }
-for (const tab of ['Chat', 'Trajectory', 'Files', 'History', 'Sandbox']) view('conversation', `session ${tab}`, () => openSession(tab))
+for (const tab of ['Chat', 'Trajectory', 'Files', 'History', 'Workspaces']) view('conversation', `session ${tab}`, () => openSession(tab))
 view('conversation', 'session back to Chat', () => openSession('Chat'))
 
 // ---------------------------------------------------------------- self-test of the checks

@@ -97,7 +97,7 @@ const PAGES = [
   // Health and Logs are pages behind the buttons on Home's head card (Settings opens the setup modal).
   ...['Health', 'Logs'].map((name) => ({ id: name.toLowerCase(), title: name, pre: [resources], action: click((p) => p.getByRole('navigation', { name: 'Health, Logs and Settings' }).getByRole('button', { name: new RegExp(`^${name}\\b`) }).first()) })),
   { id: 'session.chat', title: 'Project session: open (Chat)', action: toSession[0], ready: visible((p) => p.getByRole('tab', { name: 'Trajectory', exact: true })) },
-  ...['Trajectory', 'Files', 'History', 'Sandbox'].map((name) => ({ id: `session.${name.toLowerCase()}`, title: `Project session: ${name}`, pre: toSession, action: click(tab(name)), ready: visible((p) => p.getByRole('tab', { name, exact: true, selected: true }).first()) })),
+  ...['Trajectory', 'Files', 'History', 'Workspaces'].map((name) => ({ id: `session.${name === 'Workspaces' ? 'sandbox' : name.toLowerCase()}`, title: `Project session: ${name}`, pre: toSession, action: click(tab(name)), ready: visible((p) => p.getByRole('tab', { name, exact: true, selected: true }).first()) })),
 ].filter((p) => !only || only.includes(p.id))
 
 // ---------------------------------------------------------------- run

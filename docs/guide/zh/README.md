@@ -1,4 +1,4 @@
-<!-- source: 14795c4037ad -->
+<!-- source: b44726b32e1d -->
 # DSH 中的 LayerFS：界面指南
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -27,7 +27,7 @@ dsh-layerfs 把 LayerFS 加进了 DeepSeek Harness（DSH）网页应用。LayerF
 | 1 | 轨迹（Trajectory） | 每次工具调用、它发起的 LayerFS 调用，以及留下的版本。取代 DSH 自带的轨迹标签页。 | [对话](conversation.md#trajectory) |
 | 2 | 文件（Files） | 会话分支上的项目文件，可以看任意一个提交 | [对话](conversation.md#files) |
 | 3 | 历史（History） | 项目的分支和提交，以图的形式显示 | [对话](conversation.md#history) |
-| 4 | Sandbox | 会话运行所在的 Sandbox，实时显示 | [对话](conversation.md#sandbox) |
+| 4 | 工作区 | 会话的工作区及其所在的 Sandbox，实时显示 | [对话](conversation.md#workspaces) |
 | 5 | 统计（Stats） | 会话的 LayerFS 数据 | [对话](conversation.md#stats) |
 
 切换到 DSH 会话，这些标签页就会消失，DSH 自己的标签页回来。
