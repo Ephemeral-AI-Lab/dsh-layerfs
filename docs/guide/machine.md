@@ -206,8 +206,9 @@ Only when the pinned CLI can list a machine's files. Read-only: nothing here cha
 | 3 | **Go to path** | | Opens that folder as the tree's top (a breadcrumb leads back) or that file | `machine files <machine> <path>` (read) | |
 | 4 | **Refresh** | | Reads the open folders again; nothing polls | `machine files` (read) | |
 | 5 | **Filter loaded entries** | | Type → filters what was read | — | |
-| 6 | Folder row | A folder, its size or free space | Click → opens it, one page at a time (**More entries**) | `machine files <machine> <path> --depth --limit --cursor` (read) | A read longer than 1 s shows its seconds and **Cancel** (host only); restricted, unreadable, system, mount and link rows cannot be opened; a Workspace mount is listed, never entered |
-| | File view | The file's text, a window at a time | Scroll → the next window | `machine files <machine> <path> --byte-offset --byte-length` (read) | Binary and empty files say so; a log file offers **Read in the Log tab** |
+| | Mounted Workspaces | Above the tree, at the top: each Workspace mounted on this machine (name, Sandbox · Branch, its changes) under **In *folder***, the folder the LayerFS folders are named from (**store** *Stores*, **sandbox** *Sandbox records*, …) | Click → opens the folders down to it in the tree; **Open in Workspaces** → that Workspace's Files tab | `sandbox get` (read) | Where it is mounted it is tinted, and each folder leading to it counts the Workspaces below |
+| 6 | Folder row | A folder, its size or free space | Click → opens it, one page at a time (**More entries**) | `machine files <machine> <path> --depth --limit --cursor` (read) | A read longer than 1 s shows its seconds and **Cancel** (host only); restricted, unreadable, system, mount and link rows cannot be opened, except a mounted Workspace: it opens as it is now, each changed entry marked **A**, **M** or **D** (struck through) and a folder showing how many changes are below it (`workspace changes --path`, `file list --at`) |
+| | File view | The file's text, a window at a time | Scroll → the next window | `machine files <machine> <path> --byte-offset --byte-length` (read) | Binary and empty files say so; a log file offers **Read in the Log tab** ; a mounted Workspace's file shows as it is now, or modified as **Now** / **Diff** |
 
 ## Log
 

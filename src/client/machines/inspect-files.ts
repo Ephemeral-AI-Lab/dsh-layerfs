@@ -33,6 +33,10 @@ export interface FileEntry {
   fs?: string
   /** What the filesystem of the `data` root has left (machine.files), as LayerFS names it. */
   free_bytes?: number
+  /** Under a mounted Workspace read as it is now: what the Workspace did to it (none: as committed). */
+  change?: 'added' | 'modified' | 'removed'
+  /** Under a mounted Workspace: a folder's changes below it. */
+  inside?: number
 }
 
 export interface FolderView {
@@ -258,6 +262,79 @@ export function readWorkspace(api: Pick<LayerfsApi, 'call'>, queue: ReadQueue, s
     if (signal?.aborted) throw new Dropped()
     return answer
   }, signal)
+}
+
+/** A mounted Workspace read as it is now (a machine's Files tab): where it is mounted and what it is. */
+export interface LiveWorkspace {
+  /** The Workspace (`<sandbox>:<name>`), as the Workspace routes take it. */
+  ws: string
+  /** The mount's path, as the machine's files read lists it. */
+  root: string
+  project: string
+  branch: string
+  /** The Commit it was mounted at; null when not known (the host reads the Workspace's status). */
+  base: string | null
+}
+
+/** A path under a mount, as the Workspace routes take it (`/` for the mount itself). */
+export const relOf = (root: string, path: string): string => (path.length > root.length ? path.slice(root.length) : '/')
+
+/**
+ * A read under a mounted Workspace, answered as it is now: a folder from
+ * `GET /api/workspaces/:ws/files` (the committed folder with the Workspace's
+ * changes laid over it, each entry carrying its `change`), a file from
+ * `POST /api/workspaces/:ws/change` (its side as it is now; a removed file's
+ * committed side). One answer per folder: no pages.
+ */
+export function readWorkspaceNow(api: Pick<LayerfsApi, 'call'>, queue: ReadQueue, source: LiveWorkspace, ask: FilesAsk, signal?: AbortSignal): Promise<FilesView> {
+  const path = ask.path ?? source.root
+  const rel = relOf(source.root, path)
+  const at = source.base ? `&at=${enc(source.base)}` : ''
+  type Side = { text?: string | null, binary?: boolean, size?: number | null } | null
+  const file = async (): Promise<FileWindowView> => {
+    const view = await api.call<{ before: Side, after: Side }>('POST', `/api/workspaces/${enc(source.ws)}/change`, { path: rel, change: 'modified', project: source.project, branch: source.branch, at: source.base })
+    const side = view.after ?? view.before
+    if (!side) throw new HostError('NotFound', `${path} is not in the Workspace`, 200)
+    return { kind: 'file', path, size: side.size ?? (side.text ?? '').length, offset: 1, content: side.text ?? '', binary: !!side.binary, next: null, observedAt: Date.now(), stale: false }
+  }
+  const folder = async (): Promise<FolderView> => {
+    const got = await api.call<{ items: { path: string, type: string, change: FileEntry['change'] | null, inside: number }[], cut: boolean }>('GET',
+      `/api/workspaces/${enc(source.ws)}/files?path=${enc(rel)}&project=${enc(source.project)}&branch=${enc(source.branch)}${at}`)
+    return {
+      kind: 'folder', path,
+      entries: got.items.map((item): FileEntry => ({
+        path: `${source.root}${item.path}`, depth: 1, kind: item.type === 'dir' ? 'folder' : 'file', size: null, mode: null, mtime: null,
+        ...(item.change ? { change: item.change } : {}), ...(item.inside > 0 ? { inside: item.inside } : {}),
+      })),
+      next: null, hasMore: false, reason: got.cut ? 'limit' : null, observedAt: Date.now(), stale: false,
+    }
+  }
+  return queue.run(async () => {
+    if (signal?.aborted) throw new Dropped()
+    const answer: FilesView = ask.offset !== undefined || ask.file ? await file()
+      : rel === '/' ? await folder()
+      : await folder().then((f) => f, (error: unknown) => file().catch(() => { throw error }))
+    if (signal?.aborted) throw new Dropped()
+    return answer
+  }, signal)
+}
+
+/** The mounts under `folder` (itself excluded): how many Workspaces a folder leads to. */
+export const mountsUnder = (folder: string, roots: readonly string[]): number => roots.filter((r) => r !== folder && isUnder(r, folder)).length
+
+/** The folder every path is under (`/` at least): the place a machine's LayerFS folders are named from. */
+export function commonFolder(paths: readonly string[]): string {
+  if (paths.length === 0) return '/'
+  let parts = paths[0]!.split('/').filter(Boolean)
+  for (const p of paths.slice(1)) {
+    const q = p.split('/').filter(Boolean)
+    let i = 0
+    while (i < parts.length && i < q.length && parts[i] === q[i]) i++
+    parts = parts.slice(0, i)
+  }
+  // a lone folder is named from its parent, so its own name shows
+  if (paths.length === 1) parts = parts.slice(0, -1)
+  return '/' + parts.join('/')
 }
 
 /** A refusal as the error a tree folder or the file view shows: LayerFS's code and words. */

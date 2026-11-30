@@ -1,4 +1,4 @@
-<!-- source: 35f6529f0160 -->
+<!-- source: 8ade71610ef5 -->
 # Sandbox
 
 > **位置：** `LayerFS › 主页 › Sandbox › <sandbox>` · **打开方式：** [Sandbox 列表](components.md#sandbox-list)里的一行或它的预览（主页的 Sandbox 标签页、机器的 Sandbox 标签页）、机器看板、项目的 Sandbox 标签页、跳转到（**Sandbox**（Sandboxes）分组）、磁盘空间对话框里的 **最大的 Sandbox**（Largest Sandboxes） · **源码：** 见文末
@@ -63,8 +63,14 @@ Sandbox 列表绘制，所以页面不会等某一次慢读取；Workspace 要�
 | 3 | Workspace 行 | 活动圆点、名称、未提交文件数的角标（等待合并时为 **!**）、它的分支 | 点击或 ↑/↓/Home/End → 切到那个 Workspace | `sandbox get` (读取) | 一个都没有时显示 **还没有 Workspace**（No Workspaces yet） |
 | 4 | 侧栏底部 | 已用槽位的进度条，以及读写层总大小 | — | `sandbox get` (读取) | |
 | 5 | 信息条 | 名称、分支、挂载文件夹（`workspaces/1`）；**提交…**（Commit…）、文件、复制路径和 × 关闭这几个图标按钮 | **提交…** → [提交对话框](#commit-dialog)；文件 → 文件标签页；× 立即卸载，不再确认（未提交的改动会丢弃，正在运行的命令会取消） | `workspace commit`；× `workspace unmount --discard --force` | 窗口较窄时 **提交…** 只显示图标 |
-| 6 | 标签 | 正在运行的命令或 **空闲**（Idle）、改动（**_n_ 个未提交**（*n* uncommitted）/ **无改动**（Clean））、**读写层**（Write layer）*大小*、**CPU**、**内存**（Memory） | — | `sandbox get` (读取) | LayerFS 没报告的数值不显示标签 |
+| 6 | 标签页和标签 | 标签页 **终端**（Terminal）、**更改**（Changes，带未提交文件数，合并待处理时显示 **!**）和 **文件**（Files）；然后是标签：正在运行的命令或 **空闲**（Idle）、**读写层**（Write layer）*大小*、**CPU**、**内存**（Memory） | 点击或 ←/→/Home/End → 切到那个标签页；每次选中 Workspace 时显示终端 | `sandbox get` (读取) | LayerFS 没报告的数值不显示标签 |
 | 7 | 终端 | 本应用在这里运行过的命令、它们的输出和 **[退出码 _n_ · _时间_]**（[exit *n* · *time*]）；提示符 *name*:*folder* **$** | Enter 运行这一行；↑/↓ 翻历史；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏 | `workspace exec`；Ctrl+C：`workspace cancel --exec` | |
+
+终端在另外两个标签页后面继续运行。**更改** 按 修改、新增、删除 分组列出未提交的文件（还有更多时显示
+**加载更多**（Load more）），以及选中文件与已提交版本的逐行差异（`workspace changes`、`file read --at`）。
+**文件** 显示 Workspace 当前的一个文件夹，带路径导航和 `..`：有改动的条目标 **A**、**M** 或 **D**（加删除线），
+文件夹显示其下有多少改动，选中的文件显示当前内容，修改过的可切换 **当前**（Now）/ **差异**（Diff）
+（`file list --at`、`workspace changes --path`）。视图较窄时，文件内容放到列表下方。
 
 标签栏里的 **打开终端**（Open terminal）就是到这里来，所以在这个标签页上不显示。
 

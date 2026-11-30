@@ -379,3 +379,49 @@ test('readFiles: an answer that settled is not kept for a later read', async () 
   api.calls[1].resolve(folder('/x'))
   assert.equal((await two).path, '/x')
 })
+
+test('a machine names its LayerFS folders from the folder they share; a folder counts the Workspaces mounted below it', () => {
+  assert.equal(F.commonFolder(['/u/.layerfs/home/store', '/u/.layerfs/home/sandbox', '/u/.layerfs/home/machine/m/run', '/u/.layerfs/home/log']), '/u/.layerfs/home')
+  assert.equal(F.commonFolder(['/layerfs/data', '/layerfs/data/store', '/layerfs/state', '/layerfs/bundle']), '/layerfs')
+  assert.equal(F.commonFolder(['/layerfs/data']), '/layerfs', 'a lone folder keeps its own name')
+  assert.equal(F.commonFolder([]), '/')
+  const mounts = ['/h/sandbox/host/workspaces/a', '/h/sandbox/host/workspaces/b', '/h/sandbox/sb1/workspaces/c']
+  assert.equal(F.mountsUnder('/h/sandbox', mounts), 3)
+  assert.equal(F.mountsUnder('/h/sandbox/host/workspaces', mounts), 2)
+  assert.equal(F.mountsUnder('/h/sandbox/host/workspaces/a', mounts), 0, 'a mount does not count itself')
+  assert.equal(F.mountsUnder('/h/store', mounts), 0)
+  assert.equal(F.relOf('/h/ws/a', '/h/ws/a'), '/')
+  assert.equal(F.relOf('/h/ws/a', '/h/ws/a/src/x.ts'), '/src/x.ts')
+})
+
+test('readWorkspaceNow: a folder from the Workspace files route with each change; a file from the change route, a removed one as committed', async () => {
+  const root = '/h/sandbox/host/workspaces/w'
+  const calls = []
+  const api = {
+    call: async (method, path, body) => {
+      calls.push([method, path, body ?? null])
+      if (method === 'GET' && path.includes('path=%2F&')) return { path: '/', at: 'c0ffee', cut: false, partial: false, items: [
+        { name: 'new', path: '/new', type: 'dir', change: 'added', inside: 2 }, { name: 'README.md', path: '/README.md', type: 'file', change: 'modified', inside: 0 },
+        { name: 'gone.md', path: '/gone.md', type: 'file', change: 'removed', inside: 0 }, { name: 'docs', path: '/docs', type: 'dir', change: null, inside: 0 },
+      ] }
+      if (method === 'GET' && path.includes('path=%2FREADME.md')) throw Object.assign(new Error('not a folder'), { code: 'NotFound' })
+      if (method === 'POST' && body.path === '/README.md') return { before: { text: 'a\n', size: 2 }, after: { text: 'a\nb\n', size: 4 } }
+      if (method === 'POST' && body.path === '/gone.md') return { before: { text: 'old\n', size: 4 }, after: null }
+      throw new Error(`unexpected ${method} ${path}`)
+    },
+  }
+  const queue = new F.ReadQueue()
+  const source = { ws: 'host:w', root, project: 's/p', branch: 'agent', base: 'c0ffee' }
+  const top = await F.readWorkspaceNow(api, queue, source, { path: root, depth: 1 })
+  assert.equal(top.kind, 'folder')
+  assert.deepEqual(top.entries.map((e) => [e.path, e.kind, e.change ?? null, e.inside ?? 0]), [
+    [`${root}/new`, 'folder', 'added', 2], [`${root}/README.md`, 'file', 'modified', 0], [`${root}/gone.md`, 'file', 'removed', 0], [`${root}/docs`, 'folder', null, 0],
+  ])
+  assert.match(calls[0][1], /^\/api\/workspaces\/host%3Aw\/files\?path=%2F&project=s%2Fp&branch=agent&at=c0ffee$/)
+  const now = await F.readWorkspaceNow(api, queue, source, { path: `${root}/README.md`, offset: 1 })
+  assert.deepEqual([now.kind, now.content, now.next], ['file', 'a\nb\n', null])
+  const gone = await F.readWorkspaceNow(api, queue, source, { path: `${root}/gone.md`, file: true })
+  assert.equal(gone.content, 'old\n', 'a removed file reads as committed')
+  const probed = await F.readWorkspaceNow(api, queue, source, { path: `${root}/README.md`, depth: 1 })
+  assert.equal(probed.kind, 'file', 'Go to path: not a folder, so the file')
+})

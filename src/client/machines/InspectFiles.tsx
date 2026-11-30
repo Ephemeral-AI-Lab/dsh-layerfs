@@ -40,15 +40,18 @@ import { HostError } from '../api.ts'
 import { readFilesPlace, watchFilesPlace, writeFilesPlace, type DetailKind, type FilesPlace, type FilesViewId } from '../storage/tabs.ts'
 import { LinkButton, Notice, touchField, touchSegments } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
+import { useQuery } from '../files/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { LockGlyph, MountGlyph, SandboxGlyph, SystemGlyph } from './icons.tsx'
 import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
 import {
-  ROOTS, ReadQueue, SB_ROOTS, WS_ROOTS, actOf, baseName, crumbsOf, filesRoute, groupEntries, isDropped, isLinkedRole, isUnder, isWorkerLog, isWorkspaceEntry, parentOf, pastedPath, readFiles, readKey,
-  readWorkspace, refusalError, waitedSeconds, wholeOf, type FileEntry, type FilesAsk, type FilesView, type InspectEntry, type Stale, type WorkspaceSource,
+  ROOTS, ReadQueue, SB_ROOTS, WS_ROOTS, actOf, baseName, commonFolder, crumbsOf, filesRoute, groupEntries, isDropped, isLinkedRole, isUnder, isWorkerLog, isWorkspaceEntry, mountsUnder, parentOf, pastedPath, readFiles, readKey,
+  readWorkspace, readWorkspaceNow, refusalError, relOf, waitedSeconds, wholeOf, type FileEntry, type FilesAsk, type FilesView, type InspectEntry, type LiveWorkspace, type Stale, type WorkspaceSource,
 } from './inspect-files.ts'
 import type { MachinesKey } from './locale.ts'
 import { workspaceChanges, workspaceName, type WorkspaceInfo } from './model.ts'
+import { FilePreview } from './WorkspaceFiles.tsx'
+import { MARK } from './WorkspaceChanges.tsx'
 import css from './inspect-files.module.css'
 import machinesCss from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
@@ -90,7 +93,19 @@ export interface InspectFilesProps {
   stopped?: boolean | undefined
   /** The Sandbox itself is stopped: Files is read-only and hides raw LayerFS refusals under details. */
   sandboxStopped?: boolean | undefined
+  /**
+   * On a machine page: its Sandboxes (the `host` environment included). Their
+   * mounted Workspaces are pinned above the tree (a click opens the folders
+   * down to one), tinted where they are mounted, counted on the folders that
+   * lead to them, and opened in place as they are now (readWorkspaceNow).
+   */
+  sandboxes?: readonly string[] | undefined
+  /** Opens a mounted Workspace in its Workspaces tab, on Files. */
+  onOpenWorkspace?: ((sandbox: string, ws: string) => void) | undefined
 }
+
+/** A mounted Workspace on a machine page, with the Sandbox it is in. */
+type Mounted = WorkspaceInfo & { sandboxName: string }
 
 /** What one view shows: the folder at the tree's top (null: the view's root), the folders open under it, the file open. */
 interface ViewState { base: string | null, open: ReadonlySet<string>, file: string | null }
@@ -238,8 +253,23 @@ function useNarrow(): [(element: HTMLDivElement | null) => void, boolean] {
   return [ref, narrow]
 }
 
-export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog, onOpenSandboxLog, logTab, stopped, sandboxStopped }: InspectFilesProps): ReactNode {
-  const { t, tw, api } = useMachinesContext()
+export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog, onOpenSandboxLog, logTab, stopped, sandboxStopped, sandboxes, onOpenWorkspace }: InspectFilesProps): ReactNode {
+  const { t, tw, api, readSandbox } = useMachinesContext()
+  // a machine page: the Workspaces mounted in its Sandboxes (sandbox.get each), reread with Refresh
+  const [mountTick, setMountTick] = useState(0)
+  const sandboxKey = (sandboxes ?? []).join('\n')
+  const mountRead = useQuery(
+    () => Promise.all((sandboxes ?? []).map((sb) => readSandbox(sb).then((info) => (info.workspaces ?? []).map((w): Mounted => ({ ...w, sandboxName: sb })), () => [] as Mounted[]))),
+    [api, sandboxKey], { refresh: [mountTick], cache: `machine-mounted:${name}:${sandboxKey}`, enabled: kind === 'machine' && sandboxKey !== '' },
+  )
+  const mounted: Mounted[] = useMemo(() => (kind === 'machine' ? (mountRead.data ?? []).flat().filter((w) => !!w.path) : []), [kind, mountRead.data])
+  const mountRoots = useMemo(() => mounted.map((w) => w.path), [mounted])
+  /** The mounted Workspace a path is under, as it is read now; null when the path is in none (or its project is not known). */
+  const liveOf = (path: string | null | undefined): (LiveWorkspace & { info: Mounted }) | null => {
+    if (!path) return null
+    const w = mounted.find((m) => isUnder(path, m.path))
+    return w && w.project ? { ws: w.ws, root: w.path, project: w.project, branch: w.branch, base: w.base ?? null, info: w } : null
+  }
   const ft = t as unknown as FilesTranslate
   // a path under a Workspace's mount is read from its saved files (LayerFS lists no mount); every other path from the files route
   // records layout 4: each Workspace names the project it was mounted from; an earlier build's Sandbox had one `project`
@@ -251,12 +281,16 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
   }
   const reader = useRef<Reader>(() => Promise.reject(new Error('unready')))
   reader.current = (route, ask, signal) => {
+    const live = liveOf(ask.path)
+    if (live) return readWorkspaceNow(api, queue, live, ask, signal)
     const source = sourceOf(ask.path)
     return source ? readWorkspace(api, queue, source, ask, signal) : readFiles(api, queue, route, ask, signal)
   }
   const folders = useInspectFolders(kind, name, reader)
   const { dirs, nexts, meta, pending, whole, load, drop, put, fail, queue, route } = folders
   const [frame, narrow] = useNarrow()
+  const box = useRef<HTMLDivElement | null>(null)
+  const frameRef = useCallback((el: HTMLDivElement | null) => { frame(el); box.current = el }, [frame])
 
   // ---------- where the tab is: the view, and per view its folder, opened folders and file ----------
   const [place] = useState<FilesPlace>(() => readFilesPlace(kind, name) ?? { view: 'layerfs', path: null })
@@ -404,10 +438,11 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     load(ROOTS, 'layerfs', null, Array.isArray(dirs.get(ROOTS)))
     for (const key of new Set([top, ...(narrow ? [] : vs.open)].map(readKey))) if (key !== ROOTS) load(key, shown, null, Array.isArray(dirs.get(key)))
     setFileTick((n) => n + 1)
+    setMountTick((n) => n + 1)
   }
 
   // ---------- rows ----------
-  const wsOf = (entry: FileEntry): WorkspaceInfo | undefined => (workspaces ?? []).find((w) => w.path === entry.path) ?? (entry.workspace ? (workspaces ?? []).find((w) => w.wsId === entry.workspace || w.ws === entry.workspace) : undefined)
+  const wsOf = (entry: FileEntry): WorkspaceInfo | undefined => (kind === 'machine' ? mounted : workspaces ?? []).find((w) => w.path === entry.path) ?? (entry.workspace ? (kind === 'machine' ? mounted : workspaces ?? []).find((w) => w.wsId === entry.workspace || w.ws === entry.workspace) : undefined)
   const roots = dirs.get(ROOTS)
   // a log (role `log`) is read with the logs calls, never here: a Sandbox's own daemon log and a machine's worker log
   // (worker.log and its rotated part) in this page's log tab; a Sandbox's daemon log met on its machine in that Sandbox's tab
@@ -418,10 +453,19 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     const folder = parentOf(entry.path)
     return folder && onOpenSandboxLog ? onOpenSandboxLog(baseName(folder)) : null
   }
+  // a machine's LayerFS folders are named from the folder they share (`~/.layerfs/home`, `/layerfs`), their role a tag
+  const rootPaths = useMemo(() => (Array.isArray(roots) ? roots.filter((r) => actOf(r.entry.kind) === 'open' && r.entry.role && ROLE[r.entry.role]).map((r) => r.path) : []), [roots])
+  const namedFrom = commonFolder(rootPaths)
+  const shortName = (path: string): string => {
+    const over = rootPaths.filter((r) => r !== path && isUnder(path, r)).sort((a, b) => b.length - a.length)[0] ?? namedFrom
+    return relOf(over, path).replace(/^\//, '') || baseName(path)
+  }
+  const roleTag = (entry: FileEntry): ReactNode => (kind === 'machine' && entry.role && ROLE[entry.role] ? <span className={css.roleTag} data-files-role={entry.role}>{t(ROLE[entry.role])}</span> : null)
   /** A role's label with the real path as the second text; a role without a label shows its path. */
   const roleName = (entry: FileEntry): { label?: string, secondary?: string } => {
     const role = entry.role
     if (!role) return {}
+    if (kind === 'machine' && ROLE[role] && actOf(entry.kind) === 'open') return { label: shortName(entry.path) }
     if (role === 'log') return isWorkerLog(entry.path) ? { label: t('roleWorkerLog'), secondary: entry.path } : baseName(entry.path) === 'daemon.log' ? { label: t('roleLog'), secondary: entry.path } : { label: entry.path }
     return ROLE[role] ? { label: t(ROLE[role]), secondary: entry.path } : { label: entry.path }
   }
@@ -433,8 +477,18 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     const act = actOf(entry.kind)
     const role = entry.role
     const named = roleName(entry)
-    // a Workspace on a machine page: a mount, not entered (the machine page does not know its project)
+    // a Workspace on a machine page: opened in place as it is now when its Sandbox names it, else a mount, not entered
     if (isWorkspaceEntry(entry) && kind !== 'sandbox') {
+      const live = liveOf(entry.path)
+      if (live && live.root === entry.path) {
+        const ws = live.info
+        const changes = ws.pendingMerge || ws.dirty != null ? workspaceChanges(ws) : null
+        return {
+          expandable: !narrow, icon: <SandboxGlyph size={15} />, label: workspaceName(ws), secondary: `${ws.sandboxName} · ${ws.branch}`, tone: 'workspace',
+          title: tip(entry, t('filesWsLive')),
+          trailing: changes ? <span className={css.chip} data-tone={changes.tone} data-files-changes>{tw(changes)}</span> : undefined,
+        }
+      }
       return {
         expandable: false, disabled: true, icon: <SandboxGlyph size={15} />, label: workspaceLabel(entry), secondary: entry.path,
         title: tip(entry, entry.fs ? t('kindMount', { fs: entry.fs }) : t('kindMountPlain')),
@@ -453,6 +507,18 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
         label: workspaceLabel(entry), secondary: ws?.branch ?? entry.path,
         title: tip(entry, words),
         trailing: changes ? <span className={css.chip} data-tone={changes.tone} data-files-changes>{tw(changes)}</span> : undefined,
+      }
+    }
+    // an entry of a mounted Workspace as it is now: its mark (A, M, D struck through), a folder's changes below it
+    if (kind === 'machine' && liveOf(entry.path)) {
+      const folder = act === 'open'
+      const inside = entry.inside ? <span className={css.hint} title={t('wfInside', { n: String(entry.inside) })}>{entry.inside}</span> : null
+      const mark = entry.change ? <span className={css.wsMark} data-op={entry.change} data-files-change={entry.change}>{MARK[entry.change]}</span> : null
+      return {
+        expandable: folder && !narrow, tone: entry.change === 'removed' ? 'removed' : undefined,
+        ...(folder && narrow ? { icon: <IconFolderCloseRegular size={16} /> } : {}),
+        title: tip(entry, entry.change ? t(entry.change === 'added' ? 'wcAdded' : entry.change === 'modified' ? 'wcModified' : 'wcRemoved') : undefined),
+        trailing: inside || mark ? <>{inside}{mark}</> : undefined,
       }
     }
     // the daemon or worker log: read in its own tab, by cursor
@@ -481,17 +547,55 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     if (act === 'other') return { ...named, expandable: false, disabled: true, title: tip(entry, t('kindOther')) }
     if (act === 'open') {
       const free = typeof entry.free_bytes === 'number' ? <span className={css.hint}>{t('filesFree', { size: bytes(entry.free_bytes) })}</span> : undefined
+      // a folder that leads to mounted Workspaces says how many
+      const leads = kind === 'machine' ? mountsUnder(entry.path, mountRoots) : 0
+      const count = leads > 0 ? <span className={css.wsCount} title={t('filesWsCount', { n: String(leads) })} data-files-ws-count={leads}>{leads}</span> : null
+      const tag = roleTag(entry)
+      const trailing = free || count || tag ? <>{free}{count}{tag}</> : undefined
       // narrow: a folder is entered, not expanded in place
-      return { ...named, title: tip(entry), trailing: free, ...(narrow ? { expandable: false, icon: <IconFolderCloseRegular size={16} /> } : {}) }
+      return { ...named, title: tip(entry), trailing, ...(narrow ? { expandable: false, icon: <IconFolderCloseRegular size={16} /> } : {}) }
     }
     return { ...named, title: tip(entry) }
   }
+
+  // a pinned Workspace shown in the tree: every folder from its LayerFS folder down to it opened, then scrolled to;
+  // a folder on the way that is not listed or not entered (a Sandbox's private rootfs) enters the Workspace instead
+  const [revealing, setRevealing] = useState<string[] | null>(null)
+  const reveal = (w: Mounted) => {
+    setFilter('')
+    const outer = (Array.isArray(roots) ? roots : []).map((r) => r.path).filter((r) => isUnder(w.path, r)).sort((a, b) => a.length - b.length)[0]
+    if (narrow || !outer || vs.base !== null) { patch(shown, { base: w.path, file: null }); return }
+    const chain = [outer]
+    for (const part of relOf(outer, w.path).split('/').filter(Boolean)) chain.push(`${chain[chain.length - 1]}/${part}`)
+    patch(shown, { open: new Set([...vs.open, ...chain]) })
+    setRevealing(chain)
+  }
+  useEffect(() => {
+    if (!revealing) return
+    for (let i = 0; i < revealing.length - 1; i++) {
+      const dir = treeDirs.get(revealing[i]!)
+      if (dir === undefined || dir === 'loading') return
+      const next = Array.isArray(dir) ? dir.find((e) => e.path === revealing[i + 1]) : undefined
+      if (!next || !(actOf(next.entry.kind) === 'open' || isWorkspaceEntry(next.entry))) {
+        setRevealing(null)
+        patch(shown, { base: revealing[revealing.length - 1]!, file: null })
+        return
+      }
+    }
+    const at = revealing[revealing.length - 1]!
+    setRevealing(null)
+    requestAnimationFrame(() => {
+      const row = box.current?.querySelector<HTMLElement>(`[data-tree-key="${CSS.escape(at)}"]`)
+      row?.scrollIntoView({ block: 'nearest' })
+      row?.focus({ preventScroll: true })
+    })
+  }, [revealing, treeDirs, patch, shown])
 
   const openEntry = (item: InspectEntry) => {
     const entry = item.entry
     if (entry.role === 'log') { logOpener(entry)?.(); return }
     // narrow: a Workspace is entered like a folder
-    if (isWorkspaceEntry(entry)) { if (sourceOf(entry.path)) { patch(shown, { base: entry.path, file: null }); setFilter('') } return }
+    if (isWorkspaceEntry(entry)) { if (sourceOf(entry.path) || liveOf(entry.path)) { patch(shown, { base: entry.path, file: null }); setFilter('') } return }
     if (isLinkedRole(entry, shown === 'whole' ? 'whole' : 'layerfs')) { switchView(roleView); goTo(roleView, entry.path); return }
     const act = actOf(entry.kind)
     if (act === 'open') { patch(shown, { base: entry.path, file: null }); setFilter(''); return }
@@ -670,6 +774,9 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, file, fileKey, fileSignal])
 
+  // a file of a mounted Workspace: as it is now, or as its diff (the Workspace Files tab's view); its mark from its folder's read
+  const liveFile = kind === 'machine' && file ? liveOf(file) : null
+  const liveChange = liveFile && file ? (() => { const d = dirs.get(parentOf(file) ?? ''); return Array.isArray(d) ? d.find((e) => e.path === file)?.entry.change : undefined })() : undefined
   const topDir = treeDirs.get(top)
   const switchId = `files-view-${kind}-${name.replace(/[^\w-]/g, '_')}`
   const busy = Object.keys(pending).length > 0 || going !== null
@@ -677,7 +784,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
   const showFile = !narrow || !!file
   const parent = vs.base === null ? null : crumbs.length > 1 ? crumbs[crumbs.length - 2]! : { name: viewName(shown), path: null as string | null }
   return (
-    <div ref={frame} className={css.files} data-files={kind} data-files-view={shown} data-files-base={vs.base ?? ''} data-files-file={file ?? ''} data-files-narrow={narrow || undefined}
+    <div ref={frameRef} className={css.files} data-files={kind} data-files-view={shown} data-files-base={vs.base ?? ''} data-files-file={file ?? ''} data-files-narrow={narrow || undefined}
       data-files-state={going ? 'going' : topDir === undefined || topDir === 'loading' ? 'reading' : topDir instanceof Error ? 'refused' : 'ready'} aria-busy={busy || undefined}>
       {sandboxStopped ? <p className={machinesCss.filesStoppedLead} data-files-readonly={name}>{t('filesLeftNote', { name })}</p> : null}
       <div className={css.bar}>
@@ -727,10 +834,32 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                 </nav>
               ) : null}
               {narrow && vs.base !== null ? <p className={css.here} title={vs.base}>{vs.base}</p> : null}
+              {kind === 'machine' && shown === 'layerfs' && vs.base === null && rootPaths.length > 0 ? <p className={css.namedFrom} title={namedFrom} data-files-named-from={namedFrom}>{t('filesNamedFrom', { path: namedFrom })}</p> : null}
               <Input className={clsx(touchField, css.filter)} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('filesFilter')} aria-label={t('filesFilter')}
                 value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.preventDefault(); setFilter('') } }} />
             </div>
             <div className={css.treeScroll} data-files-tree>
+              {kind === 'machine' && shown === 'layerfs' && vs.base === null && !filter.trim() && mounted.length > 0 ? (
+                <section className={css.pinned} aria-label={t('filesMounted')} data-files-mounted>
+                  <p className={css.pinnedHead}>{t('filesMounted')}<span className={css.wsCount}>{mounted.length}</span></p>
+                  <ul className={css.pinnedList}>
+                    {mounted.map((w) => {
+                      const changes = w.pendingMerge || w.dirty != null ? workspaceChanges(w) : null
+                      return (
+                        <li key={w.ws} className={css.pinnedLine}>
+                          <button type="button" className={css.pinnedRow} title={`${w.path} · ${t('filesWsLive')}`} onClick={() => reveal(w)} data-files-mounted-ws={w.ws}>
+                            <SandboxGlyph size={15} />
+                            <span className={css.pinnedName}>{workspaceName(w)}</span>
+                            <span className={css.pinnedWhere}>{w.sandboxName} · {w.branch}</span>
+                          </button>
+                          {changes ? <span className={css.chip} data-tone={changes.tone}>{tw(changes)}</span> : null}
+                          {onOpenWorkspace ? <button type="button" className={css.pinnedOpen} onClick={() => onOpenWorkspace(w.sandboxName, w.ws)} data-files-open-ws={w.ws}>{t('filesOpenInWorkspaces')}</button> : null}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              ) : null}
               {!filter.trim() && Array.isArray(topDir) && topDir.length === 0 ? (
                 <MachineEmpty compact icon={<IconFolderCloseRegular size={20} />}
                   title={top === WS_ROOTS ? t(sandboxStopped ? 'filesStoppedNoWorkspaces' : 'filesNoWorkspaces') : t('files_emptyFolder')}
@@ -749,15 +878,24 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
           <section className={css.main} aria-label={file ?? t('filesOpenHint')}>
             {file ? (
               <>
-                <div className={css.fileHead}>
+                {liveFile ? null : (
+                  <div className={css.fileHead}>
                   {narrow ? <Button size="sm" variant="outline" icon={<IconChevronLeftOutlineRegular size={13} />} onClick={() => patch(shown, { file: null })}>{t('filesBackTo', { name: baseName(parentOf(file) ?? '/') })}</Button> : null}
                   <span className={css.fileName} title={file}><FileTypeIcon path={baseName(file)} size={14} />{narrow ? baseName(file) : file}</span>
                   {!narrow ? <button type="button" className={css.dismiss} aria-label={t('files_close', { name: file })} onClick={() => patch(shown, { file: null })}><IconCloseOutlineRegular size={12} /></button> : null}
                 </div>
-                <div className={css.viewer} data-files-viewer>
-                  <WindowedText key={`${shown}:${file}:${fileTick}`} read={readWindow} path={file} t={ft}
-                    words={{ binary: (size) => t('filesBinary', { n: String(size) }), empty: t('filesEmptyFile'), retry: t('filesReadAgain') }} />
-                </div>
+                )}
+                {liveFile ? (
+                  <div className={css.wsViewer} data-files-viewer="workspace">
+                    <FilePreview key={`${file}:${fileTick}`} ws={liveFile.info} at={liveFile.base} tick={fileTick} onClose={() => patch(shown, { file: null })}
+                      entry={{ name: baseName(file), path: relOf(liveFile.root, file), type: 'file', change: liveChange ?? null, inside: 0 }} />
+                  </div>
+                ) : (
+                  <div className={css.viewer} data-files-viewer>
+                    <WindowedText key={`${shown}:${file}:${fileTick}`} read={readWindow} path={file} t={ft}
+                      words={{ binary: (size) => t('filesBinary', { n: String(size) }), empty: t('filesEmptyFile'), retry: t('filesReadAgain') }} />
+                  </div>
+                )}
               </>
             ) : <MachineEmpty icon={<FileTypeIcon kind="other" size={20} />} title={t('filesOpenHint')} body={t('filesOpenHintBody')} className={machinesCss.filesViewerEmpty} />}
           </section>

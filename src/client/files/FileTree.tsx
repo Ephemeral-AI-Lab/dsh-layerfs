@@ -149,6 +149,8 @@ export interface TreeRow {
   trailing?: ReactNode
   /** A line under the row. */
   below?: ReactNode
+  /** A word the caller styles the row's line by (`data-tree-tone`), such as a mounted Workspace's tint. */
+  tone?: string | undefined
 }
 
 /** What a folder's "more entries" row shows instead of {@link FileTreeLabels.more}. */
@@ -211,7 +213,7 @@ function rowOf<E extends TreeEntry>(entry: E, expanded: boolean, row: FileTreePr
     icon: custom.icon ?? (expandable ? (expanded ? <IconFolderOpenOutlineRegular size={16} /> : <IconFolderCloseRegular size={16} />)
       : entry.kind === 'symlink' ? <IconLinkOutlineRegular size={14} /> : <FileTypeIcon path={entry.name} size={16} />),
     title: custom.title ?? (expandable ? entry.path : `${entry.path} · ${bytes(entry.size)}`),
-    disabled: custom.disabled, label: custom.label, secondary: custom.secondary, trailing: custom.trailing, below: custom.below,
+    disabled: custom.disabled, label: custom.label, secondary: custom.secondary, trailing: custom.trailing, below: custom.below, tone: custom.tone,
   }
 }
 
@@ -371,12 +373,12 @@ function Folder<E extends TreeEntry, C>({ top, ...props }: FolderProps<E, C>): R
     <ul className={clsx(css.tree, depth === 0 && props.wrapNames && css.treeWrap)} role={depth === 0 ? 'tree' : 'group'} aria-label={depth === 0 ? labels.tree : undefined} {...top}>
       {(sorted.get(path) ?? dir).map((n) => {
         const expanded = open.has(n.path)
-        const { expandable, icon, title, disabled, label, secondary, trailing, below } = rowOf(n, expanded, row)
+        const { expandable, icon, title, disabled, label, secondary, trailing, below, tone } = rowOf(n, expanded, row)
         const inside = expandable && expanded ? dirs.get(n.path) : null
         return (
           <li key={n.path} role="treeitem" aria-expanded={expandable ? expanded : undefined} aria-selected={n.path === selected}
             aria-busy={inside === undefined || inside === 'loading' || undefined}>
-            <div className={css.treeLine}>
+            <div className={css.treeLine} data-tree-tone={tone}>
               <button type="button" className={css.treeRow} style={indent} data-active={n.path === selected || undefined} data-tree-key={n.path} data-tree-kind={n.kind} tabIndex={tab(n.path)}
                 title={title} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) { if (expandable) onToggle(n.path); else onOpen(n) } }}>
                 {expandable

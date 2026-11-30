@@ -65,7 +65,8 @@ const withNames = (c) => new Set(Object.keys(c.form?.with ?? {}))
 // store.upgrade (LayerFS #804) is sent only behind `cliFeatures(...).storeUpgrade` (call-table.test.mjs GATED) until the pinned runtime has it
 // records layout 4 (LayerFS b09f95fb51): `sandbox create --workspaces` and `workspace mount --sandbox`, sent only behind
 // `cliFeatures(...).sandboxEnvironments` (call-table.test.mjs GATED); an earlier table lacks them
-const AHEAD = { 'store.attach': null, 'store.detach': null, 'store.connect': ['user', 'password', 'dry_run'], 'store.upgrade': null, 'sandbox.create': ['workspaces', 'mount'], 'workspace.mount': ['sandbox'] }
+// workspace.changes (the Changes panel's pages) is sent only behind `cliFeatures(host).workspaceChanges`
+const AHEAD = { 'store.attach': null, 'store.detach': null, 'store.connect': ['user', 'password', 'dry_run'], 'store.upgrade': null, 'sandbox.create': ['workspaces', 'mount'], 'workspace.mount': ['sandbox'], 'workspace.changes': null }
 const ahead = (name, option) => name in AHEAD && (option === undefined || AHEAD[name] === null || AHEAD[name].includes(option))
 const flagAhead = (name, flag) => name in AHEAD && (AHEAD[name] === null || ['--user', '--password-stdin', '--dry-run'].includes(flag))
 
@@ -119,6 +120,7 @@ const SENT = {
   'workspace.commit': { options: ['message'] },
   'workspace.unmount': { options: ['discard', 'force'] },
   'workspace.status': {},
+  'workspace.changes': { options: ['path', 'limit', 'cursor'] },
   // Projects, Branches, Commits and files (routes/projects.ts, project-storage.ts; sessions)
   'project.init': { progress: true },
   'project.list': { options: ['store', 'limit', 'cursor'] },

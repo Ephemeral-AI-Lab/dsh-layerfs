@@ -277,12 +277,175 @@
   white-space: nowrap;
 }
 
+/* a machine's LayerFS folders: their role as a tag after the short name; the folder they are named from above */
+.roleTag {
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* mounted Workspaces: pinned above the tree, tinted where they are mounted, counted on the folders that lead to them */
+.wsCount {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--lf-tone-info-bg);
+  color: var(--lf-tone-info-fg);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.files [data-tree-tone='workspace'] {
+  border-radius: var(--lf-radius-token);
+  background: var(--lf-tone-info-bg);
+}
+
+.files [data-tree-tone='workspace'] svg {
+  color: var(--lf-tone-info-fg);
+}
+
+.files [data-tree-tone='removed'] button {
+  color: var(--dsw-alias-label-tertiary);
+  text-decoration: line-through;
+}
+
+.namedFrom {
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinned {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.pinnedHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 6px 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.pinnedList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pinnedLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 6px;
+  border-radius: var(--lf-radius-token);
+  background: var(--lf-tone-info-bg);
+}
+
+.pinnedRow {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--lf-radius-token);
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pinnedRow svg {
+  flex: none;
+  color: var(--lf-tone-info-fg);
+}
+
+.pinnedName {
+  font-family: var(--ds-font-family-code);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pinnedWhere {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinnedOpen {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lf-radius-token);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wsMark {
+  width: 12px;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wsMark[data-op='added'] { color: var(--lf-tone-success-fg); }
+.wsMark[data-op='modified'] { color: var(--lf-tone-warning-fg); }
+.wsMark[data-op='removed'] { color: var(--lf-tone-danger-fg); }
+
+/* a mounted Workspace's file: the Workspace Files tab's view, filling the pane */
+.wsViewer {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 .lock {
   display: inline-flex;
   color: var(--dsw-alias-label-tertiary);
 }
 
 @media (hover: hover) {
+  .pinnedRow:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .pinnedOpen:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
   .dismiss:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }

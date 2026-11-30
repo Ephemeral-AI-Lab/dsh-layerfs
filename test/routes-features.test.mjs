@@ -45,7 +45,7 @@ const viewLfs = (extra = {}, sandboxes = []) => ({
 
 const NO_INSPECT = { machineLog: false, sandboxLog: false, files: false, machineFiles: false, machineStats: false }
 /** The features read from one call or option each (layerfs-project#164, #180): absent from this table's CLIs. */
-const NO_OBSERVE = { machineSpace: false, hostMode: false, storeUpgrade: false, storeFormat: false, formats: null }
+const NO_OBSERVE = { machineSpace: false, hostMode: false, workspaceChanges: false, storeUpgrade: false, storeFormat: false, formats: null }
 const NONE = { forceStop: false, images: false, imageLoad: false, imagePrune: false, imageRefs: false, createProgress: false, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE }
 
 test('features: the machines view says what the pinned CLI has, Stage 1 only with every piece', async () => {
@@ -75,6 +75,9 @@ test('features: featuresOf reads the call table and identity; `image` of kind te
   const mount = (options) => ({ family: 'workspace', call: 'mount', args: [], options: options.map((name) => ({ name })) })
   assert.equal(featuresOf({ calls: [mount(['sandbox', 'host', 'path'])] }).hostMode, true)
   assert.equal(featuresOf({ calls: [mount(['sandbox'])] }).hostMode, false)
+  // the Changes panel's pages: workspace.changes in the table
+  assert.equal(featuresOf({ calls: [{ family: 'workspace', call: 'changes', options: [] }] }).workspaceChanges, true)
+  assert.equal(featuresOf({ calls: [mount(['sandbox'])] }).workspaceChanges, false)
   const half = featuresOf({ calls: [store('get', ['format']), store('list', ['stats'])], identity: { formats: { sqlite: 'x' } } })
   assert.deepEqual([half.storeUpgrade, half.storeFormat, half.formats], [false, false, null], 'format needs both reads; a malformed formats is none')
   // records layout 4: `workspace mount --sandbox` and a `sandbox create` that names no project

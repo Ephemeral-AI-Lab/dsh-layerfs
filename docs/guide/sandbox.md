@@ -66,8 +66,16 @@ a Workspace picker above the terminal.
 | 3 | Workspace row | Activity dot, name, a count badge for uncommitted files (**!** while a merge is pending), its Branch | Click or ↑/↓/Home/End → that Workspace | `sandbox get` (read) | **No Workspaces yet** when none |
 | 4 | Sidebar foot | The slots used as a bar, and the write layers' total size | — | `sandbox get` (read) | |
 | 5 | Strip | Name, Branch, mount folder (`workspaces/1`); **Commit…**, Files, Copy path and × Close as icon buttons | **Commit…** → [Commit dialog](#commit-dialog); Files → the Files tab; × unmounts at once, no confirmation (uncommitted changes dropped, running commands cancelled) | `workspace commit`; × `workspace unmount --discard --force` | **Commit…** is an icon only in a slim window |
-| 6 | Chips | The running command or **Idle**, the changes (***n* uncommitted** / **Clean**), **Write layer** *size*, **CPU**, **Memory** | — | `sandbox get` (read) | A figure LayerFS did not report has no chip |
+| 6 | Tabs and chips | The tabs **Terminal**, **Changes** (with the uncommitted count, **!** while a merge is pending) and **Files**; then chips: the running command or **Idle**, **Write layer** *size*, **CPU**, **Memory** | Click or ←/→/Home/End → that tab; Terminal is shown each time a Workspace is chosen | `sandbox get` (read) | A figure LayerFS did not report has no chip |
 | 7 | Terminal | The commands this app ran here, their output and **[exit *n* · *time*]**; the prompt *name*:*folder* **$** | Enter runs the line; ↑/↓ history; Ctrl+C cancels a running command (or clears the line); Ctrl+L clears the view | `workspace exec`; Ctrl+C: `workspace cancel --exec` | |
+
+The terminal keeps running behind the other two tabs. **Changes** lists the uncommitted
+files grouped Modified, Added and Removed (**Load more** while there are more), and the chosen
+file's line diff against its committed side (`workspace changes`, `file read --at`). **Files**
+shows one folder of the Workspace as it is now, with a breadcrumb and `..`: changed entries carry
+**A**, **M** or **D** (struck through), a folder shows how many changes are below it, and the chosen
+file shows as it is now or, when modified, as **Now** / **Diff** (`file list --at`, `workspace changes --path`).
+Both put the file under the list when the view is narrow.
 
 **Open terminal** in the tab bar leads here, so it is not shown on this tab.
 

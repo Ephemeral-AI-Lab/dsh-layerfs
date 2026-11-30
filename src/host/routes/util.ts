@@ -127,6 +127,8 @@ export interface CliFeatures {
   readonly inspect: { readonly machineLog: boolean, readonly sandboxLog: boolean, readonly files: boolean, readonly machineFiles: boolean, readonly machineStats: boolean }
   /** workspace.mount takes `host` (records layout 4): a Workspace mounts straight on this host, in the built-in `host` environment. */
   readonly hostMode: boolean
+  /** workspace.changes: every uncommitted change of a Workspace, page by page (`workspace status` lists one bounded read). */
+  readonly workspaceChanges: boolean
   /** machine.stats takes `--with space`: where a machine's data disk goes, by part, and what of it is not LayerFS's. */
   readonly machineSpace: boolean
   /** store.upgrade exists (#804): an older-format Store to the latest format, in place. */
@@ -157,6 +159,7 @@ export function featuresOf(discovery: Partial<Pick<Discovery, 'calls' | 'identit
     inspect: { machineLog: !!call('machine', 'log'), sandboxLog: !!call('sandbox', 'log'), files: !!call('sandbox', 'files'), machineFiles: !!call('machine', 'files'), machineStats: !!call('machine', 'stats') },
     machineSpace: withValues(call('machine', 'stats')).includes('space'),
     hostMode: option('workspace', 'mount', 'host'),
+    workspaceChanges: !!call('workspace', 'changes'),
     storeUpgrade: !!call('store', 'upgrade'),
     storeFormat: withValues(call('store', 'get')).includes('format') && withValues(call('store', 'list')).includes('format'),
     formats: formatsOf((discovery?.identity as { formats?: unknown } | undefined)?.formats),

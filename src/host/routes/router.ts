@@ -4,6 +4,8 @@
  * detail?, conversion? }`. No HTTP server, token or CORS: the `http`
  * operation hands `{ method, path, body }` here and answers `{ status, body }`.
  */
+import { workspaceChange, workspaceChanges } from './workspace-changes.ts'
+import { workspaceFolder } from './workspace-files.ts'
 import { SandboxCommands, sandboxOfWs } from './commands.ts'
 import { DoctorChecks } from './doctor.ts'
 import { Machines } from './machines.ts'
@@ -336,6 +338,14 @@ export async function route(g: Groups, method: string, parts: string[], query: U
   if (group === 'sandboxes' && id && sub === 'workspaces' && method === 'POST') return projects.mount(id, body ?? {})
   // workspace.status, the long form: changes, branch_moved, state and companions, overlay counts, pending_merge
   if (group === 'workspaces' && id && sub === 'status' && method === 'GET') return projects.lfs.workspace.status(id, { detail: true })
+  // every uncommitted change, page by page (the Changes panel): ?cursor=&limit= -> {items, next_cursor, partial}; 501 without workspace.changes
+  if (group === 'workspaces' && id && sub === 'changes' && method === 'GET') return workspaceChanges(g.host, projects.lfs, id, query)
+  // one folder of it as it is now (the Files panel): ?path=&project=&branch=&at= -> {path, items, at, cut, partial}; 501 without workspace.changes
+  if (group === 'workspaces' && id && sub === 'files' && method === 'GET') return workspaceFolder(g.host, projects.lfs, id, query)
+  // one change of it, both sides (the Changes panel): {path, change, project, branch, at (the Commit it was mounted at)}; a POST, since it runs a read in the Workspace
+  if (group === 'workspaces' && id && sub === 'change' && method === 'POST') {
+    return workspaceChange({ file: (p, b, path, at, line) => projects.file(p, b, path, at, line), exec: (ws, command, o) => projects.lfs.workspace.exec(ws, command, o) }, id, body ?? {})
+  }
   // workspace.unmount: ?discard=1&force=1; without force, 409 CommandRunning while this host runs a command there.
   // LayerFS's refusals (Dirty with detail.changes, Busy with detail.running, Unknown) pass through; once unmounted, its command log goes.
   if (group === 'workspaces' && id && !sub && method === 'DELETE') {

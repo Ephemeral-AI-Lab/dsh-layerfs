@@ -39,8 +39,8 @@ const MUTATING = new Set([
   'backup.create', 'backup.restore', 'backup.connect', 'backup.disconnect',
   'home.clear_log', 'home.init', 'home.move',
 ])
-/** The read calls (cli.ts READS plus workspace.status and home.log): anything else a GET makes is suspect too. */
-const READS = new Set(['list', 'get', 'status', 'log', 'images', 'stats', 'read', 'stat', 'glob', 'grep', 'blame', 'diff', 'history', 'doctor'])
+/** The read calls (cli.ts READS plus workspace.status, workspace.changes and home.log): anything else a GET makes is suspect too. */
+const READS = new Set(['list', 'get', 'status', 'changes', 'log', 'images', 'stats', 'read', 'stat', 'glob', 'grep', 'blame', 'diff', 'history', 'doctor'])
 /** Monitoring reads, named with their family (cli.ts INSPECT_CALLS). */
 const INSPECT = new Set(['machine.log', 'sandbox.log', 'sandbox.files', 'machine.files', 'machine.stats'])
 const isRead = (call) => (READS.has(call.split('.')[1]) || INSPECT.has(call)) && !MUTATING.has(call)
@@ -128,6 +128,7 @@ function fakeLayerfs() {
     },
     workspace: {
       status: async () => ({ dirty: false }),
+      changes: async () => ({ items: [], next_cursor: null }),
       mount: async (sandbox) => ({ workspace: `${sandbox}:w2` }),
       unmount: async () => ({ ok: true }),
       commit: async () => ({ commit: C2 }),
@@ -525,6 +526,8 @@ const GETS = [
   ['sandboxes/:id/commands', '/api/sandboxes/box1/commands'],
   ['workspaces', '/api/workspaces?machine=macos-host'],
   ['workspaces/:id/commands', '/api/workspaces/box1:w/commands'],
+  ['workspaces/:id/changes', '/api/workspaces/box1:w/changes'],
+  ['workspaces/:id/files', '/api/workspaces/box1:w/files?path=/&project=s1/p&branch=feat'],
   ['workspaces/:id/status', '/api/workspaces/box1:w/status'],
   ['project-inits', '/api/project-inits'],
   ['project-inits/:id', '/api/project-inits/init-x'],
@@ -543,7 +546,7 @@ test('the no-writes table covers every GET route in router.ts', () => {
 
 // C1 (finding: GETs with an `unclaimed:` projectId forked dsh.project.<uuid>): no GET route makes a mutating LayerFS call.
 test('no GET route makes a mutating LayerFS call, with or without a projectId', { timeout: 30_000 }, async (t) => {
-  const f = setup(t, { discovery: discoveryOf([{ family: 'machine', call: 'images', args: [], options: [] }, { family: 'machine', call: 'log', args: [], options: [] }, { family: 'sandbox', call: 'log', args: [], options: [] }, { family: 'machine', call: 'files', args: [], options: [] }, { family: 'sandbox', call: 'files', args: [], options: [] }, { family: 'machine', call: 'stats', args: [], options: [], form: { with: { space: {} } } }, { family: 'home', call: 'get', args: [], options: [], form: { with: { platforms: {}, tree: {} } } }]) })
+  const f = setup(t, { discovery: discoveryOf([{ family: 'machine', call: 'images', args: [], options: [] }, { family: 'machine', call: 'log', args: [], options: [] }, { family: 'sandbox', call: 'log', args: [], options: [] }, { family: 'machine', call: 'files', args: [], options: [] }, { family: 'sandbox', call: 'files', args: [], options: [] }, { family: 'machine', call: 'stats', args: [], options: [], form: { with: { space: {} } } }, { family: 'home', call: 'get', args: [], options: [], form: { with: { platforms: {}, tree: {} } } }, { family: 'workspace', call: 'changes', args: [], options: [] }]) })
   // the real identity check, wired as routes/index.ts wires it: reads never claim
   const catalog = new ProjectCatalog(() => f.lfs, join(f.dir, 'root'))
   f.host.host.assertProjectIdentity = (project, projectId) => catalog.assert(project, projectId, { claim: false })

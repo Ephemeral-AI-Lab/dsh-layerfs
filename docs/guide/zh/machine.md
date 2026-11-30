@@ -1,4 +1,4 @@
-<!-- source: c459e6428403 -->
+<!-- source: 5d9a1033d72a -->
 # 机器
 
 > **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器名、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、Sandbox 的 **机器**（Machine）一项 · **源码：** 见文末
@@ -173,8 +173,9 @@
 | 3 | **转到路径**（Go to path） | | 把那个文件夹作为树的顶层打开（面包屑可以返回），或打开那个文件 | `machine files <machine> <path>`(读取) | |
 | 4 | **刷新**（Refresh） | | 重新读取已打开的文件夹；不会自动轮询 | `machine files`(读取) | |
 | 5 | **筛选已加载的条目**（Filter loaded entries） | | 输入 → 筛选已经读到的内容 | — | |
-| 6 | 文件夹行 | 一个文件夹，及其大小或可用空间 | 点击 → 打开它，一次一页（**更多条目**（More entries）） | `machine files <machine> <path> --depth --limit --cursor`(读取) | 读取超过 1 秒时显示秒数和 **取消**（Cancel，仅主机）；受限、不可读、系统、挂载点和链接行不能打开；Workspace 挂载点会列出，但不会进入 |
-| | 文件视图 | 文件的文本，一次一段 | 滚动 → 下一段 | `machine files <machine> <path> --byte-offset --byte-length`(读取) | 二进制文件和空文件会注明；日志文件提供 **在「日志」页签中读取**（Read in the Log tab） |
+| | 已挂载的 Workspace（Mounted Workspaces） | 位于树上方：这台机器上挂载的每个 Workspace（名称、Sandbox · 分支、它的改动），下面一行 **位于 *文件夹***（In *folder*）说明 LayerFS 文件夹从哪里起名（**store** *Store*、**sandbox** *Sandbox 记录*……） | 点击 → 在树中展开通往它的文件夹；**在 Workspaces 中打开**（Open in Workspaces）→ 那个 Workspace 的文件标签页 | `sandbox get`(读取) | 挂载处会着色，通往它的每个文件夹都显示其下的 Workspace 数 |
+| 6 | 文件夹行 | 一个文件夹，及其大小或可用空间 | 点击 → 打开它，一次一页（**更多条目**（More entries）） | `machine files <machine> <path> --depth --limit --cursor`(读取) | 读取超过 1 秒时显示秒数和 **取消**（Cancel，仅主机）；受限、不可读、系统、挂载点和链接行不能打开，已挂载的 Workspace 除外：它按当前内容打开，有改动的条目标 **A**、**M** 或 **D**（加删除线），文件夹显示其下的改动数（`workspace changes --path`、`file list --at`） |
+| | 文件视图 | 文件的文本，一次一段 | 滚动 → 下一段 | `machine files <machine> <path> --byte-offset --byte-length`(读取) | 二进制文件和空文件会注明；日志文件提供 **在「日志」页签中读取**（Read in the Log tab）；已挂载 Workspace 的文件显示当前内容，修改过的可切换 **当前**（Now）/ **差异**（Diff） |
 
 ## 日志
 

@@ -30,7 +30,7 @@ import type { View } from './context.tsx'
 import { storeLines } from './Inventory.tsx'
 import {
   BUILT_IN, clearingCall, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, recordOutdated,
-  runsFix, runtimeOf, sandboxesOn, heldStores, supports, unreadableRecord, vmGone, workerDown,
+  HOST_ENVIRONMENT, runsFix, runtimeOf, sandboxesOn, heldStores, supports, unreadableRecord, vmGone, workerDown,
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, hasSettings, startAction, useMachineRun } from './parts.tsx'
@@ -43,6 +43,7 @@ import { MachineOverview } from './Overview.tsx'
 import { ObservedCpuMemory, useMachineStats, workerLine } from './MachineStats.tsx'
 import { hostTabs, machineTabs, type MachineTab } from './machine-tabs.ts'
 import { HostLogs, HostMachines, HostWorkspaces, hostEnvironment } from './HostTabs.tsx'
+import { openWorkspaceAt } from './SandboxTerminals.tsx'
 import { AddMachineDialog } from './AddMachineDialog.tsx'
 import { StoresTab } from './MachineTabs.tsx'
 import { SpaceDialog } from './SpaceDialog.tsx'
@@ -400,7 +401,14 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
               const sandbox = sandboxOfRunFolder(folder)
               return sandbox && sandboxesOn(view, m).some((sb) => sb.name === sandbox) ? () => go({ kind: 'sandbox', machine: m.name, name: sandbox, tab: 'log' }) : null
             } : undefined}
-            stopped={state.state === 'stopped' || engine} />
+            stopped={state.state === 'stopped' || engine}
+            sandboxes={[...(hostEnvironment(view, m) ? [HOST_ENVIRONMENT] : []), ...machineSandboxes.map((sb) => sb.name).filter((sb) => sb !== HOST_ENVIRONMENT)]}
+            onOpenWorkspace={(sandbox, ws) => {
+              // the Workspace on its Files tab: the host's on this page's Workspaces tab, a Sandbox's on its page
+              openWorkspaceAt(sandbox, ws, 'files')
+              if (sandbox === HOST_ENVIRONMENT) setTab('terminals')
+              else go({ kind: 'sandbox', machine: m.name, name: sandbox, tab: 'terminals' })
+            }} />
         </div>
       ) : tab === 'log' ? (
         <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>

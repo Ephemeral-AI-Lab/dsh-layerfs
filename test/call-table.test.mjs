@@ -250,6 +250,10 @@ const GATED = [
   // host mode (LayerFS b09f95fb51): `workspace mount --host [--path P]` behind features.hostMode
   { site: /^workspace\.mount option (host|path)$/, file: 'src/host/routes/projects.ts', gate: /features\.hostMode/, lines: 10 },
   { site: /^workspace\.mount option sandbox$/, file: 'src/host/sessions/service.ts', gate: /\benvironments\b/, lines: 3 },
+  // the Changes panel's pages (LayerFS workspace.changes): workspaceChanges refuses 501 without it, and the panel then lists workspace.status
+  { site: /^workspace\.changes( option (limit|cursor))?$/, file: 'src/host/routes/workspace-changes.ts', gate: /cliFeatures\(host\)\)\.workspaceChanges\b/, lines: 6 },
+  // the Files panel's folders put their changes together from workspace.changes: workspaceFolder refuses 501 without it
+  { site: /^workspace\.changes( option (path|limit|cursor))?$/, file: 'src/host/routes/workspace-files.ts', gate: /cliFeatures\(host\)\)\.workspaceChanges\b/, lines: 40 },
   { site: /^home\.get --(with|detail)$/, file: 'src/host/routes/doctor.ts', gate: /const hasTree = hasTreeRead\(\(await this\.host\.discover\(\)\)\.calls\)\n\s+if \(!hasTree\) throw refuse\(501, 'Unsupported'/, lines: 6 },
 ]
 
