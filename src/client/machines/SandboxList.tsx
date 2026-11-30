@@ -865,6 +865,9 @@ export function SandboxList({
                         onClick={clickable ? () => togglePeek(s.name) : undefined}
                       >
                         <td data-col="name">
+                          <div className={css.nameWrap}>
+                          <span className={css.rowIcon} aria-hidden="true"><SandboxGlyph size={16} /></span>
+                          <div className={css.nameText}>
                           <div className={css.nameCell}>
                             <button
                               ref={(el) => {
@@ -889,6 +892,8 @@ export function SandboxList({
                               {branchText && <span className={css.dim}>{branchText}</span>}
                             </div>
                           )}
+                          </div>
+                          </div>
                         </td>
                         {!hideMachine && (
                           <td data-col="machine" data-label={t('colMachine')}>

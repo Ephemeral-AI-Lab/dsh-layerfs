@@ -1,6 +1,6 @@
 // PB-03 (R2): a stopped machine's Files tab still explains why it cannot read —
 // "the machine is stopped, start its worker and the tab reads again" — with the
-// error details folded and Read again, and no Start of its own (the page head
+// error details folded and Read again, and no Start of its own (the tab bar's machine controls
 // holds the one Start). Both places: a refused first read, and a folder already
 // on screen that can no longer be read. A Sandbox's Files tab, and a running
 // machine's, are untouched.
@@ -161,9 +161,9 @@ async function filesTab(files, ctx) {
 for (const platform of ['lima', 'docker']) {
   test(`${platform}: a stopped machine's Files tab says it is stopped, offers Read again and no Start`, async () => {
     const { page, files } = await machinePage(platform, 'stopped')
-    assert.equal(powerButtons(page.tree).length, 1, 'the page has one Start: the page head')
-    const head = elements(page.tree).find((e) => e.type?.name === 'PageHead' || e.type === 'PageHead')
-    assert.equal(powerButtons(head).length, 1, 'that Start is the page head\'s')
+    assert.equal(powerButtons(page.tree).length, 1, 'the page has one Start: the machine controls at the tab bar\'s end')
+    const bar = elements(page.tree).find((e) => e.type?.name === 'TabBar')
+    assert.equal(powerButtons(bar).length, 1, 'that Start is in the tab bar, on every tab')
 
     const { tree } = await filesTab(files, ctxOf({ m: machine(platform, 'stopped'), answer: () => { throw refusedError(platform) } }))
     const note = tree.failed(tree.root, refusedError(platform))
@@ -218,7 +218,7 @@ test('the stopped guidance is in the interface language, not only LayerFS\'s mes
 
 test('a running machine\'s Files tab does not claim the machine is stopped', async () => {
   const { page, files } = await machinePage('lima', 'ready')
-  assert.equal(powerButtons(page.tree).length, 1, 'the page head still holds the Start it had')
+  assert.equal(powerButtons(page.tree).length, 1, 'the tab bar still holds the Start it had')
   const { tree } = await filesTab(files, ctxOf({ m: machine('lima', 'ready'), answer: () => { throw refusedError() } }))
   const text = M.text(tree.failed(tree.root, refusedError()))
   assert.match(text, /Unavailable/, 'the refusal names its code')

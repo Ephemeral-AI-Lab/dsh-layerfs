@@ -1,6 +1,8 @@
 /**
- * One machine's page: persistent header (icon, title, state, meta, Start/Stop,
- * `...` menu), up to two status banners (stopped, < 8% free space), tabs in
+ * One machine's page: up to two status banners (stopped, < 8% free space), then
+ * the tab bar, whose right end holds the machine's state, Start/Stop and `...`
+ * menu on every tab; the head (icon, title, meta) opens the Overview tab, so the
+ * other tabs keep the whole page. Tabs in
  * order (`Overview`, `Sandboxes`, `Images`, `Files`, `Log`, `Stores`) with
  * `TabWarnings` on `Sandboxes`, and `SandboxesTab` list.
  */
@@ -224,7 +226,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     <PageHead
       icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />}
       title={name}
-      badge={headBadge}
       intro={(
         <span className={css.metaClip}>
           <span className={css.mHeadMeta}>
@@ -234,56 +235,57 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
           </span>
         </span>
       )}
-      actions={(
-        <span className={css.headActions}>
-          {power}
-          <MoreMenu label={t('mActionsMenu')}>
-            {(close) => (
+    />
+  )
+  // the machine's power button and ⋯ menu: at the tab bar's right end on every tab, with its state chip
+  const machineActions = (
+    <span className={css.headActions}>
+      {power}
+      <MoreMenu label={t('mActionsMenu')}>
+        {(close) => (
+          <>
+            <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { close(); void startDoctor('machine', m.name) }}>
+              {t('actDiagnose')}
+            </MenuItemButton>
+            {down && (
               <>
-                <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { close(); void startDoctor('machine', m.name) }}>
-                  {t('actDiagnose')}
+                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || menuGuard.settling}
+                  disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
+                  onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
+                  {t('powerFor', { action: t('restartWorker'), name })}
                 </MenuItemButton>
-                {down && (
-                  <>
-                    <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || menuGuard.settling}
-                      disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
-                      onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
-                      {t('powerFor', { action: t('restartWorker'), name })}
-                    </MenuItemButton>
-                    <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling}
-                      onSelect={guarded(() => { close(); void run('stop', { kind: 'stop', name: m.name }) })}>
-                      {t('powerFor', { action: t(m.platform === 'docker' ? 'stop' : 'stopUnreachable'), name })}
-                    </MenuItemButton>
-                  </>
-                )}
-                {forceStopOf(m, sandboxCount > 0, view.features) && (
-                  <MenuItemButton danger icon={<PowerGlyph size={14} />} disabled={pending !== null}
-                    onSelect={() => { close(); setDialog('force-stop') }}>
-                    {t('forceStop')}
-                  </MenuItemButton>
-                )}
-                {hasSettings(m) && (
-                  <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); setDialog('settings') }}>
-                    {t('updateSettings')}
-                  </MenuItemButton>
-                )}
-                {builtIn && !fixRemoves(m) ? (
-                  <MenuItemButton separatorBefore disabled disabledReason={t('builtInNoRemove')} icon={<IconTrashOutlineRegular size={14} />} onSelect={close}>
-                    {t('mRemove')}
-                  </MenuItemButton>
-                ) : (
-                  <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} disabled={pending !== null || unreadableRecord(m)}
-                    disabledReason={unreadableRecord(m) ? t('recordUnreadableNoRemove') : pending !== null ? t('removeWaitPending') : undefined}
-                    onSelect={() => { close(); setDialog('remove') }}>
-                    {t('mRemove')}
-                  </MenuItemButton>
-                )}
+                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling}
+                  onSelect={guarded(() => { close(); void run('stop', { kind: 'stop', name: m.name }) })}>
+                  {t('powerFor', { action: t(m.platform === 'docker' ? 'stop' : 'stopUnreachable'), name })}
+                </MenuItemButton>
               </>
             )}
-          </MoreMenu>
-        </span>
-      )}
-    />
+            {forceStopOf(m, sandboxCount > 0, view.features) && (
+              <MenuItemButton danger icon={<PowerGlyph size={14} />} disabled={pending !== null}
+                onSelect={() => { close(); setDialog('force-stop') }}>
+                {t('forceStop')}
+              </MenuItemButton>
+            )}
+            {hasSettings(m) && (
+              <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { close(); setDialog('settings') }}>
+                {t('updateSettings')}
+              </MenuItemButton>
+            )}
+            {builtIn && !fixRemoves(m) ? (
+              <MenuItemButton separatorBefore disabled disabledReason={t('builtInNoRemove')} icon={<IconTrashOutlineRegular size={14} />} onSelect={close}>
+                {t('mRemove')}
+              </MenuItemButton>
+            ) : (
+              <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} disabled={pending !== null || unreadableRecord(m)}
+                disabledReason={unreadableRecord(m) ? t('recordUnreadableNoRemove') : pending !== null ? t('removeWaitPending') : undefined}
+                onSelect={() => { close(); setDialog('remove') }}>
+                {t('mRemove')}
+              </MenuItemButton>
+            )}
+          </>
+        )}
+      </MoreMenu>
+    </span>
   )
   const showStoppedBanner = m.state === 'stopped' && (!block || engine)
   const banners = (showStoppedBanner || lowSpace) ? (
@@ -310,16 +312,26 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   ) : null
   return (
     <Page wide label={name}>
-      {machineHead}
+      {/* the head (name, kind, free disk, count) is the Overview's; every other tab keeps the whole page */}
+      {tab !== 'overview' && <h1 className={css.srOnly}>{name}</h1>}
       {banners}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
-        <TabBar className={!banners ? css.tabsAfterHead : undefined} label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
-          actions={tab === 'sandboxes' && sandboxCount > 0 ? (
-            <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
-              title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
-              {t('actNewHere')}
-            </Button>
-          ) : undefined}
+        <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
+          actions={(
+            <span className={css.tabControls} data-machine-controls={m.name}>
+              {tab === 'sandboxes' && sandboxCount > 0 ? (
+                <>
+                  <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
+                    title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
+                    {t('actNewHere')}
+                  </Button>
+                  <span className={css.tabControlsRule} aria-hidden="true" />
+                </>
+              ) : null}
+              {headBadge}
+              {machineActions}
+            </span>
+          )}
           tabs={tabs.map((x) => x.value === 'sandboxes'
             ? tabWithWarnings({
               key: 'sandboxes',
@@ -366,7 +378,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
         </div>
       ) : (
       <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
-        <MachineOverview m={m} view={view} live={live} pending={pending} onTab={setTab} onDisk={hasDisk ? () => setSpaceOpen(true) : null}
+        <div className={css.ovHead}>{machineHead}</div>
+        <MachineOverview m={m} view={view} live={live} pending={pending} onDisk={hasDisk ? () => setSpaceOpen(true) : null}
           troubled={!!(reason || block || error !== null || state.state === 'unresolved')}
           notices={notices}
           fallback={(

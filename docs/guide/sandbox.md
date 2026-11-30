@@ -11,8 +11,8 @@ commands in it, commit what changed, and delete the Sandbox.
 
 | # | Component | What it is |
 |---|---|---|
-| 1 | Head | Glyph, name, state, and one line: project, **branch *b***, the machine (a link), **Created *date***. Its main action (**Open terminal**, **Continue in a new Sandbox** or **Start machine**, by state) and **Sandbox actions** (⋯) |
-| 2 | Tab bar | **Overview** · **Workspaces** · **Files** · **Log** (the last two only when offered) |
+| 1 | Tab bar | **Overview** · **Workspaces** · **Files** · **Log** (the last two only when offered). At its right end on every tab: the Sandbox's state, its main action (**Open terminal**, **Continue in a new Sandbox** or **Start machine**, by state) and **Sandbox actions** (⋯) |
+| 2 | Head | Overview only: glyph, name, and one line: project, **branch *b***, the machine (a link), **Created *date*** |
 | 3 | Workspaces | Each mounted Workspace: its Branch, what runs in it, what is uncommitted, **Terminal** and **Files** |
 | 4 | Space | The Sandbox's disk use, split into changes and write layer, its own files, runtime and logs |
 | 5 | Technical details | Folded: image, runtime, filesystem route, id, and the Sandbox's process (PID, start, slots) |
@@ -22,8 +22,9 @@ last crumb switches to any other Sandbox, with its machine and project beside it
 
 ## Layout
 
-The head comes first and stays above every tab, as on the machine page, so the Sandbox's
-state and its main action are in reach on every tab. The head and tabs draw at once from the
+The tab bar comes first, as on the machine page, and its right end keeps the Sandbox's state,
+main action and ⋯ menu in reach on every tab. The head opens the Overview only, so Workspaces,
+Files and Log get the whole page. The head and tabs draw at once from the
 machines view's Sandbox list, so the page never waits on one slow read; the Workspaces wait
 for `sandbox get`, behind a skeleton the first time and keeping what is on screen after that.
 A red notice under the bar says when the Workspaces cannot be read (**Workspaces
@@ -52,43 +53,23 @@ What the page shows follows the Sandbox's state:
 
 ## Workspaces
 
-The Sandbox's Workspaces, as cards (**Grid**) or as terminals (**Terminals**). The choice of
-view is remembered in this browser.
+An IDE: the Workspaces down the left, the chosen one's terminal on the right. The choice is
+remembered per Sandbox in this browser. In a slim window or on a phone the sidebar folds into
+a Workspace picker above the terminal.
 
-![guide-box › Workspaces, grid, numbered](img/sandbox-workspaces.png)
+![guide-box › Workspaces, numbered](img/sandbox-workspaces.png)
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Count | ***n* of 16 Workspaces** with a capacity bar, ***n* running** (and ***n* by another client**), **write layers** *size* | ***n* running** → the terminal of the next Workspace where a command runs | `sandbox get` (read) | |
-| 2 | Chosen bar | **Open *n* in terminals** and **Clear** (grid), or **Showing *n* chosen** and **Show all** (terminals) | → the terminals of the ticked Workspaces only / all again | — (view state) | Only while a card is ticked |
-| | Pager | **Previous page**, *page* / *pages*, **Next page** | Terminals that do not fit one screen page | — | Terminals view, more than fit |
-| 3 | **Grid** / **Terminals** | | Switch views | — | |
-| 4 | **New workspace** | | Opens the [New workspace form](#new-workspace-form) in the last tile | — | Off with **A Sandbox holds at most 16 Workspaces.** or **The Sandbox can’t be reached, so no Workspace can be mounted.**; hidden on a stopped Sandbox |
-| 5 | Tick | **Choose** *name* | Ticks the card for the terminals view | — | |
-| 6 | Name | Activity dot and name, mount folder (`workspaces/1`), Branch, **Head moved** when its Branch moved since mount | Click → its terminal | — | |
-| | Running line | The program running and for how long, **+*n* more**, or **Idle** | — | `sandbox get` (read) | |
-| 7 | Figures | **CPU** (a rate with a sparkline), **Memory** (**peak**), **Write layer** (*size*, and the changes on it) | — | `sandbox get` (read) | A dash with why on hover (**Nothing runs here, so there is nothing to measure**) |
-| 8 | **Terminal** / **Files** | | → its terminal / the Files tab | — | **Files** only with the Files tab |
-| 9 | New workspace tile | **New workspace**, ***n* left** (**No Workspaces yet** when none) | As **New workspace** | — | |
+| 1 | Sidebar head | **Workspaces** and ***n*/16** (tip: ***n* of 16 Workspaces**) | — | `sandbox get` (read) | |
+| 2 | **+** New workspace | An icon button | Opens the [New workspace form](#new-workspace-form) on the right | — | Off with **A Sandbox holds at most 16 Workspaces.** or **The Sandbox can’t be reached, so no Workspace can be mounted.**; hidden on a stopped Sandbox |
+| 3 | Workspace row | Activity dot, name, a count badge for uncommitted files (**!** while a merge is pending), its Branch | Click or ↑/↓/Home/End → that Workspace | `sandbox get` (read) | **No Workspaces yet** when none |
+| 4 | Sidebar foot | The slots used as a bar, and the write layers' total size | — | `sandbox get` (read) | |
+| 5 | Strip | Name, Branch, mount folder (`workspaces/1`); **Commit…**, Files, Copy path and × Close as icon buttons | **Commit…** → [Commit dialog](#commit-dialog); Files → the Files tab; × unmounts at once, no confirmation (uncommitted changes dropped, running commands cancelled) | `workspace commit`; × `workspace unmount --discard --force` | **Commit…** is an icon only in a slim window |
+| 6 | Chips | The running command or **Idle**, the changes (***n* uncommitted** / **Clean**), **Write layer** *size*, **CPU**, **Memory** | — | `sandbox get` (read) | A figure LayerFS did not report has no chip |
+| 7 | Terminal | The commands this app ran here, their output and **[exit *n* · *time*]**; the prompt *name*:*folder* **$** | Enter runs the line; ↑/↓ history; Ctrl+C cancels a running command (or clears the line); Ctrl+L clears the view | `workspace exec`; Ctrl+C: `workspace cancel --exec` | |
 
-### Terminals
-
-![guide-box › Workspaces › Terminals, numbered](img/sandbox-terminals.png)
-
-As many terminals as the area holds (each at least 380 × 220, at most 4 × 3), a pager past
-that, one maximized on request. Each is a [terminal pane](components.md#terminal-pane).
-
-| # | Component | Interaction → result | LayerFS call |
-|---|---|---|---|
-| 1 | **Terminals** | This view | — |
-| 2 | Pane head | Name, Branch, mount folder, the changes chip (write layer size on hover), a busy dot | `sandbox get` (read) |
-| 3 | **Maximize** / **Restore** | One pane fills the area (Escape or Alt+Enter restores) | — |
-| 4 | ⋯ **More for** *name* | **Commit…** → [Commit dialog](#commit-dialog); **Copy path** | `workspace commit` |
-| 5 | × **Close** *name* | Unmounts at once, no confirmation: uncommitted changes are dropped and running commands cancelled | `workspace unmount --discard --force` |
-| 6 | Transcript | The commands this app ran here, their output and **[exit *n* · *time*]** | — (the host's command log; read again while one runs) |
-| 7 | Prompt | *name*:*folder* **$** — Enter runs the line; ↑/↓ history; Ctrl+C cancels a running command (or clears the line); Ctrl+L clears the view | `workspace exec`; Ctrl+C: `workspace cancel --exec` |
-
-Keyboard across panes: Alt+1…9 focuses a pane, Alt+PageUp / Alt+PageDown changes page.
+**Open terminal** in the tab bar leads here, so it is not shown on this tab.
 
 ### New workspace form
 
@@ -214,7 +195,7 @@ the page returns to where you came from.
 
 `src/client/machines/`: `SandboxDetail.tsx`, `SandboxHeader.tsx`, `SandboxOverview.tsx`,
 `SandboxStopped.tsx`, `SandboxState.tsx`, `DeleteSandbox.tsx`, `SandboxTerminals.tsx`,
-`WorkspaceGrid.tsx`, `TerminalPane.tsx`, `terminal.ts`, `Sandboxes.tsx`, `InspectFiles.tsx`,
+`TerminalPane.tsx`, `terminal.ts`, `Sandboxes.tsx`, `InspectFiles.tsx`,
 `LogPane.tsx`, `notices.ts`, `locale.ts`. Host: `src/host/routes/projects.ts` (`sandbox`,
 `closeSandbox`, `mount`, `unmount`), `commands.ts`, the router's inline workspace commit and
 unmount (`router.ts`), `machines.ts` (`sandboxLog`, `sandboxFiles`).

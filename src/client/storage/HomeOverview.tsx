@@ -1,7 +1,7 @@
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
@@ -16,7 +16,7 @@ import { SetupCard, unset } from '../setup/SetupCard.tsx'
 import { missingWords } from '../setup/SetupDialog.tsx'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { EmptyState } from '../files/States.tsx'
-import { Card, FixContext, LoadError, Loading, Refusal, resolveFix, touchSegments, usePressGuard } from '../ui/index.tsx'
+import { Card, FixContext, LoadError, Loading, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
 import { isOverviewTab, type OverviewTab, type TabId } from './tabs.ts'
 import { BucketCards } from './BucketCards.tsx'
 import { StoreRows } from './StoreRows.tsx'
@@ -122,7 +122,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const dockerDetailsId = useId()
   const [dockerExpanded, setDockerExpanded] = useState(false)
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
-  const [showBuckets, setShowBuckets] = useState(false)
   const [showNeeds, setShowNeeds] = useState(false)
   const tab = props.tab
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
@@ -282,12 +281,13 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const projectsTab = tabWithWarnings({ key: 'projects', label: t('ovProjects'), total: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, warnings: projectWarnings, t: mc.t, unit: 'projects' })
   const storesTab = tabWithWarnings({ key: 'stores', label: t('ovStores'), total: stores.length, warnings: storeWarnings, t: mc.t, unit: 'stores' })
   const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: summary.machineWarnings, t: mc.t, unit: 'machines' })
+  const bucketsTab = { key: 'buckets', label: t('ovBuckets'), count: view.buckets.length }
   const sandboxesTab = tabWithWarnings({ key: 'sandboxes', label: t('tabSandboxes'), total: summary.sandboxTotal, warnings: summary.sandboxWarnings, t: mc.t, unit: 'sandboxes' })
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
   const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
   const newProject = () => projectDialog.open({ mode: 'new' })
-  const bucketsShown = tab === 'buckets' || (tab === 'stores' && showBuckets)
+  const bucketsShown = tab === 'buckets'
   // The selected tab's actions, at the right end of the tab bar (an empty tab carries its own call to action instead).
   const plus = <IconPlusOutlineRegular size={12} />
   const tabActions = tab === 'projects' ? (projectCount > 0 ? <Button variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={newProject}>{t('newProject')}</Button> : null)
@@ -367,6 +367,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             tabs={[
               projectsTab,
               storesTab,
+              bucketsTab,
               machinesTab,
               sandboxesTab,
             ]}
@@ -396,8 +397,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             ))}
           </ul>
         )}</>}
-        active={tab === 'buckets' ? 'stores' : tab}
-        onSelect={(next) => { if (next === 'stores' && tab === 'buckets') { setShowBuckets(false); props.onTab('stores') } else setTab(next) }}
+        active={tab}
+        onSelect={setTab}
         tabsLabel={t('ovTabs')} tabActions={tabActions} />
         </div>
       </TabWarnings>
@@ -424,29 +425,10 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         </section>
       ) : null}
 
-      {/* ---------- 2. Stores (SQLite/PostgreSQL rows) & Buckets switcher ---------- */}
-      {tab === 'stores' || tab === 'buckets' ? (
-        <section id={panelId('stores')} role="tabpanel" className={clsx(css.section, css.storesSection)} aria-label={t(bucketsShown ? 'ovBuckets' : 'ovStores')}>
-          <div className={css.switchRow}>
-            <SegmentedControl
-              id="ov-stores-view"
-              className={clsx(touchSegments, css.viewSwitch)}
-              label={t('ovStores')}
-              value={bucketsShown ? 'buckets' : 'stores'}
-              onChange={(next) => {
-                setShowBuckets(next === 'buckets')
-                if (next === 'stores' && tab === 'buckets') props.onTab('stores')
-              }}
-              options={[
-                { value: 'stores', label: `${t('ovStores')} ${stores.length}` },
-                { value: 'buckets', label: `${t('ovBuckets')} ${view.buckets.length}` },
-              ]}
-            />
-          </div>
-          {bucketsShown ? (
-            <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
-              onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
-          ) : stores.length === 0 ? (
+      {/* ---------- 2. Stores: SQLite / PostgreSQL rows ---------- */}
+      {tab === 'stores' ? (
+        <section id={panelId('stores')} role="tabpanel" className={clsx(css.section, css.storesSection)} aria-label={t('ovStores')}>
+          {stores.length === 0 ? (
             <div className={css.storesBody}>
               <Card>
                 <EmptyState title={t('noStores')} icon={<StoreGlyph kind="sqlite" size={20} />}
@@ -468,14 +450,22 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         </section>
       ) : null}
 
-      {/* ---------- 3. machines: the board, each over its Stores and Sandboxes ---------- */}
+      {/* ---------- 3. Buckets: where SQLite Stores' backups go ---------- */}
+      {tab === 'buckets' ? (
+        <section id={panelId('buckets')} role="tabpanel" className={css.section} aria-label={t('ovBuckets')}>
+          <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
+            onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
+        </section>
+      ) : null}
+
+      {/* ---------- 4. machines: the board, each over its Stores and Sandboxes ---------- */}
       {tab === 'machines' ? (
         <section id={panelId('machines')} role="tabpanel" className={css.section} aria-label={t('ovMachines')}>
           <Board go={mc.go} onAddStore={props.onAddStore} storeMenu={storeMenuOn} />
         </section>
       ) : null}
 
-      {/* ---------- 4. Sandboxes: machine strip + shared SandboxList ---------- */}
+      {/* ---------- 5. Sandboxes: machine strip + shared SandboxList ---------- */}
       {tab === 'sandboxes' ? (
         <section id={panelId('sandboxes')} role="tabpanel" className={css.section} aria-label={t('tabSandboxes')}>
           <HomeSandboxes

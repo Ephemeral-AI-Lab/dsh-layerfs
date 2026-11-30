@@ -7,24 +7,17 @@ const head = (p) => p.locator('header[class*=HomeHero]')
 const homeTab = (p, name) => p.getByRole('tablist', { name: 'Projects, Stores, backups, connections and machines' }).getByRole('tab', { name: new RegExp(`^${name}\\b`) })
 
 /** Home, on one of its tabs. */
-const storesSwitch = (page, name) => page.getByRole('tablist', { name: 'Stores', exact: true }).getByRole('tab', { name: new RegExp(`^${name}\\b`, 'i') })
 
 /** Home › Stores or Buckets or Projects or Machines or Sandboxes. */
 async function homeOn(page, h, name) {
   await h.home()
-  if (name === 'Buckets') {
-    await homeTab(page, 'Stores').click()
-    await storesSwitch(page, 'Buckets').click()
-  } else {
-    await homeTab(page, name).click()
-  }
+  await homeTab(page, name).click()
   await h.wait(1500)
 }
 
-/** Home › Stores on a kind (SQLite or PostgreSQL) and, on SQLite, a view (Stores or Buckets). */
+/** Home › Stores on a kind (SQLite or PostgreSQL). */
 async function storesOn(page, h, kind, view) {
   await homeOn(page, h, 'Stores')
-  if (view === 'Stores') await storesSwitch(page, 'Stores').click()
   await page.getByRole('tablist', { name: 'Kind of Store' }).getByRole('tab', { name: new RegExp(`^${kind}`, 'i') }).click()
   await h.wait(1500)
 }
@@ -142,7 +135,6 @@ export default [
     run: async (page, h) => { await storesOn(page, h, 'sqlite', 'Stores'); await h.see('guide-notes'); await h.wait(1500) },
     callouts: [
       (p) => p.getByRole('tablist', { name: 'Kind of Store' }),
-      (p) => storesSwitch(p, 'Buckets'),
       (p) => p.getByRole('button', { name: 'New Store' }),
       (p) => p.locator('[data-store="guide-notes"]'),
     ],
@@ -151,7 +143,7 @@ export default [
     file: 'home-buckets',
     run: async (page, h) => { await homeOn(page, h, 'Buckets'); await h.see('guide-backups'); await h.wait(1000) },
     callouts: [
-      (p) => storesSwitch(p, 'Buckets'),
+      (p) => homeTab(p, 'Buckets'),
       (p) => p.getByRole('button', { name: 'List bucket files' }),
       (p) => p.getByRole('button', { name: 'Add bucket', exact: true }).first(),
       (p) => p.locator('[data-bucket="guide-backups"]'),

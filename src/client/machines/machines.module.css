@@ -256,6 +256,45 @@
   gap: 8px;
 }
 
+/* the machine's controls at the tab bar's right end (every tab): the tab's own action, a hairline, then state, power and ⋯ */
+.tabControls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tabControlsRule {
+  align-self: center;
+  height: 16px;
+  border-inline-start: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* the Overview's head sits under the tab bar, not at the page top: no page inset above it */
+.ovHead > header {
+  padding-top: 0;
+}
+
+:global([data-platform='darwin']) .ovHead > header {
+  padding-top: 0;
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .tabControls > button {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -4227,35 +4266,6 @@
   color: var(--lf-tone-warning-fg);
 }
 
-.mPanel {
-  padding: var(--lfs-card-padding, 14px 16px);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-settings-card-fill);
-}
-
-.mPanelTitle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.mPanelAside {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
 .mSpaceBar {
   display: flex;
   height: 8px;
@@ -4353,66 +4363,6 @@
 .mSpaceBar + .mSpaceNote,
 .mLegend + .mSpaceNote {
   margin-top: 8px;
-}
-
-.skLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-}
-
-.mTiles {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 640px) {
-  .mTiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.mTile {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  background: none;
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 18px;
-  text-align: left;
-  color: var(--dsw-alias-label-secondary);
-}
-
-button.mTile {
-  cursor: pointer;
-}
-
-button.mTile:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
-
-@media (hover: hover) {
-  button.mTile:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
-.mTile b {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.mTile[data-tone='danger'] b {
-  color: var(--lf-tone-danger-fg);
 }
 
 .mTech {

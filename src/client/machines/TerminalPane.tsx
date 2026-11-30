@@ -6,10 +6,17 @@
  * × closes at once, with no confirmation: it unmounts with discard and force,
  * so uncommitted changes are dropped and running commands are cancelled
  * (docs/specs/sandbox-terminals.md).
+ *
+ * `layout="ide"` (the Workspaces tab's editor side): the head becomes the
+ * Workspace's strip, its name, Branch and path with icon buttons (Commit,
+ * Files, Copy path, Close), over a row of figure chips (running, changes,
+ * write layer, CPU, memory); the pane fills its column.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconCloseOutlineRegular, IconCopyOutlineRegular, IconFullscreenOutlineRegular, Input, MenuItemButton, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconCheckOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconFolderCloseRegular, IconFullscreenOutlineRegular, Input, MenuItemButton, Modal, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc } from '../api.ts'
 import { bytes, shortId } from '../files/format.ts'
@@ -18,6 +25,7 @@ import { useMachinesContext } from './context.tsx'
 import { sessionParts } from '../logs/session-words.ts'
 import { alsoRunning, runnerOf, workspaceChanges, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo } from './model.ts'
 import { duration, historyStep, mountLabel, paneStore, transcript, type Row } from './terminal.ts'
+import { cpuWords, latestRate, type UsageTrack } from './workspace-usage.ts'
 import css from './terminal.module.css'
 
 const POLL_MS = 1500
@@ -37,6 +45,12 @@ export interface TerminalPaneProps {
   onChanged: () => void
   /** A finished command, for the page's screen-reader announcement. */
   onAnnounce: (text: string) => void
+  /** `ide`: the Workspaces tab's editor side (strip head, fills its column); default the grid pane. */
+  layout?: 'pane' | 'ide' | undefined
+  /** ide: show the Files tab. */
+  onOpenFiles?: (() => void) | undefined
+  /** ide: the Workspace's CPU track, for the CPU chip. */
+  track?: UsageTrack | undefined
 }
 
 /** One Workspace's commands, newest first, polled while one runs and read again on its events. */
@@ -69,7 +83,7 @@ function useTick(on: boolean): number {
   return on ? now : Date.now()
 }
 
-export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce }: TerminalPaneProps): ReactNode {
+export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track }: TerminalPaneProps): ReactNode {
   const { t, tw, api, refusal, logsT } = useMachinesContext()
   const log = useWorkspaceLog(ws.ws)
   const pane = useSyncExternalStore(paneStore.subscribe, () => paneStore.get(ws.ws))
@@ -194,8 +208,43 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   }
 
   return (
-    <section className={css.pane} data-active={active || undefined} data-max={maximized || undefined}
+    <section className={clsx(css.pane, layout === 'ide' && css.paneIde)} data-active={active || undefined} data-max={maximized || undefined}
       aria-label={t('termInputLabel', { name })} onMouseUp={focusPrompt} onFocusCapture={onFocus}>
+      {layout === 'ide' ? (
+        <header className={css.ideHead} data-ws-strip={ws.ws}>
+          <div className={css.ideTitle}>
+            <span className={css.ideName} title={ws.ws}>{name}</span>
+            {ws.branch && <span className={css.ideBranch} title={ws.branch}>{ws.branch}</span>}
+            <span className={css.path} title={ws.path}>{label}</span>
+            <span className={css.spacer} />
+            <Button size="sm" variant="outline" icon={<IconCheckOutlineRegular size={13} />} disabled={!canRun} aria-label={t('termCommit')} data-ws-commit
+              onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{t('termCommit')}</span></Button>
+            {onOpenFiles && (
+              <Tooltip label={t('wsCardFiles')}>
+                <Button size="sm" className={css.iconButton} aria-label={t('wsCardFiles')} icon={<IconFolderCloseRegular size={14} />}
+                  onClick={(e) => { e.stopPropagation(); onOpenFiles() }} />
+              </Tooltip>
+            )}
+            <Tooltip label={t('termCopyPath')}>
+              <Button size="sm" className={css.iconButton} aria-label={t('termCopyPath')} icon={<IconCopyOutlineRegular size={14} />}
+                onClick={(e) => { e.stopPropagation(); void navigator.clipboard?.writeText(ws.path) }} />
+            </Tooltip>
+            <Tooltip label={t('termClose', { name })}>
+              <Button size="sm" className={css.iconButton} aria-label={t('termClose', { name })} disabled={!canRun}
+                icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
+            </Tooltip>
+          </div>
+          <div className={css.ideChips}>
+            {busy
+              ? <span className={css.chip} data-tone="active" data-chip="running"><StatusDot state="ongoing" size={7} />{running ? running.command : t('wsCardIdle')}</span>
+              : <span className={css.chip} data-chip="idle">{t('wsCardIdle')}</span>}
+            {changes && <span className={css.chip} data-tone={changes.tone} data-chip="changes" title={overlayTip}>{tw(changes)}</span>}
+            {typeof ws.overlayBytes === 'number' && <span className={css.chip} data-chip="overlay"><span className={css.chipKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
+            {cpuWords(latestRate(track)) != null && <span className={css.chip} data-chip="cpu"><span className={css.chipKey}>{t('wsCardCpu')}</span>{t('wsCardCpuValue', { n: cpuWords(latestRate(track))! })}</span>}
+            {ws.usage?.memoryCurrent != null && <span className={css.chip} data-chip="memory"><span className={css.chipKey}>{t('wsCardMemory')}</span>{bytes(ws.usage.memoryCurrent)}</span>}
+          </div>
+        </header>
+      ) : (
       <header className={css.head}>
         <span className={css.name} title={ws.ws}>{name}</span>
         {ws.branch && <span className={css.branch}>{ws.branch}</span>}
@@ -220,6 +269,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
             icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
         </Tooltip>
       </header>
+      )}
 
       {others.length > 0 && (
         // view-only (layerfs-project#178 D3): this page cancels only the commands it started

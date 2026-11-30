@@ -138,13 +138,48 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
+/* the row's Sandbox mark, beside its name and where it is (both lines) */
+.nameWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rowIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.nameText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .nameCell {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.nameCell > :not(.nameButton) {
+  flex: none;
 }
 
 .nameButton {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   border-radius: var(--lf-radius-token);
@@ -581,8 +616,10 @@
   .row[aria-selected] td { background: none; }
   .actions { min-width: 0; }
   .where { min-width: 0; }
-  td[data-col='name'] { order: 1; flex: 1 1 0; min-width: 0; }
-  td[data-col='actions'] { order: 1; width: auto; }
+  .where > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  /* the name line keeps the row's width; its actions close the meta line at the right */
+  td[data-col='name'] { order: 1; flex: 1 1 100%; min-width: 0; }
+  td[data-col='actions'] { order: 3; width: auto; margin-inline-start: auto; }
   td[data-col='machine'],
   td[data-col='doing'],
   td[data-col='changes'],

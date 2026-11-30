@@ -1,7 +1,9 @@
 /**
- * Persistent page header for a Sandbox: rendered above the tabs in
- * SandboxDetail so switching tabs keeps identity, status, metadata, primary
- * action, and secondary menu anchored at the top of the page.
+ * A Sandbox's head: identity, status, metadata, primary action and ⋯ menu.
+ * Given `bar` (SandboxDetail), the state, primary action and ⋯ menu go to the
+ * tab bar's right end on every tab, and the head itself (icon, name, metadata)
+ * shows only where `showHead` says (the Overview tab), so the other tabs keep
+ * the whole page. Without `bar` it is one header with its actions, as before.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import {
@@ -29,14 +31,20 @@ export interface SandboxHeaderProps {
   listed: MachineSandbox | undefined
   uiState: SandboxUiState | (string & {})
   hideContinue?: boolean | undefined
+  /** Open terminal leads to the Workspaces tab: off while it is on screen. */
+  hideTerminal?: boolean | undefined
   closing: ReturnType<typeof useClose>
   onOpenTerminals: () => void
   onMachine: () => void
   onDeleted: () => void
+  /** Draws the tab bar with the Sandbox's controls (state, primary action, ⋯) at its right end. */
+  bar?: ((controls: ReactNode) => ReactNode) | undefined
+  /** With `bar`: whether the head (icon, name, metadata) shows; else only an accessible title. */
+  showHead?: boolean | undefined
 }
 
 export function SandboxHeader({
-  name, machine, machineTitle, parent, info, listed, uiState, hideContinue = false, closing, onOpenTerminals, onMachine, onDeleted,
+  name, machine, machineTitle, parent, info, listed, uiState, hideContinue = false, hideTerminal = false, closing, onOpenTerminals, onMachine, onDeleted, bar, showHead = true,
 }: SandboxHeaderProps): ReactNode {
   const { t, api, refusal, useMachines } = useMachinesContext()
   const sandboxes = useMachines((s) => (s.data?.available ? s.data.sandboxes : []))
@@ -63,71 +71,77 @@ export function SandboxHeader({
   const rawCreated = info?.created
   const created = rawCreated != null ? dateTime(rawCreated < 1e12 ? rawCreated * 1000 : rawCreated) : null
 
+  const actions = (
+    <>
+      {uiState === 'running' && !hideTerminal && (
+        <Button variant="primary" size="sm" onClick={onOpenTerminals}>{t('actOpenTerminal')}</Button>
+      )}
+      {stopped && !hideContinue && (
+        <Button variant="outline" size="sm" disabled={!parent} onClick={() => setContinuing(true)}>{t('actContinue')}</Button>
+      )}
+      {uiState === 'machineDown' && (
+        <PowerButton
+          m={parent?.state === 'stopped' ? parent : { ...(parent ?? { name: machine, platform: 'lima', backend: 'lima', cpus: null, memory: null, disk: null, stores: [], sandboxes: [] }), state: 'stopped' }}
+          pending={machineRun.pending}
+          run={machineRun.run}
+          startLabel={t('actStartMachine')}
+        />
+      )}
+      <MoreMenu label={t('sbActionsMenu')} disabled={closing.busy}>
+        {(dismiss) => (
+          transitioning ? (
+            <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
+              {copied ? t('copied') : t('actCopyName')}
+            </MenuItemButton>
+          ) : (
+            <>
+              <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { dismiss(); void startDoctor('sandbox', name) }}>
+                {t('actDiagnose')}
+              </MenuItemButton>
+              <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
+                {copied ? t('copied') : t('actCopyName')}
+              </MenuItemButton>
+              <MenuItemButton
+                danger={!closing.uncertain}
+                separatorBefore
+                icon={<IconCloseOutlineRegular size={14} />}
+                disabled={closing.busy}
+                onSelect={() => { dismiss(); if (closing.uncertain) void closing.close(false); else setConfirmDelete(true) }}
+              >
+                {closing.uncertain ? t('readSandbox') : t('actDelete')}
+              </MenuItemButton>
+            </>
+          )
+        )}
+      </MoreMenu>
+    </>
+  )
+  const head = (
+    <PageHead
+      icon={<SandboxGlyph size={22} />}
+      iconTone={stopped ? 'danger' : undefined}
+      title={name}
+      titleMono
+      badge={bar ? undefined : <SandboxState state={uiState} />}
+      headerProps={{ 'data-sandbox-header': name, 'data-sandbox-state': uiState }}
+      intro={(
+        <span className={css.metaClip}>
+          <span className={css.mHeadMeta} data-sandbox-meta>
+            {project && <span className={css.sbMetaMono}>{project}</span>}
+            {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
+            <span><LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton></span>
+            {created && <span>{t('metaCreated', { date: created })}</span>}
+          </span>
+        </span>
+      )}
+      actions={bar ? undefined : actions}
+    />
+  )
+
   return (
     <>
-      <PageHead
-        icon={<SandboxGlyph size={22} />}
-        iconTone={stopped ? 'danger' : undefined}
-        title={name}
-        titleMono
-        badge={<SandboxState state={uiState} />}
-        headerProps={{ 'data-sandbox-header': name, 'data-sandbox-state': uiState }}
-        intro={(
-          <span className={css.metaClip}>
-            <span className={css.mHeadMeta} data-sandbox-meta>
-              {project && <span className={css.sbMetaMono}>{project}</span>}
-              {branches.length > 0 && <span>{t(branches.length === 1 ? 'onBranch' : 'onBranches', { branch: branches.join(t('tipJoinNames')) })}</span>}
-              <span><LinkButton className={css.sbMetaLink} onClick={onMachine}>{machineTitle}</LinkButton></span>
-              {created && <span>{t('metaCreated', { date: created })}</span>}
-            </span>
-          </span>
-        )}
-        actions={(
-          <>
-            {uiState === 'running' && (
-              <Button variant="primary" size="sm" onClick={onOpenTerminals}>{t('actOpenTerminal')}</Button>
-            )}
-            {stopped && !hideContinue && (
-              <Button variant="outline" size="sm" disabled={!parent} onClick={() => setContinuing(true)}>{t('actContinue')}</Button>
-            )}
-            {uiState === 'machineDown' && (
-              <PowerButton
-                m={parent?.state === 'stopped' ? parent : { ...(parent ?? { name: machine, platform: 'lima', backend: 'lima', cpus: null, memory: null, disk: null, stores: [], sandboxes: [] }), state: 'stopped' }}
-                pending={machineRun.pending}
-                run={machineRun.run}
-                startLabel={t('actStartMachine')}
-              />
-            )}
-            <MoreMenu label={t('sbActionsMenu')} disabled={closing.busy}>
-              {(dismiss) => (
-                transitioning ? (
-                  <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
-                    {copied ? t('copied') : t('actCopyName')}
-                  </MenuItemButton>
-                ) : (
-                  <>
-                    <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { dismiss(); void startDoctor('sandbox', name) }}>
-                      {t('actDiagnose')}
-                    </MenuItemButton>
-                    <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>
-                      {copied ? t('copied') : t('actCopyName')}
-                    </MenuItemButton>
-                    <MenuItemButton
-                      danger={!closing.uncertain}
-                      separatorBefore
-                      icon={<IconCloseOutlineRegular size={14} />}
-                      disabled={closing.busy}
-                      onSelect={() => { dismiss(); if (closing.uncertain) void closing.close(false); else setConfirmDelete(true) }}
-                    >
-                      {closing.uncertain ? t('readSandbox') : t('actDelete')}
-                    </MenuItemButton>
-                  </>
-                )
-              )}
-            </MoreMenu>
-          </>
-        )}
-      />
+      {bar ? bar(<span className={css.tabControls} data-sandbox-controls={name}><SandboxState state={uiState} />{actions}</span>) : null}
+      {!bar ? head : showHead ? <div className={css.ovHead}>{head}</div> : <h1 className={css.srOnly}>{name}</h1>}
 
       {machineRun.error != null && (
         <Notice tone="warning" className={css.sbNoticeBanner}>

@@ -23,8 +23,7 @@ what needs you, to find a project, Store, machine or Sandbox, and to add a new o
 
 The [nav bar](components.md#nav-bar) runs across the top of every Center page. Under it,
 the [Overview head](components.md#overview-head) says whether anything needs you, then
-four tabs: Projects, Stores, Machines and Sandboxes. Buckets are inside the Stores tab, behind
-its **Stores** / **Buckets** switch. Each tab's action (**New project**, **New Store**,
+five tabs: Projects, Stores, Buckets, Machines and Sandboxes. Each tab's action (**New project**, **New Store**,
 **Connect a database**, **Add bucket**, **New machine**, **Diagnose this host**, **New
 Sandbox**) sits at the right end of the tab bar. Home remembers nothing between visits except
 the Stores tab's kind and view and which rows are open.
@@ -159,16 +158,15 @@ Empty: **No projects yet** — "A project is a folder of files kept in a LayerFS
 
 ![Stores, SQLite](img/home-stores.png)
 
-The Stores this home holds, by kind, and the buckets their backups go to. Answers "where does
-each Store live, what is in it, is it backed up". A switch at the top picks **Stores** *n* or
-**Buckets** *n*; under **Stores**, a second switch picks **SQLite** *n* or **PostgreSQL** *n*.
+The Stores this home holds, by kind. Answers "where does each Store live, what is in it, is it
+backed up". A switch at the top picks **SQLite** *n* or **PostgreSQL** *n*; the buckets their
+backups go to have their own tab.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | 1 Kind | Two tiles: **SQLite** *{n}* and **PostgreSQL** *{n}* | Press → that kind's rows; remembered | — (local view state) | — |
-| 2 Buckets | **Buckets {n}**, the second half of the **Stores** / **Buckets** switch at the top of the tab | Press → the bucket cards | — (view state) | shown on every kind |
-| 3 New Store | **New Store** (SQLite) or **Check all** and **Connect a database** (PostgreSQL), at the right end of the tab bar | Press → the New Store / Connect a database dialog; **Check all** checks every PostgreSQL Store and opens the rows whose check failed | `store create` / `store connect` / `store doctor` | — |
-| 4 Store row | Folded: name, the machine it lives on, size, projects, last backup, a status dot. Unfolded: **Projects** (5, then **+n projects →**), **Lives on** with **Move…**, **Backups** with **Back up** / **Restore…** | Press the row → unfold (remembered per viewer); the name → the Store page; [Store menu](components.md#store-menu) in ⋯ | `GET /api/storage` (read); projects `GET /api/stores/:id/projects` (read, on unfold); **Move…** `store move` | a job line while a move or backup runs; **machine stopped** with **Start** |
+| 2 New Store | **New Store** (SQLite) or **Check all** and **Connect a database** (PostgreSQL), at the right end of the tab bar | Press → the New Store / Connect a database dialog; **Check all** checks every PostgreSQL Store and opens the rows whose check failed | `store create` / `store connect` / `store doctor` | — |
+| 3 Store row | Folded: name, the machine it lives on, size, projects, last backup, a status dot. Unfolded: **Projects** (5, then **+n projects →**), **Lives on** with **Move…**, **Backups** with **Back up** / **Restore…** | Press the row → unfold (remembered per viewer); the name → the Store page; [Store menu](components.md#store-menu) in ⋯ | `GET /api/storage` (read); projects `GET /api/stores/:id/projects` (read, on unfold); **Move…** `store move` | a job line while a move or backup runs; **machine stopped** with **Start** |
 
 Empty: **No SQLite Store yet.** / **No PostgreSQL database connected yet.** With neither a
 Store nor a bucket in the home, the tab reads **No Stores yet** — "Create a Store in the home,
@@ -179,7 +177,7 @@ restore one from a backup, or connect a PostgreSQL database." — with **New Sto
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 Buckets | **Buckets** in the Stores tab's switch, selected | — | — | — |
+| 1 Buckets | Home's **Buckets** *n* tab, selected: where SQLite Stores' backups go | — | — | — |
 | 2 List bucket files | **List bucket files**, at the right end of the tab bar | Press → every bucket is listed again | `backup list` (one per bucket), then the Storage view | a dot while listing |
 | 3 Add bucket | **Add bucket**, beside it | Press → the Add bucket dialog ([Bucket](bucket.md)) | `backup connect` (keys on stdin) | — |
 | 4 Bucket card | Provider, name, `MinIO · 1 Store file · 385 KB · Listed {ago}`, its files with their Store and date, **{n} from this home** | Press the name or **Open bucket** → the [Bucket](bucket.md) page; press a file name → its [Backup file](bucket.md#backup-file) page; **Restore…** on a file not from this home → the restore dialog | `backup list` (read); **Restore…** `backup restore` | **Files unknown** with **Connect again…** / **List again**; **Not listed** with **List files**; **Listing…** while listing |
@@ -234,8 +232,8 @@ run one: **No machine can run a Sandbox yet** — **Add one under Machines first
 
 ## Variants
 
-- **SQLite vs PostgreSQL.** The Stores tab's kind switch moves between them. Buckets sit beside
-  Stores in the tab's first switch (a backup is a copy of a SQLite Store file). A PostgreSQL row lists the machines attached to it.
+- **SQLite vs PostgreSQL.** The Stores tab's kind switch moves between them. Buckets have their
+  own tab (a backup is a copy of a SQLite Store file). A PostgreSQL row lists the machines attached to it.
 - **No setup yet.** Before LayerFS is set up, Home shows the [Set up card](entry-points.md#set-up-card)
   in place of the tabs.
 - **No storage view yet.** **Reading the Stores…** while loading; **Could not read the storage**

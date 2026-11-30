@@ -48,25 +48,19 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
   - ↑/↓ steps through that Workspace's history.
   - Ctrl+C cancels the running command; when idle with no selection it echoes `^C` and clears the line.
   - Ctrl+L clears the view only; the log is kept.
-  - Esc leaves maximize or closes the commit dialog.
-  - Alt+1–9 focuses a pane, Alt+PageUp/PageDown changes the page, and Alt+Enter maximizes.
-  - Clicking a pane focuses its prompt unless you're selecting text.
-- **Two views, Grid and Terminals** (a switch in the toolbar, remembered in this browser; Grid first).
-  - **Grid** (`WorkspaceGrid.tsx`): a card per Workspace, as many columns as the page is wide (cards at least 280px). A card has a tick, the name (opens its terminal), `workspaces/<n>`, the Branch, "Head moved" when it is, what LayerFS says runs there (first program and its age, "+n more") or "Idle", and three figures: **CPU** (the rate between two reads of `usage.cpu_usec`, with a sparkline of the last 24), **Memory** (`usage.memory_current`, peak under it) and **Overlay** (`overlay_bytes`, the change count under it). Then Terminal and Files. The last tile is "+ New workspace · n left", or the form while adding.
-  - CPU and memory come from the Workspace's own cgroup (`ws-<workspace>`, `workspaces[].usage` / `usage_reason` in `sandbox.get`). LayerFS removes that group once no command runs, so an idle Workspace shows a dash, and its CPU time starts again with the next command (`workspace-usage.ts` starts a new series instead of giving a negative rate). A worker that does not report usage per Workspace shows a dash too, and its tooltip says so. The pinned `layerfs_v2_0_0` does not report it yet; the stand-in declares it with `"usage": "synthetic"` (`test/fixtures/cli-inspect-fields.mjs`).
-  - Ticked Workspaces: "Open n in terminals" shows only them; the Terminals view then says "Showing n chosen · Show all".
-- **Tiling** (Terminals view). There is no layout to choose: the area decides (`paneFit`).
-  - As many columns and rows as keep each pane at least 380 × 220 px, from the area's width and from its top to the bottom of the window; at most 4 × 3.
-  - A page that holds every Workspace draws only the columns and rows they need: 1 fills the area, 2 sit side by side, a free tile left in those rows offers "+ New workspace".
-  - More Workspaces than fit page by that many (`‹ 1 / 2 ›`), keeping the full grid so panes do not change size while paging.
-  - Order is by namespace number, so creation order, stable across reloads and clients.
-  - ⤢ maximizes one pane.
-  - At 16 Workspaces the New tile and button are disabled ("16 Workspaces is the most a Sandbox holds").
-- **Pane head.** Name, branch tag, `workspaces/<n>`, a running dot, then the buttons: ⤢, ⋯ (Commit…, Copy path), × (Close).
+  - Esc closes the commit dialog or the New workspace form.
+  - ↑/↓/Home/End in the sidebar move between Workspaces.
+  - Clicking the terminal focuses its prompt unless you're selecting text.
+- **One IDE view** (no views or layouts to pick).
+  - **Sidebar** (232 px): **Workspaces** with `n/16`, a **+** icon button (New workspace), then one row per Workspace: an activity dot (`ongoing` while LayerFS says a command runs), the name, a badge with the uncommitted file count (`!` while a merge is pending), and the Branch under it. Order is by namespace number, so creation order, stable across reloads and clients. The foot has the slots used as a bar and the write layers' total. At 16 Workspaces the + is disabled ("A Sandbox holds at most 16 Workspaces.").
+  - **Editor**: the chosen Workspace's terminal (remembered per Sandbox in this browser; the first when it is gone), filling the space to the bottom of the window. Switching Workspaces keeps each one's draft, history and cleared mark (`paneStore`); the transcript is the host's log, so it comes back too.
+  - **Strip** over the terminal: name, Branch tag, `workspaces/<n>`, then icon buttons: **Commit…** (icon only in a slim window), Files, Copy path, × (Close). Under them, figure chips: the running command or Idle, the changes (`n uncommitted` / Clean, warning tone), Write layer (`overlay_bytes`), CPU (the rate between two reads of `usage.cpu_usec`, `workspace-usage.ts`) and Memory (`usage.memory_current`). A figure LayerFS did not report has no chip: CPU and memory come from the Workspace's own cgroup, which LayerFS removes once no command runs.
+  - **Narrow** (the tab under 640 px wide): the sidebar folds into a Workspace picker with the + beside it, above the terminal.
+  - **Open terminal** in the Sandbox's tab bar leads to this tab, so it is hidden here.
 - **New workspace.**
-  - A form in the next free tile (or a dialog when the page is full) with two fields: Branch, either an existing side branch of the bound project from `branch.list` (main hidden, already-mounted branches allowed) or "New branch from main…" with a name; and an optional Workspace name.
-  - Mount calls `POST /api/sandboxes/<name>/workspaces {branch, fork?, name?}`, then opens the new pane, jumps to its page and focuses its prompt.
-- **Close (×) unmounts at once, with no confirmation.** It calls `DELETE /api/workspaces/<ws>?discard=1&force=1`: uncommitted changes are dropped and running commands are cancelled. To keep changes, commit first from ⋯ → Commit…. Any other refusal shows in the pane.
+  - A form in the editor (+ in the sidebar) with two fields: Branch, either an existing side branch of the bound project from `branch.list` (main hidden, already-mounted branches allowed) or "New branch from main…" with a name; and an optional Workspace name.
+  - Mount calls `POST /api/sandboxes/<name>/workspaces {branch, fork?, name?}`, then selects the new Workspace and focuses its prompt.
+- **Close (×) unmounts at once, with no confirmation.** It calls `DELETE /api/workspaces/<ws>?discard=1&force=1`: uncommitted changes are dropped and running commands are cancelled. To keep changes, commit first with **Commit…** in the strip. Any other refusal shows in the pane.
 - **Sandbox down.**
   - When the Sandbox isn't running or its daemon is not reached, panes show their logs read-only with a notice in the prompt row, and Enter, New and × are disabled.
   - A Workspace unmounted elsewhere leaves on the next read.
@@ -78,9 +72,8 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
 |---|---|
 | Pane background | `--dsw-alias-markdown-code-block`, as TerminalBlock uses (`bg-layer-*` are plain white in light) |
 | Borders | `0.5px solid --dsw-alias-border-l2` |
-| Active pane | `--dsw-alias-border-l3` |
-| Maximized pane | `--dsw-elevation-panel`, with no border |
-| Head row | `--dsw-alias-bg-base` with a bottom hairline |
+| Sidebar | `--dsw-alias-bg-module-platform`, a hairline on its right; the chosen row `settings-card-fill` with `--dsw-elevation-soft` |
+| Strip | `--dsw-alias-bg-base` with a bottom hairline; chips are pills with a hairline, warning tone for changes |
 | Font | `--ds-font-family-code`, 12px |
 | Text | `label-primary` |
 | Prompt path | `label-tertiary` |
@@ -99,10 +92,10 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
 **Client.**
 - `SandboxDetail.tsx` shrinks to: head, status line, notice, `SandboxTerminals`, Record details.
 - New files:
-  - `SandboxTerminals.tsx`: grid, pager, New tile and form.
-  - `TerminalPane.tsx`: head, transcript, prompt, and the commit dialog.
-  - `terminal.ts`: pure helpers plus a small store, so drafts, history and transcripts survive paging and maximize.
-- `terminal.ts` holds `orderWorkspaces`, `pageLayout`, `pageOf`, `historyStep` and `transcript`.
+  - `SandboxTerminals.tsx`: the sidebar, the narrow picker, the editor and the New workspace form.
+  - `TerminalPane.tsx`: the strip (`layout="ide"`) or a plain head, the transcript, the prompt, and the commit dialog.
+  - `terminal.ts`: pure helpers plus a small store, so drafts, history and transcripts survive switching Workspaces.
+- `terminal.ts` holds `orderWorkspaces`, `historyStep` and `transcript`.
 - Deleted: `SandboxWorkspace.tsx`, `mountRows`, and the overlay/layer CSS and copy.
 - New copy goes under `term*` keys, in en and zh.
 
@@ -117,7 +110,6 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
 
 - **Unit:**
   - `orderWorkspaces` (numeric path order).
-  - `pageLayout` for 0, 1, 2, 3, 4, 5, 9 and 16 Workspaces, plus maximize and full.
   - `historyStep`.
   - `transcript` (clear, omitted, binary, unknown).
   - Host: per-Workspace files, 409, cleanup, binary detection.
@@ -126,7 +118,7 @@ sbpage-box ● Running            On macos-host · project sbpage-v/demo    Diag
   2. Run `echo hi; echo err >&2; exit 3`.
   3. A second start during `sleep 5` gets 409, then cancel.
   4. Run `touch f`, then × unmounts it at once (discard), with no dialog.
-  5. Mount five Workspaces and check paging, Enter, ↑, Ctrl+C and Ctrl+L in a browser.
+  5. Mount five Workspaces and check switching in the sidebar, Enter, ↑, Ctrl+C and Ctrl+L in a browser.
 
 ## Open questions
 

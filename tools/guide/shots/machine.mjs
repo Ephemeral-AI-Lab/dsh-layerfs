@@ -33,15 +33,13 @@ export default [
   { file: 'machine-overview',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 4000)
-      await page.locator('[data-machine-space="docker"]').waitFor()
-      await page.locator('[data-machine-on="docker"]').waitFor()
+      await page.locator('[data-machine-details="docker"]').waitFor()
     },
     callouts: [
+      (p) => p.getByRole('tablist').first().locator('xpath=ancestor::*[.//*[@data-machine-controls]][1]'),
       (p) => p.getByRole('heading', { name: 'docker', level: 1 }).locator('xpath=ancestor::header[1]'),
-      (p) => p.getByRole('tablist').first(),
-      (p) => p.locator('[data-machine-space="docker"]'),
-      (p) => p.locator('[data-machine-on="docker"]'),
-      (p) => p.locator('[data-machine-tech]'),
+      (p) => p.locator('[data-ov-usage="docker"], [data-machine-overview="docker"] dl').first(),
+      (p) => p.locator('[data-machine-details="docker"]'),
     ] },
   { file: 'machine-menu',
     run: async (page, h) => {
@@ -75,9 +73,6 @@ export default [
   { file: 'machine-space', size: '1440x1500',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 3000)
-      if (!(await page.locator('[data-machine-tech][open]').count())) {
-        await page.locator('[data-machine-tech] summary').click(); await h.wait(600)
-      }
       await page.getByRole('button', { name: 'Where it goes' }).click(); await h.wait(1500)
       await page.locator('[data-space-breakdown]').waitFor({ timeout: 20000 })
     },
@@ -135,7 +130,7 @@ export default [
       (p) => p.locator('[data-log-scroll]'),
     ] },
   { file: 'machine-host',
-    run: async (page, h) => { await jump(page, h, 'macos-host', /^macos-host Host/); await tab(page, h, 'Overview', 4000); await page.locator('[data-machine-tech]').waitFor() },
+    run: async (page, h) => { await jump(page, h, 'macos-host', /^macos-host Host/); await tab(page, h, 'Overview', 4000); await page.locator('[data-machine-details="macos-host"]').waitFor() },
   },
   { file: 'machine-board',
     run: async (page, h) => { await board(page, h); await page.locator('[data-machine="docker"] [data-sandbox-row="guide-box"]').waitFor() },

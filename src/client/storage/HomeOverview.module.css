@@ -74,17 +74,8 @@
   min-width: 0;
 }
 
-.switchRow {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .storesBody {
   min-width: 0;
-}
-
-.viewSwitch {
-  max-width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -100,7 +91,7 @@
   }
 }
 
-/* Touch: share one row with SQLite/PostgreSQL at >= 480 px while keeping the switch mounted in .switchRow. */
+/* Touch: the Stores tab's kind bar and panel wrap inside the section (StoreRows' .stack is display: contents). */
 @media (pointer: coarse), (max-width: 834px) {
   .link {
     position: relative;
@@ -124,40 +115,11 @@
     gap: 8px var(--lfs-gap-control, 8px);
   }
 
-  .storesSection .switchRow {
-    order: 2;
-    flex: 0 0 auto;
-    margin-inline-start: auto;
-    max-width: 100%;
-  }
-
   .storesBody {
     order: 3;
     flex: 1 1 100%;
     width: 100%;
     margin-top: 4px;
-  }
-
-  .viewSwitch [role='tab'] {
-    padding: 0 12px;
-  }
-}
-
-@media (max-width: 479px) {
-  .storesSection .switchRow {
-    order: 1;
-    flex: 1 1 100%;
-    width: 100%;
-    margin-inline-start: 0;
-  }
-
-  .viewSwitch {
-    display: grid;
-    width: 100%;
-  }
-
-  .switchRow .viewSwitch {
-    flex: 1 1 100%;
   }
 }
 

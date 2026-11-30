@@ -348,8 +348,7 @@ less, gets the touch layout on top of it: 44 px targets, 16 px text in fields so
 not zoom, no text under 12 px, and rows that wrap instead of overflowing. The touch layout
 only changes sizes and arrangement; what a control does is the same in both. Some places
 rearrange more: the [nav bar](#nav-bar) at 834 and 640 px, Home's Stores tab (the
-**Stores** / **Buckets** switch and the **SQLite** / **PostgreSQL** switch take a row
-each), and the Sandbox list's [Peek](#sandbox-list), which becomes a drawer. When you check
+**SQLite** / **PostgreSQL** switch takes its own row under the tab's actions), and the Sandbox list's [Peek](#sandbox-list), which becomes a drawer. When you check
 a change to one of these pages, look at both.
 
 ## Fix buttons

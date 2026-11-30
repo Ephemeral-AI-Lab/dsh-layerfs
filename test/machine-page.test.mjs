@@ -1,7 +1,7 @@
 // Regression tests for the Machine page (overview space breakdown, tabs, and tab warnings).
 // Covers: machineSpaceParts, isLowSpace (8%), machineTabs order, EN/ZH locale parity,
-// MachineOverview (Space 5-part bar + legend, What runs here 4 tiles, Technical details
-// <details> collapsed by default), MachineDetail (header second line, stopped/low-space
+// MachineOverview (technical details only: Usage or the fact row, Details, nothing folded),
+// MachineDetail (header second line, stopped/low-space
 // banners, TabWarnings with includeMachineDown:false, Remove machine…, Start/Stop…),
 // LayerFS Home naming for native, and LogPane hiding raw "Unavailable".
 //   node --test test/machine-page.test.mjs
@@ -276,8 +276,6 @@ test('Machine page locale keys match between en and zh with identical placeholde
     'mFree', 'mFreeOf', 'mSandboxes', 'mSandboxesOne', 'mRunning', 'mStopped',
     'mDown', 'mDownOne', 'mDownEmpty', 'mLowNote',
     'mTabOverview', 'mTabSandboxes', 'mTabImages', 'mTabFiles', 'mTabLog', 'mTabStores',
-    'mSecSpace', 'mSecOn', 'mSecTech',
-    'partSandboxes', 'partStores', 'partImages', 'partOther', 'partFree',
     'actStart', 'actStop', 'mRemove', 'mActionsMenu',
   ]
   const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
@@ -294,7 +292,7 @@ test('Machine page locale keys match between en and zh with identical placeholde
   assert.equal(M.locales.zh.mTabLog, '日志')
 })
 
-test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and collapsed Technical details', () => {
+test('MachineOverview shows technical details only: Usage (or the fact row) and Details, nothing folded', () => {
   globalThis.__machineSpace = makeSpace()
   globalThis.__machineSnapshot = { machines: {}, sandboxes: {} }
   const m = makeMachine()
@@ -304,79 +302,34 @@ test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and coll
     notices: [],
     platforms: [],
     os: 'darwin',
+    layerfs: '2.0.0',
     features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
     machines: [m],
     sandboxes: makeSandboxesForLima({ running: 1, broken: 1 }),
     stores: [{ name: 's1', machine: 'lima-dev', kind: 'sqlite' }, { name: 's2', machine: 'lima-dev', kind: 'postgres' }, { name: 's3', machine: 'other', kind: 'sqlite' }],
   }
-  for (const lang of ['en', 'zh']) {
-    const html = renderToStaticMarkup(
-      createElement(M.MachinesProvider, { props: makeProviderProps({ lang, view }) },
-        createElement(M.MachineOverview, {
-          m,
-          view,
-          live: undefined,
-          troubled: false,
-          notices: null,
-          fallback: createElement('div', { 'data-fallback-probe': '1' }),
-          actions: null,
-          pending: null,
-          onTab: () => {},
-          onDisk: () => {},
-          onRemove: () => {},
-        }))
-    )
-    const txt = stripTags(html)
-    // Section headings
-    assert.ok(txt.includes(lang === 'en' ? 'Space' : '空间'))
-    assert.ok(txt.includes(lang === 'en' ? 'On this machine' : '机器上的内容'))
-    assert.ok(txt.includes(lang === 'en' ? 'Technical details' : '技术细节'))
-    // 5 legend parts
-    for (const partKey of ['partSandboxes', 'partStores', 'partImages', 'partOther', 'partFree']) {
-      assert.ok(txt.includes(M.locales[lang][partKey]), `${lang} missing legend ${partKey}`)
-    }
-    // 4 used segments in stacked bar (free is the track) + 5 items in legend
-    assert.equal((html.match(/machines_mSpaceSeg" data-part="/g) ?? []).length, 4)
-    assert.equal((html.match(/<li data-part="/g) ?? []).length, 5)
-    // 4 actionable button tiles and red Stopped unexpectedly tone when stoppedCount > 0
-    assert.equal((html.match(/<button type="button" class="[^"]*mTile"/g) ?? []).length, 4)
-    assert.match(html, /data-tone="danger"/)
-    assert.ok(txt.includes(M.locales[lang].stRunning))
-    assert.ok(txt.includes(M.locales[lang].stStopped))
-    assert.ok(!txt.includes(M.locales[lang].spacePartial), `${lang} complete read hides spacePartial`)
-    // Technical details collapsed by default (no `open=""` or ` open>` on <details data-machine-tech>)
-    assert.match(html, /<details[^>]*data-machine-tech="true"[^>]*>/)
-    assert.doesNotMatch(html, /<details[^>]*data-machine-tech="true"[^>]*\bopen\b/)
-    // Contains details card inside Technical details
-    assert.ok(html.includes('data-fallback-probe="1"'))
-  }
-  // Incomplete disk walk + stale Unavailable response must not leak Unavailable or fabricated Other bytes
-  globalThis.__machineSpace = makeSpace({ outside: null, stores: null, complete: false, stale: { at: Date.now(), code: 'Unavailable', message: 'review' } })
-  const incompleteHtml = renderToStaticMarkup(
-    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
+  const overview = (lang, fallback) => renderToStaticMarkup(
+    createElement(M.MachinesProvider, { props: makeProviderProps({ lang, view }) },
       createElement(M.MachineOverview, {
-        m,
-        view,
-        live: undefined,
-        troubled: false,
-        notices: null,
-        fallback: null,
-        actions: null,
-        pending: null,
-        onTab: () => {},
-        onDisk: null,
-        onRemove: () => {},
+        m, view, live: undefined, troubled: false, notices: null, fallback, actions: null, pending: null, onDisk: () => {}, onRemove: () => {},
       }))
   )
-  const incompleteTxt = stripTags(incompleteHtml)
-  assert.ok(!incompleteTxt.includes('Unavailable'), 'stale Space read must not print Unavailable inline')
-  assert.ok(incompleteTxt.includes('Showing what was read at'), 'stale Space read uses localized staleRead copy')
-  assert.ok(incompleteTxt.includes(M.locales.en.spacePartial), 'incomplete walk shows spacePartial notice')
-  assert.match(incompleteHtml, /<li data-part="other"><span>Other<\/span><b>—<\/b><\/li>/)
-  assert.match(incompleteHtml, /<li data-part="stores"><span>Stores<\/span><b>—<\/b><\/li>/)
+  for (const lang of ['en', 'zh']) {
+    // no machine.stats read yet: the fact row stands in for Usage
+    const html = overview(lang, createElement('div', { 'data-fallback-probe': '1' }))
+    const txt = stripTags(html)
+    assert.ok(html.includes('data-fallback-probe="1"'))
+    assert.match(html, /data-machine-details="lima-dev"/)
+    assert.ok(txt.includes(M.locales[lang].details))
+    // what lives on the machine is the other tabs' business: no space card, count tiles or fold
+    assert.doesNotMatch(html, /<details/)
+    assert.doesNotMatch(html, /data-machine-space|data-machine-on|data-machine-tech|mTile|mSpaceSeg/)
+    assert.ok(!txt.includes(lang === 'en' ? 'On this machine' : '机器上的内容'))
+    assert.ok(!txt.includes(lang === 'en' ? 'Technical details' : '技术细节'))
+    assert.ok(!txt.includes(lang === 'en' ? 'On it' : '上面有'))
+  }
 
-  // N1: when space read fails / lacks disk total and Overview falls back to machine.stats,
-  // draw only unsplit Used + Free track and show "—" for all four breakdown items (never solid "Other").
+  // with the sampler's read: the Usage card (memory and data disk), no fact row
   globalThis.__machineSpace = null
   const gib = 1024 ** 3
   const sampleAt = Date.now()
@@ -384,7 +337,7 @@ test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and coll
     loaded: true,
     machines: {
       'lima-dev': {
-        points: [],
+        points: [{ t: sampleAt }],
         latest: {
           stats: {
             platform: 'lima',
@@ -404,28 +357,15 @@ test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and coll
     },
     sandboxes: {},
   }
-  const fallbackHtml = renderToStaticMarkup(
-    createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
-      createElement(M.MachineOverview, {
-        m,
-        view,
-        live: undefined,
-        troubled: false,
-        notices: null,
-        fallback: null,
-        actions: null,
-        pending: null,
-        onTab: () => {},
-        onDisk: null,
-        onRemove: () => {},
-      }))
-  )
-  assert.match(fallbackHtml, /machines_mSpaceSeg" data-part="unsplit" style="width:75%"/)
-  assert.doesNotMatch(fallbackHtml, /machines_mSpaceSeg" data-part="other"/)
-  for (const part of ['Sandboxes', 'Stores', 'Images', 'Other']) {
-    assert.match(fallbackHtml, new RegExp(`<span>${part}<\\/span><b>—<\\/b>`), `stats-only fallback must show — for ${part}`)
-  }
-  assert.match(fallbackHtml, /<span>Free<\/span><b>25 GiB<\/b>/)
+  const usageHtml = overview('en', createElement('div', { 'data-fallback-probe': '1' }))
+  assert.match(usageHtml, /data-ov-usage="lima-dev"/)
+  assert.ok(!usageHtml.includes('data-fallback-probe'))
+  assert.match(usageHtml, /data-ov-tile="memory"/)
+  assert.match(usageHtml, /data-ov-tile="disk"/)
+  // a stats-only disk read (no space walk) draws one used/free meter: 75% used
+  assert.match(usageHtml, /data-ov-disk-meter="true"><span style="width:75%"/)
+  // a Sandbox that stopped unexpectedly keeps the head from saying Healthy
+  assert.doesNotMatch(usageHtml, /data-overview-status="healthy"/)
 })
 
 test('MachineDetail running vs stopped vs low-space banners, header actions, and TabWarnings', () => {

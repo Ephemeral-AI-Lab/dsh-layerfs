@@ -8,15 +8,13 @@
  */
 import type { ReactNode } from 'react'
 import { IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Card, DangerButton, LinkButton } from '../ui/index.tsx'
+import { Card, DangerButton } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import type { MachinesKey } from './locale.ts'
-import { storeLines } from './Inventory.tsx'
-import { BUILT_IN, fixAction, fixRemoves, heldWords, inUse, machineState, opWords, sandboxesOn, supports, unreadableRecord, vmGone, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
+import { BUILT_IN, fixAction, fixRemoves, heldWords, inUse, machineState, opWords, supports, unreadableRecord, vmGone, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { pgStoresHere, pgSupportKey } from './notices.ts'
 import { useMachineStats } from './MachineStats.tsx'
 import { upTime, unitsOf } from './metrics.ts'
-import { liveCounts } from './stats.ts'
 import css from './machines.module.css'
 
 const RUNS_AS: Record<string, MachinesKey> = { docker: 'runsContainers', process: 'runsProcessesNotIsolated', namespaces: 'runsNamespacesCgroup' }
@@ -51,7 +49,7 @@ function Group({ title, children }: { title: string, children: ReactNode }): Rea
  * there is room. `actions` (Run diagnostics, settings) sit in its head;
  * `onTab` makes the contents line open the Sandboxes and Stores tabs.
  */
-export function MachineDetailsCard({ m, live, view, actions, onTab }: { m: MachineInfo, live: MachineLive | undefined, view: AvailableView, actions?: ReactNode, onTab?: ((tab: 'sandboxes' | 'stores') => void) | undefined }): ReactNode {
+export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo, live: MachineLive | undefined, view: AvailableView, actions?: ReactNode }): ReactNode {
   const { t, kind, stateWord } = useMachinesContext()
   const p = view.platforms.find((x) => x.platform === m.platform)
   const state = machineState(m, live)
@@ -60,12 +58,7 @@ export function MachineDetailsCard({ m, live, view, actions, onTab }: { m: Machi
   // the PostgreSQL Stores that run here, counted as the Stores tab lists them
   const postgresql = pgStoresHere(view, m).length
   const unreadable = unreadableRecord(m)
-  const sandboxes = sandboxesOn(view, m)
-  const running = liveCounts(sandboxes).running
-  const stores = storeLines(view, m).length
   const pick = (map: Record<string, MachinesKey>, key: string | null | undefined) => (key ? (map[key] ? t(map[key]) : key) : null)
-  const sandboxWords = t(sandboxes.length === 1 ? 'countSandboxOne' : 'countSandboxes', { n: String(sandboxes.length) }) + (sandboxes.length ? ` · ${t('countRunning', { n: String(running) })}` : '')
-  const storeWords = t(stores === 1 ? 'countStoreOne' : 'countStores', { n: String(stores) })
   return (
     <Card className={css.ovDetails} data-machine-details={m.name}>
       <header className={css.columnHead}>
@@ -80,12 +73,8 @@ export function MachineDetailsCard({ m, live, view, actions, onTab }: { m: Machi
           <Item label={t('readiness')} tone={missing.length || vmGone(m) ? 'danger' : p ? 'success' : undefined} title={unreadable ? m.message ?? undefined : undefined}>
             {unreadable ? t('readinessRecordUnreadable') : vmGone(m) ? t('readinessVmGone') : !p ? t('notListed') : missing.length ? t('missingList', { list: missing.join(', ') }) : t('readyHere')}
           </Item>
-          <Item label={t('tool')} mono>{live?.toolVersion ?? p?.version ?? null}</Item>
-          <Item label={t('ovContentsFact')}>
-            {onTab
-              ? <><LinkButton onClick={() => onTab('sandboxes')}>{sandboxWords}</LinkButton>{' · '}<LinkButton onClick={() => onTab('stores')}>{storeWords}</LinkButton></>
-              : `${sandboxWords} · ${storeWords}`}
-          </Item>
+          {/* only a tool this platform names (Docker, Lima, WSL); the host has none */}
+          {(live?.toolVersion ?? p?.version) ? <Item label={t('tool')} mono>{live?.toolVersion ?? p?.version}</Item> : null}
           {/* why it is down: the state's word, LayerFS's message as its tip; the head's fix is its one action (no prose here) */}
           {unreadable
             ? <Item label={t('downBecause')} tone="danger" title={m.message ?? undefined}>{t('stateUnreadable')}</Item>

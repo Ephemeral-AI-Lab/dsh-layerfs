@@ -18,23 +18,17 @@ async function tab(page, h, name, ms = 2500) {
 const box = (page, h) => jump(page, h, 'guide-box', /^guide-box/)
 const panel = (page) => page.getByRole('tabpanel').first()
 const dialog = (page) => page.getByRole('dialog').first()
-const card = (page) => page.locator('[data-ws-card="guide-box:guide-ws"]')
-/** The Workspaces tab in one of its views. */
-async function workspaces(page, h, view) {
+/** The Workspaces tab (sidebar + terminal), on the guide's Workspace, with no form left open. */
+async function workspaces(page, h) {
   await box(page, h); await tab(page, h, 'Workspaces', 3000)
-  await page.locator(`[data-ws-view="${view}"]`).click(); await h.wait(1500)
-  // a form or a choice left open by an earlier shot (the page keeps its state): back to the plain view
+  // a form left open by an earlier shot (the page keeps its state): back to the terminal
   const cancel = page.getByRole('button', { name: 'Mount' }).locator('xpath=ancestor::form[1]').getByRole('button', { name: 'Cancel' })
   if (await cancel.count()) { await cancel.first().click(); await h.wait(500) }
-  for (const word of ['Clear', 'Show all']) {
-    const b = page.locator('[data-ws-chosen]').getByRole('button', { name: word })
-    if (await b.count()) { await b.first().click(); await h.wait(500) }
-  }
-  await h.wait(800)
+  await page.locator('[data-ws-item="guide-box:guide-ws"]').click(); await h.wait(800)
 }
-/** The Terminals view with the guide's read-only command shown, run once when the pane has none yet. */
+/** The Workspaces tab with the guide's read-only command shown, run once when the terminal has none yet. */
 async function terminals(page, h) {
-  await workspaces(page, h, 'terminals')
+  await workspaces(page, h)
   const ran = page.getByText('head -n 6 README.md').first()
   if (!(await ran.isVisible().catch(() => false))) {
     await page.locator('input[data-term-input]').fill('head -n 6 README.md')
@@ -58,8 +52,8 @@ export default [
       await page.locator('[data-sandbox-disk-total]').waitFor()
     },
     callouts: [
+      (p) => p.getByRole('tablist').first().locator('xpath=ancestor::*[.//*[@data-sandbox-controls]][1]'),
       (p) => p.locator('[data-sandbox-header="guide-box"]'),
-      (p) => p.getByRole('tablist').first(),
       (p) => p.locator('[data-sandbox-workspaces="guide-box"]'),
       (p) => p.locator('[data-sandbox-disk="guide-box"]'),
       (p) => p.locator('[data-sandbox-tech]'),
@@ -72,41 +66,24 @@ export default [
     clip: (p) => dialog(p), pad: 24 },
   { file: 'sandbox-workspaces',
     run: async (page, h) => {
-      await workspaces(page, h, 'grid')
-      await card(page).waitFor()
-      await card(page).getByRole('checkbox').first().click(); await h.wait(500)
-    },
-    callouts: [
-      (p) => p.locator('[data-ws-count]'),
-      (p) => p.locator('[data-ws-chosen]'),
-      (p) => p.getByRole('group', { name: 'Show Workspaces as' }),
-      (p) => p.getByRole('button', { name: 'New workspace' }).first(),
-      (p) => card(p).getByRole('checkbox').first(),
-      (p) => card(p).getByRole('button', { name: /guide-ws/ }).first(),
-      (p) => card(p).locator('dl'),
-      (p) => card(p).getByRole('button', { name: 'Terminal' }),
-      (p) => p.locator('[data-ws-new]'),
-    ] },
-  { file: 'sandbox-new-workspace',
-    run: async (page, h) => {
-      await workspaces(page, h, 'grid')
-      await page.locator('[data-ws-new]').click(); await h.wait(1500)
-      await page.getByRole('button', { name: 'Mount' }).waitFor()
-    },
-    clip: (p) => p.getByRole('button', { name: 'Mount' }).locator('xpath=ancestor::form[1]'), pad: 16 },
-  { file: 'sandbox-terminals',
-    run: async (page, h) => {
       await terminals(page, h)
     },
     callouts: [
-      (p) => p.locator('[data-ws-view="terminals"]'),
-      (p) => p.locator('section[aria-label] header').filter({ hasText: 'guide-ws' }).first(),
-      (p) => p.getByRole('button', { name: 'Maximize' }),
-      (p) => p.getByRole('button', { name: /^More for/ }).last(),
-      (p) => p.getByRole('button', { name: /^Close guide-ws/ }),
+      (p) => p.locator('[data-ws-count]'),
+      (p) => p.locator('[data-new-workspace]').first(),
+      (p) => p.locator('[data-ws-item="guide-box:guide-ws"]'),
+      (p) => p.locator('[data-ws-overlays]').locator('xpath=..'),
+      (p) => p.locator('[data-ws-strip] > div').first(),
+      (p) => p.locator('[data-ws-strip] > div').last(),
       (p) => p.getByRole('log').last(),
-      (p) => p.locator('input[data-term-input]'),
     ] },
+  { file: 'sandbox-new-workspace',
+    run: async (page, h) => {
+      await workspaces(page, h)
+      await page.locator('[data-new-workspace]').first().click(); await h.wait(1500)
+      await page.getByRole('button', { name: 'Mount' }).waitFor()
+    },
+    clip: (p) => p.getByRole('button', { name: 'Mount' }).locator('xpath=ancestor::form[1]'), pad: 16 },
   { file: 'sandbox-terminal-pane',
     run: async (page, h) => {
       await terminals(page, h)
@@ -114,9 +91,8 @@ export default [
     clip: (p) => p.locator('input[data-term-input]').locator('xpath=ancestor::section[1]'), pad: 12 },
   { file: 'sandbox-commit',
     run: async (page, h) => {
-      await workspaces(page, h, 'terminals')
-      await page.getByRole('button', { name: /^More for/ }).last().click(); await h.wait(500)
-      await page.getByRole('menuitem', { name: 'Commit…' }).click(); await h.wait(800)
+      await workspaces(page, h)
+      await page.locator('[data-ws-commit]').first().click(); await h.wait(800)
       await dialog(page).getByText('Commit guide-ws').waitFor()
     },
     clip: (p) => dialog(p), pad: 24 },

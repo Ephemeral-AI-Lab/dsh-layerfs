@@ -1,4 +1,4 @@
-<!-- source: 6f144d7c7f11 -->
+<!-- source: 22c139f27d0a -->
 # Sandbox
 
 > **位置：** `LayerFS › 主页 › Sandbox › <sandbox>` · **打开方式：** [Sandbox 列表](components.md#sandbox-list)里的一行或它的预览（主页的 Sandbox 标签页、机器的 Sandbox 标签页）、机器看板、项目的 Sandbox 标签页、跳转到（**Sandbox**（Sandboxes）分组）、磁盘空间对话框里的 **最大的 Sandbox**（Largest Sandboxes） · **源码：** 见文末
@@ -11,8 +11,8 @@ Sandbox 是一台机器上为一个项目运行的环境：一个 daemon 负责�
 
 | # | 组件 | 说明 |
 |---|---|---|
-| 1 | 头部 | 图标、名称、状态，以及一行信息：项目、**分支 *b***（branch *b*）、机器（一个链接）、**创建于 *date***（Created *date*）。它的主操作（按状态显示 **打开终端**（Open terminal）、**在新 Sandbox 中继续**（Continue in a new Sandbox）或 **启动机器**（Start machine））和 **Sandbox 操作**（Sandbox actions，⋯） |
-| 2 | 标签栏 | **概览**（Overview）· **Workspace**（Workspaces）· **文件**（Files）· **日志**（Log）（后两个只在提供时出现） |
+| 1 | 标签栏 | **概览**（Overview）· **Workspace**（Workspaces）· **文件**（Files）· **日志**（Log）（后两个只在提供时出现）。每个标签页上，它的右端都有 Sandbox 的状态、主操作（按状态显示 **打开终端**（Open terminal）、**在新 Sandbox 中继续**（Continue in a new Sandbox）或 **启动机器**（Start machine））和 **Sandbox 操作**（Sandbox actions，⋯） |
+| 2 | 头部 | 只在概览里：图标、名称，以及一行信息：项目、**分支 *b***（branch *b*）、机器（一个链接）、**创建于 *date***（Created *date*） |
 | 3 | Workspace | 每个已挂载的 Workspace：它的分支、里面在运行什么、有哪些未提交的改动、**终端**（Terminal）和 **文件**（Files） |
 | 4 | 占用空间 | Sandbox 用掉的磁盘，拆分为改动与读写层、自有文件、运行时与日志 |
 | 5 | 技术细节 | 默认折叠：镜像、运行时、文件系统路由、ID，以及 Sandbox 的进程（PID、启动时间、槽位） |
@@ -22,7 +22,7 @@ Sandbox 是一台机器上为一个项目运行的环境：一个 daemon 负责�
 
 ## 布局
 
-和机器页面一样，最上面是头部，而且它留在每个标签页上方，所以不管在哪个标签页，Sandbox 的状态和主操作都在手边。
+和机器页面一样，最上面是标签栏，它的右端在每个标签页上都留着 Sandbox 的状态、主操作和 ⋯ 菜单。头部只在概览里显示，所以 Workspace、文件和日志都能用满整页。
 头部和标签直接用机器视图里的 Sandbox 列表绘制，所以页面不会等某一次慢读取；Workspace 要等 `sandbox get`，
 第一次显示骨架占位，之后保留屏幕上已有的内容。标签栏下方的红色提示会告诉你：Workspace 无法读取
 （**Workspace 不可用：**（Workspaces unavailable:）*原因*，附 **打开日志**（Open log））、某次拒绝，
@@ -50,43 +50,22 @@ Sandbox 是一台机器上为一个项目运行的环境：一个 daemon 负责�
 
 ## Workspace
 
-Sandbox 的 Workspace，可以显示为卡片（**网格**（Grid））或终端（**终端**（Terminals））。选择哪种视图会记在
-这个浏览器里。
+像 IDE 一样：左边是 Workspace 列表，右边是所选 Workspace 的终端。选了哪个会按 Sandbox 记在这个浏览器里。
+窗口较窄或在手机上时，侧栏收成终端上方的 Workspace 选择器。
 
-![guide-box › Workspace，网格，带编号标注](../img/sandbox-workspaces.png)
+![guide-box › Workspace，带编号标注](../img/sandbox-workspaces.png)
 
 | # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 计数 | **_n_ / 16 个 Workspace**（*n* of 16 Workspaces）及容量条、**_n_ 条运行中**（*n* running）（以及 **_n_ 条来自其他客户端**（*n* by another client））、**读写层共**（write layers）*大小* | **_n_ 条运行中**（*n* running）→ 下一个有命令在运行的 Workspace 的终端 | `sandbox get` (读取) | |
-| 2 | 已选栏 | **在终端中打开 _n_ 个**（Open *n* in terminals）和 **清除**（Clear）（网格），或 **显示已选的 _n_ 个**（Showing *n* chosen）和 **显示全部**（Show all）（终端） | → 只看勾选的 Workspace 的终端 / 重新显示全部 | — （视图状态） | 只在勾选了卡片时 |
-| | 翻页 | **上一页**（Previous page）、*页码* / *总页数*、**下一页**（Next page） | 一屏放不下的终端 | — | 终端视图，且超出一屏时 |
-| 3 | **网格**（Grid）/ **终端**（Terminals） | | 切换视图 | — | |
-| 4 | **新建 Workspace**（New workspace） | | 在最后一格打开[新建 Workspace 表单](#new-workspace-form) | — | 不可用时提示 **一个 Sandbox 最多容纳 16 个 Workspace。**（A Sandbox holds at most 16 Workspaces.）或 **无法连接此 Sandbox，无法挂载 Workspace。**（The Sandbox can’t be reached, so no Workspace can be mounted.）；Sandbox 已停止时隐藏 |
-| 5 | 勾选框 | **选择** *name*（Choose *name*） | 勾选卡片，用于终端视图 | — | |
-| 6 | 名称 | 活动圆点和名称、挂载文件夹（`workspaces/1`）、分支，挂载后分支有移动时显示 **分支头已移动**（Head moved） | 点击 → 它的终端 | — | |
-| | 运行行 | 正在运行的程序及运行时长、**另有 _n_ 条**（+*n* more），或 **空闲**（Idle） | — | `sandbox get` (读取) | |
-| 7 | 数值 | **CPU**（速率及迷你走势图）、**内存**（Memory）（**峰值**（peak））、**读写层**（Write layer，*大小*，以及其上的改动） | — | `sandbox get` (读取) | 显示短横线，悬停说明原因（**这里没有运行的命令，无可测量**（Nothing runs here, so there is nothing to measure）） |
-| 8 | **终端**（Terminal）/ **文件**（Files） | | → 它的终端 / 文件标签页 | — | 有文件标签页时才有 **文件**（Files） |
-| 9 | 新建 Workspace 格 | **新建 Workspace**（New workspace）、**剩余 _n_ 个**（*n* left）（一个都没有时显示 **还没有 Workspace**（No Workspaces yet）） | 同 **新建 Workspace**（New workspace） | — | |
+| 1 | 侧栏头部 | **Workspace** 和 ***n*/16**（提示：**_n_ / 16 个 Workspace**（*n* of 16 Workspaces）） | — | `sandbox get` (读取) | |
+| 2 | **+** 新建 Workspace（New workspace） | 一个图标按钮 | 在右边打开[新建 Workspace 表单](#new-workspace-form) | — | 不可用时提示 **一个 Sandbox 最多容纳 16 个 Workspace。**（A Sandbox holds at most 16 Workspaces.）或 **无法连接此 Sandbox，无法挂载 Workspace。**（The Sandbox can’t be reached, so no Workspace can be mounted.）；Sandbox 已停止时隐藏 |
+| 3 | Workspace 行 | 活动圆点、名称、未提交文件数的角标（等待合并时为 **!**）、它的分支 | 点击或 ↑/↓/Home/End → 切到那个 Workspace | `sandbox get` (读取) | 一个都没有时显示 **还没有 Workspace**（No Workspaces yet） |
+| 4 | 侧栏底部 | 已用槽位的进度条，以及读写层总大小 | — | `sandbox get` (读取) | |
+| 5 | 信息条 | 名称、分支、挂载文件夹（`workspaces/1`）；**提交…**（Commit…）、文件、复制路径和 × 关闭这几个图标按钮 | **提交…** → [提交对话框](#commit-dialog)；文件 → 文件标签页；× 立即卸载，不再确认（未提交的改动会丢弃，正在运行的命令会取消） | `workspace commit`；× `workspace unmount --discard --force` | 窗口较窄时 **提交…** 只显示图标 |
+| 6 | 标签 | 正在运行的命令或 **空闲**（Idle）、改动（**_n_ 个未提交**（*n* uncommitted）/ **无改动**（Clean））、**读写层**（Write layer）*大小*、**CPU**、**内存**（Memory） | — | `sandbox get` (读取) | LayerFS 没报告的数值不显示标签 |
+| 7 | 终端 | 本应用在这里运行过的命令、它们的输出和 **[退出码 _n_ · _时间_]**（[exit *n* · *time*]）；提示符 *name*:*folder* **$** | Enter 运行这一行；↑/↓ 翻历史；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏 | `workspace exec`；Ctrl+C：`workspace cancel --exec` | |
 
-### 终端
-
-![guide-box › Workspace › 终端，带编号标注](../img/sandbox-terminals.png)
-
-区域里能放多少终端就放多少（每个至少 380 × 220，最多 4 × 3），放不下就翻页，也可以把其中一个最大化。
-每个都是一个[终端窗格](components.md#terminal-pane)。
-
-| # | 组件 | 操作 → 结果 | LayerFS 调用 |
-|---|---|---|---|
-| 1 | **终端**（Terminals） | 当前视图 | — |
-| 2 | 窗格头部 | 名称、分支、挂载文件夹、改动标签（悬停显示读写层大小）、忙碌圆点 | `sandbox get` (读取) |
-| 3 | **最大化**（Maximize）/ **还原**（Restore） | 一个窗格占满区域（按 Escape 或 Alt+Enter 还原） | — |
-| 4 | ⋯ **_name_ 的更多操作**（More for *name*） | **提交…**（Commit…）→ [提交对话框](#commit-dialog)；**复制路径**（Copy path） | `workspace commit` |
-| 5 | × **关闭**（Close）*name* | 立即卸载，不再确认：未提交的改动会丢弃，正在运行的命令会取消 | `workspace unmount --discard --force` |
-| 6 | 命令记录 | 本应用在这里运行过的命令、它们的输出和 **[退出码 _n_ · _时间_]**（[exit *n* · *time*]） | — （主机的命令日志；有命令运行时会反复读取） |
-| 7 | 提示符 | *name*:*folder* **$** —— Enter 运行这一行；↑/↓ 翻历史；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏 | `workspace exec`；Ctrl+C：`workspace cancel --exec` |
-
-跨窗格的快捷键：Alt+1…9 聚焦某个窗格，Alt+PageUp / Alt+PageDown 翻页。
+标签栏里的 **打开终端**（Open terminal）就是到这里来，所以在这个标签页上不显示。
 
 ### 新建 Workspace 表单
 
@@ -205,7 +184,7 @@ Workspace 视图会指向 **Sandbox 文件夹**（Sandbox folders）。所在机
 
 `src/client/machines/`：`SandboxDetail.tsx`、`SandboxHeader.tsx`、`SandboxOverview.tsx`、
 `SandboxStopped.tsx`、`SandboxState.tsx`、`DeleteSandbox.tsx`、`SandboxTerminals.tsx`、
-`WorkspaceGrid.tsx`、`TerminalPane.tsx`、`terminal.ts`、`Sandboxes.tsx`、`InspectFiles.tsx`、
+`TerminalPane.tsx`、`terminal.ts`、`Sandboxes.tsx`、`InspectFiles.tsx`、
 `LogPane.tsx`、`notices.ts`、`locale.ts`。主机端：`src/host/routes/projects.ts`（`sandbox`、
 `closeSandbox`、`mount`、`unmount`）、`commands.ts`、路由器中内联的 workspace 提交和卸载（`router.ts`）、
 `machines.ts`（`sandboxLog`、`sandboxFiles`）。

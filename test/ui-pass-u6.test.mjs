@@ -121,7 +121,7 @@ test('FAIL 7, 8: the project, machine and Sandbox pages use the shared tab bar (
   for (const file of ['src/client/storage/ProjectPage.tsx', 'src/client/machines/MachineDetail.tsx', 'src/client/machines/SandboxDetail.tsx']) {
     const s = src(file)
     assert.doesNotMatch(s, /SegmentedTabs/, file)
-    assert.match(s, /<TabBar /, file)
+    assert.match(s, /<TabBar\b/, file)
   }
   const bar = src('src/client/ui/TabBar.tsx')
   assert.match(bar, /new ResizeObserver\(inSight\)/, 'fades and the selected tab follow width changes (inSight calls fades)')
@@ -229,7 +229,8 @@ test('minor: New workspace is not offered on a Sandbox whose daemon is gone; off
   assert.deepEqual(N.workspaceOffer({ state: 'broken', reason: 'unreachable' }, 0, 16), { show: true, why: 'termAddOffline' })
   assert.deepEqual(N.workspaceOffer({ state: 'ready' }, 16, 16), { show: true, why: 'termFull' })
   assert.deepEqual(N.workspaceOffer({ state: 'ready' }, 3, 16), { show: true, why: null })
-  assert.match(src('src/client/machines/SandboxTerminals.tsx'), /\{offer\.show && \(/)
+  // the sidebar's and the phone picker's + button exist only while offer.show
+  assert.match(src('src/client/machines/SandboxTerminals.tsx'), /const newWorkspace = offer\.show \? \(/)
 })
 
 test('minor: "1 commit", not "1 commits"', () => {

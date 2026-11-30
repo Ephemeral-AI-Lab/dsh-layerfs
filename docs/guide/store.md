@@ -186,8 +186,7 @@ close them to detach it**).
 ### Home › Stores rows
 
 Home › Stores lists Stores as accordion rows, one kind at a time (**SQLite** *n* /
-**PostgreSQL** *n*, remembered in the browser). **Buckets** is the other side of the tab's
-**Stores** / **Buckets** switch, above the kinds. A folded row
+**PostgreSQL** *n*, remembered in the browser). Buckets have their own Home tab. A folded row
 says enough to decide whether to open it; the open rows are remembered per viewer.
 
 | Row | Folded | Unfolded |

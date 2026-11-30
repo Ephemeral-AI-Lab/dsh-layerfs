@@ -315,11 +315,13 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   }
 })
 
-test('SandboxDetail renders persistent header above TabBar and uses Overview/Workspaces/Files/Logs tabs', () => {
+test('SandboxDetail opens on the TabBar (controls at its end), the head opens Overview, and uses Overview/Workspaces/Files/Logs tabs', () => {
   const html = render(createElement(M.SandboxDetail, { machine: 'native', name: 'dev-box', go: () => {} }))
   const headerPos = html.indexOf('data-sandbox-header="dev-box"')
   const tabsPos = html.indexOf('role="tablist"')
-  assert.ok(headerPos >= 0 && tabsPos > headerPos, 'persistent SandboxHeader must appear above TabBar')
+  const controlsPos = html.indexOf('data-sandbox-controls="dev-box"')
+  assert.ok(tabsPos >= 0 && headerPos > tabsPos, 'the head sits under the TabBar, in the Overview tab')
+  assert.ok(controlsPos > tabsPos && controlsPos < headerPos, 'state and actions sit at the TabBar\'s end')
   assert.match(html, />Overview</)
   assert.match(html, />Workspaces</)
   assert.match(html, />Files</)

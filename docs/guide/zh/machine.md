@@ -1,4 +1,4 @@
-<!-- source: 3210f847a6ca -->
+<!-- source: 2fe0353e439e -->
 # 机器
 
 > **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器名、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、Sandbox 的 **机器**（Machine）一项 · **源码：** 见文末
@@ -9,17 +9,18 @@
 
 | # | 组件 | 说明 |
 |---|---|---|
-| 1 | 头部 | 机器的图标、名称（`macos-host` 和其他机器一样显示名称）、状态，以及一行信息：类型（**Docker · Linux 命名空间**（Docker · Linux namespaces））、**剩余 *size*，共 *size***（*size* free of *size*）、***n* 个 Sandbox**（*n* Sandboxes）。它的电源按钮（**启动**（Start）/ **停止…**（Stop…））和 **机器操作**（Machine actions，⋯）。在每个标签页上方，每种机器的布局都一样 |
-| 2 | 标签栏 | **概览**（Overview）· **Sandbox** *n* · **镜像**（Images）· **文件**（Files）· **日志**（Log）· **Store** *n*。镜像、文件和日志只在提供时出现（见[变体](#variants)） |
-| 3 | 空间 | 数据盘的一根条：**Sandbox**（Sandboxes）、**Store**（Stores）、**镜像**（Images）、**其他**（Other）和 **剩余**（Free） |
-| 4 | 机器上的内容 | 四个计数：**Sandbox**、**运行中**（Running）、**意外停止**（Stopped unexpectedly）、**Store** |
-| 5 | 技术细节 | 默认折叠：用量卡片（附 **空间去向**（Where it goes））、详情卡片、**运行诊断**（Run diagnostics）和 **更新设置…**（Update settings…） |
+| 1 | 标签栏 | **概览**（Overview）· **Sandbox** *n* · **镜像**（Images）· **文件**（Files）· **日志**（Log）· **Store** *n*（镜像、文件和日志只在提供时出现，见[变体](#variants)）。每个标签页上，它的右端都有机器的状态、电源按钮（**启动**（Start）/ **停止…**（Stop…））和 **机器操作**（Machine actions，⋯）；在 Sandbox 标签页上，前面还有 **在此新建 Sandbox**（New Sandbox here） |
+| 2 | 头部 | 只在概览里：机器的图标、名称（`macos-host` 和其他机器一样显示名称），以及一行信息：类型（**Docker · Linux 命名空间**（Docker · Linux namespaces））、**剩余 *size*，共 *size***（*size* free of *size*）、***n* 个 Sandbox**（*n* Sandboxes） |
+| 3 | 用量 | 最近一次读到的处理器、内存和数据盘，磁盘附 **空间去向**（Where it goes） |
+| 4 | 详情 | 机器的各项信息，分三组，附 **运行诊断**（Run diagnostics）和 **更新设置…**（Update settings…） |
+
+概览只放这台机器的技术细节，不折叠。上面有什么、有多少，在 Sandbox 和 Store 标签页里看（数量显示在标签栏上）。
 
 头部上方是[导航栏](components.md#nav-bar)：`主页 › 机器 › docker`，最后一段面包屑可以切换到另一台机器。
 
 ## 布局
 
-头部在最前面，然后是标签栏。头部在每个标签页上都在，所以你翻看这台机器的 Sandbox、Store、镜像或日志时，它的状态、电源按钮和 ⋯ 菜单始终在手边。关于这台机器的提示（正在启动、平台没就绪、操作被拒绝、为什么停机）在每个标签页的标签栏下方都会显示。机器停了时，会说明这对上面的东西意味着什么：**{machine} 已停止。上面的 {n} 个 Sandbox 暂时用不了，它们的文件都还在磁盘上。**（*machine* is stopped. Its *n* Sandboxes can’t be used until it starts; their files are still on disk.；上面没有 Sandbox 时是 **启动后才能新建 Sandbox 或浏览上面的文件。**，Start it to create Sandboxes or browse its files.）。磁盘剩余不到 8 % 的机器会显示 **{machine} 仅剩 {free}。新建 Sandbox 或复制镜像可能失败；删除不需要的 Sandbox 或移除镜像可释放空间。**（*machine* has only *size* free. Creating Sandboxes or copying images may fail; delete Sandboxes or remove images you don’t need to free space.）页面会按机器记住标签页；别处的链接（Sandbox 的 **机器详情**（Machine details）、**打开机器日志**（Open machine log））可以切换它。
+标签栏在最前面，它的右端在每个标签页上都留着机器的状态、电源按钮和 ⋯ 菜单。头部（图标、名称、类型、剩余空间、Sandbox 数量）只在概览里显示，所以 Sandbox、Store、镜像、文件和日志都能用满整页。关于这台机器的提示（正在启动、平台没就绪、操作被拒绝、为什么停机）在每个标签页的标签栏下方都会显示。机器停了时，会说明这对上面的东西意味着什么：**{machine} 已停止。上面的 {n} 个 Sandbox 暂时用不了，它们的文件都还在磁盘上。**（*machine* is stopped. Its *n* Sandboxes can’t be used until it starts; their files are still on disk.；上面没有 Sandbox 时是 **启动后才能新建 Sandbox 或浏览上面的文件。**，Start it to create Sandboxes or browse its files.）。磁盘剩余不到 8 % 的机器会显示 **{machine} 仅剩 {free}。新建 Sandbox 或复制镜像可能失败；删除不需要的 Sandbox 或移除镜像可释放空间。**（*machine* has only *size* free. Creating Sandboxes or copying images may fail; delete Sandboxes or remove images you don’t need to free space.）页面会按机器记住标签页；别处的链接（Sandbox 的 **机器详情**（Machine details）、**打开机器日志**（Open machine log））可以切换它。
 
 ### 提示（所有标签页）
 
@@ -34,7 +35,7 @@
 
 ## 概览
 
-先看机器有多满、上面有什么；它怎么运作，折叠在下面。
+机器的状况和它怎么运作，都不折叠；上面有什么在其他标签页里。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
@@ -45,17 +46,14 @@
 | | | **重启并更新**（Restart to update，机器上的 LayerFS 版本过旧时的修复） | `machine get`，然后 `machine stop`，再 `machine start` | 上面有 Sandbox 时被拒绝（InUse）：不可用，并提示 **复制修复命令以强制停止**（copy the fix to stop it anyway） |
 | | | **检查**（Check，状态未知或未确定时）→ 重新读取机器 | `machine list`、`machine get`(读取) | |
 | ⋯ **机器操作**（Machine actions） | **诊断**（Diagnose）、**强制停止…**（Force stop…）、**更新设置…**（Update settings…，docker）、**移除机器…**（Remove machine…） | 见[机器菜单](#machine-menu) | | 内置机器上 **移除机器…** 不可用 |
-| 空间 | **空间**（Space）· **剩余 *size*，共 *size***，一根条分成 **Sandbox**、**Store**、**镜像**（Images）、**其他**（Other）和 **剩余**（Free），各带大小 | — | `machine stats --with space`(读取，缓存 1 分钟)；总量来自采样器的 `machine stats` | 已停止的机器不去问；LayerFS 没报告的部分不显示 |
-| 机器上的内容 | ***n* 个 Sandbox**、***n* 个运行中**（*n* Running）、***n* 个意外停止**（*n* Stopped unexpectedly）、***n* 个 Store** | 按下 → Sandbox 或 Store 标签页 | 机器视图(读取) | |
-| 技术细节 | 默认折叠 | 按下 → 展开下面这些部分 | — | |
 | 用量卡片 | **处理器**（Processor）· *n* **个处理器**（processors，占用百分比）、**内存**（Memory）· *谁的*（已用/总量、**% used**、**Sandbox 占用** *大小*（Sandboxes use *size*））、**数据盘**（Data disk）· *文件系统*（可用 **，共** 总量（free **free of** total）、一根分成 **LayerFS** 和 **非 LayerFS**（not LayerFS）两段的条、**可用 inode**（inodes free）） | **空间去向**（Where it goes）→ 磁盘空间对话框 | —（主机的指标采样器：每 15 秒对每台机器读一次 `machine stats`；页面向采样器的内存要数据），磁盘分段用 `machine stats --with space`(读取，缓存 1 分钟) | 没有需要处理的事时显示 **运行良好**（Healthy）；LayerFS 没读到的值显示 **未读取**（Not read）及原因；处理器一开始显示 **需要第二个样本**（Needs a second sample）；macOS 上没有处理器一栏（LayerFS 读不到） |
 | 信息行 | 没有 `machine stats` 时：**可用磁盘**（Free disk）、创建记录时的 **CPU 与内存**（CPU and memory，**已分配**（allocated））、工具版本和机器上的 LayerFS | — | 机器视图(读取) | 仅较旧的 CLI |
-| 详情卡片 · 机器 | **平台**（Platform，**Docker · 内置**（Docker · Built in））、**就绪情况**（Readiness，**在这台电脑上就绪**（Ready on this computer）、缺少的组件、**其虚拟机已不在这台电脑上**（Its VM is gone from this computer））、**工具**（Tool，Docker 的版本）、**上面有**（On it，**1 个 Sandbox · 1 个 Store**（1 Sandbox · 1 Store））、**不可用原因**（Down because）、**操作**（Operation）、**修复**（Fix，一行可复制的命令） | **上面有** 里的链接 → Sandbox 或 Store 标签页 | 机器视图(读取) | |
+| 详情卡片 · 机器 | **平台**（Platform，**Docker · 内置**（Docker · Built in））、**就绪情况**（Readiness，**在这台电脑上就绪**（Ready on this computer）、缺少的组件、**其虚拟机已不在这台电脑上**（Its VM is gone from this computer））、**工具**（Tool，Docker 的版本；只在平台有工具时显示）、**不可用原因**（Down because）、**操作**（Operation）、**修复**（Fix，一行可复制的命令） | — | 机器视图(读取) | |
 | 详情卡片 · Sandbox | **Sandbox 运行方式**（Sandboxes run as）、**文件访问方式**（Files reach them over，FUSE、loopback NFS）、**LayerFS 版本**（LayerFS version，**LayerFS 2.0.0 · up 20 min**）、**PostgreSQL Sandbox**（PostgreSQL Sandboxes） | — | 机器视图；版本一行来自采样器 | |
 | 详情卡片 · Store 调用与连接 | **SQLite 调用运行于**（SQLite calls run in，**机器上的 LayerFS 服务**（LayerFS service on the machine））、**PostgreSQL 调用运行于**（PostgreSQL calls run in）、**LayerFS** 版本、**Docker 套接字**（Docker socket，docker）或 WSL 发行版 | — | 机器视图(读取) | |
 | **运行诊断**（Run diagnostics） | | 按下 → 诊断页运行这台机器的检查 | `machine doctor`（在诊断页上） | 启动期间不可用 |
 | **更新设置…**（Update settings…） | 仅 docker | 按下 → [设置对话框](#settings-dialog) | — | |
-| 危险操作 | 在技术细节里，仅限创建的虚拟机：**移除 *名称*…**（Remove *name*…） | 按下 → [移除对话框](#remove-dialog) | — | 上面还有 Store 或 Sandbox、或记录无法读取时不可用，并说明原因 |
+| 危险操作 | 在详情下方，仅限创建的虚拟机：**移除 *名称*…**（Remove *name*…） | 按下 → [移除对话框](#remove-dialog) | — | 上面还有 Store 或 Sandbox、或记录无法读取时不可用，并说明原因 |
 
 ### 磁盘空间对话框
 
@@ -268,7 +266,7 @@ created.）每个平台一行，显示它当前的就绪程度。
 
 - **`macos-host`** / **`linux-host`**（[截图](../img/machine-host.png)）：主机，即这台电脑本身。和其他机器一样有 **启动**（Start）/ **停止**（Stop）（停止会让它的 Sandbox 停下，直到再次启动；电脑本身继续运行），macOS 上没有处理器一栏，没有 **日志**（Log），没有 **更新设置…**（Update settings…），**移除机器…**（Remove machine…）不可用并显示 **内置 · 无法移除**（Built in · can’t be removed）。**镜像**（Images）标签页取决于它的 Sandbox 怎么运行：macOS 主机让 Sandbox 使用 Mac 自己的系统，没有这一页；Linux 上在命名空间里运行，有这一页。上面有 Sandbox 时会显示 **强制停止…**（Force stop…），使用主机版的说明文字。
 - **docker**：**更新设置…**（Update settings…）用来设置套接字；macOS 上 Docker 引擎没运行时，状态是 **Docker 未运行**（Docker not running），启动按钮变成 **启动 Docker 和机器**（Start Docker and machine）。除非 LayerFS 自己的修复要求移除它的记录，否则移除不可用。
-- **创建的虚拟机**（Lima、Apple Container）：**启动**（Start）/ **停止**（Stop）（机器上的 LayerFS 没有响应时为 **停止（关闭虚拟机）**（Stop (shut down the VM)）），技术细节里有危险操作区和 **移除 *名称*…**（Remove *name*…），菜单里有 **移除机器…**（Remove machine…），没有设置。
+- **创建的虚拟机**（Lima、Apple Container）：**启动**（Start）/ **停止**（Stop）（机器上的 LayerFS 没有响应时为 **停止（关闭虚拟机）**（Stop (shut down the VM)）），详情下方有危险操作区和 **移除 *名称*…**（Remove *name*…），菜单里有 **移除机器…**（Remove machine…），没有设置。
 - **只在部分情况下出现的标签页**：**镜像**（Images）需要支持 Sandbox 镜像副本的 CLI（镜像阶段 1）以及从镜像启动 Sandbox 的机器（不是 macOS 主机，它让 Sandbox 使用 Mac 自己的系统）；**文件**（Files）需要 CLI 的 `machine files`；**日志**（Log）需要 CLI 的 `machine log`，以及 LayerFS 表示有日志的机器（`supports: log`）。这些都不按平台名称判断。
 - **较旧的 CLI**（没有 `machine stats`）：用量卡片变成一行记录的大小；没有 `machine stats --with space` 时，就没有磁盘分段、**空间去向**（Where it goes）和 **磁盘占用**（On disk）。
 

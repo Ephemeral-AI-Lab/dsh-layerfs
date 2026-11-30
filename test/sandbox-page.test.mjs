@@ -46,62 +46,6 @@ test('Workspaces keep creation order: numeric by mount path', () => {
   assert.equal(M.mountLabel('/w'), 'w')
 })
 
-test('page layout: one, two, 2×2 with a New tile, pages of four, maximize, full', () => {
-  const ids = (n) => Array.from({ length: n }, (_, i) => `w${i + 1}`)
-  const grid = (l) => (l.columns === 1 && l.rows === 1 ? 'one' : l.columns === 2 && l.rows === 1 ? 'two' : `${l.columns}x${l.rows}`)
-  const shape = (l) => [grid(l), l.slots.join(','), l.page, l.pages]
-  // without a measured area: the 2×2 page
-  assert.deepEqual(shape(M.pageLayout([], 0, null, true)), ['one', 'new', 0, 1])
-  assert.deepEqual(shape(M.pageLayout([], 0, null, false)), ['one', 'blank', 0, 1])
-  assert.deepEqual(shape(M.pageLayout(ids(1), 0, null, true)), ['one', 'w1', 0, 1])
-  assert.deepEqual(shape(M.pageLayout(ids(2), 0, null, true)), ['two', 'w1,w2', 0, 1])
-  assert.deepEqual(shape(M.pageLayout(ids(3), 0, null, true)), ['2x2', 'w1,w2,w3,new', 0, 1])
-  assert.deepEqual(shape(M.pageLayout(ids(3), 0, null, false)), ['2x2', 'w1,w2,w3,blank', 0, 1])
-  assert.deepEqual(shape(M.pageLayout(ids(4), 0, null, true)), ['2x2', 'w1,w2,w3,w4', 0, 1])
-  assert.deepEqual(shape(M.pageLayout(ids(5), 0, null, true)), ['2x2', 'w1,w2,w3,w4', 0, 2])
-  assert.deepEqual(shape(M.pageLayout(ids(5), 1, null, true)), ['2x2', 'w5,new,blank,blank', 1, 2])
-  assert.deepEqual(shape(M.pageLayout(ids(9), 2, null, true)), ['2x2', 'w9,new,blank,blank', 2, 3])
-  // a page past the end clamps; a maximized Workspace shows alone
-  assert.deepEqual(shape(M.pageLayout(ids(5), 7, null, true)), ['2x2', 'w5,new,blank,blank', 1, 2])
-  assert.deepEqual(shape(M.pageLayout(ids(5), 0, 'w3', true)), ['one', 'w3', 0, 2])
-  assert.deepEqual(shape(M.pageLayout(ids(5), 0, 'gone', true)), ['2x2', 'w1,w2,w3,w4', 0, 2])
-  assert.deepEqual(shape(M.pageLayout(ids(16), 3, null, false)), ['2x2', 'w13,w14,w15,w16', 3, 4])
-  assert.equal(M.pageOf(ids(9), 'w5'), 1)
-  assert.equal(M.pageOf(ids(9), 'w9'), 2)
-  assert.equal(M.pageOf(ids(9), 'nope'), 0)
-})
-
-test('page layout follows the area: as many panes as fit, no choice of layout', () => {
-  const ids = (n) => Array.from({ length: n }, (_, i) => `w${i + 1}`)
-  // each pane at least 380 × 220 with 8px gaps, at most 4 × 3
-  assert.deepEqual(M.paneFit(370, 300), { columns: 1, rows: 1 })
-  assert.deepEqual(M.paneFit(768, 448), { columns: 2, rows: 2 })
-  assert.deepEqual(M.paneFit(767, 447), { columns: 1, rows: 1 })
-  assert.deepEqual(M.paneFit(1156, 700), { columns: 3, rows: 3 })
-  assert.deepEqual(M.paneFit(4000, 3000), { columns: 4, rows: 3 })
-  assert.deepEqual(M.paneFit(0, 0), { columns: 1, rows: 1 })
-  assert.deepEqual(M.paneFit(Number.NaN, 500), { columns: 1, rows: 2 })
-  const wide = { columns: 3, rows: 2 }
-  const at = (n, page = 0, max = null, add = true) => {
-    const l = M.pageLayout(ids(n), page, max, add, wide)
-    return [l.columns, l.rows, l.slots.join(','), l.page, l.pages]
-  }
-  // one page: only the columns and rows its Workspaces need
-  assert.deepEqual(at(2), [2, 1, 'w1,w2', 0, 1])
-  assert.deepEqual(at(3), [3, 1, 'w1,w2,w3', 0, 1])
-  assert.deepEqual(at(4), [3, 2, 'w1,w2,w3,w4,new,blank', 0, 1])
-  assert.deepEqual(at(6), [3, 2, 'w1,w2,w3,w4,w5,w6', 0, 1])
-  // more pages keep the full grid so panes keep their size
-  assert.deepEqual(at(7), [3, 2, 'w1,w2,w3,w4,w5,w6', 0, 2])
-  assert.deepEqual(at(7, 1), [3, 2, 'w7,new,blank,blank,blank,blank', 1, 2])
-  assert.deepEqual(at(7, 1, null, false), [3, 2, 'w7,blank,blank,blank,blank,blank', 1, 2])
-  assert.deepEqual(at(7, 0, 'w7'), [1, 1, 'w7', 0, 2])
-  // a narrow area: one pane a page
-  assert.deepEqual(M.pageLayout(ids(3), 1, null, true, { columns: 1, rows: 1 }).slots, ['w2'])
-  assert.equal(M.pageOf(ids(16), 'w7', wide), 1)
-  assert.equal(M.pageOf(ids(16), 'w13', wide), 2)
-})
-
 test('Workspace CPU: a rate between reads, a new series when the group is made again', () => {
   const u = (cpuUsec, memoryCurrent = 1) => ({ cpuUsec, memoryCurrent, memoryPeak: null, pids: 1 })
   let tr = M.step(undefined, u(1_000_000), 10_000)

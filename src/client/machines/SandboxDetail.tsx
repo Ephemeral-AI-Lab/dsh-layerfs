@@ -1,7 +1,9 @@
 /**
- * One Sandbox's page. Its persistent header (SandboxHeader.tsx) renders above
- * the tabs across all four views (`Overview`, `Workspaces`, `Files`, `Log`),
- * drawn from the `sandbox.list` row until `sandbox.get` answers.
+ * One Sandbox's page: the tab bar (`Overview`, `Workspaces`, `Files`, `Log`)
+ * opens every view, its right end holding the Sandbox's state, primary action
+ * and ⋯ menu (SandboxHeader.tsx); the head (icon, name, metadata) opens the
+ * Overview, so the other views keep the whole page. Drawn from the
+ * `sandbox.list` row until `sandbox.get` answers.
  */
 import clsx from 'clsx'
 import { useId, useState, type ReactNode } from 'react'
@@ -107,17 +109,21 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
         listed={listed}
         uiState={uiState}
         hideContinue={tab === 'overview'}
+        hideTerminal={tab === 'terminals'}
         closing={closing}
         onOpenTerminals={() => openTerminals()}
         onMachine={() => go({ kind: 'machine', name: machine })}
         onDeleted={() => go({ kind: 'machine', name: machine })}
-      />
-
-      <TabBar className={css.tabsAfterHead}
-        label={t('machineTabs', { name })}
-        active={tab}
-        onSelect={(key) => setTab(key as typeof tab)}
-        tabs={tabs.map((x) => ({ key: x.value, label: x.label, id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))}
+        showHead={tab === 'overview'}
+        bar={(controls) => (
+          <TabBar
+            label={t('machineTabs', { name })}
+            active={tab}
+            onSelect={(key) => setTab(key as typeof tab)}
+            actions={controls}
+            tabs={tabs.map((x) => ({ key: x.value, label: x.label, id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))}
+          />
+        )}
       />
 
       {tab !== 'overview' && uiState === 'stopped' && (

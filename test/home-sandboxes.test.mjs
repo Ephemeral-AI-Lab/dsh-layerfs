@@ -488,7 +488,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   assert.ok(heroEl, 'expected HomeHero')
   const heroTree = expand(M.mount(M.HomeHero, heroEl.props).tree)
   const tabEls = M.elements(heroTree).filter((el) => el.type === 'button' && el.props.role === 'tab')
-  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines', 'ov-tab-sandboxes'])
+  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-buckets', 'ov-tab-machines', 'ov-tab-sandboxes'])
 
   // Non-empty Sandboxes tab shows New Sandbox in tabActions
   const actionBtns = M.elements(heroTree).filter((el) => el.type === 'Button' && M.text(el) === '新建 Sandbox')
