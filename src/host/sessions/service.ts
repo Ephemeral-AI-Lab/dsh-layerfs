@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-agent'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
-import { CliError, pages, sandboxWorkspaces, type Lfs } from '../layerfs/cli.ts'
+import { CliError, pages, READ_TIMEOUT_MS, sandboxWorkspaces, type Lfs } from '../layerfs/cli.ts'
 import { JsonFile } from '../service.ts'
 import { initialState, type Binding, type Checkpoint, type SessionsState } from './state.ts'
 import type { SessionStore } from './store.ts'
@@ -1103,8 +1103,10 @@ export class LayerfsSessions extends Service {
       // into its counter even though the save itself writes a receipt.
       await this.hostOperation(sessionId, binding.project!, turn, async () => {
         await (this.ctx.get?.('sessionPersistence' as never) as any)?.assertSessionIdentity?.(sessionId)
-        // 2.0 `workspace status --detail`: `changes` (the first 20) and `changes_count`, `branch_moved`, `pending_merge`
-        status = await this.lfs.workspace.status(binding.ws, { detail: true })
+        // 2.0 `workspace status --detail`: `changes` (the first 20) and `changes_count`, `branch_moved`, `pending_merge`.
+        // Always asked (its own budget skips KEPT_READS): the agent's `workspace exec` runs through
+        // the CLI wrapper, not this client, so a panel's kept answer may predate the turn's writes.
+        status = await this.lfs.workspace.status(binding.ws, { detail: true, timeout_ms: READ_TIMEOUT_MS })
       })
       const entries = Number(status?.changes_count ?? (Array.isArray(status?.changes) ? status.changes.length : 0)) || 0
       if (!entries && !status?.pending_merge && !status?.branch_moved && kind === 'turn') return undefined
