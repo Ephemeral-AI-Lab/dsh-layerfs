@@ -296,6 +296,10 @@ export function processOf(record: any): {
   if (!s || typeof s !== 'object') return { daemon: null, usage: null }
   const d = s.daemon
   out.daemon = d && typeof d === 'object' ? { pid: count(d.pid), startedAt: msOf(d.started_at) } : null
+  // records layout 4: the Sandbox is an environment with one daemon per Store (`daemons`), and
+  // `stats.daemon` names no process (`{ pid: null, started_at: null }`): that is no word on whether
+  // anything ended, so it is left out (the page goes by `daemons` and the sampler's `live`)
+  if (Array.isArray(record.daemons) && out.daemon && out.daemon.pid === null && out.daemon.startedAt === null) delete out.daemon
   out.usage = usageOf(s.usage)
   // the reason there is no usage, or (`no_controller`) why a usage that is there has no memory or process counts
   const reason = text(s.usage_reason)

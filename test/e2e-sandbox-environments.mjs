@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createStore, E2E_MACHINE, openDev } from '../tools/e2e-lib.mjs'
+import { openPanel } from '../tools/ui.mjs'
 
 const step = (m) => console.log(`\n== ${m}`)
 const { browser, page, logs } = await openDev()
@@ -88,30 +89,38 @@ try {
   const started = await http('POST', `/api/workspaces/${enc(ws)}/commands`, { command: 'echo layout4 > made.txt && cat README.md' })
   const done = await until('command ends', async () => {
     const list = await http('GET', `/api/workspaces/${enc(ws)}/commands`)
-    const c = (Array.isArray(list) ? list : list.commands ?? []).find((x) => x.id === started.id)
+    const items = Array.isArray(list) ? list : list.items ?? list.commands ?? []
+    const c = items.find((x) => x.id === (started.id ?? started.command?.id)) ?? (items.length === 1 ? items[0] : null)
     return c && c.state !== 'running' ? c : null
   })
   assert.equal(done.exitCode, 0, JSON.stringify(done))
   assert.match(done.stdout, new RegExp(`# ${projects[2].replace('/', '\\/')}`), 'the Workspace is the project\'s tree')
   const commit = await http('POST', `/api/workspaces/${enc(ws)}/commit`, { message: 'layout 4 e2e' })
   assert.ok(typeof commit.commit === 'string' && commit.commit.length > 10, JSON.stringify(commit))
-  const saved = await http('GET', `/api/projects/${enc(projects[2])}/file?branch=${enc(`env-${tag}-2`)}&path=${enc('made.txt')}`)
+  const saved = await http('GET', `/api/projects/${enc(projects[2])}/file?branch=${enc(`env-${tag}-2`)}&path=${enc('/made.txt')}`)
   assert.match(JSON.stringify(saved), /layout4/, 'the commit landed on the project\'s Branch')
 
-  step('UI: New Sandbox has no Project field')
-  await page.evaluate(() => window.__dshLayerfs.openPanel?.('machines'))
+  step('UI: New Sandbox has no Project field; the Sandbox page names its projects')
+  await openPanel(page, 'LayerFS')
+  await page.locator('header[aria-label="Home navigation"]').first().waitFor({ timeout: 15000 })
+  await page.getByRole('tab', { name: /^Sandboxes/ }).first().click()
   await page.waitForTimeout(1500)
-  const newButton = page.getByRole('button', { name: /^New Sandbox/ }).first()
-  if (await newButton.count()) {
-    await newButton.click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByText('New Sandbox').first().waitFor({ timeout: 15000 })
-    assert.equal(await dialog.getByText('Project', { exact: true }).count(), 0, 'no Project field')
-    assert.equal(await dialog.getByText('Branch', { exact: true }).count(), 0, 'no Branch field')
-    await dialog.getByText('Workspaces per Store').first().waitFor({ timeout: 5000 })
-    await page.screenshot({ path: '/tmp/e2e-sandbox-environments-dialog.png' })
-    await page.keyboard.press('Escape')
-  } else console.log('(no New Sandbox button on this page; the dialog is covered by the unit tests)')
+  await page.getByRole('button', { name: /^New Sandbox/ }).first().click()
+  const dialog = page.getByRole('dialog').first()
+  await dialog.getByText('Workspaces per Store').first().waitFor({ timeout: 15000 })
+  assert.equal(await dialog.getByText('Project', { exact: true }).count(), 0, 'no Project field')
+  assert.equal(await dialog.getByText('Branch', { exact: true }).count(), 0, 'no Branch field')
+  await dialog.getByText('Machine', { exact: true }).first().waitFor({ timeout: 5000 })
+  await page.screenshot({ path: '/tmp/e2e-sandbox-environments-dialog.png' })
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.locator('header[aria-label="Home navigation"]').getByRole('button', { name: 'Jump to' }).first().click()
+  await page.getByRole('combobox', { name: 'Jump to' }).fill(box)
+  await page.waitForTimeout(500)
+  await page.getByRole('option', { name: new RegExp(`^${box}`) }).first().click()
+  const place = page.locator('[data-sandbox-place]').first()
+  await place.waitFor({ timeout: 20000 })
+  assert.equal(await place.innerText(), [...projects].sort().join(', '), 'the head names what it holds')
+  await page.screenshot({ path: '/tmp/e2e-sandbox-environments-page.png' })
 
   if (!process.argv.includes('--keep')) {
     step('delete the Sandbox (forced: its Workspaces go with it), then the projects and Stores')
