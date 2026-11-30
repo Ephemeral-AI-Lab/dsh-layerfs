@@ -11,14 +11,17 @@
  * it, and the first mount from a Store starts that Store's daemon).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Input, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconClockOutlineRegular, IconPlusOutlineRegular, Input, SegmentedControl, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
 import { enc } from '../api.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { Field, MenuSelect, Refusal, touchField } from '../ui/index.tsx'
+import { Field, MenuSelect, Refusal, touchField, touchSegments } from '../ui/index.tsx'
+import { filesApi } from '../files/api.ts'
+import type { CommitInfo } from '../files/types.ts'
 import { useMachinesContext } from './context.tsx'
-import { bytes, overlayCount, overlayDirty, projectRef, sandboxProjects, sandboxStores, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
+import { bytes, overlayCount, overlayDirty, workspaceCapacity, workspaceName, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
 import { PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces } from './terminal.ts'
+import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, saveRecent, shortCommit, type MountRecent, type StoreGroup } from './mount-form.ts'
 import { TerminalPane } from './TerminalPane.tsx'
 import { recordUsage, type UsageTrack } from './workspace-usage.ts'
 import { SandboxGlyph } from './icons.tsx'
@@ -27,7 +30,6 @@ import css from './terminal.module.css'
 import { workspaceOffer } from './notices.ts'
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/
-const NEW_BRANCH = '\u0000new'
 /** Space kept under the IDE, in CSS px. */
 const BOTTOM_PX = 24
 /** The chosen Workspace, per Sandbox, for this browser. */
@@ -218,7 +220,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
   )
 }
 
-/** The Branches a Workspace can mount: the project's, without main (LayerFS refuses to mount it); null until `project`'s are read. */
+/** All of `project`'s Branch names (main included; branchGroups sorts them); null until they are read. */
 function useBranches(project: string | null | undefined): { names: string[] | null, error: unknown } {
   const { api } = useMachinesContext()
   // tagged with the project they were read for, so a switch never shows the last project's
@@ -234,7 +236,7 @@ function useBranches(project: string | null | undefined): { names: string[] | nu
           all.push(...listed.items.map((b: { name: string }) => b.name))
           pos = listed.next ?? null
         }
-        if (live) setRead({ project, names: all.filter((b) => b !== 'main'), error: null })
+        if (live) setRead({ project, names: all, error: null })
       } catch (e) { if (live) setRead({ project, names: null, error: e }) }
     })()
     return () => { live = false }
@@ -243,13 +245,24 @@ function useBranches(project: string | null | undefined): { names: string[] | nu
   return read?.project === project ? { names: read.names, error: read.error } : { names: null, error: null }
 }
 
-/**
- * The projects a Workspace of `info` can come from: a SQLite project whose
- * Store is on the Sandbox's machine, or any PostgreSQL project (LayerFS refuses
- * a machine it cannot reach the database from). The Sandbox's own projects and
- * Stores first; null while they are read.
- */
-function useMountableProjects(info: SandboxInfo): { list: ProjectSummary[] | null, error: unknown } {
+/** The newest Commits of `branch` (the History tab's read), only while `on`; null until read. */
+function useCommits(project: string, branch: string, on: boolean): { items: CommitInfo[] | null, error: unknown } {
+  const { api } = useMachinesContext()
+  const key = `${project}\u0000${branch}`
+  const [read, setRead] = useState<{ key: string, items: CommitInfo[] | null, error: unknown } | null>(null)
+  useEffect(() => {
+    if (!on || !project || !branch) return
+    let live = true
+    filesApi.commits(api, project, branch).then(
+      (page) => { if (live) setRead({ key, items: page.items.slice(0, 12), error: null }) },
+      (e) => { if (live) setRead({ key, items: null, error: e }) })
+    return () => { live = false }
+  }, [api, project, branch, on, key])
+  return read?.key === key ? { items: read.items, error: read.error } : { items: null, error: null }
+}
+
+/** The projects of the Stores on the Sandbox's machine, by Store (mount-form.ts); null while read. */
+function useMountableProjects(info: SandboxInfo): { groups: StoreGroup[] | null, elsewhere: number, error: unknown } {
   const { projects } = useMachinesContext()
   const [list, setList] = useState<ProjectSummary[] | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -258,63 +271,150 @@ function useMountableProjects(info: SandboxInfo): { list: ProjectSummary[] | nul
     projects().then((all) => { if (live) setList(all) }, (e) => { if (live) setError(e) })
     return () => { live = false }
   }, [projects])
-  const sorted = useMemo(() => {
-    if (!list) return null
-    const own = new Set(sandboxProjects(info)), stores = new Set(sandboxStores(info))
-    const rank = (p: ProjectSummary) => (own.has(p.key) ? 0 : stores.has(projectRef(p.key).store ?? '') ? 1 : 2)
-    return list
-      .filter((p) => p.kind === 'postgresql' || !info.machine || !p.machine || p.machine === info.machine)
-      .sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key))
-  }, [list, info])
-  return { list: sorted, error }
+  const out = useMemo(() => list ? mountableProjects(list, info.machine) : null, [list, info.machine])
+  return { groups: out?.groups ?? null, elsewhere: out?.elsewhere ?? 0, error }
 }
 
+const LATEST = ''
+const PASTE = '\u0000paste'
+
+/**
+ * Mount a Workspace: a project of a Store on this machine (by Store), then one
+ * of its Branches, mounted as it is or forked to a new Branch (at its head or
+ * at a Commit); main is only forked. The last picks on this machine come back
+ * as Recent chips and preselect the card.
+ */
 export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { info: SandboxInfo, taken: string[], onCancel: () => void, onMounted: (ws: string) => void, hideTitle?: boolean }): ReactNode {
   const { t, api, refusal } = useMachinesContext()
+  const machine = info.machine
   const projects = useMountableProjects(info)
-  const [project, setProject] = useState<string>('')
-  useEffect(() => { if (!project && projects.list?.length) setProject(projects.list[0]!.key) }, [project, projects.list])
-  const branches = useBranches(project)
-  const [branch, setBranch] = useState<string>('')
+  const keys = useMemo(() => new Set((projects.groups ?? []).flatMap((g) => g.projects.map((p) => p.key))), [projects.groups])
+  const [recents] = useState(() => readRecents(machine))
+  const shownRecents = recents.filter((r) => keys.has(r.project))
+  const [project, setProject] = useState('')
+  const [branch, setBranch] = useState('')
+  const [fork, setFork] = useState(false)
+  const [at, setAt] = useState<string>(LATEST)
+  const [pasted, setPasted] = useState('')
   const [fresh, setFresh] = useState('')
+  const [freshTyped, setFreshTyped] = useState(false)
   const [name, setName] = useState('')
+  const [chip, setChip] = useState<number | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  useEffect(() => { if (!branch && project && branches.names) setBranch(branches.names[0] ?? NEW_BRANCH) }, [branch, project, branches.names])
-  const isNew = branch === NEW_BRANCH
+  // the newest remembered pick still mountable here, else the first project
+  useEffect(() => {
+    if (project || !projects.groups?.length) return
+    const r = shownRecents[0]
+    if (r) { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setChip(0) } else setProject(projects.groups[0]!.projects[0]!.key)
+  }, [project, projects.groups, shownRecents])
+  const branches = useBranches(project)
+  // none until the chosen project's Branches are read (no project: none, so no default overrides a remembered pick)
+  const groups = useMemo(() => project && branches.names ? branchGroups(branches.names) : null, [project, branches.names])
+  const known = useMemo(() => groups ? [...(groups.main ? ['main'] : []), ...groups.own, ...groups.session] : [], [groups])
+  // a Branch the project has (a remembered one may be gone): the first own Branch, else main
+  useEffect(() => {
+    if (!groups || (branch && known.includes(branch))) return
+    const first = groups.own[0] ?? (groups.main ? 'main' : groups.session[0] ?? '')
+    setBranch(first); setFork(first === 'main'); setAt(LATEST); setChip(null)
+  }, [groups, branch, known])
+  const isMain = branch === 'main'
+  const forking = fork || isMain
+  useEffect(() => { if (!freshTyped && branch) setFresh(forkName(branch, branches.names ?? [])) }, [branch, branches.names, freshTyped])
+  const commits = useCommits(project, branch, forking && !!branch)
+  const pick = (r: MountRecent, i: number) => { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setPasted(''); setFreshTyped(false); setChip(i); setProblem(null) }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const target = isNew ? fresh.trim() : branch
+    const target = forking ? fresh.trim() : branch
+    const commit = at === PASTE ? pasted.trim() : at
     if (!project) { setProblem(t('wsProjectNone')); return }
-    if (!target) { setProblem(t('termBranchRequired')); return }
-    if (isNew && (!NAME.test(target) || target === 'main')) { setProblem(t('termNameInvalid')); return }
+    if (!branch || !target) { setProblem(t('termBranchRequired')); return }
+    if (forking && (!NAME.test(target) || target === 'main')) { setProblem(t('termNameInvalid')); return }
+    if (forking && known.includes(target)) { setProblem(t('mountNameTaken', { name: target })); return }
+    if (forking && at === PASTE && !COMMIT_ID.test(commit)) { setProblem(t('errCommitId')); return }
     if (name && !NAME.test(name)) { setProblem(t('termNameInvalid')); return }
     setProblem(null); setBusy(true); setError(null)
     try {
-      const made = await api.call<{ workspace?: string, path?: string }>('POST', `/api/sandboxes/${enc(info.name)}/workspaces`, { project, branch: target, fork: isNew, ...(name ? { name } : {}) })
+      const made = await api.call<{ workspace?: string, path?: string }>('POST', `/api/sandboxes/${enc(info.name)}/workspaces`, {
+        project, branch: target, fork: forking,
+        ...(forking ? { from: branch, ...(commit ? { at: commit } : {}) } : {}),
+        ...(name ? { name } : {}),
+      })
+      saveRecent(machine, { project, branch, fork: forking, at: forking && commit ? commit : null })
       onMounted(mountedWorkspace(info.name, made, name, target))
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
-  const options = [...(branches.names ?? []).map((b) => ({ value: b, label: b })), { value: NEW_BRANCH, label: t('termBranchNew') }]
+  const projectGroups = (projects.groups ?? []).map((g) => ({
+    label: t('mountStoreGroup', { store: g.store, engine: g.kind === 'postgresql' ? 'PostgreSQL' : 'SQLite' }),
+    options: g.projects.map((p) => ({ value: p.key, label: p.name })),
+  }))
+  const chosenProject = (projects.groups ?? []).flatMap((g) => g.projects).find((p) => p.key === project)
+  const branchOptions = groups ? [
+    ...(groups.main ? [{ options: [{ value: 'main', label: t('mountMainOption') }] }] : []),
+    { label: t('mountYourBranches'), options: groups.own.map((b) => ({ value: b, label: b })) },
+    { fold: t('mountSessionBranches', { count: String(groups.session.length) }), options: groups.session.map((b) => ({ value: b, label: b })) },
+  ] : []
+  const commitOptions = [
+    { value: LATEST, label: commits.items?.[0] ? t('mountLatestAt', { commit: shortCommit(commits.items[0].id) }) : t('mountLatest') },
+    ...(commits.items ?? []).slice(1).map((c) => ({ value: c.id, label: `${shortCommit(c.id)} · ${c.message.split('\n')[0]!.slice(0, 60) || t('mountNoMessage')}` })),
+    ...(at && at !== PASTE && !(commits.items ?? []).some((c) => c.id === at) ? [{ value: at, label: shortCommit(at) }] : []),
+    { value: PASTE, label: t('mountPaste') },
+  ]
+  const starts = at === PASTE ? t('mountStartsPasted') : at ? t('mountStartsAt', { commit: shortCommit(at), branch }) : t('mountStartsHead', { branch })
+  const recentLabel = (r: MountRecent) => {
+    const p = r.project.slice(r.project.indexOf('/') + 1)
+    return r.fork ? t('mountRecentFork', { project: p, branch: r.branch }) : `${p} · ${r.branch}`
+  }
+  const empty = projects.groups && !projects.groups.length
   return (
-    <form className={css.newForm} onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
+    <form className={clsx(css.newForm, hideTitle && css.newFormBare)} data-mount-form onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
       {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
-      <Field label={t('wsProject')} hint={projects.list && !projects.list.length ? t('wsProjectNone') : undefined}>
-        <MenuSelect value={project} options={(projects.list ?? []).map((p) => ({ value: p.key, label: p.key }))} placeholder={projects.list ? t('chooseProject') : t('projectsLoading')}
-          onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setFresh('') } setProblem(null) }} label={t('wsProject')} disabled={busy || !projects.list?.length} />
+      {machine && <p className={css.newIntro}>{t('mountIntro', { machine })}</p>}
+      {shownRecents.length > 0 && (
+        <Field label={t('mountRecent')}>
+          <div className={css.recentChips} data-mount-recents>
+            {shownRecents.map((r, i) => (
+              <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)}>
+                <IconClockOutlineRegular size={12} aria-hidden="true" />{recentLabel(r)}
+              </button>
+            ))}
+          </div>
+        </Field>
+      )}
+      <Field label={t('wsProject')} hint={empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere ? t('mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
+        <MenuSelect value={project} options={[]} groups={projectGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : undefined} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
+          onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setAt(LATEST); setFreshTyped(false); setChip(null) } setProblem(null) }} label={t('wsProject')} disabled={busy || !projects.groups?.length} />
       </Field>
       <Field label={t('termBranch')}>
-        <MenuSelect value={branch} options={options} onChange={(v) => { setBranch(v); setProblem(null) }} label={t('termBranch')} disabled={busy || !project || !branches.names} />
+        <MenuSelect value={branch} options={[]} groups={branchOptions} placeholder={project && !branches.names ? t('mountBranchesLoading') : ''}
+          onChange={(v) => { setBranch(v); setFork(v === 'main'); setAt(LATEST); setFreshTyped(false); setChip(null); setProblem(null) }} label={t('termBranch')} disabled={busy || !project || !branches.names} />
       </Field>
-      {isNew && (
-        <Field label={t('termBranchName')}>
-          <Input className={touchField} value={fresh} onChange={(e) => { setFresh(e.target.value); setProblem(null) }} aria-label={t('termBranchName')} spellCheck={false} autoFocus disabled={busy} />
+      {branch && (
+        <Field label={t('mountUse')} hint={isMain ? t('mountMainForkOnly') : undefined}>
+          <SegmentedControl<'mount' | 'fork'> id={`mount-use-${info.name}`} className={touchSegments} value={forking ? 'fork' : 'mount'} label={t('mountUse')} disabled={busy}
+            options={[{ value: 'mount', label: t('mountUseMount'), disabled: isMain, ...(isMain ? { title: t('mountMainForkOnly') } : {}) }, { value: 'fork', label: t('mountUseFork') }]}
+            onChange={(v) => { setFork(v === 'fork'); setChip(null); setProblem(null) }} />
         </Field>
+      )}
+      {branch && forking && (
+        <>
+          <Field label={t('mountNewName')}>
+            <Input className={touchField} value={fresh} onChange={(e) => { setFresh(e.target.value); setFreshTyped(true); setProblem(null) }} aria-label={t('mountNewName')} spellCheck={false} disabled={busy} />
+          </Field>
+          <Field label={t('mountForkFrom')} hint={starts}>
+            <MenuSelect value={at} options={commitOptions} label={t('mountForkFrom')} disabled={busy}
+              onChange={(v) => { setAt(v); setChip(null); setProblem(null) }} />
+            {at === PASTE && (
+              <Input className={clsx(touchField, css.commitInput)} value={pasted} onChange={(e) => { setPasted(e.target.value); setProblem(null) }} aria-label={t('mountCommitId')} placeholder="3f9a1c2" spellCheck={false} autoFocus disabled={busy} />
+            )}
+          </Field>
+          {commits.error != null && <p className={css.formError}>{t('mountCommitsFailed')}</p>}
+        </>
       )}
       <Field label={t('termWsName')}>
         <Input className={touchField} value={name} onChange={(e) => { setName(e.target.value); setProblem(null) }} aria-label={t('termWsName')} spellCheck={false} disabled={busy}
-          aria-invalid={!!name && taken.includes(name)} />
+          placeholder={forking ? fresh : branch} aria-invalid={!!name && taken.includes(name)} />
       </Field>
       {projects.error != null && <Refusal error={projects.error} labels={refusal} compact />}
       {branches.error != null && <p className={css.formError}>{t('termBranchesFailed')}</p>}
@@ -322,7 +422,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
       {error != null && <Refusal error={error} labels={refusal} compact />}
       <div className={css.formActions}>
         <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={busy}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" size="sm" disabled={busy}>{busy ? t('termMounting') : t('termMount')}</Button>
+        <Button type="submit" variant="primary" size="sm" disabled={busy}>{busy ? (forking ? t('mountForking') : t('termMounting')) : forking ? t('mountForkAndMount') : t('termMount')}</Button>
       </div>
     </form>
   )

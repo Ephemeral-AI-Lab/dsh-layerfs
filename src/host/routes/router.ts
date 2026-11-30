@@ -324,7 +324,8 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     const lfs = projects.lfs
     try { return await lfs.workspace.commit(id, { detail: true, ...(message ? { message } : {}) }) } finally { invalidateSandbox(lfs, sandbox) }
   }
-  // a Workspace in it: { project, branch, fork?, name? } (only side Branches are mounted, D14; layout 4 names the project at mount)
+  // a Workspace in it: { project, branch, fork?, from?, at?, name?, path? } (only side Branches are mounted, D14; layout 4 names the project at mount;
+  // fork: `branch` is new, forked from `from` (main) at its head or at Commit `at`; `host` mounts with --host [--path])
   if (group === 'sandboxes' && id && sub === 'workspaces' && method === 'POST') return projects.mount(id, body ?? {})
   // workspace.status, the long form: changes, branch_moved, state and companions, overlay counts, pending_merge
   if (group === 'workspaces' && id && sub === 'status' && method === 'GET') return projects.lfs.workspace.status(id, { detail: true })

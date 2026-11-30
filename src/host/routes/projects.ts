@@ -870,10 +870,16 @@ export class Projects {
    * An earlier LayerFS (one project per Sandbox) takes no `project`. Answers
    * workspace.mount's result.
    */
-  async mount(sandbox: string, { project: rawProject, branch, fork = false, name, path, host = false }: any = {}) {
+  async mount(sandbox: string, { project: rawProject, branch, fork = false, from, at, name, path, host = false }: any = {}) {
     if (typeof sandbox !== 'string' || !sandbox) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
     checkBranch(branch)
     if (branch === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
+    // fork: `branch` is the new Branch, forked from `from` (main when left out) at its head, or at Commit `at`
+    if (from !== undefined && from !== null) checkBranch(from)
+    if (at !== undefined && at !== null && (typeof at !== 'string' || !/^[0-9a-f]{4,128}$/i.test(at))) throw refuse(400, 'InvalidInput', 'at is a Commit id.')
+    if (!fork && (from || at)) throw refuse(400, 'InvalidInput', 'from and at name where a forked Branch starts: send fork: true.')
+    const forkFrom = typeof from === 'string' && from ? from : 'main'
+    const forkOpts = typeof at === 'string' && at ? { at } : {}
     const lfs = this.lfs
     const features = await cliFeatures(this.host)
     const environments = features.sandboxEnvironments
@@ -883,7 +889,7 @@ export class Projects {
       if (path !== undefined && path !== null && (typeof path !== 'string' || !isAbsolute(path))) throw refuse(400, 'InvalidInput', 'The host path is an absolute folder (an empty one of yours).')
       const key = typeof rawProject === 'string' && rawProject ? projectRef(rawProject).key : null
       if (!key) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
-      if (fork) await lfs.branch.fork(key, branch, 'main')
+      if (fork) await lfs.branch.fork(key, branch, forkFrom, forkOpts)
       try {
         return await lfs.workspace.mount(key, branch, { host: true, ...(path ? { path } : {}), ...(name ? { name } : {}) })
       } finally { invalidateSandbox(lfs, HOST_ENVIRONMENT) }
@@ -892,7 +898,7 @@ export class Projects {
     // an earlier LayerFS's Sandbox has one project: read only to fork a Branch of it
     if (!environments && fork && !project) project = (await lfs.sandbox.get(sandbox, { detail: true }))?.project ?? null
     if (!project && (environments || fork)) throw refuse(400, 'InvalidInput', 'Name the project whose Branch is mounted.')
-    if (fork) await lfs.branch.fork(project, branch, 'main')
+    if (fork) await lfs.branch.fork(project, branch, forkFrom, forkOpts)
     try {
       return environments
         ? await lfs.workspace.mount(project, branch, { sandbox, ...(name ? { name } : {}) })

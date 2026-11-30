@@ -1,0 +1,67 @@
+// The Mount a Workspace card's choices (src/client/machines/mount-form.ts):
+// projects only from the Stores on the Sandbox's machine, Branch groups,
+// a fork's suggested name, and the remembered picks per machine.
+//   node --test test/mount-form.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-mount-form-'))
+await build({ absWorkingDir: root, entryPoints: ['src/client/machines/mount-form.ts'], outfile: join(out, 'm.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'error' })
+const M = await import(pathToFileURL(join(out, 'm.mjs')).href)
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+const P = (key, kind, machine) => ({ key, name: key.split('/')[1], kind, machine })
+
+test('mountableProjects: only the projects of Stores on the machine, grouped by Store; PostgreSQL and other machines are counted, not offered', () => {
+  const list = [P('hh/todo', 'sqlite', 'macos-host'), P('hh/notes', 'sqlite', 'macos-host'), P('big/sdk', 'sqlite', 'macos-host'),
+    P('pg/web', 'postgresql', null), P('far/app', 'sqlite', 'docker'), P('far/two', 'sqlite', 'docker')]
+  const { groups, elsewhere } = M.mountableProjects(list, 'macos-host')
+  assert.deepEqual(groups.map((g) => [g.store, g.projects.map((p) => p.key)]), [['big', ['big/sdk']], ['hh', ['hh/notes', 'hh/todo']]])
+  assert.equal(elsewhere, 2, 'pg and far: two Stores, counted once each')
+  assert.deepEqual(M.mountableProjects(list, null), { groups: [], elsewhere: 4 }, 'no machine: nothing to mount')
+  assert.deepEqual(M.mountableProjects(list, 'docker').groups.map((g) => g.store), ['far'])
+})
+
+test('branchGroups: main, own Branches, session Branches folded; bookkeeping Branches never', () => {
+  const g = M.branchGroups(['review', 'main', 'dsh.abc123', 'dsh.project.x-y', 'dsh.session.abc', 'draft-2', 'dsh.def'])
+  assert.deepEqual(g, { main: true, own: ['draft-2', 'review'], session: ['dsh.abc123', 'dsh.def'] })
+  assert.equal(M.branchGroups(['a']).main, false)
+})
+
+test('forkName: <from>-fork, work-fork for main, a short stem for a session Branch, then numbered past the taken names', () => {
+  assert.equal(M.forkName('draft-2', []), 'draft-2-fork')
+  assert.equal(M.forkName('main', ['work-fork']), 'work-fork-2')
+  assert.equal(M.forkName('dsh.6680b8fd9dbf4bb098de838fe8336029', []), 'session-fork')
+  const long = M.forkName('a'.repeat(63), [])
+  assert.ok(long.length <= 63 && /^[a-z0-9][a-z0-9._-]{0,62}$/.test(long), long)
+  assert.equal(M.forkName('Feature/X', []), 'feature-x-fork')
+})
+
+test('recents: newest first, three kept, the same pick once, per machine; a blocked or foreign store remembers nothing', () => {
+  const mem = new Map()
+  const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) }
+  M.saveRecent('macos-host', { project: 'hh/notes', branch: 'draft-2', fork: false }, store)
+  M.saveRecent('macos-host', { project: 'big/sdk', branch: 'main', fork: true, at: 'b71e0d4' }, store)
+  M.saveRecent('macos-host', { project: 'hh/notes', branch: 'draft-2', fork: false }, store)
+  M.saveRecent('macos-host', { project: 'hh/todo', branch: 'x', fork: false }, store)
+  M.saveRecent('macos-host', { project: 'hh/todo', branch: 'y', fork: false }, store)
+  assert.deepEqual(M.readRecents('macos-host', store).map((r) => `${r.project}@${r.branch}`), ['hh/todo@y', 'hh/todo@x', 'hh/notes@draft-2'])
+  assert.deepEqual(M.readRecents('docker', store), [])
+  mem.set('dsh-layerfs:mount-recent:docker', '{"not":"a list"}')
+  assert.deepEqual(M.readRecents('docker', store), [])
+  const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+  assert.deepEqual(M.readRecents('macos-host', blocked), [])
+  assert.doesNotThrow(() => M.saveRecent('macos-host', { project: 'a/b', branch: 'c', fork: false }, blocked))
+})
+
+test('COMMIT_ID takes a Commit id or its prefix, nothing else', () => {
+  assert.ok(M.COMMIT_ID.test('b71e0d4') && M.COMMIT_ID.test('12e812e4c465619c35669403cba07cccd74e30acbef2d2fa11ecf8c5825df422f9'))
+  assert.ok(!M.COMMIT_ID.test('abc') && !M.COMMIT_ID.test('xyz1234') && !M.COMMIT_ID.test('a'.repeat(129)))
+  assert.equal(M.shortCommit('3f9a1c2deadbeef'), '3f9a1c2')
+})

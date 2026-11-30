@@ -519,7 +519,15 @@ test('host mount (host mode, LayerFS b09f95fb51): the `host` environment mounts 
     assert.equal(a.body.workspace, 'host:draft')
     const b = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/q', branch: 'b2', name: 'w', path: '/Users/me/w' } })
     assert.equal(b.status, 200, JSON.stringify(b.body))
-    assert.deepEqual(seen, [['fork', 's1/p', 'draft', 'main'], ['mount', 's1/p', 'draft', { host: true }], ['mount', 's1/q', 'b2', { host: true, path: '/Users/me/w', name: 'w' }]])
+    assert.deepEqual(seen, [['fork', 's1/p', 'draft', 'main', {}], ['mount', 's1/p', 'draft', { host: true }], ['mount', 's1/q', 'b2', { host: true, path: '/Users/me/w', name: 'w' }]])
+    // fork from any Branch, at its head or at a Commit
+    seen.length = 0
+    const c = await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'b3', fork: true, from: 'review', at: 'b71e0d4' } })
+    assert.equal(c.status, 200, JSON.stringify(c.body))
+    assert.deepEqual(seen[0], ['fork', 's1/p', 'b3', 'review', { at: 'b71e0d4' }])
+    seen.length = 0
+    assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'b4', fork: true, at: 'not a commit!' } })).status, 400, 'at is a Commit id')
+    assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'b4', from: 'review' } })).status, 400, 'from needs fork')
     seen.length = 0
     assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'x', path: 'rel/dir' } })).status, 400, 'an absolute path')
     assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { branch: 'x' } })).status, 400, 'names its project')

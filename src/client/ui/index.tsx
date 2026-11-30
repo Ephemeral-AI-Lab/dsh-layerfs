@@ -8,7 +8,7 @@ import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular,
   IconRefreshOutlineRegular, IconWarningOutlineRegular, Menu, Tooltip,
-  type StateDotState,
+  type MenuEntry, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { removesSomething, runnableFix, typedNameOf, type RunnableFix } from '../../shared/doctor.ts'
 import { StatusDot, coreOf } from './StatusDot.tsx'
@@ -535,6 +535,12 @@ export function Field({ label, error, invalid, hint, children, className, group 
 
 /** One choice of a {@link MenuSelect}. */
 export interface Choice<V extends string> { readonly value: V, readonly label: string }
+/**
+ * A group of a {@link MenuSelect}'s options: under a heading (`label`), or, with
+ * `fold`, behind one row of that name opening them as a submenu (a long tail,
+ * such as a project's session Branches).
+ */
+export interface ChoiceGroup<V extends string> { readonly label?: string, readonly fold?: string, readonly options: readonly Choice<V>[] }
 
 /**
  * The outline button a selection menu hangs from: the chosen value (or a
@@ -565,9 +571,13 @@ export function SelectAnchor({ label, value, placeholder, open, disabled, onTogg
 }
 
 /** A selection: an outline button showing the choice, opening a DSH `Menu` of the options. */
-export function MenuSelect<V extends string>({ value, options, onChange, label, disabled, placeholder, className }: {
+export function MenuSelect<V extends string>({ value, options, groups, shown, onChange, label, disabled, placeholder, className }: {
   value: V | ''
   options: readonly Choice<V>[]
+  /** Grouped options instead of `options`: headed groups, or a folded tail behind one submenu row. */
+  groups?: readonly ChoiceGroup<V>[]
+  /** What the button shows for the choice, when its menu row says less (a project under its Store's heading). */
+  shown?: string | undefined
   onChange: (value: V) => void
   /** Accessible name. */
   label: string
@@ -576,13 +586,19 @@ export function MenuSelect<V extends string>({ value, options, onChange, label, 
   className?: string
 }): ReactNode {
   const [open, setOpen] = useState(false)
-  const chosen = options.find((o) => o.value === value)
+  const all = groups ? groups.flatMap((g) => g.options) : options
+  const chosen = all.find((o) => o.value === value)
+  const items: MenuEntry[] = groups
+    ? groups.flatMap((g, i): MenuEntry[] => g.fold
+      ? (g.options.length ? [{ id: `\u0000fold${i}`, label: g.fold, submenu: g.options.map((o) => ({ id: o.value, label: o.label })) }] : [])
+      : [...(g.label && g.options.length ? [{ type: 'label' as const, id: `\u0000label${i}`, text: g.label }] : []), ...g.options.map((o) => ({ id: o.value, label: o.label }))])
+    : options.map((o) => ({ id: o.value, label: o.label }))
   return (
     <Menu open={open} onClose={() => setOpen(false)} portal autoFocus minWidthFromAnchor selection="check" selectedId={value || undefined}
       listClassName={clsx(tones.lfTone, css.menuTouch)}
-      items={options.map((o) => ({ id: o.value, label: o.label }))}
-      onSelect={(id) => { setOpen(false); onChange(id as V) }}
-      anchor={<SelectAnchor label={label} value={chosen?.label} placeholder={placeholder} open={open} disabled={disabled} onToggle={setOpen} className={className} />} />
+      items={items}
+      onSelect={(id) => { if (/^\u0000(fold|label)\d+$/.test(id)) return; setOpen(false); onChange(id as V) }}
+      anchor={<SelectAnchor label={label} value={chosen ? shown ?? chosen.label : undefined} placeholder={placeholder} open={open} disabled={disabled} onToggle={setOpen} className={className} />} />
   )
 }
 
