@@ -20,12 +20,12 @@ const stubPrimitives = {
   setup(b) {
     b.onResolve({ filter: /^\.\/MachineStats\.tsx$/ }, (a) => (a.importer.endsWith('SandboxOverview.tsx') ? { path: 'stub-metrics', namespace: 'stub-ms' } : null))
     b.onLoad({ filter: /.*/, namespace: 'stub-ms' }, () => ({
-      contents: `export const useMetrics = () => ({ offered: true, snapshot: globalThis.__rd7Snapshot })`,
+      contents: `export const useMetrics = () => ({ offered: true, snapshot: globalThis.__sandboxSnapshot })`,
       loader: 'js',
     }))
     b.onResolve({ filter: /^\.\/SpaceViews\.tsx$/ }, (a) => (a.importer.endsWith('SandboxOverview.tsx') ? { path: 'stub-space', namespace: 'stub-sp' } : null))
     b.onLoad({ filter: /.*/, namespace: 'stub-sp' }, () => ({
-      contents: `export const useMachineSpace = () => ({ offered: true, askable: true, read: { data: globalThis.__rd7Space, loading: false, error: null }, refresh: () => {} })`,
+      contents: `export const useMachineSpace = () => ({ offered: true, askable: true, read: { data: globalThis.__machineSpace, loading: false, error: null }, refresh: () => {} })`,
       loader: 'js',
     }))
     b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'stub' }))
@@ -76,7 +76,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd7.mjs'),
+  outfile: join(out, 'sandbox-detail.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -88,7 +88,7 @@ await build({
   plugins: [stubPrimitives],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd7.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'sandbox-detail.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 function makeCtx(lang = 'en', opts = {}) {
@@ -161,8 +161,8 @@ function makeCtx(lang = 'en', opts = {}) {
       },
     },
   }
-  globalThis.__rd7Snapshot = snapshot
-  globalThis.__rd7Space = {
+  globalThis.__sandboxSnapshot = snapshot
+  globalThis.__machineSpace = {
     space: {
       sandboxes: [
         {
@@ -233,7 +233,7 @@ function baseInfo(overrides = {}) {
     daemonCapacity: { admission: { pool_vacant: 3, pool_running: 1, reserved_vacant: 1, reserved_running: 0 } },
     workspaces: [
       { ws: 'dev-box:ws-1', name: 'ws-1', branch: 'main', path: '/tmp/ws/1', overlayBytes: 12 * 1024 * 1024, dirty: { inodes: 1, entries: 0 }, running: [{ execId: 'e1', started: Date.now() - 30_000, tag: null, program: 'npm test' }] },
-      { ws: 'dev-box:ws-2', name: 'ws-2', branch: 'feat/rd7', path: '/tmp/ws/2', overlayBytes: 0, dirty: { inodes: 0, entries: 0 }, running: [] },
+      { ws: 'dev-box:ws-2', name: 'ws-2', branch: 'feat/demo', path: '/tmp/ws/2', overlayBytes: 0, dirty: { inodes: 0, entries: 0 }, running: [] },
     ],
     ...overrides,
   }
@@ -244,7 +244,7 @@ function render(node, lang = 'en', opts = {}) {
 }
 
 test('Sandbox detail locale keys match EN/ZH placeholders and remove Daemon from UI text', () => {
-  const rd7Keys = [
+  const detailKeys = [
     'tabDaemonLog', 'openDaemonLog', 'daemonLogOf', 'filesLogInSandbox', 'roleLog',
     'onBranch', 'metaCreated', 'secWorkspaces', 'secSpace', 'secTech',
     'spaceChanges', 'spaceOwn', 'spaceRuntime',
@@ -255,7 +255,7 @@ test('Sandbox detail locale keys match EN/ZH placeholders and remove Daemon from
     'sbControlProcessEnded', 'sbProcessNotObserved', 'sbNoWorkspacesBody', 'sbSpaceUnknown',
   ]
   const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-  for (const k of rd7Keys) {
+  for (const k of detailKeys) {
     assert.ok(M.locales.en[k], `missing en key ${k}`)
     assert.ok(M.locales.zh[k], `missing zh key ${k}`)
     assert.deepEqual(vars(M.locales.en[k]), vars(M.locales.zh[k]), `placeholders mismatch for ${k}`)
@@ -283,7 +283,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   const runningHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'running' }))
   assert.match(runningHtml, /<h1[^>]*>dev-box<\/h1>/)
   assert.match(runningHtml, /alpha/)
-  assert.match(runningHtml, /branches main, feat\/rd7/)
+  assert.match(runningHtml, /branches main, feat\/demo/)
   assert.match(runningHtml, /LayerFS Home \(Native\)/)
   assert.match(runningHtml, /Open terminal/)
   assert.match(runningHtml, /Diagnose/)
@@ -347,7 +347,7 @@ test('SandboxOverview (running) renders Workspaces with Doing/changes/buttons, S
   assert.match(html, /<span role="columnheader">Name<\/span>/)
   assert.match(html, /Mount a Workspace…/)
   assert.match(html, /ws-1/)
-  assert.match(html, /feat\/rd7/)
+  assert.match(html, /feat\/demo/)
   assert.match(html, /data-state-dot="ongoing"/)
   assert.match(html, /npm test/)
   assert.match(html, /1 file/)

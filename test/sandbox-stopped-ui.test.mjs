@@ -16,22 +16,22 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-sandbox-stopped-ui-'))
 
 const stubPlugin = {
-  name: 'stub-rd8',
+  name: 'stub-sandbox-stopped',
   setup(b) {
     b.onResolve({ filter: /^\.\/MachineStats\.tsx$/ }, (a) => (a.importer.endsWith('SandboxOverview.tsx') ? { path: 'stub-metrics', namespace: 'stub-ms' } : null))
     b.onLoad({ filter: /.*/, namespace: 'stub-ms' }, () => ({
-      contents: `export const useMetrics = () => ({ offered: true, snapshot: globalThis.__rd8Snapshot })`,
+      contents: `export const useMetrics = () => ({ offered: true, snapshot: globalThis.__sandboxSnapshot })`,
       loader: 'js',
     }))
     b.onResolve({ filter: /^\.\/SpaceViews\.tsx$/ }, (a) => (a.importer.endsWith('SandboxOverview.tsx') ? { path: 'stub-space', namespace: 'stub-sp' } : null))
     b.onLoad({ filter: /.*/, namespace: 'stub-sp' }, () => ({
-      contents: `export const useMachineSpace = () => ({ offered: true, askable: true, read: { data: globalThis.__rd8Space, loading: false, error: null }, refresh: () => {} })`,
+      contents: `export const useMachineSpace = () => ({ offered: true, askable: true, read: { data: globalThis.__machineSpace, loading: false, error: null }, refresh: () => {} })`,
       loader: 'js',
     }))
     b.onLoad({ filter: /src\/client\/machines\/Sandboxes\.tsx$/, namespace: 'file' }, (a) => {
       const text = readFileSync(a.path, 'utf8').replace(
         /export function useMachineSandboxSpace[\s\S]*?\n\}\n/,
-        `export function useMachineSandboxSpace() { return { data: globalThis.__rd8SandboxSpace, loading: false, error: null, reload: () => {} } }\n`,
+        `export function useMachineSandboxSpace() { return { data: globalThis.__sandboxSpace, loading: false, error: null, reload: () => {} } }\n`,
       )
       return { contents: text, loader: 'tsx', resolveDir: join(root, 'src/client/machines') }
     })
@@ -88,7 +88,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd8.mjs'),
+  outfile: join(out, 'sandbox-stopped.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -100,7 +100,7 @@ await build({
   plugins: [stubPlugin],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd8.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'sandbox-stopped.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 function stripDetails(html) {
@@ -162,7 +162,7 @@ function makeCtx(lang = 'en', opts = {}) {
       },
     },
   }
-  globalThis.__rd8Snapshot = snapshot
+  globalThis.__sandboxSnapshot = snapshot
   const defaultSpace = {
     space: {
       sandboxes: [
@@ -179,8 +179,8 @@ function makeCtx(lang = 'en', opts = {}) {
     },
     stale: opts.stale ?? false,
   }
-  globalThis.__rd8Space = opts.space !== undefined ? opts.space : defaultSpace
-  globalThis.__rd8SandboxSpace = opts.sandboxSpace !== undefined ? opts.sandboxSpace : {
+  globalThis.__machineSpace = opts.space !== undefined ? opts.space : defaultSpace
+  globalThis.__sandboxSpace = opts.sandboxSpace !== undefined ? opts.sandboxSpace : {
     machine: 'lima1',
     sandboxes: defaultSpace.space.sandboxes,
     observedAt: now,
@@ -223,7 +223,7 @@ function makeCtx(lang = 'en', opts = {}) {
     projects: async () => [],
     openStorageTab: () => {},
     sandboxActivity: async () => [],
-    sandboxSpace: async () => globalThis.__rd8SandboxSpace,
+    sandboxSpace: async () => globalThis.__sandboxSpace,
     cancelInspect: () => {},
   }
 }
@@ -233,7 +233,7 @@ function render(node, lang = 'en', opts = {}) {
 }
 
 test('stopped Sandbox locale keys match EN/ZH placeholders and avoid forbidden jargon', () => {
-  const rd8Keys = [
+  const stoppedKeys = [
     'spTitle', 'spWhat', 'spWhatNoTime', 'spSafe', 'spCommitted', 'spCommittedMany', 'spCommittedNone',
     'spUncommitted', 'spUncommittedOne', 'spUncommittedSize', 'spUncommittedNoSize', 'spUncommittedNoSizeOne',
     'spNext', 'spStep1', 'spStep2', 'spStep2Many', 'spStep2NoBranch', 'spStep3', 'spStep3NoSize', 'spNoRestart',
@@ -243,7 +243,7 @@ test('stopped Sandbox locale keys match EN/ZH placeholders and avoid forbidden j
     'logStoppedEnd',
   ]
   const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-  for (const k of rd8Keys) {
+  for (const k of stoppedKeys) {
     assert.ok(M.locales.en[k], `missing en.${k}`)
     assert.ok(M.locales.zh[k], `missing zh.${k}`)
     assert.deepEqual(vars(M.locales.en[k]), vars(M.locales.zh[k]), `placeholders mismatch on ${k}`)

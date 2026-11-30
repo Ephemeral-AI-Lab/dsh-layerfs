@@ -10,26 +10,26 @@ import { miniReact } from './mini-react.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
-const out = mkdtempSync(join(root, 'lib', '.test-rd11-states-'))
+const out = mkdtempSync(join(root, 'lib', '.test-machine-states-'))
 
 const fakes = {
-  name: 'rd11-fakes',
+  name: 'machine-states-fakes',
   setup(b) {
     const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
-    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd11' }))
-    b.onResolve({ filter: at('detail-tabs.ts') }, () => ({ path: 'tabs', namespace: 'rd11' }))
-    b.onResolve({ filter: at('PaneBar.tsx') }, () => ({ path: 'panebar', namespace: 'rd11' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd11' }, (a) => ({
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'fakes' }))
+    b.onResolve({ filter: at('detail-tabs.ts') }, () => ({ path: 'tabs', namespace: 'fakes' }))
+    b.onResolve({ filter: at('PaneBar.tsx') }, () => ({ path: 'panebar', namespace: 'fakes' }))
+    b.onLoad({ filter: /.*/, namespace: 'fakes' }, (a) => ({
       loader: 'js',
       contents: {
         context: [
-          'export const useMachinesContext = () => { const c = globalThis.__rd11?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
-          'export const useMachinesMaybe = () => globalThis.__rd11?.ctx ?? null',
+          'export const useMachinesContext = () => { const c = globalThis.__machineStates?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+          'export const useMachinesMaybe = () => globalThis.__machineStates?.ctx ?? null',
           'export const MachinesProvider = ({ children }) => children',
           'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
         ].join('\n'),
         tabs: [
-          'export const useDetailTab = (_kind, _name, _keys, fallback) => [globalThis.__rd11?.tab ?? fallback, (next) => { if (globalThis.__rd11) globalThis.__rd11.tab = next }]',
+          'export const useDetailTab = (_kind, _name, _keys, fallback) => [globalThis.__machineStates?.tab ?? fallback, (next) => { if (globalThis.__machineStates) globalThis.__machineStates.tab = next }]',
           'export const readDetailTab = () => null',
           'export const writeDetailTab = () => {}',
           'export const watchDetailTab = () => () => {}',
@@ -54,7 +54,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd11.mjs'),
+  outfile: join(out, 'machine-states.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -65,7 +65,7 @@ await build({
   plugins: [miniReact, fakes],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd11.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'machine-states.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const fill = (text, vars = {}) => String(text).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
@@ -118,7 +118,7 @@ function expandStates(node) {
 }
 
 test('shared empty/loading/error state locale keys match EN and ZH', () => {
-  const rd11Keys = [
+  const stateKeys = [
     'stateLoading',
     'stateLoadError',
     'stateLoadErrorBody',
@@ -137,7 +137,7 @@ test('shared empty/loading/error state locale keys match EN and ZH', () => {
     'imagesEmptyTitle',
     'imagesEmptyBody',
   ]
-  for (const k of rd11Keys) {
+  for (const k of stateKeys) {
     assert.equal(typeof M.locales.en[k], 'string', `en missing ${k}`)
     assert.equal(typeof M.locales.zh[k], 'string', `zh missing ${k}`)
     assert.ok(M.locales.en[k].trim().length > 0, `en empty ${k}`)
@@ -205,7 +205,7 @@ test('errorMessageKey maps refusal codes and transports cleanly with generic fal
 
 test('MachineSkeleton uses localized aria-label (never hardcoded "loading")', () => {
   for (const lang of ['en', 'zh']) {
-    globalThis.__rd11 = { ctx: makeCtx(lang) }
+    globalThis.__machineStates = { ctx: makeCtx(lang) }
     const rootEl = M.mount(M.MachineSkeleton, {
       children: M.SkeletonBlock({ width: '60%', height: 14 }),
     })
@@ -220,7 +220,7 @@ test('MachineSkeleton uses localized aria-label (never hardcoded "loading")', ()
 
 test('MachineEmpty renders icon, title, body, and triggers optional action', () => {
   let clicked = 0
-  globalThis.__rd11 = { ctx: makeCtx('zh') }
+  globalThis.__machineStates = { ctx: makeCtx('zh') }
   const rootEl = M.mount(M.MachineEmpty, {
     icon: 'ICON',
     title: '没有镜像',
@@ -239,7 +239,7 @@ test('MachineEmpty renders icon, title, body, and triggers optional action', () 
 test('MachineError renders human copy, folds raw error in <details>, and triggers Retry without auto-backoff', () => {
   for (const lang of ['en', 'zh']) {
     let retries = 0
-    globalThis.__rd11 = { ctx: makeCtx(lang) }
+    globalThis.__machineStates = { ctx: makeCtx(lang) }
     const err = new M.HostError('Unavailable', 'machine docker is not running; start it first', 503)
     const rootEl = M.mount(M.MachineError, { error: err, onRetry: () => { retries += 1 } })
     const alert = M.elements(rootEl.tree).find((el) => el.props.role === 'alert')
@@ -262,7 +262,7 @@ test('MachineError renders human copy, folds raw error in <details>, and trigger
 
 test('MachineDetail shows skeleton on initial load, MachineError on read failure, and MachineEmpty when missing', () => {
   // 1. Loading state (!view)
-  globalThis.__rd11 = {
+  globalThis.__machineStates = {
     ctx: makeCtx('en', {
       machinesState: { status: 'loading', data: null, error: null },
     }),
@@ -275,7 +275,7 @@ test('MachineDetail shows skeleton on initial load, MachineError on read failure
 
   // 2. Error state (read.status === 'error' && !view)
   let reloaded = 0
-  globalThis.__rd11 = {
+  globalThis.__machineStates = {
     ctx: makeCtx('zh', {
       machinesState: { status: 'error', data: null, error: new M.HostError('CliUnavailable', 'missing lfs', 503) },
       reload: () => { reloaded += 1 },
@@ -293,7 +293,7 @@ test('MachineDetail shows skeleton on initial load, MachineError on read failure
 
   // 3. Missing machine state (!m with loaded overview)
   let wentBoard = null
-  globalThis.__rd11 = {
+  globalThis.__machineStates = {
     ctx: makeCtx('zh', {
       machinesState: { status: 'ready', data: { available: true, generatedAt: 1, machines: [] }, error: null },
     }),
@@ -314,7 +314,7 @@ test('ImagesTab loads images state and surfaces stale refusal on empty answer', 
   globalThis.document = { visibilityState: 'visible', addEventListener: () => {}, removeEventListener: () => {} }
   try {
     let pendingResolve
-    globalThis.__rd11 = {
+    globalThis.__machineStates = {
       ctx: makeCtx('en', {
         sandboxImages: () => new Promise((r) => { pendingResolve = r }),
       }),
@@ -347,9 +347,9 @@ test('machines.module.css defines 1.4s skeleton breathing animation and prefers-
   const cssText = readFileSync(join(root, 'src/client/machines/machines.module.css'), 'utf8')
   const idx = cssText.indexOf('/* ---------- shared empty / loading skeleton / error states ---------- */')
   assert.ok(idx !== -1, 'shared state CSS section should exist')
-  const rd11Css = cssText.slice(idx)
-  assert.match(rd11Css, /1\.4s\s+ease-in-out\s+infinite/)
-  assert.match(rd11Css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/)
-  assert.match(rd11Css, /animation:\s*none/)
-  assert.doesNotMatch(rd11Css, /#[0-9a-fA-F]{3,8}/, 'shared state CSS must use --dsw-alias-* semantic tokens, no hex colors')
+  const statesCss = cssText.slice(idx)
+  assert.match(statesCss, /1\.4s\s+ease-in-out\s+infinite/)
+  assert.match(statesCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/)
+  assert.match(statesCss, /animation:\s*none/)
+  assert.doesNotMatch(statesCss, /#[0-9a-fA-F]{3,8}/, 'shared state CSS must use --dsw-alias-* semantic tokens, no hex colors')
 })

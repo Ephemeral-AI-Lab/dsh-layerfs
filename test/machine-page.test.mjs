@@ -4,7 +4,7 @@
 // <details> collapsed by default), MachineDetail (header second line, stopped/low-space
 // banners, TabWarnings with includeMachineDown:false, Remove machine…, Start/Stop…),
 // LayerFS Home naming for native, and LogPane hiding raw "Unavailable".
-//   node --test test/machine-page-rd6.test.mjs
+//   node --test test/machine-page.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -16,7 +16,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
-const out = mkdtempSync(join(root, 'lib', '.test-rd6-'))
+const out = mkdtempSync(join(root, 'lib', '.test-machine-page-'))
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 if (!globalThis.localStorage) {
@@ -29,40 +29,40 @@ if (!globalThis.localStorage) {
 }
 
 const stubPrimitives = {
-  name: 'rd6-stubs',
+  name: 'machine-page-stubs',
   setup(b) {
     // Allow controlling live metrics & disk space in SSR tests while still testing real SpaceViews math.
     b.onResolve({ filter: /^\.\/MachineStats\.tsx$/ }, (a) => (
-      a.importer === 'stub-metrics' ? null : { path: 'stub-metrics', namespace: 'rd6-ms' }
+      a.importer === 'stub-metrics' ? null : { path: 'stub-metrics', namespace: 'stub-ms' }
     ))
-    b.onLoad({ filter: /.*/, namespace: 'rd6-ms' }, () => ({
+    b.onLoad({ filter: /.*/, namespace: 'stub-ms' }, () => ({
       contents: `
         export { ObservedCpuMemory, ObservedDisk, storeSizes, workerLine } from './src/client/machines/MachineStats.tsx'
-        export const useMetrics = () => ({ offered: true, snapshot: globalThis.__rd6Snapshot ?? { machines: {}, sandboxes: {} } })
-        export const useMachineStats = () => ({ offered: true, read: globalThis.__rd6StatsRead })
+        export const useMetrics = () => ({ offered: true, snapshot: globalThis.__machineSnapshot ?? { machines: {}, sandboxes: {} } })
+        export const useMachineStats = () => ({ offered: true, read: globalThis.__machineStatsRead })
       `,
       loader: 'js',
       resolveDir: root,
     }))
     b.onResolve({ filter: /^\.\/SpaceViews\.tsx$/ }, (a) => (
-      a.importer === 'stub-space' ? null : { path: 'stub-space', namespace: 'rd6-sp' }
+      a.importer === 'stub-space' ? null : { path: 'stub-space', namespace: 'stub-sp' }
     ))
-    b.onLoad({ filter: /.*/, namespace: 'rd6-sp' }, () => ({
+    b.onLoad({ filter: /.*/, namespace: 'stub-sp' }, () => ({
       contents: `
         export { SpaceBar, SpaceCell, DiskNotice, machineSpaceParts, isLowSpace, useDiskLevel, DiskWarning } from './src/client/machines/SpaceViews.tsx'
         export const useSpaceOffered = () => true
         export const useMachineSpace = () => ({
           offered: true,
           askable: true,
-          read: { data: globalThis.__rd6Space ? { space: globalThis.__rd6Space, stale: globalThis.__rd6Space.stale ?? false } : null, loading: false, error: null },
+          read: { data: globalThis.__machineSpace ? { space: globalThis.__machineSpace, stale: globalThis.__machineSpace.stale ?? false } : null, loading: false, error: null },
           refresh: () => {},
         })
       `,
       loader: 'js',
       resolveDir: root,
     }))
-    b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'rd6-dsh' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd6-dsh' }, (a) => {
+    b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'stub-dsh' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub-dsh' }, (a) => {
       const [spec, importer] = a.path.split('|')
       const text = readFileSync(importer, 'utf8')
       const names = new Set()
@@ -113,7 +113,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd6.mjs'),
+  outfile: join(out, 'machine-page.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -125,7 +125,7 @@ await build({
   plugins: [stubPrimitives],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd6.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'machine-page.mjs')).href)
 
 function makeT(lang = 'en') {
   const dict = M.locales[lang]
@@ -156,7 +156,7 @@ function makeProviderProps({ lang = 'en', view, startups = {}, runtime = { ready
     metrics: {
       watch: () => () => {},
       subscribe: () => () => {},
-      getSnapshot: () => globalThis.__rd6Snapshot ?? { machines: {}, sandboxes: {} },
+      getSnapshot: () => globalThis.__machineSnapshot ?? { machines: {}, sandboxes: {} },
     },
     act: async () => ({ ok: true }),
     start: async () => ({ ok: true }),
@@ -272,7 +272,7 @@ test('machineTabs puts Overview · Sandboxes · Images · Files · Log · Stores
 })
 
 test('Machine page locale keys match between en and zh with identical placeholders and clean copy', () => {
-  const rd6Keys = [
+  const machinePageKeys = [
     'mFree', 'mFreeOf', 'mSandboxes', 'mSandboxesOne', 'mRunning', 'mStopped',
     'mDown', 'mDownOne', 'mDownEmpty', 'mLowNote',
     'mTabOverview', 'mTabSandboxes', 'mTabImages', 'mTabFiles', 'mTabLog', 'mTabStores',
@@ -281,7 +281,7 @@ test('Machine page locale keys match between en and zh with identical placeholde
     'actStart', 'actStop', 'mRemove', 'mActionsMenu',
   ]
   const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-  for (const k of rd6Keys) {
+  for (const k of machinePageKeys) {
     assert.ok(M.locales.en[k], `missing en.${k}`)
     assert.ok(M.locales.zh[k], `missing zh.${k}`)
     assert.deepEqual(placeholders(M.locales.zh[k]), placeholders(M.locales.en[k]), `placeholder mismatch for ${k}`)
@@ -295,8 +295,8 @@ test('Machine page locale keys match between en and zh with identical placeholde
 })
 
 test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and collapsed Technical details', () => {
-  globalThis.__rd6Space = makeSpace()
-  globalThis.__rd6Snapshot = { machines: {}, sandboxes: {} }
+  globalThis.__machineSpace = makeSpace()
+  globalThis.__machineSnapshot = { machines: {}, sandboxes: {} }
   const m = makeMachine()
   const view = {
     available: true,
@@ -351,7 +351,7 @@ test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and coll
     assert.ok(html.includes('data-fallback-probe="1"'))
   }
   // Incomplete disk walk + stale Unavailable response must not leak Unavailable or fabricated Other bytes
-  globalThis.__rd6Space = makeSpace({ outside: null, stores: null, complete: false, stale: { at: Date.now(), code: 'Unavailable', message: 'review' } })
+  globalThis.__machineSpace = makeSpace({ outside: null, stores: null, complete: false, stale: { at: Date.now(), code: 'Unavailable', message: 'review' } })
   const incompleteHtml = renderToStaticMarkup(
     createElement(M.MachinesProvider, { props: makeProviderProps({ lang: 'en', view }) },
       createElement(M.MachineOverview, {
@@ -377,10 +377,10 @@ test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and coll
 
   // N1: when space read fails / lacks disk total and Overview falls back to machine.stats,
   // draw only unsplit Used + Free track and show "—" for all four breakdown items (never solid "Other").
-  globalThis.__rd6Space = null
+  globalThis.__machineSpace = null
   const gib = 1024 ** 3
   const sampleAt = Date.now()
-  globalThis.__rd6Snapshot = {
+  globalThis.__machineSnapshot = {
     loaded: true,
     machines: {
       'lima-dev': {
@@ -429,9 +429,9 @@ test('MachineOverview renders Space 5-part bar, What runs here 4 tiles, and coll
 })
 
 test('MachineDetail running vs stopped vs low-space banners, header actions, and TabWarnings', () => {
-  globalThis.__rd6Snapshot = undefined
+  globalThis.__machineSnapshot = undefined
   // 1. Running machine with low space (<8%) and 1 broken sandbox -> Stop…, Diagnose, Remove machine…, yellow low-space banner, red Sandboxes tab dot
-  globalThis.__rd6Space = makeSpace({ total: 100 * 1024 ** 3, free: 5 * 1024 ** 3 }) // 5% < 8%
+  globalThis.__machineSpace = makeSpace({ total: 100 * 1024 ** 3, free: 5 * 1024 ** 3 }) // 5% < 8%
   const runningView = {
     features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
     machines: [makeMachine({ state: 'ready', unexpectedStoppedCount: 1 })],
@@ -461,7 +461,7 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   assert.match(runHtml, /machines_tabWarnMark" data-kind="stopped">.*?<b>1<\/b>/)
 
   // 2. Stopped machine -> Start primary, stopped banner with "Start machine", NO Sandboxes red dot even if sandboxes are stopped
-  globalThis.__rd6Space = makeSpace({ total: 100 * 1024 ** 3, free: 40 * 1024 ** 3 }) // healthy free space
+  globalThis.__machineSpace = makeSpace({ total: 100 * 1024 ** 3, free: 40 * 1024 ** 3 }) // healthy free space
   const stoppedView = {
     features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
     machines: [makeMachine({ state: 'stopped', runningSandboxCount: 0, sandboxCount: 2, unexpectedStoppedCount: 0 })],
@@ -483,7 +483,7 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
 
 // native is a machine, not the LayerFS home
 test('MachineDetail renders native machine cleanly and replaces raw Unavailable in LogPane', () => {
-  globalThis.__rd6Space = makeSpace()
+  globalThis.__machineSpace = makeSpace()
   const nativeView = {
     features: { imageStage: 1, inspect: { machineFiles: true, machineLog: true, machineStats: true } },
     machines: [makeMachine({ name: 'native', platform: 'native', backend: 'native', state: 'ready', cpus: null, memory: null, disk: null })],

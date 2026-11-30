@@ -4,7 +4,7 @@
 // + size + Open in Stores; no SqliteCard push/pull/backups/project-bar controls),
 // clicking Open in Stores / Store name routes to that Store, empty state and
 // PostgreSQL AttachedHere + add buttons remain unchanged.
-//   node --test test/machine-stores-entry-rd12.test.mjs
+//   node --test test/machine-stores-entry.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { chromium } from 'playwright-core'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
-const out = mkdtempSync(join(root, 'lib', '.test-rd12-'))
+const out = mkdtempSync(join(root, 'lib', '.test-machine-stores-entry-'))
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 if (!globalThis.localStorage) {
@@ -30,10 +30,10 @@ if (!globalThis.localStorage) {
 }
 
 const stubPrimitives = {
-  name: 'rd12-stubs',
+  name: 'machine-stores-entry-stubs',
   setup(b) {
-    b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'rd12-dsh' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd12-dsh' }, (a) => {
+    b.onResolve({ filter: /^@deepseek-ai\/.*$/ }, (a) => ({ path: `${a.path}|${a.importer}`, namespace: 'stub-dsh' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub-dsh' }, (a) => {
       const [spec, importer] = a.path.split('|')
       const text = readFileSync(importer, 'utf8')
       const names = new Set()
@@ -75,7 +75,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd12.mjs'),
+  outfile: join(out, 'machine-stores-entry.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -87,7 +87,7 @@ await build({
   plugins: [stubPrimitives],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd12.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'machine-stores-entry.mjs')).href)
 
 function makeT(dict, fallback) {
   return (key, values) => {
@@ -354,7 +354,6 @@ test('sortSqliteEntries & nextSqliteSort cover name/projects/size asc/desc and k
 
 function findChrome() {
   const candidates = [
-    process.env.RD12_CHROME,
     process.env.CHROME_PATH,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/usr/bin/google-chrome',
@@ -436,11 +435,11 @@ createRoot(document.getElementById('host')).render(
 
     async function mountAt(containerWidth) {
       const page = await browser.newPage({ viewport: { width: Math.max(containerWidth + 40, 700), height: 800 } })
-      await page.route('http://rd12-boundary.test/', (r) => r.fulfill({
+      await page.route('http://machine-stores-boundary.test/', (r) => r.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><body style="margin:0"><div id="host" style="width:${containerWidth}px"></div></body>`,
       }))
-      await page.goto('http://rd12-boundary.test/')
+      await page.goto('http://machine-stores-boundary.test/')
       await page.addStyleTag({ content: `${css}\n:root { --dsw-alias-border-l2: rgba(0, 0, 0, 0.1); }` })
       await page.addScriptTag({ content: js })
       await page.locator('[data-sqlite-here="linux-host"]').waitFor()

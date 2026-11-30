@@ -15,15 +15,15 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-sandbox-list-'))
 
 const contextStub = {
-  name: 'rd3-context-stub',
+  name: 'context-stub',
   setup(b) {
     const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
-    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd3-ctx' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd3-ctx' }, () => ({
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'ctx-stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'ctx-stub' }, () => ({
       loader: 'js',
       contents: [
-        'export const useMachinesContext = () => { const c = globalThis.__rd3?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
-        'export const useMachinesMaybe = () => globalThis.__rd3?.ctx ?? null',
+        'export const useMachinesContext = () => { const c = globalThis.__sandboxList?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+        'export const useMachinesMaybe = () => globalThis.__sandboxList?.ctx ?? null',
         'export const MachinesProvider = ({ children }) => children',
         'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
       ].join('\n'),
@@ -49,7 +49,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd3.mjs'),
+  outfile: join(out, 'sandbox-list.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -60,7 +60,7 @@ await build({
   plugins: [miniReact, contextStub],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd3.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'sandbox-list.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const fill = (text, vars = {}) => String(text).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
@@ -221,7 +221,7 @@ test('filtering and search: matches name, project, machine, and branch names (in
 test('SandboxList component: SegmentedControl hides attention when 0, Clear filters resets all filters, and hideMachine omits Machine column', () => {
   let clearedExternal = 0
   const runningOnly = [makeRow('box-1', { branches: ['exp'] })]
-  globalThis.__rd3 = { ctx: null }
+  globalThis.__sandboxList = { ctx: null }
   const rootEl = M.mount(M.SandboxList, {
     rows: runningOnly,
     hideMachine: true,
@@ -270,7 +270,7 @@ test('row actions vary by state and non-native stopped rows show branchesUnreada
     makeRow('del-box', { state: 'busy', op: { id: 'o2', name: 'sandbox.remove', phase: 'remove', started: 1, uncertain: false }, branches: null }),
   ]
 
-  globalThis.__rd3 = { ctx: null }
+  globalThis.__sandboxList = { ctx: null }
   const rootEl = M.mount(M.SandboxList, {
     rows,
     hideMachine: false,
@@ -331,7 +331,7 @@ test('row actions vary by state and non-native stopped rows show branchesUnreada
 })
 
 test('SandboxList loading skeleton, error state, and empty state reuse shared state components', () => {
-  globalThis.__rd3 = { ctx: null }
+  globalThis.__sandboxList = { ctx: null }
   const loadRoot = M.mount(M.SandboxList, { rows: [], loading: true, onOpen: () => {}, onDelete: () => {}, t: enT, disableReads: true })
   const loadTree = expand(loadRoot.tree)
   const status = M.elements(loadTree).find((el) => el.props.role === 'status')
@@ -363,7 +363,7 @@ test('SandboxList loading skeleton, error state, and empty state reuse shared st
 
 test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog and has no unconfirmed delete', async () => {
   let closeCalls = []
-  globalThis.__rd3 = {
+  globalThis.__sandboxList = {
     ctx: {
       t: zhT,
       tw: (w) => zhT(w.key, w.values),
@@ -406,7 +406,7 @@ test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog an
 })
 
 test('SandboxList locale keys match between en and zh with identical placeholders and no forbidden words', () => {
-  const rd3Keys = [
+  const listKeys = [
     'sbListSearch', 'sbListFilterLabel', 'sbListFilterAll', 'sbListFilterRunning', 'sbListFilterAttention',
     'sbListSortLabel', 'sbListSortRecent', 'sbListSortName', 'sbListSortSpace',
     'sbListGroupAttention', 'sbListGroupRest',
@@ -419,7 +419,7 @@ test('SandboxList locale keys match between en and zh with identical placeholder
     'sbListLoading', 'sbListLoadError', 'sbListLoadErrorBody',
   ]
   const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-  for (const k of rd3Keys) {
+  for (const k of listKeys) {
     assert.equal(typeof M.locales.en[k], 'string', `en missing ${k}`)
     assert.equal(typeof M.locales.zh[k], 'string', `zh missing ${k}`)
     assert.deepEqual(placeholders(M.locales.en[k]), placeholders(M.locales.zh[k]), `placeholder mismatch for ${k}`)
@@ -488,7 +488,7 @@ test('SandboxPeek: clicking row toggles Peek, collapses Doing and Uncommitted co
     }),
   ]
 
-  globalThis.__rd3 = { ctx: null }
+  globalThis.__sandboxList = { ctx: null }
   const rootEl = M.mount(M.SandboxList, {
     rows,
     hideMachine: false,
@@ -563,7 +563,7 @@ test('SandboxPeek keyboard ArrowDown/ArrowUp moves selection across rows and ski
   ]
   rows[0].synthetic = true
 
-  globalThis.__rd3 = { ctx: null }
+  globalThis.__sandboxList = { ctx: null }
   const rootEl = M.mount(M.SandboxList, {
     rows,
     onOpen: () => {},
@@ -710,7 +710,7 @@ test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown c
     makeRow('stopped-c', { state: 'broken', reason: 'lost', lastActiveAt: 100 }),
     makeRow('down-d', { machine: 'lima-1', machineState: 'stopped', lastActiveAt: 50 }),
   ]
-  globalThis.__rd3 = { ctx: null }
+  globalThis.__sandboxList = { ctx: null }
   const gRoot = M.mount(M.SandboxList, {
     rows: groupedRows,
     onOpen: () => {},
@@ -777,7 +777,7 @@ test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown c
 
   // 3. Peek Delete… inside MachinesProvider opens DeleteSandboxDialog without calling closeSandbox early
   let closeCalls = []
-  globalThis.__rd3 = {
+  globalThis.__sandboxList = {
     ctx: {
       t: enT,
       tw: (w) => enT(w.key, w.values),
@@ -793,7 +793,7 @@ test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown c
       api: { onEvent: () => () => {} },
     },
   }
-  const rd9Rows = [
+  const peekRows = [
     makeRow('run-dirty', {
       branches: ['dev', 'main'],
       activity: {
@@ -806,19 +806,19 @@ test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown c
       },
     }),
   ]
-  const rd9Root = M.mount(M.SandboxList, {
-    rows: rd9Rows,
+  const peekRoot = M.mount(M.SandboxList, {
+    rows: peekRows,
     onOpen: () => {},
     onDelete: () => { throw new Error('must open DeleteSandboxDialog instead of legacy onDelete when mc.closeSandbox exists') },
     t: enT,
     disableReads: true,
   })
-  M.elements(rd9Root.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'run-dirty').props.onClick()
-  rd9Root.render()
-  const peekProps = M.elements(rd9Root.tree).find((el) => el.type === M.SandboxPeek).props
+  M.elements(peekRoot.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'run-dirty').props.onClick()
+  peekRoot.render()
+  const peekProps = M.elements(peekRoot.tree).find((el) => el.type === M.SandboxPeek).props
   peekProps.onDelete('run-dirty')
-  rd9Root.render()
-  const delDlg = M.elements(rd9Root.tree).find((el) => el.type === M.DeleteSandboxDialog)
+  peekRoot.render()
+  const delDlg = M.elements(peekRoot.tree).find((el) => el.type === M.DeleteSandboxDialog)
   assert.ok(delDlg, 'SandboxList must render DeleteSandboxDialog for Peek Delete…')
   assert.equal(delDlg.props.name, 'run-dirty')
   assert.equal(closeCalls.length, 0)
