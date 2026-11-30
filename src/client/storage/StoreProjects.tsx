@@ -11,7 +11,7 @@ import { bytes } from '../files/format.ts'
 import type { AvailableView, MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import type { LayerfsApi } from '../api.ts'
-import { ExplainedButton } from '../ui/index.tsx'
+import { Card, ExplainedButton } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
@@ -87,7 +87,7 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
             share: stored && p.totals ? Math.min(1, p.totals.stored / stored) : null,
             sessions: sessions.lists.get(`${store.name}/${p.name}`) ?? null,
           }))} />
-      ) : <p className={css.muted}>{query ? t('noMatchingProjects') : t('noProjects')}</p>}
+      ) : <Card className={css.panel}><p className={css.muted}>{query ? t('noMatchingProjects') : t('noProjects')}</p></Card>}
     </div>
   )
 }

@@ -26,7 +26,7 @@
   min-width: 0;
   padding-inline-end: 8px;
   border-inline: var(--dsh-sidebar-paint-inset, 3px) solid transparent;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background-clip: padding-box;
   box-sizing: border-box;
 }
@@ -42,7 +42,7 @@
   margin: 0;
   padding: 0 0 0 calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px));
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -202,7 +202,7 @@
   min-width: 24px;
   height: 24px;
   padding: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -338,7 +338,7 @@
 .inlineLink:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-link));
   outline-offset: 2px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
 }
 
 @media (hover: hover) {
@@ -396,7 +396,7 @@
   white-space: nowrap;
   padding: 4px 12px;
   border: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-bg-base, #fff);
   color: var(--dsw-alias-label-secondary, #666);
@@ -456,7 +456,7 @@
   margin: 2px 0 0;
   padding: 6px var(--dsh-sidebar-row-padding, 12px);
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
@@ -523,7 +523,8 @@
 .tag {
   flex: none;
   padding: 0 6px;
-  border-radius: var(--dsw-radius-xs, 4px);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   font-size: 11px;
   line-height: 18px;

@@ -5,6 +5,10 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.panelWrap {
+  min-width: 0;
   container-type: inline-size;
 }
 
@@ -16,14 +20,15 @@
   margin-inline-start: auto;
 }
 .count {
+  font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 .empty {
   margin: 0;
-  padding: 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md, 8px);
+  border-radius: var(--lf-radius-card);
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
 }
@@ -55,7 +60,7 @@
   padding: 0;
   list-style: none;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md, 8px);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
   overflow: hidden;
 }
@@ -95,7 +100,7 @@
 .main:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-token);
 }
 .line1 {
   display: flex;
@@ -296,7 +301,7 @@
 .link:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-token);
 }
 @media (hover: hover) {
   .link:not(:disabled):hover {
@@ -308,7 +313,7 @@
   flex: none;
   display: inline-flex;
   padding: 2px;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
@@ -473,7 +478,7 @@
   display: inline-flex;
   padding: 6px;
   margin: -3px 0 -3px -3px;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
@@ -525,7 +530,7 @@
   gap: 2px;
   max-width: 100%;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-module-platform);
 }
 .tile {
@@ -537,7 +542,7 @@
   min-width: 0;
   height: 28px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   white-space: nowrap;
@@ -581,11 +586,14 @@
   grid-template-columns: 20px minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) 28px;
 }
 .cols {
-  height: 28px;
+  box-sizing: border-box;
+  height: 32px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
+  background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
 }
 /* the Name heading starts where the names do, after the Store icon */
 .col[data-col='0'] {
@@ -624,7 +632,7 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
@@ -700,7 +708,7 @@
 }
 .groupCount {
   color: var(--dsw-alias-label-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .backups {
@@ -743,6 +751,7 @@
     grid-template-areas: 'toggle main menu' '. cells cells';
     row-gap: 4px;
     height: auto;
+    min-height: max(44px, var(--lfs-tap, 44px));
     padding-block: 9px;
   }
   .head[data-kind] > .toggle {
@@ -783,7 +792,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   margin: 0 10px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md, 8px);
+  border-radius: var(--lf-radius-control);
 }
 .pane {
   min-width: 0;
@@ -861,5 +870,149 @@ li > .staticLine:active {
   .pane + .pane {
     border-inline-start: 0;
     border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+}
+
+/* Touch: filter pills (aligned with Store/Buckets switch), row toggles, row action menus, inline links, copy & detach. */
+@media (pointer: coarse), (max-width: 834px) {
+  .stack {
+    display: contents;
+  }
+
+  .barActions {
+    order: 0;
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .kindBar {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .panelWrap {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .barActions :global(button),
+  .kindAside :global(button),
+  .foot :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .tiles {
+    padding: 4px;
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .tile {
+    height: var(--lfs-tap, 44px);
+    justify-content: center;
+    padding: 0 12px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+
+  .tile[aria-selected='true'] {
+    background: var(--dsw-alias-bg-layer-1);
+    color: var(--dsw-alias-label-primary);
+    box-shadow: var(--dsw-elevation-soft);
+  }
+
+  .head[data-kind] {
+    height: auto;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .toggle,
+  .menuCell :global(button) {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  /* Keep the 44 px tap target centered on the 20 px column without shifting .main or shrinking .cells. */
+  .toggle {
+    margin-inline: -9px -15px;
+    padding-inline-end: 6px;
+  }
+
+  .toggle:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .linkPlain {
+    display: inline-flex;
+    align-items: center;
+    height: var(--lfs-tap, 44px);
+    min-height: 0;
+    line-height: 18px;
+    margin-block: -13px;
+  }
+
+  .link {
+    position: relative;
+    min-height: 0;
+  }
+
+  .link::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: max(var(--lfs-tap, 44px), 100%);
+    height: max(var(--lfs-tap, 44px), 100%);
+    transform: translate(-50%, -50%);
+  }
+
+  .projectLine {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .copy,
+  .detach {
+    align-items: center;
+    justify-content: center;
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+    padding: 0;
+    margin: 0;
+  }
+
+  /* Expand the hit area across the adjacent gap and pane padding without widening the 20 px track. */
+  .detach {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    margin-inline: -10px -14px;
+    padding-inline-end: 4px;
+  }
+
+  .groupCount {
+    font-size: 12px;
+  }
+}
+
+/* Below 480 px (e.g. 375 px phone), stack Store/Buckets over SQLite/PostgreSQL as full-width equal segments. */
+@media (max-width: 479px) {
+  .kindBar {
+    order: 2;
+    width: 100%;
+  }
+
+  .tiles {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tile {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0 12px;
   }
 }

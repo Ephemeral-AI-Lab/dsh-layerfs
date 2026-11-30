@@ -1,4 +1,4 @@
-<!-- source: b466ee26e5a8 -->
+<!-- source: 957defdd7779 -->
 # Store
 
 > **位置：** `LayerFS › 主页 › Store › <store>` · **打开方式：** 主页 › Store 或某台机器的 Store 标签页上 Store 卡片的名称、导航栏的层级切换器、跳转到、项目页上的 Store 链接、存储桶的关联 Store · **源码：** 见文末
@@ -16,12 +16,12 @@ Store 是存放项目的数据库：某台机器上的一个 SQLite 文件，或
 | 2 | 头部 | Store 的图标、名称、未就绪时的状态标签，以及它的类型和所在位置（点 **docker** 打开那台机器） |
 | 3 | **检查完整性**（Check integrity） | 对 Store 运行诊断，并打开诊断页 |
 | 4 | ⋯ | Store 菜单：[组件 › Store 菜单](components.md#store-menu) |
-| 5 | 标签页 | **概览**（Overview）· **项目**（Projects）*n* · **备份**（Backups）*n* |
+| 5 | 标签页 | **概览**（Overview）· **项目**（Projects）*n* · **备份**（Backups）*n*，数量显示在徽标里 |
 | 6 | 磁贴 | 数据库文件、项目及其提交数、正在运行、上次备份 |
 | 7 | 数据库文件的构成 | 内容、元数据和空闲页，以及压缩比 |
 | 8 | 由哪些项目写入 | 每个项目在打包字节中的占比 |
 | 9 | 健康状况 | 机器、备份和空闲页 |
-| 10 | Store 详情 | 默认折叠：创建时间、文件大小，以及 **移除…**（Remove…） |
+| 10 | Store 详情 | 默认折叠：创建时间和文件大小在一张卡片里，下面一张红色卡片是 **移除 Store**（Remove Store） |
 
 ## 布局
 
@@ -44,7 +44,7 @@ Store 是存放项目的数据库：某台机器上的一个 SQLite 文件，或
 | 待处理提示 | 状态词及原因：**已损坏 · …**（Broken · …）、**等待 docker**（Waiting on docker）、**docker 已停止。**（docker is stopped.）、**已阻塞 · docker 已损坏**（Blocked · docker broken）；悬停显示 LayerFS 的原句 | 旁边唯一的操作：**启动 docker**（Start docker）（机器已停止时）、Store 的[修复按钮](components.md#fix-buttons)，或 **修复 docker**（Repair docker）（打开损坏的机器） | `machine start`，或修复本身的调用 | Store 就绪且机器在运行时隐藏 |
 | 任务卡片 | 这个 Store 上正在运行或刚结束的任务 | [组件 › 任务卡片](components.md#job-card)：**重试**（Retry，迁移的推送半程失败时为 **重试推送**，Retry push）、**关闭**（Dismiss）、**打开**（Open）*Sandbox* | 见任务卡片 | 成功后保留一分钟，失败后保留到你关闭为止 |
 | 其他客户端的操作 | **另一个客户端正在此 Store 上运行** *op*（Another client runs *op* on this Store） | — | `store list` (读取：其 `op`) | 只在另一个进程占用这个 Store 时出现 |
-| 标签页 | **概览**（Overview）、**项目**（Projects）*n*、**备份**（Backups）*n* | 点击 → 该标签页 | —（标签页记在浏览器里） | |
+| 标签页 | **概览**（Overview）、**项目**（Projects）*n*、**备份**（Backups）*n*（PostgreSQL Store 上是 **机器**（Machines）*n*），数量显示在徽标里 | 点击 → 该标签页 | —（标签页记在浏览器里） | |
 
 ## 概览
 
@@ -54,7 +54,7 @@ Store 有多大、是谁写的、有没有需要你留意的地方。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| **数据库文件**（Database file）磁贴（SQLite） | 文件大小；机器没有响应时显示 **大小读取于** *时间*（size seen *when*） | — | `store list` (读取) | **大小未知**（Size unavailable） |
+| **数据库文件**（Database file）磁贴（SQLite） | 文件大小；机器没有响应时显示 **读取于** *时间*（last read *when*） | — | `store list` (读取) | **大小未知**（Size unknown） |
 | **项目**（Projects）磁贴 | 项目数和 **n 次提交**（n commits）（账本统计中时为 **已统计 n 次提交**（n commits so far）） | 点击 → 项目标签页 | `project list`、`project stats`、`branch get` (读取) | Store 拒绝时显示 **未读取：…**（Not read: …） |
 | **正在运行**（Running now）磁贴 | 这个 Store 的项目中 daemon 正在运行的 Sandbox | — | `machine list`、`sandbox list` (读取，`GET /api/machines`) | |
 | **上次备份**（Last backup）磁贴（SQLite） | 最近一次有时间记录的副本距今多久及其对应存储桶；若无时间戳则显示已知状态 | 点击 → 备份标签页 | `store list` (读取：其链接)、`backup list` (读取) | 未关联备份时显示灰色 **尚未备份**（No backup yet） |
@@ -62,7 +62,7 @@ Store 有多大、是谁写的、有没有需要你留意的地方。
 | Store 的增长 | 文件、内容和元数据在本机过去各次读取中的变化；间隔超过日志记录间隔的地方显示为断开 | — | —（本机对早先 `store get --with stats` 读取的记录） | 至少记录过一次读取后才显示；**图表从本机对此 Store 的读取开始：目前只有一次。**（The chart starts with this host's reads of the Store: one so far.） |
 | 由哪些项目写入 | 纵向列表，展示每个项目的打包字节与占比；没有被任何提交计入的字节归为 **初始化及更早**（Init and earlier） | — | `project stats` (读取)、`store get --with stats` (读取) | **还没有项目提交内容。**（No project has committed content yet.） |
 | 健康状况 | **机器**（Machine）（*docker* **正在运行**（is running）/ 已停止）、**备份**（Backups）（仅全部副本核验最新时亮绿点 **已是最新**；落后副本只用自身时间并标明桶名显示灰色 **自上次备份后已更改**、**桶已更改**、**未检查**、**未列出** 或 **尚未备份**；仅 **缺失** / **两侧均已更改** 标红）、**空闲页**（Free pages）（可重用的比例） | — | 来自上面的读取 | 绿、灰、红色圆点 |
-| Store 详情 | **创建时间**（Created）、**数据库文件**（Database file）；然后是 **移除 Store**（Remove Store） | **移除…**（Remove…）→ [输入名称确认](#modals-opened-here) | `store remove` ↻ | 默认折叠 |
+| Store 详情 | 一张卡片，含 **创建时间**（Created）和 **数据库文件**（Database file）；下面一张红色卡片 **移除 Store**（Remove Store），带 **移除**（Remove） | **移除**（Remove）→ [输入名称确认](#modals-opened-here) | `store remove` ↻ | 默认折叠 |
 
 ![展开的 Store 详情](../img/store-details.png)
 
@@ -150,17 +150,17 @@ Store 页面上同名的那一项）。主机和其他机器一样按名称显�
 
 ## 机器 › Store 标签页
 
-`LayerFS › 主页 › 机器 › <machine> › Store` 是单台机器的 Store 面板；主页 › Store 是所有 Store 的
-同一个面板。机器页本身见 [machine.md](machine.md)。
+`LayerFS › 主页 › 机器 › <machine> › Store` 列出一台机器上的 Store，并通向每个 Store 的页面，Store 的内容和操作都在那里。
+主页 › Store 是包含所有 Store 的完整面板。机器页本身见 [machine.md](machine.md)。
 
 ![docker › Store（带编号）](../img/store-machine-board.png)
 
 | # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 类型切换 | **SQLite** *n* **个 Store · 大小**（Stores · size）和 **PostgreSQL** *n* **个数据库**（databases）；悬停显示说明（**Store 文件位于 docker 的磁盘上。拉回可将其带回本机。**（The Store file lives on docker's disk. Pull brings it back to this computer.）） | 点击或 ←/→ → 切换到该类型 | —（按机器记在浏览器里） | 机器不能存放的类型会在悬停时说明原因 |
+| 1 | 类型切换 | **SQLite** *n* **个 Store · 大小**（Store(s) · size）和 **PostgreSQL** *n* **个 Store**（Stores）；悬停显示说明（**Store 文件位于 docker 的磁盘上。拉回可将其带回本机。**（The Store file lives on docker's disk. Pull brings it back to this computer.）） | 点击或 ←/→ → 切换到该类型 | —（按机器记在浏览器里） | 机器不能存放的类型会在悬停时说明原因 |
 | 2 | **推送 Store 到这里**（Push a Store here）（SQLite；在主机上为 **添加 Store**（Add Store）） | | 按下 → [向 *机器* 添加 Store](#modals-opened-here) | `store move`（推送、拉回，或先拉回再推送） | 机器不能存放 SQLite Store 时通过 `ExplainedButton` 禁用并说明原因（**此机器无法存放 SQLite Store。**，This machine cannot hold SQLite Stores.） |
-| 2 | **+ 挂接 Store**（+ Attach Store）（PostgreSQL） | | 按下 → [挂接选择器](#modals-opened-here)，列出尚未挂接到这台机器的 PostgreSQL Store | `store attach` | |
-| 3 | Store 卡片 | [组件 › Store 卡片](components.md#store-card) | 名称 → Store 页；⋯ → Store 菜单；**拉回**（Pull）/ **推送到…**（Push to…） | `store move` | |
+| 2 | **挂接 Store**（Attach Store）（PostgreSQL） | | 按下 → [挂接选择器](#modals-opened-here)，列出尚未挂接到这台机器的 PostgreSQL Store | `store attach` | |
+| 3 | Store 列表 | 先是一行说明（**Store 的内容和操作都在 Store 页。这里只列出这台机器上有哪些。**（A Store’s contents and actions live on the Stores page; this lists the Stores on this machine.）），然后是一张表：**名称**（Name）、**项目**（Projects）、**大小**（Size）（可排序）、**在 Store 页打开**（Open in Stores） | 名称或 **在 Store 页打开** → Store 页 | `GET /api/storage` (读取) | **大小未知**（Size unknown）；机器没有响应时显示 **读取于** *时间*（last read *when*） |
 | | 空状态行 | **docker 上没有 SQLite Store。推送一个到这里，即可在此运行其 Sandbox。**（No SQLite Store is on docker. Push one here to run its Sandboxes on it.；主机上为 **本机上没有 SQLite Store。可新建一个，或从其他机器拉回。**，No SQLite Store is on this computer. Create one or pull one back from a machine.）/ **docker 未挂接任何 PostgreSQL Store。**（No PostgreSQL Store is attached to docker.） | — | — | |
 
 主页 › Store 的行（和机器上的 Store 卡片部分相同，多了 **存放于**（Stored on）；**推送到…**（Push to…）在它的 ⋯ 里）：
@@ -171,13 +171,13 @@ Store 页面上同名的那一项）。主机和其他机器一样按名称显�
 
 ![docker › Store › PostgreSQL，空](../img/store-machine-board-pg.png)
 
-在 PostgreSQL 一侧，每个挂接到这台机器的 Store 一行：名称、地址（**复制**）、这台机器的状态（使用[统一的标签](#status-labels)）及其操作，
-以及 **解除挂接**（Detach）（有 Sandbox 在此运行时改为显示 **n 个 Sandbox**，保持挂接）。
+在 PostgreSQL 一侧，每个挂接到这台机器的 Store 一行：名称、这台机器的状态（使用[统一的标签](#status-labels)），
+以及 **解除挂接**（Detach）（有 Sandbox 在此运行时改为显示 Sandbox 数量，保持挂接：**此 Store 有 *n* 个 Sandbox 在 *machine* 上运行：关闭后才能解除挂接**（*n* Sandboxes of this Store run on *machine*: close them to detach it））。
 
 ### 主页 › Store 行
 
-主页 › Store 以折叠行列出 Store，一次一种（**SQLite** *n* / **PostgreSQL** *n*，记在浏览器里；
-**存储桶**（Buckets）仍在旁边）。折叠的行足以判断要不要展开；展开的行按查看者记住。
+主页 › Store 以折叠行列出 Store，一次一种（**SQLite** *n* / **PostgreSQL** *n*，记在浏览器里）。**存储桶**（Buckets）在标签页的
+**Store** / **存储桶**（Stores / Buckets）切换的另一侧，位于类型切换上方。折叠的行足以判断要不要展开；展开的行按查看者记住。
 
 | 行 | 折叠时 | 展开后 |
 |---|---|---|
@@ -193,7 +193,7 @@ Store 页面上同名的那一项）。主机和其他机器一样按名称显�
   （链接）。菜单在主机上提供 **推送到…**（Push to…），在机器上提供 **拉回本机**（Pull to this computer）和
   **迁移到其他机器…**（Move to another machine…）；健康状况里的机器一行跟随机器的状态。机器已停止时，
   存放在机器上的 Store 会显示 **docker 已停止。**（docker is stopped.）和 **启动 docker**（Start docker），
-  大小显示为 **大小读取于** *时间*（size seen *when*）。
+  大小显示为 **读取于** *时间*（last read *when*）。
 - **PostgreSQL。** 有自己的页面（[见上文](#postgresql-store-page)）；菜单是 检查 / 编辑连接… / 挂接机器… / 压缩… / 断开连接…。
   PostgreSQL Store 不属于任何机器：它的 Sandbox 只在挂接的机器上运行，每个会话从中选择一台。
 - **压缩…**（Compact…）只在所选的 LayerFS 运行时支持 `store compact` 时出现。
@@ -242,7 +242,7 @@ Store 页面上同名的那一项）。主机和其他机器一样按名称显�
   outcome is unknown.）：某个任务没有返回结果就结束了；修复方式是再压缩一次。
 - 灰色 **尚未备份**（No backup yet）/ 健康状况 **自上次备份后已更改**（changed since the last backup，灰色圆点）：
   备份一下，或者忽略它（没有备份或备份较旧都不算错误）；只有 **缺失**（Missing）和 **双方都已更改**（Both changed）显示为红色。
-- **大小读取于** *时间*（size seen *when*）：机器没有响应；显示的是上次读到的大小。
+- **读取于** *时间*（last read *when*）：机器没有响应；显示的是上次读到的大小。
 
 ## 下一步
 

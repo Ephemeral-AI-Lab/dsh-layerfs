@@ -144,6 +144,16 @@ export function createGroups(host: RouteHost, runtime: () => Promise<unknown>): 
   return { host, machines, storage, projects, checks, commands, sandboxCreates: projects.sandboxCreates, exports, runtime }
 }
 
+/** Sandbox names from `?sandbox=a&sandbox=b`, `?name=a`, or `?names=a,b` / `?sandboxes=a,b`. */
+function activityNames(query: URLSearchParams): string[] {
+  const many = [...query.getAll('sandbox'), ...query.getAll('name')]
+  for (const key of ['sandboxes', 'names']) {
+    const raw = query.get(key)
+    if (raw) many.push(...raw.split(','))
+  }
+  return many.map((s) => s.trim()).filter(Boolean)
+}
+
 /** method + path segments -> the answer, or undefined when no route matches. */
 export async function route(g: Groups, method: string, parts: string[], query: URLSearchParams, body: any, signal?: AbortSignal): Promise<unknown> {
   const { machines, storage, projects } = g
@@ -215,6 +225,11 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (!id && method === 'GET') return g.sandboxCreates.list()
     if (id && method === 'DELETE') return g.sandboxCreates.dismiss(id)
   }
+  // on-demand activity (running commands + uncommitted file count) for visible Sandboxes: ?names=a,b or ?sandbox=a&sandbox=b, optional ?rid=
+  if (group === 'sandbox-activity' && !id && !sub && method === 'GET') {
+    const req = machines.reads.request(query.get('rid'), signal)
+    try { return await projects.sandboxActivity(activityNames(query), req.signal) } finally { req.done() }
+  }
   // image copies run in the background: running and failed copies; dismiss a failed one
   if (group === 'image-loads' && !sub) {
     if (!id && method === 'GET') return machines.loads.list()
@@ -231,6 +246,8 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (id && sub === 'stats' && method === 'GET') return machines.machineStats(id)
     // where its data disk goes (machine.stats --with space): kept a minute per machine, ?fresh=1 reads now; a refusal answers as `stale`
     if (id && sub === 'space' && method === 'GET') return machines.machineSpace(id, query)
+    // each Sandbox's disk bytes and overlays on this machine (reuses machineSpace's cache; stopped machines are not asked)
+    if (id && sub === 'sandbox-space' && method === 'GET') return machines.sandboxSpace(id, query)
     // what a Sandbox on it can run (the New Sandbox menu, the Images section); never starts it
     if (id && sub === 'sandbox-images' && method === 'GET') return machines.sandboxImages(id)
     // { images?: id[], unused?: boolean } -> { removed, freed, refused }: 501 while the pinned CLI has no machine.prune
@@ -259,7 +276,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (projectId) await g.host.assertProjectIdentity?.(id, projectId)
     if (!sub && method === 'GET') return projects.state(id)
     if (!sub && method === 'DELETE') return projects.remove(id)
-    // a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), start?, background? }
+    // a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), mount?, start?, background? }
     if (sub === 'sandboxes' && method === 'POST') return projects.createSandbox(id, body ?? {})
     // closes every Sandbox of the project: { force? }
     if (sub === 'close-sandboxes' && method === 'POST') return projects.closeSandboxes(id, { force: body?.force === true })

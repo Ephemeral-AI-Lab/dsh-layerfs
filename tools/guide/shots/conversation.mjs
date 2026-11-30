@@ -1,6 +1,6 @@
 // Shots for docs/guide/conversation.md: the guide fixture's project conversation and its LayerFS tabs.
 // Read only: nothing here sends a message, restores or saves.
-const SESSION = 'session-64678a65-777f-4a45-9d48-2a548a901691'
+const SESSION = 'session-bf3466b3-6f90-49de-8539-a63b3964ed88'
 
 /** Open the fixture conversation on one of its tabs. */
 async function open(page, h, tab, ready) {

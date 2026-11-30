@@ -37,7 +37,7 @@ await main('e2e-inspect-fields', async ({ run, page }) => {
     const chips = await editor(page).locator('[data-ws-changes]').evaluateAll((els) => els.map((e) => ({ text: e.textContent, title: e.getAttribute('title'), tone: e.getAttribute('data-tone') })))
     t.check(chips.length > 0 && chips.every((c) => !/\b(B|KB|MB|GB|bytes)\b/.test(c.text)), `the chips show the change count only (${chips.map((c) => c.text).join(' | ')})`)
     const withBytes = info.workspaces.filter((w) => typeof w.overlayBytes === 'number')
-    t.check(withBytes.length > 0 && chips.every((c) => /overlay file, grows until unmount/.test(c.title ?? '') && /\d/.test(c.title)), `each chip's tooltip gives the overlay file's size: "${chips[0]?.title}"`)
+    t.check(withBytes.length > 0 && chips.every((c) => /write layer file, grows until unmount/.test(c.title ?? '') && /\d/.test(c.title)), `each chip's tooltip gives the write layer file's size: "${chips[0]?.title}"`)
     t.check(chips.some((c) => /uncommitted|change/.test(c.text)), `a Workspace with changes shows them (${chips.map((c) => c.text).join(' | ')})`)
     await shot(page, 'inspect-fields-s1')
     if (!cfg.standin) { t.note('the stand-in parts (another capacity, overlay_bytes null or absent) were not run on a real build'); return }

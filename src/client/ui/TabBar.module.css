@@ -74,7 +74,7 @@
   right: 8px;
   bottom: -0.5px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
 }
 
@@ -98,13 +98,13 @@
 .tab:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -4px;
-  border-radius: 6px;
+  border-radius: var(--lf-radius-control);
 }
 
 .count {
   min-width: 18px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-interactive-bg-hover);
   font-size: 12px;

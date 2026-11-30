@@ -43,8 +43,8 @@ export function underPage(id: TabId, parent: TabId): boolean {
   return !!child && id.startsWith(`${child}:${parent.slice(parent.indexOf(':') + 1)}/`)
 }
 
-export type OverviewTab = 'projects' | 'stores' | 'machines' | 'buckets'
-export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'buckets'
+export type OverviewTab = 'projects' | 'stores' | 'machines' | 'sandboxes' | 'buckets'
+export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'sandboxes' || v === 'buckets'
 
 // ---------------------------------------------------------------- a Stores view's kind (SQLite | PostgreSQL)
 

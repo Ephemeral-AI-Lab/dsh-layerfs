@@ -13,7 +13,9 @@ import { Button, Checkbox, IconCopyOutlineRegular, IconDownloadOutlineRegular, I
 import clsx from 'clsx'
 import { Card, Refusal, Section, usePressGuard, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
+import { SandboxGlyph } from './icons.tsx'
 import { onMac, useImageName, useRestartWorker, useSandboxImages } from './ImageMenu.tsx'
+import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { agoWords, badgeHue, diskSegments, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, phaseShare, reasonWords, removable, type ImageLabel } from './images.ts'
 import { useDiskLevel } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
@@ -22,7 +24,7 @@ import type { Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
 import { shortDigests } from './notices.ts'
 
-type MachineRef = Pick<MachineInfo, 'name' | 'state'>
+type MachineRef = Pick<MachineInfo, 'name' | 'state'> & { platform?: string }
 
 /** Whether LayerFS refused an image because a Sandbox here uses it. */
 export const refusedInUse = (r: PruneAnswer['refused'][number]): boolean => r.code === 'InUse' || /used by a sandbox/i.test(r.message)
@@ -99,6 +101,7 @@ function ImageTitle({ label }: { label: ImageLabel }): ReactNode {
  */
 function ImagesDisk({ m, answer }: { m: MachineInfo, answer: SandboxImagesView }): ReactNode {
   const { t } = useMachinesContext()
+  const machineTitle = m.name
   const nameOf = useImageName()
   const disk = useDiskLevel(m)
   const seg = diskSegments(answer.ready, disk.total, disk.free ?? answer.free)
@@ -108,7 +111,7 @@ function ImagesDisk({ m, answer }: { m: MachineInfo, answer: SandboxImagesView }
   return (
     <div className={css.imgDisk} data-images-disk>
       <div className={css.imgDiskHead}>
-        <span className={css.imgDiskTitle}>{t('imgSpaceTitle', { machine: m.name })}</span>
+        <span className={css.imgDiskTitle}>{t('imgSpaceTitle', { machine: machineTitle })}</span>
         <span className={css.imgDiskSub}>{seg ? t('imgSpaceOf', { images: bytes(imagesBytes), total: bytes(seg.total) }) : bytes(imagesBytes)}</span>
         <span className={css.columnSpacer} />
         {docker && <span className={css.imgDiskSub}>{t(onMac() ? 'imgDockerMoreMac' : 'imgDockerMoreHost', { n: String(docker.length), usable: String(docker.filter((r) => r.usable).length) })}</span>}
@@ -187,17 +190,18 @@ function BuildHint(): ReactNode {
  */
 function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxImagesView> }): ReactNode {
   const { t, tw, refusal } = useMachinesContext()
+  const machineTitle = m.name
   const answer = images.data
   const [query, setQuery] = useState('')
   const [error, setError] = useState<unknown>(null)
   const { loads, copy, dismiss } = useImageLoads(m.name)
   if (!answer?.docker) return null
-  const title = t(onMac() ? 'imgDockerTitleMac' : 'imgDockerTitleHost', { machine: m.name })
+  const title = t(onMac() ? 'imgDockerTitleMac' : 'imgDockerTitleHost', { machine: machineTitle })
   if (!answer.docker.available) {
     return (
       <Card className={css.block}>
         <Section title={title} className={css.imagesSection}>
-          <p className={css.muted}>{t(answer.docker.reason === 'not-installed' ? 'noteDockerMissing' : 'noteDockerOff', { machine: m.name })}</p>
+          <p className={css.muted}>{t(answer.docker.reason === 'not-installed' ? 'noteDockerMissing' : 'noteDockerOff', { machine: machineTitle })}</p>
         </Section>
       </Card>
     )
@@ -240,8 +244,8 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
             : r.usable && load?.phase === 'failed'
               ? <Button variant="ghost" size="sm" onClick={() => void dismiss(load).catch(setError)}>{t('imgDismiss')}</Button>
               : r.usable && canCopy && (
-                <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={12} />} title={t('imgCopyTo', { machine: m.name })}
-                  aria-label={t('imgCopyTo', { machine: m.name }) + ': ' + r.name} onClick={() => void start(r.id)} data-copy-image={r.name}>
+                <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={12} />} title={t('imgCopyTo', { machine: machineTitle })}
+                  aria-label={t('imgCopyTo', { machine: machineTitle }) + ': ' + r.name} onClick={() => void start(r.id)} data-copy-image={r.name}>
                   {t('imgCopy')}
                 </Button>
               )}
@@ -262,11 +266,13 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
             the rows it clips (their boxes extend past the scrollport). */}
         <BuildHint />
         {total === 0
-          ? <p className={css.muted}>{t('imgDockerEmpty', { machine: m.name })}</p>
+          ? <MachineEmpty compact icon={<SandboxGlyph size={20} />} title={t('imgDockerEmpty', { machine: machineTitle })}
+              action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
           : usable.length + unusable.length === 0
-            ? <p className={css.muted}>{t('imgNoMatch', { query })}</p>
+            ? <MachineEmpty compact title={t('imgNoMatch', { query })}
+                action={<Button variant="outline" size="sm" onClick={() => setQuery('')}>{t('clearFilters')}</Button>} />
             : <ul className={css.imgList} aria-label={title}>{usable.map(row)}{unusable.map(row)}</ul>}
-        {!canCopy && <p className={css.muted}>{t('imgCopyNeedsRunning', { machine: m.name })}</p>}
+        {!canCopy && <p className={css.muted}>{t('imgCopyNeedsRunning', { machine: machineTitle })}</p>}
         {error != null && <Refusal error={error} labels={refusal} compact className={css.errorText} />}
       </Section>
     </Card>
@@ -282,6 +288,7 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
  */
 export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images: Query<SandboxImagesView>, /** New Sandbox from an image (its Id); absent where no Sandbox can be made here. */ onCreate?: ((image: string) => void) | undefined }): ReactNode {
   const { t, tw, refusal, pruneImages } = useMachinesContext()
+  const machineTitle = m.name
   const nameOf = useImageName()
   const answer = images.data
   const [removing, setRemoving] = useState<string | null>(null)
@@ -303,79 +310,93 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
     try { setRefused((await pruneImages(m.name, [id])).refused) } catch (e) { setError(e) } finally { setRemoving(null); images.reload() }
   }
   return (
-    <section className={css.imgStored} aria-label={t('imagesOnMachine', { machine: m.name })} data-images-stored>
+    <section className={css.imgStored} aria-label={t('imagesOnMachine', { machine: machineTitle })} data-images-stored>
       <div className={css.tabToolbar}>
-        <span className={css.imgStoredTitle}>{t('imagesOnMachine', { machine: m.name })}</span>
+        <span className={css.imgStoredTitle}>{t('imagesOnMachine', { machine: machineTitle })}</span>
         {answer && <span className={css.muted}>{rows.length}</span>}
         <span className={css.columnSpacer} />
         {answer && !stopped && rows.some(removable) && <Button variant="outline" size="sm" onClick={() => setFreeing(true)}>{t('freeSpaceItem')}</Button>}
       </div>
       {!answer
         ? images.error != null
-          ? <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
-          : <p className={css.muted}>{t('imagesLoading', { machine: m.name })}</p>
-        : rows.length === 0
-          ? status === 'outdated' ? null : <p className={css.muted}>{t('imagesEmpty', { machine: m.name })}</p>
+          ? <MachineError error={images.error} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
           : (
-            <ul className={css.imgCards}>
-              {rows.map((r) => {
-                const bundle = r.source === 'bundle'
-                const label = bundle ? { registry: '', repo: names.get(r.id) ?? '', tags: [] } : imageLabel(names.get(r.id) ?? r.name, r.refs)
-                const ago = agoWords(r.lastUsed, now)
-                return (
-                  <li key={r.id} className={css.imgCard} data-stored-image={names.get(r.id)} title={[...r.refs, r.id].join('\n')}>
-                    <div className={css.imgCardHead}>
+            <MachineSkeleton label={t('imagesLoading', { machine: machineTitle })}>
+              {[0, 1, 2].map((i) => <SkeletonBlock key={i} className={css.skListRow} />)}
+            </MachineSkeleton>
+          )
+        : rows.length === 0
+          ? status === 'outdated' ? null
+            : answer.stale
+              ? <MachineError error={answer.stale} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
+              : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: machineTitle })} body={t('imagesEmptyBody')}
+                  action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
+          : (() => {
+            const largest = Math.max(1, ...rows.map((r) => r.size ?? 0))
+            return (
+              <ul className={css.imgList}>
+                {rows.map((r) => {
+                  const bundle = r.source === 'bundle'
+                  const label = bundle ? { registry: '', repo: names.get(r.id) ?? '', tags: [] } : imageLabel(names.get(r.id) ?? r.name, r.refs)
+                  const ago = agoWords(r.lastUsed, now)
+                  const canRemove = !stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy'
+                  return (
+                    <li key={r.id} className={clsx(css.imgRow, css.imgStoredRow)} data-stored-image={names.get(r.id)} title={[...r.refs, r.id].join('\n')}>
                       <ImageBadge repo={label.repo} bundle={bundle} />
-                      <span className={css.imgCardName}>
-                        <ImageTitle label={label} />
-                        <span className={css.imgRowSub}>{t(bundle ? 'imgBundled' : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')}</span>
+                      <span className={css.imgRowMain}>
+                        <span className={css.imgStoredName}>
+                          <ImageTitle label={label} />
+                          {answer.default === r.id && <span className={css.imgDefault}>{t('imgDefault')}</span>}
+                        </span>
+                        <span className={css.imgRowSub}>
+                          {t(bundle ? 'imgBundled' : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')}
+                          {' · '}
+                          {t('imgFactSandboxes')} {Math.max(0, r.sandboxes)}
+                          {' · '}
+                          {t('imgFactLastUsed')} {ago ? tw(ago) : t('imgNever')}
+                        </span>
+                        {r.state && (
+                          <span className={css.imgRowSub} data-image-state={r.state}
+                            title={r.state === 'busy' ? t('imgStateBusyTip', { phase: r.op?.phase ?? '…' }) : t('imgStatePartialTip', { size: bytes(r.staged ?? r.size), fix: r.fix ?? '' })}>
+                            <span className={css.imgWarn}>●</span> {t(r.state === 'busy' ? 'imgStateBusy' : 'imgStatePartial')}
+                          </span>
+                        )}
                       </span>
-                      {answer.default === r.id && <span className={css.imgDefault}>{t('imgDefault')}</span>}
-                    </div>
-                    {r.state && (
-                      <p className={css.imgRowSub} data-image-state={r.state}
-                        title={r.state === 'busy' ? t('imgStateBusyTip', { phase: r.op?.phase ?? '…' }) : t('imgStatePartialTip', { size: bytes(r.staged ?? r.size), fix: r.fix ?? '' })}>
-                        <span className={css.imgWarn}>●</span> {t(r.state === 'busy' ? 'imgStateBusy' : 'imgStatePartial')}
-                      </p>
-                    )}
-                    <dl className={css.imgFacts}>
-                      <div><dt>{t('imgFactDisk')}</dt><dd>{bytes(r.size)}</dd></div>
-                      <div><dt>{t('imgFactSandboxes')}</dt><dd>{String(Math.max(0, r.sandboxes))}</dd></div>
-                      <div><dt>{t('imgFactLastUsed')}</dt><dd>{ago ? tw(ago) : t('imgNever')}</dd></div>
-                    </dl>
-                    {((onCreate && r.usable) || (!stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy')) && (
-                      <div className={css.imgCardActions}>
+                      <span className={css.imgRowSize}>
+                        <span>{bytes(r.size)}</span>
+                        <span className={css.imgSizeBar} aria-hidden="true"><span style={{ width: `${Math.max(2, ((r.size ?? 0) / largest) * 100)}%` }} /></span>
+                      </span>
+                      <span className={clsx(css.imgRowAction, css.imgStoredActions)}>
                         {onCreate && r.usable && (
                           <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={() => onCreate(r.id)} data-new-sandbox-image={names.get(r.id)}>
                             {t('newSandbox')}
                           </Button>
                         )}
-                        <span className={css.columnSpacer} />
-                        {!stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy' && (
+                        {canRemove && (
                           <Button variant="ghost" size="sm" icon={<IconTrashOutlineRegular size={12} />} disabled={removing !== null} onClick={() => void remove(r.id)}
                             className={css.imgRemove} data-remove-image={names.get(r.id)}>
                             {removing === r.id ? t('imageRemoving') : t('imageRemove')}
                           </Button>
                         )}
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )
+          })()}
       {answer && (
         <div className={css.imgStoredFoot}>
           {status === 'outdated'
             ? (
               <div className={css.imagesOutdated} role="status">
-                <p>{t('imagesWorkerOutdated', { machine: m.name })}</p>
+                <p>{t('imagesWorkerOutdated', { machine: machineTitle })}</p>
                 <Button variant="outline" size="sm" disabled={restarting.pending !== null || restartGuard.settling} aria-disabled={restartGuard.settling || undefined} onClick={restartGuard(() => void restarting.restart())}>
                   {restarting.pending ? t('restartingWorker') : t('restartWorker')}
                 </Button>
               </div>
             )
-            : <p>{status === 'stopped' ? t('imagesStoppedNote', { machine: m.name }) : footing ? tw(footing) : t('imagesNote')}</p>}
+            : <p>{status === 'stopped' ? t('imagesStoppedNote', { machine: machineTitle }) : footing ? tw(footing) : t('imagesNote')}</p>}
         </div>
       )}
       {restarting.error != null && <Refusal error={restarting.error} labels={refusal} compact className={css.errorText} />}
@@ -394,6 +415,7 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
  */
 export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRef, need?: number | null | undefined, onClose: (freed: boolean) => void }): ReactNode {
   const { t, tw, refusal, pruneImages } = useMachinesContext()
+  const machineTitle = machine.name
   const images = useSandboxImages(machine)
   const nameOf = useImageName()
   /** Images LayerFS refused to remove in this dialog, with its words: unchecked and held, whatever the listing still counts. */
@@ -427,7 +449,7 @@ export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRe
     return on ? [...base, id] : base
   })
   return (
-    <Modal open onClose={close} title={t('freeSpaceTitle', { machine: machine.name })} description={t('freeSpaceBody')} closeLabel={t('close')}
+    <Modal open onClose={close} title={t('freeSpaceTitle', { machine: machineTitle })} description={t('freeSpaceBody')} closeLabel={t('close')}
       className={css.dialog} contentClassName={css.dialogContent}
       footer={(
         <>
@@ -440,10 +462,14 @@ export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRe
       <div className={css.form}>
         {!images.data
           ? images.error != null
-            ? <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
-            : <p className={css.muted}>{t('imagesLoading', { machine: machine.name })}</p>
+            ? <MachineError compact error={images.error} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
+            : (
+              <MachineSkeleton label={t('imagesLoading', { machine: machineTitle })}>
+                {[0, 1, 2].map((i) => <SkeletonBlock key={i} className={css.skListRow} />)}
+              </MachineSkeleton>
+            )
           : rows.length === 0
-            ? <p className={css.muted}>{t('freeSpaceNone', { machine: machine.name })}</p>
+            ? <MachineEmpty compact title={t('freeSpaceNone', { machine: machineTitle })} />
             : (
               <ul className={css.freeList}>
                 {rows.map((r) => {

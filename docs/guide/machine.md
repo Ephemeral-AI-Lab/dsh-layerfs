@@ -3,22 +3,20 @@
 > **Where:** `LayerFS › Home › Machines › <machine>` · **Opens from:** a machine's name on Home › Machines, the nav bar's crumb switcher, Jump to (**Machines** group), a Store's place link, a Sandbox's **Machine** fact · **Source:** see the end
 
 A machine is where Sandboxes run and where SQLite Stores live: **`macos-host`** (Sandboxes run
-directly on this computer's OS; not the LayerFS home, which is this computer's control data), the built-in **docker** machine (a LayerFS worker in a Docker
+directly on this computer's OS; not the LayerFS home, which is this computer's control data), the built-in **docker** machine (LayerFS in a Docker
 container) or a VM you create (Lima, Apple Container). Its page answers "is it running, how
-full is it, what is on it", and holds every machine action: start, stop, restart the worker,
+full is it, what is on it", and holds every machine action: start, stop, restart to update,
 force stop, settings and remove.
 
 ![The machine page of docker, numbered](img/machine-overview.png)
 
 | # | Component | What it is |
 |---|---|---|
-| 1 | Head | The machine's glyph, name (`macos-host` like any machine), state chip, kind line (**Docker · Linux namespaces**), its power button and its ⋯ menu. Above every tab, the same on every kind of machine |
-| 2 | Tab bar | **Overview** · **Images** · **Files** · **Sandboxes** *n* · **Stores** *n* · **Worker log**. Images, Files and the Worker log only show when offered (see [Variants](#variants)) |
-| 3 | Usage card | Processor, memory and data disk now, with **Healthy** and the time they were read |
-| 4 | **Where it goes** | Opens the [Disk space dialog](#disk-space-dialog) |
-| 5 | Details card | The machine's facts in three groups: Machine, Sandboxes, Store calls and connection |
-| 6 | **Run diagnostics** | Runs the machine's checks on the Doctor page |
-| 7 | **Update settings…** | docker only: the [Settings dialog](#settings-dialog) |
+| 1 | Head | The machine's glyph, name (`macos-host` like any machine), state, and one line: kind (**Docker · Linux namespaces**), ***size* free of *size***, ***n* Sandboxes**. Its power button (**Start** / **Stop…**) and **Machine actions** (⋯). Above every tab, the same on every kind of machine |
+| 2 | Tab bar | **Overview** · **Sandboxes** *n* · **Images** · **Files** · **Log** · **Stores** *n*. Images, Files and Log only show when offered (see [Variants](#variants)) |
+| 3 | Space | One bar of the data disk: **Sandboxes**, **Stores**, **Images**, **Other** and **Free** |
+| 4 | On this machine | Four counts: **Sandboxes**, **Running**, **Stopped unexpectedly**, **Stores** |
+| 5 | Technical details | Folded: the Usage card (with **Where it goes**), the Details card, **Run diagnostics** and **Update settings…** |
 
 Above the head is the [nav bar](components.md#nav-bar): `Home › Machines › docker`, whose last
 crumb switches to another machine.
@@ -28,50 +26,56 @@ crumb switches to another machine.
 The head comes first, then the tab bar. The head stays on every tab, so the machine's state,
 its power button and its ⋯ menu are in reach while you read its Sandboxes, Stores, images
 or log. Notices about the machine (a start in progress, a platform that is not ready, a
-refused action, why it is down) show on every tab, under the bar. The page remembers the tab
-per machine; a link elsewhere (a Sandbox card's **Terminals**, **Open worker log**) can
-switch it.
+refused action, why it is down) show on every tab, under the bar. A stopped machine says what
+that means for what it holds: ***machine* is stopped. Its *n* Sandboxes can’t be used until it
+starts; their files are still on disk.** (or **Start it to create Sandboxes or browse its
+files.** when it holds none). A machine with less than 8 % of its disk free says ***machine*
+has only *size* free. Creating Sandboxes or copying images may fail; delete Sandboxes or
+remove images you don’t need to free space.** The page remembers the tab per machine; a link
+elsewhere (a Sandbox's **Machine details**, **Open machine log**) can switch it.
 
 ### Notices (every tab)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Startup progress | **Starting worker** / **Starting machine** / **Creating machine**, the stage now, the elapsed time, and **n steps** done (unfolds) | **n steps** → the completed stages with their times | — (`machine-progress` events of the running `machine start` / `machine create`) | **Startup completed**, **Startup needs attention** (with LayerFS's refusal and **Open worker log**), **Outcome needs inspection** |
-| Not ready here | **docker can’t run here now:** *reason*, and **Start opens Docker and waits for its Engine before starting the worker.** when only the Engine is off | The fix steps with commands to **Copy**, **Fix in setup** (a missing Linux bundle), **Choose another socket…** (docker's socket does not answer), **Check again** | **Check again**: `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read, platforms read fresh) | The power button becomes **Start Docker and worker**, or is hidden |
+| Startup progress | **Starting machine** / **Creating machine**, the stage now, the elapsed time, and **n steps** done (unfolds) | **n steps** → the completed stages with their times | — (`machine-progress` events of the running `machine start` / `machine create`) | **Startup completed**, **Startup needs attention** (with LayerFS's refusal and **Open machine log**), **Outcome needs inspection** |
+| Not ready here | **docker can’t run here now:** *reason*, and **Start opens Docker and waits for its Engine before starting this machine.** when only the Engine is off | The fix steps with commands to **Copy**, **Fix in setup** (a missing Linux bundle), **Choose another socket…** (docker's socket does not answer), **Check again** | **Check again**: `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read, platforms read fresh) | The power button becomes **Start Docker and machine**, or is hidden |
 | Down notice | The state's word (LayerFS's message on hover) and, off the Overview, the fix button | Fix → as the power button | as the power button | **LayerFS can’t read this machine’s record. Run diagnostics to see what is wrong.** for an unreadable record |
 | In use | **Close its Sandbox first** / **Close its *n* Sandboxes first** and their names, after a stop LayerFS refused | **Open Sandboxes** → the Sandboxes tab | — | Goes away once those Sandboxes are gone |
 | Refusal | LayerFS's code and words for the last action | — | — | |
-| **Open worker log** | Under a failed start or a down machine with no fix the page runs | → the Worker log tab | — | Only with a Worker log tab |
+| **Open machine log** | Under a failed start or a down machine with no fix the page runs | → the Log tab | — | Only with a Log tab |
 
 ## Overview
 
-What the machine is using now and what it is.
+How full the machine is and what is on it, first; how it works, folded underneath.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Head | Glyph, name, state chip, kind · runtime, above the tab bar | — | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read: the machines view, polled while the page shows) | **Running**, **Stopped**, **Starting…**, **Starting worker…**, **Stopping… *n*s**, **Needs repair**, **Docker not running**, **Unavailable** |
-| Power button | See the key table (1) | **Stop worker** / **Stop** → stops it | `machine stop` | Off while another power action runs; a press right after the button changed does nothing |
-| | | **Start worker** / **Start** → starts it, with startup progress | `machine start` | |
-| | | **Start Docker and worker** → opens Docker Desktop, waits for its Engine, then starts | `machine start` (Docker Desktop is launched by the host first) | macOS docker with the Engine down |
-| | | **Restart worker** (the fix for an outdated worker) | `machine get`, then `machine stop` then `machine start` | Refused (InUse) while Sandboxes are on it: off with **copy the fix to stop it anyway** |
+| Head | Glyph, name, state, kind · ***size* free of *size*** · ***n* Sandboxes**, above the tab bar | — | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read: the machines view, polled while the page shows) | **Running**, **Stopped**, **Starting…**, **Stopping… *n*s**, **Needs repair**, **Docker not running**, **Unavailable** |
+| Power button | See the key table (1) | **Stop…** → **Stop *machine*?** (**Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.**) → **Stop** | `machine stop` | Off while another power action runs; a press right after the button changed does nothing |
+| | | **Start** → starts it, with startup progress | `machine start` | |
+| | | **Start Docker and machine** → opens Docker Desktop, waits for its Engine, then starts | `machine start` (Docker Desktop is launched by the host first) | macOS docker with the Engine down |
+| | | **Restart to update** (the fix for an outdated LayerFS on the machine) | `machine get`, then `machine stop` then `machine start` | Refused (InUse) while Sandboxes are on it: off with **copy the fix to stop it anyway** |
 | | | **Check** (an unknown or unresolved state) → reads the machines again | `machine list`, `machine get` (read) | |
-| ⋯ | [Machine menu](components.md#machine-menu) | | | |
-| Needs-you notices | The disk getting full (with **Where it goes**), **n gone Sandboxes still hold *size* on this machine's disk until they are closed.**, **1 Sandbox needs you.** | **Show Sandboxes** → the Sandboxes tab; **Where it goes** → Disk space dialog | — (from the reads below) | Only while something needs you |
+| ⋯ **Machine actions** | **Diagnose**, **Force stop…**, **Update settings…** (docker), **Remove machine…** | See [Machine menu](#machine-menu) | | **Remove machine…** off on a built-in machine |
+| Space | **Space** · ***size* free of *size***, one bar split into **Sandboxes**, **Stores**, **Images**, **Other** and **Free**, each with its size | — | `machine stats --with space` (read, kept a minute); the sampler's `machine stats` for the totals | A stopped machine is not asked; a part LayerFS did not report is left out |
+| On this machine | ***n* Sandboxes**, ***n* Running**, ***n* Stopped unexpectedly**, ***n* Stores** | Press → the Sandboxes or Stores tab | the machines view (read) | |
+| Technical details | Folded | Press → unfolds the parts below | — | |
 | Usage card | **Processor** · *n* **processors** (a share in %), **Memory** · *of whose* (used **of** total, **% used**, **Sandboxes use** *size*), **Data disk** · *filesystem* (free **free of** total, a bar split into **LayerFS** and **not LayerFS**, **inodes free**) | **Where it goes** → Disk space dialog | — (the host's metrics sampler: it reads `machine stats` once per machine every 15 s; the page asks the sampler's memory) and `machine stats --with space` for the disk split (read, kept a minute) | **Healthy** while nothing needs you; a value LayerFS did not read says **Not read** and why; **Needs a second sample** for the processor at first; no Processor column on macOS (LayerFS cannot read it) |
-| Fact row | Without `machine stats`: **Free disk**, **CPU and memory** as the record was created (**allocated**), the tool version and the worker | — | the machines view (read) | Older CLIs only |
-| Details card · Machine | **Platform** (**Docker · Built in**), **Readiness** (**Ready on this computer**, missing pieces, **Its VM is gone from this computer**), **Tool** (Docker's version), **On it** (**1 Sandbox · 1 running · 1 Store**), **Down because**, **Operation**, **Fix** (a line to copy) | **On it** links → Sandboxes or Stores tab | the machines view (read) | |
-| Details card · Sandboxes | **Sandboxes run as**, **Files reach them over** (FUSE, loopback NFS), **Worker** (**LayerFS 2.0.0 · up 20 min**), **PostgreSQL Sandboxes** | — | the machines view; the worker line from the sampler | |
-| Details card · Store calls and connection | **SQLite calls run in**, **PostgreSQL calls run in**, **LayerFS** version, **Docker socket** (docker) or WSL distribution | — | the machines view (read) | |
+| Fact row | Without `machine stats`: **Free disk**, **CPU and memory** as the record was created (**allocated**), the tool version and LayerFS on the machine | — | the machines view (read) | Older CLIs only |
+| Details card · Machine | **Platform** (**Docker · Built in**), **Readiness** (**Ready on this computer**, missing pieces, **Its VM is gone from this computer**), **Tool** (Docker's version), **On it** (**1 Sandbox · 1 Store**), **Down because**, **Operation**, **Fix** (a line to copy) | **On it** links → Sandboxes or Stores tab | the machines view (read) | |
+| Details card · Sandboxes | **Sandboxes run as**, **Files reach them over** (FUSE, loopback NFS), **LayerFS version** (**LayerFS 2.0.0 · up 20 min**), **PostgreSQL Sandboxes** | — | the machines view; the version line from the sampler | |
+| Details card · Store calls and connection | **SQLite calls run in** (**LayerFS service on the machine**), **PostgreSQL calls run in**, **LayerFS** version, **Docker socket** (docker) or WSL distribution | — | the machines view (read) | |
 | **Run diagnostics** | | Press → the Doctor page runs this machine's checks | `machine doctor` (on the Doctor page) | Off while it starts |
 | **Update settings…** | docker only | Press → [Settings dialog](#settings-dialog) | — | |
-| Danger zone | A created VM only: **Remove *name*…** | Press → [Remove dialog](#remove-dialog) | — | Off with why while it holds Stores or Sandboxes, or while its record is unreadable |
+| Danger zone | In Technical details, a created VM only: **Remove *name*…** | Press → [Remove dialog](#remove-dialog) | — | Off with why while it holds Stores or Sandboxes, or while its record is unreadable |
 
 ### Disk space dialog
 
 ![Where the disk of docker goes](img/machine-space.png)
 
 **Where the disk of *machine* goes**: free of total, one bar split by part, LayerFS's parts
-(**Stores**, **Workspace changes**, **Sandbox files**, **Sandbox runtime**, **Image cache**,
+(**Stores**, **Workspace write layer**, **Sandbox files**, **Sandbox runtime**, **Image cache**,
 **Logs and records**), each with what frees it; **Not LayerFS** with the command that shows it
 (`docker system df`, with **Copy**); **Free** with when the warning starts (**The machine warns
 below 15 % or 5 GiB free, and calls it almost full below 5 % or 2 GiB.**); then **Largest
@@ -92,38 +96,52 @@ answer with its time and LayerFS's code.
 
 ![docker › Sandboxes, numbered](img/machine-sandboxes.png)
 
-Every Sandbox on the machine, as a card, with how much processor, memory and disk it uses now.
+Every Sandbox on the machine, in the [Sandbox list](components.md#sandbox-list) without its
+Machine column: what each one is doing, what is uncommitted, and how much disk it takes.
+Pressing a row opens its Peek.
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Filter chips | **All** *n*, **Running** *n*, **Needs you** *n*, **Closed** *n* (closed within the sampler's hour) | Click → only those | — (view state) | A chip with 0 hides, except **All** |
-| | **Order** | **As listed**, **Name**, **Most disk**, **Most memory** | Pick → reorders; those that need you stay first | — | Shows with two cards or more |
-| 2 | **New Sandbox** | | Press → [New Sandbox dialog](#new-sandbox-dialog) | — | Off with **Wait until the machine finishes starting or stopping** |
-| 3–7 | Sandbox card | [Components › Sandbox card](components.md#sandbox-card): name, state, ⋯, project and up time, **Image**, Processor / Memory / On disk, **Terminals** and **Files** | | `sandbox list` (read), the sampler, `machine stats --with space` | |
+| 1 | Search, filter and **Sort** | **All** *n*, **Running** *n*, **Needs attention** *n*; **Recent activity**, **Name**, **Space used** | As in the [Sandbox list](components.md#sandbox-list) | — (view state) | |
+| 2 | **New Sandbox here** | | Press → [New Sandbox dialog](#new-sandbox-dialog) with this machine chosen | — | Off with **Wait until the machine finishes starting or stopping** |
+| 3 | Rows | **Sandbox**, **Activity**, **Uncommitted**, **Space**, ⋯ | Press → the Peek; ⋯ → **Terminal**, **Files**, **View details**, **Copy name**, **Delete…** | `sandbox list` (read); `GET /api/sandbox-activity` and `GET /api/machines/:id/sandbox-space` (read) | **Stopped unexpectedly** rows first, under **Needs attention** |
 | | Creating row | A Sandbox being created: its phase in words and a bar while the image copies | Failed: **Retry**, **Free space** (no room), LayerFS's fix, or dismiss | **Retry**: `sandbox create`; dismiss: — (host only) | |
-| | Empty line | **No Sandboxes** on the machine, or **No Sandbox here matches this filter.** | | | |
+| | Empty | **No Sandboxes yet** with **New Sandbox here**, or **No matching Sandboxes** with **Clear filters** | | | |
+
+A Sandbox on a stopped machine shows **Machine stopped** and **Waiting for its machine**; the
+tab carries no warning for it, because the machine's own notice already says so.
 
 ### New Sandbox dialog
 
 ![New Sandbox on docker](img/machine-new-sandbox.png)
 
-**Create a Sandbox on *machine*.** Only projects that can run here are offered: SQLite projects
-whose Store is on this machine, PostgreSQL projects when the machine supports them.
+**New Sandbox**: one dialog wherever it opens (this tab, the Machines board, an image card,
+Home's Sandboxes tab, **Add › New Sandbox**, **Continue in a new Sandbox** on a stopped
+Sandbox). It can open with the project, the Branch and the machine already chosen. Only
+projects that can run on some machine are offered: SQLite projects run on the machine that
+holds their Store, PostgreSQL projects on a machine that supports them.
 
 | Component | Interaction → result | LayerFS call | States |
 |---|---|---|---|
-| **Project** | Pick → suggests a free name (*project*-1) | `project list` (read) | **No eligible projects…** with **Open Storage** |
-| **Name** | 1–63 lowercase letters, digits, dots, underscores or hyphens | — | A taken name is refused |
+| **Project** | Pick → suggests a free name (*project*-1) and reads its Branches | `project list` (read) | **Choose a project** until one is picked; **No eligible projects…** with **Open Storage** |
+| **Branch** | **None**, or a side Branch of the project to mount as the first Workspace when the Sandbox is made (`main` is never offered) | `branch list` (read) | **Loading branches…**, **No branches available to mount yet**, **Couldn’t load branches** |
+| **Machine** | The machine it runs on, with ***size* free**: fixed for a SQLite project (**A SQLite project’s Sandbox runs on the machine that holds its Store.**), a choice for a PostgreSQL project | — (the machines view) | **Starts when you create the Sandbox** for a stopped machine; **Almost full · *size* free** |
 | **Image** | The images a Sandbox here starts from at once, and this computer's Docker images LayerFS can copy (**From Docker on this Mac**); greyed rows say why | `machine get`, `machine images --with docker`, `sandbox list` (read) | On the macOS host machine (host processes, `backend: process`): **Sandboxes on this Mac use its own system.** instead; the Linux host machine uses images |
-| **Create** / **Start and create** / **Free space** | Creates in the background: the dialog closes and the card shows a creating row | `sandbox create` (`machine start` first for **Start and create**) | **Free space** when the chosen Docker image does not fit: opens [Free space](#free-space-dialog) over the dialog |
+| **Name** | 1–63 lowercase letters, digits, dots, underscores or hyphens | — | A taken name is refused |
+| **Create** / **Start and create** / **Free space** | Creates in the background: the dialog closes and the list shows a creating row | `sandbox create [--mount <branch>]` (`machine start` first for **Start and create**) | **Free space** when the chosen Docker image does not fit: opens [Free space](#free-space-dialog) over the dialog |
 | **Read Sandbox** | After an uncertain create: reads the Sandbox before creating another | `sandbox get` (read) | |
 | **Cancel** | Closes | — | |
 
+Opened from a stopped Sandbox, it carries the project and Branches over and says
+**Uncommitted changes in *old* won’t carry over.**
+
 ## Stores
 
-The Stores board for this one machine: its SQLite Stores and the PostgreSQL databases
-connected from it, with **Push a Store here** / **Connect a database**. It is the same board
-as Home › Stores and is described in
+The Stores on this one machine, as a list that leads to each Store's own page. Pick the kind
+(**SQLite** *n* **Store · *size*** / **PostgreSQL** *n* **Stores**); each Store is then one
+row: **Name**, **Projects**, **Size** and **Open in Stores**. A note says **A Store’s contents
+and actions live on the Stores page; this lists the Stores on this machine.** **Push a Store
+here** (SQLite) and **+ Attach Store** (PostgreSQL) stay on the tab. Details:
 [Store › Machine › Stores tab](store.md#machine--stores-tab) (screenshot
 `store-machine-board.png`).
 
@@ -143,7 +161,7 @@ VMs, and the Linux host machine, whose Sandboxes run in Linux namespaces. The ma
 | | **Remove** | On a copied image no Sandbox uses | Press → removes it from the machine (Docker keeps its copy) | `machine prune <machine> <image>` | Refused images say **Not removed**, with **Open Sandboxes** when a Sandbox holds one |
 | | **Free space…** | Shows when an image can be removed | Press → [Free space dialog](#free-space-dialog) | — | |
 | 4 | Note | **Images are copied here from Docker once. Removing one never touches Docker.** or **Start *machine* to remove images.** | — | — | |
-| | **Restart worker** | **docker’s worker is from an older LayerFS build. Restart it to use images.** | Press → stops and starts the machine, then reads the images again | `machine stop`, then `machine start` | |
+| | **Restart to update** | **LayerFS on docker is out of date. Restart it to use images.** | Press → stops and starts the machine, then reads the images again | `machine stop`, then `machine start` | |
 | 5 | Search | **Search Docker images** (more than six) | Type → filters the list | — | |
 | 6 | **Refresh** | | Reads the images again | `machine images --with docker` (read) | |
 | 7 | **Copy** | Per Docker image: its size and **needs *size* free** (**not enough** in amber) | Press → copies it to the machine in the background: a bar and a percentage | `machine load-image` | A failed copy shows its reason and **Dismiss** (host only); **Start *machine* to copy images to it.** while stopped; images that cannot run here are dimmed with why |
@@ -169,21 +187,21 @@ Only when the pinned CLI can list a machine's files. Read-only: nothing here cha
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | View | **LayerFS folders** (LayerFS's own folders by role: **Data disk** with free space, **Stores**, **Sandbox records**, **Sandbox run folders**, **Sandbox images**, **Logs**, **Worker state**, **LayerFS bundle**) and **Whole filesystem (/)** when offered | Click → that view; each keeps its own place | `machine files <machine>` (read: its roots) | |
+| 1 | View | **LayerFS folders** (LayerFS's own folders by role: **Data disk** with free space, **Stores**, **Sandbox records**, **Sandbox run folders**, **Sandbox images**, **Logs**, **LayerFS state**, **LayerFS bundle**) and **Whole filesystem (/)** when offered | Click → that view; each keeps its own place | `machine files <machine>` (read: its roots) | |
 | 2 | Path | The path shown, editable (**Paste or type a path, such as /etc/hosts**) | Type a path | — | **A path here starts with /.**; a path that cannot be opened falls back to the root: ***path* could not be opened (…). Showing *root* instead.** |
 | 3 | **Go to path** | | Opens that folder as the tree's top (a breadcrumb leads back) or that file | `machine files <machine> <path>` (read) | |
 | 4 | **Refresh** | | Reads the open folders again; nothing polls | `machine files` (read) | |
 | 5 | **Filter loaded entries** | | Type → filters what was read | — | |
 | 6 | Folder row | A folder, its size or free space | Click → opens it, one page at a time (**More entries**) | `machine files <machine> <path> --depth --limit --cursor` (read) | A read longer than 1 s shows its seconds and **Cancel** (host only); restricted, unreadable, system, mount and link rows cannot be opened; a Workspace mount is listed, never entered |
-| | File view | The file's text, a window at a time | Scroll → the next window | `machine files <machine> <path> --byte-offset --byte-length` (read) | Binary and empty files say so; a log file offers **Read in the Worker log tab** |
+| | File view | The file's text, a window at a time | Scroll → the next window | `machine files <machine> <path> --byte-offset --byte-length` (read) | Binary and empty files say so; a log file offers **Read in the Log tab** |
 
-## Worker log
+## Log
 
-Only when the pinned CLI has the call and LayerFS says this machine has a worker log.
+Only when the pinned CLI has the call and LayerFS says this machine has a log.
 
-![docker › Worker log, numbered](img/machine-log.png)
+![docker › Log, numbered](img/machine-log.png)
 
-The worker's log, followed live. Every part is the [log pane](components.md#log-pane).
+The machine's log, followed live. Every part is the [log pane](components.md#log-pane).
 
 | # | Component | Interaction → result | LayerFS call |
 |---|---|---|---|
@@ -194,14 +212,23 @@ The worker's log, followed live. Every part is the [log pane](components.md#log-
 | 5 | **Read again** | Reads now | `machine log` (read) |
 | 6 | Lines | Follows while at the bottom; **↓ *n* new lines** otherwise; **Earlier lines** at the top | `machine log --cursor --limit` (read, every 2–10 s while the tab shows) |
 
-A stopped machine shows **Unavailable · The machine is stopped, so its worker log cannot be
-read. Lines read earlier stay below.** with the Start button.
+A stopped machine shows **Unavailable · The machine is stopped, so its log can’t be read.
+Lines read earlier stay below.** with the Start button.
 
 ## Machine menu
 
 ![The machine menu of docker](img/machine-menu.png)
 
-See [Components › Machine menu](components.md#machine-menu). On this page it has no **Open**.
+On this page the head's ⋯ is **Machine actions**: **Diagnose** (the Doctor page runs this
+machine's checks), **Force stop…**, **Update settings…** (docker) and **Remove machine…**
+(off on a built-in machine). Power is the head's own button. The Machines board's row menu is
+[Components › Machine menu](components.md#machine-menu).
+
+### Stop dialog
+
+![Stop docker?](img/machine-stop.png)
+
+**Stop *machine*?** **Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.** **Stop** runs `machine stop`; **Cancel** closes.
 
 ### Force stop dialog
 
@@ -247,13 +274,13 @@ opens (▸) to show what the machine holds; its name opens the machine page.
 | 2 | Name | Glyph, name (`macos-host` like any machine) and **kind · runtime** (**Host · Host processes**) | Click → the machine page | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read) | |
 | 3 | **State** | The state chip | — | as above | **Running**, **Stopped**, **Needs repair**, **Docker not running**, **Unavailable**, … |
 | 4 | **Memory** | A bar and **% of total** (used of total on hover) | — | — (the sampler's `machine stats`) | Amber past 75 %, red past 90 %; the allocated memory, muted, when not read |
-| 5 | **Disk** | A bar and **LayerFS *size* · *size* free** | — | `machine stats --with space` (read, kept a minute) | A blocked machine shows why here instead |
+| 5 | **Disk** | A bar and **LayerFS *size* · *size* free** | — | `machine stats --with space` (read, kept a minute) | Amber below 8 % free; a blocked machine shows why here instead |
 | 6 | **Holds** | ***n* Stores** / ***n* Sandboxes** (those being created count) | — | — | **No Stores**, **No Sandboxes** |
-| 7 | Power | An icon button: **Stop worker** / **Start worker** / **Start** / **Stop** | Press → as on the machine page | `machine stop` / `machine start` | — |
+| 7 | Power | An icon button: **Start** / **Stop** | Press → as on the machine page (**Stop** asks **Stop *machine*?** first) | `machine stop` / `machine start` | — |
 | 8 | ⋯ | [Machine menu](components.md#machine-menu) with **Open** first | | | |
 | 9 | **Add Store** | In the open row's Stores column | Press → Storage's Add a Store to *machine* | see [store.md](store.md#machine--stores-tab) | Hidden on a blocked machine |
 | 10 | **New Sandbox** | In the Sandboxes column | Press → [New Sandbox dialog](#new-sandbox-dialog) | — | Off while a start or stop runs |
-| 11 | Sandbox row | Name, **n/16 Workspaces**, state | Click → the Sandbox page; its ⋯ → **Open**, **Delete Sandbox…**, **Force delete Sandbox…** | `sandbox remove` (`--force`) | Those that need you first, red |
+| 11 | Sandbox row | Name, **n/16 Workspaces**, state (**Running**, **Stopped unexpectedly**, **Machine stopped**, …) | Click → the Sandbox page; its ⋯ → **Open**, **Delete Sandbox…**, **Force delete Sandbox…** | `sandbox remove` (`--force`) | **Stopped unexpectedly** first, red |
 | | Store row | Name, size or **PostgreSQL** | Click → the Store page; its ⋯ → the [Store menu](components.md#store-menu) | | |
 | 12 | **New machine** | On the tab bar, always; off with the reason as its tip while no platform can create one | Press → [Add machine dialog](#add-machine-dialog) | — | |
 | | **Diagnose this host** | The **</>** button at the right end of the tab bar, beside **New machine** | → the Doctor page runs the host's checks | `home doctor` (on the Doctor page) | |
@@ -281,24 +308,23 @@ created.** One row per platform at its step of readiness.
 ## Variants
 
 - **`macos-host`** / **`linux-host`** ([screenshot](img/machine-host.png)): the host machine, this
-  computer itself. **Start** / **Stop** like any machine (stopping it stops its Sandboxes and
-  worker until it is started again; the computer keeps running), no Processor column on macOS, no **Worker log** (no worker), no **Update
-  settings…**, and **Remove…** off with **Built in · can’t be removed**. Its **Images** tab
+  computer itself. **Start** / **Stop** like any machine (stopping it stops its Sandboxes
+  until it is started again; the computer keeps running), no Processor column on macOS, no **Log**, no **Update
+  settings…**, and **Remove machine…** off with **Built in · can’t be removed**. Its **Images** tab
   depends on how its Sandboxes run: the macOS host machine runs them on the Mac's own system and
   has none, a Linux one runs them in namespaces and has it. **Force stop…** shows while it has
   Sandboxes, with the host machine's wording.
-- **docker**: power words name the worker (**Start worker**, **Stop worker**, **Restart
-  worker**); **Update settings…** for the socket; with the Docker Engine down on macOS the
-  state is **Docker not running** and Start becomes **Start Docker and worker**. Remove is off
+- **docker**: **Update settings…** for the socket; with the Docker Engine down on macOS the
+  state is **Docker not running** and Start becomes **Start Docker and machine**. Remove is off
   unless LayerFS's own fix removes its record.
 - **Created VMs** (Lima, Apple Container): **Start** / **Stop** (**Stop (shut down the VM)**
-  when its worker does not answer), a Danger zone with **Remove *name*…**, **Remove…** in the
-  menu, no settings.
+  when LayerFS on it does not answer), a Danger zone in Technical details with **Remove *name*…**,
+  **Remove machine…** in the menu, no settings.
 - **Tabs that only show sometimes**: **Images** needs a CLI with Sandbox image copies (image
   stage 1) and a machine whose Sandboxes start from an image (not the macOS host machine, which
   runs them on the Mac's own system); **Files** needs the CLI's
-  `machine files`; **Worker log** needs the CLI's `machine log` and a machine LayerFS says has
-  a worker log (`supports: log`). Nothing is decided by the platform's name.
+  `machine files`; **Log** needs the CLI's `machine log` and a machine LayerFS says has
+  a log (`supports: log`). Nothing is decided by the platform's name.
 - **Older CLIs** without `machine stats`: the Usage card becomes a fact row of recorded
   sizes; without `machine stats --with space` there is no disk split, **Where it goes** or
   **On disk**.
@@ -310,9 +336,10 @@ created.** One row per platform at its step of readiness.
 | [Disk space](#disk-space-dialog) | **Where it goes** | Shows where the data disk goes | `machine stats --with space` (read) | — |
 | [New Sandbox](#new-sandbox-dialog) | **New Sandbox** (tab, board, image card) | Creates a Sandbox | `sandbox create` (`machine start` first) | Delete the Sandbox |
 | [Free space](#free-space-dialog) | **Free space…**, New Sandbox, a create that ran out of room | Removes unused image copies | `machine prune` | Copy the image again |
+| Stop *machine*? | **Stop…**, the board's **Stop** | Stops the machine and its Sandboxes | `machine stop` | Start it |
 | [Force stop](#force-stop-dialog) | ⋯ › **Force stop…** | Stops the machine and everything on it | `machine stop --force` | Start it; uncommitted changes are lost |
 | [Settings](#settings-dialog) | ⋯ / Details › **Update settings…** | Changes docker's socket | `machine update` | Save the old value |
-| [Remove](#remove-dialog) | ⋯ › **Remove…**, Danger zone | Deletes the VM (and what it holds) | `sandbox remove --force`, `store remove`, `machine remove` | None |
+| [Remove](#remove-dialog) | ⋯ › **Remove machine…**, Danger zone | Deletes the VM (and what it holds) | `sandbox remove --force`, `store remove`, `machine remove` | None |
 | [Add machine](#add-machine-dialog) | Home › Machines › **New machine**, **Add** › **New machine** | Creates a VM | `machine create` | Remove it |
 
 ## States and signals
@@ -320,7 +347,9 @@ created.** One row per platform at its step of readiness.
 - **Healthy** in the Usage card: nothing on this machine needs you. A disk getting full
   colours the card amber or red and adds a notice; **Where it goes** says what to free.
 - **Not read** with a reason: LayerFS did not read that value (a stopped machine, an older
-  worker, a value macOS does not report). It is never shown as 0.
+  LayerFS on the machine, a value macOS does not report). It is never shown as 0.
+- **Space**: the head's ***size* free of *size*** and the Space bar turn amber when less than
+  8 % of the disk is free, and a notice says what to free.
 - **Close its *n* Sandboxes first**: LayerFS refused a stop while Sandboxes run. Close them
   (or **Force stop…**) and try again.
 - A power button that does nothing for a moment after it changed is the press guard: a press
@@ -334,14 +363,15 @@ created.** One row per platform at its step of readiness.
 - [Sandbox](sandbox.md): a Sandbox on this machine.
 - [Store](store.md): a Store on it, and its [Stores tab](store.md#machine--stores-tab).
 - [Components](components.md): [machine menu](components.md#machine-menu),
-  [Sandbox card](components.md#sandbox-card), [log pane](components.md#log-pane).
+  [Sandbox list](components.md#sandbox-list), [log pane](components.md#log-pane).
 
 ## Source
 
 `src/client/machines/`: `MachineDetail.tsx`, `MachineTabs.tsx`, `machine-tabs.ts`,
 `Overview.tsx`, `Spec.tsx`, `Readiness.tsx`, `needs.ts`, `MachineStats.tsx`,
-`MetricsViews.tsx`, `SpaceDialog.tsx`, `SpaceViews.tsx`, `SandboxCards.tsx`, `Sandboxes.tsx`,
+`MetricsViews.tsx`, `SpaceDialog.tsx`, `SpaceViews.tsx`, `SandboxCards.tsx`, `SandboxList.tsx`,
+`SandboxPeek.tsx`, `DeleteSandbox.tsx`, `TabWarnings.tsx`, `states.tsx`, `Sandboxes.tsx`,
 `MachineImages.tsx`, `ImageMenu.tsx`, `images.ts`, `InspectFiles.tsx`, `inspect-files.ts`,
 `LogPane.tsx`, `log-model.ts`, `parts.tsx`, `Board.tsx`, `Inventory.tsx`,
 `AddMachineDialog.tsx`, `controller.ts`, `locale.ts`. Host: `src/host/routes/machines.ts`,
-`metrics.ts`, `image-loads.ts`, `projects.ts` (`createSandbox`).
+`metrics.ts`, `image-loads.ts`, `projects.ts` (`createSandbox`, `sandboxActivity`).

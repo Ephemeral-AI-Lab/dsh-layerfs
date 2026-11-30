@@ -7,12 +7,14 @@ const dialog = (page) => page.getByRole('dialog').last()
 const menu = (page) => page.getByRole('menu').last()
 const bucketCard = (page) => page.locator('article[data-bucket="guide-backups"]')
 
-const homeTab = (page) => page.getByRole('tablist', { name: 'Projects, Stores, backups, connections and machines' }).getByRole('tab', { name: /^Buckets\b/ })
+const homeTab = (page) => page.getByRole('tablist', { name: 'Projects, Stores, backups, connections and machines' }).getByRole('tab', { name: /^Stores\b/ })
+const bucketsSwitch = (page) => page.getByRole('tablist', { name: 'Stores', exact: true }).getByRole('tab', { name: /^Buckets\b/ })
 
 /** Home › Buckets. */
 async function buckets(page, h) {
   await h.home()
   await homeTab(page).click()
+  await bucketsSwitch(page).click()
   await bucketCard(page).waitFor({ timeout: 20000 })
   await h.wait(1500)
 }
@@ -40,7 +42,7 @@ export default [
     file: 'bucket-cards',
     run: async (page, h) => { await buckets(page, h) },
     callouts: [
-      (page) => homeTab(page),
+      (page) => bucketsSwitch(page),
       (page) => bucketCard(page).locator('header'),
       (page) => bucketCard(page).locator('p').first(),
       (page) => bucketCard(page).locator('ul'),

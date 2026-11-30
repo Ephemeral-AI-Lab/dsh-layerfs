@@ -85,7 +85,7 @@ at a time under its own navigation bar. Center starts on **Home**.
 | 2 | Navigation bar | History, location, Jump to, Doctor, Logs, Settings and Add | [Navigation](components.md#nav-bar) |
 | 3 | Doctor | Opens the checks and shows the findings count | [Doctor](health.md) |
 | 4 | Overview head | The title, the pinned runtime, the most urgent notice and Refresh | [Home](home.md) |
-| 5 | Tabs | Projects, Stores and Machines | [Home](home.md) |
+| 5 | Tabs | Projects, Stores, Machines and Sandboxes | [Home](home.md) |
 | 6 | Projects table | Projects with their Stores, sessions and Sandboxes | [Projects](home.md#projects) |
 
 ```mermaid
@@ -93,14 +93,15 @@ flowchart TD
   SB[DSH sidebar] --> L[LayerFS row]
   SB --> WS[Workspaces switch<br/><small>DSH workspaces / LayerFS projects</small>]
   NS[New Session row] --> PC[Project control]
-  L --> H[Home<br/><small>Projects · Stores · Machines</small>]
+  L --> H[Home<br/><small>Projects · Stores · Machines · Sandboxes</small>]
   H --> ST[Store<br/><small>Overview · Projects · Backups or Connections</small>]
-  H --> MA[Machine<br/><small>Overview · Images · Files · Sandboxes · Stores · Worker log</small>]
+  H --> MA[Machine<br/><small>Overview · Sandboxes · Images · Files · Log · Stores</small>]
   H --> PR[Project<br/><small>Files · History · Sandboxes · Sessions · Stats</small>]
   ST --> PR
   ST --> BK[Bucket]
   BK --> BF[Backup file]
-  MA --> SX[Sandbox<br/><small>Overview · Workspaces · Files · Daemon log</small>]
+  H --> SX[Sandbox<br/><small>Overview · Workspaces · Files · Log</small>]
+  MA --> SX
   PR --> SX
   H --> DR[Doctor]
   H --> LG[Logs]
@@ -119,12 +120,12 @@ this browser.
 | Page | Open it to… | Where |
 |---|---|---|
 | [Entry points](entry-points.md) | find LayerFS in the DSH window: the sidebar row, the Workspaces switch, the New Session project control, the setup and project dialogs | DSH window |
-| [Home](home.md) | see everything at once: projects, Stores, machines, and what needs you | `LayerFS › Home` |
+| [Home](home.md) | see everything at once: projects, Stores, machines, Sandboxes, and what needs you | `LayerFS › Home` |
 | [Store](store.md) | look after a Store: its size, its projects, its backups or connection, moves between machines | `LayerFS › Home › Stores › <store>` |
 | [Bucket](bucket.md) | see a bucket's backup files and restore one | `LayerFS › Home › Stores › <bucket>` |
 | [Project](project.md) | browse a project's files and history, its Sandboxes, sessions and numbers | `LayerFS › … › <store> › <project>` |
 | [Machine](machine.md) | run a machine: power, readiness, Sandboxes, Stores, images, its files and log | `LayerFS › Home › Machines › <machine>` |
-| [Sandbox](sandbox.md) | work inside a Sandbox: Workspaces, terminals, files, its daemon log | `LayerFS › … › <machine> › <sandbox>` |
+| [Sandbox](sandbox.md) | work inside a Sandbox: Workspaces, terminals, files, its log; see what is left when it stopped | `LayerFS › Home › Sandboxes › <sandbox>` |
 | [Conversation](conversation.md) | follow a project session: its trajectory, files, history, Sandbox and numbers | a project session |
 | [Doctor](health.md) | check that LayerFS and everything it runs is healthy, and fix what is not | `LayerFS › Doctor` |
 | [Logs](logs.md) | see each LayerFS call the app made, and why | `LayerFS › Logs` |
@@ -143,7 +144,8 @@ this browser.
 | Move a Store to another machine | [Store menu](components.md#store-menu) | `store move` (twice, through the host machine) |
 | Connect a PostgreSQL database | [Store › PostgreSQL Store page](store.md#postgresql-store-page) | `store connect`, `store attach`, `store doctor` |
 | Start, stop or fix a machine | [Machine](machine.md), [Machine menu](components.md#machine-menu) | `machine start`, `machine stop` |
-| Make a Sandbox and run commands in it | [Machine › Sandboxes](machine.md#sandboxes), [Sandbox › Workspaces](sandbox.md#workspaces) | `sandbox create`, `workspace mount`, `workspace exec`, `workspace commit` |
+| Make a Sandbox and run commands in it | [Home › Sandboxes](home.md#sandboxes), [Machine › Sandboxes](machine.md#sandboxes), [Sandbox › Workspaces](sandbox.md#workspaces) | `sandbox create`, `workspace mount`, `workspace exec`, `workspace commit` |
+| See what every Sandbox is doing, and what a stopped one left | [Home › Sandboxes](home.md#sandboxes), [Sandbox › Stopped unexpectedly](sandbox.md#stopped-unexpectedly) | `sandbox get`, `workspace status`, `machine stats --with space` |
 | Free disk space on a machine | [Machine › Overview › Disk space](machine.md#disk-space-dialog), [Images](machine.md#images) | `machine stats --with space`, `machine prune` |
 | Find out what is wrong, and fix it | [Doctor](health.md), [Needs-you notices](components.md#needs-you-notices) | `<family> doctor`, then the fix LayerFS names |
 | See which LayerFS call a click ran | [Logs](logs.md) | — (reads the call log) |

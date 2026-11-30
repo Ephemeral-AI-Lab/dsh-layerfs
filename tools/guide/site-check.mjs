@@ -30,7 +30,7 @@ let s = await state()
 // One <article> per guide page plus the calls index; take the page count from
 // the navigation so a removed/added page does not need this number edited.
 const guidePages = await page.evaluate(() => document.querySelectorAll('.navitem').length)
-expect(s.lang === 'en' && s.button === '中文' && s.articles === guidePages, `English by default (${JSON.stringify(s)}; ${guidePages} pages)`)
+expect(s.lang === 'en' && s.button === '中文' && guidePages > 0 && s.articles === guidePages, `English by default (${JSON.stringify(s)}; ${guidePages} pages)`)
 const target = await page.evaluate(() => [...document.querySelectorAll('article.doc:not([hidden]) h2')][2]?.id)
 await page.goto(pathToFileURL(file).href + '#' + target, { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(200)

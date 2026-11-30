@@ -68,13 +68,15 @@ export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, lis
   const [provider, setProvider] = useState<string | null | 'all'>('all')
   if (view.buckets.length === 0) {
     return (
-      <div className={css.emptyCard}>
-        <span className={css.emptyIcon}><BucketGlyph size={16} /></span>
-        <span className={css.emptyText}>
-          <span className={css.emptyTitle}>{t('ovNoBuckets')}</span>
-          <span className={css.emptyBody}>{t('ovNoBucketsBody')}</span>
-        </span>
-        <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAddBucket}>{t('ovAddBucket')}</Button>
+      <div className={css.stack}>
+        <div className={css.emptyCard}>
+          <span className={css.emptyIcon}><BucketGlyph size={16} /></span>
+          <span className={css.emptyText}>
+            <span className={css.emptyTitle}>{t('ovNoBuckets')}</span>
+            <span className={css.emptyBody}>{t('ovNoBucketsBody')}</span>
+          </span>
+          <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAddBucket}>{t('ovAddBucket')}</Button>
+        </div>
       </div>
     )
   }

@@ -34,15 +34,15 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { FileTree, type TreeDir, type TreeMore, type TreeRow } from '../files/FileTree.tsx'
 import { bytes, shortId, when } from '../files/format.ts'
-import { EmptyState } from '../files/States.tsx'
 import type { Translate as FilesTranslate } from '../files/types.ts'
 import { WindowedText, type TextWindow } from '../files/WindowedText.tsx'
 import { HostError } from '../api.ts'
 import { readFilesPlace, watchFilesPlace, writeFilesPlace, type DetailKind, type FilesPlace, type FilesViewId } from '../storage/tabs.ts'
-import { LinkButton, Notice, touchField } from '../ui/index.tsx'
+import { LinkButton, Notice, touchField, touchSegments } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { LockGlyph, MountGlyph, SandboxGlyph, SystemGlyph } from './icons.tsx'
+import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
 import {
   ROOTS, ReadQueue, SB_ROOTS, WS_ROOTS, actOf, baseName, crumbsOf, filesRoute, groupEntries, isDropped, isLinkedRole, isUnder, isWorkerLog, isWorkspaceEntry, parentOf, pastedPath, readFiles, readKey,
   readWorkspace, refusalError, waitedSeconds, wholeOf, type FileEntry, type FilesAsk, type FilesView, type InspectEntry, type Stale, type WorkspaceSource,
@@ -50,6 +50,7 @@ import {
 import type { MachinesKey } from './locale.ts'
 import { workspaceChanges, workspaceName, type WorkspaceInfo } from './model.ts'
 import css from './inspect-files.module.css'
+import machinesCss from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 
 /** The width under which the tree drills in instead of expanding in place
@@ -87,6 +88,8 @@ export interface InspectFilesProps {
   logTab?: string | undefined
   /** The machine is stopped (or waiting on Docker Engine): `Unavailable` refusals show stopped guidance while PageHead holds Start. */
   stopped?: boolean | undefined
+  /** The Sandbox itself is stopped: Files is read-only and hides raw LayerFS refusals under details. */
+  sandboxStopped?: boolean | undefined
 }
 
 /** What one view shows: the folder at the tree's top (null: the view's root), the folders open under it, the file open. */
@@ -235,7 +238,7 @@ function useNarrow(): [(element: HTMLDivElement | null) => void, boolean] {
   return [ref, narrow]
 }
 
-export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog, onOpenSandboxLog, logTab, stopped }: InspectFilesProps): ReactNode {
+export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog, onOpenSandboxLog, logTab, stopped, sandboxStopped }: InspectFilesProps): ReactNode {
   const { t, tw, api } = useMachinesContext()
   const ft = t as unknown as FilesTranslate
   // a path under a Workspace's mount is read from its saved files (LayerFS lists no mount); every other path from the files route
@@ -337,11 +340,19 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
   useEffect(() => {
     if (restored.current || whole === undefined) return
     restored.current = true
-    const at = readFilesPlace(kind, name) ?? place
-    const id: FilesViewId = offered(whole).includes(at.view) ? at.view : 'layerfs'
+    const saved = readFilesPlace(kind, name)
+    const at = saved ?? place
+    let id: FilesViewId = offered(whole).includes(at.view) ? at.view : 'layerfs'
+    if (!saved && sandboxStopped && kind === 'sandbox' && id === 'layerfs' && offered(whole).includes('sandbox')) {
+      const wsRows = treeDirs.get(WS_ROOTS)
+      const sbRows = treeDirs.get(SB_ROOTS)
+      if (Array.isArray(wsRows) && wsRows.length === 0 && Array.isArray(sbRows) && sbRows.length > 0) {
+        id = 'sandbox'
+      }
+    }
     setView(id)
     if (at.path) goTo(id, at.path)
-  }, [whole, kind, name, place, goTo])
+  }, [whole, kind, name, place, goTo, sandboxStopped, treeDirs])
   // a link from elsewhere while the tab is open ("Show in Files")
   useEffect(() => watchFilesPlace(kind, name, (to) => {
     const id: FilesViewId = offered(whole).includes(to.view) ? to.view : 'layerfs'
@@ -496,14 +507,42 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       </span>
     )
   }
-  const refusal = (stale: { code: string, message: string }, again: () => void): ReactNode => {
+  const rawFold = (code: string, message: string, opts?: { label?: string, body?: string }) => (
+    <details className={machinesCss.raw}>
+      <summary>{opts?.label ?? t('stateRawDetails')}</summary>
+      <code>{opts?.body ?? `${code}${message ? ` · ${message}` : ''}`}</code>
+    </details>
+  )
+  const refusal = (stale: { code: string, message: string }, again: () => void, root = false): ReactNode => {
+    if (root) {
+      const machineDown = stale.code === 'Unavailable' && stopped
+      return renderMachineError({
+        t,
+        compact: true,
+        error: stale,
+        title: machineDown ? t('filesMachineStopped', { name }) : undefined,
+        body: machineDown ? t('filesStartToRead') : undefined,
+        detailsLabel: machineDown ? t('filesErrorDetails') : undefined,
+        retryLabel: t('filesReadAgain'),
+        onRetry: again,
+        'data-files-refusal': stale.code,
+      })
+    }
     if (stale.code === 'Unavailable' && stopped) {
       return <div className={css.stoppedNotice} data-files-refusal={stale.code}>
         <strong>{t('filesMachineStopped', { name })}</strong>
         <span>{t('filesStartToRead')}</span>
         <div className={css.stoppedActions}><LinkButton onClick={again}>{t('filesReadAgain')}</LinkButton></div>
-        <details><summary>{t('filesErrorDetails')}</summary><p>{stale.code} · {stale.message}</p></details>
+        {rawFold(stale.code, stale.message, { label: t('filesErrorDetails') })}
       </div>
+    }
+    if (sandboxStopped) {
+      return (
+        <span className={css.refusal} data-files-refusal={stale.code}>
+          {rawFold(stale.code, stale.message)}
+          <LinkButton onClick={again}>{t('filesReadAgain')}</LinkButton>
+        </span>
+      )
     }
     return (
       <span className={css.refusal} data-files-refusal={stale.code}>
@@ -513,12 +552,34 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
       </span>
     )
   }
-  const pendingNote = (key: string): ReactNode => (pending[key] ? waiting(pending[key]!.since, () => stopRead(key)) : t('files_reading'))
-  const failedNote = (key: string, error: Error): ReactNode => refusal({ code: errorCode(error) ?? 'Unknown', message: error.message }, () => load(key, shown))
+  const pendingNote = (key: string): ReactNode => {
+    if (key === top) {
+      const slow = pending[key] && waitedSeconds(pending[key]!.since, now) !== null
+      return (
+        <>
+          {slow ? waiting(pending[key]!.since, () => stopRead(key)) : null}
+          {renderMachineSkeleton({
+            t,
+            label: t('stateLoading'),
+            children: [0, 1, 2, 3, 4].map((i) => <SkeletonBlock key={i} className={machinesCss.skTreeRow} />),
+          })}
+        </>
+      )
+    }
+    return pending[key] ? waiting(pending[key]!.since, () => stopRead(key)) : t('files_reading')
+  }
+  const failedNote = (key: string, error: Error): ReactNode => refusal({ code: errorCode(error) ?? 'Unknown', message: error.message }, () => load(key, shown), key === top)
   const moreOf = (key: string): TreeMore => {
     const m = meta[key], p = pending[key]
     if (p?.more) return { label: t('files_reading'), busy: true, note: waitedSeconds(p.since, now) !== null ? waiting(p.since, () => stopRead(key)) : undefined }
-    if (m?.moreError) return { label: t('filesReadAgain'), note: <span className={css.refusal} data-files-refusal={m.moreError.code}><span className={css.code}>{m.moreError.code}</span><span>{m.moreError.message}</span></span> }
+    if (m?.moreError) {
+      return {
+        label: t('filesReadAgain'),
+        note: sandboxStopped
+          ? <span className={css.refusal} data-files-refusal={m.moreError.code}>{rawFold(m.moreError.code, m.moreError.message)}</span>
+          : <span className={css.refusal} data-files-refusal={m.moreError.code}><span className={css.code}>{m.moreError.code}</span><span>{m.moreError.message}</span></span>,
+      }
+    }
     return { label: m?.reason === 'deadline' ? t('filesDeadline') : t('filesMore') }
   }
   const afterNote = (key: string): ReactNode => {
@@ -531,8 +592,17 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
           <strong>{t('filesMachineStopped', { name })}</strong>
           <span>{t('filesStartToRead')}</span>
           <div className={css.stoppedActions}><LinkButton onClick={again}>{t('filesReadAgain')}</LinkButton></div>
-          <details><summary>{t('filesErrorDetails')}</summary><p>{t('filesStale', { time: stale.at ? clockTime(stale.at) : '—', code: stale.code, message: stale.message })}</p></details>
+          {rawFold(stale.code, stale.message, { label: t('filesErrorDetails'), body: t('filesStale', { time: stale.at ? clockTime(stale.at) : '—', code: stale.code, message: stale.message }) })}
         </div>
+      )
+    }
+    if (sandboxStopped) {
+      return (
+        <span className={css.refusal} data-files-stale={stale.code}>
+          {stale.at ? <span>{t('logShownFrom', { time: clockTime(stale.at) })}</span> : null}
+          {rawFold(stale.code, stale.message)}
+          <LinkButton onClick={again}>{t('filesReadAgain')}</LinkButton>
+        </span>
       )
     }
     return (
@@ -607,9 +677,10 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
   return (
     <div ref={frame} className={css.files} data-files={kind} data-files-view={shown} data-files-base={vs.base ?? ''} data-files-file={file ?? ''} data-files-narrow={narrow || undefined}
       data-files-state={going ? 'going' : topDir === undefined || topDir === 'loading' ? 'reading' : topDir instanceof Error ? 'refused' : 'ready'} aria-busy={busy || undefined}>
+      {sandboxStopped ? <p className={machinesCss.filesStoppedLead} data-files-readonly={name}>{t('filesLeftNote', { name })}</p> : null}
       <div className={css.bar}>
         {offered(whole).length > 1 ? (
-          <SegmentedControl id={switchId} label={t('filesView')} value={shown}
+          <SegmentedControl id={switchId} className={touchSegments} label={t('filesView')} value={shown}
             options={offered(whole).map((id) => ({ value: id, label: viewName(id) })) as [never, ...never[]]} onChange={switchView} />
         ) : null}
         <form className={css.pathForm} onSubmit={submitPath} data-files-pathbar>
@@ -658,10 +729,17 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                 value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.preventDefault(); setFilter('') } }} />
             </div>
             <div className={css.treeScroll} data-files-tree>
-              <FileTree<InspectEntry, string> root={top} dirs={treeDirs} open={narrow ? NO_OPEN : vs.open} nexts={nexts} selected={file ?? undefined} filter={filter}
-                row={row} onToggle={toggle} onOpen={openEntry} onMore={(path, cursor) => load(path, shown, cursor)}
-                pending={pendingNote} failed={failedNote} more={moreOf} after={afterNote} wrapNames
-                labels={{ tree: label, reading: t('files_reading'), failed: t('files_folderFailed'), empty: top === WS_ROOTS ? t('filesNoWorkspaces') : t('files_emptyFolder'), more: t('filesMore'), noMatch: t('files_noMatch') }} />
+              {!filter.trim() && Array.isArray(topDir) && topDir.length === 0 ? (
+                <MachineEmpty compact icon={<IconFolderCloseRegular size={20} />}
+                  title={top === WS_ROOTS ? t(sandboxStopped ? 'filesStoppedNoWorkspaces' : 'filesNoWorkspaces') : t('files_emptyFolder')}
+                  action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={refresh}>{t('refresh')}</Button>}
+                  data-tree-empty={top} />
+              ) : (
+                <FileTree<InspectEntry, string> root={top} dirs={treeDirs} open={narrow ? NO_OPEN : vs.open} nexts={nexts} selected={file ?? undefined} filter={filter}
+                  row={row} onToggle={toggle} onOpen={openEntry} onMore={(path, cursor) => load(path, shown, cursor)}
+                  pending={pendingNote} failed={failedNote} more={moreOf} after={afterNote} wrapNames
+                  labels={{ tree: label, reading: t('files_reading'), failed: t('files_folderFailed'), empty: top === WS_ROOTS ? t(sandboxStopped ? 'filesStoppedNoWorkspaces' : 'filesNoWorkspaces') : t('files_emptyFolder'), more: t('filesMore'), noMatch: t('files_noMatch') }} />
+              )}
             </div>
           </div>
         ) : null}
@@ -679,7 +757,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                     words={{ binary: (size) => t('filesBinary', { n: String(size) }), empty: t('filesEmptyFile'), retry: t('filesReadAgain') }} />
                 </div>
               </>
-            ) : <EmptyState title={t('filesOpenHint')} icon={<FileTypeIcon kind="other" size={20} />}>{t('filesOpenHintBody')}</EmptyState>}
+            ) : <MachineEmpty icon={<FileTypeIcon kind="other" size={20} />} title={t('filesOpenHint')} body={t('filesOpenHintBody')} className={machinesCss.filesViewerEmpty} />}
           </section>
         ) : null}
       </div>

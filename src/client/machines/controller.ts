@@ -15,7 +15,7 @@ import { HostError, enc, q, type HostEvent, type HostPriority, type LayerfsApi }
 import { afterFirstPaint } from '../ui/first-paint.ts'
 import {
   mergeStage, staleView, startupFailure,
-  type Creation, type MachineStartup, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxImagesView, type SandboxInfo,
+  type Creation, type MachineSandboxSpaceView, type MachineStartup, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
 } from './model.ts'
 import { MetricsPoller, type MetricsSnapshot, type MetricsView } from './metrics.ts'
 
@@ -95,6 +95,12 @@ export interface MachinesFace {
   pruneImages: (machine: string, ids: string[]) => Promise<PruneAnswer>
   projects: () => Promise<ProjectSummary[]>
   readSandbox: (name: string) => Promise<SandboxInfo>
+  /** Per-Sandbox disk bytes and overlays on `machine` (reuses the machine space cache; stopped machines answer `unread`). */
+  sandboxSpace: (machine: string, fresh?: boolean) => Promise<MachineSandboxSpaceView>
+  /** On-demand running commands and uncommitted file counts for the Sandboxes currently on screen. */
+  sandboxActivity: (names: readonly string[], options?: { rid?: string }) => Promise<SandboxActivity[]>
+  /** Drop a pending inspect/activity read on the host by its request id (`rid`). */
+  cancelInspect: (rid: string) => void
   /** Starts a background create (`background: true`); resolves on admission with its job, or null from a host that created it at once. */
   createSandbox: (project: string, input: NewSandbox) => Promise<Creation | null>
   /** Sends a failed create's input again (a new job). */
@@ -110,8 +116,8 @@ export interface MachinesFace {
   openPanel: (id: string) => void
 }
 
-/** What New Sandbox sends: `image` is the picked row's id; `start` starts a stopped machine first (D5). */
-export interface NewSandbox { name: string, machine: string, image?: string, start?: boolean }
+/** What New Sandbox sends: `image` is the picked row's id; `mount` mounts a side Branch at creation; `start` starts a stopped machine first (D5). */
+export interface NewSandbox { name: string, machine: string, image?: string, mount?: string, start?: boolean }
 
 const POLL_MS = 15_000
 /** How long progress events settle before the machines view is read again (the data-loading rule). */
@@ -192,6 +198,13 @@ export class MachinesController {
       },
       projects: () => api.call('GET', '/api/projects'),
       readSandbox: (name) => api.call('GET', `/api/sandboxes/${enc(name)}`),
+      sandboxSpace: (machine, fresh = false) => api.call<MachineSandboxSpaceView>('GET', `/api/machines/${enc(machine)}/sandbox-space${fresh ? '?fresh=1' : ''}`),
+      sandboxActivity: (names, options) => {
+        const list = [...new Set(names.map((n) => n.trim()).filter(Boolean))]
+        if (!list.length) return Promise.resolve([])
+        return api.call<SandboxActivity[]>('GET', `/api/sandbox-activity${q({ names: list.join(','), rid: options?.rid })}`)
+      },
+      cancelInspect: (rid) => { if (rid) void api.op('inspect.cancel', { rid }).catch(() => {}) },
       createSandbox: (project, input) => this.create(project, input),
       retryCreation: async (creation) => {
         const { project, ...input } = creation.input

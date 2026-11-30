@@ -40,6 +40,8 @@ const CALLS = {
   'machine.images': [[a('name', 'name')], []],
   'machine.prune': [[a('name', 'name'), a('image', 'text', true)], [o('unused', 'bool')]],
   'sandbox.create': [[a('project', 'project'), a('name', 'name')], [o('machine', 'name'), o('image', 'image'), o('on_progress', 'function')]],
+  'sandbox.get': [[a('name', 'name')], []],
+  'workspace.status': [[a('workspace', 'text')], []],
   // monitoring reads (layerfs-project#178)
   'machine.log': [[a('machine', 'name')], [o('limit', 'int'), o('cursor', 'text')]],
   'machine.stats': [[a('machine', 'name')], []],
@@ -79,6 +81,7 @@ if (op === 'workspace.exec' && a.at(-1) === 'lost 125') process.exit(125)
 if (op === 'workspace.exec' || op === 'store.move') setInterval(() => { if (existsSync(dir + '/release')) answer({ held: op }) }, 10)
 else if (inspect && process.env.FAKE_INSPECT_RACE) { process.stderr.write(JSON.stringify({ error: 'Failed', message: 'Os { code: 2, kind: NotFound, message: "No such file or directory" }' }) + '\\n'); process.exit(125) }
 else if (inspect && existsSync(dir + '/hold-inspect')) { appendFileSync(dir + '/held.pids', process.pid + '\\n'); setInterval(() => { if (existsSync(dir + '/release')) answer({ held: op, argv: a }) }, 10) }
+else if (op === 'sandbox.list' && existsSync(dir + '/hold-calls')) { setInterval(() => { if (existsSync(dir + '/release')) answer({ items: [] }) }, 10) }
 else if ((op === 'file.list' || op === 'file.write') && failing('race.count', 'FAKE_RACE_FAILS')) {
   process.stderr.write(JSON.stringify({ error: 'Failed', message: 'Os { code: 2, kind: NotFound, message: "No such file or directory" }' }) + '\\n'); process.exit(125)
 } else if (op === 'machine.update' && failing('update.count', 'FAKE_UPDATE_FAILS')) {
@@ -441,4 +444,38 @@ test('workspace exec: exit 125 with a result and no refusal is the command\'s ow
   assert.deepEqual(await lfs.workspace.exec('ws', 'own 125'), { exit_code: 125, stdout: '', stderr: 'x', exec: 'exec-1' })
   await assert.rejects(lfs.workspace.exec('ws', 'refused 125'), (e) => e.code === 'Busy' && e.transport === 'refusal' && e.fix === 'layerfs workspace cancel ws')
   await assert.rejects(lfs.workspace.exec('ws', 'lost 125'), (e) => e.code === 'Unknown' && e.transport === 'transport-unknown')
+})
+
+test('sandbox.get and workspace.status use KEPT_READS (cleared on writes) and drop queued CLI spawns on AbortSignal', { timeout: 20000 }, async (t) => {
+  const f = fresh()
+  t.after(() => writeFileSync(join(f.dir, 'release'), ''))
+  const lfs = C.client({ cli: f.cli, home: f.home })
+  assert.equal(C.KEPT_READS.get('sandbox.get'), 2000)
+  assert.equal(C.KEPT_READS.get('workspace.status'), 2000)
+  await lfs.sandbox.get('sb-kept', { detail: true })
+  await lfs.sandbox.get('sb-kept', { detail: true })
+  await lfs.workspace.status('sb-kept:w1', { detail: true })
+  await lfs.workspace.status('sb-kept:w1', { detail: true })
+  const count = (fam, call) => f.log().filter((argv) => argv[0] === fam && argv[1] === call).length
+  assert.equal(count('sandbox', 'get'), 1, 'second sandbox.get hits KEPT_READS')
+  assert.equal(count('workspace', 'status'), 1, 'second workspace.status hits KEPT_READS')
+  await lfs.sandbox.create('s/p', 'sb-write')
+  await lfs.sandbox.get('sb-kept', { detail: true })
+  await lfs.workspace.status('sb-kept:w1', { detail: true })
+  assert.equal(count('sandbox', 'get'), 2, 'write cleared sandbox.get kept answer')
+  assert.equal(count('workspace', 'status'), 2, 'write cleared workspace.status kept answer')
+
+  // Saturate the 4-slot calls lane, queue sandbox.get with an AbortSignal, abort, then release: no process spawns
+  writeFileSync(join(f.dir, 'hold-calls'), '')
+  const spec = { cli: f.cli, home: f.home }
+  const holders = [1, 2, 3, 4].map(() => C.execute(spec, ['sandbox', 'list'], { read: true }))
+  assert.ok(await until(() => count('sandbox', 'list') === 4), '4 calls hold the calls lane')
+  const ctl = new AbortController()
+  const abortedRead = lfs.sandbox.get('sb-aborted', { detail: true, signal: ctl.signal })
+  await new Promise((r) => setTimeout(r, 50))
+  ctl.abort()
+  await assert.rejects(abortedRead, (e) => e.code === 'Cancelled')
+  writeFileSync(join(f.dir, 'release'), '')
+  await Promise.all(holders)
+  assert.ok(!f.log().some((argv) => argv[0] === 'sandbox' && argv[1] === 'get' && argv.includes('sb-aborted')), 'aborted queued call never spawned CLI')
 })

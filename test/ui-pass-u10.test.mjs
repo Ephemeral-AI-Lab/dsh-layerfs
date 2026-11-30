@@ -272,15 +272,15 @@ test('M3: tab buttons and the fix button are named by their words', () => {
   assert.match(src('src/client/ui/index.tsx'), /aria-label=\{runner\.named\?\.\(fix, words\) \?\? words\}/)
 })
 
-test('M5, M6: a lost Sandbox reads Lost (danger) everywhere, a word and Close on its card, no prose', () => {
+test('M5, M6: a lost Sandbox reads Lost (danger) everywhere, and the machine Sandboxes tab replaces unconfirmed CloseGone with confirmed SandboxList', () => {
   assert.equal(M.sm.sandboxStateWords({ state: 'broken', reason: 'lost' }, st), 'Lost')
   assert.equal(M.sm.sandboxStateWords({ state: 'broken', reason: 'missing' }, st), 'Lost')
   assert.equal(M.machineLocales.en.stateLost, 'Lost')
   assert.match(src('src/client/storage/ProjectSandboxes.tsx'), /bad: info\.state === 'broken'/)
   const cards = src('src/client/machines/SandboxCards.tsx')
-  assert.match(cards, /data-sb-gone-word/)
-  assert.match(cards, /<CloseGone name=\{card\.name\} \/>/)
-  assert.doesNotMatch(cards, /t\('sbGoneBody'\)\}<\/p>/, 'the sentence is a tip, not card text')
+  assert.match(cards, /<SandboxList\b/)
+  assert.match(cards, /<DeleteSandboxDialog\b/)
+  assert.doesNotMatch(cards, /CloseGone/, 'unconfirmed CloseGone was replaced by DeleteSandboxDialog')
 })
 
 test('M9, M10, M12, M13, M14: state words capitalised, short digests, loading before data, the PG row wraps, the Doctor keeps results', () => {

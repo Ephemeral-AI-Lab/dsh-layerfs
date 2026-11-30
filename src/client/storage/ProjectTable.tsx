@@ -450,11 +450,11 @@ function ProjectRow({ api, r, t, now, tick, showStore, fleet, place, open, lastL
               <span className={css.phoneWhenLabel}>{t('ptLastSession')}</span>
               <span className={css.phoneWhenValue}>{lastSession !== null ? ago(lastSession, now, tt) : local == null ? '…' : '—'}</span>
             </span>
-            <span className={css.commitLine} title={line?.message || undefined}>
+            <span className={css.commitLine}>
               {line ? (
                 <>
-                  <span className={css.ellipsis}>{line.session ? t('spSessionSave', { id: line.session.id, range: line.session.range }) : line.message || t('spNoMessage')}</span>
-                  {line.branch ? <code className={css.branch}>{line.branch}</code> : null}
+                  <span className={css.ellipsis} title={line.message || undefined}>{line.session ? t('spSessionSave', { id: line.session.id, range: line.session.range }) : line.message || t('spNoMessage')}</span>
+                  {line.branch ? <code className={css.branch} title={line.branch}>{line.branch}</code> : null}
                 </>
               ) : (
                 p.totals ? null

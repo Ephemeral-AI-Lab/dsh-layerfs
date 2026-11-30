@@ -28,7 +28,7 @@
   flex-shrink: 0;
   padding: 0 6px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   color: var(--dsw-alias-label-secondary);
   line-height: 1.6;
@@ -58,7 +58,7 @@
   padding: 10px 10px 8px;
   overflow-y: auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 9px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-markdown-code-block);
   font-size: 11px;
   overscroll-behavior: contain;
@@ -71,7 +71,7 @@
 
 .command, .output {
   margin: 0;
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-family: var(--ds-font-family-code);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -81,7 +81,7 @@
 .output { max-height: 180px; overflow-y: auto; color: var(--dsw-alias-label-secondary); }
 .outputBad { color: var(--lf-tone-danger-fg); }
 
-.waiting { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-family: var(--dsw-font-mono, ui-monospace, monospace); }
+.waiting { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }
 .cursor { width: 6px; height: 11px; background: var(--lane, var(--dsw-alias-label-secondary)); opacity: 0.7; }
 
 

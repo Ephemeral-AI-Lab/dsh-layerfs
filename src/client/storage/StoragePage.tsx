@@ -23,8 +23,8 @@ import { LogsPage, type LogsT } from '../logs/index.tsx'
 import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
 import { MachineDetail } from '../machines/MachineDetail.tsx'
-import { NewSandboxDialog } from '../machines/Sandboxes.tsx'
-import { canAddMachine, shortSandbox, type MachineInfo } from '../machines/model.ts'
+import { NewSandboxDialog, machineSupportsNewSandbox, projectSupportsMachine } from '../machines/Sandboxes.tsx'
+import { canAddMachine, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { SandboxDetail } from '../machines/SandboxDetail.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { takeStorageRequest, useStorageRequest } from '../projects/navigation.ts'
@@ -34,7 +34,6 @@ import { fleetFix, type RunnableFix } from '../../shared/doctor.ts'
 import { fixCall } from './fix-call.ts'
 import { BackupFilePage, BucketPage, providerWords } from './BucketPage.tsx'
 import { StorageDialogs, type StorageDialog } from './dialogs.tsx'
-import { SandboxMachinePicker, sandboxMachines } from './SandboxMachinePicker.tsx'
 import { HomeOverview } from './HomeOverview.tsx'
 import { useHostEvents, useNow, useStorageJobs } from './hooks.ts'
 import type { StorageT } from './locale.ts'
@@ -54,6 +53,11 @@ import css from './Storage.module.css'
 import { isHostName } from '../../shared/host-machine.ts'
 
 const POLL_MS = 15_000
+
+/** Mirror NewSandboxDialog's project filter. A stopped machine can start as part of creation. */
+function sandboxMachines(view: AvailableView, projects: readonly ProjectSummary[]): MachineInfo[] {
+  return view.machines.filter((m) => machineSupportsNewSandbox(m, view) && projects.some((p) => projectSupportsMachine(p, m)))
+}
 
 /** The props the DSH `main` slot renderer gives the Storage page: Storage's `t`, and the Machines controller's face with its `t`. */
 export interface StorageMainProps extends Omit<MachinesPageProps, 't'> {
@@ -200,7 +204,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const [failed, setFailed] = useState<unknown>(undefined)
   const [listing, setListing] = useState<ReadonlySet<string>>(() => new Set())
   const [listingAll, setListingAll] = useState(false)
-  const [sandbox, setSandbox] = useState<'pick' | MachineInfo | null>(null)
+  const [sandbox, setSandbox] = useState(false)
   const [newMachine, setNewMachine] = useState(false)
 
   // One page at a time: Back and Forward over the pages visited, and the Overview's section.
@@ -406,11 +410,14 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     })
     if (id.startsWith('machine:')) return [root, sectionCrumb('machines', t('ovMachines')), machineCrumb(body, true)]
     if (id.startsWith('sandbox:')) {
-      const machine = body.slice(0, body.indexOf('/'))
       const name = body.slice(body.indexOf('/') + 1)
-      const beside: Sibling[] = sandboxes.filter((b) => (b.machine ?? '') === machine)
-        .map((b) => ({ id: `sandbox:${machine}/${b.name}`, label: shortSandbox(b.name), meta: b.project ? t('jumpBound', { project: b.project }) : undefined }))
-      return [root, sectionCrumb('machines', t('ovMachines')), machineCrumb(machine, false), { key: id, label: shortSandbox(name), id, siblings: beside }]
+      const beside: Sibling[] = sandboxes
+        .map((b) => ({
+          id: `sandbox:${b.machine ?? ''}/${b.name}`,
+          label: shortSandbox(b.name),
+          meta: [b.machine ? machineWord(b.machine) : null, b.project ? t('jumpBound', { project: b.project }) : null].filter(Boolean).join(' · ') || undefined,
+        }))
+      return [root, sectionCrumb('sandboxes', t('jumpSandboxes')), { key: id, label: shortSandbox(name), id, siblings: beside }]
     }
     if (id.startsWith('store:') || id.startsWith('project:')) {
       const storeName = id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body
@@ -453,7 +460,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     { id: 'session', label: t('addNewSession'), run: () => projectDialog.open({ mode: 'pick' }) },
     { id: 'project', label: t('newProject'), run: () => projectDialog.open({ mode: 'new' }) },
     { id: 'import', label: t('addImportFolder'), run: () => projectDialog.open({ mode: 'import' }) },
-    { id: 'sandbox', label: t('newSandbox'), disabledReason: sandboxReason, run: () => { if (!sandboxReason) setSandbox('pick') } },
+    { id: 'sandbox', label: t('newSandbox'), disabledReason: sandboxReason, run: () => { if (!sandboxReason) setSandbox(true) } },
     // from a machine's page the new Store defaults to that machine (when it runs and is not broken)
     { id: 'store', label: t('newStore'), run: () => setDialog({ kind: 'new-store', machine: active.startsWith('machine:') ? active.slice(8) : undefined }) },
     { id: 'database', label: t('connectDatabaseRow'), run: () => setDialog({ kind: 'connect' }) },
@@ -464,11 +471,9 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const dialogs = (
     <>
       <StorageDialogs api={api} t={t} dialog={dialog} view={view} onClose={() => setDialog(null)} done={refresh} onDialog={setDialog} />
-      {sandbox === 'pick' ? (
-        <SandboxMachinePicker t={t} machines={candidates} reason={sandboxReason} onPick={setSandbox} onClose={() => setSandbox(null)} />
-      ) : sandbox ? (
-        <NewSandboxDialog machine={sandbox} taken={sandboxes.map((b) => b.name)} onClose={() => setSandbox(null)} />
-      ) : null}
+      {sandbox && (
+        <NewSandboxDialog machine={null} taken={sandboxes.map((b) => b.name)} onClose={() => setSandbox(false)} />
+      )}
       {newMachine && fleet ? (
         <AddMachineDialog view={fleet} platforms={fleet.platforms} onClose={() => setNewMachine(false)} onMade={(name) => { setNewMachine(false); open(`machine:${name}`) }} />
       ) : null}
@@ -495,10 +500,10 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
         <MachineDetail key={id} name={id.slice(8)} go={mc.go} onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
           // before the Stores are read the tab says so (no empty list that the cards then replace)
           storesTab={(machine) => (!view ? <Loading label={t('readingStores')} /> : (
-            <MachineStores api={api} machine={machine} view={view} t={t} jobs={jobs} dismissed={dismissed} now={now} actionsFor={actionsFor} sandboxes={sandboxes}
+            <MachineStores machine={machine} view={view} t={t} now={now} actionsFor={actionsFor} sandboxes={sandboxes}
               busy={new Set(sandboxes.filter((b) => b.machine === machine && b.project).map((b) => b.project!.split('/')[0]!))}
               onPushHere={(m) => setDialog({ kind: 'to-machine', machine: m })} onAttachStore={(m) => setDialog({ kind: 'attach', machine: m })}
-              onOpenStore={(name) => open(`store:${name}`)} onOpenProject={(key) => open(`project:${key}`)} onBackups={(store) => setDialog({ kind: 'backups', store })} />
+              onOpenStore={(name) => open(`store:${name}`)} />
           ))} />
       )
     }
@@ -512,7 +517,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           <HomeOverview view={view} error={storage.error} t={t} setup={more.setup} now={now} doctor={doctor} jobs={jobs} dismissed={dismissed} sandboxes={sandboxes}
             onOpen={open} onRefresh={refresh} onCheckAgain={() => setChecks((n) => n + 1)}
             onNewStore={() => setDialog({ kind: 'new-store' })} onConnect={() => setDialog({ kind: 'connect' })}
-            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)}
+            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox(true) }} sandboxReason={sandboxReason}
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
               kind: 'confirm', title: t('removeProjectTitle', { name: project }), body: t('removeProjectBody'), action: t('deleteAction'), name: project,

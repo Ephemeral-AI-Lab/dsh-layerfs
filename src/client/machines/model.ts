@@ -157,6 +157,8 @@ export interface MachineSandbox {
   machine: string | null
   project: string | null
   workspaces: number | null
+  /** Mounted Workspace Branch names from `sandbox list --detail`, or null when unreadable. */
+  branches?: string[] | null
   /**
    * Whether its daemon process runs now (sandbox.list `live`, layerfs-project#164):
    * absent from a CLI without the option, `null` when LayerFS could not
@@ -170,6 +172,7 @@ export interface MachineSandbox {
 export interface MachineLive {
   name: string
   freeDisk: number | null
+  totalDisk?: number | null
   toolVersion: string | null
   worker: { protocol: string | null, bundle: string | null } | null
   error?: { code: string, message: string }
@@ -448,7 +451,7 @@ export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export'
 /** A Sandbox create the host runs in the background: the admission answer, `GET /api/sandbox-creates` and `sandbox-progress`. */
 export interface Creation {
   id: string
-  input: { project: string, name: string, machine: string, image?: string, start?: boolean }
+  input: { project: string, name: string, machine: string, image?: string, mount?: string, start?: boolean }
   phase: CreationPhase
   done?: number
   total?: number
@@ -737,7 +740,7 @@ export function storesOn(view: AvailableView, m: MachineInfo): MachineStore[] {
 /** A machine's Sandboxes from sandbox.list() (all of them; the record names 20), by project then name; one it omits still shows by name. */
 export function sandboxesOn(view: AvailableView, m: MachineInfo): MachineSandbox[] {
   const listed = view.sandboxes.filter((x) => x.machine === m.name)
-  const rows = [...listed, ...m.sandboxes.filter((b) => !listed.some((x) => x.name === b)).map((b) => ({ name: b, machine: m.name, project: null, workspaces: null }))]
+  const rows = [...listed, ...m.sandboxes.filter((b) => !listed.some((x) => x.name === b)).map((b) => ({ name: b, machine: m.name, project: null, workspaces: null, branches: null }))]
   return rows.sort((a, b) => Number(!a.project) - Number(!b.project) || (a.project ?? '').localeCompare(b.project ?? '') || a.name.localeCompare(b.name, undefined, { numeric: true }))
 }
 
@@ -1145,3 +1148,151 @@ export const overlayDirty = (d: OverlayCounts | null | undefined): boolean => !!
 
 /** One number for an overlay's changes, for badges: the larger count (a new file is one of each). */
 export const overlayCount = (d: OverlayCounts | null | undefined): number => (d ? Math.max(d.inodes, d.entries) : 0)
+
+// ---------- Sandbox UI state ----------
+
+/** The five UI states every Sandbox view shares; an unrecognized LayerFS state passes through raw. */
+export type SandboxState = 'running' | 'stopped' | 'machineDown' | 'creating' | 'deleting'
+
+export type SandboxStateInput = Pick<MachineSandbox, 'state' | 'op' | 'reason' | 'blockedBy' | 'live' | 'liveReason'> & {
+  daemon?: SandboxInfo['daemon']
+}
+
+const KNOWN_SANDBOX_STATES = new Set(['ready', 'running', 'busy', 'stopped', 'broken', 'blocked', 'unknown'])
+
+/**
+ * Derive a Sandbox's UI state from its record (`state`, `reason`, `op`),
+ * live/daemon probe (`live`, `liveReason`, `daemon`), and parent machine's state.
+ * Unrecognized future state strings pass through raw (matching `thingLook`).
+ */
+export function sandboxState(
+  sb: SandboxStateInput,
+  machine?: string | Pick<MachineInfo, 'state'> | null,
+): SandboxState | (string & {}) {
+  const op = sb.op?.name?.replace(/^[a-z_]+\./, '')
+  if (op === 'create') return 'creating'
+  if (op === 'remove' || op === 'close') return 'deleting'
+
+  const raw = sb.state || 'unknown'
+  if (!KNOWN_SANDBOX_STATES.has(raw)) return raw
+
+  const mState = typeof machine === 'string' ? machine : machine?.state
+  if (raw === 'blocked' || sb.liveReason === 'machine_stopped' || (mState != null && mState !== 'ready')) {
+    return 'machineDown'
+  }
+
+  const live = sb.live !== undefined ? sb.live : sb.daemon ? sb.daemon.startedAt != null : undefined
+  if (raw === 'broken' || live === false || raw === 'stopped') return 'stopped'
+
+  if (raw === 'ready' || raw === 'running' || raw === 'busy') return 'running'
+  if (live === true) return 'running'
+  return 'unknown'
+}
+
+// ---------- Sandbox list on-demand reads ----------
+
+/** One Sandbox's disk bytes and overlays on a machine (`GET /api/machines/:id/sandbox-space`). */
+export interface SandboxSpaceEntry {
+  name: string
+  bytes: number | null
+  overlays: number | null
+  reason?: string
+}
+
+/** `GET /api/machines/:id/sandbox-space`: per-Sandbox space on a running machine, or `unread` when not read. */
+export type MachineSandboxSpaceView =
+  | { machine: string, observedAt: number | null, sandboxes: SandboxSpaceEntry[], stale?: false | { at: number | null, code: string, message: string } }
+  | { machine: string, unread: string, stale?: { at: number | null, code: string, message: string } }
+
+/** One Workspace's live activity (`GET /api/sandbox-activity`). */
+export interface WorkspaceActivity {
+  name: string
+  ws?: string
+  branch?: string
+  running: { program: string | null, started: number }[] | null
+  changes: { files: number } | null
+}
+
+/** One Sandbox's live activity (`GET /api/sandbox-activity`). */
+export interface SandboxActivity {
+  name: string
+  state?: string | null
+  workspaces: WorkspaceActivity[] | null
+  error?: { code: string, message: string }
+}
+
+const UNREAD_REASON: Record<string, MachinesKey> = {
+  machine_stopped: 'changesUnknown',
+  unavailable: 'reasonUnavailable',
+  busy: 'reasonBusy',
+  timeout: 'reasonTimeout',
+  deadline: 'spaceDeadline',
+  no_run_folder: 'spaceNoRunFolder',
+  outside_run_root: 'spaceOutsideRunRoot',
+  record_unreadable: 'spaceRecordUnreadable',
+}
+
+function unreadReasonWords(reason: string | undefined): Words {
+  if (!reason) return w('notReported')
+  if (UNREAD_REASON[reason]) return w(UNREAD_REASON[reason])
+  if (reason.startsWith('machine_')) return w('notObservedState', { state: reason.slice('machine_'.length) })
+  return w('raw', { text: reason.replaceAll('_', ' ') })
+}
+
+/**
+ * Resolve one Sandbox row's space from its machine's `sandbox-space` read:
+ * `loading` (`—`) before the read lands, `unread` with an explanation when the
+ * machine is stopped or the Sandbox could not be measured, else `ready` with bytes/overlays.
+ */
+export function sandboxSpaceCell(
+  view: MachineSandboxSpaceView | undefined,
+  sandbox: string,
+  machineState?: string | null,
+): { status: 'loading' | 'ready' | 'unread', bytes: number | null, overlays: number | null, reason?: Words, stale?: { at: number | null, code: string, message: string } } {
+  if (machineState && machineState !== 'ready') {
+    return { status: 'unread', bytes: null, overlays: null, reason: machineState === 'stopped' ? w('changesUnknown') : w('notObservedState', { state: machineState }) }
+  }
+  if (!view) return { status: 'loading', bytes: null, overlays: null }
+  const stale = view.stale && typeof view.stale === 'object' ? view.stale : undefined
+  if ('unread' in view) return { status: 'unread', bytes: null, overlays: null, reason: unreadReasonWords(view.unread), ...(stale ? { stale } : {}) }
+  const entry = view.sandboxes.find((s) => s.name === sandbox)
+  if (!entry) return { status: 'loading', bytes: null, overlays: null }
+  if (entry.bytes == null) return { status: 'unread', bytes: null, overlays: entry.overlays, reason: unreadReasonWords(entry.reason), ...(stale ? { stale } : {}) }
+  return { status: 'ready', bytes: entry.bytes, overlays: entry.overlays, ...(stale ? { stale } : {}) }
+}
+
+/**
+ * Summarize one Sandbox row's live activity (`running` commands and uncommitted file count):
+ * `loading` (`—`) before `activity` lands, `unread` with a reason when the machine is stopped
+ * or the read could not observe changes, else `ready`.
+ */
+export function sandboxActivitySummary(
+  sandbox: Pick<MachineSandbox, 'state' | 'reason' | 'live' | 'liveReason' | 'op'>,
+  activity: SandboxActivity | undefined,
+  machineState?: string | null,
+): { status: 'loading' | 'ready' | 'unread', running: { program: string | null, started: number }[] | null, files: number | null, reason?: Words } {
+  if (sandboxCreating(sandbox) || sandbox.state === 'busy') return { status: 'loading', running: null, files: null }
+  if ((machineState && machineState !== 'ready') || sandbox.liveReason === 'machine_stopped') {
+    return { status: 'unread', running: null, files: null, reason: w('changesUnknown') }
+  }
+  if (!activity) return { status: 'loading', running: null, files: null }
+  if (activity.error || activity.workspaces === null) {
+    return { status: 'unread', running: null, files: null, reason: activity.error ? w('raw', { text: activity.error.message }) : undefined }
+  }
+  const commands: { program: string | null, started: number }[] = []
+  let runningUnknown = false
+  let files = 0
+  let filesUnknown = false
+  for (const ws of activity.workspaces) {
+    if (ws.running === null) runningUnknown = true
+    else commands.push(...ws.running)
+    if (ws.changes === null) filesUnknown = true
+    else files += ws.changes.files
+  }
+  commands.sort((a, b) => a.started - b.started)
+  return {
+    status: filesUnknown ? 'unread' : 'ready',
+    running: runningUnknown && !commands.length ? null : commands,
+    files: filesUnknown ? null : files,
+  }
+}

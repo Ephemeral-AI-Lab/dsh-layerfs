@@ -12,10 +12,18 @@ elsewhere, and adds things.
 
 On the current Home navigation bar, 1 opens Doctor, 2 opens Logs and 3 opens Settings.
 
-On a phone (480 px wide or less) the bar becomes one row: Back and Forward, the crumb you
-are on, Jump to as its icon, **+ Add**, and one **⋯ More** menu. Doctor, Logs, Settings,
-any transfer and — where the page shows one — Refresh move into **More**; everything else
-stays put.
+The bar has three widths:
+
+- **Wider than 834 px with a mouse**, the full bar. When the crumbs do not fit, the ancestors
+  fold into one **…** crumb (**Show hidden path**) that lists them; the current page is never
+  folded.
+- **641–834 px, or any touch screen wider than that**, the same parts at touch size. The crumb
+  list scrolls sideways instead of folding, and is kept scrolled to the current page.
+- **640 px wide or less (a phone)**, one row: Back, an address pill, **+** (Add), and one
+  **⋯ More** menu. The pill shows a house for Home, **…** for the ancestors and the current
+  page's name, with a search glyph; pressing it opens Jump to with the path above first.
+  Forward, Doctor, Logs, Settings, any transfer and — where the page shows one — Refresh
+  move into **More**, whose badge carries the Doctor count.
 
 ![Home navigation with 1 Doctor, 2 Logs and 3 Settings (current UI, isolated fixture data)](img/home-navigation.png)
 
@@ -28,16 +36,16 @@ The earlier multi-Store example below shows the breadcrumb switcher.
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
 | 1, 2 | Back · Forward | Arrows | Press → the previous or next Center page (up to 50 are kept) | — (local history) | Off at either end |
-| 3 | Breadcrumb | `Home › Stores › demo-starter › bookshelf` | Press a crumb → that page | — | The last crumb is the page you're on. On a touch-sized window every crumb is at least 44 px wide, so a short name is still easy to press; the current one keeps its natural width and never ends in an ellipsis, while the ancestors shrink or scroll aside and the list follows the current page |
+| 3 | Breadcrumb | `Home › Stores › demo-starter › bookshelf` | Press a crumb → that page; **…** (**Show hidden path**) → the folded ancestors | — | The last crumb is the page you're on. With a mouse, ancestors that do not fit fold into **…**. On a touch-sized window every crumb is at least 44 px wide, so a short name is still easy to press; the current one keeps its natural width and never ends in an ellipsis, while the ancestors scroll aside and the list follows the current page. On a phone the crumbs become the address pill |
 | 4 | Crumb switcher | A chevron after a crumb (**Switch from {name}**), or a caret on the current crumb, when that place has siblings | Press → a menu of its siblings (every Store, every project in this Store, …) with their kind and place → open one | — (uses what Center already read) | Only when there is more than one sibling |
 | | Transfers | **{n} transfers**, with a percentage and a progress track, while moves, backups or restores run | Press → that Store's page (one job), or a menu of them (several) | — (the jobs Center already tracks) | Hidden when nothing is running |
-| 5 | **Jump to…** | A field with **⌘K** (**Ctrl+K**); on a phone a 44 px icon | Press it or use the shortcut → **Jump to a session, project, Store, machine, Sandbox or bucket**, grouped as Projects, Stores, Machines, Sandboxes, Buckets, Pages and Sessions. Session hits show the title and ID and open the conversation. **↑ ↓ to move · Enter to open · Esc to close** | — (searches what Center already read) | **Nothing matches “{q}”**. At most 60 hits. The shortcut is off while a dialog is open |
+| 5 | **Jump to…** | A field with **⌘K** (**Ctrl+K**); on a phone the address pill | Press it or use the shortcut → **Jump to a session, project, Store, machine, Sandbox or bucket**. With an empty query it starts with **Path above** (each ancestor of this page, the nearest first, so the first hit goes up one level) and **Beside this page** (the current page's siblings), then Projects, Stores, Machines, Sandboxes, Buckets, Pages and Sessions. Session hits show the title and ID and open the conversation. **↑ ↓ to move · Enter to open · Esc to close** | — (searches what Center already read) | **Nothing matches “{q}”**. At most 60 hits. The shortcut is off while a dialog is open |
 | 6 | Refresh | A circular arrow, on every page except Home, Doctor and Logs (each has its own) | Press → the page reads its data again | The page's own reads | A dot while reading |
 | 7 | **+ Add** | **New session**, **New project**, **Import a folder**, **New Sandbox**, **New Store** (set to the machine when opened from a machine page), **Connect a database**, **New machine**, **Add bucket** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · `backup connect` · the preset's script. New project: `store create`, `project init`, `store move` | New machine and New Sandbox stay visible with the reason when unavailable |
 | | Doctor | A shield with a count badge. Title: **Doctor: {n} findings**; on a phone, in **More** | Press → `LayerFS › Doctor` ([Doctor](health.md)) | The results the host holds. When none are held, the home checks run once as Home opens: `home doctor` | Red badge for an error, amber for a warning |
 | | Logs | A list icon; on a phone, in **More** | Press → `LayerFS › Logs` ([Logs](logs.md)) | — | |
 | | Settings | A gear; on a phone, in **More** | Press → Set up LayerFS | `home get` (read) | |
-| | More | **⋯ More**, the phone's one tools menu | Press → **Doctor** with its count, **Logs**, **Settings**, **Refresh** where the page has one, and any running transfer | each item's own call | On a phone; a dot when a Doctor finding needs you, red for an error |
+| | More | **⋯ More**, the phone's one tools menu | Press → **Forward**, **Doctor** with its count, **Logs**, **Settings**, **Refresh** where the page has one, and any running transfer | each item's own call | 640 px or less; a badge with the Doctor count, red for an error |
 
 ![A crumb's switcher](img/home-crumb-switcher.png)
 
@@ -90,7 +98,7 @@ status line.
 | **Finish setting up LayerFS** (after you chose **Later**) | Warning | **Set up LayerFS…** → the dialog | `home get` | Clears when setup is complete |
 | A failed job: **{what} {place} failed while {phase}**, **Push to {place} failed while {phase} · Store stays on this computer**, **Interrupted · final result unavailable**, **Outcome unknown · inspect the Store** | Danger | The [fix button](#fix-buttons) (**Start {name}**, **Restart {name}**, **Compact {name}**, **Save a login…**, **Connect again…**, **Run the {n}-step fix…**), or **Open {name}** (the Sandbox holding the Store), or **Retry** (**Retry push** when a move already pulled to this computer). **Dismiss** | The fix's calls (for example `machine start`). **Retry** repeats the job (`store move`, …); **Retry push** pushes from this computer without pulling again | Clears after a later success (including a push after a failed move), when the Store is removed, or on Dismiss |
 | **{kind} can’t run here now: {reason}** | Warning | **Open** → the machine | — | Clears when the platform is available |
-| **{machine}'s worker is not answering[, so {stores} cannot open]** | Danger | **Open**. **Stop {machine}** → **Confirm: stop {machine}** (shuts down {machine}'s VM and records it as stopped) | `machine stop` | Clears when the worker answers |
+| **{machine} is not answering[, so {stores} cannot open]** | Danger | **Open**. **Stop {machine}** → **Confirm: stop {machine}** (shuts down {machine}'s VM and records it as stopped) | `machine stop` | Clears when the machine answers |
 | **{machine}’s VM is gone[, so {stores} cannot open]** | Danger | The fix, or **Open** | The fix's calls | |
 | **{machine}’s record is out of date…** | Danger | **Open** | — | Clears when the record is updated |
 | **{machine} needs you** | Danger | **Open** | — | |
@@ -122,6 +130,8 @@ always opt into `corner-shape: round` so they render as true circles rather than
 | The backups badge | **No backup** as a plain word, no dot; a current backup's dot is green | A red dot for a problem backup, a grey one when a backup is out of date or could not be read |
 | A Doctor row | **OK** as a word, no dot before it | The row's check marks keep their dots (plain green passed, glowing amber notice, glowing red failed, plain grey not checked) |
 | A machine row or card | **Running** / **Stopped** as words | **Needs repair**, **Docker not running**, **Unavailable** keep their state colour |
+| A Sandbox | **Running** with a green dot, **Creating** / **Deleting** | **Stopped unexpectedly** keeps a red dot; **Machine stopped** a grey one (its machine is stopped, nothing is broken) |
+| A Home tab | The count alone | A dot and a count per kind of trouble after the total: red **stopped unexpectedly** or a Store with errors, grey **on a stopped machine** / **stopped**, amber **almost full** or a Store with warnings; hover or focus lists the names |
 
 ## Disabled buttons that say why
 
@@ -137,7 +147,7 @@ shows its reason in a tooltip on hover or keyboard focus.
 - **Menu items:** the Store menu's **Push to…**, **Pull to this computer**, **Move to another
   machine…**, **Back up to…**, **Back up now · *bucket*/*file*** and **Compact…**; the
   PostgreSQL login group's **Remove login** (off while a Store uses the login); the
-  machine menu's **Restart worker** (when its fix needs `--force`) and **Remove…**; the
+  machine menu's **Restart to update** (when its fix needs `--force`) and **Remove…**; the
   nav bar's **+ Add**.
 - **No reason, because they are always pressable:** **Disconnect** (a Store's, a machine's
   or a bucket's) and a Store menu's **Remove…** confirm before they act instead.
@@ -225,8 +235,9 @@ How the tree loads, so you know what you're looking at while it fills in:
 
 ## Store card
 
-A machine's Stores tab shows one card per Store. Home › Stores shows the same parts as an
-accordion row; the row's ⋯ holds the foot action.
+Home › Stores shows these parts as an accordion row; the row's ⋯ holds the foot action. A
+machine's Stores tab only lists its Stores by name, projects and size, and leads to the Store
+page ([Store › Machine › Stores tab](store.md#machine--stores-tab)).
 
 ![A Store card, numbered](img/store-card.png)
 
@@ -234,7 +245,7 @@ accordion row; the row's ⋯ holds the foot action.
 |---|---|---|---|---|---|
 | 1 | Name | Glyph and Store name | Click → the [Store page](store.md) | `store list` (read) | |
 | 2 | ⋯ | The [Store menu](#store-menu) | See the Store menu | per row | |
-| | Figure | SQLite: file size and **last write** *when*. PostgreSQL: packed bytes (or **n projects**) and the database name. Hover for the server and **Database id** | — | `store list`; for PostgreSQL also `store get --with stats` (read) | **Size unknown**. A size that may be out of date reads **size seen** *when*, with the tip **…its machine is stopped** or **…does not answer now**. Refused stats show `—` |
+| | Figure | SQLite: file size and **last write** *when*. PostgreSQL: packed bytes (or **n projects**) and the database name. Hover for the server and **Database id** | — | `store list`; for PostgreSQL also `store get --with stats` (read) | **Size unknown**. A size that may be out of date reads **last read** *when*, with the tip **…its machine is stopped** or **…does not answer now**. Refused stats show `—` |
 | 3 | **Stored on** chip (SQLite, on Home rows) | The machine (`macos-host` too) and its glyph | Click → the machine page | `home get` (read) | A red dot when the machine is broken; otherwise none (a stopped machine is a word on the chip's tip, not a dot) |
 | 4 | Project rows | Up to three projects (one while a status shows), each with packed bytes and a share bar | Click → the project page | `project list`, `project stats`, `branch get` (read; polled every 2 s while counting) | **Reading…**, `—` with **Not counted here**, **No commits since Init**, **No projects · Add project** (`project init`) |
 | | Status row | Shows only when something is happening: a running or just-ended [job card](#job-card), **Another client runs …**, or a word saying what needs you (**Waiting on docker**, **Broken · …**) with its one action (**Start** *m*, a [fix](#fix-buttons), or **Repair** *m*). Only a failure keeps a dot ([Status words and dots](#status-words-and-dots)) | That action | `machine start`, or the fix's call | |
@@ -309,7 +320,9 @@ Used by:
 - **Compact…** (plain, `store compact`).
 - Bucket **Disconnect** (`backup disconnect`).
 - Project **Delete** (typed name, `project delete`).
-- **Close Sandbox** / **Delete Sandbox** / **Force delete Sandbox** (Project › Sandboxes, Machine › Sandboxes, Sandbox page; `sandbox remove` / `sandbox remove --force`).
+- **Close Sandbox** (Project › Sandboxes; `sandbox remove`).
+- **Delete Sandbox *name*?** from the Sandbox page head's ⋯, the [Sandbox list](#sandbox-list), its Peek and a stopped Sandbox's page: **Will be lost** (each Workspace's uncommitted changes with their files and size, a running command that will be interrupted, or **No uncommitted changes; nothing will be lost**) and **Not affected** (committed work on its Branches, **Frees *size* of disk space**). The name is asked for only when something would be lost or the changes could not be read; **Also unmount Workspaces and stop running commands** shows when a command runs or after a refusal (`sandbox remove` / `sandbox remove --force`).
+- **Stop *machine*?** from every Stop button and menu item (plain, `machine stop`).
 - Logs **Reset…** (`logs.reset`).
 - Doctor **Delete project** (`project delete`).
 - Fix chains that remove data (typed name).
@@ -326,6 +339,18 @@ Two dialogs take the whole phone: the [call detail](logs.md#call-detail) and
 [confirm dialog](#confirm-dialog) is a bottom sheet; the
 [project dialog](entry-points.md#project-dialog) keeps the shell's card and grows to the
 height the shell allows, with its head and its footer fixed.
+
+## Mouse and touch layouts
+
+Every Center page has two sets of rules. A window wider than 834 px with a mouse gets the
+desktop layout. A touch screen of any width (a coarse pointer), or any window 834 px wide or
+less, gets the touch layout on top of it: 44 px targets, 16 px text in fields so a phone does
+not zoom, no text under 12 px, and rows that wrap instead of overflowing. The touch layout
+only changes sizes and arrangement; what a control does is the same in both. Some places
+rearrange more: the [nav bar](#nav-bar) at 834 and 640 px, Home's Stores tab (the
+**Stores** / **Buckets** switch and the **SQLite** / **PostgreSQL** switch take a row
+each), and the Sandbox list's [Peek](#sandbox-list), which becomes a drawer. When you check
+a change to one of these pages, look at both.
 
 ## Fix buttons
 
@@ -358,40 +383,50 @@ fix instead. If a fix is itself refused, its refusal shows without a further fix
 
 ## Machine menu
 
-The machine's ⋯ menu. It is on the machine page's head and on each row of the
-[Machines board](machine.md#machines-board), where it starts with **Open**. Every power item
-is protected against stray clicks: a press that lands just after the item changed under
-your pointer does nothing.
+The machine's ⋯ menu on each row of the [Machines board](machine.md#machines-board)
+(**More for *name***). Every power item is protected against stray clicks: a press that lands
+just after the item changed under your pointer does nothing. The machine page's head has a
+shorter menu of its own, **Machine actions**: **Diagnose**, **Force stop…**, **Update
+settings…** and **Remove machine…**, with power on the head's own button (see
+[Machine › Overview](machine.md#overview)).
 
 ![The machine menu](img/machine-menu.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| **Open** | On the board only | Opens the machine page | — | |
-| **Start worker (docker)** / **Stop worker (docker)** / **Start (name)** / **Stop (name)** | The power action that fits the machine's state | Starts the machine (with startup progress) or stops it | `machine start` / `machine stop` | Off while another power action runs |
-| **Restart worker (name)**, plus **Stop worker** / **Stop (shut down the VM)** | Replaces the item above when the worker is down (not answering, outdated, unreachable) | **Restart** runs the fix LayerFS suggests. **Stop** stops the machine | `machine get`, then `machine stop` and `machine start` (or just `machine start`); `machine stop` | **Restart** is off when LayerFS's fix needs `--force` because Sandboxes are on the machine. Hover for the reason |
+| **Open** | | Opens the machine page | — | |
+| **Start (name)** / **Stop (name)** | The power action that fits the machine's state | Starts the machine (with startup progress). **Stop** first asks **Stop *name*?** (**Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.**) → **Stop** | `machine start` / `machine stop` | Off while another power action runs |
+| **Restart to update (name)**, plus **Stop** / **Stop (shut down the VM)** | Replaces the item above when LayerFS on the machine is down (not answering, outdated, unreachable) | **Restart** runs the fix LayerFS suggests. **Stop** stops the machine | `machine get`, then `machine stop` and `machine start` (or just `machine start`); `machine stop` | **Restart** is off when LayerFS's fix needs `--force` because Sandboxes are on the machine. Hover for the reason |
 | **Force stop…** (red) | When the CLI's `machine stop` accepts force and the machine is running or holds Sandboxes. Not for ssh or Firecracker machines | **Force stop *name*?** → **Force stop** | `machine stop --force` | |
 | **Update settings…** | Docker machines only | **Update settings** (Docker socket: Automatic or a socket it found) → **Save** | `machine update docker --docker <socket>` (empty means Automatic) | |
 | **Remove…** (red, set apart) | | **Remove *name* and its disk?** If the machine still holds Sandboxes or Stores, it lists them, asks you to **Type *name* to confirm**, then shows **Remove everything** | `sandbox remove --force` for each Sandbox, `store remove` for each Store, then `machine remove` | Built-in machines: off with **Built in · can’t be removed**, unless LayerFS's own fix is to remove the record. Also off for a record that can't be read, and while an action runs |
 
-## Sandbox card
+## Sandbox list
 
-One Sandbox on a machine's [Sandboxes tab](machine.md#sandboxes). Sandboxes that need you
-come first, with a warning edge.
+One table of Sandboxes, used by Home's [Sandboxes tab](home.md#sandboxes) (every machine)
+and a machine's [Sandboxes tab](machine.md#sandboxes) (that machine, without the Machine
+column). A row says what the Sandbox is doing and what would be lost; pressing it opens the
+Peek on the right. Sandboxes that need you are grouped first.
 
-![A Sandbox card](img/machine-sandbox-card.png)
+![A Sandbox row (1) with its Peek open on the right (2)](img/home-sandbox-peek.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Name | Dot, glyph and name | Opens the [Sandbox page](sandbox.md) | — | |
-| State chip | **Running**, **Daemon not running**, **Needs repair**, … Hover for LayerFS's message | — | `sandbox list` (read) | |
-| ⋯ | **Delete Sandbox…** (or **Read Sandbox** after a delete whose result is unclear), **Force delete Sandbox…** | Opens a [confirm](#confirm-dialog) | `sandbox remove` / `sandbox remove --force` (`sandbox get` for **Read Sandbox**) | **Delete** is off while an operation runs |
-| Sub line | Project · **up *time*** · ***n* Workspaces** | — | the metrics sampler; `sandbox list` | No Workspace count when the list doesn't report one |
-| **Image** | The image's name, linking to the Images tab, or a short id when the name is unknown | → the Images tab | `machine images` (read) | Not shown for the macOS host machine |
-| Figures | **Processor** (*n* **of** *cpus*), **Memory**, **On disk** (a bar split into Workspace changes, the Sandbox's own files, and runtime and log) | — | the sampler's `machine stats`; `machine stats --with space` (read) | A dash, with the reason, when a figure is unknown. For host processes: **Processor and memory not read: *why*.** |
-| Gone / broken notice | **Folder kept on disk** (*size*) or **Unusable · records kept** | **Close** | `sandbox remove` | Takes the place of the figures |
-| **Terminals** / **Files** | | Opens the Sandbox page on Workspaces or on Files | — | Hidden when the Sandbox is gone |
-| Closed card | Under the **Closed** filter: **closed *time***, how long it ran, peak memory | Name → the Sandbox page | — (sampler memory) | Only for Sandboxes closed within the last hour |
+| Search | **Search Sandboxes, projects, branches or machines** | Type → matching rows | — (filters rows already read) | **No matching Sandboxes** with **Clear filters** |
+| Filter | **All** *n*, **Running** *n*, **Needs attention** *n* | Press → only those | — (view state) | |
+| **Sort** | **Recent activity**, **Name**, **Space used** | Pick → reorders inside each group | — | |
+| Groups | **Needs attention** (stopped unexpectedly) above **Everything else** | — | — | Only when something needs attention |
+| **Sandbox** | Name, state, project and **branch *b*** (or **branches …**) | — | `sandbox list` (read, in `GET /api/machines`: its Branches) | **Running**, **Stopped unexpectedly** (red), **Machine stopped** (grey), **Creating**, **Deleting**; **Branches unreadable** |
+| **Activity** | **Running *cmd* · *time***, **Idle for *time***, **Stopped unexpectedly *ago***, **Waiting for its machine**, **Preparing its image** | — | `sandbox get --detail` for running rows on screen (read, `GET /api/sandbox-activity`, at most 50 at a time) | Read only for the rows you can see; again every 15 s while the page shows |
+| **Uncommitted** | **Clean**, **1 file**, ***n* files**, or ***size* changed**; **…, view only** on a stopped Sandbox | — | `workspace status --detail` per Workspace of a running Sandbox (read, same request); size from `machine stats --with space` | **Unknown while its machine is stopped** |
+| **Space** | The Sandbox's disk use | — | `machine stats --with space` (read, `GET /api/machines/:id/sandbox-space`, kept a minute) | A stopped machine is not asked |
+| ⋯ **More** | **Terminal**, **Files**, **View details**, **Machine details**, **Copy name**, **Delete…** | As named; **Delete…** → the [Delete Sandbox](#confirm-dialog) dialog | `sandbox remove` (`--force`) | |
+| Creating row | A Sandbox being created: its phase and a bar while the image copies | Failed: **Retry**, **Free space**, LayerFS's fix, or dismiss | **Retry**: `sandbox create` | |
+| Peek | The pressed row's summary: state, project, machine, **Activity**, each Workspace with its Branch and uncommitted changes, **Space**; for a stopped Sandbox one line on what is left (***name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.**, or ***machine* is stopped; *name* can be used once it starts.**) | **Terminal**, **Files**, **View details** → the Sandbox page on that tab; **Machine details**; **Delete…**. **↑ ↓** moves to the next row, **Esc** closes | — (what the row already read) | A drawer over the list on narrow windows |
+
+The list keeps what it drew while it reads again, and a page change cancels reads no longer
+needed. Empty: **No Sandboxes yet** — "A Sandbox is an isolated place to run a project’s
+commands. Create one and mount a branch to start." — with **New Sandbox**.
 
 ## Terminal pane
 
@@ -414,12 +449,12 @@ the transcript is read again every 1.5 s.
 
 ## Log pane
 
-The machine's [Worker log](machine.md#worker-log) and a Sandbox's
-[Daemon log](sandbox.md#daemon-log). The log is read one request at a time, only while the
+The machine's [Log](machine.md#log) tab and a Sandbox's
+[Log](sandbox.md#log) tab. The log is read one request at a time, only while the
 tab is showing and the window is visible: every 2 s, slowing to every 10 s while nothing
 new arrives.
 
-![The Worker log](img/machine-log.png)
+![The machine's Log](img/machine-log.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|

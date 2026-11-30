@@ -10,15 +10,13 @@ import type { SandboxSpace } from './space.ts'
 export type MachineTab = 'overview' | 'sandboxes' | 'stores' | 'images' | 'files' | 'log'
 
 /**
- * The tabs a machine page has, in order: Images needs a machine that keeps
- * Sandbox image copies (Stage 1, not the macOS host machine), Files machine.files,
- * Worker log machine.log and a worker log. The hour of processor and memory
- * is on the Overview, where the disk goes a dialog from it (no Usage or Disk
- * tab).
+ * The tabs a machine page has, in order:
+ * Overview, Sandboxes (2nd, most visited), Images (Stage 1, not macOS host),
+ * Files (machine.files), Log (machine.log and machine supports log), Stores.
  */
 export function machineTabs(has: { images: boolean, files: boolean, log: boolean }): MachineTab[] {
-  return ['overview', ...(has.images ? ['images' as const] : []),
-    ...(has.files ? ['files' as const] : []), 'sandboxes', 'stores', ...(has.log ? ['log' as const] : [])]
+  return ['overview', 'sandboxes', ...(has.images ? ['images' as const] : []),
+    ...(has.files ? ['files' as const] : []), ...(has.log ? ['log' as const] : []), 'stores']
 }
 
 /** What the Sandboxes tab needs of one sampler row (metrics.ts `sandboxTable`): its memory now, null when not read. */

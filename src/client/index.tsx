@@ -25,6 +25,7 @@ import './ui/tones.module.css'
 // Responsive scale: the one place the plugin's touch sizes and safe-area
 // tokens live (ui/responsive.css). Loaded once for every plugin surface.
 import './ui/responsive.css'
+import './ui/radius.module.css'
 
 export const inject = ['slots', 'locale', 'remote', 'layout']
 

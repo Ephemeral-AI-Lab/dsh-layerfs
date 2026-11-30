@@ -15,7 +15,7 @@
   max-width: 100%;
   padding: 2px;
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-module-platform);
 }
 
@@ -26,7 +26,7 @@
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lf-radius-control);
   background: none;
   font: inherit;
   font-size: 12.5px;
@@ -42,6 +42,7 @@
 }
 
 .count {
+  font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -61,7 +62,7 @@
   min-width: 0;
   padding: 12px 14px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -297,7 +298,7 @@ button.storeName {
 .inline:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
   outline-offset: 1px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
 }
 
 /* ---------- no bucket yet ---------- */
@@ -306,9 +307,9 @@ button.storeName {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -318,7 +319,7 @@ button.storeName {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
 }
@@ -344,8 +345,27 @@ button.storeName {
 }
 
 /* Touch: the bucket name, every file row, Restore, the store link and the
-   foot's verbs are thumb targets. */
+   foot's verbs are thumb targets; cards sit below the shared Stores/Buckets row. */
 @media (pointer: coarse), (max-width: 834px) {
+  .stack {
+    display: contents;
+  }
+
+  .seg {
+    order: 1;
+    min-width: 0;
+  }
+
+  .grid,
+  .emptyCard {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+    box-sizing: border-box;
+  }
+
   .seg button {
     min-height: var(--lfs-tap, 44px);
   }

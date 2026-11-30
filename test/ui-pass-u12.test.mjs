@@ -330,7 +330,7 @@ test('review NOTE-1: the settle is visible (off and aria-disabled, one re-render
   const ui = src('src/client/ui/index.tsx')
   assert.match(ui, /const settling = settleMs > 0 && !pressAllowed\(seen\.current, identity, Date\.now\(\), settleMs\)/)
   assert.match(ui, /setTimeout\(\(\) => rerender\(\(n\) => n \+ 1\), Math\.max\(0, seen\.current\.at \+ settleMs - Date\.now\(\)\) \+ 5\)/, 'one timer re-render at at + settleMs')
-  for (const [file, n] of [['src/client/machines/parts.tsx', 5], ['src/client/storage/HomeOverview.tsx', 2], ['src/client/storage/HomeCards.tsx', 1], ['src/client/ui/index.tsx', 1]]) {
+  for (const [file, n] of [['src/client/machines/parts.tsx', 4], ['src/client/storage/HomeOverview.tsx', 2], ['src/client/storage/HomeCards.tsx', 1], ['src/client/ui/index.tsx', 1]]) {
     assert.equal((src(file).match(/aria-disabled=\{guard\.settling \|\| undefined\}/g) ?? []).length, n, file)
     assert.ok((src(file).match(/disabled=\{[^}]*guard\.settling\}/g) ?? []).length >= n, `${file} visibly off`)
   }
@@ -455,7 +455,7 @@ test('U12b FAIL-2: the Store page and Store cards word an in-use job like Home: 
   assert.doesNotMatch(panel, /function JobFix|<JobFix/, 'no second (fix) action beside Retry')
   assert.match(panel, /mc\.useMachines\(\(s\) => \(s\.data\?\.available \? s\.data\.sandboxes : NONE\)\)/)
   assert.match(panel, /onOpen=\{mc\.openStorageTab\}/)
-  for (const file of ['src/client/storage/StorePage.tsx', 'src/client/storage/MachineStores.tsx']) assert.match(src(file), /<JobPanel job=/, file)
+  assert.match(src('src/client/storage/StorePage.tsx'), /<JobPanel job=/)
 })
 
 test('U12b FAIL-3: a refused image tip has digests cut (no raw message), and Open Sandboxes is its one action when in use', () => {
@@ -614,10 +614,6 @@ test('M9: a lost VM (missing) is "VM gone": not worker down, no Stop or Restart,
 
 test('R2-2: a broken Store shows its red dot, a stopped machine omits the idle dot, and both show word, tip and fix; its size tip says stopped, not "does not answer"', () => {
   const ms = src('src/client/storage/MachineStores.tsx')
-  const status = ms.slice(ms.indexOf('function StoreStatus'), ms.indexOf('function SqliteCard'))
-  assert.match(status, /const tone = storeNoticeTone\(s, machineState\)/)
-  assert.match(status, /\{tone === 'danger' \? <StatusDot state="error" size=\{8\} \/> : null\}/)
-  assert.match(status, /const tip = useStoreTip\(s, t\) \?\? s\.fix \?\? undefined/)
   assert.match(ms, /t\(stoppedBlock\(s\) \? 'msSizeStaleStoppedTitle' : 'msSizeStaleTitle'/)
   const card = src('src/client/storage/StoreCard.tsx')
   assert.match(card, /\(s\.state === 'broken' \|\| s\.state === 'blocked'\) \? resolveFix\(fixes, s\.fix\)/)
@@ -632,8 +628,10 @@ test('M5: the record-only remove names the Stores it holds', () => {
 })
 
 test('M8/M1: Delete Sandbox titles and the platform Create name their resource', () => {
-  for (const lang of ['en', 'zh']) for (const key of ['deleteTitle', 'forceDeleteTitle']) assert.match(M.machineLocales[lang][key], /\{name\}/, `${lang} ${key}`)
-  assert.match(src('src/client/machines/Sandboxes.tsx'), /t\(confirm === 'force' \? 'forceDeleteTitle' : 'deleteTitle', \{ name \}\)/)
+  for (const lang of ['en', 'zh']) assert.match(M.machineLocales[lang].delTitle, /\{name\}/, `${lang} delTitle`)
+  assert.match(src('src/client/machines/DeleteSandbox.tsx'), /title=\{t\('delTitle', \{ name \}\)\}/)
+  assert.match(src('src/client/machines/Sandboxes.tsx'), /<DeleteSandboxDialog name=\{name\}/)
+  assert.match(src('src/client/machines/SandboxHeader.tsx'), /<DeleteSandboxDialog\b/)
   assert.match(src('src/client/machines/AddMachineDialog.tsx'), /aria-label=\{t\('createPlatformNamed', \{ platform: kind\(p\.platform\) \}\)\}/)
   for (const lang of ['en', 'zh']) assert.match(M.machineLocales[lang].createPlatformNamed, /\{platform\}/)
 })
@@ -654,9 +652,6 @@ test('K FAIL 1 (R2-2): a Store blocked by its stopped machine (fix null) reads <
   assert.match(press, /disabled=\{guard\.settling\} aria-disabled=\{guard\.settling \|\| undefined\} aria-label=\{t\('startMachineNamed', \{ machine \}\)\}/)
   assert.match(press, /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); onStart\(\) \}\)\}/)
   // the existing Store start (StoragePage's StoreActions.start), so no new machine-start press site (u11 NOTE 3 list unchanged)
-  const ms = src('src/client/storage/MachineStores.tsx')
-  assert.match(ms, /<StoreAction store=\{s\} t=\{t\} onStart=\{onStart\} machineState=\{machineState\} \/>/)
-  assert.equal((ms.match(/words=\{notice\} onStart=\{on\.start\} machineState=\{machineState\} \/>/g) ?? []).length, 1, 'the sqlite card only')
   for (const lang of ['en', 'zh']) {
     assert.match(M.storageLocales[lang].cardMachineStopped, /\{machine\}/)
     assert.match(M.storageLocales[lang].waitingOnMachineTip, /\{machine\}[^]*\{store\}/)
@@ -676,20 +671,20 @@ test('every machine start/stop/restart press sits behind the press guard (no exc
     ['src/client/storage/dialogs.tsx', /<StartFirst names=\{stopped\} start=\{\((?:m|name)\) => startMachine\(api, (?:m|name)\)\}/],
     ['src/client/machines/MachineImages.tsx', /disabled=\{restarting\.pending !== null \|\| restartGuard\.settling\} aria-disabled=\{restartGuard\.settling \|\| undefined\} onClick=\{restartGuard\(\(\) => void restarting\.restart\(\)\)\}/],
     ['src/client/machines/ImageMenu.tsx', /if \(id === RESTART\) \{ restartGuard\(\(\) => void restarting\.restart\(\)\)/],
-    ['src/client/machines/parts.tsx', /disabled=\{pending !== null \|\| guard\.settling\} aria-disabled=\{guard\.settling \|\| undefined\}\n\s*onClick=\{guard\(\(\) => void run\('stop', \{ kind: 'stop', name: m\.name, force: true \}\)/],
+    ['src/client/machines/parts.tsx', /const guard = usePressGuard\(`force-stop:\$\{m\.name\}:\$\{m\.state\}`\)[\s\S]{0,600}?run\('stop', \{ kind: 'stop', name: m\.name, force: true \}, \{ rethrow: true \}\)/],
   ]
   for (const [file, re] of sites) assert.match(src(file), re, file)
   const dialogs = src('src/client/storage/dialogs.tsx')
   assert.equal(dialogs.match(/<StartFirst names=\{stopped\} start=\{\((?:m|name)\) => startMachine\(api, (?:m|name)\)\}/g)?.length, 3)
   assert.doesNotMatch(dialogs, /\/machines\/[^`'"\n]*\/start\b/, 'no raw /start request bypassing StartFirst')
-  // the machine menu's power items: every onSelect that runs start/stop/restart goes through guarded()
+  // the machine menu's power items: every onSelect that runs start/stop/restart or opens Stop confirmation goes through guarded()
   const parts = src('src/client/machines/parts.tsx')
   const menu = parts.slice(parts.indexOf('export function MachineMenu'), parts.indexOf('{forceStopOf('))
   assert.equal((menu.match(/onSelect=\{\(\) => \{ close\(\); void run\(/g) ?? []).length, 0, 'no unguarded power item')
-  assert.equal((menu.match(/onSelect=\{guarded\(\(\) => \{ close\(\); void run\(/g) ?? []).length, 3)
+  assert.equal((menu.match(/onSelect=\{guarded\(\(\) => \{ close\(\);/g) ?? []).length, 3)
   assert.equal((menu.match(/guard\.settling\}/g) ?? []).length, 3)
   // the earlier sites keep theirs: power button, fix button, Home need actions, Restart worker card, FixAction
-  assert.match(parts, /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); void run\(power,/)
+  assert.match(parts, /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); if \(power === 'stop'\) setConfirmStop\(true\); else void run\('start',/)
   assert.match(src('src/client/storage/HomeOverview.tsx'), /onClick=\{guard\(\(\) => \{ if \(n\.secondary!\.confirm && !armed\) setArmed\(true\); else go\(n\.secondary!\.run\) \}\)\}/)
   assert.match(src('src/client/storage/HomeCards.tsx'), /onClick=\{guard\(\(\) => \{ setBusy\(true\)/)
 })

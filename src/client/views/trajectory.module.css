@@ -68,7 +68,7 @@
   padding: 0 10px;
   gap: 6px;
   border: 0.5px solid transparent;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   cursor: pointer;
@@ -151,7 +151,7 @@
   padding: 0 10px;
   gap: 6px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--lf-radius-field);
   color: var(--dsw-alias-label-tertiary);
   background: var(--dsw-alias-bg-layer-1);
   transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -268,7 +268,7 @@
   height: 14px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--lf-radius-token);
   opacity: 0.9;
   cursor: pointer;
   transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -281,7 +281,7 @@
 .tick {
   width: 5px;
   margin-left: -2.5px;
-  border-radius: 3px;
+  border-radius: var(--lf-radius-token);
 }
 
 .bar:disabled,
@@ -323,7 +323,7 @@
 .body {
   min-width: 0;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--lf-radius-card);
   overflow: hidden;
   background: var(--dsw-alias-settings-card-fill);
 }
@@ -451,7 +451,7 @@
   height: max(18px, var(--lfs-tap, 18px));
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   background: none;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -498,7 +498,7 @@
   max-width: 100%;
   height: 20px;
   padding: 0 5px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   overflow: hidden;
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-module-platform);
@@ -646,7 +646,7 @@
   flex: none;
   padding: 0 5px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-pill);
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 16px;
@@ -697,7 +697,7 @@
   min-width: 16px;
   box-sizing: border-box;
   padding: 0 5px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-pill);
   color: var(--dsw-alias-label-tertiary);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
@@ -767,7 +767,7 @@
 
 .refused {
   padding: 1px 6px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--lf-tone-warning-fg);
 }
@@ -784,7 +784,7 @@
   box-sizing: border-box;
   padding: 0 5px;
   border: 0.5px solid transparent;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-module-platform);
   font-family: var(--ds-font-family-code);
@@ -934,7 +934,7 @@
   bottom: 0;
   left: 9px;
   height: 2px;
-  border-radius: 1px 1px 0 0;
+  border-radius: var(--lf-radius-pill) var(--lf-radius-pill) 0 0;
   background: var(--dsw-alias-state-business-primary);
   content: '';
 }
@@ -986,7 +986,7 @@
   padding: 8px 10px;
   overflow-x: auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-2);
   font: 11px/17px var(--ds-font-family-code);
@@ -1084,7 +1084,7 @@
 .delta_removed,
 .delta_changed {
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-weight: 550;
   line-height: 15px;
@@ -1169,7 +1169,7 @@
   justify-content: center;
   box-sizing: border-box;
   height: 14px;
-  border-radius: 999px;
+  border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 10px;
   font-weight: 700;
@@ -1238,7 +1238,7 @@
   align-items: center;
   padding: 0 5px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 10.5px;
@@ -1269,7 +1269,7 @@
   padding: 6px 0;
   overflow-x: auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-1);
   font: 11px/17px var(--ds-font-family-code);

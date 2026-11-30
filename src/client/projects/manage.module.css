@@ -31,7 +31,7 @@
   margin: 0;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -57,6 +57,10 @@
   gap: 6px;
   min-width: 0;
   color: var(--dsw-alias-label-secondary);
+}
+
+.meta {
+  display: contents;
 }
 
 .span2 {
@@ -123,7 +127,63 @@
     column-gap: 10px;
   }
 
-  .row > :nth-child(5) {
+  .headRow,
+  .more {
+    font-size: 12px;
+  }
+
+  .sessions {
     visibility: hidden;
+  }
+}
+
+/* Phone: header columns cannot align above narrow cells; stack Store and Machine
+   underneath Project + Last on a second line so names stay readable at 375px. */
+@media (max-width: 640px) {
+  .headRow {
+    display: none;
+  }
+
+  .item {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      'check name last'
+      '. meta meta';
+    row-gap: 4px;
+    column-gap: 8px;
+    height: auto;
+    min-height: var(--lfs-tap, 44px);
+    padding-block: 10px;
+  }
+
+  .item > :first-child {
+    grid-area: check;
+  }
+
+  .item > :nth-child(2) {
+    grid-area: name;
+  }
+
+  .sessions {
+    display: none;
+  }
+
+  .last {
+    grid-area: last;
+  }
+
+  .meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-width: 0;
+  }
+
+  .meta .cell {
+    flex: 0 1 auto;
+    font-size: 12px;
   }
 }

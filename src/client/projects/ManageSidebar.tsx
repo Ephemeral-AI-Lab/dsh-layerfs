@@ -92,8 +92,8 @@ export function ManageSidebar({ t, data, onClose }: { t: ListT, data: SidebarDat
             <span className={clsx(css.tileBox, e.shown && css.tileBoxOn)} aria-hidden="true">{e.shown ? <IconCheckOutlineRegular size={10} /> : null}</span>
             <span className={table.cell}><span className={table.mark}><LayerfsGlyph size={14} /></span><span className={table.name}>{label(row)}</span></span>
             {e.removed
-              ? <span className={clsx(table.cell, table.span2, table.muted)}>{t('removedFromLayerfs')}</span>
-              : <>
+              ? <span className={table.meta}><span className={clsx(table.cell, table.span2, table.muted)}>{t('removedFromLayerfs')}</span></span>
+              : <span className={table.meta}>
                 <span className={table.cell} title={`${storeNameOf(row)} · ${t(storeKind(e.item) === 'postgresql' ? 'kindPg' : 'kindSqlite')}`}>
                   <StoreKindGlyph kind={storeKind(e.item)} size={13} /><span className={table.text}>{storeNameOf(row)}</span>
                 </span>
@@ -101,8 +101,8 @@ export function ManageSidebar({ t, data, onClose }: { t: ListT, data: SidebarDat
                   {machine ? <><MachineMark machine={machine} ctx={ctx} size={13} /><span className={table.text}>{machineLabel(machine, ctx)}</span></> : <span className={table.muted}>—</span>}
                   {more.length ? <span className={table.more}>{t('moreMachines', { n: more.length })}</span> : null}
                 </span>
-              </>}
-            <span className={clsx(table.num, !e.sessions && table.muted)}>{e.sessions || '—'}</span>
+              </span>}
+            <span className={clsx(table.num, table.sessions, !e.sessions && table.muted)}>{e.sessions || '—'}</span>
             <span className={clsx(table.num, table.last, !e.last && table.muted)}>{lastWords(e)}</span>
           </button>
         })}

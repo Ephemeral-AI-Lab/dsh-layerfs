@@ -39,6 +39,10 @@ import { SandboxCreates, type Report } from './sandbox-creates.ts'
 
 /** Calls in flight at once for one answer (stats, diffs). */
 const WIDTH = 4
+/** Maximum concurrent CLI processes for on-demand Sandbox activity reads across the host. */
+const ACTIVITY_CONCURRENCY = 4
+/** Maximum Sandboxes accepted in one on-demand activity request (visible screen rows). */
+export const ACTIVITY_LIMIT = 50
 /** Commits whose changed paths are kept: a Commit never changes. */
 const KEEP_CHANGES = 5000
 /** Default and largest Commits per answer. */
@@ -222,8 +226,55 @@ export interface RunningCommand {
   session?: unknown
 }
 
-/**
- * A Workspace's running commands (2.0 `sandbox get --detail`: `commands`,
+/** One Workspace's live activity (`GET /api/sandbox-activity`): running commands and uncommitted file count. */
+export interface WorkspaceActivity {
+  name: string
+  ws?: string
+  branch?: string
+  running: { program: string | null, started: number }[] | null
+  changes: { files: number } | null
+}
+
+/** One Sandbox's activity (`GET /api/sandbox-activity`): `workspaces` is null when stopped or unreadable. */
+export interface SandboxActivity {
+  name: string
+  state?: string | null
+  workspaces: WorkspaceActivity[] | null
+  error?: { code: string, message: string, detail?: unknown, fix?: string }
+}
+
+function activityRunningOf(w: any): { program: string | null, started: number }[] | null {
+  if (!w || (!('commands' in w) && !('running' in w))) return null
+  const source = Array.isArray(w.commands) ? w.commands : Array.isArray(w.running) ? w.running : null
+  if (!source) return null
+  const running: { program: string | null, started: number }[] = []
+  for (const r of source) {
+    if (typeof r === 'string') {
+      if (r) running.push({ program: null, started: 0 })
+      continue
+    }
+    if (!r || typeof r !== 'object') continue
+    const started = typeof r.started === 'number' && Number.isFinite(r.started) ? r.started : (msAt(r.started_at) ?? 0)
+    const program = typeof r.program === 'string' && r.program ? r.program : null
+    if ((typeof r.exec === 'string' && r.exec) || program !== null || started > 0) {
+      running.push({ program, started })
+    }
+  }
+  return running.sort((a, b) => a.started - b.started)
+}
+
+function activityChangesOf(status: any): { files: number } | null {
+  if (!status || typeof status !== 'object') return null
+  if (typeof status.changes_count === 'number' && Number.isFinite(status.changes_count) && status.changes_count >= 0) {
+    return { files: status.changes_count }
+  }
+  if (Array.isArray(status.changes)) return { files: status.changes.length }
+  return null
+}
+
+const cancelledActivity = () => refuse(null, 'Cancelled', 'The read was dropped: nobody waits for its answer')
+
+/** A Workspace's running commands (2.0 `sandbox get --detail`: `commands`,
  * each `{ exec, started_at, program, tag }`; the short form's `running` holds
  * the exec ids alone), oldest first; absent when LayerFS listed neither.
  */
@@ -607,7 +658,7 @@ export class Projects {
   }
 
   /**
-   * A new Sandbox of the project: `{ name, machine?, image?, start?, background? }`
+   * A new Sandbox of the project: `{ name, machine?, image?, mount?, start?, background? }`
    * (docs/specs/sandbox-images.md §4.1). A sqlite project's Sandboxes run on
    * its Store's machine (another is Unsupported); a PostgreSQL project's on
    * `machine` when one is named (any machine whose platform runs PostgreSQL
@@ -618,15 +669,22 @@ export class Projects {
    * `image` is a string. Until the pinned CLI declares references (Stage 1,
    * `imageRefs`), only a full `sha256:` digest is taken: anything else is
    * refused 501 `Unsupported` with `detail.need: 'image-refs'`, since the CLI
-   * would drop it silently. `start: true` runs machine.start first (the
+   * would drop it silently. `mount` names a side Branch to mount at creation
+   * (`sandbox create --mount`). `start: true` runs machine.start first (the
    * "Start and create" button). `background: true` answers `202 { creation }`
    * and runs the create as a job ({@link SandboxCreates}); without it the
    * route waits and answers sandbox.create's result.
    */
   async createSandbox(key: string, body: any = {}) {
     const record = await this.record(key)
-    const { name, image } = body ?? {}
+    const { name, image, mount: rawMount } = body ?? {}
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'A Sandbox needs a name.')
+    let mount: string | undefined
+    if (rawMount !== undefined && rawMount !== null && rawMount !== '') {
+      checkBranch(rawMount)
+      if (rawMount === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
+      mount = rawMount
+    }
     // a sqlite project's Sandboxes run on its Store's machine (LayerFS's default); a PostgreSQL one's on the machine named, else placement.ts's
     // (null: none named, and LayerFS's refusal, with its attach fix or `next.machines`, is the answer)
     const storeName = String(record.store ?? keyOf(record).split('/')[0])
@@ -653,7 +711,7 @@ export class Projects {
     }
     const start = body.start === true
     const project = keyOf(record)
-    const input = { project, name, machine: machine ?? '', ...(picked ? { image: picked } : {}), ...(start ? { start: true } : {}) }
+    const input = { project, name, machine: machine ?? '', ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...(start ? { start: true } : {}) }
     const run = async (report: Report) => {
       if (start && input.machine) {
         report({ phase: 'machine' })
@@ -663,7 +721,7 @@ export class Projects {
       await this.host.ensureHostDaemon()
       // the CLI's create phases (inspect, lock, export, send, unpack, start) as the job's, bytes while a phase reports them
       const progress = features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}
-      const made = await this.lfs.sandbox.create(project, name, { ...(postgresql && machine ? { machine } : {}), ...(picked ? { image: picked } : {}), ...progress })
+      const made = await this.lfs.sandbox.create(project, name, { ...(postgresql && machine ? { machine } : {}), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...progress })
       this.sandboxCreates.created(project, name)
       this.sandboxMade(name)
       return made
@@ -1243,6 +1301,109 @@ export class Projects {
   /** Lets active Inits finish. */
   async close() {
     await Promise.all([...this.creations.values(), this.storageLedgers.close()])
+  }
+
+  private activityActive = 0
+  private readonly activityQueue: { run: () => void }[] = []
+
+  /** Run one CLI read through the host-wide 4-slot activity queue; queued items drop immediately on abort. */
+  private runActivityTask<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) return Promise.reject(cancelledActivity())
+    if (this.activityActive < ACTIVITY_CONCURRENCY) {
+      this.activityActive++
+      return Promise.resolve().then(fn).finally(() => this.releaseActivitySlot())
+    }
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => {
+        const idx = this.activityQueue.indexOf(entry)
+        if (idx >= 0) this.activityQueue.splice(idx, 1)
+        reject(cancelledActivity())
+      }
+      const entry = {
+        run: () => {
+          signal?.removeEventListener('abort', onAbort)
+          if (signal?.aborted) {
+            reject(cancelledActivity())
+            return
+          }
+          this.activityActive++
+          Promise.resolve().then(fn).then(resolve, reject).finally(() => this.releaseActivitySlot())
+        },
+      }
+      this.activityQueue.push(entry)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
+  private releaseActivitySlot(): void {
+    this.activityActive--
+    while (this.activityActive < ACTIVITY_CONCURRENCY && this.activityQueue.length > 0) {
+      this.activityQueue.shift()!.run()
+    }
+  }
+
+  /**
+   * `GET /api/sandbox-activity?names=a,b`: reads `sandbox get --detail` for
+   * each Sandbox (each Workspace's `running`) and, for running Sandboxes,
+   * `workspace status --detail` (uncommitted file count). Capped at
+   * {@link ACTIVITY_CONCURRENCY} concurrent CLI calls across the host.
+   */
+  async sandboxActivity(names: readonly string[], signal?: AbortSignal): Promise<SandboxActivity[]> {
+    const unique = [...new Set(names.map((n) => String(n ?? '').trim()).filter(Boolean))]
+    if (!unique.length) return []
+    if (unique.length > ACTIVITY_LIMIT) throw refuse(400, 'InvalidInput', `at most ${ACTIVITY_LIMIT} Sandboxes at once`)
+    if (signal?.aborted) throw cancelledActivity()
+    const callOpts = signal ? { detail: true, signal } : { detail: true }
+    const readOne = async (name: string): Promise<SandboxActivity> => {
+      let record: any
+      try {
+        record = await this.runActivityTask(() => this.lfs.sandbox.get(name, callOpts), signal)
+      } catch (error: any) {
+        if (signal?.aborted || error?.code === 'Cancelled') throw error
+        return { name, workspaces: null, error: refusalOf(error) }
+      }
+      if (signal?.aborted) throw cancelledActivity()
+      const state = typeof record?.state === 'string' ? record.state : null
+      if (!Array.isArray(record?.workspaces)) {
+        return { name, state, workspaces: null }
+      }
+      const isRunning = state === 'ready'
+      const workspaces = await Promise.all(record.workspaces.map(async (w: any): Promise<WorkspaceActivity> => {
+        const handle = typeof w?.workspace === 'string' ? w.workspace : ''
+        const wsName = handle.includes(':') ? handle.slice(handle.indexOf(':') + 1) : handle
+        const running = activityRunningOf(w)
+        let changes: { files: number } | null = null
+        if (isRunning && handle && !signal?.aborted) {
+          try {
+            const status = await this.runActivityTask(() => this.lfs.workspace.status(handle, callOpts), signal)
+            changes = activityChangesOf(status)
+          } catch (error: any) {
+            if (signal?.aborted || error?.code === 'Cancelled') throw error
+            changes = null
+          }
+        }
+        return {
+          name: wsName,
+          ...(handle ? { ws: handle } : {}),
+          ...(typeof w?.branch === 'string' ? { branch: w.branch } : {}),
+          running,
+          changes,
+        }
+      }))
+      return { name, state, workspaces }
+    }
+    const work = Promise.all(unique.map((name) => readOne(name)))
+    if (!signal) return work
+    work.catch(() => {})
+    return new Promise<SandboxActivity[]>((resolve, reject) => {
+      const onAbort = () => reject(cancelledActivity())
+      if (signal.aborted) { onAbort(); return }
+      signal.addEventListener('abort', onAbort, { once: true })
+      work.then(
+        (res) => { signal.removeEventListener('abort', onAbort); resolve(res) },
+        (err) => { signal.removeEventListener('abort', onAbort); reject(err) },
+      )
+    })
   }
 }
 

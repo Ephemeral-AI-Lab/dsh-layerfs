@@ -134,7 +134,7 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
           </span>
         ) : null}
       </div>
-      <section id="lfs-rows-panel" role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
+      <section id="lfs-rows-panel" className={css.panelWrap} role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
         {kind === 'sqlite' ? (
           <KindTable kind="sqlite" t={t} count={sqlite.length} empty={t('hsSqliteEmpty')}
             columns={[t('colName'), t('colProjects'), t('colMachine'), t('colSize'), t('colBackups')]}>
@@ -578,7 +578,7 @@ function SqliteRow(props: RowProps): ReactNode {
     <>
       {count}
       <span className={css.cell} data-cell="machine">{machineCell}</span>
-      <span className={clsx(css.cell, css.cellNum)} data-cell="size" title={s.size?.stale && s.size.seen ? t('msSizeSeen', { when: ago(s.size.seen, now, tt) }) : t('rowStoreSizeTip')}>
+      <span className={clsx(css.cell, css.cellNum)} data-cell="size" title={s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : t('rowStoreSizeTip')}>
         {s.size ? bytes(s.size.bytes) : t('sizeUnavailable')}
       </span>
       <span className={css.cell} data-cell="backups">{backupCell}</span>
