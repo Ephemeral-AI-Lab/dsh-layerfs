@@ -10,18 +10,18 @@ import { miniReact } from './mini-react.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
-const out = mkdtempSync(join(root, 'lib', '.test-rd9-delete-'))
+const out = mkdtempSync(join(root, 'lib', '.test-delete-sandbox-'))
 
 const fakes = {
-  name: 'rd9-fakes',
+  name: 'delete-sandbox-fakes',
   setup(b) {
     const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
-    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd9' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd9' }, () => ({
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'fakes' }))
+    b.onLoad({ filter: /.*/, namespace: 'fakes' }, () => ({
       loader: 'js',
       contents: [
-        'export const useMachinesContext = () => { const c = globalThis.__rd9?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
-        'export const useMachinesMaybe = () => globalThis.__rd9?.ctx ?? null',
+        'export const useMachinesContext = () => { const c = globalThis.__deleteSandbox?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+        'export const useMachinesMaybe = () => globalThis.__deleteSandbox?.ctx ?? null',
         'export const MachinesProvider = ({ children }) => children',
         'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
       ].join('\n'),
@@ -45,7 +45,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd9.mjs'),
+  outfile: join(out, 'delete-sandbox.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -56,7 +56,7 @@ await build({
   plugins: [miniReact, fakes],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd9.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'delete-sandbox.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const fill = (s, vars = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
@@ -282,7 +282,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   })
 
   // Case A: dirty + running + per-workspace overlayBytes -> typed name + force checkbox; unforced refusal stays in dialog; forced succeeds
-  globalThis.__rd9 = { ctx }
+  globalThis.__deleteSandbox = { ctx }
   let closed = 0
   let deleted = 0
   const dirtyTree = M.mount(M.DeleteSandboxDialog, {
@@ -327,7 +327,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   // Case B: clean mounted sandbox -> 1st click sends force=false ONLY; MountsActive refusal throws to dialog and unlocks force checkbox; checked click sends force=true
   const cleanCalls = []
   let cleanDeleted = 0
-  globalThis.__rd9 = {
+  globalThis.__deleteSandbox = {
     ctx: makeCtx('zh', {
       closeSandbox: async (name, force) => {
         cleanCalls.push({ name, force })
@@ -364,7 +364,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
 
   // Case C: opened without info prop -> loads per-workspace overlayBytes via readSandbox
   const menuCalls = []
-  globalThis.__rd9 = {
+  globalThis.__deleteSandbox = {
     ctx: makeCtx('en', {
       machinesState: {
         status: 'ready',
@@ -414,7 +414,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   assert.match(menuText, /Uncommitted changes in Workspace beta: 3 files \(2 KiB\)/)
 
   // Case D: unreadable (stopped) -> requires typed name and shows unreadable message
-  globalThis.__rd9 = { ctx }
+  globalThis.__deleteSandbox = { ctx }
   const unreadTree = M.mount(M.DeleteSandboxDialog, {
     name: 'box-lost',
     sandbox: { name: 'box-lost', machine: 'docker', project: 's1/p', state: 'broken', reason: 'lost', live: false, workspaces: 1, branches: ['exp'] },
@@ -430,7 +430,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
 test('StopMachineDialog uses plain ConfirmDialog with mStopTitle/mStopBody/mStopAction and runs stop', async () => {
   for (const lang of ['en', 'zh']) {
     const calls = []
-    globalThis.__rd9 = { ctx: makeCtx(lang) }
+    globalThis.__deleteSandbox = { ctx: makeCtx(lang) }
     const tree = M.mount(M.StopMachineDialog, {
       m: { name: 'docker', platform: 'docker', state: 'ready', stores: [], sandboxes: [] },
       onClose: () => {},
@@ -450,7 +450,7 @@ test('StopMachineDialog uses plain ConfirmDialog with mStopTitle/mStopBody/mStop
 test('ForceStopDialog ignores immediate press within settle window and PowerButton keeps stable hooks when pending changes', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const calls = []
-  globalThis.__rd9 = { ctx: makeCtx('en') }
+  globalThis.__deleteSandbox = { ctx: makeCtx('en') }
   const m = { name: 'lima-1', platform: 'lima', state: 'ready', stores: [], sandboxes: [] }
 
   // Compact PowerButton must not throw "Hook count changed" when pending moves from null to 'stop'
@@ -492,7 +492,7 @@ test('SandboxHeader Delete… opens DeleteSandboxDialog, keeps InUse refusal unt
   const closeCalls = []
   let readCalls = 0
   let deleted = 0
-  globalThis.__rd9 = {
+  globalThis.__deleteSandbox = {
     ctx: makeCtx('en', {
       closeSandbox: async (name, force) => {
         closeCalls.push({ name, force })
@@ -542,7 +542,7 @@ test('SandboxHeader Delete… opens DeleteSandboxDialog, keeps InUse refusal unt
   assert.deepEqual(closeCalls, [{ name: 'box-hdr', force: false }, { name: 'box-hdr', force: true }])
 
   // Case 2: Unknown outcome -> dialog returns cleanly to close and menu switches to Read Sandbox
-  globalThis.__rd9 = {
+  globalThis.__deleteSandbox = {
     ctx: makeCtx('en', {
       closeSandbox: async () => { throw new M.HostError('Unknown', 'delete timed out', 504) },
       readSandbox: async () => { readCalls += 1; return {} },

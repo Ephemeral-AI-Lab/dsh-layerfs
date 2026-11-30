@@ -17,15 +17,15 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-new-sandbox-'))
 
 const contextStub = {
-  name: 'rd10-context-stub',
+  name: 'context-stub',
   setup(b) {
     const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
-    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd10-ctx' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd10-ctx' }, () => ({
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'ctx-stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'ctx-stub' }, () => ({
       loader: 'js',
       contents: [
-        'export const useMachinesContext = () => { const c = globalThis.__rd10?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
-        'export const useMachinesMaybe = () => globalThis.__rd10?.ctx ?? null',
+        'export const useMachinesContext = () => { const c = globalThis.__newSandbox?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+        'export const useMachinesMaybe = () => globalThis.__newSandbox?.ctx ?? null',
         'export const MachinesProvider = ({ children }) => children',
         'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
       ].join('\n'),
@@ -48,7 +48,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd10.mjs'),
+  outfile: join(out, 'new-sandbox.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -59,7 +59,7 @@ await build({
   plugins: [miniReact, contextStub],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd10.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'new-sandbox.mjs')).href)
 const R = await loadRoutes()
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
@@ -195,7 +195,7 @@ test('suggestSandboxName avoids taken names for Continue and project suggestions
 
 test('NewSandboxDialog prefills project, branch, fixed sqlite machine + free space, blue Continue notice, and mounts via --mount on submit', async () => {
   const { ctx, created, calls } = makeCtx('zh')
-  globalThis.__rd10 = { ctx }
+  globalThis.__newSandbox = { ctx }
   let closed = 0
   const native = ctx.useMachines((s) => s.data.machines[0])
   const rootEl = M.mount(M.NewSandboxDialog, {
@@ -236,7 +236,7 @@ test('NewSandboxDialog prefills project, branch, fixed sqlite machine + free spa
 
 test('NewSandboxDialog clears branch and updates fixed machine when user changes project', async () => {
   const { ctx, created } = makeCtx('en')
-  globalThis.__rd10 = { ctx }
+  globalThis.__newSandbox = { ctx }
   const native = ctx.useMachines((s) => s.data.machines[0])
   const rootEl = M.mount(M.NewSandboxDialog, {
     machine: native,
@@ -285,7 +285,7 @@ test('host createSandbox passes mount to sandbox.create and refuses mounting mai
       },
     },
   }
-  const rootDir = mkdtempSync(join(tmpdir(), 'dsh-rd10-host-'))
+  const rootDir = mkdtempSync(join(tmpdir(), 'dsh-new-sandbox-host-'))
   const t = testHost({
     lfs,
     root: rootDir,
@@ -348,7 +348,7 @@ test('SandboxList places creating rows at the very top above Needs attention wit
 
 test('SandboxHeader Continue button opens NewSandboxDialog with project, side branch, and from prefilled', () => {
   const { ctx } = makeCtx('en')
-  globalThis.__rd10 = { ctx }
+  globalThis.__newSandbox = { ctx }
   const rootEl = M.mount(M.SandboxHeader, {
     name: 'abc-2',
     machine: 'native',
@@ -384,7 +384,7 @@ test('SandboxHeader Continue button opens NewSandboxDialog with project, side br
 
 test('SandboxStopped Continue button opens NewSandboxDialog with project, side branch, and from prefilled', () => {
   const { ctx } = makeCtx('en')
-  globalThis.__rd10 = { ctx }
+  globalThis.__newSandbox = { ctx }
   const rootEl = M.mount(M.SandboxStopped, {
     name: 'ccbox',
     machine: 'native',
@@ -479,7 +479,7 @@ test('changing Continue branch hides source commit notice; reopening same projec
     }
     return { items: [{ name: 'main' }, { name: 'other-only' }], next: null }
   }
-  globalThis.__rd10 = { ctx: base.ctx }
+  globalThis.__newSandbox = { ctx: base.ctx }
   const native = base.ctx.useMachines((s) => s.data.machines[0])
 
   const first = M.mount(M.NewSandboxDialog, {
@@ -526,7 +526,7 @@ test('changing Continue branch hides source commit notice; reopening same projec
   // Branch load error takes priority over Continue hint under Branch field
   const errCtx = makeCtx('zh')
   errCtx.ctx.api.call = async () => { throw new Error('branches failed') }
-  globalThis.__rd10 = { ctx: errCtx.ctx }
+  globalThis.__newSandbox = { ctx: errCtx.ctx }
   const errDlg = M.mount(M.NewSandboxDialog, {
     machine: native,
     taken: ['abc-2'],

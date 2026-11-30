@@ -15,26 +15,26 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-home-sandboxes-'))
 
 const stubPlugin = {
-  name: 'rd4-test-stubs',
+  name: 'home-sandboxes-stubs',
   setup(b) {
     const at = (file) => new RegExp(`(^|/)${file.replace('.', '\\.')}$`)
-    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'rd4-ctx' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd4-ctx' }, () => ({
+    b.onResolve({ filter: at('context.tsx') }, () => ({ path: 'context', namespace: 'ctx-stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'ctx-stub' }, () => ({
       loader: 'js',
       contents: [
-        'export const useMachinesContext = () => { const c = globalThis.__rd4?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
-        'export const useMachinesMaybe = () => globalThis.__rd4?.ctx ?? null',
+        'export const useMachinesContext = () => { const c = globalThis.__homeSandboxes?.ctx; if (!c) throw new Error("no faked machines context"); return c }',
+        'export const useMachinesMaybe = () => globalThis.__homeSandboxes?.ctx ?? null',
         'export const MachinesProvider = ({ children }) => children',
         'export const tabOfView = (view) => (view.kind === "board" ? "machines" : `${view.kind}:${view.name}`)',
       ].join('\n'),
     }))
-    b.onResolve({ filter: /^\.\.?\/setup\/store\.ts$/ }, () => ({ path: 'setup-store', namespace: 'rd4-setup' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd4-setup' }, () => ({
+    b.onResolve({ filter: /^\.\.?\/setup\/store\.ts$/ }, () => ({ path: 'setup-store', namespace: 'setup-stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'setup-stub' }, () => ({
       loader: 'js',
       contents: 'export const setupDialog = { open: () => {}, deferred: () => false }; export const useSetupStatus = () => ({ data: null, loading: false, error: null });',
     }))
-    b.onResolve({ filter: /^\.\.?\/doctor\/Doctor\.tsx$/ }, () => ({ path: 'doctor', namespace: 'rd4-doc' }))
-    b.onLoad({ filter: /.*/, namespace: 'rd4-doc' }, () => ({
+    b.onResolve({ filter: /^\.\.?\/doctor\/Doctor\.tsx$/ }, () => ({ path: 'doctor', namespace: 'doctor-stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'doctor-stub' }, () => ({
       loader: 'js',
       contents: 'export const useStartDoctor = () => async () => {}; export const DoctorAction = () => null;',
     }))
@@ -61,7 +61,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd4.mjs'),
+  outfile: join(out, 'home-sandboxes.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -72,7 +72,7 @@ await build({
   plugins: [miniReact, stubPlugin],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd4.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'home-sandboxes.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const fill = (s, vars = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
@@ -283,7 +283,7 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
 
 test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedControl and opens DeleteSandboxDialog', () => {
   const { ctx, opened } = makeCtx('en')
-  globalThis.__rd4 = { ctx }
+  globalThis.__homeSandboxes = { ctx }
   const rootEl = M.mount(M.HomeSandboxes, { onNewSandbox: () => {}, onOpenMachines: () => {} })
 
   // Initially HomeSandboxes passes all 4 rows to SandboxList with hasExternalFilter=false
@@ -341,7 +341,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   const singleFleet = makeFleet({
     sandboxes: [{ name: 'box-1', machine: 'linux-host', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] }],
   })
-  globalThis.__rd4 = makeCtx('en', { fleet: singleFleet })
+  globalThis.__homeSandboxes = makeCtx('en', { fleet: singleFleet })
   const zeroEl = M.mount(M.HomeSandboxes, {})
   let zeroList = M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList)
   const zeroHost = M.mount(() => M.SandboxList({
@@ -385,7 +385,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.equal(M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList).props.rows.length, 1)
 
   // Row navigation & DeleteSandboxDialog
-  globalThis.__rd4 = { ctx }
+  globalThis.__homeSandboxes = { ctx }
   listEl.props.onOpen('box-1', 'workspace')
   listEl.props.onOpenMachine('docker')
   assert.deepEqual(opened, [
@@ -401,13 +401,13 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
 
 test('HomeSandboxes renders loading, error, no-machine, and empty-sandbox states', () => {
   // Loading -> SandboxList with loading=true
-  globalThis.__rd4 = makeCtx('en', { fleet: null, machinesRead: { status: 'loading', data: null, error: null, observedAt: null } })
+  globalThis.__homeSandboxes = makeCtx('en', { fleet: null, machinesRead: { status: 'loading', data: null, error: null, observedAt: null } })
   const loadList = M.elements(M.mount(M.HomeSandboxes, {}).tree).find((el) => el.type === M.SandboxList)
   assert.equal(loadList?.props.loading, true)
 
   // Error with retry -> SandboxList with error + onRetry
   let retries = 0
-  globalThis.__rd4 = makeCtx('en', {
+  globalThis.__homeSandboxes = makeCtx('en', {
     fleet: null,
     machinesRead: { status: 'error', data: null, error: new M.HostError('Busy', 'lock held', 409), observedAt: null },
     reload: () => { retries += 1 },
@@ -419,7 +419,7 @@ test('HomeSandboxes renders loading, error, no-machine, and empty-sandbox states
 
   // No machine can run a Sandbox -> empty with button to Machines tab
   let wentMachines = 0
-  globalThis.__rd4 = makeCtx('zh', { fleet: makeFleet({ machines: [], sandboxes: [] }) })
+  globalThis.__homeSandboxes = makeCtx('zh', { fleet: makeFleet({ machines: [], sandboxes: [] }) })
   const noMachTree = expand(M.mount(M.HomeSandboxes, { onOpenMachines: () => { wentMachines += 1 } }).tree)
   assert.match(M.text(noMachTree), /还没有能跑 Sandbox 的机器/)
   assert.match(M.text(noMachTree), /先在「机器」页签添加一台/)
@@ -427,7 +427,7 @@ test('HomeSandboxes renders loading, error, no-machine, and empty-sandbox states
   assert.equal(wentMachines, 1)
 
   // Machines exist, 0 Sandboxes -> SandboxList with empty rows and New Sandbox CTA
-  globalThis.__rd4 = makeCtx('zh', { fleet: makeFleet({ sandboxes: [] }) })
+  globalThis.__homeSandboxes = makeCtx('zh', { fleet: makeFleet({ sandboxes: [] }) })
   const emptyList = M.elements(M.mount(M.HomeSandboxes, { onNewSandbox: () => {} }).tree).find((el) => el.type === M.SandboxList)
   assert.deepEqual(emptyList?.props.rows, [])
   assert.match(M.text(emptyList?.props.emptyAction), /新建 Sandbox/)
@@ -436,7 +436,7 @@ test('HomeSandboxes renders loading, error, no-machine, and empty-sandbox states
 test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions, and StoragePage breadcrumb', () => {
   assert.equal(M.isOverviewTab('sandboxes'), true)
   const { ctx } = makeCtx('zh')
-  globalThis.__rd4 = { ctx }
+  globalThis.__homeSandboxes = { ctx }
   const view = { stores: [], machines: [], buckets: [], jobs: [], at: 0 }
   const baseProps = {
     view,
@@ -495,7 +495,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   assert.equal(actionBtns.length, 1)
 
   // Empty Sandboxes tab omits New Sandbox from tab bar
-  globalThis.__rd4 = makeCtx('zh', { fleet: makeFleet({ sandboxes: [] }) })
+  globalThis.__homeSandboxes = makeCtx('zh', { fleet: makeFleet({ sandboxes: [] }) })
   const emptyHero = M.elements(M.mount(M.HomeOverview, baseProps).tree).find((el) => el.type === M.HomeHero)
   assert.equal(emptyHero.props.tabActions, null)
 
@@ -507,12 +507,12 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
 })
 
 test('Home Sandboxes and MachineStrip locale keys match between en and zh with identical placeholders and approved wording', () => {
-  const rd4Keys = [
+  const homeSandboxKeys = [
     'allMachines', 'mFree', 'mSandboxesOne', 'mSandboxes',
     'mStopped', 'mLow', 'mNoAnswer', 'mPartial', 'noMachineTitle', 'noMachineBody',
   ]
   const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-  for (const k of rd4Keys) {
+  for (const k of homeSandboxKeys) {
     assert.equal(typeof M.machineLocales.en[k], 'string', `en missing ${k}`)
     assert.equal(typeof M.machineLocales.zh[k], 'string', `zh missing ${k}`)
     assert.deepEqual(placeholders(M.machineLocales.en[k]), placeholders(M.machineLocales.zh[k]), `placeholder mismatch for ${k}`)

@@ -59,7 +59,7 @@ await build({
     resolveDir: root,
     loader: 'tsx',
   },
-  outfile: join(out, 'rd1.mjs'),
+  outfile: join(out, 'sandbox-state.mjs'),
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -71,7 +71,7 @@ await build({
   plugins: [stubPrimitives],
 })
 
-const M = await import(pathToFileURL(join(out, 'rd1.mjs')).href)
+const M = await import(pathToFileURL(join(out, 'sandbox-state.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const makeT = (dict) => (key, params) => {
@@ -257,7 +257,7 @@ test('tabWithWarnings integrates with TabBar and TabWarnings without altering Ta
 })
 
 test('Sandbox state and tab warning locale keys match between en and zh with identical placeholders and approved wording', () => {
-  const rd1Keys = [
+  const stateKeys = [
     'stRunning', 'stStopped', 'stMachineDown', 'stCreating', 'stDeleting',
     'tipSandboxesOne', 'tipSandboxes', 'tipMachinesOne', 'tipMachines',
     'tipNeeds', 'tipTotalA11y', 'tipMachinesTotalA11y',
@@ -266,7 +266,7 @@ test('Sandbox state and tab warning locale keys match between en and zh with ide
     'tipJoinNames', 'tipJoinLines',
   ]
   const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-  for (const k of rd1Keys) {
+  for (const k of stateKeys) {
     assert.equal(typeof M.locales.en[k], 'string', `en missing ${k}`)
     assert.equal(typeof M.locales.zh[k], 'string', `zh missing ${k}`)
     assert.deepEqual(placeholders(M.locales.en[k]), placeholders(M.locales.zh[k]), `placeholder mismatch for ${k}`)
