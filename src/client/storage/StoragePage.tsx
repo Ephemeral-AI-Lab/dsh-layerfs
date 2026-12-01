@@ -12,7 +12,7 @@
  * Sandboxes come from the Machines controller, polled while the page shows.
  * A link from another page (`openStorage`) opens its page here.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import type { DoctorT } from '../doctor/locale.ts'
@@ -39,7 +39,8 @@ import { useHostEvents, useNow, useStorageJobs } from './hooks.ts'
 import type { StorageT } from './locale.ts'
 import { MachineStores } from './MachineStores.tsx'
 import { bucketFiles, cardJob, inHome, movePushFailed, orderStores, upgradeLine, type Reconnect } from './model.ts'
-import { NavBar, useNavHistory, type AddItem, type Crumb, type JumpItem, type NavPage, type Sibling } from './Nav.tsx'
+import { NavBar, useNavHistory, type AddItem, type Crumb, type JumpItem, type NavHistory, type NavPage, type Sibling } from './Nav.tsx'
+import { arrivePage, leavePage } from './page-motion.ts'
 import { refusalLabels } from './parts.tsx'
 import { ProjectPage } from './ProjectPage.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
@@ -208,8 +209,19 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const [newMachine, setNewMachine] = useState(false)
 
   // One page at a time: Back and Forward over the pages visited, and the Overview's section.
-  const history = useNavHistory(api)
-  const active = history.current
+  const visits = useNavHistory(api)
+  const active = visits.current
+  // Row → page, and Back (page-motion.ts): measure what the next page grows from before it changes; nothing waits.
+  const shellRef = useRef<HTMLDivElement>(null)
+  const bodyOf = () => shellRef.current?.querySelector<HTMLElement>('[data-storage-page]') ?? null
+  const leave = (to: TabId | null) => leavePage(active, to, bodyOf(), shellRef.current)
+  const history: NavHistory = {
+    ...visits,
+    open: (id) => { if (id !== active) leave(id); visits.open(id) },
+    back: () => { if (visits.canBack) leave(null); visits.back() },
+    forward: () => { if (visits.canForward) leave(null); visits.forward() },
+  }
+  useLayoutEffect(() => { arrivePage(active, shellRef.current, shellRef.current, bodyOf()) }, [active])
   const [section, setSection] = useState<OverviewTab>('projects')
 
   const reload = storage.reload
@@ -588,7 +600,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   }
 
   return (
-    <div className={css.shell}>
+    <div ref={shellRef} className={css.shell}>
       <NavBar t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} findings={doctor.data?.findings ?? []} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
         onRefresh={active === 'overview' || active === 'health' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
       {refusal}

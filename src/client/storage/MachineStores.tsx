@@ -282,7 +282,7 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores, containerRef }
               <div className={css.hereTableRow} role="row">
                 <span role="cell" className={clsx(rowsCss.line1, css.hereName)}>
                   <StoreGlyph kind="sqlite" size={14} />
-                  <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
+                  <button type="button" className={clsx(rowsCss.name, rowsCss.linkPlain)} data-flip-open={`store:${s.name}`} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
                 </span>
                 <span role="cell" className={clsx(rowsCss.cell, rowsCss.num, css.hereProjects)}>{projects}</span>
                 <span role="cell" className={clsx(rowsCss.cell, css.hereSizeCell)}>
@@ -328,7 +328,7 @@ function AttachedHere({ machine, view, t, actionsFor, sandboxes, onOpenStore, st
               <div className={rowsCss.main}>
                 <span className={rowsCss.line1}>
                   <StoreGlyph kind="postgresql" size={14} />
-                  <button type="button" className={`${rowsCss.name} ${rowsCss.linkPlain}`} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
+                  <button type="button" className={`${rowsCss.name} ${rowsCss.linkPlain}`} data-flip-open={`store:${s.name}`} title={s.name} onClick={() => onOpenStore(s.name)}>{s.name}</button>
                 </span>
                 {address ? <span className={rowsCss.line2} title={address}><span className={rowsCss.mono}>{address}</span><CopyAddress text={s.postgresql?.url ?? address} t={t} /></span> : null}
               </div>
