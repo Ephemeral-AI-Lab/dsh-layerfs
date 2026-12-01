@@ -119,7 +119,7 @@ function Progress({ t, building, first }: { t: StorageT, building: NonNullable<P
   return (
     <div className={css.progress} role="status">
       <div><StatusDot state="ongoing" size={13} /><span>{first ? t('psReadingFirst') : t('psReadingUpdate')}</span></div>
-      <div className={css.track}><span style={{ width: `${pct}%` }} /></div>
+      <div className={css.track}><span style={{ ['--lfs-fill' as string]: pct / 100 }} /></div>
       <span>{t('psReadingCounts', { branches: exactCount(building.branches), total: exactCount(building.branchesTotal), saves: exactCount(building.saves) })}</span>
     </div>
   )

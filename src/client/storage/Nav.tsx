@@ -24,6 +24,7 @@ import type { StorageT } from './locale.ts'
 import { doingWords, jobPercent } from './model.ts'
 import { forgetPages, visitPage, type PageHistory, type TabId } from './tabs.ts'
 import type { StorageJob } from './types.ts'
+import { EASE_MOVE, FADE_MS, cancelMotion, fade, isTouchLayout, reducedMotion } from '../ui/flip.ts'
 import css from './Nav.module.css'
 
 /** Keep the last visit when DSH remounts Center on the same connection. */
@@ -340,7 +341,7 @@ function Jobs({ jobs, t, onOpen }: { jobs: readonly StorageJob[], t: StorageT, o
       onClick={() => (jobs.length === 1 ? onOpen(`store:${first.store}`) : setOpen((v) => !v))}>
       <span className={css.jobsLabel}>{label}</span>
       <span className={css.jobsShare}>{`${pct(first)}%`}</span>
-      <span className={css.jobsTrack} aria-hidden="true"><span className={css.jobsFill} style={{ width: `${pct(first)}%` }} /></span>
+      <span className={css.jobsTrack} aria-hidden="true"><span className={css.jobsFill} style={{ ['--lfs-fill' as string]: pct(first) / 100 }} /></span>
     </button>
   )
   if (jobs.length === 1) return button
@@ -538,12 +539,54 @@ const JUMP_MAX = 60
 const noSubscription = () => () => {}
 const noCatalog = () => undefined
 
+// Jump to's rows follow the query (docs/specs/continuous-transitions.md, 8):
+// a row that still matches slides to its new rank, a row that newly matches
+// fades in. Typing is keyboard-paced, so moves are short and never throttled;
+// only a change of the query moves them, never a catalog refresh.
+const JUMP_MOVE_MS = [180, 240] as const
+const jumpMoves = new WeakMap<Element, Animation>()
+
+/** The rows' tops in the list's content (scroll included), where they are on screen now. */
+function jumpTops(list: HTMLElement): Map<string, number> {
+  const base = list.getBoundingClientRect().top - list.scrollTop
+  const tops = new Map<string, number>()
+  for (const el of list.querySelectorAll<HTMLElement>('[data-jump-key]')) tops.set(el.dataset.jumpKey!, el.getBoundingClientRect().top - base)
+  return tops
+}
+
+function useJumpMotion(listRef: RefObject<HTMLDivElement | null>, q: string): () => void {
+  const before = useRef<Map<string, number> | null>(null)
+  useLayoutEffect(() => {
+    const from = before.current
+    before.current = null
+    const list = listRef.current
+    if (!from || !list) return
+    const still = reducedMotion()
+    const ms = JUMP_MOVE_MS[isTouchLayout() ? 1 : 0]
+    const els = [...list.querySelectorAll<HTMLElement>('[data-jump-key]')]
+    // a new keystroke takes over from wherever the rows are: `from` was read with the running moves applied
+    for (const el of els) { jumpMoves.get(el)?.cancel(); cancelMotion(el) }
+    const to = jumpTops(list)
+    for (const el of els) {
+      const prev = from.get(el.dataset.jumpKey!)
+      if (prev === undefined) { fade(el, 'in', { duration: still ? FADE_MS : ms }); continue }
+      const dy = prev - to.get(el.dataset.jumpKey!)!
+      if (still || Math.abs(dy) < 0.5) continue
+      const a = el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: ms, easing: EASE_MOVE })
+      jumpMoves.set(el, a)
+    }
+  }, [listRef, q])
+  // call just before the query changes
+  return () => { if (listRef.current && typeof Element.prototype.animate === 'function') before.current = jumpTops(listRef.current) }
+}
+
 /** Jump to: a filtered list of everything, opened with Enter or a click. */
 function JumpDialog({ here, items, sessions, onSession, t, onClose, onOpen }: { here?: readonly Crumb[] | undefined, items: readonly JumpItem[], sessions: SessionsSource | undefined, onSession: (id: string) => void, t: StorageT, onClose: () => void, onOpen: (id: TabId) => void }): ReactNode {
   const [q, setQ] = useState('')
   const [cursor, setAt] = useState(0)
   const catalog = useSyncExternalStore(sessions?.subscribe ?? noSubscription, sessions?.getSnapshot ?? noCatalog)
   const listRef = useRef<HTMLDivElement>(null)
+  const armMotion = useJumpMotion(listRef, q)
   const hits = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
     // byId may retain summaries outside the selectable catalog (e.g. a focused session).
@@ -593,7 +636,7 @@ function JumpDialog({ here, items, sessions, onSession, t, onClose, onOpen }: { 
         <input className={css.jumpInput} value={q} autoFocus spellCheck={false} autoComplete="off" placeholder={t('jumpPlaceholder')}
           role="combobox" aria-expanded="true" aria-controls="lfs-jump-list" aria-label={t('jumpTitle')}
           aria-activedescendant={hits.length ? optionId(at) : undefined}
-          onChange={(e) => { setQ(e.target.value); setAt(0) }}
+          onChange={(e) => { armMotion(); setQ(e.target.value); setAt(0) }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setAt(Math.min(at + 1, Math.max(0, hits.length - 1))) }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
@@ -604,8 +647,8 @@ function JumpDialog({ here, items, sessions, onSession, t, onClose, onOpen }: { 
         {hits.length === 0 && q.trim() ? <p className={css.jumpNothing}>{t('jumpNothing', { q: q.trim() })}</p> : null}
         {hits.map((x, i) => (
           <div key={`${x.group}:${x.id}`} role="presentation">
-            {i === 0 || hits[i - 1]!.group !== x.group ? <div className={css.jumpGroup} role="presentation">{x.group}</div> : null}
-            <div id={optionId(i)} data-index={i} role="option" aria-selected={i === at} className={css.jumpItem} data-active={i === at || undefined}
+            {i === 0 || hits[i - 1]!.group !== x.group ? <div className={css.jumpGroup} role="presentation" data-jump-key={`group:${x.group}`}>{x.group}</div> : null}
+            <div id={optionId(i)} data-index={i} data-jump-key={`${x.group}:${x.id}`} role="option" aria-selected={i === at} className={css.jumpItem} data-active={i === at || undefined}
               onMouseMove={() => { if (i !== at) setAt(i) }} onClick={() => activate(x)}>
               {'icon' in x && x.icon ? <span className={css.jumpItemIcon} aria-hidden="true">{x.icon}</span> : null}
               <span className={css.jumpItemName}>{x.label}</span>

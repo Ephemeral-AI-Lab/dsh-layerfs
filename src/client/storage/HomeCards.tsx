@@ -71,7 +71,7 @@ export function JobLine({ job, t, label }: { job: StorageJob, t: StorageT, label
   return (
     <span className={css.job}>
       <span className={css.jobLine}><StatusDot state="ongoing" size={10} /><span className={css.statusText}>{label ?? doingWords(job, t)}</span><span className={css.num}>{`${share}%`}</span></span>
-      <span className={css.bar}><span style={{ width: `${share}%` }} /></span>
+      <span className={css.bar}><span style={{ ['--lfs-fill' as string]: share / 100 }} /></span>
     </span>
   )
 }
