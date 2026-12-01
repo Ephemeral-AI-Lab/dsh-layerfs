@@ -584,7 +584,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
                 </g>
               )
             })}
-            {selectedRow ? <circle className={css.selectedRing} cx={X(selectedRow.slot)} cy={laneY(laneOf(selectedRow.branch))} r={9} /> : null}
+            {selectedRow ? <circle className={css.selectedRing} data-history-selected={selectedRow.id} cx={X(selectedRow.slot)} cy={laneY(laneOf(selectedRow.branch))} r={9} /> : null}
           </g>
         </svg>
         {hover ? (

@@ -4,7 +4,7 @@
  * the selected one's details in a floating inspector. Every Branch is read in
  * full in the background, so the whole run is on screen without folding.
  */
-import { startTransition, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Button, IconBranchOutlineRegular, IconCompareSplitOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Modal, Tag, useAnchoredPosition, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -17,6 +17,8 @@ import { shortId, when } from './format.ts'
 import { countedTotal, extendPage, movedCount } from './graph-model.ts'
 import { branchParents, forkBaseOf, treeLayout } from './tree-model.ts'
 import { HistoryGraph } from './HistoryGraph.tsx'
+import { growInspector, shrinkInspector, swapInspector } from './history-motion.ts'
+import { lastActivated } from '../ui/flip.ts'
 import { branchLabel } from './labels.ts'
 import { EmptyState, Loading } from './States.tsx'
 import { CopyId, toneScope } from '../ui/index.tsx'
@@ -467,6 +469,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
     return true
   }
   function select(id: string, branch: string) {
+    userPick()
     writeView({ selected: id, branch })
     if (!picking) return
     const commit = layout.byId.get(id)?.commit
@@ -481,12 +484,14 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
     const families = new Set(view.families)
     if (families.has(name)) families.delete(name)
     else families.add(name)
+    if (selected) shrinkCard()
     writeView({ families, branch: '', selected: null })
   }
   const openBranch = (name: string) => {
     // while picking, a Branch (its tag in the graph, or the finder) is the other side, at its head
     if (picking) { setFinderOpen(false); if (completePick({ branch: name })) return }
     const b = branches.find((x) => x.name === name)
+    userPick()
     // A Branch with nothing saved yet is shown through the point it forked from.
     writeView({ branch: name, selected: (b?.head && layout.byId.has(b.head) ? b.head : b?.forkedFrom) ?? null })
     setFinderOpen(false)
@@ -505,10 +510,41 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
     : inspectorAction ? inspectorAction(selection)
       : <ExportInline api={api} t={t} project={project} branch={selection.branch} commit={selection.commit} head={selection.head} />
   useEffect(() => { if (selection) onSelectionChange?.(selection) }, [selection?.branch, selection?.commit, selection?.head])
+  // The inspector card moves only on a user's pick or close (docs/specs/continuous-transitions.md, 5):
+  // a deep link, a remount or Commits landing from a read show it in place.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLElement>(null)
+  const picked = useRef<{ at: number, pressed: Element | null } | null>(null)
+  const shownId = useRef<string | null>(null)
+  function userPick() { picked.current = { at: performance.now(), pressed: lastActivated() } }
+  function shrinkCard() {
+    picked.current = null
+    if (rootRef.current) shrinkInspector(rootRef.current, cardRef.current)
+  }
+  function closeInspector() {
+    const card = cardRef.current
+    const inCard = !!card && card.contains(document.activeElement)
+    shrinkCard()
+    writeView({ selected: null, branch: '' })
+    // Focus leaving with the card lands on the graph, not the page.
+    if (inCard) rootRef.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
+  }
+  const shownSelection = selected?.id ?? null
+  useLayoutEffect(() => {
+    const before = shownId.current
+    shownId.current = shownSelection
+    const pick = picked.current
+    picked.current = null
+    const root = rootRef.current
+    const card = cardRef.current
+    if (!pick || performance.now() - pick.at > 1000 || !shownSelection || !root || !card || before === shownSelection) return
+    if (before) swapInspector(card)
+    else growInspector(root, card, pick.pressed?.closest(`.${css.forkBaseRow}`) ?? null)
+  }, [shownSelection])
   const inspector = selected ? (
-    <aside className={css.detail} aria-label={t('files_commitDetails')}>
-      <button type="button" className={css.inspectorClose} aria-label={t('files_closeDetails')} onClick={() => writeView({ selected: null, branch: '' })}><IconCloseOutlineRegular size={14} /></button>
-      <span className={css.eyebrow}>{eyebrow}</span>
+    <aside ref={cardRef} className={css.detail} aria-label={t('files_commitDetails')}>
+      <button type="button" className={css.inspectorClose} aria-label={t('files_closeDetails')} onClick={closeInspector}><IconCloseOutlineRegular size={14} /></button>
+      <span className={css.eyebrow} data-inspector-head="">{eyebrow}</span>
       <h3>{selectedEmpty ? branchLabel(selectedBranch, t) : detail.data?.item.message || selectedCommit?.message || eyebrow}</h3>
       <dl>
         <dt>{t('files_branch')}</dt>
@@ -568,7 +604,13 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   const ready = busy !== 'initial' && (!unread || loadingAll !== ALL || patience) && (drawnPages === pages || patience)
 
   return (
-    <div className={clsx(toneScope, css.view, className)}>
+    <div ref={rootRef} className={clsx(toneScope, css.view, className)} onKeyDown={(e) => {
+      // Esc closes the inspector from the graph or the card (never from a dialog, popover or field).
+      if (e.key !== 'Escape' || !selected || e.defaultPrevented || !e.currentTarget.contains(e.target as Node) || (e.target as Element).closest('input, textarea, select, [role="dialog"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      closeInspector()
+    }}>
       {finderOpen ? (
         <BranchFinder anchorRef={finderAnchor} t={t} branches={branches} parents={parents} families={view.families} filtered={view.query} onQuery={(query) => writeView({ query })} onBranch={openBranch} onToggleFamily={toggleFamily} busy={busy} branchNext={branchNext} onMore={() => {
           setBusy('branches')
@@ -590,7 +632,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
           <button ref={forkRow} type="button" className={css.forkBaseRow} data-selected={view.selected === forkBase.base || undefined}
             aria-current={view.selected === forkBase.base ? 'true' : undefined}
             title={`${forkSource ?? forkBase.source} · ${forkBase.base}`}
-            onClick={() => writeView({ selected: forkBase.base, branch: view.branch })}>
+            onClickCapture={userPick} onClick={() => writeView({ selected: forkBase.base, branch: view.branch })}>
             <IconBranchOutlineRegular size={14} aria-hidden="true" />
             <span className={css.forkBaseText}>{t('files_forkBase', { branch: branchLabel(forkSource ?? forkBase.source, t), id: forkBase.base.slice(0, 8) })}</span>
             <span className={css.forkBaseNote}>{t('files_forkBaseNote')}</span>
