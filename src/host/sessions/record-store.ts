@@ -1,32 +1,39 @@
-/** Owner-routed persistence. Every conversation uses the unmodified DSH JSONL
- * backend; project logs use a separate, unpacked root and an additive sidecar. */
-import type { Context } from '@deepseek-ai/cordis'
-import * as jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { SessionPersistence, SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
+/**
+ * The plugin's own records of project sessions, keyed by session id
+ * (docs/specs/stock-session-logs.md §3, §5): which project owns each session
+ * (`index.json`, with deletion records), the project catalog, and each
+ * session's `binding.json` (annotations), `calls.jsonl` (receipts) and
+ * `bindings.jsonl` (binding events) in `<state>/sessions/<id>/`.
+ *
+ * DSH keeps the conversation log itself in its own store; nothing here reads or
+ * routes it. Callers reach this service through `SessionRecords` (records.ts).
+ */
+import { Service, type Context } from '@deepseek-ai/cordis'
 import { randomUUID } from 'node:crypto'
-import { closeSync, cpSync, existsSync, fsyncSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
-import { ProjectCatalog, type ProjectIdentity, type CatalogProject } from './sessions/catalog.ts'
-import { CliError } from './layerfs/cli.ts'
+import { closeSync, existsSync, fsyncSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { ProjectCatalog, type ProjectIdentity, type CatalogProject } from './catalog.ts'
+import { CliError } from '../layerfs/cli.ts'
 import {
   foldRead, RECEIPT_CAP, RECEIPT_META, receiptDisposition, readOnlyOperation, withReceiptMeta,
   type Invocation, type ReceiptMeta,
-} from './layerfs/tracing.ts'
-import { BINDINGS_CAP, BINDINGS_FILE, BINDINGS_MARKER, completeTarget, isBindingEvent, parseBindings, type BindingEvent } from '../shared/bindings.ts'
+} from '../layerfs/tracing.ts'
+import { BINDINGS_CAP, BINDINGS_FILE, BINDINGS_MARKER, completeTarget, isBindingEvent, parseBindings, type BindingEvent } from '../../shared/bindings.ts'
 
-export const name = 'dsh-layerfs-session-persistence'
-export type Config = jsonl.Config
-export const Config = jsonl.Config
+declare module '@deepseek-ai/cordis' {
+  interface Context { layerfsRecords: LayerfsRecords }
+}
 
-/** A project session's route: `key` and `identity.id` are both the project UUID. */
-type Owner = { project: string, key: string, identity: ProjectIdentity }
-type Routes = { version: 1, sessions: Record<string, Owner> }
-/** Conversations deleted on purpose: never imported back implicitly. */
-type Deleted = { version: 1, sessions: Record<string, { project: string, at: number }> }
+/** A project session's owner: `key` and `identity.id` are both the project UUID. */
+export type Owner = { project: string, key: string, identity: ProjectIdentity }
+/** `index.json`: owners, and conversations deleted on purpose (never imported back implicitly). */
+export type SessionIndex = { version: 1, sessions: Record<string, Owner>, deleted: Record<string, { project: string, at: number }> }
+export const INDEX_FILE = 'index.json'
+
 
 /**
- * A session's LayerFS files sit in `layerfs/` beside its log
- * (docs/specs/layerfs-folder.md §2), one receipt per line, so a metadata read
+ * A session's LayerFS files sit in `<state>/sessions/<id>/`
+ * (docs/specs/stock-session-logs.md §3), one receipt per line, so a metadata read
  * never parses a long session's history:
  *
  * - `binding.json` keeps annotations only (`version`, `sessionId`, `project`,
@@ -42,10 +49,7 @@ type Deleted = { version: 1, sessions: Record<string, { project: string, at: num
  * marker at the top recording how many older receipts were dropped.
  */
 const RECEIPTS_FILE = 'calls.jsonl'
-const SIDECAR_DIR = 'layerfs'
 const SIDECAR_FILE = 'binding.json'
-/** A session folder's sidecar path. */
-export function sidecarOf(sessionDir: string): string { return join(sessionDir, SIDECAR_DIR, SIDECAR_FILE) }
 /** Receipts bytes retained per session; past this the oldest lines are dropped. */
 const RECEIPT_BYTE_BUDGET = 32 * 1024 * 1024
 /** First line of a compacted receipts file; it is not a receipt. */
@@ -168,6 +172,7 @@ export interface SessionSidecar {
   [key: string]: any
 }
 
+
 function atomicJson(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true })
   const tmp = `${path}.${randomUUID()}.tmp`
@@ -180,82 +185,23 @@ function signatureOf(path: string): string {
   try { const s = statSync(path); return `${s.ino}:${s.size}:${s.mtimeMs}` } catch { return 'missing' }
 }
 
-/** One session's header snapshot, reusable while its log keeps the same identity. */
-interface CachedHeader {
-  id: string
-  /** The routed backend that produced it: an ownership move must miss. */
-  backend: unknown
-  snapshot: any
-  path: string
-  /** The stock backend's own change token: device, inode, size, mtime and ctime. */
-  identity: string
-  bytes: number
-}
-
-const HEADER_CACHE_LIMIT = 1024
-/** How long a proven-missing session log is remembered (a pending session gains one on its first turn). */
-const MISSING_TTL_MS = 2_000
-/** Headers stay small; this caps a pathological header or a long-lived process. */
-const HEADER_CACHE_BUDGET = 4 * 1024 * 1024
-
-/** Bounded LRU of session headers, keyed by id and guarded by the log's identity. */
-class HeaderCache {
-  /** Insertion order is recency: `get` re-inserts, `set` trims from the front. */
-  readonly entries = new Map<string, CachedHeader>()
-  bytes = 0
-  constructor(readonly limit = HEADER_CACHE_LIMIT, readonly budget = HEADER_CACHE_BUDGET) {}
-  get(id: string): CachedHeader | undefined {
-    const entry = this.entries.get(id)
-    if (entry === undefined) return undefined
-    this.entries.delete(id)
-    this.entries.set(id, entry)
-    return entry
-  }
-  set(entry: CachedHeader): void {
-    this.delete(entry.id)
-    if (entry.bytes > this.budget) return
-    this.entries.set(entry.id, entry)
-    this.bytes += entry.bytes
-    while (this.entries.size > this.limit || this.bytes > this.budget) {
-      const oldest = this.entries.keys().next().value
-      if (oldest === undefined) break
-      this.delete(oldest)
-    }
-  }
-  delete(id: string): void {
-    const entry = this.entries.get(id)
-    if (entry === undefined) return
-    this.entries.delete(id)
-    this.bytes = Math.max(0, this.bytes - entry.bytes)
-  }
-}
-
-/** The identity of one log file, or undefined when it cannot be read. */
-function logIdentity(path: string): string | undefined {
-  try {
-    const s = statSync(path, { bigint: true })
-    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
-  } catch { return undefined }
-}
-
-/** A snapshot the caller can treat as its own, as the stock backend returns one. */
-function copySnapshot(snapshot: any): any {
-  const copy: any = { ...snapshot, header: { ...snapshot.header } }
-  if (snapshot.location) copy.location = { ...snapshot.location }
-  return copy
-}
 
 /** An owner's key and identity: the project UUID. */
 const PROJECT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-/** A damaged routing index must not silently turn project sessions normal. */
-function readRoutes(path: string): Routes {
-  const routes = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { version: 1, sessions: {} }
-  if (routes?.version !== 1 || !routes.sessions || typeof routes.sessions !== 'object' || Array.isArray(routes.sessions)) throw new Error('Invalid LayerFS session ownership index')
-  for (const owner of Object.values(routes.sessions) as any[]) {
-    if (!owner || !PROJECT_UUID.test(owner.key) || !PROJECT_UUID.test(owner.identity?.id) || typeof owner.project !== 'string' || !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(owner.project)) throw new Error('Invalid LayerFS session owner identity')
-  }
-  return routes
+/** Validate one owner entry; a damaged index must not silently turn project sessions normal. */
+export function assertOwner(owner: any): asserts owner is Owner {
+  if (!owner || !PROJECT_UUID.test(owner.key) || !PROJECT_UUID.test(owner.identity?.id) || typeof owner.project !== 'string' || !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(owner.project)) throw new Error('Invalid LayerFS session owner identity')
 }
+/** Read `index.json` (an absent file is empty). */
+export function readIndex(path: string): SessionIndex {
+  const value = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { version: 1, sessions: {}, deleted: {} }
+  if (value?.version !== 1 || !value.sessions || typeof value.sessions !== 'object' || Array.isArray(value.sessions)) throw new Error('Invalid LayerFS session index')
+  if (!value.deleted || typeof value.deleted !== 'object' || Array.isArray(value.deleted)) value.deleted = {}
+  for (const owner of Object.values(value.sessions)) assertOwner(owner)
+  return value
+}
+/** A session id usable as a folder name. */
+const SESSION_DIR = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/
 
 const pause = new Int32Array(new SharedArrayBuffer(4))
 /**
@@ -281,52 +227,16 @@ export function withFileLock<T>(lock: string, run: () => T, { timeoutMs = 10_000
   }
 }
 
-/** A stable facade keeps lifecycle-owned handles valid after an empty session
- * receives its explicit owner. The underlying stock backend retains live routing. */
-class RoutedHandle {
-  constructor(public current: any) {}
-  get id() { return this.current.id }
-  get header() { return this.current.header }
-  get access() { return this.current.access }
-  get inheritedEventCount() { return this.current.inheritedEventCount }
-  read(...args: any[]) { return this.current.read(...args) }
-  append(...args: any[]) { return this.current.append(...args) }
-  flush(...args: any[]) { return this.current.flush(...args) }
-  close() { return this.current.close() }
-  [Symbol.asyncDispose]() { return this.close() }
-}
-
-/** What a loaded session writes to after its log was deleted: nothing. DSH
- * keeps the (archived, stopped) session in memory until it unloads it. */
-function deletedHandle(previous: any): any {
-  const header = previous.header
-  const access = previous.access
-  return {
-    id: previous.id, header, access, inheritedEventCount: previous.inheritedEventCount,
-    read: async () => ({ events: [] }),
-    append: async () => {},
-    flush: async () => {},
-    close: async () => {},
-  }
-}
-
-export class LayerfsSessionPersistence extends (SessionPersistence as any) {
-  private readonly backends = new Map<string, Promise<any>>()
+export class LayerfsRecords extends Service {
+  static inject = ['layerfs']
   private catalogInstance?: { root: string, catalog: ProjectCatalog }
-  private readonly handles = new Map<string, RoutedHandle>()
-  private readonly migrations = new Map<string, Promise<void>>()
-  private routes?: Routes
-  /** The shared store's listing failed once (logged once; later lists read owned ids one by one). */
-  private listFailed?: boolean
-  private routesPath?: string
-  private routesSignature?: string
-  private readonly stock: any
-  private headerCache?: HeaderCache
+  private indexCache?: SessionIndex
+  private indexPath?: string
+  private indexSignature?: string
   /**
    * Parsed sidecars kept for the trajectory's frequent reads, by file path and
    * identity. Re-parsing `binding.json` on every event would dominate the
-   * Trajectory tab. The identity is the same one the header cache trusts
-   * (`logIdentity`): a rewrite replaces the inode, so a hit is a fresh read.
+   * Trajectory tab. A rewrite replaces the inode, so a hit is a fresh read.
    * Bounded by count and source bytes.
    */
   private readonly sidecars = new Map<string, { id: string, key: string, bytes: number, meta: any, value: SessionSidecar }>()
@@ -341,89 +251,72 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
   /** Tests may lower the cap; production uses {@link RECEIPT_BYTE_BUDGET}. */
   private receiptBudget?: number
   private get receiptBudgetBytes(): number { return this.receiptBudget ?? RECEIPT_BYTE_BUDGET }
-  /** Non-importing facade for the archive store; routes to the owner's backend. */
-  readonly local: any
 
-  constructor(ctx: Context, stock: any) {
-    super(ctx)
-    this.stock = stock
-    this.local = {
-      create: (header: any, options?: any) => this.create(header, options),
-      open: (id: string, access: any, options?: any) => this.openLocal(id, access, options),
-      stat: (id: string, options?: any) => this.statLocal(id, options),
-      list: (options?: any) => this.list(options),
-      flush: () => this.flush(),
-    }
+  constructor(ctx: Context) {
+    super(ctx, 'layerfsRecords')
   }
-
-  private get headers(): HeaderCache { return (this.headerCache ??= new HeaderCache()) }
-  /** id -> epoch ms a `stat` may answer "no log" without asking the backend again (lazy: tests build the object without field initializers). */
-  private missingCache?: Map<string, number>
-  private get missing(): Map<string, number> { return (this.missingCache ??= new Map<string, number>()) }
-  /** Drop one session's cached header after its log or its route changed. */
-  private invalidateHeader(id: string): void { this.headerCache?.delete(String(id)); this.missing.delete(String(id)) }
 
   private get service(): any { return (this as any).ctx.get('layerfs') }
-  private get sessions(): any { return (this as any).ctx.get('layerfsSessions') }
-  private get store(): any { return this.sessions?.store }
+  private get store(): any { return (this as any).ctx.get('layerfsSessions')?.store }
+  /** `<state>/sessions`: the index, the catalog and one folder per session. */
   get projectHome(): string { return this.service.projectSessionHome }
-  /** The one stock JSONL root every project session lives under (nothing else may sit there). */
-  get storeRoot(): string { return join(this.projectHome, 'store') }
+
+  // ---------------------------------------------------------------- the index
+
   /**
-   * `owners.json` is shared by every DSH using this project-session home (it can
-   * be configured to one per user, not per DSH home). Reads reload it when
-   * another process replaced it; writes change one entry under a lock against
-   * the file's current contents, so concurrent writers never drop each other's routes.
+   * `index.json`, reloaded when another process replaced it; writes change it
+   * under a lock against the file's current contents, so concurrent writers
+   * never drop each other's entries.
    */
-  private get owners(): Routes {
-    const path = join(this.projectHome, 'owners.json')
+  private get index(): SessionIndex {
+    const path = join(this.projectHome, INDEX_FILE)
     const signature = signatureOf(path)
-    if (!this.routes || this.routesPath !== path || this.routesSignature !== signature) {
-      this.routes = readRoutes(path)
-      this.routesPath = path
-      this.routesSignature = signature
+    if (!this.indexCache || this.indexPath !== path || this.indexSignature !== signature) {
+      this.indexCache = readIndex(path)
+      this.indexPath = path
+      this.indexSignature = signature
     }
-    return this.routes!
+    return this.indexCache!
   }
-  /** Set (or with `undefined`, remove) one session's owner route. */
-  private setOwner(id: string, owner: Owner | undefined): void {
-    // A route change can point the id at another backend with its own log.
-    this.invalidateHeader(id)
-    this.invalidateSidecar(id)
-    const path = join(this.projectHome, 'owners.json')
+  /** Change the index under its lock. */
+  private writeIndex(change: (index: SessionIndex) => void): void {
+    const path = join(this.projectHome, INDEX_FILE)
     withFileLock(`${path}.lock`, () => {
-      const routes = readRoutes(path)
-      if (owner) routes.sessions[id] = owner
-      else delete routes.sessions[id]
-      atomicJson(path, routes)
-      this.routes = routes
-      this.routesPath = path
-      this.routesSignature = signatureOf(path)
+      const index = readIndex(path)
+      change(index)
+      atomicJson(path, index)
+      this.indexCache = index
+      this.indexPath = path
+      this.indexSignature = signatureOf(path)
     })
-    this.invalidateHeader(id)
+  }
+  /** Set (or with `undefined`, remove) one session's owner. */
+  private setOwner(id: string, owner: Owner | undefined): void {
+    this.writeIndex((index) => { if (owner) index.sessions[id] = owner; else delete index.sessions[id] })
     this.invalidateSidecar(id)
     this.invalidateDiscovery(undefined)
   }
+
   /** Ownership is local durable metadata, readable without reaching LayerFS. */
   ownerOf(id: string): { project: string } | undefined {
-    if (!this.stock || !this.service) return undefined
-    const owner = this.owners.sessions[id]
+    if (!this.service) return undefined
+    const owner = this.index.sessions[id]
     return owner ? { project: owner.project } : undefined
   }
   ownedSessionIds(project?: string, projectId?: string): string[] {
-    if (!this.stock || !this.service) return []
-    return Object.entries(this.owners.sessions).filter(([, owner]) => (!project || owner.project === project) && (!projectId || owner.identity.id === projectId)).map(([id]) => id)
+    if (!this.service) return []
+    return Object.entries(this.index.sessions).filter(([, owner]) => (!project || owner.project === project) && (!projectId || owner.identity.id === projectId)).map(([id]) => id)
   }
+  projectIdOf(id: string): string | undefined { return this.index.sessions[id]?.identity.id }
   get catalog(): ProjectCatalog {
     if (this.catalogInstance?.root !== this.projectHome) this.catalogInstance = { root: this.projectHome, catalog: new ProjectCatalog(() => this.service.lfs, this.projectHome) }
     return this.catalogInstance.catalog
   }
-  projectIdOf(id: string): string | undefined { return this.owners.sessions[id]?.identity.id }
   /** Reading local logs requires no Store. Execution and archive writes must
    * freshly find the owner's project UUID at its address, including on an
    * already mounted session; a missing or different UUID blocks them. */
   async assertSessionIdentity(id: string): Promise<CatalogProject | undefined> {
-    const owner = this.owners.sessions[id]
+    const owner = this.index.sessions[id]
     if (!owner) return undefined
     const expected = owner.identity.id
     const row = await this.catalog.resolve(owner.project, { claim: false }).catch((error: any) => {
@@ -436,7 +329,7 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
   async catalogProjects(): Promise<CatalogProject[]> {
     const rows = await this.catalog.list()
     // Owners whose project is not listed live keep a row, so their histories stay reachable.
-    for (const owner of Object.values(this.owners.sessions)) {
+    for (const owner of Object.values(this.index.sessions)) {
       const id = owner.identity.id
       if (rows.some((row) => row.projectId === id)) continue
       const [store, name] = owner.project.split('/')
@@ -447,358 +340,73 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
     }
     return rows
   }
-  /** The stock JSONL backend for project sessions: one, at {@link storeRoot}, whatever the owner. */
-  private async backend(_owner?: Owner): Promise<any> {
-    const root = this.storeRoot
-    let pending = this.backends.get(root)
-    if (!pending) {
-      pending = (async () => {
-        const inner = (this as any).ctx.isolate('sessionPersistence')
-        await inner.plugin(jsonl as any, { root, compression: 'none' }).await()
-        return inner.get('sessionPersistence')
-      })()
-      this.backends.set(root, pending)
-      pending.catch(() => this.backends.delete(root))
-    }
-    return pending
-  }
-  async projectBackend(project: string): Promise<any> { const row = await this.catalog.resolve(project); return this.backend({ project, key: row.projectId, identity: row.identity! }) }
-  private async target(id: string, header?: any): Promise<any> {
-    // Prototype-based unit fakes predate routing and intentionally use local only.
-    if (!this.stock) return this.local
-    if (!this.service) return this.stock
-    const owner = this.owners.sessions[id]
-    if (owner) return this.backend(owner)
-    const state = this.sessions?.state.read()
-    const project = state?.sessions[id]?.project ?? state?.pending[id]?.project ?? (header?.parentSession ? this.owners.sessions[header.parentSession]?.project : undefined)
-    if (project) {
-      // Placed after its log was first written (a fork, a session chosen into a
-      // project): the log stays in the stock store until migrateProject has
-      // copied and validated it; no route is published before then.
-      if (await this.stock.stat(id)) return this.stock
-      const row = await this.catalog.resolve(project)
-      const next = { project, key: row.projectId, identity: row.identity! }
-      this.setOwner(id, next)
-      return this.backend(next)
-    }
-    return this.stock
-  }
-  private wrap(handle: any): any {
-    if (!this.stock) return handle
-    const wrapped = new RoutedHandle(handle)
-    if (handle.access === 'write') {
-      const id = String(handle.id)
-      // Delegate through the facade: a migration swaps `current` under it.
-      const write = (name: 'append' | 'flush'): any => {
-        const inner = (wrapped as any)[name].bind(wrapped)
-        return (...args: any[]) => { this.invalidateHeader(id); this.invalidateSidecar(id); return inner(...args) }
-      }
-      wrapped.append = write('append')
-      wrapped.flush = write('flush')
-      this.handles.set(id, wrapped)
-      const close = wrapped.close.bind(wrapped)
-      wrapped.close = () => {
-        this.invalidateHeader(id)
-        this.invalidateSidecar(id)
-        if (this.handles.get(id) === wrapped) this.handles.delete(id)
-        return close()
-      }
-    }
-    return wrapped
+
+  /**
+   * Record that `session` (a live session or its id) belongs to `project`, or
+   * with `null` to none. Ownership only: DSH keeps the log where it is. A
+   * session already owned by the same project has its identity checked.
+   */
+  async migrateProject(session: any, project: string | null): Promise<void> {
+    const id = typeof session === 'string' ? session : String(session.id)
+    const old = this.index.sessions[id]
+    if (!project) { if (old) this.setOwner(id, undefined); return }
+    const row = await this.catalog.resolve(project)
+    if (old && old.project === project) await this.assertSessionIdentity(id)
+    const next: Owner = { project, key: row.projectId, identity: row.identity! }
+    if (old && old.project === next.project && old.key === next.key) return
+    this.setOwner(id, next)
+    // The binding names the new project (projectId follows the owner).
+    if (existsSync(this.sidecarFile(id))) await this.updateSidecar(id, (value) => { value.project = project })
   }
 
-  private readDeleted(): Deleted {
-    const path = join(this.projectHome, 'deleted.json')
-    try {
-      const value = JSON.parse(readFileSync(path, 'utf8'))
-      if (value?.version === 1 && value.sessions && typeof value.sessions === 'object' && !Array.isArray(value.sessions)) return value
-    } catch {}
-    return { version: 1, sessions: {} }
-  }
   /** Whether this conversation was deleted here. Only an explicit import brings it back. */
-  isDeleted(id: string): boolean { return !!this.readDeleted().sessions[id] }
+  isDeleted(id: string): boolean { return !!this.index.deleted[id] }
   /** An explicit import of a deleted conversation lifts its deletion record. */
   undelete(id: string): void {
     if (!this.isDeleted(id)) return
-    const path = join(this.projectHome, 'deleted.json')
-    withFileLock(`${path}.lock`, () => { const value = this.readDeleted(); delete value.sessions[id]; atomicJson(path, value) })
+    this.writeIndex((index) => { delete index.deleted[id] })
   }
   /**
-   * Delete owner-routed project conversations: the log folder (with its
-   * `layerfs/` sidecar) and the owner route, plus a deletion record so store
-   * sync and open-by-id never import them back implicitly. A loaded session's
-   * writer is retired first; later writes go nowhere. Logs outside the
-   * project-session store are never touched.
-   * @returns the ids whose route or log was removed.
+   * Delete project conversations (docs/specs/stock-session-logs.md §8): DSH
+   * archives each one (DSH has no session delete, so its log stays in DSH's
+   * store as an archived session), then its LayerFS records and owner entry go
+   * and a deletion record keeps store sync and open-by-id from importing it back.
+   * A session with no log (a never-started draft) cannot be archived; its
+   * records still go.
+   * @returns the ids whose owner entry or records were removed.
    */
   async deleteSessions(ids: readonly string[]): Promise<string[]> {
-    if (!this.stock || !this.service) return []
+    if (!this.service) return []
+    const registry = (this as any).ctx.get('workspaceRegistry')
     const removed: string[] = []
-    const records: Deleted['sessions'] = {}
+    const deleted: SessionIndex['deleted'] = {}
     for (const id of ids) {
-      const owner = this.owners.sessions[id]
-      this.invalidateHeader(id)
+      const owner = this.index.sessions[id]
       if (!owner) continue
-      records[id] = { project: owner.project, at: Date.now() }
-      const writer = this.handles.get(id)
-      if (writer) {
-        this.handles.delete(id)
-        const previous = writer.current
-        writer.current = deletedHandle(previous)
-        await previous.close().catch(() => {})
-      }
-      const backend = await this.backend(owner)
-      await backend.flush().catch(() => {})
-      const snapshot = await backend.stat(id).catch(() => undefined)
-      const root = this.storeRoot
-      const dir = snapshot?.location?.path ? dirname(snapshot.location.path) : undefined
-      const inside = dir ? relative(root, dir) : ''
-      if (dir && inside && !inside.startsWith('..') && !inside.startsWith(sep)) {
-        this.forgetSidecar(join(dir, SIDECAR_DIR, SIDECAR_FILE))
-        rmSync(dir, { recursive: true, force: true })
-      }
-      this.setOwner(id, undefined)
-      this.invalidateHeader(id)
+      await Promise.resolve(registry?.archiveSession?.(id)).catch(() => {})
+      deleted[id] = { project: owner.project, at: Date.now() }
       this.invalidateSidecar(id)
+      if (SESSION_DIR.test(id)) rmSync(join(this.projectHome, id), { recursive: true, force: true })
       this.invalidateDiscovery(owner.project)
       removed.push(id)
     }
-    if (Object.keys(records).length) {
-      const path = join(this.projectHome, 'deleted.json')
-      withFileLock(`${path}.lock`, () => { const value = this.readDeleted(); Object.assign(value.sessions, records); atomicJson(path, value) })
+    if (removed.length) {
+      this.writeIndex((index) => { for (const id of removed) delete index.sessions[id]; Object.assign(index.deleted, deleted) })
+      this.invalidateDiscovery(undefined)
     }
     return removed
   }
 
-  /** Move a session only when its owner changes before work starts (including
-   * its first placement out of normal storage, and imports). Copy and validate
-   * first; retain source as backup. */
-  async migrateProject(session: any, project: string | null): Promise<void> {
-    const id = typeof session === 'string' ? session : String(session.id)
-    const previous = this.migrations.get(id) ?? Promise.resolve()
-    const run = previous.then(() => this.migrateNow(id, project))
-    this.migrations.set(id, run)
-    this.invalidateHeader(id)
-    this.invalidateSidecar(id)
-    try { await run } finally {
-      if (this.migrations.get(id) === run) this.migrations.delete(id)
-      this.invalidateHeader(id)
-      this.invalidateSidecar(id)
-      // The conversation may have moved between projects: both stored lists changed.
-      this.invalidateDiscovery(undefined)
-    }
-  }
-  private async migrateNow(id: string, project: string | null): Promise<void> {
-    const oldOwner = this.owners.sessions[id]
-    const row = project ? await this.catalog.resolve(project) : undefined
-    if (oldOwner && row && oldOwner.project === project) await this.assertSessionIdentity(id)
-    const newOwner: Owner | undefined = row ? { project: project!, key: row.projectId, identity: row.identity! } : undefined
-    const source = oldOwner ? await this.backend(oldOwner) : this.stock
-    const destination = newOwner ? await this.backend(newOwner) : this.stock
-    if (source === destination) {
-      // One backend holds every project's logs: a change of project before work starts is a new route, not a copy.
-      if (oldOwner && newOwner && (oldOwner.project !== newOwner.project || oldOwner.key !== newOwner.key)) {
-        this.setOwner(id, newOwner)
-        // As copySidecar does on a move: the binding names the new project (projectId follows the owner).
-        if (await source.stat(id)) await this.updateSidecar(id, (value) => { value.project = newOwner.project })
-      }
-      return
-    }
-    const writer = this.handles.get(id)
-    await source.flush()
-    const sourceStat = await source.stat(id)
-    if (!sourceStat) {
-      this.setOwner(id, newOwner)
-      return
-    }
-    const reader = await source.open(id, 'read')
-    let events: any[], inheritedEventCount: number
-    try { events = (await reader.read()).events; inheritedEventCount = reader.inheritedEventCount } finally { await reader.close() }
-    let target = await destination.stat(id)
-    if (target) {
-      const existing = await destination.open(id, 'read')
-      try {
-        if (JSON.stringify(existing.header) !== JSON.stringify(sourceStat.header) || JSON.stringify((await existing.read()).events) !== JSON.stringify(events) || existing.inheritedEventCount !== inheritedEventCount) throw new Error(`Session ${id} has divergent histories; ownership was not changed`)
-      } finally { await existing.close() }
-    } else {
-      const created = await destination.create(sourceStat.header, inheritedEventCount! ? { inheritedEventCount: inheritedEventCount! } : undefined)
-      try { if (events!.length) await created.append(events!); await created.flush() } finally { await created.close() }
-      target = await destination.stat(id)
-      const verify = await destination.open(id, 'read')
-      try { if (JSON.stringify((await verify.read()).events) !== JSON.stringify(events)) throw new Error(`Session ${id} migration validation failed`) } finally { await verify.close() }
-    }
-    // Closing drains the live writer's buffer into the source before the new
-    // route is published. Events appended after the copy above (a turn that
-    // started while the owner was being chosen) are carried over, never left
-    // behind in the retained source.
-    if (writer) await writer.current.close()
-    let migratedWriter: any
-    try {
-      if (writer) {
-        const after = await source.open(id, 'read')
-        let drained: any[]
-        try { drained = (await after.read()).events } finally { await after.close() }
-        if (drained.length > events!.length) {
-          if (JSON.stringify(drained.slice(0, events!.length)) !== JSON.stringify(events)) throw new Error(`Session ${id} changed during migration; ownership was not changed`)
-          const tail = await destination.open(id, 'write')
-          try { await tail.append(drained.slice(events!.length)); await tail.flush() } finally { await tail.close() }
-        }
-        migratedWriter = await destination.open(id, 'write')
-      }
-      this.setOwner(id, newOwner)
-    } catch (error) {
-      await migratedWriter?.close()
-      if (writer) writer.current = await source.open(id, 'write')
-      throw error
-    }
-    if (writer) writer.current = migratedWriter
-    if (sourceStat.location?.path) {
-      const sourceDir = dirname(sourceStat.location.path)
-      const sourceSidecar = sidecarOf(sourceDir)
-      if (target?.location?.path) this.forgetSidecar(sidecarOf(dirname(target.location.path)))
-      if (target?.location?.path && existsSync(sourceSidecar)) this.copySidecar(sourceSidecar, sidecarOf(dirname(target.location.path)), project)
-      this.forgetSidecar(sourceSidecar)
-      const backup = join(this.projectHome, 'backups', randomUUID())
-      mkdirSync(dirname(backup), { recursive: true })
-      try { renameSync(sourceDir, backup) } catch (error: any) {
-        // The source may be on another volume. Preserve it as inert recovery
-        // evidence if it cannot be moved; the committed owner route controls
-        // all future reads/writes and normal listing excludes this copy.
-        try { cpSync(sourceDir, backup, { recursive: true, errorOnExist: true, force: false }) } catch {}
-        ;(this as any).ctx.logger('layerfs').warn('session %s moved; original migration source retained at %s: %s', id, sourceDir, error?.message ?? error)
-      }
-    }
-    if (project) await this.updateSidecar(id, () => {})
-  }
-  /** Carry a sidecar and its receipts to the session's new folder, receipts first. */
-  private copySidecar(source: string, target: string, project: string | null): void {
-    const meta: any = JSON.parse(readFileSync(source, 'utf8'))
-    if (project) meta.project = project
-    const sourceReceipts = receiptsPathOf(source)
-    if (existsSync(sourceReceipts)) {
-      // Receipts are durable beside the metadata before it names them; the
-      // source folder is retained until the move finishes, so nothing is lost.
-      atomicBytes(receiptsPathOf(target), readFileSync(sourceReceipts))
-    }
-    const sourceBindings = bindingsPathOf(source)
-    if (existsSync(sourceBindings)) atomicBytes(bindingsPathOf(target), readFileSync(sourceBindings))
-    atomicJson(target, meta)
-    this.forgetSidecar(target)
-  }
+  // ------------------------------------------------------- sidecar and receipts
 
-  async create(header: any, options?: any) {
-    const id = String(header.id)
-    this.invalidateHeader(id)
-    this.invalidateSidecar(id)
-    try { return this.wrap(await (await this.target(id, header)).create(header, options)) } finally {
-      this.invalidateHeader(id)
-      this.invalidateSidecar(id)
-      if (this.service) this.invalidateDiscovery(this.owners.sessions[id]?.project)
-    }
+  /** `<state>/sessions/<id>/binding.json`. */
+  private sidecarFile(id: string): string {
+    if (!SESSION_DIR.test(id)) throw new CliError('InvalidInput', `Not a session id: ${id}`)
+    return join(this.projectHome, id, SIDECAR_FILE)
   }
-  async flush() {
-    if (!this.stock) return this.local.flush()
-    await this.stock.flush()
-    for (const backend of this.backends.values()) await (await backend).flush()
-  }
-  async list(options?: any) {
-    if (!this.stock) return this.local.list(options)
-    if (!this.service) return this.stock.list(options)
-    const all = new Map<string, any>()
-    for (const snapshot of await this.stock.list(options)) if (!this.owners.sessions[snapshot.header.id]) all.set(snapshot.header.id, snapshot)
-    if (Object.keys(this.owners.sessions).length) {
-      const backend = await this.backend()
-      let owned: any[]
-      try { owned = await backend.list(options) } catch (error: any) {
-        // One unreadable log fails the stock listing of the whole store: list the owned ids one by one instead.
-        if (!this.listFailed) (this as any).ctx.logger('layerfs').warn('project session store listing failed, reading each session: %s', error?.message ?? error)
-        this.listFailed = true
-        owned = []
-        for (const id of Object.keys(this.owners.sessions)) {
-          const snapshot = await backend.stat(id, options).catch(() => undefined)
-          if (snapshot) owned.push(snapshot)
-        }
-      }
-      for (const snapshot of owned) if (this.owners.sessions[snapshot.header.id]) all.set(snapshot.header.id, snapshot)
-    }
-    return [...all.values()]
-  }
-  private async statLocal(id: string, options?: any) {
-    const backend = await this.target(id)
-    const cache = this.headers
-    // A pending session has no log yet, and asking the stock backend for it scans
-    // the project home (`findLog`): a 33-session project listed 22 of them, so
-    // every list read cost 22 fruitless scans (~700 ms). Remember the miss for a
-    // moment; create/append/flush and the writes below clear it at once.
-    const missingUntil = this.missing.get(id)
-    if (missingUntil !== undefined) {
-      if (Date.now() < missingUntil) { options?.signal?.throwIfAborted(); return undefined }
-      this.missing.delete(id)
-    }
-    const cached = cache.get(id)
-    if (cached && cached.backend === backend && cached.snapshot.formatStatus !== 'migration-required') {
-      options?.signal?.throwIfAborted()
-      // One metadata read is the whole freshness check: this backend only appends
-      // to a log, and the header is its first line. A rewrite replaces the inode or
-      // bumps size/mtime (the stock revision names exactly these fields), so an
-      // unchanged identity means an unchanged header.
-      if (logIdentity(cached.path) === cached.identity) return copySnapshot(cached.snapshot)
-      cache.delete(id)
-    }
-    const snapshot = await backend.stat(id, options)
-    if (!snapshot) this.missing.set(id, Date.now() + MISSING_TTL_MS)
-    const path = snapshot?.location?.path
-    // A versioned (historical) header's revision also covers the historical
-    // corpus, which can move without this file changing: keep re-reading it.
-    if (path && snapshot.formatStatus !== 'migration-required') {
-      const identity = logIdentity(path)
-      // The cache keeps its own copy: the caller owns the snapshot it was handed.
-      if (identity !== undefined) cache.set({ id, backend, snapshot: copySnapshot(snapshot), path, identity, bytes: path.length + JSON.stringify(snapshot.header).length + 128 })
-    }
-    return snapshot
-  }
-  private async openLocal(id: string, access: any, options?: any) { return this.wrap(await (await this.target(id)).open(id, access, options)) }
-  private async restore(id: string): Promise<boolean> {
-    if (!this.store || (this.stock && this.service && this.isDeleted(id))) return false
-    try {
-      const project = await this.store.locate(id)
-      return !!project && (await this.store.import(project, id)).imported
-    } catch (error: any) {
-      ;(this as any).ctx.logger('layerfs').warn('session %s: import from LayerFS failed: %s', id, error?.message ?? error)
-      return false
-    }
-  }
-  /**
-   * A session's snapshot. A miss is imported from its LayerFS project unless
-   * `options.restore === false`: listing must not import (a pending session has
-   * no log yet, so a list of 33 sessions used to attempt 23 Store imports on
-   * every read, ~600 ms). Opening the session imports it.
-   */
-  async stat(id: any, options?: any) {
-    const snapshot = await this.statLocal(String(id), options)
-    if (snapshot || options?.restore === false) return snapshot
-    if (!(await this.restore(String(id)))) return snapshot
-    // The import just wrote the log: forget the miss it was imported from.
-    this.missing.delete(String(id))
-    return this.statLocal(String(id), options)
-  }
-  async open(id: any, access: any, options?: any) {
-    try { return await this.openLocal(String(id), access, options) } catch (error: any) {
-      if (!(error instanceof SessionPersistenceNotFoundError) || !(await this.restore(String(id)))) throw error
-      return this.openLocal(String(id), access, options)
-    }
-  }
-  /** The sidecar path; `snapshot` is the log stat a caller already read (one stat per list, not two). */
-  private async sidecarPath(id: string, snapshot?: any): Promise<string> {
-    let current = snapshot ?? await this.statLocal(id)
-    if (current && !current.location?.path) {
-      await (await this.target(id)).flush()
-      current = await this.statLocal(id)
-    }
-    if (!current?.location?.path) throw new Error(`Session ${id} has no durable log for LayerFS metadata`)
-    return sidecarOf(dirname(current.location.path))
-  }
-  /** The sidecar file's identity (as {@link logIdentity}) and its size in bytes. */
+  /** The sidecar path, by id (async for the callers written against a log lookup). */
+  private async sidecarPath(id: string, _snapshot?: unknown): Promise<string> { return this.sidecarFile(String(id)) }
+
   private sidecarIdentity(path: string): { key: string, bytes: number } | undefined { return fileIdentity(path) }
   /** Drop only the sidecar entry: its receipts file did not change with the metadata. */
   private forgetSidecarEntry(path: string): void {
@@ -1055,7 +663,7 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
   }
   async updateSidecar(id: string, fn: (sidecar: SessionSidecar) => void): Promise<void> {
     const path = await this.sidecarPath(id)
-    const owner = this.owners.sessions[id]
+    const owner = this.index.sessions[id]
     if (!owner?.project) return
     const project = owner.project
     // Synchronous under the lock every writer of this sidecar takes: concurrent
@@ -1107,7 +715,7 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
     const operation = typeof invocation?.operation === 'string' ? invocation.operation : ''
     if (!id || !operation) return
     const path = await this.sidecarPath(id)
-    const owner = this.owners.sessions[id]
+    const owner = this.index.sessions[id]
     if (!owner?.project) return
     const at = Number.isFinite(invocation.at) ? invocation.at! : Date.now()
     const outcome = invocation.outcome === 'refusal' || invocation.outcome === 'unknown' ? invocation.outcome : 'success'
@@ -1189,19 +797,19 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
   async recordBindingEvent(event: BindingEvent): Promise<boolean> {
     if (!isBindingEvent(event)) return false
     const id = event.sessionId
-    if (!this.owners.sessions[id]?.project) return false
+    if (!this.index.sessions[id]?.project) return false
     const path = await this.sidecarPath(id)
     return withFileLock(`${path}.lock`, () => this.appendBindings(path, [event]) > 0)
   }
   /** A session's binding events, oldest first (empty for a session without any, or without a log). */
   async readBindingEvents(id: string): Promise<BindingEvent[]> {
-    if (!this.owners.sessions[id]?.project) return []
+    if (!this.index.sessions[id]?.project) return []
     const path = await this.sidecarPath(id).catch(() => undefined)
     return path ? this.bindingsAt(path).events : []
   }
   /** A store import's events, merged by id: local events stay, unknown ones are appended in their stored order. */
   async mergeBindingEvents(id: string, events: readonly unknown[]): Promise<number> {
-    if (!this.owners.sessions[id]?.project) return 0
+    if (!this.index.sessions[id]?.project) return 0
     const rows = (Array.isArray(events) ? events : []).filter(isBindingEvent)
     if (!rows.length) return 0
     const path = await this.sidecarPath(id)
@@ -1223,7 +831,7 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
   async recordInvocation(invocation: any): Promise<void> {
     const id = String(invocation.sessionId)
     const path = await this.sidecarPath(id)
-    const owner = this.owners.sessions[id]
+    const owner = this.index.sessions[id]
     if (!owner?.project) return
     // The receipt target (spec §5) is filled once, here: what the call's words
     // named, completed from the session's latest mount of that Workspace.
@@ -1268,22 +876,4 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
       this.trimReceipts(path)
     })
   }
-}
-
-export async function apply(ctx: Context, config: Config): Promise<void> {
-  const inner = ctx.isolate('sessionPersistence')
-  await inner.plugin(jsonl as any, config).await()
-  const local = inner.get('sessionPersistence' as never)
-  if (!local) throw new Error('dsh-layerfs: the inner JSONL session persistence did not start')
-  await ctx.plugin({
-    name: 'dsh-layerfs-session-persistence-service',
-    apply(serviceCtx: Context) {
-      new LayerfsSessionPersistence(serviceCtx, local)
-      // The traced host calls live in the main plugin bundle, whose tracing.ts
-      // is a different module instance than this one: its contexts hand each
-      // folded read to `aggregateInvocation` through the context, so no
-      // process-wide registration from this bundle could reach them.
-    },
-  }).await()
-  ctx.logger('layerfs').info('session persistence: stock JSONL at %s; project conversations use owner-routed unpacked JSONL', config.root)
 }

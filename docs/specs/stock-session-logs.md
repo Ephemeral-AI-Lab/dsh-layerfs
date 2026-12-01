@@ -1,9 +1,8 @@
 # Project conversations in DSH's own session store
 
-Status: **planned**, the owner's call, 2026-12-02 (Option A: conversations stay
-portable through LayerFS). Not built yet. Once built, it replaces
-`project-sessions.md` §3 (storage locations), the persistence part of §10
-and `layerfs-folder.md` §2 and §4. Until then those specs describe the code.
+Status: **implemented**, the owner's call, 2026-12-02 (Option A: conversations
+stay portable through LayerFS). It replaces `project-sessions.md` §3 (storage
+locations), the persistence part of §10 and `layerfs-folder.md` §2 and §4.
 
 ## 1. Decision
 
@@ -58,8 +57,9 @@ Why:
     ├── projects.json                 known projects by UUID (unchanged)
     ├── index.json                    { sessions: { <id>: { project } }, deleted: { <id>: { project, at } } }
     └── <session-id>/
-        ├── binding.json              as today: project, Branch, title, checkpoints, archive
-        └── calls.jsonl               as today: one receipt per line, same budget and compaction
+        ├── binding.json              as before: project, Branch, title, checkpoints, archive
+        ├── calls.jsonl               as before: one receipt per line, same budget and compaction
+        └── bindings.jsonl            as before: binding events (workspace-bindings.md)
 ```
 
 - `index.json` replaces `owners.json` and `deleted.json` (`layerfs-folder.md`
@@ -70,7 +70,13 @@ Why:
 - `binding.json` and `calls.jsonl` keep their formats. Only their folder
   changes: named by session id, not by the log's location, so no lookup goes
   through DSH's storage layout.
-- `sessions/store/` is gone after migration (§6).
+- After migration `sessions/store/`, `owners.json` and `deleted.json` stay in
+  place, unread, so a rollback to a layout-2 build still finds them (§7). The
+  owner removes them once layout 3 has held.
+- DSH's store compresses logs (`session.v4.jsonl.zstd`); the layout-2 store kept
+  them plain. A cold Trajectory first page of a long session therefore parses
+  the whole log instead of reading its tail (`trajectory-tail.ts` answers
+  undefined for a file that is not plain JSONL and the caller falls back).
 
 ## 4. Sessions and workspaces
 
@@ -143,17 +149,29 @@ On first start with layout 2, for each owned session in `sessions/store/`:
    `deleted.json`).
 3. Leave workspace membership as it is (§4).
 
-Only after every session verifies does `layout` become 3. The old
-`sessions/store/` is kept as `sessions/store.layout2/` until the owner removes
-it; a failed session leaves layout 2 in place and is reported. Dev and tests
-run this only against private `.dev*/` homes; running it on `~/.layerfs` waits
-for the owner.
+It runs in the `dsh-layerfs-records` plugin before the `layerfsRecords`
+service is provided (`src/host/sessions/layout3.ts`); the sessions service
+waits for it. Only after every session verifies does `layout` become 3; a
+failed session (say, a log DSH already holds with another history) leaves
+layout 2, is logged, and the next start tries again, skipping logs already
+copied. The old store, `owners.json` and `deleted.json` are never moved or
+removed. Dev and tests run this only against private `.dev*/` homes; running it
+on `~/.layerfs` waits for the owner.
+
+Delete is an archive (owner's call, 2026-12-02): DSH has no public session
+delete, so `deleteSessions` archives the session through the workspace registry
+(a never-started draft with no log cannot be and is skipped), removes its
+records folder and owner entry, and writes a deletion record. The log stays in
+DSH's store as an archived session; unarchived there it is a plain folder
+session.
 
 ## 8. Removed
 
 - The `layerfs-session-persistence` row, its `cordis.patch.yml` disable/insert
-  pair and `lib/session-persistence.js`.
-- `owners.json`, `deleted.json`, `sessions/store/`.
+  pair and `lib/session-persistence.js` (`src/host/session-persistence.ts`).
+- Reading `owners.json`, `deleted.json` and `sessions/store/` (kept on disk, §3).
+- Import on a local miss: an id DSH does not hold is not found until store sync
+  or `sessions.open` imports it.
 - DIP-2 (`project-sessions.md` §10): no subclass of DSH's persistence service.
 
 ## 9. Order of work
@@ -167,8 +185,10 @@ for the owner.
    never imports, and `sessions.open` locates and imports a missing session
    itself instead of relying on the row's import-on-miss. A DSH resume of an
    id no op imported still reaches the row until step 3 removes it.
-3. Migration (§7, with `index.json`) on private homes, then drop the row from
-   `cordis.patch.yml`.
-4. `e2e-sessions.mjs` and `e2e-store-import.mjs` pass on a side server, then 3080.
+3. **Done on private homes.** Migration (§7, with `index.json`), the records
+   service (`record-store.ts`) and the stock row in `cordis.patch.yml`.
+   `test/layout3.test.mjs`; both e2e suites pass on side servers whose homes
+   were migrated from layout 2.
+4. 3080 and the owner's `~/.layerfs`: waits for the owner.
 
 (The first plan's step 2, per-project scratch workspaces, was dropped: §4.)

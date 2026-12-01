@@ -6,26 +6,25 @@
  * DSH's `sessionPersistence` registry; DSH's log itself stays with
  * `localPersistence` (store.ts).
  *
- * Backed for now by the `layerfs-session-persistence` row, which keeps these
- * files beside the log. A later step keeps them in the plugin's own
- * `sessions/<id>/` and drops the row; callers do not change then.
+ * Backed by the `layerfsRecords` service (`record-store.ts`), which keeps these
+ * files in `<state>/sessions/<id>/` and the owners in `index.json`.
  *
- * Without the row (a stock profile, a unit fake) each method answers as the old
- * guarded call did: undefined, empty or false, and a refusal only where one is
+ * Without that service (while the layout migration runs, a unit fake) each
+ * method answers undefined, empty or false, and a refusal only where one is
  * meaningful (`readReceipts`); `supports` says which records are kept.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { BindingEvent } from '../../shared/bindings.ts'
 import { CliError } from '../layerfs/cli.ts'
 import type { Invocation } from '../layerfs/tracing.ts'
-import type { ReceiptPage, SessionSidecar } from '../session-persistence.ts'
+import type { ReceiptPage, SessionSidecar } from './record-store.ts'
 import type { CatalogProject, ProjectCatalog } from './catalog.ts'
 
 export class SessionRecords {
   constructor(private readonly ctx: Context) {}
 
-  /** The backing row, resolved per call: a profile reload replaces it. */
-  private get row(): any { return (this.ctx as any).get?.('sessionPersistence') }
+  /** The backing records service, resolved per call: a reload replaces it. */
+  private get row(): any { return (this.ctx as any).get?.('layerfsRecords') }
 
   /**
    * Whether the backing store keeps this kind of record. Callers that must
@@ -45,14 +44,14 @@ export class SessionRecords {
   ownedSessionIds(project?: string, projectId?: string): string[] { return this.row?.ownedSessionIds?.(project, projectId) ?? [] }
   /**
    * Record that `session` (a live session or its id) belongs to `project`, or
-   * with `null` to none. Today this also moves the log to the owner's store.
+   * with `null` to none (ownership only; DSH keeps the log).
    */
   async migrateProject(session: unknown, project: string | null): Promise<void> { await this.row?.migrateProject?.(session, project) }
   /** Whether this conversation was deleted here (only an explicit import brings it back). */
   isDeleted(id: string): boolean { return !!this.row?.isDeleted?.(id) }
   /** Lift a deletion record (an explicit open or import). */
   undelete(id: string): void { this.row?.undelete?.(id) }
-  /** Delete owned conversations and their records, leaving a deletion record. @returns the ids removed. */
+  /** Delete owned conversations: DSH archives them, their records go, a deletion record stays. @returns the ids removed. */
   async deleteSessions(ids: readonly string[]): Promise<string[]> { return (await this.row?.deleteSessions?.(ids)) ?? [] }
 
   // ----------------------------------------------------------------- identity
@@ -106,9 +105,9 @@ export class SessionRecords {
 
 /**
  * DSH's own session log, through the public persistence API only (`create`,
- * `open`, `stat`, `list`, `flush`): the LayerFS row's non-importing local
- * backend while that row is loaded, else DSH's persistence service itself.
- * Never imports a missing session; callers that want one import it first.
+ * `open`, `stat`, `list`, `flush`): DSH's persistence service (a unit fake may
+ * supply a `local` facade). Never imports a missing session; callers that want
+ * one import it first.
  */
 export function localPersistence(ctx: Context): any {
   const persistence = (ctx as any).get?.('sessionPersistence')

@@ -72,9 +72,9 @@ path from another machine.
 
 ## 3. Storage locations
 
-> Planned replacement: `stock-session-logs.md` moves project logs into DSH's own
-> store (`$DSH_HOME/sessions`) and keeps only bindings, checkpoints and receipts
-> here; archives stay portable. This section describes the current code.
+> Replaced by `stock-session-logs.md` (layout 3): project logs live in DSH's own
+> store (`$DSH_HOME/sessions`) and only the plugin's records stay here; archives
+> stay portable. This section describes layout 2.
 
 The project-session home is `<state>/sessions`, in the DSH x LayerFS home
 (`~/.layerfs/dsh`, see `layerfs-folder.md`). Normal sessions remain in
