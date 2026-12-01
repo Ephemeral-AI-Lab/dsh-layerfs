@@ -254,7 +254,7 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
             </>
           ) : (
             <>
-              <div className={css.bar} data-indeterminate={share === null ? '' : undefined}><span className={css.barFill} style={share === null ? undefined : { width: `${share * 100}%` }} /></div>
+              <div className={css.bar} data-indeterminate={share === null ? '' : undefined}><span className={css.barFill} style={share === null ? undefined : { ['--lfs-fill' as string]: share }} /></div>
               <div className={css.muted}>{phaseLabel(running.job, t)} · {elapsed(Date.now() - running.job.started)}</div>
             </>
           )}

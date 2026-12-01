@@ -222,7 +222,7 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
           {running
             ? (
               <span className={css.imgRowProgress}>
-                <span className={css.imgBar} aria-hidden="true"><span style={{ width: `${Math.round((share ?? 0) * 100)}%` }} data-unknown={share == null || undefined} /></span>
+                <span className={css.imgBar} aria-hidden="true"><span style={{ ['--lfs-fill' as string]: Math.round((share ?? 0) * 100) / 100 }} data-unknown={share == null || undefined} /></span>
                 <span className={css.imgRowSub}>{tw(loadWords(load))}</span>
               </span>
             )

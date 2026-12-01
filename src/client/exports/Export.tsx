@@ -60,7 +60,7 @@ function Bar({ job }: { job: ProjectExport }): ReactNode {
   return (
     <span className={css.bar} data-indeterminate={indeterminate || undefined} data-muted={job.phase === 'stopping' || undefined}
       role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
-      <span style={indeterminate ? undefined : { width: `${percent ?? 0}%` }} />
+      <span style={indeterminate ? undefined : { ['--lfs-fill' as string]: (percent ?? 0) / 100 }} />
     </span>
   )
 }

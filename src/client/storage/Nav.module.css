@@ -339,12 +339,16 @@ button.crumb[aria-expanded='true'],
   background: var(--dsw-alias-border-l2);
 }
 
+/* spans the track and slides in from the left (--lfs-fill, 0 to 1): a transform,
+   so live progress never reflows; the track clips it */
 .jobsFill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
-  transition: width 300ms ease;
+  transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
+  transition: transform 300ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -80,7 +80,7 @@ function JobPanelView({ job: j, t, compact, onRetry, onDismiss, sandboxes, onOpe
           {bytesText ? <span>{bytesText}</span> : null}
         </div>
       ) : null}
-      {running ? <span className={css.jobBar}><span className={css.jobFill} style={{ width: `${pct}%` }} /></span> : null}
+      {running ? <span className={css.jobBar}><span className={css.jobFill} style={{ ['--lfs-fill' as string]: pct / 100 }} /></span> : null}
     </div>
   )
 }

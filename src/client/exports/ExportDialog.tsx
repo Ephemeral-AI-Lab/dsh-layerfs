@@ -11,7 +11,7 @@
  *   or Escape leave the version as it was.
  * - Closing (or "Run in background") leaves a running export to the Home row.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconChevronLeftOutlineRegular, IconBranchOutlineRegular, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago, shortId } from '../files/format.ts'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
@@ -20,6 +20,7 @@ import { Loading } from '../files/States.tsx'
 import type { CommitInfo, Translate } from '../files/types.ts'
 import { enc, type LayerfsApi } from '../api.ts'
 import { Contained, toneScope } from '../ui/index.tsx'
+import { EASE_OPEN, cancelMotion, fade, motionMs } from '../ui/flip.ts'
 import { ExportProgress, FolderCard, folderError } from './Export.tsx'
 import { dismissExport, lastFolder, running, startExport, suggestedName, useExport, versionHeader } from './model.ts'
 import css from './ExportDialog.module.css'
@@ -66,6 +67,20 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
   const [head, setHead] = useState<{ key: string, item: CommitInfo } | null>(null)
   const job = useExport(api, jobId)
   const commit = useCommit(api, project, chosen, head)
+  const size = mode === 'form' ? 'small' : 'large'
+
+  // The frame (DSH's Modal) takes its new size at once; our body reveals into
+  // it, so nothing animates the dialog's width. Not on first open: the Modal
+  // has its own entrance.
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const shownSize = useRef(size)
+  useLayoutEffect(() => {
+    const el = bodyRef.current
+    if (!el || shownSize.current === size) return
+    shownSize.current = size
+    cancelMotion(el)
+    fade(el, 'in', { duration: motionMs('panel'), easing: EASE_OPEN, rise: size === 'large' ? 6 : -6 })
+  }, [size])
 
   useEffect(() => {
     let live = true
@@ -183,7 +198,7 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
   return (
     <Contained>
       <Modal open headless onClose={close} title={t('export_title', { name })} className={`${toneScope} ${css.dialog}`}>
-        <div className={css.body} data-export-dialog={project} data-export-size={mode === 'form' ? 'small' : 'large'}>
+        <div ref={bodyRef} className={css.body} data-export-dialog={project} data-export-size={size}>
           {mode === 'form' ? form : picker}
         </div>
       </Modal>
