@@ -51,7 +51,9 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CliError, pages } from '../layerfs/cli.ts'
 import { readOutput } from '../layerfs/call-output.ts'
-import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, receiptMetaOf, toolScope, traceEnvironment, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
+import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, receiptMetaOf, toolScope, traceEnvironment, withoutTraceContext, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
+import { answerOf, BINDING_OPERATIONS, eventFromReceipt, mountOf } from '../../shared/bindings.ts'
+import { HOST_MACHINE } from '../layerfs/machine-records.ts'
 import { callsSince } from '../logs/source.ts'
 import { parseTag, TAG_PREFIX } from '../../shared/logs.ts'
 import { branchFields } from '../../shared/session-branch.ts'
@@ -155,11 +157,43 @@ export function apply(ctx: Context): void {
      *   'function'` where a refusal is meaningful), so a DSH build without it
      *   degrades instead of failing at import time;
      * - a new method is named in this comment and in
-     *   docs/specs/project-sessions.md §10, "Persistence seam".
+     *   docs/specs/project-sessions.md §10, "Persistence seam"
+     *   (`recordBindingEvent`, `readBindingEvents`, `mergeBindingEvents`:
+     *   docs/specs/workspace-bindings.md).
      */
+    /**
+     * The binding event an agent's successful `workspace mount|unmount` or
+     * `branch fork` makes (docs/specs/workspace-bindings.md §4, `id:
+     * r:<receiptId>`): the Workspace and place from the call's stored answer
+     * when kept, else its words; a Sandbox's machine from the kept Sandbox read.
+     * Written before the receipt, so the receipt's target finds this mount.
+     */
+    const agentBindingEvent = async (invocation: Invocation): Promise<void> => {
+      if (invocation.outcome !== 'success' || !BINDING_OPERATIONS.has(invocation.operation)) return
+      const persistence = ctx.get('sessionPersistence' as never) as any
+      if (typeof persistence?.recordBindingEvent !== 'function') return
+      const output = invocation.tag && ctx.layerfs.outputs ? readOutput(ctx.layerfs.outputs, invocation.tag) : undefined
+      const answer = answerOf(output)
+      const argv = invocation.argv ?? []
+      const sandbox = invocation.operation === 'workspace.mount' ? mountOf(argv, answer, HOST_MACHINE).place?.sandbox
+        : invocation.operation === 'workspace.unmount' && typeof argv[2] === 'string' && argv[2].indexOf(':') > 0 ? argv[2].slice(0, argv[2].indexOf(':')) : undefined
+      let machine: string | undefined
+      if (sandbox && sandbox !== 'host') {
+        const row: any = await withoutTraceContext(() => ctx.layerfs.lfs.sandbox.get(sandbox, { detail: true })).catch(() => undefined)
+        machine = typeof row?.machine === 'string' && row.machine ? row.machine : undefined
+      }
+      const event = eventFromReceipt(invocation, { answer, hostMachine: HOST_MACHINE, machineOf: (name) => name === sandbox ? machine : undefined })
+      if (!event) return
+      try {
+        if (await persistence.recordBindingEvent(event)) ctx.layerfs.emit('layerfs-session', { sessionId: event.sessionId })
+      } catch (error: any) {
+        ctx.logger('layerfs').warn('binding event %s not recorded: %s', event.id, error?.message ?? error)
+      }
+    }
     const record = async (invocation: Invocation): Promise<void> => {
       const persistence = ctx.get('sessionPersistence' as never) as any
       if (!persistence?.recordInvocation) throw new Error('Project session persistence is not available to record the invocation')
+      await agentBindingEvent(invocation)
       await persistence.recordInvocation(invocation)
       ctx.layerfs.emit('layerfs-operation', { sessionId: invocation.sessionId })
     }

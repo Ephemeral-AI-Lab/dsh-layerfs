@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isSessionWorkspace, recentBranchModel, recentBranches, wallAt, LIVE_BRANCH_WINDOW_MS, agentTree, buildSandboxMap, liveFromMachines, countEnded, execWords, indexEvents, isQuietCall, lastEnded, mergeCalls, startedBy, windowAt, innerCommand, mountedAt, phaseOf, replayClock, sanitizeCommand, rootOf, targetsOf, CALL_GAP_S, FLASH_S, MAX_CALL_S, MIN_CALL_S, RESULT_S, TAIL_S, requestS } from '../src/client/views/model.ts'
+import { isSessionWorkspace, recentBranchModel, recentBranches, wallAt, LIVE_BRANCH_WINDOW_MS, agentTree, buildSandboxMap, liveFromMachines, countEnded, execWords, indexEvents, isQuietCall, lastEnded, mergeCalls, startedBy, windowAt, innerCommand, mountedAt, phaseOf, stepClock, stepIndex, stepTarget, sanitizeCommand, rootOf, targetsOf, FLASH_S, IDLE_MARK_MS, RESULT_S, STEP_LAND_S, STEP_S, TAIL_S, requestS, workspacesAt } from '../src/client/views/model.ts'
 
 const byId = {
   root: { running: false },
@@ -43,14 +43,115 @@ test('targetsOf reads branches, workspaces and sandboxes from CLI words', () => 
   assert.deepEqual(targetsOf(['workspace', 'commit', 'sbx:ws', '--message', '<9 bytes>']), { ws: 'sbx:ws', sandbox: 'sbx' })
 })
 
-test('replayClock shortens idle gaps to one second', () => {
-  const clock = replayClock([{ at: 0, ms: 500 }, { at: 60_500, ms: 100 }])
-  assert.equal(clock(0), 0)
-  assert.equal(clock(500), 0.5)
-  assert.equal(clock(1000), 1)
-  assert.equal(clock(30_000), 1.5)
-  assert.equal(clock(60_500), 1.5)
-  assert.equal(clock(60_600), 1.6)
+const call = (agent, at, argv, ms = 10, extra = {}) => ({ agent, line: { v: 1, at, ms, client: 'cli', argv, outcome: 'ok', ...extra } })
+const W = (b) => ['file', 'write', 'st/p', b, '/a', '<1 bytes>']
+const R = (b) => ['file', 'read', 'st/p', b, '/a']
+
+test('stepClock: one uniform step per call, whatever its real length and the gaps between', () => {
+  const { calls, steps } = stepClock([call('A', 0, W('a'), 5), call('A', 100, W('a'), 600_000), call('A', 600_200, W('a'), 5), call('A', 3_600_000, W('a'), 5)])
+  assert.deepEqual(calls.map((c) => c.step), [0, 1, 2, 3])
+  assert.deepEqual(calls.map((c) => c.start), [0, STEP_S, 2 * STEP_S, 3 * STEP_S], 'each step is STEP_S long')
+  assert.deepEqual(calls.map((c) => c.resultStep), [1, 2, 3, 4], 'one agent\'s calls end before its next one starts')
+  assert.equal(calls[3].end, 4 * STEP_S, 'the last call holds until the end')
+  assert.deepEqual(steps.map((s) => s.at), [0, 100, 600_200, 3_600_000], 'steps keep their real start')
+  assert.deepEqual(steps.map((s) => s.gapMs), [0, 100, 600_100, 2_999_800])
+  assert.deepEqual(steps.map((s) => s.idleMs), [0, 95, 100, 2_999_795])
+  assert.deepEqual(stepClock([]), { calls: [], steps: [] })
+})
+
+test('stepClock: calls from different agents that overlapped share a step (a wave); one agent never shares one', () => {
+  const { calls } = stepClock([
+    call('A', 0, W('a'), 100),
+    call('B', 50, W('b'), 100),    // overlaps A: same step
+    call('C', 120, W('c'), 100),   // overlaps B: same wave
+    call('A', 130, W('a'), 10),    // A is in the wave already: next step
+    call('B', 400, W('b'), 10),    // overlapped nothing: its own step
+  ])
+  assert.deepEqual(calls.map((c) => c.step), [0, 0, 0, 1, 2])
+  assert.deepEqual(calls.map((c) => c.start), [0, 0, 0, STEP_S, 2 * STEP_S])
+})
+
+test('stepClock: a long call stays open across steps and its result comes home in its true order', () => {
+  const { calls } = stepClock([
+    call('A', 0, ['workspace', 'exec', 'sb:w', '<9 bytes>'], 10_000),   // a 10 s build
+    call('B', 1000, W('b'), 100),
+    call('B', 2000, W('b'), 100),
+    call('B', 11_000, W('b'), 100),  // the first call started after the build ended
+    call('B', 12_000, W('b'), 100),
+  ])
+  const [build, b1, b2, b3] = calls
+  assert.deepEqual([build.step, b1.step, b2.step, b3.step], [0, 0, 1, 2], 'B\'s first call overlapped the build: same wave')
+  assert.equal(build.resultStep, 2, 'its result comes home at the step of the first call that started after it ended')
+  assert.equal(build.end, 2 * STEP_S)
+  assert.equal(b1.resultStep, 1)
+  assert.ok(build.resultStep > b1.resultStep && build.resultStep <= b3.step, 'results keep their real order')
+  const tail = stepClock([call('A', 0, W('a'), 60_000), call('B', 10, W('b'), 5), call('B', 20, W('b'), 5)]).calls
+  assert.equal(tail[0].resultStep, 2, 'nothing started after it ended: it comes home at the end')
+})
+
+test('stepClock: a run of one agent\'s reads folds into one step, broken by a write, a new turn or an idle gap', () => {
+  const flat = [
+    call('A', 0, R('a')), call('A', 100, R('a')), call('A', 200, ['branch', 'commits', 'st/p', 'a']),
+    call('B', 150, W('b'), 10),
+    call('A', 300, W('a')),
+    call('A', 400, R('a')), call('A', 400 + IDLE_MARK_MS + 500, R('a')),
+    call('A', 400 + IDLE_MARK_MS + 600, R('a'), 10, { dsh: { turn: 2 } }),
+  ]
+  const { calls, steps } = stepClock(flat)
+  assert.deepEqual(calls.slice(0, 3).map((c) => c.step), [0, 0, 0])
+  assert.deepEqual(calls[0].folded, { first: 0, n: 3 })
+  assert.equal(calls[0].resultStep, calls[2].resultStep, 'the run comes home once')
+  assert.equal(calls[3].step, 1, 'B\'s write after the first read is the next step')
+  assert.equal(calls[4].step, 2, 'a write ends the run')
+  assert.equal(calls[4].folded, undefined)
+  assert.notEqual(calls[5].step, calls[6].step, 'an idle gap ends the run')
+  assert.notEqual(calls[6].step, calls[7].step, 'a new turn ends the run')
+  assert.equal(steps.length, 6)
+})
+
+test('stepClock marks idle gaps, main agents\' turn starts and checkpoints', () => {
+  const t0 = 1_000_000
+  const commit = ['workspace', 'commit', 'dsh-abc:main', '--message', '<9 bytes>']
+  const { steps } = stepClock([
+    call('root', t0, W('a'), 10, { dsh: { turn: 1 } }),
+    call('root', t0 + 1000, commit, 10, { dsh: { turn: 1 } }),
+    call('kid', t0 + 2000, W('b'), 10, { dsh: { turn: 1 } }),
+    call('root', t0 + 3000 + 3 * 60_000, W('a'), 10, { dsh: { turn: 2 } }),
+    call('root', t0 + 4000 + 3 * 60_000, commit, 10, { dsh: { turn: 2 }, outcome: 'Refused' }),
+  ], new Set(['root']))
+  assert.deepEqual(steps.map((s) => s.turn), [1, undefined, undefined, 2, undefined], 'only the main agent\'s turns are marked')
+  assert.deepEqual(steps.map((s) => !!s.checkpoint), [false, true, false, false, false], 'a refused save is no checkpoint')
+  assert.deepEqual(steps.map((s) => s.idleMs > IDLE_MARK_MS), [false, false, false, true, false])
+  assert.equal(steps[3].idleMs, 3 * 60_000 + 1000 - 10)
+})
+
+test('calls dated to the same second (the call log\'s resolution) keep log order and do not look like they overlapped', () => {
+  const line = (at, argv, ms, turn) => ({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok', dsh: { turn } })
+  // The page keeps each agent's lines newest first; within one second that is the reverse of the order they finished.
+  const root = [
+    line(56_000, ['workspace', 'commit', 'dsh-abc:main', '--message', '<9 bytes>'], 5, 3),
+    line(55_000, ['workspace', 'commit', 'dsh-abc:main', '--message', '<9 bytes>'], 5, 2),
+    line(55_000, ['file', 'read', 's/p', 'b', '/x'], 3, 2),
+    line(55_000, ['file', 'read', 's/p', 'b', '/y'], 3, 2),
+    line(55_000, ['workspace', 'exec', 'sb:w', '<9 bytes>'], 12, 2),
+  ]
+  const model = buildSandboxMap([{ id: 'root', depth: 0, running: false }], null, { root })
+  assert.deepEqual(model.events.map((e) => `${e.step}:${e.method}`), ['0:workspace.exec', '1:file.read', '1:file.read', '2:workspace.commit', '3:workspace.commit'])
+  assert.deepEqual(model.events.map((e) => e.resultStep - e.step), [1, 1, 1, 1, 1], 'each comes home at the next step')
+  assert.deepEqual(model.steps.map((s) => s.turn), [2, undefined, undefined, 3])
+  assert.deepEqual(model.steps.map((s) => !!s.checkpoint), [false, false, true, true])
+})
+
+test('stepIndex and stepTarget: the step under the playhead, and where ← and → go', () => {
+  assert.equal(stepIndex(0, 4), 0)
+  assert.equal(stepIndex(STEP_S * 2.5, 4), 2)
+  assert.equal(stepIndex(STEP_S * 4, 4), 4, 'past the last step: the end')
+  assert.equal(stepTarget(0, 4, 1), STEP_LAND_S, 'the first step lands before moving on')
+  assert.equal(stepTarget(STEP_LAND_S, 4, 1), STEP_S + STEP_LAND_S)
+  assert.equal(stepTarget(3 * STEP_S + STEP_LAND_S, 4, 1), 4 * STEP_S + TAIL_S, 'after the last step: the end, at rest')
+  assert.equal(stepTarget(4 * STEP_S + TAIL_S, 4, -1), 3 * STEP_S + STEP_LAND_S, 'back from the end: the last step')
+  assert.equal(stepTarget(2 * STEP_S + 0.1, 4, -1), STEP_S + STEP_LAND_S)
+  assert.equal(stepTarget(0.1, 4, -1), STEP_LAND_S, 'the first step is as far back as it goes')
 })
 
 test('buildSandboxMap places calls on nodes and the replay clock', () => {
@@ -71,15 +172,53 @@ test('buildSandboxMap places calls on nodes and the replay clock', () => {
   assert.equal(model.events.length, 3, 'status polls are left out')
   const [exec, mount, late] = model.events
   assert.equal(exec.branch, 'main', 'a workspace call inherits its workspace branch')
-  assert.equal(exec.end, 2)
-  assert.ok(Math.abs(mount.end - mount.start - MIN_CALL_S) < 1e-9)
+  assert.equal(exec.end, STEP_S, 'the exec\'s result comes home at the next step')
+  assert.equal(mount.start, exec.start, 'the kid\'s mount overlapped the exec: same step')
+  assert.equal(mount.end - mount.start, STEP_S)
   assert.equal(late.branch, 'feature')
   assert.equal(late.outcome, 'Refused')
-  assert.equal(late.start, 3, 'the long idle gap became one second')
+  assert.equal(late.start, STEP_S, 'the long idle gap takes no replay time')
+  assert.equal(model.steps.length, 2)
+  assert.equal(model.steps[1].idleMs, 87_000, 'the step keeps the real gap for the strip')
+  assert.equal(model.duration, 2 * STEP_S + TAIL_S)
   assert.ok(model.duration > late.end)
 })
 
-test('replay pacing: one agent\'s back-to-back calls get their own windows, long calls are capped', () => {
+test('binding events place Workspaces under their place (this computer, a Sandbox) without changing the calls', () => {
+  const agents = agentTree('root', byId)
+  const line = (at, argv, outcome = 'ok', ms = 10, dsh) => ({ v: 1, at, ms, client: 'cli', argv, outcome, ...(dsh ? { dsh } : {}) })
+  const calls = {
+    root: [line(1000, ['workspace', 'exec', 'host:feature', '<5 bytes>'], 'ok', 100)],
+    kid: [line(1500, ['workspace', 'exec', 'box:w2', '<3 bytes>']), line(4000, ['workspace', 'exec', '<redacted>', '<3 bytes>'], 'ok', 10, { target: { workspace: 'box:w2', branch: 'feature2' } })],
+  }
+  const ev = (id, at, kind, handle, place, extra = {}) => ({ v: 1, id, at, sessionId: 'root', kind, by: { origin: 'tool' }, workspace: { handle, name: handle.split(':')[1] }, place, ...extra })
+  const hostPlace = { kind: 'host', machine: 'macos-host', sandbox: 'host' }, boxPlace = { kind: 'sandbox', machine: 'lima1', sandbox: 'box' }
+  const bindings = [
+    ev('r:1', 900, 'mount', 'host:feature', hostPlace, { branch: 'feature', workspace: { handle: 'host:feature', id: 'ws-1', name: 'feature' } }),
+    ev('r:2', 1400, 'mount', 'box:w2', boxPlace, { branch: 'feature2', sessionId: 'kid' }),
+    ev('r:3', 3000, 'unmount', 'host:feature', hostPlace),
+  ]
+  const plain = buildSandboxMap(agents, null, calls)
+  const placed = buildSandboxMap(agents, null, calls, undefined, bindings)
+  // Without events the map is as before; with them, calls keep their order, timing and travel.
+  assert.equal(plain.mounts, undefined)
+  assert.deepEqual(placed.events.slice(0, 2).map((e) => [e.agent, e.start, e.end, e.ws, e.sandbox]), plain.events.slice(0, 2).map((e) => [e.agent, e.start, e.end, e.ws, e.sandbox]))
+  const box = (name) => placed.sandboxes.find((s) => s.name === name)
+  assert.equal(box('host').place, 'host'); assert.equal(box('host').machine, 'macos-host')
+  assert.equal(box('box').place, 'sandbox'); assert.equal(box('box').machine, 'lima1', 'the machine comes from the mount event')
+  assert.deepEqual(box('host').workspaces.map((w) => [w.id, w.wsId, w.place?.kind]), [['host:feature', 'ws-1', 'host']])
+  // A call whose words lost the handle attaches by its receipt target.
+  assert.equal(placed.events[2].ws, 'box:w2'); assert.equal(placed.events[2].branch, 'feature2')
+  const untargeted = buildSandboxMap(agents, null, { ...calls, kid: calls.kid.map(({ dsh, ...rest }) => rest) })
+  assert.equal(untargeted.events[2].ws, undefined, 'without a target the words decide, as before')
+  // Replay: between mount and unmount the Workspace is on its place; after, it is still drawn, not mounted (dashed).
+  assert.deepEqual(workspacesAt(placed, 2000).map((w) => [w.id, w.place.kind, w.mounted]), [['host:feature', 'host', true], ['box:w2', 'sandbox', true]])
+  assert.deepEqual(workspacesAt(placed, 3500).map((w) => [w.id, w.mounted]), [['host:feature', false], ['box:w2', true]])
+  assert.deepEqual(workspacesAt(placed, 500), [], 'nothing before its mount')
+  assert.deepEqual(workspacesAt(plain, 2000), [], 'no events: the call words decide')
+})
+
+test('replay pacing: every call gets one step, a long call holds the replay until a later call, folded reads list each read', () => {
   const agents = agentTree('root', byId)
   const line = (at, argv, ms = 5) => ({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok' })
   const model = buildSandboxMap(agents, null, {
@@ -90,17 +229,17 @@ test('replay pacing: one agent\'s back-to-back calls get their own windows, long
       line(30, ['workspace', 'exec', 'sbx:w', '<9 bytes>'], 600_000),
       line(600_100, ['project', 'get', 'st/p']),
     ],
-    kid: [line(15, ['file', 'read', 'st/p', 'b1', '/a'])],
+    kid: [line(15, ['file', 'read', 'st/p', 'b1', '/a']), line(16, ['file', 'read', 'st/p', 'b1', '/b']), line(700_000, ['file', 'write', 'st/p', 'b1', '/c'])],
   })
-  const [fork, create, kid, mount, exec] = model.events
-  assert.equal(model.events.length, 5, 'project.get is a quiet read')
-  assert.equal(fork.start, 0)
-  assert.ok(Math.abs(create.start - (fork.end + CALL_GAP_S)) < 1e-9, 'the next call waits for the previous one of the same agent')
-  assert.equal(kid.agent, 'kid')
-  assert.ok(kid.start >= create.start, 'order across agents is kept')
-  assert.ok(Math.abs(mount.start - (create.end + CALL_GAP_S)) < 1e-9)
-  assert.ok(Math.abs(exec.end - exec.start - MAX_CALL_S) < 1e-9, 'a ten-minute exec holds the replay for MAX_CALL_S')
-  assert.ok(Math.abs(model.duration - (exec.end + TAIL_S)) < 1e-9)
+  assert.equal(model.events.length, 7, 'project.get is a quiet read')
+  const [fork, create, read1, read2, mount, exec, write] = model.events
+  assert.deepEqual([fork, create, read1, read2, mount, exec, write].map((e) => e.step), [0, 1, 2, 2, 3, 4, 5])
+  assert.deepEqual(model.events.map((e) => e.start), model.events.map((e) => e.step * STEP_S), 'uniform steps')
+  assert.equal(create.start, fork.end, 'the next call starts as the one before comes home')
+  assert.deepEqual(read1.folded, { id: read1.id, n: 2 }, 'the kid\'s two reads fold into one step')
+  assert.deepEqual(read2.folded, read1.folded, 'each read keeps its own event')
+  assert.equal(exec.resultStep, 5, 'the ten-minute exec holds until the write that started after it ended')
+  assert.equal(model.duration, 6 * STEP_S + TAIL_S)
 })
 
 test('phaseOf: a request travels out once, holds, its result comes back once and fades', () => {
@@ -281,7 +420,8 @@ test('a Workspace name reused across mounts takes each mount\'s Branch, and is m
   const mounts = model.events.filter((e) => e.ws === 'sb:w' && /mount$/.test(e.method))
   const [m1, u1, m2, u2] = mounts
   assert.equal(mountedAt(mounts, 'sb:w', m1.start), true)
-  assert.equal(mountedAt(mounts, 'sb:w', u1.end + 0.01), false, 'gone after its unmount')
+  assert.equal(mountedAt(mounts, 'sb:w', u1.end - 0.01), true, 'until its unmount ends')
+  assert.equal(u1.end, m2.start, 'on the step clock the next mount starts as the unmount comes home')
   assert.equal(mountedAt(mounts, 'sb:w', m2.start), true, 'back at the next mount')
   assert.equal(mountedAt(mounts, 'sb:w', u2.end + 0.01), false)
 })
@@ -311,28 +451,27 @@ test('recentBranchModel keeps Branches active in the last 5 minutes, mounted one
 
 test('a replay shows the Branches active in the 5 minutes before the playhead', () => {
   const t0 = Date.parse('2026-11-13T10:00:00Z'), min = 60_000
-  const ev = (id, branch, atMin, start, extra = {}) => ({ id, agent: 'a', method: 'file.write', outcome: 'ok', at: t0 + atMin * min, ms: 2000, start, end: start + 2, branch, argv: [], ...extra })
-  const model = {
-    agents: [], sandboxes: [], duration: 40,
-    branches: ['a', 'b', 'c', 'w'],
-    events: [
-      ev('1', 'a', 0, 0),
-      ev('2', 'w', 1, 5, { method: 'workspace.mount', ws: 'sb:w' }),
-      ev('3', 'b', 10, 10),
-      ev('4', 'w', 11, 15, { method: 'workspace.unmount', ws: 'sb:w' }),
-      ev('5', 'c', 30, 30),
-    ],
-  }
+  const line = (atMin, argv) => ({ v: 1, at: t0 + atMin * min, ms: 2000, client: 'cli', argv, outcome: 'ok' })
+  const model = buildSandboxMap([{ id: 'a', depth: 0, running: false }], null, { a: [
+    line(0, ['file', 'write', 's/p', 'a', '/x']),
+    line(1, ['workspace', 'mount', 'sb', 'w', '--name', 'w']),
+    line(10, ['file', 'write', 's/p', 'b', '/x']),
+    line(11, ['workspace', 'unmount', 'sb:w']),
+    line(30, ['file', 'write', 's/p', 'c', '/x']),
+  ] })
+  const mid = (k, f = 0.5) => (k + f) * STEP_S
   assert.equal(wallAt(model, -1), -Infinity, 'before the first call')
-  assert.equal(wallAt(model, 11), t0 + 10 * min + 1000, 'halfway through call 3')
-  assert.equal(wallAt(model, 20), t0 + 11 * min + 2000, 'a gap reads as the end of the call before it')
+  assert.equal(wallAt(model, 0), t0, 'a step starts at its real time')
+  assert.equal(wallAt(model, mid(2)), t0 + 10 * min + 1000, 'halfway through step 3: halfway through its call')
+  assert.ok(Math.abs(wallAt(model, 4 * STEP_S - 1e-9) - (t0 + 11 * min + 2000)) < 1, 'before an idle gap: the end of the call before it')
+  assert.equal(wallAt(model, 10 * STEP_S), t0 + 30 * min + 2000, 'after the last step: the end of the last call')
   const at = (t) => [...recentBranches(model, wallAt(model, t), [], undefined, t)].sort()
-  assert.deepEqual(at(1), ['a'])
-  assert.deepEqual(at(6), ['a', 'w'], 'w mounted')
-  assert.deepEqual(at(11), ['b', 'w'], 'a went quiet 10 minutes before; w still mounted')
-  assert.deepEqual(at(20), ['b', 'w'], 'w unmounted, but its unmount call is under 5 minutes old')
-  assert.deepEqual(at(31), ['c'], 'a call 30 minutes later; c not yet shown before it starts')
-  assert.deepEqual(at(29), ['b', 'w'], 'a shortened idle gap holds the moment before it')
+  assert.deepEqual(at(mid(0)), ['a'])
+  assert.deepEqual(at(mid(1)), ['a', 'w'], 'w mounted')
+  assert.deepEqual(at(mid(2)), ['b', 'w'], 'a went quiet 10 minutes before; w still mounted')
+  assert.deepEqual(at(mid(3)), ['b', 'w'], 'w unmounting, its unmount call under 5 minutes old')
+  assert.deepEqual(at(mid(4)), ['c'], 'a call 19 minutes later')
+  assert.deepEqual(at(mid(3, 0.99)), ['b', 'w'], 'an idle gap holds the moment before it; c not yet shown before it starts')
 })
 
 test('dsh\'s own session Workspace stays off the map but keeps its slot', () => {

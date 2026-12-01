@@ -220,16 +220,43 @@ export async function callsSince(layerfs: LayerfsService, prefix: string, since:
 export const PROJECT_SCAN = 10_000
 
 /**
+ * Where a project's sessions worked, from their binding events
+ * (docs/specs/workspace-bindings.md §6): the session Sandboxes they own, and
+ * each Workspace handle with the time it was mounted (a handle is reused once
+ * its Sandbox is gone, so a line matches a handle only inside its window).
+ */
+export interface ProjectPlaces {
+  readonly sandboxes?: readonly string[]
+  readonly handles?: readonly { readonly handle: string, readonly from: number, readonly to?: number }[]
+}
+
+/** A call log line is dated when its call started; a mount's event may be dated a little later. */
+const PLACE_SLACK_MS = 5_000
+
+/**
  * One project's calls, newest first: the lines that name it (`projectOf`) and
  * the lines on its Sandboxes (`<sandbox>` or `<sandbox>:<ws>` first argument),
- * which do not name it. A Sandbox is the project's when `known` lists it or a
- * scanned `sandbox create <project> <name>` made it. Reads made outside a
- * session (the pages' polling) are left out; a session's reads are kept.
+ * which do not name it. A Sandbox is the project's when `known` lists it, its
+ * sessions' binding events (`places`) name it, or a scanned `sandbox create
+ * <project> <name>` made it (records layout 3); a `<sandbox>:<ws>` line also
+ * counts while `places` has that handle mounted, or while a scanned layout-4
+ * `workspace mount <project> <branch> --sandbox S|--host --name N` had `S:N`
+ * mounted, until its `workspace unmount` (the fallback for sessions without
+ * events: a layout-4 Sandbox is shared, so only that Workspace counts).
+ * Reads made outside a session (the pages' polling) are left out; a session's
+ * reads are kept.
  * @param limit - lines returned at most (the newest).
  * @param scan - lines read at most.
  */
-export async function projectCalls(layerfs: LayerfsService, project: string, known: readonly string[], limit = 500, scan = PROJECT_SCAN): Promise<{ lines: CallLine[], source: 'layerfs', scanned: number, has_more: boolean }> {
-  const sandboxes = new Set(known)
+export async function projectCalls(layerfs: LayerfsService, project: string, known: readonly string[], limit = 500, scan = PROJECT_SCAN, places: ProjectPlaces = {}): Promise<{ lines: CallLine[], source: 'layerfs', scanned: number, has_more: boolean }> {
+  const sandboxes = new Set([...known, ...(places.sandboxes ?? [])])
+  const windows = new Map<string, { from: number, to: number }[]>()
+  for (const w of places.handles ?? []) {
+    const list = windows.get(w.handle) ?? []
+    list.push({ from: w.from - PLACE_SLACK_MS, to: w.to ?? Infinity })
+    windows.set(w.handle, list)
+  }
+  const mountedThen = (handle: string | undefined, at: number) => !!handle && !!windows.get(handle)?.some((w) => at >= w.from && at <= w.to)
   const lines: CallLine[] = []
   let cursor: string | undefined, scanned = 0, has_more = false
   const sandboxOf = (argv: readonly string[]) => {
@@ -239,7 +266,11 @@ export async function projectCalls(layerfs: LayerfsService, project: string, kno
     const colon = first.indexOf(':')
     return colon > 0 ? first.slice(0, colon) : first
   }
-  const candidates: { line: CallLine, sandbox?: string }[] = []
+  const candidates: { line: CallLine, sandbox?: string, handle?: string }[] = []
+  // layout 4, scanned: this project's mounts by handle, and every unmount by handle (both by time)
+  const mounts: { handle: string, at: number }[] = []
+  const unmounts = new Map<string, number[]>()
+  const option = (argv: readonly string[], name: string) => { const i = argv.indexOf(`--${name}`); return i > 0 && typeof argv[i + 1] === 'string' && !argv[i + 1]!.startsWith('--') ? argv[i + 1] : undefined }
   while (scanned < scan) {
     const page = await readCalls(layerfs, { limit: Math.min(1000, scan - scanned), ...(cursor ? { cursor } : {}) })
     scanned += page.lines.length
@@ -247,15 +278,30 @@ export async function projectCalls(layerfs: LayerfsService, project: string, kno
       const argv = line.argv
       if (!parseTag(line.tag) && !isWrite(argv)) continue
       if (argv[0] === 'sandbox' && argv[1] === 'create' && argv[2] === project && argv[3]) sandboxes.add(argv[3])
+      if (argv[0] === 'workspace' && argv[1] === 'mount' && argv[2] === project && line.outcome === 'ok') {
+        const into = option(argv, 'sandbox') ?? (argv.includes('--host') ? 'host' : undefined), name = option(argv, 'name')
+        if (into && name) mounts.push({ handle: `${into}:${name}`, at: line.at })
+      }
+      if (argv[0] === 'workspace' && argv[1] === 'unmount' && argv[2]?.includes(':') && line.outcome === 'ok') {
+        const list = unmounts.get(argv[2]) ?? []
+        list.push(line.at)
+        unmounts.set(argv[2], list)
+      }
       if (projectOf(argv) === project) candidates.push({ line })
-      else { const sandbox = sandboxOf(argv); if (sandbox) candidates.push({ line, sandbox }) }
+      else { const sandbox = sandboxOf(argv); if (sandbox) candidates.push({ line, sandbox, ...(argv[2]?.includes(':') ? { handle: argv[2] } : {}) }) }
     }
     has_more = page.has_more && !!page.next
     if (!has_more) break
     cursor = page.next
   }
+  for (const m of mounts) {
+    const ended = (unmounts.get(m.handle) ?? []).filter((at) => at >= m.at)
+    const list = windows.get(m.handle) ?? []
+    list.push({ from: m.at, to: ended.length ? Math.min(...ended) : Infinity })
+    windows.set(m.handle, list)
+  }
   for (const c of candidates) {
-    if (c.sandbox && !sandboxes.has(c.sandbox)) continue
+    if (c.sandbox && !sandboxes.has(c.sandbox) && !mountedThen(c.handle, c.line.at)) continue
     lines.push(c.line)
     if (lines.length >= limit) break
   }

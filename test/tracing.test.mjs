@@ -14,7 +14,7 @@ const root = mkdtempSync(join(tmpdir(), 'dsh-tracing-'))
 await build({ stdin: { contents: "export * from './src/host/layerfs/tracing.ts'; export { execute } from './src/host/layerfs/cli.ts'; export { readOutput, hasOutput, compactRaw } from './src/host/layerfs/call-output.ts'; export { parseTag, sessionTag } from './src/shared/logs.ts'", resolveDir: process.cwd(), loader: 'ts' }, outfile: join(root, 'trace.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24' })
 const { readOutput, hasOutput, compactRaw, execute, savedVersions, lineVersions, fastForwardOfOutput, exitOfOutput, receiptFromLine, withTraceContext, traceInvocation, managedCli, traceEnvironment, toolScope, parseTag, sessionTag } = await import(pathToFileURL(join(root, 'trace.mjs')))
 const id = '12' + 'a'.repeat(64), base = '32' + 'b'.repeat(64)
-const RECEIPT_KEYS = ['id', 'origin', 'sessionId', 'project', 'turn', 'toolCallId', 'operation', 'outcome', 'versions', 'captureGap', 'at', 'ms', 'argv', 'tag', 'code', 'kind', 'execId', 'exit', 'step']
+const RECEIPT_KEYS = ['id', 'origin', 'sessionId', 'project', 'turn', 'toolCallId', 'operation', 'outcome', 'versions', 'captureGap', 'at', 'ms', 'argv', 'tag', 'code', 'kind', 'execId', 'exit', 'step', 'target']
 
 test('2.0 publication and merge answers link their saved Commit: commit, unchanged, fast_forward', () => {
   // `branch publish` answers main's new Commit (kept as a Layer link); `unchanged` when main already had it

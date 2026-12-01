@@ -413,14 +413,52 @@
 
 .playback { display: flex; align-items: center; gap: 14px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 .playState { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; min-width: 72px; color: var(--dsw-alias-label-secondary); }
-.time { flex-shrink: 0; color: var(--dsw-alias-label-secondary); font-family: var(--ds-font-family-code); font-variant-numeric: tabular-nums; }
-.track { position: relative; flex: 1; height: 30px; }
-.strip { position: absolute; bottom: calc(50% + 6px); left: 6px; width: calc(100% - 12px); height: 8px; overflow: visible; opacity: 0.55; pointer-events: none; }
+.time { display: inline-flex; flex-shrink: 0; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 96px; color: var(--dsw-alias-label-secondary); font-family: var(--ds-font-family-code); font-variant-numeric: tabular-nums; }
+.when { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.stepButton { flex: none; }
+.speedWrap { display: inline-flex; flex: none; }
+/* The step track: marks (turns, ◆ checkpoints, idle gaps, folded reads) over the per-agent strip, the scrubber under them. */
+.track { position: relative; flex: 1; min-width: 0; height: 48px; }
+.marks { position: absolute; top: 0; right: 6px; left: 6px; height: 15px; pointer-events: none; }
+.mark {
+  position: absolute;
+  top: 0;
+  padding-left: 3px;
+  border-left: 0.5px solid var(--dsw-alias-border-l4);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.markTurn { color: var(--dsw-alias-label-secondary); }
+.strip { position: absolute; top: 17px; left: 6px; width: calc(100% - 12px); height: 9px; overflow: visible; opacity: 0.6; pointer-events: none; }
+.idleLines { position: absolute; top: 15px; right: 6px; left: 6px; height: 13px; pointer-events: none; }
+.idleLines i { position: absolute; top: 0; bottom: 0; border-left: 0.5px dashed var(--dsw-alias-label-tertiary); }
+.stepTip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 2;
+  padding: 3px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-token);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-soft);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.map:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+.runReads { margin: 0; padding: 0; list-style: none; }
+.runReads li { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.runReads li:first-child { border-top: 0; }
+.runCommand { flex: 1; min-width: 0; color: var(--dsw-alias-label-primary); font-family: var(--ds-font-family-code); overflow-wrap: anywhere; }
 
 .scrub {
   position: absolute;
   right: 0;
-  top: 50%;
+  top: calc(100% - 10px);
   transform: translateY(-50%);
   left: 0;
   width: 100%;
@@ -556,6 +594,9 @@
   .spacer { display: none; }
   .toolbar { gap: 8px 4px; }
   .playState { min-width: auto; }
+  .playback { gap: 6px; }
+  .time { min-width: auto; }
+  .when { display: none; }
 }
 
 /* The branch pills are absolutely placed on the hub's arc; the wrapper lets a
