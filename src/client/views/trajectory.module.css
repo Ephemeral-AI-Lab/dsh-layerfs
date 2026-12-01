@@ -438,6 +438,21 @@
     var(--dsw-alias-interactive-bg-active);
 }
 
+/* A user's selection lands (TrajectoryView playSelection): a second tint over
+ * the row fades in and out. Only while it plays; at rest the row is as above. */
+.row[data-traj-pulse] {
+  position: relative;
+}
+
+.row[data-traj-pulse]::after {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-interactive-bg-active);
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+}
+
 .quiet {
   color: var(--dsw-alias-label-tertiary);
 }
@@ -852,6 +867,11 @@
     border-left: 0;
     box-shadow: var(--dsw-elevation-panel);
   }
+}
+
+/* The drawer growing from its row keeps its elevation, a phone's flat drawer too. */
+.inspector[data-traj-moving] {
+  box-shadow: var(--dsw-elevation-panel);
 }
 
 .inspectorHead {
