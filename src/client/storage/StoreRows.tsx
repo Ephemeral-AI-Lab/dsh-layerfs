@@ -206,7 +206,7 @@ function Head({ s, open, onToggle, icon, cells, menu, onOpen, t }: {
       onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle() } }}>
       <span className={css.main}>
         {icon}
-        <button type="button" className={clsx(css.linkPlain, css.name)} title={t('openStore', { name: s.name })} onClick={(e) => { stop(e); onOpen() }}>{s.name}</button>
+        <button type="button" className={clsx(css.linkPlain, css.name)} data-flip-open={`store:${s.name}`} title={t('openStore', { name: s.name })} onClick={(e) => { stop(e); onOpen() }}>{s.name}</button>
         {/* its format (`--with format`, #804): Outdated or Newer format, "Format 2 · latest 3" as the tip */}
         {chip ? <span data-store-format={s.format?.status}><StateChip tone={chip.tone} label={chip.label} dot title={formatTip(s.format, t) ?? undefined} /></span> : null}
       </span>
@@ -217,9 +217,9 @@ function Head({ s, open, onToggle, icon, cells, menu, onOpen, t }: {
 }
 
 /** A Store's icon: its kind's glyph, its status dot on the corner (a spinner while it is checked or busy). */
-function StoreIcon({ kind, tone, label }: { kind: Kind, tone: ReachStatus['tone'], label: string }): ReactNode {
+function StoreIcon({ kind, tone, label, flip }: { kind: Kind, tone: ReachStatus['tone'], label: string, /** The Store's tab, for the row → page move. */ flip?: string }): ReactNode {
   return (
-    <span className={css.storeIcon} role="img" aria-label={label} title={label}>
+    <span className={css.storeIcon} role="img" aria-label={label} title={label} data-flip-icon={flip}>
       <StoreGlyph kind={kind} size={16} />
       <span className={css.storeDot}>{tone === 'ongoing' ? <StatusDot state="ongoing" size={9} /> : <StatusDot state={dotState(tone)} size={7} />}</span>
     </span>
@@ -384,7 +384,7 @@ function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): Re
   return (
     <li className={css.row} data-store={s.name} data-kind="postgresql" data-host={sum.host.key}>
       <Head s={s} open={open} onToggle={onToggle} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
-        icon={<StoreIcon kind="postgresql" tone={sum.host.tone} label={hostTip} />}
+        icon={<StoreIcon kind="postgresql" tone={sum.host.tone} label={hostTip} flip={`store:${s.name}`} />}
         menu={<StoreMenu store={s} on={on} t={t} onOpen={() => props.onOpenStore(s.name)} />} />
     </li>
   )
@@ -748,7 +748,7 @@ function SqliteRow(props: RowProps): ReactNode {
   return (
     <li className={css.row} data-store={s.name} data-kind="sqlite" data-state={state}>
       <Head s={s} open={open} onToggle={onToggle} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
-        icon={<StoreIcon kind="sqlite" tone={tone} label={stateWord} />}
+        icon={<StoreIcon kind="sqlite" tone={tone} label={stateWord} flip={`store:${s.name}`} />}
         menu={<StoreMenu store={s} on={on} t={t} runningJob={running} onOpen={() => props.onOpenStore(s.name)} withRestore />} />
     </li>
   )

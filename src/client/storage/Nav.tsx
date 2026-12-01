@@ -290,7 +290,7 @@ function CrumbView({ crumb: c, current, t, onOpen }: { crumb: Crumb, current: bo
   const body = (
     <>
       {c.icon ? <span className={css.crumbIcon} aria-hidden="true">{c.icon}</span> : null}
-      <span className={css.crumbLabel}>{c.label}</span>
+      <span className={css.crumbLabel} data-flip-part={current ? 'crumb' : undefined}>{c.label}</span>
     </>
   )
   const menu = (anchor: ReactNode) => (
@@ -512,7 +512,7 @@ function AddressField({ buttonRef, crumbs, t, onClick, onFocus, onBlur }: {
           <IconChevronRightOutlineRegular size={12} className={css.crumbSep} aria-hidden="true" />
         </>
       ) : null}
-      <span className={css.addrHere} aria-current="page">{cur.label}</span>
+      <span className={css.addrHere} aria-current="page" data-flip-part="crumb">{cur.label}</span>
       <IconSearchOutlineRegular size={14} className={css.addrSearch} aria-hidden="true" />
     </button>
   )

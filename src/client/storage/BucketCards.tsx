@@ -159,12 +159,12 @@ function BucketRowView({ b, view, t, now, jobs, listing, peeked, onPeek, onOpen,
         onClick={(e) => { if (!fromControl(e)) onPeek() }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onPeek() } }}>
         <span className={css.identity} role="cell">
-          <span className={css.mark}>
+          <span className={css.mark} data-flip-icon={`bucket:${b.name}`}>
             <BucketMark provider={b.provider} size={16} />
             {down ? <span className={css.markDot} aria-hidden="true" /> : null}
           </span>
           <span className={css.names}>
-            <button type="button" className={css.name} title={b.name} onClick={open}>{b.name}</button>
+            <button type="button" className={css.name} data-flip-open={`bucket:${b.name}`} title={b.name} onClick={open}>{b.name}</button>
             <span className={css.sub}>{whereOf(b, t)}</span>
           </span>
         </span>
@@ -267,7 +267,7 @@ export function BucketPeek({ b, view, t, now, jobs, dismissed, listing, onOpen, 
                     <span className={css.store} title={[chip.label, f.modified ? when(f.modified) : null, f.reason].filter(Boolean).join(' · ')}>
                       <span className={css.dot} data-health={health} aria-hidden="true" />
                       {f.storeName && f.store
-                        ? <button type="button" className={css.storeName} onClick={() => onOpen(`store:${f.storeName}`)}>{f.storeName}</button>
+                        ? <button type="button" className={css.storeName} data-flip-open={`store:${f.storeName}`} onClick={() => onOpen(`store:${f.storeName}`)}>{f.storeName}</button>
                         : <span className={css.storeName}>{f.storeName ?? '—'}</span>}
                       <span className={css.when} data-tone={health === 'problem' ? 'danger' : undefined}>· {health === 'problem' || !f.modified ? chip.label : shortDate(f.modified)}</span>
                     </span>

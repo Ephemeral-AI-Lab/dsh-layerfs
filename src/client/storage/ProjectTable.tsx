@@ -343,9 +343,9 @@ export function EarlyCard({ r, t, now, onOpen }: { r: GridRow, t: StorageT, now:
   const line = p.last ? commitLine(p.last) : null
   return (
     <div className={css.earlyCard} data-project-card={p.name} data-project={key} data-early="" role="group" aria-label={p.name}>
-      <button type="button" className={css.name} onClick={() => onOpen(`project:${key}`)} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
+      <button type="button" className={css.name} data-flip-open={`project:${key}`} onClick={() => onOpen(`project:${key}`)} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
       <span className={css.earlySep} aria-hidden="true">·</span>
-      <button type="button" className={css.store} title={store.name} onClick={() => onOpen(`store:${store.name}`)}>{store.name}</button>
+      <button type="button" className={css.store} data-flip-open={`store:${store.name}`} title={store.name} onClick={() => onOpen(`store:${store.name}`)}>{store.name}</button>
       <span className={css.earlyFacts}>
         {local ? `${local.length} ${t('ptSessions')}` : '…'}
         {mounts.length ? ` · ${mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })}` : ''}
@@ -368,12 +368,12 @@ function WhereCell({ store, machines, t, onOpen }: { store: GridRow['store'], ma
   return (
     <span role="cell" className={clsx(css.colWhere, css.stack)}>
       <button type="button" className={css.store} title={store.name} onClick={() => onOpen(`store:${store.name}`)}>
-        <StoreGlyph kind={store.kind} size={13} /><span className={css.ellipsis}>{store.name}</span>
+        <StoreGlyph kind={store.kind} size={13} /><span className={css.ellipsis} data-flip-open={`store:${store.name}`}>{store.name}</span>
       </button>
       {first ? (
         <span className={css.sub} title={more.length ? t('ptRunsOn', { machines: machines.map((m) => m.label).join(', ') }) : undefined}>
           <button type="button" className={css.store} title={first.label} onClick={() => onOpen(`machine:${first.name}`)}>
-            <MachineGlyph platform={first.platform} os={first.os} size={12} /><span className={css.ellipsis}>{first.label}</span>
+            <MachineGlyph platform={first.platform} os={first.os} size={12} /><span className={css.ellipsis} data-flip-open={`machine:${first.name}`}>{first.label}</span>
           </button>
           {more.length ? <span className={css.moreMachines}>{t('ptMoreMachines', { n: more.length })}</span> : null}
         </span>
@@ -433,10 +433,10 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
         onClick={(e) => { if (!fromControl(e)) onPeek() }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onPeek() } }}>
         <span className={css.identity} role="cell">
-          <span className={css.mark} aria-hidden="true"><LayerfsGlyph size={20} /></span>
+          <span className={css.mark} aria-hidden="true" data-flip-icon={`project:${key}`}><LayerfsGlyph size={20} /></span>
           <span className={css.main}>
             <span className={css.nameLine}>
-              <button type="button" className={css.name} onClick={openProject} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
+              <button type="button" className={css.name} data-flip-open={`project:${key}`} onClick={openProject} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
               {running ? <span className={css.runningPill}>{t('spRunningN', { n: String(running) })}</span> : null}
               {trouble ? (
                 <span data-signal>
