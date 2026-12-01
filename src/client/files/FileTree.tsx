@@ -18,12 +18,18 @@
  * and a line under it; and, per folder, what a read in progress, a refused
  * read and the "more entries" row show ({@link FileTreeProps.pending},
  * `failed`, `more`).
+ *
+ * Motion (docs/specs/continuous-transitions.md, 4): a folder the user opens or
+ * closes (a click, Enter, Right or Left) fades its rows in at their place and
+ * slides the rows below to their new place; a reread or entries that arrive
+ * later never move anything.
  */
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'
 import {
   FileTypeIcon, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconFolderOpenOutlineRegular, IconLinkOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { EASE_MOVE, FADE_MS, motionMs, reducedMotion } from '../ui/flip.ts'
 import { bytes } from './format.ts'
 import type { Translate } from './types.ts'
 import css from './Files.module.css'
@@ -268,9 +274,171 @@ const moreKey = (path: string): string => `more ${path}`
 /** Typed characters count as one word while they follow each other within this long. */
 const TYPE_AHEAD_MS = 500
 
+/** Lines that move when a folder opens or closes carry this attribute: a key unique in the tree. */
+const FLIP = 'data-tree-flip'
+/** Animations this tree started carry this id, so a new toggle cancels only its own. */
+const MOTION_ID = 'lfs-tree'
+/** A toggle moves the commit that changes `open` within this long. */
+const ARM_MS = 1000
+/** Entries of a folder the user opened that arrive this long after it (its read answering) fade in, without moving anything. */
+const LATE_MS = 4000
+const STAGGER_MS = 20
+const STAGGER_MAX = 8
+
+const ownMotion = (el: Element): Animation[] => el.getAnimations().filter((a) => a.id === MOTION_ID)
+
+function play(el: HTMLElement, frames: Keyframe[], o: KeyframeAnimationOptions): void {
+  const a = el.animate(frames, o)
+  a.id = MOTION_ID
+}
+
+const clear = (bg: string): boolean => !bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg)
+
+/** The first painted background behind `el`, so a line sliding over its neighbours is opaque. */
+function paneBackground(el: Element | null): string {
+  for (let at = el; at; at = at.parentElement) {
+    const bg = getComputedStyle(at).backgroundColor
+    if (!clear(bg)) return bg
+  }
+  return ''
+}
+
+const lifted = new WeakMap<HTMLElement, { position: string, zIndex: string }>()
+
+/** Slide a line from `dy` above (or below) its place to it, lifted above its neighbours and opaque. */
+function slide(el: HTMLElement, dy: number, opacity: number, duration: number, bg: string): void {
+  const fill = bg && clear(getComputedStyle(el).backgroundColor) ? bg : undefined
+  // A line still lifted by a slide this one replaces keeps its first styles to return to.
+  const own = lifted.get(el) ?? { position: el.style.position, zIndex: el.style.zIndex }
+  lifted.set(el, own)
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative'
+  el.style.zIndex = '1'
+  const frame = (transform: string, o: number): Keyframe => (fill ? { transform, opacity: o, backgroundColor: fill } : { transform, opacity: o })
+  const a = el.animate([frame(`translateY(${dy}px)`, opacity), frame('none', 1)], { duration, easing: EASE_MOVE })
+  a.id = MOTION_ID
+  // Cancel events arrive later than the slide that replaced it: only the last one landing lowers the line.
+  const restore = () => {
+    if (ownMotion(el).some((m) => m.playState === 'running')) return
+    el.style.position = own.position
+    el.style.zIndex = own.zIndex
+    lifted.delete(el)
+  }
+  a.addEventListener('finish', restore)
+  a.addEventListener('cancel', restore)
+}
+
+/** The bottom of what shows of the tree: its scrolling box's, within the window. */
+function shownBottom(el: Element): number {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    if (/(auto|scroll|hidden)/.test(getComputedStyle(at).overflowY)) return Math.min(window.innerHeight, at.getBoundingClientRect().bottom)
+  }
+  return window.innerHeight
+}
+
+/** How far a line's running slide has it from its place now, in px. */
+const offsetOf = (el: Element): number => new DOMMatrixReadOnly(getComputedStyle(el).transform === 'none' ? undefined : getComputedStyle(el).transform).m42
+
+/**
+ * FLIP for a user's folder toggle. `arm(path)` runs in the toggle's handler,
+ * before the state change: it keeps where every line is on screen now (mid-move
+ * included, so a quick second toggle takes over from there). The commit that
+ * changes `open` then slides the lines that moved from there to their place
+ * (lifted and opaque, so they pass over the rows fading in) and fades in the
+ * lines that are new, 20 ms apart. Any other commit (a reread, a tick) starts
+ * no move. The opened folder's entries that arrive later from its read fade in
+ * once, and lines still sliding from the toggle carry on from where they are
+ * to their new place instead of jumping. Reduced motion: new lines fade in,
+ * nothing moves.
+ */
+function useTreeMotion(tree: RefObject<HTMLElement>, open: ReadonlySet<string>): (path: string) => void {
+  const armed = useRef<{ at: number, open: ReadonlySet<string>, path: string, boxes: Map<string, { y: number, opacity: number }> } | null>(null)
+  // The last toggle: its folder, when it played, and the lines it set sliding (their place, relative to the tree).
+  const late = useRef<{ path: string, at: number, until: number, places: Map<string, number> } | null>(null)
+  const seen = useRef<Set<string>>(new Set())
+  useLayoutEffect(() => {
+    const root = tree.current
+    const lines = root ? [...root.querySelectorAll<HTMLElement>(`[${FLIP}]`)] : []
+    const before = seen.current
+    seen.current = new Set(lines.map((el) => el.getAttribute(FLIP)!))
+    const arm = armed.current
+    const now = performance.now()
+    if (!root) return
+    const base = root.getBoundingClientRect().top
+    if (arm && arm.open !== open && now - arm.at < ARM_MS && !document.hidden) {
+      armed.current = null
+      const still = reducedMotion()
+      const ms = motionMs('move')
+      const bottom = shownBottom(root)
+      const bg = still ? '' : paneBackground(root)
+      const places = new Map<string, number>()
+      let entering = 0
+      for (const el of lines) {
+        for (const a of ownMotion(el)) a.cancel()
+        const key = el.getAttribute(FLIP)!
+        const from = arm.boxes.get(key)
+        if (!from) {
+          play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: still ? FADE_MS : ms, delay: still ? 0 : Math.min(entering++, STAGGER_MAX) * STAGGER_MS, easing: EASE_MOVE, fill: 'backwards' })
+          continue
+        }
+        if (still) continue
+        const top = el.getBoundingClientRect().top
+        // A line coming from out of sight below comes in from the bottom edge; one going out of sight just goes (the new rows take its place).
+        const dy = Math.min(from.y - (top - base), bottom + 1 - top)
+        if (Math.abs(dy) < 0.5 || top > bottom) {
+          if (from.opacity < 0.99) play(el, [{ opacity: from.opacity }, { opacity: 1 }], { duration: FADE_MS, easing: EASE_MOVE })
+          continue
+        }
+        places.set(key, top - base)
+        slide(el, dy, from.opacity, ms, bg)
+      }
+      late.current = { path: arm.path, at: now, until: now + ms, places }
+      return
+    }
+    if (arm && now - arm.at >= ARM_MS) armed.current = null
+    const recent = late.current
+    if (!recent || now - recent.at > LATE_MS) { late.current = null; return }
+    // The opened folder's entries arriving from its read: one short fade.
+    const group = [...root.querySelectorAll<HTMLElement>('[data-tree-group]')].find((g) => g.dataset.treeGroup === recent.path)
+    if (!group) return
+    let fresh = 0
+    for (const el of group.querySelectorAll<HTMLElement>(`[${FLIP}]`)) {
+      if (before.has(el.getAttribute(FLIP)!) || ownMotion(el).length) continue
+      play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: EASE_MOVE, fill: 'backwards' })
+      fresh++
+    }
+    if (!fresh) return
+    // Lines still sliding from the toggle go on from where they are to their new place.
+    if (now < recent.until && !reducedMotion()) {
+      const bg = paneBackground(root)
+      const bottom = shownBottom(root)
+      for (const el of lines) {
+        const key = el.getAttribute(FLIP)!
+        const place = recent.places.get(key)
+        if (place === undefined || !ownMotion(el).length) continue
+        const visual = place + offsetOf(el)
+        for (const a of ownMotion(el)) a.cancel()
+        const top = el.getBoundingClientRect().top - base
+        recent.places.set(key, top)
+        if (Math.abs(visual - top) >= 0.5 && top + base <= bottom) slide(el, visual - top, 1, Math.max(120, recent.until - now), bg)
+      }
+    }
+    late.current = null
+  })
+  return useCallback((path: string) => {
+    const root = tree.current
+    if (!root || typeof root.animate !== 'function') return
+    const base = root.getBoundingClientRect().top
+    const boxes = new Map<string, { y: number, opacity: number }>()
+    for (const el of root.querySelectorAll<HTMLElement>(`[${FLIP}]`)) {
+      boxes.set(el.getAttribute(FLIP)!, { y: el.getBoundingClientRect().top - base, opacity: ownMotion(el).length ? Number(getComputedStyle(el).opacity) : 1 })
+    }
+    armed.current = { at: performance.now(), open, path, boxes }
+  }, [tree, open])
+}
+
 /** The tree: its rows in order, the one tab stop and the keys. */
-function Rows<E extends TreeEntry, C>(props: FileTreeProps<E, C>): ReactNode {
-  const { root = '/', dirs, open, nexts, selected, order, row, onToggle } = props
+function Rows<E extends TreeEntry, C>({ onToggle: toggled, ...rest }: FileTreeProps<E, C>): ReactNode {
+  const { root = '/', dirs, open, nexts, selected, order, row } = rest
   // Each read folder's rows in the order they show, sorted once for drawing and for the keys.
   const sorted = useMemo(() => {
     const all = new Map<string, readonly E[]>()
@@ -297,6 +465,9 @@ function Rows<E extends TreeEntry, C>(props: FileTreeProps<E, C>): ReactNode {
   const has = (key: string | null | undefined): key is string => key != null && rows.some((r) => r.key === key)
   const stop = has(focus) ? focus : has(selected) ? selected : rows[0]?.key
   const tree = useRef<HTMLUListElement>(null)
+  const arm = useTreeMotion(tree, open)
+  const onToggle = (path: string) => { arm(path); toggled(path) }
+  const props = { ...rest, onToggle }
   const typed = useRef({ text: '', at: 0 })
 
   const keyOf = (target: EventTarget): string | undefined => (target as HTMLElement).closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey
@@ -357,20 +528,20 @@ function Folder<E extends TreeEntry, C>({ top, ...props }: FolderProps<E, C>): R
   const { path, depth, dirs, open, nexts, selected, sorted, stop, row, onToggle, onOpen, onMore, pending, failed, more, after, labels } = props
   const dir = dirs.get(path)
   const indent = { '--files-depth': depth } as CSSProperties
-  if (dir === undefined || dir === 'loading') return <div className={css.treeNote} style={indent} data-tree-reading={path}>{pending?.(path) ?? labels.reading}</div>
+  if (dir === undefined || dir === 'loading') return <div className={css.treeNote} style={indent} data-tree-reading={path} {...{ [FLIP]: `note ${path}` }}>{pending?.(path) ?? labels.reading}</div>
   if (dir instanceof Error) {
     const custom = failed?.(path, dir)
     return custom != null
-      ? <div className={clsx(css.treeNote, css.treeError)} style={indent} data-tree-failed={path}>{custom}</div>
-      : <p className={clsx(css.treeNote, css.treeError)} style={indent} title={dir.message}>{labels.failed}</p>
+      ? <div className={clsx(css.treeNote, css.treeError)} style={indent} data-tree-failed={path} {...{ [FLIP]: `note ${path}` }}>{custom}</div>
+      : <p className={clsx(css.treeNote, css.treeError)} style={indent} title={dir.message} {...{ [FLIP]: `note ${path}` }}>{labels.failed}</p>
   }
-  if (dir.length === 0) return <p className={css.treeNote} style={indent} data-tree-empty={path}>{labels.empty}</p>
+  if (dir.length === 0) return <p className={css.treeNote} style={indent} data-tree-empty={path} {...{ [FLIP]: `note ${path}` }}>{labels.empty}</p>
   const next = nexts[path]
   const tab = (key: string) => (key === stop ? 0 : -1)
   const further = next != null ? more?.(path) : undefined
   const trailer = after?.(path)
   return (
-    <ul className={clsx(css.tree, depth === 0 && props.wrapNames && css.treeWrap)} role={depth === 0 ? 'tree' : 'group'} aria-label={depth === 0 ? labels.tree : undefined} {...top}>
+    <ul className={clsx(css.tree, depth === 0 && props.wrapNames && css.treeWrap)} role={depth === 0 ? 'tree' : 'group'} aria-label={depth === 0 ? labels.tree : undefined} data-tree-group={path} {...top}>
       {(sorted.get(path) ?? dir).map((n) => {
         const expanded = open.has(n.path)
         const { expandable, icon, title, disabled, label, secondary, trailing, below, tone } = rowOf(n, expanded, row)
@@ -378,7 +549,7 @@ function Folder<E extends TreeEntry, C>({ top, ...props }: FolderProps<E, C>): R
         return (
           <li key={n.path} role="treeitem" aria-expanded={expandable ? expanded : undefined} aria-selected={n.path === selected}
             aria-busy={inside === undefined || inside === 'loading' || undefined}>
-            <div className={css.treeLine} data-tree-tone={tone}>
+            <div className={css.treeLine} data-tree-tone={tone} {...{ [FLIP]: n.path }}>
               <button type="button" className={css.treeRow} style={indent} data-active={n.path === selected || undefined} data-tree-key={n.path} data-tree-kind={n.kind} tabIndex={tab(n.path)}
                 title={title} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) { if (expandable) onToggle(n.path); else onOpen(n) } }}>
                 {expandable
@@ -389,19 +560,19 @@ function Folder<E extends TreeEntry, C>({ top, ...props }: FolderProps<E, C>): R
               </button>
               {trailing != null ? <span className={css.treeTrailing}>{trailing}</span> : null}
             </div>
-            {below != null ? <div className={css.treeBelow} style={indent}>{below}</div> : null}
+            {below != null ? <div className={css.treeBelow} style={indent} {...{ [FLIP]: `below ${n.path}` }}>{below}</div> : null}
             {expandable && expanded ? <Folder {...props} path={n.path} depth={depth + 1} /> : null}
           </li>
         )
       })}
       {next != null ? (
-        <li role="treeitem" className={css.treeMore}>
+        <li role="treeitem" className={css.treeMore} {...{ [FLIP]: moreKey(path) }}>
           <button type="button" className={css.linkButton} style={indent} data-tree-key={moreKey(path)} data-tree-more={path} tabIndex={tab(moreKey(path))}
             aria-disabled={further?.busy || undefined} onClick={() => { if (!further?.busy) onMore(path, next) }}>{further?.label ?? labels.more}</button>
           {further?.note != null ? <span className={css.treeMoreNote}>{further.note}</span> : null}
         </li>
       ) : null}
-      {trailer != null ? <li role="none" className={css.treeNote} style={indent}>{trailer}</li> : null}
+      {trailer != null ? <li role="none" className={css.treeNote} style={indent} {...{ [FLIP]: `after ${path}` }}>{trailer}</li> : null}
     </ul>
   )
 }
