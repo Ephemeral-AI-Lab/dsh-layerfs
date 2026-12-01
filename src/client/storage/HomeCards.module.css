@@ -1,0 +1,142 @@
+.num {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.job {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 0;
+}
+
+.jobLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.bar {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-border-l2);
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-state-business-primary);
+  transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.statusText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.finderSpacer {
+  flex: 1 1 auto;
+}
+
+.clear {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .clear:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.clear:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-link));
+  outline-offset: 2px;
+}
+
+.finderSearch {
+  box-sizing: border-box;
+  flex: 0 1 300px;
+  min-width: 180px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.finderSearch input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
+}
+
+.finderSort {
+  width: auto;
+  min-width: 172px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar > span,
+  .clear {
+    transition: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .finder { flex-wrap: wrap; }
+  .finderSearch {
+    box-sizing: border-box;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .finderSpacer { flex: 1; }
+  .finderSort { max-width: 100%; }
+}
+
+/* Touch: the finder is a thumb target. */
+@media (pointer: coarse), (max-width: 834px) {
+  .finderSearch,
+  .finderSort,
+  .clear {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .finderSearch input {
+    height: 100%;
+    /* DSH's Input puts a 1 px border inside the 44 px wrapper; the input
+       itself is the hit target, so keep it at least 44 px tall too. */
+    min-height: var(--lfs-tap, 44px);
+    font-size: 16px;
+  }
+}

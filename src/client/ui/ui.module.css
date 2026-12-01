@@ -1,0 +1,1206 @@
+/* dsh-layerfs shared page kit: the page shell, its head and crumb, sections,
+   settings-card surfaces, fact rows, state chips, refusals, notices, meters and
+   the loading / empty / error states. Geometry and type follow DSH's Plugins
+   page (ui-plugin-manager) so LayerFS pages read as native DSH pages.
+
+   Hover affordances sit under @media (hover: hover); a tap would otherwise
+   latch :hover. */
+
+/* Page rhythm also applies to standalone views and portaled panels. */
+:global(:root) {
+  --lfs-section-gap: clamp(22px, 2.5vw, 32px);
+  --lfs-content-gap: clamp(16px, 1.75vw, 22px);
+  --lfs-card-padding: 14px 16px;
+}
+
+/* ---------- page shell ---------- */
+
+/* The page and its Peek dock (Page, Peek.tsx): the dock is an overlay panel
+   at the page's right edge, over the page (which keeps its width), sliding in
+   while a Peek is open. Its width (--lfs-peek-width) is set by Page and
+   dragged by the Peek's left edge. */
+.frame {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dock {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(var(--lfs-peek-width, 480px), calc(100% - 16px));
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-float);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-prominent);
+  /* closed it is empty and transparent; never hidden, so an opening Peek can take focus at once */
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(24px);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
+}
+
+.frame[data-peek-open] > .dock {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock,
+  .frame[data-peek-open] > .dock { transition: none; transform: none; }
+}
+
+/* A phone: the panel is a full-height sheet over the page. */
+@media (max-width: 767px) {
+  .dock {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(100%, 420px);
+    border-width: 0 0 0 0.5px;
+    border-radius: 0;
+  }
+}
+
+.page {
+  --lfs-page-inset: clamp(24px, 4vw, 48px);
+  --lfs-page-top-inset: var(--lfs-section-gap);
+  --lfs-page-max: 960px;
+
+  box-sizing: border-box;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l1);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l1);
+}
+
+.page[data-wide] {
+  --lfs-page-max: 1200px;
+}
+
+@media (max-width: 767px) {
+  .page {
+    --lfs-page-inset: 20px;
+  }
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lfs-section-gap);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--lfs-page-max) + 2 * var(--lfs-page-inset));
+  margin: 0 auto;
+  padding: 0 var(--lfs-page-inset) 48px;
+}
+
+/* ---------- page head ---------- */
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: var(--lfs-page-top-inset);
+}
+
+:global([data-platform='darwin']) .head {
+  padding-top: calc(var(--lfs-page-top-inset) + var(--dsh-frame-top-clearance, 0px));
+}
+
+.headRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.headingText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleMono {
+  font-family: var(--ds-font-family-code);
+  white-space: normal;
+  word-break: break-word;
+}
+
+.intro {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.toolbar {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbar > button,
+.sectionActions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.headIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.headIcon[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}
+
+/* ---------- crumb ---------- */
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .crumb:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.crumb:focus-visible {
+  border-radius: var(--lf-radius-token);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.crumbIcon {
+  flex: none;
+  transform: rotate(90deg);
+}
+
+.crumbSep {
+  color: var(--dsw-alias-label-caption);
+}
+
+.crumbCurrent {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- sections and cards ---------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lfs-content-gap);
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 28px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.sectionCount {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.card {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-settings-card-fill);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.card[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+}
+
+.card[data-tone='warning'] {
+  border-color: var(--lf-tone-warning-border);
+}
+
+.disclosure {
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.disclosure > summary {
+  width: max-content;
+  padding: 4px 0;
+  border-radius: var(--lf-radius-token);
+  cursor: pointer;
+  user-select: none;
+}
+
+.disclosure > summary:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .disclosure > summary:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.disclosureBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+/* ---------- facts: label at the start, value at the end, one ruled line each ---------- */
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 16px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: minmax(96px, 40%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.fact:last-child {
+  border-bottom: 0;
+}
+
+.fact dt {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.fact dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.fact[data-tone='danger'] dd {
+  color: var(--lf-tone-danger-fg);
+}
+
+.fact[data-tone='muted'] dd,
+.fact[data-empty] dd {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.mono {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+/* ---------- state chip: a state dot and the SDK's word ---------- */
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.chip[data-tone='success'] {
+  color: var(--lf-tone-success-fg);
+}
+
+.chip[data-tone='info'] {
+  color: var(--lf-tone-info-fg);
+}
+
+.chip[data-tone='danger'] {
+  color: var(--lf-tone-danger-fg);
+}
+
+.chip[data-tone='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.chip[data-tone='neutral'] {
+  color: var(--lf-tone-neutral-fg);
+}
+
+.chip[data-dashed] .chipLabel {
+  text-decoration: underline dashed;
+  text-decoration-color: var(--dsw-alias-label-caption);
+  text-underline-offset: 3px;
+}
+
+.chipDot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+
+.chipOp {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ds-font-family-code);
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+}
+
+/* ---------- notice: a tinted strip under a head ---------- */
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.notice[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}
+
+.notice[data-tone='warning'] {
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.notice[data-tone='success'] {
+  background: var(--lf-tone-success-bg);
+  color: var(--lf-tone-success-fg);
+}
+
+.notice[data-tone='info'] {
+  background: var(--lf-tone-info-bg);
+  color: var(--lf-tone-info-fg);
+}
+
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.callout[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+  background: var(--lf-tone-danger-bg);
+  --callout-accent: var(--lf-tone-danger-fg);
+}
+
+.callout[data-tone='warning'] {
+  border-color: var(--lf-tone-warning-border);
+  background: var(--lf-tone-warning-bg);
+  --callout-accent: var(--lf-tone-warning-fg);
+}
+
+.callout[data-tone='success'] {
+  border-color: var(--lf-tone-success-border);
+  background: var(--lf-tone-success-bg);
+  --callout-accent: var(--lf-tone-success-fg);
+}
+
+.callout[data-tone='info'] {
+  border-color: var(--lf-tone-info-border);
+  background: var(--lf-tone-info-bg);
+  --callout-accent: var(--lf-tone-info-fg);
+}
+
+.calloutIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-top: 2px;
+  color: var(--callout-accent, var(--dsw-alias-label-secondary));
+}
+
+.calloutBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.calloutTitle {
+  margin: 0;
+  font-weight: 500;
+  color: var(--callout-accent, var(--dsw-alias-label-primary));
+}
+
+.calloutActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.toneText[data-tone='success'] { color: var(--lf-tone-success-fg); }
+.toneText[data-tone='warning'] { color: var(--lf-tone-warning-fg); }
+.toneText[data-tone='danger'] { color: var(--lf-tone-danger-fg); }
+.toneText[data-tone='info'] { color: var(--lf-tone-info-fg); }
+.toneText[data-tone='neutral'] { color: var(--lf-tone-neutral-fg); }
+
+.notice p {
+  margin: 0;
+}
+
+.notice code,
+.code {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---------- refusal ---------- */
+
+.refusal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.refusal p {
+  margin: 0;
+}
+
+.refusalCategory {
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+.refusalCode {
+  font-weight: 500;
+}
+
+/* a fix line the page cannot run: the tip on the code */
+.refusalCode[data-fix] {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* a fix line the page runs: its one action */
+.refusalFix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.refusalWhere,
+.refusalExtra {
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0.8;
+}
+
+.refusalRelated {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---------- loading / empty / error ---------- */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 24px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.emptyBody {
+  max-width: 480px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--lfs-card-padding, 14px 16px);
+  color: var(--lf-tone-danger-fg);
+}
+
+/* LoadError's Retry is a size="sm" DSH Button (28px). It is the one action a
+   failed read offers, so on a touch surface it is a thumb target. */
+@media (pointer: coarse), (max-width: 834px) {
+  .retry {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+.errorTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+/* ---------- meter ---------- */
+
+.meter {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 96px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-bg-module-platform);
+  corner-shape: round;
+}
+
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-state-business-primary);
+  corner-shape: round;
+}
+
+.meter[data-tone='warning'] .meterFill {
+  background: var(--lf-tone-warning-dot);
+}
+
+.meter[data-tone='danger'] .meterFill {
+  background: var(--lf-tone-danger-dot);
+}
+
+/* ---------- inline text link button ---------- */
+
+.link {
+  display: inline;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* --dsw-alias-link (#4176e6) is 4.23:1 on the light surface, short of the
+     4.5:1 a 13px link needs. Small text takes the palette's next step darker
+     (deepseek-600 #4868b2, 5.4:1); the dark theme's link already passes and
+     keeps the shared token. */
+  color: var(--dsw-static-deepseek-600);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+:global(body[data-ds-dark-theme]) .link {
+  color: var(--dsw-alias-link);
+}
+
+@media (hover: hover) {
+  .link:hover {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+}
+
+.link:focus-visible {
+  border-radius: var(--lf-radius-token);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* ---------- forms ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.fieldHint,
+.fieldError {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.fieldError {
+  color: var(--lf-tone-danger-fg);
+}
+
+.field > :global(span):has(> input) {
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+}
+
+.page input::placeholder,
+.field input::placeholder,
+.confirmMono input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
+}
+
+.field[data-invalid] > :global(span):has(> input) {
+  border-color: var(--lf-tone-danger-dot);
+}
+
+.page button {
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+.page button svg,
+.select svg,
+.iconButton svg {
+  display: block;
+  flex: none;
+}
+
+.select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--lf-radius-field);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.select:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.select:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .select:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.selectValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectPlaceholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.copyLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 2px 2px 10px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.copyText {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre;
+}
+
+/* Named for assistive technology only. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* a saved id's short label: the full id is its tip, a press copies it */
+.copyId {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: copy;
+}
+
+.copyId:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
+
+/* The short id stays a 12px inline label, but a finger gets a 44px-tall target.
+   Only the button's box grows; the text and the full-id tip do not change. */
+@media (pointer: coarse), (max-width: 834px) {
+  .copyId {
+    min-height: var(--lfs-tap, 44px);
+    align-items: center;
+  }
+}
+
+/* ExplainedButton: matches DSH Button:disabled while using aria-disabled so Tooltip fires on hover/focus. */
+.disabledButton[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .disabledButton[aria-disabled='true'][data-variant='primary']:hover {
+    background: var(--dsw-alias-button-primary-fill);
+  }
+  .disabledButton[aria-disabled='true'][data-variant='outline']:hover,
+  .disabledButton[aria-disabled='true'][data-variant='ghost']:hover {
+    background: transparent;
+  }
+  .disabledButton[aria-disabled='true'][data-variant='toolbar']:hover {
+    background: var(--dsw-alias-button-tool-bar-fill);
+  }
+}
+
+/* ---------- shared confirm dialog ---------- */
+
+.confirmModal {
+  width: min(560px, calc(100vw - 32px));
+  /* The footer carries the bottom inset; the dialog keeps the same outer
+     height, so the actions stop sitting on the content edge. */
+  padding-bottom: calc(24px - var(--lfs-inset-control, 12px));
+}
+
+/* While busy the close (the dialog's one labelled button outside our body and
+   footer) reads as unavailable; onClose ignores it anyway. */
+.confirmModalBusy :global(button[aria-label]):not(.confirmForm *, .confirmFooter *) {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: default;
+}
+
+.confirmForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.confirmSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.confirmMono input {
+  font-family: var(--ds-font-family-code);
+  font-size: 13px;
+}
+
+.confirmFooter {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  padding-bottom: var(--lfs-inset-control, 12px);
+}
+
+.dangerPrimary,
+.dangerSolid {
+  color: var(--lf-tone-danger-on-solid);
+  background: var(--lf-tone-danger-solid);
+}
+
+.dangerOutline {
+  color: var(--lf-tone-danger-fg);
+  --dsh-button-outline-color: var(--lf-tone-danger-border);
+}
+
+@media (hover: hover) {
+  .dangerPrimary:hover:not(:disabled),
+  .dangerSolid:hover:not(:disabled) {
+    background: var(--lf-tone-danger-solid-hover);
+  }
+}
+
+/* Touch: the menu rows, the selection anchors and the toolbar's icon buttons
+   are thumb targets; a fine pointer keeps the desktop density. */
+@media (pointer: coarse), (max-width: 834px) {
+  .menuTouch [role='menuitem'] {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .select {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .toolbar > button,
+  .sectionActions > button {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .iconButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .dangerPrimary,
+  .dangerSolid,
+  .dangerOutline {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  /* a long Store or project name wraps instead of ending in an ellipsis */
+  .title {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/* A text field in a touch surface (touchField in index.tsx: our class on DSH's
+   Input wrapper, which is a fixed 32px), and a text link in a surface marked
+   touchLinks: thumb targets on the touch layout. */
+@media (pointer: coarse), (max-width: 834px) {
+  .touchField {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .touchField input {
+    font-size: 16px;
+  }
+
+  .touchSegments [role='tab'] {
+    height: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .disclosure > summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  /* a text link is inline by default, where min-height would not apply */
+  .touchLinks .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A phone sheet: edge to edge, anchored above the home indicator, with the
+   footer fixed and the content region (DSH's Modal `contentClassName`, title
+   and body) scrolling above it. The footer clears --lfs-safe-bottom, and each
+   action takes half the width so it is reachable with a thumb. Above 640px the
+   dialog keeps its desktop card. Only our own classes are styled: the card
+   (`className`), the content region (`contentClassName`) and our footer row. */
+@media (max-width: 640px) {
+  .confirmModal[role='dialog'] {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--lf-radius-card) var(--lf-radius-card) 0 0;
+  }
+
+  .confirmContent {
+    padding-bottom: 12px;
+  }
+
+  /* The hairline spans the sheet: drawn past our row and clipped by the card. */
+  .confirmFooter {
+    position: relative;
+    flex: none;
+    padding: 12px var(--lfs-safe-right, 0px) calc(12px + var(--lfs-safe-bottom, 0px)) var(--lfs-safe-left, 0px);
+  }
+
+  .confirmFooter::before {
+    content: '';
+    position: absolute;
+    inset: 0 -100vw auto;
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .confirmFooter > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* Touch: the shared confirm dialog fits the viewport and its content region
+   scrolls; its close, inputs and actions are thumb targets, and a typed name
+   is 16px so iOS does not zoom the page on focus. */
+@media (pointer: coarse), (max-width: 834px) {
+  .confirmModal {
+    max-height: 100%;
+    padding-bottom: calc(24px + var(--lfs-safe-bottom, 0px) - var(--lfs-inset-control, 16px));
+  }
+
+  .confirmContent {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .confirmModal :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  /* the close: DSH labels it with our closeLabel */
+  .confirmModal :global(button[aria-label]) {
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  .confirmMono {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .confirmMono input {
+    font-size: 16px;
+  }
+}
+
+/* a MenuSelect choice with a leading mark (a project's LayerFS glyph) */
+.selectIconValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.selectIconValue > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

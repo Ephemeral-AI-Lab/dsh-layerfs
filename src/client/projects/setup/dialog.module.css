@@ -1,0 +1,1618 @@
+/* The project dialog (docs/specs/layerfs-workspaces.md §2-§4).
+   Spacing follows one 4px scale: 4 / 8 / 12 / 16 / 20 / 24. */
+
+/* Doubled class: wins over the stock card's width, gap and padding. */
+.dialog.dialog {
+  width: min(720px, 100%);
+  max-height: 100%;
+  gap: 0;
+  padding: 0;
+}
+
+.dialog.narrow {
+  width: min(560px, 100%);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+/* ---------- head ---------- */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 14px 4px 24px;
+}
+
+/* the pick list keeps its line under the head */
+.pickHead {
+  padding-bottom: 14px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.headRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px 0 0 -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.back:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+}
+
+@media (hover: hover) {
+  .back:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+
+.headTile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--lf-radius-control);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.close {
+  flex: none;
+}
+
+/* ---------- body (configure, pick) ---------- */
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 24px 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ---------- create: one scrolling page ---------- */
+/* The page scrolls inside the cap; the head and the footer stay put. */
+.wizard {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-padding-top: 12px;
+}
+
+.wizard > .pane {
+  overflow: visible
+}
+
+/* The one scroll area: Project, Store and Runs on in a column. */
+.pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 24px 20px;
+  scroll-padding-top: 12px;
+  border: 0;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ---------- fields ---------- */
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* a section's explanation, on hover beside its label */
+.labelInfo {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-left: 4px;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: help;
+}
+
+.hint,
+.note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.note {
+  margin-top: -12px;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--ds-font-family-code);
+}
+
+.notice,
+.empty {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.empty {
+  padding: 12px 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.warn {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.error {
+  margin: 0;
+  color: var(--lf-tone-danger-fg);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- choices ---------- */
+.kind,
+.machine {
+  position: relative;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.kind:focus-visible,
+.machine:focus-visible,
+.pickMain:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.machine:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* its platform is not ready here (Docker not answering, a tool removed): the note says why */
+.machine[data-blocked] .machineNote {
+  color: var(--lf-tone-warning-fg);
+}
+
+@media (hover: hover) {
+  .kind:hover:not(:disabled),
+  .machine:hover:not(:disabled) {
+    border-color: var(--dsw-alias-border-l4);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.selected.selected {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-2));
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+}
+
+.tick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1px solid var(--dsw-alias-border-l4);
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.tickSquare {
+  border-radius: var(--lf-radius-token);
+}
+
+.tickOn {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-primary);
+}
+
+/* Store kind */
+.kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.kind .tick {
+  margin-left: auto;
+}
+
+.kindText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kindName {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kindBlurb {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storeConflictNotice {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--lf-radius-control);
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.storeName {
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storeStatusTag,
+.storeStatusReady {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.storeStatusError {
+  color: var(--lf-tone-danger-fg);
+  background: var(--lf-tone-danger-bg);
+}
+
+.storeStatusWarn {
+  color: var(--lf-tone-warning-fg);
+  background: var(--lf-tone-warning-bg);
+}
+
+.storeStatusReady {
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.storeCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 9px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+}
+
+.storeCardHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pgStoreNotice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.pgStoreNoticeError {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}
+
+.reachList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reachChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.reachSep {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.reachState {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.reachChip[data-reach='failed'] .reachState {
+  color: var(--lf-tone-danger-fg);
+}
+
+/* Machines */
+.machines {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.machine {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 92px;
+  padding: 12px;
+}
+
+.machineTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.machineTop .tick,
+.machineTop > :last-child {
+  margin-left: auto;
+}
+
+.machineTop .badge + * {
+  margin-left: 0;
+}
+
+.machineMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--lf-radius-control);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.machineName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.machineNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  min-width: 0;
+}
+
+.machineNote > span:last-child {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l4);
+}
+
+.dot[data-on] {
+  background: var(--lf-tone-success-dot);
+  box-shadow: var(--lf-tone-success-halo);
+}
+
+.badge {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
+}
+
+/* ---------- create progress ---------- */
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.step[data-state='running'] { color: var(--dsw-alias-label-primary); }
+.step[data-state='done'] { color: var(--dsw-alias-label-secondary); }
+.step[data-state='failed'] { color: var(--lf-tone-danger-fg); }
+
+.stepMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1px solid var(--dsw-alias-border-l3);
+  box-sizing: border-box;
+}
+
+.step[data-state='done'] .stepMark { border-color: var(--lf-tone-success-dot); color: var(--lf-tone-success-fg); }
+.step[data-state='running'] .stepMark { border: 0; }
+.step[data-state='failed'] .stepMark { border-color: var(--lf-tone-danger-dot); }
+
+/* a stopped Create: dot (LayerFS's words on hover), word and step, one action */
+.stopped {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+}
+
+.stoppedWord {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* the running Init's phase and count, after its label */
+.stepDetail {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- footer ---------- */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.footActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.footNote {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- pick ---------- */
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.searchIcon {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pickBody.pickBody {
+  padding: 8px;
+  height: min(440px, calc(100vh - 260px));
+}
+
+.picks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 0;
+  border-radius: var(--lf-radius-control);
+}
+
+@media (hover: hover) {
+  .pick:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .pickGear { opacity: 0; }
+  .pick:hover .pickGear,
+  .pick:focus-within .pickGear { opacity: 1; }
+}
+
+.pickMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickMain:disabled {
+  cursor: default;
+}
+
+.pickMain:disabled .pickName,
+.pickMain:disabled .pickMark {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pickMark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lf-radius-control);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+}
+
+.pickText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.pickName {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pickSep {
+  color: var(--dsw-alias-border-l4);
+}
+
+.pickMachine {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.why,
+.count {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.why {
+  color: var(--lf-tone-warning-fg);
+}
+
+.pickError {
+  flex-basis: 100%;
+  margin: 0 0 8px 56px;
+  color: var(--lf-tone-danger-fg);
+  font-size: 12px;
+}
+
+/* ---------- narrow ---------- */
+@media (max-width: 600px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .machines { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foot { flex-wrap: wrap; }
+  .count { display: none; }
+}
+
+@media (hover: none) {
+  .pickGear { opacity: 1; }
+}
+
+/* Compact machine tiles (Storage's New Store): one row each, three to a row. */
+.machinesCompact {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.machine.compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 8px 10px;
+}
+
+.compactMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.compactText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.compact .machineName {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* machines an action needs that are not running: each with its own Start (StartFirst) */
+.startFirst {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.startFirstRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+.startFirstWord {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.startFirstFailed {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-state-business-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inlineLink:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 2px;
+}
+
+.rowMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--lf-radius-control);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.moreRow {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 12px 6px 42px;
+  border: 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .moreRow:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.moreRow:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.footNote {
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.storeName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Touch and the iOS home bar: the footer stays above the inset and its actions
+   are thumb targets; a narrow phone wraps the note above them. */
+@media (pointer: coarse), (max-width: 834px) {
+  .footActions > button {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+@media (max-width: 640px) {
+  .foot {
+    flex-wrap: wrap;
+    padding-bottom: calc(12px + var(--lfs-safe-bottom, 0px));
+  }
+
+  .footActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* Touch: every control in this dialog is a thumb target. The card is the DSH
+   shell's width; only the content inside it is ours. */
+@media (pointer: coarse), (max-width: 834px) {
+  .dialog button {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .close {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .back {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .dialog input:not([type='checkbox']):not([type='radio']) {
+    height: var(--lfs-tap, 44px);
+    font-size: 16px;
+  }
+
+  .inlineLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+    vertical-align: middle;
+  }
+}
+
+/* ---------- tiles (Store and Machine): two columns, one outline, one check ---------- */
+/* New project and project settings: 560px wide, at most 80% of the window tall (the middle scrolls). */
+.dialog.narrow {
+  max-height: min(80vh, 100%);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tileWrap {
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
+
+.tileWrap > .tile {
+  flex: 1;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 56px;
+  margin: 0;
+  padding: 9px 12px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.tile:focus-visible,
+.ghostCell:focus-visible,
+.listRowBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.tile:disabled {
+  cursor: default;
+  border-color: transparent;
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
+}
+
+.tile:disabled .tileName {
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media (hover: hover) {
+  .tile:hover:not(:disabled):not(.tileOn) {
+    border-color: var(--dsw-alias-border-l4);
+  }
+  .ghostCell:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+  .listRowBtn:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.tileOn.tileOn {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 4%, var(--dsw-alias-bg-layer-2));
+}
+
+.tileTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tileMark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.tileName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.tileCheck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.tileNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tileNote[data-tone='warn'],
+.listNote[data-tone='warn'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+/* All N… and + New…: quiet cells, half the row each */
+.tileActions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ghostCell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0.5px solid transparent;
+  border-radius: var(--lf-radius-control);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.ghostCell > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ghostOn.ghostOn {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+.ghostOn .tileCheck {
+  position: absolute;
+  right: 10px;
+}
+
+/* a quiet line under a section: an icon and the words (a move, what a Store attach does) */
+.sectionNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.sectionNote > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sectionNote[data-tone='warn'] > svg {
+  color: var(--lf-tone-warning-fg);
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.labelLink {
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .labelLink:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+/* the new Store's kind: two small choices */
+.kindSwitch {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--lf-radius-field);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
+}
+
+.kindOpt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kindOpt[aria-checked='true'] {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-1, 0 0 0 0.5px var(--dsw-alias-border-l3));
+}
+
+.kindOpt:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+}
+
+.newStorePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+}
+
+/* the head's Back in a list view, where the mark would be */
+.headBack {
+  flex: none;
+}
+
+/* ---------- the whole list (All N…), in place of the form ---------- */
+.listView {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.listFilter {
+  position: relative;
+  flex: none;
+  margin: 12px 20px 4px;
+}
+
+.listFilterIcon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+.listFilterInput {
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-field);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.listFilterInput:focus {
+  outline: none;
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.listBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 14px 16px;
+}
+
+.listGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.listGroupLabel {
+  margin: 0;
+  padding: 12px 6px 4px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--lf-radius-control);
+}
+
+.listRowOn {
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 7%, transparent);
+}
+
+.listRowBtn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.listRowOn .listRowBtn {
+  background: transparent;
+}
+
+.listRowBtn:disabled {
+  cursor: default;
+}
+
+.listRowBtn:disabled .listName {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.listName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.listNote {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.listCheck {
+  flex: none;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* ---------- kind tabs, checkbox tiles, the transfer box ---------- */
+.tileBox {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: var(--lf-radius-token);
+  border: 1px solid var(--dsw-alias-border-l4);
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.tileBoxOn {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-primary);
+}
+
+.tileLocked {
+  cursor: default;
+}
+
+.tileNote[data-tone='accent'],
+.listNote[data-tone='accent'] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.kindTabs {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--lf-radius-field);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
+}
+
+.kindTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0.5px solid transparent;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.kindTab[aria-selected='true'],
+.kindTab[aria-checked='true'] {
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+.kindTab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+}
+
+.kindCount {
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.transferBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0.5px solid color-mix(in oklab, var(--lf-tone-warning-fg) 45%, transparent);
+  border-radius: var(--lf-radius-control);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.transferBox > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--lf-tone-warning-fg);
+}
+
+.firstOn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.firstOn .kindTabs {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---------- quiet one-line consequences, tags on tiles ---------- */
+.noteLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.noteLine > svg {
+  flex: none;
+  color: var(--lf-tone-warning-fg);
+}
+
+.noteLine > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* a tag on a tile's second line (First session), or the button that sets it */
+.tileTag {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent);
+}
+
+.tileTagBtn {
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.tileWrap:hover .tileTagBtn,
+.tileWrap:focus-within .tileTagBtn,
+.tileTagBtn[data-needed] {
+  opacity: 1;
+}
+
+.tileTagBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+}
+
+@media (hover: hover) {
+  .tileTagBtn:hover { color: var(--dsw-alias-state-business-primary); }
+}
+
+.monoNote {
+  font-family: var(--ds-font-family-code);
+}
+
+/* Touch text floor and hover-less tag button visibility (must follow base rules above). */
+@media (pointer: coarse), (max-width: 834px) {
+  .listGroupLabel,
+  .tileTag {
+    font-size: 12px;
+  }
+}
+
+@media (hover: none) {
+  .tileTagBtn {
+    opacity: 1;
+  }
+}
+
+/* Phone: one column of tiles so each tile's note reads in full without clipping. */
+@media (max-width: 480px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tile {
+    height: auto;
+    min-height: 56px;
+  }
+
+  .tileNote {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

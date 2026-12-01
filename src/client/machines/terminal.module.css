@@ -1,0 +1,1133 @@
+/* The Sandbox page's terminals: light theme, DSH page tokens only. The pane
+   uses the code-block tint TerminalBlock uses (bg-layer-* are plain white in
+   light). Output is monospace and not wrapped; hover styles sit under
+   @media (hover: hover). */
+
+.usageLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.usageLine > span:first-child {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.iconButton {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- a terminal pane ---------- */
+
+.pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-markdown-code-block);
+}
+
+.pane[data-active] {
+  border-color: var(--dsw-alias-border-l4);
+}
+
+.pane[data-max] {
+  border: 0;
+  box-shadow: var(--dsw-elevation-panel);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.branch {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-token);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.head .iconButton {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px 4px;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.scroll:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+
+/* An empty transcript says what it is for. */
+.emptyHint {
+  white-space: normal;
+}
+
+.scroll ::selection,
+.input::selection {
+  background: var(--dsw-alias-bg-document-selection);
+}
+
+.entry + .entry {
+  margin-top: 6px;
+}
+
+.line {
+  white-space: pre;
+}
+
+.prompt {
+  color: var(--dsw-alias-label-tertiary);
+  white-space: pre;
+}
+
+.dollar {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.command {
+  color: var(--dsw-alias-label-primary);
+}
+
+.out {
+  margin: 0;
+  font: inherit;
+  white-space: pre;
+  color: var(--dsw-alias-label-primary);
+}
+
+.stderr {
+  padding-left: 8px;
+  border-left: 2px solid var(--lf-tone-danger-dot);
+  color: var(--lf-tone-danger-fg);
+}
+
+.meta {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.meta[data-fail] {
+  color: var(--lf-tone-danger-fg);
+}
+
+.err {
+  color: var(--lf-tone-danger-fg);
+}
+
+.running {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.jump {
+  position: absolute;
+  right: 12px;
+  bottom: 44px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-panel);
+  font: inherit;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.errorRow {
+  flex: none;
+  padding: 0 12px;
+}
+
+.promptRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 12px 8px;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: text;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: var(--dsw-alias-label-primary);
+  caret-color: var(--dsw-alias-label-primary);
+}
+
+.offline {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+/* ---------- New workspace form ---------- */
+
+.newForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-base);
+}
+
+.newTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* in a dialog the dialog is the box: no card inside it */
+.newFormBare {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.newIntro {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.recentChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recentChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .recentChip:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+.recentChip[aria-pressed='true'] {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary);
+}
+.recentChip:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
+  outline-offset: 2px;
+}
+@media (pointer: coarse), (max-width: 834px) {
+  .recentChip { min-height: 36px; }
+}
+
+.commitInput {
+  margin-top: 6px;
+  font-family: var(--ds-font-family-code);
+}
+
+.formError {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--lf-tone-danger-fg);
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+/* ---------- dialogs ---------- */
+
+.dialog {
+  width: min(480px, 100%);
+}
+
+.dangerText {
+  color: var(--lf-tone-danger-fg);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* a pane's changes: the count; the overlay file's size is its tooltip */
+.changes {
+  flex: none;
+  padding: 0 5px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.changes[data-tone='warning'] {
+  border-color: var(--lf-tone-warning-dot);
+  color: var(--lf-tone-warning-fg);
+}
+
+/* a command another client runs here: one line, view only */
+.also {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.alsoText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alsoMore {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- touch and narrow terminals ----------
+   The Workspaces toolbar wraps into as many lines as it needs; a pane's
+   header grows to fit its name, branch and path instead of cutting the
+   branch; every header control is a 44 px thumb target (the tab-panel rule
+   in log.module.css does the same for the controls around the pane). */
+
+@media (pointer: coarse), (max-width: 834px) {
+  .head {
+    height: auto;
+    min-height: var(--lfs-tap, 44px);
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: 4px;
+  }
+
+  .head .iconButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .branch {
+    max-width: 100%;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
+  .formActions {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- the Workspaces tab as an IDE: sidebar + editor ---------- */
+
+.ideWrap {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.ide {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-base);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-end: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.sideHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+}
+
+.sideTitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.sideCount {
+  padding: 0 6px;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sideList {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 6px 6px;
+}
+
+.sideItem {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'dot name badge' '. branch branch';
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  padding: 7px 8px;
+  border-radius: var(--lf-radius-control);
+  cursor: pointer;
+}
+
+.sideItem > :first-child { grid-area: dot; }
+
+.sideItem[aria-selected='true'] {
+  background: var(--dsw-alias-settings-card-fill);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.sideItem:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -1px;
+}
+
+@media (hover: hover) {
+  .sideItem[aria-selected='false']:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.sideName {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px/18px var(--ds-font-family-code);
+  color: var(--dsw-alias-label-primary);
+}
+
+.sideBadge {
+  grid-area: badge;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--lf-radius-pill);
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sideBranch {
+  grid-area: branch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px/16px var(--ds-font-family-code);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sideEmpty {
+  margin: 8px 6px;
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sideFoot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.capacity {
+  display: inline-flex;
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.capacity > span {
+  display: block;
+  height: 100%;
+  background: var(--dsw-alias-state-business-primary);
+}
+
+.sideFootSize {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.picker {
+  display: none;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.ideForm {
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.ideForm > form {
+  max-width: 420px;
+}
+
+.paneIde {
+  border: 0;
+  border-radius: 0;
+}
+
+.ideHead {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+}
+
+.ideTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.ideName {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 14px/20px var(--ds-font-family-code);
+  color: var(--dsw-alias-label-primary);
+}
+
+.ideBranch {
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-token);
+  font: 12px/18px var(--ds-font-family-code);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.ideTitle .path {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+.ideChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[data-chip='idle'] {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.chip[data-tone='active'] {
+  border-color: var(--dsw-alias-border-l3);
+  font-family: var(--ds-font-family-code);
+}
+
+.chip[data-tone='warning'] {
+  border-color: var(--lf-tone-warning-dot);
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.chipKey {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* narrow (a phone, a slim window): the sidebar folds into a picker above the terminal */
+@container (max-width: 640px) {
+  .ide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .picker > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ideName { max-width: 60%; }
+  .btnLabel { display: none; }
+  .ideTitle .path { display: none; }
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .sideItem {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .ideTitle :global(button),
+  .picker :global(button) {
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* ---------------------------------------------------------------- a Workspace's Changes panel (WorkspaceChanges.tsx) */
+
+/* the changes chip opens the panel */
+button.chip {
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  button.chip:hover {
+    border-color: var(--dsw-alias-border-l3);
+  }
+
+  button.chip[data-tone='warning']:hover {
+    border-color: var(--lf-tone-warning-border);
+  }
+}
+
+button.chip[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px var(--lf-tone-warning-dot);
+}
+
+.ideTerm {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* a Workspace's Changes or Files tab: the list on the left, the chosen file on the right */
+.wc {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.wc > .wcHead {
+  grid-column: 1 / -1;
+}
+
+.wc > :not(.wcHead) {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wc > :nth-child(2) {
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* nothing but a note under the header (reading, a refusal, no changes): across both columns */
+.wc > .wcNote:last-child:nth-child(2),
+.wc > div.wcNote:last-child:nth-child(2) {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+
+.wcPlaceholder {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* the Workspace's tabs: Terminal, Changes, Files, beside the figure chips */
+.ideBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.ideTabs {
+  display: flex;
+  gap: 2px;
+}
+
+.ideTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ideTab[aria-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .ideTab:hover:not([aria-selected='true']) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.ideTabCount {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ideTabCount[data-tone='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.ideView {
+  /* Changes and Files stack by the view's own width, not the tab's (the sidebar takes part of it) */
+  container: lfs-ws-view / inline-size;
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ideTerm[hidden] {
+  display: none;
+}
+
+.wcHead,
+.wcDiffHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.wcTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.wcSince {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.wcNote {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.wcList {
+  padding: 4px 4px 8px;
+}
+
+.wcGroup {
+  margin: 0;
+  padding: 8px 8px 2px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wcMore {
+  display: flex;
+  padding: 6px 8px 0;
+}
+
+.wcFile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .wcFile:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.wcFile[aria-current='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.wcMark {
+  flex: none;
+  width: 14px;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  text-align: center;
+}
+
+.wcMark[data-op='modified'] { color: var(--lf-tone-warning-fg); }
+.wcMark[data-op='added'] { color: var(--lf-tone-success-fg); }
+.wcMark[data-op='removed'] { color: var(--lf-tone-danger-fg); }
+
+.wcPath {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+.wcDir {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wcDiff {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.wcCounts {
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.wcCounts [data-op='added'] { color: var(--lf-tone-success-fg); }
+.wcCounts [data-op='removed'] { color: var(--lf-tone-danger-fg); }
+
+.wcRows {
+  padding: 4px 0 8px;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+.wcRow {
+  display: grid;
+  grid-template-columns: 32px 32px 14px max-content;
+  min-width: 100%;
+  width: max-content;
+}
+
+.wcRow[data-op='added'] { background: var(--lf-tone-success-bg); }
+
+/* the Files panel: a file as it is now, one line number */
+.wfLine {
+  display: grid;
+  grid-template-columns: 36px max-content;
+  min-width: 100%;
+  width: max-content;
+}
+
+.wfIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.wcFile[data-removed='true'] .wcPath {
+  color: var(--dsw-alias-label-tertiary);
+  text-decoration: line-through;
+}
+
+.wfCrumbs {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  /* squeezed, the deepest folders stay in view */
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+.wfCrumb {
+  flex: none;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wfCrumb + .wfCrumb::before {
+  content: '/';
+  margin-inline-end: 4px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.wfCrumb[aria-current='true'] {
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .wfCrumb:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.wfModes {
+  display: flex;
+  gap: 4px;
+}
+.wcRow[data-op='removed'] { background: var(--lf-tone-danger-bg); }
+
+.wcNum {
+  padding-inline-end: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: end;
+  user-select: none;
+}
+
+.wcOp {
+  color: var(--dsw-alias-label-secondary);
+  user-select: none;
+}
+
+.wcText {
+  white-space: pre;
+  padding-inline-end: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.wcSkip {
+  padding: 2px 12px 2px 78px;
+  font-family: var(--ds-font-family-sans, inherit);
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+/* a narrow view: the file goes under its list */
+@container lfs-ws-view (max-width: 480px) {
+  .wc {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-content: start;
+    overflow: auto;
+  }
+
+  .wc > :not(.wcHead) {
+    overflow: visible;
+  }
+
+  .wc > :nth-child(2) {
+    border-right: 0;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .wcHead .wcSince {
+    display: none;
+  }
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .wcFile {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .wcHead :global(button),
+  button.chip {
+    min-height: var(--lfs-tap, 44px);
+  }
+}

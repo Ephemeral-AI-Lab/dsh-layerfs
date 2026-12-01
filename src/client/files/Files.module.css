@@ -1,0 +1,1181 @@
+/* Shared LayerFS file views. Hover affordances sit under @media (hover: hover). */
+
+.pad {
+  padding: 16px;
+}
+
+/* ---------- frames: a side list and a main pane ---------- */
+
+.frameWrap {
+  container: files-frame / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.frame {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+}
+
+@container files-frame (max-width: 820px) {
+  .frame {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
+
+
+.frame > * {
+  min-height: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+}
+
+/* The tree is a drawer when the Files container is tablet-wide or narrower:
+   a compact bar over the file. */
+.sideTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sideTop .branchButton {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.drawerClose,
+.treeToggle {
+  display: none;
+}
+
+/* doubled: States.module.css's action row display must lose, whatever order
+   the two stylesheets load in */
+.treeShow.treeShow {
+  display: none;
+}
+
+
+.sideHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.savedAt {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.find {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.treeScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+}
+
+.main {
+  container: files-main / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- branch picker ---------- */
+
+.branchButton {
+  width: 100%;
+  min-height: var(--lfs-control-h, 30px);
+  justify-content: flex-start;
+}
+
+.branchButtonName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.branchChevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.branchItem {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  width: 100%;
+}
+
+.branchItemName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branchItemHead {
+  flex: none;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- tree and lists ---------- */
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.treeRow {
+  --files-depth: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--lfs-row-h, 30px);
+  padding: 4px 8px 4px calc(6px + var(--files-depth) * 14px);
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.treeRow[data-active] {
+  background: var(--dsw-alias-interactive-bg-active);
+  font-weight: 500;
+}
+
+.treeRow:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .treeRow:hover:not([data-active]) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.chevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 120ms ease;
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+.chevronSpace {
+  flex: none;
+  width: 12px;
+}
+
+.treeIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.treeName,
+.treePath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.treePath {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+/* a row and what follows it outside its button (a chip, a lock, actions) */
+.treeLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.treeLine > .treeRow {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.treeRow[aria-disabled='true'] {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.treeRow[aria-disabled='true'] .treeIcon {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.treeSecondary {
+  margin-left: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.treeTrailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.treeBelow {
+  --files-depth: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 0 8px 6px calc(46px + var(--files-depth) * 14px);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.treeMore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.treeMore .linkButton[aria-disabled='true'] {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.treeMoreNote {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.treeNote {
+  --files-depth: 0;
+  margin: 0;
+  padding: 6px 8px 6px calc(26px + var(--files-depth) * 14px);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.treeError {
+  color: var(--lf-tone-danger-fg);
+}
+
+.linkButton {
+  --files-depth: 0;
+  display: block;
+  margin: 2px 0;
+  padding: 4px 8px 4px calc(26px + var(--files-depth) * 14px);
+  border: 0;
+  background: none;
+  /* Light theme: the shared link (deepseek-500 #4176e6) is 4.23:1 on the
+     sidebar at 12.5px; deepseek-600 (#4868b2) is 5.39:1. Dark keeps the
+     shared token. A disabled control is exempt (WCAG 1.4.3), so it stays
+     tertiary. */
+  color: var(--dsw-static-deepseek-600);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sideHead .linkButton {
+  padding-left: 0;
+}
+
+.linkButton:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+:global(body[data-ds-dark-theme]) .linkButton:not(:disabled) {
+  color: var(--dsw-alias-link);
+}
+
+/* ---------- open files and the viewer ---------- */
+
+.tabsRow {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-width: 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 6px;
+  overflow-x: auto;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 2px 0 8px;
+  border-radius: var(--lf-radius-control);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+}
+
+.tab[data-active] {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .tab:hover:not([data-active]) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .tabClose:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.tabOpen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lf-radius-token);
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.tabsNote {
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.viewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.fileBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.readBlock,
+.diffBlock {
+  /* The primitive reads code at 11px; the floor is 12px at every size. Its
+     font shorthand resolves this custom property, and the toolbar inherits. */
+  --dsw-font-markdown-code-block: 12px/20px var(--ds-font-family-code);
+  margin: 0;
+}
+
+.readBlock > div:first-child,
+.diffBlock > div:first-child {
+  font-size: 12px;
+}
+
+.fileFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.fileNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- commit diff ---------- */
+
+.diffFrame {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(200px, 38%) minmax(0, 1fr);
+  min-height: 0;
+}
+
+@container files-main (max-width: 520px) {
+  .diffFrame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .changeList {
+    max-height: 180px;
+    border-right: 0;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+}
+
+.changeList {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.changeHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.changeCount {
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.changeTag {
+  flex: none;
+}
+
+.diffPane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.diffHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.compareWith {
+  flex: none;
+  white-space: nowrap;
+}
+
+.diffPath {
+  min-width: 0;
+  overflow: visible;
+  font-family: var(--ds-font-family-code);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-link);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ---------- file views: Code, Blame, History ---------- */
+
+.fileView {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.modeBar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+}
+
+.modeBar [role="tab"] {
+  min-height: var(--lfs-control-h, 30px);
+}
+
+.modeBar [role="tablist"] { width: min(100%, 246px); }
+.modeBar [role="tab"] { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
+
+.modeBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.blame {
+  display: flex;
+  flex-direction: column;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.blameGroup {
+  display: grid;
+  grid-template-columns: minmax(150px, 30%) minmax(0, 1fr);
+}
+
+.blameGroup + .blameGroup {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.blameOwnerCell {
+  min-width: 0;
+  border-left: 2px solid var(--dsw-alias-border-l3);
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 0;
+}
+
+.blameGroup[data-newest] .blameOwnerCell {
+  border-left-color: var(--dsw-alias-state-business-primary);
+}
+
+.blameOwner {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.blameOwner:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .blameOwner:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.blameMessage,
+.revisionTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.blameMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.blameMeta code {
+  font-family: var(--ds-font-family-code);
+}
+
+/* Long branch names stay on their line instead of pushing into the next column. */
+.blameMeta > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blameUnknown {
+  display: block;
+  padding: 8px 10px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.blameLines {
+  min-width: 0;
+  padding: 8px 0;
+  overflow-x: auto;
+}
+
+.blameLine {
+  display: flex;
+  gap: 10px;
+  padding: 0 10px 0 0;
+  line-height: 18px;
+  white-space: pre;
+}
+
+.blameNumber {
+  flex: none;
+  width: 36px;
+  text-align: right;
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-label-tertiary);
+  user-select: none;
+}
+
+.blameText {
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-label-primary);
+}
+
+.historyFrame {
+  display: grid;
+  grid-template-columns: minmax(180px, 32%) minmax(0, 1fr);
+  min-height: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  overflow: hidden;
+}
+
+@container files-main (max-width: 560px) {
+  .historyFrame,
+  .blameGroup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .revisionList {
+    border-right: 0;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .blameOwnerCell {
+    border-right: 0;
+  }
+}
+
+.revisionList {
+  min-width: 0;
+  padding: 6px;
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.revisionRow {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--lfs-row-h, 30px);
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.revisionRow[data-active] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.revisionRow:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .revisionRow:hover:not([data-active]) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.revisionTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.revisionTop .revisionTitle {
+  flex: 1;
+}
+
+.revisionToggle {
+  margin: 8px 8px 2px;
+  font-size: 12px;
+}
+
+.revisionDiff {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+}
+
+/* ---------- lines whose owner changed ---------- */
+
+.owners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ownersHead {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.ownerRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  overflow: hidden;
+}
+
+.ownerRow {
+  display: grid;
+  grid-template-columns: 36px auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 2px 10px 2px 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ownerRow + .ownerRow {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.ownerLine {
+  text-align: right;
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ownerIds {
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.ownerText {
+  overflow: hidden;
+  font-family: var(--ds-font-family-code);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* ---------- comparing two saved versions ---------- */
+
+.compare {
+  container: files-main / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.compareBar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 0 0 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.compareEnd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.compareEndLabel {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.compareAt {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.compareArrow {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.compareSwap {
+  margin-left: auto;
+}
+
+.compare .diffFrame {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- a narrow Files container: the tree is a drawer ----------
+   Keyed on the Files container (files-frame), not the viewport, and covering
+   only the Files frame, never the page or a dialog's head around it. 600px is
+   the container a phone or an 834px tablet leaves beside DSH's sidebar; a
+   desktop pane wider than that (the per-session panel) keeps its tree. */
+
+@container files-frame (max-width: 600px) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  /* A drawer over the whole Files frame (position: relative; overflow: hidden). */
+  .side {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: none;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .side[data-open] {
+    display: flex;
+  }
+
+  .sideHead {
+    padding: 10px max(10px, var(--lfs-safe-right, 0px)) 8px max(10px, var(--lfs-safe-left, 0px));
+  }
+
+  .drawerClose {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    padding: 0;
+    border: 0;
+    border-radius: var(--lf-radius-control);
+    background: none;
+    color: var(--dsw-alias-label-secondary);
+    cursor: pointer;
+  }
+
+  .treeToggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--lf-radius-control);
+    background: none;
+    color: var(--dsw-alias-label-secondary);
+    cursor: pointer;
+  }
+
+  .treeToggle[aria-expanded='true'] {
+    background: var(--dsw-alias-interactive-bg-active);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  /* With no file open, the empty view offers the hidden tree (its action row,
+     which takes no room while the tree is beside the file). */
+  .treeShow.treeShow {
+    display: flex;
+  }
+}
+
+@media (max-width: 834px) {
+  .tabs {
+    height: var(--lfs-row-h, 44px);
+    padding-right: 0;
+  }
+
+  .modeBar [role="tablist"] {
+    width: 100%;
+  }
+
+  .viewer {
+    padding: 10px;
+  }
+}
+
+/* A finger gets a full row and a full control, whatever the width. */
+@media (pointer: coarse), (max-width: 834px) {
+  .treeRow {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .linkButton {
+    display: flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .find,
+  .find input {
+    height: var(--lfs-control-h, 44px);
+    min-height: var(--lfs-control-h, 44px);
+  }
+
+  .find input {
+    font-size: 16px;
+  }
+
+  .tab {
+    height: var(--lfs-row-h, 44px);
+  }
+
+  .tabOpen {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .tabClose {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .modeBar [role="tab"] {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .readBlock button,
+  .diffBlock button {
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .readBlock > div:first-child,
+  .diffBlock > div:first-child {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A comparison at phone width: one side per line, the change list bounded. */
+@container files-main (max-width: 640px) {
+  .compareEnd {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .compareEnd .branchButton {
+    flex: 1;
+    width: auto;
+  }
+
+  .compareArrow {
+    display: none;
+  }
+
+  .compareSwap {
+    margin-left: auto;
+  }
+
+  .revisionList {
+    max-height: 46vh;
+    overflow: auto;
+  }
+
+  .revisionDiff {
+    padding: 10px;
+  }
+}
+
+/* The Branch menu is a phone sheet: it fits the width and each row is a thumb target. */
+.branchMenu {
+  max-width: min(360px, calc(100vw - 24px));
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .branchMenu [role="menuitem"] {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A tree with wrapNames (a narrow side panel, e.g. a machine's Files tab):
+   on the touch layout its names and paths grow the row instead of being cut. */
+@media (pointer: coarse), (max-width: 834px) {
+  .treeWrap .treeName,
+  .treeWrap .treePath,
+  .treeWrap .treeSecondary {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Long names and messages read whole instead of ending in an ellipsis: the row
+   grows rather than clipping what the reader came for. */
+@media (max-width: 834px) {
+  .treeName,
+  .treePath,
+  .treeSecondary {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container files-main (max-width: 640px) {
+  .revisionTitle,
+  .blameMessage,
+  .diffPath {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .treePath {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .diffHead {
+    flex-wrap: wrap;
+  }
+}
+
+/* A change's kind rides at the same floor as its path. */
+.changeTag {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The compare bar's actions are thumb targets too. */
+@media (pointer: coarse), (max-width: 834px) {
+  .compareBar button,
+  .diffHead button {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A changed path wraps in the change list rather than ending in an ellipsis. */
+.changeList .treePath {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

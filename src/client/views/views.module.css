@@ -1,0 +1,131 @@
+/* Conversation views (Files, History): fill the conversation scrollport above the composer. */
+
+.frame {
+  /* One conversation pane under DSH's full-width tab row: the frame fills the
+     conversation scrollport, capped at 1600px, so Files, History and Trajectory
+     share one wide centred column; a phone narrows it to the pane naturally,
+     with no side gutters beyond the frame's own safe-area padding. */
+  --lfs-frame-inline: 20px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1600px;
+  min-width: 0;
+  height: max(360px, calc(var(--dsh-conversation-viewport-height, 100vh) - var(--dsh-composer-height, 120px) - 16px));
+  margin-inline: auto;
+  padding: 12px max(var(--lfs-frame-inline), var(--lfs-safe-right, 0px)) calc(8px + var(--lfs-safe-bottom, 0px)) max(var(--lfs-frame-inline), var(--lfs-safe-left, 0px));
+  color: var(--dsw-alias-label-primary);
+  /* Deliberately above DSH's conversation width handles (z-index 0, documented
+     to yield to concrete content at z-index 1): now that the frame fills the
+     pane, the strips would otherwise sit over its controls and swallow clicks. */
+  position: relative;
+  z-index: 1;
+}
+
+.fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A view taller than the frame (Stats) scrolls inside it. */
+.scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.sessionLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.branchChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-token);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.muted {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.warn {
+  color: var(--lf-tone-warning-fg);
+}
+
+.empty {
+  align-items: flex-start;
+  justify-content: center;
+  height: auto;
+  min-height: 240px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.emptyBody {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* A phone: the frame keeps its width for the data, not for gutters. */
+@media (max-width: 640px) {
+  .frame {
+    --lfs-frame-inline: 12px;
+
+    padding-top: 10px;
+    gap: 8px;
+  }
+}
+
+/* A phone: DSH's conversation strip collapses our tab into its More menu, so
+   the view body carries one compact marker instead — the tab's name and this
+   session, in the same line as the frame's branch chip when there is one. It
+   only appears where the strip stops showing the tab (≤640). */
+.viewCrumb {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.viewCrumbName {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+}
+
+.crumbSep {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (max-width: 640px) {
+  .viewCrumb { display: inline-flex; }
+
+  .empty { max-width: 100%; }
+}

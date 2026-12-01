@@ -1,0 +1,534 @@
+/* The machine page's Stores tab (MachineStores.tsx) and Connect a database (ConnectDatabase.tsx). */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  container-type: inline-size;
+}
+
+/* ---------- the two kind tiles: they switch the panel ---------- */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.barAction {
+  display: inline-flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.tiles {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: var(--lf-radius-field);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.tile {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--lf-radius-control);
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1;
+  cursor: pointer;
+}
+.tile[aria-selected='true'] {
+  background: var(--dsw-alias-settings-card-fill);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-soft);
+}
+/* A phone: the kind switch fills its row, so its two tiles cannot spill the
+   page by their own padding; a long figure ends in an ellipsis instead. */
+@media (max-width: 480px) {
+  .tiles {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tile {
+    flex: 1 1 0;
+    height: var(--lfs-tap, 44px);
+    padding: 0 8px;
+  }
+
+  .tileLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.tile:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .tile[aria-selected='false']:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+.tileLabel {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tileFigure {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- the panel ---------- */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.panelNote {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+/* ---------- SQLite entry table (Machines › Stores › SQLite) ---------- */
+
+.hereName {
+  min-width: 0;
+}
+.hereSize {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.hereSeen {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hereProjects {
+  justify-content: flex-start;
+  text-align: start;
+}
+.hereSizeCell {
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: start;
+}
+.hereAction {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+.hereTable .hereCols,
+.hereTable .hereTableRow {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.3fr) minmax(76px, 0.7fr) minmax(170px, 1.1fr) minmax(max-content, 1fr);
+  align-items: center;
+  column-gap: 16px;
+  min-width: 0;
+  padding: 0 16px;
+}
+@container (min-width: 760px) {
+  .hereTable .hereCols,
+  .hereTable .hereTableRow {
+    grid-template-columns: minmax(220px, 1.7fr) minmax(90px, 1.05fr) minmax(190px, 1.15fr) minmax(max-content, 0.85fr);
+    column-gap: 20px;
+  }
+}
+.hereColName {
+  padding-inline-start: 22px;
+}
+.hereColLeft {
+  display: flex;
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: start;
+}
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sortBtn[data-sort-dir] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+.sortBtn::after {
+  content: '';
+  flex: none;
+  margin-inline-start: 4px;
+}
+.sortBtn[data-sort-dir='asc']::after {
+  content: '↑';
+}
+.sortBtn[data-sort-dir='desc']::after {
+  content: '↓';
+}
+@media (hover: hover) {
+  .sortBtn:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+.sortBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 2px;
+  border-radius: var(--lf-radius-token);
+}
+.hereTableRow {
+  min-height: 40px;
+}
+@container (max-width: 599px) {
+  .hereTable .hereCols {
+    display: none;
+  }
+  .hereTable .hereTableRow {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas: 'name action' 'projects size';
+    row-gap: 2px;
+    column-gap: 16px;
+    padding-block: 8px;
+  }
+  .hereTableRow > .hereName { grid-area: name; }
+  .hereTableRow > .hereAction { grid-area: action; }
+  .hereTableRow > .hereProjects { grid-area: projects; justify-content: flex-start; padding-inline-start: 22px; }
+  .hereTableRow > .hereSizeCell { grid-area: size; justify-content: flex-end; justify-self: end; padding-inline-start: 0; }
+}
+.emptyCard {
+  padding: var(--lfs-card-padding, 14px 16px);
+}
+.empty {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.mono {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+/* narrow: the two tiles share the width; the figure moves into the tile's title */
+@container (max-width: 520px) {
+  .tiles {
+    width: 100%;
+  }
+  .tile {
+    flex: 1 1 0;
+  }
+  .tileFigure {
+    display: none;
+  }
+}
+
+/* ---------- Connect a database ---------- */
+
+.servers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.server {
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+}
+.serverHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.serverName {
+  color: var(--dsw-alias-label-primary);
+}
+.db {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+.dbMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.dbName {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbSub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dbActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.addRow {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-link);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.addRow[aria-disabled='true'],
+.addRow:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.addRow.addServer {
+  border: 0.5px dashed var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+}
+.addRow:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .addRow:hover:not([aria-disabled='true']):not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+.serverGiven {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+/* ---------- Backups and Back up ---------- */
+
+.health {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-token);
+}
+.health > [data-health='problem'] { background: var(--lf-tone-danger-dot); }
+.health > [data-health='stale'] { background: var(--dsw-alias-label-tertiary); }
+.health > [data-health='unknown'] { background: var(--dsw-alias-border-l3); }
+.health > [data-health='current'] { background: var(--lf-tone-success-dot); }
+.pill {
+  display: inline-flex;
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.pill[data-dashed] {
+  border: 0.5px dashed var(--dsw-alias-border-l3);
+  background: transparent;
+}
+.pill[data-tone='success'] { color: var(--lf-tone-success-fg); }
+.pill[data-tone='warning'] { color: var(--lf-tone-warning-fg); }
+.pill[data-tone='danger'] { color: var(--lf-tone-danger-fg); }
+.pick {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  cursor: pointer;
+}
+.pick[aria-checked='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.pick:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .pick:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+.radio {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--dsw-alias-border-l3);
+  border-radius: 50%;
+  corner-shape: round;
+}
+.radio[data-on='true'] {
+  border: 4.5px solid var(--dsw-alias-link);
+}
+.fileLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+}
+.textButton {
+  all: unset;
+  color: var(--dsw-alias-link);
+  cursor: pointer;
+}
+.textButton:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 2px;
+}
+
+/* phone: the PostgreSQL server row wraps (address and check on one line, Add database on the next) instead of clipping */
+
+/* Touch: the Stores board's kinds, view switch, names, place chips, project
+   rows and foot actions are thumb targets. A fine pointer keeps Home's
+   compact board (the phone keeps the card layout already in place). */
+@media (pointer: coarse), (max-width: 834px) {
+  .tile,
+  .view {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .barAction :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .card button {
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .card .name {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .card .chip {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .card .machines {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .card .project {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .card .slot {
+    min-height: calc(3 * var(--lfs-tap, 44px));
+  }
+
+  .pgServer :global(button),
+  .db :global(button),
+  .addRow {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A phone: a database row wraps its actions under the name instead of
+   squeezing them, and the server header may break anywhere. */
+@media (max-width: 640px) {
+  .db {
+    flex-wrap: wrap;
+  }
+
+  .dbActions {
+    margin-inline-start: auto;
+  }
+
+  .serverHead {
+    flex-wrap: wrap;
+  }
+
+  .serverName {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* A phone: the kind tiles stack their figure under the label instead of
+   clipping it, so "SQLite · 1 Store · 1.7 GB" is readable at 390. */
+@media (max-width: 480px) {
+  .tile {
+    flex-wrap: wrap;
+    row-gap: 1px;
+    height: auto;
+    min-height: var(--lfs-tap, 44px);
+    padding-block: 6px;
+  }
+
+  .tileFigure {
+    flex-basis: 100%;
+    overflow: visible;
+    white-space: normal;
+    text-align: center;
+    text-overflow: clip;
+  }
+}
+
+/* A phone: a very long Store name wraps in its card instead of clipping. */
+@media (max-width: 640px) {
+  .card .name {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}

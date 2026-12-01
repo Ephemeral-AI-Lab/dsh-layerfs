@@ -1,91 +1,225 @@
-# AGENTS.md
+# dsh-layerfs — agent notes
 
-Rules for agents working in this repository: the dsh-layerfs plugin bundle.
-[README.md](README.md) is the guide to install, run and develop it.
+LayerFS Connect's Machines, Storage and explicit project-owned sessions
+(`sessions.choose` / `state.pending`): project files live in LayerFS, and the
+selected local folder is scratch. Normal sessions belong to DSH workspaces.
+Project conversations use native unpacked DSH logs with additive annotations
+under `<state>/sessions/store` (the DSH x LayerFS home, default `~/.layerfs/dsh`; dev must override), the LayerFS session store
+and trajectory checkpoints, as a DeepSeek Harness (DSH) cordis plugin bundle.
+Current specs: `docs/specs/project-sessions.md`, `docs/specs/layerfs-folder.md` for
+where things live (the LayerFS folder `~/.layerfs`, LayerFS's root `LAYERFS_ROOT`: the LayerFS
+home found in it (`~/.layerfs` while it holds `layerfs.json`, else `~/.layerfs/home`), which
+holds LayerFS's records, runtime and secrets, and `~/.layerfs/dsh`, this plugin's state; DSH_HOME
+only gets the `layerfs.json` pointer), and `docs/specs/homes.md` for the runtime, secrets and
+storage state in the home. Earlier design docs:
+`../layerfs-connect/docs/dsh-layerfs/`.
 
-## What this repository is
+## Hard rules
 
-- **This is the LayerFS UI.** The LayerFS UI is the dsh LayerFS plugin: the
-  Work and History tabs and the LayerFS page in DeepSeek Harness (dsh) web
-  (owner, 2026-10-19). LayerFS itself ships no UI and no HTTP
-  ([layerfs #428](https://github.com/Ephemeral-AI-Lab/layerfs/issues/428)).
-  This repository owns the `/layerfs` routes (`packages/host/src/route.js`),
-  the UI reads (`trees.js`, `reads.js`, `storage.js`), the view model
-  (`packages/model`), the views (`packages/view`) and the client
-  (`packages/client`). Do not build or revive standalone HTML or TUI pages.
-- **The demo bundle stays retired.** The `dsh-layerfs-demo` bundle is
-  disabled permanently (owner, 2026-10-21): do not add it back, install it,
-  or write guides that do.
-- **The LayerFS scripted model ships on** (owner, 2026-10-24, replacing
-  "ships off" of 2026-10-23;
-  [dsh-layerfs#1](https://github.com/Ephemeral-AI-Lab/dsh-layerfs/issues/1)).
-  `@dsh-layerfs/mock` is a row of the dsh-layerfs bundle, enabled, with this
-  checkout's `scenarios/`; a person can turn it off from dsh's Plugins page.
-  Its scenarios touch only
-  projects named `mock-…`, and each run has a 15-minute limit
-  (`packages/mock/src/progress.js`). Every scenario runs on LayerFS; the
-  simulator (Mocked LayerFS) was removed on 2026-10-23.
-- It moved here from the layerfs repository's `dsh/` folder at `cea713e767`.
-  The #352 history replay harness stayed there; the demo scenarios moved
-  here as the scripted model's scenarios.
+- **Never modify DeepSeek Harness. Everything is a cordis plugin.** dsh-layerfs
+  is a DSH cordis plugin bundle and nothing else: every feature, host or client,
+  is a cordis plugin in this repo, loaded through the bundle and built only on
+  DSH's public plugin seams — services, slots, Remote namespaces, events, client
+  registration, and the bundle patch (`cordis.patch.yml`, which may only
+  disable/insert/configure rows). No exceptions: not for a one-line fix, a
+  temporary hack, a local-only experiment or "just to unblock a test".
+  - Do not edit, fork, vendor or patch DSH source or packages anywhere: not
+    `../deepseek-harness` (its code or its installed profiles'
+    `node_modules`), `../deepseek-harness-source`, nor
+    `node_modules/@deepseek-ai/*` here (no `patch-package`, postinstall
+    rewrites, copied-and-edited DSH files, or local DSH builds swapped in).
+  - Do not import DSH internals (`@deepseek-ai/<pkg>/src|lib|dist/...`) or
+    monkey-patch DSH objects/prototypes at runtime; use exported entry points only.
+  - Replacing a stock row is done by disabling it in `cordis.patch.yml` and
+    inserting our own row (subclassing or wrapping the stock export), as
+    `layerfs-session-persistence` and `layerfs-sandbox-policy` do.
+  - New behaviour is a new cordis plugin (a host row inserted by
+    `cordis.patch.yml`, a client plugin registered from `src/client/`), never a
+    change outside this repo.
+  - If a feature needs a seam DSH does not expose, stop and report it (what seam,
+    why) instead of working around it; a change to DSH is the user's call, and
+    until they make it the feature waits.
+- Never modify `../layerfs-connect` or `../layerfs` either (read-only references).
+  Never edit the user's LayerFS home (`~/.layerfs`) by hand, and never point a dev
+  server or test at it: they always use a private folder (`DSH_LAYERFS_FOLDER`). Only
+  the app (3080) and the CLI change it.
+- **The LayerFS build tracks the latest LayerFS `main`.** The pinned CLI, daemon
+  and Linux bundle are built from the tip of
+  [`main`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/main)
+  (`git -C ../layerfs fetch origin main`, then build `origin/main` in a registered
+  LayerFS worktree, see "LayerFS build" under Commands), not from an older commit.
+  LayerFS 2.0 moved from `layerfs_v2_0_0` to `main` (2026-12-02); that branch is
+  no longer the source. Building there is allowed; editing its sources is not.
+- **Every result ends up on DSH's default port 3080.** That is the user's DeepSeek
+  Harness (`dsh web --port 3080`, run from `../deepseek-harness` with
+  `DSH_HOME=../deepseek-harness/state`); its `web` profile links dsh-layerfs from
+  one checkout (`link:` in `state/profiles/web/package.json`, currently
+  `../dsh-layerfs-integrate`). You may develop and verify in your own worktree and
+  on a side server, but work is not done until it is merged into the checkout 3080
+  links and checked on 3080 (see "Shared server on 3080"). Change 3080's state only
+  through the app, the host API and `dsh plugin` commands, never by hand-editing
+  or deleting files under `state/`.
+- Node 24: `export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"`.
 
-## LayerFS comes from `LAYERFS_SOURCE`
+## Shared server on 3080 (multiple agents)
 
-- LayerFS (the JavaScript SDK, the agent skill, the Linux `layerfs-daemon`
-  and `layerfs.node`, and LayerFS's own tools such as `tools/worktree.py`)
-  comes only from the checkout named by `LAYERFS_SOURCE`: a path, relative to
-  this repository's root or absolute. Unset, it is `../layerfs`.
-- [`layerfs.json`](layerfs.json) pins the default path and the LayerFS commit
-  this repository is tested at. `pnpm run check:layerfs` fails unless the
-  checkout is at that commit; run it before live testing and say which
-  commit you tested if it differs.
-- `pnpm install`, `pnpm test` and `pnpm run link:layerfs` point the
-  git-ignored `.layerfs` link at that checkout
-  ([`tools/layerfs-source.mjs`](tools/layerfs-source.mjs)). Code reaches
-  LayerFS only through `.layerfs` (`packages/host/src/source.js`) or the
-  `@layerfs/agent`, `@layerfs/backend` and `@layerfs/runtime` packages linked
-  through it. Never add a relative path into a sibling checkout
-  (`../../../api`, `../layerfs/target`, ...), and never deep-import a
-  package's files.
-- Use the packages' public entry points (#428). `@layerfs/agent/internal` is
-  not a public API: do not import it. Clients come from `LayerFS.open` or
-  `LayerFS.init`; backend calls from `LayerFSBackend.of(client)`; the worker,
-  Init, removal, status and leftovers from the Host's one `LayerFSRuntime`.
-  What the packages lack is reported to the layerfs repository, not copied
-  into the Host.
-- Never edit, commit or branch in the LayerFS checkout from here; its only
-  writes are the Linux build of README step 1, and only when asked. If a
-  change needs LayerFS to change, report it for the layerfs repository.
-- Store calls run only through the SDK. On macOS and Windows they run in the
-  runtime's worker (layerfs `AGENTS.md`, 2026-10-20 and 2026-10-22), which
-  LayerFS opens to any integration that names its endpoint (owner,
-  2026-10-24): the Host reaches it through `@layerfs/runtime`, agents through
-  `DSH_LAYERFS_WORKER_ENDPOINT`. Do not add another route.
-- LayerFS reads `LAYERFS_*` names only, and dsh lets a plugin set only
-  `DSH_*` names in a bash call. So `DSH_LAYERFS_SDK`, `_BACKEND` and `_CLI`
-  name the Host's wrappers (`packages/host/src/agent/sdk.js`, `backend.js`,
-  `cli.js`), which load `agent/env.js` first: it sets each unset
-  `LAYERFS_<NAME>` from `DSH_LAYERFS_<NAME>` in the agent's own process. Any
-  other place an agent's process loads LayerFS goes through it too.
+Several agents may work on this repo at the same time; each funnels its results
+into the one 3080 server. That is expected; coordinate instead of competing for it.
 
-## Calls, tests and dsh web
+1. **Develop and verify on the side.** Work in your own git worktree and/or on a
+   private side server (`scripts/dev.mjs` with a `.dev*/` dir on a non-3080 port).
+   Run the build, typecheck, unit tests and whichever e2e tests cover your change
+   there (fake-llm e2e and store import need a private home, so they always run on a
+   side server). Kill only your own side server (match its
+   `.dev*/overlay.yml` path) and stop it when done.
+2. **Merge into the 3080 checkout.** Once verified, merge your work into the
+   checkout 3080 links (find it with
+   `grep dsh-layerfs ../deepseek-harness/state/profiles/web/package.json`). Merge,
+   never overwrite: other agents' work may already be there, uncommitted included,
+   so keep it, resolve conflicts with both sides intact, and do not reset, stash
+   or check out over it. If another agent is merging at the same moment, wait for
+   it to finish.
+3. **Check it on 3080.** Rebuild in that checkout (`node scripts/build.mjs`; client
+   changes hot-reload for everyone) and confirm your change works on 3080 together
+   with everyone else's. Host changes need a 3080 restart: first check no other
+   agent is mid-test there and tell them, then restart it exactly as it was started
+   (cwd `../deepseek-harness`, same `DSH_HOME`,
+   `node node_modules/@deepseek-ai/dsh/lib/bin.js web --host 127.0.0.1 --port 3080 --no-open`).
+   Never kill it silently and never re-link the profile to another checkout.
 
-- **One attempt per call.** No automatic retry, busy loop, refresh or replay
-  of a failed call. A lost reply is `Unknown`: show it, never resend a
-  mutation. Readiness waits are not retries.
-- **Every test command has a wall timeout of at most 120 s.** Give each
-  invocation an explicit timeout and stop it when it expires; never leave one
-  running, background it to wait it out, or wrap it in a repeat loop. A test
-  that reaches the limit has failed as a hang: diagnose it from source and
-  bounded output before any rerun. macOS has no `timeout`; use
-  `perl -e 'alarm 120; exec @ARGV' <command>`.
-- `pnpm test` stubs LayerFS (fake Docker, recorded traces) and starts no container or daemon. Live tests (a dsh web run; the
-  worker's own live tests are LayerFS's) need a built LayerFS from
-  `LAYERFS_SOURCE` and are run on purpose, never as part of `pnpm test`.
-- **Never restart dsh web while a run is live.** A restart stops the agents'
-  turns and replaces the worker under their calls.
-  Change Host settings, the bundle or the worker only while no run is live.
-  Do not start, stop or restart a dsh web you did not start.
-- When code moves or is refactored, a test that is hard to adapt is deleted,
-  not nursed; list deleted or skipped tests in the commit message. Never
-  weaken a surviving test's assertion to make it pass.
+- Find the other agents (ListAgents / linked sessions) at the start and tell them
+  what you are about to merge or restart.
+- On 3080, name everything you create with a prefix unique to you (Stores,
+  projects, sessions, machines), remove only your own when done, and leave the
+  LayerFS home alone.
+- The 3080 page needs its authenticated URL: pass it to `tools/shot.mjs <url>` /
+  `openDev({ url })`; do not write the token into tracked files or chat.
+
+## Layout
+
+- `src/host/` host half (ESM, bundled to `lib/index.js`)
+  - `remote.ts` the hand-written `layerfs` Remote (`call {op,args}` + `events` stream)
+  - `service.ts` `ctx.layerfs` (pinned CLI/daemon, the LayerFS folder and home, events, JSON state)
+  - `layerfs/cli.ts` pinned-CLI SDK (`ctx.layerfs.lfs.<family>.<call>(...)`), port of Connect `host/cli`
+  - `routes/` Connect's host HTTP API served as op `http` `{method,path,body}` -> `{status,body}`
+  - `sessions/` session binding (`placeOf`: existing binding, pending placement,
+    durable persistence owner, subagent context, or a plain folder session; never a folder path),
+    the Scratch folder `<state>/scratch` with a `<session>/` scratch folder per project session, checkpoints,
+    LayerFS session store (mirror, discover, import, sync)
+  - `session-persistence.ts` the `layerfs-session-persistence` row (`lib/session-persistence.js`):
+    owner routing over one stock JSONL backend at `<state>/sessions/store`, unpacked project logs,
+    additive `layerfs/binding.json` + `layerfs/calls.jsonl` beside each log, validated migration, and imports on a local miss
+  - `folder.ts` the LayerFS folder, home and state resolution (`dsh.json` with the install id and `layout`)
+  - `layerfs/tracing.ts` execution-scoped receipts: one receipt id and log tag
+    (`LAYERFS_LOGS_TAG=dsh:<sessionId>:<receiptId>`) per call, SDK receipts, the managed
+    `bin/layerfs` wrapper (a bash script; LayerFS writes the call log line, outputs teed to
+    `<state>/trace/outputs/raw/`), receipts rebuilt from tagged `home log` lines (no spool);
+    `workspace.exec` never gets checkpoint links
+  - `layerfs/call-words.ts` a call's rendered words and saved fields (receipts, outputs)
+  - `logs/` `logs.list` / `logs.reset` ops on LayerFS's `home log` / `home clear-log` (`source.ts`),
+    lines labelled with session, turn and checkpoint (`Checkpoint.receipt`), `logs` event
+  - `routes/project-exports.ts` project exports to a local folder (`project.export`, pinned Commit,
+    progress, stop), docs/specs/project-exports.md
+  - `sandbox-policy.ts` the `layerfs-sandbox-policy` row (`lib/sandbox-policy.js`)
+- `src/client/` browser half (React 18, CSS Modules, bundled to `lib/client.js` in
+  DSH's `__ModuleLoader__` factory format)
+  - `api.ts` `LayerfsApi` (`call(method,path,body)`, `op(name,args)`, `onEvent`)
+  - `exports/` project export views (Home dialog and row cell, History inspector and dock chip)
+  - `machines/`, `storage/`, `logs/`, `session/`, `picker/`, `hero/`, `views/` areas, each
+    `register<Area>(ctx, api)`; `picker/` owns the shared `NewProjectForm` + locale,
+    `hero/` puts the project choice on the New Session row (`conversation.hero.options`
+    + the `session.place` op), `views/` adds the Files/History/Sandbox conversation
+    tabs for project sessions (`conversation.view`, docs/specs/conversation-views.md)
+    and replaces their Trajectory tab with the LayerFS trajectory while a project
+    session is on screen (LayerFS mode: same id, lower priority, and the stock
+    `ui-trajectory` browser entry suspended through the cordis Loader so the tab
+    shows once; DSH sessions keep the stock one; tool calls → LayerFS calls →
+    versions, `session.trajectory`, docs/specs/layerfs-trajectory.md),
+    `session/` only marks project rows (there is no LayerFS side panel).
+    Add-workspace flows are stock DSH folder picking.
+- `src/shared/remote-spec.ts` Remote descriptors shared by both faces.
+
+## Commands
+
+- Build: `node scripts/build.mjs` (both faces). Typecheck: `npx tsc -p tsconfig.json`.
+- Tests: `node --test test/*.test.mjs` (`routes.test.mjs` incl. a live pinned-CLI case;
+  `sessions.test.mjs` placeOf, pre-step guarantee, persistence row).
+- Side server (for verification before merging into 3080, see above):
+  `node scripts/dev.mjs [--port N]` with `DSH_LAYERFS_DEV_DIR=<abs dir>`
+  for a private DSH_HOME + LayerFS home (default `.dev/`, port 3091). It installs
+  this checkout into the private `web` profile with `dsh plugin add link:` and writes
+  the authenticated URL to `<dev dir>/url.txt`. Client rebuilds hot-reload; host
+  changes need a server restart. Pinned CLI/daemon/bundle come from `DSH_LAYERFS_CLI`/
+  `DSH_LAYERFS_DAEMON`/`DSH_LAYERFS_BUNDLE`, else the newest runtime installed in
+  `~/.layerfs/runtime` (the build the app pins; read only, `scripts/runtime-pin.mjs`).
+  Set the env vars to test your own build.
+- LayerFS build (latest `main`): fetch it, check out
+  `origin/main` in a LayerFS worktree registered with `tools/worktree.py`
+  (`docs/general/parallel-worktrees.md` in that repo), then build the host pair with
+  `python3 tools/worktree.py build --resources <R> --platform macos` (it prints the
+  sealed bundle holding `layerfs` and `layerfs-daemon`; point `DSH_LAYERFS_CLI`/
+  `DSH_LAYERFS_DAEMON` there) and the Linux bundle with `python3 tools/linux_bundle.py
+  daemon|worker|helper|seal --resources <R>` (point `DSH_LAYERFS_BUNDLE` at
+  `<cache>/layerfs/bundle/<version>/linux-<arch>/`). Record the commit you built, and
+  rebuild when the branch moves.
+- A git worktree of this repo needs its own `node_modules` (`cp -cR ../dsh-layerfs/node_modules .`
+  clones it on APFS). A symlink makes DSH resolve `dsh-layerfs/client` by package
+  self-reference from the main checkout, so the browser runs the other checkout's client.
+  `dev/fake-llm.overlay.yml` names the main checkout's `dev/fake-llm/index.js`; in a
+  worktree pass a copy naming the worktree's.
+- Browser: `node tools/shot.mjs dev /tmp/x.png [--size 1280x820] [--steps steps.mjs]`
+  (system Chrome via playwright-core; step modules `export default async (page) => {}`;
+  `tools/ui.mjs` has `dismiss`/`openPanel`). `node tools/op.mjs <op> '<json>'` calls a
+  host operation through a real page (`window.__dshLayerfs`, enabled by the
+  `dsh-layerfs:debug` localStorage flag the tools set).
+
+## Verification
+
+- Keep each loop's checks scoped to the change, and save restarts and UI checks
+  on 3080 for what the change touched: `docs/test-speed.md`.
+- `node scripts/build.mjs && npx tsc -p tsconfig.json && node --test test/*.test.mjs`
+- End to end with the keyless scripted model (`dev/fake-llm`): start the dev server with
+  `DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs`, then
+  `node test/e2e-sessions.mjs` (project session, checkpoints, restore, branch, store,
+  persistence row, plain folder sessions, the LayerFS Projects group, the New Session
+  project control, panel UI; cleans up unless `--keep`).
+- Session store portability: a second server sharing the LayerFS home
+  (`DSH_LAYERFS_DEV_DIR=$PWD/.dev-import DSH_LAYERFS_FOLDER=$PWD/.dev/layerfs ... --port 3096`),
+  then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs` (explicit
+  import, open by id alone through the persistence row, folder sessions never stored).
+- `node tools/cleanup-dev.mjs` removes leftover `e2e*`/`imp*` Stores through the host API.
+- After side verification passes, merge into the 3080 checkout and check it on 3080
+  (see "Shared server on 3080"); that is the last step of every task.
+
+## UI rules (match DSH)
+
+Follow DSH's `docs/web-styling.md` (in `../deepseek-harness-source`): CSS Modules +
+`clsx`, only `--dsw-alias-*` semantic tokens (no literal colors, no Tailwind),
+0.5px hairline neutral borders, elevated surfaces use `--dsw-elevation-*` shadows,
+hover styles under `@media (hover: hover)`, reuse `@deepseek-ai/dsh-client-ui-primitives`
+(runtime-shared module) before writing a control, all copy in locale dictionaries.
+
+## Data loading rules (UI)
+
+Host reads are CLI processes queued one per Store behind agent work, and during a team
+run events arrive many times a second. Every view follows these:
+
+- **Never drop a read for a refresh.** An event or tick queues one more read after the
+  running one; only a change of what is shown (project, Branch, pinned version, filters)
+  replaces it. Use `useQuery(load, deps, { refresh: [tick] })` (`src/client/files/use-query.ts`),
+  never a `live = false` cleanup keyed on a tick.
+- **Keep what is on screen.** A refresh rereads in the background; a spinner shows only
+  when there is nothing to draw yet. Pass `cache: '<key>'` so a remount (a tab switch)
+  draws the last answer at once, then reads again.
+- **Load progressively, most useful first.** Draw as soon as one piece can be shown: History
+  draws lanes from the Branch list, then main's and the session Branch's Commits, then
+  the rest in batches as they land; Files draws the session Branch's folder tree at its
+  tip without waiting for the Branch list.
+- **Debounce and filter events.** Act only on events for the view's own session or
+  project, coalesced (≥ 500 ms; heavy reads such as log scans 3 s, and only while the
+  page is visible). Don't refetch a whole payload per `logs` or `layerfs-operation` event.
+- **Reread only what moved.** A Branch whose head is unchanged keeps its pages; a page read
+  at a named Commit never changes.
+- **Host side:** polling reads go through the SDK client's kept answers (`KEPT_READS` in
+  `src/host/layerfs/cli.ts`), and no request handler re-reads or re-parses a whole file
+  per call.

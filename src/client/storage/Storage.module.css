@@ -1,0 +1,1644 @@
+/* Storage page. The page shell, head, sections, cards and facts come from the
+   shared kit (../ui); this sheet lays out Storage's own rows, tables, jobs and
+   dialogs. Hover affordances sit under @media (hover: hover). */
+
+.mono {
+  font-family: var(--ds-font-family-code);
+  font-size: 12.5px;
+}
+
+.muted {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The quiet Session tag on a Sandbox card (parts.tsx SessionTag): the card's one owner, not a control. */
+.sessionTag {
+  flex-shrink: 0;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hidden {
+  display: none;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.selfStart {
+  align-self: flex-start;
+}
+
+/* ---------- the project view switch ---------- */
+
+.search {
+  width: 260px;
+  max-width: 100%;
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lfs-section-gap);
+  min-width: 0;
+}
+
+.refusalBar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--lf-radius-control);
+  background: var(--lf-tone-danger-bg);
+}
+
+/* ---------- Store rows ---------- */
+
+.cardSub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dotSep {
+  color: var(--dsw-alias-label-caption);
+}
+
+.cardEmpty {
+  margin: 0;
+  padding: 12px 16px 14px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- jobs ---------- */
+
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.job[data-compact] {
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--lf-radius-control);
+}
+
+.job[data-compact] .jobLine {
+  flex-wrap: nowrap;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.job[data-compact] .jobTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job[data-state='failed'] {
+  background: var(--lf-tone-danger-bg);
+}
+
+.jobLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.jobTitle {
+  font-weight: 500;
+}
+
+.jobMeta {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobEnd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.jobPct {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobCompactMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobCompactMeta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jobCompactMeta > span:last-child {
+  flex: none;
+}
+
+.jobBar,
+.bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-border-l2);
+}
+
+.jobFill,
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-state-business-primary);
+  transition: width 300ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jobFill,
+  .barFill {
+    transition: none;
+  }
+}
+
+.jobError {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+  overflow-wrap: anywhere;
+}
+
+.jobError code {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+}
+
+/* ---------- rows, tables ---------- */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.row + .row {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.rowMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.rowSub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.tableCard {
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.table th {
+  padding: 10px 16px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table thead th {
+  padding: 8px 16px 7.5px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.table td {
+  padding: 10px 16px;
+  vertical-align: middle;
+}
+
+.table tbody tr + tr td {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.table .groupRow th {
+  padding: 14px 16px 6px;
+  border-bottom: 0;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.table tbody + tbody .groupRow th {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.table .groupRow + tr td {
+  border-top: 0;
+}
+
+.groupCount {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* "11 d ago" stays one line in a narrow Written column */
+.ago {
+  white-space: nowrap;
+}
+
+.table .bar {
+  width: 100%;
+  max-width: 220px;
+}
+
+@media (max-width: 760px) {
+  .wide {
+    display: none;
+  }
+}
+
+.rowLink {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .rowLink:hover td {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.rowButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chevronCell {
+  width: 24px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.actionsCell {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.actionsCell > * + * {
+  margin-left: 6px;
+}
+
+.linkList {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.bucketUrl {
+  margin: 0;
+  padding: 10px 16px 0;
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.bucketUrl + .table,
+.bucketUrl + .cardEmpty {
+  margin-top: 6px;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 20px;
+}
+
+@media (max-width: 960px) {
+  .twoCol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cardNote {
+  margin: 0;
+  padding: var(--lfs-card-padding, 14px 16px);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sectionNote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: var(--lfs-card-padding, 14px 16px);
+}
+
+.dangerText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dangerTitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--lf-tone-danger-fg);
+}
+
+/* ---------- doctor findings ---------- */
+
+.findings {
+  display: flex;
+  flex-direction: column;
+}
+
+.findingsHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.findingsTitle {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.finding {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 16px;
+}
+
+.finding + .finding {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.findingTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.findingEntity {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.findingMessage {
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.findingFix {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- project page ---------- */
+
+.projectPage {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* the project page's tab bar (ui/TabBar.tsx) sits where the pane bar was */
+.projectTabs {
+  margin-top: var(--lfs-page-top-inset);
+  /* the page column already gives the bar its gutter: no -4px bleed that
+     would add 4px to the page's scrollWidth at every width */
+  margin-inline: 0;
+}
+
+/* doubled: TabBar's own bar rule carries the -4px gutter bleed */
+.projectTabs.projectTabs {
+  margin-inline: 0;
+}
+
+.fillPanel {
+  height: var(--lfs-fill-height, max(360px, calc(100vh - 156px)));
+}
+
+/* ---------- dialogs ---------- */
+
+.modal {
+  width: min(560px, calc(100vw - 32px));
+  /* DSH's modal root pads 24px; the card never grows past that box. Its body
+     scrolls, so a long form (Connect a database, Add bucket) stays reachable
+     on a phone and its footer sits above the home indicator. */
+  max-height: 100%;
+  padding-bottom: calc(24px + var(--lfs-safe-bottom, 0px));
+}
+
+/* The dialog's content region (DSH's Modal `contentClassName`: title, line and
+   body) scrolls between the fixed footer and the card's top; a long Store or
+   bucket name in the title wraps instead of widening the card. */
+.modalContent {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
+}
+
+.modalFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  width: 100%;
+}
+
+.modalHint {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+/* a refusal as one line (FormModal renderError): LayerFS's words are its title */
+.modalError {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lf-tone-danger-fg);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modalActions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.monoInput input {
+  font-family: var(--ds-font-family-code);
+  font-size: 13px;
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fieldNarrow {
+  min-width: 0;
+}
+
+.noShrink {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .fieldRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.formNote,
+.progressLine {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.progressLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* the password row: the input beside the how-toggle, which wraps under it
+   when the two do not fit */
+.passwordRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.passwordInput {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--tile-count, 2), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile[data-checked] {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+}
+
+.tile[aria-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .tile:hover:not([data-checked]):not([aria-disabled]) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.tile:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.tileIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tileText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tileLabel {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.tileBody {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.choiceList {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow: auto;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+}
+
+.choiceRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choiceRow + .choiceRow {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.choiceRow[data-checked] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.choiceRow:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .choiceRow:hover:not([data-checked]):not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.choiceRow[data-checked] .radio {
+  border: 4px solid var(--dsw-alias-state-business-primary);
+}
+
+.choiceMain {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--ds-font-family-code);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choiceMeta {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.textLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--dsw-alias-link);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .textLink:hover {
+    text-decoration: underline;
+  }
+}
+
+.textLink:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-link));
+  outline-offset: 1px;
+  border-radius: var(--lf-radius-token);
+}
+
+.choiceEmpty {
+  margin: 0;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- shell: the navigation bar over one page ---------- */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+}
+
+.shell > .refusalBar {
+  margin: 10px 16px 0;
+}
+
+.panels {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.tabBody {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- pane bar: the top of an editor tab ---------- */
+
+.paneBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 32px;
+  padding-top: var(--lfs-page-top-inset);
+}
+
+.paneBarMeta {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.paneBarMeta > .cardSub {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.paneBarActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.paneIconButton {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* ---------- Store page (laid out like a machine's tab) ---------- */
+
+/* The facts under the head: label above value, between hairlines. */
+.factStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  margin: 0;
+  padding: 12px 0;
+  border-block: 0.5px solid var(--dsw-alias-border-l2);
+  font-variant-numeric: tabular-nums;
+}
+
+.factStrip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.factStrip dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.factStrip dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Projects beside backups and earlier operations. */
+.storeBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.storeAside {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.storePane {
+  min-width: 0;
+  padding: 10px 16px 12px;
+}
+
+.storeAside > .storePane + .storePane {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.paneHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-bottom: 4px;
+}
+
+.paneTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.paneCount {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.paneSpacer {
+  flex: 1;
+}
+
+.paneSearch {
+  width: 180px;
+  max-width: 100%;
+}
+
+.paneLines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paneLines > li + li {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.paneLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 36px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .paneLine:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .paneLine:hover .paneLineChevron {
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+
+.paneLine:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -1px;
+}
+
+.paneLineIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.paneLineName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paneLineMeta {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.paneLineChevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.backupLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.backupLine > .rowMain .paneLineName {
+  flex: none;
+}
+
+.paneJobs .row {
+  padding: 8px 0;
+}
+
+.paneEmpty {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (max-width: 860px) {
+  .storeBoard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .storeAside {
+    border-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+}
+
+/* One backup file (BucketPage.tsx, BackupFilePage) */
+.backupFacts {
+  padding: var(--lfs-card-padding, 14px 16px);
+  margin-bottom: 18px;
+}
+
+.backupFactList {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 20px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.backupFactList dt {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.backupFactList dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.backupFactList dd p {
+  margin: 0 0 6px;
+}
+
+.backupProjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backupHeading {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.backupNote {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* a bucket that did not list (or whose record is broken), or rotated confirmation: dot, word, detail, optional action */
+.bucketStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.bucketStatus[data-tone='danger'] {
+  color: var(--lf-tone-danger-fg);
+}
+.bucketStatus[data-tone='ok'] {
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--lf-tone-success-fg);
+}
+.bucketStatusDetail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bucketStatusStack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bucketStatusDetailWrap {
+  color: var(--dsw-alias-label-secondary);
+  line-height: 18px;
+}
+.bucketStatusAction {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* a project whose Store is broken (F4): the word (LayerFS's sentence as its tip) and its fix */
+.storeBroken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 16px;
+  padding: 10px 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.storeBrokenWord {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+}
+
+/* the login's two inputs, each under its own label */
+.passwordPart {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.passwordLabel {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+.passwordPart .passwordInput {
+  flex: none;
+  width: 100%;
+  /* the input's own padding and border inside the column (R1 F5: the password field overran it) */
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.passwordPart .passwordInput input {
+  min-width: 0;
+  width: 100%;
+}
+
+/* Rotate password: one card-row per Store with per-address results inline */
+.rotateChecks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rotateCheck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  min-width: 0;
+}
+.rotateCheck[data-failed] {
+  border-color: var(--lf-tone-danger-border);
+}
+.rotateCheckHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* LayerFS fix block under a URL naming a login (#200); borderless strip to avoid nested-card depth */
+.loginFixBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.loginFixHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.loginFixLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+.loginFixCode {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: break-word;
+  word-break: break-word;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+/* Inline Linux localhost warning with one-click replacement (#201) */
+.localhostRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.localhostText {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.rotateStore {
+  font-family: var(--ds-font-family-code);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+.rotateVerdict {
+  margin-inline-start: auto;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rotateVerdict[data-tone='danger'] {
+  color: var(--lf-tone-danger-fg);
+  font-weight: 500;
+}
+.rotateVerdict[data-tone='warning'] {
+  color: var(--lf-tone-warning-fg);
+  font-weight: 500;
+}
+.rotateSides {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 0 0 17px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  list-style: none;
+}
+.rotateSide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  row-gap: 2px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rotateSidePlace {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+.rotateSideTag {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rotateSideHost {
+  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rotateSideStatus {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rotateSideStatus[data-tone='danger'] {
+  color: var(--lf-tone-danger-fg);
+}
+.rotateDetail {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Touch: 12px floor on the small state words, and thumb-sized dialog actions. */
+@media (pointer: coarse), (max-width: 834px) {
+  .sessionTag,
+  .rotateSideTag,
+  .rotateSideHost,
+  .rotateSidePlace {
+    font-size: 12px;
+  }
+
+  .modalActions > button,
+  .modalFooter > button {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+
+/* Touch: a dialog's close, its fields and its actions are thumb targets, and
+   an input's text stays at 16px so iOS does not zoom the page on focus. */
+@media (pointer: coarse), (max-width: 834px) {
+  .modal :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .modal :global(button[aria-label]) {
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  /* a text field (TextField's Input wrapper, our class) */
+  .fieldInput {
+    height: var(--lfs-tap, 44px);
+  }
+
+  .fieldInput input {
+    font-size: 16px;
+  }
+
+  .storeDetailsSummary {
+    min-height: var(--lfs-tap, 44px);
+    padding-block: 8px;
+  }
+
+  .paneIconButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .paneBarActions > button,
+  .paneBarActions > a {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .paneBarActions :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .job :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A phone: a table becomes a stack of cards. Each body is a card, each row a
+   block of label/value lines (the cell's data-label carries the desktop
+   heading), and the row's actions keep a full-width line of their own. */
+@media (max-width: 640px) {
+  .tableCard {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .table {
+    display: block;
+    width: 100%;
+    font-size: 13px;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody {
+    display: block;
+    margin-bottom: 10px;
+    overflow: hidden;
+    border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+    border-radius: var(--lf-radius-card);
+    background: var(--dsw-alias-bg-base);
+  }
+
+  .table tbody:last-child {
+    margin-bottom: 0;
+  }
+
+  .table tbody tr {
+    display: block;
+    padding: 10px 14px;
+  }
+
+  .table tbody tr + tr {
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .table tbody tr + tr td,
+  .table tbody tr td {
+    border-top: 0;
+  }
+
+  .table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+    padding: 4px 0;
+    text-align: start;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dsw-alias-label-tertiary);
+  }
+
+  .table td > * {
+    min-width: 0;
+  }
+
+  .table td[data-card-title] {
+    display: block;
+    padding-bottom: 6px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .table td[data-card-title]::before {
+    display: none;
+  }
+
+  .table td[data-card-title] .mono,
+  .table td.mono {
+    overflow-wrap: anywhere;
+  }
+
+  .table .groupRow,
+  .table .groupRow th {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .table .groupRow th {
+    padding: 9px 14px;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+    background: var(--dsw-alias-settings-card-fill);
+    font-size: 12px;
+  }
+
+  .table .wide {
+    display: flex;
+  }
+
+  .table .num {
+    text-align: start !important;
+  }
+
+  .table .actionsCell {
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .table .actionsCell:empty {
+    display: none;
+  }
+
+  .table .linkList {
+    justify-content: flex-end;
+    text-align: end;
+  }
+
+  .backupFactList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .backupFactList dt {
+    margin-top: 8px;
+  }
+
+  .backupFactList dt:first-child {
+    margin-top: 0;
+  }
+}
+
+/* Touch: a bucket or backup file's rows are entered through their names, so
+   each name link is a row-sized target, not a 20px line. */
+@media (pointer: coarse), (max-width: 834px) {
+  .table :global(button) {
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .table .linkList {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .backupProjects :global(button),
+  .backupFactList :global(button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .dangerRow {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .dangerRow :global(button) {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* A phone: a long database target, id or path in a Store's family line wraps
+   instead of running out of the card. */
+@media (max-width: 640px) {
+  .cardSub .mono {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

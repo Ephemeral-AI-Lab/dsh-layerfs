@@ -1,0 +1,216 @@
+.modal {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.selfStart {
+  align-self: flex-start;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.label {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-settings-card-fill);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-settings-card-stroke);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.list li + li .row {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.row:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .row:not(:disabled):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowName {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.rowMeta {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.error {
+  color: var(--lf-tone-danger-fg);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--ds-font-family-code);
+}
+
+.sourceRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sourceRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Location: one Store as text, or the note that a first Store will be made. */
+.locationText {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.locationText[data-layerfs-location="new"] {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.locationHint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- narrow screens ----------
+   The form is mounted inside a DSH Modal by its caller (`dialog`). On a phone
+   it takes the sheet width, its actions are thumb targets, and the last row
+   clears the home indicator. (No caller mounts the dialog today: the
+   add-workspace flow is stock DSH again.) Breakpoints: ui/responsive.css. */
+
+@media (pointer: coarse), (max-width: 834px) {
+  .row {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .notice button,
+  .sourceRow button,
+  .footer button {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+@media (max-width: 480px) {
+  .modal.modal {
+    width: 100%;
+    max-height: 100%;
+  }
+
+  .body {
+    min-width: 0;
+  }
+
+  .list {
+    max-height: min(42vh, 320px);
+  }
+
+  .sourceRow {
+    flex-wrap: wrap;
+  }
+
+  .sourceRow > :first-child {
+    flex: 1 0 100%;
+    box-sizing: border-box;
+    height: var(--lfs-tap, 44px);
+  }
+
+  .sourceRow > button {
+    flex: 1 0 100%;
+  }
+
+  .footer {
+    flex-wrap: wrap;
+    padding-bottom: calc(8px + var(--lfs-safe-bottom, 0px));
+  }
+
+  .footer > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

@@ -1,0 +1,157 @@
+/**
+ * Unexpected-stop panel at the top of a Sandbox's Overview tab.
+ * Explains in plain words what happened, what committed work is safe vs what
+ * uncommitted changes remain on disk, and offers the three concrete next steps
+ * (View files left behind, Continue in a new Sandbox, Delete) plus a log link.
+ *
+ * Every sentence reads real host data (metrics `endedAt`, `sandbox.list`
+ * `branches`, `sandbox-space` / `sandboxSpaceCell` bytes & overlays);
+ * unreadable fields are omitted or fall back to uncounted wording rather than `—`.
+ */
+import { useState, type ReactNode } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DangerButton, LinkButton } from '../ui/index.tsx'
+import { StatusDot } from '../ui/StatusDot.tsx'
+import { useMachinesContext } from './context.tsx'
+import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
+import { agoWords } from './images.ts'
+import { overlayCount, sandboxSpaceCell, type MachineSandbox, type SandboxInfo } from './model.ts'
+import { NewSandboxDialog, sandboxContinueState, useMachineSandboxSpace } from './Sandboxes.tsx'
+import { spaceSize } from './space.ts'
+import css from './machines.module.css'
+
+export interface SandboxStoppedProps {
+  name: string
+  machine: string
+  machineTitle: string
+  sandbox?: MachineSandbox | undefined
+  info: SandboxInfo | null
+  endedAt?: number | null | undefined
+  branches?: readonly string[] | null | undefined
+  hasLog: boolean
+  onViewFiles: () => void
+  onOpenLog?: (() => void) | undefined
+  onDeleted?: (() => void) | undefined
+}
+
+export function SandboxStopped({
+  name, machine, machineTitle, sandbox, info, endedAt, branches, hasLog, onViewFiles, onOpenLog, onDeleted,
+}: SandboxStoppedProps): ReactNode {
+  const { t, tw, useMachines } = useMachinesContext()
+  const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  const parentMachine = useMachines((s) => (s.data?.available ? s.data.machines.find((m) => m.name === machine) ?? null : null))
+  const takenNames = useMachines((s) => (s.data?.available ? s.data.sandboxes.map((b) => b.name) : []))
+  const spaceQuery = useMachineSandboxSpace(parentMachine ?? { name: machine, state: 'unknown' })
+  const spaceCell = sandboxSpaceCell(spaceQuery.data ?? undefined, name, parentMachine?.state)
+
+  const ago = endedAt != null && Number.isFinite(endedAt)
+    ? agoWords(new Date(endedAt).toISOString(), Date.now())
+    : null
+  const what = ago
+    ? t('spWhat', { machine: machineTitle, ago: tw(ago) })
+    : t('spWhatNoTime', { machine: machineTitle })
+
+  const { branches: branchList, dialogProps } = sandboxContinueState({ name, info, listed: sandbox, branches })
+  const branchText = branchList.join(t('tipJoinNames'))
+  const committedText = branchList.length === 0
+    ? t('spCommittedNone')
+    : branchList.length === 1
+      ? t('spCommitted', { branch: branchList[0]! })
+      : t('spCommittedMany', { branch: branchText })
+
+  const stale = !!spaceCell.stale
+  const overlayBytes = !stale && spaceCell.overlays != null && spaceCell.overlays > 0
+    ? spaceCell.overlays
+    : null
+
+  const wsDirtyFiles = info?.workspaces.reduce((sum, w) => sum + (w.dirty ? overlayCount(w.dirty) : 0), 0) ?? 0
+  const uncommittedFiles = wsDirtyFiles > 0 ? wsDirtyFiles : null
+
+  let uncommittedText: string | null = null
+  if (uncommittedFiles != null && overlayBytes != null) {
+    uncommittedText = t(uncommittedFiles === 1 ? 'spUncommittedOne' : 'spUncommitted', {
+      n: String(uncommittedFiles),
+      size: spaceSize(overlayBytes),
+    })
+  } else if (uncommittedFiles != null) {
+    uncommittedText = t(uncommittedFiles === 1 ? 'spUncommittedNoSizeOne' : 'spUncommittedNoSize', {
+      n: String(uncommittedFiles),
+    })
+  } else if (overlayBytes != null) {
+    uncommittedText = t('spUncommittedSize', { size: spaceSize(overlayBytes) })
+  }
+
+  const step2Text = branchList.length === 0
+    ? t('spStep2NoBranch')
+    : branchList.length === 1
+      ? t('spStep2', { branch: branchList[0]! })
+      : t('spStep2Many', { branch: branchText })
+
+  const totalBytes = !stale && spaceCell.bytes != null && spaceCell.bytes > 0 ? spaceCell.bytes : null
+  const step3Text = totalBytes != null
+    ? t('spStep3', { name, size: spaceSize(totalBytes) })
+    : t('spStep3NoSize', { name })
+
+  return (
+    <section className={css.spPanel} data-sandbox-stopped={name}>
+      <h2 className={css.spTitle}>
+        <StatusDot state="error" size={10} />
+        <span>{t('spTitle', { name })}</span>
+      </h2>
+      <p className={css.spWhat}>{what}</p>
+
+      <div className={css.spCols}>
+        <div>
+          <h3>{t('spSafe')}</h3>
+          <ul className={css.spChecks}>
+            <li data-tone="success">{committedText}</li>
+            {uncommittedText && <li data-tone="warning">{uncommittedText}</li>}
+          </ul>
+        </div>
+
+        <div>
+          <h3>{t('spNext')}</h3>
+          <ol className={css.spSteps}>
+            <li>
+              <span>{t('spStep1')}</span>
+              <Button variant="primary" size="sm" onClick={onViewFiles}>{t('actViewLeft')}</Button>
+            </li>
+            <li>
+              <span>{step2Text}</span>
+              <Button variant="outline" size="sm" disabled={!parentMachine} onClick={() => setCreating(true)}>{t('actContinue')}</Button>
+            </li>
+            <li>
+              <span>{step3Text}</span>
+              <DangerButton appearance="outline" size="sm" onClick={() => setDeleting(true)}>{t('actDelete')}</DangerButton>
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      <p className={css.spFoot}>
+        <span>{t('spNoRestart')}</span>
+        {hasLog && onOpenLog ? <LinkButton onClick={onOpenLog}>{t('actWhy')}</LinkButton> : null}
+      </p>
+
+      {creating && parentMachine && (
+        <NewSandboxDialog
+          machine={parentMachine}
+          taken={takenNames}
+          {...dialogProps}
+          onClose={() => setCreating(false)}
+        />
+      )}
+
+      {deleting && (
+        <DeleteSandboxDialog
+          name={name}
+          sandbox={sandbox}
+          onClose={() => setDeleting(false)}
+          onDeleted={onDeleted}
+        />
+      )}
+    </section>
+  )
+}

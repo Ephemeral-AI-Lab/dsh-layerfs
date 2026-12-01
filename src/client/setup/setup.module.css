@@ -1,0 +1,688 @@
+/* Set up LayerFS (docs/specs/layerfs-setup.md §4): the frame (head, foot) comes
+   from the project dialog (projects/setup/dialog.module.css); one column of
+   sections, each with its state in words beside its title.
+   One 4px scale: 4 / 8 / 12 / 16 / 20 / 24. */
+
+.line,
+.runtime {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lineText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.lineTitle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.lineSub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.lineSub[data-blocked] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.lineActions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.commit {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.mono {
+  font-family: var(--ds-font-family-code);
+  font-weight: 400;
+}
+
+/* ---------- the runtime's pieces ---------- */
+.pieces {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.piece {
+  display: contents;
+}
+
+.pieceLabel {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.pieceValue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+
+.verdict {
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.verdict[data-verdict='other'],
+.verdict[data-verdict='missing'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.verdict[data-verdict='unknown'],
+.verdict[data-verdict='note'] {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.path {
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.noteBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+}
+
+/* ---------- the runtime picker ---------- */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.pickerHead {
+  display: flex;
+  flex-direction: column;
+}
+
+.runtimes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.runtime {
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.runtime + .runtime {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.runtimeActive {
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.tag {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.other {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.pickerFoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* ---------- Center and Settings cards ---------- */
+.card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.cardTile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--lf-radius-control);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warning {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.warning[data-tone='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+/* ---------- the modal: one column ---------- */
+.modal.modal {
+  width: min(640px, 100%);
+}
+
+.scroll {
+  min-height: 0;
+  max-height: min(600px, calc(100vh - 200px));
+  overflow-y: auto;
+  padding: 4px 20px 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0 20px;
+}
+
+.section + .section {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.section:last-child {
+  padding-bottom: 4px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionState {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--lf-tone-warning-fg);
+  text-align: right;
+}
+
+.sectionState[data-ready] {
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* ---------- rows: one per folder, build or platform ---------- */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) max-content 72px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.row + .row {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+
+}
+
+.rowTile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lf-radius-control);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.rowLine {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowLine[data-warn] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rowState {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.rowState[data-warn] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.rowAction {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+}
+
+.rowWide {
+  grid-template-columns: 32px minmax(0, 1fr) max-content max-content;
+}
+
+.rowWide .rowAction { gap: 8px; }
+
+/* the LayerFS section's two blocks (the folder, the build): a head row, then what
+   belongs to it inset at the row's text, 8px apart; a hairline between blocks */
+.blocks {
+  display: flex;
+  flex-direction: column;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+.block:first-child { padding-top: 4px; }
+.block:last-child { padding-bottom: 0; }
+.block + .block { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.block > .row { padding: 0; }
+.block > :is(.noteBlock, [role='alert']) { margin: 0 0 0 44px; }
+
+/* the formats line and its Details toggle read as one note */
+.block > .rowNote[data-formats] + .details { margin-top: -4px; }
+
+/* the folder row's tree: a hairline panel under its text, one line per home, each opening to the folders it holds */
+.tree,
+.treeGroup {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
+}
+
+.tree > .treeNode + .treeNode { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+
+.treeGroup { padding: 0 0 6px; }
+
+.treeLine {
+  display: grid;
+  grid-template-columns: 16px 18px max-content minmax(0, max-content) max-content minmax(max-content, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+/* a folder inside a home: shorter, indented under the home's name */
+.treeLine[data-level='part'] {
+  min-height: 30px;
+  padding-inline-start: 36px;
+}
+
+.treeLine:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.treeChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 120ms ease;
+}
+
+.treeChevron[data-state='open'] { transform: rotate(90deg); }
+
+/* the home's mark (LayerFS, the DSH whale); a folder inside a home keeps the column empty so names line up */
+.treeIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.treeName {
+  font-family: var(--ds-font-family-code);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.treeLine[data-level='part'] .treeName {
+  font-weight: 400;
+  min-width: 96px;
+}
+
+.treeText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.treeText[data-warn] { color: var(--lf-tone-warning-fg); }
+
+.treeMeta {
+  display: inline-flex;
+  justify-self: end;
+}
+
+.treeChips {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.treeChip {
+  padding: 1px 8px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.treeCount {
+  min-width: 32px;
+  text-align: end;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.treeCount[data-empty] { color: var(--dsw-alias-label-tertiary); }
+
+.treeActions {
+  display: inline-flex;
+  gap: 0;
+  margin-inline-start: -4px;
+}
+
+.treeButton { color: var(--dsw-alias-label-secondary); }
+
+/* the actions show on the line under the pointer or with focus; without hover (touch) they always show */
+@media (hover: hover) {
+  .treeLine:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .treeActions { opacity: 0; transition: opacity 120ms ease; }
+  .treeLine:hover .treeActions,
+  .treeLine:focus-within .treeActions { opacity: 1; }
+}
+
+.rowNote {
+  margin: 0 0 0 44px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.rowNote[data-warn] {
+  color: var(--lf-tone-warning-fg);
+}
+
+/* a line under a row, aligned with its text, with one action */
+.rowFollow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: 44px;
+}
+
+.rowFollowText {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.rowFollow + .details { margin-top: 8px; }
+.rowFollow > [role="alert"] { flex-basis: 100%; }
+
+/* Details: the build's pieces, folded away by default */
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 44px;
+}
+
+.detailsToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .detailsToggle:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.detailsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Install… / Set up…: what to do, commands to copy, then Check */
+.howto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 44px;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-1);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.howtoStep {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.howtoLink {
+  color: var(--dsw-alias-link);
+  overflow-wrap: anywhere;
+}
+
+.howtoFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.scroll :is(.rowLine.mono, .path) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .row { grid-template-columns: 32px minmax(0, 1fr) max-content; gap: 6px 10px; }
+  .rowAction { grid-column: 2 / -1; }
+  .rowFollow, .details, .rowNote { margin-inline-start: 42px; }
+}
+
+/* ---------- touch: every control in the modal is a thumb target ---------- */
+@media (pointer: coarse), (max-width: 834px) {
+  .modal button {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .modal input {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .close {
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  .detailsToggle {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* ---------- a phone: the dialog is the sheet ---------- */
+@media (max-width: 640px) {
+  .modal.modal {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .scroll {
+    flex: 1 1 auto;
+    max-height: none;
+    padding: 4px 16px 16px;
+  }
+}

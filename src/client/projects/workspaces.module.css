@@ -1,0 +1,142 @@
+/* LayerFS view of the sidebar's Workspaces section. The header copies the
+   stock section header's geometry (36px row, tertiary label, actions at the
+   end) so switching views does not move anything. */
+.region {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  /* The 44 px controls need a row of their own, inset from the panel's top
+     edge instead of hanging over it (the stock row is 36 px tall). */
+  margin: var(--lfs-inset-control, 12px) 0 4px;
+  padding-left: var(--dsh-sidebar-row-padding, 8px);
+  padding-right: var(--lfs-inset-control, 12px);
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.switch {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Our span in DSH's Workspaces header, just before its actions row. */
+.host {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+/* The stock header hides its actions while search is open; the switch goes with them. */
+:global([class*="_sectionHeader"]:has([class*="_searchExpanded"])) > .host {
+  display: none;
+}
+
+.switchOn {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+.switchRail {
+  width: 36px;
+  height: 36px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.error {
+  flex: none;
+  padding: 4px 8px 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+  overflow-wrap: anywhere;
+}
+
+/* The footer switches are icon-only: a full 44 px target at every pointer
+   (the audit measured 36x28 at fine), without changing the icon's look. */
+.switch,
+.newMenu {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.switchRail {
+  width: 44px;
+  height: 44px;
+}
+
+
+/* In DSH's header the switch matches DSH's own 28 px icon buttons (the header is 36 px and clips). */
+.host .switch {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+}
+
+/* With a mouse, the LayerFS header takes the stock header's geometry (36 px
+   row, 28 px buttons 4 px apart) so the switch stays put between views; touch
+   keeps the 44 px targets above. */
+@media (pointer: fine) {
+  .header {
+    height: 36px;
+    margin: 2px 0 4px;
+    /* measured against the stock row: its last button ends one sidebar inset plus 1 px from the edge */
+    padding-right: calc(var(--dsh-sidebar-inline-padding, 8px) + 1px);
+  }
+
+  .label {
+    position: relative;
+    left: -1px;
+  }
+
+  .actions {
+    gap: 4px;
+  }
+
+  .actions .switch,
+  .actions .newMenu {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+  }
+}

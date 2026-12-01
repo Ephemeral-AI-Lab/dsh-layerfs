@@ -1,19 +1,90 @@
 {
-  "name": "dsh-layerfs-workspace",
+  "name": "dsh-layerfs",
+  "version": "0.1.0",
   "private": true,
-  "description": "LayerFS × DSH: the dsh-layerfs plugin bundle and its packages",
+  "description": "LayerFS Machines, Storage and project sessions (project + scratch folder, LayerFS session store, trajectory checkpoints) for DeepSeek Harness",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22.19"
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
+  },
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./sandbox-policy": "./lib/sandbox-policy.js",
+    "./session-persistence": "./lib/session-persistence.js",
+    "./skills": "./lib/skills.js"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/sandbox-policy.js",
+    "lib/session-persistence.js",
+    "lib/skills.js",
+    "skills",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
   },
   "scripts": {
-    "preinstall": "node tools/layerfs-source.mjs link",
-    "link:layerfs": "node tools/layerfs-source.mjs link",
-    "check:layerfs": "node tools/layerfs-source.mjs check",
-    "test": "node tools/layerfs-source.mjs link && node packages/host/tests/host.mjs && node packages/host/tests/agent.mjs && node packages/host/tests/bindings-shared.mjs && node packages/mock/tests/mock.mjs && node packages/model/tests/cli.mjs && node packages/client/tests/playback.mjs && node packages/client/tests/initlimit.mjs && node packages/client/tests/historycache.mjs && node packages/model/tests/trace.mjs && node tools/checks/tests/checks.mjs",
-    "build": "node tools/build-client.mjs",
-    "test:windows": "node packages/host/tests/windows-cli.mjs && node packages/host/tests/host.mjs && node packages/host/tests/agent.mjs && node packages/host/tests/bindings-shared.mjs && node packages/host/tests/native-owner.mjs && node packages/host/tests/native-routes.mjs && node packages/host/tests/native-text.mjs",
-    "test:scenarios": "node packages/mock/tests/mock.mjs && node packages/mock/tests/windows-shell.mjs && node packages/mock/tests/fixture-checkout.mjs && node packages/mock/tests/progress-failures.mjs && node packages/client/tests/scenario-projects.mjs && node packages/mock/tests/runtime-image.mjs"
-  }
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "dev": "node scripts/dev.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.1",
+    "zod": "^4",
+    "@deepseek-ai/dsh-sandbox-policy": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-session-persistence": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-session-persistence-jsonl": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-session-format-catalog": "0.2.2-rc.1"
+  },
+  "dependencies": {
+    "diff": "9.0.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-store": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-theme": "0.2.2-rc.1",
+    "@types/node": "^24.19.2",
+    "@types/react": "~18.3.1",
+    "@types/react-dom": "~18.3.1",
+    "axe-core": "^4.14.0",
+    "clsx": "^2.1.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.64.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^6.0.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@deepseek-ai/dsh-subprocess-local@0.2.2-rc.1": true,
+    "node-pty@1.2.0-beta.15": true,
+    "koffi@3.1.1": true,
+    "protobufjs@7.6.6": true
+  },
+  "packageManager": "pnpm@11.28.5+sha512.484563d30b4c2ad27cb48aa94ff2b302dbcebc8ff6bf28816c2589886e146ce7f76f354f3bc1a438e6f5e9768c302aa0a6f7add8232903cd4cf81426cbc14d9e"
 }

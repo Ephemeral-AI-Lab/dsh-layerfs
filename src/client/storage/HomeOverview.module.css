@@ -1,0 +1,131 @@
+/* Overview page tokens & shell — Semantic Multi-Color Open Layout (docs/design/DESIGN-overview.md) */
+
+.page {
+  --ov-canvas: var(--dsw-alias-bg-base);
+  --ov-surface: var(--dsw-alias-bg-layer-1);
+  --ov-surface-subtle: var(--dsw-alias-bg-module-platform);
+  --ov-accent: var(--dsw-alias-state-business-primary);
+  --ov-ink-primary: var(--dsw-alias-label-primary);
+  --ov-ink-secondary: var(--dsw-alias-label-secondary);
+  --ov-ink-tertiary: var(--dsw-alias-label-tertiary);
+  --ov-border: var(--dsw-alias-border-l2);
+  --ov-border-hover: var(--dsw-alias-border-l3);
+  --ov-hover: var(--dsw-alias-interactive-bg-hover);
+  --ov-success: var(--lf-tone-success-dot);
+  --ov-warning: var(--lf-tone-warning-dot);
+  --ov-danger: var(--lf-tone-danger-dot);
+  --ov-radius-lg: 8px;
+  --ov-radius-sm: 6px;
+  /* under the tab bar: the same step as a panel's filter row to its rows */
+  --ov-tab-gap: 12px;
+  --ov-shadow: var(--dsw-elevation-soft);
+  --ov-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--lfs-section-gap);
+  min-width: 0;
+  padding-top: var(--lfs-section-gap);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ov-ink-primary);
+}
+
+.link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lf-radius-token);
+  background: none;
+  font: inherit;
+  /* The shared link (deepseek-500 #4176e6) is 4.23:1 on the white layer at
+     13px; the palette's next step, deepseek-600 (#4868b2), is 5.39:1. The dark
+     theme's link already passes and keeps the shared token (see below). */
+  color: var(--dsw-static-deepseek-600);
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms var(--ov-ease);
+}
+
+:global(body[data-ds-dark-theme]) .link {
+  color: var(--dsw-alias-link);
+}
+
+@media (hover: hover) {
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.link:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--ov-accent));
+  outline-offset: 2px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  /* a tab panel sits close under its tab bar (not a page section away), and
+     the finder-to-card run matches the toolbar-to-content run */
+  gap: var(--ov-tab-gap);
+  margin-top: calc(var(--ov-tab-gap) - var(--lfs-section-gap));
+  min-width: 0;
+}
+
+/* a tab kept mounted only for its open Peek (HomeOverview `kept`) */
+.section[hidden] {
+  display: none;
+}
+
+.storesBody {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition: none;
+  }
+}
+
+/* A phone's home indicator sits over the last card: keep the page's foot clear. */
+@media (max-width: 480px) {
+  .page {
+    padding-bottom: calc(12px + var(--lfs-safe-bottom, 0px));
+  }
+}
+
+/* Touch: the Stores tab's kind bar and panel wrap inside the section (StoreRows' .stack is display: contents). */
+@media (pointer: coarse), (max-width: 834px) {
+  .link {
+    position: relative;
+    min-height: 0;
+  }
+
+  .link::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: max(var(--lfs-tap, 44px), 100%);
+    height: max(var(--lfs-tap, 44px), 100%);
+    transform: translate(-50%, -50%);
+  }
+
+  .storesSection {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px var(--lfs-gap-control, 8px);
+  }
+
+  .storesBody {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-top: 4px;
+  }
+}
+
+:where(.page) :where(button, input, select, textarea, summary) { font-family: inherit; }

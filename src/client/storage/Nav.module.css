@@ -1,0 +1,848 @@
+/* The Storage page's navigation bar: history, breadcrumb, Jump to, transfers, Refresh, Add. */
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 48px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+}
+
+.history {
+  display: inline-flex;
+  flex: none;
+  gap: var(--lfs-gap-control, 4px);
+}
+
+.bar button {
+  box-sizing: border-box;
+  line-height: 1;
+}
+
+.bar button svg {
+  display: block;
+  flex: none;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* ---------- breadcrumb ---------- */
+
+.crumbs {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.crumbList {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* one line: the earlier crumbs keep their size, the last one shrinks with an ellipsis */
+.crumbItem:not(:last-child) {
+  flex: none;
+}
+.crumbItem:last-child {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.crumbItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crumbSep {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.crumbPair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lfs-gap-control, 4px);
+  min-width: 0;
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 320px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+span.crumb {
+  cursor: default;
+}
+
+.crumbCurrent {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.crumbIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.crumbLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumbCaret {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.crumbMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  margin-left: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.crumb:hover,
+  .crumbMore:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+button.crumb[aria-expanded='true'],
+.crumbMore[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.crumb:focus-visible,
+.crumbMore:focus-visible,
+.jumpField:focus-visible,
+.jobs:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* a switcher's rows: the name, then where it lives */
+.switchList {
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.sibling {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+.siblingName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siblingMeta {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* ---------- tools ---------- */
+
+.tools {
+  display: inline-flex;
+  flex: 0 1 auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.countButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.addButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Health's findings count: amber for warnings, red when a finding refuses calls. */
+.toolCount {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.toolCount[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}
+
+.jumpField {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 220px;
+  margin-inline-end: 18px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .jumpField:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.jumpIcon {
+  flex: none;
+}
+
+.jumpText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jumpKeys {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.jobs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  height: 28px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .jobs:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.jobsLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jobsShare {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobsTrack {
+  flex: none;
+  width: 48px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-border-l2);
+}
+
+.jobsFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-state-business-primary);
+  transition: width 300ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jobsFill {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .jumpField {
+    width: auto;
+    margin-inline-end: 2px;
+    padding: 0 8px;
+    justify-content: center;
+  }
+
+  .jumpText,
+  .jumpKeys {
+    display: none;
+  }
+}
+
+/* ---------- Jump to ---------- */
+
+/* doubled: over the headless Modal's own padding and gap */
+.jumpDialog.jumpDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(560px, 76vh);
+  padding: 0;
+  overflow: hidden;
+  align-self: flex-start;
+  margin-top: 12vh;
+}
+
+.jumpQuery {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.jumpInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.jumpInput::placeholder {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.jumpList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.jumpGroup {
+  padding: 10px 10px 4px;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.jumpItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--lf-radius-control);
+  font-size: 13.5px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.jumpItem[data-active] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.jumpItemIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.jumpItemName {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.jumpItemWhere {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.jumpNothing {
+  margin: 0;
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.jumpFoot {
+  flex: none;
+  padding: 8px 16px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Touch: the bar's controls are thumb targets, and its 11px counts read at 12px. */
+@media (pointer: coarse), (max-width: 834px) {
+  .iconButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+
+  .crumb,
+  .crumbMore,
+  .countButton,
+  .addButton,
+  .jumpField,
+  .jobs {
+    height: var(--lfs-tap, 44px);
+  }
+
+  /* A short crumb ("dsh") is still a 44 x 44 target: box-sizing keeps the
+     8px side padding inside the minimum, so the bar's height and its
+     neighbours do not grow. */
+  .crumb {
+    box-sizing: border-box;
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  .crumbMore {
+    width: var(--lfs-tap, 44px);
+  }
+
+  .toolCount {
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .jumpInput {
+    min-height: var(--lfs-tap, 44px);
+    font-size: 16px;
+  }
+
+  .jumpGroup {
+    font-size: 12px;
+  }
+
+  .jumpItem {
+    min-height: var(--lfs-tap, 44px);
+    box-sizing: border-box;
+  }
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .jumpField {
+    min-width: var(--lfs-tap, 44px);
+  }
+}
+
+/* ---------- phone tools ---------- */
+
+/* The one menu for Doctor, Logs, Settings and Refresh. It is in the DOM
+   everywhere (so its menu keeps one behaviour); on pages other than Home it
+   shows at every width (data-always), on Home only at a phone's width, where
+   the head card's tools fold. */
+.moreTool {
+  position: relative;
+  display: none;
+  gap: 4px;
+}
+
+.moreTool[data-always] {
+  display: inline-flex;
+}
+
+.moreTool[data-always] .moreCount {
+  display: inline-block;
+}
+
+.moreTool:has(.moreCount) {
+  width: auto;
+  padding: 0 6px;
+}
+
+/* Back and Forward with nowhere to go (a fresh Home) step out of the bar on desktop. */
+@media (min-width: 641px) {
+  .history[data-idle] {
+    display: none;
+  }
+}
+
+.moreDot {
+  position: absolute;
+  top: 11px;
+  right: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--lf-tone-warning-dot);
+  box-shadow: var(--lf-tone-warning-halo);
+}
+
+.moreDot[data-tone='danger'] {
+  background: var(--lf-tone-danger-dot);
+  box-shadow: var(--lf-tone-danger-halo);
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .moreList [role='menuitem'] {
+    min-height: var(--lfs-tap, 44px);
+  }
+}
+
+/* ---------- tablet & phone breadcrumbs + Option C Address field ---------- */
+
+.addrField,
+.moreCount {
+  display: none;
+}
+
+.crumbList {
+  overflow-x: hidden;
+}
+
+.crumbList:not([data-squeezed]) .crumbItem {
+  flex: none;
+}
+
+.crumbList[data-squeezed] .crumbItem:last-child,
+.crumbList[data-squeezed] .crumbCurrent {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crumbList[data-squeezed] .crumbCurrent .crumbLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbFold {
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.moreRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Touch: keep horizontal crumb scrolling in 641–834 (matching base), 8 px control gap, and never truncate the current crumb. */
+@media (pointer: coarse), (max-width: 834px) {
+  .bar {
+    gap: 4px var(--lfs-gap-control, 8px);
+  }
+
+  .tools {
+    gap: var(--lfs-gap-control, 8px);
+  }
+
+  .crumbList {
+    gap: var(--lfs-gap-control, 8px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .crumbList::-webkit-scrollbar {
+    display: none;
+  }
+
+  .crumbItem:has(.crumbCurrent) {
+    flex: 0 0 auto;
+  }
+
+  .crumbCurrent {
+    flex: 0 0 auto;
+    max-width: none;
+  }
+
+  .crumbCurrent .crumbLabel {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+}
+
+.addrField {
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--lfs-tap, 44px);
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Pseudo balance spacer matches the trailing 14 px search glyph so the path sits centered when space allows, and steps aside when squeezed. */
+.addrField:not([data-squeezed])::before {
+  content: '';
+  flex: 0 1000 14px;
+  min-width: 0;
+}
+
+.addrField > :first-child {
+  margin-left: auto;
+}
+
+.addrHome {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.addrEarlier {
+  flex: none;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.addrEllipsis {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.addrParent {
+  flex: none;
+  white-space: nowrap;
+}
+
+.addrHere {
+  flex: 0 0 auto;
+  max-width: none;
+  white-space: nowrap;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.addrField[data-squeezed] .addrHere {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.addrSearch {
+  flex: none;
+  margin-left: auto;
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media (hover: hover) {
+  .addrField:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.addrField:active {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.addrField:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with one consistent compact bar + tactile capsule address field. */
+@media (max-width: 640px) {
+  .bar {
+    padding: 4px 6px;
+    gap: 0 4px;
+  }
+
+  .crumbs,
+  .jumpField,
+  .forwardButton,
+  .secondaryTool,
+  .addText,
+  .jobs {
+    display: none;
+  }
+
+  .addrField {
+    display: flex;
+    gap: 3px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .addrField .crumbSep {
+    width: 10px;
+    height: 10px;
+    margin: 0 -1px;
+  }
+
+  .addButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    padding: 0;
+  }
+
+  .addButton > span:not(.addText) {
+    margin: 0;
+  }
+
+  .moreTool {
+    display: inline-flex;
+  }
+
+  .moreCount {
+    display: inline-block;
+  }
+
+  .tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
+}
+
+/* Below 480 px: history navigation keeps its gap (checked by spacing-controls test). */
+@media (max-width: 480px) {
+  .addrField {
+    padding: 0 10px;
+  }
+}
+
+/* Doctor findings count badge rides on More at <= 480 px. */
+.moreCount {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.moreCount[data-tone='danger'] {
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}

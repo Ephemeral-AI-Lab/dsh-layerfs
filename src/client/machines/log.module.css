@@ -1,0 +1,291 @@
+/* The log pane (worker log, daemon log): DSH page tokens only, monospace
+   lines in the code-block tint the terminals use. Hover styles sit under
+   @media (hover: hover). */
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  height: max(320px, calc(100vh - 260px));
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 32px;
+}
+
+.find {
+  width: 220px;
+  max-width: 100%;
+}
+
+.findCount,
+.status {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.iconButton {
+  flex: none;
+}
+
+.toggle {
+  padding: 3px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.toggle[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+}
+
+.toggle:focus-visible,
+.earlier:focus-visible,
+.jump:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .toggle:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.banner {
+  flex: none;
+}
+
+.bannerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.bannerRow > p {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 8px 12px;
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.scroll:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+
+.scroll ::selection {
+  background: var(--dsw-alias-bg-document-selection);
+}
+
+/* A line draws only near the screen: 5,000 lines cost the layout of a few dozen. */
+.line {
+  min-height: 18px;
+  font-family: var(--ds-font-family-code);
+  white-space: pre;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 18px;
+}
+
+.wrap .line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line[data-current] {
+  background: var(--lf-tone-warning-bg);
+}
+
+.hit {
+  border-radius: var(--lf-radius-mark);
+  background: var(--lf-tone-warning-bg);
+  color: inherit;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  border-top: 0.5px dashed var(--dsw-alias-border-l2);
+}
+
+.note {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.earlier {
+  display: block;
+  margin: 0 0 6px;
+  padding: 2px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-base);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-link);
+  cursor: pointer;
+}
+
+.earlier:disabled {
+  color: var(--dsw-alias-label-secondary);
+  cursor: default;
+}
+
+.jump {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-panel);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+/* The page column's own gap, so Overview keeps the spacing it had without tabs. */
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lfs-section-gap);
+  min-width: 0;
+}
+
+/* Narrow panes: the find field takes its own row. */
+@container (max-width: 560px) {
+  .find {
+    width: 100%;
+  }
+}
+
+/* A page whose tabs come first (the machine page): the tabs take the page's top inset
+   that the head would otherwise have, and the head inside the Overview panel drops it. */
+.tabsTop {
+  margin-top: var(--lfs-page-top-inset, 28px);
+}
+
+:global([data-platform='darwin']) .tabsTop {
+  margin-top: calc(var(--lfs-page-top-inset, 28px) + var(--dsh-frame-top-clearance, 0px));
+}
+
+.panelHead > header {
+  padding-top: 0;
+}
+
+/* ---------- touch and narrow panes ----------
+   Every control inside a machine or Sandbox tab panel is a 44 px thumb
+   target on a coarse pointer or at 834 px and under: the panels carry the files
+   tree, the cards, the log and the terminals alike, so one rule keeps the
+   whole page honest. The phone then gives the log its full width and lets
+   the toolbar wrap instead of squeezing the find field. */
+
+@media (pointer: coarse), (max-width: 834px) {
+  .tabPanel :is(button, a[href], input, select) {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .tabPanel button {
+    min-width: var(--lfs-tap, 44px);
+  }
+
+  /* A text link (ui's LinkButton) is a thumb target through ui's touchLinks
+     class on the panel, and a text field through ui's touchField class on
+     DSH's Input wrapper (ui.module.css). */
+
+  .tabPanel :global(label:has(> input[type='checkbox'])) {
+    display: inline-flex;
+    align-items: center;
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .toggle {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .iconButton {
+    width: var(--lfs-tap, 44px);
+    min-width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    gap: 6px;
+  }
+
+  .find {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .status {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
+  .pane {
+    height: max(320px, calc(100dvh - 220px));
+  }
+
+  .scroll {
+    padding: 8px;
+  }
+
+  .tabsTop {
+    margin-top: var(--lfs-page-top-inset, 20px);
+  }
+}

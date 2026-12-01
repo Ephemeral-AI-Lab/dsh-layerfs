@@ -1,0 +1,661 @@
+/* The shared project table (ProjectTable.tsx): Home › Projects and a
+   Store's Projects tab. A row per project (two lines: name over its newest
+   Commit), open to its sessions or its Sandboxes. The head row and the 20px
+   chevron match the Machines table's.
+   Hover affordances sit under @media (hover: hover). */
+
+/* On the shared Card (ui.module.css), like the Machines table. */
+.frame {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.card {
+  overflow: hidden;
+  padding: 0;
+}
+
+/* The row-menu track: 40px with a mouse, at least the tap size on touch
+   (ui/responsive.css --lfs-tap-track), so the 44px menu button stays inside
+   its own column at every container width. */
+.table {
+  --pt-menu: max(40px, var(--lfs-tap-track, 0px));
+  display: grid;
+  /* Project, then four stacked figure columns (Activity, Updated, History, Size) */
+  grid-template-columns:
+    minmax(220px, 2.2fr) repeat(3, minmax(96px, 0.8fr)) minmax(72px, 0.6fr) var(--pt-menu);
+  column-gap: 20px;
+}
+
+/* Home adds Where: the Store over the machine it runs on. */
+.table[data-store-column] {
+  grid-template-columns:
+    minmax(190px, 1.6fr) minmax(140px, 1.2fr) repeat(3, minmax(92px, 0.75fr)) minmax(68px, 0.55fr) var(--pt-menu);
+}
+
+/* A two-line cell: the value, and a smaller detail under it. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.num.stack {
+  align-items: flex-end;
+}
+
+.colWhere {
+  align-items: flex-start;
+}
+
+.sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sub .store {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.moreMachines {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* A value still being read: a quiet bar, not a dash that reads as "none". */
+.pending {
+  display: inline-block;
+  height: 8px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+  animation: pt-pending 1.6s var(--ds-ease-in-out) infinite;
+}
+
+@keyframes pt-pending {
+  50% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending { animation: none; }
+}
+
+.group {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.group + .group,
+.head + .group {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 60px;
+  padding: 8px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.row > * {
+  min-width: 0;
+}
+
+.head {
+  min-height: 0;
+  padding-block: 8px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .group > .row:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* The row whose Peek is open. */
+.group[data-peeked] > .row,
+.group[data-peeked] > .row:hover {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.row:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+
+.sort:focus-visible,
+.name:focus-visible,
+.store:focus-visible,
+.cellLink:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.commitLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The phone card's second line (when a session last changed): the desktop
+   column carries the same figure, so only one of the two shows. */
+.phoneWhen {
+  display: none;
+}
+
+/* A history LayerFS could not read: its dot (the tip and the fix) and the word. */
+.unread {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.branch {
+  flex: none;
+  max-width: 112px;
+  padding: 0 5px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-token);
+  background: var(--dsw-alias-settings-card-fill);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runningPill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 5px;
+  border: 0.5px solid var(--lf-tone-success-border);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--lf-tone-success-bg);
+  font-size: 12px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-tone-success-fg);
+  white-space: nowrap;
+}
+
+.runningPill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: currentColor;
+}
+
+/* A sortable heading (a Store's page): the column's name as a quiet button. */
+.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.sort[data-active] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.sort[data-active]::after {
+  content: ' ↓';
+}
+
+@media (hover: hover) {
+  .sort:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+
+.colSize {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.share {
+  display: block;
+  width: 100%;
+  max-width: 88px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.share > span {
+  display: block;
+  height: 100%;
+  margin-inline-start: auto;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.colActivity,
+.colUpdated,
+.colHistory {
+  white-space: nowrap;
+}
+
+.name {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .name:hover {
+    text-decoration: underline;
+  }
+}
+
+/* A cell that opens something (the Store, a list): quiet text, no chrome. */
+.store,
+.cellLink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.store > svg,
+.cellLink > span:first-child {
+  flex: none;
+}
+
+@media (hover: hover) {
+  .store:hover,
+  .cellLink:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* A count stays 8x20, but the button around it offers a 44x44 target at
+   every pointer: the box is drawn by a pseudo element, so the table's columns
+   do not move. The chevron's box is in the touch block below: on a desktop
+   its 20px column and 16px gap are narrower than 44px, so the box would lie
+   over the project mark and a click there would unfold the row. */
+.cellLink::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  width: max(44px, 100%);
+  height: max(44px, 100%);
+  transform: translateY(-50%);
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.job {
+  grid-column: 1 / -1;
+  padding: 0 12px 10px 46px;
+  font-size: 12px;
+}
+
+/* An open row: one list at a time, set in like the Machines table's. */
+
+.error {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--lf-tone-danger-fg);
+}
+
+/* A hairline between the list switch and the add verb. */
+
+.noMatch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 65ch;
+  padding: 24px 4px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Overview uses compact two-line density with breathing room above the 720px fold. */
+.table[data-store-column] .group > .row {
+  min-height: 54px;
+  padding-block: 7px;
+}
+.table[data-store-column] .identity { gap: 10px; }
+.table[data-store-column] .name { font-size: 13.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}
+
+/* Narrow: every column stays, with tighter tracks. */
+@container (max-width: 1080px) {
+  .table {
+    grid-template-columns: minmax(170px, 2fr) repeat(3, minmax(84px, 0.8fr)) minmax(64px, 0.6fr) var(--pt-menu);
+    column-gap: 14px;
+  }
+
+  .table[data-store-column] {
+    grid-template-columns: minmax(150px, 1.5fr) minmax(112px, 1.1fr) repeat(3, minmax(84px, 0.75fr)) minmax(60px, 0.55fr) var(--pt-menu);
+    column-gap: 14px;
+  }
+}
+
+/* Small tablet: Where, History and Size leave the row; Activity and Updated stay. */
+@container (max-width: 780px) {
+  .table,
+  .table[data-store-column] {
+    grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(84px, auto) max(28px, var(--lfs-tap-track, 0px));
+  }
+
+  .colSize,
+  .colWhere,
+  .colHistory {
+    display: none;
+  }
+}
+
+/* A heading never spills into the next column. */
+.head > [role='columnheader'] {
+  overflow: hidden;
+  font-size: inherit;
+  line-height: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Touch: the chevron, the add verb and the row menu are thumb targets. */
+@media (pointer: coarse), (max-width: 834px) {
+
+  .head {
+    font-size: 12px;
+  }
+}
+
+/* Touch: a name/store/cell link is a row target, not a 20px line. */
+@media (pointer: coarse), (max-width: 834px) {
+  .name,
+  .store,
+  .cellLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .row button {
+    min-width: var(--lfs-tap, 44px);
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .runningPill {
+    font-size: 12px;
+  }
+}
+
+/* A phone: the table is a stack of cards. One line carries the name and its
+   running pill, the next when a session last changed, and the row's menu sits
+   at the right. The desktop column headings and the figure cells leave the
+   card; the chevron still opens either list, and the menu keeps every action. */
+@container (max-width: 480px) {
+  /* doubled: the shared Card's own chrome must lose to the phone's stack of
+     cards, whatever order the two stylesheets load in. */
+  .card.card {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* One card per row: a single-track table whose group draws the card, and a
+     row that owns its three columns (a nested subgrid would size its tracks
+     from the table while the row's own padding shrank them). */
+  .table,
+  .table[data-store-column] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--lfs-tap, 44px);
+    column-gap: 8px;
+  }
+
+  .group {
+    display: block;
+  }
+
+  .head {
+    display: none;
+  }
+
+  .colActivity,
+  .colUpdated,
+  .colHistory,
+  .colSize,
+  .colWhere {
+    display: none;
+  }
+
+  .group {
+    overflow: hidden;
+    border: 0.5px solid var(--dsw-alias-border-l2);
+    border-radius: var(--lf-radius-card);
+    background: var(--dsw-alias-bg-layer-1);
+  }
+
+  .group + .group,
+  .head + .group {
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .table > .group + .group {
+    margin-top: 0;
+  }
+
+  .table[data-store-column] .group > .row,
+  .table:not([data-store-column]) .group > .row {
+    min-height: 0;
+    padding: 8px 10px 8px 6px;
+  }
+
+  .identity,
+  .table[data-store-column] .identity {
+    gap: 8px;
+  }
+
+  .nameLine {
+    gap: 6px;
+  }
+
+  .name,
+  .table[data-store-column] .name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .phoneWhen {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--dsw-alias-label-secondary);
+    white-space: nowrap;
+  }
+
+  .phoneWhenLabel {
+    color: var(--dsw-alias-label-secondary);
+  }
+
+  .phoneWhenValue {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .commitLine {
+    font-size: 12px;
+  }
+
+  /* a phone card is not a column: the save's line wraps instead of ending in
+     an ellipsis that hides the rest of the message */
+  .commitLine .ellipsis,
+  .commitLine .branch {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+
+  .actions {
+    align-self: center;
+    justify-content: flex-end;
+  }
+
+  .job {
+    padding: 0 10px 10px 6px;
+  }
+}
+
+/* The first card's first paint (before the table's grid): one line with the
+   fields already known, in the card's frame. The full table replaces it on the
+   next frame. */
+.earlyCard {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 60px;
+  padding: 18px 16px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.earlySep {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.earlyFacts {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .earlyFacts {
+    width: 100%;
+    margin-left: 0;
+  }
+}

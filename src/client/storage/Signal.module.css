@@ -1,0 +1,112 @@
+.root {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.signal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  line-height: 1;
+  color: var(--dsw-alias-label-secondary);
+  min-height: 20px;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--lf-radius-token);
+  background: none;
+  cursor: default;
+}
+
+.signal[data-dot] {
+  width: 20px;
+  height: 20px;
+  margin: 0 -4px;
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.signal[data-state='ok'] {
+  color: var(--lf-tone-success-fg);
+}
+
+.signal[data-state='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.signal[data-state='error'] {
+  color: var(--lf-tone-danger-fg);
+}
+
+.signal[data-state='ongoing'] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+@media (hover: hover) {
+  .signal:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.signal:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+  max-width: 280px;
+  padding: 2px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  cursor: default;
+}
+
+.title {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.title[data-state='error'] {
+  color: var(--lf-tone-danger-fg);
+}
+
+.title[data-state='warning'] {
+  color: var(--lf-tone-warning-fg);
+}
+
+.detail {
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* Touch: a status dot that opens details is a 44px target. */
+@media (pointer: coarse), (max-width: 834px) {
+  .signal {
+    min-height: var(--lfs-tap, 44px);
+  }
+
+  .signal[data-dot] {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    margin: 0;
+  }
+}
