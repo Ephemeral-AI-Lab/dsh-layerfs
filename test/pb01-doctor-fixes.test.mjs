@@ -15,7 +15,7 @@ const out = mkdtempSync(join(root, 'lib', '.test-pb01-doctor-fixes-'))
 
 let testDoctorState = null
 globalThis.__pb01DoctorState = () => testDoctorState
-if (!globalThis.document) globalThis.document = { body: {}, addEventListener: () => {} }
+if (!globalThis.document) globalThis.document = { body: {} }
 
 const testPlugin = {
   name: 'pb01-doctor-stubs',

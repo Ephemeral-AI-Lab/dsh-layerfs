@@ -6,12 +6,12 @@
  * `sandbox.list` row until `sandbox.get` answers.
  */
 import clsx from 'clsx'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { usePageReading } from '../storage/PaneBar.tsx'
 import { writeFilesPlace } from '../storage/tabs.ts'
 import { LinkButton, LoadError, Loading, Notice, Page, PageHead, Refusal, touchLinks } from '../ui/index.tsx'
-import { TabBar } from '../ui/TabBar.tsx'
+import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import { useMachinesContext } from './context.tsx'
 import { useDetailTab } from './detail-tabs.ts'
 import { SandboxGlyph } from './icons.tsx'
@@ -47,6 +47,8 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
     ...(hasLog ? [{ value: 'log' as const, label: t('tabDaemonLog') }] : []),
   ]
   const [tab, setTab] = useDetailTab('sandbox', name, tabs.map((x) => x.value), 'overview')
+  const tabPanel = useRef<HTMLDivElement | null>(null)
+  useTabEnter(tabPanel, tab)
   const [focus, setFocus] = useState<{ ws: string, n: number } | null>(null)
   const [removing, setRemoving] = useState(false)
   const ids = useId()
@@ -167,7 +169,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
       )}
 
       {tab === 'overview' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
           <SandboxOverview
             name={name}
             machine={machine}
@@ -190,7 +192,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
           />
         </div>
       ) : tab === 'files' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
           <InspectFiles
             kind="sandbox"
             name={name}
@@ -203,7 +205,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
           />
         </div>
       ) : tab === 'log' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
           <LogPane
             kind="sandbox"
             name={name}
@@ -214,7 +216,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
           />
         </div>
       ) : (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-terminals-panel`} aria-labelledby={`${ids}-terminals`} data-sandbox-terminals>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-terminals-panel`} aria-labelledby={`${ids}-terminals`} data-sandbox-terminals>
           {uiState === 'stopped' || uiState === 'machineDown' ? (
             <SandboxTerminals
               info={info}

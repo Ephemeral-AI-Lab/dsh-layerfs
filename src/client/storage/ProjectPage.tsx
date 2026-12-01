@@ -14,7 +14,7 @@ import { EmptyState } from '../files/States.tsx'
 import type { Translate } from '../files/types.ts'
 import { errorCode, useQuery } from '../files/use-query.ts'
 import { Card, Fact, Facts, LoadError, Loading, MoreMenu, Refusal, Section } from '../ui/index.tsx'
-import { TabBar } from '../ui/TabBar.tsx'
+import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
 import { refusalLabels } from './parts.tsx'
@@ -68,6 +68,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
   const tick = localTick + refreshKey
   const [open, setOpen] = useState<{ branch?: string, pin?: string, path?: string, n: number }>({ n: 0 })
   const panelRef = useRef<HTMLDivElement | null>(null)
+  useTabEnter(panelRef, tab)
   // The Files and History panes fill the room the page leaves: the chrome above
   // them is taller on a phone and a tablet than the old 100vh - 156px assumed,
   // so measure the panel's top and give it the rest of the pane. The height is

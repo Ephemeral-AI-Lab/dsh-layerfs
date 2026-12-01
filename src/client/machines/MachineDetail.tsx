@@ -11,13 +11,13 @@
  * has no power button.
  */
 import clsx from 'clsx'
-import { useEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import {
   Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction, useStartDoctor } from '../doctor/Doctor.tsx'
 import { LinkButton, MoreMenu, Notice, Page, PageHead, Refusal, StateChip, refusalOf, touchLinks, usePressGuard } from '../ui/index.tsx'
-import { TabBar } from '../ui/TabBar.tsx'
+import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import { DiskLine, attentionOf, blockedOf, glyphOs } from './Board.tsx'
 import { useMachinesContext } from './context.tsx'
 import { MachineGlyph, MachinesGlyph, PowerGlyph } from './icons.tsx'
@@ -167,6 +167,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     : machineTabs({ images: hasImages, files: hasFiles, log: hasLog })).map((value) => ({ value, label: labels[value] }))
   const hasSandboxTab = tabs.some((x) => x.value === 'sandboxes')
   const [tab, setTab] = useDetailTab<MachineTab>('machine', m.name, tabs.map((x) => x.value), 'overview')
+  const tabPanel = useRef<HTMLDivElement | null>(null)
+  useTabEnter(tabPanel, tab)
   const ids = useId()
   const worker = observed.offered ? workerLine(observed.read?.stats, t) : null
   const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton> : null
@@ -393,7 +395,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       </TabWarnings>
 
       {tab === 'files' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
           {notices}
           <InspectFiles kind="machine" name={m.name} label={t('filesOf', { name })} onOpenLog={hasLog ? () => setTab('log') : undefined} logTab={hasLog ? t('mTabLog') : undefined}
             onOpenSandboxLog={view.features?.inspect?.sandboxLog === true ? (folder) => {
@@ -411,7 +413,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             }} />
         </div>
       ) : tab === 'log' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
           {notices}
           {host ? <HostLogs m={m} /> : (
             <LogPane kind="machine" name={m.name} label={t('workerLogOf', { name })}
@@ -419,25 +421,25 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
           )}
         </div>
       ) : tab === 'terminals' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-terminals-panel`} aria-labelledby={`${ids}-terminals`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-terminals-panel`} aria-labelledby={`${ids}-terminals`}>
           {notices}
           <HostWorkspaces m={m} view={view} host={hostTitle} onOpenFiles={hasFiles ? () => setTab('files') : undefined} />
         </div>
       ) : tab === 'machines' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-machines-panel`} aria-labelledby={`${ids}-machines`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-machines-panel`} aria-labelledby={`${ids}-machines`}>
           {notices}
           <HostMachines m={m} go={go} onAddStore={onAddStore}
             newMachine={<Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setNewMachine(true)}>{t('newMachine')}</Button>} />
         </div>
       ) : tab !== 'overview' ? (
-        <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
+        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
           {notices}
           {tab === 'sandboxes' ? <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />
             : tab === 'stores' ? (storesTab ? storesTab(m.name) : <StoresTab m={m} view={view} onAddStore={onAddStore} />)
             : <ImagesTab m={m} taken={view.sandboxes.map((b) => b.name)} canCreate={canSandbox} />}
         </div>
       ) : (
-      <div className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
+      <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-overview-panel`} aria-labelledby={`${ids}-overview`}>
         <div className={css.ovHead}>{machineHead}</div>
         <MachineOverview m={m} view={view} live={live} pending={pending} onDisk={hasDisk ? () => setSpaceOpen(true) : null}
           onNewMachine={() => setNewMachine(true)}

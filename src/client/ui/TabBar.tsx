@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { StatusDot } from './StatusDot.tsx'
-import { prefersReducedMotion } from '../storage/motion.tsx'
+import { EASE_OPEN, FADE_MS, motionMs, reducedMotion as stillMotion } from './flip.ts'
 import clsx from 'clsx'
 
 import css from './TabBar.module.css'
@@ -53,16 +53,8 @@ export function keptInSight(tab: { left: number, width: number }, bar: { scrollL
   return null
 }
 
-// The motion scale of ui/flip.ts (EASE_OPEN, FADE_MS, motionMs('tab')), kept here so that importing
-// the bar never runs flip.ts's document listeners (unit tests render it with a stub document).
-const EASE_OPEN = 'cubic-bezier(0.32, 0.72, 0, 1)'
-const FADE_MS = 150
 /** A slide's length: 280 ms, 420 ms on a phone or touch layout, 70% when the arrow keys drive it. */
-const slideMs = (keyboard: boolean): number => {
-  const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse), (max-width: 834px)').matches
-  return Math.round((touch ? 420 : 280) * (keyboard ? 0.7 : 1))
-}
-const stillMotion = (): boolean => prefersReducedMotion() || typeof Element === 'undefined' || !('animate' in Element.prototype)
+const slideMs = (keyboard: boolean): number => motionMs('tab', keyboard)
 
 /** Where the indicator sits under a tab: the old underline's box (8 px in from each side), in the track's coordinates. */
 interface Span { x: number, w: number }

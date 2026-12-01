@@ -20,7 +20,7 @@ import { cardJob } from '../storage/model.ts'
 import { BucketGlyph, refusalLabels } from '../storage/parts.tsx'
 import type { StorageJob } from '../storage/types.ts'
 import { ConfirmDialog, Empty, LoadError, Loading, Page } from '../ui/index.tsx'
-import { TabBar } from '../ui/TabBar.tsx'
+import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import type { DoctorT } from './locale.ts'
 import { allOffWhy, allPlan, headOf, tabOf, tabsOf, viewOf, TABS, type RowFix, type TabKey, type Thing } from './model.ts'
 import { Btn, Detail, Node, Row, StatusSignal, type RowContext } from './Row.tsx'
@@ -60,6 +60,8 @@ function Body({ api, t, ts, refreshKey, jobs, dismissed, jobNow, onJobRetry, onJ
   usePageReading(doctor.loading)
   const { state } = doctor
   const [tab, setTab] = useState<TabKey>('machines')
+  const tabPanel = useRef<HTMLDivElement | null>(null)
+  useTabEnter(tabPanel, tab)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [flash, setFlash] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{ thing: Thing, fix: RowFix } | null>(null)
@@ -205,7 +207,7 @@ function Body({ api, t, ts, refreshKey, jobs, dismissed, jobNow, onJobRetry, onJ
             id: `${panel}-tab-${x.key}`, controls: panel, fid: `tab:${x.key}`,
           }
         })} />
-      <div className={css.card} role="tabpanel" id={panel} aria-labelledby={`${panel}-tab-${tab}`} data-rows="">
+      <div ref={tabPanel} className={css.card} role="tabpanel" id={panel} aria-labelledby={`${panel}-tab-${tab}`} data-rows="">
         {rows.length ? rows.map((x) => <div key={x.key} className={css.group}><Node thing={x} depth={0} ctx={ctx} /></div>) : <p className={css.none}>{w.t('dpTabEmpty')}</p>}
       </div>
 

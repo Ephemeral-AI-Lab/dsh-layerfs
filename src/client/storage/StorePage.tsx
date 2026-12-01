@@ -6,7 +6,7 @@
  * wrote it, its health and details. Projects: one card per project. Backups
  * (SQLite) or Machines (PostgreSQL: where its Sandboxes run).
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { DoctorAction } from '../doctor/Doctor.tsx'
@@ -16,7 +16,7 @@ import { useProjectMachines } from '../projects/hooks.ts'
 import { useQuery } from '../ui/use-query.ts'
 import { DangerButton, Empty, Notice, PageHead, StateChip } from '../ui/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { TabBar } from '../ui/TabBar.tsx'
+import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import { useHostEvents } from './hooks.ts'
 import { JobPanel, OpPanel } from './JobProgress.tsx'
 import type { StorageT } from './locale.ts'
@@ -82,6 +82,8 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const kind = s?.kind ?? 'sqlite'
   const tabs = storeTabs(kind)
   const [tab, setTab] = useDetailTab<StoreTab>('store', name, tabs, 'overview')
+  const tabPanel = useRef<HTMLDivElement | null>(null)
+  useTabEnter(tabPanel, tab)
   const [eventTick, setTick] = useState(0)
   const tick = eventTick + refreshKey
   useHostEvents(api, ['storage', 'storage-job', 'layerfs-workspaces-changed'], () => setTick((n) => n + 1), { coalesceMs: 2000 })
@@ -166,7 +168,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
           controls: `${ids}-${x}-panel`,
         }))} />
 
-      <div className={tabCss.panelArea} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
+      <div ref={tabPanel} className={tabCss.panelArea} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {tab === 'projects' ? (
           <StoreProjects api={api} store={{ name: s.name, kind: s.kind, state: s.state }} names={s.projects} projects={projects.data?.projects} stored={typeof stats.data?.stored_bytes === 'number' ? stats.data.stored_bytes : null} unread={!stats.data && !!stats.error}
             stores={view.stores} fleet={machines.data?.available ? machines.data : null} t={t} now={now} tick={tick}
