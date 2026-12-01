@@ -15,7 +15,8 @@ import { parseTag, type LogsOutputAnswer } from '../../shared/logs.ts'
 import type { TrajectoryAnswer, TrajectoryDetail } from '../../shared/trajectory.ts'
 import type { ViewProps } from './FileViews.tsx'
 import type { Translate } from './locale.ts'
-import { execWords, sanitizeCommand, stamp, type MapEvent } from './model.ts'
+import { execWords, sanitizeCommand, type MapEvent } from './model.ts'
+import { clockTime } from '../ui/locale-sync.ts'
 import css from './workspace-terminal.module.css'
 
 /** Newest entries kept on screen. */
@@ -148,7 +149,7 @@ export function WorkspaceTerminal({ api, t, events: all, wsName, now, agentName,
             const shown = typed ? sanitizeCommand(typed, wsName) : words
             return (
               <div key={entry.key} className={css.entry} style={{ ['--lane' as string]: laneOf(first.agent) }}
-                title={`${agentName(first.agent)} · ${stamp(first.start)}${typed ? `\n${typed}` : ''}`}>
+                title={`${agentName(first.agent)} · ${clockTime(first.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}${typed ? `\n${typed}` : ''}`}>
                 <pre className={css.command}><span className={css.prompt}>$</span>{shown ?? <span className={css.dim}>{t('wsCommandNotKept')}</span>}</pre>
                 {running ? (
                   <div className={css.waiting}>{!reduced && Math.floor((now - lastCall.start) * 1.8) % 2 === 1 ? null : <span className={css.cursor} />}</div>

@@ -15,6 +15,8 @@ import { makeReceipt, renderCall, savedFields } from './call-words.ts'
 import { RAW_DIR } from './call-output.ts'
 import { displayKind, RECEIPT_META_FIELD, receiptAggregateLines, versionEffect, type ReceiptMeta } from '../../shared/trajectory.ts'
 import { rootOf } from '../folder.ts'
+import { hostNameFor } from '../../shared/host-machine.ts'
+import { targetOfCall, type ReceiptTarget } from '../../shared/bindings.ts'
 export { receiptAggregateLines, RECEIPT_META_FIELD, type ReadCount, type ReceiptMeta } from '../../shared/trajectory.ts'
 
 export interface VersionLink { kind: 'Commit' | 'Layer'; id: string; effect: 'created' | 'unchanged' | 'referenced' }
@@ -43,6 +45,12 @@ export interface Invocation {
   execId?: string; exit?: number | null
   /** Arrived through a session store import: never in this machine's call log. */
   imported?: true
+  /**
+   * What the call ran on (docs/specs/workspace-bindings.md §5): its words and
+   * trace context here, completed from the session's binding events when the
+   * receipt is recorded. Written once, never recomputed; absent when unknown.
+   */
+  target?: ReceiptTarget
 }
 export interface TraceIdentity {
   origin: 'tool' | 'host'; sessionId: string; project: string; turn?: number; toolCallId?: string
@@ -201,6 +209,16 @@ export function fastForwardOfOutput(output: CallOutput | { missing: true } | und
  * `exit` is the exec exit code and `fastForward` a merge's `fast_forward`, both
  * from the call's stored output, when the caller has it.
  */
+/** This computer's host machine name, for a `--host` mount's place. */
+const HOST = hostNameFor(process.platform) ?? 'linux-host'
+
+/** A receipt's target from the call's words and its trace context's Workspace (spec §5); none for an internal write. */
+export function callTarget(operation: string, argv: readonly string[] | undefined, identity: Pick<TraceIdentity, 'workspace' | 'internal'>): { target?: ReceiptTarget } {
+  if (identity.internal) return {}
+  const target = targetOfCall(operation, argv, identity.workspace, HOST)
+  return target ? { target } : {}
+}
+
 export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: string, exit?: number, fastForward?: boolean): Invocation {
   const operation = operationOf(line.argv)
   const targetKnown = operation !== 'workspace.commit' || (!!identity.workspace && line.argv[2] === identity.workspace)
@@ -217,6 +235,7 @@ export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: str
     at: line.at, ms: line.ms, argv: portableArgv(line.argv),
     ...(line.tag ? { tag: line.tag } : {}), ...(code ? { code } : {}), ...(kind ? { kind } : {}),
     ...execFacts(operation, exit),
+    ...callTarget(operation, line.argv, identity),
   }
 }
 
@@ -429,6 +448,7 @@ export async function traceInvocation<T>(operation: string, run: (tag?: string) 
       ...(words ? { argv: portableArgv(words) } : {}),
       ...(tag ? { tag } : {}), ...(code ? { code } : {}), ...(kind ? { kind } : {}),
       ...execFacts(operation, error ? undefined : (result as any)?.exit_code, error ? undefined : (result as any)?.exec),
+      ...callTarget(operation, words, trace),
     }
     // History first: a mutation, any refusal/unknown, and every agent command get
     // their receipt. A successful host read is observation: it folds into the

@@ -25,7 +25,26 @@ import { compactRaw, hasOutput, RAW_DIR, RAW_SETTLE_MS, readOutput, validOutputT
 /** Finished raw outputs are compacted into records at most this often. */
 const COMPACT_MS = 10_000
 import type { Checkpoint } from '../sessions/state.ts'
-import { callsSince, listArgs, matches, projectCalls, readCalls, resetCalls, type CallPage } from './source.ts'
+import { callsSince, listArgs, matches, projectCalls, readCalls, resetCalls, type CallPage, type ProjectPlaces } from './source.ts'
+import { foldWorkspaces, type BindingEvent } from '../../shared/bindings.ts'
+
+/**
+ * Where a project's sessions on this host worked, from their binding events:
+ * their own Sandboxes and every Workspace handle with its mount window.
+ * Sessions without events add nothing (the `sandbox create` scan covers them).
+ */
+async function projectPlaces(ctx: Context, project: string): Promise<ProjectPlaces> {
+  const persistence = ctx.get('sessionPersistence' as never) as any
+  if (typeof persistence?.readBindingEvents !== 'function') return {}
+  const bindings = (ctx.get('layerfsSessions' as never) as any)?.state?.read?.().sessions ?? {}
+  const ids = Object.values(bindings as Record<string, any>).filter((b) => b?.project === project).map((b) => String(b.sessionId))
+  const events: BindingEvent[] = (await Promise.all(ids.map((id) => Promise.resolve(persistence.readBindingEvents(id)).catch(() => [])))).flat()
+  if (!events.length) return {}
+  const sandboxes = new Set<string>()
+  for (const e of events) if (e.own && e.place?.kind === 'sandbox' && e.place.sandbox) sandboxes.add(e.place.sandbox)
+  const handles = foldWorkspaces(events).map((ws) => ({ handle: ws.handle, from: ws.mountedAt, ...(ws.unmountedAt !== undefined ? { to: ws.unmountedAt } : {}) }))
+  return { sandboxes: [...sandboxes], handles }
+}
 
 export const name = 'dsh-layerfs-logs'
 export const inject = ['layerfs', 'layerfsRemote']
@@ -96,6 +115,7 @@ export async function label(ctx: Context, lines: readonly CallLine[], outputs?: 
         ...(Number.isInteger(turn) ? { turn } : {}),
         ...(typeof receipt?.toolCallId === 'string' ? { toolCallId: receipt.toolCallId } : {}),
         ...(checkpoint ? { checkpoint: checkpointLabel(checkpoint, !!checkpoint.commit && checkpoint.changed > 0) } : {}),
+        ...(receipt?.target && typeof receipt.target === 'object' ? { target: receipt.target } : {}),
       }
       out.push({ ...line, dsh, ...stored(line) })
       continue
@@ -238,7 +258,7 @@ export function apply(ctx: Context): void {
       if (!/^[^/\s]+\/[^/\s]+$/.test(project)) throw Object.assign(new Error('logs.project needs a project, <store>/<project>'), { code: 'InvalidInput' })
       const known = Array.isArray(args?.sandboxes) ? args.sandboxes.filter((s: unknown): s is string => typeof s === 'string' && !!s) : []
       const limit = Number.isFinite(args?.limit) ? Math.max(1, Math.min(2000, Math.floor(args.limit))) : 500
-      const page = await projectCalls(ctx.layerfs, project, known, limit)
+      const page = await projectCalls(ctx.layerfs, project, known, limit, undefined, await projectPlaces(ctx, project))
       return { ...page, lines: await label(ctx, page.lines, ctx.layerfs.outputs) }
     },
     'logs.output': async (args: any): Promise<LogsOutputAnswer> => {

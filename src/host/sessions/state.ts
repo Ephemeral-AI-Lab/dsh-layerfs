@@ -96,7 +96,7 @@ export interface Mirror {
   count: number
   segments: { readonly file: string, readonly from: number, readonly to: number }[]
   /** Version-3 archives: what the confirmed save holds of each stream, so the next save appends. */
-  streams?: { readonly log: StreamMark, readonly invocations: StreamMark }
+  streams?: { readonly log: StreamMark, readonly invocations: StreamMark, readonly bindings?: StreamMark }
   updatedAt: number
   error?: string
 }

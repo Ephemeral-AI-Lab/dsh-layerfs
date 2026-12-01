@@ -206,16 +206,39 @@ Sandboxes tab, which follows the same event filtered by project instead of root
 session. A hidden page reads nothing until it is shown.
 
 Time: calls are written to the log when they finish, so the map replays rather
-than streams. The replay clock keeps real order but paces calls so each can be
-watched: idle gaps shrink to one second, every call lasts 1.4–6 s on the
-replay, and one agent's back-to-back calls get their own windows 0.25 s apart
-(the push delays everything after it, so order across agents is kept). The
-replay ends 2.4 s after the last call (result travel plus fade) so it comes to rest. Controls are
-Play/Pause (Play again at the end), Replay from the start, Live, and a scrubber
-under the map with one thin row of call bars per agent. Live keeps the playhead at the end and plays each
-call as it is appended. The view opens at Live while any agent is running,
-otherwise at the end, paused. `prefers-reduced-motion` turns packets, ripples, the
-whales' bob and fades off: a running call shows its lit path, then its result colour.
+than streams.
+
+Step clock (`stepClock` in `model.ts`): the replay follows uniform steps, not
+time. Each call gets one step in start order, every step `STEP_S` (1.2 s at
+1×) long; calls from different agents whose real spans overlapped start in the
+same step (a wave: a call joins the newest step when its agent has none there
+and it overlapped one that has), and a run of one agent's consecutive reads
+(`isWrite` false; broken by a write, a new turn or a real gap over a minute)
+folds into one step. A call holds its target until the step of the first call
+that started after it ended, or the end, so a long build stays open across
+steps and results come home in their true order. Only each event's
+`start`/`end` change: `phaseOf` and the drawing are the same. Real gaps take
+no replay time; each step keeps its real start, the gap since the step before
+and how long nothing ran before it, and `wallAt` reads real time from the
+steps (a playhead before an idle gap reads as the end of the calls before it).
+The replay ends `TAIL_S` after the last step so it comes to rest.
+
+Controls are Play/Pause (Play again at the end), Replay from the start, speed
+1× · 2× · 4× · 8× (steps per `STEP_S`), Live, and a playback bar under the map:
+‹ › (and ← / → while the map or the bar has focus) step back and forward,
+paused; the scrubber; **Step n / total** with the step's real clock time and
+gap. Above the scrubber the strip has one equal cell per step and agent (a
+paler run while a long call stays open, red for a refused call, a pale cell
+for folded reads) and marks: **turn n** where a main agent's turn starts, ◆ at
+a checkpoint (an answered save), ***n* min idle** where a real gap over 60 s
+comes before a step, ***n* reads** for a folded run, as many as fit (turns
+first); hovering a step shows its real time and gap. Activity rows and a call's
+detail keep real time and duration (folded reads are one row; the detail lists
+each read). Live appends new calls as steps and keeps the playhead at the end;
+more than 3 steps behind, it plays faster to catch up. The view opens at Live
+while any agent is running, otherwise at the end, paused. `prefers-reduced-motion`
+turns packets, ripples, the whales' bob and fades off: a running call shows its
+lit path, then its result colour.
 
 Each sandbox card shows its machine's mark (the macOS/Linux host machine, Docker, Lima,
 Apple Container, microsandbox, from `GET /api/machines`), its name and status;

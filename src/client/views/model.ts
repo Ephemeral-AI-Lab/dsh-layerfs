@@ -3,7 +3,8 @@
  * the root of a subagent tree, and the Sandbox map built from the session
  * binding and the agents' call log lines. No React, no host calls.
  */
-import type { CallLine } from '../../shared/logs.ts'
+import { isWrite, type CallLine, type CallLabel } from '../../shared/logs.ts'
+import { foldWorkspaces, type BindingEvent, type BindingPlace } from '../../shared/bindings.ts'
 
 /** The bits of a DSH session summary the views read (`ctx.sessions.list`'s `byId` rows). */
 export interface SessionRow {
@@ -135,7 +136,32 @@ export interface MapBinding {
   executionState?: string
 }
 
-export interface MapWorkspace { id: string, name: string, branch?: string }
+export interface MapWorkspace {
+  id: string
+  name: string
+  branch?: string
+  /** Where its latest recorded mount put it (binding events; absent for a session without them). */
+  place?: BindingPlace
+  /** LayerFS's own Workspace id, when the mount answer gave one. */
+  wsId?: string
+}
+
+/**
+ * One Workspace mount from the session tree's binding events
+ * (docs/specs/workspace-bindings.md §6), in wall time (ms since the epoch).
+ */
+export interface MapMount {
+  /** The handle, `<sandbox>:<name>` (`host:<name>` on this computer). */
+  id: string
+  wsId?: string
+  place?: BindingPlace
+  branch?: string
+  sessionId: string
+  own?: true
+  from: number
+  /** When an unmount or close ended it; absent while mounted. */
+  to?: number
+}
 /** The Sandboxes open at `at` (a project's `/api/projects/<key>/sandboxes`, read then), as the map reads them. */
 export interface LiveSandboxes {
   /** When the list was read, ms since the epoch. */
@@ -153,6 +179,8 @@ export interface MapSandbox {
   reserved?: number
   /** Those Workspaces themselves: listed on the card as the machine page and `sandbox get` list them (B2 #2), off the flow. */
   own?: MapWorkspace[]
+  /** What kind of place this is, when binding events say: this computer (`host`), a machine, or a Sandbox. */
+  place?: BindingPlace['kind']
 }
 
 /**
@@ -162,7 +190,7 @@ export interface MapSandbox {
  */
 export const isSessionWorkspace = (id: string | undefined): boolean => !!id && /^dsh-[0-9a-z]{1,20}:main$/.test(id)
 
-/** One call placed on the replay clock (seconds). */
+/** One call placed on the replay clock (seconds; `stepClock`). `at` and `ms` stay real. */
 export interface MapEvent {
   id: string
   agent: string
@@ -172,6 +200,11 @@ export interface MapEvent {
   ms: number
   start: number
   end: number
+  /** Its step (0-based) and the step its result comes home in. */
+  step?: number
+  resultStep?: number
+  /** One of a run of reads folded into one step: the run's first call and its size. */
+  folded?: { id: string, n: number }
   branch?: string
   ws?: string
   sandbox?: string
@@ -188,8 +221,12 @@ export interface SandboxMapModel {
   branches: string[]
   sandboxes: MapSandbox[]
   events: MapEvent[]
-  /** Replay length in seconds. */
+  /** The replay's steps (`stepClock`), each `STEP_S` long. */
+  steps: MapStep[]
+  /** Replay length in seconds: every step plus the tail. */
   duration: number
+  /** Every Workspace mount the binding events record, oldest first; absent without events (older sessions). */
+  mounts?: MapMount[]
 }
 
 /** Live shows only the Branches active this recently (wall time, ms). */
@@ -234,52 +271,171 @@ export function recentBranchModel(model: SandboxMapModel, nowMs: number, keep: I
 }
 
 /**
- * The wall-clock time (ms since the epoch) at replay time `t`: how far the
- * calls started by `t` had run. Idle gaps are shortened on the replay clock, so
- * a playhead in a gap reads as the end of the call before it.
- * -Infinity before the first call.
+ * The wall-clock time (ms since the epoch) at replay time `t`, from the steps:
+ * the playhead moves from its step's start toward the next step's, but no
+ * further than the calls started by then had run, so a playhead before an
+ * idle gap reads as the end of the calls before it. -Infinity before the first
+ * step; after the last, the end of the last call.
  */
-export function wallAt(model: Pick<SandboxMapModel, 'events'>, t: number): number {
-  let wall = -Infinity
-  for (const e of model.events) {
-    if (e.start > t) continue
-    const span = e.end - e.start
-    wall = Math.max(wall, e.at + (span > 0 ? Math.min(1, (t - e.start) / span) : 1) * e.ms)
-  }
-  return wall
+export function wallAt(model: Pick<SandboxMapModel, 'steps'>, t: number): number {
+  const steps = model.steps ?? []
+  if (!steps.length || t < 0) return -Infinity
+  const k = Math.min(steps.length - 1, Math.floor(t / STEP_S))
+  const frac = Math.max(0, Math.min(1, (t - k * STEP_S) / STEP_S))
+  return steps[k].at + frac * (steps[k].until - steps[k].at)
 }
 
-/** Idle gaps longer than this (ms) are shortened to it on the replay clock. */
-export const MAX_GAP_MS = 1000
-/** Shortest replay window of a call, seconds: one request lap plus its result. */
-export const MIN_CALL_S = 1.4
-/** Longest replay window of a call, seconds: a ten-minute build does not hold the replay. */
-export const MAX_CALL_S = 6
-/** Pause between one agent's back-to-back calls on the replay clock, seconds. */
-export const CALL_GAP_S = 0.25
+/** Replay seconds per step at 1×: every step (a call, a wave, a run of reads) gets the same time. */
+export const STEP_S = 1.2
+/** A real gap longer than this (ms) before a step is marked idle on the strip; it takes no replay time. */
+export const IDLE_MARK_MS = 60_000
+/** Where in its step the playhead stops when stepped or scrubbed to a step: its requests have landed. */
+export const STEP_LAND_S = 0.7
+
+/** Calls that save a Branch (counted on its pill, and marked ◆ on the strip). */
+export const SAVE_METHODS: ReadonlySet<string> = new Set(['workspace.commit', 'commit.create', 'branch.merge'])
+
+/** One step of the replay: a call, a wave of calls that overlapped, or one agent's run of reads. */
+export interface MapStep {
+  /** When its first call started (ms since the epoch). */
+  at: number
+  /** How far real time reads at the end of the step: the next step's start, or the end of the calls started by then if sooner. */
+  until: number
+  /** Real time since the step before started (0 for the first). */
+  gapMs: number
+  /** Real time nothing ran before this step (0 when a call was still running). */
+  idleMs: number
+  /** A main agent's turn that starts here. */
+  turn?: number
+  /** A save (checkpoint Commit, Workspace commit, merge) starts here. */
+  checkpoint?: true
+}
+
+/** Where `stepClock` puts one call. */
+export interface StepCall {
+  step: number
+  /** Replay seconds: `step * STEP_S`. */
+  start: number
+  /** Replay seconds: `resultStep * STEP_S`, when its result leaves for home. */
+  end: number
+  /** The step its result comes home in: that of the first call that started after it ended, or the end (`steps.length`). */
+  resultStep: number
+  /** The call is one of a run of reads by one agent folded into one step: the run's first call (index in `flat`) and its size. */
+  folded?: { first: number, n: number }
+}
+
+type ClockLine = { at: number, ms: number, argv: readonly string[], outcome?: string, dsh?: { turn?: number } }
 
 /**
- * Replay clock: real time minus the part of each idle gap beyond MAX_GAP_MS.
- * @returns seconds since the first call for each `[at, end]`.
+ * Step clock: the replay follows uniform steps, not time. One step per call in
+ * start order, each `STEP_S` long; calls from different agents whose real
+ * spans overlapped start in the same step (a wave); a run of consecutive reads
+ * by one agent (no write, turn change or idle gap between them) folds into one
+ * step. A call holds until the step of the first call that started after it
+ * ended (or the end), so results come home in their true order. Real gaps take
+ * no replay time; the steps keep them (`gapMs`, `idleMs`) for the strip.
+ * The call log dates calls to the second: when every call is on a whole
+ * second, a call counts as ended within the second it ended (so one agent's
+ * quick calls in one second do not look like they overlapped).
+ * @param flat - the map's calls (quiet polls already left out); calls that
+ *   started at the same time keep their order here (log order: finish order).
+ * @param main - agents whose turns mark the strip (all when absent).
  */
-export function replayClock(calls: readonly { at: number, ms: number }[]): (time: number) => number {
-  if (!calls.length) return () => 0
-  const spans = calls.map((c) => [c.at, c.at + Math.max(0, c.ms)] as const).sort((a, b) => a[0] - b[0])
-  const t0 = spans[0][0]
-  const cuts: { from: number, to: number, saved: number }[] = []
-  let edge = spans[0][1]
-  for (const [start, end] of spans.slice(1)) {
-    if (start > edge + MAX_GAP_MS) cuts.push({ from: edge, to: start, saved: start - edge - MAX_GAP_MS })
-    edge = Math.max(edge, end)
-  }
-  return (time: number) => {
-    let saved = 0
-    for (const cut of cuts) {
-      if (time >= cut.to) saved += cut.saved
-      else if (time > cut.from + MAX_GAP_MS) saved += time - cut.from - MAX_GAP_MS
+export function stepClock(flat: readonly { agent: string, line: ClockLine }[], main?: ReadonlySet<string>): { calls: StepCall[], steps: MapStep[] } {
+  const order = flat.map((_, i) => i).sort((a, b) => flat[a].line.at - flat[b].line.at || a - b)
+  const endOf = (i: number) => flat[i].line.at + Math.max(0, flat[i].line.ms)
+  const res = flat.length && flat.every(({ line }) => line.at % 1000 === 0) ? 1000 : 1
+  /** When a call counts as ended, at the log's resolution. */
+  const endedBy = (end: number) => Math.floor(end / res) * res
+  interface Unit { agent: string, members: number[], pos: number, at: number, firstEnd: number, end: number, turn?: number }
+  const units: Unit[] = []
+  const runOf = new Map<string, Unit>()
+  order.forEach((i, pos) => {
+    const { agent, line } = flat[i]
+    const read = !isWrite(line.argv)
+    const turn = line.dsh?.turn
+    const run = runOf.get(agent)
+    if (read && run && turn === run.turn && line.at - run.end <= IDLE_MARK_MS) {
+      run.members.push(i)
+      run.end = Math.max(run.end, endOf(i))
+      return
     }
-    return Math.max(0, (time - t0 - saved) / 1000)
+    const unit: Unit = { agent, members: [i], pos, at: line.at, firstEnd: endedBy(endOf(i)), end: endedBy(endOf(i)), ...(turn !== undefined ? { turn } : {}) }
+    units.push(unit)
+    if (read) runOf.set(agent, unit)
+    else runOf.delete(agent)
+  })
+  for (const unit of units) unit.end = endedBy(unit.end)
+  // Waves: a unit joins the newest step when its agent has none there and it overlapped one that has.
+  const steps: MapStep[] = []
+  const unitStep: number[] = []
+  const lastTurn = new Map<string, number>()
+  let wave: { agents: Set<string>, end: number } | undefined
+  let p = 0, ranUntil = -Infinity
+  for (const unit of units) {
+    if (wave && !wave.agents.has(unit.agent) && unit.at < wave.end) {
+      wave.agents.add(unit.agent)
+      wave.end = Math.max(wave.end, unit.firstEnd)
+    } else {
+      // How long nothing ran before it: the calls before it in start order, by their real spans.
+      for (; p < unit.pos; p++) ranUntil = Math.max(ranUntil, endOf(order[p]))
+      const prev = steps.at(-1)
+      if (prev) prev.until = Math.min(unit.at, Math.max(prev.at, ranUntil))
+      steps.push({ at: unit.at, until: unit.at, gapMs: prev ? unit.at - prev.at : 0, idleMs: Number.isFinite(ranUntil) ? Math.max(0, unit.at - ranUntil) : 0 })
+      wave = { agents: new Set([unit.agent]), end: unit.firstEnd }
+    }
+    const step = steps[steps.length - 1]
+    unitStep.push(steps.length - 1)
+    for (const i of unit.members) {
+      const { agent, line } = flat[i]
+      const turn = line.dsh?.turn
+      // Turn numbers only grow; a checkpoint logged late for an earlier turn marks nothing.
+      if (turn !== undefined && (!main || main.has(agent)) && turn > (lastTurn.get(agent) ?? -Infinity)) {
+        lastTurn.set(agent, turn)
+        step.turn ??= turn
+      }
+      if (line.outcome === 'ok' && SAVE_METHODS.has(methodOf(line.argv))) step.checkpoint = true
+    }
   }
+  const last = steps.at(-1)
+  if (last) { let until = last.at; for (let i = 0; i < flat.length; i++) until = Math.max(until, endOf(i)); last.until = until }
+  const calls: StepCall[] = new Array(flat.length)
+  units.forEach((unit, u) => {
+    // The first unit that started after this one ended: units are in start order.
+    let lo = u + 1, hi = units.length
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (units[mid].at < unit.end) lo = mid + 1; else hi = mid }
+    const step = unitStep[u]
+    const resultStep = Math.max(step + 1, lo < units.length ? unitStep[lo] : steps.length)
+    const folded = unit.members.length > 1 ? { first: unit.members[0], n: unit.members.length } : undefined
+    for (const i of unit.members) calls[i] = { step, start: step * STEP_S, end: resultStep * STEP_S, resultStep, ...(folded ? { folded } : {}) }
+  })
+  return { calls, steps }
+}
+
+/**
+ * The step the playhead is in at replay time `t` (0-based), or `n` once it is
+ * past the last step (at rest, the end).
+ */
+export function stepIndex(t: number, n: number): number {
+  if (n <= 0) return 0
+  if (t >= n * STEP_S) return n
+  return Math.max(0, Math.floor(t / STEP_S))
+}
+
+/**
+ * Where ← (`dir` -1) and → (+1) move the playhead from `t` on `n` steps: to the
+ * landed moment of the step before or after (→ lands the current step first
+ * when its requests are still on their way), past the last step to the end.
+ */
+export function stepTarget(t: number, n: number, dir: -1 | 1): number {
+  if (n <= 0) return 0
+  const k = stepIndex(t, n)
+  const land = (i: number) => i * STEP_S + STEP_LAND_S
+  if (dir > 0) {
+    if (k < n && t < land(k) - 1e-6) return land(k)
+    return k + 1 >= n ? n * STEP_S + TAIL_S : land(k + 1)
+  }
+  return land(Math.max(0, Math.min(n, k) - 1))
 }
 
 const methodOf = (argv: readonly string[]) => `${argv[0] ?? '?'}.${String(argv[1] ?? '?').replaceAll('_', '-')}`
@@ -317,12 +473,17 @@ export function mergeCalls<L extends CallLine>(kept: readonly L[], fresh: readon
  * calls on the replay clock.
  * @param agents - `agentTree` of the root.
  * @param binding - the root's binding (its branch and workspace are always shown).
- * @param calls - each agent's call log lines.
+ * @param calls - each agent's call log lines, newest first (`mergeCalls`; distinct times may come in any order).
  * @param live - the Sandboxes open now, when known: they and their workspaces
  *   are always shown (unless `seed` is false), and a Sandbox the calls name
  *   that is not among them is closed, unless a call on it is newer than the list.
+ * @param bindings - the session tree's binding events (`session.state`
+ *   `bindings`), when it has any: they say which place (this computer, a
+ *   machine or a Sandbox) each Workspace sits under and keep a Workspace still
+ *   mounted on the map; a call whose receipt recorded a `target` attaches to
+ *   that Workspace. Without them the map reads the call words as before.
  */
-export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly (CallLine & { dsh?: { turn?: number } })[]>>, live?: LiveSandboxes): SandboxMapModel {
+export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly (CallLine & { dsh?: { turn?: number, target?: CallLabel['target'] } })[]>>, live?: LiveSandboxes, bindings?: readonly BindingEvent[]): SandboxMapModel {
   const branches = new Set<string>()
   const sandboxes = new Map<string, MapSandbox>()
   const sandbox = (name: string) => {
@@ -355,20 +516,30 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
     if (open.machine) box.machine = open.machine
     for (const ws of open.workspaces) { if (isSessionWorkspace(ws.id)) reserve(ws.id, ws.branch); else workspace(ws.id, ws.branch) }
   }
+  // Binding events: each Workspace's place (and its machine) from its latest mount. A Workspace
+  // still mounted is drawn even before a call names it; an ended one only gets its place.
+  const folded = bindings?.length ? foldWorkspaces(bindings) : []
+  const placeOf = new Map<string, { place?: BindingPlace, wsId?: string }>()
+  for (const f of folded) {
+    placeOf.set(f.handle, { ...(f.place ? { place: f.place } : {}), ...(f.id ? { wsId: f.id } : {}) })
+    const box = sandbox(f.place?.sandbox ?? f.handle.split(':')[0]!)
+    if (f.place?.machine && !box.machine) box.machine = f.place.machine
+    if (f.place) box.place = f.place.kind
+    if (f.unmountedAt !== undefined) continue
+    if (f.own || isSessionWorkspace(f.handle)) reserve(f.handle, f.branch)
+    else workspace(f.handle, f.branch)
+  }
 
-  const flat = agents.flatMap((agent) => (calls[agent.id] ?? [])
+  // Each agent's lines come newest first (as the page keeps them); read oldest first so calls dated
+  // to the same second keep log order (the order they finished) through the stable sort.
+  const flat = agents.flatMap((agent) => [...(calls[agent.id] ?? [])].reverse()
     .filter((line) => !isQuietCall(line))
     .map((line) => ({ agent: agent.id, line })))
   flat.sort((a, b) => a.line.at - b.line.at)
-  const clock = replayClock(flat.map(({ line }) => line))
+  // Replay pacing: uniform steps, not time (`stepClock`).
+  const { calls: placed, steps } = stepClock(flat, new Set(agents.filter((a) => a.depth === 0).map((a) => a.id)))
+  const idOf = (index: number) => `${flat[index].agent}:${flat[index].line.at}:${index}`
   const events: MapEvent[] = []
-  let duration = 0
-  // Replay pacing: every call keeps its place in real order but gets a window
-  // long enough to watch (MIN_CALL_S..MAX_CALL_S). One agent's calls that did
-  // not overlap in reality do not overlap on the replay either; the push this
-  // costs delays everything after it, so order across agents is kept.
-  let shift = 0
-  const lastOf = new Map<string, { realEnd: number, end: number }>()
   flat.forEach(({ agent, line }, index) => {
     const method = methodOf(line.argv)
     const target = targetsOf(line.argv)
@@ -388,37 +559,75 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
       if (target.sandbox && !sandboxes.has(target.sandbox)) delete target.sandbox
       if (target.branch && !branches.has(target.branch)) delete target.branch
     }
+    // The receipt's target (when recorded) names the Workspace the call ran on, and the Branch
+    // mounted there at that moment: it fills what the words leave out (a handle is reused across mounts).
+    const recorded = line.dsh?.target
+    if (recorded?.workspace && !isSessionWorkspace(recorded.workspace)) {
+      if (!target.ws && line.outcome === 'ok') { target.ws = recorded.workspace; target.sandbox ??= recorded.workspace.split(':')[0]; workspace(recorded.workspace) }
+      if (target.ws === recorded.workspace && !target.branch && recorded.branch && branches.has(recorded.branch)) target.branch = recorded.branch
+    }
+    if (!target.sandbox && recorded?.place?.sandbox && sandboxes.has(recorded.place.sandbox)) target.sandbox = recorded.place.sandbox
     if (target.ws && !target.branch) {
       const ws = sandboxes.get(target.ws.split(':')[0])?.workspaces.find((w) => w.id === target.ws)
       if (ws?.branch) target.branch = ws.branch
     }
     if (line.outcome === 'ok' && target.sandbox && (method === 'sandbox.remove' || method === 'sandbox.close' || method === 'sandbox.create')) sandbox(target.sandbox).closed = method !== 'sandbox.create'
-    const ms = Math.max(0, line.ms)
-    let start = clock(line.at) + shift
-    const prev = lastOf.get(agent)
-    if (prev && prev.realEnd <= line.at && start < prev.end + CALL_GAP_S) {
-      shift += prev.end + CALL_GAP_S - start
-      start = prev.end + CALL_GAP_S
-    }
-    const end = start + Math.min(MAX_CALL_S, Math.max(MIN_CALL_S, clock(line.at + ms) - clock(line.at)))
-    lastOf.set(agent, { realEnd: line.at + ms, end })
-    duration = Math.max(duration, end)
+    const { step, start, end, resultStep, folded: run } = placed[index]
     events.push({
-      id: `${agent}:${line.at}:${index}`, agent, method, outcome: line.outcome, at: line.at, ms: line.ms, start, end, argv: [...line.argv],
+      id: idOf(index), agent, method, outcome: line.outcome, at: line.at, ms: line.ms, start, end, step, resultStep, argv: [...line.argv],
+      ...(run ? { folded: { id: idOf(run.first), n: run.n } } : {}),
       ...(target.branch ? { branch: target.branch } : {}), ...(target.ws ? { ws: target.ws } : {}),
       ...(target.sandbox ? { sandbox: target.sandbox } : {}), ...(typeof line.dsh?.turn === 'number' ? { turn: line.dsh.turn } : {}),
       ...(line.tag ? { tag: line.tag } : {}), ...((line as { output?: boolean }).output ? { output: true } : {}),
     })
   })
+  // A folded read lands in its run's step, ahead of calls that started before it: keep `events` in start order (stable).
+  events.sort((a, b) => a.start - b.start)
   // The binding's workspace may have been mounted before the calls shown.
   for (const box of sandboxes.values()) for (const ws of box.workspaces) if (!ws.branch && ws.id === binding?.ws && binding.branch) ws.branch = binding.branch
+  for (const box of sandboxes.values()) for (const ws of [...box.workspaces, ...(box.own ?? [])]) {
+    const known = placeOf.get(ws.id)
+    if (known?.place) ws.place = known.place
+    if (known?.wsId) ws.wsId = known.wsId
+  }
   if (live) {
     const open = new Set(live.sandboxes.map((b) => b.name))
     const newest = new Map<string, number>()
     for (const e of events) if (e.sandbox) newest.set(e.sandbox, Math.max(newest.get(e.sandbox) ?? 0, e.at))
     for (const box of sandboxes.values()) if (!open.has(box.name) && (newest.get(box.name) ?? 0) < live.at) box.closed = true
   }
-  return { agents, branches: [...branches], sandboxes: [...sandboxes.values()], events, duration: events.length ? duration + TAIL_S : 0 }
+  const mounts: MapMount[] = folded.map((f) => ({
+    id: f.handle, sessionId: f.sessionId, from: f.mountedAt,
+    ...(f.id ? { wsId: f.id } : {}), ...(f.place ? { place: f.place } : {}), ...(f.branch ? { branch: f.branch } : {}),
+    ...(f.own ? { own: true as const } : {}), ...(f.unmountedAt !== undefined ? { to: f.unmountedAt } : {}),
+  }))
+  return { agents, branches: [...branches], sandboxes: [...sandboxes.values()], events, steps, duration: events.length ? steps.length * STEP_S + TAIL_S : 0, ...(folded.length ? { mounts } : {}) }
+}
+
+/** A Workspace as the binding events place it at one moment. */
+export interface PlacedWorkspace {
+  id: string
+  wsId?: string
+  place?: BindingPlace
+  branch?: string
+  own?: true
+  /** Mounted at that moment; false once its unmount (or its Sandbox's end) has passed: drawn dashed. */
+  mounted: boolean
+}
+
+/**
+ * Where each Workspace was at wall time `atMs` (the replay clock's `wallAt`):
+ * its latest mount at or before then, on that mount's place, mounted until the
+ * event that ended it. A Workspace whose Sandbox is gone stays listed, not
+ * mounted. Empty for a map without binding events (the call words decide).
+ */
+export function workspacesAt(model: Pick<SandboxMapModel, 'mounts'>, atMs: number): PlacedWorkspace[] {
+  const latest = new Map<string, MapMount>()
+  for (const m of model.mounts ?? []) if (m.from <= atMs) latest.set(m.id, m)
+  return [...latest.values()].map((m) => ({
+    id: m.id, ...(m.wsId ? { wsId: m.wsId } : {}), ...(m.place ? { place: m.place } : {}), ...(m.branch ? { branch: m.branch } : {}), ...(m.own ? { own: true as const } : {}),
+    mounted: m.to === undefined || m.to > atMs,
+  }))
 }
 
 /**
@@ -520,9 +729,6 @@ export function mountedAt(events: readonly MapEvent[], ws: string, t: number): b
   if (firstMount && !mount) return false
   return !unmount || (!!mount && mount.start > unmount.start)
 }
-
-/** Calls that save a Branch (counted on its pill). */
-export const SAVE_METHODS: ReadonlySet<string> = new Set(['workspace.commit', 'commit.create', 'branch.merge'])
 
 /** Calls sorted by `end`, for "the last one that ended by t" in log time. */
 interface ByEnd { items: MapEvent[] }

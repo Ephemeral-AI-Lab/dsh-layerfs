@@ -146,26 +146,27 @@ LayerFS 调用就是历史视图的那些（`branch list`、`commit list`、`com
 工作区标签（records layout 4 之前叫 Sandbox）回答的是“谁调用了 LayerFS、在哪个分支和哪个 Sandbox 上、返回了什么”。左边是智能体，
 中间是 LayerFS 枢纽和项目的分支，右边是 Sandbox 和它们的 Workspace。每次调用都沿着
 智能体 → 枢纽 → 分支（→ Workspace）走一遍，落点处泛起涟漪，然后以绿色（**结果**（Result））
-或红色（**被拒绝**（Refused））返回。这张图根据调用日志回放对话里的调用。
+或红色（**被拒绝**（Refused））返回。这张图根据调用日志按步回放对话里的调用，而不是按时间：每次调用一步（不同智能体在时间上重叠的调用
+共用一步，同一智能体连续的读取并成一步），每一步一样长，所以十分钟的构建或一小时的空闲都不会拖住回放。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 概况（1） | ***n* 个智能体 · *n* 个分支 · *n* 个 Sandbox**（*n* agent · *n* branch · *n* sandbox） | — | — | 有分支被隐藏时显示 **播放点前 5 分钟活跃，共 *n* 个**（active in the 5 min before the playhead, of *n*） |
+| 概况（1） | ***n* 个智能体 · *n* 个分支 · *n* 个工作区**（*n* agent · *n* branch · *n* Workspace；播放点时地图上的工作区） | — | — | 有分支被隐藏时显示 **播放点前 5 分钟活跃，共 *n* 个**（active in the 5 min before the playhead, of *n*） |
 | **此对话**（This chat）筛选 | 只在有子智能体时出现：只保留这个对话自己的智能体 | 切换 | — | |
-| **播放**（Play）/ **暂停**（Pause）/ **重新播放**（Play again）（2） | 按时间回放调用 | 按下 → 播放或暂停 | — | 没有调用时不可用 |
+| **播放**（Play）/ **暂停**（Pause）/ **重新播放**（Play again）（2） | 一步一步回放调用 | 按下 → 播放或暂停 | — | 没有调用时不可用 |
 | 回放（3） | ↻ | 按下 → 回到开头并播放 | — | |
-| 速度（4） | **1×** · **10×** · **30×** · **100×** | 选择 | — | |
-| **实时**（Live）（5） | 新调用一发生就跟上 | 按下 → 跳到当前时刻并实时播放 | — | 实时状态下圆点闪动 |
+| 速度（4） | **1×** · **2×** · **4×** · **8×**（每 1.2 秒播放的步数） | 选择 | — | |
+| **实时**（Live）（5） | 新调用一发生就跟上，每次调用追加为一步 | 按下 → 跳到当前时刻并实时播放 | — | 实时状态下圆点闪动；落后超过 3 步时加速追赶 |
 | 智能体（6） | 每个智能体（一条鲸鱼，各有一种颜色），带它的状态（**空闲**（Idle）、**工作中**（Working）、**调用中**（Calling）、**完成**（Done）…）、最近一次调用和轮次；按所属对话分组，**此对话**（This chat）标出当前这个 | 悬停或点击 → 追踪它：其他节点变暗，活动里列出它的调用 | 每个智能体一次 `logs.list` (读取：`home log --tag dsh:<session>:`，每页 1000 行，更早的页在后台读) | **另有 *n* 个没有 LayerFS 调用的子智能体**（*n* more subagents without LayerFS calls） |
 | LayerFS 枢纽（7） | **LayerFS**、项目和它的分支数 | 点击 → 所有调用 | — | 有调用在运行时显示忙碌圆环 |
 | 分支标签（8） | 一个分支（`dsh.ef…`），会话自己的分支标为 **此对话**（This chat），以及它的保存次数 | 悬停或点击 → 追踪它 | — | 尚未创建时为虚线 |
-| Sandbox 卡片（9） | 机器标记、名称、已用 Workspace 数（**1/16**）、状态（**运行中**（Active）、**已停止**（Stopped）…）、它的 Workspace；会话自己的 Workspace 显示为 ***名称* 本会话**（*name* this session） | 点击 → 追踪它。点一个智能体挂载的 Workspace → **工作区终端**（Workspace terminal）：在那里运行过什么，附输出 | 机器标记用 `GET /api/machines` (读取：`home get`、`machine list`、`machine get`、`sandbox list`、`store list`)；终端用 `session.trajectory`、`logs.output`（没有 LayerFS 调用） | **尚未创建**（Not created yet）、**未挂载**（Not mounted）、***名称* 已关闭 · 历史已保留**（*name* closed · History kept） |
-| 播放条（10） | **实时**（Live）/ **播放中**（Playing）/ **已暂停**（Paused），每个智能体一条调用带、拖动条、`0:08 / 0:08` | 拖动 → 跳到那个时刻 | — | |
-| **活动**（Activity）（11） | 最新的 50 次调用（方法、目标、智能体和轮次） | 点标题 → 折叠 / 展开（会记住）。点一次调用 → 它的详情（见下）。悬停 → 在图上高亮 | — | **悬停或选择节点、调用以追踪它**（Hover or select a node or call to follow it）、**正在追踪 *名称***（Following *name*）、**此对话还没有 LayerFS 调用**（No LayerFS calls from this conversation yet） |
+| Sandbox 卡片（9） | 位于 **工作区**（Workspaces）*n* 之下（这一栏的标题：播放点时地图上的工作区，没有时为 **暂无工作区**（No Workspaces yet））。机器标记、名称、已用 Workspace 数（**1/16**）、状态（**运行中**（Active）、**已停止**（Stopped）…）、它的 Workspace；会话自己的 Workspace 显示为 ***名称* 本会话**（*name* this session） | 点击 → 追踪它。点一个智能体挂载的 Workspace → **工作区终端**（Workspace terminal）：在那里运行过什么，附输出 | 机器标记用 `GET /api/machines` (读取：`home get`、`machine list`、`machine get`、`sandbox list`、`store list`)；终端用 `session.trajectory`、`logs.output`（没有 LayerFS 调用） | **尚未创建**（Not created yet）、**未挂载**（Not mounted）、***名称* 已关闭 · 历史已保留**（*name* closed · History kept） |
+| 播放条（10） | **实时**（Live）/ **播放中**（Playing）/ **已暂停**（Paused）、‹ ›、步骤带（每个智能体每一步一个等宽格子：长调用保持打开时是一段浅色，被拒绝的调用为红色，并成一步的读取为浅色格子）和它的标记（**第 *n* 轮**（turn *n*）、◆ 检查点、真实间隔超过一分钟时的 **空闲 *n* 分钟**（*n* min idle）、***n* 次读取**（*n* reads））、拖动条、**第 12 / 48 步**（Step 12 / 48）及这一步的真实时刻和距上一步的间隔 | 拖动 → 跳到那一步。‹ › 或 ← / →（地图或播放条有焦点时）→ 上一步 / 下一步，并暂停。悬停在步骤带上 → 那一步的真实时间和间隔 | — | |
+| **活动**（Activity）（11） | 最新的 50 次调用（真实时刻、方法、目标、智能体和轮次；并成一步的读取是一行 ***n* 次读取**（*n* reads）） | 点标题 → 折叠 / 展开（会记住）。点一次调用 → 它的详情（见下）。悬停 → 在图上高亮 | — | **悬停或选择节点、调用以追踪它**（Hover or select a node or call to follow it）、**正在追踪 *名称***（Following *name*）、**此对话还没有 LayerFS 调用**（No LayerFS calls from this conversation yet） |
 
 ![活动下面一次调用的详情](../img/conversation-sandbox-call.png)
 
-调用详情显示智能体和轮次、回放时间里的开始 → 结束、时长、结果和 CLI 写法，然后是它的输出：
+调用详情显示智能体和轮次、真实的开始 → 结束时刻、时长、结果和 CLI 写法（并成一步的读取每次一行，附时间、时长和结果），然后是它的输出：
 `logs.output`（没有 LayerFS 调用：DSH 为自己发起的调用保留的输出）。没有保留输出时显示
 **此调用没有保留输出。**（No output was kept for this call.）；**×** 清除选择。
 

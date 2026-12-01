@@ -166,27 +166,29 @@ The Workspaces tab (named Sandbox before records layout 4) answers "who called L
 came back". Agents are on the left, the LayerFS hub with the project's Branches in the middle,
 Sandboxes and their Workspaces on the right. Every call travels agent → hub → Branch (→
 Workspace), lands with a ripple and returns green (**Result**) or red (**Refused**). The map
-replays the conversation's calls from the call log.
+replays the conversation's calls from the call log in steps, not time: one step per call (calls from
+different agents that overlapped share a step, one agent's run of reads folds into one), every
+step the same length, so a ten-minute build or an hour of idle time does not hold the replay.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Facts (1) | ***n* agent · *n* branch · *n* sandbox** | — | — | **active in the 5 min before the playhead, of *n*** when Branches are hidden |
+| Facts (1) | ***n* agent · *n* branch · *n* Workspace** (the Workspaces on the map at the playhead) | — | — | **active in the 5 min before the playhead, of *n*** when Branches are hidden |
 | **This chat** filter | Only with subagents: keep this conversation's own agent | Toggle | — | |
-| **Play** / **Pause** / **Play again** (2) | Replays the calls in time | Press → plays or pauses | — | Disabled when there are no calls |
+| **Play** / **Pause** / **Play again** (2) | Replays the calls step by step | Press → plays or pauses | — | Disabled when there are no calls |
 | Replay (3) | ↻ | Press → back to the start and play | — | |
-| Speed (4) | **1×** · **10×** · **30×** · **100×** | Pick | — | |
-| **Live** (5) | Follows new calls as they happen | Press → jumps to now and plays live | — | The dot pulses while live |
+| Speed (4) | **1×** · **2×** · **4×** · **8×** (steps per 1.2 s) | Pick | — | |
+| **Live** (5) | Follows new calls as they happen, each appended as a step | Press → jumps to now and plays live | — | The dot pulses while live; more than 3 steps behind, it plays faster to catch up |
 | Agents (6) | Each agent (a whale, one colour each) with its state (**Idle**, **Working**, **Calling**, **Done**…), its last call and turn; grouped under its conversation, **This chat** marks this one | Hover or click → follow it: other nodes dim and Activity lists its calls | `logs.list` per agent (read: `home log --tag dsh:<session>:`, 1000 lines a page, older pages in the background) | ***n* more subagents without LayerFS calls** |
 | LayerFS hub (7) | **LayerFS**, the project and its Branch count | Click → all calls | — | Busy ring while a call runs |
 | Branch pill (8) | A Branch (`dsh.ef…`), **This chat** for the session's own, and its save count | Hover or click → follow it | — | Dashed while not created yet |
-| Sandbox card (9) | Machine mark, name, Workspaces used (**1/16**), state (**Active**, **Stopped**…), its Workspaces; the session's own Workspace reads ***name* this session** | Click → follow it. Click an agent-mounted Workspace → **Workspace terminal**: what ran there, with output | `GET /api/machines` (read: `home get`, `machine list`, `machine get`, `sandbox list`, `store list`) for the machine marks; the terminal: `session.trajectory`, `logs.output` (no LayerFS call) | **Not created yet**, **Not mounted**, ***name* closed · History kept** |
-| Playback (10) | **Live** / **Playing** / **Paused**, a strip of each agent's calls, the scrub bar, `0:08 / 0:08` | Drag → that moment | — | |
-| **Activity** (11) | The newest 50 calls (method, target, agent and turn) | Click the header → fold / unfold (remembered). Click a call → its detail (below). Hover → highlights it on the map | — | **Hover or select a node or call to follow it**, **Following *name***, **No LayerFS calls from this conversation yet** |
+| Sandbox card (9) | Under **Workspaces** *n* (the column's head: the Workspaces on the map at the playhead, **No Workspaces yet** when none). Machine mark, name, Workspaces used (**1/16**), state (**Active**, **Stopped**…), its Workspaces; the session's own Workspace reads ***name* this session** | Click → follow it. Click an agent-mounted Workspace → **Workspace terminal**: what ran there, with output | `GET /api/machines` (read: `home get`, `machine list`, `machine get`, `sandbox list`, `store list`) for the machine marks; the terminal: `session.trajectory`, `logs.output` (no LayerFS call) | **Not created yet**, **Not mounted**, ***name* closed · History kept** |
+| Playback (10) | **Live** / **Playing** / **Paused**, ‹ ›, the step strip (one equal cell per step and agent: a paler run while a long call stays open, red for a refused call, a pale cell for folded reads), its marks (**turn *n***, ◆ a checkpoint, ***n* min idle** for a real gap over a minute, ***n* reads**), the scrub bar, **Step 12 / 48** with the step's real clock time and the gap since the step before | Drag → that step. ‹ › or ← / → (with the map or the bar focused) → the step before / after, paused. Hover the strip → that step's real time and gap | — | |
+| **Activity** (11) | The newest 50 calls (real clock time, method, target, agent and turn; a run of folded reads is one row, ***n* reads**) | Click the header → fold / unfold (remembered). Click a call → its detail (below). Hover → highlights it on the map | — | **Hover or select a node or call to follow it**, **Following *name***, **No LayerFS calls from this conversation yet** |
 
 ![A call's detail under Activity](img/conversation-sandbox-call.png)
 
-A call's detail shows the agent and turn, start → end in replay time, duration, outcome and
-the CLI words, then what it printed: `logs.output` (no LayerFS call: the outputs DSH keeps
+A call's detail shows the agent and turn, its real start → end clock time, duration, outcome and
+the CLI words (for folded reads, one line per read with its time, duration and outcome), then what it printed: `logs.output` (no LayerFS call: the outputs DSH keeps
 for calls it made). **No output was kept for this call.** when none is kept; **×** clears
 the selection.
 

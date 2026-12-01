@@ -4,6 +4,7 @@ import type { LayerfsApi } from '../api.ts'
 import { useQuery } from '../files/use-query.ts'
 import { rootOf, SESSION_POLL_MS, type MapBinding, type SessionRow } from './model.ts'
 import type { BranchKind } from '../../shared/session-branch.ts'
+import type { BindingEvent } from '../../shared/bindings.ts'
 
 /** DSH's session list as an observable (`ctx.sessions.list`). */
 export interface SessionsSource {
@@ -33,6 +34,8 @@ export interface SessionStateView {
   project: string | null
   status: { overlay?: { inode_count?: number, entry_count?: number }, error?: { message: string } } | null
   execution?: { state: string, available: boolean, reason?: string }
+  /** The session tree's binding events, oldest first (docs/specs/workspace-bindings.md); absent for a session without any. */
+  bindings?: readonly BindingEvent[]
 }
 
 /**

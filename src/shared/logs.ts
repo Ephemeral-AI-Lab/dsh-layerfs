@@ -3,6 +3,7 @@
  * A line is LayerFS #659 §4 verbatim; `dsh` is this plugin's label, added by
  * the host's `logs.list` from the session sidecars and never stored in a line.
  */
+import type { ReceiptTarget } from './bindings.ts'
 
 /** Who made the call. This plugin always spawns the CLI, so its own lines are `cli`. */
 export type CallClient = 'cli' | 'node' | 'python' | 'rust'
@@ -42,6 +43,8 @@ export interface CallLabel {
     /** True only for a tag match on a checkpoint whose save created a version. */
     saved: boolean
   }
+  /** The receipt's target (docs/specs/workspace-bindings.md §5): the Workspace and place the call ran on, when recorded. */
+  target?: ReceiptTarget
 }
 
 export interface LabeledLine extends CallLine {

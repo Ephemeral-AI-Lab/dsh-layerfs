@@ -79,9 +79,15 @@ const openLogs = async () => {
     await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'LayerFS', exact: true }).first().click()
     await bar.waitFor({ timeout: 15000 })
   }
-  const logs = bar.getByRole('button', { name: /^Logs\b/ }).first()
-  await logs.waitFor({ timeout: 15000 })
-  await logs.click()
+  // Since the Home redesign (f9bebaf) Logs sits in Home's hero, or the bar's "More" menu elsewhere; an older bar had a button.
+  const button = page.getByRole('button', { name: /^Logs\b/ }).first()
+  if (await button.isVisible().catch(() => false)) await button.click()
+  else {
+    await bar.getByRole('button', { name: /^More\b/ }).first().click()
+    const item = page.getByRole('menuitem', { name: /^Logs\b/ }).first()
+    await item.waitFor({ timeout: 15000 })
+    await item.click()
+  }
   await page.waitForTimeout(1500)
 }
 

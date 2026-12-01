@@ -434,6 +434,8 @@ declared port.
   seam comment in `index.ts` and in this section. Revisit after the DSH
   persistence API settles: then declare the port once, cast at the composition
   root, and keep the guards for older plugins.
+- **Binding events** (`docs/specs/workspace-bindings.md`): `recordBindingEvent`,
+  `readBindingEvents` and `mergeBindingEvents` (store import), each guarded.
 
 ## 11. Durable ownership and lazy execution
 

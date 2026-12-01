@@ -8,15 +8,15 @@
  * or red. Positions are measured per layout; everything that moves is a pure
  * function of the replay clock (docs/specs/conversation-views.md §5).
  */
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type SVGProps } from 'react'
 import clsx from 'clsx'
 import {
-  Button, Checkbox, IconBranchOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  Button, Checkbox, IconBranchOutlineRegular, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, IconUsersOutlineRegular, IconWarningOutlineRegular,
   SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LOGS_EVENT, shellCommand, type LabeledLine, type LogsListAnswer, type LogsOutputAnswer } from '../../shared/logs.ts'
-import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
+import { MachineGlyph, MountGlyph, SandboxGlyph } from '../machines/icons.tsx'
 import { openStorage } from '../projects/navigation.ts'
 import type { MachinesView } from '../machines/model.ts'
 import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
@@ -28,12 +28,13 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { Whale } from './marks.tsx'
 import { WorkspaceTerminal } from './WorkspaceTerminal.tsx'
 import {
-  RESULT_S, RIPPLE_S, TAIL_S, activeAt, agentTree, buildSandboxMap, liveFromMachines, stateWords, recentBranches, onlyBranches, wallAt, countEnded, easeOut, indexEvents, isQuietCall, lastEnded, mergeCalls, mountedAt, phaseOf, requestS, rippleAt, stamp, startedBy, windowAt,
-  type LiveSandboxes, type MapAgent, type MapBinding, type MapEvent, type MapWorkspace, type SandboxMapModel,
+  IDLE_MARK_MS, RESULT_S, RIPPLE_S, STEP_S, TAIL_S, activeAt, agentTree, buildSandboxMap, liveFromMachines, stateWords, recentBranches, onlyBranches, wallAt, countEnded, easeOut, indexEvents, isQuietCall, lastEnded, mergeCalls, mountedAt, phaseOf, requestS, rippleAt, startedBy, stepIndex, stepTarget, windowAt,
+  type LiveSandboxes, type MapAgent, type MapBinding, type MapEvent, type MapStep, type MapWorkspace, type SandboxMapModel,
 } from './model.ts'
 import css from './sandbox.module.css'
-import { dateTime } from '../ui/locale-sync.ts'
+import { clockTime, dateTime } from '../ui/locale-sync.ts'
 import { isHostName } from '../../shared/host-machine.ts'
+import type { BindingEvent } from '../../shared/bindings.ts'
 
 /** Agent hues (`--lane-0` … in sandbox.module.css). */
 const LANES = 6
@@ -239,20 +240,42 @@ function useWallClock(on: boolean, everyMs: number): number {
   return now
 }
 
-/** Replay speeds offered beside Replay (replay seconds per real second). */
-const REPLAY_SPEEDS = ['1', '10', '30', '100'] as const
+/** Replay speeds offered beside Replay: steps played per `STEP_S`. */
+const REPLAY_SPEEDS = ['1', '2', '4', '8'] as const
 type ReplaySpeed = typeof REPLAY_SPEEDS[number]
 
-/** Seconds Live may trail the end while it plays through new calls. */
-const LIVE_LAG_S = 4
+/** Steps Live may trail the newest call before it plays faster to catch up. */
+const LIVE_LAG_STEPS = 3
+/** Fastest catch-up (steps per `STEP_S`). */
+const LIVE_MAX_RATE = 12
+/** Live never trails the newest call by more steps than this: it jumps. */
+const LIVE_MAX_LAG_STEPS = 40
+
+/** A real clock time (hh:mm:ss) in the page's locale. */
+const realTime = (at: number) => clockTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+/** A real gap in the page's words: seconds, minutes or hours. */
+function gapWords(ms: number, t: Translate): string {
+  // The call log dates calls to the second: under one reads as "under a second".
+  if (ms < 1000) return t('gapSub')
+  if (ms < 60_000) return t('gapS', { n: ms < 10_000 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000) })
+  if (ms < 3_600_000) return t('gapMin', { n: Math.round(ms / 60_000) })
+  const h = ms / 3_600_000
+  return t('gapH', { n: h < 10 ? h.toFixed(1) : Math.round(h) })
+}
+function idleWords(ms: number, t: Translate): string {
+  if (ms < 3_600_000) return t('idleMin', { n: Math.round(ms / 60_000) })
+  const h = ms / 3_600_000
+  return t('idleH', { n: h < 10 ? h.toFixed(1) : Math.round(h) })
+}
 
 /**
- * Replay clock: play/pause, scrub, Replay, Live. Live follows the end: when
- * new calls are appended the playhead plays through them at real speed.
+ * Replay clock: play/pause, scrub, step, Replay, Live. Live follows the end:
+ * new calls are appended as steps and the playhead plays through them, faster
+ * while it trails the newest by more than `LIVE_LAG_STEPS`.
  */
 function useClock(duration: number, startLive: boolean) {
   const [t, setT] = useState(duration)
-  // Replay seconds per real second while replaying; Live always follows the end at 1×.
+  // Steps per `STEP_S` while replaying; Live follows the end at 1×, faster to catch up.
   const [speed, setSpeed] = useState<ReplaySpeed>('1')
   const [playing, setPlaying] = useState(startLive && !reducedMotion())
   const [live, setLive] = useState(startLive)
@@ -276,8 +299,13 @@ function useClock(duration: number, startLive: boolean) {
       last = now
       setT((value) => {
         const end = durationRef.current
-        // Live never trails the end by more than `LIVE_LAG_S`, however fast the log grows.
-        const next = Math.min(end, live ? Math.max(value + dt, end - LIVE_LAG_S) : value + dt * Number(speed))
+        let next: number
+        if (live) {
+          // Steps behind the newest call: past `LIVE_LAG_STEPS` it plays faster, and it never trails by more than `LIVE_MAX_LAG_STEPS`.
+          const lag = (end - TAIL_S - value) / STEP_S
+          const rate = lag > LIVE_LAG_STEPS ? Math.min(LIVE_MAX_RATE, 1 + lag - LIVE_LAG_STEPS) : 1
+          next = Math.min(end, Math.max(value + dt * rate, end - TAIL_S - LIVE_MAX_LAG_STEPS * STEP_S))
+        } else next = Math.min(end, value + dt * Number(speed))
         if (next >= end && !live) setPlaying(false)
         return next
       })
@@ -312,14 +340,15 @@ export function SandboxView(props: ViewProps): ReactNode {
   useNoComposer(props.hideComposer, !!state.view?.binding)
   return (
     <Gate state={state} t={t}>
-      {(view, project) => <ChatSandboxMap {...props} t={t} project={project} binding={view.binding} root={state.root} byId={state.byId} title={state.title} label={state.label} />}
+      {(view, project) => <ChatSandboxMap {...props} t={t} project={project} binding={view.binding} bindings={view.bindings} root={state.root} byId={state.byId} title={state.title} label={state.label} />}
     </Gate>
   )
 }
 
-function ChatSandboxMap({ api, t, sessionId, project, binding, root, byId, title, label }: ViewProps & {
+function ChatSandboxMap({ api, t, sessionId, project, binding, bindings, root, byId, title, label }: ViewProps & {
   project: string
   binding: MapBinding
+  bindings?: readonly BindingEvent[]
   root: string
   byId: ReturnType<typeof useRootState>['byId']
   title: (id: string) => string | undefined
@@ -331,7 +360,7 @@ function ChatSandboxMap({ api, t, sessionId, project, binding, root, byId, title
     : label(agent.id) ?? title(agent.id) ?? t('subagent', { n: agents.indexOf(agent) }), [label, title, t, agents])
   const groupTitle = useCallback((head: MapAgent) => title(head.id) ?? t('lead'), [title, t])
   return (
-    <SandboxMap api={api} t={t} project={project} agents={agents} calls={calls} loaded={loaded} binding={binding}
+    <SandboxMap api={api} t={t} project={project} agents={agents} calls={calls} loaded={loaded} binding={binding} bindings={bindings}
       sessionId={sessionId} startLive={agents.some((a) => a.running)} name={name} groupTitle={groupTitle}
       note={backfilling ? t('olderLoading') : undefined} crumbs={<ViewCrumb label={t('tabSandbox')} t={t} />} />
   )
@@ -348,6 +377,8 @@ export interface SandboxMapProps {
   loaded: boolean
   /** A conversation's binding (its branch and workspace stay on the map). */
   binding: MapBinding | null
+  /** The conversation tree's binding events: which place each Workspace sits under (docs/specs/workspace-bindings.md). */
+  bindings?: readonly BindingEvent[]
   /** The Sandboxes open now, when known. */
   live?: LiveSandboxes
   /** The conversation this map is opened from (tags "This chat", offers the filter). */
@@ -444,18 +475,21 @@ function chainOf(L: Layout, e: MapEvent): { d: string, target: string } | null {
 }
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-export function SandboxMap({ api, t, project, agents, calls, loaded, binding, live, sessionId, startLive, name, groupTitle, boxState, boxActions, note, emptyCopy, crumbs }: SandboxMapProps): ReactNode {
+export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bindings, live, sessionId, startLive, name, groupTitle, boxState, boxActions, note, emptyCopy, crumbs }: SandboxMapProps): ReactNode {
   // The project page knows its open Sandboxes (`live`); a conversation's map asks the machines list.
   const newestCall = useMemo(() => Object.values(calls).reduce((m, lines) => lines.reduce((n, l) => Math.max(n, l.at), m), 0), [calls])
   const machinesNow = useMachinesNow(api, newestCall)
   const open = live ?? machinesNow.live
-  const full = useMemo(() => buildSandboxMap(agents, binding, calls, open), [agents, binding, calls, open])
+  const full = useMemo(() => buildSandboxMap(agents, binding, calls, open, bindings), [agents, binding, calls, open, bindings])
   const clock = useClock(full.duration, startLive)
   // Only the Branches active in the 5 minutes before the playhead (Live: before
   // now), with a Workspace mounted, or the session Branch. The set is keyed by
   // name so a playing replay rebuilds the map only when a Branch comes or goes.
   const wall = useWallClock(clock.live, 15_000)
   const atMs = clock.live ? wall : wallAt(full, clock.t)
+  // Real time at the playhead, Live included: a running call's elapsed time reads from it.
+  const replayWall = clock.live ? wallAt(full, clock.t) : atMs
+  const realSince = (e: MapEvent) => clamp(replayWall - e.at, 0, Math.max(0, e.ms)) / 1000
   const untilS = clock.live ? Infinity : clock.t
   const sessionBranch = binding?.branch
   const branchKey = useMemo(() => [...recentBranches(full, atMs, sessionBranch ? [sessionBranch] : [], undefined, untilS)].sort().join('\n'), [full, atMs, untilS, sessionBranch])
@@ -540,6 +574,8 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
     .filter((ws) => openWs.has(ws.id) || mountedAt(mountsOf(ws.id), ws.id, now))
     .map((ws) => ({ ...ws, branch: branchAt(ws) }))]))
   const wsOrder = openBoxes.flatMap((box) => liveWs.get(box.name) ?? [])
+  // The Workspaces the map shows at the playhead: the mounted ones and each open Sandbox's own (dsh's session Workspace)
+  const workspaceCount = wsOrder.length + openBoxes.reduce((n, box) => n + (box.own?.length ?? 0), 0)
   // Every Workspace seen, for the arc: Branch places stay put while Workspaces come and go.
   const allWs = openBoxes.flatMap((box) => box.workspaces)
   // Branches mounted in a workspace take arc slots in workspace order, so branch → workspace wires rarely cross.
@@ -763,6 +799,8 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
   }
 
   const selectedEvent = useMemo(() => selected?.kind === 'event' ? events.find((e) => e.id === selected.id) : undefined, [selected, events])
+  // A folded run of reads: each read keeps its own line in the detail.
+  const selectedRun = useMemo(() => selectedEvent?.folded ? events.filter((e) => e.folded?.id === selectedEvent.folded!.id) : undefined, [selectedEvent, events])
   const listFocus = focus && focus.kind !== 'event' ? focus : null
   const focusCalls = !listFocus || listFocus.kind === 'project' ? events
     : (listFocus.kind === 'agent' ? index.byAgent : listFocus.kind === 'branch' ? index.byBranch : listFocus.kind === 'ws' ? index.byWs : index.bySandbox).get(listFocus.id) ?? []
@@ -779,21 +817,87 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
   const following = focusName(focus)
   const hubBusy = win.some((e) => e.start <= now && now < e.end + RESULT_S)
   const projectName = project.split('/').at(-1) ?? project
-  // One SVG in replay seconds: a longer log only changes its viewBox, and new calls add marks.
+  // The step clock: one equal cell per step; a longer log only changes the viewBox, and new calls add cells.
+  const steps = full.steps
+  const stepCount = steps.length
+  const stepNow = stepIndex(now, stepCount)
+  const current = Math.min(stepCount - 1, stepNow)
+  const stepBy = (dir: -1 | 1) => { if (stepCount) clock.scrub(stepTarget(now, stepCount, dir)) }
+  // ← / → step while the map or the playback bar has focus (not in a text field or a tab list, which use the arrows).
+  const onStepKey = (e: KeyboardEvent<HTMLElement>) => {
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+    const el = e.target as HTMLElement
+    if (el.closest('input:not([type="range"]), textarea, select, [contenteditable="true"], [role="tablist"], [role="tab"]')) return
+    e.preventDefault()
+    stepBy(e.key === 'ArrowLeft' ? -1 : 1)
+  }
   const strip = useMemo(() => {
     const rows = agents.filter((a) => index.byAgent.has(a.id))
     return (
-      <svg className={css.strip} viewBox={`0 0 ${f1(Math.max(0.1, model.duration))} ${Math.max(1, rows.length)}`} preserveAspectRatio="none" aria-hidden>
+      <svg className={css.strip} viewBox={`0 0 ${Math.max(1, stepCount)} ${Math.max(1, rows.length)}`} preserveAspectRatio="none" aria-hidden>
         {rows.map((a, r) => <StripRow key={a.id} row={r} lane={laneIndex.get(a.id) ?? 0} events={index.byAgent.get(a.id)!} />)}
       </svg>
     )
-  }, [agents, index, model.duration, laneIndex])
+  }, [agents, index, stepCount, laneIndex])
+  // Track width, for which step labels fit.
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [trackW, setTrackW] = useState(0)
+  useLayoutEffect(() => {
+    const el = trackRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() => setTrackW(el.clientWidth))
+    observer.observe(el)
+    setTrackW(el.clientWidth)
+    return () => observer.disconnect()
+  }, [])
+  // Reads folded into each step (the largest run there).
+  const readsAt = useMemo(() => {
+    const out = new Map<number, number>()
+    for (const e of events) if (e.folded && e.folded.id === e.id && e.step !== undefined) out.set(e.step, Math.max(out.get(e.step) ?? 0, e.folded.n))
+    return out
+  }, [events])
+  const stepWords = useCallback((k: number, s: MapStep) => [
+    s.turn !== undefined ? t('turn', { n: s.turn }) : null,
+    s.idleMs > IDLE_MARK_MS ? idleWords(s.idleMs, t) : null,
+    readsAt.has(k) ? t('readsN', { n: readsAt.get(k)! }) : null,
+  ].filter((w): w is string => !!w), [t, readsAt])
+  // One label per marked step (◆ a checkpoint, the turn, an idle gap, folded reads), as many as fit without overlapping: turns first.
+  const marks = useMemo(() => {
+    if (!stepCount || trackW <= 12) return { labels: [], idle: [] as number[] }
+    const w = trackW - 12
+    const rank = (s: MapStep, k: number) => s.turn !== undefined ? 0 : s.checkpoint ? 1 : s.idleMs > IDLE_MARK_MS ? 2 : readsAt.has(k) ? 3 : -1
+    const wanted: { k: number, rank: number, text: string, x: number, width: number }[] = []
+    steps.forEach((s, k) => {
+      const r = rank(s, k)
+      if (r < 0) return
+      const text = [s.checkpoint ? '◆' : null, stepWords(k, s).join(' · ')].filter(Boolean).join(' ')
+      wanted.push({ k, rank: r, text, x: (k / stepCount) * w, width: text.length * 6.6 + 6 })
+    })
+    const placed: typeof wanted = []
+    for (const m of [...wanted].sort((a, b) => a.rank - b.rank || a.k - b.k)) {
+      if (m.x + m.width > w + 6) continue
+      if (placed.some((p) => m.x < p.x + p.width + 4 && p.x < m.x + m.width + 4)) continue
+      placed.push(m)
+    }
+    return { labels: placed.sort((a, b) => a.k - b.k), idle: steps.flatMap((s, k) => k > 0 && s.idleMs > IDLE_MARK_MS ? [k] : []) }
+  }, [steps, stepCount, trackW, readsAt, stepWords])
+  // The step under the pointer on the track, for its real time.
+  const [hoverStep, setHoverStep] = useState<number | null>(null)
+  const onTrackMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (!stepCount) return
+    const r = e.currentTarget.getBoundingClientRect()
+    setHoverStep(clamp(Math.floor(((e.clientX - r.left - 6) / Math.max(1, r.width - 12)) * stepCount), 0, stepCount - 1))
+  }
+  const stepTip = (k: number) => {
+    const s = steps[k]
+    return [t('stepTip', { n: k + 1, time: realTime(s.at) }), k > 0 ? t('stepGap', { gap: gapWords(s.gapMs, t) }) : null, s.checkpoint ? t('checkpoint') : null, ...stepWords(k, s)].filter(Boolean).join(' · ')
+  }
 
   return (
     <div className={css.page} data-playing={clock.playing || undefined}>
       {crumbs}
       <div className={css.toolbar}>
-        <span className={css.facts}><IconUsersOutlineRegular size={13} />{[count(t, shownAgents.length, 'factAgentOne', 'factAgents'), count(t, model.branches.length, 'factBranchOne', 'factBranches'), count(t, model.sandboxes.length, 'factSandboxOne', 'factSandboxes')].join(' · ')}
+        <span className={css.facts}><IconUsersOutlineRegular size={13} />{[count(t, shownAgents.length, 'factAgentOne', 'factAgents'), count(t, model.branches.length, 'factBranchOne', 'factBranches'), count(t, workspaceCount, 'factWorkspaceOne', 'factWorkspaces')].join(' · ')}
           {hiddenBranches > 0 ? <span className={css.muted} title={t('recentBranchesHint')}> · {t('recentBranches', { n: full.branches.length })}</span> : null}</span>
         {sessionId && agents.length > 1 ? <Checkbox className={css.filter} checked={onlyChat} onChange={setOnlyChat} label={t('thisChat')} /> : null}
         <span className={css.spacer} />
@@ -802,8 +906,10 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
           {clock.playing ? t('pause') : now >= model.duration && !disabled ? t('playAgain') : t('play')}
         </Button>
         <Button variant="ghost" size="sm" className={css.replay} disabled={disabled} onClick={clock.replay} aria-label={t('replay')} title={t('replay')} icon={<IconRefreshOutlineRegular size={14} />} />
-        <SegmentedControl<ReplaySpeed> id={`${speedId}-speed`} className={css.speed} value={clock.speed} label={t('replaySpeed')}
-          disabled={disabled} onChange={clock.setSpeed} options={REPLAY_SPEEDS.map((v) => ({ value: v, label: `${v}×` }))} />
+        <span className={css.speedWrap} title={t('replaySpeedHint')}>
+          <SegmentedControl<ReplaySpeed> id={`${speedId}-speed`} className={css.speed} value={clock.speed} label={t('replaySpeed')}
+            disabled={disabled} onChange={clock.setSpeed} options={REPLAY_SPEEDS.map((v) => ({ value: v, label: t('speed', { n: v }) }))} />
+        </span>
         <Button variant={clock.live ? 'outline' : 'ghost'} size="sm" disabled={disabled} onClick={clock.goLive} aria-pressed={clock.live}>
           <span className={clsx(css.liveDot, clock.live && clock.playing && css.liveOn)} aria-hidden />{t('live')}
         </Button>
@@ -812,6 +918,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
 
       <div className={css.scroller}>
       <div className={clsx(css.map, !L && css.measuring)} ref={mapRef} onMouseLeave={() => setHover(null)}
+        tabIndex={0} role="group" aria-label={t('stepKeys')} aria-keyshortcuts="ArrowLeft ArrowRight" onKeyDown={onStepKey}
         style={{ height: L?.H, ['--hx' as string]: L ? `${L.hx}px` : '50%', ['--hy' as string]: L ? `${L.hy}px` : '50%' }}>
         <svg className={css.under} aria-hidden>
           <defs>
@@ -857,7 +964,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
         <div className={css.zone} data-zone="hub" style={{ left: L?.hubLabelLeft ?? frame.cz0 + 8, maxWidth: frame.czW - 16 }}>
           <b>{t('layerfs')}</b><span className={css.project} title={project}>{projectName}</span><span className={css.count}>{count(t, model.branches.length, 'factBranchOne', 'factBranches')}</span>
         </div>
-        <div className={css.zone} data-zone="sandboxes" style={{ left: frame.cz1 + 4 }}><SandboxGlyph size={13} /><b>{t('sandboxes')}</b><span className={css.count}>{model.sandboxes.length}</span></div>
+        <div className={css.zone} data-zone="sandboxes" style={{ left: frame.cz1 + 4 }}><MountGlyph size={13} /><b>{t('zoneWorkspaces')}</b><span className={css.count}>{workspaceCount}</span></div>
 
         <section className={clsx(css.col, compactAgents && css.compact)} data-col="agents" style={{ left: frame.pad, width: frame.leftW, top: L?.agentsTop ?? frame.top }}>
           {groups.map((group) => {
@@ -891,8 +998,8 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
                         <span className={css.status}><i className={clsx(css.dot, run && css.dotLane, !run && s.live && css.dotLive, s.warn && css.dotBad)} />{s.text}</span>
                       </span>
                       <span className={css.callLine}>
-                        {run ? <><PromptGlyph size={12} /><span className={css.mono}>{run.method}</span><span className={css.right}>{t('dur_s', { n: since.toFixed(1) })}</span></>
-                          : s.last ? <>{s.last.outcome === 'ok' ? <IconCheckOutlineRegular size={12} /> : <IconWarningOutlineRegular size={12} className={css.errorText} />}<span className={css.mono}>{s.last.method}</span><span className={css.right}>{s.last.turn ? t('turn', { n: s.last.turn }) : stamp(s.last.end)}</span></>
+                        {run ? <><PromptGlyph size={12} /><span className={css.mono}>{run.method}</span><span className={css.right}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span></>
+                          : s.last ? <>{s.last.outcome === 'ok' ? <IconCheckOutlineRegular size={12} /> : <IconWarningOutlineRegular size={12} className={css.errorText} />}<span className={css.mono}>{s.last.method}</span><span className={css.right}>{s.last.turn ? t('turn', { n: s.last.turn }) : realTime(s.last.at + s.last.ms)}</span></>
                           : <><IconBranchOutlineRegular size={12} /><span>{binding?.branch ?? t('noCalls')}</span></>}
                       </span>
                     </button>
@@ -938,7 +1045,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
 
         <section className={css.col} data-col="boxes" style={{ left: frame.cz1, width: frame.rightW, top: L?.boxesTop ?? frame.top }}>
           {model.sandboxes.length === 0 ? (
-            <div className={css.boxNone}><SandboxGlyph size={15} /><div><p className={css.emptyTitle}>{t('noSandboxes')}</p><p className={css.muted}>{t('noSandboxesBody')}</p></div></div>
+            <div className={css.boxNone}><MountGlyph size={15} /><div><p className={css.emptyTitle}>{t('noWorkspacesYet')}</p><p className={css.muted}>{t('noWorkspacesYetBody')}</p></div></div>
           ) : null}
           {model.sandboxes.map((box) => {
             const f = { kind: 'sandbox', id: box.name } as const
@@ -995,7 +1102,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
                       className={clsx(css.ws, open && css.wsOpen, wsGhost && css.ghost, here && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), bad && css.bad, dim(wkey) && css.dim, isSelected(wf) && css.selected)}
                       style={{ ['--lane' as string]: run ? laneOf(run.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
                       <span className={css.wsName}><IconChevronRightOutlineRegular size={11} className={clsx(css.foldIcon, css.wsChevron, open && css.foldOpen)} /><span className={css.rowName}>{ws.name}</span></span>
-                      {state ? <span className={css.status}>{run ? <i className={clsx(css.dot, css.dotLane)} /> : null}{state}{run ? <span className={css.elapsed}>{t('dur_s', { n: (now - run.start).toFixed(1) })}</span> : null}</span> : null}
+                      {state ? <span className={css.status}>{run ? <i className={clsx(css.dot, css.dotLane)} /> : null}{state}{run ? <span className={css.elapsed}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span> : null}</span> : null}
                     </button>
                     {open ? <WorkspaceTerminal api={api} t={t} events={(index.byWs.get(ws.id) ?? []).slice(0, startedBy(index.byWs.get(ws.id) ?? [], now))} wsName={ws.name} now={now} agentName={agentName} laneOf={laneOf} reduced={reduced}
                       onOpenLive={openLive} liveUnavailable={openLive ? undefined : t('wsLiveUnavailable')} /> : null}
@@ -1015,15 +1122,30 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
       </div>
       </div>
 
-      <div className={css.playback}>
+      <div className={css.playback} onKeyDown={onStepKey}>
         <span className={css.playState}><i className={clsx(css.dot, clock.playing && css.dotLive)} />{playState}</span>
-        <div className={css.track}>
+        <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || (stepNow === 0 && now <= STEP_S)} onClick={() => stepBy(-1)}
+          aria-label={t('stepBack')} title={t('stepBack')} icon={<IconChevronLeftOutlineRegular size={14} />} />
+        <div className={css.track} ref={trackRef} onMouseMove={onTrackMove} onMouseLeave={() => setHoverStep(null)}>
+          <div className={css.marks} aria-hidden>
+            {marks.labels.map((m) => <span key={m.k} className={clsx(css.mark, m.rank === 0 && css.markTurn)} style={{ left: `${(m.k / stepCount) * 100}%` }}>{m.text}</span>)}
+          </div>
           {strip}
-          <input className={css.scrub} type="range" min={0} max={Math.max(0.1, model.duration)} step={0.05} value={Math.min(now, model.duration)}
-            style={{ ['--fill' as string]: `${model.duration ? Math.min(100, (now / model.duration) * 100) : 0}%` }}
-            aria-label={t('scrub')} disabled={disabled} onChange={(e) => clock.scrub(Number(e.target.value))} />
+          <div className={css.idleLines} aria-hidden>{marks.idle.map((k) => <i key={k} style={{ left: `${(k / stepCount) * 100}%` }} />)}</div>
+          <input className={css.scrub} type="range" min={0} max={Math.max(1, stepCount)} step={0.01} value={Math.min(stepCount, now / STEP_S)}
+            style={{ ['--fill' as string]: `${stepCount ? Math.min(100, (now / STEP_S / stepCount) * 100) : 0}%` }}
+            aria-label={t('scrub')} aria-valuetext={t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })} disabled={disabled}
+            onChange={(e) => { const v = Number(e.target.value); clock.scrub(v >= stepCount ? model.duration : v * STEP_S) }} />
+          {hoverStep !== null && hoverStep < stepCount ? (
+            <span className={css.stepTip} style={{ left: `calc(6px + (100% - 12px) * ${((hoverStep + 0.5) / stepCount).toFixed(4)})` }}>{stepTip(hoverStep)}</span>
+          ) : null}
         </div>
-        <span className={css.time}>{stamp(now)} / {stamp(model.duration)}</span>
+        <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || now >= model.duration} onClick={() => stepBy(1)}
+          aria-label={t('stepForward')} title={t('stepForward')} icon={<IconChevronRightOutlineRegular size={14} />} />
+        <span className={css.time} title={current >= 0 ? stepTip(current) : undefined}>
+          {t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })}
+          {current >= 0 ? <span className={css.when}>{realTime(steps[current].at)}{current > 0 && steps[current].gapMs >= 1000 ? ` · +${gapWords(steps[current].gapMs, t)}` : ''}</span> : null}
+        </span>
       </div>
 
       <section className={css.inspector}>
@@ -1038,7 +1160,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, li
               <Button variant="ghost" size="sm" aria-label={t('clear')} title={t('clear')} icon={<IconCloseOutlineRegular size={13} />} onClick={() => { setSelected(null); setHover(null) }} />
             ) : <span className={css.muted}>{listedCount > EVENT_ROWS ? t('callsShown', { n: EVENT_ROWS }) : t('follow')}</span>}
         </header>
-        {!activityOpen ? null : selectedEvent ? <EventDetail api={api} e={selectedEvent} t={t} now={now} owner={agentName(selectedEvent.agent)} lane={laneOf(selectedEvent.agent)} />
+        {!activityOpen ? null : selectedEvent ? <EventDetail api={api} e={selectedEvent} run={selectedRun} t={t} now={now} owner={agentName(selectedEvent.agent)} lane={laneOf(selectedEvent.agent)} />
           : empty ? (
             <div className={css.emptyCalls}><p className={css.emptyTitle}>{emptyCopy?.title ?? t('noActivity')}</p><p className={css.muted}>{emptyCopy?.body ?? t('noActivityBody')}</p></div>
           ) : (
@@ -1065,40 +1187,66 @@ interface ActivityRowsProps {
   agentName: (id: string) => string
 }
 
-/** The newest `EVENT_ROWS` calls, newest first; redrawn only when a row is added or ends, not every frame. */
+/**
+ * The newest `EVENT_ROWS` calls, newest first, a run of folded reads as one
+ * row ("12 reads"); redrawn only when a row is added or ends, not every frame.
+ * Times are real (the call's clock time), not the replay's.
+ */
 const ActivityRows = memo(function ActivityRows({ calls, count, now, t, choose, setHover, laneOf, agentName }: ActivityRowsProps): ReactNode {
-  const rows = calls.slice(Math.max(0, count - EVENT_ROWS), count).reverse()
+  const listed = calls.slice(Math.max(0, count - EVENT_ROWS), count)
+  // A folded run is listed once, at its first read, with what went wrong in any of them.
+  const rows: { e: MapEvent, n?: number, outcome: string }[] = []
+  const runRow = new Map<string, { e: MapEvent, n?: number, outcome: string }>()
+  for (const e of listed) {
+    const run = e.folded ? runRow.get(e.folded.id) : undefined
+    if (run) { if (run.outcome === 'ok' && e.outcome !== 'ok') run.outcome = e.outcome; continue }
+    const row = { e, ...(e.folded ? { n: e.folded.n } : {}), outcome: e.outcome }
+    if (e.folded) runRow.set(e.folded.id, row)
+    rows.push(row)
+  }
+  rows.reverse()
   return (
     <ol className={css.events}>
-      {rows.map((e) => (
-        <li key={e.id}>
-          <button type="button" className={css.event} onClick={() => choose({ kind: 'event', id: e.id })}
-            onMouseEnter={() => setHover({ kind: 'event', id: e.id })} onMouseLeave={() => setHover(null)} style={{ ['--lane' as string]: laneOf(e.agent) }}>
-            <EventIcon e={e} now={now} />
-            <time className={css.eventTime} dateTime={new Date(e.at).toISOString()} title={dateTime(e.at)}>{stamp(e.start)}</time>
-            <span className={css.eventMethod}>{e.method}</span>
-            <span className={css.eventTarget}>{e.ws ?? e.branch ?? e.sandbox ?? ''}</span>
-            {e.outcome !== 'ok' && e.end <= now ? <span className={css.errorText}>{e.outcome}</span> : null}
-            <span className={css.eventOwner}><Whale size={16} />{agentName(e.agent)}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
-            <IconChevronRightOutlineRegular size={12} className={css.muted} />
-          </button>
-        </li>
-      ))}
+      {rows.map(({ e, n, outcome }) => {
+        const id = e.folded?.id ?? e.id
+        return (
+          <li key={id}>
+            <button type="button" className={css.event} onClick={() => choose({ kind: 'event', id })}
+              onMouseEnter={() => setHover({ kind: 'event', id })} onMouseLeave={() => setHover(null)} style={{ ['--lane' as string]: laneOf(e.agent) }}>
+              <EventIcon e={{ ...e, outcome }} now={now} />
+              <time className={css.eventTime} dateTime={new Date(e.at).toISOString()} title={dateTime(e.at)}>{realTime(e.at)}</time>
+              <span className={css.eventMethod}>{n ? t('readsN', { n }) : e.method}</span>
+              <span className={css.eventTarget}>{e.ws ?? e.branch ?? e.sandbox ?? ''}</span>
+              {outcome !== 'ok' && e.end <= now ? <span className={css.errorText}>{outcome}</span> : null}
+              <span className={css.eventOwner}><Whale size={16} />{agentName(e.agent)}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
+              <IconChevronRightOutlineRegular size={12} className={css.muted} />
+            </button>
+          </li>
+        )
+      })}
     </ol>
   )
 }, (a, b) => a.calls === b.calls && a.count === b.count && a.ended === b.ended && a.t === b.t && a.choose === b.choose
   && a.setHover === b.setHover && a.laneOf === b.laneOf && a.agentName === b.agentName)
 
-/** One agent's calls on the timeline strip; a mark keeps at least a pixel at any zoom. */
+/**
+ * One agent's row of the step strip: an equal cell per step it started a call
+ * in, the paler run of a call held open across later steps, red for a refused
+ * call, a pale cell for a run of folded reads. A cell keeps at least a pixel at any zoom.
+ */
 const StripRow = memo(function StripRow({ row, lane, events }: { row: number, lane: number, events: readonly MapEvent[] }): ReactNode {
-  return (
-    <g style={{ color: `var(--lane-${lane})` }}>
-      {events.map((e) => (
-        <rect key={e.id} x={e.start} y={row + 0.12} width={Math.max(0.001, e.end - e.start)} height={0.76} fill="currentColor"
-          stroke={e.outcome !== 'ok' ? BAD : 'currentColor'} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      ))}
-    </g>
-  )
+  const badRuns = new Set(events.flatMap((e) => e.folded && e.outcome !== 'ok' ? [e.folded.id] : []))
+  const cells: ReactNode[] = []
+  for (const e of events) {
+    if (e.folded && e.folded.id !== e.id) continue
+    const step = e.step ?? 0, until = Math.max(step + 1, e.resultStep ?? step + 1)
+    const bad = e.folded ? badRuns.has(e.folded.id) : e.outcome !== 'ok'
+    const color = bad ? BAD : 'currentColor'
+    if (until > step + 1) cells.push(<rect key={`${e.id}:run`} x={step + 1} y={row + 0.32} width={until - step - 1} height={0.36} fill={color} fillOpacity={0.4} />)
+    cells.push(<rect key={e.id} x={step + 0.06} y={row + 0.12} width={0.88} height={0.76} fill={color} fillOpacity={e.folded ? 0.4 : 1}
+      stroke={color} strokeOpacity={e.folded ? 0.5 : 1} strokeWidth={1} vectorEffect="non-scaling-stroke" />)
+  }
+  return <g style={{ color: `var(--lane-${lane})` }}>{cells}</g>
 })
 
 /** `1 agent` or `{n} agents`: a count with its singular. */
@@ -1123,8 +1271,14 @@ function EventIcon({ e, now }: { e: MapEvent, now: number }): ReactNode {
   )
 }
 
-/** One call: the command, its timing and outcome, and what it printed when this plugin kept it. */
-function EventDetail({ api, e, t, now, owner, lane }: { api: ViewProps['api'], e: MapEvent, t: Translate, now: number, owner: string, lane: string }): ReactNode {
+/** A real duration: ms under a second, else seconds. */
+const realDuration = (ms: number, t: Translate) => ms < 1000 ? t('dur_ms', { n: ms }) : t('dur_s', { n: (ms / 1000).toFixed(1) })
+
+/**
+ * One call: the command, its real time and duration and outcome, and what it
+ * printed when this plugin kept it. A run of folded reads lists each read.
+ */
+function EventDetail({ api, e, run, t, now, owner, lane }: { api: ViewProps['api'], e: MapEvent, run?: readonly MapEvent[], t: Translate, now: number, owner: string, lane: string }): ReactNode {
   const [output, setOutput] = useState<LogsOutputAnswer | null>(null)
   useEffect(() => {
     setOutput(null)
@@ -1135,13 +1289,36 @@ function EventDetail({ api, e, t, now, owner, lane }: { api: ViewProps['api'], e
   }, [api, e.tag, e.output])
   const inFlight = now < e.end
   const text = output && !('missing' in output) ? [output.stdout, output.stderr].filter(Boolean).join('\n').trim() : ''
+  if (run && run.length > 1) {
+    const last = run.reduce((m, x) => Math.max(m, x.at + x.ms), e.at)
+    return (
+      <div className={css.detail}>
+        <div className={css.detailFacts}>
+          <EventIcon e={e} now={now} />
+          <span className={css.detailOwner} style={{ ['--lane' as string]: lane }}><Whale size={16} />{owner}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
+          <span>{t('readsN', { n: run.length })}</span>
+          <span>{realTime(e.at)} → {realTime(last)}</span>
+        </div>
+        <ol className={css.runReads}>
+          {run.map((x) => (
+            <li key={x.id}>
+              <time className={css.eventTime} dateTime={new Date(x.at).toISOString()} title={dateTime(x.at)}>{realTime(x.at)}</time>
+              <code className={css.runCommand}>{shellCommand(x.argv)}</code>
+              <span className={css.muted}>{realDuration(x.ms, t)}</span>
+              {!inFlight ? <span className={x.outcome === 'ok' ? css.okText : css.errorText}>{x.outcome === 'ok' ? t('outcomeOk') : x.outcome}</span> : null}
+            </li>
+          ))}
+        </ol>
+      </div>
+    )
+  }
   return (
     <div className={css.detail}>
       <div className={css.detailFacts}>
         <EventIcon e={e} now={now} />
         <span className={css.detailOwner} style={{ ['--lane' as string]: lane }}><Whale size={16} />{owner}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
-        <span>{stamp(e.start)} → {stamp(e.end)}</span>
-        <span>{e.ms < 1000 ? t('dur_ms', { n: e.ms }) : t('dur_s', { n: (e.ms / 1000).toFixed(1) })}</span>
+        <span title={dateTime(e.at)}>{realTime(e.at)} → {realTime(e.at + e.ms)}</span>
+        <span>{realDuration(e.ms, t)}</span>
         {!inFlight ? <span className={e.outcome === 'ok' ? css.okText : css.errorText}>{e.outcome === 'ok' ? t('outcomeOk') : e.outcome}</span> : null}
       </div>
       <code className={css.detailCommand}>{shellCommand(e.argv)}</code>
