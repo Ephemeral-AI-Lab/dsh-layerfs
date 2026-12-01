@@ -21,7 +21,7 @@ only file this plugin adds there is the pointer `$DSH_HOME/layerfs.json`.
 ## 2. Layout
 
 > Planned layout 3: `stock-session-logs.md` §3 (no `sessions/store/`; per-session
-> `sessions/<id>/` sidecars, `index.json`, per-project scratch). Below is layout 2,
+> `sessions/<id>/` sidecars, `index.json`; scratch unchanged). Below is layout 2,
 > the current code.
 
 ```text

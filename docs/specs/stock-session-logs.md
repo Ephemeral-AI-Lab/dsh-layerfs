@@ -19,10 +19,10 @@ Why:
   subclasses DSH's pre-release persistence service and routes every session by
   `owners.json`. It is the plugin's largest dependence on DSH internals
   (DIP-2 in `project-sessions.md` §10). With the stock row it goes away.
-- So do the workarounds that keep project sessions out of DSH workspaces:
-  detaching materialized sessions from the registry, hiding their fallback
-  Ungrouped rows, keeping an unstarted session listed so its composer stays
-  open, and replacing a session that cannot be put back.
+- Where a session is listed is not where its log is stored: DSH workspaces
+  list the sessions in their account, whatever backend holds the logs. So
+  project sessions keep today's listing (§4) and its workarounds; this change
+  is about storage only.
 - The conversation is DSH's data. Checkpoints and receipts are LayerFS's. Each
   is kept by its owner.
 
@@ -52,7 +52,7 @@ Why:
 ~/.layerfs/dsh/
 ├── dsh.json  runtime.json            unchanged; dsh.json `layout` becomes 3
 ├── bin/  trace/  tmp/                unchanged
-├── scratch/<project-uuid>/           one scratch folder per project, its DSH workspace
+├── scratch/                          unchanged: the Scratch workspace, session-<uuid>/ per session
 └── sessions/
     ├── state.json                    bindings, pending choices, mounts, checkpoints (unchanged)
     ├── projects.json                 known projects by UUID (unchanged)
@@ -63,8 +63,10 @@ Why:
 ```
 
 - `index.json` replaces `owners.json` and `deleted.json` (`layerfs-folder.md`
-  §7 already planned that merge). It is the plugin's own record of which
-  project owns a session; it does not route storage.
+  §7 already planned that merge), in the same step that drops the row (§7):
+  while the row routes storage by `owners.json`, a second ownership record
+  would only drift. Entries keep the project address and UUID identity
+  `owners.json` holds today; it does not route storage.
 - `binding.json` and `calls.jsonl` keep their formats. Only their folder
   changes: named by session id, not by the log's location, so no lookup goes
   through DSH's storage layout.
@@ -72,18 +74,26 @@ Why:
 
 ## 4. Sessions and workspaces
 
-- A project session's folder (its `cwd`) is the project's scratch folder
-  `scratch/<project-uuid>/`, registered as a DSH workspace named after the
-  project. A project's sessions are that workspace's sessions, so DSH's own
-  listing, composer, archive and search work for them as they are.
-- The LayerFS sidebar view keeps listing projects and their sessions, read from
-  `index.json` plus `stat` through the public persistence service.
-- Scratch is shared by the project's sessions on this machine. It is never
-  cleared automatically (unchanged rule).
-- Picking another local folder as scratch moves the session into that
-  folder's workspace list. The project still owns it (`index.json`), and the
-  LayerFS view still lists it under the project. This replaces the old rule
-  that a picked folder never changes where the session is listed.
+Unchanged (`project-sessions.md` §1, §2, §7):
+
+- A project session's scratch folder is its own `scratch/session-<uuid>/`
+  unless the user picks one. A session waits in the workspace it was opened in
+  until its first turn (DSH's reusable-session rule), then is detached from
+  DSH workspaces and listed only in the LayerFS view, under its project.
+- The Ungrouped-row hiding adapter and the put-back / replace pass for
+  unstarted sessions stay.
+
+Per-project scratch workspaces (one DSH workspace per project) were considered
+and dropped, 2026-12-02. DSH accepts a session into a workspace only when the
+folder in its header (`cwd`, fixed at creation) is exactly the workspace's
+folder (`dsh-workspace` `attachSession`). Existing sessions (created in
+`scratch/`), sessions placed from a blank New Session row elsewhere, and
+imported sessions (another machine's path) could never join one, so it would
+add a second membership model instead of replacing the first.
+
+To check when the row goes: DSH's stock `list()` will include project
+sessions; anything that listed sessions only through the row's `list()` must
+still leave them out where they are hidden today.
 
 ## 5. Checkpoints, receipts and the archive
 
@@ -111,11 +121,10 @@ away; only the public `create`/`open`/`stat`/`list` remain.
 - Import already writes through the public seam (`persistence.create(header)`,
   `handle.append(events)`, `flush`, `close` in `src/host/sessions/store.ts`).
   The stock backend stores events as given, so ids and seqs are preserved.
-  It now also writes `index.json`, `binding.json`, `calls.jsonl` and registers
-  the project's scratch workspace.
+  It also writes `index.json`, `binding.json` and `calls.jsonl`.
 - The imported header keeps its original `cwd` (historical). The session is
-  listed under the local project's scratch workspace through the workspace
-  registry, never by executing in the imported path.
+  listed in the LayerFS view under its project and executes in a local scratch
+  folder, never in the imported path (unchanged).
 - There is no import on a local miss: without our row, a DSH `open` of an
   unknown id is simply not found. Store sync and the plugin's "open by id" op
   import first, then open. A DSH link to a not-yet-imported id shows not found
@@ -130,8 +139,9 @@ On first start with layout 2, for each owned session in `sessions/store/`:
    from the old log, `flush`, then read it back and compare event count and a
    checksum of the rows.
 2. Copy `layerfs/binding.json` and `layerfs/calls.jsonl` to
-   `sessions/<id>/`; write its `index.json` entry.
-3. Register the project's scratch workspace and move the session into it.
+   `sessions/<id>/`; write its `index.json` entry from `owners.json` (and
+   `deleted.json`).
+3. Leave workspace membership as it is (§4).
 
 Only after every session verifies does `layout` become 3. The old
 `sessions/store/` is kept as `sessions/store.layout2/` until the owner removes
@@ -144,8 +154,6 @@ for the owner.
 - The `layerfs-session-persistence` row, its `cordis.patch.yml` disable/insert
   pair and `lib/session-persistence.js`.
 - `owners.json`, `deleted.json`, `sessions/store/`.
-- The registry detach, the Ungrouped-row hiding adapter, the "put back /
-  replace" pass for unstarted sessions (`project-sessions.md` §1, §2, §10).
 - DIP-2 (`project-sessions.md` §10): no subclass of DSH's persistence service.
 
 ## 9. Order of work
@@ -154,7 +162,13 @@ for the owner.
    `SessionRecords` (`src/host/sessions/records.ts`), keyed by session id and
    still backed by today's row (no behaviour change). The only registry reads
    left in `src/host/sessions/` are DSH's log (`localPersistence`, `.local`).
-2. Add `index.json` and per-project scratch workspaces.
-3. Archive and import through the public persistence API only.
-4. Migration (§7) on private homes, then drop the row from `cordis.patch.yml`.
-5. `e2e-sessions.mjs` and `e2e-store-import.mjs` pass on a side server, then 3080.
+2. **Done.** Archive and import use only the public persistence API: DSH's
+   log is read and written through `localPersistence` (`records.ts`), which
+   never imports, and `sessions.open` locates and imports a missing session
+   itself instead of relying on the row's import-on-miss. A DSH resume of an
+   id no op imported still reaches the row until step 3 removes it.
+3. Migration (§7, with `index.json`) on private homes, then drop the row from
+   `cordis.patch.yml`.
+4. `e2e-sessions.mjs` and `e2e-store-import.mjs` pass on a side server, then 3080.
+
+(The first plan's step 2, per-project scratch workspaces, was dropped: §4.)

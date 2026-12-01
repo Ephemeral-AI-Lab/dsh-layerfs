@@ -837,11 +837,12 @@ export function apply(ctx: Context): void {
           }
           return { sessionId, imported: false, navigate: { sessionId }, ...(summary ? { session: summary } : {}) }
         }
-        // A project hint imports from that project; otherwise DSH's resume reaches the
-        // session persistence row, which finds and imports the session itself.
+        // Import before resuming: from the hinted project, else from the project
+        // this DSH knows stores it (`store.locate`). DSH's own resume never imports.
         // Opening a session explicitly lifts its deletion record.
         sessionRecords.undelete(sessionId)
-        const out = args?.project ? await store.import(String(args.project), sessionId, workspaceId) : { sessionId, imported: true }
+        const source = args?.project ? String(args.project) : await store.locate(sessionId)
+        const out = source ? await store.import(source, sessionId, workspaceId) : { sessionId, imported: false }
         // Resuming the session announces it to every client (api-session/added) and binds its Workspace.
         const controller = ctx.get('sessionController' as never) as any
         if (!controller?.resolveAgent) throw new CliError('Unavailable', 'DSH\'s session controller is not available')

@@ -103,3 +103,14 @@ export class SessionRecords {
   /** Merge imported events by id. @returns how many were added. */
   async mergeBindingEvents(id: string, events: readonly unknown[]): Promise<number> { return (await this.row?.mergeBindingEvents?.(id, events)) ?? 0 }
 }
+
+/**
+ * DSH's own session log, through the public persistence API only (`create`,
+ * `open`, `stat`, `list`, `flush`): the LayerFS row's non-importing local
+ * backend while that row is loaded, else DSH's persistence service itself.
+ * Never imports a missing session; callers that want one import it first.
+ */
+export function localPersistence(ctx: Context): any {
+  const persistence = (ctx as any).get?.('sessionPersistence')
+  return persistence?.local ?? persistence
+}

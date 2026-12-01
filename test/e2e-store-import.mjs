@@ -136,7 +136,7 @@ try {
   assert.equal(readFileSync(join(state.binding.mount, 'b.txt'), 'utf8').trim(), 'from-a')
   await B.page.screenshot({ path: '/tmp/e2e-import-b.png' })
 
-  step('A: a second session; B opens it by id alone (the persistence row finds and imports it)')
+  step('A: a second session; B opens it by id alone (sessions.open locates and imports it)')
   const placed2 = await A.openProject(project)
   await A.page.waitForTimeout(1500)
   const tx = await runTurn(A.page, { message: projectCommand('echo x > x.txt'), newSession: false })
