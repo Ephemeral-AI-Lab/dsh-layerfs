@@ -7,7 +7,7 @@
  * commit; Chat's "inspect" opens this view on a call (`focus` is its call id).
  * Read only: built by the host's `session.trajectory` op.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDatabaseOutlineRegular, IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -21,6 +21,7 @@ import { isStreamingAssistant, mergeLiveSteps, useLiveSteps } from './live-step.
 import type { Translate } from './locale.ts'
 import { TrajectoryInspector, type DetailCache, type Inspected, type InspectorTab, type PromptDiffCache } from './TrajectoryInspector.tsx'
 import { openLogs } from '../logs/request.ts'
+import { boxOf, cancelMotion, EASE_OPEN, FADE_MS, fade, fromKeyboard, morph, motionMs, reducedMotion } from '../ui/flip.ts'
 import { clock, durationText, KindCell, OlderFooter, OpLine, toolsDelta, usageText, Versions, type OpenVersion } from './TrajectoryParts.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
 import {
@@ -125,6 +126,95 @@ export function inspectedOf(answer: TrajectoryAnswer, key: Selection, t: Transla
     }
   }
   return null
+}
+
+/**
+ * A selection the user made (a row, a timeline mark, Enter on either), waiting
+ * for the render that shows it (docs/specs/continuous-transitions.md, item 6).
+ * Only these play motion: live step splices, event reloads and polls never arm.
+ */
+interface SelectionMotion {
+  key: Selection
+  at: number
+  /** The inspector was closed when the user chose. */
+  opening: boolean
+  /** A held key repeating: land at once, no motion. */
+  repeat: boolean
+  done?: boolean
+  /** Stops a pulse still waiting for its scroll to end. */
+  stop?: () => void
+}
+
+/** The selected row's highlight lands: a short tint over the row that fades out (opacity only). */
+function pulseRow(row: HTMLElement): void {
+  if (typeof row.animate !== 'function') return
+  for (const a of row.getAnimations({ subtree: true })) if ((a.effect as KeyframeEffect | null)?.pseudoElement === '::after') a.cancel()
+  row.setAttribute('data-traj-pulse', '')
+  const a = row.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], {
+    duration: reducedMotion() ? FADE_MS * 2 : motionMs('panel'), easing: EASE_OPEN, pseudoElement: '::after',
+  })
+  const done = () => { if (!row.getAnimations({ subtree: true }).some((x) => x !== a && (x.effect as KeyframeEffect | null)?.pseudoElement === '::after')) row.removeAttribute('data-traj-pulse') }
+  a.addEventListener('finish', done)
+  a.addEventListener('cancel', done)
+}
+
+/** True when `box` shows inside the table's scrolled area (not hidden under its edges). */
+function inView(box: { y: number, h: number }, table: HTMLElement): boolean {
+  const r = table.getBoundingClientRect()
+  return box.h > 0 && box.y >= r.top && box.y + box.h <= r.bottom
+}
+
+/**
+ * Play a user selection once it is laid out: the row's highlight pulses (after
+ * the smooth scroll that brings it, when it was off screen), the inspector
+ * opens from its own edge (wide) or grows from the row (the ≤ 820px drawer),
+ * its title morphs from the row's step name and its body cross-fades.
+ */
+function playSelection(m: SelectionMotion, table: HTMLElement): void {
+  const body = table.parentElement
+  const row = table.querySelector<HTMLElement>(`[data-row="${CSS.escape(m.key)}"]`)
+  const aside = body?.querySelector<HTMLElement>('[data-traj-inspector]') ?? null
+  const title = aside?.querySelector<HTMLElement>('[data-traj-title]') ?? null
+  const content = aside?.querySelector<HTMLElement>('[data-traj-body]') ?? null
+  if (m.repeat) return
+  const rowBox = row ? boxOf(row) : null
+  const rowShown = !!rowBox && inView(rowBox, table)
+  if (row) {
+    if (rowShown) pulseRow(row)
+    else {
+      // Off screen: the smooth scroll brings it; pulse when it lands.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const land = () => { stop(); if (row.isConnected) pulseRow(row) }
+      const stop = () => { clearTimeout(timer); table.removeEventListener('scrollend', land) }
+      table.addEventListener('scrollend', land)
+      timer = setTimeout(land, 700)
+      m.stop = stop
+    }
+  }
+  if (!aside) return
+  const drawer = getComputedStyle(aside).position === 'absolute'
+  const name = row?.querySelector<HTMLElement>(`.${css.text}`)?.firstElementChild as HTMLElement | null | undefined
+  const nameBox = name && rowShown && !drawer ? boxOf(name) : null
+  const panel = { duration: reducedMotion() ? FADE_MS : motionMs('panel'), easing: EASE_OPEN }
+  if (m.opening) {
+    if (drawer && rowBox && rowShown && !reducedMotion()) {
+      // Opaque and elevated from the first frame; its contents fade in once it has room.
+      aside.setAttribute('data-traj-moving', '')
+      const a = morph(aside, rowBox, { ...panel, scale: 'box' })
+      const land = () => aside.removeAttribute('data-traj-moving')
+      if (a) { a.addEventListener('finish', land); a.addEventListener('cancel', land) } else land()
+      for (const part of aside.children) if (part instanceof HTMLElement) fade(part, 'in', { duration: FADE_MS, delay: panel.duration * 0.4 })
+      return
+    }
+    cancelMotion(aside)
+    fade(aside, 'in', { ...panel, shift: drawer ? 0 : 8 })
+  } else if (content) {
+    cancelMotion(content)
+    fade(content, 'in', { duration: FADE_MS })
+  }
+  if (!title) return
+  if (nameBox) morph(title, nameBox, { ...panel, scale: 'text', fromOpacity: 0, lift: true })
+  else if (!m.opening) { cancelMotion(title); fade(title, 'in', { duration: FADE_MS }) }
 }
 
 /** A request's compact line, in the reader's words: the model route and tool count. */
@@ -474,6 +564,22 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     setSelected(key)
     if (next) setTab(next)
   }, [])
+  // A user's selection arms its motion and a smooth scroll; anything else (Chat's
+  // inspect, a reload) lands as before.
+  const motion = useRef<SelectionMotion | null>(null)
+  const smoothScroll = useRef(false)
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const choose = useCallback((key: Selection, next?: InspectorTab) => {
+    if (key !== selectedRef.current) {
+      const at = performance.now()
+      const repeat = fromKeyboard() && !!motion.current && at - motion.current.at < 300
+      motion.current?.stop?.()
+      motion.current = { key, at, opening: selectedRef.current === null, repeat }
+      smoothScroll.current = !repeat && !reducedMotion()
+    }
+    select(key, next)
+  }, [select])
   const onOpen = useMemo<OpenVersion>(() => openView
     ? (v: TraceVersion) => { if (v.branch) openView(HISTORY_VIEW, JSON.stringify({ branch: v.branch, commit: v.id })) }
     : undefined, [openView])
@@ -526,6 +632,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     }
     setPending(null)
     const key = `r:${target.record.seq}` as const
+    smoothScroll.current = false
     select(key, 'summary')
     reveal(key, target.record)
   }, [pending, answer, select, reveal, olderBusy, olderError, loadOlder])
@@ -537,8 +644,20 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     if (index < 0) return
     if (index >= limit) { setLimit(index + ROW_PAGE / 2); return }
     const el = scroller.current?.querySelector(`[data-row="${CSS.escape(scrollTo)}"]`)
-    if (el) { el.scrollIntoView({ block: 'center' }); setScrollTo(null) }
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: smoothScroll.current ? 'smooth' : 'auto' })
+      smoothScroll.current = false
+      setScrollTo(null)
+    }
   }, [scrollTo, rows, limit])
+  // Play an armed selection in the first layout that shows it (before paint).
+  useLayoutEffect(() => {
+    const m = motion.current
+    if (!m || m.done) return
+    if (selected !== m.key || !scroller.current) { if (performance.now() - m.at > 1000) motion.current = null; return }
+    m.done = true
+    playSelection(m, scroller.current)
+  })
 
   const checkpoints = answer?.checkpoints ?? NO_CHECKPOINTS
   const onTimeline = useCallback((key: Selection) => {
@@ -559,8 +678,8 @@ export function TrajectoryView(props: ViewProps): ReactNode {
         }
       }
     }
-    select(key); reveal(key)
-  }, [answer, checkpoints, onOpen, select, reveal])
+    choose(key); reveal(key)
+  }, [answer, checkpoints, onOpen, choose, reveal])
   // The axis and the header's total are the conversation's: a filter drops marks, never rescales them.
   const span = useMemo(() => timeSpan(turns, now, checkpoints), [turns, now, checkpoints])
   const allTurnsFolded = filtered.length > 0 && filtered.every((turn) => !turnOpen(turn.turn))
@@ -570,7 +689,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
 
   const inspected = answer && selected ? inspectedOf(answer, selected, t) : null
   const handlers: RowHandlers = {
-    t, now, selected, onSelect: select, onOpen,
+    t, now, selected, onSelect: choose, onOpen,
     onToggleTurn: (turn, open) => setTurnOverride((m) => new Map(m).set(turn, open)),
     onToggleCall: (record, open) => setCallOverride((m) => new Map(m).set(record.seq, open)),
     onToggleContext: (turn, open) => setContextOpen((s) => { const n = new Set(s); if (open) n.add(turn); else n.delete(turn); return n }),

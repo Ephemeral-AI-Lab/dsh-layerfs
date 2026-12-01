@@ -563,10 +563,10 @@ export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onC
     document.getElementById(tabId(next))?.focus()
   }
   return (
-    <aside className={css.inspector} aria-label={t('trajDetails')}>
+    <aside className={css.inspector} aria-label={t('trajDetails')} data-traj-inspector="">
       <header className={css.inspectorHead}>
         <KindCell kind={kind} t={t} />
-        <span className={css.inspectorTitle} title={where}>{where}</span>
+        <span className={css.inspectorTitle} title={where} data-traj-title="">{where}</span>
         <Button variant="ghost" size="sm" icon={<IconCloseOutlineRegular size={14} />} aria-label={t('trajClose')} title={t('trajClose')} onClick={onClose} />
       </header>
       {tabs.length > 1 ? (
@@ -579,7 +579,7 @@ export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onC
           ))}
         </div>
       ) : null}
-      <div id={`${uid}-panel`} role={tabs.length > 1 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 1 ? tabId(current) : undefined} className={css.inspectorBody}>
+      <div id={`${uid}-panel`} role={tabs.length > 1 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 1 ? tabId(current) : undefined} className={css.inspectorBody} data-traj-body="">
         {record ? <RecordBody record={record} tab={current} detail={detail} t={t} onOpen={onOpen} layerfs={layerfs} sessionId={sessionId} onOpenLogs={onOpenLogs} tools={{ api, sessionId, cache }} promptDiff={promptDiff} />
           : inspected.kind === 'checkpoint' ? <CheckpointBody checkpoint={inspected.checkpoint} tab={current} t={t} onOpen={onOpen} sessionId={sessionId} onOpenLogs={onOpenLogs} />
           : inspected.kind === 'ops' ? <OpsList ops={inspected.ops} sessionId={sessionId} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} /> : null}
