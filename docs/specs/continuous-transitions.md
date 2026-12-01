@@ -163,10 +163,13 @@ looks exactly as before; new words go in both locale dictionaries.
 ### 3. Peek grows from its row; × and Esc shrink it back (b; both)
 
 - Now: a 24px slide from the right edge.
-- Change: the Peek panel starts at the opening row's box and grows into the
-  dock, opaque with its elevation shadow from the first frame; its title
-  scales; the body fades in after ~50%. 380ms / 560ms. Close shrinks it back
-  into the row when the row is still on screen, else slides out. ↑/↓ in the
+- Change: the Peek panel opens out of the opening row's band: at its own
+  place and size it is revealed (clip-path) from the row's top and bottom
+  edges to its full height, opaque with its elevation shadow from the first
+  frame, and its body fades in as it opens. 280ms / 420ms. It is never scaled
+  (a wide, short row stretched into a tall panel squashed its border, corners
+  and type). Close folds it back into the row's band when the row is still on
+  screen, else slides out. ↑/↓ in the
   Peek does not regrow it: the content cross-fades and the row highlight
   follows. The three SandboxList columns that hide when a Peek opens: the
   remaining columns slide into place instead of jumping.

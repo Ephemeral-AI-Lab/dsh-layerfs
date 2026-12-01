@@ -1,10 +1,11 @@
 /**
  * How the Peek opens and closes (docs/specs/continuous-transitions.md, item 3).
- * Opening from a row, the dock (the Peek's opaque, shadowed surface) grows
- * from that row's box into its own place, the row's name scales up into the
- * Peek's title and the body fades in after about half the way. Closing while
- * the row is still in sight, a visual copy of the dock shrinks back into it;
- * otherwise it slides out. The copy is inert and hidden from assistive
+ * Opening from a row, the dock (the Peek's opaque, shadowed surface) opens out
+ * of that row's band: it is revealed from the row's top and bottom edges to
+ * its full height, in its own place and at its own size (never scaled, so its
+ * corners, hairline border and type stay as they are), and the body fades in
+ * as it opens. Closing while the row is still in sight, a visual copy of the
+ * dock folds back into that band; otherwise it slides out. The copy is inert and hidden from assistive
  * technology: the Peek itself unmounts at once, input passes through and
  * focus moves as it always did. A Peek replaced by the next one (↑/↓, another
  * row) only cross-fades its content. Nothing here animates the dragged width,
@@ -13,7 +14,7 @@
  * Built on ui/flip.ts; the reverse box move (`toward`) is local to the Peek.
  */
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { EASE_MOVE, EASE_OPEN, FADE_MS, boxOf, cancelMotion, fade, lastActivated, morph, motionMs, reducedMotion, type Box } from './flip.ts'
+import { EASE_MOVE, EASE_OPEN, FADE_MS, boxOf, cancelMotion, fade, lastActivated, motionMs, reducedMotion, type Box } from './flip.ts'
 
 /** What can open a Peek: a table row, a row-like card. */
 const ROWISH = '[role="row"], tr, [data-machine], [data-sandbox-row], [data-peek-source]'
@@ -27,9 +28,6 @@ interface DockMotion {
   leaving: Leaving | null
   /** The closing copy, while it shrinks or slides out. */
   ghost: HTMLElement | null
-  /** The row's name on its way to the title, and the hold that keeps the real title out of sight meanwhile. */
-  title: HTMLElement | null
-  hold: Animation | null
 }
 
 interface Leaving { panel: HTMLElement, from: Box, opacity: number, source: Element | null }
@@ -38,7 +36,7 @@ const docks = new WeakMap<HTMLElement, DockMotion>()
 
 function stateOf(dock: HTMLElement): DockMotion {
   let st = docks.get(dock)
-  if (!st) { st = { source: null, leaving: null, ghost: null, title: null, hold: null }; docks.set(dock, st) }
+  if (!st) { st = { source: null, leaving: null, ghost: null }; docks.set(dock, st) }
   return st
 }
 
@@ -64,18 +62,6 @@ function selectedRow(dock: HTMLElement, title: string): Element | null {
   return null
 }
 
-/** The smallest element in the row whose whole text is the title: the row's name. */
-function nameIn(row: Element, title: string): HTMLElement | null {
-  let best: HTMLElement | null = null
-  let area = Infinity
-  for (const el of row.querySelectorAll<HTMLElement>('*')) {
-    if (el.textContent?.trim() !== title) continue
-    const r = el.getBoundingClientRect()
-    if (r.width && r.height && r.width * r.height < area) { best = el; area = r.width * r.height }
-  }
-  return best
-}
-
 /** The row is laid out and at least partly inside the page's visible area. */
 function inSight(dock: HTMLElement, row: Element | null): row is Element {
   const page = pageOf(dock)
@@ -95,13 +81,6 @@ function placeAt(rest: Box, box: Box): Keyframe {
   const r = box.radius ?? 0
   k.borderRadius = `${r / sx}px / ${r / sy}px`
   return k
-}
-
-function dropTitle(st: DockMotion): void {
-  st.title?.remove()
-  st.title = null
-  st.hold?.cancel()
-  st.hold = null
 }
 
 /**
@@ -125,39 +104,18 @@ function dropGhost(st: DockMotion): void {
   st.ghost = null
 }
 
+/** How far the dock's shadow reaches past its box; the reveal never clips it. */
+const SHADOW = 32
+
 /**
- * The row's name, scaled into the Peek's title (a copy above the dock while the
- * dock grows). Measured before the dock starts moving; returns the start.
+ * The dock clipped to the band a row covers (its top and bottom, in the
+ * dock's coordinates), or to all of it: the open and close move between the two.
  */
-function titleFlight(st: DockMotion, dock: HTMLElement, panel: HTMLElement, row: Element, title: string): ((ms: number) => void) | null {
-  const name = nameIn(row, title)
-  const h2 = panel.querySelector<HTMLElement>('h2')
-  const frame = dock.parentElement
-  if (!name || !h2 || !frame) return null
-  const at = h2.getBoundingClientRect()
-  const base = frame.getBoundingClientRect()
-  const from = boxOf(name)
-  if (!at.width || !at.height) return null
-  return (ms) => {
-    const copy = h2.cloneNode(true) as HTMLElement
-    const cs = getComputedStyle(h2)
-    copy.removeAttribute('title')
-    copy.setAttribute('aria-hidden', 'true')
-    copy.dataset.peekTitleGhost = ''
-    Object.assign(copy.style, {
-      position: 'absolute', left: `${at.left - base.left}px`, top: `${at.top - base.top}px`, width: `${at.width}px`, height: `${at.height}px`,
-      margin: '0', zIndex: '21', pointerEvents: 'none', color: cs.color, font: cs.font, letterSpacing: cs.letterSpacing,
-    })
-    frame.appendChild(copy)
-    st.title = copy
-    const a = morph(copy, from, { scale: 'text', duration: ms, easing: EASE_OPEN })
-    if (!a) { dropTitle(st); return }
-    // the real title stays out of sight until the copy lands on it
-    st.hold = h2.animate([{ opacity: 0 }, { opacity: 0 }], { duration: ms })
-    const done = () => { if (st.title === copy) { st.title.remove(); st.title = null; st.hold = null } }
-    a.addEventListener('finish', done)
-    a.addEventListener('cancel', done)
-  }
+function bandClip(dock: Box, row: Box | null, radius: number): string {
+  if (!row) return `inset(${-SHADOW}px round ${radius}px)`
+  const top = Math.min(Math.max(row.y - dock.y, 0), dock.h - 1)
+  const bottom = Math.min(Math.max(dock.y + dock.h - (row.y + row.h), 0), dock.h - top - 1)
+  return `inset(${top}px ${-SHADOW}px ${bottom}px ${-SHADOW}px round ${Math.min(radius, (dock.h - top - bottom) / 2)}px)`
 }
 
 /** A Peek arrived in the dock: grow from its row, take over from a closing copy, or slide in. */
@@ -165,38 +123,37 @@ function opened(dock: HTMLElement, panel: HTMLElement, title: string): void {
   const st = stateOf(dock)
   const leaving = st.leaving
   st.leaving = null
-  dropTitle(st)
   if (leaving) {
     // the next row's Peek replaced the last one: the surface stays, the content cross-fades
     st.source = rowOf(dock, lastActivated(), title) ?? selectedRow(dock, title)
     swapIn(dock, panel)
     return
   }
-  const ghostBox = st.ghost ? boxOf(st.ghost) : null
   dropGhost(st)
   const row = rowOf(dock, lastActivated(), title)
   st.source = row ?? selectedRow(dock, title)
   cancelMotion(dock)
   if (reducedMotion()) { fade(dock, 'in', { duration: FADE_MS }); return }
-  const from = ghostBox ?? (row ? boxOf(row) : null)
+  const from = row ? boxOf(row) : null
   if (!from) {
     // opened from memory or the keyboard without a row: slide in from the edge
     dock.animate([{ opacity: 0, transform: `translateX(${SLIDE}px)` }, { opacity: 1, transform: 'none' }], { duration: motionMs('panel'), easing: EASE_OPEN })
     return
   }
-  const ms = motionMs('page')
-  const fly = row ? titleFlight(st, dock, panel, row, title) : null
-  const grow = morph(dock, from, { scale: 'box', radius: [from.radius ?? 0, radiusOf(dock)], duration: ms, easing: EASE_OPEN })
-  if (!grow) return
-  // the body (and the width grip beside it) once the surface is about half grown
-  for (const el of [panel, dock.querySelector<HTMLElement>('[data-peek-edge]')]) if (el) fade(el, 'in', { delay: Math.round(ms * 0.45), duration: Math.round(ms * 0.5) })
-  fly?.(ms)
+  const ms = motionMs('panel')
+  const rest = boxOf(dock)
+  const r = radiusOf(dock)
+  dock.animate([
+    { clipPath: bandClip(rest, from, r), transform: `translateX(${SLIDE / 3}px)` },
+    { clipPath: bandClip(rest, null, r), transform: 'none' },
+  ], { duration: ms, easing: EASE_OPEN })
+  // the body (and the width grip beside it) as the surface opens
+  for (const el of [panel, dock.querySelector<HTMLElement>('[data-peek-edge]')]) if (el) fade(el, 'in', { delay: Math.round(ms * 0.2), duration: Math.round(ms * 0.6) })
 }
 
 /** A Peek left the dock; unless another arrives in this commit, play its close on a copy. */
 function leaving(dock: HTMLElement, panel: HTMLElement): void {
   const st = stateOf(dock)
-  dropTitle(st)
   const l: Leaving = { panel, from: boxOf(dock), opacity: Number(getComputedStyle(panel).opacity) || 0, source: st.source }
   st.leaving = l
   queueMicrotask(() => {
@@ -236,10 +193,17 @@ function closed(dock: HTMLElement, st: DockMotion, l: Leaving): void {
     a = ghost.animate([{ ...start, opacity: 1 }, { ...start, opacity: 0 }], { duration: FADE_MS, easing: EASE_MOVE, fill: 'forwards' })
   } else if (inSight(dock, l.source)) {
     // back into the row it came from
-    const ms = Math.round(motionMs('panel') * 0.85)
-    const to = boxOf(l.source)
-    a = ghost.animate([start, placeAt(rest, to)], { duration: ms, easing: EASE_MOVE, fill: 'forwards' })
-    copy.animate([{ opacity: l.opacity }, { opacity: 0 }], { duration: Math.round(ms * 0.4), easing: EASE_MOVE, fill: 'forwards' })
+    // folded back into the band of the row it came from
+    const ms = Math.round(motionMs('panel') * 0.8)
+    const r = radiusOf(dock)
+    // the surface stays opaque while it folds; its content goes first, the surface only at the end
+    const band = bandClip(l.from, boxOf(l.source), r)
+    a = ghost.animate([
+      { ...start, clipPath: bandClip(l.from, null, r), opacity: 1 },
+      { ...start, clipPath: band, opacity: 1, offset: 0.8 },
+      { ...start, clipPath: band, opacity: 0 },
+    ], { duration: ms, easing: EASE_MOVE, fill: 'forwards' })
+    copy.animate([{ opacity: l.opacity }, { opacity: 0 }], { duration: Math.round(ms * 0.35), easing: EASE_MOVE, fill: 'forwards' })
   } else {
     const ms = Math.round(motionMs('panel') * 0.75)
     const end: Keyframe = { ...placeAt(rest, { ...l.from, x: l.from.x + SLIDE, radius: radiusOf(dock) }), opacity: 0 }
@@ -268,8 +232,7 @@ export function usePeekMotion(panel: RefObject<HTMLElement | null>, dock: HTMLEl
     if (!dock || !el || shown.current === null || shown.current === itemKey) return
     shown.current = itemKey
     const st = stateOf(dock)
-    dropTitle(st)
-    st.source = rowOf(dock, lastActivated(), title) ?? selectedRow(dock, title)
+      st.source = rowOf(dock, lastActivated(), title) ?? selectedRow(dock, title)
     swapIn(dock, el)
   }, [dock, itemKey, title, panel])
 }
