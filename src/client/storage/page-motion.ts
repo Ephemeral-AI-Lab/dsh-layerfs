@@ -18,7 +18,7 @@
  * is only made transparent until the ghost lands on it. Transforms and opacity
  * only. Any new navigation or Esc finishes the flight where it is.
  */
-import { EASE_OPEN, FADE_MS, dropHandOffs, fade, fromKeyboard, handOff, lastActivated, motionMs, reducedMotion, takeHandOff, type Box } from '../ui/flip.ts'
+import { EASE_OPEN, FADE_MS, dropHandOffs, fade, fromKeyboard, handOff, lastActivated, motionMs, reducedMotion, takeHandOff, type Box, SWAP_FROM } from '../ui/flip.ts'
 
 const KEY = 'pg:'
 
@@ -267,7 +267,8 @@ function launch(real: HTMLElement, ghost: HTMLElement, frames: Keyframe[], durat
 }
 
 function fadeBody(body: HTMLElement, delay: number, duration: number): void {
-  const a = fade(body, 'in', { delay, duration })
+  // the page body never blanks: it settles from SWAP_FROM while the head lands
+  const a = fade(body, 'in', { from: SWAP_FROM, delay, duration })
   if (a) fades.push(a)
 }
 
@@ -311,7 +312,7 @@ export function arrivePage(active: string, shell: HTMLElement | null, nav: HTMLE
       moved = true
     }
   }
-  if (moved) fadeBody(body, duration * 0.5, duration * 0.5)
+  if (moved) fadeBody(body, 0, duration * 0.5)
   else fadeBody(body, 0, FADE_MS)
 }
 

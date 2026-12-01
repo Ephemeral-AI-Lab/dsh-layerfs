@@ -14,7 +14,7 @@
  * Built on ui/flip.ts; the reverse box move (`toward`) is local to the Peek.
  */
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { EASE_MOVE, EASE_OPEN, FADE_MS, boxOf, cancelMotion, fade, lastActivated, motionMs, reducedMotion, type Box } from './flip.ts'
+import { EASE_MOVE, EASE_OPEN, FADE_MS, boxOf, cancelMotion, fade, lastActivated, motionMs, refresh, reducedMotion, type Box } from './flip.ts'
 
 /** What can open a Peek: a table row, a row-like card. */
 const ROWISH = '[role="row"], tr, [data-machine], [data-sandbox-row], [data-peek-source]'
@@ -94,7 +94,7 @@ function swapIn(dock: HTMLElement, panel: HTMLElement): void {
     const total = Number(t?.duration) || 0
     if (a.playState === 'running' && total) wait = Math.max(wait, total * 0.45 - (Number(a.currentTime) || 0))
   }
-  fade(panel, 'in', { duration: FADE_MS, delay: Math.round(wait) })
+  refresh(panel, { delay: Math.round(wait) })
 }
 
 function dropGhost(st: DockMotion): void {
@@ -148,7 +148,7 @@ function opened(dock: HTMLElement, panel: HTMLElement, title: string): void {
     { clipPath: bandClip(rest, null, r), transform: 'none' },
   ], { duration: ms, easing: EASE_OPEN })
   // the body (and the width grip beside it) as the surface opens
-  for (const el of [panel, dock.querySelector<HTMLElement>('[data-peek-edge]')]) if (el) fade(el, 'in', { delay: Math.round(ms * 0.2), duration: Math.round(ms * 0.6) })
+  for (const el of [panel, dock.querySelector<HTMLElement>('[data-peek-edge]')]) if (el) fade(el, 'in', { from: 0.2, duration: Math.round(ms * 0.6) })
 }
 
 /** A Peek left the dock; unless another arrives in this commit, play its close on a copy. */

@@ -569,7 +569,7 @@ function useJumpMotion(listRef: RefObject<HTMLDivElement | null>, q: string): ()
     const to = jumpTops(list)
     for (const el of els) {
       const prev = from.get(el.dataset.jumpKey!)
-      if (prev === undefined) { fade(el, 'in', { duration: still ? FADE_MS : ms }); continue }
+      if (prev === undefined) { fade(el, 'in', { from: 0.35, duration: still ? FADE_MS : ms }); continue }
       const dy = prev - to.get(el.dataset.jumpKey!)!
       if (still || Math.abs(dy) < 0.5) continue
       const a = el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: ms, easing: EASE_MOVE })

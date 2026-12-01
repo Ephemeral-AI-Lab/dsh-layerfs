@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { StatusDot } from './StatusDot.tsx'
-import { EASE_OPEN, FADE_MS, motionMs, reducedMotion as stillMotion } from './flip.ts'
+import { EASE_OPEN, FADE_MS, SWAP_FROM, motionMs, reducedMotion as stillMotion } from './flip.ts'
 import clsx from 'clsx'
 
 import css from './TabBar.module.css'
@@ -100,7 +100,7 @@ export function useTabEnter(ref: RefObject<HTMLElement | null>, key: string): vo
     const move = lastMove
     if (!el || !move || performance.now() - move.at > 600 || typeof el.animate !== 'function') return
     const still = stillMotion()
-    el.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: `translateX(${8 * move.dir}px)` }, { opacity: 1, transform: 'none' }],
+    el.animate(still ? [{ opacity: SWAP_FROM }, { opacity: 1 }] : [{ opacity: SWAP_FROM, transform: `translateX(${8 * move.dir}px)` }, { opacity: 1, transform: 'none' }],
       { duration: still ? FADE_MS : move.ms, easing: still ? 'linear' : EASE_OPEN, fill: 'backwards' })
   }, [key])
 }

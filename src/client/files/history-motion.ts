@@ -6,7 +6,7 @@
  * and opacity only; every call reads where the card is on screen now, so a
  * new action takes over mid-way.
  */
-import { boxOf, cancelMotion, EASE_MOVE, EASE_OPEN, fade, FADE_MS, morph, motionMs, reducedMotion, type Box } from '../ui/flip.ts'
+import { boxOf, cancelMotion, EASE_MOVE, EASE_OPEN, fade, FADE_MS, morph, motionMs, reducedMotion, type Box, refresh } from '../ui/flip.ts'
 
 /** The selected Commit's ring in the graph (HistoryGraph marks it). */
 const RING = '[data-history-selected]'
@@ -59,8 +59,7 @@ export function growInspector(root: HTMLElement, el: HTMLElement, pressed: Eleme
 export function swapInspector(el: HTMLElement): void {
   for (const c of el.children) {
     if (!(c instanceof HTMLElement)) continue
-    cancelMotion(c)
-    fade(c, 'in', { duration: FADE_MS })
+    refresh(c)
   }
 }
 

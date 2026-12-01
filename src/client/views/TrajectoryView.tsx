@@ -21,7 +21,7 @@ import { isStreamingAssistant, mergeLiveSteps, useLiveSteps } from './live-step.
 import type { Translate } from './locale.ts'
 import { TrajectoryInspector, type DetailCache, type Inspected, type InspectorTab, type PromptDiffCache } from './TrajectoryInspector.tsx'
 import { openLogs } from '../logs/request.ts'
-import { boxOf, cancelMotion, EASE_OPEN, FADE_MS, fade, fromKeyboard, morph, motionMs, reducedMotion } from '../ui/flip.ts'
+import { boxOf, cancelMotion, EASE_OPEN, FADE_MS, fade, fromKeyboard, morph, motionMs, reducedMotion, refresh, SWAP_FROM } from '../ui/flip.ts'
 import { clock, durationText, KindCell, OlderFooter, OpLine, toolsDelta, usageText, Versions, type OpenVersion } from './TrajectoryParts.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
 import {
@@ -209,12 +209,11 @@ function playSelection(m: SelectionMotion, table: HTMLElement): void {
     cancelMotion(aside)
     fade(aside, 'in', { ...panel, shift: drawer ? 0 : 8 })
   } else if (content) {
-    cancelMotion(content)
-    fade(content, 'in', { duration: FADE_MS })
+    refresh(content)
   }
   if (!title) return
-  if (nameBox) morph(title, nameBox, { ...panel, scale: 'text', fromOpacity: 0, lift: true })
-  else if (!m.opening) { cancelMotion(title); fade(title, 'in', { duration: FADE_MS }) }
+  if (nameBox) morph(title, nameBox, { ...panel, scale: 'text', fromOpacity: SWAP_FROM, lift: true })
+  else if (!m.opening) refresh(title)
 }
 
 /** A request's compact line, in the reader's words: the model route and tool count. */

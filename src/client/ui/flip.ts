@@ -145,7 +145,7 @@ function liftUp(el: HTMLElement): () => void {
   return () => { el.style.position = position; el.style.zIndex = zIndex }
 }
 
-export interface FadeOptions { duration?: number, delay?: number, easing?: string, /** A small rise (px) on the way in, dropped under reduced motion. */ rise?: number, /** Horizontal shift (px) on the way in, dropped under reduced motion. */ shift?: number }
+export interface FadeOptions { duration?: number, delay?: number, easing?: string, /** A small rise (px) on the way in, dropped under reduced motion. */ rise?: number, /** Horizontal shift (px) on the way in, dropped under reduced motion. */ shift?: number, /** The opacity a fade in starts from (default 0); content replacing content on screen starts high so nothing blanks. */ from?: number }
 
 /** Fade an element in (content only the end state has) or out. */
 export function fade(el: HTMLElement, dir: 'in' | 'out', o: FadeOptions = {}): Animation | null {
@@ -153,7 +153,7 @@ export function fade(el: HTMLElement, dir: 'in' | 'out', o: FadeOptions = {}): A
   const still = reducedMotion()
   const offset = still ? 'none' : `translate(${o.shift ?? 0}px, ${o.rise ?? 0}px)`
   const frames: Keyframe[] = dir === 'in'
-    ? [{ opacity: 0, transform: offset }, { opacity: 1, transform: 'none' }]
+    ? [{ opacity: o.from ?? 0, transform: offset }, { opacity: 1, transform: 'none' }]
     : [{ opacity: 1 }, { opacity: 0 }]
   return track(el, el.animate(frames, {
     duration: o.duration ?? FADE_MS,
@@ -161,6 +161,20 @@ export function fade(el: HTMLElement, dir: 'in' | 'out', o: FadeOptions = {}): A
     easing: o.easing ?? EASE_MOVE,
     fill: dir === 'in' ? 'backwards' : 'forwards',
   }))
+}
+
+/** Opacity a swapped-in content starts from: low enough to mark the change, high enough not to flicker. */
+export const SWAP_FROM = 0.6
+const SWAP_MS = 120
+
+/**
+ * New content in a frame that stays (the next item in an open Peek, another
+ * tab's panel, another Commit or step): a short settle from SWAP_FROM, never
+ * from blank, and the last one wins when they come quickly.
+ */
+export function refresh(el: HTMLElement, o: Pick<FadeOptions, 'shift' | 'delay'> = {}): Animation | null {
+  cancelMotion(el)
+  return fade(el, 'in', { from: SWAP_FROM, duration: SWAP_MS, ...o })
 }
 
 // Shared-element boxes passed across a page change, keyed by a stable id (a
@@ -231,7 +245,7 @@ export function useFlipList(ref: RefObject<HTMLElement | null>, o: FlipListOptio
           track(el, el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: motionMs('move'), easing: EASE_MOVE }))
         }
       } else if (o.enter !== false) {
-        const a = el.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], {
+        const a = el.animate([{ opacity: 0.35, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], {
           duration: motionMs('move'), delay: Math.min(entering++, 8) * (o.stagger ?? 25), easing: EASE_MOVE, fill: 'backwards',
         })
         track(el, a)
