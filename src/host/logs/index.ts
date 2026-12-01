@@ -27,6 +27,7 @@ const COMPACT_MS = 10_000
 import type { Checkpoint } from '../sessions/state.ts'
 import { callsSince, listArgs, matches, projectCalls, readCalls, resetCalls, type CallPage, type ProjectPlaces } from './source.ts'
 import { foldWorkspaces, type BindingEvent } from '../../shared/bindings.ts'
+import { SessionRecords } from '../sessions/records.ts'
 
 /**
  * Where a project's sessions on this host worked, from their binding events:
@@ -34,11 +35,11 @@ import { foldWorkspaces, type BindingEvent } from '../../shared/bindings.ts'
  * Sessions without events add nothing (the `sandbox create` scan covers them).
  */
 async function projectPlaces(ctx: Context, project: string): Promise<ProjectPlaces> {
-  const persistence = ctx.get('sessionPersistence' as never) as any
-  if (typeof persistence?.readBindingEvents !== 'function') return {}
+  const records = new SessionRecords(ctx)
+  if (!records.supports('readBindingEvents')) return {}
   const bindings = (ctx.get('layerfsSessions' as never) as any)?.state?.read?.().sessions ?? {}
   const ids = Object.values(bindings as Record<string, any>).filter((b) => b?.project === project).map((b) => String(b.sessionId))
-  const events: BindingEvent[] = (await Promise.all(ids.map((id) => Promise.resolve(persistence.readBindingEvents(id)).catch(() => [])))).flat()
+  const events: BindingEvent[] = (await Promise.all(ids.map((id) => records.readBindingEvents(id).catch(() => [])))).flat()
   if (!events.length) return {}
   const sandboxes = new Set<string>()
   for (const e of events) if (e.own && e.place?.kind === 'sandbox' && e.place.sandbox) sandboxes.add(e.place.sandbox)
@@ -53,9 +54,8 @@ interface SessionFacts { title?: string, invocations: any[], checkpoints: Checkp
 
 /** What one page's labels need from a session: read once per session per page. */
 async function facts(ctx: Context, sessionId: string): Promise<SessionFacts> {
-  const persistence = ctx.get('sessionPersistence' as never) as any
   const sessions = ctx.get('layerfsSessions' as never) as any
-  const sidecar = await Promise.resolve(persistence?.readSidecar?.(sessionId)).catch(() => undefined)
+  const sidecar = await new SessionRecords(ctx).readSidecar(sessionId).catch(() => undefined)
   const local: Checkpoint[] | undefined = sessions?.checkpoints?.(sessionId)
   const live = (ctx.get('sessions' as never) as any)?.get?.(sessionId)
   let title: string | undefined
@@ -170,8 +170,7 @@ const RECEIPT_CURSOR = 'receipt:'
  * log does hold (a session re-imported where it ran).
  */
 async function importedLines(ctx: Context, sessionId: string, args: LogsListArgs): Promise<CallLine[]> {
-  const persistence = ctx.get('sessionPersistence' as never) as any
-  const sidecar = await Promise.resolve(persistence?.readSidecar?.(sessionId)).catch(() => undefined)
+  const sidecar = await new SessionRecords(ctx).readSidecar(sessionId).catch(() => undefined)
   const rows = (Array.isArray(sidecar?.invocations) ? sidecar.invocations : []).filter((r: any) => r?.imported === true && r.sessionId === sessionId)
   if (!rows.length) return []
   const { cursor: _cursor, limit: _limit, ...filters } = args
