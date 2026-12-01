@@ -1,0 +1,27 @@
+/* The plugin's one motion scale (docs/specs/continuous-transitions.md). Component
+   CSS reads these tokens instead of repeating curves and durations; ui/flip.ts
+   mirrors them for element.animate(). Moves inside a page use DSH's
+   --ds-ease-in-out; opening and closing use the long settle below. */
+:root {
+  --lfs-ease-open: cubic-bezier(0.32, 0.72, 0, 1);
+  --lfs-ease-move: var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
+  /* Something that becomes a page or a Peek. */
+  --lfs-dur-page: 380ms;
+  /* Menus, dialogs, a card or inspector opening in place. */
+  --lfs-dur-panel: 280ms;
+  /* A tab indicator. */
+  --lfs-dur-tab: 280ms;
+  /* A move within a page (rows making room, a tree folding). */
+  --lfs-dur-move: 220ms;
+  --lfs-dur-fade: 150ms;
+  --lfs-stagger: 25ms;
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  :root {
+    --lfs-dur-page: 560ms;
+    --lfs-dur-panel: 420ms;
+    --lfs-dur-tab: 420ms;
+    --lfs-dur-move: 300ms;
+  }
+}

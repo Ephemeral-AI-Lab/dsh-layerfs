@@ -111,10 +111,10 @@ export function PageHead({ title, titleMono, intro, actions, crumbs, current, ic
       {crumbs && crumbs.length > 0 && <Crumbs steps={crumbs} current={current === title ? undefined : current} />}
       <div className={css.headRow}>
         <div className={css.heading}>
-          {icon && <span className={css.headIcon} data-tone={iconTone} aria-hidden="true">{icon}</span>}
+          {icon && <span className={css.headIcon} data-tone={iconTone} data-flip-part="icon" aria-hidden="true">{icon}</span>}
           <div className={css.headingText}>
             <div className={css.titleRow}>
-              <h1 className={hideTitle ? css.srOnly : clsx(css.title, titleMono && css.titleMono)} title={title}>{title}</h1>
+              <h1 className={hideTitle ? css.srOnly : clsx(css.title, titleMono && css.titleMono)} title={title} data-flip-part={hideTitle ? undefined : 'title'}>{title}</h1>
               {badge}
             </div>
             {intro && <p className={css.intro}>{intro}</p>}
