@@ -23,7 +23,7 @@ import { CliError, pages, READ_TIMEOUT_MS, sandboxWorkspaces, type Lfs } from '.
 import { JsonFile } from '../service.ts'
 import { initialState, type Binding, type Checkpoint, type SessionsState } from './state.ts'
 import type { SessionStore } from './store.ts'
-import { SessionRecords } from './records.ts'
+import { localPersistence, SessionRecords } from './records.ts'
 import { withTraceContext, type Invocation } from '../layerfs/tracing.ts'
 import { classifyStore, storeOf, type StoreHealth } from './availability.ts'
 import type { SessionFailure } from '../../shared/pg-failure.ts'
@@ -353,11 +353,11 @@ export class LayerfsSessions extends Service {
     const live = this.ctx.sessions.get(sessionId as never) as any
     const bound = this.binding(sessionId)
     const records = this.records
-    // The DSH log itself: the row's non-importing local backend.
-    const local = (this.ctx.get?.('sessionPersistence' as never) as any)?.local
+    // The DSH log itself (never imports a missing session).
+    const local = localPersistence(this.ctx)
     const previous = bound?.project ?? this.state.read().pending[sessionId]?.project ?? records.ownerOf(sessionId)?.project ?? null
     let started = live?.snapshotEvents(0).some((e: any) => e.type === 'turn/start') ?? false
-    if (!live && local && await local.stat(sessionId)) {
+    if (!live && typeof local?.stat === 'function' && await local.stat(sessionId)) {
       const reader = await local.open(sessionId, 'read')
       try { started = (await reader.read()).events.some((e: any) => e.type === 'turn/start') } finally { await reader.close() }
     }
@@ -1583,9 +1583,8 @@ export class LayerfsSessions extends Service {
     // A subagent, a fork, or anything with a checkpoint/mirror record has history that is not this cleanup's.
     if (binding?.kind === 'shared' || binding?.from || binding?.base || state.checkpoints[sessionId]?.length || state.mirror[sessionId]) return false
     const records = this.records
-    // `local` routes to the owner's backend and never imports on a miss.
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    const local = persistence?.local ?? persistence
+    // DSH's log; never imports on a miss.
+    const local = localPersistence(this.ctx)
     // A read that fails is not a miss: what cannot be read cannot be proven
     // blank, so it stays (when in doubt, skip).
     let unreadable = false
@@ -1916,7 +1915,7 @@ export class LayerfsSessions extends Service {
     }
     const project = effective?.project ?? this.placeOfId(sessionId)?.project ?? null
     const live = this.ctx.sessions?.get?.(sessionId as never) as any
-    const snapshot = project ? await (this.ctx.get?.('sessionPersistence' as never) as any)?.local?.stat(sessionId) : undefined
+    const snapshot = project ? await localPersistence(this.ctx)?.stat(sessionId) : undefined
     const mirror = effective ? this.state.read().mirror[effective.sessionId] ?? null : null
     const view: SessionView = {
       sessionId,

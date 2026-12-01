@@ -23,7 +23,7 @@ import { CliError, pages } from '../layerfs/cli.ts'
 import { HOST_MACHINE } from '../layerfs/machine-records.ts'
 import type { LayerfsSessions } from './service.ts'
 import type { ArchivePiece, StreamMark } from './state.ts'
-import { SessionRecords } from './records.ts'
+import { localPersistence, SessionRecords } from './records.ts'
 
 export const STORE_PREFIX = 'dsh.session.'
 
@@ -678,8 +678,4 @@ export class SessionStore {
   }
 }
 
-/** DSH's local session log: the LayerFS persistence row's inner JSONL backend, else the persistence service itself. */
-export function localPersistence(ctx: Context): any {
-  const persistence = ctx.get('sessionPersistence') as any
-  return persistence?.local ?? persistence
-}
+export { localPersistence } from './records.ts'
