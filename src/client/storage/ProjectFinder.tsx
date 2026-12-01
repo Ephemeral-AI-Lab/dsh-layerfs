@@ -3,7 +3,7 @@
  * ("/" focuses it, Escape clears it) and a sort menu. Both are remembered in
  * this browser; a viewer without storage simply starts from Last session and no search.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { cachedAnswer } from '../ui/use-query.ts'
 import { MenuSelect } from '../ui/index.tsx'
@@ -29,6 +29,8 @@ export interface ProjectFinder {
   setSort: (s: ProjectSort) => void
   /** The Size order, worked out when Size is picked or the page refreshed; null otherwise (Last session's is worked out by the table, which reads the sessions). */
   frozen: readonly string[] | null
+  /** The table's list move (ui/user-flip.ts), set by the table: a search or sort the user makes arms it. */
+  flip: MutableRefObject<(() => void) | null>
 }
 
 /** Sets the Projects tab's search to a Store's name, so it opens filtered by it (the PostgreSQL Store page's link). */
@@ -42,17 +44,20 @@ export function useProjectFinder(stores: readonly StoreRow[], refreshKey: number
     return PROJECT_SORTS.includes(s as ProjectSort) ? s as ProjectSort : DEFAULT_SORT
   })
   const [frozen, setFrozen] = useState<readonly string[] | null>(null)
+  const flip = useRef<(() => void) | null>(null)
   // the latest projects, read when the order is worked out (a storage event alone does not reorder)
   const keys = useRef<string[]>([])
   keys.current = stores.flatMap((s) => s.projects.map((p) => `${s.name}/${p}`))
+  const sizeFrozen = () => sizeOrder(keys.current, (k) => cachedAnswer<ProjectSize>(sizeCacheKey(k), true)?.stored ?? null)
   useEffect(() => {
     if (sort !== 'size') { setFrozen(null); return }
-    setFrozen(sizeOrder(keys.current, (k) => cachedAnswer<ProjectSize>(sizeCacheKey(k), true)?.stored ?? null))
+    setFrozen(sizeFrozen())
   }, [sort, refreshKey])
   return {
-    query, sort, frozen,
-    setQuery: (q) => { setQueryState(q); keep(QUERY_KEY, q) },
-    setSort: (s) => { setSortState(s); keep(SORT_KEY, s === DEFAULT_SORT ? '' : s) },
+    query, sort, frozen, flip,
+    setQuery: (q) => { flip.current?.(); setQueryState(q); keep(QUERY_KEY, q) },
+    // Size's order is worked out with the pick too, so the rows move once, straight to it
+    setSort: (s) => { flip.current?.(); if (s === 'size') setFrozen(sizeFrozen()); setSortState(s); keep(SORT_KEY, s === DEFAULT_SORT ? '' : s) },
   }
 }
 

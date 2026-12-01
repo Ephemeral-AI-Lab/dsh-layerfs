@@ -19,7 +19,7 @@
  * by; each row's session count from the local session list (no Store walk),
  * reread on session events, coalesced; the full list only while its Peek shows it.
  */
-import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
@@ -39,6 +39,7 @@ import { formatSessionFailure } from '../projects/session-failure.ts'
 import { Card, FixAction, FixContext, MoreMenu, Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, resolveFix } from '../ui/index.tsx'
 import { useDeferredQuery, useQuery } from '../ui/use-query.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
+import { useUserFlip } from '../ui/user-flip.ts'
 import { enc, type LayerfsApi } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import type { TabId } from './tabs.ts'
@@ -97,9 +98,11 @@ const COLUMNS: readonly { order: ProjectOrder, label: StorageKey, cls: string, t
 /** Open a Workspace in its Sandbox (Home wires it to the Sandbox page's Workspaces tab, on that Workspace). */
 export type OpenWorkspace = (m: ProjectMount) => void
 
-export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrder, fleet, place, tick, onOpen, onOpenWorkspace, onRemove, onRestart }: {
+export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrder: orderBy, fleet, place, tick, onOpen, onOpenWorkspace, onRemove: remove, onRestart, flip: flipHandle }: {
   api: LayerfsApi, t: StorageT, now: number, rows: readonly GridRow[], label: string
   showStore: boolean
+  /** Set to the rows' list move, for a search or sort above the table (ProjectFinder). */
+  flip?: MutableRefObject<(() => void) | null> | undefined
   order?: ProjectOrder | undefined, onOrder?: ((order: ProjectOrder) => void) | undefined
   fleet: AvailableView | null, place: Place, tick: number
   onOpen: (id: TabId) => void
@@ -113,6 +116,12 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
   const peek = resolvePeek(mem, rows.map((r) => r.key))
   const setPeek = mem.set
   const peeked = peek === null ? undefined : rows.find((r) => r.key === peek)
+  // rows move to their new places only after the user's sort, search or delete (ui/user-flip.ts)
+  const table = useRef<HTMLDivElement>(null)
+  const flip = useUserFlip(table, rows.map((r) => r.key), { attr: 'data-project' })
+  if (flipHandle) flipHandle.current = flip.arm
+  const onOrder = orderBy && ((o: ProjectOrder) => { flip.arm(); orderBy(o) })
+  const onRemove = remove && ((store: string, project: string) => { flip.expectGone(`${store}/${project}`); remove(store, project) })
   const move = (delta: number) => {
     const at = rows.findIndex((r) => r.key === peek)
     const next = rows[(at + delta + rows.length) % rows.length]
@@ -132,7 +141,7 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
   return (
     <div className={css.frame}>
       <Card className={css.card}>
-        <div className={css.table} role="table" aria-label={label} data-store-column={showStore || undefined}>
+        <div ref={table} className={css.table} role="table" aria-label={label} data-store-column={showStore || undefined}>
           <div className={clsx(css.row, css.head)} role="row">
             <span role="columnheader">
               {onOrder
@@ -267,8 +276,10 @@ export function useSessionOrder(scope: string, keys: readonly string[], sessions
 }
 
 /** Home › Projects: every Store's projects in the finder's order (project-list.ts: search, then Default / Size / Name). */
-export function ProjectTable({ api, tick, query, sort, frozen, stores, view, fleet, t, now, jobs, place, onOpen, onOpenWorkspace, onRemove, onRestart }: {
+export function ProjectTable({ api, tick, query, sort, frozen, flip, stores, view, fleet, t, now, jobs, place, onOpen, onOpenWorkspace, onRemove, onRestart }: {
   api: LayerfsApi
+  /** The finder's handle on the rows' list move (ProjectFinder). */
+  flip?: MutableRefObject<(() => void) | null> | undefined
   /** The search and sort above the table (project-list.ts); `frozen` is the Size order. */
   query: string, sort: ProjectSort, frozen: readonly string[] | null
   /** Bumped by the Overview's refresh: each row reads again. */
@@ -331,7 +342,7 @@ export function ProjectTable({ api, tick, query, sort, frozen, stores, view, fle
   const first = rows[0]
   if (!full && first) return <EarlyCard r={first} t={t} now={now} onOpen={onOpen} />
   return <ProjectGrid api={api} t={t} now={now} rows={rows} label={t('ovProjects')} showStore fleet={fleet} place={place} tick={tick}
-    onOpen={onOpen} onOpenWorkspace={onOpenWorkspace} onRemove={onRemove} onRestart={onRestart} />
+    onOpen={onOpen} onOpenWorkspace={onOpenWorkspace} onRemove={onRemove} onRestart={onRestart} flip={flip} />
 }
 
 /** The first card's first paint: the fields this page already knows, in one line before the table's wide subgrid and its rows compile. The full table replaces it on the next frame. */
