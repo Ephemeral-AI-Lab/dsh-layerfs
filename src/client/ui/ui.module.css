@@ -16,8 +16,10 @@
 /* ---------- page shell ---------- */
 
 /* The page and its Peek dock (Page, Peek.tsx): the dock is an overlay panel
-   at the page's right edge, over the page (which keeps its width), sliding in
-   while a Peek is open. Its width (--lfs-peek-width) is set by Page and
+   at the page's right edge, over the page (which keeps its width), shown
+   while a Peek is open. It grows from the row that opened it and shrinks back
+   (ui/peek-motion.ts, element.animate); nothing here transitions, so the
+   dragged width and breakpoints never animate. Its width (--lfs-peek-width) is set by Page and
    dragged by the Peek's left edge. */
 .frame {
   position: relative;
@@ -42,19 +44,17 @@
   /* closed it is empty and transparent; never hidden, so an opening Peek can take focus at once */
   opacity: 0;
   pointer-events: none;
-  transform: translateX(24px);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
 }
 
 .frame[data-peek-open] > .dock {
   opacity: 1;
   pointer-events: auto;
-  transform: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dock,
-  .frame[data-peek-open] > .dock { transition: none; transform: none; }
+/* A closed Peek's picture while it shrinks back into its row (inert). */
+.dock[data-peek-ghost] {
+  opacity: 1;
+  pointer-events: none;
 }
 
 /* A phone: the panel is a full-height sheet over the page. */
@@ -64,6 +64,7 @@
     right: 0;
     bottom: 0;
     width: min(100%, 420px);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0;
     border-width: 0 0 0 0.5px;
     border-radius: 0;
   }
