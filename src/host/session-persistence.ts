@@ -938,6 +938,8 @@ export class LayerfsSessionPersistence extends (SessionPersistence as any) {
    * newest page), and `limit` bounds the result. The file is streamed from disk
    * once per identity; stale entries are never served after a write.
    */
+  /** The session's receipts file (`layerfs/calls.jsonl`), found by id; it may not exist yet. */
+  async receiptsPath(id: string): Promise<string> { return receiptsPathOf(await this.sidecarPath(id)) }
   async readReceipts(id: string, options: { from?: number, limit?: number, snapshot?: any } = {}): Promise<ReceiptPage> {
     const path = await this.sidecarPath(id, options.snapshot)
     return pageOf(this.receiptsFor(path), options.from, options.limit)

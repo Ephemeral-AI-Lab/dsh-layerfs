@@ -23,6 +23,7 @@ import { CliError, pages } from '../layerfs/cli.ts'
 import { HOST_MACHINE } from '../layerfs/machine-records.ts'
 import type { LayerfsSessions } from './service.ts'
 import type { ArchivePiece, StreamMark } from './state.ts'
+import { SessionRecords } from './records.ts'
 
 export const STORE_PREFIX = 'dsh.session.'
 
@@ -200,8 +201,8 @@ export class SessionStore {
     const at = events!.length
     const from = state?.count ?? 0
     const checkpoints = this.sessions.checkpoints(sessionId)
-    const provider = this.ctx.get('sessionPersistence') as any
-    const annotations = await provider?.readSidecar?.(sessionId) ?? { version: 1, sessionId, project, invocations: [] }
+    const records = new SessionRecords(this.ctx)
+    const annotations = await records.readSidecar(sessionId) ?? { version: 1, sessionId, project, invocations: [] }
     const codeBranch = binding.branch ?? (binding.parent ? this.sessions.binding(binding.parent)?.branch : null) ?? null
     const title = this.titleOf(session ?? { snapshotEvents: () => events })
     const sidecar = { ...annotations, title, bindingKind: binding.kind, ...(binding.parent ? { sharedParent: binding.parent } : {}), codeBranch, checkpoints, archive: { count: at, updatedAt: Date.now() } }
@@ -214,13 +215,13 @@ export class SessionStore {
     ]
     const invocationLines = (Array.isArray(invocations) ? invocations : []).map((row: any) => JSON.stringify(row))
     // Binding events travel as a third stream once the session has any; Workspace paths become `<local path>`.
-    const bindingRows: any[] = typeof provider?.readBindingEvents === 'function' ? await Promise.resolve(provider.readBindingEvents(sessionId)).catch(() => []) : []
+    const bindingRows: any[] = await records.readBindingEvents(sessionId).catch(() => [])
     const bindingLines = bindingRows.map((row: any) => JSON.stringify(portableEvent(row)))
     // Only a confirmed save (one with a digest) continues an archive; a state
     // left by a failed first save is retried as a first save.
     const confirmed = state?.digest ? state : undefined
     try {
-      await provider?.assertSessionIdentity?.(sessionId)
+      await records.assertSessionIdentity(sessionId)
       // What the archive holds now: checked against the last confirmed save, or
       // (first save) an existing branch left by an earlier attempt.
       let remote: any = null
@@ -238,7 +239,7 @@ export class SessionStore {
       const digest = archiveDigest(log.mark.digest, rest, receipts.mark.digest, events?.mark.digest)
       if (confirmed?.digest === digest && !confirmed.error) return
       const manifest = {
-        version: 3, kind: 'dsh-session', sessionId, project, projectId: provider?.projectIdOf?.(sessionId), header,
+        version: 3, kind: 'dsh-session', sessionId, project, projectId: records.projectIdOf(sessionId), header,
         inheritedEventCount, title, codeBranch, bindingKind: binding.kind, ...(binding.parent ? { sharedParent: binding.parent } : {}),
         count: at, log: log.pieces, invocations: receipts.pieces, ...(events ? { bindings: events.pieces } : {}), checkpoints, digest, updatedAt: Date.now(),
       }
@@ -271,13 +272,13 @@ export class SessionStore {
       // marks stay valid, and the next save reads its file list from its manifest.
       const streams = { log: log.mark, invocations: receipts.mark, ...(events ? { bindings: events.mark } : {}) }
       this.sessions.state.update((s) => { s.mirror[sessionId] = { project, branch, count: at, segments: log.pieces.map(({ file, from, to }) => ({ file, from, to })), streams, updatedAt: Date.now(), digest } })
-      await provider?.updateSidecar?.(sessionId, (value: any) => { value.title = sidecar.title; value.bindingKind = binding.kind; if (binding.parent) value.sharedParent = binding.parent; value.codeBranch = codeBranch; value.checkpoints = checkpoints; value.archive = sidecar.archive })
+      await records.updateSidecar(sessionId, (value: any) => { value.title = sidecar.title; value.bindingKind = binding.kind; if (binding.parent) value.sharedParent = binding.parent; value.codeBranch = codeBranch; value.checkpoints = checkpoints; value.archive = sidecar.archive })
       // This process just wrote a manifest: the next list must see it, not a memo.
       this.invalidateDiscovery(project)
       this.ctx.layerfs.emit('layerfs-session', { sessionId })
     } catch (error: any) {
       this.sessions.state.update((s) => { s.mirror[sessionId] = { ...(state ?? { project, branch, count: from, segments: [] }), updatedAt: Date.now(), error: String(error?.message ?? error) } })
-      await provider?.updateSidecar?.(sessionId, (value: any) => { value.archive = { count: from, updatedAt: Date.now(), error: String(error?.message ?? error) } })
+      await records.updateSidecar(sessionId, (value: any) => { value.archive = { count: from, updatedAt: Date.now(), error: String(error?.message ?? error) } })
       // A failed save can still have created its Branch; never serve the old answer.
       this.invalidateDiscovery(project)
       throw error
@@ -503,7 +504,7 @@ export class SessionStore {
     const persistence = localPersistence(this.ctx)
     if (!persistence) throw new CliError('Unavailable', 'DSH session persistence is not available')
     if (await persistence.stat(sessionId).catch(() => undefined)) {
-      await (this.ctx.get('sessionPersistence') as any)?.assertSessionIdentity?.(sessionId)
+      await new SessionRecords(this.ctx).assertSessionIdentity(sessionId)
       return { sessionId, imported: false }
     }
     const branch = storeBranchOf(sessionId)
@@ -514,10 +515,10 @@ export class SessionStore {
     const persistence = localPersistence(this.ctx)
     const branch = storeBranchOf(sessionId)
     const manifest = JSON.parse(await read(`${DIR}/manifest.json`))
-    const provider = this.ctx.get('sessionPersistence') as any
-    if (!manifest.projectId && provider?.catalog) throw new CliError('BindingRequired', 'This legacy archive has no permanent project identity. Local histories are preserved; importing it requires explicit ownership recovery.')
-    if (manifest.projectId && provider?.catalog) {
-      const destination = await provider.catalog.resolve(project)
+    const records = new SessionRecords(this.ctx)
+    if (!manifest.projectId && records.catalog) throw new CliError('BindingRequired', 'This legacy archive has no permanent project identity. Local histories are preserved; importing it requires explicit ownership recovery.')
+    if (manifest.projectId && records.catalog) {
+      const destination = await records.catalog.resolve(project)
       if (manifest.projectId !== destination.projectId) throw new CliError('BindingRequired', 'This backup contains history owned by another project identity. Recover the original project explicitly before importing its conversations.')
     }
     if (manifest.sessionId !== sessionId) throw new CliError('InvalidInput', 'The stored manifest names another session')
@@ -590,7 +591,7 @@ export class SessionStore {
     if (header?.id !== sessionId || events.length !== manifest.count) throw new CliError('InvalidInput', 'The stored session identity or event count does not match its manifest')
     // Preserve the native header verbatim. Imported absolute cwd is historical
     // metadata; execution uses the safe local scratch binding below instead.
-    await provider?.migrateProject?.(sessionId, project)
+    await records.migrateProject(sessionId, project)
     const handle = await persistence.create(header, inheritedEventCount ? { inheritedEventCount } : undefined)
     try {
       if (events.length) await handle.append(events)
@@ -599,9 +600,9 @@ export class SessionStore {
       await handle.close?.()
     }
     // Receipts merge by id (local ones are kept, incoming ones marked imported); other fields as stored.
-    if (sidecar) await provider?.updateSidecar?.(sessionId, (value: any) => { const local = value.invocations; Object.assign(value, sidecar); value.invocations = mergeInvocations(local, sidecar.invocations) })
+    if (sidecar) await records.updateSidecar(sessionId, (value: any) => { const local = value.invocations; Object.assign(value, sidecar); value.invocations = mergeInvocations(local, sidecar.invocations) })
     // Binding events merge by id: an imported event keeps its id, local ones stay.
-    if (bindingEvents.length) await provider?.mergeBindingEvents?.(sessionId, bindingEvents)
+    if (bindingEvents.length) await records.mergeBindingEvents(sessionId, bindingEvents)
     const scratch = join(anchor, sessionId)
     mkdirSync(scratch, { recursive: true })
     // The session keeps its code branch and checkpoints; a new Sandbox mounts that branch on first use.
@@ -633,10 +634,10 @@ export class SessionStore {
     if (running) return running
     const run = (async () => {
       let imported = 0
-      const persistence = this.ctx.get('sessionPersistence') as any
+      const records = new SessionRecords(this.ctx)
       for (const stored of await this.discover(project, { fresh: true })) {
         // A conversation deleted here comes back only by an explicit import.
-        if (stored.local || persistence?.isDeleted?.(stored.sessionId)) continue
+        if (stored.local || records.isDeleted(stored.sessionId)) continue
         try { if ((await this.import(project, stored.sessionId)).imported) imported++ } catch (error: any) {
           this.ctx.logger('layerfs').warn('session store: import %s from %s: %s', stored.sessionId, project, error?.message ?? error)
         }
@@ -656,7 +657,7 @@ export class SessionStore {
 
   /** The project this DSH already knows stores a session (no LayerFS calls). */
   known(sessionId: string): string | undefined {
-    return (this.ctx.get('sessionPersistence') as any)?.ownerOf?.(sessionId)?.project ?? this.sessions.state.read().sessions[sessionId]?.project ?? this.sessions.state.read().pending[sessionId]?.project ?? this.sessions.state.read().mirror[sessionId]?.project ?? this.found.get(sessionId)
+    return new SessionRecords(this.ctx).ownerOf(sessionId)?.project ?? this.sessions.state.read().sessions[sessionId]?.project ?? this.sessions.state.read().pending[sessionId]?.project ?? this.sessions.state.read().mirror[sessionId]?.project ?? this.found.get(sessionId)
   }
 
   /**

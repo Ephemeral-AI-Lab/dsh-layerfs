@@ -65,6 +65,7 @@ import { promptDiff } from './prompt-diff.ts'
 import { normalizeKind } from '../../shared/trajectory.ts'
 import { trajectoryDetail, trajectoryReader, type TrajectoryInput, type TrajectoryWindowInput } from './trace.ts'
 import { mayReadTail, tailFile, tailPageReader } from './trajectory-tail.ts'
+import { SessionRecords } from './records.ts'
 
 /** Stored session logs kept parsed for the Trajectory (finished subagents' logs, which DSH has unloaded). */
 const STORED_LOGS = 16
@@ -141,25 +142,15 @@ export function apply(ctx: Context): void {
   ctx.plugin(LayerfsSessions)
   ctx.inject(['layerfsSessions', 'layerfs', 'layerfsRemote', 'workspaceRegistry'], (ctx) => {
     const sessions = ctx.layerfsSessions
+    /** Project-session records by id (stateless; resolves its backing store per call). */
+    const sessionRecords = new SessionRecords(ctx)
     /*
-     * Persistence seam (DIP-2, accepted before release). DSH's persistence is a
-     * registry service, so the operations below reach it through
-     * `ctx.get('sessionPersistence' as never) as any` instead of a declared
-     * port. A `SessionPersistencePort` interface would type every call site,
-     * but it would also have to describe DSH's reader, catalog and
-     * session methods, which are pre-release and still moving; the benefit does
-     * not yet pay for that new seam. Constraints while this is accepted:
-     *
-     * - no concrete import of `session-persistence.ts` in this file; use the
-     *   registry (the `session.annotations` projection lives in
-     *   `./annotations.ts`, DIP-1) and type-only imports only;
-     * - every method stays optional and guarded (`?.`, or `typeof … ===
-     *   'function'` where a refusal is meaningful), so a DSH build without it
-     *   degrades instead of failing at import time;
-     * - a new method is named in this comment and in
-     *   docs/specs/project-sessions.md §10, "Persistence seam"
-     *   (`recordBindingEvent`, `readBindingEvents`, `mergeBindingEvents`:
-     *   docs/specs/workspace-bindings.md).
+     * Project-session records (ownership, sidecar, receipts, binding events,
+     * identity) go through `sessionRecords` (`./records.ts`), keyed by session
+     * id, never through DSH's `sessionPersistence` registry
+     * (docs/specs/stock-session-logs.md §5). Only DSH's log itself is read
+     * from the registry (`localPersistence`). No concrete import of
+     * `session-persistence.ts` here (DIP-1); type-only imports only.
      */
     /**
      * The binding event an agent's successful `workspace mount|unmount` or
@@ -170,8 +161,8 @@ export function apply(ctx: Context): void {
      */
     const agentBindingEvent = async (invocation: Invocation): Promise<void> => {
       if (invocation.outcome !== 'success' || !BINDING_OPERATIONS.has(invocation.operation)) return
-      const persistence = ctx.get('sessionPersistence' as never) as any
-      if (typeof persistence?.recordBindingEvent !== 'function') return
+      const records = sessionRecords
+      if (!records.supports('recordBindingEvent')) return
       const output = invocation.tag && ctx.layerfs.outputs ? readOutput(ctx.layerfs.outputs, invocation.tag) : undefined
       const answer = answerOf(output)
       const argv = invocation.argv ?? []
@@ -185,24 +176,23 @@ export function apply(ctx: Context): void {
       const event = eventFromReceipt(invocation, { answer, hostMachine: HOST_MACHINE, machineOf: (name) => name === sandbox ? machine : undefined })
       if (!event) return
       try {
-        if (await persistence.recordBindingEvent(event)) ctx.layerfs.emit('layerfs-session', { sessionId: event.sessionId })
+        if (await records.recordBindingEvent(event)) ctx.layerfs.emit('layerfs-session', { sessionId: event.sessionId })
       } catch (error: any) {
         ctx.logger('layerfs').warn('binding event %s not recorded: %s', event.id, error?.message ?? error)
       }
     }
     const record = async (invocation: Invocation): Promise<void> => {
-      const persistence = ctx.get('sessionPersistence' as never) as any
-      if (!persistence?.recordInvocation) throw new Error('Project session persistence is not available to record the invocation')
+      const records = sessionRecords
+      if (!records.supports('recordInvocation')) throw new Error('Project session records are not available to record the invocation')
       await agentBindingEvent(invocation)
-      await persistence.recordInvocation(invocation)
+      await records.recordInvocation(invocation)
       ctx.layerfs.emit('layerfs-operation', { sessionId: invocation.sessionId })
     }
     // A successful host read inside a tool call folds into the session's counter.
     // Resolve the persistence service through this context: it is a separate
     // bundle with its own tracing module.
     const aggregate = async (invocation: Invocation): Promise<void> => {
-      const persistence = ctx.get('sessionPersistence' as never) as any
-      if (persistence?.aggregateInvocation) await persistence.aggregateInvocation(invocation)
+      await sessionRecords.aggregateInvocation(invocation)
     }
     /**
      * Receipts of calls the host did not see itself (agent shells' managed CLI):
@@ -216,8 +206,7 @@ export function apply(ctx: Context): void {
       const since = Math.min(...calls.map((c) => c.since)) - 1000
       const lines = await callsSince(ctx.layerfs, `${TAG_PREFIX}${sessionId}:`, since)
       if (!lines.length) return
-      const persistence = ctx.get('sessionPersistence' as never) as any
-      const sidecar = await Promise.resolve(persistence?.readSidecar?.(sessionId)).catch(() => undefined)
+      const sidecar = await sessionRecords.readSidecar(sessionId).catch(() => undefined)
       const known = new Set<string>((sidecar?.invocations ?? []).map((i: any) => i?.id))
       for (const line of [...lines].reverse()) {
         const tag = parseTag(line.tag)
@@ -265,8 +254,7 @@ export function apply(ctx: Context): void {
     ctx.effect(() => {
       const timer = setTimeout(() => {
         void store.syncAll().then(async () => {
-          const persistence = ctx.get('sessionPersistence' as never) as any
-          await sessions.recoverMembership(persistence?.ownedSessionIds?.() ?? [])
+          await sessions.recoverMembership(sessionRecords.ownedSessionIds())
         }).catch((e) => ctx.logger('layerfs').warn('session recovery: %s', String(e)))
       }, 1500)
       return () => clearTimeout(timer)
@@ -458,11 +446,11 @@ export function apply(ctx: Context): void {
      * receipts; an older page (`whole`) always reads the log whole.
      */
     const trajectoryInput = async (id: string, options: { whole?: boolean } = {}): Promise<TrajectoryInput> => {
-      const persistence = ctx.get('sessionPersistence' as never) as any
+      const records = sessionRecords
       // Cached by the sidecar's file identity: this read runs on every event and
       // poll, and a long session's receipts are large (the unchanged check must
       // not re-parse them). Only the trajectory path shares the parsed value.
-      const sidecar = await Promise.resolve(persistence?.readSidecar?.(id, { cached: true })).catch(() => undefined)
+      const sidecar = await records.readSidecar(id, { cached: true }).catch(() => undefined)
       let binding = sessions.binding(id)
       if (binding?.kind === 'shared' && binding.parent) binding = sessions.binding(binding.parent) ?? binding
       const local = sessions.checkpoints(id)
@@ -471,10 +459,10 @@ export function apply(ctx: Context): void {
       let invocations: any[] | undefined
       if (!options.whole && !loadedSessionEvents(id)) {
         const file = await logFile(id)
-        // Receipts live in `layerfs/calls.jsonl` beside the log, so the window
-        // and the whole parse read the same file. A session with no receipts
-        // file keeps the whole parse.
-        const receiptsFile = file ? tailFile(join(dirname(file.path), 'layerfs', 'calls.jsonl')) : undefined
+        // The session's receipts file (found by id), so the window and the whole
+        // parse read the same file. A session with no receipts file keeps the whole parse.
+        const receiptsPath = file ? await records.receiptsPath(id) : undefined
+        const receiptsFile = receiptsPath ? tailFile(receiptsPath) : undefined
         if (file && mayReadTail(file.size, { loaded: false, splitReceipts: receiptsFile !== undefined })) {
           const page = tailPages(id, {
             logPath: file.path, logKey: file.key, logSize: file.size,
@@ -497,7 +485,7 @@ export function apply(ctx: Context): void {
       }
       return {
         sessionId: id,
-        project: binding?.project ?? persistence?.ownerOf?.(id)?.project ?? null,
+        project: binding?.project ?? records.ownerOf(id)?.project ?? null,
         branch: binding?.branch ?? (typeof sidecar?.codeBranch === 'string' ? sidecar.codeBranch : null),
         ...(events ? { events } : {}),
         ...(window ? { window } : {}),
@@ -546,17 +534,16 @@ export function apply(ctx: Context): void {
 
     ctx.layerfsRemote.operate(ctx, {
       'projects.catalog': async () => {
-        const provider = ctx.get('sessionPersistence' as never) as any
-        return { rows: await provider.catalogProjects() }
+        return { rows: await sessionRecords.catalogProjects() }
       },
       // Projects with sessions on this DSH, newest activity first (docs/specs/layerfs-workspaces.md §4).
       // Local records only: no LayerFS call, so listing never resolves or claims a project.
       'projects.recent': async () => {
-        const provider = ctx.get('sessionPersistence' as never) as any
+        const records = sessionRecords
         const persistence = localPersistence(ctx)
         const state = sessions.state.read()
         const rows = new Map<string, { project: string, projectId?: string, lastActivity: number, newestSession: number, sessionIds: string[] }>()
-        const add = (id: string, project: string | undefined, at: number, created = at, projectId = provider?.projectIdOf?.(id) as string | undefined) => {
+        const add = (id: string, project: string | undefined, at: number, created = at, projectId = records.projectIdOf(id) as string | undefined) => {
           if (!project) return
           const key = projectId ?? project
           const row = rows.get(key) ?? { project, ...(projectId ? { projectId } : {}), lastActivity: 0, newestSession: 0, sessionIds: [] }
@@ -574,9 +561,9 @@ export function apply(ctx: Context): void {
         const factsOf = async (id: string, hinted: string | undefined): Promise<RecentFact | undefined> => {
           const snap = await persistence?.stat(id).catch(() => undefined)
           if (!snap || snap.header?.origin === 'subagent') { recentFacts.delete(id); return undefined }
-          const project = hinted ?? provider?.ownerOf?.(id)?.project as string | undefined
+          const project = hinted ?? records.ownerOf(id)?.project as string | undefined
           if (!project) { recentFacts.delete(id); return undefined }
-          const projectId = provider?.projectIdOf?.(id) as string | undefined
+          const projectId = records.projectIdOf(id) as string | undefined
           const path = snap.location?.path as string | undefined
           const sidecar = path ? sidecarIdentity(path) : undefined
           const createdAt = Number(snap.header?.createdAt ?? 0)
@@ -584,7 +571,7 @@ export function apply(ctx: Context): void {
           const key = `${stat}|${sidecar ?? ''}|${projectId ?? ''}|${project}|${createdAt}`
           const kept = recentFacts.get(id)
           if (kept && kept.key === key && Date.now() - kept.at < RECENT_FACT_MS) return kept
-          const value = await provider?.readSidecar?.(id, { cached: true, snapshot: snap }).catch(() => undefined)
+          const value = await records.readSidecar(id, { cached: true, snapshot: snap }).catch(() => undefined)
           if (value?.bindingKind === 'shared') { recentFacts.delete(id); return undefined }
           const fact: RecentFact = { key, project, ...(projectId ? { projectId } : {}), lastActivity: createdAt, created: createdAt, at: Date.now() }
           // Without a sidecar file there is no identity to trust: no memo, so a
@@ -610,9 +597,9 @@ export function apply(ctx: Context): void {
           const fact = await factsOf(id, pending.project)
           if (fact) add(id, fact.project, fact.lastActivity, fact.created, fact.projectId)
         }
-        for (const id of provider?.ownedSessionIds?.() ?? []) {
+        for (const id of records.ownedSessionIds() ?? []) {
           if (seen.has(id)) continue
-          const fact = await factsOf(id, provider.ownerOf?.(id)?.project)
+          const fact = await factsOf(id, records.ownerOf(id)?.project)
           if (fact) add(id, fact.project, fact.lastActivity, fact.created, fact.projectId)
         }
         return { projects: [...rows.values()].sort((a, b) => b.lastActivity - a.lastActivity) }
@@ -638,19 +625,19 @@ export function apply(ctx: Context): void {
       'sessions.list': async (args: any) => {
         const project = need(args, 'project')
         const projectId = typeof args?.projectId === 'string' ? args.projectId : undefined
-        const provider = ctx.get('sessionPersistence' as never) as any
+        const records = sessionRecords
         // The live identity at this address, read only (listing never claims): an
         // `unclaimed:` id from a listing may have been claimed since, and the
         // sessions placed then carry the new UUID. Local-only reads skip the CLI.
         let liveId = projectId
         let identityError: unknown
         if (projectId && !args?.localOnly) {
-          liveId = await provider.catalog.assert(project, projectId, { claim: false })
+          liveId = await records.catalog!.assert(project, projectId, { claim: false })
             .then((row: any) => row.projectId as string, (error: unknown) => { identityError = error; return projectId })
         }
         const unclaimed = !!liveId?.startsWith(UNCLAIMED)
         // Still unclaimed: only sessions with no owner identity can be its own.
-        const belongs = (id: string) => !liveId || (unclaimed ? !provider?.projectIdOf?.(id) : provider?.projectIdOf?.(id) === liveId)
+        const belongs = (id: string) => !liveId || (unclaimed ? !records.projectIdOf(id) : records.projectIdOf(id) === liveId)
         const state = sessions.state.read()
         const persistence = localPersistence(ctx)
         const rows = new Map<string, any>()
@@ -685,7 +672,7 @@ export function apply(ctx: Context): void {
             // `cached`: the list only reads title/checkpoints/archive from the
             // sidecar, and a non-cached read structuredClones it — 52 MB of
             // receipts for a long session, ~500 ms per list.
-            sidecar = snapshotOf(id).then((snap) => provider?.readSidecar?.(id, { snapshot: snap, cached: true }))
+            sidecar = snapshotOf(id).then((snap) => records.readSidecar(id, { snapshot: snap, cached: true }))
             sidecars.set(id, sidecar)
           }
           return sidecar
@@ -743,7 +730,7 @@ export function apply(ctx: Context): void {
           const sidecar = await timed('sidecar', () => sidecarOf(id).catch(() => undefined))
           rows.set(id, { sessionId: id, title: await timed('title', () => titleOf(id, sidecar)), state: 'pending', local: true, checkpoints: 0, updatedAt: snap.header.createdAt, stored: false })
         }
-        for (const id of provider?.ownedSessionIds?.(project, unclaimed ? undefined : liveId) ?? []) {
+        for (const id of records.ownedSessionIds(project, unclaimed ? undefined : liveId) ?? []) {
           if (rows.has(id) || !belongs(id)) continue
           const snap = await timed('stat', () => snapshotOf(id))
           if (!snap || snap.header.origin === 'subagent') continue
@@ -853,7 +840,7 @@ export function apply(ctx: Context): void {
         // A project hint imports from that project; otherwise DSH's resume reaches the
         // session persistence row, which finds and imports the session itself.
         // Opening a session explicitly lifts its deletion record.
-        ;(ctx.get('sessionPersistence' as never) as any)?.undelete?.(sessionId)
+        sessionRecords.undelete(sessionId)
         const out = args?.project ? await store.import(String(args.project), sessionId, workspaceId) : { sessionId, imported: true }
         // Resuming the session announces it to every client (api-session/added) and binds its Workspace.
         const controller = ctx.get('sessionController' as never) as any
@@ -879,8 +866,7 @@ export function apply(ctx: Context): void {
       // needs receipts pages `session.receipts` instead.
       'session.annotations': async (args: any) => {
         const id = need(args, 'sessionId')
-        const persistence = ctx.get('sessionPersistence' as never) as any
-        const sidecar = await persistence?.readSidecar?.(id, { cached: true })
+        const sidecar = await sessionRecords.readSidecar(id, { cached: true })
         return sidecar ? sidecarMetadata(sidecar) : { version: 1, sessionId: id }
       },
       // The paged receipts reader (`readReceipts`) behind a bounded op: the
@@ -894,9 +880,7 @@ export function apply(ctx: Context): void {
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > RECEIPTS_PAGE_MAX) {
           throw new CliError('InvalidInput', `limit must be an integer from 1 to ${RECEIPTS_PAGE_MAX}`)
         }
-        const persistence = ctx.get('sessionPersistence' as never) as any
-        if (typeof persistence?.readReceipts !== 'function') throw new CliError('Unavailable', 'Project session receipts are not available')
-        return await persistence.readReceipts(id, { ...(from !== undefined ? { from } : {}), limit })
+        return await sessionRecords.readReceipts(id, { ...(from !== undefined ? { from } : {}), limit })
       },
       'session.trajectory': async (args: any) => {
         const id = need(args, 'sessionId')
@@ -951,7 +935,7 @@ export function apply(ctx: Context): void {
           if (typeof id !== 'string' || !id) throw new CliError('InvalidInput', 'each session id must be a non-empty string')
           return id
         }))]
-        const persistence = ctx.get('sessionPersistence' as never) as any
+        const records = sessionRecords
         const known = new Set<string>()
         let allKnown = true
         if (typeof sessions.knows === 'function') for (const id of values) {
@@ -961,8 +945,8 @@ export function apply(ctx: Context): void {
         // Only when an id is not known in memory is the ownership index read, once
         // for the whole batch: an id no binding, pending choice, live session or
         // route names has no place and is answered null without a per-id read.
-        const owned = !allKnown && typeof persistence?.ownedSessionIds === 'function'
-          ? new Set<string>(persistence.ownedSessionIds()) : undefined
+        const owned = !allKnown && records.supports('ownedSessionIds')
+          ? new Set<string>(records.ownedSessionIds()) : undefined
         const places: Record<string, { project: string, projectId?: string, scratch?: string, draft?: boolean } | null> = {}
         for (const id of values) {
           if (owned && !known.has(id) && !owned.has(id)) { places[id] = null; continue }
@@ -970,7 +954,7 @@ export function apply(ctx: Context): void {
           if (!place?.project) { places[id] = null; continue }
           // The project id is local routing metadata; a second batch inside the
           // service's window reuses it instead of re-reading the owner index per id.
-          const projectId = typeof sessions.projectIdFor === 'function' ? sessions.projectIdFor(id) : persistence?.projectIdOf?.(id) as string | undefined
+          const projectId = typeof sessions.projectIdFor === 'function' ? sessions.projectIdFor(id) : records.projectIdOf(id)
           places[id] = { project: place.project, ...(projectId ? { projectId } : {}), ...(place.scratch ? { scratch: place.scratch } : {}), ...(place.draft ? { draft: true } : {}) }
         }
         return { places }
@@ -985,7 +969,7 @@ export function apply(ctx: Context): void {
       'session.place': (args: any) => {
         const id = need(args, 'sessionId')
         const place = sessions.placeOfId(id)
-        const projectId = (ctx.get('sessionPersistence' as never) as any)?.projectIdOf?.(id)
+        const projectId = sessionRecords.projectIdOf(id)
         return { place: place ? { ...place, projectId } : null }
       },
       'sessions.scratch': async (args: any) => {
