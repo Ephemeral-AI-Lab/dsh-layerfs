@@ -1,8 +1,8 @@
 /**
  * The Peek: one item's summary in an overlay panel at the page's right edge.
  * `Page` owns the dock over its scroll column; a `Peek` rendered anywhere
- * inside the page portals into it, and while one is there the dock slides in
- * over the page (which keeps its width). Its left edge drags it wider or
+ * inside the page portals into it, and while one is there the dock opens
+ * over the page (which keeps its width), grown from the row that opened it. Its left edge drags it wider or
  * narrower (←/→ on the focused edge, double-click resets); the width is kept
  * for every page. On a phone it is a full-height sheet.
  * Without a dock (a page that has none) the Peek draws where it is rendered.
@@ -16,6 +16,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, type Key
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { IconChevronRightOutlineRegular, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { usePeekMotion } from './peek-motion.ts'
 import css from './peek.module.css'
 
 /** The page's dock: the element Peeks portal into, and a hold that opens it while a Peek is mounted. */
@@ -71,6 +72,8 @@ export function Peek({ label, icon, iconTone, iconDot, title, mono, state, sub, 
   useLayoutEffect(() => hold?.(), [hold])
   const ref = useRef<HTMLElement | null>(null)
   useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [focusKey ?? title, slot?.el])
+  // grow from the row that opened it, shrink back on close (peek-motion.ts)
+  usePeekMotion(ref, slot?.el ?? null, title, focusKey ?? title)
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented) return
     if (e.key === 'Escape') { e.preventDefault(); onClose(); return }

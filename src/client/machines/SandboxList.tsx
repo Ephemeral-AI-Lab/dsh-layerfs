@@ -35,6 +35,7 @@ import { spaceSize } from './space.ts'
 import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
 import css from './sandbox-list.module.css'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
+import { useColumnFlip } from '../ui/peek-motion.ts'
 import { TerminalGlyph } from '../ui/TerminalGlyph.tsx'
 
 /** Host `/api/sandbox-activity` rejects > 50 names (`ACTIVITY_LIMIT = 50`). */
@@ -618,6 +619,8 @@ export function SandboxList({
     [peekName, shown],
   )
   const peekOpen = peeked !== null
+  // the columns that stay slide into place when a Peek hides three (or brings them back)
+  const columns = useColumnFlip(tableRef, peekOpen)
 
   useEffect(() => {
     if (peekOpen || !restoreFocusRef.current) return
@@ -742,11 +745,13 @@ export function SandboxList({
   }
 
   const closePeek = (returnFocus = true) => {
+    columns.arm()
     if (returnFocus && peekName) restoreFocusRef.current = peekName
     setPeekName(null)
   }
 
   const togglePeek = (name: string) => {
+    columns.arm()
     if (peekName === name) {
       closePeek(true)
     } else {
@@ -764,6 +769,7 @@ export function SandboxList({
       ? (delta > 0 ? 0 : clickableRows.length - 1)
       : Math.min(clickableRows.length - 1, Math.max(0, idx + delta))
     restoreFocusRef.current = null
+    if (!peekOpen) columns.arm()
     setPeekName(clickableRows[nextIdx]!.row.sandbox.name)
   }
 
