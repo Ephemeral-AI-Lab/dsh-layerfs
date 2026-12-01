@@ -35,6 +35,7 @@ import { spaceSize } from './space.ts'
 import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
 import css from './sandbox-list.module.css'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
+import { useUserFlip } from '../ui/user-flip.ts'
 import { TerminalGlyph } from '../ui/TerminalGlyph.tsx'
 
 /** Host `/api/sandbox-activity` rejects > 50 names (`ACTIVITY_LIMIT = 50`). */
@@ -628,6 +629,14 @@ export function SandboxList({
 
   const shownOrderKey = useMemo(() => shown.map((r) => r.row.sandbox.name).join(','), [shown])
 
+  // rows move only after the user's sort, or as a Sandbox created or deleted from here appears, lands or leaves
+  // (ui/user-flip.ts); live progress and refreshes that re-sort never move them
+  const synthetic = new Set(rows.filter((r) => r.synthetic).map((r) => r.sandbox.name))
+  const flip = useUserFlip(tableRef, resolved.map((r) => r.row.sandbox.name), {
+    attr: 'data-sandbox-row', ownChanges: true,
+    own: (name) => synthetic.has(name) || !!effectiveDeleting?.has(name),
+  })
+
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return undefined
     const table = tableRef.current
@@ -813,7 +822,7 @@ export function SandboxList({
         <MenuSelect<SandboxListSort>
           label={t('sbListSortLabel')}
           value={sort}
-          onChange={setSort}
+          onChange={(next) => { flip.arm(); setSort(next) }}
           options={[
             { value: 'recent', label: t('sbListSortRecent') },
             { value: 'name', label: t('sbListSortName') },

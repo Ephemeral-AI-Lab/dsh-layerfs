@@ -38,6 +38,7 @@ import mcss from '../machines/machines.module.css'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
+import { useUserFlip } from '../ui/user-flip.ts'
 import { BucketMark, providerWords } from './BucketPage.tsx'
 import { JobLine } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
@@ -114,11 +115,18 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
       if (failed) setPeek(failed.store)
     }).finally(() => setCheckingAll(false))
   }
+  // rows move only after the user's add or delete (ui/user-flip.ts): the keys are every Store, so the kind tabs alone never move them
+  const panel = useRef<HTMLElement>(null)
+  const flip = useUserFlip(panel, props.stores.map((s) => s.name), { attr: 'data-store' })
+  const actionsFor = (s: StoreRow): StoreActions => {
+    const a = props.actionsFor(s)
+    return { ...a, remove: () => { flip.expectGone(s.name); a.remove() }, disconnect: () => { flip.expectGone(s.name); a.disconnect() } }
+  }
   const plus = <IconPlusOutlineRegular size={12} />
   const actions = (
     <>
-      <Button variant="outline" size="sm" icon={plus} onClick={props.onNewStore}>{t('newStore')}</Button>
-      <Button variant="outline" size="sm" icon={plus} onClick={props.onConnect}>{t('connectDatabase')}</Button>
+      <Button variant="outline" size="sm" icon={plus} onClick={() => { flip.expectNew(); props.onNewStore() }}>{t('newStore')}</Button>
+      <Button variant="outline" size="sm" icon={plus} onClick={() => { flip.expectNew(); props.onConnect() }}>{t('connectDatabase')}</Button>
     </>
   )
   const tiles: { kind: Kind, count: number }[] = [{ kind: 'sqlite', count: sqlite.length }, { kind: 'postgresql', count: pg.length }]
@@ -150,21 +158,21 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
           </span>
         ) : null}
       </div>
-      <section id="lfs-rows-panel" className={css.panelWrap} role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
+      <section ref={panel} id="lfs-rows-panel" className={css.panelWrap} role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
         {kind === 'sqlite' ? (
           <KindTable kind="sqlite" t={t} count={sqlite.length} empty={t('hsSqliteEmpty')}
             columns={[t('colName'), t('colProjects'), t('colMachine'), t('colSize'), t('colBackups')]}>
-            {sqlite.map((s) => <SqliteRow key={s.name} {...props} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} />)}
+            {sqlite.map((s) => <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} />)}
           </KindTable>
         ) : (
           <KindTable kind="postgresql" t={t} count={pg.length} empty={t('hsPgEmpty')}
             columns={[t('colName'), t('colProjects'), t('colMachine'), t('colAddress')]}>
-            {pg.map((s) => <PgRow key={s.name} {...props} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} />)}
+            {pg.map((s) => <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} />)}
           </KindTable>
         )}
       </section>
       {peeked ? (
-        <StorePeek key={peeked.name} {...props} s={peeked} checking={checking.has(peeked.name)} onCheck={() => { void check(peeked) }}
+        <StorePeek key={peeked.name} {...props} actionsFor={actionsFor} s={peeked} checking={checking.has(peeked.name)} onCheck={() => { void check(peeked) }}
           onClose={() => setPeek(null)} onMove={shown.length > 1 ? move : undefined} />
       ) : null}
     </div>

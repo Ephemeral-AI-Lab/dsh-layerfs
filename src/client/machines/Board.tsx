@@ -9,7 +9,7 @@
  * (HomeOverview.tsx), whose tab bar carries New machine and Diagnose host;
  * the `machines` page id opens that tab.
  */
-import { useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction } from '../doctor/Doctor.tsx'
@@ -34,6 +34,7 @@ import { NewSandboxDialog } from './Sandboxes.tsx'
 import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
+import { useUserFlip } from '../ui/user-flip.ts'
 
 /**
  * `onAddStore`: Storage's Add Store dialog for a machine (move a SQLite Store
@@ -67,6 +68,10 @@ export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
   const peek = resolvePeek(mem, machines.map((m) => m.name))
   const setPeek = mem.set
   const peeked = peek === null || !available ? undefined : machines.find((m) => m.name === peek)
+  // rows move only as a machine made from here appears or one removed from here leaves (ui/user-flip.ts);
+  // the live rank re-sort never moves them
+  const table = useRef<HTMLDivElement>(null)
+  const flip = useUserFlip(table, machines.map((m) => m.name), { attr: 'data-machine', own: (name) => starting.has(name) })
   const move = (delta: number) => {
     const at = machines.findIndex((m) => m.name === peek)
     const next = machines[(at + delta + machines.length) % machines.length]
@@ -96,11 +101,11 @@ export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
               ))}
               {machines.length === 0 && empty ? empty : (
               <Card className={css.fleet}>
-                <div className={css.fleetTable} role="table" aria-label={t('panel')}>
+                <div ref={table} className={css.fleetTable} role="table" aria-label={t('panel')}>
                   <FleetHead />
                   {machines.map((m) => (
                     <MachineRow key={m.name} m={m} view={available} peeked={m.name === peek} onPeek={() => setPeek(peek === m.name ? null : m.name)}
-                      onOpen={() => go({ kind: 'machine', name: m.name })} />
+                      onOpen={() => go({ kind: 'machine', name: m.name })} onRemoving={() => flip.expectGone(m.name)} />
                   ))}
                 </div>
               </Card>
@@ -234,8 +239,10 @@ function fromControl(e: MouseEvent<HTMLElement>): boolean {
  * menu. Pressing the row opens its Peek (`onPeek`); its name opens the
  * machine's tab.
  */
-function MachineRow({ m, view, peeked, onPeek, onOpen }: {
+function MachineRow({ m, view, peeked, onPeek, onOpen, onRemoving }: {
   m: MachineInfo, view: AvailableView, peeked: boolean, onPeek: () => void, onOpen: () => void
+  /** Remove was picked (its dialog opens): the board closes the gap when the machine leaves. */
+  onRemoving?: (() => void) | undefined
 }): ReactNode {
   const { t, kind, tw, useStartups } = useMachinesContext()
   const startup = useStartups((all) => all[m.name])
@@ -271,7 +278,7 @@ function MachineRow({ m, view, peeked, onPeek, onOpen }: {
         <span role="cell" className={css.fleetHolds}><HoldsCell m={m} view={view} /></span>
         <span role="cell" className={css.fleetActions}>
           {block && !engine ? null : <PowerButton m={m} pending={pending} run={run} compact engine={engine} />}
-          <MachineMenu m={m} pending={pending} run={run} onOpen={onOpen} onDialog={setDialog} />
+          <MachineMenu m={m} pending={pending} run={run} onOpen={onOpen} onDialog={(d) => { if (d === 'remove') onRemoving?.(); setDialog(d) }} />
         </span>
       </div>
       <MachineDialogs m={m} dialog={dialog} onClose={() => setDialog(null)} pending={pending} run={run} />
