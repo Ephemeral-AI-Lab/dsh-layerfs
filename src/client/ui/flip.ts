@@ -30,7 +30,7 @@ export const isTouchLayout = (): boolean => typeof window !== 'undefined' && win
 // The last input: keyboard-driven changes run shorter.
 let lastInput: 'key' | 'pointer' = 'pointer'
 let lastTarget: { el: Element, at: number } | null = null
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('pointerdown', (e) => {
     lastInput = 'pointer'
     if (e.target instanceof Element) lastTarget = { el: e.target, at: performance.now() }
