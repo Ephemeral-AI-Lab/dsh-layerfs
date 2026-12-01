@@ -78,7 +78,7 @@ function fixture(state = liveState()) {
   Object.defineProperty(s, 'lanes', { value: new Map() })
   Object.defineProperty(s, 'storeHealth', { value: new Map() })
   Object.defineProperty(s, 'serverChecked', { value: new Map() })
-  s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => { calls.push('identity'); return { key: 'store/app', store: 'store', machine: 'vm' } },
     projectIdOf: () => 'permanent-id',
     local: { stat: async () => ({ eventCount: 5 }) },

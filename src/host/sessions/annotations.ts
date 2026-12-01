@@ -1,5 +1,5 @@
 /** The `session.annotations` answer's shape policy, in the sessions adapter. */
-import type { SessionSidecar } from '../session-persistence.ts'
+import type { SessionSidecar } from './record-store.ts'
 
 /**
  * A sidecar's metadata as the `session.annotations` answer: every stored field

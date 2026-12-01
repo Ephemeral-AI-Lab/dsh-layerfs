@@ -87,7 +87,7 @@ export interface RuntimeStatus {
   /** The LayerFS folder. */
   readonly folder: string
   readonly projectSessionHome: string
-  /** `layerfs`: the bundle's session persistence row runs (missing sessions are imported from LayerFS); `stock`: DSH's own. */
+  /** `stock`: DSH's own persistence holds every log (layout 3); `layerfs` was the layout-2 row; `none`: no persistence service. */
   readonly sessionPersistence: 'layerfs' | 'stock' | 'none'
   readonly checkpoints: 'turn' | 'off'
   /** Where the pin came from; `home`: the newest runtime installed in the LayerFS home. */

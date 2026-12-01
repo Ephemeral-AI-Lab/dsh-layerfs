@@ -125,7 +125,7 @@ function nativeLog() {
 function logsCtx(log, outputs, sidecars, sessions = {}) {
   let ops
   const services = {
-    sessionPersistence: { readSidecar: async (sid) => sidecars[sid] },
+    layerfsRecords: { readSidecar: async (sid) => sidecars[sid] },
     layerfsSessions: { checkpoints: () => [], state: { read: () => ({ sessions, checkpoints: {} }) } },
   }
   L.applyLogs({ effect() {}, get: (name) => services[name], layerfs: { outputs, lfs: log.lfs, discovery: async () => ({ calls: [] }), emit() {} }, layerfsRemote: { operate(_ctx, table) { ops = table } } })

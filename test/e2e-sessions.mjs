@@ -233,7 +233,7 @@ try {
   const ts = await runTurn(page, { message: 'bash: echo s > s.txt', newSession: false })
   assert.ok(ts.ok, `scratch turn: ${ts.error}`)
   const runtime = await must('runtime.status')
-  assert.equal(runtime.sessionPersistence, 'layerfs', 'the LayerFS session persistence row runs')
+  assert.equal(runtime.sessionPersistence, 'stock', 'DSH\'s own session persistence runs (docs/specs/stock-session-logs.md)')
   const sstate = await must('session.state', { sessionId: ts.sessionId })
   assert.equal(sstate.binding, null, 'a Scratch-workspace session binds to nothing')
   assert.equal(sstate.checkpoints.length, 0, 'no checkpoints for a folder session')

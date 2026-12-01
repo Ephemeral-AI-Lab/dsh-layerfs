@@ -181,11 +181,11 @@ export function realSessionTitle(value: unknown): string | null {
 export interface NeverStartedKnown { snapshot?: any, sidecar?: any }
 
 export class LayerfsSessions extends Service {
-  static inject = ['layerfs', 'layerfsRemote', 'workspaceRegistry', 'workingDirectory', 'sessions']
+  static inject = ['layerfs', 'layerfsRecords', 'layerfsRemote', 'workspaceRegistry', 'workingDirectory', 'sessions']
   readonly state: JsonFile<SessionsState>
   /** One operation at a time per session (bind, checkpoint, restore). */
   private readonly lanes = new Map<string, Promise<unknown>>()
-  /** The LayerFS session store, while the sessions area is up (the persistence row imports through it). */
+  /** The LayerFS session store (archive, discover, import), while the sessions area is up. */
   store: SessionStore | undefined
   /** Last observed health of each Store a project conversation uses (read-only polling). */
   private readonly storeHealth = new Map<string, StoreHealth>()
@@ -1621,8 +1621,8 @@ export class LayerfsSessions extends Service {
    * selection and every loaded conversation are always kept. An id the person
    * archived in DSH is never a draft to prune, and `exclude` keeps further ids
    * for a caller that already knows them. `dryRun` defaults to true, so only
-   * `{ dryRun: false }` deletes; a real run removes each candidate's log and
-   * owner route through the persistence row (the same path a conversation's Delete uses),
+   * `{ dryRun: false }` deletes; a real run deletes each candidate through the
+   * records service (the same path a conversation's Delete uses: DSH archives a log, records go),
    * its binding/pending choice and checkpoint/mirror rows, and emits one
    * `layerfs-session {deleted: true}` per id. Safe to re-run: a second run finds
    * no candidates.

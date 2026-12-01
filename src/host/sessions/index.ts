@@ -66,6 +66,8 @@ import { normalizeKind } from '../../shared/trajectory.ts'
 import { trajectoryDetail, trajectoryReader, type TrajectoryInput, type TrajectoryWindowInput } from './trace.ts'
 import { mayReadTail, tailFile, tailPageReader } from './trajectory-tail.ts'
 import { SessionRecords } from './records.ts'
+import { LayerfsRecords } from './record-store.ts'
+import { migrateToLayout3 } from './layout3.ts'
 
 /** Stored session logs kept parsed for the Trajectory (finished subagents' logs, which DSH has unloaded). */
 const STORED_LOGS = 16
@@ -122,7 +124,7 @@ const RECENT_FACT_MS = 10_000
 const RECENT_FACTS_MAX = 4096
 
 /**
- * A session sidecar's file identity, as the persistence row computes it: the
+ * A session sidecar's file identity, as the records service computes it: the
  * same file, replaced by an atomic write, changes inode, size or times.
  */
 function sidecarIdentity(path: string): string | undefined {
@@ -139,8 +141,28 @@ const turnOf = (session: any): number | undefined => {
 }
 
 export function apply(ctx: Context): void {
+  // The records service comes up after the one-time layout migration
+  // (docs/specs/stock-session-logs.md §7); the sessions service waits for it.
+  ctx.plugin({
+    name: 'dsh-layerfs-records',
+    inject: ['layerfs', 'sessionPersistence'],
+    async apply(ctx: Context) {
+      const log = ctx.logger('layerfs')
+      try {
+        const report = await migrateToLayout3(ctx, ctx.layerfs.state)
+        if (!report.skipped) {
+          log.info('layout 3: %d conversation logs copied into DSH, %d already there, %d drafts without a log', report.copied.length, report.present.length, report.noLog.length)
+          for (const failure of report.failed) log.warn('layout 3: session %s not migrated: %s', failure.id, failure.error)
+          if (!report.done) log.warn('layout 3: %d sessions failed; the layout stays 2 and the migration runs again on the next start', report.failed.length)
+        }
+      } catch (error: any) {
+        log.warn('layout 3 migration did not run: %s', error?.message ?? error)
+      }
+      ctx.plugin(LayerfsRecords)
+    },
+  })
   ctx.plugin(LayerfsSessions)
-  ctx.inject(['layerfsSessions', 'layerfs', 'layerfsRemote', 'workspaceRegistry'], (ctx) => {
+  ctx.inject(['layerfsSessions', 'layerfsRecords', 'layerfs', 'layerfsRemote', 'workspaceRegistry'], (ctx) => {
     const sessions = ctx.layerfsSessions
     /** Project-session records by id (stateless; resolves its backing store per call). */
     const sessionRecords = new SessionRecords(ctx)
@@ -150,7 +172,7 @@ export function apply(ctx: Context): void {
      * id, never through DSH's `sessionPersistence` registry
      * (docs/specs/stock-session-logs.md §5). Only DSH's log itself is read
      * from the registry (`localPersistence`). No concrete import of
-     * `session-persistence.ts` here (DIP-1); type-only imports only.
+     * `record-store.ts` here (DIP-1); type-only imports only.
      */
     /**
      * The binding event an agent's successful `workspace mount|unmount` or

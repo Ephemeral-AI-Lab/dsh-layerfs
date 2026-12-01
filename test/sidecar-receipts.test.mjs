@@ -15,7 +15,7 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-sidecar-receipts-'))
 await build({
   absWorkingDir: root,
-  stdin: { contents: "export * as persistence from './src/host/session-persistence.ts'\nexport { apply as applySessionsIndex } from './src/host/sessions/index.ts'\n", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export * as persistence from './src/host/sessions/record-store.ts'\nexport { apply as applySessionsIndex } from './src/host/sessions/index.ts'\n", resolveDir: root, loader: 'ts' },
   outfile: join(out, 'persistence.mjs'),
   bundle: true,
   format: 'esm',
@@ -29,45 +29,30 @@ const scratch = mkdtempSync(join(root, '.dev-test-sidecar-receipts-'))
 test.after(() => { rmSync(out, { recursive: true, force: true }); rmSync(scratch, { recursive: true, force: true }) })
 
 const KEY = '00000000-0000-4000-8000-000000000001'
-const SIDECAR = join('layerfs', 'binding.json')
-const RECEIPTS = join('layerfs', 'calls.jsonl')
+const SIDECAR = 'binding.json'
+const RECEIPTS = 'calls.jsonl'
 const meta = (id) => ({ version: 1, sessionId: id, project: 'store/project', title: `title ${id}` })
 const receipt = (id, extra = {}) => ({ id, sessionId: 's1', operation: 'file.write', outcome: 'success', at: 1_700_000_000_000, ms: 3, versions: [], ...extra })
 
-/** A log plus its sidecar folder, as the stock unpacked backend would lay it out. */
+/** A project-session home and one session's records folder (`<home>/<id>/`). */
 function session(name, id = 's1') {
-  const dir = join(scratch, name)
-  mkdirSync(join(dir, 'layerfs'), { recursive: true })
-  const log = join(dir, 'session.jsonl')
-  writeFileSync(log, `${JSON.stringify({ version: 4, id, createdAt: 1 })}\n`)
-  return { dir, log, id, sidecar: join(dir, SIDECAR), receipts: join(dir, RECEIPTS) }
+  const home = join(scratch, name)
+  const dir = join(home, id)
+  mkdirSync(dir, { recursive: true })
+  return { home, dir, id, sidecar: join(dir, SIDECAR), receipts: join(dir, RECEIPTS) }
 }
 
-/** The row over a fake backend, with local ownership so writes are allowed. */
+/** The records service over that home, with local ownership so writes are allowed. */
 function persistence(f, { owners = true } = {}) {
-  const backend = {
-    async stat() {
-      if (!existsSync(f.log)) return undefined
-      return { header: { version: 4, id: f.id, createdAt: 1 }, formatStatus: 'current', location: { kind: 'jsonl', path: f.log } }
-    },
-    async flush() {},
-  }
-  const w = Object.create(P.persistence.LayerfsSessionPersistence.prototype)
-  Object.defineProperty(w, 'stock', { value: backend })
-  Object.defineProperty(w, 'local', { value: backend })
+  const w = Object.create(P.persistence.LayerfsRecords.prototype)
   Object.defineProperty(w, 'ctx', { value: {
-    get: (name) => name === 'layerfs' ? { projectSessionHome: f.dir } : undefined,
+    get: (name) => name === 'layerfs' ? { projectSessionHome: f.home } : undefined,
     logger: () => ({ warn() {}, info() {} }),
   } })
-  Object.defineProperty(w, 'handles', { value: new Map() })
   Object.defineProperty(w, 'sidecars', { value: new Map() })
   Object.defineProperty(w, 'sidecarPaths', { value: new Map() })
   Object.defineProperty(w, 'sidecarBytes', { value: 0, writable: true })
-  if (owners) {
-    Object.defineProperty(w, 'owners', { value: { version: 1, sessions: { [f.id]: { project: 'store/project', key: KEY, identity: { id: KEY, name: 'project', created: 1 } } } } })
-    // Owned sessions route through a per-project backend; this fake is one backend.
-    Object.defineProperty(w, 'backend', { value: async () => backend })
-  }
+  Object.defineProperty(w, 'index', { value: { version: 1, deleted: {}, sessions: owners ? { [f.id]: { project: 'store/project', key: KEY, identity: { id: KEY, name: 'project', created: 1 } } } : {} } })
   return w
 }
 
@@ -238,7 +223,7 @@ test('the annotations op stays metadata-sized on an 83,250-receipt session', asy
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
     on() {},
     effect() {},
-    get: (name) => name === 'sessionPersistence' ? w : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? w : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }

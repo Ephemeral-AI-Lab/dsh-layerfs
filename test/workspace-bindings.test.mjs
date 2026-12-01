@@ -22,7 +22,7 @@ await build({
       "export { initialState } from './src/host/sessions/state.ts'",
       "export * as bindings from './src/shared/bindings.ts'",
       "export * as tracing from './src/host/layerfs/tracing.ts'",
-      "export * as persistence from './src/host/session-persistence.ts'",
+      "export * as records from './src/host/sessions/record-store.ts'",
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -62,7 +62,7 @@ function service(lfs) {
     sessions: { get: () => undefined },
     workingDirectory: { get: () => dir, set: async () => {} },
     logger: () => ({ warn() {}, info() {} }),
-    get: (name) => name === 'sessionPersistence' ? persistence : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined,
   }
   let value = S.initialState()
   Object.defineProperty(s, 'ctx', { value: ctx })
@@ -245,7 +245,7 @@ test('the receipt target: from the words, from the trace context\'s Workspace, a
   assert.deepEqual(B.completeTarget(base, events, 35, 'workspace.mount'), { workspace: 'box:w', place: { kind: 'sandbox', sandbox: 'box', machine: 'lima1' } })
 })
 
-/** The real persistence row over a temporary project-session home. */
+/** The real records service over a temporary project-session home. */
 async function persistenceFixture() {
   const dir = mkdtempSync(join(root, '.dev-test-bindings-'))
   const ctx = new Context()
@@ -256,14 +256,12 @@ async function persistenceFixture() {
     branch: { list: async (_, o = {}) => ({ items: branches.filter((name) => !o.prefix || name.startsWith(o.prefix)).map((branch) => ({ branch })) }), fork: async (_, name) => { if (!branches.includes(name)) branches.push(name); return { commit: hex('a') } } },
     store: { get: async () => ({ state: 'ready' }) },
   } })
-  const fork = ctx.plugin(S.persistence, { root: join(dir, 'normal') })
+  const fork = ctx.plugin(S.records.LayerfsRecords)
   await fork.await()
-  const p = ctx.get('sessionPersistence')
-  const log = await p.create({ version: 4, id: 'proj', createdAt: 1, cwd: '/x', isSeeded: false })
-  await log.flush()
+  const p = ctx.get('layerfsRecords')
   await p.migrateProject('proj', 'store/project')
-  const file = join(dirname((await p.stat('proj')).location.path), 'layerfs', 'bindings.jsonl')
-  return { p, file, log, close: async () => { await log.close(); await fork.dispose(); rmSync(dir, { recursive: true, force: true }) } }
+  const file = join(dir, 'project-home', 'proj', 'bindings.jsonl')
+  return { p, file, close: async () => { await fork.dispose(); rmSync(dir, { recursive: true, force: true }) } }
 }
 
 test('bindings.jsonl: one append per event beside calls.jsonl, an event from a receipt is idempotent across a rebuild, capped behind a marker', async () => {
