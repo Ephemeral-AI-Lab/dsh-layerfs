@@ -18,6 +18,8 @@
 /* the tabs scroll sideways when they do not fit; a fade marks each edge that cuts tabs off */
 .scroll {
   --fl: 0px;
+  /* the indicator's frame: it scrolls with the tabs */
+  position: relative;
   --fr: 0px;
   flex: 0 1 auto;
   min-width: 0;
@@ -67,15 +69,18 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.tab[data-active]::after {
-  content: '';
+/* The one indicator under the selected tab: TabBar.tsx lays it out 8 px in from
+   each side of the tab and slides it from tab to tab by transform. */
+.indicator {
   position: absolute;
-  left: 8px;
-  right: 8px;
+  left: 0;
   bottom: -0.5px;
+  width: 0;
   height: 2px;
   border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-state-business-primary);
+  transform-origin: 0 0;
+  pointer-events: none;
 }
 
 /* the label keeps the bold width whether or not it is selected, so selecting never shifts the bar */
