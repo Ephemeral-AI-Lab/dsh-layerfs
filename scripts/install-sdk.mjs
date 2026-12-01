@@ -5,11 +5,11 @@
 //   node scripts/install-sdk.mjs <sealed build dir> [--out <dir>]
 //
 // The build dir is what `python3 tools/worktree.py build --platform macos` prints in
-// a LayerFS worktree of `layerfs_v2_0_0` (it holds manifest.json, layerfs.node and
+// a LayerFS worktree of `main` (it holds manifest.json, layerfs.node and
 // api/node/src). Every copied file is checked against the manifest's sha256. The SDK
 // lands in `<out>/<commit>/` (default `.layerfs-sdk/` in this checkout, git-ignored);
 // the host uses the one whose commit equals the pinned CLI's, so build it from the
-// same `layerfs_v2_0_0` commit as the CLI (`layerfs --version --json`).
+// same LayerFS commit as the CLI (`layerfs --version --json`).
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'

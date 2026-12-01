@@ -4,14 +4,14 @@
 
 Paste the prompt below into a coding agent (Claude Code or similar) on the machine where
 DeepSeek Harness runs, and give it the three inputs it asks for. It installs this plugin
-and a LayerFS runtime built from the latest
-[`layerfs_v2_0_0`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/layerfs_v2_0_0),
+and a LayerFS runtime built from the latest LayerFS
+[`main`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/main),
 pins it and proves it matches the remote tip. The same steps by hand are under
 [Install](#install).
 
 ````markdown
 Install the **dsh-layerfs** DeepSeek Harness plugin, and a LayerFS runtime built from
-the **latest `layerfs_v2_0_0`** of Ephemeral-AI-Lab/layerfs, then pin that runtime
+the **latest `main`** of Ephemeral-AI-Lab/layerfs, then pin that runtime
 and prove that it matches the remote tip.
 
 Inputs (ask me for any that are missing, and don't guess them):
@@ -40,20 +40,21 @@ Inputs (ask me for any that are missing, and don't guess them):
 
 1. **Plugin.** In `WORK`:
    ```sh
-   git clone -b layerfs_v2_0_0 https://github.com/Ephemeral-AI-Lab/dsh-layerfs.git
+   git clone https://github.com/Ephemeral-AI-Lab/dsh-layerfs.git
    cd dsh-layerfs && npm install && node scripts/build.mjs
    npx tsc -p tsconfig.json && node --test test/*.test.mjs
    dsh plugin --profile "$DSH_PROFILE" add link:$PWD
    ```
-   If dsh-layerfs is already cloned, `git fetch` and fast-forward
-   `layerfs_v2_0_0` instead, and merge rather than overwrite any local changes. The
+   If dsh-layerfs is already cloned, `git fetch`, switch to `main` (an older clone
+   may still be on `layerfs_v2_0_0`) and fast-forward it instead, and merge rather
+   than overwrite any local changes. The
    unit tests must all pass.
 
 2. **LayerFS at the tip.** Clone `https://github.com/Ephemeral-AI-Lab/layerfs` into
    `WORK/layerfs` if it's missing, then:
    ```sh
-   git -C "$WORK/layerfs" fetch origin layerfs_v2_0_0
-   TIP=$(git -C "$WORK/layerfs" rev-parse origin/layerfs_v2_0_0)
+   git -C "$WORK/layerfs" fetch origin main
+   TIP=$(git -C "$WORK/layerfs" rev-parse origin/main)
    git -C "$WORK/layerfs" worktree add --detach "$WORK/layerfs-v2-tip" "$TIP"
    ```
    Read `WORK/layerfs-v2-tip/AGENTS.md` and `docs/general/parallel-worktrees.md`.
@@ -83,7 +84,7 @@ Inputs (ask me for any that are missing, and don't guess them):
 5. **Prove it's the tip, built as release:**
    ```sh
    "$B/layerfs" --version --json          # commit == $TIP; features include machine, postgresql, tls
-   git ls-remote https://github.com/Ephemeral-AI-Lab/layerfs layerfs_v2_0_0   # still $TIP
+   git ls-remote https://github.com/Ephemeral-AI-Lab/layerfs main   # still $TIP
    grep -E '"profile"|"head"' "$BUNDLE/bundle.json"   # "release", head == $TIP
    ```
    If the branch moved during the build, start again from step 2 with the new tip.
@@ -132,9 +133,9 @@ Report:
 
 ## Updating later
 
-When `layerfs_v2_0_0` moves, repeat steps 2–9 in the same worktree
-(`git -C "$WORK/layerfs-v2-tip" fetch origin layerfs_v2_0_0 && git -C
-"$WORK/layerfs-v2-tip" checkout --detach origin/layerfs_v2_0_0`), with a new bundle
+When LayerFS `main` moves, repeat steps 2–9 in the same worktree
+(`git -C "$WORK/layerfs-v2-tip" fetch origin main && git -C
+"$WORK/layerfs-v2-tip" checkout --detach origin/main`), with a new bundle
 folder per commit.
 ````
 
@@ -164,8 +165,8 @@ Changing the owner after work starts requires a new session.
 
 ## Install
 
-Two parts: this plugin, and a LayerFS runtime built from the tip of
-[`layerfs_v2_0_0`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/layerfs_v2_0_0).
+Two parts: this plugin, and a LayerFS runtime built from the tip of LayerFS
+[`main`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/main).
 The plugin pins no LayerFS version; it runs the runtime you pin. To have an agent do
 all of this, give it the prompt in [Install with an agent](#install-with-an-agent).
 
@@ -175,12 +176,12 @@ all of this, give it the prompt in [Install with an agent](#install-with-an-agen
 from the public npm registry.
 
 ```sh
-git clone -b layerfs_v2_0_0 https://github.com/Ephemeral-AI-Lab/dsh-layerfs.git
+git clone https://github.com/Ephemeral-AI-Lab/dsh-layerfs.git
 cd dsh-layerfs && npm install && node scripts/build.mjs
 dsh plugin --profile web add link:$PWD
 ```
 
-### 2. A LayerFS runtime from the latest `layerfs_v2_0_0`
+### 2. A LayerFS runtime from the latest `main`
 
 Build in a LayerFS worktree registered with `tools/worktree.py` (LayerFS
 `docs/general/parallel-worktrees.md`). **Pass `--profile release` everywhere**: both
@@ -188,8 +189,8 @@ build tools default to debug, and a debug daemon makes docker Workspaces several
 times slower.
 
 ```sh
-git -C /path/to/layerfs fetch origin layerfs_v2_0_0
-git -C /path/to/layerfs worktree add --detach /path/to/layerfs-v2-tip origin/layerfs_v2_0_0
+git -C /path/to/layerfs fetch origin main
+git -C /path/to/layerfs worktree add --detach /path/to/layerfs-v2-tip origin/main
 cd /path/to/layerfs-v2-tip
 # prints the registration's resources.json ($R); the images are the LayerFS build,
 # runtime and sandbox images already installed on this host
@@ -209,7 +210,7 @@ the bundle says `"profile": "release"` with the same `head`.
 
 ```sh
 "$B/layerfs" --version --json
-git ls-remote https://github.com/Ephemeral-AI-Lab/layerfs layerfs_v2_0_0
+git ls-remote https://github.com/Ephemeral-AI-Lab/layerfs main
 grep -E '"profile"|"head"' "$HOME"/layerfs-bundles/tip/*/linux-*/bundle.json   # <dest>/<version>/linux-<arch>/
 ```
 
@@ -225,7 +226,7 @@ home (`runtime/<version>-<sha>/`) and pins those copies; or start `dsh web` with
 `DSH_LAYERFS_CLI`, `DSH_LAYERFS_DAEMON` and `DSH_LAYERFS_BUNDLE`. Then stop and start
 each docker or Lima machine so its worker is of the new build (close its Sandboxes
 first; while the new CLI refuses a worker "of another build", pin the old runtime to
-close and stop, then pin the new one and start). When `layerfs_v2_0_0` moves, check
+close and stop, then pin the new one and start). When LayerFS `main` moves, check
 out the new tip in the same worktree and repeat steps 2 and 3.
 The LayerFS home is LayerFS's own, apart from DSH, found in the LayerFS folder
 (LayerFS's root, `~/.layerfs` by default): the folder itself while it holds

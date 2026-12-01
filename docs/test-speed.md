@@ -3,7 +3,7 @@
 How to keep checking a change proportional to the change. It waives nothing in
 `AGENTS.md`: side verification first, then merge into the checkout 3080 links
 and check on 3080. LayerFS's own guide is `docs/general/test-speed.md` in the
-LayerFS repo (on `layerfs_v2_0_0`).
+LayerFS repo (on `main`).
 
 ## Where the time goes
 

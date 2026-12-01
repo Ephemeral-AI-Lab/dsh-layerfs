@@ -43,12 +43,13 @@ storage state in the home. Earlier design docs:
   Never edit the user's LayerFS home (`~/.layerfs`) by hand, and never point a dev
   server or test at it: they always use a private folder (`DSH_LAYERFS_FOLDER`). Only
   the app (3080) and the CLI change it.
-- **The LayerFS build tracks the latest `layerfs_v2_0_0`.** The pinned CLI, daemon
+- **The LayerFS build tracks the latest LayerFS `main`.** The pinned CLI, daemon
   and Linux bundle are built from the tip of
-  [`layerfs_v2_0_0`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/layerfs_v2_0_0)
-  (`git -C ../layerfs fetch origin layerfs_v2_0_0`, then build `origin/layerfs_v2_0_0`
-  in a registered LayerFS worktree, see "LayerFS build" under Commands), not from
-  `main` or an older commit. Building there is allowed; editing its sources is not.
+  [`main`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/main)
+  (`git -C ../layerfs fetch origin main`, then build `origin/main` in a registered
+  LayerFS worktree, see "LayerFS build" under Commands), not from an older commit.
+  LayerFS 2.0 moved from `layerfs_v2_0_0` to `main` (2026-12-02); that branch is
+  no longer the source. Building there is allowed; editing its sources is not.
 - **Every result ends up on DSH's default port 3080.** That is the user's DeepSeek
   Harness (`dsh web --port 3080`, run from `../deepseek-harness` with
   `DSH_HOME=../deepseek-harness/state`); its `web` profile links dsh-layerfs from
@@ -152,8 +153,8 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   `DSH_LAYERFS_DAEMON`/`DSH_LAYERFS_BUNDLE`, else the newest runtime installed in
   `~/.layerfs/runtime` (the build the app pins; read only, `scripts/runtime-pin.mjs`).
   Set the env vars to test your own build.
-- LayerFS build (latest `layerfs_v2_0_0`): fetch the branch, check out
-  `origin/layerfs_v2_0_0` in a LayerFS worktree registered with `tools/worktree.py`
+- LayerFS build (latest `main`): fetch it, check out
+  `origin/main` in a LayerFS worktree registered with `tools/worktree.py`
   (`docs/general/parallel-worktrees.md` in that repo), then build the host pair with
   `python3 tools/worktree.py build --resources <R> --platform macos` (it prints the
   sealed bundle holding `layerfs` and `layerfs-daemon`; point `DSH_LAYERFS_CLI`/
