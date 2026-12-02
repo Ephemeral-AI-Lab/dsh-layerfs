@@ -13,6 +13,10 @@ holds LayerFS's records, runtime and secrets, and `~/.layerfs/dsh`, this plugin'
 only gets the `layerfs.json` pointer), and `docs/specs/homes.md` for the runtime, secrets and
 storage state in the home. Earlier design docs:
 `../layerfs-connect/docs/dsh-layerfs/`.
+A change that also touches LayerFS (its call surface: `calls.json`, answer
+shapes, refusals) starts with LayerFS's
+[multi-repo guide](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/references/postgresql/multi-repo.md): the contract
+first, the LayerFS pull request merges first, then this repository's.
 
 ## Hard rules
 
@@ -162,6 +166,15 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   daemon|worker|helper|seal --resources <R>` (point `DSH_LAYERFS_BUNDLE` at
   `<cache>/layerfs/bundle/<version>/linux-<arch>/`). Record the commit you built, and
   rebuild when the branch moves.
+- Or develop inside LayerFS (LayerFS's
+  [recursive development skill](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/SKILL.md), [node.md](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/references/postgresql/node.md)):
+  this repository is one LayerFS project with `node_modules` and `lib/`
+  committed and `/.lww` = `%include .gitignore` (`.lww` listed in the clone's
+  `.git/info/exclude`). Install, build and test only on a macOS host mount:
+  esbuild's binary is platform-specific, so a `node_modules` from a Linux
+  Sandbox breaks on macOS and the reverse. Point `DSH_LAYERFS_CLI`/`_DAEMON`/
+  `_BUNDLE` at the LayerFS task Branch's build, with a private
+  `DSH_LAYERFS_DEV_DIR` and port as for any side server.
 - A git worktree of this repo needs its own `node_modules` (`cp -cR ../dsh-layerfs/node_modules .`
   clones it on APFS). A symlink makes DSH resolve `dsh-layerfs/client` by package
   self-reference from the main checkout, so the browser runs the other checkout's client.
