@@ -1,8 +1,8 @@
 // UI pass 3 on 3080, package U12a: click safety for power actions and fixes
 // (F6), machine-named power controls (R FAIL 4), LayerFS's multi-command fix
 // run step by step (R FAIL 1), an outdated record is not a worker that does
-// not answer (R FAIL 2), the Files tab refusal as word + tip + fix (R FAIL 3),
-// and a Doctor check that waits for its turn says so (F12).
+// not answer (R FAIL 2), the Files tab refusal as word + tip + fix (R FAIL 3).
+// The Doctor's F6 and F12 parts went with the old page (#76; see doctor-page).
 //   node --test test/ui-pass-u12.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,7 +10,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { freshState, treeAnswer } from './fixtures/doctor-scenarios.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
@@ -48,7 +47,6 @@ await build({
     contents: [
       "export * as doc from './src/shared/doctor.ts'",
       "export * as mm from './src/client/machines/model.ts'",
-      "export * as dm from './src/client/doctor/model.ts'",
       "export { fixCall } from './src/client/storage/fix-call.ts'",
       "export { pressAllowed, guardedPress, PRESS_SETTLE_MS } from './src/client/ui/index.tsx'",
       "export { chainSteps } from './src/client/storage/StoragePage.tsx'",
@@ -65,7 +63,6 @@ await build({
       "export { stoppedBlock, storeNotice } from './src/client/storage/StoreCard.tsx'",
       "export { locales as machineLocales } from './src/client/machines/locale.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
-      "export { locales as doctorLocales } from './src/client/doctor/locale.ts'",
       "export { filesEn, filesZh } from './src/client/files/locale.ts'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
@@ -186,11 +183,8 @@ test('R FAIL 4: every Start, Restart and Stop names its machine in its accessibl
   for (const b of buttons) assert.match(b, /aria-label=\{named\(/, b.slice(0, 80))
   const menu = parts.slice(parts.indexOf('export function MachineMenu'), parts.indexOf('/** Whether a machine has settings'))
   assert.equal((menu.match(/t\('powerFor', \{ action: /g) ?? []).length, 3, 'Restart worker, Stop worker and Start/Stop name the machine')
-  const row = src('src/client/doctor/Row.tsx')
-  assert.match(row, /label=\{w\.t\('dpFixNamed', \{ fix: fixLabel, name: w\.nameOf\(x\) \}\)\}/, 'the Doctor row\'s Start names its thing')
   for (const lang of ['en', 'zh']) {
     assert.ok(M.machineLocales[lang].powerFor.includes('{action}') && M.machineLocales[lang].powerFor.includes('{name}'), lang)
-    assert.ok(M.doctorLocales[lang].dpFixNamed.includes('{name}'), lang)
   }
 })
 
@@ -208,7 +202,6 @@ test('F6: a press only acts for the identity it was drawn for, after the control
     ['src/client/storage/HomeCards.tsx', /const guard = usePressGuard\(`restart:\$\{m\.name\}/],
     ['src/client/storage/HomeOverview.tsx', /const guard = usePressGuard\(`\$\{n\.key\}:/],
     ['src/client/ui/index.tsx', /const guard = usePressGuard\(line\)/],
-    ['src/client/doctor/Row.tsx', /settle=\{`\$\{key\}:\$\{v\.fix\.line\}:\$\{o\.st\}/],
   ]) assert.match(src(file), pattern, file)
   // the head's Stop asks a second press that names the machine
   assert.match(src('src/client/storage/HomeOverview.tsx'), /confirm: t\('ovStopConfirm', \{ machine: place\(m\.name\) \}\)/)
@@ -216,54 +209,9 @@ test('F6: a press only acts for the identity it was drawn for, after the control
   // dialogs keep their clicks: a portal's press never reaches the row or card that rendered it
   assert.match(src('src/client/storage/dialogs.tsx'), /props\.dialog \? <Contained><OpenDialog \{\.\.\.props\} \/><\/Contained> : null/)
   assert.match(src('src/client/ui/ConfirmDialog.tsx'), /<Contained>\s*<Modal/)
-  assert.match(src('src/client/doctor/DoctorPage.tsx'), /<ConfirmDialog/)
   assert.equal((src('src/client/machines/parts.tsx').match(/return <Contained><(Settings|ForceStop|Remove)Dialog/g) ?? []).length, 3)
 })
 
-/** The Doctor page's state over a fixture world (the stopped scenario: docker stopped, its Start offered from records). */
-function doctorPage(scenario) {
-  const world = freshState(scenario)
-  const a = treeAnswer(world)
-  return M.dm.setTree(M.dm.emptyState(), { at: 0, home: { home: a.home, state: a.state, version: a.version, generation: a.generation, reason: a.reason, fix: a.fix }, tree: a.tree })
-}
-
-test('F6: the Doctor runs a fix only while its row offers that very line, unchecked and free', () => {
-  const state = doctorPage('stopped')
-  const line = 'layerfs machine start docker'
-  assert.equal(M.dm.fixOffered(state, 'machine:docker', line), true)
-  assert.equal(M.dm.fixOffered(state, 'machine:docker', 'layerfs machine start demo-build'), false, 'another line')
-  assert.equal(M.dm.fixOffered(state, 'machine:gone', line), false, 'a row no longer in the tree')
-  // the row re-renders to Checking (its own check, or one that covers it): its Start is not run
-  const checking = M.dm.addRuns(state, [{ id: 'r1', kind: 'machine', name: 'docker', full: false, group: null }], 0)
-  assert.equal(M.dm.fixOffered(checking, 'machine:docker', line), false)
-  const fixing = M.dm.fixStep(state, 'machine:docker', 'f1', 'start')
-  assert.equal(M.dm.fixOffered(fixing, 'machine:docker', line), false)
-  assert.match(src('src/client/doctor/use-doctor.ts'), /if \(!fixOffered\(ref\.current, thing\.key, row\.line\)\) return/)
-})
-
-// ---------------------------------------------------------------- F12
-
-test('F12: a check the host has not started reads Waiting to start with Stop, never a silent Checking', () => {
-  const state = M.dm.addRuns(doctorPage('healthy'), [{ id: 'r1', kind: 'store', name: 'qv2-store', full: false, group: null }], 1000)
-  const key = 'store:qv2-store'
-  assert.equal(M.dm.waitingRun(state, key, 1000 + M.dm.WAIT_SHOWN_MS - 1), undefined, 'a moment to start first')
-  assert.equal(M.dm.waitingRun(state, key, 1000 + M.dm.WAIT_SHOWN_MS)?.id, 'r1')
-  // its process started (a `running` event, with or without progress): no longer waiting
-  const started = M.dm.onRun(state, { id: 'r1', kind: 'store', name: 'qv2-store', full: false, group: null, state: 'running', started: 1000, ended: null }, 2000)
-  assert.equal(started.runs.r1.spawned, true)
-  assert.equal(M.dm.waitingRun(started, key, 99_000), undefined)
-  // a page that opens follows what the host holds, keeping whether it started
-  const held = M.dm.seed(doctorPage('healthy'), { last: [], fixes: [], running: [{ id: 'r2', kind: 'store', name: 'qv2-store', full: false, group: null, state: 'queued', started: 0, ended: null }] }, 0)
-  assert.equal(M.dm.waitingRun(held, key, 5000)?.id, 'r2')
-  const heldRunning = M.dm.seed(doctorPage('healthy'), { last: [], fixes: [], running: [{ id: 'r3', kind: 'store', name: 'qv2-store', full: false, group: null, state: 'running', started: 0, ended: null }] }, 0)
-  assert.equal(M.dm.waitingRun(heldRunning, key, 5000), undefined)
-  const row = src('src/client/doctor/Row.tsx')
-  assert.match(row, /const waiting = full \? undefined : waitingRun\(state, key, ctx\.now\)/)
-  assert.match(row, /onPress=\{\(\) => on\.stop\(x\)\}>\{w\.t\('dpStop'\)\}/)
-  assert.match(src('src/client/doctor/use-doctor.ts'), /\?\? Object\.values\(ref\.current\.runs\)\.find\(\(r\) => r\.target === thing\.key && !r\.spawned\)/, 'Stop ends a waiting call')
-  assert.match(src('src/client/doctor/DoctorPage.tsx'), /r\.kind === 'full' \|\| !r\.spawned/, 'the clock ticks while a call waits')
-  for (const lang of ['en', 'zh']) assert.ok(M.doctorLocales[lang].dpWaitingTurn && M.doctorLocales[lang].dpStopWaitLabel.includes('{name}'), lang)
-})
 
 test('F5: every fix button names what it acts on (visible words stay short)', () => {
   // the PostgreSQL Store card's Update (and every other fix button) goes through FixAction, whose name comes from the runner
@@ -334,7 +282,6 @@ test('review NOTE-1: the settle is visible (off and aria-disabled, one re-render
     assert.equal((src(file).match(/aria-disabled=\{guard\.settling \|\| undefined\}/g) ?? []).length, n, file)
     assert.ok((src(file).match(/disabled=\{[^}]*guard\.settling\}/g) ?? []).length >= n, `${file} visibly off`)
   }
-  assert.match(src('src/client/doctor/Row.tsx'), /aria-disabled=\{busy \|\| off \|\| guard\.settling \|\| undefined\}/, 'the Doctor button is drawn off by its aria-disabled style')
 })
 
 // ---------------------------------------------------------------- U12b

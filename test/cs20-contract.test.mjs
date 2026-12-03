@@ -326,7 +326,7 @@ test('the Storage card\'s size and Compact send `store get --detail --with stats
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('the Doctor page\'s argv is a 2.0 call: six doctors, --progress only where reported, --full only where taken', { skip }, async () => {
+test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where taken, --progress where reported; tree and verify too', { skip }, async () => {
   const { help, calls } = table()
   const out = tmpRoot('dsh-cs20-doctor-')
   try {
@@ -336,24 +336,29 @@ test('the Doctor page\'s argv is a 2.0 call: six doctors, --progress only where 
       outfile: join(out, 'doctor.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning',
     })
     const D = await import(pathToFileURL(join(out, 'doctor.mjs')).href)
-    const doctors = [...calls.keys()].filter((k) => k.endsWith('.doctor'))
-    assert.equal(D.DOCTOR_KINDS.length, 6)
-    assert.equal(doctors.length, 6, `the table has six doctors: ${doctors.join(', ')}`)
-    for (const kind of D.DOCTOR_KINDS) {
-      for (const full of [false, true]) {
-        const argv = D.doctorArgv({ kind, name: kind === 'home' ? undefined : 'x', full })
-        if (full && !D.FULL_KINDS.includes(kind)) { assert.equal(argv, null, `${kind} has no Full check`); continue }
-        const [family, call, ...rest] = argv
-        const c = calls.get(`${family}.${call}`)
-        assert.ok(c, `${family}.${call} is a 2.0 call`)
-        assert.ok(rest.includes('--detail'))
-        assert.equal(rest.includes('--progress'), !!c.form?.progress, `${family} doctor: --progress exactly when the call reports progress`)
-        if (full) assert.ok(optionNames(c).has('full'), `${family} doctor takes --full`)
-        assert.equal(rest.includes('--'), (c.args ?? []).length > 0, `${family} doctor: a name exactly when the call takes one`)
-      }
+    // a runtime without the tree, doctor and verify calls the page reads gets the page's "no doctor tree" state, never a call
+    if (!D.hasDoctorCalls(help.calls)) {
+      for (const call of ['machine.tree', 'store.verify', 'workspace.doctor']) if (!calls.has(call)) return
+      assert.fail('the table has the calls but hasDoctorCalls says no')
     }
-    // the tree read gate: home.get's `with` declares `tree`
-    assert.equal(D.hasTreeRead(help.calls), true)
+    const doctors = [...calls.keys()].filter((k) => k.endsWith('.doctor'))
+    const kinds = D.KINDS.filter((k) => D.hasDoctor(k))
+    assert.equal(doctors.length, kinds.length, `one doctor per kind that has one: ${doctors.join(', ')}`)
+    const check = (argv, what) => {
+      const [family, call, ...rest] = argv
+      const c = calls.get(`${family}.${call}`)
+      assert.ok(c, `${family}.${call} is a 2.0 call`)
+      assert.equal(rest.includes('--full'), optionNames(c).has('full'), `${what}: --full exactly when the call takes it`)
+      assert.equal(rest.includes('--progress'), !!c.form?.progress, `${what}: --progress exactly when the call reports progress`)
+      assert.equal(rest.includes('--'), (c.args ?? []).length > 0, `${what}: a name exactly when the call takes one`)
+      return rest
+    }
+    for (const kind of kinds) assert.ok(check(D.doctorArgv(kind, kind === 'home' ? undefined : 'x'), `${kind} doctor`).includes('--detail'))
+    for (const kind of D.TREE_KINDS) check(D.treeArgv(kind, 'x'), `${kind} tree`)
+    check(D.verifyArgv('store', 'x'), 'store verify')
+    check(D.verifyArgv('project', 'x/y'), 'project verify')
+    // the gate: the table has the tree, doctor and verify calls the page reads
+    assert.equal(D.hasDoctorCalls(help.calls), true)
   } finally { rmSync(out, { recursive: true, force: true }) }
 })
 

@@ -152,7 +152,6 @@ const START_SITES = {
   'src/client/storage/MachineStores.tsx': 'the machine page\'s attached Store row: Start that machine (aria-label "Start <machine>")',
   'src/client/storage/PgDialogs.tsx': 'the attach picker\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
   'src/client/storage/dialogs.tsx': 'StartFirst and the place dialog\'s "Start <machine>"',
-  'src/host/routes/doctor.ts': 'the Doctor fix of that machine\'s own row',
   'src/host/routes/machines.ts': 'the POST /api/machines/<m>/start route',
   'src/host/routes/projects.ts': 'a Sandbox create that asks for it (`start: true`; no page sends it)',
   'src/shared/doctor.ts': 'a fix\'s kind (classification): sends nothing',

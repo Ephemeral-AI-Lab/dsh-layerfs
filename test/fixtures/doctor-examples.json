@@ -1,743 +1,44 @@
 {
- "_": "The long-form examples (`examples.long`, and home.get `with.tree.example`) of the calls the Doctor page uses, and the `doctor` section with its closed check lists (`doctor.checks`), copied from the frozen LayerFS 2.0 call surface (calls.json at layerfs_v2_0_0 1bbcd8b05e, with the exit review's fixes). Fixtures are built from these so they cannot drift from the spec; test/doctor-model.test.mjs compares this file with calls.json when LAYERFS_CALLS_JSON names it.",
- "version": 23,
- "frozen": "2026-11-19",
- "base": "caff58a43b",
- "doctor": {
-  "calls": [
-   "project.doctor",
-   "sandbox.doctor",
-   "home.doctor",
-   "machine.doctor",
-   "store.doctor",
-   "backup.doctor"
-  ],
-  "checks": {
-   "home": [
-    {
-     "check": "home.build",
-     "what": "the calling program exists and can run",
-     "full_only": false
-    },
-    {
-     "check": "home.prerequisites",
-     "what": "what a Sandbox on this computer needs is installed",
-     "full_only": false
-    },
-    {
-     "check": "home.layout",
-     "what": "the home folder is a current-layout home this build reads",
-     "full_only": false
-    },
-    {
-     "check": "home.records",
-     "what": "every record in the home: references between records, file modes, leases and half-finished operations",
-     "full_only": false
-    },
-    {
-     "check": "home.bundle",
-     "what": "the Linux bundle is present and complete, where a recorded machine needs it",
-     "full_only": false
-    },
-    {
-     "check": "home.host_daemon",
-     "what": "the daemon for this computer is present and from this build",
-     "full_only": false
-    },
-    {
-     "check": "home.artifacts",
-     "what": "each machine's configured daemon file is present and can run",
-     "full_only": false
-    },
-    {
-     "check": "home.capacity",
-     "what": "free space on the disk that holds the home can be measured",
-     "full_only": false
-    }
-   ],
-   "machine": [
-    {
-     "check": "machine.record",
-     "what": "its record is valid and names a platform this build runs",
-     "full_only": false
-    },
-    {
-     "check": "machine.operation",
-     "what": "no operation on it is half-finished or left with its outcome not known",
-     "full_only": false
-    },
-    {
-     "check": "machine.configuration",
-     "what": "its record makes a valid request to its provider",
-     "full_only": false
-    },
-    {
-     "check": "machine.provider",
-     "what": "its provider answers and its VM or container runs",
-     "full_only": false
-    },
-    {
-     "check": "machine.state",
-     "what": "the recorded state agrees with what the provider reports",
-     "full_only": false
-    },
-    {
-     "check": "machine.worker.endpoint",
-     "what": "a worker endpoint and secret are saved for it",
-     "full_only": false
-    },
-    {
-     "check": "machine.worker.auth",
-     "what": "the worker accepts the secret and answers hello",
-     "full_only": false
-    },
-    {
-     "check": "machine.worker.compatibility",
-     "what": "the worker is from this build",
-     "full_only": false
-    },
-    {
-     "check": "machine.worker.ping",
-     "what": "the worker answers a request",
-     "full_only": false
-    },
-    {
-     "check": "machine.worker.retained",
-     "what": "the host worker keeps no write outcome its caller may not know",
-     "full_only": false
-    },
-    {
-     "check": "machine.capacity",
-     "what": "its data disk has room",
-     "full_only": false
-    },
-    {
-     "check": "machine.network",
-     "what": "its Sandboxes' network is in place: forwarding on, the firewall table present, and no host end of a Sandbox that is gone",
-     "full_only": false
-    }
-   ],
-   "store": [
-    {
-     "check": "store.record",
-     "what": "its record is valid: name, engine and the saved id",
-     "full_only": false
-    },
-    {
-     "check": "store.operation",
-     "what": "no operation on it is half-finished or left with its outcome not known, in the home's record or, for a sqlite Store, beside its file on its machine; and no lease is stale",
-     "full_only": false
-    },
-    {
-     "check": "store.connection",
-     "what": "it is reached where it lives: a sqlite Store through its machine; a PostgreSQL Store from this computer, and once more from each machine that has a Sandbox of it, with `from` naming that machine",
-     "full_only": false
-    },
-    {
-     "check": "store.identity",
-     "what": "the id in its data is the id in its record",
-     "full_only": false
-    },
-    {
-     "check": "store.schema",
-     "what": "its schema is the one this build reads",
-     "full_only": false
-    },
-    {
-     "check": "store.backups",
-     "what": "no backup of it is behind: its heads against each bucket link (sqlite; a notice per bucket)",
-     "full_only": false
-    },
-    {
-     "check": "store.mount_holders",
-     "what": "live mount admissions are verified against this home's records; one that blocks removal or compaction is a warning, and the doctor never releases or settles it",
-     "full_only": false
-    },
-    {
-     "check": "store.gc_audit",
-     "what": "one bounded page of the retained done operator-audit rows, as evidence; the doctor changes nothing",
-     "full_only": false
-    }
-   ],
-   "project": [
-    {
-     "check": "project.record",
-     "full_only": false,
-     "what": "the home's record of the project and its folder read, and the Store the record sits under is on record"
-    },
-    {
-     "check": "project.listed",
-     "full_only": false,
-     "what": "the Store's own list holds the project the record names, by its stack id, or by its name for a record without one"
-    },
-    {
-     "check": "project.data",
-     "full_only": true,
-     "what": "everything reachable from main's head and from each Branch's head is read and checked"
-    }
-   ],
-   "sandbox": [
-    {
-     "check": "sandbox.record",
-     "what": "its record exists, parses and has a supported version",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.machine_reference",
-     "what": "the machine its record names has a record",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.store_reference",
-     "what": "the Store of its project has a readable record",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.project_reference",
-     "what": "its project has a record",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.store_placement",
-     "what": "a sqlite Store and the Sandbox are on the same machine",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.operation",
-     "what": "no operation of an ended owner is left on its record",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.runtime",
-     "what": "its recorded runtime process runs, by id, start time and boot",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.network",
-     "what": "its commands' network namespace is its own, not the machine's",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.route",
-     "what": "the saved route to its daemon can be used: its machine's worker, or its forward",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.forward_process",
-     "what": "the forward's process runs, where the route has one",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.worker_compatibility",
-     "what": "its machine's worker is from this build, where the worker makes the report",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.daemon_keys",
-     "what": "the saved daemon endpoint and identities are readable and match the route",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.daemon_connect",
-     "what": "the daemon accepts a connection",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.daemon_auth",
-     "what": "the daemon accepts the saved identities",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.daemon_instance",
-     "what": "the daemon is the instance the Sandbox was started with",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.daemon_ready",
-     "what": "the daemon reports that it is ready for calls",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.session",
-     "what": "the doctor's own session with the daemon ended cleanly",
-     "full_only": false
-    },
-    {
-     "check": "sandbox.observation",
-     "what": "the daemon's record did not change while it was read",
-     "full_only": false
-    }
-   ],
-   "workspace": [
-    {
-     "check": "workspace.mounted",
-     "what": "the daemon reports its mount as present",
-     "full_only": false
-    },
-    {
-     "check": "workspace.activity",
-     "what": "no failed or uncertain operation is kept on it",
-     "full_only": false
-    }
-   ],
-   "bucket": [
-    {
-     "check": "bucket.configuration",
-     "what": "its record is valid: provider, address, bucket, prefix and key",
-     "full_only": false
-    },
-    {
-     "check": "bucket.credentials",
-     "what": "its key can be read from the home",
-     "full_only": false
-    },
-    {
-     "check": "bucket.transport",
-     "what": "its address answers",
-     "full_only": false
-    },
-    {
-     "check": "bucket.list",
-     "what": "one listing page under its prefix succeeds with its key",
-     "full_only": false
-    },
-    {
-     "check": "bucket.write_capability",
-     "what": "the bucket keeps object versions, so a test object can be removed again",
-     "full_only": true
-    },
-    {
-     "check": "bucket.put",
-     "what": "one small test object is written",
-     "full_only": true
-    },
-    {
-     "check": "bucket.get",
-     "what": "the test object is read back",
-     "full_only": true
-    },
-    {
-     "check": "bucket.delete",
-     "what": "the test object's version is deleted",
-     "full_only": true
-    },
-    {
-     "check": "bucket.reconcile",
-     "what": "after a put whose reply was lost: the test object is found and owned, without a second put",
-     "full_only": true
-    }
-   ]
-  },
-  "check_entry": [
-   "check",
-   "what",
-   "full_only"
-  ],
-  "check_owner": {
-   "home": "home.doctor",
-   "machine": "machine.doctor",
-   "store": "store.doctor",
-   "project": "project.doctor",
-   "sandbox": "sandbox.doctor",
-   "workspace": "sandbox.doctor",
-   "bucket": "backup.doctor"
-  },
-  "things": [
-   "home",
-   "machine",
-   "store",
-   "project",
-   "sandbox",
-   "workspace",
-   "bucket"
-  ],
-  "short": {
-   "always": [],
-   "sometimes": [
-    "ok",
-    "findings",
-    "not_checked"
-   ]
-  },
-  "ok": "{\"ok\":true} alone, only when every check was made and nothing was found",
-  "long": [
-   "ok",
-   "findings",
-   "not_checked",
-   "status",
-   "counts",
-   "observed_at",
-   "tree"
-  ],
-  "status": [
-   "ok",
-   "notice",
-   "warning",
-   "error",
-   "not_checked"
-  ],
-  "worst_first": [
-   "error",
-   "warning",
-   "not_checked",
-   "notice",
-   "ok"
-  ],
-  "outcomes": [
-   "pass",
-   "notice",
-   "warning",
-   "error",
-   "not_checked"
-  ],
-  "coverage": [
-   "none",
-   "shallow",
-   "full"
-  ],
-  "full": [
-   "project.doctor",
-   "backup.doctor"
-  ],
-  "finding": {
-   "short": {
-    "always": [
-     "<thing>",
-     "check",
-     "severity",
-     "message"
-    ],
-    "sometimes": [
-     "fix",
-     "from"
-    ]
-   },
-   "long": [
-    "<thing>",
-    "check",
-    "severity",
-    "message",
-    "fix",
-    "from",
-    "evidence"
-   ]
-  },
-  "severity": [
-   "error",
-   "warning",
-   "notice"
-  ],
-  "not_checked": {
-   "short": {
-    "always": [
-     "<thing>"
-    ],
-    "one_of": [
-     "blocked_by",
-     "reason"
-    ],
-    "sometimes": [
-     "check"
-    ]
-   },
-   "long": [
-    "<thing>",
-    "check",
-    "blocked_by",
-    "reason"
-   ]
-  },
-  "not_checked_reason": [
-   "timeout",
-   "busy",
-   "lost"
-  ],
-  "not_checked_reason_is": "why a check that was tried gave no verdict; a separate list from a state's reason codes",
-  "blocked_by": [
-   "<thing>",
-   "reason"
-  ],
-  "blocked_by_reason": [
-   "stopped",
-   "busy",
-   "engine_down",
-   "not_answering",
-   "outdated",
-   "unreachable",
-   "missing",
-   "failed",
-   "unresolved",
-   "lost",
-   "unsupported",
-   "partial"
-  ],
-  "counts": [
-   "ok",
-   "notice",
-   "warning",
-   "error",
-   "not_checked"
-  ],
-  "counts_is": "a map from each status to a number of things: the one plural key that is not a list",
-  "check": [
-   "check",
-   "outcome",
-   "from"
-  ],
-  "node": [
-   "<thing>",
-   "status",
-   "coverage",
-   "checks",
-   "blocked_by",
-   "reason",
-   "<child lists>"
-  ],
-  "children": {
-   "home": [
-    "machines",
-    "stores",
-    "buckets"
-   ],
-   "machine": [
-    "stores",
-    "sandboxes"
-   ],
-   "store": [
-    "projects"
-   ],
-   "sandbox": [
-    "workspaces"
-   ],
-   "project": [],
-   "bucket": []
-  },
-  "progress_event": [
-   "phase",
-   "done",
-   "total",
-   "node"
-  ],
-  "phases": [
-   "self",
-   "machines",
-   "stores",
-   "projects",
-   "sandboxes",
-   "workspaces",
-   "buckets"
-  ],
-  "full_progress": "the Full check of project.doctor and backup.doctor may send {phase: \"data\", done, total} events without node while it reads (CF-3)",
-  "exit": 0
+ "_": "Real LayerFS answers for the Doctor page (dsh-layerfs#76), regenerated by test/fixtures/doctor-capture.mjs. `derived` holds the scenarios no CLI call reproduces on one host; each names the real answer it changes.",
+ "layerfs": {
+  "version": "2.0.0",
+  "commit": "27dcb85dc6fa45cb3c65396d2e6957bfa6ed4109"
  },
- "calls": {
-  "project.delete": {
-   "cli": "layerfs project delete <project>",
-   "progress": false,
-   "long": {
-    "ok": true,
-    "home_entry_kept": false,
-    "outcome": "deleted",
-    "deleted_at": "2026-11-18T09:16:59Z"
-   }
-  },
-  "project.doctor": {
-   "cli": "layerfs project doctor <project> [--full]",
-   "progress": true,
-   "long": {
-    "ok": true,
-    "findings": [],
-    "not_checked": [],
-    "status": "ok",
-    "counts": {
-     "ok": 1,
-     "notice": 0,
-     "warning": 0,
-     "error": 0,
-     "not_checked": 0
-    },
-    "observed_at": "2026-11-18T09:16:59Z",
-    "tree": {
-     "project": "shop/api",
-     "status": "ok",
-     "coverage": "shallow",
-     "checks": [
-      {
-       "check": "project.record",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "project.listed",
-       "outcome": "pass",
-       "from": null
-      }
-     ],
-     "blocked_by": null,
-     "reason": null
-    }
-   }
-  },
-  "sandbox.doctor": {
-   "cli": "layerfs sandbox doctor <sandbox>",
-   "progress": true,
-   "long": {
-    "ok": true,
-    "findings": [],
-    "not_checked": [],
-    "status": "ok",
-    "counts": {
-     "ok": 2,
-     "notice": 0,
-     "warning": 0,
-     "error": 0,
-     "not_checked": 0
-    },
-    "observed_at": "2026-11-18T09:16:59Z",
-    "tree": {
-     "sandbox": "tests",
-     "status": "ok",
-     "coverage": "shallow",
-     "checks": [
-      {
-       "check": "sandbox.record",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "sandbox.runtime",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "sandbox.route",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "sandbox.daemon_connect",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "sandbox.daemon_auth",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "sandbox.daemon_ready",
-       "outcome": "pass",
-       "from": null
-      }
-     ],
-     "blocked_by": null,
-     "reason": null,
-     "workspaces": [
-      {
-       "workspace": "tests:agent",
-       "status": "ok",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "workspace.mounted",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "workspace.activity",
-         "outcome": "pass",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
-      }
-     ]
-    }
-   }
-  },
-  "home.get": {
-   "cli": "layerfs home get [--with platforms,tree]",
-   "progress": false,
-   "long": {
-    "home": "/Users/me/.layerfs",
-    "state": "ready",
-    "version": "2.0.0",
-    "generation": 4182,
-    "reason": null,
-    "fix": null,
-    "message": null,
-    "layout": 3,
-    "mode": "0700",
-    "bundle": {
-     "path": "/Users/me/Library/Caches/layerfs/2.0.0/linux",
-     "source": "cache",
-     "present": true,
-     "commit": "caff58a43b",
-     "dirty": false,
-     "matches": true
-    },
-    "daemon": {
-     "path": "/Users/me/Library/Caches/layerfs/2.0.0/darwin/layerfs-daemon",
-     "source": "default",
-     "present": true,
-     "commit": "caff58a43b",
-     "dirty": false,
-     "matches": true
-    },
-    "cache": {
-     "path": "/Users/me/Library/Caches/layerfs"
-    }
+ "examples": {
+  "home.get.tree": {
+   "home": "/capture/home",
+   "state": "ready",
+   "version": "2.0.0",
+   "generation": 19,
+   "reason": null,
+   "fix": null,
+   "message": null,
+   "layout": 4,
+   "mode": "0700",
+   "bundle": {
+    "path": "/runtime/bundle/linux-aarch64",
+    "source": "runtime",
+    "present": true,
+    "commit": "27dcb85dc6fa45cb3c65396d2e6957bfa6ed4109",
+    "dirty": false,
+    "matches": true
+   },
+   "daemon": {
+    "path": "/runtime/bin/layerfs-daemon",
+    "source": "default",
+    "present": true,
+    "commit": "27dcb85dc6fa45cb3c65396d2e6957bfa6ed4109",
+    "dirty": false,
+    "matches": true
+   },
+   "cache": {
+    "path": "/Users/me/.cache"
    },
    "tree": {
     "machines": [
      {
-      "machine": "macos-host",
-      "platform": "host",
-      "cpus": null,
-      "memory_bytes": null,
-      "state": "ready",
-      "op": null,
-      "reason": null,
-      "fix": null,
-      "stores": [
-       {
-        "store": "qv2-store",
-        "engine": "sqlite",
-        "projects": [
-         "qv2-strata",
-         "qv2-probe"
-        ],
-        "connections": null,
-        "state": "ready",
-        "op": null,
-        "blocked_by": null,
-        "reason": null,
-        "fix": null
-       }
-      ],
-      "sandboxes": [
-       {
-        "sandbox": "tests",
-        "project": "qv2-store/qv2-strata",
-        "image": "node:22",
-        "workspaces": [
-         {
-          "workspace": "tests:agent",
-          "branch": "agent"
-         }
-        ],
-        "workspaces_not_listed": false,
-        "state": "ready",
-        "op": null,
-        "blocked_by": null,
-        "reason": null,
-        "fix": null
-       }
-      ]
-     },
-     {
       "machine": "docker",
+      "id": "machine:docker",
       "platform": "docker",
       "cpus": null,
       "memory_bytes": null,
@@ -745,588 +46,7629 @@
       "op": null,
       "reason": null,
       "fix": null,
-      "stores": [
+      "workers": [
        {
-        "store": "sim-website",
-        "engine": "sqlite",
-        "projects": [
-         "website"
-        ],
-        "connections": null,
-        "state": "blocked",
-        "op": null,
-        "blocked_by": {
-         "machine": "docker",
-         "reason": "stopped"
-        },
-        "reason": null,
-        "fix": null
+        "worker": "docker",
+        "id": "worker:docker",
+        "machine": "docker",
+        "recorded": false
        }
       ],
+      "sandboxes": [],
+      "sandboxes_count": null,
+      "store_reaches": [],
+      "store_reaches_count": null,
+      "more": null
+     },
+     {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "platform": "host",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "ready",
+      "op": null,
+      "reason": null,
+      "fix": null,
+      "workers": [],
       "sandboxes": [
        {
-        "sandbox": "sim-1",
-        "project": "sim-website/website",
-        "image": "node:22",
-        "workspaces": null,
-        "workspaces_not_listed": false,
-        "state": "blocked",
+        "sandbox": "host",
+        "id": "sandbox:host",
+        "machine": "macos-host",
+        "image": "local",
+        "state": "ready",
         "op": null,
+        "blocked_by": null,
+        "reason": null,
+        "fix": null,
+        "daemons": [
+         {
+          "daemon": "host/local",
+          "id": "daemon:host/local",
+          "sandbox": "host",
+          "store": "local",
+          "workspaces": [
+           {
+            "workspace": "host:shop",
+            "id": "workspace:host:shop",
+            "sandbox": "host",
+            "project": "local/shop",
+            "branch": "work"
+           }
+          ],
+          "workspaces_count": null,
+          "workspaces_not_listed": null,
+          "more": null
+         }
+        ],
+        "daemons_count": null,
+        "more": null
+       }
+      ],
+      "sandboxes_count": null,
+      "store_reaches": [],
+      "store_reaches_count": null,
+      "more": null
+     }
+    ],
+    "machines_count": null,
+    "stores": [
+     {
+      "store": "local",
+      "id": "store:local",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "machines": null,
+      "state": "ready",
+      "op": null,
+      "blocked_by": null,
+      "reason": null,
+      "fix": null,
+      "projects": [
+       {
+        "project": "local/notes",
+        "id": "project:local/notes",
+        "store": "local"
+       },
+       {
+        "project": "local/shop",
+        "id": "project:local/shop",
+        "store": "local"
+       }
+      ],
+      "projects_count": null,
+      "projects_not_listed": null,
+      "more": null
+     }
+    ],
+    "stores_count": null,
+    "buckets": [],
+    "buckets_count": null
+   }
+  },
+  "machine.tree.macos-host": {
+   "machine": "macos-host",
+   "id": "machine:macos-host",
+   "platform": "host",
+   "cpus": null,
+   "memory_bytes": null,
+   "state": "ready",
+   "op": null,
+   "reason": null,
+   "fix": null,
+   "workers": [],
+   "sandboxes": [
+    {
+     "sandbox": "host",
+     "id": "sandbox:host",
+     "machine": "macos-host",
+     "image": "local",
+     "state": "ready",
+     "op": null,
+     "blocked_by": null,
+     "reason": null,
+     "fix": null,
+     "daemons": [
+      {
+       "daemon": "host/local",
+       "id": "daemon:host/local",
+       "sandbox": "host",
+       "store": "local",
+       "workspaces": [
+        {
+         "workspace": "host:shop",
+         "id": "workspace:host:shop",
+         "sandbox": "host",
+         "project": "local/shop",
+         "branch": "work"
+        }
+       ],
+       "workspaces_count": null,
+       "workspaces_not_listed": null,
+       "more": null
+      }
+     ],
+     "daemons_count": null,
+     "more": null
+    }
+   ],
+   "sandboxes_count": null,
+   "store_reaches": [],
+   "store_reaches_count": null,
+   "more": null
+  },
+  "machine.tree.docker": {
+   "machine": "docker",
+   "id": "machine:docker",
+   "platform": "docker",
+   "cpus": null,
+   "memory_bytes": null,
+   "state": "stopped",
+   "op": null,
+   "reason": null,
+   "fix": null,
+   "workers": [
+    {
+     "worker": "docker",
+     "id": "worker:docker",
+     "machine": "docker",
+     "recorded": false
+    }
+   ],
+   "sandboxes": [],
+   "sandboxes_count": null,
+   "store_reaches": [],
+   "store_reaches_count": null,
+   "more": null
+  },
+  "sandbox.tree.host": {
+   "sandbox": "host",
+   "id": "sandbox:host",
+   "machine": "macos-host",
+   "image": "local",
+   "state": "ready",
+   "op": null,
+   "blocked_by": null,
+   "reason": null,
+   "fix": null,
+   "daemons": [
+    {
+     "daemon": "host/local",
+     "id": "daemon:host/local",
+     "sandbox": "host",
+     "store": "local",
+     "workspaces": [
+      {
+       "workspace": "host:shop",
+       "id": "workspace:host:shop",
+       "sandbox": "host",
+       "project": "local/shop",
+       "branch": "work"
+      }
+     ],
+     "workspaces_count": null,
+     "workspaces_not_listed": null,
+     "more": null
+    }
+   ],
+   "daemons_count": null,
+   "more": null
+  },
+  "store.tree.local": {
+   "store": "local",
+   "id": "store:local",
+   "machine": "macos-host",
+   "engine": "sqlite",
+   "machines": null,
+   "state": "ready",
+   "op": null,
+   "blocked_by": null,
+   "reason": null,
+   "fix": null,
+   "projects": [
+    {
+     "project": "local/notes",
+     "id": "project:local/notes",
+     "store": "local"
+    },
+    {
+     "project": "local/shop",
+     "id": "project:local/shop",
+     "store": "local"
+    }
+   ],
+   "projects_count": null,
+   "projects_not_listed": null,
+   "more": null
+  },
+  "home.doctor.healthy": {
+   "answer": {
+    "id": "home",
+    "status": "ok",
+    "rollup": {
+     "status": "not_checked",
+     "ok": 8,
+     "notice": 1,
+     "not_checked": 1
+    },
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 127,
+    "machines": [
+     {
+      "machine": "docker",
+      "id": "machine:docker",
+      "platform": "docker",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "stopped",
+      "status": "notice",
+      "rollup": {
+       "status": "not_checked",
+       "notice": 1,
+       "not_checked": 1
+      },
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped",
+      "evidence": {
+       "machine": "docker",
+       "runtime": "layerfs-c15ca0747fe6e838-docker",
+       "state": "stopped",
+       "tool_version": "29.5.2"
+      },
+      "workers": [
+       {
+        "worker": "docker",
+        "id": "worker:docker",
+        "machine": "docker",
+        "recorded": false,
+        "status": "not_checked",
         "blocked_by": {
          "machine": "docker",
-         "reason": "stopped"
+         "status": "notice"
+        }
+       }
+      ]
+     },
+     {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "platform": "host",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "ready",
+      "status": "ok",
+      "rollup": {
+       "status": "ok",
+       "ok": 4
+      },
+      "sandboxes": [
+       {
+        "sandbox": "host",
+        "id": "sandbox:host",
+        "machine": "macos-host",
+        "image": "local",
+        "state": "ready",
+        "status": "ok",
+        "rollup": {
+         "status": "ok",
+         "ok": 3
         },
-        "reason": null,
-        "fix": null
+        "daemons": [
+         {
+          "daemon": "host/local",
+          "id": "daemon:host/local",
+          "sandbox": "host",
+          "store": "local",
+          "status": "ok",
+          "rollup": {
+           "status": "ok",
+           "ok": 2
+          },
+          "workspaces": [
+           {
+            "workspace": "host:shop",
+            "id": "workspace:host:shop",
+            "sandbox": "host",
+            "project": "local/shop",
+            "branch": "work",
+            "status": "ok"
+           }
+          ]
+         }
+        ]
        }
       ]
      }
     ],
     "stores": [
      {
-      "store": "demo-experiments",
-      "engine": "postgresql",
+      "store": "local",
+      "id": "store:local",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "ok",
+      "rollup": {
+       "status": "ok",
+       "ok": 3
+      },
       "projects": [
-       "abc"
-      ],
-      "connections": [
        {
-        "machine": null,
-        "url": "postgres://db.internal:5432/experiments",
-        "own": false,
-        "server": {
-         "host": "db.internal",
-         "port": 5432,
-         "database": "experiments"
-        },
-        "reached": "ok",
-        "reach": {
-         "at": "2026-11-18T09:15:59Z",
-         "ok": true,
-         "latency_ms": 2,
-         "server_version": "17.6",
-         "error": null
-        }
+        "project": "local/notes",
+        "id": "project:local/notes",
+        "store": "local",
+        "status": "ok"
        },
        {
-        "machine": "demo-build",
-        "url": "postgres://db.internal:5432/experiments",
-        "own": false,
-        "server": {
-         "host": "db.internal",
-         "port": 5432,
-         "database": "experiments"
-        },
-        "reached": null,
-        "reach": null
+        "project": "local/shop",
+        "id": "project:local/shop",
+        "store": "local",
+        "status": "ok"
        }
-      ],
-      "state": "ready",
-      "op": null,
-      "blocked_by": null,
-      "reason": null,
-      "fix": null
-     }
-    ],
-    "buckets": [
-     {
-      "bucket": "r2-main",
-      "provider": "r2"
+      ]
      }
     ]
-   }
-  },
-  "home.doctor": {
-   "cli": "layerfs home doctor",
-   "progress": true,
-   "long": {
-    "ok": true,
-    "findings": [],
-    "not_checked": [],
-    "status": "ok",
-    "counts": {
-     "ok": 5,
-     "notice": 0,
-     "warning": 0,
-     "error": 0,
-     "not_checked": 0
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "id": "home",
+      "status": "ok"
+     }
     },
-    "observed_at": "2026-11-18T09:16:59Z",
-    "tree": {
-     "home": "/Users/me/.layerfs",
-     "status": "ok",
-     "coverage": "shallow",
-     "checks": [
-      {
-       "check": "home.build",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "home.prerequisites",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "home.layout",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "home.records",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "home.bundle",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "home.host_daemon",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "home.capacity",
-       "outcome": "pass",
-       "from": null
-      }
-     ],
-     "blocked_by": null,
-     "reason": null,
-     "machines": [
-      {
-       "machine": "macos-host",
-       "status": "ok",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "machine.record",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "machine.state",
-         "outcome": "pass",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
-      },
-      {
+    {
+     "phase": "machines",
+     "done": 2,
+     "total": 4,
+     "node": {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "sandboxes",
+     "done": 3,
+     "total": 5,
+     "node": {
+      "sandbox": "host",
+      "id": "sandbox:host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "machines",
+     "done": 4,
+     "total": 7,
+     "node": {
+      "machine": "docker",
+      "id": "machine:docker",
+      "status": "notice",
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped"
+     }
+    },
+    {
+     "phase": "daemons",
+     "done": 5,
+     "total": 7,
+     "node": {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "workspaces",
+     "done": 6,
+     "total": 8,
+     "node": {
+      "workspace": "host:shop",
+      "id": "workspace:host:shop",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "workers",
+     "done": 7,
+     "total": 8,
+     "node": {
+      "worker": "docker",
+      "id": "worker:docker",
+      "status": "not_checked",
+      "blocked_by": {
        "machine": "docker",
-       "status": "ok",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "machine.record",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "machine.state",
-         "outcome": "pass",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
-      }
-     ],
-     "stores": [
-      {
-       "store": "demo-experiments",
-       "status": "ok",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "store.record",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "store.schema",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "store.connection",
-         "outcome": "pass",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
-      }
-     ],
-     "buckets": [
-      {
-       "bucket": "r2-main",
-       "status": "ok",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "bucket.configuration",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "bucket.credentials",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "bucket.transport",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "bucket.list",
-         "outcome": "pass",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
-      }
-     ]
-    }
-   }
-  },
-  "machine.start": {
-   "cli": "layerfs machine start <machine>",
-   "progress": true,
-   "long": {
-    "ok": true,
-    "unchanged": false,
-    "outcome": "started",
-    "machine": "dev"
-   }
-  },
-  "machine.stop": {
-   "cli": "layerfs machine stop <machine> [--force]",
-   "progress": true,
-   "long": {
-    "ok": true,
-    "unchanged": false,
-    "stopped_sandboxes": null,
-    "stopped_sandboxes_count": null,
-    "unknown_workspaces": null,
-    "unknown_workspaces_count": null,
-    "outcome": "stopped",
-    "machine": "dev",
-    "forced": false
-   }
-  },
-  "machine.doctor": {
-   "cli": "layerfs machine doctor <machine>",
-   "progress": true,
-   "long": {
-    "ok": false,
-    "findings": [
-     {
-      "machine": "demo-build",
-      "check": "machine.worker.compatibility",
-      "severity": "error",
-      "message": "worker is from another build; 1 Sandbox is on it",
-      "fix": "layerfs machine stop demo-build --force && layerfs machine start demo-build",
-      "from": null,
-      "evidence": {
-       "protocol": 3
+       "status": "notice"
       }
      }
-    ],
-    "not_checked": [
+    },
+    {
+     "phase": "stores",
+     "done": 8,
+     "total": 8,
+     "node": {
+      "store": "local",
+      "id": "store:local",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 9,
+     "total": 10,
+     "node": {
+      "project": "local/notes",
+      "id": "project:local/notes",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 10,
+     "total": 10,
+     "node": {
+      "project": "local/shop",
+      "id": "project:local/shop",
+      "status": "ok"
+     }
+    }
+   ]
+  },
+  "machine.doctor.docker": {
+   "answer": {
+    "machine": "docker",
+    "id": "machine:docker",
+    "platform": "docker",
+    "cpus": null,
+    "memory_bytes": null,
+    "state": "stopped",
+    "status": "notice",
+    "rollup": {
+     "status": "not_checked",
+     "notice": 1,
+     "not_checked": 1
+    },
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 88,
+    "check": "machine.provider",
+    "message": "its provider answers; it is stopped",
+    "evidence": {
+     "machine": "docker",
+     "runtime": "layerfs-c15ca0747fe6e838-docker",
+     "state": "stopped",
+     "tool_version": "29.5.2"
+    },
+    "workers": [
      {
-      "store": "demo-build-cache",
-      "check": null,
+      "worker": "docker",
+      "id": "worker:docker",
+      "machine": "docker",
+      "recorded": false,
+      "status": "not_checked",
       "blocked_by": {
-       "machine": "demo-build",
-       "reason": "outdated"
-      },
-      "reason": null
+       "machine": "docker",
+       "status": "notice"
+      }
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "machine": "docker",
+      "id": "machine:docker",
+      "status": "notice",
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped"
+     }
+    },
+    {
+     "phase": "workers",
+     "done": 2,
+     "total": 2,
+     "node": {
+      "worker": "docker",
+      "id": "worker:docker",
+      "status": "not_checked",
+      "blocked_by": {
+       "machine": "docker",
+       "status": "notice"
+      }
+     }
+    }
+   ]
+  },
+  "store.doctor.local": {
+   "answer": {
+    "store": "local",
+    "id": "store:local",
+    "machine": "macos-host",
+    "engine": "sqlite",
+    "state": "ready",
+    "status": "ok",
+    "rollup": {
+     "status": "ok",
+     "ok": 3
+    },
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 76,
+    "projects": [
+     {
+      "project": "local/notes",
+      "id": "project:local/notes",
+      "store": "local",
+      "status": "ok"
      },
      {
-      "sandbox": "build-1",
-      "check": null,
-      "blocked_by": {
-       "machine": "demo-build",
-       "reason": "outdated"
+      "project": "local/shop",
+      "id": "project:local/shop",
+      "store": "local",
+      "status": "ok"
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "store": "local",
+      "id": "store:local",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 2,
+     "total": 3,
+     "node": {
+      "project": "local/notes",
+      "id": "project:local/notes",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 3,
+     "total": 3,
+     "node": {
+      "project": "local/shop",
+      "id": "project:local/shop",
+      "status": "ok"
+     }
+    }
+   ]
+  },
+  "sandbox.doctor.host": {
+   "answer": {
+    "sandbox": "host",
+    "id": "sandbox:host",
+    "machine": "macos-host",
+    "image": "local",
+    "state": "ready",
+    "status": "ok",
+    "rollup": {
+     "status": "ok",
+     "ok": 3
+    },
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 51,
+    "daemons": [
+     {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "sandbox": "host",
+      "store": "local",
+      "status": "ok",
+      "rollup": {
+       "status": "ok",
+       "ok": 2
       },
-      "reason": null
+      "workspaces": [
+       {
+        "workspace": "host:shop",
+        "id": "workspace:host:shop",
+        "sandbox": "host",
+        "project": "local/shop",
+        "branch": "work",
+        "status": "ok"
+       }
+      ]
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "sandbox": "host",
+      "id": "sandbox:host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "daemons",
+     "done": 2,
+     "total": 2,
+     "node": {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "workspaces",
+     "done": 3,
+     "total": 3,
+     "node": {
+      "workspace": "host:shop",
+      "id": "workspace:host:shop",
+      "status": "ok"
+     }
+    }
+   ]
+  },
+  "workspace.doctor.host:shop": {
+   "answer": {
+    "workspace": "host:shop",
+    "id": "workspace:host:shop",
+    "sandbox": "host",
+    "project": "local/shop",
+    "branch": "work",
+    "status": "ok",
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 51
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "workspace": "host:shop",
+      "id": "workspace:host:shop",
+      "status": "ok"
+     }
+    }
+   ]
+  },
+  "project.doctor.local/shop": {
+   "answer": {
+    "project": "local/shop",
+    "id": "project:local/shop",
+    "store": "local",
+    "status": "ok",
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 61
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "project": "local/shop",
+      "id": "project:local/shop",
+      "status": "ok"
+     }
+    }
+   ]
+  },
+  "store.verify.local": {
+   "answer": {
+    "store": "local",
+    "engine": "sqlite",
+    "status": "ok",
+    "scanned": {
+     "objects": 7,
+     "trees": 2,
+     "heads": 3
+    },
+    "layers": [
+     {
+      "layer": "physical",
+      "status": "ok"
+     },
+     {
+      "layer": "structural",
+      "status": "ok"
+     },
+     {
+      "layer": "content",
+      "status": "ok"
      }
     ],
-    "status": "error",
-    "counts": {
-     "ok": 0,
-     "notice": 0,
-     "warning": 0,
-     "error": 1,
-     "not_checked": 2
+    "problems": [],
+    "problems_count": 0
+   },
+   "progress": [
+    {
+     "phase": "physical",
+     "done": 0,
+     "total": 1
     },
-    "observed_at": "2026-11-18T09:16:59Z",
-    "tree": {
-     "machine": "demo-build",
+    {
+     "phase": "physical",
+     "done": 1,
+     "total": 1
+    },
+    {
+     "phase": "structural",
+     "done": 0,
+     "total": 1
+    },
+    {
+     "phase": "structural",
+     "done": 1,
+     "total": 1
+    },
+    {
+     "phase": "content",
+     "done": 0,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 7,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 7,
+     "total": 7
+    }
+   ]
+  },
+  "project.verify.local/shop": {
+   "answer": {
+    "store": "local",
+    "engine": "sqlite",
+    "status": "ok",
+    "scanned": {
+     "objects": 6,
+     "trees": 1,
+     "heads": 2
+    },
+    "layers": [
+     {
+      "layer": "physical",
+      "status": "not_checked",
+      "reason": "project_scope"
+     },
+     {
+      "layer": "structural",
+      "status": "ok"
+     },
+     {
+      "layer": "content",
+      "status": "ok"
+     }
+    ],
+    "problems": [],
+    "problems_count": 0,
+    "project": "local/shop"
+   },
+   "progress": [
+    {
+     "phase": "structural",
+     "done": 0,
+     "total": 1
+    },
+    {
+     "phase": "structural",
+     "done": 1,
+     "total": 1
+    },
+    {
+     "phase": "content",
+     "done": 0,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 1,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 2,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 6,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 6,
+     "total": null
+    },
+    {
+     "phase": "content",
+     "done": 6,
+     "total": 6
+    }
+   ]
+  },
+  "store.doctor.gone": {
+   "answer": {
+    "store": "gone",
+    "id": "store:gone",
+    "machine": "macos-host",
+    "engine": "sqlite",
+    "state": "ready",
+    "status": "error",
+    "rollup": {
      "status": "error",
-     "coverage": "shallow",
-     "checks": [
-      {
-       "check": "machine.record",
-       "outcome": "pass",
-       "from": null
+     "error": 1,
+     "not_checked": 1
+    },
+    "observed_at": "2026-12-03T19:12:57Z",
+    "took_ms": 8,
+    "check": "store.connection",
+    "message": "machine macos-host has no file where its record says",
+    "evidence": {
+     "reason": "missing",
+     "machine": "macos-host"
+    },
+    "remedy": null,
+    "no_fix_reason": "no call restores the file in place: check the machine's mounts first if it may come back, else restore a backup under a new Store name; `layerfs store remove` deletes its record and every project record in it",
+    "projects": [
+     {
+      "project": "gone/app",
+      "id": "project:gone/app",
+      "store": "gone",
+      "status": "not_checked",
+      "blocked_by": {
+       "store": "gone",
+       "status": "error"
+      }
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "store": "gone",
+      "id": "store:gone",
+      "status": "error",
+      "check": "store.connection",
+      "message": "machine macos-host has no file where its record says"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 2,
+     "total": 2,
+     "node": {
+      "project": "gone/app",
+      "id": "project:gone/app",
+      "status": "not_checked",
+      "blocked_by": {
+       "store": "gone",
+       "status": "error"
+      }
+     }
+    }
+   ]
+  },
+  "store.verify.gone": {
+   "answer": {
+    "store": "gone",
+    "engine": "sqlite",
+    "status": "error",
+    "scanned": {
+     "objects": 0,
+     "trees": 0,
+     "heads": 0
+    },
+    "layers": [
+     {
+      "layer": "physical",
+      "status": "not_checked",
+      "reason": "blocked"
+     },
+     {
+      "layer": "structural",
+      "status": "error",
+      "problems": 1
+     },
+     {
+      "layer": "content",
+      "status": "not_checked",
+      "reason": "blocked"
+     }
+    ],
+    "problems": [
+     {
+      "layer": "structural",
+      "check": "store.schema.admission",
+      "message": "SQLite Store schema or saved authority failed validation",
+      "reached_by": null
+     }
+    ],
+    "problems_count": 1
+   },
+   "progress": []
+  },
+  "store.tree.local.many": {
+   "store": "local",
+   "id": "store:local",
+   "machine": "macos-host",
+   "engine": "sqlite",
+   "machines": null,
+   "state": "ready",
+   "op": null,
+   "blocked_by": null,
+   "reason": null,
+   "fix": null,
+   "projects": [
+    {
+     "project": "local/notes",
+     "id": "project:local/notes",
+     "store": "local"
+    },
+    {
+     "project": "local/p01",
+     "id": "project:local/p01",
+     "store": "local"
+    },
+    {
+     "project": "local/p02",
+     "id": "project:local/p02",
+     "store": "local"
+    },
+    {
+     "project": "local/p03",
+     "id": "project:local/p03",
+     "store": "local"
+    },
+    {
+     "project": "local/p04",
+     "id": "project:local/p04",
+     "store": "local"
+    },
+    {
+     "project": "local/p05",
+     "id": "project:local/p05",
+     "store": "local"
+    },
+    {
+     "project": "local/p06",
+     "id": "project:local/p06",
+     "store": "local"
+    },
+    {
+     "project": "local/p07",
+     "id": "project:local/p07",
+     "store": "local"
+    },
+    {
+     "project": "local/p08",
+     "id": "project:local/p08",
+     "store": "local"
+    },
+    {
+     "project": "local/p09",
+     "id": "project:local/p09",
+     "store": "local"
+    },
+    {
+     "project": "local/p10",
+     "id": "project:local/p10",
+     "store": "local"
+    },
+    {
+     "project": "local/p11",
+     "id": "project:local/p11",
+     "store": "local"
+    },
+    {
+     "project": "local/p12",
+     "id": "project:local/p12",
+     "store": "local"
+    },
+    {
+     "project": "local/p13",
+     "id": "project:local/p13",
+     "store": "local"
+    },
+    {
+     "project": "local/p14",
+     "id": "project:local/p14",
+     "store": "local"
+    },
+    {
+     "project": "local/p15",
+     "id": "project:local/p15",
+     "store": "local"
+    },
+    {
+     "project": "local/p16",
+     "id": "project:local/p16",
+     "store": "local"
+    },
+    {
+     "project": "local/p17",
+     "id": "project:local/p17",
+     "store": "local"
+    },
+    {
+     "project": "local/p18",
+     "id": "project:local/p18",
+     "store": "local"
+    },
+    {
+     "project": "local/p19",
+     "id": "project:local/p19",
+     "store": "local"
+    }
+   ],
+   "projects_count": 25,
+   "projects_not_listed": null,
+   "more": null
+  },
+  "store.verify.big.cancelled": {
+   "code": 0,
+   "answer": {
+    "store": "big",
+    "engine": "sqlite",
+    "status": "not_checked",
+    "scanned": {
+     "objects": 0,
+     "trees": 0,
+     "heads": 0
+    },
+    "layers": [
+     {
+      "layer": "physical",
+      "status": "not_checked",
+      "reason": "cancelled"
+     },
+     {
+      "layer": "structural",
+      "status": "not_checked",
+      "reason": "cancelled"
+     },
+     {
+      "layer": "content",
+      "status": "not_checked",
+      "reason": "cancelled"
+     }
+    ],
+    "problems": [],
+    "problems_count": 0
+   },
+   "progress": [
+    {
+     "phase": "physical",
+     "done": 0,
+     "total": 1
+    }
+   ],
+   "after_ms": 20
+  },
+  "home.doctor.daemon-down": {
+   "answer": {
+    "id": "home",
+    "status": "ok",
+    "rollup": {
+     "status": "error",
+     "ok": 31,
+     "notice": 1,
+     "error": 2,
+     "not_checked": 3
+    },
+    "observed_at": "2026-12-03T19:13:02Z",
+    "took_ms": 488,
+    "machines": [
+     {
+      "machine": "docker",
+      "id": "machine:docker",
+      "platform": "docker",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "stopped",
+      "status": "notice",
+      "rollup": {
+       "status": "not_checked",
+       "notice": 1,
+       "not_checked": 1
       },
-      {
-       "check": "machine.operation",
-       "outcome": "pass",
-       "from": null
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped",
+      "evidence": {
+       "machine": "docker",
+       "runtime": "layerfs-c15ca0747fe6e838-docker",
+       "state": "stopped",
+       "tool_version": "29.5.2"
       },
-      {
-       "check": "machine.configuration",
-       "outcome": "pass",
-       "from": null
+      "workers": [
+       {
+        "worker": "docker",
+        "id": "worker:docker",
+        "machine": "docker",
+        "recorded": false,
+        "status": "not_checked",
+        "blocked_by": {
+         "machine": "docker",
+         "status": "notice"
+        }
+       }
+      ]
+     },
+     {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "platform": "host",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "ready",
+      "status": "ok",
+      "rollup": {
+       "status": "error",
+       "ok": 2,
+       "error": 1,
+       "not_checked": 1
       },
-      {
-       "check": "machine.provider",
-       "outcome": "pass",
-       "from": null
+      "sandboxes": [
+       {
+        "sandbox": "host",
+        "id": "sandbox:host",
+        "machine": "macos-host",
+        "image": "local",
+        "state": "ready",
+        "status": "ok",
+        "rollup": {
+         "status": "error",
+         "ok": 1,
+         "error": 1,
+         "not_checked": 1
+        },
+        "daemons": [
+         {
+          "daemon": "host/local",
+          "id": "daemon:host/local",
+          "sandbox": "host",
+          "store": "local",
+          "status": "error",
+          "rollup": {
+           "status": "error",
+           "error": 1,
+           "not_checked": 1
+          },
+          "check": "daemon.answer",
+          "message": "its daemon does not answer: nothing listens on its saved endpoint",
+          "evidence": {
+           "cause": "connection_refused"
+          },
+          "remedy": null,
+          "no_fix_reason": "no proven remedy: removing the Sandbox (`sandbox remove`) is not proven to clear it",
+          "workspaces": [
+           {
+            "workspace": "host:shop",
+            "id": "workspace:host:shop",
+            "sandbox": "host",
+            "project": "local/shop",
+            "branch": "work",
+            "status": "not_checked",
+            "blocked_by": {
+             "daemon": "host/local",
+             "status": "error"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "stores": [
+     {
+      "store": "big",
+      "id": "store:big",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "ok",
+      "rollup": {
+       "status": "ok",
+       "ok": 2
       },
-      {
-       "check": "machine.state",
-       "outcome": "pass",
-       "from": null
+      "projects": [
+       {
+        "project": "big/many",
+        "id": "project:big/many",
+        "store": "big",
+        "status": "ok"
+       }
+      ]
+     },
+     {
+      "store": "gone",
+      "id": "store:gone",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "error",
+      "rollup": {
+       "status": "error",
+       "error": 1,
+       "not_checked": 1
       },
-      {
-       "check": "machine.worker.endpoint",
-       "outcome": "pass",
-       "from": null
+      "check": "store.connection",
+      "message": "machine macos-host has no file where its record says",
+      "evidence": {
+       "reason": "missing",
+       "machine": "macos-host"
       },
-      {
-       "check": "machine.worker.auth",
-       "outcome": "pass",
-       "from": null
+      "remedy": null,
+      "no_fix_reason": "no call restores the file in place: check the machine's mounts first if it may come back, else restore a backup under a new Store name; `layerfs store remove` deletes its record and every project record in it",
+      "projects": [
+       {
+        "project": "gone/app",
+        "id": "project:gone/app",
+        "store": "gone",
+        "status": "not_checked",
+        "blocked_by": {
+         "store": "gone",
+         "status": "error"
+        }
+       }
+      ]
+     },
+     {
+      "store": "local",
+      "id": "store:local",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "ok",
+      "rollup": {
+       "status": "ok",
+       "ok": 26
       },
+      "projects": [
+       {
+        "project": "local/notes",
+        "id": "project:local/notes",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p01",
+        "id": "project:local/p01",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p02",
+        "id": "project:local/p02",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p03",
+        "id": "project:local/p03",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p04",
+        "id": "project:local/p04",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p05",
+        "id": "project:local/p05",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p06",
+        "id": "project:local/p06",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p07",
+        "id": "project:local/p07",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p08",
+        "id": "project:local/p08",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p09",
+        "id": "project:local/p09",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p10",
+        "id": "project:local/p10",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p11",
+        "id": "project:local/p11",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p12",
+        "id": "project:local/p12",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p13",
+        "id": "project:local/p13",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p14",
+        "id": "project:local/p14",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p15",
+        "id": "project:local/p15",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p16",
+        "id": "project:local/p16",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p17",
+        "id": "project:local/p17",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p18",
+        "id": "project:local/p18",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p19",
+        "id": "project:local/p19",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p20",
+        "id": "project:local/p20",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p21",
+        "id": "project:local/p21",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p22",
+        "id": "project:local/p22",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/p23",
+        "id": "project:local/p23",
+        "store": "local",
+        "status": "ok"
+       },
+       {
+        "project": "local/shop",
+        "id": "project:local/shop",
+        "store": "local",
+        "status": "ok"
+       }
+      ]
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "id": "home",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "machines",
+     "done": 2,
+     "total": 7,
+     "node": {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "sandboxes",
+     "done": 3,
+     "total": 8,
+     "node": {
+      "sandbox": "host",
+      "id": "sandbox:host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "machines",
+     "done": 4,
+     "total": 8,
+     "node": {
+      "machine": "docker",
+      "id": "machine:docker",
+      "status": "notice",
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped"
+     }
+    },
+    {
+     "phase": "daemons",
+     "done": 5,
+     "total": 9,
+     "node": {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "status": "error",
+      "check": "daemon.answer",
+      "message": "its daemon does not answer: nothing listens on its saved endpoint"
+     }
+    },
+    {
+     "phase": "workspaces",
+     "done": 6,
+     "total": 10,
+     "node": {
+      "workspace": "host:shop",
+      "id": "workspace:host:shop",
+      "status": "not_checked",
+      "blocked_by": {
+       "daemon": "host/local",
+       "status": "error"
+      }
+     }
+    },
+    {
+     "phase": "workers",
+     "done": 7,
+     "total": 10,
+     "node": {
+      "worker": "docker",
+      "id": "worker:docker",
+      "status": "not_checked",
+      "blocked_by": {
+       "machine": "docker",
+       "status": "notice"
+      }
+     }
+    },
+    {
+     "phase": "stores",
+     "done": 8,
+     "total": 10,
+     "node": {
+      "store": "big",
+      "id": "store:big",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 9,
+     "total": 11,
+     "node": {
+      "project": "big/many",
+      "id": "project:big/many",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "stores",
+     "done": 10,
+     "total": 11,
+     "node": {
+      "store": "gone",
+      "id": "store:gone",
+      "status": "error",
+      "check": "store.connection",
+      "message": "machine macos-host has no file where its record says"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 11,
+     "total": 12,
+     "node": {
+      "project": "gone/app",
+      "id": "project:gone/app",
+      "status": "not_checked",
+      "blocked_by": {
+       "store": "gone",
+       "status": "error"
+      }
+     }
+    },
+    {
+     "phase": "stores",
+     "done": 12,
+     "total": 12,
+     "node": {
+      "store": "local",
+      "id": "store:local",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 13,
+     "total": 37,
+     "node": {
+      "project": "local/notes",
+      "id": "project:local/notes",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 14,
+     "total": 37,
+     "node": {
+      "project": "local/p01",
+      "id": "project:local/p01",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 15,
+     "total": 37,
+     "node": {
+      "project": "local/p02",
+      "id": "project:local/p02",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 16,
+     "total": 37,
+     "node": {
+      "project": "local/p03",
+      "id": "project:local/p03",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 17,
+     "total": 37,
+     "node": {
+      "project": "local/p04",
+      "id": "project:local/p04",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 18,
+     "total": 37,
+     "node": {
+      "project": "local/p05",
+      "id": "project:local/p05",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 19,
+     "total": 37,
+     "node": {
+      "project": "local/p06",
+      "id": "project:local/p06",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 20,
+     "total": 37,
+     "node": {
+      "project": "local/p07",
+      "id": "project:local/p07",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 21,
+     "total": 37,
+     "node": {
+      "project": "local/p08",
+      "id": "project:local/p08",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 22,
+     "total": 37,
+     "node": {
+      "project": "local/p09",
+      "id": "project:local/p09",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 23,
+     "total": 37,
+     "node": {
+      "project": "local/p10",
+      "id": "project:local/p10",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 24,
+     "total": 37,
+     "node": {
+      "project": "local/p11",
+      "id": "project:local/p11",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 25,
+     "total": 37,
+     "node": {
+      "project": "local/p12",
+      "id": "project:local/p12",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 26,
+     "total": 37,
+     "node": {
+      "project": "local/p13",
+      "id": "project:local/p13",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 27,
+     "total": 37,
+     "node": {
+      "project": "local/p14",
+      "id": "project:local/p14",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 28,
+     "total": 37,
+     "node": {
+      "project": "local/p15",
+      "id": "project:local/p15",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 29,
+     "total": 37,
+     "node": {
+      "project": "local/p16",
+      "id": "project:local/p16",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 30,
+     "total": 37,
+     "node": {
+      "project": "local/p17",
+      "id": "project:local/p17",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 31,
+     "total": 37,
+     "node": {
+      "project": "local/p18",
+      "id": "project:local/p18",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 32,
+     "total": 37,
+     "node": {
+      "project": "local/p19",
+      "id": "project:local/p19",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 33,
+     "total": 37,
+     "node": {
+      "project": "local/p20",
+      "id": "project:local/p20",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 34,
+     "total": 37,
+     "node": {
+      "project": "local/p21",
+      "id": "project:local/p21",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 35,
+     "total": 37,
+     "node": {
+      "project": "local/p22",
+      "id": "project:local/p22",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 36,
+     "total": 37,
+     "node": {
+      "project": "local/p23",
+      "id": "project:local/p23",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "projects",
+     "done": 37,
+     "total": 37,
+     "node": {
+      "project": "local/shop",
+      "id": "project:local/shop",
+      "status": "ok"
+     }
+    }
+   ]
+  },
+  "sandbox.doctor.host.daemon-down": {
+   "answer": {
+    "sandbox": "host",
+    "id": "sandbox:host",
+    "machine": "macos-host",
+    "image": "local",
+    "state": "ready",
+    "status": "ok",
+    "rollup": {
+     "status": "error",
+     "ok": 1,
+     "error": 1,
+     "not_checked": 1
+    },
+    "observed_at": "2026-12-03T19:13:02Z",
+    "took_ms": 51,
+    "daemons": [
+     {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "sandbox": "host",
+      "store": "local",
+      "status": "error",
+      "rollup": {
+       "status": "error",
+       "error": 1,
+       "not_checked": 1
+      },
+      "check": "daemon.answer",
+      "message": "its daemon does not answer: nothing listens on its saved endpoint",
+      "evidence": {
+       "cause": "connection_refused"
+      },
+      "remedy": null,
+      "no_fix_reason": "no proven remedy: removing the Sandbox (`sandbox remove`) is not proven to clear it",
+      "workspaces": [
+       {
+        "workspace": "host:shop",
+        "id": "workspace:host:shop",
+        "sandbox": "host",
+        "project": "local/shop",
+        "branch": "work",
+        "status": "not_checked",
+        "blocked_by": {
+         "daemon": "host/local",
+         "status": "error"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "sandbox": "host",
+      "id": "sandbox:host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "daemons",
+     "done": 2,
+     "total": 2,
+     "node": {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "status": "error",
+      "check": "daemon.answer",
+      "message": "its daemon does not answer: nothing listens on its saved endpoint"
+     }
+    },
+    {
+     "phase": "workspaces",
+     "done": 3,
+     "total": 3,
+     "node": {
+      "workspace": "host:shop",
+      "id": "workspace:host:shop",
+      "status": "not_checked",
+      "blocked_by": {
+       "daemon": "host/local",
+       "status": "error"
+      }
+     }
+    }
+   ]
+  },
+  "home.doctor.cancelled": {
+   "code": 0,
+   "answer": {
+    "id": "home",
+    "status": "ok",
+    "rollup": {
+     "status": "not_checked",
+     "ok": 3,
+     "notice": 1,
+     "not_checked": 8
+    },
+    "observed_at": "2026-12-03T19:13:02Z",
+    "took_ms": 61,
+    "machines": [
+     {
+      "machine": "docker",
+      "id": "machine:docker",
+      "platform": "docker",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "stopped",
+      "status": "notice",
+      "rollup": {
+       "status": "not_checked",
+       "notice": 1,
+       "not_checked": 3
+      },
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped",
+      "evidence": {
+       "machine": "docker",
+       "runtime": "layerfs-c15ca0747fe6e838-docker",
+       "state": "stopped",
+       "tool_version": "29.5.2"
+      },
+      "workers_not_listed": true,
+      "sandboxes_not_listed": true,
+      "store_reaches_not_listed": true
+     },
+     {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "platform": "host",
+      "cpus": null,
+      "memory_bytes": null,
+      "state": "ready",
+      "status": "ok",
+      "rollup": {
+       "status": "not_checked",
+       "ok": 2,
+       "not_checked": 2
+      },
+      "sandboxes": [
+       {
+        "sandbox": "host",
+        "id": "sandbox:host",
+        "machine": "macos-host",
+        "image": "local",
+        "state": "ready",
+        "status": "ok",
+        "rollup": {
+         "status": "not_checked",
+         "ok": 1,
+         "not_checked": 2
+        },
+        "daemons": [
+         {
+          "daemon": "host/local",
+          "id": "daemon:host/local",
+          "sandbox": "host",
+          "store": "local",
+          "status": "not_checked",
+          "rollup": {
+           "status": "not_checked",
+           "not_checked": 2
+          },
+          "reason": "cancelled",
+          "workspaces_not_listed": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "stores": [
+     {
+      "store": "big",
+      "id": "store:big",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "not_checked",
+      "reason": "cancelled"
+     },
+     {
+      "store": "gone",
+      "id": "store:gone",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "not_checked",
+      "reason": "cancelled"
+     },
+     {
+      "store": "local",
+      "id": "store:local",
+      "machine": "macos-host",
+      "engine": "sqlite",
+      "state": "ready",
+      "status": "not_checked",
+      "reason": "cancelled"
+     }
+    ]
+   },
+   "progress": [
+    {
+     "phase": "self",
+     "done": 1,
+     "total": 1,
+     "node": {
+      "id": "home",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "machines",
+     "done": 2,
+     "total": 7,
+     "node": {
+      "machine": "macos-host",
+      "id": "machine:macos-host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "sandboxes",
+     "done": 3,
+     "total": 7,
+     "node": {
+      "sandbox": "host",
+      "id": "sandbox:host",
+      "status": "ok"
+     }
+    },
+    {
+     "phase": "daemons",
+     "done": 4,
+     "total": 8,
+     "node": {
+      "daemon": "host/local",
+      "id": "daemon:host/local",
+      "status": "not_checked",
+      "reason": "cancelled"
+     }
+    },
+    {
+     "phase": "machines",
+     "done": 5,
+     "total": 8,
+     "node": {
+      "machine": "docker",
+      "id": "machine:docker",
+      "status": "notice",
+      "check": "machine.provider",
+      "message": "its provider answers; it is stopped"
+     }
+    }
+   ],
+   "after_ms": 20
+  },
+  "help": {
+   "calls": [
+    {
+     "family": "home",
+     "call": "init",
+     "args": [],
+     "options": [
       {
-       "check": "machine.worker.compatibility",
-       "outcome": "error",
-       "from": null
+       "name": "adopt",
+       "kind": "bool",
+       "optional": true
       }
      ],
-     "blocked_by": null,
-     "reason": null,
+     "help": "create this home, or adopt one whose data is there but layerfs.json is missing; a current home is left as it is",
+     "form": {
+      "short": {
+       "always": [
+        "home"
+       ],
+       "sometimes": [
+        "unchanged",
+        "id",
+        "id_source",
+        "warnings"
+       ]
+      },
+      "long": [
+       "home",
+       "unchanged",
+       "outcome",
+       "layout",
+       "version",
+       "id",
+       "id_source",
+       "warnings"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "home",
+     "call": "get",
+     "args": [],
+     "options": [],
+     "help": "the home's state and build; with --with, the platforms this computer supports or the tree of everything in the home",
+     "form": {
+      "short": {
+       "always": [
+        "home",
+        "state",
+        "version"
+       ],
+       "sometimes": [
+        "generation",
+        "reason",
+        "fix"
+       ]
+      },
+      "long": [
+       "home",
+       "state",
+       "version",
+       "generation",
+       "reason",
+       "fix",
+       "message",
+       "layout",
+       "mode",
+       "bundle",
+       "daemon",
+       "cache"
+      ],
+      "with": {
+       "platforms": {
+        "where": "own",
+        "keys": [
+         "host",
+         "items"
+        ],
+        "form": {
+         "short": {
+          "always": [
+           "host",
+           "items"
+          ],
+          "sometimes": []
+         },
+         "long": [
+          "host",
+          "items"
+         ],
+         "parts": {
+          "items": {
+           "short": {
+            "always": [
+             "platform",
+             "ready"
+            ],
+            "sometimes": [
+             "missing"
+            ]
+           },
+           "long": [
+            "platform",
+            "how",
+            "backend",
+            "route",
+            "sqlite",
+            "postgresql",
+            "ready",
+            "missing",
+            "version",
+            "options",
+            "description",
+            "socket",
+            "candidates"
+           ]
+          }
+         }
+        }
+       },
+       "tree": {
+        "where": "own",
+        "keys": [
+         "machines",
+         "stores",
+         "buckets"
+        ],
+        "form": {
+         "short": {
+          "always": [
+           "machines",
+           "stores",
+           "buckets"
+          ],
+          "sometimes": [
+           "machines_count",
+           "stores_count",
+           "buckets_count"
+          ]
+         },
+         "long": [
+          "machines",
+          "machines_count",
+          "stores",
+          "stores_count",
+          "buckets",
+          "buckets_count"
+         ],
+         "parts": {
+          "machines": {
+           "short": {
+            "always": [
+             "machine",
+             "id",
+             "platform"
+            ],
+            "sometimes": [
+             "cpus",
+             "memory_bytes",
+             "state",
+             "op",
+             "reason",
+             "fix",
+             "workers",
+             "sandboxes",
+             "sandboxes_count",
+             "store_reaches",
+             "store_reaches_count",
+             "more"
+            ]
+           },
+           "long": [
+            "machine",
+            "id",
+            "platform",
+            "cpus",
+            "memory_bytes",
+            "state",
+            "op",
+            "reason",
+            "fix",
+            "workers",
+            "sandboxes",
+            "sandboxes_count",
+            "store_reaches",
+            "store_reaches_count",
+            "more"
+           ],
+           "parts": {
+            "workers": {
+             "short": {
+              "always": [
+               "worker",
+               "id"
+              ],
+              "sometimes": []
+             },
+             "long": [
+              "worker",
+              "id",
+              "machine",
+              "recorded"
+             ]
+            },
+            "sandboxes": {
+             "short": {
+              "always": [
+               "sandbox",
+               "id"
+              ],
+              "sometimes": [
+               "image",
+               "state",
+               "op",
+               "blocked_by",
+               "reason",
+               "fix",
+               "daemons",
+               "daemons_count",
+               "more"
+              ]
+             },
+             "long": [
+              "sandbox",
+              "id",
+              "machine",
+              "image",
+              "state",
+              "op",
+              "blocked_by",
+              "reason",
+              "fix",
+              "daemons",
+              "daemons_count",
+              "more"
+             ],
+             "parts": {
+              "daemons": {
+               "short": {
+                "always": [
+                 "daemon",
+                 "id"
+                ],
+                "sometimes": [
+                 "workspaces",
+                 "workspaces_count",
+                 "workspaces_not_listed",
+                 "more"
+                ]
+               },
+               "long": [
+                "daemon",
+                "id",
+                "sandbox",
+                "store",
+                "workspaces",
+                "workspaces_count",
+                "workspaces_not_listed",
+                "more"
+               ],
+               "parts": {
+                "workspaces": {
+                 "short": {
+                  "always": [
+                   "workspace",
+                   "id"
+                  ],
+                  "sometimes": [
+                   "branch"
+                  ]
+                 },
+                 "long": [
+                  "workspace",
+                  "id",
+                  "sandbox",
+                  "project",
+                  "branch"
+                 ]
+                }
+               }
+              }
+             }
+            },
+            "store_reaches": {
+             "short": {
+              "always": [
+               "store_reach",
+               "id"
+              ],
+              "sometimes": [
+               "reached"
+              ]
+             },
+             "long": [
+              "store_reach",
+              "id",
+              "store",
+              "machine",
+              "reached"
+             ]
+            }
+           }
+          },
+          "stores": {
+           "short": {
+            "always": [
+             "store",
+             "id",
+             "engine"
+            ],
+            "sometimes": [
+             "machine",
+             "machines",
+             "state",
+             "op",
+             "blocked_by",
+             "reason",
+             "fix",
+             "projects",
+             "projects_count",
+             "projects_not_listed",
+             "more"
+            ]
+           },
+           "long": [
+            "store",
+            "id",
+            "machine",
+            "engine",
+            "machines",
+            "state",
+            "op",
+            "blocked_by",
+            "reason",
+            "fix",
+            "projects",
+            "projects_count",
+            "projects_not_listed",
+            "more"
+           ],
+           "parts": {
+            "projects": {
+             "short": {
+              "always": [
+               "project",
+               "id"
+              ],
+              "sometimes": []
+             },
+             "long": [
+              "project",
+              "id",
+              "store"
+             ]
+            },
+            "machines": {
+             "scalar": "machine"
+            }
+           }
+          },
+          "buckets": {
+           "short": {
+            "always": [
+             "bucket",
+             "id",
+             "provider"
+            ],
+            "sometimes": []
+           },
+           "long": [
+            "bucket",
+            "id",
+            "provider"
+           ]
+          }
+         }
+        }
+       }
+      },
+      "paging": null,
+      "progress": false,
+      "quiet": true,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "home",
+     "call": "log",
+     "args": [],
+     "options": [
+      {
+       "name": "call",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": true
+      },
+      {
+       "name": "client",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "tag",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "outcome",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "since",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "the calls made against this home, newest first",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor",
+       "skipped"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "call",
+          "outcome",
+          "logged_at"
+         ],
+         "sometimes": [
+          "project",
+          "error"
+         ]
+        },
+        "long": [
+         "call",
+         "outcome",
+         "logged_at",
+         "project",
+         "error",
+         "duration_ms",
+         "client",
+         "argv",
+         "commit",
+         "tag"
+        ]
+       }
+      },
+      "with": {},
+      "paging": "cursor",
+      "progress": false,
+      "quiet": true,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "home",
+     "call": "clear_log",
+     "args": [],
+     "options": [],
+     "help": "clear this home's call log",
+     "form": {
+      "short": {
+       "always": [
+        "ok"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "ok",
+       "outcome",
+       "line_count"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": true,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "home",
+     "call": "doctor",
+     "args": [],
+     "options": [
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "check the home, then each machine, Store and bucket; with --full, every level below",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "home",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason",
+        "machines",
+        "stores",
+        "buckets"
+       ]
+      },
+      "long": [
+       "ok",
+       "home",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms",
+       "machines",
+       "stores",
+       "buckets"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "home",
+     "call": "move",
+     "args": [
+      {
+       "name": "to",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [],
+     "help": "move this home into another folder on the same filesystem; client folders stay",
+     "form": {
+      "short": {
+       "always": [
+        "home"
+       ],
+       "sometimes": [
+        "left"
+       ]
+      },
+      "long": [
+       "home",
+       "from",
+       "outcome",
+       "moved",
+       "left",
+       "rewritten"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": true,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "project",
+     "call": "init",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "folder",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "timeout",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "import a folder on this computer as a new project into an existing Store",
+     "form": {
+      "short": {
+       "always": [
+        "commit"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "commit",
+       "outcome",
+       "project",
+       "store",
+       "engine",
+       "machine",
+       "root",
+       "created_at"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "project",
+     "call": "list",
+     "args": [],
+     "options": [
+      {
+       "name": "store",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "every project in the home, or one Store's",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "project"
+         ],
+         "sometimes": [
+          "state",
+          "op",
+          "blocked_by",
+          "reason",
+          "fix"
+         ]
+        },
+        "long": [
+         "project",
+         "state",
+         "op",
+         "blocked_by",
+         "reason",
+         "fix",
+         "store",
+         "engine",
+         "machine",
+         "commit",
+         "created_at"
+        ]
+       }
+      },
+      "with": {
+       "stats": {
+        "where": "item",
+        "keys": [
+         "size"
+        ]
+       }
+      },
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "project",
+     "call": "get",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      }
+     ],
+     "options": [],
+     "help": "one project: its Store, state and main's head",
+     "form": {
+      "short": {
+       "always": [
+        "store",
+        "state"
+       ],
+       "sometimes": [
+        "commit",
+        "op",
+        "blocked_by",
+        "reason",
+        "fix"
+       ]
+      },
+      "long": [
+       "store",
+       "state",
+       "commit",
+       "op",
+       "blocked_by",
+       "reason",
+       "fix",
+       "project",
+       "engine",
+       "machine",
+       "created_at"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "project",
+     "call": "doctor",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "check one project: its record, its Store's list and its manifest",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "project",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason"
+       ]
+      },
+      "long": [
+       "ok",
+       "project",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "project",
+     "call": "verify",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "audit the project's history and the objects its live heads reach",
+     "form": {
+      "short": {
+       "always": [
+        "store",
+        "project",
+        "engine",
+        "status",
+        "scanned",
+        "layers",
+        "problems",
+        "problems_count"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "store",
+       "project",
+       "engine",
+       "status",
+       "scanned",
+       "layers",
+       "problems",
+       "problems_count"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "project",
+     "call": "export",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "destination",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "at",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "build_against",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "export a Branch's committed tree to a folder on this computer",
+     "form": {
+      "short": {
+       "always": [
+        "file_count",
+        "size"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "file_count",
+       "size",
+       "dir_count",
+       "symlink_count",
+       "commit",
+       "root"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "branch",
+     "call": "list",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "prefix",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "exclude_prefix",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "a project's Branches, main included, in name order",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "branch",
+          "commit"
+         ],
+         "sometimes": []
+        },
+        "long": [
+         "branch",
+         "commit",
+         "forked_from",
+         "id",
+         "base",
+         "root"
+        ]
+       }
+      },
+      "with": {},
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "branch",
+     "call": "fork",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "name",
+       "kind": "name",
+       "optional": false
+      },
+      {
+       "name": "from",
+       "kind": "name",
+       "optional": true
+      }
+     ],
+     "options": [
+      {
+       "name": "at",
+       "kind": "name",
+       "optional": true
+      }
+     ],
+     "help": "a new Branch from another Branch's head, or from a Commit",
+     "form": {
+      "short": {
+       "always": [
+        "commit"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "commit",
+       "outcome",
+       "branch",
+       "base",
+       "root"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "commit",
+     "call": "list",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "at",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "a Branch's Commits, newest first",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "commit"
+         ],
+         "sometimes": [
+          "message",
+          "message_truncated",
+          "source_branch"
+         ]
+        },
+        "long": [
+         "commit",
+         "message",
+         "message_truncated",
+         "source_branch",
+         "branch",
+         "parent",
+         "second_parent",
+         "base",
+         "root",
+         "via",
+         "created_at",
+         "merged_from",
+         "source_commit",
+         "size",
+         "new_canonical_bytes",
+         "new_stored_bytes",
+         "new_metadata_bytes"
+        ]
+       }
+      },
+      "with": {},
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "commit",
+     "call": "diff",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "ref",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "from",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "path",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "the paths that differ between two Commits or Branches",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor",
+       "from",
+       "to",
+       "from_root",
+       "to_root"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "path",
+          "change"
+         ],
+         "sometimes": []
+        },
+        "long": [
+         "path",
+         "change",
+         "type",
+         "content",
+         "metadata",
+         "identity"
+        ]
+       }
+      },
+      "with": {
+       "patch": {
+        "where": "item",
+        "keys": [
+         "hunks",
+         "hunks_omitted"
+        ],
+        "form": {
+         "short": {
+          "always": [],
+          "sometimes": [
+           "hunks",
+           "hunks_omitted"
+          ]
+         },
+         "long": [
+          "hunks",
+          "hunks_omitted"
+         ],
+         "parts": {
+          "hunks": {
+           "short": {
+            "always": [
+             "op",
+             "text"
+            ],
+            "sometimes": []
+           },
+           "long": [
+            "op",
+            "text"
+           ]
+          }
+         }
+        }
+       }
+      },
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "file",
+     "call": "read",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": false
+      },
+      {
+       "name": "path",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "at",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "line",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      }
+     ],
+     "help": "read a text file, or a window of its lines",
+     "form": {
+      "short": {
+       "always": [
+        "text"
+       ],
+       "sometimes": [
+        "start_line",
+        "commit",
+        "next_line",
+        "line_truncated",
+        "binary",
+        "size"
+       ]
+      },
+      "long": [
+       "text",
+       "next_line",
+       "line_truncated",
+       "binary",
+       "size",
+       "commit",
+       "root",
+       "path",
+       "start_line",
+       "end_line"
+      ],
+      "with": {},
+      "paging": "line",
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "file",
+     "call": "list",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": false
+      },
+      {
+       "name": "path",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "at",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "a folder's entries",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor",
+       "commit",
+       "root",
+       "path",
+       "skipped_hidden"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "path",
+          "type"
+         ],
+         "sometimes": []
+        },
+        "long": [
+         "path",
+         "type",
+         "inode"
+        ]
+       }
+      },
+      "with": {},
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "file",
+     "call": "apply",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": false
+      },
+      {
+       "name": "changes",
+       "kind": "json",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "expected",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "message",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "apply a unified diff or a list of changes; one Commit, all or none",
+     "form": {
+      "short": {
+       "always": [
+        "commit"
+       ],
+       "sometimes": [
+        "unchanged",
+        "merged",
+        "overwritten",
+        "overwritten_count",
+        "changed_lines",
+        "changed_lines_omitted"
+       ]
+      },
+      "long": [
+       "commit",
+       "unchanged",
+       "merged",
+       "overwritten",
+       "overwritten_count",
+       "outcome",
+       "branch",
+       "parent",
+       "root",
+       "message",
+       "created_at",
+       "changed_lines",
+       "changed_lines_omitted"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "sandbox",
+     "call": "create",
+     "args": [
+      {
+       "name": "name",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "image",
+       "kind": "image",
+       "optional": true
+      },
+      {
+       "name": "workspaces",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "start a named Sandbox on a machine; mounts start each project's Store daemon in it",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok"
+       ]
+      },
+      "long": [
+       "ok",
+       "outcome",
+       "sandbox",
+       "machine",
+       "platform",
+       "image",
+       "backend",
+       "route",
+       "state",
+       "created_at",
+       "workspaces"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "sandbox",
+     "call": "list",
+     "args": [],
+     "options": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": true
+      },
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "every Sandbox in the home, or one project's or one machine's",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": [
+        "next_cursor"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "sandbox",
+          "stores"
+         ],
+         "sometimes": [
+          "workspaces",
+          "workspaces_not_listed",
+          "state",
+          "op",
+          "blocked_by",
+          "reason",
+          "fix"
+         ]
+        },
+        "long": [
+         "sandbox",
+         "stores",
+         "workspaces",
+         "workspaces_not_listed",
+         "state",
+         "op",
+         "blocked_by",
+         "reason",
+         "fix",
+         "message",
+         "machine",
+         "platform",
+         "image",
+         "created_at"
+        ],
+        "parts": {
+         "workspaces": {
+          "short": {
+           "always": [
+            "workspace",
+            "branch"
+           ],
+           "sometimes": []
+          },
+          "long": [
+           "workspace",
+           "branch"
+          ]
+         }
+        }
+       }
+      },
+      "with": {},
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "sandbox",
+     "call": "get",
+     "args": [
+      {
+       "name": "sandbox",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [],
+     "help": "one Sandbox: its state and its Workspaces",
+     "form": {
+      "short": {
+       "always": [
+        "state"
+       ],
+       "sometimes": [
+        "workspaces",
+        "op",
+        "blocked_by",
+        "reason",
+        "fix",
+        "observed_at"
+       ]
+      },
+      "long": [
+       "state",
+       "workspaces",
+       "op",
+       "blocked_by",
+       "reason",
+       "fix",
+       "observed_at",
+       "message",
+       "sandbox",
+       "stores",
+       "machine",
+       "platform",
+       "image",
+       "backend",
+       "route",
+       "created_at",
+       "workspace_capacity",
+       "daemons",
+       "network"
+      ],
+      "parts": {
+       "workspaces": {
+        "short": {
+         "always": [
+          "workspace",
+          "branch"
+         ],
+         "sometimes": [
+          "running",
+          "state",
+          "op",
+          "reason",
+          "fix"
+         ]
+        },
+        "long": [
+         "workspace",
+         "branch",
+         "running",
+         "state",
+         "op",
+         "reason",
+         "fix",
+         "path",
+         "commit",
+         "base_layer",
+         "mounted_at",
+         "branch_moved",
+         "pending_merge",
+         "commands",
+         "id"
+        ],
+        "parts": {
+         "running": {
+          "scalar": "exec"
+         },
+         "commands": {
+          "short": {
+           "always": [
+            "exec"
+           ],
+           "sometimes": []
+          },
+          "long": [
+           "exec",
+           "started_at",
+           "program",
+           "tag"
+          ]
+         }
+        }
+       },
+       "daemons": {
+        "short": {
+         "always": [
+          "store",
+          "workspaces"
+         ],
+         "sometimes": [
+          "mounted",
+          "ended",
+          "message"
+         ]
+        },
+        "long": [
+         "store",
+         "workspaces",
+         "started",
+         "mounted",
+         "ended",
+         "message"
+        ]
+       }
+      },
+      "with": {
+       "stats": {
+        "where": "own",
+        "keys": [
+         "daemon",
+         "usage",
+         "usage_reason",
+         "daemon_capacity",
+         "workspaces"
+        ],
+        "form": {
+         "short": {
+          "always": [],
+          "sometimes": [
+           "daemon",
+           "usage",
+           "usage_reason",
+           "daemon_capacity",
+           "workspaces"
+          ]
+         },
+         "long": [
+          "daemon",
+          "usage",
+          "usage_reason",
+          "daemon_capacity",
+          "workspaces"
+         ],
+         "parts": {
+          "workspaces": {
+           "short": {
+            "always": [
+             "workspace"
+            ],
+            "sometimes": [
+             "overlay_bytes",
+             "usage",
+             "usage_reason"
+            ]
+           },
+           "long": [
+            "workspace",
+            "overlay_bytes",
+            "usage",
+            "usage_reason"
+           ]
+          }
+         }
+        }
+       }
+      },
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "sandbox",
+     "call": "remove",
+     "args": [
+      {
+       "name": "sandbox",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "force",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "stop a Sandbox and remove it",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "unmounted",
+        "left"
+       ]
+      },
+      "long": [
+       "ok",
+       "unmounted",
+       "left",
+       "outcome",
+       "sandbox"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "sandbox",
+     "call": "tree",
+     "args": [
+      {
+       "name": "sandbox",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      }
+     ],
+     "help": "a Sandbox and its daemons, from the records; with --full, their Workspaces too",
+     "form": {
+      "short": {
+       "always": [
+        "sandbox",
+        "id"
+       ],
+       "sometimes": [
+        "image",
+        "state",
+        "op",
+        "blocked_by",
+        "reason",
+        "fix",
+        "daemons",
+        "daemons_count",
+        "more"
+       ]
+      },
+      "long": [
+       "sandbox",
+       "id",
+       "machine",
+       "image",
+       "state",
+       "op",
+       "blocked_by",
+       "reason",
+       "fix",
+       "daemons",
+       "daemons_count",
+       "more"
+      ],
+      "parts": {
+       "daemons": {
+        "short": {
+         "always": [
+          "daemon",
+          "id"
+         ],
+         "sometimes": [
+          "workspaces",
+          "workspaces_count",
+          "workspaces_not_listed",
+          "more"
+         ]
+        },
+        "long": [
+         "daemon",
+         "id",
+         "sandbox",
+         "store",
+         "workspaces",
+         "workspaces_count",
+         "workspaces_not_listed",
+         "more"
+        ],
+        "parts": {
+         "workspaces": {
+          "short": {
+           "always": [
+            "workspace",
+            "id"
+           ],
+           "sometimes": [
+            "branch"
+           ]
+          },
+          "long": [
+           "workspace",
+           "id",
+           "sandbox",
+           "project",
+           "branch"
+          ]
+         }
+        }
+       }
+      },
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "sandbox",
+     "call": "doctor",
+     "args": [
+      {
+       "name": "sandbox",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "check one Sandbox, then each of its daemons; with --full, their Workspaces too",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "sandbox",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason",
+        "daemons"
+       ]
+      },
+      "long": [
+       "ok",
+       "sandbox",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms",
+       "daemons"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "mount",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "sandbox",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "host",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "path",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "name",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "writeback",
+       "kind": "bool",
+       "optional": true
+      }
+     ],
+     "help": "mount a project's Branch in a Sandbox, or on this host",
+     "form": {
+      "short": {
+       "always": [
+        "workspace",
+        "path"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "workspace",
+       "path",
+       "outcome",
+       "branch",
+       "commit",
+       "base_layer",
+       "root",
+       "id",
+       "namespace"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "exec",
+     "args": [
+      {
+       "name": "workspace",
+       "kind": "text",
+       "optional": false
+      },
+      {
+       "name": "command",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "cwd",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "env",
+       "kind": "json",
+       "optional": true,
+       "repeat": true
+      },
+      {
+       "name": "stdin",
+       "kind": "content",
+       "optional": true
+      },
+      {
+       "name": "stream",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "stdout",
+       "kind": "function",
+       "optional": true
+      },
+      {
+       "name": "stderr",
+       "kind": "function",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "run one bash command in a Workspace",
+     "form": {
+      "short": {
+       "always": [
+        "exit_code",
+        "stdout",
+        "stderr"
+       ],
+       "sometimes": [
+        "stdout_file",
+        "stderr_file",
+        "cancelled"
+       ]
+      },
+      "long": [
+       "exit_code",
+       "stdout",
+       "stderr",
+       "stdout_file",
+       "stderr_file",
+       "cancelled",
+       "exec",
+       "stop",
+       "stdout_bytes",
+       "stderr_bytes",
+       "duration_ms"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "cancel",
+     "args": [
+      {
+       "name": "workspace",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "exec",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "end the commands running in a Workspace, or one of them",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "signal",
+        "already_ended",
+        "unknown"
+       ]
+      },
+      "long": [
+       "signal",
+       "already_ended",
+       "unknown",
+       "outcome",
+       "commands"
+      ],
+      "parts": {
+       "commands": {
+        "short": {
+         "always": [],
+         "sometimes": []
+        },
+        "long": [
+         "exec",
+         "outcome",
+         "signal"
+        ]
+       }
+      },
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "commit",
+     "args": [
+      {
+       "name": "workspace",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "message",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "expected",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "force",
+       "kind": "bool",
+       "optional": true
+      }
+     ],
+     "help": "commit a Workspace's changes to its Branch",
+     "form": {
+      "short": {
+       "always": [
+        "commit"
+       ],
+       "sometimes": [
+        "unchanged",
+        "merged",
+        "overwritten",
+        "overwritten_count"
+       ]
+      },
+      "long": [
+       "commit",
+       "unchanged",
+       "merged",
+       "overwritten",
+       "overwritten_count",
+       "outcome",
+       "branch",
+       "parent",
+       "root",
+       "message",
+       "created_at",
+       "merged_from",
+       "displaced"
+      ],
+      "parts": {
+       "overwritten": {
+        "scalar": "path"
+       }
+      },
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "unmount",
+     "args": [
+      {
+       "name": "workspace",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "discard",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "force",
+       "kind": "bool",
+       "optional": true
+      }
+     ],
+     "help": "end a Workspace",
+     "form": {
+      "short": {
+       "always": [
+        "ok"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "ok",
+       "outcome",
+       "abort",
+       "detach",
+       "cleanup"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "status",
+     "args": [
+      {
+       "name": "workspace",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "path",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "a Workspace's uncommitted changes, and whether its Branch moved",
+     "form": {
+      "short": {
+       "always": [
+        "changes"
+       ],
+       "sometimes": [
+        "changes_count",
+        "partial",
+        "branch_moved",
+        "state",
+        "op",
+        "reason",
+        "fix"
+       ]
+      },
+      "long": [
+       "changes",
+       "changes_count",
+       "partial",
+       "branch_moved",
+       "state",
+       "op",
+       "reason",
+       "fix",
+       "branch",
+       "commit",
+       "base_layer",
+       "branch_head",
+       "activity",
+       "overlay",
+       "pending_merge",
+       "writeback",
+       "drain"
+      ],
+      "parts": {
+       "changes": {
+        "short": {
+         "always": [
+          "path",
+          "change"
+         ],
+         "sometimes": [
+          "type"
+         ]
+        },
+        "long": [
+         "path",
+         "change",
+         "type"
+        ]
+       },
+       "overlay": {
+        "short": {
+         "always": [],
+         "sometimes": []
+        },
+        "long": [
+         "inode_count",
+         "entry_count"
+        ]
+       }
+      },
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "agent"
+     }
+    },
+    {
+     "family": "workspace",
+     "call": "doctor",
+     "args": [
+      {
+       "name": "workspace",
+       "kind": "text",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "check one Workspace: its daemon lists it, its root answers and no outcome is uncertain",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "workspace",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason"
+       ]
+      },
+      "long": [
+       "ok",
+       "workspace",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "machine",
+     "call": "list",
+     "args": [],
+     "options": [],
+     "help": "every machine, from the home's records",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "items"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "machine",
+          "platform"
+         ],
+         "sometimes": [
+          "state",
+          "op",
+          "reason",
+          "fix",
+          "observed_at"
+         ]
+        },
+        "long": [
+         "machine",
+         "platform",
+         "state",
+         "op",
+         "reason",
+         "fix",
+         "observed_at",
+         "backend",
+         "supports",
+         "loopback",
+         "cpus",
+         "memory_bytes",
+         "disk_bytes",
+         "image",
+         "os_image",
+         "docker",
+         "wsl",
+         "daemon",
+         "message",
+         "stores",
+         "stores_count",
+         "sandboxes",
+         "sandboxes_count",
+         "created_at"
+        ],
+        "parts": {
+         "supports": {
+          "scalar": "support"
+         },
+         "stores": {
+          "scalar": "store"
+         },
+         "sandboxes": {
+          "scalar": "sandbox"
+         }
+        }
+       }
+      },
+      "with": {
+       "live": {
+        "where": "item",
+        "keys": [
+         "observed_at"
+        ]
+       }
+      },
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "machine",
+     "call": "get",
+     "args": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [],
+     "help": "a machine's record and state",
+     "form": {
+      "short": {
+       "always": [
+        "platform",
+        "state"
+       ],
+       "sometimes": [
+        "op",
+        "reason",
+        "fix",
+        "observed_at"
+       ]
+      },
+      "long": [
+       "platform",
+       "state",
+       "op",
+       "reason",
+       "fix",
+       "observed_at",
+       "machine",
+       "backend",
+       "supports",
+       "loopback",
+       "cpus",
+       "memory_bytes",
+       "disk_bytes",
+       "image",
+       "os_image",
+       "docker",
+       "wsl",
+       "daemon",
+       "message",
+       "stores",
+       "stores_count",
+       "sandboxes",
+       "sandboxes_count",
+       "created_at"
+      ],
+      "parts": {
+       "supports": {
+        "scalar": "support"
+       },
+       "stores": {
+        "scalar": "store"
+       },
+       "sandboxes": {
+        "scalar": "sandbox"
+       }
+      },
+      "with": {
+       "live": {
+        "where": "own",
+        "keys": [
+         "disk_free_bytes",
+         "tool_version",
+         "machine_state",
+         "worker",
+         "network",
+         "volumes"
+        ]
+       }
+      },
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "machine",
+     "call": "tree",
+     "args": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      }
+     ],
+     "help": "a machine and what is on it, from the records; with --full, every level below",
+     "form": {
+      "short": {
+       "always": [
+        "machine",
+        "id",
+        "platform"
+       ],
+       "sometimes": [
+        "cpus",
+        "memory_bytes",
+        "state",
+        "op",
+        "reason",
+        "fix",
+        "workers",
+        "sandboxes",
+        "sandboxes_count",
+        "store_reaches",
+        "store_reaches_count",
+        "more"
+       ]
+      },
+      "long": [
+       "machine",
+       "id",
+       "platform",
+       "cpus",
+       "memory_bytes",
+       "state",
+       "op",
+       "reason",
+       "fix",
+       "workers",
+       "sandboxes",
+       "sandboxes_count",
+       "store_reaches",
+       "store_reaches_count",
+       "more"
+      ],
+      "parts": {
+       "workers": {
+        "short": {
+         "always": [
+          "worker",
+          "id"
+         ],
+         "sometimes": []
+        },
+        "long": [
+         "worker",
+         "id",
+         "machine",
+         "recorded"
+        ]
+       },
+       "sandboxes": {
+        "short": {
+         "always": [
+          "sandbox",
+          "id"
+         ],
+         "sometimes": [
+          "image",
+          "state",
+          "op",
+          "blocked_by",
+          "reason",
+          "fix",
+          "daemons",
+          "daemons_count",
+          "more"
+         ]
+        },
+        "long": [
+         "sandbox",
+         "id",
+         "machine",
+         "image",
+         "state",
+         "op",
+         "blocked_by",
+         "reason",
+         "fix",
+         "daemons",
+         "daemons_count",
+         "more"
+        ],
+        "parts": {
+         "daemons": {
+          "short": {
+           "always": [
+            "daemon",
+            "id"
+           ],
+           "sometimes": [
+            "workspaces",
+            "workspaces_count",
+            "workspaces_not_listed",
+            "more"
+           ]
+          },
+          "long": [
+           "daemon",
+           "id",
+           "sandbox",
+           "store",
+           "workspaces",
+           "workspaces_count",
+           "workspaces_not_listed",
+           "more"
+          ],
+          "parts": {
+           "workspaces": {
+            "short": {
+             "always": [
+              "workspace",
+              "id"
+             ],
+             "sometimes": [
+              "branch"
+             ]
+            },
+            "long": [
+             "workspace",
+             "id",
+             "sandbox",
+             "project",
+             "branch"
+            ]
+           }
+          }
+         }
+        }
+       },
+       "store_reaches": {
+        "short": {
+         "always": [
+          "store_reach",
+          "id"
+         ],
+         "sometimes": [
+          "reached"
+         ]
+        },
+        "long": [
+         "store_reach",
+         "id",
+         "store",
+         "machine",
+         "reached"
+        ]
+       }
+      },
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "machine",
+     "call": "doctor",
+     "args": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "check a machine, then its worker, Sandboxes and Store reaches; with --full, every level below",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "machine",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason",
+        "workers",
+        "sandboxes",
+        "store_reaches"
+       ]
+      },
+      "long": [
+       "ok",
+       "machine",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms",
+       "workers",
+       "sandboxes",
+       "store_reaches"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "list",
+     "args": [],
+     "options": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": true
+      }
+     ],
+     "help": "every Store, from the home's records",
+     "form": {
+      "short": {
+       "always": [
+        "items"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "items"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "store",
+          "engine"
+         ],
+         "sometimes": [
+          "state",
+          "machine",
+          "user",
+          "machines",
+          "projects",
+          "projects_count",
+          "backups",
+          "op",
+          "blocked_by",
+          "reason",
+          "fix",
+          "observed_at"
+         ]
+        },
+        "long": [
+         "store",
+         "engine",
+         "state",
+         "machine",
+         "url",
+         "user",
+         "password_saved",
+         "password_changed_at",
+         "binding",
+         "reach",
+         "machines",
+         "projects",
+         "projects_count",
+         "backups",
+         "op",
+         "blocked_by",
+         "reason",
+         "fix",
+         "observed_at",
+         "profile",
+         "synchronous_commit",
+         "sqlite_version",
+         "created_at",
+         "last_transfer"
+        ],
+        "parts": {
+         "projects": {
+          "scalar": "project"
+         },
+         "reach": {
+          "short": {
+           "always": [
+            "at",
+            "ok"
+           ],
+           "sometimes": [
+            "latency_ms",
+            "server_version",
+            "error"
+           ]
+          },
+          "long": [
+           "at",
+           "ok",
+           "latency_ms",
+           "server_version",
+           "error"
+          ]
+         },
+         "machines": {
+          "scalar": "machine"
+         },
+         "backups": {
+          "short": {
+           "always": [
+            "bucket"
+           ],
+           "sometimes": []
+          },
+          "long": [
+           "bucket",
+           "file",
+           "sha256",
+           "heads_sha256",
+           "last",
+           "attempt"
+          ]
+         }
+        }
+       }
+      },
+      "with": {
+       "stats": {
+        "where": "item",
+        "keys": [
+         "size"
+        ]
+       },
+       "format": {
+        "where": "item",
+        "keys": [
+         "format"
+        ]
+       }
+      },
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "get",
+     "args": [
+      {
+       "name": "store",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [],
+     "help": "a Store's record and state",
+     "form": {
+      "short": {
+       "always": [
+        "engine",
+        "state"
+       ],
+       "sometimes": [
+        "machine",
+        "url",
+        "user",
+        "machines",
+        "projects",
+        "projects_count",
+        "backups",
+        "op",
+        "blocked_by",
+        "reason",
+        "fix",
+        "observed_at"
+       ]
+      },
+      "long": [
+       "engine",
+       "state",
+       "machine",
+       "url",
+       "user",
+       "password_saved",
+       "password_changed_at",
+       "binding",
+       "reach",
+       "machines",
+       "projects",
+       "projects_count",
+       "backups",
+       "op",
+       "blocked_by",
+       "reason",
+       "fix",
+       "observed_at",
+       "store",
+       "profile",
+       "synchronous_commit",
+       "sqlite_version",
+       "created_at",
+       "last_transfer"
+      ],
+      "parts": {
+       "projects": {
+        "scalar": "project"
+       },
+       "reach": {
+        "short": {
+         "always": [
+          "at",
+          "ok"
+         ],
+         "sometimes": [
+          "latency_ms",
+          "server_version",
+          "error"
+         ]
+        },
+        "long": [
+         "at",
+         "ok",
+         "latency_ms",
+         "server_version",
+         "error"
+        ]
+       },
+       "machines": {
+        "short": {
+         "always": [
+          "machine"
+         ],
+         "sometimes": [
+          "reached"
+         ]
+        },
+        "long": [
+         "machine",
+         "reached",
+         "reach"
+        ],
+        "parts": {
+         "reach": {
+          "short": {
+           "always": [
+            "at",
+            "ok"
+           ],
+           "sometimes": [
+            "latency_ms",
+            "server_version",
+            "error"
+           ]
+          },
+          "long": [
+           "at",
+           "ok",
+           "latency_ms",
+           "server_version",
+           "error"
+          ]
+         }
+        }
+       },
+       "backups": {
+        "short": {
+         "always": [
+          "bucket"
+         ],
+         "sometimes": []
+        },
+        "long": [
+         "bucket",
+         "file",
+         "sha256",
+         "heads_sha256",
+         "last",
+         "attempt"
+        ]
+       }
+      },
+      "with": {
+       "live": {
+        "where": "own",
+        "keys": [
+         "holders",
+         "phases",
+         "behind",
+         "server_version",
+         "latency_ms",
+         "gc_audit"
+        ]
+       },
+       "stats": {
+        "where": "own",
+        "keys": [
+         "size",
+         "logical_bytes",
+         "canonical_bytes",
+         "stored_bytes",
+         "metadata_bytes",
+         "file_bytes",
+         "reusable_bytes",
+         "dedupe",
+         "compression",
+         "init"
+        ]
+       },
+       "format": {
+        "where": "own",
+        "keys": [
+         "version",
+         "latest",
+         "status",
+         "fix"
+        ]
+       }
+      },
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "create",
+     "args": [
+      {
+       "name": "name",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": true
+      }
+     ],
+     "help": "an empty sqlite Store",
+     "form": {
+      "short": {
+       "always": [
+        "ok"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "ok",
+       "outcome",
+       "store",
+       "engine",
+       "machine",
+       "profile",
+       "sqlite_version",
+       "created_at"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "repair_mount_holders",
+     "args": [
+      {
+       "name": "project",
+       "kind": "project",
+       "optional": false
+      },
+      {
+       "name": "branch",
+       "kind": "name",
+       "optional": false
+      },
+      {
+       "name": "action",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "op",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "legacy",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "force",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "expect_dead",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "operator",
+       "kind": "text",
+       "optional": true
+      },
+      {
+       "name": "limit",
+       "kind": "int",
+       "optional": true
+      },
+      {
+       "name": "cursor",
+       "kind": "text",
+       "optional": true
+      }
+     ],
+     "help": "list, preview, settle, release, settle_legacy or audit a Branch's holders (operator)",
+     "form": {
+      "short": {
+       "always": [
+        "action"
+       ],
+       "sometimes": [
+        "items",
+        "next_cursor",
+        "operation",
+        "status",
+        "settled"
+       ]
+      },
+      "long": [
+       "items",
+       "next_cursor",
+       "action",
+       "operation",
+       "status",
+       "settled"
+      ],
+      "parts": {
+       "items": {
+        "short": {
+         "always": [
+          "operation",
+          "kind"
+         ],
+         "sometimes": [
+          "status",
+          "liveness",
+          "safe",
+          "legacy",
+          "project",
+          "branch",
+          "workspace",
+          "sandbox",
+          "machine",
+          "phase",
+          "evidence",
+          "updated_ms"
+         ]
+        },
+        "long": [
+         "operation",
+         "kind",
+         "status",
+         "liveness",
+         "safe",
+         "legacy",
+         "project",
+         "branch",
+         "workspace",
+         "sandbox",
+         "machine",
+         "owner_runtime",
+         "owner_boot",
+         "machine_incarnation",
+         "sandbox_generation",
+         "scope_kind",
+         "scope_id",
+         "phase",
+         "evidence",
+         "updated_ms"
+        ]
+       }
+      },
+      "with": {},
+      "paging": "cursor",
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "tree",
+     "args": [
+      {
+       "name": "store",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      }
+     ],
+     "help": "a Store and its projects, from the records",
+     "form": {
+      "short": {
+       "always": [
+        "store",
+        "id",
+        "engine"
+       ],
+       "sometimes": [
+        "machine",
+        "machines",
+        "state",
+        "op",
+        "blocked_by",
+        "reason",
+        "fix",
+        "projects",
+        "projects_count",
+        "projects_not_listed",
+        "more"
+       ]
+      },
+      "long": [
+       "store",
+       "id",
+       "machine",
+       "engine",
+       "machines",
+       "state",
+       "op",
+       "blocked_by",
+       "reason",
+       "fix",
+       "projects",
+       "projects_count",
+       "projects_not_listed",
+       "more"
+      ],
+      "parts": {
+       "projects": {
+        "short": {
+         "always": [
+          "project",
+          "id"
+         ],
+         "sometimes": []
+        },
+        "long": [
+         "project",
+         "id",
+         "store"
+        ]
+       },
+       "machines": {
+        "scalar": "machine"
+       }
+      },
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "doctor",
+     "args": [
+      {
+       "name": "store",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "machine",
+       "kind": "name",
+       "optional": true
+      },
+      {
+       "name": "full",
+       "kind": "bool",
+       "optional": true
+      },
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "check a Store, then each of its projects; with --full, every level below",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "store",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason",
+        "store_reaches",
+        "projects"
+       ]
+      },
+      "long": [
+       "ok",
+       "store",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms",
+       "store_reaches",
+       "projects"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "store",
+     "call": "verify",
+     "args": [
+      {
+       "name": "store",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [
+      {
+       "name": "on_progress",
+       "kind": "function",
+       "optional": true
+      }
+     ],
+     "help": "audit the Store's physical integrity, history and every stored object",
+     "form": {
+      "short": {
+       "always": [
+        "store",
+        "engine",
+        "status",
+        "scanned",
+        "layers",
+        "problems",
+        "problems_count"
+       ],
+       "sometimes": []
+      },
+      "long": [
+       "store",
+       "engine",
+       "status",
+       "scanned",
+       "layers",
+       "problems",
+       "problems_count"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": true,
+      "quiet": false,
+      "profile": "full"
+     }
+    },
+    {
+     "family": "backup",
+     "call": "doctor",
+     "args": [
+      {
+       "name": "bucket",
+       "kind": "name",
+       "optional": false
+      }
+     ],
+     "options": [],
+     "help": "check a bucket: it answers a signed request with its saved key",
+     "form": {
+      "short": {
+       "always": [],
+       "sometimes": [
+        "ok",
+        "bucket",
+        "id",
+        "status",
+        "check",
+        "message",
+        "fix",
+        "blocked_by",
+        "reason"
+       ]
+      },
+      "long": [
+       "ok",
+       "bucket",
+       "id",
+       "status",
+       "rollup",
+       "check",
+       "message",
+       "fix",
+       "evidence",
+       "remedy",
+       "no_fix_reason",
+       "blocked_by",
+       "reason",
+       "observed_at",
+       "took_ms"
+      ],
+      "with": {},
+      "paging": null,
+      "progress": false,
+      "quiet": false,
+      "profile": "full"
+     }
+    }
+   ],
+   "commands": [
+    {
+     "name": "worker",
+     "args": [],
+     "options": []
+    },
+    {
+     "name": "help",
+     "args": [
+      "[family]",
+      "[call]"
+     ],
+     "options": [
+      "--json"
+     ]
+    },
+    {
+     "name": "--version",
+     "args": [],
+     "options": [
+      "--json"
+     ]
+    }
+   ],
+   "switches": [
+    {
+     "name": "--text",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--json",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--patch",
+     "calls": [
+      "file.apply"
+     ]
+    },
+    {
+     "name": "-A",
+     "calls": [
+      "file.grep"
+     ]
+    },
+    {
+     "name": "-B",
+     "calls": [
+      "file.grep"
+     ]
+    },
+    {
+     "name": "-C",
+     "calls": [
+      "file.grep"
+     ]
+    },
+    {
+     "name": "--detail",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--with",
+     "calls": [
+      "home.get",
+      "project.list",
+      "commit.diff",
+      "sandbox.get",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.stats",
+      "store.list",
+      "store.get"
+     ]
+    },
+    {
+     "name": "-h",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--help",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--progress",
+     "calls": [
+      "home.doctor",
+      "project.init",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "sandbox.create",
+      "sandbox.remove",
+      "sandbox.doctor",
+      "workspace.exec",
+      "workspace.doctor",
+      "machine.load_image",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.doctor",
+      "store.move",
+      "store.compact",
+      "store.upgrade",
+      "store.doctor",
+      "store.verify",
+      "backup.create",
+      "backup.restore"
+     ]
+    },
+    {
+     "name": "--fail-on",
+     "calls": [
+      "home.doctor",
+      "project.doctor",
+      "sandbox.doctor",
+      "workspace.doctor",
+      "machine.doctor",
+      "store.doctor",
+      "backup.doctor"
+     ]
+    },
+    {
+     "name": "--stream",
+     "calls": [
+      "workspace.exec"
+     ]
+    },
+    {
+     "name": "--scope",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--scope-project",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--scope-branch",
+     "calls": [
+      "home.init",
+      "home.get",
+      "home.log",
+      "home.clear_log",
+      "home.doctor",
+      "home.move",
+      "project.init",
+      "project.list",
+      "project.get",
+      "project.stats",
+      "project.doctor",
+      "project.verify",
+      "project.export",
+      "project.delete",
+      "project.hide_path",
+      "branch.list",
+      "branch.get",
+      "branch.fork",
+      "branch.merge",
+      "branch.publish",
+      "branch.remove",
+      "commit.list",
+      "commit.get",
+      "commit.diff",
+      "file.read",
+      "file.stat",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "file.blame",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "sandbox.create",
+      "sandbox.list",
+      "sandbox.get",
+      "sandbox.remove",
+      "sandbox.files",
+      "sandbox.log",
+      "sandbox.tree",
+      "sandbox.doctor",
+      "workspace.list",
+      "workspace.mount",
+      "workspace.exec",
+      "workspace.cancel",
+      "workspace.commit",
+      "workspace.unmount",
+      "workspace.status",
+      "workspace.changes",
+      "workspace.doctor",
+      "machine.list",
+      "machine.get",
+      "machine.images",
+      "machine.load_image",
+      "machine.prune",
+      "machine.stats",
+      "machine.files",
+      "machine.log",
+      "machine.start",
+      "machine.stop",
+      "machine.create",
+      "machine.remove",
+      "machine.update",
+      "machine.tree",
+      "machine.doctor",
+      "store.list",
+      "store.get",
+      "store.create",
+      "store.connect",
+      "store.disconnect",
+      "store.attach",
+      "store.detach",
+      "store.move",
+      "store.remove",
+      "store.compact",
+      "store.upgrade",
+      "store.repair_mount_holders",
+      "store.tree",
+      "store.doctor",
+      "store.verify",
+      "backup.connect",
+      "backup.disconnect",
+      "backup.list",
+      "backup.create",
+      "backup.restore",
+      "backup.doctor",
+      "backup.test_write"
+     ]
+    },
+    {
+     "name": "--from",
+     "calls": [
+      "file.write",
+      "file.apply"
+     ]
+    },
+    {
+     "name": "-m",
+     "calls": [
+      "branch.merge",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "workspace.commit"
+     ]
+    },
+    {
+     "name": "--access-key-from",
+     "calls": [
+      "backup.connect"
+     ]
+    },
+    {
+     "name": "--call-from",
+     "calls": [
+      "home.log"
+     ]
+    },
+    {
+     "name": "--cursor-from",
+     "calls": [
+      "home.log",
+      "project.list",
+      "branch.list",
+      "commit.list",
+      "commit.diff",
+      "file.list",
+      "file.glob",
+      "file.grep",
+      "file.history",
+      "sandbox.list",
+      "sandbox.files",
+      "sandbox.log",
+      "workspace.list",
+      "workspace.changes",
+      "machine.files",
+      "machine.log",
+      "store.repair_mount_holders"
+     ]
+    },
+    {
+     "name": "--cwd-from",
+     "calls": [
+      "workspace.exec"
+     ]
+    },
+    {
+     "name": "--daemon-from",
+     "calls": [
+      "machine.update"
+     ]
+    },
+    {
+     "name": "--docker-from",
+     "calls": [
+      "machine.update"
+     ]
+    },
+    {
+     "name": "--exclude-from",
+     "calls": [
+      "file.glob",
+      "file.grep"
+     ]
+    },
+    {
+     "name": "--exclude-prefix-from",
+     "calls": [
+      "branch.list"
+     ]
+    },
+    {
+     "name": "--exec-from",
+     "calls": [
+      "workspace.cancel"
+     ]
+    },
+    {
+     "name": "--image-from",
+     "calls": [
+      "machine.create",
+      "machine.update"
+     ]
+    },
+    {
+     "name": "--include-from",
+     "calls": [
+      "file.grep"
+     ]
+    },
+    {
+     "name": "--message-from",
+     "calls": [
+      "branch.merge",
+      "file.write",
+      "file.edit",
+      "file.rm",
+      "file.mkdir",
+      "file.mv",
+      "file.cp",
+      "file.apply",
+      "workspace.commit"
+     ]
+    },
+    {
+     "name": "--mode-from",
+     "calls": [
+      "file.write",
+      "file.mkdir"
+     ]
+    },
+    {
+     "name": "--new-string-from",
+     "calls": [
+      "file.edit"
+     ]
+    },
+    {
+     "name": "--old-string-from",
+     "calls": [
+      "file.edit"
+     ]
+    },
+    {
+     "name": "--op-from",
+     "calls": [
+      "store.repair_mount_holders"
+     ]
+    },
+    {
+     "name": "--operator-from",
+     "calls": [
+      "store.repair_mount_holders"
+     ]
+    },
+    {
+     "name": "--os-image-from",
+     "calls": [
+      "machine.create"
+     ]
+    },
+    {
+     "name": "--outcome-from",
+     "calls": [
+      "home.log"
+     ]
+    },
+    {
+     "name": "--path-from",
+     "calls": [
+      "commit.diff",
+      "file.glob",
+      "file.grep",
+      "sandbox.files",
+      "workspace.mount",
+      "workspace.status",
+      "workspace.changes",
+      "machine.files"
+     ]
+    },
+    {
+     "name": "--prefix-from",
+     "calls": [
+      "branch.list"
+     ]
+    },
+    {
+     "name": "--synchronous-commit-from",
+     "calls": [
+      "store.connect"
+     ]
+    },
+    {
+     "name": "--tag-from",
+     "calls": [
+      "home.log"
+     ]
+    },
+    {
+     "name": "--traversal-from",
+     "calls": [
+      "file.history"
+     ]
+    },
+    {
+     "name": "--user-from",
+     "calls": [
+      "store.connect"
+     ]
+    },
+    {
+     "name": "--wsl-from",
+     "calls": [
+      "machine.update"
+     ]
+    }
+   ]
+  },
+  "version": {
+   "version": "2.0.0",
+   "commit": "27dcb85dc6fa45cb3c65396d2e6957bfa6ed4109",
+   "dirty": false,
+   "features": [
+    "machine",
+    "postgresql",
+    "sandbox-runtime"
+   ],
+   "formats": {
+    "sqlite": 3,
+    "postgresql": 4
+   }
+  },
+  "derived": {
+   "home.doctor.warning": {
+    "from": "home.doctor.healthy",
+    "change": "macos-host: machine.disk warning",
+    "answer": {
+     "id": "home",
+     "status": "ok",
+     "rollup": {
+      "status": "not_checked",
+      "ok": 7,
+      "notice": 1,
+      "not_checked": 1,
+      "warning": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 127,
+     "machines": [
+      {
+       "machine": "docker",
+       "id": "machine:docker",
+       "platform": "docker",
+       "cpus": null,
+       "memory_bytes": null,
+       "state": "stopped",
+       "status": "notice",
+       "rollup": {
+        "status": "not_checked",
+        "notice": 1,
+        "not_checked": 1
+       },
+       "check": "machine.provider",
+       "message": "its provider answers; it is stopped",
+       "evidence": {
+        "machine": "docker",
+        "runtime": "layerfs-c15ca0747fe6e838-docker",
+        "state": "stopped",
+        "tool_version": "29.5.2"
+       },
+       "workers": [
+        {
+         "worker": "docker",
+         "id": "worker:docker",
+         "machine": "docker",
+         "recorded": false,
+         "status": "not_checked",
+         "blocked_by": {
+          "machine": "docker",
+          "status": "notice"
+         }
+        }
+       ]
+      },
+      {
+       "machine": "macos-host",
+       "id": "machine:macos-host",
+       "platform": "host",
+       "cpus": null,
+       "memory_bytes": null,
+       "state": "ready",
+       "status": "warning",
+       "rollup": {
+        "status": "warning",
+        "ok": 3,
+        "warning": 1
+       },
+       "sandboxes": [
+        {
+         "sandbox": "host",
+         "id": "sandbox:host",
+         "machine": "macos-host",
+         "image": "local",
+         "state": "ready",
+         "status": "ok",
+         "rollup": {
+          "status": "ok",
+          "ok": 3
+         },
+         "daemons": [
+          {
+           "daemon": "host/local",
+           "id": "daemon:host/local",
+           "sandbox": "host",
+           "store": "local",
+           "status": "ok",
+           "rollup": {
+            "status": "ok",
+            "ok": 2
+           },
+           "workspaces": [
+            {
+             "workspace": "host:shop",
+             "id": "workspace:host:shop",
+             "sandbox": "host",
+             "project": "local/shop",
+             "branch": "work",
+             "status": "ok"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "check": "machine.disk",
+       "message": "its data disk has 1.4 GiB free, under 2 GiB",
+       "evidence": {
+        "free_bytes": 1503238553,
+        "path": "/capture/home"
+       },
+       "remedy": null,
+       "no_fix_reason": "no call frees disk space for you: remove what you no longer need"
+      }
+     ],
      "stores": [
       {
-       "store": "demo-build-cache",
-       "status": "not_checked",
-       "coverage": "none",
-       "checks": [],
-       "blocked_by": {
-        "machine": "demo-build",
-        "reason": "outdated"
+       "store": "local",
+       "id": "store:local",
+       "machine": "macos-host",
+       "engine": "sqlite",
+       "state": "ready",
+       "status": "ok",
+       "rollup": {
+        "status": "ok",
+        "ok": 3
        },
-       "reason": null
-      }
-     ],
-     "sandboxes": [
-      {
-       "sandbox": "build-1",
-       "status": "not_checked",
-       "coverage": "none",
-       "checks": [],
-       "blocked_by": {
-        "machine": "demo-build",
-        "reason": "outdated"
-       },
-       "reason": null
+       "projects": [
+        {
+         "project": "local/notes",
+         "id": "project:local/notes",
+         "store": "local",
+         "status": "ok"
+        },
+        {
+         "project": "local/shop",
+         "id": "project:local/shop",
+         "store": "local",
+         "status": "ok"
+        }
+       ]
       }
      ]
     }
-   }
-  },
-  "store.doctor": {
-   "cli": "layerfs store doctor <store> [--machine M]",
-   "progress": true,
-   "long": {
-    "ok": false,
-    "findings": [
-     {
-      "project": "qv2-store/qv2-probe",
-      "check": "project.listed",
-      "severity": "notice",
-      "message": "on record, but the Store does not list it",
-      "fix": "layerfs project delete qv2-store/qv2-probe",
-      "from": null,
-      "evidence": {
-       "recorded": true,
-       "listed": false
-      }
-     }
-    ],
-    "not_checked": [],
-    "status": "notice",
-    "counts": {
-     "ok": 2,
-     "notice": 1,
-     "warning": 0,
-     "error": 0,
-     "not_checked": 0
-    },
-    "observed_at": "2026-11-18T09:16:59Z",
-    "tree": {
-     "store": "qv2-store",
-     "status": "ok",
-     "coverage": "shallow",
-     "checks": [
-      {
-       "check": "store.record",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "store.operation",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "store.connection",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "store.identity",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "store.schema",
-       "outcome": "pass",
-       "from": null
-      }
-     ],
-     "blocked_by": null,
-     "reason": null,
+   },
+   "store.doctor.remedy.disruptive": {
+    "from": "store.doctor.local",
+    "change": "store.mount_holders error with its proven remedy (mount_holders.rs remedy())",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "error",
+     "rollup": {
+      "status": "error",
+      "ok": 2,
+      "error": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
      "projects": [
       {
-       "project": "qv2-store/qv2-strata",
-       "status": "ok",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "project.record",
-         "outcome": "pass",
-         "from": null
-        },
-        {
-         "check": "project.listed",
-         "outcome": "pass",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
       },
       {
-       "project": "qv2-store/qv2-probe",
-       "status": "notice",
-       "coverage": "shallow",
-       "checks": [
-        {
-         "check": "project.record",
-         "outcome": "pass",
-         "from": null
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "ok"
+      }
+     ],
+     "check": "store.mount_holders",
+     "message": "mount holder 0d849bddff808574173d45e9fbd1417e of Sandbox sb on dev (project shop, Branch work) is dead: no Sandbox of this home holds it, and it keeps the Branch from removal and the Store from compaction",
+     "evidence": {
+      "holders": [
+       {
+        "operation": "0d849bddff808574173d45e9fbd1417e",
+        "sandbox": "sb",
+        "machine": "dev",
+        "project": "shop",
+        "branch": "work",
+        "status": "live",
+        "liveness": "dead"
+       }
+      ],
+      "holder_count": 1
+     },
+     "remedy": {
+      "id": "store.mount_holders.settle_release",
+      "steps": [
+       {
+        "call": "store.repair-mount-holders",
+        "args": {
+         "project": "local/shop",
+         "branch": "work",
+         "action": "settle",
+         "op": "0d849bddff808574173d45e9fbd1417e",
+         "expect_dead": true
         },
-        {
-         "check": "project.listed",
-         "outcome": "notice",
-         "from": null
-        }
-       ],
-       "blocked_by": null,
-       "reason": null
+        "argv": [
+         "store",
+         "repair-mount-holders",
+         "local/shop",
+         "work",
+         "settle",
+         "--op",
+         "0d849bddff808574173d45e9fbd1417e",
+         "--expect-dead"
+        ],
+        "safety": "disruptive"
+       },
+       {
+        "call": "store.repair-mount-holders",
+        "args": {
+         "project": "local/shop",
+         "branch": "work",
+         "action": "release",
+         "op": "0d849bddff808574173d45e9fbd1417e",
+         "expect_dead": true
+        },
+        "argv": [
+         "store",
+         "repair-mount-holders",
+         "local/shop",
+         "work",
+         "release",
+         "--op",
+         "0d849bddff808574173d45e9fbd1417e",
+         "--expect-dead"
+        ],
+        "safety": "disruptive"
+       }
+      ],
+      "safety": "disruptive",
+      "impact": "ends the Store's mount admission of 1 holder(s) left by Sandbox sb: nothing mounts through them, and the Branch they hold can then be removed and the Store compacted",
+      "proven_by": "tests/standalone/doctor_remedy_proofs.rs::store_mount_holders_settle_release"
+     }
+    }
+   },
+   "store.doctor.remedy.read": {
+    "from": "store.doctor.local",
+    "change": "a one-step read remedy",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "error",
+     "rollup": {
+      "status": "error",
+      "ok": 2,
+      "error": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
+      {
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
+      },
+      {
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "ok"
+      }
+     ],
+     "check": "store.mount_holders",
+     "message": "mount holder 0d849bddff808574173d45e9fbd1417e of Sandbox sb on dev (project shop, Branch work) is dead: no Sandbox of this home holds it, and it keeps the Branch from removal and the Store from compaction",
+     "evidence": {
+      "holders": [
+       {
+        "operation": "0d849bddff808574173d45e9fbd1417e",
+        "sandbox": "sb",
+        "machine": "dev",
+        "project": "shop",
+        "branch": "work",
+        "status": "live",
+        "liveness": "dead"
+       }
+      ],
+      "holder_count": 1
+     },
+     "remedy": {
+      "id": "test.read",
+      "steps": [
+       {
+        "call": "store.repair-mount-holders",
+        "args": {
+         "project": "local/shop",
+         "branch": "work",
+         "action": "preview"
+        },
+        "argv": [
+         "store",
+         "repair-mount-holders",
+         "local/shop",
+         "work",
+         "preview"
+        ],
+        "safety": "read"
+       }
+      ],
+      "safety": "read",
+      "impact": "changes nothing",
+      "proven_by": "tests/standalone/doctor_remedy_proofs.rs::store_mount_holders_settle_release"
+     }
+    }
+   },
+   "store.doctor.remedy.safe": {
+    "from": "store.doctor.local",
+    "change": "a one-step safe remedy",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "error",
+     "rollup": {
+      "status": "error",
+      "ok": 2,
+      "error": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
+      {
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
+      },
+      {
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "ok"
+      }
+     ],
+     "check": "store.mount_holders",
+     "message": "mount holder 0d849bddff808574173d45e9fbd1417e of Sandbox sb on dev (project shop, Branch work) is dead: no Sandbox of this home holds it, and it keeps the Branch from removal and the Store from compaction",
+     "evidence": {
+      "holders": [
+       {
+        "operation": "0d849bddff808574173d45e9fbd1417e",
+        "sandbox": "sb",
+        "machine": "dev",
+        "project": "shop",
+        "branch": "work",
+        "status": "live",
+        "liveness": "dead"
+       }
+      ],
+      "holder_count": 1
+     },
+     "remedy": {
+      "id": "test.safe",
+      "steps": [
+       {
+        "call": "store.repair-mount-holders",
+        "args": {
+         "project": "local/shop",
+         "branch": "work",
+         "action": "settle",
+         "op": "0d849bddff808574173d45e9fbd1417e",
+         "expect_dead": true
+        },
+        "argv": [
+         "store",
+         "repair-mount-holders",
+         "local/shop",
+         "work",
+         "settle",
+         "--op",
+         "0d849bddff808574173d45e9fbd1417e",
+         "--expect-dead"
+        ],
+        "safety": "safe"
+       }
+      ],
+      "safety": "safe",
+      "impact": "records the holder as settled; nothing is interrupted",
+      "proven_by": "tests/standalone/doctor_remedy_proofs.rs::store_mount_holders_settle_release"
+     }
+    }
+   },
+   "store.doctor.remedy.destructive": {
+    "from": "store.doctor.local",
+    "change": "a destructive remedy as home/records.rs Finding::candidate shapes it (sandbox remove)",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "error",
+     "rollup": {
+      "status": "error",
+      "ok": 2,
+      "error": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
+      {
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
+      },
+      {
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "ok"
+      }
+     ],
+     "check": "store.mount_holders",
+     "message": "mount holder 0d849bddff808574173d45e9fbd1417e of Sandbox sb on dev (project shop, Branch work) is dead: no Sandbox of this home holds it, and it keeps the Branch from removal and the Store from compaction",
+     "evidence": {
+      "holders": [
+       {
+        "operation": "0d849bddff808574173d45e9fbd1417e",
+        "sandbox": "sb",
+        "machine": "dev",
+        "project": "shop",
+        "branch": "work",
+        "status": "live",
+        "liveness": "dead"
+       }
+      ],
+      "holder_count": 1
+     },
+     "remedy": {
+      "id": "test.destructive",
+      "steps": [
+       {
+        "call": "sandbox.remove",
+        "args": {
+         "sandbox": "sb"
+        },
+        "argv": [
+         "sandbox",
+         "remove",
+         "sb"
+        ],
+        "safety": "destructive"
+       }
+      ],
+      "safety": "destructive",
+      "impact": "removes sandbox sb and what it holds",
+      "proven_by": "test"
+     }
+    }
+   },
+   "store.doctor.not_checked.timeout": {
+    "from": "store.doctor.local",
+    "change": "local/shop not_checked with reason timeout",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "ok",
+     "rollup": {
+      "status": "not_checked",
+      "ok": 2,
+      "not_checked": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
+      {
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
+      },
+      {
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "not_checked",
+       "reason": "timeout"
       }
      ]
     }
-   }
-  },
-  "backup.create": {
-   "cli": "layerfs backup create <store> <bucket> [--file F]",
-   "progress": true,
-   "long": {
-    "file": "shop",
-    "size": 213263952,
-    "outcome": "created",
-    "store": "shop",
-    "bucket": "r2-main",
-    "object": "shop/store.sqlite",
-    "sha256": "8888888888888888888888888888888888888888888888888888888888888888",
-    "heads_sha256": "9999999999999999999999999999999999999999999999999999999999999999"
-   }
-  },
-  "backup.doctor": {
-   "cli": "layerfs backup doctor <bucket> [--full]",
-   "progress": false,
-   "long": {
-    "ok": true,
-    "findings": [],
-    "not_checked": [],
-    "status": "ok",
-    "counts": {
-     "ok": 1,
-     "notice": 0,
-     "warning": 0,
-     "error": 0,
-     "not_checked": 0
-    },
-    "observed_at": "2026-11-18T09:16:59Z",
-    "tree": {
-     "bucket": "r2-main",
+   },
+   "store.doctor.not_checked.busy": {
+    "from": "store.doctor.local",
+    "change": "local/shop not_checked with reason busy",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
      "status": "ok",
-     "coverage": "full",
-     "checks": [
+     "rollup": {
+      "status": "not_checked",
+      "ok": 2,
+      "not_checked": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
       {
-       "check": "bucket.configuration",
-       "outcome": "pass",
-       "from": null
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
       },
       {
-       "check": "bucket.credentials",
-       "outcome": "pass",
-       "from": null
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "not_checked",
+       "reason": "busy"
+      }
+     ]
+    }
+   },
+   "store.doctor.not_checked.lost": {
+    "from": "store.doctor.local",
+    "change": "local/shop not_checked with reason lost",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "ok",
+     "rollup": {
+      "status": "not_checked",
+      "ok": 2,
+      "not_checked": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
+      {
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
       },
       {
-       "check": "bucket.transport",
-       "outcome": "pass",
-       "from": null
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "not_checked",
+       "reason": "lost"
+      }
+     ]
+    }
+   },
+   "store.doctor.not_checked.incomplete": {
+    "from": "store.doctor.local",
+    "change": "local/shop not_checked with reason incomplete",
+    "answer": {
+     "store": "local",
+     "id": "store:local",
+     "machine": "macos-host",
+     "engine": "sqlite",
+     "state": "ready",
+     "status": "ok",
+     "rollup": {
+      "status": "not_checked",
+      "ok": 2,
+      "not_checked": 1
+     },
+     "observed_at": "2026-12-03T19:12:57Z",
+     "took_ms": 76,
+     "projects": [
+      {
+       "project": "local/notes",
+       "id": "project:local/notes",
+       "store": "local",
+       "status": "ok"
       },
       {
-       "check": "bucket.list",
-       "outcome": "pass",
-       "from": null
+       "project": "local/shop",
+       "id": "project:local/shop",
+       "store": "local",
+       "status": "not_checked",
+       "reason": "incomplete"
+      }
+     ]
+    }
+   },
+   "store.verify.problems": {
+    "from": "store.verify.local",
+    "change": "two content problems listed of three",
+    "answer": {
+     "store": "local",
+     "engine": "sqlite",
+     "status": "error",
+     "scanned": {
+      "objects": 7,
+      "trees": 2,
+      "heads": 3
+     },
+     "layers": [
+      {
+       "layer": "physical",
+       "status": "ok"
       },
       {
-       "check": "bucket.write_capability",
-       "outcome": "pass",
-       "from": null
+       "layer": "structural",
+       "status": "ok"
       },
       {
-       "check": "bucket.put",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "bucket.get",
-       "outcome": "pass",
-       "from": null
-      },
-      {
-       "check": "bucket.delete",
-       "outcome": "pass",
-       "from": null
+       "layer": "content",
+       "status": "error",
+       "problems": 3
       }
      ],
-     "blocked_by": null,
-     "reason": null
+     "problems": [
+      {
+       "layer": "content",
+       "check": "store.objects.delta",
+       "object": "b3f1a07c9e",
+       "message": "delta base missing",
+       "reached_by": [
+        {
+         "project": "local/shop",
+         "branch": "main"
+        },
+        {
+         "project": "local/shop",
+         "branch": "work"
+        }
+       ],
+       "reached_by_count": 2
+      },
+      {
+       "layer": "content",
+       "check": "store.objects.read",
+       "object": "9e04d11a2b",
+       "message": "object cannot be read",
+       "reached_by": [],
+       "live": false
+      }
+     ],
+     "problems_count": 3
     }
    }
   }

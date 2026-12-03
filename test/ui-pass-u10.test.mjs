@@ -55,8 +55,6 @@ await build({
       "export * as setup from './src/client/projects/setup/model.ts'",
       "export * as mm from './src/client/machines/model.ts'",
       "export { freeSpaceRows } from './src/client/machines/images.ts'",
-      "export { causeOf } from './src/client/doctor/model.ts'",
-      "export { rereadsTree, keptState, keepState } from './src/client/doctor/use-doctor.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
       "export { locales as machineLocales } from './src/client/machines/locale.ts'",
       "export { locales as setupLocales } from './src/client/projects/setup/locale.ts'",
@@ -68,8 +66,8 @@ await build({
       "export { kindWords } from './src/client/logs/format.ts'",
       "export { locales as logsLocales } from './src/client/logs/locale.ts'",
       "export { locales as doctorLocales } from './src/client/doctor/locale.ts'",
+      "export { keptState } from './src/client/doctor/use-doctor.ts'",
       "export { locales as viewsLocales } from './src/client/views/locale.ts'",
-      "export { wordsOf as doctorWords } from './src/client/doctor/words.ts'",
       "export { upTime, unitsOf } from './src/client/machines/metrics.ts'",
       "export { staleDefault } from './src/client/hero/HeroProject.tsx'",
       "export { locales as listLocales } from './src/client/projects/list-locale.ts'",
@@ -288,17 +286,13 @@ test('M9, M10, M12, M13, M14: state words capitalised, short digests, loading be
   const digest = `sha256:${'ab12'.repeat(16)}`
   assert.equal(M.doc.shortDigest(digest), 'sha256:ab12ab12ab12')
   assert.equal(M.doc.shortDigest('ubuntu:24.04'), 'ubuntu:24.04')
-  assert.match(src('src/client/doctor/Row.tsx'), /title=/)
   assert.match(src('src/client/storage/StoragePage.tsx'), /!view \? <Loading label=\{t\('readingStores'\)\} \/>/)
   // a Store row's summary wraps under its name on a narrow pane (StoreRows.module.css)
   assert.match(src('src/client/storage/StoreRows.module.css'), /@container \(max-width: 719px\) \{\s*\.head \{[^}]*grid-template-areas: 'main copy chevron' 'summary summary summary';/)
-  const api = {}
-  assert.equal(M.keptState(api), undefined)
-  M.keepState(api, { world: null })
-  assert.equal(M.keptState(api), undefined, 'nothing drawn yet: nothing kept')
-  const shown = { world: { homeKey: 'home' }, results: {} }
-  M.keepState(api, shown)
-  assert.equal(M.keptState(api), shown, 'reopened: the earlier results draw at once')
+  // the Doctor keeps what it showed: a reopened page draws it at once, then reads anew
+  assert.equal(M.keptState({}), undefined, 'nothing drawn yet: nothing kept')
+  assert.match(src('src/client/doctor/use-doctor.ts'), /useState<DoctorState>\(\(\) => keptState\(api\) \?\? emptyState\(\)\)/)
+  assert.match(src('src/client/doctor/use-doctor.ts'), /if \(state\.tree\) KEPT\.set\(api, state\)/)
 })
 
 // ---------------------------------------------------------------- machine.start audit
@@ -399,25 +393,14 @@ test('add-on 6: an unreadable machine record: no Add Store or New Sandbox, hones
   assert.equal(board.match(/disabled=\{[^}]*noUse !== null\}/g)?.length, 2, 'Add Store and New Sandbox, with the reason Remove gives')
   assert.match(src('src/client/machines/Spec.tsx'), /unreadable \? t\('readinessRecordUnreadable'\)/)
   for (const lang of ['en', 'zh']) for (const k of ['diskRecordUnreadable', 'readinessRecordUnreadable']) assert.ok(M.machineLocales[lang][k], `${lang}.${k}`)
-  assert.equal(M.rereadsTree({ state: 'done', group: null }), true, 'a row\'s own check reads the tree again (platform mark, facts)')
-  assert.equal(M.rereadsTree({ state: 'done', group: 'all-1' }), false, 'Check all reads it once at its end')
-  assert.equal(M.rereadsTree({ state: 'failed', group: null }), false)
-  assert.match(src('src/client/doctor/use-doctor.ts'), /if \(rereadsTree\(run\)\) refresh\(\)/)
+  // the Doctor's rows follow the records: a doctor that answered reads the tree again
+  assert.match(src('src/client/doctor/use-doctor.ts'), /if \(run\?\.state === 'done'\) refresh\(\)/)
 })
 
 test('add-on 7: a Sandbox just made does not read "Daemon not running" from its create', () => {
   assert.match(src('src/host/routes/projects.ts'), /this\.sandboxMade\(name\)/)
   assert.match(src('src/host/routes/router.ts'), /projects\.sandboxMade = \(name\) => machines\.metrics\.created\(name\)/)
   // the sampler itself: test/metrics.test.mjs "a Sandbox just made drops its earlier points"
-})
-
-test('add-on 8: a Doctor row waiting on a stopped machine links to that machine like a row waiting on a broken one', () => {
-  const m2 = { key: 'machine:m2', kind: 'machine', name: 'm2' }
-  assert.equal(M.causeOf({ st: 'nc', why: 'stopped', by: m2 }, 'store:s'), m2)
-  assert.equal(M.causeOf({ st: 'nc', why: 'waiting', by: m2 }, 'store:s'), m2)
-  assert.equal(M.causeOf({ st: 'nc', why: 'stopped', by: m2 }, 'machine:m2'), null, 'never a link to itself')
-  assert.equal(M.causeOf({ st: 'ok', why: null, by: null }, 'store:s'), null)
-  assert.match(src('src/client/doctor/Row.tsx'), /const waitsOn = causeOf\(o, key\)/)
 })
 
 // ---------------------------------------------------------------- add-on 2 (pass 2 part B2)
@@ -475,12 +458,8 @@ test('B2 #4: short ids keep the tag (LayerFS\'s 14-character label, a prefix com
   assert.match(src('src/client/logs/LogsPage.tsx'), /const shortHex = \(id: string \| undefined\) => id \? shortId\(id\)/)
 })
 
-test('B2 #5: the zh gaps: Doctor check words, Logs saved kind, uptime units, times, Sandbox, state words, the machine chip', () => {
-  const tz = zhOf(M.doctorLocales)
-  const words = M.doctorWords(tz)
-  assert.equal(words.rowWord('check:machine.configuration'), '配置')
-  assert.equal(words.rowWord('check:store.connection'), '连接')
-  assert.equal(M.doctorWords((k, v) => fill(M.doctorLocales.en[k] ?? k, v)).rowWord('check:machine.configuration'), 'Configuration', 'English unchanged')
+test('B2 #5: the zh gaps: Doctor words, Logs saved kind, uptime units, times, Sandbox, state words, the machine chip', () => {
+  // the Doctor shows LayerFS's check codes as they came (no word list of its own); its own words have both languages
   for (const key of Object.keys(M.doctorLocales.en)) assert.ok(key in M.doctorLocales.zh, key)
   assert.equal(M.kindWords('Committed', zhOf(M.logsLocales)), '已提交')
   assert.equal(M.kindWords('committed', zhOf(M.logsLocales)), '已提交')
@@ -496,7 +475,7 @@ test('B2 #5: the zh gaps: Doctor check words, Logs saved kind, uptime units, tim
   assert.equal(M.storageLocales.zh.ptSandboxes, 'Sandbox')
   assert.equal(M.viewsLocales.zh.tabSandbox, '工作区', 'the conversation tab is named for its Workspaces, as the map counts them (工作区)')
   assert.equal(M.viewsLocales.en.tabSandbox, 'Workspaces')
-  for (const dict of [M.storageLocales.zh, M.viewsLocales.zh]) for (const [k, v] of Object.entries(dict)) assert.ok(!v.includes('沙箱') || v.includes('沙箱隔离'), k)
+  for (const dict of [M.storageLocales.zh, M.viewsLocales.zh, M.doctorLocales.zh]) for (const [k, v] of Object.entries(dict)) assert.ok(!v.includes('沙箱') || v.includes('沙箱隔离'), k)
   assert.equal(M.vm.stateWords('active', zhOf(M.viewsLocales)), '运行中')
   assert.equal(M.vm.stateWords('ready', zhOf(M.viewsLocales)), '就绪')
   // no browser-locale clock is left in the client

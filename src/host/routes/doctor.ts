@@ -1,143 +1,155 @@
 /**
- * The Doctor page's host half (`/api/doctor/…`): the home's tree from records,
- * the 2.0 doctors, and the fixes a finding names. Shapes: `src/shared/doctor.ts`.
+ * The Doctor page's host half (`/api/doctor/…`) on LayerFS's `tree`, `doctor`
+ * and `verify` answers (layerfs-project#227 §3; dsh-layerfs#76). Shapes:
+ * `src/shared/doctor.ts`.
  *
- *   GET  /api/doctor/tree            `layerfs home get --with tree --detail`: records only, no doctor runs
- *   GET  /api/doctor/results         the last outcome per doctor call, and what runs now (a page that opens or reconnects)
- *   POST /api/doctor/runs            { runs: [{ id, kind, name?, full? }], group? } -> 202 { runs, already }
- *   POST /api/doctor/runs/:id/stop   ends that call's CLI process (a doctor writes nothing) -> { stopped }
- *   POST /api/doctor/fixes           { id, kind, name, fix } -> 202 { fix }
+ *   GET  /api/doctor/tree                 `home get --with tree --detail`: records only, no doctor runs
+ *   GET  /api/doctor/tree/:kind/:name     `<machine|store|sandbox> tree <name> --full --detail`
+ *   GET  /api/doctor/results              the last outcome per doctor call and per Verify, and what runs now
+ *   POST /api/doctor/runs                 { runs: [{ id, kind, name? }], group? } -> 202 { runs, already }
+ *   POST /api/doctor/runs/:id/stop        Stop: the doctor ends early and answers what it reached -> { stopped }
+ *   POST /api/doctor/remedies             { id, node, remedy, confirm? } -> 202 { remedy }
+ *   POST /api/doctor/verifies             { id, kind: store|project, name } -> 202 { verify, already }
+ *   POST /api/doctor/verifies/:id/stop    Cancel: the audit ends early and answers what it reached -> { stopped }
  *
  * Events: `doctor-run` (a DoctorRun: queued, running with one `progress` per
- * finished thing, then done with its `report`, failed with its `failure`, or
- * stopped) and `doctor-fix` (a DoctorFixRun: each step, then done, refused or lost).
+ * finished node, then done with its `answer`, failed with its `failure`, or
+ * stopped), `doctor-remedy` (a RemedyRun: each step, then done, refused or
+ * lost) and `doctor-verify` (a VerifyRun, as a run).
  *
- * One attempt per call. Nothing here runs a doctor or a fix again: a call that
- * fails, times out or loses its reply is reported as could not check
- * (`timeout`, `busy` or `lost`), and the next try is a new call the person
- * starts. A fix is only ever a line this host itself produced (a finding's
- * `fix`, a broken record's `fix`, or Start for a machine the records say is
- * stopped), parsed by `parseFix` onto the allow list; it is never a shell line.
+ * Every doctor call runs with `--detail` and, where the call takes them,
+ * `--full` and `--progress`. Stop and Cancel send the CLI SIGTERM, on which
+ * LayerFS answers the partial tree (unfinished nodes and layers `not_checked`,
+ * reason `cancelled`); only a CLI that does not answer within the grace is
+ * dropped. One attempt per call: nothing here runs a doctor, a step or a
+ * Verify again by itself.
  *
- * Results are kept per target, one for each thing a doctor was run on, so a
- * Check all on a large home loses none; each also reaches the page in its `doctor-run` event.
- * They live in memory: after a host restart the page reads Not checked, which
- * is what opening the page means anyway.
+ * A remedy runs only as the newest doctor answer this host holds offers it,
+ * for the node it is on: the page names the node and the remedy's id, never
+ * the steps. Its steps run in order as calls of the call table (`call`,
+ * `args`); the shell `fix` line is never run. A disruptive or destructive
+ * remedy runs only with `confirm` naming its safety. After the last step, the
+ * node's doctor (or its nearest place's) runs again.
+ *
+ * Results live in memory, one per target: after a host restart the page
+ * reads Not checked, which is what opening the page means anyway.
  */
+import type { ChildProcess } from 'node:child_process'
 import { execute, type CliSpec, type Lane } from '../layerfs/cli.ts'
 import {
-  CHILD_LISTS, DOCTOR_KINDS, doctorArgv, hasTreeRead, isReport, parseFix, startLine, thingKey, thingOf,
-  type CouldNotReason, type DoctorFixRun, type DoctorProgress, type DoctorReport, type DoctorResults, type DoctorRun, type Fix, type FixStep, type RunFailure, type ThingKind, type TreeAnswer, type TreeNode,
+  confirms, doctorArgv, doctorTargetOf, hasDoctorCalls, idOf, isVerifyAnswer, KINDS, parseId, treeArgv, verdictsOf, verifyArgv,
+  type DoctorResults, type DoctorRun, type Failure, type Kind, type Node, type Progress, type Remedy, type RemedyRun, type RemedyStep, type TreeAnswer, type VerifyKind, type VerifyRun,
 } from '../../shared/doctor.ts'
 import { Answer, refuse, wire, type RouteHost } from './util.ts'
 
 type Run = (spec: CliSpec, argv: readonly string[], options: {
   read?: boolean, timeout?: number, lane?: Lane, signal?: AbortSignal, storeRead?: string
-  onSpawn?: (child: { pid?: number }) => void, onProgress?: (progress: unknown) => void
+  onSpawn?: (child: ChildProcess) => void, onProgress?: (progress: unknown) => void
 }) => Promise<any>
 
-/** How a fix's calls reach LayerFS (the router passes the Machines and Projects groups' own, so their events and hooks run). */
-export interface FixActions {
-  machineStop(name: string): Promise<unknown>
-  machineStart(name: string): Promise<unknown>
-  projectDelete(project: string): Promise<unknown>
-  backupCreate(store: string, bucket: string): Promise<unknown>
-}
-
 export interface DoctorOptions {
-  /** The most a doctor call may take before it is stopped and reported `timeout`; a Full check has none. */
+  /** The most a doctor call may take before it is stopped and reported `timeout`. */
   budgetMs?: number
   /** How long a tree answer serves every reader. */
   treeKeepMs?: number
-  actions?: Partial<FixActions>
+  /** How long Stop and Cancel wait for the CLI's partial answer before the process is dropped. */
+  stopGraceMs?: number
 }
 
-/** Shallow doctors, side by side (Check all starts one per Store and Sandbox); the rest wait their turn. */
+/** Doctors side by side; the rest wait their turn. */
 const CHECK_LANE: Lane = { name: 'doctor', limit: 4 }
-/** Full checks run as long as their data is large: their own lane, so they never hold a Check back. */
-const FULL_LANE: Lane = { name: 'doctor-full', limit: 2 }
+/** Audits read every object: their own lane, so they never hold a Check back. */
+const VERIFY_LANE: Lane = { name: 'doctor-verify', limit: 2 }
 const TREE_TIMEOUT_MS = 30_000
-const MOST_RUNS = 2000
+const MOST_RUNS = 64
 const MOST_KEPT = 5000
 
 const invalid = (message: string) => refuse(400, 'InvalidInput', message)
+const unsupported = () => refuse(501, 'Unsupported', 'This LayerFS runtime has no `tree`, `doctor --full` and `verify` calls (LayerFS #896, #897); the Doctor page needs a newer runtime.')
 const ID = /^[A-Za-z0-9_-]{8,64}$/
-const HANDLE = /^[A-Za-z0-9][\w.:/-]{0,255}$/
-const targetKey = (run: Pick<DoctorRun, 'kind' | 'name' | 'full'>) => `${thingKey(run.kind, run.name ?? '')}${run.full ? ':full' : ''}`
+const NAME = /^[A-Za-z0-9][\w.:/@-]{0,255}$/
+const keyOf = (kind: string, name: string | null) => `${kind}:${name ?? ''}`
 
-/** Why a doctor call gave no report (R3's three reasons; the refusal code rides along for the tip). */
-export function failureOf(error: any): RunFailure {
+/** Why a call gave no answer: its time ran out, it was refused Busy, or its reply was lost. */
+export function failureOf(error: any): Failure {
   const code = typeof error?.code === 'string' ? error.code : null
-  const reason: CouldNotReason = code === 'Timeout' || (error?.transport === 'transport-unknown' && error?.detail?.timeout) ? 'timeout'
+  const reason: Failure['reason'] = code === 'Timeout' || (error?.transport === 'transport-unknown' && error?.detail?.timeout) ? 'timeout'
     : code === 'Busy' && (error?.transport ?? 'refusal') === 'refusal' ? 'busy'
       : 'lost'
-  return { reason, code }
+  return { reason, code, ...(typeof error?.message === 'string' ? { message: error.message } : {}) }
 }
 
-interface Live { run: DoctorRun, stop: AbortController, stopped: boolean }
+/** A progress line as the page gets it: `total` null while LayerFS does not know it. */
+function progressOf(p: any, withNode: boolean): Progress | null {
+  if (!p || typeof p.phase !== 'string') return null
+  const total = typeof p.total === 'number' && p.total > 0 ? p.total : null
+  const out: Progress = { phase: p.phase, done: Number(p.done) || 0, total }
+  if (withNode) {
+    if (!idOf(p.node)) return null
+    out.node = p.node
+  }
+  return out
+}
+
+/** A process the page may stop: Stop asks it to answer early, then drops it. */
+interface Live<T> { run: T, child: ChildProcess | null, stop: AbortController, asked: boolean, timer?: NodeJS.Timeout }
 
 export class DoctorChecks {
-  private readonly live = new Map<string, Live>()
+  private readonly live = new Map<string, Live<DoctorRun>>()
   private readonly last = new Map<string, DoctorRun>()
-  private readonly fixes = new Map<string, DoctorFixRun>()
-  /** The fix lines this host produced, by the thing they are about: from reports, and from the last tree. */
-  private readonly offeredByReport = new Map<string, Set<string>>()
-  private offeredByTree = new Map<string, Set<string>>()
+  private readonly remedies = new Map<string, RemedyRun>()
+  private readonly verifying = new Map<string, Live<VerifyRun>>()
+  private readonly verified = new Map<string, VerifyRun>()
   private tree: { at: number, value?: TreeAnswer, pending?: Promise<TreeAnswer> } = { at: 0 }
+  /** Parent links from the last records tree, for answers that list a subtree differently. */
+  private parents = new Map<string, string>()
   private readonly budgetMs: number
   private readonly treeKeepMs: number
-  private readonly actions: FixActions
+  private readonly stopGraceMs: number
 
   constructor(private readonly host: RouteHost, private readonly run: Run = execute as never, options: DoctorOptions = {}) {
     this.budgetMs = options.budgetMs ?? 300_000
     this.treeKeepMs = options.treeKeepMs ?? 2000
-    const lfs = () => this.host.lfs()
-    this.actions = {
-      machineStop: async (name) => { const result = await lfs().machine.stop(name); await this.host.machinesStopped?.([name]); return result },
-      machineStart: (name) => lfs().machine.start(name),
-      projectDelete: (project) => lfs().project.delete(project),
-      // 2.0 `backup create <store> <bucket>` (a fix with `--file` names an option, so it is never run: parseFix)
-      backupCreate: (store, bucket) => lfs().backup.create(store, bucket),
-      ...options.actions,
-    }
+    this.stopGraceMs = options.stopGraceMs ?? 10_000
   }
 
-  /** Whether a doctor call or a fix runs now. */
-  busy(): boolean { return this.live.size > 0 || [...this.fixes.values()].some((f) => f.state === 'running') }
+  /** Whether a doctor call, a remedy or a Verify runs now. */
+  busy(): boolean {
+    return this.live.size > 0 || this.verifying.size > 0 || [...this.remedies.values()].some((r) => r.state === 'running')
+  }
 
-  /** Ends every running doctor call (host shutdown). */
-  close(): void { for (const l of this.live.values()) { l.stopped = true; l.stop.abort() } }
+  /** Ends every running call (host shutdown). */
+  close(): void { for (const l of [...this.live.values(), ...this.verifying.values()]) { l.asked = true; l.stop.abort() } }
 
   async route(method: string, parts: string[], body: any): Promise<unknown> {
     const [what, id, verb, ...rest] = parts
+    if (what === 'tree' && method === 'GET' && !id) return this.readTree()
+    if (what === 'tree' && method === 'GET' && id && verb && !rest.length) return this.readPlace(id, decodeURIComponent(verb))
     if (rest.length) return undefined
-    if (what === 'tree' && !id && method === 'GET') return this.readTree()
     if (what === 'results' && !id && method === 'GET') return this.results()
     if (what === 'runs' && !id && method === 'POST') return this.start(body ?? {})
-    if (what === 'runs' && id && verb === 'stop' && method === 'POST') return this.stop(id)
-    if (what === 'fixes' && !id && method === 'POST') return this.fix(body ?? {})
+    if (what === 'runs' && id && verb === 'stop' && method === 'POST') return this.stop(this.live, id)
+    if (what === 'remedies' && !id && method === 'POST') return this.remedy(body ?? {})
+    if (what === 'verifies' && !id && method === 'POST') return this.verify(body ?? {})
+    if (what === 'verifies' && id && verb === 'stop' && method === 'POST') return this.stop(this.verifying, id)
     return undefined
   }
 
   // ---------------------------------------------------------------- the tree
+
+  private async supported(): Promise<void> {
+    if (!hasDoctorCalls((await this.host.discover()).calls)) throw unsupported()
+  }
 
   /** The home's records as one tree: no doctor, no probe. One read at a time; its answer serves every reader for `treeKeepMs`. */
   readTree(): Promise<TreeAnswer> {
     if (this.tree.value && Date.now() - this.tree.at < this.treeKeepMs) return Promise.resolve(this.tree.value)
     if (this.tree.pending) return this.tree.pending
     const pending = (async () => {
-      let answer: any
-      // asked of the call table first: a runtime before 2.0 is never sent a call it does not have
-      const hasTree = hasTreeRead((await this.host.discover()).calls)
-      if (!hasTree) throw refuse(501, 'Unsupported', 'This LayerFS runtime has no `home get --with tree`; the Doctor page needs a 2.0 runtime.')
-      try {
-        answer = await this.run(this.host.lfs().spec, ['home', 'get', '--with', 'tree', '--detail'], { read: true, timeout: TREE_TIMEOUT_MS })
-      } catch (error: any) {
-        if (error?.transport === 'usage-incompatible') throw refuse(501, 'Unsupported', 'This LayerFS runtime has no `home get --with tree`; the Doctor page needs a 2.0 runtime.')
-        throw error
-      }
+      await this.supported()
+      const answer = await this.run(this.host.lfs().spec, ['home', 'get', '--with', 'tree', '--detail'], { read: true, timeout: TREE_TIMEOUT_MS })
       const tree = answer?.tree
-      if (!tree || typeof tree !== 'object') throw refuse(501, 'Unsupported', 'This LayerFS runtime answered `home get --with tree` without a tree; the Doctor page needs a 2.0 runtime.')
+      if (!tree || typeof tree !== 'object') throw unsupported()
       const value: TreeAnswer = {
         at: Date.now(),
         home: {
@@ -147,9 +159,9 @@ export class DoctorChecks {
           reason: typeof answer.reason === 'string' ? answer.reason : null,
           fix: typeof answer.fix === 'string' ? answer.fix : null,
         },
-        tree: { machines: listOf(tree.machines), stores: listOf(tree.stores), buckets: listOf(tree.buckets) },
+        tree: tree as Node,
       }
-      this.offeredByTree = offersOfTree(value)
+      this.learn(value.tree, 'home')
       this.tree = { at: value.at, value }
       return value
     })()
@@ -158,198 +170,274 @@ export class DoctorChecks {
     return pending
   }
 
+  /** One place and everything under it, from its `tree` call. */
+  async readPlace(kind: string, name: string): Promise<{ at: number, node: Node }> {
+    if (!NAME.test(name)) throw invalid('That is not a name.')
+    const argv = treeArgv(kind as Kind, name)
+    if (!argv) throw invalid(`${kind} has no tree call.`)
+    await this.supported()
+    const node = await this.run(this.host.lfs().spec, argv, { read: true, timeout: TREE_TIMEOUT_MS }) as Node
+    if (!idOf(node)) throw refuse(502, 'Failed', `\`${kind} tree\` answered without a node.`)
+    return { at: Date.now(), node }
+  }
+
+  /** Records parent links of a tree (each node's id under its parent's). */
+  private learn(node: Node, id: string): void {
+    for (const [list] of Object.entries(node).filter(([, v]) => Array.isArray(v))) {
+      for (const child of (node[list] as unknown[])) {
+        const cid = idOf(child)
+        if (!cid) continue
+        this.parents.set(cid, id)
+        this.learn(child as Node, cid)
+      }
+    }
+  }
+
   results(): DoctorResults {
-    return { last: [...this.last.values()], running: [...this.live.values()].map((l) => l.run), fixes: [...this.fixes.values()] }
+    return {
+      last: [...this.last.values()],
+      running: [...this.live.values()].map((l) => l.run),
+      remedies: [...this.remedies.values()],
+      verifies: [...this.verified.values(), ...[...this.verifying.values()].map((l) => l.run)],
+    }
   }
 
   // ---------------------------------------------------------------- doctor calls
 
-  /** Starts each named doctor call once. A call whose target is already being checked is not started twice: its id comes back in `already`. */
+  /** Starts each named doctor call once. A target already being checked is not started twice: its id comes back in `already`. */
   start(input: any): Answer {
     const list: any[] = Array.isArray(input?.runs) ? input.runs : []
     if (!list.length || list.length > MOST_RUNS) throw invalid(`Name 1 to ${MOST_RUNS} doctor calls.`)
     const group = input.group == null ? null : String(input.group)
-    if (group !== null && !ID.test(group)) throw invalid('The group must be an id.')
+    if (group !== null && !/^[\w:-]{1,80}$/.test(group)) throw invalid('The group must be an id.')
     const seen = new Set<string>()
     const wanted = list.map((r) => {
-      const kind = r?.kind as ThingKind
-      const name = r?.name == null ? null : String(r.name)
-      const full = r?.full === true
+      const kind = r?.kind as Kind
+      const name = r?.name == null || kind === 'home' ? null : String(r.name)
       if (typeof r?.id !== 'string' || !ID.test(r.id) || seen.has(r.id) || this.live.has(r.id)) throw invalid('Each doctor call needs its own id.')
       seen.add(r.id)
-      if (!DOCTOR_KINDS.includes(kind)) throw invalid(`${String(r?.kind)} has no doctor.`)
-      if (name !== null && !HANDLE.test(name)) throw invalid('That is not a handle.')
-      const argv = doctorArgv({ kind, name: name ?? undefined, full })
-      if (!argv) throw invalid(kind === 'home' ? 'The home doctor takes no name.' : full ? `${kind} has no Full check.` : `Name the ${kind} to check.`)
-      return { id: r.id as string, kind, name, full, argv }
+      if (!KINDS.includes(kind)) throw invalid(`${String(r?.kind)} is not a kind of node.`)
+      if (name !== null && !NAME.test(name)) throw invalid('That is not a name.')
+      const argv = doctorArgv(kind, name)
+      if (!argv) throw invalid(kind === 'home' ? 'The home doctor takes no name.' : `A ${kind} has no doctor of its own, or no name was given.`)
+      return { id: r.id as string, kind, name, argv }
     })
-    const busy = new Set([...this.live.values()].map((l) => targetKey(l.run)))
+    const busy = new Set([...this.live.values()].map((l) => keyOf(l.run.kind, l.run.name)))
     const runs: DoctorRun[] = []
     const already: string[] = []
     for (const w of wanted) {
-      const run: DoctorRun = { id: w.id, kind: w.kind, name: w.name, full: w.full, group, state: 'queued', started: Date.now(), ended: null }
-      if (busy.has(targetKey(run))) { already.push(w.id); continue }
-      busy.add(targetKey(run))
-      const live: Live = { run, stop: new AbortController(), stopped: false }
-      this.live.set(run.id, live)
-      runs.push({ ...run })
-      this.emit(run)
-      void this.drive(live, w.argv)
+      if (busy.has(keyOf(w.kind, w.name))) { already.push(w.id); continue }
+      busy.add(keyOf(w.kind, w.name))
+      runs.push({ ...this.launch(w.id, w.kind, w.name, group, w.argv) })
     }
     return new Answer(202, { runs, already })
   }
 
-  private emit(run: DoctorRun, more: Partial<DoctorRun> = {}): void {
-    this.host.emit('doctor-run', wire({ type: 'doctor-run', ...run, ...more }))
+  private launch(id: string, kind: Kind, name: string | null, group: string | null, argv: string[]): DoctorRun {
+    const run: DoctorRun = { id, kind, name, group, state: 'queued', started: Date.now(), ended: null }
+    const live: Live<DoctorRun> = { run, child: null, stop: new AbortController(), asked: false }
+    this.live.set(id, live)
+    this.emit('doctor-run', run)
+    void this.drive(live, argv)
+    return run
   }
 
-  private async drive(live: Live, argv: string[]): Promise<void> {
+  private emit(type: string, data: object, more: object = {}): void {
+    this.host.emit(type, wire({ type, ...data, ...more }))
+  }
+
+  private async drive(live: Live<DoctorRun>, argv: string[]): Promise<void> {
     const { run } = live
-    // a Store's doctor opens the Store: one process per Store on this host, as every other Store call
+    // a Store's or project's doctor opens the Store: one process per Store on this host, as every other Store call
     const storeRead = run.kind === 'store' ? run.name! : run.kind === 'project' ? run.name!.split('/')[0] : undefined
-    let report: DoctorReport | undefined
-    let failure: RunFailure | undefined
+    let answer: Node | undefined
+    let failure: Failure | undefined
     try {
-      const answer = await this.run(this.host.lfs().spec, argv, {
-        read: true,
-        lane: run.full ? FULL_LANE : CHECK_LANE,
-        signal: live.stop.signal,
-        ...(run.full ? {} : { timeout: this.budgetMs }),
+      const got = await this.run(this.host.lfs().spec, argv, {
+        read: true, lane: CHECK_LANE, signal: live.stop.signal, timeout: this.budgetMs,
         ...(storeRead ? { storeRead } : {}),
-        onSpawn: () => { if (run.state === 'queued') { run.state = 'running'; this.emit(run) } },
-        onProgress: (progress: any) => {
-          // one event per finished thing; a frame that names no thing is not passed on
-          if (!thingOf(progress?.node)) return
-          const event: DoctorProgress = { phase: String(progress.phase ?? ''), done: Number(progress.done) || 0, total: Number(progress.total) || 0, node: progress.node }
-          this.emit(run, { state: 'running', progress: event })
+        onSpawn: (child) => {
+          live.child = child
+          if (live.asked) child.kill('SIGTERM')
+          if (run.state === 'queued') { run.state = 'running'; this.emit('doctor-run', run) }
+        },
+        onProgress: (p: unknown) => {
+          // one event per finished node; a line that names no node is not passed on
+          const progress = progressOf(p, true)
+          if (progress) this.emit('doctor-run', { ...run, state: 'running' }, { progress })
         },
       })
-      if (isReport(answer)) report = answer
-      else failure = { reason: 'lost', code: 'InvalidReport' }
+      if (idOf(got) || (got && typeof got === 'object' && typeof (got as Node).status === 'string')) answer = got as Node
+      else failure = { reason: 'lost', code: 'InvalidAnswer' }
     } catch (error: any) {
-      if (!live.stopped) failure = failureOf(error)
+      if (!live.asked) failure = failureOf(error)
     }
+    clearTimeout(live.timer)
     run.ended = Date.now()
-    run.state = live.stopped ? 'stopped' : report ? 'done' : 'failed'
+    run.state = answer ? 'done' : live.asked ? 'stopped' : 'failed'
     this.live.delete(run.id)
+    const more = { ...(answer ? { answer } : {}), ...(answer && live.asked ? { stopped: true } : {}), ...(failure ? { failure } : {}) }
     if (run.state !== 'stopped') {
-      // a stopped call reported nothing: the target keeps its last outcome
-      const kept: DoctorRun = { ...run, ...(report ? { report } : {}), ...(failure ? { failure } : {}) }
-      this.last.delete(targetKey(run))
-      this.last.set(targetKey(run), kept)
+      // a run dropped before it answered said nothing: the target keeps its last outcome
+      const key = keyOf(run.kind, run.name)
+      this.last.delete(key)
+      this.last.set(key, { ...run, ...more })
       if (this.last.size > MOST_KEPT) this.last.delete(this.last.keys().next().value!)
-      if (report) this.offer(report)
     }
-    this.emit(run, { ...(report ? { report } : {}), ...(failure ? { failure } : {}) })
+    this.emit('doctor-run', run, more)
   }
 
-  /** Remember the fix lines a report names, by the thing each is about; a thing the report covers starts clean. */
-  private offer(report: DoctorReport): void {
-    const walk = (node: any) => {
-      const thing = thingOf(node)
-      if (thing) this.offeredByReport.delete(thingKey(thing.kind, thing.name))
-      for (const list of Object.keys(CHILD_LISTS)) for (const child of listOf(node?.[list])) walk(child)
-    }
-    walk(report.tree)
-    for (const finding of report.findings) {
-      const thing = thingOf(finding)
-      if (!thing || typeof finding.fix !== 'string' || !finding.fix) continue
-      const key = thingKey(thing.kind, thing.name)
-      if (!this.offeredByReport.has(key)) this.offeredByReport.set(key, new Set())
-      this.offeredByReport.get(key)!.add(finding.fix)
-    }
-  }
-
-  stop(id: string): { stopped: boolean } {
-    const live = this.live.get(id)
-    if (!live) throw refuse(404, 'NotFound', 'That doctor call is not running.')
-    live.stopped = true
-    live.stop.abort()
+  /** Stop or Cancel: SIGTERM, on which LayerFS answers what it reached; dropped if it has not answered within the grace. */
+  private stop<T extends { id: string }>(table: Map<string, Live<T>>, id: string): { stopped: boolean } {
+    const live = table.get(id)
+    if (!live) throw refuse(404, 'NotFound', 'That call is not running.')
+    if (live.asked) return { stopped: true }
+    live.asked = true
+    if (live.child) live.child.kill('SIGTERM')
+    // still waiting for its turn: it never starts
+    else live.stop.abort()
+    live.timer = setTimeout(() => live.stop.abort(), this.stopGraceMs)
+    live.timer.unref?.()
     return { stopped: true }
   }
 
-  // ---------------------------------------------------------------- fixes
+  // ---------------------------------------------------------------- remedies
 
-  /** Runs a fix line this host produced for the named thing, when it is on the allow list. One attempt per step. */
-  fix(input: any): Answer {
-    const kind = input?.kind as ThingKind
-    const name = String(input?.name ?? '')
-    const line = typeof input?.fix === 'string' ? input.fix : ''
-    if (typeof input?.id !== 'string' || !ID.test(input.id)) throw invalid('The fix needs an id.')
-    if (!DOCTOR_KINDS.includes(kind) || kind === 'home' || !HANDLE.test(name)) throw invalid('Name the thing to fix.')
-    const key = thingKey(kind, name)
-    if (!this.offeredByReport.get(key)?.has(line) && !this.offeredByTree.get(key)?.has(line)) {
-      throw refuse(409, 'Conflict', 'No report of this host offers that fix for it now. Check it again.')
+  /** The remedy the newest answer offers on `node` under `id`, or null. */
+  private offered(node: string, id: string): Remedy | null {
+    const verdict = verdictsOf([...this.last.values()], (x) => this.parents.get(x) ?? null).get(node)
+    const remedy = verdict?.node.remedy
+    return remedy && remedy.id === id && Array.isArray(remedy.steps) && remedy.steps.length ? remedy : null
+  }
+
+  remedy(input: any): Answer {
+    const node = String(input?.node ?? '')
+    const remedyId = String(input?.remedy ?? '')
+    if (typeof input?.id !== 'string' || !ID.test(input.id)) throw invalid('The remedy needs an id.')
+    if (!parseId(node)) throw invalid('Name the node the remedy is on.')
+    const remedy = this.offered(node, remedyId)
+    if (!remedy) throw refuse(409, 'Conflict', 'No answer this host holds offers that remedy on it now. Check it again.')
+    if (confirms(remedy.safety) && input?.confirm !== remedy.safety) throw refuse(409, 'Conflict', `This remedy is ${remedy.safety}: confirm it first.`)
+    if ([...this.remedies.values()].some((r) => r.node === node && r.state === 'running')) throw refuse(409, 'Busy', 'A remedy is already running on it.')
+    const run: RemedyRun = { id: input.id, node, remedy: remedy.id, step: 0, steps: remedy.steps.map(verbOf), state: 'running' }
+    this.remedies.set(run.id, run)
+    this.emit('doctor-remedy', run)
+    void this.repair(run, remedy)
+    return new Answer(202, { remedy: { ...run } })
+  }
+
+  /** One step as a call of the table: its `args` by the row's names, positionals in the row's order, the rest options. */
+  private async step(step: RemedyStep): Promise<unknown> {
+    const at = step.call.indexOf('.')
+    const family = step.call.slice(0, at)
+    const call = step.call.slice(at + 1).replaceAll('-', '_')
+    const entry = (await this.host.discover()).calls.find((c) => c.family === family && c.call === call)
+    if (at <= 0 || !entry) throw invalid(`The call table has no ${step.call}.`)
+    const args = step.args && typeof step.args === 'object' ? step.args : {}
+    const positionals: unknown[] = []
+    for (const a of entry.args) {
+      if (!(a.name in args)) break
+      positionals.push(args[a.name])
     }
-    const parsed = parseFix(line)
-    if (!parsed || !aboutThing(parsed, kind, name)) throw invalid('That fix is not one this page runs; copy the command instead.')
-    if (this.fixes.get(key)?.state === 'running') throw refuse(409, 'Busy', 'A fix is already running on it.')
-    const fix: DoctorFixRun = { id: input.id, kind, name, fix: parsed.kind, step: 0, steps: parsed.steps.map((s) => s.call), state: 'running' }
-    this.fixes.set(key, fix)
-    this.emitFix(fix)
-    void this.repair(key, fix, parsed)
-    return new Answer(202, { fix: { ...fix } })
+    const options: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(args)) {
+      if (entry.args.some((a) => a.name === k)) continue
+      const o = entry.options.find((x) => x.name === k)
+      // a remedy never carries a secret or a callback
+      if (!o || o.kind === 'content' || o.kind === 'function') throw invalid(`${step.call} takes no ${k}.`)
+      options[k] = v
+    }
+    for (const v of [...positionals, ...Object.values(options)]) {
+      if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw invalid(`${step.call}: its arguments must be plain values.`)
+    }
+    return (this.host.lfs() as any)[family][call](...positionals.map(String), options)
   }
 
-  private emitFix(fix: DoctorFixRun): void { this.host.emit('doctor-fix', wire({ type: 'doctor-fix', ...fix })) }
-
-  private step(step: FixStep): Promise<unknown> {
-    const [first, second] = step.args
-    if (step.family === 'machine' && step.call === 'stop') return this.actions.machineStop(first!)
-    if (step.family === 'machine' && step.call === 'start') return this.actions.machineStart(first!)
-    if (step.family === 'project' && step.call === 'delete') return this.actions.projectDelete(first!)
-    if (step.family === 'backup' && step.call === 'create') return this.actions.backupCreate(first!, second!)
-    return Promise.reject(invalid('That call is not on the allow list.'))
-  }
-
-  private async repair(key: string, fix: DoctorFixRun, parsed: Fix): Promise<void> {
+  private async repair(run: RemedyRun, remedy: Remedy): Promise<void> {
     try {
-      for (let i = 0; i < parsed.steps.length; i++) {
-        if (i > 0) { fix.step = i; this.emitFix(fix) }
-        await this.step(parsed.steps[i]!)
+      for (let i = 0; i < remedy.steps.length; i++) {
+        if (i > 0) { run.step = i; this.emit('doctor-remedy', run) }
+        await this.step(remedy.steps[i]!)
       }
-      fix.state = 'done'
-      // what the fix changed is read again; its line is no longer on offer
-      this.offeredByReport.delete(key)
+      run.state = 'done'
+      // the node's doctor (or its nearest place's) runs again
+      const target = doctorTargetOf(run.node, (x) => this.parents.get(x) ?? null)
+      const argv = target && doctorArgv(target.kind, target.name)
+      if (target && argv && ![...this.live.values()].some((l) => l.run.kind === target.kind && l.run.name === target.name)) {
+        run.check = `chk-${run.id}`.slice(0, 64)
+        this.launch(run.check, target.kind, target.name, `remedy:${run.id}`.slice(0, 80), argv)
+      }
     } catch (error: any) {
-      // a refusal is certain: nothing changed in that step. Anything else may have worked: never run again from here.
+      // a refusal is certain: that step changed nothing. Anything else may have worked: never run again from here.
       const refused = typeof error?.code === 'string' && (error.transport ?? 'refusal') === 'refusal'
-      fix.state = refused ? 'refused' : 'lost'
-      if (refused) fix.refusal = { code: error.code, message: String(error.message ?? error.code), ...(typeof error.fix === 'string' && error.fix ? { fix: error.fix } : {}) }
+      run.state = refused ? 'refused' : 'lost'
+      if (refused) run.refusal = { code: error.code, message: String(error.message ?? error.code) }
     } finally {
       this.tree = { at: 0 }
-      this.emitFix(fix)
-      if (this.fixes.get(key) === fix) this.fixes.delete(key)
+      this.emit('doctor-remedy', run)
+      if (this.remedies.size > 100) for (const [k, r] of this.remedies) if (r.state !== 'running') { this.remedies.delete(k); break }
     }
   }
+
+  // ---------------------------------------------------------------- Verify data
+
+  verify(input: any): Answer {
+    const kind = input?.kind as VerifyKind
+    const name = String(input?.name ?? '')
+    if (typeof input?.id !== 'string' || !ID.test(input.id) || this.verifying.has(input.id)) throw invalid('The Verify needs its own id.')
+    const argv = kind === 'store' || kind === 'project' ? verifyArgv(kind, name) : null
+    if (!argv) throw invalid('Name a Store, or a project as <store>/<project>.')
+    const key = keyOf(kind, name)
+    const running = [...this.verifying.values()].find((l) => keyOf(l.run.kind, l.run.name) === key)
+    if (running) return new Answer(202, { verify: { ...running.run }, already: true })
+    const run: VerifyRun = { id: input.id, kind, name, state: 'queued', started: Date.now(), ended: null }
+    const live: Live<VerifyRun> = { run, child: null, stop: new AbortController(), asked: false }
+    this.verifying.set(run.id, live)
+    this.emit('doctor-verify', run)
+    void this.audit(live, argv)
+    return new Answer(202, { verify: { ...run }, already: false })
+  }
+
+  private async audit(live: Live<VerifyRun>, argv: string[]): Promise<void> {
+    const { run } = live
+    let answer: VerifyRun['answer']
+    let failure: Failure | undefined
+    try {
+      const got = await this.run(this.host.lfs().spec, argv, {
+        read: true, lane: VERIFY_LANE, signal: live.stop.signal, storeRead: run.name.split('/')[0],
+        onSpawn: (child) => {
+          live.child = child
+          if (live.asked) child.kill('SIGTERM')
+          if (run.state === 'queued') { run.state = 'running'; this.emit('doctor-verify', run) }
+        },
+        onProgress: (p: unknown) => {
+          const progress = progressOf(p, false)
+          if (progress) { run.progress = progress; this.emit('doctor-verify', { ...run, state: 'running' }) }
+        },
+      })
+      if (isVerifyAnswer(got)) answer = got
+      else failure = { reason: 'lost', code: 'InvalidAnswer' }
+    } catch (error: any) {
+      if (!live.asked) failure = failureOf(error)
+    }
+    clearTimeout(live.timer)
+    run.ended = Date.now()
+    run.state = answer ? 'done' : live.asked ? 'stopped' : 'failed'
+    delete run.progress
+    this.verifying.delete(run.id)
+    const done: VerifyRun = { ...run, ...(answer ? { answer } : {}), ...(answer && live.asked ? { stopped: true } : {}), ...(failure ? { failure } : {}) }
+    if (run.state !== 'stopped') {
+      const key = keyOf(run.kind, run.name)
+      this.verified.delete(key)
+      this.verified.set(key, done)
+      if (this.verified.size > MOST_KEPT) this.verified.delete(this.verified.keys().next().value!)
+    }
+    this.emit('doctor-verify', done)
+  }
 }
 
-const listOf = (value: unknown): any[] => (Array.isArray(value) ? value : [])
-
-/** A fix must act on the thing it was offered for: the machine it restarts, the project it deletes, the Store it backs up. */
-function aboutThing(fix: Fix, kind: ThingKind, name: string): boolean {
-  const [step] = fix.steps
-  if (fix.kind === 'restart' || fix.kind === 'start') return kind === 'machine' && fix.steps.every((s) => s.args[0] === name)
-  if (fix.kind === 'delete') return kind === 'project' && step!.args[0] === name
-  return kind === 'store' && step!.args[0] === name
-}
-
-/** The fix lines the records themselves offer: a broken thing's `fix`, and Start for a machine stopped on purpose. */
-function offersOfTree(answer: TreeAnswer): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>()
-  const add = (kind: ThingKind, name: unknown, line: unknown) => {
-    if (typeof name !== 'string' || typeof line !== 'string' || !line) return
-    const key = thingKey(kind, name)
-    if (!out.has(key)) out.set(key, new Set())
-    out.get(key)!.add(line)
-  }
-  const store = (s: TreeNode) => add('store', s.store, s.fix)
-  for (const m of listOf(answer.tree.machines) as TreeNode[]) {
-    add('machine', m.machine, m.fix)
-    if (m.state === 'stopped' && typeof m.machine === 'string') add('machine', m.machine, startLine(m.machine))
-    for (const s of listOf(m.stores) as TreeNode[]) store(s)
-    for (const b of listOf(m.sandboxes) as TreeNode[]) add('sandbox', b.sandbox, b.fix)
-  }
-  for (const s of listOf(answer.tree.stores) as TreeNode[]) store(s)
-  return out
+/** A step's verb for its label: the action it takes (`settle`), else its call's verb (`remove`). */
+export function verbOf(step: RemedyStep): string {
+  const action = step.args?.action
+  return typeof action === 'string' && action ? action : step.call.slice(step.call.indexOf('.') + 1)
 }

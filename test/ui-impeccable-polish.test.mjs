@@ -95,8 +95,7 @@ await build({
       export * as sm from './src/client/storage/model.ts'
       export { locales as storageLocales } from './src/client/storage/locale.ts'
       export { locales as doctorLocales } from './src/client/doctor/locale.ts'
-      export { wordsOf as doctorWords } from './src/client/doctor/words.ts'
-      export * as dm from './src/client/doctor/model.ts'
+      export { wordsOf as doctorWords } from './src/client/doctor/Row.tsx'
       export { OpPanel, JobPanel } from './src/client/storage/JobProgress.tsx'
       export { BucketPage } from './src/client/storage/BucketPage.tsx'
       export { StoreOverview } from './src/client/storage/StoreOverview.tsx'
@@ -127,7 +126,7 @@ const makeDoctorT = (lang) => (k, vars) => fill(M.doctorLocales[lang][k] ?? k, v
 
 const noopApi = { call: async () => ({}), op: async () => ({}), openProjectSession: async () => {} }
 
-test('#1: storeStateWords and doctor words localize known reasons and fall back cleanly for unknown codes', () => {
+test('#1: storeStateWords and the Doctor\'s words localize known reasons and fall back cleanly for unknown codes', () => {
   const zh = makeStorageT('zh')
   const en = makeStorageT('en')
 
@@ -138,25 +137,15 @@ test('#1: storeStateWords and doctor words localize known reasons and fall back 
   assert.equal(M.sm.storeStateWords('broken', zh, 'future_reason_code'), '损坏 · future reason code')
   assert.equal(M.sm.storeStateWords('broken', en, 'future_reason_code'), 'Broken · future reason code')
 
+  // the Doctor words a LayerFS code its locale knows, and any other code as it came
   const dwZh = M.doctorWords(makeDoctorT('zh'))
   const dwEn = M.doctorWords(makeDoctorT('en'))
-  assert.equal(dwZh.rowWord('record:outdated'), '版本过旧')
-  assert.equal(dwZh.rowWord('record:corrupt'), '数据损坏')
-  assert.equal(dwEn.rowWord('record:outdated'), 'Outdated')
-  assert.equal(dwZh.rowWord('record:custom_code'), 'Custom code')
-
-  const nativeMachine = { key: 'machine:macos-host', kind: 'machine', name: 'macos-host', platform: 'host', machine: null, state: 'ready', reason: null, fix: null, message: null, op: null }
-  assert.equal(dwZh.nameOf(nativeMachine), 'macos-host')
-  assert.equal(dwEn.nameOf(nativeMachine), 'macos-host')
-
-  const treeState = M.dm.setTree(M.dm.emptyState(), {
-    at: 1000,
-    home: { home: '/tmp/h', version: '2.0.0', state: 'ready', reason: null, fix: null },
-    tree: { machines: [{ machine: 'macos-host', platform: 'host', state: 'ready', stores: [], sandboxes: [] }], stores: [], buckets: [] },
-  })
-  const view = M.dm.viewOf(treeState, treeState.world.by['machine:macos-host'])
-  assert.equal(dwZh.fact(treeState, view), '这台电脑')
-  assert.equal(dwEn.fact(treeState, view), 'this computer')
+  assert.equal(dwZh.why('timeout'), '超时')
+  assert.equal(dwEn.why('timeout'), 'timed out')
+  assert.equal(dwZh.why('future_reason_code'), 'future reason code')
+  assert.equal(dwEn.kind('future_kind'), 'future kind')
+  assert.equal(dwZh.kind('sandbox'), 'Sandbox')
+  assert.equal(dwEn.safety('destructive'), 'destructive')
 })
 
 test('#2: doctor zh locale eliminates machine-translated 医生 and unifies terminology to 诊断', () => {
@@ -167,11 +156,9 @@ test('#2: doctor zh locale eliminates machine-translated 医生 and unifies term
   for (const [k, v] of Object.entries(zh)) {
     assert.ok(!v.includes('医生'), `doctor zh key ${k} must not contain 医生: ${v}`)
   }
-  assert.equal(zh.dpTitle, '诊断')
-  assert.equal(zh.dpTabsLabel, '分类')
-  assert.match(zh.dpHeadTip, /诊断/)
-  assert.match(zh.dpSource, /诊断/)
+  assert.equal(zh.healthTitle, '诊断')
   assert.match(zh.dpUnsupportedTitle, /诊断/)
+  assert.match(zh.dpCheckTip, /诊断/)
 })
 
 test('#3: contrast fixes use DSH token color-mix for green labels and secondary ink for placeholders/nav/tab counts without literal colors', () => {
@@ -371,12 +358,13 @@ test('fix1 #1: prototype property names (constructor/toString/valueOf) fall back
   const dwZh = M.doctorWords(makeDoctorT('zh'))
   const dwEn = M.doctorWords(makeDoctorT('en'))
 
-  assert.equal(dwEn.rowWord('record:constructor'), 'Constructor')
-  assert.equal(dwZh.rowWord('record:constructor'), 'Constructor')
-  assert.equal(dwZh.rowWord('record:toString'), 'ToString')
-  assert.equal(dwEn.checkText({ r: 'nc', check: 'store.record', reason: 'constructor' }), 'not checked: constructor')
-  assert.equal(dwZh.checkText({ r: 'nc', check: 'store.record', reason: 'constructor' }), '未检查：constructor')
-  assert.equal(dwZh.stepWord('constructor'), '')
+  for (const protoKey of ['constructor', 'toString', 'valueOf', '__proto__']) {
+    const clean = protoKey.replace(/_/g, ' ')
+    assert.equal(dwEn.why(protoKey), clean)
+    assert.equal(dwZh.kind(protoKey), clean)
+    assert.equal(dwZh.safety(protoKey), clean)
+    assert.equal(dwEn.layer(protoKey), clean)
+  }
 })
 
 test('fix1 #3: NavBar jump button exposes localized aria-label and title for 760px icon-only state', () => {

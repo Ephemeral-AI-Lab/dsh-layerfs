@@ -1,4 +1,4 @@
-// UI pass 1 on 3080, package U6: what the machine, project and Doctor pages
+// UI pass 1 on 3080, package U6: what the machine and project pages
 // say when something is in the way (a status word, LayerFS's message as the
 // tip, one action), and the phone layouts of the project table and tab bars.
 //   node --test test/ui-pass-u6.test.mjs
@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { miniReact } from './mini-react.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
@@ -23,8 +22,6 @@ await build({
       "export { locales as machineLocales } from './src/client/machines/locale.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
       "export { commitTotalWords } from './src/client/storage/store-page.ts'",
-      "export { wordsOf } from './src/client/doctor/words.ts'",
-      "export { locales as doctorLocales } from './src/client/doctor/locale.ts'",
       "export { ProjectStorageLedgers } from './src/host/routes/project-storage.ts'",
       "export { CliError } from './src/host/layerfs/cli.ts'",
     ].join('\n'),
@@ -33,22 +30,7 @@ await build({
   outfile: join(out, 'u6.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning',
   packages: 'external',
 })
-await build({
-  absWorkingDir: root,
-  stdin: {
-    contents: [
-      "export { mount, elements } from 'react'",
-      "export { HealthView } from './src/client/health/index.tsx'",
-      "export { Node } from './src/client/doctor/Row.tsx'",
-      "export { JobPanel } from './src/client/storage/JobProgress.tsx'",
-    ].join('\n'),
-    resolveDir: root, loader: 'tsx',
-  },
-  outfile: join(out, 'u6-ui.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning',
-  jsx: 'automatic', loader: { '.module.css': 'local-css', '.css': 'css' }, plugins: [miniReact],
-})
 const M = await import(pathToFileURL(join(out, 'u6.mjs')).href)
-const UI = await import(pathToFileURL(join(out, 'u6-ui.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const N = M.notices
@@ -155,59 +137,12 @@ test('minor: a busy machine says its op once ("Stopping", not "Stopping · stop 
   assert.equal(N.chipOpWords({ label: 'stateBusy', state: 'busy', op: { ...op, name: 'machine.repair', phase: 'boot' } }), 'machine.repair · boot')
 })
 
-test('minor: the Doctor page re-reads the tree on Refresh; a Not checked row shows no old "data read"', async () => {
+test('minor: the Doctor page re-reads the tree on Refresh', () => {
   const page = src('src/client/storage/StoragePage.tsx')
   assert.match(page, /const refresh = \(\) => \{[^}]*setPageRefresh\(\(n\) => n \+ 1\)/)
-  const healthCall = page.match(/<HealthView\b[\s\S]*?\/>/)?.[0] ?? ''
-  assert.match(healthCall, /api=\{api\} t=\{doctorT\} ts=\{t\} refreshKey=\{pageRefresh\}/)
-  assert.match(healthCall, /\bjobs=\{jobs\}/)
-  assert.match(healthCall, /\bdismissed=\{dismissed\}/)
-  assert.match(healthCall, /\bnow=\{now\}/)
-  assert.match(healthCall, /\bonRetry=\{/)
-  assert.match(healthCall, /\bonDismiss=\{/)
+  assert.match(page, /<HealthView api=\{api\} t=\{doctorT\} ts=\{t\} refreshKey=\{pageRefresh\} \/>/)
   const hook = src('src/client/doctor/use-doctor.ts')
-  assert.match(hook, /if \(lastKey\.current === refreshKey\) return[\s\S]*readTree\(\)\.then\(\(\) => resync\(\)\)/)
-  const t = (key, vars) => fill(M.doctorLocales.en[key] ?? key, vars)
-  const w = M.wordsOf(t)
-  const thing = { key: 'project:s/p', kind: 'project', name: 'p', parent: null }
-  const state = { world: { by: { [thing.key]: thing }, kids: {} }, notes: { [thing.key]: { fullAt: Date.parse('2026-11-19T09:03:00Z') } } }
-  assert.equal(w.fact(state, { thing, seen: { st: 'nc' }, depth: 1 }), '')
-  assert.match(w.fact(state, { thing, seen: { st: 'ok' }, depth: 1 }), /^data read /)
-  const retried = []
-  const dismissedJobs = []
-  const runningJob = { id: 'j1', kind: 'backup', store: 'notes', target: 'lab', started: 1000, phase: 'upload', done: 1024, total: 2048 }
-  const failedJob = { ...runningJob, id: 'j2', ended: 1500, outcome: 'failed', error: { code: 'Conflict', message: 'changed' } }
-  const makeApi = () => ({
-    call: async (_method, path) => path === '/api/doctor/tree'
-      ? { home: { home: 'h' }, tree: { machines: [{ machine: 'macos-host', platform: 'host', stores: [{ store: 'notes', engine: 'sqlite' }, { store: 'other', engine: 'sqlite' }] }] } }
-      : { last: [], running: [], fixes: [] },
-    onEvent: () => () => {},
-  })
-  const renderStorePanel = async (job) => {
-    const hv = UI.mount(UI.HealthView, { api: makeApi(), t, ts: storageT, refreshKey: 1, jobs: [job], dismissed: new Set(), now: 2000, onRetry: (j) => retried.push(j), onDismiss: (j) => dismissedJobs.push(j) })
-    const dp = UI.elements(hv.tree).find((n) => typeof n.type === 'function' && n.type.name === 'DoctorPage')
-    const bodyEl = UI.elements(dp.type(dp.props)).find((n) => typeof n.type === 'function' && n.type.name === 'Body')
-    const body = UI.mount(bodyEl.type, bodyEl.props)
-    await body.settle()
-    UI.elements(body.tree).find((n) => typeof n.props?.onSelect === 'function' && Array.isArray(n.props?.tabs)).props.onSelect('stores')
-    body.render()
-    const nodeFor = (name) => UI.elements(body.tree).find((n) => n.type === UI.Node && n.props?.thing?.key === `store:${name}`)
-    return {
-      notes: UI.elements(UI.mount(UI.Node, nodeFor('notes').props).tree).find((n) => n.type === UI.JobPanel),
-      other: UI.elements(UI.mount(UI.Node, nodeFor('other').props).tree).find((n) => n.type === UI.JobPanel),
-    }
-  }
-  const running = await renderStorePanel(runningJob)
-  assert.equal(running.notes?.props?.compact, true)
-  assert.equal(running.notes?.props?.job?.id, 'j1')
-  assert.equal(running.other, undefined)
-  const failed = await renderStorePanel(failedJob)
-  assert.equal(failed.notes?.props?.compact, true)
-  assert.equal(failed.notes?.props?.job?.id, 'j2')
-  failed.notes.props.onRetry()
-  failed.notes.props.onDismiss()
-  assert.deepEqual(retried.map((j) => j.id), ['j2'])
-  assert.deepEqual(dismissedJobs.map((j) => j.id), ['j2'])
+  assert.match(hook, /if \(lastKey\.current === refreshKey\) return\s*lastKey\.current = refreshKey\s*void load\(\)/)
 })
 
 test('minor: the machine Stores tab and Overview count the same PostgreSQL Stores', () => {

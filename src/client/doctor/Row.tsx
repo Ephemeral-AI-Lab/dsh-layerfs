@@ -1,359 +1,361 @@
 /**
- * One row of the Doctor page, and what opens under it.
- *
- * A row is: its name (the button that opens it), its signal (the plugin's
- * Signal: a dot with the reason in its hover card, then one of five status
- * words), then the finding's own word, the
- * root cause it waits on, its fix, facts from its tree node, one mark per
- * check, and its Check buttons. A button that cannot be pressed now keeps
- * `aria-disabled`, not `disabled`: it stays in the tab order, keeps focus and
- * says why in its tip. A row waiting on something else has no buttons, only
- * the link to its root cause.
+ * The Doctor page's parts (DESIGN-doctor §3 to §6): a status dot and word, a
+ * row, the finding box under a row with its remedy and in-place confirmation,
+ * the Problems list and the Verify section. What each says comes from the
+ * answers; the words around them from the locale.
  */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { quickChecks, whatOf } from './checks.ts'
-import { causeOf, kidsOf, offWhy, running, stateOf, viewOf, waitingRun, type DoctorState, type Mark as CheckMark, type RowFix, type RowView, type Thing } from './model.ts'
-import { markDot, TipBody, useTip, type MarkKind, type TipData } from './tips.tsx'
-import { DOT, mmss, type Words } from './words.ts'
-import { Signal, type SignalState } from '../storage/Signal.tsx'
-import { JobPanel } from '../storage/JobProgress.tsx'
-import type { StorageT } from '../storage/locale.ts'
-import type { StorageJob } from '../storage/types.ts'
-import { usePressGuard } from '../ui/index.tsx'
-import { BucketProviderGlyph, MachineGlyph, SandboxGlyph, StoreKindGlyph } from '../machines/icons.tsx'
+import { DangerButton } from '../ui/index.tsx'
+import { MachineGlyph, SandboxGlyph, StoreKindGlyph } from '../machines/icons.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { BucketGlyph } from '../storage/parts.tsx'
-import { shortDigest } from '../../shared/doctor.ts'
+import { confirms, parseId, type Kind, type Node, type Remedy, type RemedyRun, type Status, type VerifyRun } from '../../shared/doctor.ts'
+import { evidenceOf, labelOf, type Item, type Problem, type View } from './model.ts'
+import type { DoctorT } from './locale.ts'
+import type { Refused } from './use-doctor.ts'
 import css from './DoctorPage.module.css'
 
-export interface RowActions {
-  toggle(key: string): void
-  check(thing: Thing): void
-  full(thing: Thing): void
-  stop(thing: Thing): void
-  fix(thing: Thing, fix: RowFix): void
-  goTo(key: string): void
+// ---------------------------------------------------------------- words
+
+type Loose = (key: string, params?: Record<string, string | number>) => string
+export type Words = ReturnType<typeof wordsOf>
+
+export function wordsOf(t: DoctorT) {
+  const tt = t as unknown as Loose
+  const n = (key: string, count: number): string => (count === 1 ? tt(`${key}One`) : tt(key, { n: count }))
+  /** A LayerFS code as the locale words it, else as it came. */
+  const known = (prefix: string, code: string): string => {
+    const word = tt(`${prefix}${code}`)
+    return word === `${prefix}${code}` || !word ? code.replace(/_/g, ' ') : word
+  }
+  return {
+    t: tt,
+    n,
+    st: (s: Status | null): string => tt(`dpSt_${s ?? 'not_checked'}`),
+    kind: (k: string): string => known('dpKind_', k),
+    why: (r: string): string => known('dpWhy_', r),
+    safety: (s: string): string => known('dpSafety_', s),
+    layer: (l: string): string => known('dpLayer_', l),
+    ago: (at: number, now: number): string => {
+      const min = Math.floor((now - at) / 60000)
+      if (min < 1) return tt('dpAgoNow')
+      if (min < 60) return tt('dpAgoMin', { n: min })
+      if (min < 60 * 24) return tt('dpAgoHour', { n: Math.floor(min / 60) })
+      return tt('dpAgoDay', { n: Math.floor(min / 1440) })
+    },
+    took: (ms: number): string => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`),
+    /** A remedy's label: its steps' verbs, in order ("Settle and release"). */
+    remedyLabel: (remedy: Remedy): string => {
+      const verbs: string[] = []
+      for (const s of remedy.steps) {
+        const action = (s.args as { action?: unknown } | null)?.action
+        const verb = (typeof action === 'string' && action ? action : s.call.slice(s.call.indexOf('.') + 1)).replace(/[-_]+/g, ' ')
+        if (!verbs.includes(verb)) verbs.push(verb)
+      }
+      const text = verbs.join(tt('dpAnd'))
+      return text.charAt(0).toUpperCase() + text.slice(1)
+    },
+  }
 }
 
-export interface RowContext {
-  state: DoctorState
+// ---------------------------------------------------------------- marks
+
+const TONE: Record<Status, string> = { ok: 'ok', notice: 'notice', warning: 'warning', error: 'error', not_checked: 'nc' }
+
+/** A status dot: filled by status, a hollow ring for `not_checked` and for no result yet; spinning while checked. */
+export function Dot({ status, running }: { status: Status | null, running?: boolean }): ReactNode {
+  return <span className={css.dot} data-tone={running ? 'run' : status ? TONE[status] : 'nc'} aria-hidden="true" />
+}
+
+export function StatusWord({ status, w, children }: { status: Status | null, w: Words, children?: ReactNode }): ReactNode {
+  return <span className={css.word} data-tone={status ? TONE[status] : 'nc'}>{children ?? w.st(status)}</span>
+}
+
+/** A kind's 16 px line icon. */
+export function KindIcon({ kind, node }: { kind: Kind, node?: Node | undefined }): ReactNode {
+  if (kind === 'home') return <LayerfsGlyph size={16} mono />
+  if (kind === 'machine') return <MachineGlyph platform={String(node?.platform ?? '')} size={16} mono />
+  if (kind === 'store') return <StoreKindGlyph kind={String(node?.engine ?? 'sqlite')} size={16} mono />
+  if (kind === 'sandbox') return <SandboxGlyph size={16} />
+  return <BucketGlyph size={16} />
+}
+
+/** A node's tree facts, muted: what the records say about it. */
+export function factsOf(item: Pick<Item, 'kind' | 'node' | 'children' | 'counts'>, view: View | null, w: Words): string[] {
+  const n = item.node
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null)
+  const count = (list: string, kind: Kind) => {
+    const shown = view ? item.children.filter((c) => view.world.items.get(c)?.kind === kind).length : 0
+    const all = item.counts[list] ?? shown
+    return all ? w.n(`dpCount_${list}`, all) : null
+  }
+  const out: Array<string | null> = (() => {
+    switch (item.kind) {
+      case 'machine': return [s(n.platform), s(n.state), count('sandboxes', 'sandbox')]
+      case 'store': return [s(n.engine) && n.engine === 'sqlite' && s(n.machine) ? `sqlite · ${n.machine as string}` : s(n.engine), s(n.state), count('projects', 'project')]
+      case 'sandbox': return [s(n.machine), s(n.image), s(n.state), sandboxWorkspaces(item, view, w)]
+      case 'daemon': return [s(n.store)]
+      case 'workspace': return [s(n.project), s(n.branch)]
+      case 'worker': return [s(n.machine)]
+      case 'bucket': return [s(n.provider), s(n.state)]
+      default: return []
+    }
+  })()
+  return out.filter((x): x is string => !!x)
+}
+
+function sandboxWorkspaces(item: Pick<Item, 'children'>, view: View | null, w: Words): string | null {
+  if (!view) return null
+  let all = 0
+  for (const d of item.children) {
+    const daemon = view.world.items.get(d)
+    if (daemon?.kind !== 'daemon') continue
+    all += daemon.counts.workspaces ?? daemon.children.length
+  }
+  return all ? w.n('dpCount_workspaces', all) : null
+}
+
+// ---------------------------------------------------------------- not checked
+
+/** "Not checked: blocked by <dependency>" (linked) or its reason. */
+export function NotChecked({ node, w, go }: { node: Node, w: Words, go(id: string): void }): ReactNode {
+  const by = node.blocked_by
+  if (by && typeof by === 'object') {
+    const kind = Object.keys(by).find((k) => k !== 'status')
+    const name = kind ? by[kind] : null
+    const id = kind && name ? `${kind}:${name}` : null
+    const place = id && ['machine', 'store', 'sandbox', 'bucket'].includes(kind!)
+    return (
+      <span className={css.nc}>
+        {w.t('dpBlockedBy')}{' '}
+        {place ? <button type="button" className={css.link} onClick={(e) => { e.stopPropagation(); go(id!) }}>{w.kind(kind!)} {name}</button>
+          : <span>{kind ? `${w.kind(kind)} ${name ?? ''}` : ''}</span>}
+      </span>
+    )
+  }
+  return <span className={css.nc}>{w.t('dpNotChecked', { reason: w.why(String(node.reason ?? 'incomplete')) })}</span>
+}
+
+// ---------------------------------------------------------------- a row
+
+export interface RowProps {
+  item: Item
+  view: View
   w: Words
-  ts?: StorageT | undefined
-  storeJob?: ((store: string) => StorageJob | undefined) | undefined
-  onJobRetry?: ((job: StorageJob) => void) | undefined
-  onJobDismiss?: ((job: StorageJob) => void) | undefined
-  open: Readonly<Record<string, boolean>>
-  flash: string | null
-  /** Ticks while a Full check runs (its elapsed time). */
-  now: number
-  on: RowActions
+  /** The finding box's state and actions. */
+  remedyOf(node: string): RemedyRun | null
+  refused: Readonly<Record<string, Refused>>
+  go(id: string): void
+  remedy(node: string, remedy: Remedy, confirm?: string): void
+  /** A project row's Verify data, and its last or running Verify. */
+  verify?: (() => void) | undefined
+  verifyRun?: VerifyRun | undefined
+  /** This row links to its own place. */
+  link?: boolean
+  /** "This <kind>": the node's own verdict, not its rollup. */
+  self?: boolean
 }
 
-/** A Workspace is a Branch mounted in a Sandbox. */
-function BranchGlyph({ size = 15 }: { size?: number }): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <circle cx="4.6" cy="3.8" r="1.6" /><circle cx="4.6" cy="12.2" r="1.6" /><circle cx="11.4" cy="5.4" r="1.6" /><path d="M4.6 5.4v5.2M11.4 7c0 2.6-6.8 1.4-6.8 3.6" />
-    </svg>
-  )
-}
-
-/** A row's kind icon. Brand marks draw in the text colour: on this page colour is kept for state. */
-export function KindGlyph({ thing }: { thing: Thing }): ReactNode {
-  if (thing.kind === 'home') return <LayerfsGlyph size={16} />
-  if (thing.kind === 'machine') return <MachineGlyph platform={thing.platform ?? ''} size={thing.platform === 'lima' ? 13 : 15} mono />
-  if (thing.kind === 'store') return <StoreKindGlyph kind={thing.engine ?? 'sqlite'} size={15} mono />
-  if (thing.kind === 'project') return <LayerfsGlyph size={15} mono />
-  if (thing.kind === 'sandbox') return <SandboxGlyph size={15} />
-  if (thing.kind === 'workspace') return <BranchGlyph />
-  return thing.provider === 'r2' || thing.provider === 'minio' ? <BucketProviderGlyph provider={thing.provider} size={15} mono /> : <BucketGlyph size={15} />
-}
-
-/** A button of the page: a DSH Button that says why when it cannot be pressed. */
-export function Btn({ fid, tip, onPress, off, busy, variant = 'outline', width, label, className, settle, children }: {
-  fid: string
-  /** Click safety for a button that changes something (a fix): presses are keyed to this and dropped while it has just appeared or changed. */
-  settle?: string | undefined
-  tip: TipData
-  onPress(): void
-  off?: boolean
-  busy?: boolean
-  variant?: 'outline' | 'primary'
-  width?: 'check' | 'full' | 'copy' | 'all'
-  label?: string | undefined
-  className?: string
-  children: ReactNode
-}): ReactNode {
-  const { props, showNow, hide } = useTip(tip)
-  const guard = usePressGuard(settle ?? fid, settle ? undefined : 0)
-  return (
-    <Button variant={variant} size="sm" className={clsx(css.btn, className)} data-w={width} data-variant={variant} data-fid={fid} aria-label={label}
-      aria-busy={busy || undefined} aria-disabled={busy || off || guard.settling || undefined} data-settling={guard.settling ? '' : undefined} {...props}
-      onClick={guard((e: MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation()
-        // it cannot be pressed now: its tip says why, and nothing happens
-        if (busy || off) showNow(e.currentTarget)
-        else { hide(); onPress() }
-      })}>
-      {children}
-    </Button>
-  )
-}
-
-/** A row's state (and the page's headline) as the plugin's Signal. */
-export const SIGNAL: Record<string, SignalState> = { ok: 'ok', run: 'ongoing', nc: 'idle', notice: 'warning', problem: 'error' }
-
-/**
- * A status: the plugin's Signal (its dot; the reason, checks and commands in
- * its hover card, opened by pointer or keyboard focus) and the status word.
- */
-export function StatusSignal({ fid, st, stopped, tip, said, className, size, children }: { fid: string, st: string, stopped?: boolean | undefined, tip: TipData, said?: string | undefined, className?: string, size?: number, children: ReactNode }): ReactNode {
-  return (
-    <span className={clsx(css.sig, className)} data-st={st} data-stopped={stopped ? '' : undefined}>
-      <Signal state={stopped ? 'idle' : SIGNAL[st] ?? 'idle'} size={size} fid={fid} title={tip.title} anchorText={children} label={said ? `${tip.title}: ${said}` : tip.title} detail={<span className={css.sigCard}><TipBody tip={tip} /></span>} />
-    </span>
-  )
-}
-
-function Marks({ fid, room, marks, w }: { fid: string, room: number, marks: readonly CheckMark[] | null, w: Words }): ReactNode {
-  const tip: TipData | null = marks ? { title: w.n('dpChecks', marks.length), checks: w.tipChecks(marks) } : null
-  const { props, showNow } = useTip(tip)
-  const style = { '--n': Math.max(room, marks?.length ?? 0) } as CSSProperties
-  if (!marks) return <span className={css.marks} style={style} />
-  const label = `${w.n('dpChecks', marks.length)}: ${marks.map((c) => `${w.checkName(c)} ${w.checkText(c)}`).join(', ')}`
-  return (
-    <button type="button" className={css.marks} style={style} data-fid={fid} aria-label={label} {...props} onClick={(e) => { e.stopPropagation(); showNow(e.currentTarget) }}>
-      {marks.map((c, i) => <span key={i} className={css.mkSlot}>{markDot(c.r)}</span>)}
-    </button>
-  )
-}
-
-function Copy({ fid, text, w }: { fid: string, text: string, w: Words }): ReactNode {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  return (
-    <Btn fid={fid} width="copy" label={w.t('dpCopyLabel')} tip={{ title: w.t('dpCopyLabel'), lines: [w.t('dpCopyTip')] }}
-      onPress={() => {
-        void navigator.clipboard?.writeText(text).catch(() => {})
-        setCopied(true)
-        clearTimeout(timer.current)
-        timer.current = setTimeout(() => setCopied(false), 1400)
-      }}>
-      {copied ? w.t('dpCopied') : w.t('dpCopy')}
-    </Btn>
-  )
-}
-
-/** One check of the detail: a small signal of its own, whose tip says what the check is. */
-function CheckLine({ fid, c, w }: { fid: string, c: CheckMark, w: Words }): ReactNode {
-  const { props, showNow } = useTip({ title: w.checkName(c), mark: c.r, lines: [whatOf(c.check)] })
-  return (
-    <li>
-      <button type="button" className={css.chk} data-fid={fid} {...props} onClick={(e) => { e.stopPropagation(); showNow(e.currentTarget) }}>
-        {markDot(c.r)}<code>{w.checkName(c)}</code>
-      </button>
-      <span className={css.res}>{w.checkText(c)}</span>
-    </li>
-  )
-}
-
-/** A thing's key as an element id (no spaces: `aria-controls` lists ids). */
-const idOf = (key: string): string => key.replace(/[^A-Za-z0-9_-]/g, (c) => `.${c.charCodeAt(0).toString(16)}`)
-export const detailId = (key: string): string => `lfs-doc-d-${idOf(key)}`
-export const kidsId = (key: string): string => `lfs-doc-k-${idOf(key)}`
-
-/** A row's detail: the call, its checks, and the fix to copy. */
-export function Detail({ v, ctx }: { v: RowView, ctx: RowContext }): ReactNode {
-  const { w } = ctx
-  const x = v.thing, r = v.seen.r
-  // before any doctor has run: the checks its doctor makes, none made yet
-  const list: readonly CheckMark[] = r?.checks ?? quickChecks(x.kind).map((c) => ({ check: c.check, from: null, r: 'nc' as const, message: null, reason: null }))
-  const cmd = w.callFor(x, r?.coverage === 'full')
-  // the fix as LayerFS gave it: one line that runs as it is
-  const fix = v.fix && (v.ownTrouble || v.seen.st === 'run') ? v.fix.line : null
-  return (
-    <div className={css.detail} style={{ '--depth': v.depth } as CSSProperties} id={detailId(x.key)}>
-      <div className={css.cmdLine}>
-        <span className={css.lbl}>{w.t('dpDetailCall')}</span><code>{cmd}</code><Copy fid={`copycall:${x.key}`} text={cmd} w={w} />
-      </div>
-      <ul className={css.checks} aria-label={w.t('dpDetailChecks')}>
-        {list.map((c, i) => <CheckLine key={`${c.check}:${c.from ?? ''}:${i}`} fid={`chk:${x.key}:${i}`} c={c} w={w} />)}
-      </ul>
-      {fix ? (
-        <div className={css.cmdLine}>
-          <span className={css.lbl}>{w.t('dpDetailFix')}</span><code>{fix}</code><Copy fid={`copyfix:${x.key}`} text={fix} w={w} />
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/** The link from a waiting row to its root cause. */
-function Cause({ fid, by, ctx }: { fid: string, by: Thing, ctx: RowContext }): ReactNode {
-  const { w } = ctx
-  const name = w.nameOf(by)
-  return (
-    <a className={css.cause} href="#" data-fid={fid} aria-label={w.t('dpGoTo', { name })} onClick={(e) => { e.preventDefault(); e.stopPropagation(); ctx.on.goTo(by.key) }}>
-      <span className={css.dot}>{markDot(DOT[stateOf(ctx.state, by).st])}</span><span className={css.causeName}>{name}</span>
-    </a>
-  )
-}
-
-export function Row({ v, open, ctx }: { v: RowView, open: boolean, ctx: RowContext }): ReactNode {
-  const { state, w, on } = ctx
-  const x = v.thing, o = v.seen, key = x.key
-  const sigTip = w.sigTip(state, v)
-  const fixing = state.fixes[key]
-  const phase = w.stepWord(fixing?.step)
-  const waitsOn = causeOf(o, key)
-  const refusal = state.refusals[key]
-  const full = running(state, 'full', key)
-  const name = v.depth > 0 && x.kind === 'project' ? x.label : w.nameOf(x)
-  const fixLabel = w.fixLabel(v.fix)
-  const fact = o.st === 'run' || phase ? '' : w.fact(state, v)
-  const inside = w.inside(v)
-  const more: ReactNode[] = []
-  const acts: ReactNode[] = []
-  const stoppedNeutral = o.stopped && (o.st === 'ok' || o.st === 'nc')
-  const rowWord = stoppedNeutral ? '' : w.rowWord(v.word)
-  if (rowWord) more.push(<span key="word" className={css.word}>{rowWord}</span>)
-  if (waitsOn) more.push(<Cause key="cause" fid={`goto:${key}`} by={waitsOn} ctx={ctx} />)
-  else if (o.st === 'nc' && (o.why === 'waiting' || o.why === 'stopped') && o.byName) more.push(<span key="cause" className={css.fact}>{w.t('dpWaitingOn', { name: o.byName })}</span>)
-  if (v.fix?.button && !v.blocked) {
-    const off = fixing ? null : offWhy(state, x, 'fix', v.fix)
-    // an off button shows no command when the only fix stops by force: that line is copied from the detail, never run here
-    const forced = off?.why === 'sandboxes'
-    const after = kidsOf(state.world!, x).filter((k) => k.kind === 'store' || k.kind === 'sandbox').map((k) => w.callFor(k))
-    acts.push(
-      <Btn key="fix" variant={stoppedNeutral ? 'outline' : 'primary'} fid={`fix:${key}`} busy={!!fixing} off={!!off} onPress={() => on.fix(x, v.fix!)}
-        label={w.t('dpFixNamed', { fix: fixLabel, name: w.nameOf(x) })} settle={`${key}:${v.fix.line}:${o.st}:${off?.why ?? ''}`}
-        tip={{ title: fixLabel, lines: [w.offText(off) ?? w.t(x.kind === 'machine' ? 'dpFixThenMachine' : 'dpFixThen')], cmds: forced ? [] : [v.fix.line, `# ${w.t('dpCmdThen')}`, w.callFor(x.kind === 'project' && x.parent ? state.world!.by[x.parent] ?? x : x), ...(x.kind === 'machine' ? after : [])] }}>
-        {fixLabel}
-      </Btn>,
-    )
-    // the step the fix is at, after the button so the button never moves
-    if (phase) more.push(<span key="phase" className={css.phase}>{phase}</span>)
-  }
-  // a refused fix: the refusal as a signal beside the button, which is back and can be pressed again
-  if (refusal) {
-    const title = w.t('dpRefusedTitle', { fix: fixLabel || w.t('dpDetailFix') })
-    const said = [refusal.code, refusal.message].filter(Boolean).join(': ')
-    more.push(
-      <StatusSignal key="refused" fid={`refused:${key}`} st="notice" said={said} tip={{ title, lines: [said, w.t('dpRefusedNothing', { fix: fixLabel || w.t('dpDetailFix') })] }}>
-        {w.t('dpRefused')}
-      </StatusSignal>,
-    )
-  }
-  // a call the host has not started yet (UI pass 3 F12): it says it waits for its turn, with Stop, never a silent Checking
-  const waiting = full ? undefined : waitingRun(state, key, ctx.now)
-  if (waiting) {
-    more.push(
-      <span key="wait" className={css.live} data-waiting="">
-        <StatusSignal fid={`wait:${key}`} st="notice" tip={{ title: w.t('dpWaitingTurn'), lines: [w.t('dpWaitingTip')] }}>{w.t('dpWaitingTurn')}</StatusSignal>
-        <Btn fid={`stopwait:${key}`} label={w.t('dpStopWaitLabel', { name: w.nameOf(x) })} tip={{ title: w.t('dpStop'), lines: [w.t('dpStopWaitTip')] }} onPress={() => on.stop(x)}>{w.t('dpStop')}</Btn>
-      </span>,
-    )
-  }
-  if (full) {
-    more.push(
-      <span key="live" className={css.live}>
-        <span className={css.sr}>{w.t('dpElapsed')} </span><span className={css.elapsed}>{mmss(ctx.now - full.started)}</span>
-        <Btn fid={`stop:${key}`} label={w.t('dpStopLabel', { name: w.nameOf(x) })} tip={{ title: w.t('dpStop'), lines: [w.t('dpStopTip')] }} onPress={() => on.stop(x)}>{w.t('dpStop')}</Btn>
-      </span>,
-    )
-  }
-  const thin = more.length === 0 && !inside
-  if (fact) {
-    if (more.length > 0) more.push(<span key="sep" className={css.moreSep} aria-hidden="true">·</span>)
-    more.push(<span key="fact" className={css.fact} title={v.thing.image && fact.includes(shortDigest(v.thing.image)) ? v.thing.image : undefined}>{fact}</span>)
-  }
-  if (inside) more.push(<span key="inside" className={css.inside}>{markDot(v.inside.bad ? 'bad' : 'warn')}{inside}</span>)
-
-  if (v.canFull) {
-    const off = full ? null : offWhy(state, x, 'full')
-    acts.push(
-      <Btn key="full" width="full" fid={`full:${key}`} label={w.t('dpFullLabel', { name: w.nameOf(x) })} busy={!!full} off={!!off} onPress={() => on.full(x)}
-        tip={{ title: w.t('dpFull'), lines: [w.offText(off) ?? w.t(x.kind === 'project' ? 'dpFullProject' : 'dpFullBucket')], cmds: [w.callFor(x, true)] }}>
-        {w.t('dpFull')}
-      </Btn>,
-    )
-  }
-  if (v.canCheck) {
-    const mine = running(state, 'check', key)
-    const off = mine ? null : offWhy(state, x, 'check')
-    acts.push(
-      <Btn key="check" width="check" fid={`check:${key}`} label={w.t('dpCheckLabel', { name: w.nameOf(x) })} busy={!!mine} off={!!off} onPress={() => on.check(x)}
-        tip={{ title: w.t('dpCheck'), lines: [w.offText(off) ?? w.t(`dpCovers${x.kind.charAt(0).toUpperCase()}${x.kind.slice(1)}`)], cmds: [w.callFor(x)] }}>
-        {w.t('dpCheck')}
-      </Btn>,
-    )
-  }
-  const controls = open ? (v.folder ? `${kidsId(key)}${v.ownTrouble ? ` ${detailId(key)}` : ''}` : detailId(key)) : undefined
-  const room = (quickChecks(x.kind).length || 3) + (x.kind === 'project' || x.kind === 'bucket' ? 1 : 0)
-
-  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    // the tree: up, down, Home, End; right opens or goes to the first thing on it; left closes or goes to its parent
-    const panel = e.currentTarget.closest('[data-rows]')
-    if (!panel) return
-    const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-row]'))
-    const i = rows.indexOf(e.currentTarget)
-    const to = (el: HTMLElement | undefined | null) => { if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }) } }
-    if (e.key === 'ArrowDown') to(rows[i + 1])
-    else if (e.key === 'ArrowUp') to(rows[i - 1])
-    else if (e.key === 'Home') to(rows[0])
-    else if (e.key === 'End') to(rows[rows.length - 1])
-    else if (e.key === 'ArrowRight') { if (!open) on.toggle(key); else if (v.folder) to(rows[i + 1]) }
-    else if (e.key === 'ArrowLeft') { if (open) on.toggle(key); else if (x.parent) to(rows.find((el) => el.dataset.row === x.parent)) }
-    else return
-    e.preventDefault()
-  }
-
-  const sigLabel = w.rowStatus(v)
-
-  return (
-    <div className={css.line} data-key={key} data-depth={v.depth} data-st={o.st} style={{ '--depth': v.depth } as CSSProperties}
-      data-bare={!v.marks && !acts.length ? '' : undefined} data-flash={ctx.flash === key ? '' : undefined}
-      onClick={(e) => {
-        // the rest of a row opens it, as its name does
-        if ((e.target as HTMLElement).closest('button, a') || window.getSelection()?.toString()) return
-        on.toggle(key)
-      }}>
-      <button type="button" className={css.rowBtn} data-row={key} aria-label={`${name}, ${w.said(v, phase)}`} data-fid={`row:${key}`} aria-expanded={open} aria-controls={controls} onKeyDown={onKey}
-        onClick={(e) => { e.stopPropagation(); on.toggle(key) }}>
-        <span className={css.chev} aria-hidden="true" /><span className={css.ico}><KindGlyph thing={x} /></span>
-        <span className={css.name}>{name}</span>
-      </button>
-      <StatusSignal fid={`sig:${key}`} st={o.st} stopped={stoppedNeutral} tip={sigTip} said={(sigTip.lines ?? []).filter(Boolean).join(' ')}>{sigLabel}</StatusSignal>
-      <span className={css.more} data-thin={thin ? '' : undefined}>{more}</span>
-      <Marks fid={`marks:${key}`} room={room} marks={v.marks} w={w} />
-      <span className={css.acts}>{acts}</span>
-    </div>
-  )
-}
-
-/** A row, and under it when open: its own detail if it has trouble of its own, then what is on it. */
-export function Node({ thing, depth, ctx }: { thing: Thing, depth: number, ctx: RowContext }): ReactNode {
-  const open = !!ctx.open[thing.key]
-  const v = viewOf(ctx.state, thing, depth, open)
-  const job = thing.kind === 'store' ? ctx.storeJob?.(thing.name) : undefined
-  const jobBand = job && ctx.ts ? (
-    <div className={css.jobBand} style={{ '--depth': depth } as CSSProperties} data-doctor-job={job.store}>
-      <JobPanel job={job} compact t={ctx.ts} onRetry={() => ctx.onJobRetry?.(job)} onDismiss={() => ctx.onJobDismiss?.(job)} />
-    </div>
-  ) : null
-  if (!open) return <><Row v={v} open={false} ctx={ctx} />{jobBand}</>
-  if (!v.folder) return <><Row v={v} open ctx={ctx} />{jobBand}<Detail v={v} ctx={ctx} /></>
-  return (
+export function Row({ item, view, w, remedyOf, refused, go, remedy, verify, verifyRun, link, self }: RowProps): ReactNode {
+  const verdict = view.verdict(item.id)
+  const own = view.status(item.id)
+  const status = self || !item.children.length ? own : view.rollup(item.id)
+  const running = !!view.runFor(item.id)
+  const facts = factsOf(item, view, w)
+  const mono = item.kind === 'workspace' || item.kind === 'project' || item.kind === 'daemon' || item.kind === 'store_reach'
+  const finding = verdict && (own === 'error' || own === 'warning')
+  const verifying = verifyRun && (verifyRun.state === 'queued' || verifyRun.state === 'running')
+  const name = item.kind === 'home' ? w.t('dpHome') : labelOf(item)
+  const body = (
     <>
-      <Row v={v} open ctx={ctx} />
-      {jobBand}
-      {v.ownTrouble ? <Detail v={v} ctx={ctx} /> : null}
-      <div className={css.kids} role="group" id={kidsId(thing.key)} aria-label={ctx.w.t('dpOnGroup', { name: ctx.w.nameOf(thing) })}>
-        {v.kids.map((kid) => <Node key={kid.key} thing={kid} depth={depth + 1} ctx={ctx} />)}
-      </div>
+      <Dot status={status} running={running} />
+      <span className={css.rowName}>
+        <span className={clsx(css.name, mono && css.mono)}>{name}</span>
+        {own === 'not_checked' && verdict ? <NotChecked node={verdict} w={w} go={go} />
+          : <span className={css.facts}>{facts.join(' · ')}</span>}
+        {own === 'notice' && verdict?.check ? <code className={css.check}>{verdict.check}</code> : null}
+        {own === 'notice' && verdict?.message ? <span className={css.facts}>{verdict.message}</span> : null}
+      </span>
+      <span className={css.rowEnd}>
+        {verify ? (
+          <span className={clsx(css.rowVerify, verifying && css.shown)}>
+            <Button variant="outline" size="sm" aria-busy={verifying || undefined} title={w.t('dpVerifyTip', { name: item.name })}
+              onClick={(e: { stopPropagation(): void }) => { e.stopPropagation(); if (!verifying) verify() }}>
+              {verifying ? w.t('dpVerifyingStart') : w.t('dpVerify')}
+            </Button>
+          </span>
+        ) : null}
+        <StatusWord status={status} w={w} />
+        {link ? <span className={css.go} aria-hidden="true">›</span> : null}
+      </span>
     </>
   )
+  return (
+    <div className={css.rowWrap} data-id={item.id}>
+      {link ? (
+        <div role="link" tabIndex={0} className={clsx(css.row, css.rowLink)} aria-label={w.t('dpOpen', { name })}
+          onClick={() => go(item.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(item.id) } }}>
+          {body}
+        </div>
+      ) : <div className={css.row} tabIndex={verify ? -1 : undefined}>{body}</div>}
+      {finding ? <Finding id={item.id} node={verdict} w={w} run={remedyOf(item.id)} refused={refused[item.id]} remedy={remedy} /> : null}
+      {verifyRun && !self ? <VerifyResult run={verifyRun} w={w} compact /> : null}
+    </div>
+  )
 }
+
+// ---------------------------------------------------------------- the finding box
+
+export function Finding({ id, node, w, run, refused, remedy }: {
+  id: string
+  node: Node
+  w: Words
+  run: RemedyRun | null
+  refused?: Refused | undefined
+  remedy(node: string, remedy: Remedy, confirm?: string): void
+}): ReactNode {
+  const [confirming, setConfirming] = useState(false)
+  const tone = node.status === 'error' ? 'error' : 'warning'
+  const fix = node.remedy && Array.isArray(node.remedy.steps) && node.remedy.steps.length ? node.remedy : null
+  const evidence = evidenceOf(node.evidence)
+  const label = fix ? w.remedyLabel(fix) : ''
+  const busy = run?.state === 'running'
+  const press = () => {
+    if (!fix || busy) return
+    if (confirms(fix.safety)) setConfirming(true)
+    else remedy(id, fix)
+  }
+  if (confirming && fix) {
+    return <RemedyConfirm tone={tone} fix={fix} label={label} w={w} onCancel={() => setConfirming(false)} onRun={() => { setConfirming(false); remedy(id, fix, fix.safety) }} />
+  }
+  return (
+    <div className={css.finding} data-tone={tone}>
+      <div className={css.msg}>{node.message ?? node.check}</div>
+      <div className={css.meta}>
+        {node.check ? <code>{node.check}</code> : null}
+        {evidence.map((e, i) => <span key={i} className={css.ev} title={e.key}>{e.value}</span>)}
+      </div>
+      <div className={css.act}>
+        {fix ? (
+          <>
+            <Button variant="outline" size="sm" aria-busy={busy || undefined} aria-disabled={busy || undefined} onClick={press}>{label}</Button>
+            <span className={css.safety} data-safety={fix.safety} title={w.t(`dpSafetyTip_${fix.safety}`)}>{w.safety(fix.safety)}</span>
+            {run ? <RemedyLine run={run} w={w} /> : null}
+          </>
+        ) : node.no_fix_reason ? <span className={css.noFix}>{w.t('dpNoFix', { reason: node.no_fix_reason })}</span> : null}
+        {refused ? <span className={css.refused}>{w.t('dpRefused', { message: refused.message })}</span> : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A disruptive or destructive remedy's confirmation, in place of its finding
+ * box: the safety word and the remedy's `impact`, then Cancel and the action
+ * (amber for disruptive, red for destructive). No modal.
+ */
+export function RemedyConfirm({ tone, fix, label, w, onCancel, onRun }: { tone: 'error' | 'warning', fix: Remedy, label: string, w: Words, onCancel(): void, onRun(): void }): ReactNode {
+  return (
+    <div className={css.finding} data-tone={tone} data-confirm={fix.safety} role="group" aria-label={label}>
+      <div className={css.confirmLead}>
+        <span className={css.safety} data-safety={fix.safety}>{w.t('dpConfirmLead', { safety: w.safety(fix.safety) })}</span>
+      </div>
+      <div className={css.msg}>{fix.impact}</div>
+      <div className={css.act}>
+        <Button variant="outline" size="sm" autoFocus onClick={onCancel}>{w.t('dpConfirmCancel')}</Button>
+        {fix.safety === 'destructive'
+          ? <DangerButton size="sm" data-safety={fix.safety} onClick={onRun}>{label}</DangerButton>
+          : <Button variant="primary" size="sm" className={css.warnSolid} data-safety={fix.safety} onClick={onRun}>{label}</Button>}
+      </div>
+    </div>
+  )
+}
+
+function RemedyLine({ run, w }: { run: RemedyRun, w: Words }): ReactNode {
+  if (run.state === 'running') return <span className={css.progress}>{w.t('dpRemedyRunning', { step: run.steps[run.step] ?? '', n: run.step + 1, total: run.steps.length })}</span>
+  if (run.state === 'done') return <span className={css.progress}>{w.t('dpRemedyDone')}</span>
+  if (run.state === 'refused') return <span className={css.refused} role="alert">{w.t('dpRemedyRefused', { message: run.refusal?.message ?? run.refusal?.code ?? '' })}</span>
+  return <span className={css.refused} role="alert">{w.t('dpRemedyLost')}</span>
+}
+
+// ---------------------------------------------------------------- Home's problems
+
+export function ProblemEntry({ p, w, go }: { p: Problem, w: Words, go(id: string): void }): ReactNode {
+  return (
+    <div className={css.problem} data-id={p.id}>
+      <div className={css.path}>
+        {p.path.map((step, i) => (
+          <span key={step.id}>
+            {i ? <span className={css.sep}> › </span> : null}
+            {step.link ? <button type="button" className={css.link} onClick={() => go(step.id)}>{w.kind(step.kind)} {step.label}</button>
+              : <span>{w.kind(step.kind)} {step.label}</span>}
+          </span>
+        ))}
+      </div>
+      <div className={css.problemLine}>
+        <span className={css.msg}>{p.message ?? (p.status === 'not_checked' ? '' : p.check)}</span>
+        <StatusWord status={p.status} w={w} />
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Verify data
+
+/** A Verify's outcome: its layers, its problems with what reaches them, and how many more there are. */
+export function VerifyResult({ run, w, compact }: { run: VerifyRun, w: Words, compact?: boolean }): ReactNode {
+  if (run.state === 'queued' || run.state === 'running') {
+    if (!compact) return null
+    return <div className={css.verifyLine}>{verifyingWords(run, w)}</div>
+  }
+  if (run.state === 'failed') return <div className={clsx(css.verifyLine, css.refused)}>{w.t('dpVerifyFailed', { reason: w.why(run.failure?.reason ?? 'lost') })}</div>
+  const a = run.answer
+  if (!a) return null
+  const more = Math.max(0, a.problems_count - a.problems.length)
+  return (
+    <div className={clsx(css.verify, compact && css.verifyCompact)}>
+      {run.stopped ? <div className={css.verifyLine}>{w.t('dpVerifyCancelled')}</div> : null}
+      {a.layers.map((l) => (
+        <div key={l.layer} className={css.layer}>
+          <Dot status={l.status} />
+          <span className={css.rowName}>
+            <span className={css.name}>{w.layer(l.layer)}</span>
+            {l.status === 'not_checked' ? <span className={css.nc}>{w.t('dpNotChecked', { reason: w.why(l.reason ?? 'incomplete') })}</span>
+              : l.problems ? <span className={css.facts}>{w.n('dpLayerProblems', l.problems)}</span> : null}
+          </span>
+          <StatusWord status={l.status} w={w} />
+        </div>
+      ))}
+      {a.problems.map((p, i) => {
+        const reached = p.reached_by ?? []
+        const extra = Math.max(0, (p.reached_by_count ?? reached.length) - reached.length)
+        return (
+          <div key={`${p.check}:${p.object ?? i}`} className={css.finding} data-tone="error">
+            <div className={css.msg}>{p.message}</div>
+            <div className={css.meta}>
+              <code>{p.check}</code>
+              {p.object ? <code title="object">{p.object}</code> : null}
+              <span>
+                {reached.length ? <>{w.t('dpReachedBy')} {reached.map((r) => `${r.project} · ${r.branch}`).join(', ')}{extra ? ` ${w.t('dpReachedByMore', { n: extra })}` : ''}</>
+                  : w.t('dpNotReached')}
+              </span>
+            </div>
+          </div>
+        )
+      })}
+      {more ? <div className={css.verifyLine}>{w.n('dpProblemsMore', more)}</div> : null}
+    </div>
+  )
+}
+
+export function verifyingWords(run: VerifyRun, w: Words): string {
+  const p = run.progress
+  if (!p) return w.t('dpVerifyingStart')
+  const phase = w.layer(p.phase)
+  return p.total ? w.t('dpVerifying', { phase, done: p.done, total: p.total }) : w.t('dpVerifyingNoTotal', { phase, done: p.done })
+}
+
+/** The kind of a node's id, for rows that need it. */
+export const kindOf = (id: string): Kind | null => parseId(id)?.kind ?? null

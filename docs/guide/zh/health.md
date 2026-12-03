@@ -1,125 +1,92 @@
-<!-- source: 5a9d5f461de5 -->
+<!-- source: eb17726b1a36 -->
 # 诊断
 
 > **位置：** `LayerFS › 诊断` · **打开方式：** Center [导航栏](components.md#nav-bar)上的诊断按钮（盾牌图标）；机器、Store 或 Sandbox 页面上的 **诊断**（Diagnose） · **源码：** 见文末
-
-当前入口下方的详情图来自早期演示环境。
 
 ![1 诊断、2 日志和 3 设置（隔离测试数据）](../img/home-navigation.png)
 
 *隔离测试数据。*
 
-诊断页把整个 LayerFS 主目录画成一棵树（这次安装、它的机器、Store、项目、Sandbox 和备份存储桶），
-并显示 LayerFS 的诊断最近一次对每一项说了什么。觉得哪里不对劲时就来这里：检查一下，
-再运行 LayerFS 为它给出的那一条修复。打开页面本身不会运行任何诊断：在你按下 **检查**（Check）、
-**完整检查**（Full check）或 **全部检查**（Check all）之前，每一行都显示 **未检查**（Not checked）。
+诊断页把 LayerFS 主目录分成若干位置（主目录本身、它的机器、Store、Sandbox 和存储桶），
+并显示 LayerFS 的诊断最近一次对其中每个节点说了什么。每条发现都写明原因、证据和一个
+安全的下一步。这一页自己不保存任何检查清单：它显示的一切都来自 LayerFS 的 `tree`、
+`doctor` 和 `verify` 回答（[DESIGN-doctor.md](../../design/DESIGN-doctor.md)）。打开页面不会运行任何诊断。
 
-![诊断页（带编号）](../img/health-overview.png)
-
-| # | 组件 | 说明 |
-|---|---|---|
-| 1 | 标题行 | 主目录里最糟的状况：**一切正常**（All clear）、**没有问题**（No problems）、***n* 条提示**（*n* notices）、***n* 个问题**（*n* problems）、**未检查**（Not checked）、**正在检查 *i*/*n***（Checking *i* of *n*），下方是计数（**11 项正常 · 1 条提示**，11 OK · 1 notice） |
-| 2 | **全部检查**（Check all） | 把每个诊断各运行一次，并行进行 |
-| 3 | 本安装 | **LayerFS *version***：主目录这一行（安装、主目录文件夹、可用磁盘） |
-| 4 | 分类标签页 | **机器**（Machines） · **Store**（Stores） · **项目**（Projects） · **Sandbox**（Sandboxes） · **备份**（Backups），每个都带计数，以及一个表示其中最糟一行的圆点 |
-| 5 | 一行 | 名称、状态词、相关信息；展开后是它上面的东西。状态词本身前面没有圆点 |
-| 6 | 检查标记 | 上次诊断做过的每项检查各一个圆点：绿色通过，琥珀色提示，红色失败，灰色未检查 |
-| 7 | **检查**（Check） | 运行这一行的诊断 |
-| 8 | **刷新**（Refresh） | 在页头里、**全部检查** 左边：重新读取这棵树（这一页不显示导航栏的刷新按钮） |
-
-页面上方是[导航栏](components.md#nav-bar)：`主页 › 诊断`。
+本页的截图待重新生成（`tools/guide/shots/health.mjs`）。
 
 ## 布局
 
-从上到下依次是：标题行和 **全部检查**（Check all）及本页的 **刷新**（Refresh）、主目录这一行、分类标签页、当前标签页的各行。
-点一行的箭头（或点它的名字）就能展开，看到它的详情和直接挂在它上面的东西，所以一个
-Store 既能在它所在的机器下面找到，也能在 Store 标签页里找到。之前的检查结果由主机保存，
-所以页面打开或重新连上时会直接显示它们。
+两栏：左边是位置栏，右边是所选位置。
 
-## 主体
+| 部分 | 说明 |
+|---|---|
+| 位置栏 | **主目录**（Home，它的文件夹），然后是 **机器**（Machines）、**Store**（Stores，PostgreSQL 和 sqlite 放在一起；sqlite Store 会写出它的机器）、**Sandbox**（Sandboxes）和 **存储桶**（Buckets）。每个位置一个圆点：它的汇总，即其下最糟的状态。LayerFS 截到 20 项的列表以 **还有 *n* 个**（*n* more）结尾 |
+| 页头 | 位置的图标和名称、它在树里的信息（引擎或平台、状态、数量）、用文字写的汇总（**2 个错误**、**1 个警告**、**正常**、**未检查**）、**检查**（Check），Store 上还有 **校验数据**（Verify data）。主目录的页头还写明上次检查的时间和用时 |
+| **此 *类型***（This *kind*） | 一行：节点自己的结论 |
+| 子项 | 按类型分组。机器：**Worker**、**Sandbox**、**此处的 Store**（Stores here）、**可达**（Reaches）。Store：**可从这些机器访问**（Reached from）、**项目**（Projects）。Sandbox：**守护进程**（Daemons）、**Workspace**。主目录：**问题**（Problems） |
 
-每一行回答的是“它健康吗？不健康的话，怎么修？”。这棵树只来自记录
-（`home get --with tree --detail`，读取，2 秒内所有读者共用一次结果）；每次检查是一次
-LayerFS 诊断调用，只尝试一次，并随着进度逐项报告。
+列表里的机器、Store 和 Sandbox 链接到它们自己的位置（`›`）。Worker、守护进程、Workspace、
+项目和可达项是所在位置的行。
 
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|
-| 树 | 主目录里的机器、Store、项目、Sandbox（含 Workspace）和存储桶 | 展开一行 → 它的详情和它上面的东西 | `GET /api/doctor/tree` → `home get --with tree --detail` (读取) | **正在读取记录…**（Reading the records…）；**无法读取记录**（The records could not be read），带 **重试**（Try again）；**当前 LayerFS 版本暂不支持诊断视图**（This LayerFS has no Doctor yet，2.0 之前的运行时） |
-| 保存的结果 | 每一行最近一次的结果 | — | `GET /api/doctor/results`（不调用 LayerFS：主机内存） | |
-| **全部检查**（Check all） | | 按下 → 每个诊断各运行一次：`home doctor`，每个 Store 一次 `store doctor`，每个 Sandbox 一次 `sandbox doctor`（主目录诊断会快速检查每台机器、每个 PostgreSQL Store 和每个存储桶） | `home doctor`、`store doctor <store>` ×n、`sandbox doctor <sandbox>` ×n (读取) | 运行期间显示忙碌；完整检查或修复运行时不可用（提示会说明原因）。不包括：已停止或有故障的机器上的一切，以及项目数据。提示消息 **全部检查已完成**（Check all finished） |
-| **检查**（Check） | 它的提示说明会检查哪些内容，以及具体调用 | 按下 → 运行这一行的诊断；上面有东西的行会自动展开，让结果出现在眼前 | 主目录：`home doctor`；机器：`machine doctor <m>`；Store：`store doctor <s>`；项目：`project doctor <s/p>`；Sandbox：`sandbox doctor <b>`（也包括它的 Workspace）；存储桶：`backup doctor <b>` (读取) | **检查中**（Checking）；另一个调用占着它的执行机会时显示 **等待开始**（Waiting to start），带 **停止**（Stop） |
-| **完整检查**（Full check） | 只有项目和存储桶有 | 按下 → 深度检查：项目会读取它的分支能到达的所有内容（可能要几分钟）；存储桶会写入一个小对象再删掉 | `project doctor <s/p> --full`、`backup doctor <b> --full` | 运行时显示已用时间和 **停止**（Stop）；**完整检查在 *time* 时被停止。**（Full check stopped at *time*.） |
-| **停止**（Stop） | | 按下 → 结束这个诊断的进程；不写入任何东西 | —（由主机结束 CLI 进程） | 这一行保留上一次的结果 |
-| 状态词 | **正常**（OK）、**提示**（Notice）、**问题**（Problem）、**检查中**（Checking）、**未检查**（Not checked）、**已停止**（Stopped）、**无法检查**（Could not check） | 悬停 → 检查时间、数据读取 / 写入测试的时间、为什么在等待 | — | **无法检查**：**已超时。**（Timed out.）、**忙：另一个调用正占用它。**（Busy: another call was holding it.）、**回复丢失。**（The reply was lost.） |
-| 等待原因 | **正在等待 *name***（waiting on *name*），带链接 | 点击 → 跳到那一行（必要时切换标签页） | — | 已停止的机器下面的行都在等待这台机器 |
-| 详情（展开的行） | **调用**（Call，诊断用的命令，带 **复制**，Copy）、各项检查及其 **通过**（passed） / **提示**（notice） / **失败**（failed） / **未检查**（not checked）和 LayerFS 的说明、**修复**（Fix，修复命令行，带 **复制**，Copy） | **复制**（Copy） → 命令进入剪贴板；不运行任何东西 | — | 还没检查过时：列出它会做的快速检查 |
-| 修复按钮 | LayerFS 给出的那一条修复，显示在行上：**启动**（Start）、**重启工作进程**（Restart worker）、**删除项目**（Delete project）、**立即备份**（Back up now） | 按下 → 运行修复，然后再检查一次 | 见[修复](#fixes) | 运行时显示忙碌；**被拒绝**（Refused，琥珀色），附 LayerFS 给的原因；提示消息 ***name* 已就绪**（*name* is ready）、***name* 已删除**（*name* was deleted）、***name* 已备份**（*name* was backed up）、***fix* 被拒绝：*name***（*fix* refused: *name*） |
+## 行和状态
 
-![Store 标签页上的 guide-notes：检查、提示和修复](../img/health-store.png)
+`● 名称  信息  检查项  状态 ›`
 
-展开后（1），一个 Store 会显示它的 **调用**（Call，3）`layerfs store doctor guide-notes`，以及它的六项
-检查。这里 `store.backups` 是一条提示：*它在 guide-backups 里的备份落后了*，所以这一行显示
-**提示 · 备份落后**（Notice · Backup behind），并给出 **立即备份**（Back up now，2）。按钮的提示列出了它会运行的命令：
-先 `layerfs backup create guide-notes guide-backups`，再 `layerfs store doctor
-guide-notes`。**修复**（Fix）这一行（4）就是同一条命令，可以复制。
+| 状态 | 圆点 | 含义 |
+|---|---|---|
+| **正常**（OK） | 实心绿色 | 已检查，没有发现 |
+| **提示**（Notice） | 实心蓝色 | 值得知道（例如一台停止的机器）；它的检查项和消息留在行里 |
+| **警告**（Warning） | 实心琥珀色 | 行下方有一个发现框 |
+| **错误**（Error） | 实心红色 | 行下方有一个发现框 |
+| **未检查**（Not checked） | 空心圆环 | *未检查：被* 某个依赖 *阻塞*（带链接），或写明原因：超时、忙、结果丢失、不完整、已取消 |
 
-![项目：完整检查和检查](../img/health-projects.png)
+位置的圆点是它的汇总，由重到轻：错误、警告、未检查、提示、正常。还没有任何结果时，位置显示 **未检查**。
 
-### 修复
+**问题**（主目录）列出上次结果里的每个错误和警告，以及每个因某种原因未检查的节点：一条通往
+它所在位置的链接路径和 LayerFS 的消息。被别的节点阻塞的节点不列出，列出的是阻塞它的那个。
 
-只有当某份报告或记录恰好为这一项给出了修复命令，而且是下面这四种之一时，页面才会去运行它。
-其他修复命令都只是一行可复制的文字。
+## 发现和补救
 
-| 修复 | 何时给出 | 运行 | 然后 | 撤销 |
-|---|---|---|---|---|
-| **启动**（Start） | 机器已停止（无论是否有意） | `machine start <m>` | `machine doctor <m>`，以及它上面的东西 | `machine stop` |
-| **重启工作进程**（Restart worker） | 机器的 worker 版本过旧（`machine.worker.compatibility`） | 先 `machine stop <m>`，再 `machine start <m>` | 这台机器的各项检查 | — |
-| **删除项目**（Delete project） | 项目的记录里有它，但它的 Store 没有列出它（`project.listed`） | 确认后运行 `project delete <s/p>` | 它所在 Store 的诊断 | 无 |
-| **立即备份**（Back up now） | Store 在某个存储桶里的备份落后了（`store.backups`） | `backup create <store> <bucket> [--file]`（作为一个存储任务；沿用已关联的自定义文件名，并在对应 Store 行下方显示同款紧凑[任务卡片](components.md#job-card)） | `store doctor <store>` | — |
+发现框显示 LayerFS 的 `message`、它的 `check` 和 `evidence` 值（悬停在某个值上可看到它的键），然后是以下之一：
 
-![执行「立即备份」后在 Store 行下方显示的紧凑任务卡片](../img/health-store-job.png)
+| 下一步 | 会发生什么 |
+|---|---|
+| 补救按钮 | 按钮文字是各步骤的动词（**Settle and release**），旁边是它的安全级别。**read** 和 **safe** 按下即运行。**disruptive** 和 **destructive** 会把发现框变成一个确认：补救的影响、**取消**（Cancel）和操作按钮（琥珀色，destructive 为红色）；不弹出对话框 |
+| **暂无修复：*原因***（No fix yet: *reason*） | LayerFS 证明没有补救；原因写明该怎么手动处理 |
 
-每一步只尝试一次。被拒绝是确定的结果（什么都没变；再按一次按钮会重试）；而回复丢失时，
-操作可能已经成功，所以不会自动再运行一次：检查这一行，看看它现在是什么状态。
+补救的各步骤按顺序作为 LayerFS 调用表里的调用，经由主机运行（`POST /api/doctor/remedies`）。
+Shell 的 `fix` 行从不运行。最后一步之后，节点的诊断会再运行一次。某一步被拒绝时，补救以
+LayerFS 的原话结束；回复丢失时它可能已经生效，所以不会再运行一次：先检查，再重试。
 
-## 变体
+## 检查和校验数据
 
-- **机器**：每台机器显示 LayerFS 为它这一类运行的检查；主机的检查包括其 worker 保留的写入结果，
-  Docker 或 Lima 机器的检查经由它的 worker 进行。
-- **Sandbox**：Workspace 由它所在 Sandbox 的诊断来检查（**从未检查。由其 Sandbox 检查。**，Never checked. Its
-  Sandbox checks it.）。
-- **存储桶**：**完整检查**（Full check）还会写入并删除一个小测试对象。
-- 记录里什么都没有的标签页显示 **记录中暂无此类项目。**（Nothing of this kind is on record.）
+| 控件 | 按下 → | LayerFS 调用 | 运行期间 |
+|---|---|---|---|
+| **检查**（Check） | 所选位置及其下一切的诊断 | `<kind> doctor --detail --full --progress`（`workspace`、`project` 不带 `--full`；存储桶的是 `backup doctor`） | **正在检查 · *阶段* · *done*/*total***（Checking · *phase* · *done* of *total*）和 **停止**（Stop）；每个节点完成时圆点随之变化。**停止** 会保留已到达的部分（**已停止：显示已到达的部分。**） |
+| **校验数据**（Verify data） | Store（页头）或项目（行上，悬停或聚焦时）的数据，读取并检查；不做任何更改 | `store verify --progress`、`project verify --progress` | **正在校验 · *层* · *done*/*total***（Verifying · *layer* · *done* of *total*）和 **取消**（Cancel）。之后是每一层（**物理**、**结构**、**内容**）、每个问题及其检查项、对象和能到达它的分支，以及还有多少个。没有到达的层是 **未检查**，从不算作问题 |
 
-## 在此打开的对话框
+主机保存每个位置的上次结果，所以重新打开页面时不运行任何东西就能显示它们。
 
-| 对话框 | 打开方式 | 作用 | LayerFS 调用 | 撤销 |
-|---|---|---|---|---|
-| **删除 *project*？**（Delete *project*?） | 项目行上的 **删除项目**（Delete project） | *记录中有这个项目，但其 Store 并未列出它。这会运行 `layerfs project delete <s/p>`。* **取消**（Cancel） · **删除项目**（Delete project） | `project delete <s/p>`，然后运行该 Store 的诊断 | 无 |
+| 路由 | LayerFS 调用 |
+|---|---|
+| `GET /api/doctor/tree` | `home get --with tree --detail`（只读记录） |
+| `GET /api/doctor/tree/<kind>/<name>` | `machine tree`、`store tree`、`sandbox tree`，带 `--full --detail` |
+| `GET /api/doctor/results` | 无：主机保存的内容 |
+| `POST /api/doctor/runs`、`/runs/<id>/stop` | 各诊断；停止发送 SIGTERM |
+| `POST /api/doctor/remedies` | 补救的各步骤，然后是节点的诊断 |
+| `POST /api/doctor/verifies`、`/verifies/<id>/stop` | `store verify`、`project verify`；取消发送 SIGTERM |
 
-示例数据里没有哪个项目从它的 Store 中丢失，所以这个[确认对话框](components.md#confirm-dialog)
-没有截图。
-
-## 状态与信号
-
-- 种类标签页上的圆点：里面有东西出了问题（红色）、有提示（琥珀色）、未检查
-  （灰色）或正在检查；它的提示会统计正在检查、已停止和无法检查的数量。
-- 机器上的 **内有 1 条提示**（1 notice inside）：它上面某样东西有提示；展开这一行看看。
-- **无法检查 *name*：*reason***（Could not check *name*: *reason*）提示消息：诊断没有回应（超时、忙，或者
-  回复丢失）。再按一次 **检查**（Check）。
-- **等待开始**（Waiting to start）：这个 Store 上的另一个 LayerFS 调用占着执行机会；**停止**（Stop）会结束
-  等待。
+状态：**正在读取主目录…**；**无法读取主目录** 和 **重试**；**此 LayerFS 没有诊断树**（LayerFS 缺少
+`machine tree`、`store verify` 和 `workspace doctor`）。
 
 ## 接下来
 
-- [机器](machine.md)、[Store](store.md)、[Sandbox](sandbox.md)、[存储桶](bucket.md)：
-  各行对应的页面（它们的 **诊断**（Diagnose）会打开本页）。
-- [日志](logs.md)：本页运行过的诊断和修复调用。
-- [组件](components.md#fix-buttons)：其他地方的修复按钮。
+- [机器](machine.md)、[Store](store.md)、[Sandbox](sandbox.md)、[存储桶](bucket.md)：它们的 **诊断**
+  会启动该位置的诊断并在此页打开它。
+- [日志](logs.md)：此页运行过的诊断、校验和补救调用。
 
 ## 源码
 
-`src/client/doctor/`：`DoctorPage.tsx`、`Doctor.tsx`、`Row.tsx`、`checks.ts`（每种诊断的
-检查项）、`tips.tsx`、`model.ts`、`use-doctor.ts`、`words.ts`、`locale.ts`。主机端：
-`src/host/routes/doctor.ts`（`/api/doctor/tree`、`/results`、`/runs`、`/runs/:id/stop`、
-`/fixes`）、`src/shared/doctor.ts`（`doctorArgv`、`parseFix`）。
+`src/client/doctor/`：`DoctorPage.tsx`（位置栏、页头、各分组）、`Row.tsx`（行、发现框、补救确认、
+问题、校验）、`model.ts`（结论、汇总、分组）、`use-doctor.ts`（调用和事件）、`Doctor.tsx`（诊断按钮）、
+`locale.ts`。主机：`src/host/routes/doctor.ts`。共享：`src/shared/doctor.ts`。

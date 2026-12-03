@@ -503,9 +503,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const pageOf = (id: TabId): ReactNode => {
     if (id === 'health') {
       return (
-        <HealthView api={api} t={doctorT} ts={t} refreshKey={pageRefresh}
-          jobs={jobs} dismissed={dismissed} now={now}
-          onRetry={(j) => { dismiss(j.id); act(() => retry(j)) }} onDismiss={(j) => dismiss(j.id)} />
+        <HealthView api={api} t={doctorT} ts={t} refreshKey={pageRefresh} />
       )
     }
     if (id === 'logs') return <LogsPage refreshKey={pageRefresh} api={api} t={more.logs} />

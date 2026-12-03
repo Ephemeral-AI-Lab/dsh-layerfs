@@ -9,13 +9,13 @@ import { useState, type ReactNode } from 'react'
 import { Button, IconInspectOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { useMachinesContext } from '../machines/context.tsx'
-import type { ThingKind } from '../../shared/doctor.ts'
+import type { Kind } from '../../shared/doctor.ts'
 import type { DoctorT } from './locale.ts'
 
 /** What a Diagnose button checks: the home, or one machine, Sandbox, Store or bucket. */
 export type DoctorTarget = 'host' | 'machine' | 'sandbox' | 'store.integrity' | 'store.connection' | 'backup.connection'
 
-const KIND: Record<DoctorTarget, ThingKind> = {
+const KIND: Record<DoctorTarget, Kind> = {
   host: 'home', machine: 'machine', sandbox: 'sandbox', 'store.integrity': 'store', 'store.connection': 'store', 'backup.connection': 'bucket',
 }
 

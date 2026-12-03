@@ -1,132 +1,170 @@
 /**
- * The one doctor answer of LayerFS 2.0 and the fix lines a client may run,
- * shared by the host route (`host/routes/doctor.ts`) and the Doctor page
- * (`client/doctor/`). Shapes follow the frozen call surface (`calls.json`:
- * `doctor`, `home.get` `with.tree`, `state_companions`). Pure: no I/O.
+ * LayerFS's `tree`, `doctor` and `verify` answers (layerfs-project#227 §3,
+ * LayerFS #896, #902, #897) as the Doctor page and its host route share them,
+ * and the refusal fix lines other pages run. Shapes follow the answers as
+ * they come (test/fixtures/doctor-examples.json holds real ones). Pure: no I/O.
  */
 
-/** What a doctor can name. A Workspace has no doctor of its own: its Sandbox checks it. */
-export type ThingKind = 'home' | 'machine' | 'store' | 'project' | 'sandbox' | 'workspace' | 'bucket'
-export const THING_KINDS: readonly ThingKind[] = ['home', 'machine', 'store', 'project', 'sandbox', 'workspace', 'bucket']
+// ---------------------------------------------------------------- nodes
 
-/** The kinds a doctor call takes, and the kinds that have a Full check. */
-export const DOCTOR_KINDS: readonly ThingKind[] = ['home', 'machine', 'store', 'project', 'sandbox', 'bucket']
-export const FULL_KINDS: readonly ThingKind[] = ['project', 'bucket']
+/** What a node is (§1.1). Each node names itself by its kind word (`{ "machine": "docker", … }`) and carries `id`, `<kind>:<name>`. */
+export type Kind = 'home' | 'machine' | 'worker' | 'sandbox' | 'daemon' | 'workspace' | 'store' | 'store_reach' | 'project' | 'bucket'
+export const KINDS: readonly Kind[] = ['home', 'machine', 'worker', 'sandbox', 'daemon', 'workspace', 'store', 'store_reach', 'project', 'bucket']
 
-/** The lists a node may carry, by the kind of what they hold. */
-export const CHILD_LISTS: Readonly<Record<string, ThingKind>> = {
-  machines: 'machine', stores: 'store', projects: 'project', sandboxes: 'sandbox', workspaces: 'workspace', buckets: 'bucket',
+/** The child lists a node may carry, by the kind they hold, in the answers' order. */
+export const LISTS: Readonly<Record<string, Kind>> = {
+  machines: 'machine', workers: 'worker', sandboxes: 'sandbox', daemons: 'daemon', workspaces: 'workspace',
+  stores: 'store', store_reaches: 'store_reach', projects: 'project', buckets: 'bucket',
 }
 
-export type Outcome = 'pass' | 'notice' | 'warning' | 'error' | 'not_checked'
+/** A node's own verdict and the rollup of its subtree. */
 export type Status = 'ok' | 'notice' | 'warning' | 'error' | 'not_checked'
-export type Severity = 'error' | 'warning' | 'notice'
-/** Why a check that was tried gave no verdict (R3). */
-export type CouldNotReason = 'timeout' | 'busy' | 'lost'
+/** From worst (§4): error, warning, not_checked, notice, ok. */
+export const WORST_FIRST: readonly Status[] = ['error', 'warning', 'not_checked', 'notice', 'ok']
+export const isStatus = (v: unknown): v is Status => typeof v === 'string' && (WORST_FIRST as readonly string[]).includes(v)
+/** The worse of two statuses; null stands for no verdict and loses to any. */
+export const worse = (a: Status | null, b: Status | null): Status | null =>
+  a === null ? b : b === null ? a : WORST_FIRST.indexOf(a) <= WORST_FIRST.indexOf(b) ? a : b
 
-export interface DoctorCheck { check: string, outcome: Outcome, from: string | null }
-/** `{ <machine|store|sandbox>: name, reason }`: the thing at the root of a block. */
+/** How much a remedy step changes (§2.4). */
+export type Safety = 'read' | 'safe' | 'disruptive' | 'destructive'
+export const SAFETIES: readonly Safety[] = ['read', 'safe', 'disruptive', 'destructive']
+/** Disruptive and destructive remedies confirm in place before they run. */
+export const confirms = (safety: Safety): boolean => safety === 'disruptive' || safety === 'destructive'
+
+/** One step of a remedy: a call of the call table (`store.repair-mount-holders`) and its arguments by the table's names. */
+export interface RemedyStep { call: string, args: Record<string, unknown>, argv?: string[] | null, safety: Safety }
+export interface Remedy { id: string, steps: RemedyStep[], safety: Safety, impact: string, proven_by?: string }
+
+/** `{ <kind>: name, status }`: the dependency that blocked a node. */
 export type BlockedBy = Record<string, string>
+/** Why a node was not checked when nothing blocked it. */
+export type Reason = 'timeout' | 'busy' | 'lost' | 'incomplete' | 'cancelled' | string
 
-/** One node of a report's `tree`: `{ <thing>: name, status, coverage, checks, blocked_by, reason, <child lists> }`. */
-export interface DoctorNode {
-  status: Status
-  coverage: 'none' | 'shallow' | 'full'
-  checks: DoctorCheck[]
-  blocked_by: BlockedBy | null
-  reason: CouldNotReason | null
+/** One node of a tree or doctor answer. Lists hold more nodes; `<list>_count` counts a list cut at 20. */
+export interface Node {
+  id?: string
+  status?: Status
+  rollup?: { status: Status } & Partial<Record<Status, number>>
+  check?: string | null
+  message?: string | null
+  evidence?: unknown
+  remedy?: Remedy | null
+  no_fix_reason?: string | null
+  blocked_by?: BlockedBy | null
+  reason?: Reason | null
+  state?: string | null
+  observed_at?: string
+  took_ms?: number
+  more?: boolean | null
   [key: string]: unknown
 }
 
-export interface DoctorFinding {
-  check: string
-  severity: Severity
-  message: string
-  fix: string | null
-  from: string | null
-  evidence?: unknown
-  [thing: string]: unknown
+/** A node's id: its `id`, else built from its kind word (the home's is `home`). */
+export function idOf(node: unknown): string | null {
+  if (!node || typeof node !== 'object') return null
+  const n = node as Record<string, unknown>
+  if (typeof n.id === 'string' && n.id) return n.id
+  for (const kind of KINDS) if (kind !== 'home' && typeof n[kind] === 'string' && n[kind]) return `${kind}:${n[kind] as string}`
+  return null
 }
 
-export interface NotChecked {
-  check: string | null
-  blocked_by: BlockedBy | null
-  reason: CouldNotReason | null
-  [thing: string]: unknown
+/** An id's kind and name (names never hold `:`, `/` or `@`, so the first `:` splits it, §1.1). */
+export function parseId(id: string): { kind: Kind, name: string } | null {
+  if (id === 'home') return { kind: 'home', name: '' }
+  const at = id.indexOf(':')
+  const kind = id.slice(0, at) as Kind
+  return at > 0 && KINDS.includes(kind) ? { kind, name: id.slice(at + 1) } : null
 }
 
-/** The long form of every doctor (`--detail`). */
-export interface DoctorReport {
-  ok: boolean
-  findings: DoctorFinding[]
-  not_checked: NotChecked[]
-  status: Status
-  counts: Record<Status, number>
-  observed_at: string
-  tree: DoctorNode
+/** A node's child lists, as `[list, kind, nodes]`, in the answers' order. */
+export function listsOf(node: Node | null | undefined): Array<[string, Kind, Node[]]> {
+  const out: Array<[string, Kind, Node[]]> = []
+  for (const [list, kind] of Object.entries(LISTS)) {
+    const v = node?.[list]
+    if (Array.isArray(v)) out.push([list, kind, v.filter((x): x is Node => !!x && typeof x === 'object')])
+  }
+  return out
 }
 
-/** `--progress`: one event per finished thing; `node` is that thing's node without child lists. */
-export interface DoctorProgress { phase: string, done: number, total: number, node: DoctorNode }
+/** Every node of an answer, parents first, with its parent's id. */
+export function nodesOf(root: Node, parent: string | null = null, into: Array<{ id: string, parent: string | null, node: Node }> = []): Array<{ id: string, parent: string | null, node: Node }> {
+  const id = idOf(root) ?? (parent === null ? 'home' : null)
+  if (!id) return into
+  into.push({ id, parent, node: root })
+  for (const [, , list] of listsOf(root)) for (const child of list) nodesOf(child, id, into)
+  return into
+}
 
-/** The kind and handle an object names by its own word (`{ "machine": "dev", … }`), or null. */
-export function thingOf(value: unknown): { kind: ThingKind, name: string } | null {
-  if (!value || typeof value !== 'object') return null
-  for (const kind of THING_KINDS) {
-    const name = (value as Record<string, unknown>)[kind]
-    if (typeof name === 'string' && name) return { kind, name }
+// ---------------------------------------------------------------- the calls
+
+/** The family whose calls act on a kind (a bucket's are `backup`). Workers, daemons and Store reaches have none: their parent's `--full` checks them. */
+const FAMILY: Partial<Record<Kind, string>> = { home: 'home', machine: 'machine', store: 'store', sandbox: 'sandbox', workspace: 'workspace', project: 'project', bucket: 'backup' }
+/** The doctors that take `--full` (a project, a Workspace and a bucket have nothing under them). */
+const TAKES_FULL: readonly Kind[] = ['home', 'machine', 'store', 'sandbox']
+
+/** Whether a kind has a doctor of its own. */
+export const hasDoctor = (kind: Kind): boolean => !!FAMILY[kind]
+
+/**
+ * The CLI words of a doctor call: always the long form (`--detail`), every
+ * level below (`--full`) where the call takes it, and progress where it
+ * reports it (not `backup doctor`). Null for a kind without a doctor or a missing name.
+ */
+export function doctorArgv(kind: Kind, name?: string | null): string[] | null {
+  const family = FAMILY[kind]
+  if (!family || (kind === 'home') !== !name) return null
+  return [family, 'doctor', '--detail', ...(TAKES_FULL.includes(kind) ? ['--full'] : []), ...(kind === 'bucket' ? [] : ['--progress']), ...(kind === 'home' ? [] : ['--', name!])]
+}
+
+/** The places that have a `tree` call: a machine, a Store, a Sandbox. */
+export const TREE_KINDS: readonly Kind[] = ['machine', 'store', 'sandbox']
+export function treeArgv(kind: Kind, name: string): string[] | null {
+  return TREE_KINDS.includes(kind) && name ? [kind, 'tree', '--full', '--detail', '--', name] : null
+}
+
+/** What Verify data audits: a Store, or one project. */
+export type VerifyKind = 'store' | 'project'
+export function verifyArgv(kind: VerifyKind, name: string): string[] | null {
+  if (kind === 'store' ? !/^[^/:@]+$/.test(name) : !/^[^/:@]+\/[^/:@]+$/.test(name)) return null
+  return [kind, 'verify', '--progress', '--', name]
+}
+
+/**
+ * Whether a call table has what the Doctor page reads: the tree, doctor and
+ * verify calls of LayerFS #896/#897 (`machine tree` and `store verify` stand
+ * for them). An older 2.0 table has `home get --with tree` but not these.
+ */
+export function hasDoctorCalls(calls: readonly unknown[] | null | undefined): boolean {
+  const has = (family: string, call: string) => (calls ?? []).some((c) => !!c && typeof c === 'object' && (c as { family?: unknown }).family === family && (c as { call?: unknown }).call === call)
+  return has('machine', 'tree') && has('store', 'verify') && has('workspace', 'doctor')
+}
+
+/** The place whose doctor checks a node again after a remedy: itself when it has a doctor, else the nearest above it that has one. */
+export function doctorTargetOf(id: string, parentOf: (id: string) => string | null): { kind: Kind, name: string | null } | null {
+  for (let at: string | null = id; at; at = parentOf(at)) {
+    const p = parseId(at)
+    if (p && hasDoctor(p.kind)) return { kind: p.kind, name: p.kind === 'home' ? null : p.name }
   }
   return null
 }
 
-/** `kind:name`, the key the page and the host file a thing under. */
-export const thingKey = (kind: string, name: string): string => `${kind}:${name}`
+// ---------------------------------------------------------------- verify
 
-/** A report the page can read: a tree that names a thing, with its lists. */
-export function isReport(value: any): value is DoctorReport {
-  return !!value && typeof value === 'object' && Array.isArray(value.findings) && Array.isArray(value.not_checked)
-    && typeof value.status === 'string' && !!thingOf(value.tree) && Array.isArray(value.tree.checks)
+export interface VerifyLayer { layer: string, status: Status, problems?: number, reason?: string }
+export interface VerifyProblem { layer: string, check: string, object?: string, message: string, reached_by?: Array<{ project: string, branch: string }> | null, reached_by_count?: number, live?: boolean }
+/** `store verify` / `project verify` (§3.3). */
+export interface VerifyAnswer {
+  store: string
+  project?: string
+  engine: string
+  status: Status
+  scanned?: Record<string, number>
+  layers: VerifyLayer[]
+  problems: VerifyProblem[]
+  problems_count: number
 }
-
-// ---------------------------------------------------------------- the doctor calls
-
-/** One doctor call: the thing's kind, its handle (none for the home), and whether it is the Full check. */
-export interface DoctorCall { kind: ThingKind, name?: string | undefined, full?: boolean | undefined }
-
-/** The family whose `doctor` call checks a kind (a bucket's is `backup doctor`). */
-const FAMILY: Partial<Record<ThingKind, string>> = { home: 'home', machine: 'machine', store: 'store', project: 'project', sandbox: 'sandbox', bucket: 'backup' }
-/** The doctors that report progress (calls.json `progress: true`); `backup doctor` checks one thing and reports none. */
-const PROGRESS: readonly ThingKind[] = ['home', 'machine', 'store', 'project', 'sandbox']
-
-/**
- * Whether a call table (`help --json`) has the records tree, `home get --with
- * tree`. The 2.0 table lists a call's `--with` values under `form.with`, keyed
- * by value (`{ platforms: {...}, tree: {...} }`). A 1.x table has no form.
- */
-export function hasTreeRead(calls: readonly unknown[] | null | undefined): boolean {
-  const get = (calls ?? []).find((c): c is Record<string, unknown> => !!c && typeof c === 'object' && (c as { family?: unknown }).family === 'home' && (c as { call?: unknown }).call === 'get')
-  const values = (get?.form as { with?: unknown } | undefined)?.with
-  return !!values && typeof values === 'object' && !Array.isArray(values) && 'tree' in values
-}
-
-/**
- * The CLI words of a doctor call, always in the long form (`--detail`), with
- * `--progress` where the call reports it and `--full` on a Full check.
- * @returns null for a kind without a doctor, a missing handle, or `full` on a kind that has none.
- */
-export function doctorArgv(call: DoctorCall): string[] | null {
-  const family = FAMILY[call.kind]
-  if (!family) return null
-  if (call.kind === 'home' ? call.name !== undefined : !call.name) return null
-  if (call.full && !FULL_KINDS.includes(call.kind)) return null
-  return [family, 'doctor', '--detail', ...(PROGRESS.includes(call.kind) ? ['--progress'] : []), ...(call.full ? ['--full'] : []), ...(call.kind === 'home' ? [] : ['--', call.name!])]
-}
-
-/** The call as a person would type it (the page's Call line and tips). */
-export function doctorCommand(call: DoctorCall): string {
-  const family = FAMILY[call.kind] ?? call.kind
-  return ['layerfs', family, 'doctor', ...(call.kind === 'home' || !call.name ? [] : [call.name]), ...(call.full ? ['--full'] : [])].join(' ')
-}
+export const isVerifyAnswer = (v: any): v is VerifyAnswer => !!v && typeof v === 'object' && typeof v.store === 'string' && Array.isArray(v.layers) && Array.isArray(v.problems)
 
 // ---------------------------------------------------------------- fixes
 
@@ -134,7 +172,7 @@ export function doctorCommand(call: DoctorCall): string {
 export interface FixStep { family: string, call: string, args: string[] }
 
 /**
- * A fix the page may run for the person, behind one button:
+ * A refusal fix line other pages may run behind one button:
  *   restart  `layerfs machine stop M && layerfs machine start M` (an outdated worker, R2)
  *   start    `layerfs machine start M`
  *   delete   `layerfs project delete S/P`
@@ -367,140 +405,140 @@ export const fixCommands = (line: string): string[] => line.split('&&').map((c) 
 
 // ---------------------------------------------------------------- the records tree
 
-/** A Sandbox node's Workspace: its handle and Branch (an older tree names the handle alone). */
-export type TreeWorkspace = string | { workspace: string, branch?: string | null }
-
-/**
- * `home get --with tree --detail`: one node of `tree`, from records only. A
- * machine has `machine, platform, cpus, memory_bytes`; a Store `store, engine,
- * projects` (bare names; a project's handle is `<store>/<project>`); a Sandbox `sandbox, project, image,
- * workspaces`; a bucket `bucket, provider`. `state` and its companion (`op`,
- * `blocked_by`, `reason` with `fix`, `observed_at`) are there when it is not
- * ready. A state's `reason` is its own list of codes, not a check's
- * `timeout | busy | lost`.
- */
-export interface TreeNode {
-  state?: string | null
-  op?: { name: string, phase: string | null, started_at: string } | null
-  blocked_by?: BlockedBy | null
-  reason?: string | null
-  fix?: string | null
-  observed_at?: string | null
-  platform?: string | null
-  cpus?: number | null
-  memory_bytes?: number | null
-  engine?: string | null
-  provider?: string | null
-  project?: string | null
-  image?: string | null
-  stores?: TreeNode[] | null
-  sandboxes?: TreeNode[] | null
-  projects?: string[] | null
-  workspaces?: TreeWorkspace[] | null
-  workspaces_not_listed?: boolean | null
-  [key: string]: unknown
-}
-
-export interface HomeTree { machines?: TreeNode[], stores?: TreeNode[], buckets?: TreeNode[] }
-
-/** `GET /api/doctor/tree`. */
+/** `GET /api/doctor/tree`: `home get --with tree --detail`, records only. */
 export interface TreeAnswer {
   /** When the host read it (ms). */
   at: number
   home: { home: string, state: string, version: string | null, generation: number | null, reason: string | null, fix: string | null }
-  tree: HomeTree
+  /** `machines`, `stores`, `buckets` (each cut at 20, with `<list>_count`). */
+  tree: Node
 }
 
-// ---------------------------------------------------------------- runs and fixes on the wire
+// ---------------------------------------------------------------- runs on the wire
 
-/** Why a doctor call gave no report: it timed out, was refused Busy, or its reply was lost (any other failure). */
-export interface RunFailure { reason: CouldNotReason, code: string | null }
+/** A progress line: `{ phase, done, total }`, a doctor's with the `node` that just finished. `total` 0 or null: not known yet. */
+export interface Progress { phase: string, done: number, total: number | null, node?: Node }
+
+export type RunState = 'queued' | 'running' | 'done' | 'failed' | 'stopped'
+/** Why a call gave no answer: it ran out of time, was refused Busy, or its reply was lost (any other failure). */
+export interface Failure { reason: 'timeout' | 'busy' | 'lost', code: string | null, message?: string }
 
 /** One doctor call the host runs, and the `doctor-run` event's data. */
 export interface DoctorRun {
-  /** The caller's id for it (the page makes it, so an event can never outrun its POST). */
+  /** The caller's id for it (the page makes it, so an event never outruns its POST). */
   id: string
-  kind: ThingKind
+  kind: Kind
   name: string | null
-  full: boolean
-  /** Runs started together (Check all, the checks after a fix) share a group. */
+  /** Runs started by one action share a group (the check after a remedy is `remedy:<id>`). */
   group: string | null
-  state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
+  state: RunState
   started: number
   ended: number | null
-  /** On a `running` event: the thing that just finished. */
-  progress?: DoctorProgress
-  /** On `done`. */
-  report?: DoctorReport
+  /** On a `running` event: the node that just finished. */
+  progress?: Progress
+  /** On `done`: the doctor's answer (long form). A stopped run that answered is `done` with `stopped`. */
+  answer?: Node
+  stopped?: boolean
   /** On `failed`. */
-  failure?: RunFailure
+  failure?: Failure
 }
 
-/** One fix the host runs, and the `doctor-fix` event's data. */
-export interface DoctorFixRun {
+/** One remedy the host runs, and the `doctor-remedy` event's data. */
+export interface RemedyRun {
   id: string
-  kind: ThingKind
-  name: string
-  fix: Fix['kind']
-  /** The step running now (0-based), and each step's call word (`stop`, `start`, …). */
+  /** The node the finding is on, and the remedy's id. */
+  node: string
+  remedy: string
+  /** The step running now (0-based), and each step's verb. */
   step: number
   steps: string[]
   state: 'running' | 'done' | 'refused' | 'lost'
-  /** On `refused`: LayerFS's refusal code and sentence (for the tip). */
+  /** On `refused`: LayerFS's refusal. */
   refusal?: { code: string, message: string }
+  /** On `done`: the doctor run that checks the node again. */
+  check?: string
+}
+
+/** One Verify data the host runs, and the `doctor-verify` event's data. */
+export interface VerifyRun {
+  id: string
+  kind: VerifyKind
+  name: string
+  state: RunState
+  started: number
+  ended: number | null
+  progress?: Progress
+  answer?: VerifyAnswer
+  /** Cancelled: the answer is the partial one, its unfinished layers `not_checked`. */
+  stopped?: boolean
+  failure?: Failure
 }
 
 /** `GET /api/doctor/results`: what the host holds for a page that opens or reconnects. */
 export interface DoctorResults {
-  /** The last outcome of each doctor call the host ran, one per target. */
+  /** The last outcome of each doctor call, one per target. */
   last: DoctorRun[]
   running: DoctorRun[]
-  fixes: DoctorFixRun[]
+  remedies: RemedyRun[]
+  /** The last Verify of each target, and those that run now. */
+  verifies: VerifyRun[]
+}
+
+// ---------------------------------------------------------------- verdicts across answers
+
+/** A node's verdict from the newest answer that covered it. */
+export interface Verdict { node: Node, parent: string | null, at: number }
+
+/**
+ * The newest verdict of every node across doctor answers. An answer covers
+ * its root and everything under it: it replaces what older answers said about
+ * that subtree, so a node a newer answer leaves out (a blocked node's
+ * children) is no longer said to be what an older one said. `parentOf` adds
+ * the records tree's links, for subtrees an older answer listed differently.
+ */
+export function verdictsOf(runs: readonly Pick<DoctorRun, 'answer' | 'ended' | 'state'>[], parentOf?: (id: string) => string | null): Map<string, Verdict> {
+  const out = new Map<string, Verdict>()
+  const done = runs.filter((r) => r.answer && typeof r.ended === 'number').sort((a, b) => a.ended! - b.ended!)
+  for (const run of done) {
+    const nodes = nodesOf(run.answer!)
+    const root = nodes[0]?.id
+    if (!root) continue
+    const under = (id: string): boolean => {
+      for (let at: string | null = id, guard = 0; at && guard < 64; guard++) {
+        if (at === root) return true
+        at = out.get(at)?.parent ?? parentOf?.(at) ?? null
+      }
+      return false
+    }
+    for (const id of [...out.keys()]) if (under(id)) out.delete(id)
+    for (const n of nodes) {
+      const parent = n.parent ?? out.get(n.id)?.parent ?? parentOf?.(n.id) ?? null
+      out.set(n.id, { node: n.node, parent, at: run.ended! })
+    }
+  }
+  return out
 }
 
 // ---------------------------------------------------------------- the Overview's count
 
-/** What the Overview's Doctor button counts: the doctors' open findings, and when the newest of them answered. */
+/** An open problem the Overview counts: a node whose own status is `error` or `warning`. */
+export interface DoctorFinding { id: string, check: string | null, severity: 'error' | 'warning', message: string | null }
+
+/** What the Overview's Doctor button counts, and when the newest answer came. */
 export interface DoctorCount {
   findings: DoctorFinding[]
-  /** Epoch ms of the newest report counted; null before any doctor answered. */
+  /** Epoch ms of the newest answer counted; null before any doctor answered. */
   at: number | null
 }
 
-/** Every thing a report's tree checked (coverage other than `none`), by key. */
-function coveredBy(node: unknown, into: Set<string>): void {
-  if (!node || typeof node !== 'object') return
-  const thing = thingOf(node)
-  if (thing && (node as { coverage?: unknown }).coverage !== 'none') into.add(thingKey(thing.kind, thing.name))
-  for (const list of Object.keys(CHILD_LISTS)) {
-    const children = (node as Record<string, unknown>)[list]
-    if (Array.isArray(children)) for (const child of children) coveredBy(child, into)
-  }
-}
-
-/**
- * The open findings across the doctors' last reports (`GET /api/doctor/results`
- * `last`): newest first, a thing's findings come from the newest report that
- * checked it, so an older report cannot bring back what a newer one cleared.
- * Notices are left out: they are not problems.
- */
+/** The open problems across the doctors' last answers (`GET /api/doctor/results` `last`), each node as its newest answer says. */
 export function openFindings(last: readonly DoctorRun[]): DoctorCount {
-  const done = last.filter((r) => r.state === 'done' && r.report && typeof r.ended === 'number').sort((a, b) => b.ended! - a.ended!)
-  const covered = new Set<string>()
-  const seen = new Set<string>()
+  const verdicts = verdictsOf(last.filter((r) => r.state === 'done'))
   const findings: DoctorFinding[] = []
-  for (const run of done) {
-    const report = run.report!
-    for (const f of Array.isArray(report.findings) ? report.findings : []) {
-      const thing = thingOf(f)
-      const key = thing ? thingKey(thing.kind, thing.name) : ''
-      if (f.severity === 'notice' || (key && covered.has(key)) || seen.has(`${key}|${f.check}`)) continue
-      seen.add(`${key}|${f.check}`)
-      findings.push(f)
-    }
-    const mine = new Set<string>()
-    coveredBy(report.tree, mine)
-    for (const key of mine) covered.add(key)
+  for (const [id, v] of verdicts) {
+    const s = v.node.status
+    if (s === 'error' || s === 'warning') findings.push({ id, check: v.node.check ?? null, severity: s, message: v.node.message ?? null })
   }
-  return { findings, at: done.length ? done[0].ended : null }
+  const ended = last.filter((r) => r.state === 'done' && typeof r.ended === 'number').map((r) => r.ended!)
+  return { findings, at: ended.length ? Math.max(...ended) : null }
 }

@@ -29,8 +29,9 @@
  *   storage-job  { type: 'storage-job', job: StorageJob }  a push/pull/move/backup/restore/compact job moved
  *   storage      { type: 'storage' }                       the Storage view changed (read it again)
  *   doctor       { type: 'doctor', id, state }             a Doctor job changed
- *   doctor-run   a DoctorRun (shared/doctor.ts)            a doctor call of the Doctor page moved (progress, report, failure)
- *   doctor-fix   a DoctorFixRun                            a fix of the Doctor page moved
+ *   doctor-run    a DoctorRun (shared/doctor.ts)           a doctor call of the Doctor page moved (progress, answer, failure)
+ *   doctor-remedy a RemedyRun                              a remedy of the Doctor page moved (step, refusal, its check)
+ *   doctor-verify a VerifyRun                              a Verify data moved (progress, answer, failure)
  * (Connect's projects and machines emitted no events; their pages poll.)
  *
  * Not ported: agents/chat, demos, runs, preset homes and

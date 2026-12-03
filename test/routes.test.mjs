@@ -232,29 +232,6 @@ test('project catalog Refresh rereads the pinned CLI', async () => {
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('the Doctor page\'s backup fix runs as a Storage job (job row, storage-job events, one job per Store) and waits for its end (review UR M7)', async () => {
-  let finish
-  const { groups, events, root } = fakeGroups({
-    ...base,
-    backup: { create: (store, bucket) => new Promise((resolve, reject) => { finish = { resolve, reject } }) },
-  })
-  try {
-    // the Doctor's fix action as createGroups wires it
-    const run = groups.checks.actions.backupCreate('s1', 'r2')
-    let settled = false
-    void run.then(() => { settled = true }, () => { settled = true })
-    await new Promise((r) => setTimeout(r, 10))
-    assert.equal(settled, false, 'it waits for the backup to end')
-    const jobs = events.filter((e) => e.type === 'storage-job').map((e) => e.data.job)
-    assert.ok(jobs.some((j) => j.kind === 'backup' && j.store === 's1' && j.target === 'r2' && !j.ended), 'a running backup job on the Storage page')
-    await assert.rejects(groups.checks.actions.backupCreate('s1', 'r2'), (e) => e.code === 'ConnectBusy', 'one job per Store')
-    finish.resolve({ store: 's1', bucket: 'r2' })
-    assert.deepEqual(await run, { store: 's1', bucket: 'r2' })
-    await new Promise((r) => setTimeout(r, 10))
-    assert.ok(events.some((e) => e.type === 'storage-job' && e.data.job.kind === 'backup' && e.data.job.outcome === 'succeeded'))
-  } finally { rmSync(root, { recursive: true, force: true }) }
-})
-
 test('store projects: every project with its ledger, newest Commit and main files; one tree walk per main head', async () => {
   let head = 'h1'
   const { http, calls, groups, root } = fakeGroups({

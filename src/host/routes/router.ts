@@ -109,7 +109,7 @@ export interface Groups {
   readonly machines: Machines
   readonly storage: Storage
   readonly projects: Projects
-  /** The Doctor page: the home's tree, the 2.0 doctors and their fixes (doctor.ts). */
+  /** The Doctor page: the records tree, the doctors, their remedies and Verify data (doctor.ts). */
   readonly checks: DoctorChecks
   /** Commands a Sandbox page runs in its Workspaces, and their log (commands.ts). */
   readonly commands: SandboxCommands
@@ -129,8 +129,8 @@ export function createGroups(host: RouteHost, runtime: () => Promise<unknown>): 
   projects.storeJoin = () => storage.projectJoin()
   // Compute's "Move to…" starts a job in Storage's table, so its progress shows there
   const machines = new Machines(host, (store, machine, made) => storage.place(store, machine, made))
-  // a fix the Doctor page runs goes the way the Machines and Projects pages' own buttons go
-  const checks = new DoctorChecks(host, undefined, { actions: { machineStart: (name) => machines.start(name), machineStop: (name) => machines.stop(name), projectDelete: (key) => projects.remove(key), backupCreate: (store, bucket) => storage.backupAndWait(store, bucket) } })
+  // the Doctor page: its remedies are steps of LayerFS's call table, run as calls
+  const checks = new DoctorChecks(host)
   const commands = new SandboxCommands(host)
   // a closed Sandbox's command logs go with it (its Workspace paths restart with a new daemon)
   projects.sandboxClosedHook = (name) => commands.closed(name)
@@ -163,7 +163,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
   const [api, group, id, sub, ...rest] = parts
   // any write may change the machines view: a GET after it must not join a read started before
   if (method !== 'GET') machines.changed()
-  // the Doctor page: /api/doctor/tree, /results, /runs, /runs/:id/stop, /fixes 
+  // the Doctor page: /api/doctor/tree[/:kind/:name], /results, /runs[/:id/stop], /remedies, /verifies[/:id/stop]
   if (api === 'api' && group === 'doctor' && id) return g.checks.route(method, parts.slice(2), body)
   if (api !== 'api' || rest.length) return undefined
   // Stores, buckets and the moves, backups and restores this host started
