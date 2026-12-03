@@ -46,6 +46,11 @@ export function wordsOf(t: DoctorT) {
       return tt('dpAgoDay', { n: Math.floor(min / 1440) })
     },
     took: (ms: number): string => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`),
+    /** A node as words: its kind and name ("Store local"), or Home. */
+    node: (id: string): string => {
+      const at = parseId(id)
+      return !at ? id : at.kind === 'home' ? tt('dpHome') : `${known('dpKind_', at.kind)} ${at.name}`
+    },
     /** A remedy's label: its steps' verbs, in order ("Settle and release"). */
     remedyLabel: (remedy: Remedy): string => {
       const verbs: string[] = []
@@ -232,6 +237,8 @@ export function Finding({ id, node, w, run, checking = false, refused, remedy }:
   useEffect(() => { setConfirming(false) }, [fix?.id])
   const evidence = evidenceOf(node.evidence)
   const label = fix ? w.remedyLabel(fix) : ''
+  // the button's accessible name says what it acts on ("Remove: Sandbox dev"); its visible words stay short
+  const named = fix ? w.t('dpRemedyNamed', { remedy: label, node: w.node(id) }) : ''
   // the worst of the remedy's and its steps' safety
   const safety = fix ? safetyOf(fix) : 'read'
   // busy while it runs and until the node's doctor answers again
@@ -242,7 +249,7 @@ export function Finding({ id, node, w, run, checking = false, refused, remedy }:
     else remedy(id, fix)
   }
   if (confirming && fix) {
-    return <RemedyConfirm tone={tone} fix={fix} safety={safety} label={label} w={w} onCancel={() => setConfirming(false)} onRun={() => { setConfirming(false); remedy(id, fix, safety) }} />
+    return <RemedyConfirm tone={tone} fix={fix} safety={safety} label={label} named={named} w={w} onCancel={() => setConfirming(false)} onRun={() => { setConfirming(false); remedy(id, fix, safety) }} />
   }
   return (
     <div className={css.finding} data-tone={tone}>
@@ -254,7 +261,7 @@ export function Finding({ id, node, w, run, checking = false, refused, remedy }:
       <div className={css.act}>
         {fix ? (
           <>
-            <Button variant="outline" size="sm" aria-busy={busy || undefined} aria-disabled={busy || undefined} onClick={press}>{label}</Button>
+            <Button variant="outline" size="sm" aria-busy={busy || undefined} aria-disabled={busy || undefined} aria-label={named} onClick={press}>{label}</Button>
             <span className={css.safety} data-safety={safety} title={w.t(`dpSafetyTip_${safety}`)}>{w.safety(safety)}</span>
             {run ? <RemedyLine run={run} checking={checking} w={w} /> : null}
           </>
@@ -270,9 +277,9 @@ export function Finding({ id, node, w, run, checking = false, refused, remedy }:
  * box: the safety word and the remedy's `impact`, then Cancel and the action
  * (amber for disruptive, red for destructive). No modal.
  */
-export function RemedyConfirm({ tone, fix, safety = safetyOf(fix), label, w, onCancel, onRun }: { tone: 'error' | 'warning', fix: Remedy, safety?: string, label: string, w: Words, onCancel(): void, onRun(): void }): ReactNode {
+export function RemedyConfirm({ tone, fix, safety = safetyOf(fix), label, named = label, w, onCancel, onRun }: { tone: 'error' | 'warning', fix: Remedy, safety?: string, label: string, /** the action's accessible name, with its node */ named?: string, w: Words, onCancel(): void, onRun(): void }): ReactNode {
   return (
-    <div className={css.finding} data-tone={tone} data-confirm={safety} role="group" aria-label={label}>
+    <div className={css.finding} data-tone={tone} data-confirm={safety} role="group" aria-label={named}>
       <div className={css.confirmLead}>
         <span className={css.safety} data-safety={safety}>{w.t('dpConfirmLead', { safety: w.safety(safety) })}</span>
       </div>
@@ -280,8 +287,8 @@ export function RemedyConfirm({ tone, fix, safety = safetyOf(fix), label, w, onC
       <div className={css.act}>
         <Button variant="outline" size="sm" autoFocus onClick={onCancel}>{w.t('dpConfirmCancel')}</Button>
         {safety === 'destructive'
-          ? <DangerButton size="sm" data-safety={safety} onClick={onRun}>{label}</DangerButton>
-          : <Button variant="primary" size="sm" className={css.warnSolid} data-safety={safety} onClick={onRun}>{label}</Button>}
+          ? <DangerButton size="sm" data-safety={safety} aria-label={named} onClick={onRun}>{label}</DangerButton>
+          : <Button variant="primary" size="sm" className={css.warnSolid} data-safety={safety} aria-label={named} onClick={onRun}>{label}</Button>}
       </div>
     </div>
   )

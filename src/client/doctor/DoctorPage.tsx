@@ -18,7 +18,7 @@ import { refusalLabels } from '../storage/parts.tsx'
 import { Empty, LoadError, Loading, Page } from '../ui/index.tsx'
 import { hasDoctor, parseId, type Kind, type VerifyRun } from '../../shared/doctor.ts'
 import type { DoctorT } from './locale.ts'
-import { blockedLine, headWords, isPlace, labelOf, problemsOf, railOf, sectionsOf, type Item, type Section, type View } from './model.ts'
+import { blockedLine, headWords, isPlace, labelOf, problemsOf, railOf, sectionsOf, WAIT_SHOWN_MS, type Item, type Section, type View } from './model.ts'
 import { Dot, factsOf, KindIcon, ProblemEntry, Row, StatusWord, verifyingWords, VerifyResult, wordsOf, type Words } from './Row.tsx'
 import { useDoctor, verifyKey, type Doctor } from './use-doctor.ts'
 import css from './DoctorPage.module.css'
@@ -43,7 +43,8 @@ export function DoctorBody({ api, t, ts, refreshKey }: { api: LayerfsApi, t: Doc
   const doctor = useDoctor(api, refreshKey)
   usePageReading(doctor.loading)
   const { view, state } = doctor
-  const now = useClock(30_000)
+  // a call still waiting for its turn reads Waiting to start after a moment: the clock ticks each second meanwhile
+  const now = useClock(Object.values(state.running).some((r) => r.run.state === 'queued') ? 1000 : 30_000)
   const [selected, setSelected] = useState<string>(() => SELECTED.get(api) ?? 'home')
   const touched = useRef(SELECTED.has(api))
   const pane = useRef<HTMLDivElement | null>(null)
@@ -165,7 +166,9 @@ export function Head({ item, view, w, doctor, now, homePath, version }: { item: 
   const verifying = verifyRun && (verifyRun.state === 'queued' || verifyRun.state === 'running')
   const stopping = !!running?.stopping
   const p = running?.progress
-  const checking = !running ? null : p ? (p.total ? w.t('dpChecking', { phase: p.phase, done: p.done, total: p.total }) : w.t('dpCheckingNoTotal', { phase: p.phase })) : w.t('dpCheckingStart')
+  // a run the host holds `queued` has not started: it waits for its turn (its Store's or its lane's), and says so (F12)
+  const waiting = !!running && running.run.state === 'queued' && !p && now - running.run.started >= WAIT_SHOWN_MS
+  const checking = !running ? null : p ? (p.total ? w.t('dpChecking', { phase: p.phase, done: p.done, total: p.total }) : w.t('dpCheckingNoTotal', { phase: p.phase })) : waiting ? w.t('dpWaitingTurn') : w.t('dpCheckingStart')
   return (
     <header className={css.head}>
       <div className={css.headMain}>
@@ -197,7 +200,7 @@ export function Head({ item, view, w, doctor, now, homePath, version }: { item: 
           ) : null}
           {running ? (
             <span className={css.progressBox}>
-              <span className={css.progress} aria-live="polite">{stopping ? w.t('dpStopping') : checking}</span>
+              <span className={css.progress} aria-live="polite" title={waiting && !stopping ? w.t('dpWaitingTip') : undefined}>{stopping ? w.t('dpStopping') : checking}</span>
               <Button variant="outline" size="sm" title={w.t('dpStopTip')} aria-disabled={stopping || undefined} onClick={() => { if (!stopping) doctor.stop(running.run.id) }}>{w.t('dpStop')}</Button>
             </span>
           ) : hasDoctor(item.kind) ? (

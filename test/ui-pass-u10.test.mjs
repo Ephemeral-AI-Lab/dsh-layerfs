@@ -286,6 +286,7 @@ test('M9, M10, M12, M13, M14: state words capitalised, short digests, loading be
   const digest = `sha256:${'ab12'.repeat(16)}`
   assert.equal(M.doc.shortDigest(digest), 'sha256:ab12ab12ab12')
   assert.equal(M.doc.shortDigest('ubuntu:24.04'), 'ubuntu:24.04')
+  assert.match(src('src/client/doctor/Row.tsx'), /title=/)
   assert.match(src('src/client/storage/StoragePage.tsx'), /!view \? <Loading label=\{t\('readingStores'\)\} \/>/)
   // a Store row's summary wraps under its name on a narrow pane (StoreRows.module.css)
   assert.match(src('src/client/storage/StoreRows.module.css'), /@container \(max-width: 719px\) \{\s*\.head \{[^}]*grid-template-areas: 'main copy chevron' 'summary summary summary';/)

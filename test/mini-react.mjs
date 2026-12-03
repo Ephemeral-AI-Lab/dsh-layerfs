@@ -48,8 +48,10 @@ export function mount(Component, props) {
     if (next !== undefined) c.props = next
     cur = c; c.i = 0; c.fx = []; c.dirty = false
     try { c.tree = Component(c.props) } finally { cur = null }
-    // Keep each effect's cleanup so unmount() can run it, as React does.
+    // Keep each effect's cleanup so unmount() can run it, as React does; an effect
+    // that runs again (its deps changed) first runs its previous cleanup, as React does.
     for (const { at, fn } of c.fx) {
+      c.cleanups[at]?.()
       const cleanup = fn()
       if (typeof cleanup === 'function') c.cleanups[at] = cleanup
       else delete c.cleanups[at]

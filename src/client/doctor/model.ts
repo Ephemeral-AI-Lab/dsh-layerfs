@@ -150,6 +150,9 @@ export function seed(state: DoctorState, held: DoctorResults): DoctorState {
   return { ...state, last: held.last, running, remedies, verifies }
 }
 
+/** How long a run the host holds `queued` reads Checking before it reads Waiting to start (F12). */
+export const WAIT_SHOWN_MS = 2000
+
 /** One `doctor-run` event. */
 export function onRun(state: DoctorState, run: DoctorRun): DoctorState {
   if (run.state === 'queued' || run.state === 'running') {

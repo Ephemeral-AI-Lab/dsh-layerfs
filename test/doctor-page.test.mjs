@@ -254,6 +254,20 @@ test('a step worse than its remedy decides the confirmation: a "safe" remedy wit
   assert.deepEqual(pressed, [['store:local', node.remedy, 'destructive']])
 })
 
+test('R FAIL 4: a remedy\'s button and its confirmation\'s action name the node they act on; the visible words stay short', () => {
+  const node = findingOf('remedy-destructive')
+  const { f, view } = finding(node, () => {})
+  const press = button(view(), 'Remove')
+  assert.equal(press.props['aria-label'], 'Remove: Store local')
+  press.props.onClick(); f.render()
+  const box = all(view()).find((e) => e.props?.['data-confirm'])
+  assert.equal(box.props['aria-label'], 'Remove: Store local')
+  assert.equal(button(view(), 'Remove').props['aria-label'], 'Remove: Store local')
+  assert.equal(w.node('home'), 'Home')
+  assert.equal(w.node('daemon:host'), 'daemon host')
+  for (const lang of ['en', 'zh']) assert.ok(M.locales[lang].dpRemedyNamed.includes('{remedy}') && M.locales[lang].dpRemedyNamed.includes('{node}'), lang)
+})
+
 test('after its steps the remedy stays busy, reading Done, until the node\'s doctor answers again', () => {
   const node = findingOf('remedy-safe')
   const run = { id: 'r', node: 'store:local', remedy: node.remedy.id, step: 0, steps: ['settle'], state: 'done', check: 'chk-r' }
@@ -311,6 +325,28 @@ test('Check: the header shows the progress and Stop; dots follow each finished n
   const text = words(p.view())
   assert.match(text, /Stopped: what it reached is shown\./)
   assert.ok(button(p.view(), 'Check'))
+})
+
+test('F12: a Check the host has not started reads Waiting to start with Stop, after a moment; never a silent Checking', async () => {
+  const p = await open('down')
+  p.head().doctor.check('home')
+  await p.settle()
+  const run = p.posts('/api/doctor/runs')[0].body.runs[0]
+  assert.match(words(p.view()), /Checking…/, 'just pressed: a moment to start first')
+  // the host holds it queued (its turn is another call's) for longer than that moment
+  p.emit('doctor-run', { id: run.id, kind: 'home', name: null, group: null, state: 'queued', started: Date.now() - M.dm.WAIT_SHOWN_MS - 1000, ended: null })
+  p.page.render()
+  assert.match(words(p.view()), /Waiting to start/)
+  assert.doesNotMatch(words(p.view()), /Checking…/)
+  const waiting = all(p.view()).find((e) => M.text(e) === 'Waiting to start')
+  assert.equal(waiting.props.title, t('dpWaitingTip'))
+  assert.ok(button(p.view(), 'Stop'), 'Stop ends the wait')
+  // its process started: Checking
+  p.emit('doctor-run', { id: run.id, kind: 'home', name: null, group: null, state: 'running', started: Date.now() - 5000, ended: null })
+  p.page.render()
+  assert.match(words(p.view()), /Checking…/)
+  assert.doesNotMatch(words(p.view()), /Waiting to start/)
+  for (const lang of ['en', 'zh']) assert.ok(M.locales[lang].dpWaitingTurn && M.locales[lang].dpWaitingTip, lang)
 })
 
 test('Verify data: progress and Cancel in the header; a cancelled result shows its layers not checked, never as corruption', async () => {

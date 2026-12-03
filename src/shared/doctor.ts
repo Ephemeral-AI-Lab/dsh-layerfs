@@ -29,7 +29,6 @@ export const worse = (a: Status | null, b: Status | null): Status | null =>
 /** How much a remedy step changes (§2.4). */
 export type Safety = 'read' | 'safe' | 'disruptive' | 'destructive'
 export const SAFETIES: readonly Safety[] = ['read', 'safe', 'disruptive', 'destructive']
-/** Disruptive and destructive remedies confirm in place before they run. */
 /** Whether a remedy of this safety confirms in place first: disruptive, destructive, and any word this page does not know. */
 export const confirms = (safety: Safety | string): boolean => safety !== 'read' && safety !== 'safe'
 
@@ -41,12 +40,14 @@ const SAFETY_RANK: Record<string, number> = { read: 0, safe: 1, disruptive: 2, d
 /**
  * A remedy's safety as the page and the host gate it: the worst of its own
  * word and its steps' (DESIGN-doctor §5), so a step worse than its remedy
- * still confirms. A word this page does not know ranks worst.
+ * still confirms. A missing word, or one this page does not know, counts as
+ * destructive: the gate never opens on a word it cannot read.
  */
 export function safetyOf(remedy: Pick<Remedy, 'safety' | 'steps'>): Safety {
-  let worst: string = remedy.safety
-  for (const s of Array.isArray(remedy.steps) ? remedy.steps : []) if ((SAFETY_RANK[s?.safety] ?? 4) > (SAFETY_RANK[worst] ?? 4)) worst = s.safety
-  return worst as Safety
+  const steps = Array.isArray(remedy?.steps) ? remedy.steps : []
+  let worst = SAFETY_RANK[remedy?.safety] ?? 3
+  for (const s of steps) worst = Math.max(worst, SAFETY_RANK[s?.safety] ?? 3)
+  return SAFETIES[worst]
 }
 
 /** `{ <kind>: name, status }`: the dependency that blocked a node. */

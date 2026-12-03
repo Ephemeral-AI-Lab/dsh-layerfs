@@ -1,8 +1,10 @@
 // UI pass 3 on 3080, package U12a: click safety for power actions and fixes
 // (F6), machine-named power controls (R FAIL 4), LayerFS's multi-command fix
 // run step by step (R FAIL 1), an outdated record is not a worker that does
-// not answer (R FAIL 2), the Files tab refusal as word + tip + fix (R FAIL 3).
-// The Doctor's F6 and F12 parts went with the old page (#76; see doctor-page).
+// not answer (R FAIL 2), the Files tab refusal as word + tip + fix (R FAIL 3),
+// and a Doctor check that waits for its turn says so (F12). The Doctor's F6
+// part went with the old page's fix lines (#76): a remedy runs once per answer
+// (doctor-routes).
 //   node --test test/ui-pass-u12.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -64,6 +66,8 @@ await build({
       "export { locales as machineLocales } from './src/client/machines/locale.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
       "export { filesEn, filesZh } from './src/client/files/locale.ts'",
+      "export { locales as doctorLocales } from './src/client/doctor/locale.ts'",
+      "export { WAIT_SHOWN_MS } from './src/client/doctor/model.ts'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
   },
@@ -183,9 +187,27 @@ test('R FAIL 4: every Start, Restart and Stop names its machine in its accessibl
   for (const b of buttons) assert.match(b, /aria-label=\{named\(/, b.slice(0, 80))
   const menu = parts.slice(parts.indexOf('export function MachineMenu'), parts.indexOf('/** Whether a machine has settings'))
   assert.equal((menu.match(/t\('powerFor', \{ action: /g) ?? []).length, 3, 'Restart worker, Stop worker and Start/Stop name the machine')
+  // the Doctor's remedy buttons, and their confirmation, name the node they act on (behaviour: doctor-page "R FAIL 4")
+  const row = src('src/client/doctor/Row.tsx')
+  assert.match(row, /const named = fix \? w\.t\('dpRemedyNamed', \{ remedy: label, node: w\.node\(id\) \}\)/)
+  assert.ok((row.match(/aria-label=\{named\}/g) ?? []).length >= 4, 'the press, the confirmation group and both actions')
   for (const lang of ['en', 'zh']) {
     assert.ok(M.machineLocales[lang].powerFor.includes('{action}') && M.machineLocales[lang].powerFor.includes('{name}'), lang)
+    assert.ok(M.doctorLocales[lang].dpRemedyNamed.includes('{remedy}') && M.doctorLocales[lang].dpRemedyNamed.includes('{node}'), lang)
   }
+})
+
+// ---------------------------------------------------------------- F12
+
+test('F12: a check the host has not started reads Waiting to start with Stop, never a silent Checking', () => {
+  assert.ok(M.WAIT_SHOWN_MS >= 1000 && M.WAIT_SHOWN_MS <= 5000, 'a moment to start first')
+  const page = src('src/client/doctor/DoctorPage.tsx')
+  assert.match(page, /const waiting = !!running && running\.run\.state === 'queued' && !p && now - running\.run\.started >= WAIT_SHOWN_MS/)
+  assert.match(page, /: waiting \? w\.t\('dpWaitingTurn'\) : w\.t\('dpCheckingStart'\)/)
+  assert.match(page, /useClock\(Object\.values\(state\.running\)\.some\(\(r\) => r\.run\.state === 'queued'\) \? 1000 : 30_000\)/, 'the clock ticks while a call waits')
+  // Stop stays beside it, and ends the wait on the host (doctor-routes: "Stop and Cancel reach a call still waiting for its Store")
+  assert.match(page, /\{stopping \? w\.t\('dpStopping'\) : checking\}<\/span>\s*<Button[^>]*onClick=\{\(\) => \{ if \(!stopping\) doctor\.stop\(running\.run\.id\) \}\}>\{w\.t\('dpStop'\)\}/)
+  for (const lang of ['en', 'zh']) assert.ok(M.doctorLocales[lang].dpWaitingTurn && M.doctorLocales[lang].dpWaitingTip, lang)
 })
 
 // ---------------------------------------------------------------- F6

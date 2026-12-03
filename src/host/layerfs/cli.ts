@@ -509,6 +509,11 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
   const cancelled = () => new CliError('Cancelled', 'The read was dropped: nobody waits for its answer')
   const gated = gateOf(spec, argv, options)
   if (gated) return gated.then(() => executeRaw(spec, argv, { ...options, gated: true }))
+  // A waiter dropped from a queue (its lane's or its Store's) is refused like a dropped running read.
+  const dropped = (error: unknown): never => {
+    if (signal?.aborted && !(error instanceof CliError)) throw cancelled()
+    throw error
+  }
   const launch = () => admit(`${spec.cli}:${chosen.name}`, chosen.limit, () => new Promise<unknown>((resolve, reject) => {
     if (!options.discovery && !spec.home) return reject(new CliError('InvalidInput', 'LayerFS requires an explicit home'))
     let result: unknown, refusal: any, spawnError: unknown, malformed = false, finals = 0
@@ -593,17 +598,14 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     child.once('close', (code, signal) => settle(code, signal))
     try { options.onSpawn?.(child) } catch { malformed = true; child.kill('SIGTERM') }
     child.stdin?.end(options.input)
-  }), signal, full).catch((error) => {
-    // A waiter dropped from the queue is refused like a dropped running read.
-    if (signal?.aborted && !(error instanceof CliError)) throw cancelled()
-    throw error
-  })
+  }), signal, full).catch(dropped)
   // One CLI process per Store at a time, reads and writes alike, for every caller in this host
   // (presets, routes, sessions). Two processes on one Store fail in LayerFS: a lease claim deletes a
   // neighbour's lease file that its exiting owner already removed (`Os NotFound`), and on macOS a
   // second SQLite opener meets `Busy` with no writer lane or busy handler (some after an effect).
   const store = options.storeRead ?? storeOfCall(argv)
-  return store ? admit(JSON.stringify(['store', spec.home, store]), 1, launch) : launch()
+  // A call waiting here for its Store is dropped when its signal aborts, as one waiting in its lane is.
+  return store ? admit(JSON.stringify(['store', spec.home, store]), 1, launch, signal).catch(dropped) : launch()
 }
 
 /** The child's environment: inherited, without an inherited log tag, plus the call's own tag. */

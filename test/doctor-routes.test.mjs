@@ -267,6 +267,40 @@ test('Cancel sends SIGTERM: the partial answer has its unreached layers not chec
   assert.equal(end.answer.problems_count, 0, 'not checked is never a problem')
 })
 
+test('Stop and Cancel reach a call still waiting for its Store: it ends at once and never starts', async () => {
+  // a Store's Verify holds the Store (one process per Store on this host) until it is cancelled
+  const f = fixture('healthy', { control: { hold: 15_000 } })
+  await f.post('verifies', { id: 'verify-g', kind: 'store', name: 'local' })
+  await until(() => f.spawns('store', 'verify').length, 'the Store Verify to start')
+  // a Check on that Store waits for its turn; Stop ends the wait
+  const { runId } = await f.start('store', 'local')
+  await sleep(100)
+  assert.equal(f.events('doctor-run', runId).at(-1).state, 'queued', 'it waits behind the Verify')
+  const t0 = Date.now()
+  await f.post(`runs/${runId}/stop`)
+  const end = await f.ended('doctor-run', runId)
+  assert.equal(end.state, 'stopped')
+  assert.ok(Date.now() - t0 < 2_000, 'it ends at once, not when the Verify ends')
+  assert.deepEqual(f.spawns('store', 'doctor'), [], 'its doctor never started')
+  assert.equal(f.events('doctor-verify', 'verify-g').some((e) => ENDED.includes(e.state)), false, 'the Verify still runs')
+  // the place is free again: a new Check is a new run, not `already`
+  const again = await f.start('store', 'local')
+  assert.deepEqual(again.answer.body.already, [])
+  await f.post(`runs/${again.runId}/stop`)
+  assert.equal((await f.ended('doctor-run', again.runId)).state, 'stopped')
+  // a project's Verify waits for the same Store; Cancel ends the wait
+  await f.post('verifies', { id: 'verify-p', kind: 'project', name: 'local/shop' })
+  await sleep(100)
+  assert.equal(f.events('doctor-verify', 'verify-p').at(-1).state, 'queued')
+  const t1 = Date.now()
+  await f.post('verifies/verify-p/stop')
+  assert.equal((await f.ended('doctor-verify', 'verify-p')).state, 'stopped')
+  assert.ok(Date.now() - t1 < 2_000, 'Cancel ends the wait at once')
+  assert.deepEqual(f.spawns('project', 'verify'), [], 'the project Verify never started')
+  await f.post('verifies/verify-g/stop')
+  assert.equal((await f.ended('doctor-verify', 'verify-g')).state, 'done')
+})
+
 // ---------------------------------------------------------------- remedies over crafted answers
 // Answers LayerFS could give but no fixture home produces: a step worse than its
 // remedy, a step the call table lacks, a remedy on a daemon. A fake runner
@@ -312,8 +346,25 @@ test('the confirmation follows the worst of the remedy\'s and its steps\' safety
   assert.equal((await f.ended('doctor-remedy', 'remedy-w3')).state, 'done')
   assert.equal(f.steps.length, 2)
   assert.equal(R.doc.safetyOf(a.remedy), 'destructive')
-  assert.equal(R.doc.safetyOf({ safety: 'read', steps: [{ safety: 'brand-new' }] }), 'brand-new', 'a word the page does not know ranks worst')
-  assert.equal(R.doc.confirms('brand-new'), true, 'and confirms')
+  assert.equal(R.doc.safetyOf({ safety: 'read', steps: [{ safety: 'brand-new' }] }), 'destructive', 'a word the page does not know counts as destructive')
+  assert.equal(R.doc.safetyOf({ steps: [{}] }), 'destructive', 'and so does no word at all')
+  assert.equal(R.doc.confirms('brand-new'), true, 'an unknown word confirms')
+})
+
+test('a remedy with no safety word, on it or its steps, is refused unconfirmed and confirms destructive', async () => {
+  const a = storeAnswer()
+  delete a.remedy.safety
+  for (const step of a.remedy.steps) delete step.safety
+  const f = crafted(() => a)
+  await f.doctor('store', 'local')
+  const body = { node: 'store:local', remedy: a.remedy.id }
+  const e = await refusal(f.post('remedies', { ...body, id: 'remedy-n1' }))
+  assert.equal(e.status, 409)
+  assert.equal(e.code, 'Conflict')
+  assert.equal((await refusal(f.post('remedies', { ...body, id: 'remedy-n2', confirm: 'disruptive' }))).code, 'Conflict')
+  assert.equal(f.steps.length, 0, 'nothing ran')
+  await f.post('remedies', { ...body, id: 'remedy-n3', confirm: 'destructive' })
+  assert.equal((await f.ended('doctor-remedy', 'remedy-n3')).state, 'done')
 })
 
 test('every step is checked before the first runs: a step the table lacks, or a gap in its positionals, refuses the whole remedy', async () => {

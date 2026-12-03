@@ -326,7 +326,7 @@ test('the Storage card\'s size and Compact send `store get --detail --with stats
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where taken, --progress where reported; tree and verify too', { skip }, async () => {
+test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where taken, --progress where reported; tree and verify too', { skip }, async (t) => {
   const { help, calls } = table()
   const out = tmpRoot('dsh-cs20-doctor-')
   try {
@@ -336,10 +336,15 @@ test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where take
       outfile: join(out, 'doctor.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning',
     })
     const D = await import(pathToFileURL(join(out, 'doctor.mjs')).href)
-    // a runtime without the tree, doctor and verify calls the page reads gets the page's "no doctor tree" state, never a call
+    // a runtime without the tree, doctor and verify calls the page reads gets the page's "no doctor tree" state, never a call:
+    // there is nothing to check against it, so the test says it skipped and why (DSH_LAYERFS_CS20_CLI picks a runtime that has them)
     if (!D.hasDoctorCalls(help.calls)) {
-      for (const call of ['machine.tree', 'store.verify', 'workspace.doctor']) if (!calls.has(call)) return
-      assert.fail('the table has the calls but hasDoctorCalls says no')
+      const missing = ['machine.tree', 'store.tree', 'sandbox.tree', 'store.verify', 'project.verify', 'workspace.doctor'].filter((call) => !calls.has(call))
+      assert.ok(missing.length, 'the table has the calls but hasDoctorCalls says no')
+      const why = `skipped: this runtime's call table lacks ${missing.join(', ')}; the Doctor page shows Unsupported on it. Set DSH_LAYERFS_CS20_CLI to a runtime with them.`
+      console.log(`cs20 Doctor argv: ${why}`)
+      t.skip(why)
+      return
     }
     const doctors = [...calls.keys()].filter((k) => k.endsWith('.doctor'))
     const kinds = D.KINDS.filter((k) => D.hasDoctor(k))

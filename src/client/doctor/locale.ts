@@ -86,6 +86,8 @@ const en = {
   dpChecking: 'Checking · {phase} · {done} of {total}',
   dpCheckingNoTotal: 'Checking · {phase}',
   dpCheckingStart: 'Checking…',
+  dpWaitingTurn: 'Waiting to start',
+  dpWaitingTip: 'No check has started yet: another call on it holds its turn. Stop ends the wait; nothing is written.',
   dpStopping: 'Stopping…',
   dpLastRun: 'checked {ago} in {took}',
   dpLastRunNoTook: 'checked {ago}',
@@ -123,6 +125,7 @@ const en = {
   dpConfirmCancel: 'Cancel',
   dpRemedyRunning: '{step}… ({n} of {total})',
   dpRemedyDone: 'Done. Checking again…',
+  dpRemedyNamed: '{remedy}: {node}',
   dpRemedyRefused: 'Refused: {message}',
   dpRemedyLost: 'Its answer was lost: it may have run. Check again before trying it again.',
 
@@ -234,6 +237,8 @@ const zh: typeof en = {
   dpChecking: '检查中 · {phase} · {done}/{total}',
   dpCheckingNoTotal: '检查中 · {phase}',
   dpCheckingStart: '检查中…',
+  dpWaitingTurn: '等待开始',
+  dpWaitingTip: '检查尚未开始：另一个调用正占用它的执行机会。停止会结束等待，不写入任何内容。',
   dpStopping: '正在停止…',
   dpLastRun: '{ago}检查，用时 {took}',
   dpLastRunNoTook: '{ago}检查',
@@ -271,6 +276,7 @@ const zh: typeof en = {
   dpConfirmCancel: '取消',
   dpRemedyRunning: '{step}…（{n}/{total}）',
   dpRemedyDone: '已完成，正在重新检查…',
+  dpRemedyNamed: '{remedy}：{node}',
   dpRemedyRefused: '被拒绝：{message}',
   dpRemedyLost: '结果丢失：它可能已执行。请先重新检查，再决定是否重试。',
 
