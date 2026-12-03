@@ -402,7 +402,7 @@ export function LogPane({ kind, name, label, unavailable = null, paused = false,
               <MachineEmpty
                 icon={<FileTypeIcon path="daemon.log" size={22} />}
                 title={t('logEmpty')}
-                body={unavailable ? unavailable.message : t('logEmptyBody')}
+                body={unavailable?.message}
                 action={
                   <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} disabled={reading} onClick={() => again(!unavailable)}>
                     {reading ? t('logReading') : t('logReadAgain')}

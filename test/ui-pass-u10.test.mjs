@@ -141,7 +141,7 @@ test('F5: LF4\'s connect-again fix is parsed (name and URL only) and is a Center
   assert.match(src('src/client/storage/StoragePage.tsx'), /fix\.kind === 'connectBucket'\) \{ reconnectRef\.current\(/)
 })
 
-test('F5: a refused or keyless bucket\'s one action is Connect again…, prefilled with its name and URL', () => {
+test('F5: a refused or keyless bucket\'s one action is Connect again, prefilled with its name and URL', () => {
   const refused = { name: 'bk', provider: 'minio', url: 'http://minio:9000/bk/layerfs', state: null, fix: null, error: { code: 'refused', message: 'key refused' } }
   assert.deepEqual(M.sm.reconnectOf(refused), { bucket: 'bk', provider: 'minio', url: 'http://minio:9000/bk/layerfs' })
   assert.deepEqual(M.sm.reconnectOf({ ...refused, error: { code: 'refused', message: 'm', fix: CONNECT } }).url, 'https://minio.lan:9000/backups/team', 'LayerFS\'s fix names the URL')
@@ -242,7 +242,7 @@ test('F7: machine names wrap at phone width (the full name in the tip); the sele
   const css = src('src/client/machines/machines.module.css')
   const phone = css.slice(css.lastIndexOf('@container (max-width: 520px)'))
   assert.match(phone, /\.fleetRow \.blockName \{[^}]*white-space: normal;/s)
-  assert.match(phone, /\.fleetRow \.blockGlyph \{[^}]*display: none;/s)
+  assert.doesNotMatch(phone, /\.fleetRow \.blockGlyph \{[^}]*display: none;/s)
   assert.match(src('src/client/machines/Board.tsx'), /className=\{css\.blockName\} onClick=\{onOpen\} title=\{t\('openMachine', \{ name \}\)\}/)
   assert.equal(M.keptInSight({ left: 400, width: 80 }, { scrollLeft: 0, clientWidth: 300 }), 208, 'right of the view: scrolled to it')
   assert.equal(M.keptInSight({ left: 10, width: 80 }, { scrollLeft: 200, clientWidth: 300 }), 0, 'left of it')
@@ -286,7 +286,7 @@ test('M5, M6: a lost Sandbox reads Lost (danger) everywhere, and the machine San
 test('M9, M10, M12, M13, M14: state words capitalised, short digests, loading before data, the PG row wraps, the Doctor keeps results', () => {
   // capitalised state words: the locale's own words now, in zh too (test/ui-pass-u11.test.mjs NOTE 9 renders them)
   const digest = `sha256:${'ab12'.repeat(16)}`
-  assert.equal(M.doc.shortDigest(digest), 'sha256:ab12ab12ab12…')
+  assert.equal(M.doc.shortDigest(digest), 'sha256:ab12ab12ab12')
   assert.equal(M.doc.shortDigest('ubuntu:24.04'), 'ubuntu:24.04')
   assert.match(src('src/client/doctor/Row.tsx'), /title=/)
   assert.match(src('src/client/storage/StoragePage.tsx'), /!view \? <Loading label=\{t\('readingStores'\)\} \/>/)

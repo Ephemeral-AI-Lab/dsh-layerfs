@@ -58,7 +58,7 @@ export function ProjectFiles(props: ProjectFilesProps): ReactNode {
   // Branch list is still on its way; the list fills the picker when it arrives.
   if (!query.data && !props.initialBranch) return <Loading label={t('files_readingFiles')} className={css.pad} />
   const shown = query.data ? branches : [provisional(props.initialBranch!)]
-  if (!shown.length) return <EmptyState title={t('files_noBranches')}>{t('files_noBranchesBody')}</EmptyState>
+  if (!shown.length) return <EmptyState title={t('files_noBranches')} />
   return (
     <FilesFrame key={project} {...props} branches={shown}
       more={query.data?.next != null ? () => setPos(query.data!.next!) : undefined} />
@@ -240,9 +240,7 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
             : <EmptyState title={t('files_openFromTree')} icon={<FileTypeIcon kind="other" size={20} />}
               actionClassName={css.treeShow}
               action={<Button variant="outline" size="sm" icon={<IconFlatListOutlineRegular size={14} />}
-                aria-controls={treeId} onClick={() => setTreeOpen(true)}>{t('files_showTree')}</Button>}>
-              {t('files_openFromTreeBody')}
-            </EmptyState>}
+                aria-controls={treeId} onClick={() => setTreeOpen(true)}>{t('files_showTree')}</Button>} />}
         </div>
       </section>
     </div></div>

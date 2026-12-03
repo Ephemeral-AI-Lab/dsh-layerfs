@@ -170,7 +170,7 @@ test('Machine Stores entry locale copy matches in EN and ZH without forbidden wo
   }
 })
 
-test('MachineStores SQLite panel renders entry note and StoreRows-style rows without SQLite cards in EN and ZH', () => {
+test('MachineStores SQLite panel renders StoreRows-style rows without the entry note without SQLite cards in EN and ZH', () => {
   for (const lang of ['en', 'zh']) {
     localStorage.removeItem('layerfs.machineStoreKind')
     const st = makeT(M.storageLocales[lang], M.storageLocales.en)
@@ -183,7 +183,7 @@ test('MachineStores SQLite panel renders entry note and StoreRows-style rows wit
         }))
     )
     const text = stripTags(html)
-    assert.ok(text.includes(M.machineLocales[lang].storesEntry), `${lang} includes storesEntry`)
+    assert.ok(!text.includes(M.machineLocales[lang].storesEntry), `${lang} omits the entry note`)
     assert.ok(html.includes('data-sqlite-here="linux-host"'), `${lang} renders sqlite-here table`)
     for (const col of ['colName', 'colProjects', 'colSize']) {
       assert.ok(text.includes(st(col)), `${lang} includes table header ${col}`)
@@ -197,7 +197,7 @@ test('MachineStores SQLite panel renders entry note and StoreRows-style rows wit
     assert.ok(text.includes(st('msAddSqliteHome')), `${lang} keeps top SQLite add button`)
     assert.ok(text.includes('SQLite') && text.includes('PostgreSQL'), `${lang} keeps kind switcher`)
     // Old SqliteCard actions and per-project bars are gone
-    assert.doesNotMatch(text, new RegExp(st('pushTo').replace('…', '')), `${lang} does not render Push to… card foot`)
+    assert.doesNotMatch(text, new RegExp(st('pushTo').replace('…', '')), `${lang} does not render Push to card foot`)
     assert.doesNotMatch(text, new RegExp(st('msNoBackup')), `${lang} does not render Backups badge`)
     assert.doesNotMatch(text, /api-core|web-app|handbook/, `${lang} does not list project rows inside SQLite card`)
   }

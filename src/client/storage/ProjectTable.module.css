@@ -19,12 +19,12 @@
    (ui/responsive.css --lfs-tap-track), so the 44px menu button stays inside
    its own column at every container width. */
 .table {
-  --pt-menu: max(40px, var(--lfs-tap-track, 0px));
+  --pt-menu: var(--lfs-list-menu);
   display: grid;
   /* Project, then four stacked figure columns (Activity, Updated, History, Size) */
   grid-template-columns:
-    minmax(220px, 2.2fr) repeat(3, minmax(96px, 0.8fr)) minmax(72px, 0.6fr) var(--pt-menu);
-  column-gap: 20px;
+    minmax(190px, 1.45fr) repeat(3, minmax(96px, 1fr)) minmax(72px, 0.8fr) var(--pt-menu);
+  column-gap: var(--lfs-list-column-gap);
 }
 
 /* Home adds Where: the Store over the machine it runs on. */
@@ -107,7 +107,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-height: 60px;
-  padding: 8px 16px;
+  padding: 8px var(--lfs-list-inset);
   font-size: 13px;
   line-height: 20px;
   cursor: pointer;
@@ -207,11 +207,11 @@
 .branch {
   flex: none;
   max-width: 112px;
-  padding: 0 5px;
+  padding: 4px;
   overflow: hidden;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-settings-card-fill);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
@@ -223,7 +223,7 @@
   flex: none;
   align-items: center;
   gap: 5px;
-  padding: 0 5px;
+  padding: 4px;
   border: 0.5px solid var(--lf-tone-success-border);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -419,10 +419,11 @@
 
 /* Overview uses compact two-line density with breathing room above the 720px fold. */
 .table[data-store-column] .group > .row {
-  min-height: 54px;
+  box-sizing: border-box;
+  min-height: var(--lfs-list-row-height);
   padding-block: 7px;
 }
-.table[data-store-column] .identity { gap: 10px; }
+.table[data-store-column] .identity { gap: var(--lfs-list-name-gap); }
 .table[data-store-column] .name { font-size: 13.5px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -434,13 +435,24 @@
 /* Narrow: every column stays, with tighter tracks. */
 @container (max-width: 1080px) {
   .table {
-    grid-template-columns: minmax(170px, 2fr) repeat(3, minmax(84px, 0.8fr)) minmax(64px, 0.6fr) var(--pt-menu);
+    grid-template-columns: minmax(156px, 1.4fr) repeat(3, minmax(84px, 1fr)) minmax(64px, 0.8fr) var(--pt-menu);
     column-gap: 14px;
   }
 
   .table[data-store-column] {
     grid-template-columns: minmax(150px, 1.5fr) minmax(112px, 1.1fr) repeat(3, minmax(84px, 0.75fr)) minmax(60px, 0.55fr) var(--pt-menu);
     column-gap: 14px;
+  }
+}
+
+@container (min-width: 781px) {
+  .table .num {
+    text-align: start;
+  }
+
+  .table .num.stack,
+  .table .colSize {
+    align-items: flex-start;
   }
 }
 
@@ -560,12 +572,12 @@
   .table[data-store-column] .group > .row,
   .table:not([data-store-column]) .group > .row {
     min-height: 0;
-    padding: 8px 10px 8px 6px;
+    padding: 8px var(--lfs-list-inset);
   }
 
   .identity,
   .table[data-store-column] .identity {
-    gap: 8px;
+    gap: var(--lfs-list-name-gap);
   }
 
   .nameLine {
@@ -614,7 +626,7 @@
   }
 
   .actions {
-    align-self: center;
+    align-self: start;
     justify-content: flex-end;
   }
 
@@ -632,7 +644,7 @@
   flex-wrap: wrap;
   gap: 4px 10px;
   min-height: 60px;
-  padding: 18px 16px;
+  padding: 16px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-bg-module-platform);

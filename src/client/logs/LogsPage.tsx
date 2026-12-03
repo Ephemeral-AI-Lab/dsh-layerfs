@@ -8,6 +8,7 @@
  * from outside through `openLogs` (a checkpoint's Calls). A row opens the
  * call's detail (click or Enter; ↑/↓ move between rows).
  */
+import { PageSearch } from '../ui/PageSearch.tsx'
 import { usePageReading } from '../storage/PaneBar.tsx'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -319,14 +320,16 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       {removed !== undefined && <p className={css.note} role="status">{t('resetDone', { n: removed })}</p>}
 
       <div className={css.filters} role="group" aria-label={t('filters')}>
-        <Input className={css.search} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('searchProject')} aria-label={t('searchProject')}
-          value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch('') } }} />
+        <PageSearch>
+          <Input className={css.search} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('searchProject')} aria-label={t('searchProject')}
+            value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch('') } }} />
+        </PageSearch>
         <MenuSelect value={filters.op} label={t('op')} options={opOptions} onChange={(op) => set({ op })} className={css.opSelect} />
         <SegmentedControl<ClientChoice> id="lfs-logs-client" value={filters.client} label={t('client')} onChange={(client) => set({ client })}
           options={[{ value: 'all', label: t('clientAll') }, { value: 'cli', label: 'Cli' }, { value: 'node', label: 'Node' }, { value: 'python', label: 'Python' }, { value: 'rust', label: 'Rust' }]} />
         <SegmentedControl<OutcomeChoice> id="lfs-logs-outcome" value={filters.outcome} label={t('outcome')} onChange={(outcome) => set({ outcome })}
           options={[{ value: 'all', label: t('outcomeAll') }, { value: 'ok', label: t('outcomeOk') }, { value: 'refused', label: t('outcomeRefused') }]} />
-        <Checkbox checked={filters.writes} onChange={(writes) => set({ writes })} label={t('writesOnly')} />
+        <Checkbox className={css.writesOnly} checked={filters.writes} onChange={(writes) => set({ writes })} label={t('writesOnly')} />
         {filters.tag && <TagChip t={t} tag={filters.tag} onClear={() => set({ tag: undefined })} />}
       </div>
 
@@ -334,13 +337,13 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
       {!data && loading && error === undefined && <Loading label={t('loading')} />}
       {data && (shown.length === 0 && !data.hasMore ? (
-        filters.tag ? <Empty title={t('emptyTag')}>{t('emptyTagBody')}</Empty>
-          : filtered ? <Empty title={t('emptyFiltered')}>{t('emptyFilteredBody')}</Empty>
+        filters.tag ? <Empty title={t('emptyTag')} />
+          : filtered ? <Empty title={t('emptyFiltered')} />
             : filters.writes && logEmpty.value !== true ? (
               <Empty title={t('emptyWrites')}>
-                {t('emptyWritesBody')} <LinkButton onClick={() => set({ writes: false })}>{t('showReads')}</LinkButton>
+                <LinkButton onClick={() => set({ writes: false })}>{t('showReads')}</LinkButton>
               </Empty>
-            ) : <Empty title={t('empty')}>{t('emptyBody')}</Empty>
+            ) : <Empty title={t('empty')} />
       ) : (
         <Card className={css.tableCard}>
           <table role="table" className={css.table} aria-busy={loading || more} aria-label={t('tableLabel')}>

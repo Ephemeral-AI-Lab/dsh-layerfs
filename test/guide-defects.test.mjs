@@ -57,7 +57,7 @@ test('3: "Only owner changes" is offered only when LayerFS says per file whether
   assert.deepEqual(M.compareFiles(known, false).files, known)
 })
 
-test('5: a "Compare with…" pick ends at a Branch (its head) as well as at a version', () => {
+test('5: a "Compare with" pick ends at a Branch (its head) as well as at a version', () => {
   const picking = { branch: 'feat', pin: 'p1' }
   assert.deepEqual(M.pickedCompare(picking, { branch: 'main' }, 'h-main'), { from: picking, to: { branch: 'main' } })
   assert.deepEqual(M.pickedCompare(picking, { branch: 'feat', pin: 'p2' }, 'h-feat'), { from: picking, to: { branch: 'feat', pin: 'p2' } })

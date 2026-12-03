@@ -5,13 +5,13 @@
  * and space; its Workspaces follow, the ones with changes first, each with
  * what runs in it as a chip (a Changes button when it has some) and under its
  * name the project it was mounted from, its Branch and Commit; what it runs as
- * and its image sit beside its machine; then Terminal, Files, Delete and Open →.
+ * and its image appear in Details; then Terminal, Files, Delete and Open →.
  */
 import type { ReactNode } from 'react'
 import {
   Button, IconFolderCloseRegular, IconTrashOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Peek, PeekChip, PeekItem, PeekItems, PeekNote, PeekSection, PeekStats, type PeekTone } from '../ui/index.tsx'
+import { Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekNote, PeekSection, PeekStats, type PeekTone } from '../ui/index.tsx'
 import { TerminalGlyph } from '../ui/TerminalGlyph.tsx'
 import { openWorkspaceAt } from './SandboxTerminals.tsx'
 import type { WorkspaceView } from './TerminalPane.tsx'
@@ -245,29 +245,25 @@ export function SandboxPeek({
 
   const transitioning = st === 'creating' || st === 'deleting' || !!r.row.synthetic
 
+  const workspacesKnown = r.branches !== null && !r.activity?.error
+  const emptyWorkspaces = workspacesKnown ? 'sbHoldsNothing' : st === 'running' && !r.activity ? 'stateLoading' : 'branchesUnreadable'
   const image = !s.image || s.image === 'local' ? null : shortImage(s.image)
   const runsAs = s.backend ? (RUNS_AS[s.backend] ? t(RUNS_AS[s.backend]!) : s.backend) : null
   return (
-    <Peek label={s.name} title={s.name} mono icon={<SandboxGlyph size={20} />} iconTone={SANDBOX_TILE[st]} state={<SandboxState state={st} t={t} />}
-      sub={(
-        <>
-          {s.machine && onOpenMachine
-            ? <button type="button" className={css.link} onClick={() => onOpenMachine(s.machine!)}>{machineLabel}</button>
-            : machineLabel}
-          {runsAs ? <span className={css.peekSubPart}>{runsAs}</span> : null}
-          {image ? <span className={css.peekSubPart} data-mono="" title={s.image ?? undefined}>{image}</span> : null}
-        </>
-      )}
+    <Peek label={s.name} title={s.name} icon={<SandboxGlyph size={20} />} iconTone={SANDBOX_TILE[st]} state={<SandboxState state={st} t={t} />}
+      sub={s.machine && onOpenMachine
+        ? <button type="button" className={css.link} onClick={() => onOpenMachine(s.machine!)}>{machineLabel}</button>
+        : machineLabel}
       closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={s.name} data={{ 'data-sandbox-peek': s.name }}
       open={transitioning ? undefined : { label: t('actDetails'), onClick: () => onOpen(s.name, 'overview') }}
       actions={transitioning ? undefined : (
         <>
           {st === 'running' && (
             <>
-              <Button variant="primary" size="sm" icon={<TerminalGlyph />} onClick={() => onOpen(s.name, 'workspace')}>
+              <Button variant="primary" size="sm" icon={<TerminalGlyph size={14} />} onClick={() => onOpen(s.name, 'workspace')}>
                 {t('actTerminal')}
               </Button>
-              <Button variant="outline" size="sm" icon={<IconFolderCloseRegular size={13} />} onClick={() => onOpen(s.name, 'files')}>
+              <Button variant="outline" size="sm" icon={<IconFolderCloseRegular size={14} />} onClick={() => onOpen(s.name, 'files')}>
                 {t('actFiles')}
               </Button>
             </>
@@ -278,7 +274,7 @@ export function SandboxPeek({
             </Button>
           )}
           {!builtinSandbox(s.name) && (
-            <Button variant="ghost" size="sm" className={css.dangerGhost} icon={<IconTrashOutlineRegular size={13} />} onClick={() => onDelete(s.name)}>
+            <Button variant="outline" size="sm" className={css.dangerGhost} icon={<IconTrashOutlineRegular size={14} />} onClick={() => onDelete(s.name)}>
               {t('actDelete')}
             </Button>
           )}
@@ -289,8 +285,19 @@ export function SandboxPeek({
       <PeekStats items={[
         { label: t('sbListColDoing'), value: <span title={doing.title}>{doing.text}</span> },
         { label: t('sbListColSpace'), value: spaceNode, title: spaceTitle },
+        { label: t('secWorkspaces'), value: r.activity?.workspaces?.length ?? s.workspaces ?? '—' },
+        { label: t('sbListColChanges'), value: r.activitySummary.files ?? '—' },
       ]} />
-      {renderPeekMounts(r, t, stale, transitioning ? undefined : (ws, view = 'terminal') => { if (ws) openWorkspaceAt(s.name, ws, view); onOpen(s.name, 'workspace') }) ?? (transitioning ? null : <PeekSection title={t('secWorkspaces')} count={0} empty={t('sbHoldsNothing')} data={{ 'data-peek-list': 'workspaces' }} />)}
+      {(s.machine || runsAs || image) && (
+        <PeekSection title={t('details')} data={{ 'data-peek-list': 'details' }}>
+          <PeekFacts items={[
+            s.machine ? { label: t('pkMachine'), value: machineLabel } : null,
+            runsAs ? { label: t('ovSandboxesRun'), value: runsAs } : null,
+            image ? { label: t('image'), value: image, title: s.image ?? undefined, mono: true } : null,
+          ]} />
+        </PeekSection>
+      )}
+      {renderPeekMounts(r, t, stale, transitioning ? undefined : (ws, view = 'terminal') => { if (ws) openWorkspaceAt(s.name, ws, view); onOpen(s.name, 'workspace') }) ?? (transitioning ? null : <PeekSection title={t('secWorkspaces')} count={workspacesKnown ? 0 : null} empty={t(emptyWorkspaces)} data={{ 'data-peek-list': 'workspaces' }} />)}
     </Peek>
   )
 }

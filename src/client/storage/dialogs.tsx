@@ -200,11 +200,11 @@ function NewStoreDialog({ api, t, view, opened, initialPane, onClose, done, onDi
   const moveOnly = made !== null && made === name.trim() && !isHostName(place)
   const form = {
     empty: {
-      action: moveOnly ? t('nsMoveTo', { machine: where }) : t('createStore'), description: t('newStoreEmptyBody'),
+      action: moveOnly ? t('nsMoveTo', { machine: where }) : t('createStore'),
       submit: () => placed(() => api.call('POST', '/api/stores', { name: name.trim() }), t('nsCreating', { store: name.trim() })),
     },
     restore: {
-      action: moveOnly ? t('nsMoveTo', { machine: where }) : t('restoreStore'), description: t('newStoreRestoreBody'),
+      action: moveOnly ? t('nsMoveTo', { machine: where }) : t('restoreStore'),
       submit: () => placed(() => api.call('POST', `/api/buckets/${enc(bucket)}/restore`, { store: name.trim(), file }), t('nsRestoring', { store: name.trim() })),
     },
   }[pane]
@@ -214,7 +214,7 @@ function NewStoreDialog({ api, t, view, opened, initialPane, onClose, done, onDi
   const nameError = taken ? t('nameTaken') : name.trim() && !NAME.test(name.trim()) ? t('storeNameHint') : null
   const noBuckets = pane === 'restore' && buckets.length === 0
   return (
-    <FormModal open onClose={onClose} t={t} title={t('newStore')} description={form.description} action={form.action}
+    <FormModal open onClose={onClose} t={t} title={t('newStore')} action={form.action}
       valid={!noBuckets && !missing.length && nameOk && stopped.length === 0} hint={!noBuckets && missing.length ? t('stillNeeded', { what: missing.join(', ') }) : undefined}
       busyHint={stage}
       submit={() => form.submit().then(done)}>
@@ -276,7 +276,7 @@ function NewStoreDialog({ api, t, view, opened, initialPane, onClose, done, onDi
       {!noBuckets ? (
         <>
           <TextField label={pane === 'restore' ? t('newStoreName') : t('name')} value={name} onChange={setName} mono autoFocus={pane !== 'restore'} placeholder={pane === 'restore' ? (file ? `${file}-restored` : t('restorePlaceholder')) : 'work'} error={nameError} />
-          <Field label={t('nsLocation')} hint={t('nsLocationHint')} group>
+          <Field label={t('nsLocation')} group>
             <LocationPicker machines={machines} value={place} onChange={setPlace} words={words} label={t('nsLocation')} fallback={fallback} compact />
           </Field>
           {/* creating starts no machine: a stopped one has its own Start here */}
@@ -314,10 +314,10 @@ function NewProjectDialog({ api, t, store, onClose, done }: { api: LayerfsApi, t
   }
   const running = job && !job.ended
   return (
-    <FormModal open onClose={onClose} t={t} title={t('addProjectTitle', { store })} description={t('addProjectBody')}
+    <FormModal open onClose={onClose} t={t} title={t('addProjectTitle', { store })}
       action={running ? t('checkCreation') : t('createProject')} valid={!!running || (NAME.test(name.trim()) && !sourceError)} submit={submit}>
       <TextField label={t('projectName')} value={name} onChange={setName} mono autoFocus placeholder="my-project" hint={t('projectNameHint')} />
-      <TextField label={t('sourceFolder')} value={source} onChange={setSource} mono placeholder="/Users/me/code/my-project" hint={t('sourceFolderHint')} error={sourceError} />
+      <TextField label={t('sourceFolder')} value={source} onChange={setSource} mono placeholder="/Users/me/code/my-project" error={sourceError} />
       {job && !job.ended ? (
         <p className={css.progressLine} role="status">
           <StatusDot state="ongoing" size={13} />
@@ -563,7 +563,7 @@ function RestoreDialog({ api, t, dialog, view, onClose, done }: { api: LayerfsAp
     try { await api.call('GET', `/api/buckets/${enc(dialog.bucket)}/files`) } finally { setListing(false); done() }
   }
   return (
-    <FormModal open onClose={onClose} t={t} title={t('restoreTitle', { bucket: dialog.bucket, file: dialog.file })} description={t('restoreBody')}
+    <FormModal open onClose={onClose} t={t} title={t('restoreTitle', { bucket: dialog.bucket, file: dialog.file })}
       action={replacing ? t('restoreReplace', { store: linked!.name }) : t('restoreStore')}
       valid={replacing ? !refusal : NAME.test(name.trim()) && !taken}
       hint={!replacing && !name.trim() ? t('stillNeeded', { what: t('newStoreName') }) : undefined}
@@ -643,7 +643,7 @@ function BucketDialog({ api, t, again, onClose, done }: { api: LayerfsApi, t: St
     accessKey: v.accessKey!.trim(), secretKey: v.secretKey!,
   })
   return (
-    <FormModal open onClose={onClose} t={t} title={again ? t('reconnectTitle', { bucket: again.bucket }) : t('bucketTitle')} description={again ? t('reconnectBody') : t('bucketBody')}
+    <FormModal open onClose={onClose} t={t} title={again ? t('reconnectTitle', { bucket: again.bucket }) : t('bucketTitle')}
       action={rotated ? t('close') : again ? t('reconnectAction') : t('connectBucket')} keepOpen hideCancel={rotated}
       valid={rotated || (!missing.length && !fieldError)} hint={!rotated && missing.length ? t('stillNeeded', { what: missing.join(', ') }) : undefined}
       submit={async () => {

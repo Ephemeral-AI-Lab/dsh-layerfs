@@ -475,7 +475,7 @@ test('ForceStopDialog ignores immediate press within settle window and PowerButt
   assert.deepEqual(calls, [['stop', { kind: 'stop', name: 'lima-1', force: true }, { rethrow: true }]])
 })
 
-test('SandboxHeader Delete… opens DeleteSandboxDialog, keeps InUse refusal until forced, calls onDeleted, and offers Read Sandbox on Unknown', async () => {
+test('SandboxHeader Delete opens DeleteSandboxDialog, keeps InUse refusal until forced, calls onDeleted, and offers Read Sandbox on Unknown', async () => {
   const expandMenu = (node) => {
     if (!node || typeof node !== 'object') return node
     if (Array.isArray(node)) return node.map(expandMenu)
@@ -519,8 +519,8 @@ test('SandboxHeader Delete… opens DeleteSandboxDialog, keeps InUse refusal unt
   })
 
   const hdr = M.mount(M.SandboxHeader, makeHeaderProps())
-  const delItem = M.elements(expandMenu(hdr.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === 'Delete…')
-  assert.ok(delItem, 'SandboxHeader menu shows Delete…')
+  const delItem = M.elements(expandMenu(hdr.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === 'Delete')
+  assert.ok(delItem, 'SandboxHeader menu shows Delete')
   delItem.props.onSelect()
   hdr.render(makeHeaderProps())
 
@@ -551,7 +551,7 @@ test('SandboxHeader Delete… opens DeleteSandboxDialog, keeps InUse refusal unt
   const uncClose = M.mount(({ name }) => M.useClose(name), { name: 'box-unc' })
   const makeUncProps = () => ({ ...makeHeaderProps(), name: 'box-unc', closing: uncClose.tree })
   const hdrUnc = M.mount(M.SandboxHeader, makeUncProps())
-  const delUnc = M.elements(expandMenu(hdrUnc.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === 'Delete…')
+  const delUnc = M.elements(expandMenu(hdrUnc.tree)).find((e) => e.type === 'MenuItemButton' && M.text(e) === 'Delete')
   delUnc.props.onSelect()
   hdrUnc.render(makeUncProps())
   const dlgUncEl = M.elements(hdrUnc.tree).find((e) => e.type === M.DeleteSandboxDialog)

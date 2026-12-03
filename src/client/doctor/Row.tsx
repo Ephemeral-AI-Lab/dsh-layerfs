@@ -235,7 +235,7 @@ export function Row({ v, open, ctx }: { v: RowView, open: boolean, ctx: RowConte
       </Btn>,
     )
     // the step the fix is at, after the button so the button never moves
-    if (phase) more.push(<span key="phase" className={css.phase}>{phase}…</span>)
+    if (phase) more.push(<span key="phase" className={css.phase}>{phase}</span>)
   }
   // a refused fix: the refusal as a signal beside the button, which is back and can be pressed again
   if (refusal) {

@@ -121,64 +121,14 @@ function expand(node) {
   return { ...node, props: { ...node.props, children: expand(children) } }
 }
 
-test('sorting: recent fallback (attention -> running command -> createdAt), name, and space descending with unknown last', () => {
-  const rows = [
-    makeRow('idle-old', { createdAt: 100, bytes: 200, activity: { name: 'idle-old', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [], changes: { files: 0 } }] } }),
-    makeRow('idle-new', { createdAt: 300, bytes: 500, activity: { name: 'idle-new', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [], changes: { files: 0 } }] } }),
-    makeRow('busy-box', { createdAt: 50, bytes: null, activity: { name: 'busy-box', state: 'ready', workspaces: [{ name: 'w1', branch: 'main', running: [{ program: 'npm', started: 900 }], changes: { files: 2 } }] } }),
-    makeRow('down-box', { machine: 'lima-1', machineState: 'stopped', createdAt: 400, bytes: 900 }),
-    makeRow('lost-box', { state: 'broken', reason: 'lost', createdAt: 200, bytes: 100 }),
-  ]
-  const resolved = resolveAll(rows)
-
-  // recent without lastActiveAt: stopped -> machineDown -> running command -> idle newest -> idle oldest
-  const recent = M.arrangeRows(resolved, { query: '', filter: 'all', sort: 'recent' })
-  assert.deepEqual(
-    recent.shown.map((r) => r.row.sandbox.name),
-    ['lost-box', 'down-box', 'busy-box', 'idle-new', 'idle-old'],
-  )
-
-  // recent with lastActiveAt takes precedence when present
-  const withRecent = resolveAll([
-    makeRow('alpha', { lastActiveAt: 10 }),
-    makeRow('beta', { lastActiveAt: 50 }),
-    makeRow('gamma', { lastActiveAt: 30 }),
-  ])
-  assert.deepEqual(
-    M.arrangeRows(withRecent, { query: '', filter: 'all', sort: 'recent' }).shown.map((r) => r.row.sandbox.name),
-    ['beta', 'gamma', 'alpha'],
-  )
-
-  // name sort
-  const byName = M.arrangeRows(resolved, { query: '', filter: 'all', sort: 'name' })
-  assert.deepEqual(
-    byName.shown.map((r) => r.row.sandbox.name),
-    ['busy-box', 'down-box', 'idle-new', 'idle-old', 'lost-box'],
-  )
-
-  // space sort descending, unknown/unread bytes last (machineDown has unread space)
-  const bySpace = M.arrangeRows(resolved, { query: '', filter: 'all', sort: 'space' })
-  assert.deepEqual(
-    bySpace.shown.map((r) => r.row.sandbox.name),
-    ['idle-new', 'idle-old', 'lost-box', 'busy-box', 'down-box'],
-  )
-})
-
-test('grouping: active only when sort=recent, filter=all, and query is empty', () => {
+test('most recent activity orders every state, with undated records last', () => {
   const rows = resolveAll([
-    makeRow('box-ok', { branches: ['main'] }),
-    makeRow('box-bad', { state: 'broken', reason: 'lost', branches: ['feat-fix'] }),
+    makeRow('old-error', { state: 'broken', lastActiveAt: 3 }),
+    makeRow('new', { createdAt: 5 }),
+    makeRow('active', { activity: { name: 'active', state: 'ready', workspaces: [{ name: 'w', changes: { files: 0 }, running: [{ program: 'npm', started: 10 }] }] } }),
+    makeRow('z-last'), makeRow('a-unknown'),
   ])
-
-  const grouped = M.arrangeRows(rows, { query: '', filter: 'all', sort: 'recent' })
-  assert.deepEqual(grouped.groups.map((g) => g.key), ['attention', 'rest'])
-  assert.deepEqual(grouped.groups[0].rows.map((r) => r.row.sandbox.name), ['box-bad'])
-  assert.deepEqual(grouped.groups[1].rows.map((r) => r.row.sandbox.name), ['box-ok'])
-
-  // Turning off grouping when filter != 'all', sort != 'recent', or query is set
-  assert.deepEqual(M.arrangeRows(rows, { query: '', filter: 'running', sort: 'recent' }).groups.map((g) => g.key), ['all'])
-  assert.deepEqual(M.arrangeRows(rows, { query: '', filter: 'all', sort: 'name' }).groups.map((g) => g.key), ['all'])
-  assert.deepEqual(M.arrangeRows(rows, { query: 'box', filter: 'all', sort: 'recent' }).groups.map((g) => g.key), ['all'])
+  assert.deepEqual(M.arrangeRows(rows, '').map(r => r.row.sandbox.name), ['active', 'new', 'old-error', 'a-unknown', 'z-last'])
 })
 
 test('filtering and search: matches name, project, machine, and branch names (including activity-derived branches)', () => {
@@ -196,31 +146,23 @@ test('filtering and search: matches name, project, machine, and branch names (in
 
   // Branch match on native
   assert.deepEqual(
-    M.arrangeRows(rows, { query: 'FEAT/LOGIN', filter: 'all', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    M.arrangeRows(rows, 'FEAT/LOGIN').map((r) => r.row.sandbox.name),
     ['web-1'],
   )
   // Branch match on docker via activity
   assert.deepEqual(
-    M.arrangeRows(rows, { query: 'migrate-v3', filter: 'all', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    M.arrangeRows(rows, 'migrate-v3').map((r) => r.row.sandbox.name),
     ['db-1'],
   )
   // Machine title match
   assert.deepEqual(
-    M.arrangeRows(rows, { query: 'layerfs home', filter: 'all', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
+    M.arrangeRows(rows, 'layerfs home').map((r) => r.row.sandbox.name),
     ['web-1'],
   )
-  // State filter: running vs attention
-  assert.deepEqual(
-    M.arrangeRows(rows, { query: '', filter: 'running', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
-    ['db-1', 'web-1'],
-  )
-  assert.deepEqual(
-    M.arrangeRows(rows, { query: '', filter: 'attention', sort: 'name' }).shown.map((r) => r.row.sandbox.name),
-    ['old-1'],
-  )
+
 })
 
-test('SandboxList component: SegmentedControl hides attention when 0, Clear filters resets all filters, and hideMachine omits Machine column', () => {
+test('SandboxList component: no status or sort selectors, Clear filters resets all filters, and hideMachine omits Machine column', () => {
   let clearedExternal = 0
   const runningOnly = [makeRow('box-1', { branches: ['exp'] })]
   globalThis.__sandboxList = { ctx: null }
@@ -240,9 +182,7 @@ test('SandboxList component: SegmentedControl hides attention when 0, Clear filt
   assert.equal(M.elements(initialTree).find((el) => el.type === 'SegmentedControl'), undefined, 'no switch when All and Running agree')
   // a stopped one makes them differ: the switch returns, still without "Needs attention" while none needs it
   const mixedEl = M.mount(M.SandboxList, { rows: [...runningOnly, makeRow('box-2', { live: false, state: 'stopped' })], onOpen: () => {}, onDelete: () => {}, t: zhT, disableReads: true })
-  const seg = M.elements(expand(mixedEl.tree)).find((el) => el.type === 'SegmentedControl')
-  assert.ok(seg, 'expected SegmentedControl')
-  assert.ok(seg.props.options.some((o) => o.value === 'running'))
+  assert.ok(!M.elements(expand(mixedEl.tree)).some(el => ['SegmentedControl', 'MenuSelect'].includes(el.type)))
 
   // Machine column hidden when hideMachine=true
   const ths = M.elements(initialTree).filter((el) => el.type === 'th')
@@ -314,8 +254,8 @@ test('row actions vary by state and non-native stopped rows show branchesUnreada
   const stopMore = M.elements(stopTr).find((el) => el.type === M.MoreMenu)
   assert.ok(stopMore, 'stopped row should have MoreMenu')
   const stopMenuItems = M.elements(expand(stopMore.props.children(() => {}))).filter((el) => el.type === 'MenuItemButton')
-  const delItem = stopMenuItems.find((item) => M.text(item) === 'Delete…')
-  assert.ok(delItem, 'MoreMenu should contain Delete…')
+  const delItem = stopMenuItems.find((item) => M.text(item) === 'Delete')
+  assert.ok(delItem, 'MoreMenu should contain Delete')
   delItem.props.onSelect()
   assert.deepEqual(deleted, ['stop-box'])
 
@@ -446,9 +386,6 @@ test('externalFilter suppresses group headings and stale space marks both Uncomm
     spaceView: staleView,
   }, {}, {})
   const rStopped = M.resolveRow(makeRow('stopped-1', { state: 'broken', reason: 'lost', live: false }), {}, {})
-  const arranged = M.arrangeRows([rAlpha, rStopped], { query: '', filter: 'all', sort: 'recent', externalFilter: true })
-  assert.deepEqual(arranged.groups.map((g) => g.key), ['all'])
-
   const tree = M.mount(M.SandboxList, {
     rows: [rAlpha.row, rStopped.row],
     hasExternalFilter: true,
@@ -711,7 +648,7 @@ test('SandboxPeek renders stopped/machineDown notes, per-Workspace changes, mach
   }
 })
 
-test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown crosses groups, and stale zero overlay never claims Clean', () => {
+test('SandboxPeek: Peek Delete opens DeleteSandboxDialog, ArrowDown follows activity order, and stale zero overlay never claims Clean', () => {
   // 1. Grouped ArrowDown follows display order (attention group before rest group, crossing groups)
   const groupedRows = [
     makeRow('running-a', { lastActiveAt: 400 }),
@@ -728,15 +665,15 @@ test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown c
     disableReads: true,
   })
   // Rendered order: stopped-c, down-d, running-a, running-b
-  const downRowEl = M.elements(gRoot.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'down-d')
+  const downRowEl = M.elements(gRoot.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'running-b')
   downRowEl.props.onFocus()
   const gTable = M.elements(gRoot.tree).find((el) => el.type === 'table')
   gTable.props.onKeyDown({ key: 'ArrowDown', defaultPrevented: false, preventDefault() {} })
   gRoot.render()
   assert.equal(
     M.elements(gRoot.tree).find((el) => el.type === M.SandboxPeek)?.props.row.row.sandbox.name,
-    'running-a',
-    'ArrowDown from end of attention group must move to first row of rest group',
+    'stopped-c',
+    'ArrowDown follows the next older activity across states',
   )
 
   // 2. Stale zero overlay without activity does not claim Clean; stale nonzero overlay shows staleMeta
@@ -828,7 +765,7 @@ test('SandboxPeek: Peek Delete… opens DeleteSandboxDialog, grouped ArrowDown c
   peekProps.onDelete('run-dirty')
   peekRoot.render()
   const delDlg = M.elements(peekRoot.tree).find((el) => el.type === M.DeleteSandboxDialog)
-  assert.ok(delDlg, 'SandboxList must render DeleteSandboxDialog for Peek Delete…')
+  assert.ok(delDlg, 'SandboxList must render DeleteSandboxDialog for Peek Delete')
   assert.equal(delDlg.props.name, 'run-dirty')
   assert.equal(closeCalls.length, 0)
 })

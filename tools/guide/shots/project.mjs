@@ -66,7 +66,7 @@ export default [
     run: async (page, h) => {
       await files(page, h)
       await page.getByRole('button', { name: 'bookshelf actions' }).click()
-      await page.getByRole('menuitem', { name: 'Delete project…' }).waitFor()
+      await page.getByRole('menuitem', { name: 'Delete project' }).waitFor()
     },
     clip: (page) => page.getByRole('menu'),
     pad: 40,
@@ -77,7 +77,7 @@ export default [
     run: async (page, h) => {
       await files(page, h)
       await page.getByRole('button', { name: 'bookshelf actions' }).click()
-      await page.getByRole('menuitem', { name: 'Delete project…' }).click()
+      await page.getByRole('menuitem', { name: 'Delete project' }).click()
       await page.getByRole('dialog').waitFor()
       await h.wait(500)
     },
@@ -163,7 +163,7 @@ export default [
     run: async (page, h) => {
       await h.jump('bookshelf')
       await projectTabs(page).getByRole('tab', { name: 'History', exact: true }).click()
-      await page.getByText(/Reading history…|Loading checkpoints…/).first().waitFor({ timeout: 10000 })
+      await page.getByText(/Reading history|Loading checkpoints…/).first().waitFor({ timeout: 10000 })
     },
     clip: (page) => body(page).getByRole('tabpanel', { name: 'History' }),
   },
@@ -184,7 +184,7 @@ export default [
       inspector,
       (page) => inspector(page).getByRole('list'),
       (page) => inspector(page).getByRole('button', { name: 'View diff' }),
-      (page) => inspector(page).getByRole('button', { name: 'Compare with…' }),
+      (page) => inspector(page).getByRole('button', { name: 'Compare with' }),
     ],
   },
   {
@@ -208,7 +208,7 @@ export default [
     run: async (page, h) => {
       await history(page, h)
       await selectBranch(page, 'feature-holds')
-      await inspector(page).getByRole('button', { name: 'Compare with…' }).click()
+      await inspector(page).getByRole('button', { name: 'Compare with' }).click()
       await h.see(/Select another version or a Branch in the graph to compare with/)
       await h.wait(400)
     },
@@ -222,7 +222,7 @@ export default [
       if (!(await page.getByText(/Select another version or a Branch in the graph/).count())) {
         await history(page, h)
         await selectBranch(page, 'feature-holds')
-        await inspector(page).getByRole('button', { name: 'Compare with…' }).click()
+        await inspector(page).getByRole('button', { name: 'Compare with' }).click()
       }
       await page.locator('[data-history-node][data-kind=layer]').last().click()
       await page.getByRole('dialog', { name: 'Compare versions' }).waitFor()

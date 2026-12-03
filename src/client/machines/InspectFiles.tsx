@@ -4,10 +4,10 @@
  * `/api/sandboxes/:name/files`: one shared tree.
  *
  * - Views. A machine: LayerFS folders (the roots LayerFS ranks by role)
- *   and, when the roots answer offers `/`, Whole filesystem (/). A Sandbox:
+ *   and, when the roots answer offers `/`, Whole filesystem. A Sandbox:
  *   Workspaces, each a folder of its saved files (its Branch at its base
  *   Commit, read through the project: LayerFS lists no Workspace mount),
- *   Sandbox folders (home, daemon log), and Whole filesystem (/) when offered.
+ *   Sandbox folders (home, daemon log), and Whole filesystem when offered.
  *   On a machine page a Workspace mount is listed, never entered.
  *   Each view keeps its own folder, opened folders and file. The page never
  *   tests a platform or backend name.
@@ -797,8 +797,8 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
             aria-invalid={pathProblem ? true : undefined} onChange={(e) => { setTyped(e.target.value); setPathProblem(null) }}
             onKeyDown={(e) => { if (e.key === 'Escape' && typed !== null) { e.preventDefault(); setTyped(null); setPathProblem(null) } }} />
           <Button type="submit" variant="outline" size="sm" disabled={going !== null}>{t('filesGo')}</Button>
+          <Button type="button" variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} onClick={refresh}>{t('refresh')}</Button>
         </form>
-        <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} onClick={refresh}>{t('refresh')}</Button>
       </div>
       {pathProblem ? <p className={css.problem} role="alert">{pathProblem}</p> : null}
       {going ? <p className={css.goingLine} data-files-going>{waiting(going.since, () => { goFlight.current?.abort(); goFlight.current = null; setGoing(null) })} <span className={css.goingPath}>{going.path}</span></p> : null}
@@ -897,7 +897,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                   </div>
                 )}
               </>
-            ) : <MachineEmpty icon={<FileTypeIcon kind="other" size={20} />} title={t('filesOpenHint')} body={t('filesOpenHintBody')} className={machinesCss.filesViewerEmpty} />}
+            ) : <MachineEmpty icon={<FileTypeIcon kind="other" size={20} />} title={t('filesOpenHint')} className={machinesCss.filesViewerEmpty} />}
           </section>
         ) : null}
       </div>

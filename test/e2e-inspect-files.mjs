@@ -2,7 +2,7 @@
 // The Files tabs of the machine and Sandbox pages in a browser
 // (layerfs-project#178 matrix):
 //   S2  machine Files: LayerFS folders ranked by role; Whole filesystem from `/`; switching keeps each view's path and open folders
-//   S3  Sandbox Files: Workspaces (each opens in place: its Branch's saved files at its base, chip) | Sandbox folders (Home, log) | Whole filesystem (/) when offered
+//   S3  Sandbox Files: Workspaces (each opens in place: its Branch's saved files at its base, chip) | Sandbox folders (Home, log) | Whole filesystem when offered
 //   S4  Go to a pasted path opens it (the Doctor link is #180's: only its receiving side is checked here)
 //   P4  a 3,000-entry folder pages with More entries; a 50 MB file pages by window; a deadline page reads "Stopped at the time limit"
 //
@@ -56,7 +56,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     const wroots = await rootsOf(page, w)
     const layer = wroots.filter((e) => e.path !== '/')
     t.check(wroots.at(-1).path === '/' && wroots.at(-1).role === 'machine', 'the roots answer offers / (role machine) last')
-    t.check(s.views.join('|') === 'LayerFS folders|Whole filesystem (/)', `the switch reads LayerFS folders | Whole filesystem (/) (${JSON.stringify(s.views)})`)
+    t.check(s.views.join('|') === 'LayerFS folders|Whole filesystem', `the switch reads LayerFS folders | Whole filesystem (${JSON.stringify(s.views)})`)
     t.check(s.view === 'layerfs' && s.rows.length === layer.length && s.rows.every((r, i) => r.key === layer[i].path), 'LayerFS folders: one row per root, in the server\'s order, without /')
     for (const [i, e] of layer.entries()) t.check(namedByRole(s.rows[i].text, e), `root ${e.role} reads ${KNOWN[e.role] ? `"${KNOWN[e.role]}"` : 'its path'} with ${e.path} (${s.rows[i].text})`)
     const unknown = layer.find((e) => !KNOWN[e.role])
@@ -71,7 +71,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     const logs = layer.find((e) => e.role === 'logs') ?? layer[0]
     let got = await toggle(page, logs.path)
     t.check(got.ok && rowOf(got.state, logs.path).expanded === 'true' && under(got.state, logs.path).length > 0, `LayerFS folders: ${logs.path} opens (${under(got.state, logs.path).length} entries)`)
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     s = await filesState(page)
     t.check(s.view === 'whole' && s.rows.some((r) => r.key === '/etc') && s.path === '/', `Whole filesystem lists / (${s.rows.length} entries, path bar "${s.path}")`)
     got = await toggle(page, '/etc')
@@ -81,14 +81,14 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     await switchView(page, 'LayerFS folders')
     s = await filesState(page)
     t.check(s.view === 'layerfs' && s.base === '' && rowOf(s, logs.path)?.expanded === 'true' && under(s, logs.path).length > 0, 'back in LayerFS folders: its roots, with the folder still open')
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     s = await filesState(page)
     t.check(s.view === 'whole' && s.base === '' && rowOf(s, '/etc')?.expanded === 'true' && under(s, '/etc').length > 0, 'back in Whole filesystem: /, with /etc still open')
     await goPath(page, '/usr')
     s = await filesState(page)
     t.check(s.view === 'whole' && s.base === '/usr', `Go to /usr makes it the tree's top (${s.base})`)
     await switchView(page, 'LayerFS folders')
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     s = await filesState(page)
     t.check(s.view === 'whole' && s.base === '/usr' && s.path === '/usr', `and back again: still at /usr (${s.base})`)
     await files(page).locator('[data-files-crumbs] button').first().click()
@@ -116,7 +116,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
       got = await waitFiles(page, (x) => x.view === 'layerfs' && x.base === data.path && x.state === 'ready')
       t.check(got.ok && got.state.path === data.path, `activating it opens ${data.path} by its own path under LayerFS folders (view ${got.state.view}, top ${got.state.base})`)
       t.check(got.state.rows.length > 0 && got.state.rows.every((r) => r.key.startsWith(`${data.path}/`)), `and lists it there (${got.state.rows.length} entries)`)
-      await switchView(page, 'Whole filesystem (/)')
+      await switchView(page, 'Whole filesystem')
       s = await filesState(page)
       t.check(s.view === 'whole' && s.base === holder, `Whole filesystem is still where it was (${s.base})`)
       await shot(page, 'inspect-files-s2-linked')
@@ -138,7 +138,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     } else t.note(`no worker.log row under ${logs.path}, or no Worker log tab on this machine: the log row was not checked`)
   })
 
-  await run.row('S3', 'Sandbox Files: Workspaces (each a folder of its saved files, chip) | Sandbox folders (Home, log) | Whole filesystem (/) when offered', async (t) => {
+  await run.row('S3', 'Sandbox Files: Workspaces (each a folder of its saved files, chip) | Sandbox folders (Home, log) | Whole filesystem when offered', async (t) => {
     const sb = need(T.sandbox)
     await openFiles(page, sb)
     let s = await filesState(page)
@@ -148,7 +148,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     const ws = roots.filter((e) => e.role === 'workspace'), home = roots.find((e) => e.role === 'home'), log = roots.find((e) => e.role === 'log')
     t.check(ws.length === info.workspaces.length && home && log, `the roots: ${ws.length} Workspaces, Home, log`)
     const offersWhole = roots.some((e) => e.path === '/')
-    const switchReads = `Workspaces|Sandbox folders${offersWhole ? '|Whole filesystem (/)' : ''}`
+    const switchReads = `Workspaces|Sandbox folders${offersWhole ? '|Whole filesystem' : ''}`
     t.check(s.views.join('|') === switchReads, `the switch reads ${switchReads.replaceAll('|', ' | ')} (${JSON.stringify(s.views)})`)
     t.check(s.view === 'layerfs', `the tab opens on Workspaces (${s.view})`)
     // the Workspaces view: only the Workspace roots, in the server's order, each a folder of its saved files
@@ -207,7 +207,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     t.check((await editor(page).getByRole('tab', { name: 'Daemon log', exact: true }).getAttribute('aria-selected')) === 'true', 'the log row opens the Daemon log tab')
     await showFiles(page)
     if (offersWhole) {
-      await switchView(page, 'Whole filesystem (/)')
+      await switchView(page, 'Whole filesystem')
       s = await filesState(page)
       t.check(s.view === 'whole' && s.rows.length > 0 && s.rows.every((r) => /^\/[^/]+$/.test(r.key)), `Whole filesystem lists / (${s.rows.map((r) => r.key).join(' ')})`)
     }
@@ -218,8 +218,8 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     const w = T.wholeSandbox
     await openFiles(page, w)
     s = await filesState(page)
-    t.check(s.views.join('|') === 'Workspaces|Sandbox folders|Whole filesystem (/)', `${w.name}: the switch reads Workspaces | Sandbox folders | Whole filesystem (/) (${JSON.stringify(s.views)})`)
-    await switchView(page, 'Whole filesystem (/)')
+    t.check(s.views.join('|') === 'Workspaces|Sandbox folders|Whole filesystem', `${w.name}: the switch reads Workspaces | Sandbox folders | Whole filesystem (${JSON.stringify(s.views)})`)
+    await switchView(page, 'Whole filesystem')
     s = await filesState(page)
     t.check(s.view === 'whole' && s.rows.length > 0 && s.rows.every((r) => /^\/[^/]+$/.test(r.key)), `Whole filesystem lists / (${s.rows.map((r) => r.key).join(' ')})`)
     await shot(page, 'inspect-files-s3-whole')
@@ -230,7 +230,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     const target = T.wholeMachine.name ? T.wholeMachine : need(T.sandbox)
     const base = baseOf(target)
     await openFiles(page, target)
-    if (target === T.wholeMachine) await switchView(page, 'Whole filesystem (/)')
+    if (target === T.wholeMachine) await switchView(page, 'Whole filesystem')
     // a file, pasted as a terminal prints it: quoted, with blanks around
     await goPath(page, `  '${base}/sub/deep/file.txt' `)
     let got = await waitFiles(page, (s) => s.file === `${base}/sub/deep/file.txt` && /deep file/.test(s.viewer ?? ''))
@@ -269,7 +269,7 @@ await main('e2e-inspect-files', async ({ run, page }) => {
     const target = T.wholeMachine.name ? T.wholeMachine : need(T.sandbox)
     const base = baseOf(target)
     await openFiles(page, target)
-    if (target === T.wholeMachine) await switchView(page, 'Whole filesystem (/)')
+    if (target === T.wholeMachine) await switchView(page, 'Whole filesystem')
     await goPath(page, base)
     // the 3,000-entry folder
     const many = `${base}/many`

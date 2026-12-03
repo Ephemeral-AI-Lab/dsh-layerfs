@@ -10,18 +10,18 @@
  * in from that side (docs/specs/continuous-transitions.md, proposal 2).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from './StatusDot.tsx'
 import { EASE_OPEN, FADE_MS, SWAP_FROM, motionMs, reducedMotion as stillMotion } from './flip.ts'
 import clsx from 'clsx'
 
 import css from './TabBar.module.css'
 
-const TONE = { warning: 'warning', danger: 'error', idle: 'idle', ongoing: 'ongoing' } as const
 
 export interface TabItem {
   key: string
   label: string
-  count?: ReactNode
+  count?: number | string | null | undefined
   /** A dot when something in this tab needs you (`idle`: something in it is stopped; `ongoing`: a check runs). */
   tone?: 'warning' | 'danger' | 'idle' | 'ongoing' | undefined
   /** A glyph before the label. */
@@ -271,15 +271,16 @@ export function TabBar({ tabs, active, onSelect, label, actions, className }: {
           {tabs.map((x) => {
             const on = x.key === active
             return (
-              <button type="button" key={x.key} id={x.id} data-key={x.key} data-fid={x.fid} className={css.tab} data-active={on || undefined}
-                role="tab" aria-selected={on} aria-controls={x.controls} tabIndex={on ? 0 : -1} title={x.hint} aria-label={tabName(x)} onClick={() => pick(x.key)}>
-                {x.icon ? <span className={css.icon} aria-hidden="true">{x.icon}</span> : null}
-                <span className={css.label} data-text={x.label}><span>{x.label}</span></span>
-                {x.count != null ? <span className={css.count}>{x.count}</span> : null}
-                {/* a tab's own mark (Doctor: a problem, a notice, a stopped machine or a check running in it); the reason is the hint */}
-                {x.tone ? <span className={css.dot} aria-hidden="true"><StatusDot state={TONE[x.tone]} size={x.tone === 'ongoing' ? 9 : 6} /></span> : null}
-                {x.hint ? <span className={css.sr}>, {x.hint}</span> : null}
-              </button>
+              <Tooltip key={x.key} label={tabName(x)} disabled={x.count == null} side="bottom" delayMs={160} portal>
+                <button type="button" id={x.id} data-key={x.key} data-fid={x.fid} className={css.tab} data-active={on || undefined}
+                  role="tab" aria-selected={on} aria-controls={x.controls} tabIndex={on ? 0 : -1} aria-label={tabName(x)} onClick={() => pick(x.key)}>
+                  {x.icon ? <span className={css.icon} aria-hidden="true">{x.icon}</span> : null}
+                  <span className={css.label} data-text={x.label}><span>{x.label}</span></span>
+                  {/* a tab's own mark (Doctor: a problem, a notice, a stopped machine or a check running in it); the reason is the hint */}
+                  {x.tone === 'ongoing' ? <span className={css.dot} aria-hidden="true"><StatusDot state="ongoing" size={9} /></span> : null}
+                  {x.hint ? <span className={css.sr}>, {x.hint}</span> : null}
+                </button>
+              </Tooltip>
             )
           })}
         </div>

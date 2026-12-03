@@ -5,6 +5,7 @@
  * first, held still while sessions run); a row's size has a thin bar for its share of this Store; a row
  * opens to its sessions or Workspaces, and its name opens the project page.
  */
+import { PageSearch } from '../ui/PageSearch.tsx'
 import { useState, type ReactNode } from 'react'
 import { IconPlusOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { bytes } from '../files/format.ts'
@@ -72,8 +73,10 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
         <span className={css.muted}>{summary}</span>
         <span className={css.spacer} />
         {rows.length > 4 ? (
-          <Input className={css.search} icon={<IconSearchOutlineRegular size={13} />} placeholder={t('searchProjects')} aria-label={t('searchProjects')}
-            value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }} />
+          <PageSearch>
+            <Input className={css.search} icon={<IconSearchOutlineRegular size={13} />} placeholder={t('searchProjects')} aria-label={t('searchProjects')}
+              value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }} />
+          </PageSearch>
         ) : null}
         <ExplainedButton variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} disabled={!canAdd || !!addDisabledReason} disabledReason={addDisabledReason ?? undefined} onClick={onAdd}>{t('addProject')}</ExplainedButton>
       </div>

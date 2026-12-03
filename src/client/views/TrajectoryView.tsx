@@ -277,7 +277,7 @@ export function RecordText({ record, t }: { record: TrajectoryRecord, t: Transla
     return (
       <span className={css.text}>
         <span className={css.plain}>{record.text}</span>
-        {record.top?.length ? <span className={css.muted} title={record.top.join(' · ')}>{record.top.slice(0, 3).join(' · ')}{record.top.length > 3 ? ' …' : ''}</span> : null}
+        {record.top?.length ? <span className={css.muted} title={record.top.join(' · ')}>{record.top.slice(0, 3).join(' · ')}{record.top.length > 3 ? ` +${record.top.length - 3}` : ''}</span> : null}
       </span>
     )
   }
@@ -754,7 +754,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
       </div>
       <div className={css.body}>
         <div className={css.table} ref={scroller}>
-          {empty ? <EmptyState title={t('trajEmpty')}>{t('trajEmptyBody')}</EmptyState>
+          {empty ? <EmptyState title={t('trajEmpty')} />
             : !rows.length ? <EmptyState title={t('trajNoMatch')} />
             : (
               <>

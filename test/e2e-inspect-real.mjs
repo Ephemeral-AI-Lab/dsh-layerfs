@@ -135,7 +135,7 @@ await main('e2e-inspect-real', async ({ run, page }) => {
     await jump(page, process.env.INSPECT_STOP_MACHINE_TITLE || name)
     await editor(page).getByRole('tab', { name: 'Files', exact: true }).waitFor({ timeout: 20000 })
     await showFiles(page, { timeout: 25000 })
-    if (whole && (await filesState(page)).view !== 'whole') await switchView(page, 'Whole filesystem (/)')
+    if (whole && (await filesState(page)).view !== 'whole') await switchView(page, 'Whole filesystem')
     const top = whole ? '/usr' : roots[0].path
     await goPath(page, top)
     let got = await waitFiles(page, (s) => s.base === top && s.rows.length > 0, { timeout: 20000 })
@@ -228,7 +228,7 @@ await main('e2e-inspect-real', async ({ run, page }) => {
     t.check(got.ok && got.state.refusals.length === 0, `Home opens (${under(got.state, home.path).length} entries)`)
     if (!answer) { t.note(`${name}'s roots offer no /: no Whole filesystem view to refuse`); return }
     t.check(answer.code === 'Unavailable', `LayerFS refuses its root with Unavailable (${JSON.stringify(answer).slice(0, 260)})`)
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     got = await waitFiles(page, (x) => !!said(x, 'Unavailable'), { timeout: 15000 })
     const x = said(got.state, 'Unavailable')
     t.check(got.ok && got.state.view === 'whole', `Whole filesystem shows the refusal \`Unavailable\` (${JSON.stringify(x).slice(0, 300)})`)

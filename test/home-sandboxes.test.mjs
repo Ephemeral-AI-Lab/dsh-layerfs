@@ -281,7 +281,7 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
   assert.deepEqual(selectedCalls, [null, 'linux-host', null])
 })
 
-test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedControl and opens DeleteSandboxDialog', () => {
+test('HomeSandboxes composes MachineStrip filter with SandboxList search and opens DeleteSandboxDialog', () => {
   const { ctx, opened } = makeCtx('en')
   globalThis.__homeSandboxes = { ctx }
   const rootEl = M.mount(M.HomeSandboxes, { onNewSandbox: () => {}, onOpenMachines: () => {} })
@@ -301,7 +301,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.deepEqual(listEl.props.rows.map((r) => r.sandbox.name), ['abc-2', 'box-1'])
   assert.equal(listEl.props.hasExternalFilter, true)
 
-  // Mount SandboxList on those native-filtered rows: SegmentedControl stacks with MachineStrip filter
+  // Mount SandboxList on those native-filtered rows: the search query stacks with the machine filter
   const sbListEl = M.mount(M.SandboxList, {
     rows: listEl.props.rows,
     beforeToolbar: listEl.props.beforeToolbar,
@@ -316,15 +316,14 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   let sbTree = expand(sbListEl.tree)
   let rows = M.elements(sbTree).filter((el) => el.type === 'tr' && el.props['data-sandbox-row'])
   assert.deepEqual(rows.map((r) => r.props['data-sandbox-row']), ['abc-2', 'box-1'])
-  const seg = M.elements(sbTree).find((el) => el.type === 'SegmentedControl')
-  assert.deepEqual(seg.props.options.map((o) => o.label), ['All 2', 'Running 1', 'Needs attention 1'])
-  seg.props.onChange('running')
+  const search = M.elements(sbTree).find((el) => el.type === 'Input')
+  search.props.onChange({ target: { value: 'box-1' } })
   sbListEl.render()
   sbTree = expand(sbListEl.tree)
   rows = M.elements(sbTree).filter((el) => el.type === 'tr' && el.props['data-sandbox-row'])
   assert.deepEqual(rows.map((r) => r.props['data-sandbox-row']), ['box-1'])
 
-  // Clear filters resets both SandboxList state filter and MachineStrip external filter
+  // Clear filters resets the search query and the MachineStrip filter
   const searchInput = M.elements(sbTree).find((el) => el.type === 'Input')
   searchInput.props.onChange({ target: { value: 'no-match' } })
   sbListEl.render()
@@ -336,9 +335,7 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.equal(listEl.props.hasExternalFilter, false)
   assert.equal(listEl.props.rows.length, 4)
 
-  // Clicking a machine chip with 0 Sandboxes keeps SandboxList mounted AND keeps its toolbar
-  // (search, SegmentedControl, sort) so active filters like Running can be clicked off directly
-  // two machines hold Sandboxes, so the strip is there to pick from
+  // Keep the machine picker and search available for a machine without Sandboxes.
   const singleFleet = makeFleet({
     sandboxes: [
       { name: 'box-1', machine: 'linux-host', project: 's/app', state: 'ready', live: true, workspaces: 1, branches: ['main'] },
@@ -358,10 +355,6 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
     t: enMT,
     disableReads: true,
   }), {})
-  M.elements(expand(zeroHost.tree)).find((el) => el.type === 'SegmentedControl').props.onChange('running')
-  zeroHost.render()
-  assert.equal(M.elements(expand(zeroHost.tree)).find((el) => el.type === 'SegmentedControl').props.value, 'running')
-
   const dockerChip = M.elements(expand(zeroList.props.beforeToolbar)).find((el) => el.type === 'button' && el.props['data-machine-chip'] === 'docker')
   dockerChip.props.onClick()
   zeroEl.render()
@@ -370,21 +363,11 @@ test('HomeSandboxes composes MachineStrip filter with SandboxList SegmentedContr
   assert.deepEqual(zeroList.props.rows, [])
   assert.equal(zeroList.props.hasExternalFilter, true)
   zeroHost.render()
-  let zeroSbTree = expand(zeroHost.tree)
+  const zeroSbTree = expand(zeroHost.tree)
   assert.ok(M.elements(zeroSbTree).find((el) => el.props['data-machine-strip']))
   assert.ok(M.elements(zeroSbTree).find((el) => el.type === 'Input'), 'search input stays visible at 0 rows')
-  assert.ok(M.elements(zeroSbTree).find((el) => el.type?.name === 'MenuSelect'), 'sort menu stays visible at 0 rows')
-  let zeroSeg = M.elements(zeroSbTree).find((el) => el.type === 'SegmentedControl')
-  assert.ok(zeroSeg, 'segment control stays visible at 0 rows')
-  assert.equal(zeroSeg.props.value, 'running', 'Running filter stays active at 0 rows')
-  assert.deepEqual(zeroSeg.props.options.map((o) => o.label), ['All 0', 'Running 0'])
   assert.match(M.text(zeroSbTree), /No matching Sandboxes/)
-  zeroSeg.props.onChange('all')
-  zeroHost.render()
-  zeroSbTree = expand(zeroHost.tree)
-  zeroSeg = M.elements(zeroSbTree).find((el) => el.type === 'SegmentedControl')
-  assert.equal(zeroSeg.props.value, 'all', 'Running filter can be clicked off directly at 0 rows')
-  zeroList.props.onClearExternalFilter()
+  M.elements(zeroSbTree).find((el) => el.type === 'Button' && M.text(el) === 'Clear filters').props.onClick()
   zeroEl.render()
   assert.equal(M.elements(zeroEl.tree).find((el) => el.type === M.SandboxList).props.rows.length, 2)
 
@@ -426,7 +409,7 @@ test('HomeSandboxes renders loading, error, no-machine, and empty-sandbox states
   globalThis.__homeSandboxes = makeCtx('zh', { fleet: makeFleet({ machines: [], sandboxes: [] }) })
   const noMachTree = expand(M.mount(M.HomeSandboxes, { onOpenMachines: () => { wentMachines += 1 } }).tree)
   assert.match(M.text(noMachTree), /还没有能跑 Sandbox 的机器/)
-  assert.match(M.text(noMachTree), /先在「机器」页签添加一台/)
+  assert.doesNotMatch(M.text(noMachTree), /先在「机器」页签添加一台/)
   M.elements(noMachTree).find((el) => el.type === 'Button').props.onClick()
   assert.equal(wentMachines, 1)
 

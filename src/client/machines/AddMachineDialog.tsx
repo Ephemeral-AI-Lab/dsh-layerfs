@@ -53,7 +53,7 @@ export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: A
       onLeave={() => { if (!busy) onClose() }} onBusy={setBusy} onMade={(name) => { setBusy(false); onClose(); onMade(name) }} />
   )
   return (
-    <Modal open onClose={() => { if (!busy) onClose() }} title={t('addTitle')} description={t('addBody')} closeLabel={t('close')} className={css.wideDialog} contentClassName={css.dialogContent}>
+    <Modal open onClose={() => { if (!busy) onClose() }} title={t('addTitle')} closeLabel={t('close')} className={css.wideDialog} contentClassName={css.dialogContent}>
       {platforms.length === 0
         ? <p className={css.muted}>{t('addNone')}</p>
         : here.length === 0
@@ -106,6 +106,8 @@ function PlatformRow({ p, r, os, view, busy, form, onForm, help, onHelp, onLeave
   const { t, tw, kind } = useMachinesContext()
   const blurb = blurbKey(p.platform)
   const ready = r.step === 'ready'
+  const builtIn = ready && p.how !== 'created'
+  const machine = builtIn ? view.machines.find(m => m.platform === p.platform) : undefined
   const step = r.step === 'ready' || r.step === 'unsupported' ? null : STEP_WORDS[r.step]
   // a missing Linux bundle: Fix in setup opens the Set up LayerFS modal at its runtime
   const setup = setupOf(r)
@@ -119,11 +121,14 @@ function PlatformRow({ p, r, os, view, busy, form, onForm, help, onHelp, onLeave
       <div className={css.platformRow}>
         <span className={css.kindTile} aria-hidden="true"><MachineGlyph platform={p.platform} os={p.platform === 'host' ? hostGlyphOs(os) : undefined} size={16} /></span>
         <div className={css.platformText}>
-          <span className={css.platformName}><PlatformName platform={p.platform} os={os} /></span>
+          <div className={css.platformHeading}>
+            <span className={css.platformName}><PlatformName platform={p.platform} os={os} /></span>
+            {builtIn && <span className={css.builtInLabel}>{t('howBuiltIn')}</span>}
+          </div>
           <span className={css.platformSub} title={ready ? p.version ?? p.description ?? undefined : undefined}>{sub}</span>
         </div>
-        {ready && p.how !== 'created'
-          ? <BuiltInMark view={view} platform={p.platform} />
+        {builtIn
+          ? machine && <MachineStateChip m={machine} live={view.live[machine.name]} pending={null} />
           : ready
             ? <Button size="sm" variant={form ? 'ghost' : 'outline'} disabled={busy} aria-expanded={form} aria-label={t('createPlatformNamed', { platform: kind(p.platform) })} onClick={() => onForm(!form)}>{t('create')}</Button>
             : step && (
@@ -158,18 +163,6 @@ function NoneHere({ os }: { os: HostOs }): ReactNode {
       {windows && <CopyLine text="wsl --install -d Ubuntu" copyLabel={t('copy')} copiedLabel={t('copied')} />}
       {windows && <a href="https://learn.microsoft.com/windows/wsl/install" target="_blank" rel="noreferrer" className={css.fixLink}>{t('wslGuide')}</a>}
     </div>
-  )
-}
-
-/** A built-in platform's mark: nothing to create; its machine's state stands beside the badge. */
-function BuiltInMark({ view, platform }: { view: AvailableView, platform: string }): ReactNode {
-  const { t } = useMachinesContext()
-  const m = view.machines.find((x) => x.platform === platform)
-  return (
-    <span className={css.platformMark}>
-      <span className={css.tag}>{t('howBuiltIn')}</span>
-      {m && <MachineStateChip m={m} live={view.live[m.name]} pending={null} />}
-    </span>
   )
 }
 
@@ -226,7 +219,7 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
           </Field>
           {has('cpus') && <Field label={t('cpus')} error={say(tw, shown, 'cpus')}><Input className={touchField} value={f.cpus} onChange={set('cpus')} inputMode="numeric" /></Field>}
           {has('memory') && <Field label={t('memory')} error={say(tw, shown, 'memory')}><Input className={touchField} value={f.memory} onChange={set('memory')} /></Field>}
-          {has('disk') && <Field label={t('disk')} error={say(tw, shown, 'disk')} hint={t('diskHint')}><Input className={touchField} value={f.disk} onChange={set('disk')} /></Field>}
+          {has('disk') && <Field label={t('disk')} error={say(tw, shown, 'disk')}><Input className={touchField} value={f.disk} onChange={set('disk')} /></Field>}
         </div>
         <RoomLine view={view} os={os} form={f} />
         {has('os_image') && (

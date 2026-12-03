@@ -126,7 +126,17 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const check = () => { if (checking) return; setChecking(true); void Promise.resolve(on.check()).finally(() => setChecking(false)) }
   return (
     <>
-      <PageHead title={s.name} icon={<StoreGlyph kind={s.kind} size={22} />}
+      <TabBar
+        label={t('spTabs', { name: s.name })} active={tab} onSelect={(key) => setTab(key as StoreTab)}
+        tabs={tabs.map((x) => ({
+          key: x,
+          label: labels[x],
+          ...(counts[x] !== undefined ? { count: counts[x] } : {}),
+          id: `${ids}-${x}`,
+          controls: `${ids}-${x}-panel`,
+        }))} />
+
+      <PageHead title={s.name} headerProps={{ 'data-store-overview-head': tab === 'overview' ? '' : undefined }} icon={<StoreGlyph kind={s.kind} size={22} />}
         badge={s.state !== 'ready' ? <StateChip tone={storeTone(s.state, s.blockedBy)} label={stoppedBlock(s) ? t('stateMachineStopped') : storeStateWords(s.state, t)} live={s.state === 'busy'} />
           : chip ? <FormatSignal s={s} t={t} chip={chip} onUpgrade={runningJob || !canUpgrade(s, view) ? undefined : on.upgrade}
             onRemove={s.format?.status === 'unsupported' && !runningJob ? (pg ? on.disconnect : on.remove) : undefined} />
@@ -157,16 +167,6 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
         </Notice>
       ) : null}
       {current ? <JobPanel job={current} t={t} onRetry={() => on.retry(current)} onDismiss={() => on.dismiss(current)} onStop={on.stopJob ? () => on.stopJob!(current) : undefined} onCheck={on.checkJob ? () => on.checkJob!(current) : undefined} /> : s.state === 'busy' && s.op ? <OpPanel store={s} t={t} /> : null}
-
-      <TabBar className={!notice && !current && !(s.state === 'busy' && s.op) ? tabCss.tabsAfterHead : undefined}
-        label={t('spTabs', { name: s.name })} active={tab} onSelect={(key) => setTab(key as StoreTab)}
-        tabs={tabs.map((x) => ({
-          key: x,
-          label: labels[x],
-          ...(counts[x] !== undefined ? { count: counts[x] } : {}),
-          id: `${ids}-${x}`,
-          controls: `${ids}-${x}-panel`,
-        }))} />
 
       <div ref={tabPanel} className={tabCss.panelArea} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {tab === 'projects' ? (

@@ -388,7 +388,6 @@ function HealthCard({ store: s, view, t, now, stats, unread, machineState, check
       <ul className={css.health}>
         {rows.map((r) => (
           <li key={r.key} data-tone={r.tone}>
-            <i aria-hidden="true" />
             <span className={css.healthLabel}>{r.label}</span>
             <span className={css.healthText}>{r.text}</span>
           </li>

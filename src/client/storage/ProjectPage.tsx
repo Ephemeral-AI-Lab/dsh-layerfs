@@ -109,7 +109,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
     <div className={css.projectPage}>
       <h1 className={css.srOnly}>{name}</h1>
       {/* the shared tab bar: labels never squeeze; on a phone the tabs scroll with fades at their cut edges and the actions take the next line */}
-      <TabBar className={css.projectTabs} label={t('projectTabs')} active={tab} onSelect={(key) => setTab(key as Tab)}
+      <TabBar label={t('projectTabs')} active={tab} onSelect={(key) => setTab(key as Tab)}
         tabs={tabs.map((x) => ({ key: x.value, label: x.label, id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))}
         actions={(
           <>
@@ -178,7 +178,7 @@ function Sessions({ api, t, project, tick, store }: { api: LayerfsApi, t: Storag
       {down && store ? <StoreBroken s={store} t={t} /> : null}
       {failed !== undefined ? <Refusal error={failed} labels={refusalLabels(t)} /> : null}
       {q.data.length === 0 ? (
-        <Card><EmptyState title={t('sessionsNone')} action={create}>{t('sessionsNoneBody')}</EmptyState></Card>
+        <Card><EmptyState title={t('sessionsNone')} action={create} /></Card>
       ) : (
         <Card className={css.tableCard}>
           <table className={css.table}>

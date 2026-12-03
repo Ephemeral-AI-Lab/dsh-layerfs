@@ -15,7 +15,7 @@
   min-width: 0;
   max-width: 240px;
   height: 28px;
-  padding: 0 6px 0 8px;
+  padding: 4px;
   border: none;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -203,7 +203,7 @@
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 :global([data-layerfs-scratch-picker] > button:first-child) {

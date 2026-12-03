@@ -1,21 +1,19 @@
 import type { ReactNode } from 'react'
-import { HoverCard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { HoverCard, IconInfoOutlineRegular, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import css from './Signal.module.css'
 
 export type SignalState = 'ok' | 'warning' | 'error' | 'idle' | 'ongoing'
 
-const DOT = { ok: 'done', warning: 'warning', error: 'error', idle: 'idle', ongoing: 'ongoing' } as const
-
-export function Signal({ state, title, anchorText, detail, action, size = 8, label, fid, dot = false }: {
+export function Signal({ state, title, anchorText, detail, action, size = 12, label, fid, dot = false }: {
   state: SignalState
-  /** The state in a few words (also the dot's accessible name unless `label` names it). */
+  /** The state in a few words (also the button's accessible name unless `label` names it). */
   title: string
   /** Optional visible text for the anchor button when different from the hover card title. */
   anchorText?: ReactNode
-  /** Explicitly opt into a semantic dot trigger instead of inline anchor text. */
+  /** Explicitly opt into a compact icon trigger instead of inline anchor text. */
   dot?: boolean | undefined
-  /** The dot's accessible name when it says more than `title` (the reason read after the word). */
+  /** The button's accessible name when it says more than `title` (the reason read after the word). */
   label?: string | undefined
   /** A focus key the page restores focus by (`data-fid`). */
   fid?: string | undefined
@@ -25,13 +23,15 @@ export function Signal({ state, title, anchorText, detail, action, size = 8, lab
   action?: ReactNode
   size?: number
 }): ReactNode {
-  const dotOnly = dot && anchorText === undefined
+  const iconOnly = dot && anchorText === undefined
+  const Icon = state === 'warning' || state === 'error' ? IconWarningOutlineRegular : IconInfoOutlineRegular
   return (
     <span className={css.root} onClick={(e) => e.stopPropagation()}>
       <HoverCard inline fitContent openDelayMs={120}
         anchor={(
-          <button type="button" className={css.signal} data-state={state} data-dot={dotOnly ? '' : undefined} aria-label={label ?? title} data-fid={fid}>
-            {dotOnly ? <StatusDot state={DOT[state]} size={state === 'ongoing' ? size + 3 : size} /> : anchorText ?? title}
+          <button type="button" className={css.signal} data-state={state} data-dot={iconOnly ? '' : undefined} aria-label={label ?? title} data-fid={fid}>
+            {iconOnly && state === 'ongoing' ? <StatusDot state="ongoing" size={size} />
+              : iconOnly ? <Icon size={size} /> : anchorText ?? title}
           </button>
         )}
         content={(

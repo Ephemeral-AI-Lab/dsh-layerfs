@@ -141,7 +141,7 @@ export function NewProjectForm({ api, t, withSource, optionalSource = false, ini
   }
 
   const sourceField = (
-    <Field label={withSource ? t('sourceRequired') : t('source')} hint={withSource ? (initialSource ? undefined : t('sourceRequiredHint')) : t('sourceHint')} error={sourceError}>
+    <Field label={withSource ? t('sourceRequired') : t('source')} error={sourceError}>
       <span className={css.sourceRow}>
         <Input value={source} autoComplete="off" spellCheck={false} className={css.mono} data-modal-autofocus={withSource && !initialSource ? '' : undefined}
           onChange={(e) => changeSource(e.target.value)} />

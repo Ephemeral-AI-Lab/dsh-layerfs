@@ -212,13 +212,37 @@
   gap: 8px;
 }
 
+.inline:has(> .folderButton) {
+  --name-control-size: 34px;
+}
+
+.inline:has(> .folderButton) > :first-child,
+.inline > .folderButton {
+  box-sizing: border-box;
+  height: var(--name-control-size);
+}
+
+.inline > .folderButton {
+  flex: none;
+  width: var(--name-control-size);
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .inline:has(> .folderButton) {
+    --name-control-size: var(--lfs-tap, 44px);
+  }
+}
+
 .inline > :first-child {
   flex: 1;
   min-width: 0;
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 .notice,
@@ -235,7 +259,7 @@
 
 .warn {
   margin: 0;
-  padding: 8px 12px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
@@ -360,7 +384,7 @@
 
 .storeConflictNotice {
   margin: 0;
-  padding: 6px 10px;
+  padding: 10px;
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
@@ -379,7 +403,7 @@
 .storeStatusTag,
 .storeStatusReady {
   flex: none;
-  padding: 1px 6px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
@@ -409,7 +433,7 @@
   gap: 10px;
   box-sizing: border-box;
   min-height: 56px;
-  padding: 9px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
 }
@@ -423,7 +447,7 @@
 
 .pgStoreNotice {
   margin: 0;
-  padding: 8px 12px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
@@ -446,7 +470,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill);
   background: var(--dsw-alias-bg-layer-1);
@@ -533,23 +557,10 @@
   overflow-wrap: anywhere;
 }
 
-.dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-border-l4);
-}
-
-.dot[data-on] {
-  background: var(--lf-tone-success-dot);
-  box-shadow: var(--lf-tone-success-halo);
-}
 
 .badge {
   margin-left: auto;
-  padding: 0 6px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
@@ -721,7 +732,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 12px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -1036,9 +1047,9 @@
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  height: 56px;
+  min-height: 56px;
   margin: 0;
-  padding: 9px 12px;
+  padding: 12px;
   box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
@@ -1130,9 +1141,8 @@
 
 .tileNote {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
@@ -1489,7 +1499,7 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 10px;
   border: 0.5px solid color-mix(in oklab, var(--lf-tone-warning-fg) 45%, transparent);
   border-radius: var(--lf-radius-control);
   font-size: 12px;
@@ -1547,7 +1557,7 @@
   display: inline-flex;
   align-items: center;
   height: 18px;
-  padding: 0 7px;
+  padding: 4px;
   border: 0;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -1581,7 +1591,7 @@
 }
 
 .monoNote {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 /* Touch text floor and hover-less tag button visibility (must follow base rules above). */
@@ -1604,15 +1614,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .tile {
-    height: auto;
-    min-height: 56px;
-  }
+}
 
-  .tileNote {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+.folderEntry {
+  overflow-wrap: anywhere;
+  text-align: start;
 }

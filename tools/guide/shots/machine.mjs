@@ -53,14 +53,14 @@ export default [
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 1500)
       await page.getByRole('button', { name: 'Machine actions' }).click(); await h.wait(500)
-      await page.getByRole('menuitem', { name: 'Force stop…' }).click(); await h.wait(800)
+      await page.getByRole('menuitem', { name: 'Force stop' }).click(); await h.wait(800)
       await dialog(page).getByText('Force stop docker?').waitFor()
     },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'machine-stop',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 1500)
-      await page.getByRole('button', { name: 'Stop… (docker)' }).click(); await h.wait(800)
+      await page.getByRole('button', { name: 'Stop (docker)' }).click(); await h.wait(800)
       await dialog(page).getByText('Stop docker?').waitFor()
     },
     clip: (p) => dialog(p), pad: 24 },
@@ -68,7 +68,7 @@ export default [
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Overview', 1500)
       await page.getByRole('button', { name: 'Machine actions' }).click(); await h.wait(500)
-      await page.getByRole('menuitem', { name: 'Update settings…' }).click(); await h.wait(800)
+      await page.getByRole('menuitem', { name: 'Update settings' }).click(); await h.wait(800)
       await dialog(page).getByText('Update settings').first().waitFor()
     },
     clip: (p) => dialog(p), pad: 24 },

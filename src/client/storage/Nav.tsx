@@ -107,6 +107,7 @@ export interface NavPage {
 }
 
 export interface NavBarProps {
+  searchRef?: (node: HTMLDivElement | null) => void
   t: StorageT
   history: NavHistory
   crumbs: readonly Crumb[]
@@ -142,7 +143,7 @@ function HomeIcon({ size = 15 }: { size?: number }): ReactNode {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, findings, refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
+export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, findings, refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
   const [jumping, setJumping] = useState<false | 'desktop' | 'address'>(false)
   const barRef = useRef<HTMLElement>(null)
   const crumbListRef = useRef<HTMLOListElement | null>(null)
@@ -265,6 +266,7 @@ export function NavBar({ t, history, crumbs, jump, sessions, onSession, jobs, fi
         onFocus={() => { jumpFocusedRef.current = 'address' }}
         onBlur={(e) => { if (e.relatedTarget && e.relatedTarget !== jumpRef.current) jumpFocusedRef.current = null }}
         onClick={() => { jumpFocusedRef.current = null; setJumping('address') }} />
+      <div ref={searchRef} className={css.pageSearch} role="search" data-nav-page-search />
       <span className={css.tools}>
         {running.length > 0 ? <Jobs jobs={running} t={t} onOpen={onOpen} /> : null}
         <button ref={jumpRef} type="button" className={css.jumpField}
@@ -657,7 +659,6 @@ function JumpDialog({ here, items, sessions, onSession, t, onClose, onOpen }: { 
           </div>
         ))}
       </div>
-      <div className={css.jumpFoot} aria-hidden="true">{t('jumpHint')}</div>
     </Modal>
   )
 }

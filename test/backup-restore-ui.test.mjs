@@ -187,12 +187,12 @@ test('StoreBackups renders unlisted dashed pill, disabled Restore reason, missin
   }))
   assert.match(html, /data-dashed="true"[^>]*>Not listed</)
   assert.match(html, /List the bucket first to check this backup before restoring/)
-  assert.match(html, /Back up as new file…/)
+  assert.match(html, /Back up as new file/)
   const missingCard = html.slice(html.indexOf('data-backup-link="missing-b"'), html.indexOf('data-backup-link="conflict-b"'))
-  assert.doesNotMatch(missingCard, /Restore…/)
+  assert.doesNotMatch(missingCard, /Restore/)
   const conflictCard = html.slice(html.indexOf('data-backup-link="conflict-b"'))
-  assert.match(conflictCard, /Back up as new file…/)
-  assert.match(conflictCard, /Restore…/)
+  assert.match(conflictCard, /Back up as new file/)
+  assert.match(conflictCard, /Restore/)
 })
 
 test('BackupsDialog renders conflict dual actions and accessible disabled reasons when blocked', () => {
@@ -208,8 +208,8 @@ test('BackupsDialog renders conflict dual actions and accessible disabled reason
   const html = renderToStaticMarkup(createElement(M.BackupsDialog, {
     api: { call: async () => ({}) }, t: tEn, view, store: 'div', onClose: () => {}, done: () => {}, onDialog: () => {},
   }))
-  assert.match(html, /Back up as new file…/)
-  assert.match(html, /Restore…/)
+  assert.match(html, /Back up as new file/)
+  assert.match(html, /Restore/)
   assert.match(html, /Start machine docker first/)
   assert.match(html, /Back up to another bucket/)
   assert.match(html, /aria-disabled="true"/)

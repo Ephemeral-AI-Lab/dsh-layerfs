@@ -99,6 +99,6 @@ test('loading the full history merges away the window: the next label is a whole
 
 test('a busy footer says it is loading and cannot be clicked again', () => {
   const view = mount({ answer: answer({ windowed: true, recordTotal: 402 }), busy: true })
-  assert.equal(M.text(view.tree), '402 in the loaded window·Loading…')
+  assert.equal(M.text(view.tree), '402 in the loaded window·Loading')
   assert.equal(button(view).props.disabled, true)
 })

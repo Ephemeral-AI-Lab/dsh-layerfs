@@ -1,7 +1,7 @@
 /* PostgreSQL's Connect, Edit connection and attach picker dialogs (PgDialogs.tsx). */
 
 .mono {
-  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 /* the "Saved · leave empty to keep" placeholder reads as words, not as a value */
 .mono::placeholder {
@@ -108,7 +108,7 @@ input.search::placeholder {
   max-width: 220px;
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -240,7 +240,7 @@ input.search::placeholder {
   list-style: none;
 }
 .step {
-  padding: 1px 7px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-tertiary);

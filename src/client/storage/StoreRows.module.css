@@ -26,7 +26,7 @@
 }
 .empty {
   margin: 0;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-card);
   color: var(--dsw-alias-label-secondary);
@@ -137,7 +137,7 @@
   white-space: nowrap;
 }
 .mono {
-  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 .summary {
@@ -568,43 +568,39 @@
 .head[data-kind] {
   display: grid;
   align-items: center;
-  column-gap: 16px;
+  column-gap: var(--lfs-list-column-gap);
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 var(--lfs-list-inset);
 }
 /* name · the kind's cells · ⋯ */
-.cols[data-kind='sqlite'],
-.head[data-kind='sqlite'] {
-  grid-template-columns: minmax(160px, 1fr) 64px minmax(110px, 170px) 72px minmax(150px, 220px) 28px;
-}
-.cols[data-kind='postgresql'],
-.head[data-kind='postgresql'] {
-  grid-template-columns: minmax(160px, 1fr) 64px minmax(110px, 200px) minmax(200px, 380px) 28px;
+.cols[data-kind],
+.head[data-kind] {
+  grid-template-columns: var(--lfs-resource-columns);
 }
 .cols {
   box-sizing: border-box;
   height: 32px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;
 }
-/* the Name heading starts where the names do, after the Store icon */
-.col[data-col='0'] {
-  padding-inline-start: 26px;
-}
 .col[data-col='1'] {
-  text-align: end;
+  text-align: start;
 }
-.cols[data-kind='sqlite'] .col[data-col='3'] {
-  text-align: end;
+.cell[data-cell='projects'] {
+  justify-content: flex-start;
+}
+.cols[data-kind] .col[data-col='3'] {
+  text-align: start;
 }
 .head[data-kind] {
   grid-template-areas: none;
-  height: 44px;
-  padding-block: 0;
+  box-sizing: border-box;
+  min-height: var(--lfs-list-row-height);
+  padding-block: 7px;
 }
 /* the old head's named areas place the toggle and the chevron; a table head places by column */
 .head[data-kind] > .main {
@@ -656,6 +652,11 @@
   grid-column: 4 / span 3;
 }
 /* a Store's icon: its kind's glyph in the text colour, its status dot on the corner */
+.head .storeIcon {
+  width: var(--lfs-list-icon);
+  justify-content: center;
+}
+
 .storeIcon {
   position: relative;
   flex: none;
@@ -725,17 +726,20 @@
   min-width: 0;
   max-width: 100%;
 }
+@container (min-width: 880px) {
+  .cell[data-cell='size'] { justify-content: flex-start; }
+}
 @container (max-width: 879px) {
   .cols {
     display: none;
   }
   .head[data-kind] {
-    grid-template-columns: minmax(0, 1fr) 28px;
+    grid-template-columns: minmax(0, 1fr) var(--lfs-list-menu);
     grid-template-areas: 'main menu' 'cells cells';
     row-gap: 4px;
     height: auto;
     min-height: max(44px, var(--lfs-tap, 44px));
-    padding-block: 9px;
+    padding-block: 8px;
   }
   .head[data-kind] > .main {
     grid-area: main;
@@ -824,7 +828,6 @@
     order: 3;
     flex: 1 1 100%;
     width: 100%;
-    margin-top: 4px;
   }
 
   .barActions :global(button),

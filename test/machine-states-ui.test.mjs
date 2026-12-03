@@ -145,8 +145,8 @@ test('shared empty/loading/error state locale keys match EN and ZH', () => {
   }
 
   // generic loading, error, and busy state copy in EN and ZH
-  assert.equal(M.locales.en.stateLoading, 'Loading…')
-  assert.equal(M.locales.zh.stateLoading, '正在读取…')
+  assert.equal(M.locales.en.stateLoading, 'Loading')
+  assert.equal(M.locales.zh.stateLoading, '正在读取')
   assert.equal(M.locales.en.stateLoadError, 'Couldn’t load this view')
   assert.equal(M.locales.zh.stateLoadError, '暂时无法读取内容')
   assert.equal(M.locales.en.stateLoadErrorBody, 'Try again in a moment; details are below.')
@@ -181,8 +181,8 @@ test('C1 & DECISIONS 21:12: machine/files/log/images UI copy exposes no "worker"
   assert.equal(M.locales.zh.filesStartToRead, '启动机器后即可浏览文件。')
   assert.equal(M.locales.en.restartWorker, 'Restart to update')
   assert.equal(M.locales.zh.restartWorker, '重启并更新')
-  assert.equal(M.locales.en.restartingWorker, 'Restarting to update…')
-  assert.equal(M.locales.zh.restartingWorker, '正在重启并更新…')
+  assert.equal(M.locales.en.restartingWorker, 'Restarting to update')
+  assert.equal(M.locales.zh.restartingWorker, '正在重启并更新')
   assert.equal(M.locales.en.worker, 'LayerFS version')
   assert.equal(M.locales.zh.worker, 'LayerFS 版本')
 })

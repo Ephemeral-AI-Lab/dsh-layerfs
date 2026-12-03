@@ -195,7 +195,7 @@ await main('e2e-inspect-logs-refusals', async ({ run, page, browser }) => {
     t.note(`head and tabs shown ${Date.now() - h0} ms after sandbox.get began to hang`)
     await editor(page).getByRole('tab', { name: 'Workspaces', exact: true }).click()
     const terminals = editor(page).locator('[data-sandbox-terminals]')
-    await terminals.getByText('Reading the Sandbox…').first().waitFor({ timeout: 5000 }).catch(() => t.check(false, 'Terminals does not say it is reading the Sandbox'))
+    await terminals.getByText('Reading the Sandbox').first().waitFor({ timeout: 5000 }).catch(() => t.check(false, 'Terminals does not say it is reading the Sandbox'))
     t.check((await terminals.locator('[data-term-input]').count()) === 0, 'only the Workspaces tab waits on sandbox.get')
     const l0 = Date.now()
     await editor(page).getByRole('tab', { name: 'Daemon log', exact: true }).click()

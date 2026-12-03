@@ -48,7 +48,7 @@ await main('e2e-inspect-files-hang', async ({ run, page, browser }) => {
     const h0 = Date.now()
     const folder = `${base}/sub`
     await row(page, folder).click()
-    let got = await waitFiles(page, (s) => s.reading.some((x) => x.path === folder && /Reading… \d+ s/.test(x.text)), { timeout: 5000 })
+    let got = await waitFiles(page, (s) => s.reading.some((x) => x.path === folder && /Reading \d+ s/.test(x.text)), { timeout: 5000 })
     t.check(got.ok && /Cancel/.test(got.state.reading[0].text), `the hung read shows its time and Cancel after 1 s ("${got.state?.reading[0]?.text}")`)
     if (spawns()) t.check(filesSpawns(spawnsSince(mark)).length === 1, 'one files read is hanging')
 
@@ -68,7 +68,7 @@ await main('e2e-inspect-files-hang', async ({ run, page, browser }) => {
     // a Commit
     c0 = Date.now()
     await editor(b.page).locator('section[aria-label^="Command for "]').first().getByRole('button', { name: /^More for / }).click()
-    await b.page.getByRole('menuitem', { name: 'Commit…' }).click()
+    await b.page.getByRole('menuitem', { name: 'Commit' }).click()
     const message = b.page.getByRole('textbox', { name: 'Commit message' })
     await message.fill(`e2e F7 files ${word}`)
     await message.press('Enter')

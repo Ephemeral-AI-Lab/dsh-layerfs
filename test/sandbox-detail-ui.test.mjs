@@ -290,7 +290,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   assert.match(runningHtml, /Open terminal/)
   assert.match(runningHtml, /Diagnose/)
   assert.match(runningHtml, /Copy name/)
-  assert.match(runningHtml, /Delete…/)
+  assert.match(runningHtml, /Delete/)
   assert.doesNotMatch(runningHtml, /data-tone="danger"/)
 
   const stoppedHtml = render(createElement(M.SandboxHeader, { ...baseProps, uiState: 'stopped' }), 'zh')
@@ -298,7 +298,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   assert.match(stoppedHtml, /在新 Sandbox 中继续/)
   assert.match(stoppedHtml, /诊断/)
   assert.match(stoppedHtml, /复制名称/)
-  assert.match(stoppedHtml, /删除…/)
+  assert.match(stoppedHtml, /删除/)
 
   const downHtml = render(createElement(M.SandboxHeader, {
     ...baseProps,
@@ -312,7 +312,7 @@ test('SandboxHeader renders state-appropriate actions, danger icon on stopped, a
   for (const state of ['creating', 'deleting']) {
     const html = render(createElement(M.SandboxHeader, { ...baseProps, uiState: state }))
     assert.doesNotMatch(html, /Open terminal|Continue in a new Sandbox|Start machine/)
-    assert.doesNotMatch(html, /Diagnose|Delete…/)
+    assert.doesNotMatch(html, /Diagnose|Delete/)
     assert.match(html, /Copy name/)
   }
 })
@@ -389,7 +389,7 @@ test('SandboxOverview (running) is the Machine page shape: Usage, Store daemons 
   assert.match(html, /data-sandbox-tech/)
   assert.doesNotMatch(html, /<details/)
   assert.doesNotMatch(html, /Technical details/)
-  assert.match(html, /Mount a Workspace…/)
+  assert.match(html, /Mount a Workspace/)
   assert.match(html, /overlayfs/)
   assert.match(html, /sb-1234567890/)
   assert.match(html, /shop\/alpha · main/)

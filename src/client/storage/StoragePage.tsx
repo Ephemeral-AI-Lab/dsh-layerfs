@@ -12,6 +12,7 @@
  * Sandboxes come from the Machines controller, polled while the page shows.
  * A link from another page (`openStorage`) opens its page here.
  */
+import { PageSearchTarget } from '../ui/PageSearch.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
@@ -212,6 +213,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const visits = useNavHistory(api)
   const active = visits.current
   // Row → page, and Back (page-motion.ts): measure what the next page grows from before it changes; nothing waits.
+  const [searchTarget, setSearchTarget] = useState<HTMLDivElement | null>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const bodyOf = () => shellRef.current?.querySelector<HTMLElement>('[data-storage-page]') ?? null
   const leave = (to: TabId | null) => leavePage(active, to, bodyOf(), shellRef.current)
@@ -601,11 +603,17 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
 
   return (
     <div ref={shellRef} className={css.shell}>
-      <NavBar t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} findings={doctor.data?.findings ?? []} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
-        onRefresh={active === 'overview' || active === 'health' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
+      <div className={css.navArea}>
+        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} findings={doctor.data?.findings ?? []} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
+          onRefresh={active === 'overview' || active === 'health' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
+      </div>
       {refusal}
       <div className={css.panels}>
-        <div key={active} className={css.tabBody} data-storage-page={active}><PageReading.Provider value={setDetailReading}>{pageOf(active)}</PageReading.Provider></div>
+        <div key={active} className={css.tabBody} data-storage-page={active}>
+          <PageReading.Provider value={setDetailReading}>
+            <PageSearchTarget.Provider value={searchTarget}>{pageOf(active)}</PageSearchTarget.Provider>
+          </PageReading.Provider>
+        </div>
       </div>
       {dialogs}
     </div>

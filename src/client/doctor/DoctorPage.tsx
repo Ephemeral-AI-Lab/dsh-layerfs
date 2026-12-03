@@ -171,6 +171,16 @@ function Body({ api, t, ts, refreshKey, jobs, dismissed, jobNow, onJobRetry, onJ
 
   return (
     <div className={css.root} ref={root} onFocus={(e) => { const fid = (e.target as HTMLElement).dataset?.fid; if (fid) lastFocus.current = fid }}>
+      <TabBar label={w.t('dpTabsLabel')} active={tab} onSelect={(key) => setTab(key as TabKey)}
+        tabs={tabs.map((x) => {
+          const said = w.tabSaid(x)
+          return {
+            key: x.key, label: w.t(TAB_LABEL[x.key]), count: x.count, icon: <TabIcon tab={x.key} />,
+            tone: x.mark ? TAB_TONE[x.mark] : undefined, hint: said.length ? said.join(' · ') : undefined,
+            id: `${panel}-tab-${x.key}`, controls: panel, fid: `tab:${x.key}`,
+          }
+        })} />
+
       <header className={css.head}>
         <div className={css.headRow}>
           <div>
@@ -198,15 +208,6 @@ function Body({ api, t, ts, refreshKey, jobs, dismissed, jobNow, onJobRetry, onJ
         </div>
       </header>
 
-      <TabBar label={w.t('dpTabsLabel')} active={tab} onSelect={(key) => setTab(key as TabKey)}
-        tabs={tabs.map((x) => {
-          const said = w.tabSaid(x)
-          return {
-            key: x.key, label: w.t(TAB_LABEL[x.key]), count: x.count, icon: <TabIcon tab={x.key} />,
-            tone: x.mark ? TAB_TONE[x.mark] : undefined, hint: said.length ? said.join(' · ') : undefined,
-            id: `${panel}-tab-${x.key}`, controls: panel, fid: `tab:${x.key}`,
-          }
-        })} />
       <div ref={tabPanel} className={css.card} role="tabpanel" id={panel} aria-labelledby={`${panel}-tab-${tab}`} data-rows="">
         {rows.length ? rows.map((x) => <div key={x.key} className={css.group}><Node thing={x} depth={0} ctx={ctx} /></div>) : <p className={css.none}>{w.t('dpTabEmpty')}</p>}
       </div>
@@ -250,7 +251,7 @@ export function DoctorPage({ api, t, ts, refreshKey = 0, jobs, dismissed, jobNow
   onJobDismiss?: ((job: StorageJob) => void) | undefined
 }): ReactNode {
   return (
-    <Page label={t('healthTitle')}>
+    <Page wide label={t('healthTitle')}>
       <TipLayer><Body api={api} t={t} ts={ts} refreshKey={refreshKey} jobs={jobs} dismissed={dismissed} jobNow={jobNow} onJobRetry={onJobRetry} onJobDismiss={onJobDismiss} /></TipLayer>
     </Page>
   )

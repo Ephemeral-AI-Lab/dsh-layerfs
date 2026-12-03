@@ -16,7 +16,7 @@
   --ov-danger: var(--lf-tone-danger-dot);
   --ov-radius-lg: 8px;
   --ov-radius-sm: 6px;
-  /* under the tab bar: the same step as a panel's filter row to its rows */
+  --ov-panel-inset: 26px;
   --ov-tab-gap: 12px;
   --ov-shadow: var(--dsw-elevation-soft);
   --ov-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -25,7 +25,7 @@
   flex-direction: column;
   gap: var(--lfs-section-gap);
   min-width: 0;
-  padding-top: var(--lfs-section-gap);
+  padding-top: var(--lfs-page-tabs-inset);
   font-family: inherit;
   font-size: 13px;
   line-height: 18px;
@@ -67,10 +67,8 @@
 .section {
   display: flex;
   flex-direction: column;
-  /* a tab panel sits close under its tab bar (not a page section away), and
-     the finder-to-card run matches the toolbar-to-content run */
   gap: var(--ov-tab-gap);
-  margin-top: calc(var(--ov-tab-gap) - var(--lfs-section-gap));
+  margin-block-start: calc(var(--ov-panel-inset) - var(--lfs-section-gap));
   min-width: 0;
 }
 
@@ -124,7 +122,6 @@
     order: 3;
     flex: 1 1 100%;
     width: 100%;
-    margin-top: 4px;
   }
 }
 

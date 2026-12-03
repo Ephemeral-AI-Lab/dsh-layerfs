@@ -105,10 +105,9 @@ export function FileBlame({ api, project, branch, path, pin, t, onInspect }: Fil
           )
         })}
       </div>
-      <div className={css.fileFoot}>
-        <span>{t('files_blameHint')}</span>
-        {next != null ? <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>{t('files_blameMore')}</Button> : null}
-      </div>
+      {next != null && <div className={css.fileFoot}>
+        <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>{t('files_blameMore')}</Button>
+      </div>}
       {lines.some((l) => l.line_truncated || l.clipped) ? <p className={css.fileNote}>{t('files_lineClipped')}</p> : null}
     </div>
   )

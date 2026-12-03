@@ -98,7 +98,7 @@
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 8px 12px;
+  padding: 12px;
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
@@ -118,7 +118,7 @@
 /* A line draws only near the screen: 5,000 lines cost the layout of a few dozen. */
 .line {
   min-height: 18px;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   white-space: pre;
   content-visibility: auto;
   contain-intrinsic-size: auto 18px;

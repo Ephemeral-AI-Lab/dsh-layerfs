@@ -39,6 +39,7 @@ const testPlugin = {
       }
       const rich = {
         Button: `({ variant, size, icon, children, className, title, 'aria-label': ariaLabel, disabled, onClick }) => { globalThis.__pb01Buttons.push({ label: typeof children === 'string' ? children : ariaLabel ?? '', variant, onClick }); return createElement('button', { type: 'button', 'data-primitive': 'Button', 'data-variant': variant, 'data-size': size, className, title, 'aria-label': ariaLabel, disabled }, icon, children) }`,
+        IconWarningOutlineRegular: `() => createElement('svg', { 'data-icon': 'warning' })`,
         StateDot: `({ state, size }) => createElement('span', { 'data-primitive': 'StateDot', 'data-state': state, 'data-size': size })`,
         HoverCard: `({ anchor, content }) => createElement('span', { 'data-primitive': 'HoverCard' }, anchor, createElement('span', { 'data-hovercard-content': '' }, content))`,
         MenuItemButton: `({ children }) => createElement('button', { type: 'button', 'data-primitive': 'MenuItemButton' }, children)`,
@@ -153,7 +154,7 @@ const noopStoreActions = () => ({
   disconnect: () => {}, remove: () => {}, fix: () => {}, retry: () => {}, dismiss: () => {},
 })
 
-test('P0-1 (Option A): opt-in Signal dot renders StateDot + full HoverCard body for Home & ProjectTable while default Signal keeps visible word for BucketPage', () => {
+test('P0-1 (Option A): compact Signal renders an icon + full HoverCard body for Home & ProjectTable while default Signal keeps visible word for BucketPage', () => {
   for (const lang of ['en', 'zh']) {
     const t = makeT(lang)
     const doctorT = makeDocT(lang)
@@ -166,7 +167,8 @@ test('P0-1 (Option A): opt-in Signal dot renders StateDot + full HoverCard body 
     assert.equal(appAction, undefined, `expected no action button for unavailable docker (${lang})`)
     const appHtml = renderToStaticMarkup(createElement(M.Signal, { dot: true, state: appTrouble.state, title: appTrouble.reason, detail: appTrouble.detail, action: appAction }))
     assert.match(appHtml, /data-dot=""/, `opt-in dot Signal must carry data-dot (${lang})`)
-    assert.match(appHtml, /StatusDot_dot[^"]*" data-state="warning"/, `app Signal must render warning StatusDot (${lang})`)
+    assert.match(appHtml, /<button[^>]*aria-label="[^"]+"[^>]*><svg data-icon="warning"/)
+    assert.doesNotMatch(appHtml, /StatusDot_dot/)
     const appHoverBody = appHtml.slice(appHtml.indexOf('data-hovercard-content'))
     const expectedAppReason = lang === 'zh' ? 'docker 现在无法在这台电脑上运行。' : 'docker can’t run on this computer now.'
     assert.ok(appHoverBody.includes(expectedAppReason), `HoverCard body itself must contain full reason (${lang})`)
@@ -185,7 +187,8 @@ test('P0-1 (Option A): opt-in Signal dot renders StateDot + full HoverCard body 
     }
     const webHtml = renderToStaticMarkup(createElement(M.FixContext.Provider, { value: runner }, createElement(M.Signal, { dot: true, state: webTrouble.state, title: webTrouble.reason, detail: webTrouble.detail, action: webAction })))
     assert.match(webHtml, /data-dot=""/)
-    assert.match(webHtml, /StatusDot_dot[^"]*" data-state="error"/, `web Signal must render error StatusDot (${lang})`)
+    assert.match(webHtml, /<button[^>]*aria-label="[^"]+"[^>]*><svg data-icon="warning"/)
+    assert.doesNotMatch(webHtml, /StatusDot_dot/)
     const webHoverBody = webHtml.slice(webHtml.indexOf('data-hovercard-content'))
     assert.ok(webHoverBody.includes('Store header unreadable'))
     const expectedFix = lang === 'zh' ? '压缩 broken-store' : 'Compact broken-store'
@@ -228,7 +231,7 @@ test('P0-1 (Option A): opt-in Signal dot renders StateDot + full HoverCard body 
   assert.match(signalCss, /\.signal\[data-dot\]\s*\{[\s\S]*border-radius:\s*50%;/)
 })
 
-test('P0-2 (Option A) & P1-2: Hero identity shows LayerFS version + 8-char SHA; empty Stores/Buckets cards wire live callbacks', () => {
+test('P0-2 (Option A) & P1-2: Home omits runtime build metadata; empty Stores/Buckets cards wire live callbacks', () => {
   for (const lang of ['en', 'zh']) {
     const t = makeT(lang)
     t.doctorT = makeDocT(lang)
@@ -247,13 +250,13 @@ test('P0-2 (Option A) & P1-2: Hero identity shows LayerFS version + 8-char SHA; 
       onReconnect: () => {},
       onRestore: () => {},
     }))
-    assert.ok(bucketsHtml.includes(t('ovNoBucketsBody')), `empty Buckets card must include ovNoBucketsBody (${lang})`)
+    assert.ok(!bucketsHtml.includes(t('ovNoBucketsBody')), `empty Buckets card omits ovNoBucketsBody (${lang})`)
     const bucketBtn = globalThis.__pb01Buttons.find((b) => b.label === t('ovAddBucket'))
     assert.ok(bucketBtn && typeof bucketBtn.onClick === 'function', `expected wired ovAddBucket button (${lang})`)
     bucketBtn.onClick()
     assert.equal(addBucketCalls, 1, `clicking ovAddBucket must invoke onAddBucket (${lang})`)
 
-    // 2. HomeOverview ready runtime fixture renders LayerFS version + exact 8-char short SHA + wired Stores CTAs
+    // 2. A healthy runtime leaves the header free of build details.
     globalThis.__pb01Setup = { runtime: { ok: true, version: '2.0.0', commit: 'ed911896abcdef1234', home: '/Users/dev/.layerfs' }, needs: [] }
     let newStoreCalls = 0
     let connectCalls = 0
@@ -294,7 +297,7 @@ test('P0-2 (Option A) & P1-2: Hero identity shows LayerFS version + 8-char SHA; 
     }))
     globalThis.__pb01Setup = null
 
-    assert.ok(homeHtml.includes(t('noStoresBody')), `empty Stores card must include noStoresBody (${lang})`)
+    assert.ok(!homeHtml.includes(t('noStoresBody')), `empty Stores card omits noStoresBody (${lang})`)
     const newStoreButtons = homeHtml.match(new RegExp(`data-primitive="Button"[^>]*>(?:(?!<button).)*?${t('newStore')}</button>`, 'g')) ?? []
     assert.equal(newStoreButtons.length, 1, `New Store button should appear once (inside card), not duplicated in tab bar (${lang})`)
 
@@ -307,9 +310,8 @@ test('P0-2 (Option A) & P1-2: Hero identity shows LayerFS version + 8-char SHA; 
     assert.equal(newStoreCalls, 1, `clicking New Store must invoke onNewStore (${lang})`)
     assert.equal(connectCalls, 1, `clicking Connect a database must invoke onConnect (${lang})`)
 
-    assert.ok(homeHtml.includes('LayerFS 2.0.0'), `runtimeBadge must show LayerFS version (${lang})`)
-    assert.ok(homeHtml.includes('ed911896'), `runtimeBadge must show 8-char short SHA (${lang})`)
-    assert.ok(!homeHtml.includes('ed911896abcdef1234'), `runtimeBadge must truncate commit SHA to 8 chars (${lang})`)
+    assert.doesNotMatch(homeHtml, /LayerFS 2\.0\.0|ed911896/, `unexpected runtime metadata (${lang})`)
+    assert.ok(homeHtml.includes(t('navSettings')), `settings must remain accessible (${lang})`)
   }
 
   const heroTsx = src('src/client/storage/HomeHero.tsx')
@@ -318,8 +320,6 @@ test('P0-2 (Option A) & P1-2: Hero identity shows LayerFS version + 8-char SHA; 
   const heroCss = src('src/client/storage/HomeHero.module.css')
   assert.match(heroCss, /\.heading\s*\{[^}]*align-items:\s*center;/)
   assert.match(heroCss, /\.runtime\s*\{[^}]*white-space:\s*nowrap;/)
-  const homeTsx = src('src/client/storage/HomeOverview.tsx')
-  assert.match(homeTsx, /<HomeHero\s+title=\{t\('overview'\)\}\s+identity=\{runtimeBadge\}/)
 })
 
 test('Bucket Peek: an unlinked file whose last restore failed is marked beside Restore; a later success or another file clears it', () => {
@@ -339,14 +339,14 @@ test('Bucket Peek: an unlinked file whose last restore failed is marked beside R
   }
   const normal = render([])
   assert.doesNotMatch(normal, /data-restore-failed/, 'no mark without a failed restore')
-  assert.equal(normal.split(t('ovRestore')).length - 1, 2, 'both unlinked files offer Restore')
+  assert.equal(normal.split(`>${t('ovRestore')}</button>`).length - 1, 2, 'both unlinked files offer Restore')
 
   const failed = render([job('a', 'shop', 1000, 'failed', 'schema version 2 is not supported')])
   assert.match(failed, /data-restore-failed="shop"/)
   assert.doesNotMatch(failed, /data-restore-failed="blog"/, 'another file is not marked')
   assert.ok(failed.includes(t('bcRestoreFailed')), 'the mark says Restore failed')
   assert.ok(failed.includes('schema version 2 is not supported'), "LayerFS's reason is the detail")
-  assert.equal(failed.split(t('ovRestore')).length - 1, 2, 'the failed file still offers Restore')
+  assert.equal(failed.split(`>${t('ovRestore')}</button>`).length - 1, 2, 'the failed file still offers Restore')
 
   const retried = render([job('a', 'shop', 1000, 'failed', 'x'), job('b', 'shop', 2000, 'succeeded')])
   assert.doesNotMatch(retried, /data-restore-failed/, 'a later successful restore clears the mark')
@@ -356,7 +356,7 @@ test('Bucket Peek: an unlinked file whose last restore failed is marked beside R
   assert.doesNotMatch(gone, /data-restore-failed/, 'a dismissed failure is not marked')
 })
 
-test('Store Peek: Upgrade… goes with the Store format, beside it and in the actions, only when LayerFS can upgrade it', () => {
+test('Store Peek: Upgrade goes with the Store format, beside it and in the actions, only when LayerFS can upgrade it', () => {
   const t = makeT('en')
   const store = (format) => ({ name: 'shop', kind: 'sqlite', machine: 'host', projects: [], projectsCount: 0, created: null, size: null, state: 'ready', links: [], job: null, format })
   const render = (s, upgrade, jobs = []) => {
@@ -371,7 +371,7 @@ test('Store Peek: Upgrade… goes with the Store format, beside it and in the ac
   const upgrade = () => {}
   const outdated = render(store({ version: 2, latest: 3, status: 'outdated', fix: 'layerfs store upgrade shop' }), upgrade)
   assert.ok(outdated.includes(t('fmtBehind', { v: '2', latest: '3' })), 'the Format line says how far behind it is')
-  assert.match(outdated, /data-store-upgrade-fact="shop"/, 'Upgrade… sits on the Format line')
+  assert.match(outdated, /data-store-upgrade-fact="shop"/, 'Upgrade sits on the Format line')
   assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore') && b.variant === 'outline'), 'and in the action row')
 
   const current = render(store({ version: 3, latest: 3, status: 'current', fix: null }), upgrade)
@@ -381,5 +381,5 @@ test('Store Peek: Upgrade… goes with the Store format, beside it and in the ac
   const noRuntime = render(store({ version: 2, latest: 3, status: 'outdated', fix: null }), undefined)
   assert.doesNotMatch(noRuntime, /data-store-upgrade-fact/, 'a runtime without store upgrade offers none')
   assert.ok(!globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore')))
-  assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('compactStore')), 'Compact… is always in the action row')
+  assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('compactStore')), 'Compact is always in the action row')
 })

@@ -224,7 +224,7 @@
   .hereTableRow > .hereSizeCell { grid-area: size; justify-content: flex-end; justify-self: end; padding-inline-start: 0; }
 }
 .emptyCard {
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 .empty {
   margin: 0;
@@ -233,7 +233,7 @@
   line-height: 20px;
 }
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -367,7 +367,7 @@
 .pill {
   display: inline-flex;
   flex: none;
-  padding: 0 7px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-bg-module-platform);

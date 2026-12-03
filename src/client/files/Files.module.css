@@ -148,7 +148,7 @@
 
 .branchItemHead {
   flex: none;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -234,7 +234,7 @@
 }
 
 .treePath {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -264,7 +264,7 @@
 .treeSecondary {
   margin-left: 8px;
   color: var(--dsw-alias-label-tertiary);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   font-weight: 400;
 }
@@ -458,7 +458,7 @@
 .diffBlock {
   /* The primitive reads code at 11px; the floor is 12px at every size. Its
      font shorthand resolves this custom property, and the toolbar inherits. */
-  --dsw-font-markdown-code-block: 12px/20px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 12px/20px var(--dsw-font-s-14-font-family, inherit);
   margin: 0;
 }
 
@@ -560,7 +560,7 @@
 .diffPath {
   min-width: 0;
   overflow: visible;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12.5px;
   line-height: 18px;
   text-overflow: clip;
@@ -686,7 +686,7 @@
 }
 
 .blameMeta code {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 /* Long branch names stay on their line instead of pushing into the next column. */
@@ -723,13 +723,13 @@
   flex: none;
   width: 36px;
   text-align: right;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   color: var(--dsw-alias-label-tertiary);
   user-select: none;
 }
 
 .blameText {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -860,18 +860,18 @@
 
 .ownerLine {
   text-align: right;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   color: var(--dsw-alias-label-tertiary);
 }
 
 .ownerIds {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   color: var(--dsw-alias-label-secondary);
 }
 
 .ownerText {
   overflow: hidden;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   text-overflow: ellipsis;
   white-space: pre;
 }
@@ -909,7 +909,7 @@
 }
 
 .compareAt {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }

@@ -188,6 +188,6 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
   return (
     <SandboxMap api={api} t={t} project={project} agents={agents} calls={byAgent} loaded binding={null} live={live}
       startLive name={name} groupTitle={groupTitle} boxState={boxState} boxActions={boxActions} note={note}
-      emptyCopy={{ title: t('projectNoActivity'), body: t('projectNoActivityBody') }} />
+      emptyTitle={t('projectNoActivity')} />
   )
 }

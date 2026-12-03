@@ -58,7 +58,7 @@ export function classifyStore(row: any | undefined, live?: any): StoreHealth {
       if (row.password_saved === false) {
         return {
           state: 'unavailable',
-          reason: `PostgreSQL ${name} has no saved password; give one with Edit connection… on its Store page.${fix}`,
+          reason: `PostgreSQL ${name} has no saved password; give one with Edit connection on its Store page.${fix}`,
           failure: { code: 'pg_no_login', ...(storeName ? { store: storeName } : {}), ...(fixLine ? { fix: fixLine } : {}) },
         }
       }
@@ -74,7 +74,7 @@ export function classifyStore(row: any | undefined, live?: any): StoreHealth {
       if (kind === 'login') {
         return {
           state: 'unavailable',
-          reason: `PostgreSQL ${name} failed to sign in (wrong user or password); fix them with Edit connection… on its Store page.${fix}`,
+          reason: `PostgreSQL ${name} failed to sign in (wrong user or password); fix them with Edit connection on its Store page.${fix}`,
           failure: { code: 'pg_wrong_login', ...(storeName ? { store: storeName } : {}), ...(rawDetail ? { detail: rawDetail } : {}), ...(fixLine ? { fix: fixLine } : {}) },
         }
       }
@@ -83,7 +83,7 @@ export function classifyStore(row: any | undefined, live?: any): StoreHealth {
         const detail = priv ? `${priv.role} lacks ${priv.privilege}` : rawDetail
         return {
           state: 'unavailable',
-          reason: `PostgreSQL ${name} is missing a required database privilege${detail ? ` (${detail})` : ''}; grant it, or change the user with Edit connection… on its Store page.${fix}`,
+          reason: `PostgreSQL ${name} is missing a required database privilege${detail ? ` (${detail})` : ''}; grant it, or change the user with Edit connection on its Store page.${fix}`,
           failure: { code: 'pg_privilege', ...(storeName ? { store: storeName } : {}), ...(detail ? { detail } : {}), ...(fixLine ? { fix: fixLine } : {}) },
         }
       }

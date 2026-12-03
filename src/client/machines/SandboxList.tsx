@@ -7,14 +7,16 @@
  * (capped at 50 names) and machines trigger `/api/machines/:id/sandbox-space`
  * via `useQuery` with cache so tab switches draw immediately without blanking.
  */
+import { byActivity, newest } from '../ui/activity-order.ts'
+import { PageSearch } from '../ui/PageSearch.tsx'
 import clsx from 'clsx'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Button, IconChevronRightOutlineRegular, IconCopyOutlineRegular,
   IconFolderCloseRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
-  Input, MenuItemButton, SegmentedControl,
+  Input, MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { MenuSelect, MoreMenu, StatusDot, copyText, touchField, touchSegments } from '../ui/index.tsx'
+import { MoreMenu, StatusDot, copyText, touchField } from '../ui/index.tsx'
 import { clockTime } from '../ui/locale-sync.ts'
 import { cachedAnswer } from '../ui/use-query.ts'
 import { useMachinesMaybe, type Translate } from './context.tsx'
@@ -54,8 +56,7 @@ function rememberActivity(row: Pick<MachineSandbox, 'name' | 'machine'>, activit
 }
 
 export type SandboxListTab = 'overview' | 'workspace' | 'files' | 'log'
-export type SandboxListFilter = 'all' | 'running' | 'attention'
-export type SandboxListSort = 'recent' | 'name' | 'space'
+
 
 export interface SandboxListRow {
   sandbox: MachineSandbox
@@ -97,7 +98,6 @@ export interface SandboxListProps {
   onRetry?: (() => void) | undefined
   emptyAction?: ReactNode
   emptyTitle?: string | undefined
-  emptyBody?: string | undefined
   beforeToolbar?: ReactNode
   hasExternalFilter?: boolean | undefined
   onClearExternalFilter?: (() => void) | undefined
@@ -167,89 +167,24 @@ export function resolveRow(
   }
 }
 
-/** Filter, sort, and optionally group (`sort === 'recent'` with no active filters) resolved rows. */
-export function arrangeRows(
-  resolved: readonly ResolvedSandboxRow[],
-  opts: { query: string, filter: SandboxListFilter, sort: SandboxListSort, externalFilter?: boolean | undefined },
-): {
-  shown: ResolvedSandboxRow[]
-  groups: { key: 'creating' | 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[]
-  counts: Record<SandboxListFilter, number>
-} {
-  const counts: Record<SandboxListFilter, number> = {
-    all: resolved.length,
-    running: resolved.filter((r) => r.uiState === 'running').length,
-    attention: resolved.filter((r) => r.needsAttention).length,
-  }
-  const q = opts.query.trim().toLowerCase()
-  const filtered = resolved
-    .filter((r) => {
-      if (!q) return true
-      const sb = r.row.sandbox
-      const fields = [
-        sb.name,
-        ...sandboxProjects(sb),
-        ...sandboxStores(sb),
-        sb.machine ?? '',
-        r.row.machineTitle ?? '',
-        ...(r.branches ?? []),
-      ]
-      return fields.some((f) => f.toLowerCase().includes(q))
-    })
-    .filter((r) => {
-      if (opts.filter === 'all') return true
-      if (opts.filter === 'running') return r.uiState === 'running'
-      return r.needsAttention
-    })
-
-  const sorted = [...filtered].sort((a, b) => compareRows(a, b, opts.sort))
-  const grouped = opts.filter === 'all' && !q && !opts.externalFilter && opts.sort === 'recent'
-  if (!grouped) {
-    return { shown: sorted, groups: [{ key: 'all', rows: sorted }], counts }
-  }
-  const creating = sorted.filter((r) => r.uiState === 'creating')
-  const attention = sorted.filter((r) => r.needsAttention)
-  const rest = sorted.filter((r) => !r.needsAttention && r.uiState !== 'creating')
-  const groups: { key: 'creating' | 'attention' | 'rest' | 'all', rows: ResolvedSandboxRow[] }[] = []
-  if (creating.length) groups.push({ key: 'creating', rows: creating })
-  if (attention.length) groups.push({ key: 'attention', rows: attention })
-  if (rest.length) groups.push({ key: 'rest', rows: rest })
-  return { shown: sorted, groups, counts }
-}
-
-function compareRows(a: ResolvedSandboxRow, b: ResolvedSandboxRow, sort: SandboxListSort): number {
-  if (sort === 'name') {
-    return a.row.sandbox.name.localeCompare(b.row.sandbox.name, undefined, { numeric: true })
-  }
-  if (sort === 'space') {
-    const x = a.spaceCell.bytes
-    const y = b.spaceCell.bytes
-    if (x == null && y == null) return a.row.sandbox.name.localeCompare(b.row.sandbox.name, undefined, { numeric: true })
-    if (x == null) return 1
-    if (y == null) return -1
-    return y - x || a.row.sandbox.name.localeCompare(b.row.sandbox.name, undefined, { numeric: true })
-  }
-  // 'recent': in-flight creates sit at the very top; else use lastActiveAt when both carry it,
-  // else order by attention priority: stopped unexpectedly -> machine stopped -> running command -> created time.
-  const aCreating = a.uiState === 'creating'
-  const bCreating = b.uiState === 'creating'
-  if (aCreating !== bCreating) return aCreating ? -1 : 1
-  const aRecent = a.row.lastActiveAt
-  const bRecent = b.row.lastActiveAt
-  if (aRecent != null && bRecent != null && aRecent !== bRecent) return bRecent - aRecent
-  const rankOf = (r: ResolvedSandboxRow) => (
-    r.uiState === 'creating' ? 0
-      : r.uiState === 'stopped' ? 1
-        : r.uiState === 'machineDown' ? 2
-          : r.runningBusy ? 3
-            : 4
-  )
-  const diff = rankOf(a) - rankOf(b)
-  if (diff !== 0) return diff
-  const aCreated = a.row.createdAt
-  const bCreated = b.row.createdAt
-  if (aCreated != null && bCreated != null && aCreated !== bCreated) return bCreated - aCreated
-  return a.row.sandbox.name.localeCompare(b.row.sandbox.name, undefined, { numeric: true })
+/** Search and order all matching Sandboxes by their latest recorded activity. */
+export function arrangeRows(resolved: readonly ResolvedSandboxRow[], query: string): ResolvedSandboxRow[] {
+  const q = query.trim().toLowerCase()
+  const matched = resolved.filter(r => {
+    if (!q) return true
+    const sb = r.row.sandbox
+    const fields = [
+      sb.name,
+      ...sandboxProjects(sb),
+      ...sandboxStores(sb),
+      sb.machine ?? '',
+      r.row.machineTitle ?? '',
+      ...(r.branches ?? []),
+    ]
+    return fields.some((f) => f.toLowerCase().includes(q))
+  })
+  return byActivity(matched, r => newest(r.row.lastActiveAt, r.row.createdAt, r.row.endedAt, r.row.sandbox.op?.started,
+    ...(r.activitySummary.running ?? []).map(command => command.started)), r => r.row.sandbox.name)
 }
 
 function MachineSpaceProbe({ machine, onSpace }: {
@@ -503,7 +438,6 @@ export function SandboxList({
   onRetry,
   emptyAction,
   emptyTitle,
-  emptyBody,
   beforeToolbar,
   hasExternalFilter = false,
   onClearExternalFilter,
@@ -523,10 +457,7 @@ export function SandboxList({
     (w: { key: Parameters<Translate>[0], values?: Record<string, string> }) => t(w.key, w.values),
     [t],
   )
-  const filterId = useId()
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<SandboxListFilter>('all')
-  const [sort, setSort] = useState<SandboxListSort>('recent')
   const [spaceMap, setSpaceMap] = useState<Record<string, MachineSandboxSpaceView | null>>({})
   const [activityMap, setActivityMap] = useState<Record<string, SandboxActivity>>({})
   const [visibleNames, setVisibleNames] = useState<string[]>([])
@@ -609,10 +540,7 @@ export function SandboxList({
     [rows, cachedSpaceMap, cachedActivityMap, effectiveDeleting],
   )
 
-  const { shown, groups, counts } = useMemo(
-    () => arrangeRows(resolved, { query, filter, sort, externalFilter: hasExternalFilter }),
-    [resolved, query, filter, sort, hasExternalFilter],
-  )
+  const shown = useMemo(() => arrangeRows(resolved, query), [resolved, query])
 
   const peekName = resolvePeek(peekMem, shown.filter((r) => !r.row.synthetic).map((r) => r.row.sandbox.name))
   const peeked = useMemo(
@@ -705,7 +633,7 @@ export function SandboxList({
     if (query.trim().length > 0 && pendingActivityRef.current.length > 0) {
       const stillPending = new Set(
         resolved
-          .filter((r) => r.uiState === 'running' && !r.row.activity && !activityMap[r.row.sandbox.name] && (filter === 'all' || filter === 'running'))
+          .filter((r) => r.uiState === 'running' && !r.row.activity && !activityMap[r.row.sandbox.name])
           .map((r) => r.row.sandbox.name),
       )
       kept = pendingActivityRef.current.filter((n) => stillPending.has(n))
@@ -713,7 +641,7 @@ export function SandboxList({
     const combined = [...new Set([...inView, ...kept])].slice(0, ACTIVITY_BATCH_LIMIT)
     pendingActivityRef.current = combined
     return combined
-  }, [shown, visibleNames, peeked, query, filter, resolved, activityMap])
+  }, [shown, visibleNames, peeked, query, resolved, activityMap])
 
   const readHooks = !disableReads && mc !== null && rows.length > 0 && (
     <SandboxListReads
@@ -737,7 +665,6 @@ export function SandboxList({
         <MachineEmpty
           icon={<SandboxGlyph size={22} />}
           title={emptyTitle ?? t('sbListEmptyTitle')}
-          body={emptyBody ?? t('sbListEmptyBody')}
           action={emptyAction}
         />
       </div>
@@ -745,11 +672,8 @@ export function SandboxList({
   }
 
   const now = nowOverride ?? Date.now()
-  const groupsShown = groups.some((g) => g.key === 'attention') && groups.some((g) => g.key === 'rest')
-  const colSpan = (hideMachine ? 5 : 6) - (peekOpen ? 3 : hideChanges ? 1 : 0)
   const clearAll = () => {
     setQuery('')
-    setFilter('all')
     onClearExternalFilter?.()
   }
 
@@ -770,7 +694,7 @@ export function SandboxList({
   }
 
   const movePeek = (delta: number) => {
-    const clickableRows = groups.flatMap((g) => g.rows).filter((r) => !r.row.synthetic)
+    const clickableRows = shown.filter((r) => !r.row.synthetic)
     if (clickableRows.length === 0) return
     const anchor = peekName ?? focusedRowRef.current
     const idx = anchor ? clickableRows.findIndex((r) => r.row.sandbox.name === anchor) : -1
@@ -799,55 +723,31 @@ export function SandboxList({
     <div className={css.listWrap} data-sandbox-list>
       {readHooks}
       {beforeToolbar}
-      <div className={css.toolbar}>
-        <Input
-          type="search"
-          className={clsx(touchField, css.search)}
-          icon={<IconSearchOutlineRegular size={14} aria-hidden="true" />}
-          value={query}
-          placeholder={t('sbListSearch')}
-          aria-label={t('sbListSearch')}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {/* nothing to pick when every Sandbox runs and none needs you; it returns when the counts differ, a filter is on, or nothing is listed */}
-        {(counts.all === 0 || counts.running !== counts.all || counts.attention > 0 || filter !== 'all') && <SegmentedControl<SandboxListFilter>
-          id={filterId}
-          className={touchSegments}
-          label={t('sbListFilterLabel')}
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'all', label: `${t('sbListFilterAll')} ${counts.all}` },
-            { value: 'running', label: `${t('sbListFilterRunning')} ${counts.running}` },
-            ...(counts.attention > 0 || filter === 'attention'
-              ? [{ value: 'attention' as const, label: `${t('sbListFilterAttention')} ${counts.attention}` }]
-              : []),
-          ]}
-        />}
-        <span className={css.grow} />
-        <MenuSelect<SandboxListSort>
-          label={t('sbListSortLabel')}
-          value={sort}
-          onChange={(next) => { flip.arm(); setSort(next) }}
-          options={[
-            { value: 'recent', label: t('sbListSortRecent') },
-            { value: 'name', label: t('sbListSortName') },
-            { value: 'space', label: t('sbListSortSpace') },
-          ]}
-        />
-      </div>
+      <PageSearch>
+          <Input
+            type="search"
+            className={clsx(touchField, css.search)}
+            icon={<IconSearchOutlineRegular size={14} aria-hidden="true" />}
+            value={query}
+            data-sandbox-search=""
+            placeholder={t('sbListPlaceholder')}
+            title={t('sbListSearch')}
+            aria-label={t('sbListSearch')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+      </PageSearch>
 
       <div className={css.listAndPeek} data-peek={peekOpen ? '' : undefined}>
         {shown.length === 0 ? (
           <MachineEmpty
             title={t('sbListNoMatch')}
-            action={(query.trim() || filter !== 'all' || hasExternalFilter) ? (
+            action={(query.trim() || hasExternalFilter) ? (
               <Button variant="outline" size="sm" onClick={clearAll}>{t('clearFilters')}</Button>
             ) : undefined}
           />
         ) : (
           <div className={css.tableWrap}>
-            <table ref={tableRef} className={css.table} data-no-machine={hideMachine || undefined} onKeyDown={onTableKeyDown}>
+            <table ref={tableRef} className={css.table} data-resource-columns={!hideMachine && hideChanges && !peekOpen || undefined} data-no-machine={hideMachine || undefined} onKeyDown={onTableKeyDown}>
               <thead>
                 <tr>
                   <th scope="col">{t('sbListColSandbox')}</th>
@@ -858,17 +758,8 @@ export function SandboxList({
                   {!peekOpen && <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>}
                 </tr>
               </thead>
-              {groups.map((g) => (
-                <tbody key={g.key} data-group={g.key}>
-                  {groupsShown && (g.key === 'attention' || g.key === 'rest') && (
-                    <tr className={css.groupRow}>
-                      <th colSpan={colSpan} scope="rowgroup">
-                        {t(g.key === 'attention' ? 'sbListGroupAttention' : 'sbListGroupRest')}
-                        <span className={css.groupCount}>{g.rows.length}</span>
-                      </th>
-                    </tr>
-                  )}
-                  {g.rows.map((r) => {
+              <tbody>
+                  {shown.map((r) => {
                     const s = r.row.sandbox
                     const d = formatDoing(r, t, tw, now)
                     const changes = renderChangesCell(r, t, tw)
@@ -970,8 +861,7 @@ export function SandboxList({
                       </tr>
                     )
                   })}
-                </tbody>
-              ))}
+              </tbody>
             </table>
           </div>
         )}

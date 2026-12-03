@@ -53,7 +53,7 @@ import {
   backupSummary, capped, dotState, LIST_ROWS, linkFailed, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
   REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus,
 } from './store-rows.ts'
-import { HOME_SCOPE, readStoreKind, writeStoreKind } from './tabs.ts'
+import { byActivity, newest } from '../ui/activity-order.ts'
 import type { PgCheck, StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './StoreRows.module.css'
 
@@ -82,12 +82,11 @@ export interface StoreRowsProps {
 
 export function StoreRows(props: StoreRowsProps): ReactNode {
   const { t } = props
-  const sqlite = props.stores.filter((s) => s.kind === 'sqlite')
-  const pg = props.stores.filter((s) => s.kind === 'postgresql')
-  const [kind, setKindState] = useState<Kind>(() => readStoreKind(HOME_SCOPE) ?? (sqlite.length || !pg.length ? 'sqlite' : 'postgresql'))
-  const setKind = (k: Kind) => { setKindState(k); writeStoreKind(HOME_SCOPE, k) }
-  // the Store in the page's Peek (one at a time, of the kind shown)
-  const shown = kind === 'sqlite' ? sqlite : pg
+  const pg = props.stores.filter(s => s.kind === 'postgresql')
+  const shown = byActivity(props.stores, s => newest(s.created, s.op?.started, s.postgresql?.passwordChangedAt,
+    s.postgresql?.host?.at, ...s.links.map(link => newest(link.last?.at, link.attempt?.at)),
+    ...props.jobs.filter(job => job.store === s.name).map(job => job.ended ?? job.started),
+  ), s => s.name)
   const mem = usePeekMemory('home/stores')
   const peek = resolvePeek(mem, shown.map((s) => s.name))
   const setPeek = mem.set
@@ -129,68 +128,31 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
       <Button variant="outline" size="sm" icon={plus} onClick={() => { flip.expectNew(); props.onConnect() }}>{t('connectDatabase')}</Button>
     </>
   )
-  const tiles: { kind: Kind, count: number }[] = [{ kind: 'sqlite', count: sqlite.length }, { kind: 'postgresql', count: pg.length }]
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-    const next = kind === 'sqlite' ? 'postgresql' : 'sqlite'
-    setKind(next)
-    document.getElementById(`lfs-rows-${next}`)?.focus()
-  }
   return (
-    <div className={css.stack} data-store-rows={kind}>
+    <div className={css.stack} data-store-rows="">
       {props.actionHost ? createPortal(actions, props.actionHost) : <span className={css.barActions}>{actions}</span>}
-      <div className={css.kindBar}>
-        <div className={css.tiles} role="tablist" aria-label={t('msKindLabel')} onKeyDown={onKey}>
-          {tiles.map((tile) => (
-            <button key={tile.kind} id={`lfs-rows-${tile.kind}`} type="button" role="tab" className={css.tile} aria-selected={kind === tile.kind}
-              tabIndex={kind === tile.kind ? 0 : -1} aria-controls="lfs-rows-panel" onClick={() => setKind(tile.kind)} data-store-kind={tile.kind}>
-              <StoreGlyph kind={tile.kind} size={14} />
-              <span>{t(tile.kind)}</span>
-              <span className={css.count}>{tile.count}</span>
-            </button>
-          ))}
+      {pg.length > 0 && <span className={css.kindAside}>
+        <button type="button" className={css.link} disabled={checkingAll} onClick={checkAll}>
+          {checkingAll ? <StatusDot state="ongoing" size={11} /> : <IconRefreshOutlineRegular size={12} />}{t('rowsCheckAll')}
+        </button>
+      </span>}
+      <section ref={panel} className={css.panelWrap} aria-label={t('ovStores')}>
+        <div className={css.list}>
+          <div className={css.cols} data-kind="all" aria-hidden="true">
+            {[t('colName'), t('colProjects'), t('colMachine'), t('colSize'), t('pkDetails')].map((label, i) => <span key={label} className={css.col} data-col={i}>{label}</span>)}
+            <span />
+          </div>
+          <ul className={css.rows} aria-label={t('ovStores')}>
+            {shown.map(s => s.kind === 'postgresql'
+              ? <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} />
+              : <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} />)}
+          </ul>
         </div>
-        {kind === 'postgresql' && pg.length ? (
-          <span className={css.kindAside}>
-            <button type="button" className={css.link} disabled={checkingAll} onClick={checkAll}>
-              {checkingAll ? <StatusDot state="ongoing" size={11} /> : <IconRefreshOutlineRegular size={12} />}{t('rowsCheckAll')}
-            </button>
-          </span>
-        ) : null}
-      </div>
-      <section ref={panel} id="lfs-rows-panel" className={css.panelWrap} role="tabpanel" aria-labelledby={`lfs-rows-${kind}`}>
-        {kind === 'sqlite' ? (
-          <KindTable kind="sqlite" t={t} count={sqlite.length} empty={t('hsSqliteEmpty')}
-            columns={[t('colName'), t('colProjects'), t('colMachine'), t('colSize'), t('colBackups')]}>
-            {sqlite.map((s) => <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} />)}
-          </KindTable>
-        ) : (
-          <KindTable kind="postgresql" t={t} count={pg.length} empty={t('hsPgEmpty')}
-            columns={[t('colName'), t('colProjects'), t('colMachine'), t('colAddress')]}>
-            {pg.map((s) => <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} />)}
-          </KindTable>
-        )}
       </section>
       {peeked ? (
         <StorePeek key={peeked.name} {...props} actionsFor={actionsFor} s={peeked} checking={checking.has(peeked.name)} onCheck={() => { void check(peeked) }}
           onClose={() => setPeek(null)} onMove={shown.length > 1 ? move : undefined} />
       ) : null}
-    </div>
-  )
-}
-
-/** One kind's table: the column headings and the rows, or a line saying there are none. */
-function KindTable({ kind, t, count, empty, columns, children }: {
-  kind: Kind, t: StorageT, count: number, empty: string, columns: string[], children: ReactNode
-}): ReactNode {
-  if (!count) return <p className={css.empty}>{empty}</p>
-  return (
-    <div className={css.list} data-kind={kind}>
-      <div className={css.cols} data-kind={kind} aria-hidden="true">
-        {columns.map((c, i) => <span key={c} className={css.col} data-col={i}>{c}</span>)}
-        <span />
-      </div>
-      <ul className={css.rows} aria-label={t(kind)}>{children}</ul>
     </div>
   )
 }
@@ -229,7 +191,7 @@ function StoreIcon({ kind, tone, label, flip }: { kind: Kind, tone: ReachStatus[
   return (
     <span className={css.storeIcon} role="img" aria-label={label} title={label} data-flip-icon={flip}>
       <StoreGlyph kind={kind} size={16} />
-      <span className={css.storeDot}>{tone === 'ongoing' ? <StatusDot state="ongoing" size={9} /> : <StatusDot state={dotState(tone)} size={7} />}</span>
+      {tone === 'ongoing' ? <span className={css.storeDot}><StatusDot state="ongoing" size={9} /></span> : null}
     </span>
   )
 }
@@ -301,7 +263,7 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 /** A status dot in its fixed slot: `checking` at 10 (with its words), the rest at 8. */
 export function Dot({ tone, label, t }: { tone: ReachStatus['tone'], label?: string | undefined, t: StorageT }): ReactNode {
   if (tone === 'ongoing') return <span className={css.dotSlot} title={label ?? t('stChecking')} aria-label={label ?? t('stChecking')} role="img"><StatusDot state="ongoing" size={10} /></span>
-  return <span className={css.dotSlot}><StatusDot state={dotState(tone)} size={8} label={label} /></span>
+  return null
 }
 
 /**
@@ -374,6 +336,7 @@ function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): Re
     <>
       <CountCell n={sum.projects} words={projects} />
       <span className={css.cell} data-cell="machine">{machines}</span>
+      <span className={css.cell} data-cell="size">{s.size ? bytes(s.size.bytes) : '—'}</span>
       <span className={css.cell} data-cell="address">
         {hostFailed ? (
           <span className={css.hostFailed} title={address ?? undefined}>

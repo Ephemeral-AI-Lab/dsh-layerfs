@@ -97,7 +97,7 @@ test('R FAIL 1: a multi-command fix is a chain the page runs step by step; anyth
   assert.equal(M.doc.removesSomething({ kind: 'chain', steps: [{ kind: 'start', machine: 'a' }, { kind: 'stop', machine: 'b' }] }), false)
 })
 
-test('R FAIL 1: docker\'s card and page offer the chain, never Run diagnostics; Remove… is its fix, with a reason when off', () => {
+test('R FAIL 1: docker\'s card and page offer the chain, never Run diagnostics; Remove is its fix, with a reason when off', () => {
   assert.deepEqual(M.mm.fixAction(docker), { kind: 'chain', line: CHAIN })
   assert.equal(M.mm.runsFix(docker), true, 'Board.tsx and MachineDetail.tsx show Run diagnostics only when !runsFix')
   assert.equal(M.mm.fixRemoves(docker), true)
@@ -105,8 +105,8 @@ test('R FAIL 1: docker\'s card and page offer the chain, never Run diagnostics; 
   assert.equal(M.mm.fixAction({ ...docker, fix: 'layerfs store remove s && layerfs machine remove other' }).kind, 'copy')
   const parts = src('src/client/machines/parts.tsx')
   assert.match(parts, /if \(fix\?\.kind === 'remove' \|\| fix\?\.kind === 'chain'\) \{/, 'PowerButton runs the chain through FixAction')
-  assert.match(parts, /builtIn && !fixRemoves\(m\)/, 'a built-in whose fix removes it gets Remove…')
-  assert.match(parts, /pending !== null \? t\('removeWaitPending'\)/, 'Remove… off while an action runs says why')
+  assert.match(parts, /builtIn && !fixRemoves\(m\)/, 'a built-in whose fix removes it gets Remove')
+  assert.match(parts, /pending !== null \? t\('removeWaitPending'\)/, 'Remove off while an action runs says why')
   assert.match(src('src/client/machines/Spec.tsx'), /const recordOnly = fixRemoves\(m\)/)
   // FixAction drives the steps itself: one attempt each, the step it is at, the first refusal ends it
   const ui = src('src/client/ui/index.tsx')
@@ -273,7 +273,7 @@ test('F5: every fix button names what it acts on (visible words stay short)', ()
   assert.match(center, /named: \(fix, words\) => \{/)
   assert.match(center, /return target && !words\.includes\(target\) \? t\('ariaFor', \{ action: words, name: target \}\) : words/)
   const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k])
-  assert.equal(fill(M.storageLocales.en.ariaFor, { action: M.storageLocales.en.pgEditConnectionShort, name: 'compact-demo-pg' }), 'Edit connection… (compact-demo-pg)')
+  assert.equal(fill(M.storageLocales.en.ariaFor, { action: M.storageLocales.en.pgEditConnectionShort, name: 'compact-demo-pg' }), 'Edit connection (compact-demo-pg)')
   for (const lang of ['en', 'zh']) {
     assert.ok(M.storageLocales[lang].ariaFor.includes('{name}'), lang)
   }

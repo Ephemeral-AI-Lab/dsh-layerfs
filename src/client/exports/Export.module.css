@@ -11,7 +11,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
 }
@@ -51,7 +51,7 @@
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -261,7 +261,7 @@
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 4px 0 8px;
+  padding: 4px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: var(--dsw-elevation-panel);

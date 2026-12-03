@@ -88,7 +88,7 @@ await main('e2e-inspect-files-reads', async ({ run, page, browser }) => {
     const layer = await filesState(page)
     if (layer.views.length !== 2) throw new NotRun(`machine ${w.name} offers no Whole filesystem view`)
     const logs = layer.rows.find((r) => /^Logs/.test(r.text)) ?? layer.rows[0]
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     // Busy on a folder not read yet
     filesDriver.refuse(w, 'Busy', 'two inspect reads are running on this machine', '/etc')
     await row(page, '/etc').click()
@@ -114,7 +114,7 @@ await main('e2e-inspect-files-reads', async ({ run, page, browser }) => {
     t.check(got.ok && got.state.refusals.length === 0 && got.state.stale.length === 0, 'its own Refresh is not refused')
     await shot(page, 'inspect-files-f8-layerfs')
     // back: the refusals are where they were, and end when the reads answer again
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     got = await waitFiles(page, (s) => s.view === 'whole' && !!said(s, 'Unavailable') && !!said(s, 'Busy'))
     t.check(got.ok, `back in Whole filesystem: both refusals still shown (${JSON.stringify({ stale: got.state?.stale.map((x) => x.code), refused: got.state?.refusals.map((x) => x.code) })})`)
     filesDriver.unrefuse(w, '/etc'); filesDriver.unrefuse(w, '/')
@@ -151,7 +151,7 @@ await main('e2e-inspect-files-reads', async ({ run, page, browser }) => {
       t.check(rowOf(s, c).expanded === 'false' && !rowOf(s, c).busy, 'the third folder collapsed')
       // a read that waits says for how long, with Cancel
       const wait = s.reading.find((x) => x.path === a)
-      t.check(wait && /Reading… \d+ s/.test(wait.text) && /Cancel/.test(wait.text), `after 1 s a waiting read shows its time and Cancel ("${wait?.text}")`)
+      t.check(wait && /Reading \d+ s/.test(wait.text) && /Cancel/.test(wait.text), `after 1 s a waiting read shows its time and Cancel ("${wait?.text}")`)
       await shot(page, 'inspect-files-p7-waiting')
       // Cancel the first: the page tells the host, which ends the read
       await files(page).locator(`[data-tree-reading=${JSON.stringify(a)}]`).getByRole('button', { name: 'Cancel', exact: true }).click()

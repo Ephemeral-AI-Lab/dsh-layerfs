@@ -49,14 +49,14 @@
 }
 
 .commit {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   font-weight: 400;
   color: var(--dsw-alias-label-secondary);
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-weight: 400;
 }
 
@@ -108,7 +108,7 @@
 }
 
 .path {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
@@ -207,7 +207,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 20px;
+  padding: 16px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-1);
@@ -315,6 +315,10 @@
   gap: 12px;
   min-width: 0;
   padding: 12px 0;
+}
+
+.rows > .row:not(:has(> .rowAction)) {
+  grid-template-columns: 32px minmax(0, 1fr) max-content;
 }
 
 .row + .row {
@@ -474,7 +478,7 @@
 }
 
 .treeName {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
@@ -505,7 +509,7 @@
 }
 
 .treeChip {
-  padding: 1px 8px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   border: 0.5px solid var(--dsw-alias-border-l2);

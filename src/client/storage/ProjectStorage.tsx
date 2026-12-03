@@ -70,7 +70,6 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
         <>
           <section className={css.panel}>
             <div className={css.panelHead}><h3>{t('psEmptyTitle')}</h3></div>
-            <p className={css.note}>{t('psEmptyBody')}</p>
           </section>
           <div className={css.facts}>
             {mainFact}

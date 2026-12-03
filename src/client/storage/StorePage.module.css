@@ -1,7 +1,8 @@
 /* The Store page's tabs, Overview panels, project list and link cards. Theme tokens only. */
 
-.tabsAfterHead {
-  margin-top: calc(20px - var(--lfs-section-gap));
+/* The column gap already separates the overview header from the tabs. */
+[data-store-overview-head] {
+  --lfs-page-top-inset: 0px;
 }
 
 .noticeRow {
@@ -51,7 +52,7 @@
 
 .mono {
   overflow: hidden;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
@@ -67,12 +68,13 @@
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: clamp(12px, 1.5vw, 20px);
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .tile {
+  display: grid;
   min-width: 0;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
@@ -82,13 +84,14 @@
 .tileInner {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  box-sizing: border-box;
+  min-height: 132px;
   margin: 0;
-  padding: 12px 14px;
+  padding: 18px clamp(14px, 1.5vw, 22px);
 }
 
 .tileButton {
-  display: block;
+  display: grid;
   width: 100%;
   padding: 0;
   border: 0;
@@ -118,14 +121,12 @@
 }
 
 .tileValue {
-  margin: 0;
-  overflow: hidden;
-  font-size: 20px;
+  margin: 28px 0 0;
+  font-size: 32px;
   font-weight: 500;
-  line-height: 28px;
+  line-height: 1.2;
   color: var(--dsw-alias-label-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .tileValue[data-tone='muted'] {
@@ -141,7 +142,7 @@
 }
 
 .tileSub {
-  margin: 0;
+  margin: 8px 0 0;
   overflow: hidden;
   font-size: 12px;
   line-height: 16px;
@@ -153,7 +154,7 @@
 /* ---------- Overview panels ---------- */
 
 .panel {
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 
 .panelHead {
@@ -424,19 +425,7 @@
   font-size: 13px;
 }
 
-.health li > i {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--lf-tone-success-dot);
-  box-shadow: var(--lf-tone-success-halo);
-}
 
-.health li[data-tone='warning'] > i { background: var(--lf-tone-warning-dot); box-shadow: var(--lf-tone-warning-halo); }
-.health li[data-tone='danger'] > i { background: var(--lf-tone-danger-dot); box-shadow: var(--lf-tone-danger-halo); }
-.health li[data-tone='info'] > i { background: var(--dsw-alias-border-l3); box-shadow: none; }
 
 .healthLabel {
   flex: none;
@@ -597,11 +586,11 @@
 .projectBranch {
   flex: 0 1 auto;
   max-width: 40%;
-  padding: 0 5px;
+  padding: 4px;
   overflow: hidden;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-settings-card-fill);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 11px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
@@ -666,7 +655,7 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 0 7px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--lf-tone-success-bg);
@@ -690,7 +679,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 
 .linkCard[data-tone='danger'] {
@@ -717,7 +706,7 @@
 }
 
 .statePill {
-  padding: 1px 8px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-settings-card-fill);
@@ -894,12 +883,7 @@
    long store name or id may wrap anywhere in the page's cards. */
 @container (max-width: 520px) {
   .tileValue {
-    overflow: visible;
-    font-size: 18px;
-    line-height: 24px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
+    font-size: 26px;
   }
 
   .tileSub {

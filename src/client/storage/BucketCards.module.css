@@ -23,10 +23,10 @@
 .cols,
 .tr {
   display: grid;
-  grid-template-columns: minmax(180px, 1.6fr) minmax(96px, 0.7fr) minmax(110px, 0.7fr) minmax(130px, 0.9fr) 32px;
+  grid-template-columns: minmax(180px, 1.6fr) minmax(96px, 0.7fr) minmax(110px, 0.7fr) minmax(130px, 0.9fr) var(--lfs-list-menu);
   align-items: center;
-  column-gap: 16px;
-  padding: 0 12px 0 16px;
+  column-gap: var(--lfs-list-column-gap);
+  padding: 0 var(--lfs-list-inset);
 }
 
 .cols {
@@ -34,7 +34,7 @@
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .cols > * {
@@ -48,9 +48,11 @@
 }
 
 .tr {
-  min-height: 56px;
+  box-sizing: border-box;
+  min-height: var(--lfs-list-row-height);
+  padding-block: 7px;
   font-size: 13px;
-  line-height: 18px;
+  line-height: 20px;
   cursor: pointer;
   transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -118,23 +120,12 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.markDot {
-  position: absolute;
-  inset-inline-end: -2px;
-  bottom: -2px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--lf-tone-danger-dot);
-  box-shadow: 0 0 0 1.5px var(--dsw-alias-settings-card-fill);
-}
 
 /* narrow: From this home leaves the row */
-@container (max-width: 560px) {
+@container (max-width: 680px) {
   .cols,
   .tr {
-    grid-template-columns: minmax(0, 1fr) minmax(72px, auto) minmax(84px, auto) 32px;
+    grid-template-columns: minmax(0, 1fr) minmax(72px, auto) minmax(84px, auto) var(--lfs-list-menu);
     column-gap: 12px;
   }
 
@@ -150,8 +141,11 @@
   }
 
   .tr {
-    grid-template-columns: minmax(0, 1fr) auto 32px;
+    padding-block: 8px;
+    grid-template-columns: minmax(0, 1fr) auto var(--lfs-list-menu);
   }
+
+  .tr > .menu { align-self: start; }
 
   .tr > .num:nth-child(2) {
     display: none;
@@ -159,6 +153,8 @@
 }
 
 .mark {
+  width: var(--lfs-list-icon);
+  justify-content: center;
   position: relative;
   display: inline-flex;
   flex: none;
@@ -224,28 +220,6 @@ button.storeName {
   color: var(--lf-tone-danger-fg);
 }
 
-.dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-border-l3);
-}
-
-.dot[data-health='current'] {
-  background: var(--lf-tone-success-dot);
-  box-shadow: var(--lf-tone-success-halo);
-}
-
-.dot[data-health='stale'] {
-  background: var(--dsw-alias-label-tertiary);
-}
-
-.dot[data-health='problem'] {
-  background: var(--lf-tone-danger-dot);
-  box-shadow: var(--lf-tone-danger-halo);
-}
 
 /* Words that act, quiet until hovered. */
 .restore,
@@ -311,7 +285,7 @@ button.storeName {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
@@ -360,7 +334,6 @@ button.storeName {
     flex: 1 1 100%;
     width: 100%;
     min-width: 0;
-    margin-top: 4px;
     box-sizing: border-box;
   }
 

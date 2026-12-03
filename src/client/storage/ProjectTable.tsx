@@ -50,7 +50,8 @@ import { Signal } from './Signal.tsx'
 import { JobLine, SIZE_POLL_MS, mountsOfProject, storeTrouble, troubleAction, type Place, type ProjectMount, type Trouble } from './HomeCards.tsx'
 import { doingWords, sessionsUnavailable } from './model.ts'
 import { keepSessionList, knownSessionList } from './session-cache.ts'
-import { orderProjects, sessionOrder, sizeCacheKey, type ProjectSize, type ProjectSort } from './project-list.ts'
+import { byActivity, newest } from '../ui/activity-order.ts'
+import { projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
 import { commitLine, filesNumber, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './ProjectTable.module.css'
@@ -276,12 +277,12 @@ export function useSessionOrder(scope: string, keys: readonly string[], sessions
 }
 
 /** Home › Projects: every Store's projects in the finder's order (project-list.ts: search, then Default / Size / Name). */
-export function ProjectTable({ api, tick, query, sort, frozen, flip, stores, view, fleet, t, now, jobs, place, onOpen, onOpenWorkspace, onRemove, onRestart }: {
+export function ProjectTable({ api, tick, query, flip, stores, view, fleet, t, now, jobs, place, onOpen, onOpenWorkspace, onRemove, onRestart }: {
   api: LayerfsApi
   /** The finder's handle on the rows' list move (ProjectFinder). */
   flip?: MutableRefObject<(() => void) | null> | undefined
   /** The search and sort above the table (project-list.ts); `frozen` is the Size order. */
-  query: string, sort: ProjectSort, frozen: readonly string[] | null
+  query: string
   /** Bumped by the Overview's refresh: each row reads again. */
   tick: number
   stores: readonly StoreRow[], view: StorageView, fleet: AvailableView | null, t: StorageT, now: number
@@ -309,12 +310,8 @@ export function ProjectTable({ api, tick, query, sort, frozen, flip, stores, vie
   const answers = useStoresProjects(api, stores.map((s) => s.name), tick)
   const keys = stores.flatMap((s) => s.projects.map((p) => `${s.name}/${p}`))
   const sessions = useSessionLists(api, keys)
-  const sessionFrozen = useSessionOrder('home', keys, sessions, sort === 'session', tick)
-  const rank = (x: Trouble | null) => (x?.state === 'error' ? 0 : x?.state === 'warning' ? 1 : 2)
-  // Default: trouble first, then the Stores' own order; then the search and sort.
-  const projects = orderProjects(stores
-    .flatMap((s, order) => s.projects.map((p) => ({ s, p, store: s.name, project: p, order, trouble: storeTrouble(s, view, t, place, fleet) })))
-    .sort((a, b) => rank(a.trouble) - rank(b.trouble) || a.order - b.order || a.p.localeCompare(b.p)), query, sort, sort === 'session' ? sessionFrozen : frozen)
+  const projects = stores.flatMap(s => s.projects.filter(p => projectMatches(s.name, p, query))
+    .map(p => ({ s, p, trouble: storeTrouble(s, view, t, place, fleet) })))
   if (projects.length === 0) {
     return (
       <div className={css.noMatch} role="status">
@@ -328,7 +325,7 @@ export function ProjectTable({ api, tick, query, sort, frozen, flip, stores, vie
   const machinesOf = (s: StoreRow) => runsOn(s).map((m) => isHostName(m)
     ? { name: m, platform: 'host', label: hostLabel, os: hostOs }
     : { name: m, platform: view.machines.find((x) => x.name === m)?.platform ?? m, label: m })
-  const rows: GridRow[] = projects.map(({ s, p, trouble }) => ({
+  const entries: GridRow[] = projects.map(({ s, p, trouble }) => ({
     key: `${s.name}/${p}`,
     store: { name: s.name, kind: s.kind, state: s.state },
     machines: machinesOf(s),
@@ -339,6 +336,7 @@ export function ProjectTable({ api, tick, query, sort, frozen, flip, stores, vie
     sizeRoute: { alone: s.projects.length === 1 },
     sessions: sessions.lists.get(`${s.name}/${p}`) ?? null,
   }))
+  const rows = byActivity(entries, r => newest(lastSessionOf(r.sessions), r.p.last?.time, r.p.created), r => r.key)
   const first = rows[0]
   if (!full && first) return <EarlyCard r={first} t={t} now={now} onOpen={onOpen} />
   return <ProjectGrid api={api} t={t} now={now} rows={rows} label={t('ovProjects')} showStore fleet={fleet} place={place} tick={tick}
@@ -677,7 +675,7 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
           </PeekItems>
         </PeekSection>
       ) : null}
-      <PeekSection title={t('ptSessions')} count={sessions.length || (loading ? null : 0)} data={{ 'data-peek-list': 'sessions' }}
+      <PeekSection title={t('ptSessions')} count={sessions.length || (loading || error ? null : 0)} data={{ 'data-peek-list': 'sessions' }}
         action={<PeekLink icon={<IconPlusOutlineRegular size={11} />} disabled={down} title={down ? t('ovSessionBlocked') : undefined} onClick={create}>{t('pkNew')}</PeekLink>}
         empty={loading ? t('ptReadingSessions') : error ? t('ptSessionsUnread') : t('ptNoSessions')}
         more={sessions.length > PEEK_ROWS ? <PeekLink onClick={openProject}>{t('pkMore', { n: sessions.length - PEEK_ROWS })}</PeekLink> : null}>

@@ -10,7 +10,7 @@
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -120,7 +120,7 @@
 }
 
 .runtimeCommit {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   font-weight: 400;
   color: var(--dsw-alias-label-tertiary);
@@ -212,7 +212,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 
 .zoneText {
@@ -264,6 +264,22 @@
   gap: 8px;
 }
 
+.sandboxControls,
+.sandboxActions {
+  display: inline-flex;
+  align-items: center;
+}
+
+.sandboxControls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px clamp(12px, 1.7vw, 24px);
+}
+
+.sandboxActions {
+  gap: 8px;
+}
+
 .tabControlsRule {
   align-self: center;
   height: 16px;
@@ -280,7 +296,8 @@
 }
 
 @media (pointer: coarse), (max-width: 834px) {
-  .tabControls > button {
+  .tabControls > button,
+  .sandboxActions > button {
     min-height: var(--lfs-tap, 44px);
   }
 }
@@ -363,6 +380,19 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+.platformHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.builtInLabel {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .platformName {
@@ -482,7 +512,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: 14px 16px;
+  padding: 16px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-settings-card-fill);
@@ -531,7 +561,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px 14px;
+  padding: 16px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 13px;
@@ -906,16 +936,8 @@
   margin-left: var(--lfs-gap-control, 4px);
 }
 
-@media (hover: hover) {
-  .lineMenu {
-    opacity: 0;
-  }
-
-  .lineRow:hover .lineMenu,
-  .lineMenu:focus-within,
-  .lineMenu:has([aria-expanded='true']) {
-    opacity: 1;
-  }
+.lineMenu button {
+  color: var(--dsw-alias-label-primary);
 }
 
 /* One row: icon, name, meta, then size or slots and state. The whole row opens its tab. */
@@ -997,7 +1019,7 @@
 .tag {
   max-width: 100%;
   overflow: hidden;
-  padding: 0 5px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill);
   font-size: 12px;
@@ -1012,7 +1034,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 14px 24px;
   margin: 0;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
@@ -1147,7 +1169,7 @@
 }
 
 .removeHeldList code {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -1458,7 +1480,7 @@
 .spaceChip {
   display: inline-flex;
   align-items: center;
-  padding: 0 6px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   border: 0.5px solid currentColor;
   font-size: 12px;
@@ -1685,7 +1707,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 10px;
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-warning-bg);
   font-size: 12.5px;
@@ -1795,7 +1817,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 1px 8px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--lf-tone-success-bg);
@@ -2013,17 +2035,7 @@
   gap: 6px;
 }
 
-.sbovDaemonState > i {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--lf-tone-success-dot);
-}
 
-.sbovDaemonState[data-state='starting'] > i { background: var(--lf-tone-info-dot); }
-.sbovDaemonState[data-state='ended'] > i { background: var(--lf-tone-neutral-dot); }
 .sbovDaemonState[data-state='ended'] { color: var(--dsw-alias-label-secondary); }
 
 .sbovMuted {
@@ -2042,7 +2054,7 @@ p.sbovMuted {
   align-items: center;
   gap: 4px 12px;
   margin: 10px 16px 0;
-  padding: 8px 12px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
@@ -2109,8 +2121,20 @@ p.sbovMuted {
 
 .hoName > svg { flex: none; }
 
-/* a platform with no machine: its name in full, then one line across the rest */
-.hoRow[data-host-platform] { grid-template-columns: auto minmax(0, 1fr); }
+[data-running-machines] .hoRow {
+  grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr));
+  min-height: 42px;
+}
+
+[data-running-machines] .hoName > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-running-machines] .hoSpan {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 .hoSpan {
   grid-column: 2 / -1;
@@ -2141,13 +2165,14 @@ p.sbovMuted {
 
 @container (max-width: 520px) {
   .hoRow { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-running-machines] .hoRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
   .hoRow > span:nth-child(n + 3) { display: none; }
 }
 
 /* ---------- the Details card (Spec.tsx): three groups of facts, label over value ---------- */
 
 .ovDetails {
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 
 .ovDetails > header {
@@ -2419,7 +2444,7 @@ p.sbovMuted {
 }
 
 .sdBox {
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -2437,7 +2462,7 @@ p.sbovMuted {
   align-items: center;
   gap: 8px;
   margin: 8px 0 0;
-  padding: 4px 8px;
+  padding: 6px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-settings-card-fill);
   box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l2);
@@ -2452,7 +2477,7 @@ p.sbovMuted {
 /* Images tab: the disk bar, the stored images as cards, the Docker images as rows */
 .imgInventory {
   min-width: 0;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 .imgInventory > .imgDisk {
   padding: 0 0 12px;
@@ -2573,11 +2598,11 @@ p.sbovMuted {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 6px;
+  padding: 4px;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
@@ -2617,7 +2642,7 @@ p.sbovMuted {
 }
 .imgDefault {
   flex: none;
-  padding: 1px 8px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
@@ -2712,7 +2737,7 @@ p.sbovMuted {
   justify-content: flex-end;
 }
 .imgPercent {
-  padding: 1px 8px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
@@ -2749,7 +2774,7 @@ p.sbovMuted {
   align-items: center;
   gap: 10px;
   margin-bottom: 10px;
-  padding: 8px 10px 8px 12px;
+  padding: 10px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -2760,10 +2785,10 @@ p.sbovMuted {
   color: var(--dsw-alias-label-secondary);
 }
 .imgCode {
-  padding: 1px 5px;
+  padding: 4px;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-settings-card-fill);
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -2831,7 +2856,7 @@ p.sbovMuted {
 
 .sbovNote {
   margin: 0 16px 6px;
-  padding: 6px 10px;
+  padding: 8px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
@@ -3032,14 +3057,16 @@ p.sbovMuted {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 56px;
-  padding: 8px 16px;
+  box-sizing: border-box;
+  min-height: var(--lfs-list-row-height);
+  padding: 8px var(--lfs-list-inset);
   font-size: 13px;
   line-height: 20px;
   cursor: pointer;
 }
 
 .fleetHead {
+  padding-block: 0;
   min-height: 0;
   padding-block: 8px;
   font-size: 12px;
@@ -3085,7 +3112,7 @@ p.sbovMuted {
 
 .peekInventory .inventory {
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 24px;
   border-top: 0;
 }
 
@@ -3097,11 +3124,62 @@ p.sbovMuted {
   border-left: 0;
 }
 
+.peekInventory .columnHead {
+  margin-bottom: 12px;
+}
+
+.peekInventory .columnAction {
+  box-sizing: border-box;
+  justify-content: center;
+  inline-size: 8rem;
+  max-inline-size: 60%;
+  min-height: 32px;
+  height: auto;
+  border-radius: var(--lf-radius-card);
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--dsw-alias-settings-card-stroke);
+  background: var(--dsw-alias-settings-card-fill);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.peekInventory .lineFlat,
+.peekInventory .inventoryEmpty {
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 1px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-settings-card-fill);
+  align-content: center;
+}
+
+.peekInventory .inventoryEmpty {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .peekInventory .lineFlat,
+  .peekInventory .inventoryEmpty {
+    min-height: calc(var(--lfs-tap, 44px) + 14px);
+  }
+}
+
+
 .fleetState,
 .fleetMemory,
 .fleetDisk,
 .fleetHolds {
   min-width: 0;
+}
+
+.fleetRow .blockGlyph {
+  width: var(--lfs-list-icon);
+  justify-content: center;
 }
 
 .fleetActions {
@@ -3155,6 +3233,13 @@ p.sbovMuted {
 
 /* Narrow: memory and holds go first, then the disk. */
 .diskFree { display: none; }
+
+@container (min-width: 880px) {
+  .fleetRow {
+    grid-template-columns: var(--lfs-resource-columns);
+    column-gap: var(--lfs-list-column-gap);
+  }
+}
 
 @container (max-width: 760px) {
   .diskFull { display: none; }
@@ -3283,7 +3368,7 @@ p.sbovMuted {
 
 .socketPath {
   overflow: hidden;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3324,9 +3409,7 @@ p.sbovMuted {
     overflow-wrap: anywhere;
   }
 
-  .fleetRow .blockGlyph {
-    display: none;
-  }
+
 }
 
 /* ---------- Sandbox state marker and tab warnings ---------- */
@@ -3342,11 +3425,11 @@ p.sbovMuted {
 
 .sbStateCompact {
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .sbStateCompact[data-tone='danger'] {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .sbState[data-tone='success'] {
@@ -3410,7 +3493,7 @@ p.sbovMuted {
   position: absolute;
   z-index: 20;
   max-width: 360px;
-  padding: 8px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-float);
   background: var(--dsw-alias-settings-card-fill);
@@ -3453,6 +3536,10 @@ p.sbovMuted {
   border: 0.5px dashed var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-card);
   text-align: center;
+}
+
+[data-files] .stateBox {
+  border: 0;
 }
 
 .stateBoxCompact {
@@ -3509,7 +3596,7 @@ p.sbovMuted {
   padding: 6px 10px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
@@ -3549,7 +3636,7 @@ p.sbovMuted {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
@@ -3645,7 +3732,7 @@ p.sbovMuted {
 
 .sbHeadName {
   margin: 0;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 20px;
   line-height: 28px;
   font-weight: 500;
@@ -3691,7 +3778,7 @@ p.sbovMuted {
   background: var(--dsw-alias-settings-card-fill);
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-card);
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 
 .sbPanelTitle {
@@ -3703,7 +3790,7 @@ p.sbovMuted {
 }
 
 .sbMountName {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 13px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
@@ -3713,11 +3800,11 @@ p.sbovMuted {
 }
 
 .sbBranch {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
-  padding: 0 6px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-token);
   min-width: 0;
@@ -3857,7 +3944,7 @@ p.sbovMuted {
 }
 
 .monoInput {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 /* ---------- Home Sandboxes machine strip ---------- */
@@ -3875,7 +3962,7 @@ p.sbovMuted {
   flex: 0 0 auto;
   gap: 4px;
   min-width: 168px;
-  padding: 10px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-settings-card-fill);
@@ -4000,15 +4087,13 @@ p.sbovMuted {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: -12px;
-  margin-bottom: -10px;
 }
 
 .mBanner {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 16px;
   border: 0.5px solid transparent;
   border-radius: var(--lf-radius-control);
   font-size: 13px;
@@ -4075,7 +4160,7 @@ p.sbovMuted {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 16px;
   border: 0.5px solid transparent;
   border-radius: var(--lf-radius-control);
   font-size: 13px;
@@ -4111,7 +4196,6 @@ p.sbovMuted {
   border: 0.5px solid var(--lf-tone-danger-border);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
-  box-shadow: inset 3px 0 0 var(--lf-tone-danger-dot);
 }
 
 .spTitle {
@@ -4448,15 +4532,15 @@ p.sbovMuted {
   }
 
   .fleetState {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
+    grid-column: 1;
+    grid-row: 2;
+    padding-inline-start: calc(var(--lfs-list-icon) + var(--lfs-list-name-gap));
   }
 
   .fleetActions {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-content: flex-start;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
   }
 
   /* Overview: the three metrics become one column of wide rows, and their
@@ -4572,9 +4656,7 @@ p.sbovMuted {
 
 /* Phone: the rows keep one control per line and every word wraps. */
 @media (max-width: 480px) {
-  .fleetRow {
-    padding-inline: 8px 10px;
-  }
+
 
   .fleetActions :is(button, a[href]) {
     flex: none;
@@ -4614,4 +4696,8 @@ p.sbovMuted {
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-card);
   padding: 16px;
+}
+
+:where(.stateBox, .removeHeldList) :where(code, pre, kbd, samp) {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }

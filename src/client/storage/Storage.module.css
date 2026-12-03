@@ -3,7 +3,7 @@
    dialogs. Hover affordances sit under @media (hover: hover). */
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12.5px;
 }
 
@@ -15,7 +15,7 @@
 .sessionTag {
   flex-shrink: 0;
   margin-right: 6px;
-  padding: 0 6px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -67,7 +67,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-danger-bg);
 }
@@ -106,7 +106,7 @@
   flex-direction: column;
   gap: 8px;
   margin: 0;
-  padding: 10px 14px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -235,7 +235,7 @@
 }
 
 .jobError code {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -407,7 +407,7 @@
 .bucketUrl {
   margin: 0;
   padding: 10px 16px 0;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
@@ -433,7 +433,7 @@
 
 .cardNote {
   margin: 0;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
@@ -452,7 +452,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
 }
 
 .dangerText {
@@ -524,7 +524,7 @@
 }
 
 .findingFix {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
@@ -538,19 +538,6 @@
   flex-direction: column;
   gap: 20px;
   min-width: 0;
-}
-
-/* the project page's tab bar (ui/TabBar.tsx) sits where the pane bar was */
-.projectTabs {
-  margin-top: var(--lfs-page-top-inset);
-  /* the page column already gives the bar its gutter: no -4px bleed that
-     would add 4px to the page's scrollWidth at every width */
-  margin-inline: 0;
-}
-
-/* doubled: TabBar's own bar rule carries the -4px gutter bleed */
-.projectTabs.projectTabs {
-  margin-inline: 0;
 }
 
 .fillPanel {
@@ -623,7 +610,7 @@
 }
 
 .monoInput input {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 13px;
 }
 
@@ -693,7 +680,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
   background: none;
@@ -809,7 +796,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -852,7 +839,15 @@
 
 /* ---------- shell: the navigation bar over one page ---------- */
 
+.navArea {
+  flex: none;
+  container-type: inline-size;
+}
+
 .shell {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  /* Embedded DSH viewers read this token for their language and code labels. */
+  --ds-font-family-code: var(--dsw-font-s-14-font-family);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1034,7 +1029,7 @@
   min-height: 36px;
   margin: 0 -8px;
   width: calc(100% + 16px);
-  padding: 6px 8px;
+  padding: 8px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -1125,7 +1120,7 @@
 
 /* One backup file (BucketPage.tsx, BackupFilePage) */
 .backupFacts {
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   margin-bottom: 18px;
 }
 
@@ -1180,7 +1175,7 @@
   gap: 8px;
   min-width: 0;
   margin: 0 0 12px;
-  padding: 8px 12px;
+  padding: 8px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12.5px;
@@ -1225,7 +1220,7 @@
   align-items: center;
   gap: 8px 12px;
   margin: 16px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -1277,7 +1272,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 9px 11px;
+  padding: 10px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
@@ -1298,7 +1293,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 10px;
+  padding: 8px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -1314,7 +1309,7 @@
   color: var(--dsw-alias-label-primary);
 }
 .loginFixCode {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-primary);
@@ -1340,7 +1335,7 @@
   min-width: 0;
 }
 .rotateStore {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
@@ -1387,7 +1382,7 @@
   color: var(--dsw-alias-label-secondary);
 }
 .rotateSideHost {
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -1645,4 +1640,8 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
+}
+
+:where(.shell, .modal) :where(code, pre, kbd, samp, input, textarea, select, button) {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }

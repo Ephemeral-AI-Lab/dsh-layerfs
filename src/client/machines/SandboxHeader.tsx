@@ -132,7 +132,6 @@ export function SandboxHeader({
       icon={<SandboxGlyph size={22} />}
       iconTone={stopped ? 'danger' : undefined}
       title={name}
-      titleMono
       badge={bar ? undefined : <SandboxState state={uiState} />}
       headerProps={{ 'data-sandbox-header': name, 'data-sandbox-state': uiState }}
       intro={(
@@ -153,7 +152,12 @@ export function SandboxHeader({
 
   return (
     <>
-      {bar ? bar(<span className={css.tabControls} data-sandbox-controls={name}><SandboxState state={uiState} />{actions}</span>) : null}
+      {bar ? bar(
+        <span className={css.sandboxControls} data-sandbox-controls={name}>
+          <SandboxState state={uiState} />
+          <span className={css.sandboxActions}>{actions}</span>
+        </span>
+      ) : null}
       {!bar ? head : showHead ? <div className={css.ovHead}>{head}</div> : <h1 className={css.srOnly}>{name}</h1>}
 
       {machineRun.error != null && (

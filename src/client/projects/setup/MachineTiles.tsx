@@ -117,7 +117,6 @@ export function MachineTile({ m, label, selected, multi, note, badge, onSelect, 
       <span className={css.compactText}>
         <span className={css.machineName}>{label}</span>
         <span className={css.machineNote}>
-          {!blocked ? <span className={css.dot} data-on={isRunning(m) || undefined} aria-hidden="true" /> : null}
           <span>{[note, badge].filter(Boolean).join(' · ')}</span>
         </span>
       </span>
@@ -134,7 +133,6 @@ export function MachineTile({ m, label, selected, multi, note, badge, onSelect, 
     </span>
     <span className={css.machineName}>{label}</span>
     <span className={css.machineNote}>
-      {!blocked ? <span className={css.dot} data-on={isRunning(m) || undefined} aria-hidden="true" /> : null}
       <span>{note}</span>
     </span>
   </button>

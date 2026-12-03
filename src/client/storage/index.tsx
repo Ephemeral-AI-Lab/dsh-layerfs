@@ -69,7 +69,7 @@ function sidebarIcon(api: LayerfsApi): (props: { size?: number, active?: boolean
       }
     }, [api, active])
     return (
-      <span ref={entry} data-layerfs-entry="" onPointerEnter={() => { if (!active) void prefetchHome(api) }}>
+      <span ref={entry} data-layerfs-entry="" style={{ display: 'inline-flex', alignItems: 'center', lineHeight: 0 }} onPointerEnter={() => { if (!active) void prefetchHome(api) }}>
         <LayerfsGlyph size={size ?? 16} />
       </span>
     )

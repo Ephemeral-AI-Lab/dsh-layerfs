@@ -255,7 +255,6 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
       )}
 
       <div ref={scroller} className={css.scroll} onScroll={onScroll} role="log" aria-live="off" tabIndex={0}>
-        {log.items != null && rows.length === 0 && !notice && <div className={clsx(css.line, css.meta, css.emptyHint)}>{t('termEmptyHint')}</div>}
         {rows.map((row) => <TranscriptRow key={row.id} row={row} prompt={prompt} />)}
         {notice && <div className={clsx(css.line, notice.tone === 'error' ? css.err : css.meta)}>{notice.text}</div>}
         {log.error != null && !log.items && <Refusal error={log.error} labels={refusal} compact />}
@@ -309,13 +308,15 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
               const on = view === key
               // the Changes tab's count: the overlay's, a ! while a merge is pending, none when LayerFS does not report it (the host's)
               const count = key === 'changes' ? (ws.pendingMerge ? '!' : ws.dirty != null && overlayDirty(ws.dirty) ? String(overlayCount(ws.dirty)) : null) : null
+              const tip = key === 'changes' ? [t(VIEW_LABEL[key]), count, changes && tw(changes)].filter(Boolean).join(' · ') : ''
               return (
-                <button key={key} type="button" role="tab" id={`lfs-ws-tab-${ws.ws}-${key}`} aria-selected={on} aria-controls={`lfs-ws-view-${ws.ws}`} tabIndex={on ? 0 : -1}
-                  className={css.ideTab} data-ws-tab={key} title={key === 'changes' && changes ? tw(changes) : undefined}
-                  onClick={(e) => { e.stopPropagation(); setView(key) }} onKeyDown={tabKeys}>
-                  {t(VIEW_LABEL[key])}
-                  {count && <span className={css.ideTabCount} data-tone={changes?.tone}>{count}</span>}
-                </button>
+                <Tooltip key={key} label={tip} disabled={!count && !changes || key !== 'changes'} side="bottom" delayMs={160} portal>
+                  <button type="button" role="tab" id={`lfs-ws-tab-${ws.ws}-${key}`} aria-selected={on} aria-controls={`lfs-ws-view-${ws.ws}`} tabIndex={on ? 0 : -1}
+                    className={css.ideTab} data-ws-tab={key} aria-label={tip || undefined}
+                    onClick={(e) => { e.stopPropagation(); setView(key) }} onKeyDown={tabKeys}>
+                    {t(VIEW_LABEL[key])}
+                  </button>
+                </Tooltip>
               )
             })}
           </div>

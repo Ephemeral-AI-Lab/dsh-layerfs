@@ -21,7 +21,7 @@ import { MachineGlyph, MachinesGlyph } from './icons.tsx'
 import type { View } from './context.tsx'
 import { Inventory, creatingOn, storeLines, type StoreMenuOf } from './Inventory.tsx'
 import {
-  RANK, downReason, gib, machineOrder, machineState, runsFix, runtimeOf, sandboxesOn, unreadableNamed, unreadableRecord, unreportedDiskKey,
+  downReason, gib, machineState, runsFix, runtimeOf, sandboxesOn, unreadableNamed, unreadableRecord, unreportedDiskKey,
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { engineStart, machineBlock, hostGlyphOs, osOfView, stepReasons, type Readiness } from './needs.ts'
@@ -32,6 +32,7 @@ import { Blocked } from './Readiness.tsx'
 import { SpaceCell, isLowSpace } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import css from './machines.module.css'
+import { byActivity, newest } from '../ui/activity-order.ts'
 import { clockTime } from '../ui/locale-sync.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
@@ -52,17 +53,21 @@ export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
   onAddStore?: ((machine: string) => void) | undefined
   storeMenu?: ((machine: string) => StoreMenuOf) | undefined
 }): ReactNode {
-  const { t, useMachines, useStartups, reload, refusal } = useMachinesContext()
+  const { t, useMachines, useStartups, useCreations, reload, refusal } = useMachinesContext()
   const read = useMachines((s) => s)
   const startups = useStartups((s) => s)
   const view = read.data
+  const creations = useCreations((all) => all)
   const available = view?.available ? view : null
   const starting = useMemo(() => new Set(Object.values(startups).filter((s) => s.status === 'running').map((s) => s.name)), [startups])
   const machines = useMemo(() => {
     if (!available) return []
-    const rank = (m: MachineInfo) => (starting.has(m.name) ? RANK.busy : RANK[machineState(m, available.live[m.name]).key])
-    return machineOrder(available.machines.filter((m) => !only || only(m))).sort((a, b) => rank(a) - rank(b))
-  }, [available, starting, only])
+    return byActivity(available.machines.filter(m => !only || only(m)), m => newest(
+      m.op?.started,
+      ...Object.values(creations).filter(c => c.input.machine === m.name).map(c => c.updatedAt),
+      ...Object.values(startups).filter(run => run.name === m.name).map(run => run.endedAt ?? run.startedAt),
+    ), m => m.name)
+  }, [available, startups, creations, only])
   // the machine in the page's Peek (one at a time); a machine that leaves the board closes it
   const mem = usePeekMemory(peekId)
   const peek = resolvePeek(mem, machines.map((m) => m.name))

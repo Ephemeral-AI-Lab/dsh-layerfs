@@ -34,15 +34,12 @@ import { healthOf } from './store-backups.ts'
 import type { TabId } from './tabs.ts'
 import type { BucketRow, StorageJob, StorageView } from './types.ts'
 import css from './BucketCards.module.css'
+import { byActivity, newest } from '../ui/activity-order.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 
 /** File rows a bucket's Peek shows; more show as "+N more". */
 const ROWS = 5
-
-/** Providers in the order the switch shows them; any other provider follows. */
-const PROVIDER_ORDER = ['minio', 'r2']
-const providerRank = (p: string | null) => { const i = PROVIDER_ORDER.indexOf(p ?? ''); return i < 0 ? PROVIDER_ORDER.length : i }
 
 const shortDate = (at: number) => dateOnly(at, { month: 'short', day: 'numeric' })
 
@@ -74,10 +71,10 @@ export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, lis
 }): ReactNode {
   // the bucket in the page's Peek (one at a time)
   const mem = usePeekMemory('home/buckets')
-  // A bucket that could not be read first, then by provider and name.
-  const all = [...view.buckets].sort((a, b) => Number(!!b.error || b.state === 'broken') - Number(!!a.error || a.state === 'broken') || providerRank(a.provider) - providerRank(b.provider)
-    || (a.provider ?? '').localeCompare(b.provider ?? '') || a.name.localeCompare(b.name))
-  const shown = all
+  const shown = byActivity(view.buckets, b => newest(b.listed,
+    ...(b.files ?? []).map(file => file.modified),
+    ...jobs.filter(job => job.target === b.name).map(job => job.ended ?? job.started),
+  ), b => b.name)
   const peek = resolvePeek(mem, shown.map((b) => b.name))
   const setPeek = mem.set
   const peeked = peek === null ? undefined : shown.find((b) => b.name === peek)
@@ -88,7 +85,6 @@ export function BucketCards({ view, t, now, jobs, dismissed, listingBuckets, lis
           <span className={css.emptyIcon}><BucketGlyph size={16} /></span>
           <span className={css.emptyText}>
             <span className={css.emptyTitle}>{t('ovNoBuckets')}</span>
-            <span className={css.emptyBody}>{t('ovNoBucketsBody')}</span>
           </span>
           <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAddBucket}>{t('ovAddBucket')}</Button>
         </div>
@@ -161,7 +157,6 @@ function BucketRowView({ b, view, t, now, jobs, listing, peeked, onPeek, onOpen,
         <span className={css.identity} role="cell">
           <span className={css.mark} data-flip-icon={`bucket:${b.name}`}>
             <BucketMark provider={b.provider} size={16} />
-            {down ? <span className={css.markDot} aria-hidden="true" /> : null}
           </span>
           <span className={css.names}>
             <button type="button" className={css.name} data-flip-open={`bucket:${b.name}`} title={b.name} onClick={open}>{b.name}</button>
@@ -265,7 +260,6 @@ export function BucketPeek({ b, view, t, now, jobs, dismissed, listing, onOpen, 
                     </span>
                   ) : (
                     <span className={css.store} title={[chip.label, f.modified ? when(f.modified) : null, f.reason].filter(Boolean).join(' · ')}>
-                      <span className={css.dot} data-health={health} aria-hidden="true" />
                       {f.storeName && f.store
                         ? <button type="button" className={css.storeName} data-flip-open={`store:${f.storeName}`} onClick={() => onOpen(`store:${f.storeName}`)}>{f.storeName}</button>
                         : <span className={css.storeName}>{f.storeName ?? '—'}</span>}

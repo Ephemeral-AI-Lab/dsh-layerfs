@@ -1,0 +1,323 @@
+MANDATORY READ: LAYERFS 2.0 INVOCATION GUIDE FOR AGENTS
+(3 Frontends: Shell CLI / Node.js SDK / Python SDK | 3 Platforms: Linux / macOS / Windows WSL2)
+
+NOTICE TO AGENT:
+You MUST read and follow this entire guide before making your first LayerFS call.
+Project files live in LayerFS, NOT in your local working directory. Do not guess 1.x APIs (fs.*, branch.commits, branch.diff, LayerFS.open are removed in 2.0).
+
+================================================================================
+1. CORE MENTAL MODEL
+================================================================================
+
+LayerFS is a versioned project filesystem for AI agents.
+
+Key Concepts:
+1. Home (LAYERFS_HOME, default ~/.layerfs)
+   Stores all LayerFS records, runtime metadata, and call logs. Never edit files inside Home manually. LayerFS 2.0 does not convert 1.x homes.
+
+2. Store and Project
+   - A project is ALWAYS written as <store>/<project> (for example, shop/api). There is no default project.
+   - A SQLite Store is a single file hosted on one Machine.
+   - A PostgreSQL Store connects via a saved login (auth) and is not bound to a specific Machine.
+
+3. Branch, Commit, and main
+   - A Branch is a writable line of immutable Commits. Every file write and every Workspace commit creates a new Commit.
+   - main is the published view of the project, NOT a writable Branch. Never write to main or mount main; main updates ONLY via branch publish.
+   - A Commit ID is 66 hex characters. Any call accepting a Commit accepts either the full ID or a prefix of 8 or more characters.
+
+4. Machine, Sandbox, and Workspace
+   - Machine: the kernel environment where Sandboxes run. Built-in kinds are native and docker; VM kinds are lima and apple-container. (Firecracker, Microsandbox, and SSH were removed in 2.0.)
+   - Sandbox: a named execution container bound to one project on a Machine. Never name a Sandbox "native" or "docker".
+   - Workspace: a writable mount of a Branch inside a Sandbox, referenced as <sandbox>:<name> (for example, tests:agent). Limit: at most 16 Workspaces per Sandbox (including host-managed Workspaces).
+
+5. Local Working Directory (Scratch)
+   In DSH sessions, your local cwd is a scratch folder for notes and plans only. It is NOT part of the project and is never committed. Never draft project files locally to upload later, and never build or test the project on the local host.
+
+Three Golden Rules:
+- Read and modify files directly on the Branch using file calls (read, stat, list, glob, grep, write, edit, rm, mkdir, mv, cp, apply). Every write is immediately saved as a Commit. Always pass a commit message (-m / message).
+- Use a Workspace ONLY to run commands (build, test, install, git, formatter, codemod). Standard lifecycle: mount -> exec -> commit -> unmount.
+- Inspect history and diffs using commit list, commit get, commit diff, file history, and file blame.
+
+================================================================================
+2. THREE OPERATING SYSTEM PLATFORMS (LINUX / MACOS / WINDOWS WSL2)
+================================================================================
+
+Adapt your commands to the target Machine's OS:
+
+2.1 Linux (native Linux, plus inside docker, lima, and apple-container Sandboxes)
+- native Machine: runs Sandboxes via Linux namespaces (requires root). Supports SQLite and PostgreSQL Sandboxes.
+- docker Machine: runs Sandboxes via namespaces inside its worker container. The container image's ENV is NOT automatically applied, so PATH is a minimal system PATH. For tools installed under custom prefixes (such as Rust), explicitly export PATH in every exec:
+    export RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH CARGO_BUILD_JOBS=2
+  Inspect available tool directories with: ls /usr/local/*/bin
+- Timeouts: wrap long commands with:
+    timeout 110 <command>
+- Temporary space: /tmp is a memory-backed tmpfs (about half of machine RAM, shared across all Workspaces in the Sandbox). Keep small logs in /tmp; put large temporary files in $HOME/tmp/<workspace-name> with TMPDIR set, and clean up at step end.
+
+2.2 macOS
+- native Machine: runs Sandboxes as host processes with a loopback NFS mount. Each SQLite Store directory must be owned by the current user with mode 0700. Custom --image is NOT supported on macOS native (refused with Unsupported).
+- VM Machines: supports creating lima (requires limactl) and apple-container (requires container).
+- Timeouts: macOS native Sandboxes have NO GNU timeout binary (exit 127). Use:
+    perl -e 'alarm shift; exec @ARGV' 110 <command>
+  Check once with: command -v timeout
+- Write locking: SQLite Stores allow one writer at a time; on macOS native, a second writer is refused immediately with Busy instead of waiting. Always apply backoff retry on Busy.
+- macOS metadata: when copying folders on macOS use COPYFILE_DISABLE=1, keep ._* and .DS_Store in .gitignore, and verify no ._* files remain before publishing.
+
+2.3 Windows (via WSL2)
+- native Machine: holds records only on Windows and does NOT run Sandboxes. Actual compute runs through WSL2 and its Linux Docker Engine (docker Machine, configured via machine update --wsl).
+- Naming rules: Machine, Store, Bucket, Project, and Sandbox names must be 1 to 63 lowercase ASCII letters, digits, _, ., or -, starting and ending with a letter or digit. Windows device names (con, nul, aux, prn, com1-com9, lpt1-lpt9) are refused.
+- Path convention: regardless of host OS, file calls ALWAYS take POSIX absolute project paths starting with / (e.g., /src/app.js). Commands inside a Workspace ALWAYS use relative paths (e.g., src/app.js).
+
+================================================================================
+3. THREE FRONTENDS (SHELL CLI / NODE.JS SDK / PYTHON SDK)
+================================================================================
+
+All three frontends share one 83-call table across 10 families:
+home, project, branch, commit, file, sandbox, workspace, machine, store, backup.
+Positional order, snake_case response keys, and all 13 refusal codes are identical across all three frontends.
+
+3.1 Shell CLI
+- Syntax:
+    layerfs <family> <call> <positionals> [--options] [--text | --json]
+- Naming: underscores in call names and option names become hyphens in CLI (e.g., project hide-path, --old-string, --replace-all).
+- DSH Session Binding (MANDATORY):
+  In DSH project sessions, project, Machine, and Sandbox are preconfigured. NEVER run a bare "layerfs" from PATH. Start every bash call that uses CLI with:
+    layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=$DSH_LAYERFS_PROJECT B=$DSH_LAYERFS_BRANCH SB=${DSH_LAYERFS_WS%%:*}
+  Keep DSH_LAYERFS_TRACE_CONTEXT intact (never run env -i or override it).
+- Input content: file write and file apply read content/JSON from stdin or --from <file>. Text options support --<option>-from <file> (e.g., --old-string-from).
+- Output format: single-line JSON on stdout when piped; readable text on a TTY. Override with --text or --json (never pass both). Default is short form (omits null, false, empty strings/arrays/objects, default states). Pass --detail for full long form and refusal details.
+- Progress and streaming: pass --progress for JSONL progress events on stderr; pass --stream on workspace exec to stream stdout/stderr and exit with the command's exit code.
+- Exit codes:
+    0   = success (doctor calls exit 0 once report is generated)
+    2   = invalid CLI arguments (nothing ran)
+    125 = LayerFS refusal/failure (JSON error printed to stderr)
+  Note: workspace exec exits with the executed command's own exit code; 125 still indicates a LayerFS refusal.
+- Built-in help: layerfs help <family> [<call>] or layerfs help --json.
+
+3.2 Node.js SDK (@layerfs/node, requires Node >= 22, ESM only)
+- Import:
+  Standalone:
+    import layerfs, { LayerFSError, table, families } from "@layerfs/node";
+  DSH Session (MUST use ESM dynamic import via --input-type=module or .mjs; NEVER use require(), which throws ERR_REQUIRE_ASYNC_MODULE):
+    const { default: layerfs, LayerFSError } = await import(process.env.DSH_LAYERFS_SDK);
+- Client with custom home or folder scope:
+    const lfs = layerfs.client({ home: "/path/to/home", scope: { project, folder, branch } });
+  Note: the home family is on the default export and client instances, not a named export.
+- Call convention: every call is async. Pass positionals in table order, followed by one trailing { snake_case } options object. Optional positionals may be omitted before the options object.
+- Data types: plain objects with snake_case keys; binary data is Buffer; write content accepts string, Buffer, or Uint8Array; safe integers return number, larger integers return bigint. Unsafe numbers, NaN, Map, Set, non-Uint8Array typed arrays, and lone surrogates are refused with InvalidInput.
+- Callbacks: 19 long-running calls accept on_progress(event); workspace.exec accepts stdout(chunk), stderr(chunk), and stream: true.
+- Errors: throws LayerFSError with e.error (alias e.code), e.message, e.fix, e.detail (non-null only with { detail: true }), plus flat extra fields (e.g., e.commit, e.conflicts, e.op).
+- Cleanup: call layerfs.close() before process exit to close open Stores and release leases.
+
+3.3 Python SDK (layerfs, requires Python >= 3.10)
+- Import:
+  Sync:  import layerfs
+  Async: from layerfs import aio
+- Client:
+    lfs = layerfs.client(home="/path/to/home", scope={"project": ..., "folder": ..., "branch": ...})
+    async_lfs = aio.client(home="/path/to/home")
+- Call convention: positionals in table order; optional positionals and options can be passed as snake_case keyword arguments.
+  Python keyword substitutions (MANDATORY):
+    --with -> with_   (e.g., with_=["patch"])
+    --from -> from_   (e.g., branch.fork(p, "agent", from_="main"), commit.diff(p, "agent", from_="main"))
+- Data types: dicts with snake_case keys; content is str or bytes.
+- Callbacks: on_progress=fn, stdout=fn, stderr=fn. Omit when unused; do NOT pass on_progress=None.
+- Async cancellation warning: layerfs.aio runs native calls in worker threads with GIL released. Cancelling a coroutine stops callbacks immediately, but the underlying native operation runs to completion and discards its result. Always re-inspect state after cancelling an aio call.
+- Errors: raises layerfs.LayerFSError with e.error (alias e.code), e.message, e.fix, e.detail, e.fields (dict), and flat attribute access.
+- Cleanup: call layerfs.close() before process exit to release Store leases.
+
+================================================================================
+4. SIDE-BY-SIDE INVOCATION PATTERNS (CLI / NODE.JS / PYTHON)
+================================================================================
+
+Assume P="shop/api", B="agent", SB="tests".
+
+4.1 Read, Search, Write, and Edit Files
+
+[CLI]
+  layerfs file read "$P" "$B" /src/app.js --line 1 --limit 200 --text
+  layerfs file stat "$P" "$B" /src/app.js
+  layerfs file glob "$P" "$B" "**/*.ts" /src --exclude node_modules
+  layerfs file grep "$P" "$B" "retries" /src --exclude node_modules
+  layerfs file edit "$P" "$B" /src/app.js --old-string "retries = 3" --new-string "retries = 1" -m "one retry"
+  layerfs file write "$P" "$B" /src/tax.js -m "add tax" <<'EOF'
+  export const TAX = 0.08;
+  EOF
+
+[Node.js]
+  const r = await layerfs.file.read(P, B, "/src/app.js", { line: 1, limit: 200 });
+  const st = await layerfs.file.stat(P, B, "/src/app.js");
+  const files = await layerfs.file.glob(P, B, "**/*.ts", "/src", { exclude: "node_modules" });
+  const hits = await layerfs.file.grep(P, B, "retries", "/src", { exclude: "node_modules" });
+  await layerfs.file.edit(P, B, "/src/app.js", { old_string: "retries = 3", new_string: "retries = 1", message: "one retry" });
+  await layerfs.file.write(P, B, "/src/tax.js", "export const TAX = 0.08;\n", { message: "add tax" });
+
+[Python]
+  r = layerfs.file.read(P, B, "/src/app.js", line=1, limit=200)
+  st = layerfs.file.stat(P, B, "/src/app.js")
+  files = layerfs.file.glob(P, B, "**/*.ts", "/src", exclude="node_modules")
+  hits = layerfs.file.grep(P, B, "retries", "/src", exclude="node_modules")
+  layerfs.file.edit(P, B, "/src/app.js", old_string="retries = 3", new_string="retries = 1", message="one retry")
+  layerfs.file.write(P, B, "/src/tax.js", "export const TAX = 0.08;\n", message="add tax")
+
+Notes on file calls:
+- file read returns at most 2000 lines or 48 KiB per call; follow next_line to read further. Binary files return { binary: true, size } without erroring.
+- file grep searches literal text (not regex). For regex search, run rg inside a Workspace. Always narrow path or pass --exclude node_modules.
+- List calls (list, glob, grep, history, commit list, commit diff, branch list, project list, sandbox list, workspace list) paginate with limit (1..1000) and cursor. Repeat with next_cursor while present, keeping identical filters.
+- Already-mounted Workspaces do NOT see subsequent file writes until their next commit (workspace status shows branch_moved: true). Finish file writes before mounting.
+
+4.2 Atomic Multi-File Changes (file apply)
+
+[CLI]
+  echo '[{"op":"mkdir","path":"/src/p"},{"op":"write","path":"/src/p/a.js","content":"export const A=1;\n","mode":"0644"}]' | layerfs file apply "$P" "$B" -m "add p/a.js"
+
+[Node.js]
+  await layerfs.file.apply(P, B, [
+    { op: "mkdir", path: "/src/p" },
+    { op: "write", path: "/src/p/a.js", content: "export const A=1;\n", mode: "0644" },
+  ], { message: "add p/a.js" });
+
+[Python]
+  layerfs.file.apply(P, B, [
+    {"op": "mkdir", "path": "/src/p"},
+    {"op": "write", "path": "/src/p/a.js", "content": "export const A=1;\n", "mode": "0644"},
+  ], message="add p/a.js")
+
+Supported ops: write, mkdir, chmod, rm, cp, mv, edit. Mode is a 4-digit octal string (e.g., "0644", "0755").
+
+4.3 Workspace Command Execution Lifecycle (mount -> exec -> commit -> unmount)
+
+[CLI]
+  ws=$SB:test-run
+  layerfs workspace mount "$SB" "$B" --name test-run >/dev/null || exit 1
+  trap 'layerfs workspace unmount "$ws" >/dev/null' EXIT
+  layerfs workspace exec "$ws" 'timeout 110 npm test 2>&1' --stream; code=$?
+  layerfs workspace commit "$ws" -m "npm test (exit $code)" >/dev/null
+
+[Node.js]
+  const { workspace } = await layerfs.workspace.mount(SB, B, { name: "test-run" });
+  try {
+    const run = await layerfs.workspace.exec(workspace, "timeout 110 npm test 2>&1");
+    await layerfs.workspace.commit(workspace, { message: `npm test (exit ${run.exit_code})` });
+  } finally {
+    await layerfs.workspace.unmount(workspace);
+  }
+
+[Python]
+  ws = layerfs.workspace.mount(SB, B, name="test-run")["workspace"]
+  try:
+    run = layerfs.workspace.exec(ws, "timeout 110 npm test 2>&1")
+    layerfs.workspace.commit(ws, message=f"npm test (exit {run['exit_code']})")
+  finally:
+    layerfs.workspace.unmount(ws)
+
+Workspace Rules:
+- Always name your Workspace (--name / name) so its handle is predictable ($SB:<name>).
+- Commands run via bash -c at the Workspace root. Always use relative paths (src/app.js), never hardcode the mount path returned by mount.
+- Always commit before unmounting, even after a non-zero exit code. Unmounting with uncommitted edits fails with Dirty. Never discard another agent's Workspace.
+- Output is returned after command completion (not live). Streams over 1 MiB return the last 1 MiB plus stdout_file / stderr_file. Without --stdin / stdin, commands read /dev/null.
+- Cancel stuck commands with: layerfs workspace cancel "$ws" [--exec <exec-id>].
+
+4.4 History, Diffs, and Branches
+
+[CLI]
+  layerfs commit list "$P" "$B" --limit 20
+  layerfs commit diff "$P" "$B" --from main --path /src/app.js --with patch
+  layerfs file history "$P" "$B" /src/app.js
+  layerfs file blame "$P" "$B" /src/app.js
+  layerfs branch fork "$P" feat-x "$B"
+  layerfs branch merge "$P" "$B" feat-x --into merged-x -m "merge feat-x"
+  layerfs branch publish "$P" "$B"
+
+[Node.js]
+  await layerfs.commit.list(P, B, { limit: 20 });
+  await layerfs.commit.diff(P, B, { from: "main", path: "/src/app.js", with: ["patch"] });
+  await layerfs.file.history(P, B, "/src/app.js");
+  await layerfs.file.blame(P, B, "/src/app.js");
+  await layerfs.branch.fork(P, "feat-x", B);
+  await layerfs.branch.merge(P, B, "feat-x", { into: "merged-x", message: "merge feat-x" });
+  await layerfs.branch.publish(P, B);
+
+[Python]
+  layerfs.commit.list(P, B, limit=20)
+  layerfs.commit.diff(P, B, from_="main", path="/src/app.js", with_=["patch"])
+  layerfs.file.history(P, B, "/src/app.js")
+  layerfs.file.blame(P, B, "/src/app.js")
+  layerfs.branch.fork(P, "feat-x", from_=B)
+  layerfs.branch.merge(P, B, "feat-x", into="merged-x", message="merge feat-x")
+  layerfs.branch.publish(P, B)
+
+4.5 Standalone Bootstrap and Export (Non-DSH Environments Only)
+
+[CLI]
+  layerfs home init
+  layerfs store create shop
+  layerfs project init shop/api /abs/path/to/src --progress
+  layerfs branch fork shop/api work main
+  layerfs sandbox create shop/api tests --mount work
+  layerfs project export shop/api /abs/empty/dest --branch work --progress
+
+Node.js / Python: call home.init -> store.create -> project.init -> branch.fork -> sandbox.create -> project.export in sequence, then close().
+
+================================================================================
+5. DEPENDENCIES, /.lww RULES, AND MULTI-AGENT BOUNDARIES
+================================================================================
+
+5.1 Keep Dependencies and Caches Inside the Workspace
+LayerFS snapshots the entire tree (including .gitignore paths), so committing installed packages gives instant bootstrap on future mounts. Check with file stat before installing, and point caches inside $PWD:
+- npm/pnpm/yarn: node_modules/ and npm_config_cache=$PWD/.npm-cache
+- pip: python3 -m venv .venv and PIP_CACHE_DIR=$PWD/.pip-cache
+- uv: .venv and UV_CACHE_DIR=$PWD/.uv-cache
+- Cargo: CARGO_HOME=$PWD/.cargo-home, CARGO_TARGET_DIR=$PWD/target, CARGO_BUILD_JOBS=2
+- Go: GOPATH=$PWD/.go, GOCACHE=$PWD/.go-cache
+- Generic: XDG_CACHE_HOME=$PWD/.cache
+
+5.2 /.lww Merge Rules
+In a new project, ensure root /.lww exists and contains at minimum:
+  %include .gitignore
+Paths matching /.lww resolve conflicts in workspace commit and branch merge by keeping the newer modification time whole (Last-Writer-Wins). You may add generated lockfiles (package-lock.json, pnpm-lock.yaml), but NEVER add Cargo.lock and NEVER add hand-written source files.
+
+5.3 Multi-Agent and DSH Session Hard Rules
+- Small parallel work (disjoint files): agents may share $B, each using its own uniquely named Workspace and committing/unmounting before turn end.
+- Large parallel work (4+ workers or heavy Rust/C++ builds) or experiments: fork a dedicated side Branch per worker (NEVER name a Branch starting with "dsh.").
+- NEVER exec in, commit, or unmount $DSH_LAYERFS_WS.
+- NEVER remove the session Sandbox $SB.
+- NEVER write to any dsh.* Branch other than the current $DSH_LAYERFS_BRANCH.
+- If the session restores or switches Branches, $DSH_LAYERFS_BRANCH changes: immediately stop using Workspaces mounted on the old Branch.
+- Publish to main ONLY when explicitly requested by the user; check whether main moved first.
+- NEVER put secrets or passwords on workspace exec command lines (command lines are recorded in call logs).
+- Touch ONLY the assigned project $P; do not inspect or modify unrelated projects, Stores, Machines, or Backups.
+
+================================================================================
+6. ALL 13 REFUSAL CODES AND RECOVERY PROTOCOL
+================================================================================
+
+LayerFS NEVER retries for you. Always inspect e.error (or JSON "error") before acting:
+
+1.  NotFound
+    Target entity, path, Commit, or edit match does not exist.
+2.  Exists
+    Name already taken (e.g., Workspace still mounted, Branch/Sandbox/Store exists).
+3.  InUse
+    Resource is actively held (e.g., Sandbox still has mounted Workspaces, Machine holds Stores/Sandboxes).
+4.  Busy
+    Concurrent write lock or active op; NO side effect occurred. Sleep random 2-7 seconds and retry up to 5 times, then report.
+5.  Unknown
+    Request was sent but reply was lost; outcome is UNCERTAIN. NEVER retry blindly. Inspect state first (commit list, file stat, workspace status, sandbox get) and act again ONLY if the change did not land.
+6.  Unresolved
+    A prior Unknown op left the entity in an unresolved state; current call did nothing. Inspect state and clear using the provided fix command.
+7.  Conflict
+    Commit conflict, Branch-merge conflict, or --expected head mismatch.
+    - On workspace commit Conflict: conflict markers (<<<<<<< / ======= / >>>>>>>) are written into the current Workspace. Do NOT mount a new Workspace. Inspect via commit diff, resolve in-place, verify no markers remain, run tests, and commit again. (For generated files, regenerate and add to /.lww.)
+    - On branch merge Conflict: neither Branch was modified. Re-run with --detail / { detail: true } to inspect mergeBase and conflicts, write identical resolved content on working forks (or update target Branch /.lww), and merge again.
+8.  Dirty
+    Workspace has uncommitted changes blocking unmount. Run workspace commit first.
+9.  Capacity
+    Hit the 16-Workspace Sandbox limit or out of disk space. Unmount idle Workspaces or run machine prune <machine> --unused.
+10. InvalidInput
+    Bad arguments, write to main, ambiguous file edit match (check matches / --replace-all), or out-of-scope path/call. Nothing ran.
+11. Unsupported
+    Feature unavailable on this platform or build (e.g., --image on macOS native, removed ssh/firecracker/microsandbox platforms).
+12. Unavailable
+    Machine stopped, worker offline or build mismatch, or remote server unreachable. In standalone mode follow the fix (machine start or stop+start); in DSH sessions do NOT start/stop Machines yourself—report to the user.
+13. Failed
+    Execution failed. On docker Stores under high concurrency, an occasional "Os { code: 2, kind: NotFound }" on write may occur: verify via file stat or commit list; if the write did not land, back off 2-7 seconds and retry up to 5 times.

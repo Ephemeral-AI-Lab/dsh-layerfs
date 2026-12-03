@@ -1,11 +1,11 @@
 // Regression tests for PB-03 (P1-4 MachineDetail layout, P1-3 ProjectDialog Store conflict,
-// P1-5 monospace font restoration, P1-1 e2e-crawl Doctor navigation).
+// P1-5 host typography, P1-1 e2e-crawl Doctor navigation).
 // Fails on base 9db0c5e and passes after PB-03 changes.
 //   node --test test/pb03-p1-polish.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as setupModel from '../src/client/projects/setup/model.ts'
@@ -24,8 +24,9 @@ test('P1-4: MachineDetail opens on the tab bar for all machines (head in Overvie
   assert.doesNotMatch(detail, /data-docker=/, 'factRow must not special-case docker')
   // the head (name, kind, free disk, count) is the Overview's, for every machine; the other tabs keep the whole page,
   // and the machine's state, power and ⋯ menu stay at the tab bar's end on every tab
-  assert.match(detail, /<Page wide label=\{name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{tab !== 'overview' && <h1 className=\{css\.srOnly\}>\{host \? hostTitle : name\}<\/h1>\}\s*\{banners\}\s*<TabWarnings/,
-    'banners, TabWarnings and TabBar open every machine page; only an accessible title stands above them')
+  assert.match(detail, /<Page wide label=\{name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{tab !== 'overview' && <h1 className=\{css\.srOnly\}>\{host \? hostTitle : name\}<\/h1>\}\s*<TabWarnings/,
+    'the tab bar opens every machine page')
+  assert.match(detail, /<\/TabWarnings>\s*\{banners\}/, 'machine status banners appear directly after the tab bar')
   assert.match(detail, /aria-labelledby=\{`\$\{ids\}-overview`\}>\s*<div className=\{css\.ovHead\}>\{machineHead\}<\/div>/, 'the Overview tab opens on the machine head')
   assert.match(detail, /data-machine-controls=\{m\.name\}>[\s\S]*?\{headBadge\}\s*\{machineActions\}/, 'state, power and ⋯ sit in the tab bar actions')
 
@@ -94,37 +95,17 @@ test('P1-3: ProjectDialog keeps Project Name valid on Store collision, shows edi
   }
 })
 
-test('P1-5: CLI commands, paths, SHAs, code lines and technical IDs restore DSH --ds-font-family-code token', () => {
-  const trajectory = src('src/client/views/trajectory.module.css')
-  assert.match(trajectory, /\.command\s*\{[^}]*font-family:\s*var\(--ds-font-family-code\)/s, 'trajectory .command uses --ds-font-family-code')
-
-  const sandbox = src('src/client/views/sandbox.module.css')
-  for (const cls of ['.project', '.mono', '.time', '.eventTime', '.eventMethod', '.detailCommand', '.detailOutput']) {
-    const esc = cls.replace('.', '\\.')
-    assert.match(sandbox, new RegExp(`${esc}\\s*\\{[^}]*font-family:\\s*var\\(--ds-font-family-code\\)`, 's'), `sandbox ${cls} uses --ds-font-family-code`)
+test('LayerFS text and technical values use the DSH interface typeface', () => {
+  const root = join(fileURLToPath(new URL('..', import.meta.url)), 'src/client')
+  const files = readdirSync(root, { recursive: true }).filter(file => file.endsWith('.css'))
+  for (const file of files) {
+    const styles = readFileSync(join(root, file), 'utf8')
+    assert.doesNotMatch(styles, /var\(--(?:ds-font-family-code|dsw-font-mono)\b/, file)
+    for (const [, family] of styles.matchAll(/font-family:\s*([^;}]+)/g)) {
+      assert.ok(['inherit', 'var(--dsw-font-s-14-font-family, inherit)'].includes(family.trim()), file)
+    }
   }
-
-  const files = src('src/client/files/Files.module.css')
-  for (const sel of ['\\.blameMeta code', '\\.blameNumber', '\\.blameText']) {
-    assert.match(files, new RegExp(`${sel}\\s*\\{[^}]*font-family:\\s*var\\(--ds-font-family-code\\)`, 's'), `Files ${sel} uses --ds-font-family-code`)
-  }
-
-  const inspectFiles = src('src/client/machines/inspect-files.module.css')
-  assert.match(inspectFiles, /\.code\s*\{[^}]*font-family:\s*var\(--ds-font-family-code\)/s, 'inspect-files .code uses --ds-font-family-code')
-
-  const projectTable = src('src/client/storage/ProjectTable.module.css')
-  assert.doesNotMatch(projectTable, /\.table\[data-store-column\]\s*:is\(\.branch,\s*\.mono,\s*\.sessionId\)\s*\{\s*font-family:\s*inherit/, 'ProjectTable must not strip monospace from .branch/.mono/.sessionId')
-
-  const setupCss = src('src/client/setup/setup.module.css')
-  assert.doesNotMatch(setupCss, /\.scroll\s*:is\(\.mono,\s*\.commit,\s*\.path\)\s*\{\s*font-family:\s*inherit/, 'setup.module.css must not strip monospace from .mono/.commit/.path')
-  assert.doesNotMatch(setupCss, /--dsw-font-mono/, 'setup.module.css uses real DSH token --ds-font-family-code instead of undefined --dsw-font-mono')
-
-  const homeOverview = src('src/client/storage/HomeOverview.module.css')
-  assert.doesNotMatch(homeOverview, /^\.page\s*:is\(button,/m, 'HomeOverview must not override monospace buttons with higher specificity')
-  assert.match(homeOverview, /:where\(\.page\)\s*:where\(button,\s*input,\s*select,\s*textarea,\s*summary\)\s*\{\s*font-family:\s*inherit;\s*\}/, 'HomeOverview uses zero-specificity :where() so monospace buttons keep --ds-font-family-code')
-
-  const dialogCss = src('src/client/projects/setup/dialog.module.css')
-  assert.match(dialogCss, /\.mono\s*\{[^}]*font-family:\s*var\(--ds-font-family-code\)/s, 'dialog.module.css .mono uses --ds-font-family-code')
+  assert.match(src('src/client/storage/Storage.module.css'), /\.shell\s*\{\s*font-family: var\(--dsw-font-s-14-font-family, inherit\)/)
 })
 
 test('P1-1: e2e-crawl navigates to Doctor/Logs/Settings through the NavBar instead of removed Health navigation', () => {

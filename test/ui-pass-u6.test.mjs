@@ -128,7 +128,7 @@ test('FAIL 7, 8: the project, machine and Sandbox pages use the shared tab bar (
   assert.match(bar, /bar\.scrollLeft = /, 'the selected tab is scrolled into sight')
   const css = src('src/client/ui/TabBar.module.css')
   assert.match(css, /\.tab \{[^}]*flex: none;[^}]*white-space: nowrap;/s, 'labels keep their width')
-  assert.match(css, /margin-inline: -4px;/, 'a page\'s top inset survives')
+  assert.match(css, /margin-block-start: var\(--lfs-page-tabs-inset\);/, 'a page\'s top inset survives')
 })
 
 test('FAIL 9: an unreadable machine says "Record unreadable" (the message is the tip), Run diagnostics, and no Start hint', () => {
@@ -242,7 +242,7 @@ test('minor: "1 commit", not "1 commits"', () => {
 
 test('minor: a long image digest in the prune dialog is cut and the text wraps', () => {
   const msg = 'cgr.dev/chainguard/minio:latest: image sha256:4692462f35d97d7e82c30371d82f057703c5d9489bcae72601059aa0 is used by a Sandbox'
-  assert.equal(N.shortDigests(msg), 'cgr.dev/chainguard/minio:latest: image sha256:4692462f35d9… is used by a Sandbox')
+  assert.equal(N.shortDigests(msg), 'cgr.dev/chainguard/minio:latest: image sha256:4692462f35d9 is used by a Sandbox')
   assert.equal(N.shortDigests('fbfb4059d212 short'), 'fbfb4059d212 short', 'a short id stays')
   // U12 F13 (fix loop FAIL-3): the word per image is "Not removed"; its tip is "used by a Sandbox" or the cut message, never the full digest
   assert.match(src('src/client/machines/MachineImages.tsx'), /title=\{refusedInUse\(r\) \? t\('pruneWhyInUse'\) : shortDigests\(r\.message\)\}>\s*\{t\('pruneRefusedWord', \{ image: names\.get\(r\.id\) \?\? r\.id \}\)\}/)

@@ -381,7 +381,7 @@ test('fix1 #1: prototype property names (constructor/toString/valueOf) fall back
 
 test('fix1 #3: NavBar jump button exposes localized aria-label and title for 760px icon-only state', () => {
   const history = { current: 'overview', canBack: false, canForward: false, open: () => {}, back: () => {}, forward: () => {}, forget: () => {} }
-  for (const [lang, expected] of [['zh', '跳转到…'], ['en', 'Jump to…']]) {
+  for (const [lang, expected] of [['zh', '跳转到'], ['en', 'Jump to']]) {
     const html = renderToStaticMarkup(createElement(M.NavBar, {
       t: makeStorageT(lang),
       history,

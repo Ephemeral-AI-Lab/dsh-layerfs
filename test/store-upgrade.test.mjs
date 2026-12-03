@@ -293,12 +293,12 @@ test('host restart: a running upgrade reads interrupted, and its Check reads `st
   assert.deepEqual([ok.state, ok.check], ['ok', false])
 })
 
-test('client merge: the stop reply and event make the card Stopping…, and a stale poll never undoes it', () => {
+test('client merge: the stop reply and event make the card Stopping, and a stale poll never undoes it', () => {
   const running = { id: 'u', kind: 'upgrade', store: 'old', target: 'old', file: null, started: 1, ended: null, phase: 'convert', done: null, total: null, error: null, half: null, phases: [{ phase: 'check', half: null, at: 1 }, { phase: 'convert', half: null, at: 2 }], steps: ['check', 'convert', 'verify', 'commit'] }
   const shown = M.mergeJob(undefined, running)
   const stopped = M.mergeJob(shown, { ...running, stopping: true })
   assert.equal(stopped.stopping, true, 'the same job with stopping is taken, not dropped')
-  assert.equal(M.mergeJob(stopped, { ...running }).stopping, true, 'a poll from before the stop keeps Stopping…')
+  assert.equal(M.mergeJob(stopped, { ...running }).stopping, true, 'a poll from before the stop keeps Stopping')
   const done = M.mergeJob(stopped, { ...running, ended: 9, outcome: 'stopped' })
   assert.equal(done.outcome, 'stopped')
 })

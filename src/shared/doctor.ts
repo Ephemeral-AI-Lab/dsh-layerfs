@@ -358,9 +358,9 @@ export function fleetFix(line: string, fleet: readonly { name: string, state?: s
   return m.fix ? { line: m.fix, fix: runnableFix(m.fix) } : null
 }
 
-/** A Docker image id cut to `sha256:` and its first twelve hex digits (`sha256:0123456789ab…`); anything else as it is. */
+/** A Docker image id cut to `sha256:` and its first twelve hex digits (`sha256:0123456789ab`); anything else as it is. */
 export const shortDigest = (ref: string | null | undefined): string =>
-  !ref ? '' : ref.replace(/^(sha256:)?([0-9a-f]{12})[0-9a-f]{52}$/, (_, p: string | undefined, h: string) => `${p ?? ''}${h}…`)
+  !ref ? '' : ref.replace(/^(sha256:)?([0-9a-f]{12})[0-9a-f]{52}$/, (_, p: string | undefined, h: string) => `${p ?? ''}${h}`)
 
 /** A fix line's commands, one per line (tips and the detail's Fix line). */
 export const fixCommands = (line: string): string[] => line.split('&&').map((c) => c.trim()).filter(Boolean)

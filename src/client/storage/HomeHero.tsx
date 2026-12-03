@@ -1,6 +1,6 @@
 /** Home identity, primary need, disclosure and underline inventory tabs. */
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { FishLogo } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FishLogo, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { tabName } from '../ui/TabBar.tsx'
 import css from './HomeHero.module.css'
@@ -21,7 +21,7 @@ export function BrandLockup(): ReactNode {
 export interface HeroTab {
   key: string
   label: string
-  count?: ReactNode
+  count?: number | string | null | undefined
   hint?: string | undefined
 }
 
@@ -30,7 +30,7 @@ export const panelId = (key: string) => `ov-panel-${key}`
 
 export function HomeHero({ title, identity, titleAside, titleDetail, tone, signal, headline, actions, tools, toolsLabel, tabs, active, onSelect, tabsLabel, tabActions, notices }: {
   title: string
-  /** Optional runtime version and setup disclosure. */
+  /** Optional runtime recovery action. */
   identity?: ReactNode
   /** Optional inline disclosure beside the title (e.g. Docker status). */
   titleAside?: ReactNode
@@ -85,6 +85,38 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
 
   return (
     <>
+      <div className={css.toolbar}>
+        <div ref={tabList} className={css.tabList} role="tablist" aria-label={tabsLabel}>
+          {tabs.map((tab, i) => {
+            const selected = tab.key === active
+            return (
+              <Tooltip key={tab.key} label={tabName(tab)} disabled={tab.count == null} side="bottom" delayMs={160} portal>
+                <button
+                  id={`ov-tab-${tab.key}`}
+                  data-key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={panelId(tab.key)}
+                  tabIndex={selected ? 0 : -1}
+                  className={css.tab}
+                  data-active={selected || undefined}
+                  aria-label={tabName(tab)}
+                  onClick={() => onSelect(tab.key)}
+                  onKeyDown={(e) => onTabKeyDown(e, i)}
+                >
+                  <span className={css.tabLabel}>
+                    <span className={css.label} data-text={tab.label}><span>{tab.label}</span></span>
+                  </span>
+                  {tab.hint ? <span className={css.srOnly}>, {tab.hint}</span> : null}
+                </button>
+              </Tooltip>
+            )
+          })}
+        </div>
+        {tabActions ? <div className={css.actions}>{tabActions}</div> : null}
+      </div>
+
       <header className={css.hero} data-tone={alert}>
         <div className={css.heroTop}>
           <div className={css.heading}>
@@ -94,57 +126,25 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
             {titleAside}
           </div>
           <div role="group" className={css.tools} aria-label={toolsLabel}>{tools}</div>
-        </div>
-        {/* one line, always there: the card keeps its height whether or not something needs you */}
-        <div className={css.status} data-alert={alert}>
-          {alert && (signal || headline) ? (
-            <span className={css.alert} data-tone={alert}>
-              {signal ? <span className={css.signalWrap}>{signal}</span> : null}
-              {headline ? <span className={css.headline} title={typeof headline === 'string' ? headline : undefined}>{headline}</span> : null}
-            </span>
-          ) : (
-            <>
-              {signal ? <span className={css.signalWrap}>{signal}</span> : null}
-              {headline ? <span className={css.headline}>{headline}</span> : null}
-            </>
-          )}
-          {actions}
+          {/* one line, always there: the card keeps its height whether or not something needs you */}
+          <div className={css.status} data-alert={alert}>
+            {alert && (signal || headline) ? (
+              <span className={css.alert} data-tone={alert}>
+                {signal ? <span className={css.signalWrap}>{signal}</span> : null}
+                {headline ? <span className={css.headline} title={typeof headline === 'string' ? headline : undefined}>{headline}</span> : null}
+              </span>
+            ) : (
+              <>
+                {signal ? <span className={css.signalWrap}>{signal}</span> : null}
+                {headline ? <span className={css.headline}>{headline}</span> : null}
+              </>
+            )}
+            {actions}
+          </div>
         </div>
       </header>
       {titleDetail}
       {notices}
-      <div className={css.toolbar}>
-        <div ref={tabList} className={css.tabList} role="tablist" aria-label={tabsLabel}>
-          {tabs.map((tab, i) => {
-            const selected = tab.key === active
-            return (
-              <button
-                key={tab.key}
-                id={`ov-tab-${tab.key}`}
-                data-key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={panelId(tab.key)}
-                tabIndex={selected ? 0 : -1}
-                className={css.tab}
-                data-active={selected || undefined}
-                title={tab.hint}
-                aria-label={tabName(tab)}
-                onClick={() => onSelect(tab.key)}
-                onKeyDown={(e) => onTabKeyDown(e, i)}
-              >
-                <span className={css.tabLabel}>
-                  <span className={css.label} data-text={tab.label}><span>{tab.label}</span></span>
-                  {tab.count != null ? <span className={css.count}>{tab.count}</span> : null}
-                </span>
-                {tab.hint ? <span className={css.srOnly}>, {tab.hint}</span> : null}
-              </button>
-            )
-          })}
-        </div>
-        {tabActions ? <div className={css.actions}>{tabActions}</div> : null}
-      </div>
     </>
   )
 }

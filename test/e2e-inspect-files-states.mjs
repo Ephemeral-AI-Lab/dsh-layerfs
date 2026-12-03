@@ -104,7 +104,7 @@ await main('e2e-inspect-files-states', async ({ run, page }) => {
     if (T.wholeMachine.name) {
       const w = T.wholeMachine
       await openFiles(page, w)
-      await switchView(page, 'Whole filesystem (/)')
+      await switchView(page, 'Whole filesystem')
       const top = await filesState(page)
       for (const p of ['/proc', '/sys', '/dev'].filter((p) => rowOf(top, p))) await inert(t, page, p, 'system', /System folder, not entered/)
       const un = top.rows.find((r) => r.kind === 'unreadable')
@@ -150,8 +150,8 @@ await main('e2e-inspect-files-states', async ({ run, page }) => {
       await goPath(page, `${base}/notes.txt`)
       got = await waitFiles(page, (x) => (x.viewer ?? '').includes('second line of notes'))
       t.check(got.ok, 'and a file in it reads')
-      if (s.views.includes('Whole filesystem (/)')) {
-        await switchView(page, 'Whole filesystem (/)')
+      if (s.views.includes('Whole filesystem')) {
+        await switchView(page, 'Whole filesystem')
         got = await waitFiles(page, (x) => x.refusals.length + x.stale.length > 0, { timeout: 15000 })
         const said = got.state?.refusals[0] ?? got.state?.stale[0]
         t.check(got.ok && got.state.view === 'whole' && said.code === 'Unavailable', `Whole filesystem shows the refusal \`Unavailable\` (${JSON.stringify(said)})`)
@@ -168,8 +168,8 @@ await main('e2e-inspect-files-states', async ({ run, page }) => {
       s = null
     } finally { filesDriver.start(w) }
     await showFiles(page)
-    if ((await filesState(page)).views.includes('Whole filesystem (/)')) {
-      await switchView(page, 'Whole filesystem (/)')
+    if ((await filesState(page)).views.includes('Whole filesystem')) {
+      await switchView(page, 'Whole filesystem')
       const again = files(page).getByRole('button', { name: 'Read again', exact: true })
       if (await again.count()) await again.first().click()
       const got = await waitFiles(page, (x) => x.view === 'whole' && x.state === 'ready' && x.rows.length > 0 && x.refusals.length === 0, { timeout: 15000 })
@@ -186,7 +186,7 @@ await main('e2e-inspect-files-states', async ({ run, page }) => {
     const home = roots.find((e) => e.role === 'home'), ws = roots.find((e) => e.role === 'workspace')
     const runFolder = parentPath(home.path)
     await openFiles(page, w)
-    await switchView(page, 'Whole filesystem (/)')
+    await switchView(page, 'Whole filesystem')
     await goPath(page, runFolder)
     let got = await waitFiles(page, (s) => s.base === runFolder && s.rows.length > 0)
     t.check(got.ok, `the run folder is at its own path in the Whole filesystem view (${got.state.rows.length} entries)`)

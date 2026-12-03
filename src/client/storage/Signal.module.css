@@ -110,3 +110,7 @@
     margin: 0;
   }
 }
+
+:where(.body) :where(code, pre, kbd, samp) {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+}

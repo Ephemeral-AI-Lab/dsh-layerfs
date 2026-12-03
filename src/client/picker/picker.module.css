@@ -116,7 +116,7 @@
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 .sourceRow {

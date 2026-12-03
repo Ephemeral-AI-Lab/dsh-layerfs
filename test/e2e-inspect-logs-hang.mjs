@@ -80,7 +80,7 @@ await main('e2e-inspect-logs-hang', async ({ run, page, browser }) => {
     // a Commit
     c0 = Date.now()
     await editor(b.page).locator('section[aria-label^="Command for "]').first().getByRole('button', { name: /^More for / }).click()
-    await b.page.getByRole('menuitem', { name: 'Commit…' }).click()
+    await b.page.getByRole('menuitem', { name: 'Commit' }).click()
     const message = b.page.getByRole('textbox', { name: 'Commit message' })
     await message.fill(`e2e F7 ${tag}`)
     await message.press('Enter')

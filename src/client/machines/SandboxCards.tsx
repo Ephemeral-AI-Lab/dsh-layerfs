@@ -78,7 +78,6 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
   const emptyTitle = emptyKey === 'noSandboxesHere'
     ? t('sbListEmptyTitle')
     : t(emptyKey, { name: m.name })
-  const emptyBody = emptyKey === 'noSandboxesHere' ? t('sbListEmptyBody') : undefined
 
   const handleOpen = (name: string, tab: SandboxListTab) => {
     go({ kind: 'sandbox', machine: m.name, name, tab: tab === 'workspace' ? 'terminals' : tab })
@@ -90,7 +89,6 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
         rows={rows}
         hideMachine
         emptyTitle={emptyTitle}
-        emptyBody={emptyBody}
         emptyAction={(
           <Button
             variant="primary"

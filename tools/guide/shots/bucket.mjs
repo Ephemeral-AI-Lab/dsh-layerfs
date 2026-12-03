@@ -107,7 +107,7 @@ export default [
     callouts: [
       (page) => paneBar(page).locator('[class*=paneBarMeta]'),
       (page) => page.getByRole('button', { name: /^List/ }).first(),
-      (page) => page.getByRole('button', { name: 'Restore as a new Store…' }),
+      (page) => page.getByRole('button', { name: 'Restore as a new Store' }),
       (page) => page.locator('[class*=backupFacts]'),
       (page) => page.getByRole('table').first(),
     ],
@@ -116,7 +116,7 @@ export default [
     file: 'bucket-restore',
     run: async (page, h) => {
       await file(page, h)
-      await page.getByRole('button', { name: 'Restore as a new Store…' }).click()
+      await page.getByRole('button', { name: 'Restore as a new Store' }).click()
       await dialog(page).waitFor()
       await h.wait(800)
     },

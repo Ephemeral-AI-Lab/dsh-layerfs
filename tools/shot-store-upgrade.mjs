@@ -19,8 +19,8 @@ export default async function (page, { logs }) {
   const format = page.locator('[data-store-format]')
   say(`head format signal: ${(await format.count()) ? `${await format.first().getAttribute('data-store-format')} "${(await format.first().innerText()).trim()}"` : 'none'}`)
   await page.getByRole('button', { name: /actions$/ }).first().click()
-  const item = page.getByRole('menuitem', { name: 'Upgrade…' })
-  say(`menu Upgrade…: ${(await item.count()) ? (await item.first().isDisabled() ? 'disabled' : 'offered') : 'absent'}`)
+  const item = page.getByRole('menuitem', { name: 'Upgrade' })
+  say(`menu Upgrade: ${(await item.count()) ? (await item.first().isDisabled() ? 'disabled' : 'offered') : 'absent'}`)
   await page.keyboard.press('Escape')
   const details = page.getByText('Store details', { exact: false })
   if (await details.count()) { await details.first().click().catch(() => {}); await page.waitForTimeout(300) }
@@ -28,7 +28,7 @@ export default async function (page, { logs }) {
   say(`details Format: ${(await row.count()) ? (await row.first().locator('xpath=..').innerText().catch(() => '?')).replace(/\s+/g, ' ') : 'absent'}`)
   if (process.env.UPGRADE === '1' && (await item.count())) {
     await page.getByRole('button', { name: /actions$/ }).first().click()
-    await page.getByRole('menuitem', { name: 'Upgrade…' }).first().click()
+    await page.getByRole('menuitem', { name: 'Upgrade' }).first().click()
     const dialog = page.getByRole('dialog')
     say(`dialog: ${(await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`)
     await dialog.getByRole('button', { name: 'Upgrade', exact: true }).click()

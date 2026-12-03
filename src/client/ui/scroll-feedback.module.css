@@ -1,0 +1,24 @@
+/* Preserve the native thumb's geometry and drag target while it is idle. */
+.scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.scroll[data-scrolling]::-webkit-scrollbar-thumb {
+  background-color: var(--dsh-scrollbar-thumb);
+}
+
+@media (hover: hover) {
+  .scroll::-webkit-scrollbar-thumb:hover,
+  .scroll::-webkit-scrollbar-thumb:active {
+    background-color: var(--dsh-scrollbar-thumb-hover);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar-thumb) {
+  .scroll { scrollbar-color: transparent transparent; }
+  .scroll[data-scrolling] { scrollbar-color: var(--dsh-scrollbar-thumb) transparent; }
+}
+
+@media (forced-colors: active) {
+  .scroll { scrollbar-color: auto; }
+}

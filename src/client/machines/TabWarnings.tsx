@@ -170,24 +170,9 @@ export function tabWarningHint(
 ): string | undefined {
   if (!warnings.length) return undefined
   const lines = warnings.map((x) => x.line).join(t('tipJoinLines'))
-  if (typeof total !== 'number') return lines
+  if (typeof total !== 'number') return [total, lines].filter(Boolean).join(' · ')
   const prefix = t(unit === 'machines' ? 'tipMachinesTotalA11y' : 'tipTotalA11y', { n: String(total) })
   return `${prefix}${lines}`
-}
-
-/** Warning mark cluster passed as `TabItem.count`: total + coloured dot and count per warning kind. */
-export function TabWarningCount({ total, warnings }: { total: number | string, warnings: readonly TabWarning[] }): ReactNode {
-  return (
-    <span className={css.tabWarnCount}>
-      <span>{total}</span>
-      {warnings.map((x) => (
-        <span key={x.kind} className={css.tabWarnMark} data-kind={x.kind}>
-          <StatusDot state={x.dot} size={8} />
-          <b>{x.n}</b>
-        </span>
-      ))}
-    </span>
-  )
 }
 
 /** Build a `TabItem` with warning marks in `count` and screen-reader summary in `hint`. */
@@ -206,7 +191,7 @@ export function tabWithWarnings(opts: {
   return {
     key,
     label,
-    count: warnings.length ? <TabWarningCount total={total} warnings={warnings} /> : total,
+    count: warnings.length ? undefined : total,
     hint: tabWarningHint(total, warnings, t, unit),
     ...(id ? { id } : {}),
     ...(controls ? { controls } : {}),

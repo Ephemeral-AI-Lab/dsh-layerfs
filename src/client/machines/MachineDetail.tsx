@@ -239,7 +239,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     : block && !engine
       ? <StateChip tone="warning" dot label={t('stateBlocked')} />
       : <MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : undefined} dot />
-  // the host: what it does here (its Workspaces run as your processes, the machines it hosts) and its LayerFS, not its free disk (Usage has it)
   const hosted = host ? view.machines.filter((x) => x.name !== m.name && x.platform !== 'host').length : 0
   // the host reads as "This Mac" with its LayerFS name beside; its Sandboxes count only where it has Sandboxes
   const machineHead = (
@@ -252,10 +251,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             {host && <span className={css.mono} data-host-name>{name}</span>}
             {host ? (
               <>
-                <span data-host-runs>{t(isolated ? 'hoHeadRunsIsolated' : 'hoHeadRuns')}</span>
                 {isolated && <span>{sandboxMeta}</span>}
                 <span data-host-hosts={hosted}>{t(hosted === 1 ? 'hoHeadHostsOne' : 'hoHeadHosts', { n: String(hosted) })}</span>
-                {view.layerfs && <span>{`LayerFS ${view.layerfs}`}</span>}
               </>
             ) : (
               <>
@@ -348,7 +345,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     <Page wide label={name}>
       {/* the head (name, kind, free disk, count) is the Overview's; every other tab keeps the whole page */}
       {tab !== 'overview' && <h1 className={css.srOnly}>{host ? hostTitle : name}</h1>}
-      {banners}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
         <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
           actions={(
@@ -393,6 +389,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
               controls: `${ids}-${x.value}-panel`,
             })} />
       </TabWarnings>
+      {banners}
 
       {tab === 'files' ? (
         <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>

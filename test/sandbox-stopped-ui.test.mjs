@@ -281,7 +281,7 @@ test('SandboxStopped renders summary panel via sandboxSpaceCell, omits unavailab
   assert.match(zhHtml, /184 MiB/)
   assert.match(zhHtml, /查看留下的文件/)
   assert.match(zhHtml, /在新 Sandbox 中继续/)
-  assert.match(zhHtml, /删除…/)
+  assert.match(zhHtml, /删除/)
   assert.match(zhHtml, /为什么停了：看日志/)
   assert.doesNotMatch(zhHtml, /—/)
   assert.doesNotMatch(zhHtml, /Daemon|Unavailable|worker/i)

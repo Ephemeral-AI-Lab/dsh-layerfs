@@ -1,28 +1,18 @@
-/**
- * The Doctor page's tips and toasts, and its marks: the plugin's StateDot
- * (ok done, bad error, warn warning, nc idle, run ongoing), always beside
- * the words that say the same, so colour is never the only carrier.
- *
- * A tip hangs off a signal, a mark group or a button, never a whole row. It
- * opens 120 ms after the pointer or the keyboard arrives and at once on a tap,
- * below its anchor (beside it when there is no room below, above only when
- * neither fits), and closes on Escape, scroll and resize. One tip shows at a
- * time; it has its own surface, so its text and marks keep their contrast on
- * every row colour. The toasts are the page's polite live region.
- */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCheckOutlineRegular, IconCloseOutlineRegular, IconInfoOutlineRegular, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import css from './DoctorPage.module.css'
 
 export type MarkKind = 'ok' | 'bad' | 'warn' | 'nc' | 'run'
 
-/** A check's or a row's result as the plugin's state dot. */
-export const MARK_DOT: Record<MarkKind, StateDotState> = { ok: 'done', bad: 'error', warn: 'warning', nc: 'idle', run: 'ongoing' }
+const resultIcons = { ok: IconCheckOutlineRegular, bad: IconCloseOutlineRegular, warn: IconWarningOutlineRegular, nc: IconInfoOutlineRegular }
 
-/** A result's StateDot at check-mark size (a spinner a little larger). */
-export const markDot = (s: MarkKind): ReactNode => <StatusDot state={MARK_DOT[s]} size={s === 'run' ? 10 : 7} className={css.mk} />
+export function markDot(result: MarkKind): ReactNode {
+  if (result === 'run') return <StatusDot state="ongoing" size={11} />
+  const Icon = resultIcons[result]
+  return <span className={css.mk} data-check-result={result} aria-hidden="true"><Icon size={12} /></span>
+}
 
 /** What a tip says (its lines, checks and commands), in the tip layer or in a Signal's card. */
 export function TipBody({ tip }: { tip: TipData }): ReactNode {

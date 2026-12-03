@@ -55,7 +55,7 @@
 .root code,
 .tip code,
 .tip pre {
-  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -78,7 +78,6 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding-top: 24px;
 }
 
 .headRow {
@@ -183,6 +182,7 @@
 /* ---------- marks: the plugin's StateDot, always beside words that say the same ----------
    .dot is the 14px signal slot; .mk a StateDot at check-mark size. */
 .mk {
+  display: inline-flex;
   flex: none;
 }
 
@@ -261,7 +261,7 @@
   padding: 6px 8px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-interactive-bg-hover);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 17px;
   color: var(--dsw-alias-label-primary);
@@ -343,6 +343,7 @@
   white-space: nowrap;
 }
 
+.line[data-depth='0'] .rowBtn { column-gap: 14px; }
 .line:not([data-depth='0']) .name { font-weight: 400; }
 
 .ico {
@@ -489,7 +490,7 @@ span.marks { visibility: hidden; }
   flex-direction: column;
   gap: 12px;
   margin: 8px 14px 8px calc(38px + var(--depth) * 24px);
-  padding: 14px 16px;
+  padding: 16px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -607,7 +608,7 @@ span.marks { visibility: hidden; }
   box-sizing: border-box;
   min-width: 120px;
   max-width: min(300px, calc(100vw - 16px));
-  padding: 8px 10px;
+  padding: 10px;
   border-radius: var(--lf-radius-control);
   background: var(--doc-tip-bg);
   color: var(--doc-tip-fg);
@@ -658,7 +659,7 @@ span.marks { visibility: hidden; }
 .toast {
   box-sizing: border-box;
   max-width: min(420px, calc(100vw - 40px));
-  padding: 9px 12px;
+  padding: 10px;
   border-radius: var(--lf-radius-float);
   background: var(--doc-tip-bg);
   color: var(--doc-tip-fg);
@@ -743,4 +744,8 @@ span.marks { visibility: hidden; }
   .chk {
     min-height: var(--lfs-tap, 44px);
   }
+}
+
+:where(.tip, .sigCard, .root) :where(code, pre, kbd, samp) {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }

@@ -8,6 +8,7 @@
  * themselves. Both read `GET /api/machines/<name>/sandbox-images` and remove
  * through `prune-images`; Docker's own copies are never touched.
  */
+import { PageSearch } from '../ui/PageSearch.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Checkbox, IconCopyOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
@@ -258,7 +259,11 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
       <Section title={title} count={answer.docker.images.filter((r) => r.usable).length} className={css.imagesSection}
         actions={(
           <span className={css.imgTools}>
-            {total > 6 && <Input value={query} placeholder={t('imgSearchPlaceholder')} aria-label={t('imgSearch')} className={clsx(touchField, css.imgSearch)} onChange={(e) => setQuery(e.target.value)} />}
+            {total > 6 && (
+              <PageSearch>
+                <Input value={query} placeholder={t('imgSearchPlaceholder')} aria-label={t('imgSearch')} className={clsx(touchField, css.imgSearch)} onChange={(e) => setQuery(e.target.value)} />
+              </PageSearch>
+            )}
             <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>
           </span>
         )}>
@@ -329,7 +334,7 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
           ? status === 'outdated' ? null
             : answer.stale
               ? <MachineError error={answer.stale} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
-              : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: machineTitle })} body={t('imagesEmptyBody')}
+              : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: machineTitle })}
                   action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
           : (() => {
             const largest = Math.max(1, ...rows.map((r) => r.size ?? 0))
@@ -356,9 +361,9 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
                           {t('imgFactLastUsed')} {ago ? tw(ago) : t('imgNever')}
                         </span>
                         {r.state && (
-                          <span className={css.imgRowSub} data-image-state={r.state}
+                          <span className={clsx(css.imgRowSub, css.imgWarn)} data-image-state={r.state}
                             title={r.state === 'busy' ? t('imgStateBusyTip', { phase: r.op?.phase ?? '…' }) : t('imgStatePartialTip', { size: bytes(r.staged ?? r.size), fix: r.fix ?? '' })}>
-                            <span className={css.imgWarn}>●</span> {t(r.state === 'busy' ? 'imgStateBusy' : 'imgStatePartial')}
+                            {t(r.state === 'busy' ? 'imgStateBusy' : 'imgStatePartial')}
                           </span>
                         )}
                       </span>

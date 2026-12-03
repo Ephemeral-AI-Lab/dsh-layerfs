@@ -1,3 +1,4 @@
+import { StatusDot } from '../ui/StatusDot.tsx'
 /**
  * Sandbox conversation view: where the session's work runs. The LayerFS mark
  * sits in a hub at the centre; branches are pills on an arc around it, agents
@@ -396,7 +397,7 @@ export interface SandboxMapProps {
   /** A phone's one-line view marker (the conversation view only; the project page has its own tab). */
   crumbs?: ReactNode
   /** The inspector's copy while there are no calls. */
-  emptyCopy?: { title: string, body: string }
+  emptyTitle?: string
 }
 
 /**
@@ -411,7 +412,7 @@ function frameOf(W: number, n: number, wide = false) {
   // A workspace terminal unfolded widens the Sandboxes column for its output.
   const rightW = wide ? clamp(Math.round(W * 0.34), 260, 440) : clamp(Math.round(W * 0.25), 220, 320)
   const cz0 = pad + leftW, cz1 = W - pad - rightW, czW = cz1 - cz0
-  const rh = czW < 470 ? 36 : 46
+  const rh = czW < 470 ? 30 : 36
   const step = n <= 1 ? 0 : n <= 6 ? 46 : n <= 9 ? 36 : narrow ? 28 : 30
   const half = (n - 1) / 2 * step
   const leftRoom = narrow ? 48 : 58, rightRoom = narrow ? 36 : 46
@@ -475,7 +476,7 @@ function chainOf(L: Layout, e: MapEvent): { d: string, target: string } | null {
 }
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bindings, live, sessionId, startLive, name, groupTitle, boxState, boxActions, note, emptyCopy, crumbs }: SandboxMapProps): ReactNode {
+export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bindings, live, sessionId, startLive, name, groupTitle, boxState, boxActions, note, emptyTitle, crumbs }: SandboxMapProps): ReactNode {
   // The project page knows its open Sandboxes (`live`); a conversation's map asks the machines list.
   const newestCall = useMemo(() => Object.values(calls).reduce((m, lines) => lines.reduce((n, l) => Math.max(n, l.at), m), 0), [calls])
   const machinesNow = useMachinesNow(api, newestCall)
@@ -647,7 +648,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bi
     const pw = arc.map((b) => nodes.get(node('branch', b))?.offsetWidth ?? 80)
     const maxPill = Math.max(0, ...pw)
     const hx = f.cz0 + f.leftRoom + f.rh + Math.max(0, (f.czW - f.leftRoom - f.rightRoom - (f.rh + f.Rx + maxPill)) / 2)
-    const contentH = Math.max(leftH, rightH, arc.length ? 2 * f.half + 40 : 0, 2 * f.rh + (arc.length ? 150 : 134))
+    const contentH = Math.max(leftH, rightH, arc.length ? 2 * f.half + 40 : 0, 2 * f.rh + 48)
     const H = f.top + contentH + f.bottom
     const hy = f.top + contentH / 2
     const agentsTop = f.top + Math.max(0, (contentH - leftH) / 2), boxesTop = f.top + Math.max(0, (contentH - rightH) / 2)
@@ -896,256 +897,262 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bi
   return (
     <div className={css.page} data-playing={clock.playing || undefined}>
       {crumbs}
-      <div className={css.toolbar}>
-        <span className={css.facts}><IconUsersOutlineRegular size={13} />{[count(t, shownAgents.length, 'factAgentOne', 'factAgents'), count(t, model.branches.length, 'factBranchOne', 'factBranches'), count(t, workspaceCount, 'factWorkspaceOne', 'factWorkspaces')].join(' · ')}
-          {hiddenBranches > 0 ? <span className={css.muted} title={t('recentBranchesHint')}> · {t('recentBranches', { n: full.branches.length })}</span> : null}</span>
-        {sessionId && agents.length > 1 ? <Checkbox className={css.filter} checked={onlyChat} onChange={setOnlyChat} label={t('thisChat')} /> : null}
-        <span className={css.spacer} />
-        <Button variant="outline" size="sm" disabled={disabled} onClick={clock.toggle}
-          icon={clock.playing ? <IconPauseOutlineRegular size={14} /> : <IconPlayOutlineRegular size={14} />}>
-          {clock.playing ? t('pause') : now >= model.duration && !disabled ? t('playAgain') : t('play')}
-        </Button>
-        <Button variant="ghost" size="sm" className={css.replay} disabled={disabled} onClick={clock.replay} aria-label={t('replay')} title={t('replay')} icon={<IconRefreshOutlineRegular size={14} />} />
-        <span className={css.speedWrap} title={t('replaySpeedHint')}>
-          <SegmentedControl<ReplaySpeed> id={`${speedId}-speed`} className={css.speed} value={clock.speed} label={t('replaySpeed')}
-            disabled={disabled} onChange={clock.setSpeed} options={REPLAY_SPEEDS.map((v) => ({ value: v, label: t('speed', { n: v }) }))} />
-        </span>
-        <Button variant={clock.live ? 'outline' : 'ghost'} size="sm" disabled={disabled} onClick={clock.goLive} aria-pressed={clock.live}>
-          <span className={clsx(css.liveDot, clock.live && clock.playing && css.liveOn)} aria-hidden />{t('live')}
-        </Button>
-      </div>
-      {note ? <p className={css.note}>{note}</p> : null}
-
-      <div className={css.scroller}>
-      <div className={clsx(css.map, !L && css.measuring)} ref={mapRef} onMouseLeave={() => setHover(null)}
-        tabIndex={0} role="group" aria-label={t('stepKeys')} aria-keyshortcuts="ArrowLeft ArrowRight" onKeyDown={onStepKey}
-        style={{ height: L?.H, ['--hx' as string]: L ? `${L.hx}px` : '50%', ['--hy' as string]: L ? `${L.hy}px` : '50%' }}>
-        <svg className={css.under} aria-hidden>
-          <defs>
-            <radialGradient id="sandbox-map-bubble" cx="35%" cy="32%" r="70%">
-              <stop offset="0" stopColor="var(--dsw-static-neutral-00, #fff)" stopOpacity={0.95} />
-              <stop offset="0.35" stopColor="var(--dsw-static-neutral-00, #fff)" stopOpacity={0} />
-            </radialGradient>
-          </defs>
-          <g ref={meter} visibility="hidden" />
-          {L ? (
-            <>
-              <g className={css.rings}>
-                <circle cx={L.hx} cy={L.hy} r={L.rh + 16} strokeOpacity={0.55} />
-                <circle cx={L.hx} cy={L.hy} r={L.rh + 38} strokeOpacity={0.32} />
-                <ellipse cx={L.hx} cy={L.hy} rx={L.Rx} ry={L.Ry} strokeOpacity={0.5} strokeDasharray="1.5 5" strokeLinecap="round" />
-              </g>
-              <g className={css.wires}>
-                {busyAgents.map((id) => {
-                  const d = agentWire(L, id)
-                  return d ? <path key={id} d={d} className={clsx(dim(node('agent', id)) && css.wireDim)}
-                    style={litAgents.has(id) ? { stroke: `color-mix(in srgb, ${laneOf(id)} 30%, transparent)` } : undefined} /> : null
-                })}
-                {arc.map((b) => {
-                  const B = L.branch[b]
-                  if (!B) return null
-                  const [sx, sy] = hubEdge(L, B.ang)
-                  return <path key={b} d={`M ${f1(sx)} ${f1(sy)} L ${f1(B.left)} ${f1(B.y)}`} strokeDasharray={unborn(node('branch', b)) ? '2 4' : undefined} className={clsx(dim(node('branch', b)) && css.wireDim)} />
-                })}
-                {wsOrder.map((w) => {
-                  const B = w.branch ? L.branch[w.branch] : undefined, W = L.ws[w.id]
-                  if (!B || !W) return null
-                  return <path key={w.id} d={`M ${f1(B.right)} ${f1(B.y)} ${curve(B.right, B.y, W.x, W.y)}`} strokeDasharray={!mountedAt(index.mountsByWs.get(w.id) ?? [], w.id, now) ? '2 4' : undefined} className={clsx(dim(node('ws', w.id)) && css.wireDim)} />
-                })}
-              </g>
-              <g>{lit}</g>
-              <g>{ripples}</g>
-              <g>{packets}</g>
-            </>
-          ) : null}
-        </svg>
-
-        <div className={css.zone} data-zone="agents" style={{ left: frame.pad + 4 }}><IconUsersOutlineRegular size={13} /><b>{t('agents')}</b><span className={css.count}>{shownAgents.length}</span></div>
-        <div className={css.zone} data-zone="hub" style={{ left: L?.hubLabelLeft ?? frame.cz0 + 8, maxWidth: frame.czW - 16 }}>
-          <b>{t('layerfs')}</b><span className={css.project} title={project}>{projectName}</span><span className={css.count}>{count(t, model.branches.length, 'factBranchOne', 'factBranches')}</span>
-        </div>
-        <div className={css.zone} data-zone="sandboxes" style={{ left: frame.cz1 + 4 }}><MountGlyph size={13} /><b>{t('zoneWorkspaces')}</b><span className={css.count}>{workspaceCount}</span></div>
-
-        <section className={clsx(css.col, compactAgents && css.compact)} data-col="agents" style={{ left: frame.pad, width: frame.leftW, top: L?.agentsTop ?? frame.top }}>
-          {groups.map((group) => {
-            const quietShown = group.agents.filter((a) => quiet.has(a.id)).length
-            const listedAgents = showQuiet ? group.agents : group.agents.filter((a) => !quiet.has(a.id))
-            return (
-              <div key={group.head.id} className={css.pod}>
-                <div className={css.podHead}>
-                  <span className={css.podTitle} title={groupTitle(group.head)}>{groupTitle(group.head)}</span>
-                  {group.head.id === sessionId ? <span className={css.tag}>{t('thisChat')}</span> : null}
-                </div>
-                {listedAgents.map((agent) => {
-                  const s = agentStatus(agent)
-                  const f = { kind: 'agent', id: agent.id } as const
-                  const run = s.running
-                  const since = run ? now - run.start : 0
-                  const depth = Math.min(agent.depth, 3)
-                  return (
-                    <button key={agent.id} type="button" data-flow-node={node('agent', agent.id)} {...hoverProps(f)}
-                      className={clsx(css.agent, run && css.working, s.warn && css.warn, dim(node('agent', agent.id)) && css.dim, isSelected(f) && css.selected)}
-                      style={{ paddingLeft: 8 + depth * 14, ['--lane' as string]: laneOf(agent.id) }}>
-                      {depth > 0 ? <span className={css.guide} style={{ left: depth * 14 - 4 }} aria-hidden /> : null}
-                      <span className={css.avatar} data-avatar>
-                        <Whale size={compactAgents ? 24 : 28}
-                          spout={run ? (motion ? easeOut(clamp(since / 0.35, 0, 1)) : 1) : 0}
-                          bob={run && motion ? -Math.sin(since * Math.PI * 2 / 1.9) * 1.1 : 0} />
-                      </span>
-                      <span className={css.rowHead}>
-                        <span className={css.rowName} title={name(agent)}>{name(agent)}</span>
-                        {agent.depth > 0 && agent.id === sessionId ? <span className={css.tag}>{t('thisChat')}</span> : null}
-                        <span className={css.status}><i className={clsx(css.dot, run && css.dotLane, !run && s.live && css.dotLive, s.warn && css.dotBad)} />{s.text}</span>
-                      </span>
-                      <span className={css.callLine}>
-                        {run ? <><PromptGlyph size={12} /><span className={css.mono}>{run.method}</span><span className={css.right}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span></>
-                          : s.last ? <>{s.last.outcome === 'ok' ? <IconCheckOutlineRegular size={12} /> : <IconWarningOutlineRegular size={12} className={css.errorText} />}<span className={css.mono}>{s.last.method}</span><span className={css.right}>{s.last.turn ? t('turn', { n: s.last.turn }) : realTime(s.last.at + s.last.ms)}</span></>
-                          : <><IconBranchOutlineRegular size={12} /><span>{binding?.branch ?? t('noCalls')}</span></>}
-                      </span>
-                    </button>
-                  )
-                })}
-                {quietShown > 0 ? (
-                  <button type="button" className={css.fold} aria-expanded={showQuiet} onClick={() => setShowQuiet((v) => !v)}>
-                    <IconChevronRightOutlineRegular size={12} className={clsx(css.foldIcon, showQuiet && css.foldOpen)} />
-                    {showQuiet ? t('quietHide', { n: quietShown }) : t('quietShow', { n: quietShown })}
-                  </button>
-                ) : null}
-              </div>
-            )
-          })}
-        </section>
-
-        <button type="button" className={clsx(css.hub, hubBusy && css.hubBusy, dim(node('project', '')) && css.dim, isSelected({ kind: 'project', id: '' }) && css.selected)}
-          data-flow-node={node('project', '')} aria-label={`${t('layerfs')} ${projectName}`} title={project} {...hoverProps({ kind: 'project', id: '' })}
-          style={L ? { left: L.hx - L.rh, top: L.hy - L.rh, width: 2 * L.rh, height: 2 * L.rh } : { width: 2 * frame.rh, height: 2 * frame.rh }}>
-          <LayerfsGlyph size="56%" />
-        </button>
-
-        <div className={css.pillRow}>
-        {arc.map((branch) => {
-          const f = { kind: 'branch', id: branch } as const
-          const key = node('branch', branch)
-          const use = win.filter((e) => e.branch === branch && arrived(e) && now < e.end)
-          const flash = use.length ? null : flashOf(index.endedOnBranch.get(branch))
-          const saves = countEnded(index.savesByBranch.get(branch), now)
-          const B = L?.branch[branch]
-          return (
-            <button key={branch} type="button" data-flow-node={key} {...hoverProps(f)}
-              className={clsx(css.pill, unborn(key) && css.ghost, use.length > 0 && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), dim(key) && css.dim, isSelected(f) && css.selected)}
-              style={{ left: B ? B.left : 0, top: B ? B.y - 12 : 0, maxWidth: frame.pillCap, ['--lane' as string]: use.length ? laneOf(use.at(-1)!.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
-              <span className={css.knob}><i /></span>
-              <span className={css.pillName} title={branch}>{branch}</span>
-              {binding && branch === binding.branch ? <span className={css.tag}>{t('thisChat')}</span> : null}
-              {saves > 0 ? <span className={css.saves} title={saves === 1 ? t('saveOne') : t('saves', { n: saves })}><CommitGlyph size={11} /><span key={saves} className={css.bump}>{saves}</span></span> : null}
-            </button>
-          )
-        })}
-        </div>
-
-        <section className={css.col} data-col="boxes" style={{ left: frame.cz1, width: frame.rightW, top: L?.boxesTop ?? frame.top }}>
-          {model.sandboxes.length === 0 ? (
-            <div className={css.boxNone}><MountGlyph size={15} /><div><p className={css.emptyTitle}>{t('noWorkspacesYet')}</p><p className={css.muted}>{t('noWorkspacesYetBody')}</p></div></div>
-          ) : null}
-          {model.sandboxes.map((box) => {
-            const f = { kind: 'sandbox', id: box.name } as const
-            const key = node('sandbox', box.name)
-            if (retired(box)) return <div key={box.name} className={css.retired}><IconCheckOutlineRegular size={13} />{t('closed', { name: box.name })}<span className={css.muted}>{t('closedNote')}</span></div>
-            const creation = index.createBySandbox.get(box.name)
-            const creating = !!creation && creation.start <= now && now < creation.end
-            const ghost = unborn(key)
-            const bound = !!binding && binding.sandbox === box.name
-            const known = boxState?.(box.name)
-            const state = ghost ? t('notCreated') : creating ? t('creating') : known ? known.text : bound ? stateWords(binding.executionState ?? (binding.state === 'bound' ? 'active' : binding.state), t) : t('active')
-            const stateLive = !ghost && (creating || (known ? known.live : bound && binding.state === 'bound'))
-            const use = win.find((e) => !e.branch && e.sandbox === box.name && arrived(e) && now < e.end)
-            const machine = box.machine ?? (bound ? binding.machine : undefined)
-            // The live terminals are on the Sandbox page; only offer them while the Sandbox is open and its machine is known.
-            const openLive = machine && !box.closed ? () => openStorage(api, `sandbox:${machine}/${box.name}`) : undefined
-            const shownWs = liveWs.get(box.name) ?? []
-            const mounted = shownWs.filter((ws) => mountedAt(mountsOf(ws.id), ws.id, now))
-            const used = mounted.length + (box.reserved ?? 0)   // dsh's own Workspace holds a slot though it is not drawn
-            return (
-              <div key={box.name} data-box className={clsx(css.box, ghost && css.ghost, dim(key) && css.dim)}>
-                <button type="button" className={clsx(css.boxHead, use && css.use, isSelected(f) && css.selected)} data-flow-node={key} {...hoverProps(f)}
-                  title={[box.name, machineLabel(kindOf(machine), machine ?? t('machineUnknown')), t('workspacesMounted', { n: used, max: WS_SLOTS })].join('\n')}
-                  style={{ ['--lane' as string]: use ? laneOf(use.agent) : creation ? laneOf(creation.agent) : undefined }}>
-                  <MachineMark kind={kindOf(machine)} label={machineLabel(kindOf(machine), machine)} /><span className={css.rowName}>{box.name}</span>
-                  {/* records layout 4: up to WS_SLOTS per Store daemon, not per Sandbox, so the count stands alone */}
-                  {!ghost ? <span className={css.count} title={t('workspacesMounted', { n: used, max: WS_SLOTS })}>{used}</span> : null}
-                  <span className={css.status}><i className={clsx(css.dot, creating ? css.dotLane : known?.bad ? css.dotBad : stateLive && css.dotLive)} />{state}</span>
-                </button>
-                {boxActions ? <div className={css.boxActions}>{boxActions(box.name)}</div> : null}
-                {/* dsh's own session Workspace: listed (it holds a slot), off the flow; nobody runs commands in it */}
-                {!ghost && box.own?.map((ws) => (
-                  <p key={ws.id} className={css.boxOwn} data-own-ws={ws.id} title={[ws.id, ws.branch ? `${t('branch')}: ${ws.branch}` : null].filter(Boolean).join('\n')}>
-                    <span className={css.rowName}>{ws.name}</span><span className={css.muted}>{t('sessionWorkspace')}</span>
-                  </p>
-                ))}
-                {shownWs.length === 0 && !(box.own?.length && !ghost) ? <p className={css.boxEmpty}>{creating ? t('starting') : t('noWorkspaces')}</p> : shownWs.map((ws) => {
-                  const wf = { kind: 'ws', id: ws.id } as const
-                  const wkey = node('ws', ws.id)
-                  const wsGhost = ghost || !mountedAt(mountsOf(ws.id), ws.id, now)
-                  const run = active.find((e) => e.ws === ws.id)
-                  const here = !!run && arrived(run)
-                  const last = lastEnded(index.endedByWs.get(ws.id), now)
-                  const bad = !run && !!last && last.outcome !== 'ok'
-                  const flash = run ? null : flashOf(index.endedByWs.get(ws.id))
-                  const users = (index.usersByWs.get(ws.id) ?? []).filter((u) => u.first <= now).map((u) => u.agent)
-                  const open = openWs.has(ws.id)
-                  // One line: the name, and a state only when something is going on. The rest is in the tooltip and the terminal.
-                  const state = run ? (here ? verb(run, t) : t('incoming')) : bad ? last!.outcome : wsGhost ? t('notMounted') : null
-                  const tip = [ws.id, ws.branch ? `${t('branch')}: ${ws.branch}` : null, users.length ? users.map(agentName).join(', ') : null, open ? t('wsTerminalHide') : t('wsTerminalShow')].filter(Boolean).join('\n')
-                  return (
-                    <Fragment key={ws.id}>
-                    <button type="button" data-flow-node={wkey} {...hoverProps(wf)} onClick={() => toggleWs(ws.id)} aria-expanded={open} title={tip}
-                      className={clsx(css.ws, open && css.wsOpen, wsGhost && css.ghost, here && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), bad && css.bad, dim(wkey) && css.dim, isSelected(wf) && css.selected)}
-                      style={{ ['--lane' as string]: run ? laneOf(run.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
-                      <span className={css.wsName}><IconChevronRightOutlineRegular size={11} className={clsx(css.foldIcon, css.wsChevron, open && css.foldOpen)} /><span className={css.rowName}>{ws.name}</span></span>
-                      {state ? <span className={css.status}>{run ? <i className={clsx(css.dot, css.dotLane)} /> : null}{state}{run ? <span className={css.elapsed}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span> : null}</span> : null}
-                    </button>
-                    {open ? <WorkspaceTerminal api={api} t={t} events={(index.byWs.get(ws.id) ?? []).slice(0, startedBy(index.byWs.get(ws.id) ?? [], now))} wsName={ws.name} now={now} agentName={agentName} laneOf={laneOf} reduced={reduced}
-                      onOpenLive={openLive} liveUnavailable={openLive ? undefined : t('wsLiveUnavailable')} /> : null}
-                    </Fragment>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </section>
-
-        <div className={css.legend} style={{ left: L?.hx ?? frame.cz0 + frame.czW / 2 }}>
-          <span><i className={css.legendLane} />{t('legendRequest')}</span>
-          <span><i className={css.legendOk} />{t('legendResult')}</span>
-          <span><i className={css.legendError} />{t('legendRefused')}</span>
-        </div>
-      </div>
-      </div>
-
-      <div className={css.playback} onKeyDown={onStepKey}>
-        <span className={css.playState}><i className={clsx(css.dot, clock.playing && css.dotLive)} />{playState}</span>
-        <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || (stepNow === 0 && now <= STEP_S)} onClick={() => stepBy(-1)}
-          aria-label={t('stepBack')} title={t('stepBack')} icon={<IconChevronLeftOutlineRegular size={14} />} />
-        <div className={css.track} ref={trackRef} onMouseMove={onTrackMove} onMouseLeave={() => setHoverStep(null)}>
-          <div className={css.marks} aria-hidden>
-            {marks.labels.map((m) => <span key={m.k} className={clsx(css.mark, m.rank === 0 && css.markTurn)} style={{ left: `${(m.k / stepCount) * 100}%` }}>{m.text}</span>)}
+      <div className={css.console}>
+        <header className={css.mapHeader}>
+          <div className={css.summary}>
+            <span className={css.facts}><IconUsersOutlineRegular size={13} /><span>{[count(t, shownAgents.length, 'factAgentOne', 'factAgents'), count(t, model.branches.length, 'factBranchOne', 'factBranches'), count(t, workspaceCount, 'factWorkspaceOne', 'factWorkspaces')].join(' · ')}
+              {hiddenBranches > 0 ? <span className={css.muted} title={t('recentBranchesHint')}> · {t('recentBranches', { n: full.branches.length })}</span> : null}</span></span>
+            {note ? <p className={css.note}>{note}</p> : null}
           </div>
-          {strip}
-          <div className={css.idleLines} aria-hidden>{marks.idle.map((k) => <i key={k} style={{ left: `${(k / stepCount) * 100}%` }} />)}</div>
-          <input className={css.scrub} type="range" min={0} max={Math.max(1, stepCount)} step={0.01} value={Math.min(stepCount, now / STEP_S)}
-            style={{ ['--fill' as string]: `${stepCount ? Math.min(100, (now / STEP_S / stepCount) * 100) : 0}%` }}
-            aria-label={t('scrub')} aria-valuetext={t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })} disabled={disabled}
-            onChange={(e) => { const v = Number(e.target.value); clock.scrub(v >= stepCount ? model.duration : v * STEP_S) }} />
-          {hoverStep !== null && hoverStep < stepCount ? (
-            <span className={css.stepTip} style={{ left: `calc(6px + (100% - 12px) * ${((hoverStep + 0.5) / stepCount).toFixed(4)})` }}>{stepTip(hoverStep)}</span>
-          ) : null}
+          {sessionId && agents.length > 1 ? <Checkbox className={css.filter} checked={onlyChat} onChange={setOnlyChat} label={t('thisChat')} /> : null}
+        </header>
+
+        <div className={css.scroller}>
+        <div className={clsx(css.map, !L && css.measuring)} ref={mapRef} onMouseLeave={() => setHover(null)}
+          tabIndex={0} role="group" aria-label={t('stepKeys')} aria-keyshortcuts="ArrowLeft ArrowRight" onKeyDown={onStepKey}
+          style={{ height: L?.H }}>
+          <svg className={css.under} aria-hidden>
+            <defs>
+              <radialGradient id="sandbox-map-bubble" cx="35%" cy="32%" r="70%">
+                <stop offset="0" stopColor="var(--dsw-static-neutral-00, #fff)" stopOpacity={0.95} />
+                <stop offset="0.35" stopColor="var(--dsw-static-neutral-00, #fff)" stopOpacity={0} />
+              </radialGradient>
+            </defs>
+            <g ref={meter} visibility="hidden" />
+            {L ? (
+              <>
+                <g className={css.wires}>
+                  {busyAgents.map((id) => {
+                    const d = agentWire(L, id)
+                    return d ? <path key={id} d={d} className={clsx(dim(node('agent', id)) && css.wireDim)}
+                      style={litAgents.has(id) ? { stroke: `color-mix(in srgb, ${laneOf(id)} 30%, transparent)` } : undefined} /> : null
+                  })}
+                  {arc.map((b) => {
+                    const B = L.branch[b]
+                    if (!B) return null
+                    const [sx, sy] = hubEdge(L, B.ang)
+                    return <path key={b} d={`M ${f1(sx)} ${f1(sy)} L ${f1(B.left)} ${f1(B.y)}`} strokeDasharray={unborn(node('branch', b)) ? '2 4' : undefined} className={clsx(dim(node('branch', b)) && css.wireDim)} />
+                  })}
+                  {wsOrder.map((w) => {
+                    const B = w.branch ? L.branch[w.branch] : undefined, W = L.ws[w.id]
+                    if (!B || !W) return null
+                    return <path key={w.id} d={`M ${f1(B.right)} ${f1(B.y)} ${curve(B.right, B.y, W.x, W.y)}`} strokeDasharray={!mountedAt(index.mountsByWs.get(w.id) ?? [], w.id, now) ? '2 4' : undefined} className={clsx(dim(node('ws', w.id)) && css.wireDim)} />
+                  })}
+                </g>
+                <g>{lit}</g>
+                <g>{ripples}</g>
+                <g>{packets}</g>
+              </>
+            ) : null}
+          </svg>
+
+          <div className={css.zone} data-zone="agents" style={{ left: frame.pad }}><IconUsersOutlineRegular size={13} /><b>{t('agents')}</b><span className={css.count}>{shownAgents.length}</span></div>
+          <div className={css.zone} data-zone="hub" style={{ left: L?.hubLabelLeft ?? frame.cz0 + 8, maxWidth: frame.czW - 16 }}>
+            <b>{t('layerfs')}</b><span className={css.project} title={project}>{projectName}</span><span className={css.count}>{count(t, model.branches.length, 'factBranchOne', 'factBranches')}</span>
+          </div>
+          <div className={css.zone} data-zone="sandboxes" style={{ left: frame.cz1 }}><MountGlyph size={13} /><b>{t('zoneWorkspaces')}</b><span className={css.count}>{workspaceCount}</span></div>
+
+          <section className={clsx(css.col, compactAgents && css.compact)} data-col="agents" style={{ left: frame.pad, width: frame.leftW, top: L?.agentsTop ?? frame.top }}>
+            {groups.map((group) => {
+              const quietShown = group.agents.filter((a) => quiet.has(a.id)).length
+              const listedAgents = showQuiet ? group.agents : group.agents.filter((a) => !quiet.has(a.id))
+              return (
+                <div key={group.head.id} className={css.pod}>
+                  <div className={css.podHead}>
+                    <span className={css.podTitle} title={groupTitle(group.head)}>{groupTitle(group.head)}</span>
+                    {group.head.id === sessionId ? <span className={css.tag}>{t('thisChat')}</span> : null}
+                  </div>
+                  {listedAgents.map((agent) => {
+                    const s = agentStatus(agent)
+                    const f = { kind: 'agent', id: agent.id } as const
+                    const run = s.running
+                    const since = run ? now - run.start : 0
+                    const depth = Math.min(agent.depth, 3)
+                    return (
+                      <button key={agent.id} type="button" data-flow-node={node('agent', agent.id)} {...hoverProps(f)}
+                        className={clsx(css.agent, run && css.working, s.warn && css.warn, dim(node('agent', agent.id)) && css.dim, isSelected(f) && css.selected)}
+                        style={{ paddingLeft: 8 + depth * 14, ['--lane' as string]: laneOf(agent.id) }}>
+                        {depth > 0 ? <span className={css.guide} style={{ left: depth * 14 - 4 }} aria-hidden /> : null}
+                        <span className={css.avatar} data-avatar>
+                          <Whale size={compactAgents ? 24 : 28}
+                            spout={run ? (motion ? easeOut(clamp(since / 0.35, 0, 1)) : 1) : 0}
+                            bob={run && motion ? -Math.sin(since * Math.PI * 2 / 1.9) * 1.1 : 0} />
+                        </span>
+                        <span className={css.rowHead}>
+                          <span className={css.rowName} title={name(agent)}>{name(agent)}</span>
+                          {agent.depth > 0 && agent.id === sessionId ? <span className={css.tag}>{t('thisChat')}</span> : null}
+                          <span className={css.status}>{s.text}</span>
+                        </span>
+                        <span className={css.callLine}>
+                          {run ? <><PromptGlyph size={12} /><span className={css.mono}>{run.method}</span><span className={css.right}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span></>
+                            : s.last ? <>{s.last.outcome === 'ok' ? <IconCheckOutlineRegular size={12} /> : <IconWarningOutlineRegular size={12} className={css.errorText} />}<span className={css.mono}>{s.last.method}</span><span className={css.right}>{s.last.turn ? t('turn', { n: s.last.turn }) : realTime(s.last.at + s.last.ms)}</span></>
+                            : <><IconBranchOutlineRegular size={12} /><span>{binding?.branch ?? t('noCalls')}</span></>}
+                        </span>
+                      </button>
+                    )
+                  })}
+                  {quietShown > 0 ? (
+                    <button type="button" className={css.fold} aria-expanded={showQuiet} onClick={() => setShowQuiet((v) => !v)}>
+                      <IconChevronRightOutlineRegular size={12} className={clsx(css.foldIcon, showQuiet && css.foldOpen)} />
+                      {showQuiet ? t('quietHide', { n: quietShown }) : t('quietShow', { n: quietShown })}
+                    </button>
+                  ) : null}
+                </div>
+              )
+            })}
+          </section>
+
+          <button type="button" className={clsx(css.hub, hubBusy && css.hubBusy, dim(node('project', '')) && css.dim, isSelected({ kind: 'project', id: '' }) && css.selected)}
+            data-flow-node={node('project', '')} aria-label={`${t('layerfs')} ${projectName}`} title={project} {...hoverProps({ kind: 'project', id: '' })}
+            style={L ? { left: L.hx - L.rh, top: L.hy - L.rh, width: 2 * L.rh, height: 2 * L.rh } : { width: 2 * frame.rh, height: 2 * frame.rh }}>
+            <LayerfsGlyph size="56%" />
+          </button>
+
+          <div className={css.pillRow}>
+          {arc.map((branch) => {
+            const f = { kind: 'branch', id: branch } as const
+            const key = node('branch', branch)
+            const use = win.filter((e) => e.branch === branch && arrived(e) && now < e.end)
+            const flash = use.length ? null : flashOf(index.endedOnBranch.get(branch))
+            const saves = countEnded(index.savesByBranch.get(branch), now)
+            const B = L?.branch[branch]
+            return (
+              <button key={branch} type="button" data-flow-node={key} {...hoverProps(f)}
+                className={clsx(css.pill, unborn(key) && css.ghost, use.length > 0 && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), dim(key) && css.dim, isSelected(f) && css.selected)}
+                style={{ left: B ? B.left : 0, top: B ? B.y - 12 : 0, maxWidth: frame.pillCap, ['--lane' as string]: use.length ? laneOf(use.at(-1)!.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
+                <IconBranchOutlineRegular size={13} aria-hidden="true" />
+                <span className={css.pillName} title={branch}>{branch}</span>
+                {binding && branch === binding.branch ? <span className={css.tag}>{t('thisChat')}</span> : null}
+                {saves > 0 ? <span className={css.saves} title={saves === 1 ? t('saveOne') : t('saves', { n: saves })}><CommitGlyph size={11} /><span key={saves} className={css.bump}>{saves}</span></span> : null}
+              </button>
+            )
+          })}
+          </div>
+
+          <section className={css.col} data-col="boxes" style={{ left: frame.cz1, width: frame.rightW, top: L?.boxesTop ?? frame.top }}>
+            {model.sandboxes.length === 0 ? (
+              <div className={css.boxNone}><MountGlyph size={15} /><div><p className={css.emptyTitle}>{t('noWorkspacesYet')}</p></div></div>
+            ) : null}
+            {model.sandboxes.map((box) => {
+              const f = { kind: 'sandbox', id: box.name } as const
+              const key = node('sandbox', box.name)
+              if (retired(box)) return <div key={box.name} className={css.retired}><IconCheckOutlineRegular size={13} />{t('closed', { name: box.name })}<span className={css.muted}>{t('closedNote')}</span></div>
+              const creation = index.createBySandbox.get(box.name)
+              const creating = !!creation && creation.start <= now && now < creation.end
+              const ghost = unborn(key)
+              const bound = !!binding && binding.sandbox === box.name
+              const known = boxState?.(box.name)
+              const state = ghost ? t('notCreated') : creating ? t('creating') : known ? known.text : bound ? stateWords(binding.executionState ?? (binding.state === 'bound' ? 'active' : binding.state), t) : t('active')
+              const use = win.find((e) => !e.branch && e.sandbox === box.name && arrived(e) && now < e.end)
+              const machine = box.machine ?? (bound ? binding.machine : undefined)
+              // The live terminals are on the Sandbox page; only offer them while the Sandbox is open and its machine is known.
+              const openLive = machine && !box.closed ? () => openStorage(api, `sandbox:${machine}/${box.name}`) : undefined
+              const shownWs = liveWs.get(box.name) ?? []
+              const mounted = shownWs.filter((ws) => mountedAt(mountsOf(ws.id), ws.id, now))
+              const used = mounted.length + (box.reserved ?? 0)   // dsh's own Workspace holds a slot though it is not drawn
+              return (
+                <div key={box.name} data-box className={clsx(css.box, ghost && css.ghost, dim(key) && css.dim)}>
+                  <button type="button" className={clsx(css.boxHead, use && css.use, isSelected(f) && css.selected)} data-flow-node={key} {...hoverProps(f)}
+                    title={[box.name, machineLabel(kindOf(machine), machine ?? t('machineUnknown')), t('workspacesMounted', { n: used, max: WS_SLOTS })].join('\n')}
+                    style={{ ['--lane' as string]: use ? laneOf(use.agent) : creation ? laneOf(creation.agent) : undefined }}>
+                    <MachineMark kind={kindOf(machine)} label={machineLabel(kindOf(machine), machine)} /><span className={css.rowName}>{box.name}</span>
+                    {/* records layout 4: up to WS_SLOTS per Store daemon, not per Sandbox, so the count stands alone */}
+                    {!ghost ? <span className={css.count} title={t('workspacesMounted', { n: used, max: WS_SLOTS })}>{used}</span> : null}
+                    <span className={css.status}>{state}</span>
+                  </button>
+                  {boxActions ? <div className={css.boxActions}>{boxActions(box.name)}</div> : null}
+                  {/* dsh's own session Workspace: listed (it holds a slot), off the flow; nobody runs commands in it */}
+                  {!ghost && box.own?.map((ws) => (
+                    <p key={ws.id} className={css.boxOwn} data-own-ws={ws.id} title={[ws.id, ws.branch ? `${t('branch')}: ${ws.branch}` : null].filter(Boolean).join('\n')}>
+                      <span className={css.rowName}>{ws.name}</span><span className={css.muted}>{t('sessionWorkspace')}</span>
+                    </p>
+                  ))}
+                  {shownWs.length === 0 && !(box.own?.length && !ghost) ? <p className={css.boxEmpty}>{creating ? t('starting') : t('noWorkspaces')}</p> : shownWs.map((ws) => {
+                    const wf = { kind: 'ws', id: ws.id } as const
+                    const wkey = node('ws', ws.id)
+                    const wsGhost = ghost || !mountedAt(mountsOf(ws.id), ws.id, now)
+                    const run = active.find((e) => e.ws === ws.id)
+                    const here = !!run && arrived(run)
+                    const last = lastEnded(index.endedByWs.get(ws.id), now)
+                    const bad = !run && !!last && last.outcome !== 'ok'
+                    const flash = run ? null : flashOf(index.endedByWs.get(ws.id))
+                    const users = (index.usersByWs.get(ws.id) ?? []).filter((u) => u.first <= now).map((u) => u.agent)
+                    const open = openWs.has(ws.id)
+                    // One line: the name, and a state only when something is going on. The rest is in the tooltip and the terminal.
+                    const state = run ? (here ? verb(run, t) : t('incoming')) : bad ? last!.outcome : wsGhost ? t('notMounted') : null
+                    const tip = [ws.id, ws.branch ? `${t('branch')}: ${ws.branch}` : null, users.length ? users.map(agentName).join(', ') : null, open ? t('wsTerminalHide') : t('wsTerminalShow')].filter(Boolean).join('\n')
+                    return (
+                      <Fragment key={ws.id}>
+                      <button type="button" data-flow-node={wkey} {...hoverProps(wf)} onClick={() => toggleWs(ws.id)} aria-expanded={open} title={tip}
+                        className={clsx(css.ws, open && css.wsOpen, wsGhost && css.ghost, here && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), bad && css.bad, dim(wkey) && css.dim, isSelected(wf) && css.selected)}
+                        style={{ ['--lane' as string]: run ? laneOf(run.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
+                        <span className={css.wsName}><IconChevronRightOutlineRegular size={11} className={clsx(css.foldIcon, css.wsChevron, open && css.foldOpen)} /><span className={css.rowName}>{ws.name}</span></span>
+                        {state ? <span className={css.status}>{state}{run ? <span className={css.elapsed}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span> : null}</span> : null}
+                      </button>
+                      {open ? <WorkspaceTerminal api={api} t={t} events={(index.byWs.get(ws.id) ?? []).slice(0, startedBy(index.byWs.get(ws.id) ?? [], now))} wsName={ws.name} now={now} agentName={agentName} laneOf={laneOf} reduced={reduced}
+                        onOpenLive={openLive} liveUnavailable={openLive ? undefined : t('wsLiveUnavailable')} /> : null}
+                      </Fragment>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </section>
+
+          <div className={css.legend} style={{ left: L?.hx ?? frame.cz0 + frame.czW / 2 }}>
+            <span><i className={css.legendLane} />{t('legendRequest')}</span>
+            <span><i className={css.legendOk} />{t('legendResult')}</span>
+            <span><i className={css.legendError} />{t('legendRefused')}</span>
+          </div>
         </div>
-        <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || now >= model.duration} onClick={() => stepBy(1)}
-          aria-label={t('stepForward')} title={t('stepForward')} icon={<IconChevronRightOutlineRegular size={14} />} />
-        <span className={css.time} title={current >= 0 ? stepTip(current) : undefined}>
-          {t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })}
-          {current >= 0 ? <span className={css.when}>{realTime(steps[current].at)}{current > 0 && steps[current].gapMs >= 1000 ? ` · +${gapWords(steps[current].gapMs, t)}` : ''}</span> : null}
-        </span>
+        </div>
+
+        <div className={css.transport}>
+          <div className={css.toolbar}>
+            <div className={css.commands}>
+              <Button variant="outline" size="sm" disabled={disabled} onClick={clock.toggle}
+                icon={clock.playing ? <IconPauseOutlineRegular size={14} /> : <IconPlayOutlineRegular size={14} />}>
+                {clock.playing ? t('pause') : now >= model.duration && !disabled ? t('playAgain') : t('play')}
+              </Button>
+              <Button variant="ghost" size="sm" className={css.replay} disabled={disabled} onClick={clock.replay} aria-label={t('replay')} title={t('replay')} icon={<IconRefreshOutlineRegular size={14} />} />
+              <Button variant={clock.live ? 'outline' : 'ghost'} size="sm" disabled={disabled} onClick={clock.goLive} aria-pressed={clock.live}>
+                {t('live')}
+              </Button>
+              <span className={css.speedWrap} title={t('replaySpeedHint')}>
+                <SegmentedControl<ReplaySpeed> id={`${speedId}-speed`} className={css.speed} value={clock.speed} label={t('replaySpeed')}
+                  disabled={disabled} onChange={clock.setSpeed} options={REPLAY_SPEEDS.map((v) => ({ value: v, label: t('speed', { n: v }) }))} />
+              </span>
+            </div>
+            <div className={css.readout}>
+              {!(clock.live && clock.playing) && <span className={css.playState}>{playState}</span>}
+              <span className={css.time} title={current >= 0 ? stepTip(current) : undefined}>
+                {t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })}
+                {current >= 0 ? <span className={css.when}>{realTime(steps[current].at)}{current > 0 && steps[current].gapMs >= 1000 ? ` · +${gapWords(steps[current].gapMs, t)}` : ''}</span> : null}
+              </span>
+            </div>
+          </div>
+          <div className={css.playback} onKeyDown={onStepKey}>
+            <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || (stepNow === 0 && now <= STEP_S)} onClick={() => stepBy(-1)}
+              aria-label={t('stepBack')} title={t('stepBack')} icon={<IconChevronLeftOutlineRegular size={14} />} />
+            <div className={css.track} ref={trackRef} onMouseMove={onTrackMove} onMouseLeave={() => setHoverStep(null)}>
+              <div className={css.marks} aria-hidden>
+                {marks.labels.map((m) => <span key={m.k} className={clsx(css.mark, m.rank === 0 && css.markTurn)} style={{ left: `${(m.k / stepCount) * 100}%` }}>{m.text}</span>)}
+              </div>
+              {strip}
+              <div className={css.idleLines} aria-hidden>{marks.idle.map((k) => <i key={k} style={{ left: `${(k / stepCount) * 100}%` }} />)}</div>
+              <input className={css.scrub} type="range" min={0} max={Math.max(1, stepCount)} step={0.01} value={Math.min(stepCount, now / STEP_S)}
+                style={{ ['--fill' as string]: `${stepCount ? Math.min(100, (now / STEP_S / stepCount) * 100) : 0}%` }}
+                aria-label={t('scrub')} aria-valuetext={t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })} disabled={disabled}
+                onChange={(e) => { const v = Number(e.target.value); clock.scrub(v >= stepCount ? model.duration : v * STEP_S) }} />
+              {hoverStep !== null && hoverStep < stepCount ? (
+                <span className={css.stepTip} style={{ left: `calc(6px + (100% - 12px) * ${((hoverStep + 0.5) / stepCount).toFixed(4)})` }}>{stepTip(hoverStep)}</span>
+              ) : null}
+            </div>
+            <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || now >= model.duration} onClick={() => stepBy(1)}
+              aria-label={t('stepForward')} title={t('stepForward')} icon={<IconChevronRightOutlineRegular size={14} />} />
+
+          </div>
+        </div>
       </div>
 
       <section className={css.inspector}>
@@ -1162,7 +1169,7 @@ export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bi
         </header>
         {!activityOpen ? null : selectedEvent ? <EventDetail api={api} e={selectedEvent} run={selectedRun} t={t} now={now} owner={agentName(selectedEvent.agent)} lane={laneOf(selectedEvent.agent)} />
           : empty ? (
-            <div className={css.emptyCalls}><p className={css.emptyTitle}>{emptyCopy?.title ?? t('noActivity')}</p><p className={css.muted}>{emptyCopy?.body ?? t('noActivityBody')}</p></div>
+            <div className={css.emptyCalls}><p className={css.emptyTitle}>{emptyTitle ?? t('noActivity')}</p></div>
           ) : (
             <ActivityRows calls={focusCalls} count={listedCount} ended={recentCalls.filter(done).length} now={now} t={t}
               choose={choose} setHover={setHover} laneOf={laneOf} agentName={agentName} />
@@ -1266,7 +1273,7 @@ function EventIcon({ e, now }: { e: MapEvent, now: number }): ReactNode {
   const running = e.end > now
   return (
     <span className={clsx(css.eventIcon, !running && (e.outcome === 'ok' ? css.okText : css.errorText))}>
-      {running ? <i className={clsx(css.dot, css.dotLive)} /> : e.outcome === 'ok' ? <IconCheckOutlineRegular size={13} /> : <IconWarningOutlineRegular size={13} />}
+      {running ? <StatusDot state="ongoing" size={12} /> : e.outcome === 'ok' ? <IconCheckOutlineRegular size={13} /> : <IconWarningOutlineRegular size={13} />}
     </span>
   )
 }

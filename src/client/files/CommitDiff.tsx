@@ -151,7 +151,7 @@ export function PathDiff({ api, project, branch, path, left, right, leftBranch, 
   }
   const owners = attribution ? <OwnerChanges rows={rows} result={r} t={t} /> : null
   if (!rows.some((row) => row.op !== ' ')) {
-    return <>{head}{owners}{owners ? null : <EmptyState title={r.changes?.metadata && !r.changes.content ? t('files_metadataOnly') : t('files_diffNoContent')}>{t('files_diffNoContentBody')}</EmptyState>}</>
+    return <>{head}{owners}{owners ? null : <EmptyState title={r.changes?.metadata && !r.changes.content ? t('files_metadataOnly') : t('files_diffNoContent')} />}</>
   }
   // the host says which side is missing (`before: null` for an added path); the caller's kind only when it does not
   const added = r.before === null || (r.before === undefined && /add|creat|new/i.test(kind))

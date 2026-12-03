@@ -31,7 +31,7 @@ const PART_KEY: Record<FolderPart, SetupKey> = {
 /** A folder's line: what it is (for machines, their names too). */
 function partText(e: FolderEntry, which: Home, t: SetupModalT): string {
   const what = t(which === 'dsh' && e.name === 'trace' ? 'partCallOutputs' : PART_KEY[e.name])
-  return e.name === 'machine' && e.count ? `${what} · ${e.names.join(', ')}${e.count > e.names.length ? ', …' : ''}` : what
+  return e.name === 'machine' && e.count ? `${what} · ${e.names.join(', ')}${e.count > e.names.length ? ` +${e.count - e.names.length}` : ''}` : what
 }
 
 /** A folder's count on the right: its entries (project conversations for sessions/), or Empty. */

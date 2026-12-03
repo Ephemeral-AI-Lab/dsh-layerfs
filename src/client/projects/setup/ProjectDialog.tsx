@@ -8,7 +8,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip, Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../../ui/StatusDot.tsx'
 import type { LayerfsApi } from '../../api.ts'
 import { useQuery } from '../../files/use-query.ts'
@@ -84,7 +84,7 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
 }
 
 /** The dialog's head: Back (when opened from the picker), the LayerFS mark (or Back to the form, in a list view), the title, a line under it, and Close. */
-function Head({ title, sub, t, back, onBack, subTitle, className }: { title: string, sub: ReactNode, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, subTitle?: string | undefined, className?: string | undefined }): ReactNode {
+function Head({ title, sub, t, back, onBack, subTitle, className }: { title: string, sub?: ReactNode, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, subTitle?: string | undefined, className?: string | undefined }): ReactNode {
   return <header className={clsx(css.head, className)}>
     {back && !onBack
       ? <button type="button" className={css.back} onClick={() => projectDialog.open(back)}>
@@ -97,7 +97,7 @@ function Head({ title, sub, t, back, onBack, subTitle, className }: { title: str
         : <span className={css.headTile} aria-hidden="true"><LayerfsGlyph size={18} /></span>}
       <span className={css.headText}>
         <h2 className={css.title}>{title}</h2>
-        <span className={css.sub} title={subTitle}>{sub}</span>
+        {sub && <span className={css.sub} title={subTitle}>{sub}</span>}
       </span>
       <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')}
         onClick={() => projectDialog.close()} />
@@ -315,7 +315,11 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const importing = from === 'folder'
   const [source, setSource] = useState('')
   const [initJob, setInitJob] = useState<ProjectInitJob | null>(null)
-  const [pickerMissing, setPickerMissing] = useState(false)
+  const [directory, setDirectory] = useState<Awaited<ReturnType<LayerfsApi['listDirectory']>> | null>(null)
+  const [readingFolder, setReadingFolder] = useState(false)
+  const [browseError, setBrowseError] = useState('')
+  const folderRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => folderRequest.current?.abort(), [])
   // null: the default (model.ts defaultStoreChoice), which follows the Stores and recent projects as they load
   const [choice, setChoice] = useState<StoreChoice | null>(null)
   // All N Stores / All N machines open in place of the form
@@ -367,22 +371,41 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const words = wordsOf(t, data?.computer?.os)
   const machineWord = (m: string) => (isHostName(m) ? t(hostWordKey(data?.computer?.os)) : m)
 
-  const folderName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? ''
+  const folderName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
   const pickSource = (path: string) => { setSource(path); if (!nameTyped) setName(folderName(path)) }
-  // a picker answer counts only if the path was not typed and Start from not changed since it opened
-  const edits = useRef(0)
-  const typeSource = (path: string) => { edits.current++; pickSource(path) }
-  const browse = async () => {
-    const at = edits.current
-    try { const path = await api.pickDirectory(); if (path && edits.current === at) pickSource(path) }
-    catch (e) { if ((e as { code?: string })?.code === 'no-picker') setPickerMissing(true); else setError(messageOf(e)) }
+  const endBrowse = () => {
+    folderRequest.current?.abort()
+    setReadingFolder(false)
+    setBrowseError('')
+    setDirectory(null)
   }
-  useEffect(() => { if (startFromFolder) void browse() }, [])
+  const typeSource = (path: string) => { endBrowse(); pickSource(path) }
+  const browse = async (path?: string) => {
+    folderRequest.current?.abort()
+    const request = new AbortController()
+    folderRequest.current = request
+    setBrowseError('')
+    setReadingFolder(true)
+    try {
+      try {
+        const listing = await api.listDirectory(path, request.signal)
+        if (!request.signal.aborted) setDirectory(listing)
+      } catch (error) {
+        if (request.signal.aborted) return
+        if ((error as { code?: string })?.code !== 'native-picker') throw error
+        const selected = await api.pickDirectory()
+        if (selected && !request.signal.aborted) pickSource(selected)
+      }
+    } catch (error) {
+      if (!request.signal.aborted) setBrowseError(messageOf(error))
+    } finally {
+      if (!request.signal.aborted) setReadingFolder(false)
+    }
+  }
   const chooseFrom = (next: StartFrom) => {
-    edits.current++
+    endBrowse()
     setFrom(next)
     setAttempted(false)
-    if (next === 'folder' && !source.trim() && !pickerMissing) void browse()
     if (next === 'empty' && !nameTyped) setName('')
   }
 
@@ -465,7 +488,7 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
     requestAnimationFrame(() => (part === 1 ? details.current ?? storeSection.current : machineSection.current)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   const storeKey = existing?.name ?? chosenStoreName
-  const keyLine = slug ? <span className={css.mono}>{storeKey ? `${storeKey}/${slug}` : slug}</span> : importing ? t('importSub') : t('newSub')
+  const keyLine = slug ? <span className={css.mono}>{storeKey ? `${storeKey}/${slug}` : slug}</span> : null
   const head = <Head title={importing ? t('importTitle') : t('newTitle')} sub={keyLine} t={t} back={running ? undefined : back} />
   // the default Store follows the recent projects: wait for them (or their failure) so it does not jump
   if (!data || (recent.data === undefined && !recent.error)) return <>{head}<div className={css.body}><Loading read={view} t={t} /></div></>
@@ -502,6 +525,23 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const pgTileList = kind === 'postgresql' ? pgTilesOf({ all: pgMachinesOf(data, existing), attached: existing?.attached ?? [], adds, removes: [], offered, blocks, words, t, lock: true }) : []
 
   // All N Stores / All N machines: the whole list in place of the form; picking one goes back
+  const parentFolder = directory?.crumbs.at(-2)
+  if (directory && !running) return <>
+    <Head t={t} title={t('chooseFolder')} sub={directory.path} onBack={endBrowse} />
+    <div className={css.listBody} aria-busy={readingFolder}>
+      {parentFolder && <Button variant="ghost" onClick={() => void browse(parentFolder.path)}>{t('parentFolder')}</Button>}
+      {directory.entries.map(entry => <button key={entry.path} type="button" className={css.listRowBtn} onClick={() => void browse(entry.path)}>
+        <IconFolderOpenOutlineRegular size={16} /><span className={css.folderEntry}>{entry.name}</span>
+      </button>)}
+      {!directory.entries.length && <p className={css.hint}>{t('noFolders')}</p>}
+      {directory.truncated && <p className={css.hint}>{t('moreFolders')}</p>}
+      {browseError && <p role="alert" className={css.error}>{browseError}</p>}
+    </div>
+    <footer className={css.foot}><div className={css.footActions}>
+      <Button onClick={endBrowse}>{t('cancel')}</Button>
+      <Button variant="primary" disabled={readingFolder} onClick={() => { pickSource(directory.path); endBrowse() }}>{t('useFolder')}</Button>
+    </div></footer>
+  </>
   if (sub && !running) {
     const back = () => setSub(null)
     if (sub === 'stores') {
@@ -545,25 +585,30 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
       <fieldset className={css.pane} disabled={running}>
         {steps && shown ? <Progress steps={steps} plan={shown} t={t} failure={failure} initJob={initJob} partTitle={(i) => partTitles[i]} onEdit={edit} /> : null}
         <div className={css.fields}>
-          {importing ? <Field label={t('folder')} hint={t('folderHint')} error={folderError} id={`${id}-folder`}
+          {importing ? <Field label={t('folder')} error={folderError || browseError} id={`${id}-folder`}
             after={<>
-              {pickerMissing ? null : <Button type="button" variant="outline" size="sm" icon={<IconFolderOpenOutlineRegular size={14} />} onClick={() => void browse()}>{t('browse')}</Button>}
+              <Button type="button" disabled={readingFolder} variant="outline" size="sm" icon={<IconFolderOpenOutlineRegular size={14} />} onClick={() => void browse(source.trim() || undefined)}>{t(readingFolder ? 'readingFolder' : 'browse')}</Button>
               <Button type="button" variant="ghost" size="sm" onClick={() => chooseFrom('empty')}>{t('startEmpty')}</Button>
             </>}>
             <Input id={`${id}-folder`} ref={folderInput} value={source} className={css.mono} placeholder="/Users/me/code/shop" autoComplete="off" spellCheck={false} onChange={(e) => typeSource(e.target.value)} />
           </Field> : null}
           <Field label={t('name')} hideLabel={!importing} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : importing && !nameTyped && source.trim() ? t('nameFollows') : null} id={`${id}-name`}
-            after={importing ? undefined : <Button type="button" variant="outline" size="sm" icon={<IconFolderOpenOutlineRegular size={14} />} aria-label={t('fromFolderBtn')} title={t('fromFolderBtn')} onClick={() => chooseFrom('folder')} />}>
+            after={importing ? undefined : <Button type="button" variant="outline" size="sm" className={css.folderButton} icon={<IconFolderOpenOutlineRegular size={14} />} aria-label={t('fromFolderBtn')} title={t('fromFolderBtn')} onClick={() => chooseFrom('folder')} />}>
             <Input id={`${id}-name`} ref={nameInput} value={name} placeholder={importing ? t('namePlaceholder') : t('projectNamePlaceholder')} autoComplete="off" spellCheck={false} data-modal-autofocus="" onChange={(e) => { setName(e.target.value); setNameTyped(e.target.value.trim() !== '') }} />
           </Field>
 
           <section ref={storeSection} className={css.field} aria-labelledby={`${id}-store`}>
             <SectionHead label={t('store')} id={`${id}-store`} right={
               <div className={css.kindTabs} role="tablist" aria-label={t('storeKind')}>
-                {(['sqlite', 'postgresql'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={css.kindTab} onClick={() => switchKind(k)}>
-                  <StoreKindGlyph kind={k} size={12} />{k === 'postgresql' ? t('kindPgTitle') : t('kindSqliteTitle')}
-                  <span className={css.kindCount}>{stores.filter((s) => storeKindOf(s) === k).length}</span>
-                </button>)}
+                {(['sqlite', 'postgresql'] as const).map((k) => {
+                  const label = t(k === 'postgresql' ? 'kindPgTitle' : 'kindSqliteTitle')
+                  const count = stores.filter((s) => storeKindOf(s) === k).length
+                  return <Tooltip key={k} label={`${label} · ${count}`} side="bottom" delayMs={160} portal>
+                    <button type="button" role="tab" aria-label={`${label}, ${count}`} aria-selected={kind === k} className={css.kindTab} onClick={() => switchKind(k)}>
+                      <StoreKindGlyph kind={k} size={12} />{label}
+                    </button>
+                  </Tooltip>
+                })}
               </div>} />
             {fellBack ? <SectionNote>{t('lastFellBack', { store: last.name })}</SectionNote> : null}
             {tileStores.length ? <TileGrid label={t('store')}>
@@ -919,7 +964,7 @@ function Pick({ api, t, tl }: { api: LayerfsApi, t: SetupT, tl: ListT }): ReactN
   const rank = (i: ProjectItem) => (i.availability.canRun || i.availability.canStart ? 0 : i.row.catalogState === 'removed' || i.row.catalogState === 'identity-mismatch' ? 2 : 1)
   items.sort((a, b) => rank(a) - rank(b) || sessionsOf(b.row) - sessionsOf(a.row) || nameOf(a.row).localeCompare(nameOf(b.row)))
   return <>
-    <Head title={t('pickTitle')} sub={t('pickSub')} t={t} className={css.pickHead} />
+    <Head title={t('pickTitle')} t={t} className={css.pickHead} />
     <div className={css.searchRow}>
       <IconSearchOutlineRegular size={15} className={css.searchIcon} />
       <input className={css.search} value={query} placeholder={t('search')} aria-label={t('search')} data-modal-autofocus="" onChange={(e) => setQuery(e.target.value)} />

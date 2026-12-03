@@ -8,15 +8,17 @@ import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular,
   IconRefreshOutlineRegular, IconWarningOutlineRegular, Menu, Tooltip,
-  type MenuEntry, type StateDotState,
+  type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { removesSomething, runnableFix, typedNameOf, type RunnableFix } from '../../shared/doctor.ts'
-import { StatusDot, coreOf } from './StatusDot.tsx'
+import { StatusDot } from './StatusDot.tsx'
 import tones from './tones.module.css'
 import { PeekSlot, type PeekSlotValue } from './Peek.tsx'
+import { useScrollFeedback } from './use-scroll-feedback.ts'
+import scrollCss from './scroll-feedback.module.css'
 import css from './ui.module.css'
 
-export { css as uiCss, StatusDot, coreOf }
+export { css as uiCss, StatusDot }
 export const toneScope = tones.lfTone
 /**
  * Our class for DSH's Input wrapper in a touch surface (a dialog, a machine's tab
@@ -55,6 +57,7 @@ function writePeekWidth(n: number): void {
 }
 
 export function Page({ wide, children, label }: { wide?: boolean, children: ReactNode, label?: string }): ReactNode {
+  const onScroll = useScrollFeedback()
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
   const [held, setHeld] = useState(0)
   const [width, setWidth] = useState(readPeekWidth)
@@ -72,7 +75,7 @@ export function Page({ wide, children, label }: { wide?: boolean, children: Reac
   }), [dock, hold, width])
   return (
     <div className={css.frame} data-peek-open={held > 0 || undefined} style={{ '--lfs-peek-width': `${width}px` } as CSSProperties}>
-      <div className={clsx(css.page, tones.lfTone)} data-wide={wide || undefined} role="region" aria-label={label}>
+      <div onScroll={onScroll} className={clsx(css.page, scrollCss.scroll, tones.lfTone)} data-wide={wide || undefined} role="region" aria-label={label}>
         <div className={css.column}><PeekSlot.Provider value={slot}>{children}</PeekSlot.Provider></div>
       </div>
       <div ref={setDock} className={clsx(css.dock, tones.lfTone)} data-peek-dock="" />
@@ -220,16 +223,6 @@ export function Facts({ children, label }: { children: ReactNode, label?: string
 
 export type Tone = 'success' | 'neutral' | 'warning' | 'danger' | 'info'
 
-/** How a tone reads as a DSH state dot; a live (pulsing) state spins. */
-function dotOf(tone: Tone, live: boolean): StateDotState {
-  if (live) return 'ongoing'
-  return tone === 'success' ? 'done' : tone === 'warning' ? 'warning' : tone === 'danger' ? 'error' : 'idle'
-}
-
-/**
- * A machine's, Store's or Sandbox's state as the SDK gives it: a state dot and
- * the word; an operation in flight follows in mono.
- */
 export function StateChip({ tone, label, live, dot, dashed, op, title, className, ...rest }: {
   tone: Tone
   label: string
@@ -242,7 +235,7 @@ export function StateChip({ tone, label, live, dot, dashed, op, title, className
 } & Record<`data-${string}`, string | undefined>): ReactNode {
   return (
     <span {...rest} className={clsx(css.chip, className)} data-tone={tone} data-dashed={dashed || undefined} title={title}>
-      {live || dot ? <span className={css.chipDot}><StatusDot state={dotOf(tone, !!live)} /></span> : null}
+      {live ? <span className={css.chipDot}><StatusDot state="ongoing" /></span> : null}
       <span className={css.chipLabel}>{label}</span>
       {op && <span className={css.chipOp}>· {op}</span>}
     </span>

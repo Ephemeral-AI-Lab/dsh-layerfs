@@ -469,11 +469,12 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   )
   const runText = stripTags(runHtml)
   // Running header shows state dot, second line, Stop…, More menu (Diagnose + Remove machine…)
-  assert.match(runHtml, /ui_chipDot[^>]*><span[^>]*data-state="done"/)
+  assert.doesNotMatch(runHtml, /StatusDot_dot|ui_chipDot/)
+  assert.ok(runText.includes('Running'))
   assert.ok(runText.includes('free of'))
   assert.ok(runText.includes('2 Sandboxes'))
-  assert.ok(runText.includes('Stop…'))
-  assert.ok(runText.includes('Remove machine…'))
+  assert.ok(runText.includes('Stop'))
+  assert.ok(runText.includes('Remove machine'))
   assert.ok(runText.includes('Diagnose') || runText.includes('Run diagnostics'))
   // Low space warning banner + Images button
   assert.match(runHtml, /data-tone="warning"/)
@@ -482,8 +483,8 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
   assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
   assert.ok(!runText.includes('Worker log'))
-  // TabWarnings triggers red warning dot for broken sandbox on running machine
-  assert.match(runHtml, /machines_tabWarnMark" data-kind="stopped">.*?<b>1<\/b>/)
+  // The tab exposes the stopped count in its accessible name and hover details.
+  assert.match(runHtml, /aria-label="[^"]*1 stopped unexpectedly[^"]*"/)
 
   // 2. Stopped machine -> Start primary, stopped banner with "Start machine", NO Sandboxes red dot even if sandboxes are stopped
   globalThis.__machineSpace = makeSpace({ total: 100 * 1024 ** 3, free: 40 * 1024 ** 3 }) // healthy free space
@@ -500,7 +501,7 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   const stopText = stripTags(stopHtml)
   assert.ok(stopText.includes('lima-dev 已停止。上面的 2 个 Sandbox 暂时用不了，它们的文件都还在磁盘上。'))
   assert.ok(stopText.includes('启动机器'))
-  assert.ok(stopText.includes('移除机器…'))
+  assert.ok(stopText.includes('移除机器'))
   assert.ok(!stopText.includes('Worker 日志'))
   // includeMachineDown: false -> no red dot warning on Sandboxes tab when machine is stopped
   assert.doesNotMatch(stopHtml, /machines_tabWarnMark/)

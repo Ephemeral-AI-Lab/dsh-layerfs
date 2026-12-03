@@ -20,7 +20,7 @@ import { HistoryGraph } from './HistoryGraph.tsx'
 import { growInspector, shrinkInspector, swapInspector } from './history-motion.ts'
 import { lastActivated } from '../ui/flip.ts'
 import { branchLabel } from './labels.ts'
-import { EmptyState, Loading } from './States.tsx'
+import { EmptyState, ErrorState, Loading } from './States.tsx'
 import { CopyId, toneScope } from '../ui/index.tsx'
 import { ExportChip, ExportInline } from '../exports/Export.tsx'
 import type { CommitDetail, CommitInfo, HistoryBranch, HistoryPage, Translate } from './types.ts'
@@ -203,6 +203,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
       const first = [main, focused].filter((b, i, all): b is HistoryBranch => !!b && all.indexOf(b) === i)
       const names = [...first, ...result.branches.filter((b) => !first.includes(b))]
       const loaded: Record<string, HistoryPage | undefined> = {}
+      let pageReadFailed = false
       // A Branch whose head has not moved keeps the pages already read (more than its first, maybe).
       const had = pagesRef.current
       const toRead = names.filter((b) => {
@@ -215,12 +216,19 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
       const firstBatch = toRead.filter((b) => first.includes(b)).length || 4
       for (let i = 0; i < toRead.length;) {
         const size = i === 0 ? firstBatch : 4
-        const results = await Promise.allSettled(toRead.slice(i, i + size).map(async (b) => [b.name, await filesApi.branchHead(api, project, b)] as const))
+        const batchBranches = toRead.slice(i, i + size)
+        const results = await Promise.allSettled(batchBranches.map(async (b) => [b.name, await filesApi.branchHead(api, project, b)] as const))
         i += size
         if (stale()) return
         const batch: Record<string, HistoryPage> = {}
-        for (const r of results) {
-          if (r.status !== 'fulfilled') { setError(r.reason); continue }
+        for (const [index, r] of results.entries()) {
+          if (r.status === 'rejected') {
+            pageReadFailed = true
+            setError(r.reason)
+            const name = batchBranches[index]!.name
+            loaded[name] = pagesRef.current[name]
+            continue
+          }
           const [name, fresh] = r.value
           // A moved head keeps what was loaded below it: the new page joins the old pages when
           // it reaches the old head (most refreshes), else a few wide pages are read to rejoin them.
@@ -257,6 +265,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         }
         return { ...loaded }
       })
+      if (!pageReadFailed) setError(undefined)
       remember(project, { branches: result.branches, next: result.next, pages: loaded, counts: countsRef.current })
       // The rest of every Branch follows in the background; counting only matters when that is held.
       branchesRef.current = result.branches
@@ -603,6 +612,14 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   const unread = branches.some((b) => pages[b.name]?.next != null)
   const ready = busy !== 'initial' && (!unread || loadingAll !== ALL || patience) && (drawnPages === pages || patience)
 
+  const failure = error ? (
+    <ErrorState title={t('files_historyReadFailed')} error={error} retryLabel={t('files_retry')}
+      onRetry={() => setRevision(n => n + 1)} fixLabel={t('files_fix')} inTheWay={t('files_inTheWay')} />
+  ) : null
+  if (failure && !branches.some(branch => pages[branch.name])) {
+    return <div className={clsx(toneScope, css.view, className)}>{failure}</div>
+  }
+
   return (
     <div ref={rootRef} className={clsx(toneScope, css.view, className)} onKeyDown={(e) => {
       // Esc closes the inspector from the graph or the card (never from a dialog, popover or field).
@@ -626,7 +643,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
           <Button variant="outline" size="sm" onClick={() => setPicking(null)}>{t('files_cancel')}</Button>
         </div>
       ) : null}
-      {error ? <div role="alert" className={css.alert}>{error instanceof Error ? error.message : String(error)} <button type="button" onClick={() => setRevision((n) => n + 1)}>{t('files_retry')}</button></div> : null}
+      {failure}
       {forkBase ? (
         <div className={css.forkBase}>
           <button ref={forkRow} type="button" className={css.forkBaseRow} data-selected={view.selected === forkBase.base || undefined}
@@ -643,7 +660,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         {busy === 'initial' && !Object.keys(pages).length
           ? <Loading label={t('files_historyReading')} className={css.center} />
           : !branches.length
-            ? <EmptyState title={t('files_historyNone')} className={css.center}>{t('files_historyNoneBody')}</EmptyState>
+            ? <EmptyState title={t('files_historyNone')} className={css.center} />
             : (
               <HistoryGraph
                 layout={layout} selected={view.selected} branch={view.branch} focus={view.selected} onSelect={select} onBranch={openBranch} controlsHost={zoomSlot}

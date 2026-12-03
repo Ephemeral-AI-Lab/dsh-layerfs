@@ -224,7 +224,6 @@ function DaemonsCard({ name, info, onOpenLog }: { name: string, info: SandboxInf
       <header className={css.ovUsageHead}>
         <h3 className={css.columnTitle}>{t('sbovDaemons')}</h3>
         <span className={css.columnCount}>{daemons.length}</span>
-        <span className={css.sbovHint}>{t('sbovDaemonsHint')}</span>
         <span className={css.columnSpacer} />
         {onOpenLog && <Button variant="outline" size="sm" onClick={onOpenLog}>{t('openDaemonLog')}</Button>}
       </header>
@@ -245,7 +244,7 @@ function DaemonsCard({ name, info, onOpenLog }: { name: string, info: SandboxInf
               <div key={x.store} className={css.sbovDaemonRow} role="row" data-daemon={x.store} data-daemon-state={state}>
                 <span role="cell"><LinkButton onClick={() => openStorageTab(`store:${x.store}`)}>{x.store}</LinkButton></span>
                 <span role="cell" className={css.sbovDaemonState} data-state={state}>
-                  <i aria-hidden="true" />{t(state === 'starting' ? 'sbovDaemonStarting' : state === 'ended' ? 'sbovDaemonEnded' : 'sbovDaemonRunning')}
+                  {t(state === 'starting' ? 'sbovDaemonStarting' : state === 'ended' ? 'sbovDaemonEnded' : 'sbovDaemonRunning')}
                 </span>
                 <span role="cell">{mounted != null ? t('sbDaemonMounted', { n: String(mounted) }) : '—'}</span>
                 <span role="cell" className={css.sbovMuted} title={x.message ?? names.join(', ')}>{x.message ?? (names.join(', ') || '—')}</span>

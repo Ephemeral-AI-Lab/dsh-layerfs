@@ -1,4 +1,5 @@
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
+import { PageSearchTarget } from '../ui/PageSearch.tsx'
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -126,12 +127,13 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const [dockerExpanded, setDockerExpanded] = useState(false)
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
   const [showNeeds, setShowNeeds] = useState(false)
+  const searchTarget = useContext(PageSearchTarget)
   const tab = props.tab
   // the tab whose row's Peek is open: kept mounted out of sight while another tab shows, so its Peek stays (ui/peek-memory.ts)
   const peekTab = usePeekOwner('home')?.split('/')[1] ?? null
   const kept = (key: string) => tab === key || peekTab === key
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
-  const finder = useProjectFinder(view?.stores ?? [], props.refreshKey)
+  const finder = useProjectFinder()
 
   if (!view || (setup && unset(setup) && !setupDialog.deferred() && !view.stores.length)) {
     return (
@@ -329,24 +331,21 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const findingCount = findings.length
   const findingTone = findings.some((f) => f.severity === 'error') ? 'danger' : findingCount ? 'warning' : undefined
   const rt = setup?.runtime
-  const runtimeWords = !rt ? t('ovRuntimeChecking') : rt.ok && rt.version ? t('ovRuntimeReady', { version: rt.version }) : t('ovRuntimeDown')
-  const runtimeTone = !rt ? undefined : rt.ok ? undefined : 'danger'
-  const runtimeBadge = (
-    <button type="button" className={heroCss.runtime} data-tone={runtimeTone} aria-label={runtimeWords}
+  const runtimeWarning = rt && !rt.ok ? (
+    <button type="button" className={heroCss.runtime}
       title={[t('ovRuntimeToggle'), rt?.home].filter(Boolean).join(' · ')}
       onClick={() => setupDialog.open('runtime')}>
-      {!rt ? <StatusDot state="ongoing" size={9} /> : rt.ok ? null : <StatusDot state="error" size={6} />}
-      <span>{runtimeWords}</span>
-      {rt?.commit ? <span>· {rt.commit.slice(0, 8)}</span> : null}
+      <StatusDot state="error" size={6} />
+      <span>{t('ovRuntimeDown')}</span>
     </button>
-  )
+  ) : null
 
   return (
     <div className={css.page}>
       <TabWarnings
         warnings={{ projects: projectWarnings, stores: storeWarnings, machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
         totals={{
-          projects: projectCount === 1 ? t('ovProjectCount') : t('ovProjectsCount', { n: projectCount }),
+          projects: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount === 1 ? t('ovProjectCount') : t('ovProjectsCount', { n: projectCount }),
           stores: stores.length === 1 ? t('ovStoreCount') : t('ovStoresCount', { n: stores.length }),
           machines: fleet ? tipMachinesLabel(machines.length, mc.t) : '',
           sandboxes: typeof summary.sandboxTotal === 'number' ? tipSandboxesLabel(summary.sandboxTotal, mc.t) : '',
@@ -356,7 +355,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
           <HomeHero
             title={t('overview')}
-            identity={runtimeBadge}
+            identity={runtimeWarning}
             tone={top?.tone}
             signal={top
               ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
@@ -438,8 +437,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             </Card>
           ) : (
             <>
-              <ProjectFinderBar finder={finder} t={t} />
-              <ProjectTable api={mc.api} now={now} tick={props.refreshKey} query={finder.query} sort={finder.sort} frozen={finder.frozen} flip={finder.flip} stores={stores} view={view} fleet={fleet} t={t} jobs={runningJobs} place={place} onOpen={props.onOpen} onRemove={props.onRemoveProject}
+              {tab === 'projects' && <ProjectFinderBar finder={finder} t={t} />}
+              <ProjectTable api={mc.api} now={now} tick={props.refreshKey} query={finder.query} flip={finder.flip} stores={stores} view={view} fleet={fleet} t={t} jobs={runningJobs} place={place} onOpen={props.onOpen} onRemove={props.onRemoveProject}
               onRestart={(m) => mc.act({ kind: 'start', name: m.name, platform: m.platform })}
               onOpenWorkspace={(m) => { openWorkspaceAt(m.sandbox.name, m.ws); mc.go({ kind: 'sandbox', machine: m.sandbox.machine ?? '', name: m.sandbox.name, tab: 'terminals' }) }} />
             </>
@@ -459,9 +458,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
                       <Button variant="primary" size="sm" icon={plus} onClick={props.onNewStore}>{t('newStore')}</Button>
                       <Button variant="outline" size="sm" onClick={props.onConnect}>{t('connectDatabase')}</Button>
                     </>
-                  )}>
-                  {t('noStoresBody')}
-                </EmptyState>
+                  )} />
               </Card>
             </div>
           ) : (
@@ -490,11 +487,13 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
       {/* ---------- 5. Sandboxes: machine strip + shared SandboxList ---------- */}
       {kept('sandboxes') ? (
         <section id={panelId('sandboxes')} role="tabpanel" hidden={tab !== 'sandboxes' || undefined} className={css.section} aria-label={t('tabSandboxes')}>
-          <HomeSandboxes
-            onNewSandbox={props.onNewSandbox}
-            sandboxReason={props.sandboxReason}
-            onOpenMachines={() => props.onTab('machines')}
-          />
+          <PageSearchTarget.Provider value={tab === 'sandboxes' ? searchTarget : null}>
+            <HomeSandboxes
+              onNewSandbox={props.onNewSandbox}
+              sandboxReason={props.sandboxReason}
+              onOpenMachines={() => props.onTab('machines')}
+            />
+          </PageSearchTarget.Provider>
         </section>
       ) : null}
 

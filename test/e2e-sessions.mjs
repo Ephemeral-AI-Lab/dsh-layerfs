@@ -118,7 +118,7 @@ try {
   const scratch = join(fixtureRoot, `scratch-${tag}`)
   mkdirSync(scratch, { recursive: true })
   await page.getByRole('button', { name: /^Scratch folder:/ }).click()
-  await page.getByRole('menuitem', { name: 'Enter a folder path…' }).click()
+  await page.getByRole('menuitem', { name: 'Enter a folder path' }).click()
   await page.getByRole('textbox', { name: 'Local folder path' }).fill(scratch)
   await page.getByRole('button', { name: 'Select folder', exact: true }).click()
   await until('scratch selected without changing ownership', async () => {
@@ -320,7 +320,7 @@ try {
   await until('hero switched to the project', async () => (await page.locator('[data-layerfs-hero] button[aria-label^="LayerFS project:"]').first().innerText()).trim() === name)
   await page.locator('[data-layerfs-hero] button[aria-label^="LayerFS project:"]').first().click()
   // New project… opens the project dialog in create mode (docs/specs/layerfs-workspaces.md §2-3).
-  await page.getByRole('menuitem', { name: 'New project…' }).click()
+  await page.getByRole('menuitem', { name: 'New project' }).click()
   const draft = page.getByRole('dialog', { name: 'New project', exact: true })
   // One page: Name and the Save to list (docs/specs/layerfs-workspaces.md §3); the chosen row opens in place.
   await draft.getByLabel('Name', { exact: true }).fill('blank')

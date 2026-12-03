@@ -47,7 +47,7 @@ function HostWorkspacesEmpty({ m, host, hostMode }: { m: MachineInfo, host: stri
   }
   return (
     <MachineEmpty icon={<MountGlyph size={22} />} title={t('hwEmptyTitle', { host })}
-      body={hostMode ? t('hwEmptyBody') : t('hwNoHostMode')} data-host-workspaces={hostMode ? 'empty' : 'no-host-mode'}
+      body={hostMode ? undefined : t('hwNoHostMode')} data-host-workspaces={hostMode ? 'empty' : 'no-host-mode'}
       action={hostMode ? <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)} data-host-mount>{t('hwMountHere')}</Button> : undefined} />
   )
 }
@@ -69,6 +69,6 @@ export function HostMachines({ m, go, onAddStore, newMachine }: { m: MachineInfo
   const only = useMemo(() => (x: MachineInfo) => x.name !== m.name && x.platform !== 'host', [m.name])
   return (
     <Board go={go} onAddStore={onAddStore} only={only}
-      empty={<MachineEmpty icon={<MachinesGlyph size={22} />} title={t('hmEmptyTitle')} body={t('hmEmptyBody')} action={newMachine} data-host-machines="empty" />} />
+      empty={<MachineEmpty icon={<MachinesGlyph size={22} />} title={t('hmEmptyTitle')} action={newMachine} data-host-machines="empty" />} />
   )
 }

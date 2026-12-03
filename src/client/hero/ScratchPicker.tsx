@@ -66,7 +66,7 @@ export function ScratchPicker({ sessionId, scratch, api, t }: { sessionId: strin
         }}>
         <IconFolderOpenOutlineRegular size={16} /><span className={css.label}>{t('scratchLabel', { folder: label })}</span><IconChevronDownOutlineRegular size={12} className={css.folderChevron} />
       </button>} />
-    <Modal open={dialog} onClose={() => setDialog(false)} title={t('scratchChoose')} description={t('scratchHint')} closeLabel={t('close')} className={css.modal}
+    <Modal open={dialog} onClose={() => setDialog(false)} title={t('scratchChoose')} closeLabel={t('close')} className={css.modal}
       footer={<>
         <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog(false)}>{t('cancel')}</Button>
         <Button type="submit" form={formId} variant="primary" disabled={busy || !path.trim()} aria-busy={busy || undefined}>{t('scratchSelect')}</Button>

@@ -110,4 +110,4 @@ export function workspaceOffer(info: Pick<SandboxInfo, 'state' | 'reason' | 'ref
 }
 
 /** A message with each long digest cut to its first 12 hex digits (the full message stays its tip). */
-export const shortDigests = (text: string): string => text.replace(/\b(sha256:)?([0-9a-f]{12})[0-9a-f]{20,}\b/g, (_all, scheme: string | undefined, head: string) => `${scheme ?? ''}${head}…`)
+export const shortDigests = (text: string): string => text.replace(/\b(sha256:)?([0-9a-f]{12})[0-9a-f]{20,}\b/g, (_all, scheme: string | undefined, head: string) => `${scheme ?? ''}${head}`)

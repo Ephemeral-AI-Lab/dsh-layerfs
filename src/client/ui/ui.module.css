@@ -10,7 +10,15 @@
 :global(:root) {
   --lfs-section-gap: clamp(22px, 2.5vw, 32px);
   --lfs-content-gap: clamp(16px, 1.75vw, 22px);
-  --lfs-card-padding: 14px 16px;
+  --lfs-card-padding: 16px;
+  --lfs-list-inset: 16px;
+  --lfs-list-row-height: 68px;
+  --lfs-list-icon: 20px;
+  --lfs-list-name-gap: 10px;
+  --lfs-list-column-gap: 20px;
+  --lfs-resource-columns: minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) max(68px, calc(var(--lfs-tap-track, 0px) * 2 + 4px));
+  --lfs-list-menu: max(40px, var(--lfs-tap-track, 0px));
+  --lfs-page-tabs-inset: clamp(8px, 1vw, 12px);
 }
 
 /* ---------- page shell ---------- */
@@ -44,6 +52,10 @@
   /* closed it is empty and transparent; never hidden, so an opening Peek can take focus at once */
   opacity: 0;
   pointer-events: none;
+}
+
+.dock:has(> [data-peek]) {
+  border-radius: var(--lf-radius-card);
 }
 
 .frame[data-peek-open] > .dock {
@@ -159,7 +171,7 @@
 }
 
 .titleMono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   white-space: normal;
   word-break: break-word;
 }
@@ -400,7 +412,7 @@
 }
 
 .mono {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -458,7 +470,7 @@
 .chipOp {
   min-width: 0;
   overflow: hidden;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 11.5px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
@@ -471,7 +483,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 13px;
@@ -505,7 +517,7 @@
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
@@ -580,7 +592,7 @@
 
 .notice code,
 .code {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
 }
@@ -641,7 +653,7 @@
   margin: 2px 0 0;
   padding: 0;
   list-style: none;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
 }
@@ -701,7 +713,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
-  padding: var(--lfs-card-padding, 14px 16px);
+  padding: var(--lfs-card-padding, 16px);
   color: var(--lf-tone-danger-fg);
 }
 
@@ -919,7 +931,7 @@
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
@@ -1017,7 +1029,7 @@
 }
 
 .confirmMono input {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 13px;
 }
 

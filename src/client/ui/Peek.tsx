@@ -17,6 +17,8 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { IconChevronRightOutlineRegular, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { usePeekMotion } from './peek-motion.ts'
+import { useScrollFeedback } from './use-scroll-feedback.ts'
+import scrollCss from './scroll-feedback.module.css'
 import css from './peek.module.css'
 
 /** The page's dock: the element Peeks portal into, and a hold that opens it while a Peek is mounted. */
@@ -67,6 +69,7 @@ export interface PeekProps {
 }
 
 export function Peek({ label, icon, iconTone, iconDot, title, mono, state, sub, closeLabel, resizeLabel, onClose, onMove, actions, open, focusKey, className, data, children }: PeekProps): ReactNode {
+  const onScroll = useScrollFeedback()
   const slot = useContext(PeekSlot)
   const hold = slot?.hold
   useLayoutEffect(() => hold?.(), [hold])
@@ -85,9 +88,9 @@ export function Peek({ label, icon, iconTone, iconDot, title, mono, state, sub, 
     }
   }
   const panel = (
-    <aside ref={ref} className={clsx(css.peek, !slot && css.inline, className)} tabIndex={-1} aria-label={label} onKeyDown={onKeyDown} data-peek="" {...data}>
+    <aside ref={ref} onScroll={onScroll} className={clsx(css.peek, scrollCss.scroll, !slot && css.inline, className)} tabIndex={-1} aria-label={label} onKeyDown={onKeyDown} data-peek="" {...data}>
       <header className={css.head}>
-        <span className={css.icon} data-tone={iconTone} aria-hidden="true">{icon}{iconDot ? <span className={css.iconDot} data-tone={iconDot} /> : null}</span>
+        <span className={css.icon} data-tone={iconTone} aria-hidden="true">{icon}</span>
         <span className={css.titles}>
           <span className={css.titleRow}>
             <h2 className={css.title} data-mono={mono || undefined} title={title}>{title}</h2>
@@ -102,7 +105,7 @@ export function Peek({ label, icon, iconTone, iconDot, title, mono, state, sub, 
       {children}
       {actions || open ? (
         <div className={css.actions} data-peek-actions="">
-          {actions}
+          {actions && <div className={css.actionGroup}>{actions}</div>}
           {open ? (
             <button type="button" className={css.open} onClick={open.onClick} data-peek-open="">
               {open.label}<IconChevronRightOutlineRegular size={13} />
@@ -271,7 +274,6 @@ export function PeekItem({ icon, tone, name, mono, sub, meta, end, trailing, onC
   const body = (
     <>
       {icon ? <span className={css.itemIcon} aria-hidden="true">{icon}</span> : null}
-      {tone ? <span className={css.dot} data-tone={tone} aria-hidden="true" /> : null}
       {sub
         ? <span className={css.itemText}><span className={css.itemName} data-mono={mono || undefined}>{name}</span><span className={css.itemSub}>{sub}</span></span>
         : <span className={css.itemName} data-mono={mono || undefined}>{name}</span>}
@@ -308,7 +310,6 @@ export function PeekChip({ tone, label, dot, icon, mono, title }: {
 }): ReactNode {
   return (
     <span className={css.chip} data-tone={tone} data-mono={mono || undefined} title={title}>
-      {dot ? <span className={css.chipDot} aria-hidden="true" /> : null}
       {icon ? <span className={css.chipIcon} aria-hidden="true">{icon}</span> : null}
       {label}
     </span>

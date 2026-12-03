@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { sandboxStores } from '../machines/model.ts'
 import clsx from 'clsx'
-import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPlusOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesMaybe } from '../machines/context.tsx'
@@ -100,14 +100,15 @@ function StoresBoard(props: BoardProps): ReactNode {
       <div className={css.bar}>
         <div className={css.tiles} role="tablist" aria-label={t('msKindLabel')} onKeyDown={onKey}>
           {tiles.map((tile) => (
-            <button key={tile.kind} id={`lfs-ms-${scope}-${tile.kind}`} type="button" role="tab" className={css.tile}
-              aria-selected={kind === tile.kind} tabIndex={kind === tile.kind ? 0 : -1} aria-controls={`lfs-ms-${scope}-panel`}
-              onClick={() => setKind(tile.kind)} data-store-kind={tile.kind}
-              title={[tile.figure, words[tile.kind].note, tile.why].filter(Boolean).join(' · ')}>
-              <StoreGlyph kind={tile.kind} size={14} />
-              <span className={css.tileLabel}>{tile.label}</span>
-              <span className={css.tileFigure}>{tile.figure}</span>
-            </button>
+            <Tooltip key={tile.kind} label={[tile.figure, words[tile.kind].note, tile.why].filter(Boolean).join(' · ')} side="bottom" delayMs={160} portal>
+              <button id={`lfs-ms-${scope}-${tile.kind}`} type="button" role="tab" className={css.tile}
+                aria-selected={kind === tile.kind} tabIndex={kind === tile.kind ? 0 : -1} aria-controls={`lfs-ms-${scope}-panel`}
+                onClick={() => setKind(tile.kind)} data-store-kind={tile.kind}
+                aria-label={`${tile.label}, ${tile.figure}`}>
+                <StoreGlyph kind={tile.kind} size={14} />
+                <span className={css.tileLabel}>{tile.label}</span>
+              </button>
+            </Tooltip>
           ))}
         </div>
         <span className={css.barAction}>{words[kind].add}</span>
@@ -255,7 +256,6 @@ function SqliteHere({ machine, view, t, now, onOpenStore, stores, containerRef }
   ]
   return (
     <>
-      <p className={css.panelNote}>{mt('storesEntry')}</p>
       <div className={clsx(rowsCss.list, css.hereTable)} data-sqlite-here={machine} role="table" aria-label={t('sqlite')}>
         <div className={clsx(rowsCss.cols, css.hereCols)} role="row">
           {cols.map((col) => {

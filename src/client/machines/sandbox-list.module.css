@@ -46,6 +46,7 @@
 }
 
 .table {
+  font-family: inherit;
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -54,9 +55,9 @@
 }
 
 .table th {
-  padding: 10px 14px;
+  padding: 8px var(--lfs-list-inset);
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   font-weight: 400;
   text-align: left;
@@ -73,7 +74,7 @@
 }
 
 .table td {
-  padding: 11px 14px;
+  padding: 7px var(--lfs-list-inset);
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   vertical-align: middle;
   white-space: nowrap;
@@ -104,20 +105,12 @@
 }
 
 .row {
+  height: var(--lfs-list-row-height);
   cursor: pointer;
 }
 
 .row[data-clickable='false'] {
   cursor: default;
-}
-
-/* Attention rows: a 2px edge in the state's tone instead of a filled box. */
-.row[data-state='stopped'] td:first-child {
-  box-shadow: inset 2px 0 0 var(--lf-tone-danger-dot);
-}
-
-.row[data-state='machineDown'] td:first-child {
-  box-shadow: inset 2px 0 0 var(--dsw-alias-border-l4);
 }
 
 .row[data-state='deleting'] {
@@ -147,8 +140,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  box-sizing: border-box;
+  width: var(--lfs-list-icon);
+  height: var(--lfs-list-icon);
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
@@ -183,6 +177,12 @@
   flex: none;
 }
 
+.nameCell [data-sandbox-state] {
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 400;
+}
+
 .nameButton {
   min-width: 0;
   overflow: hidden;
@@ -193,7 +193,10 @@
   border-radius: var(--lf-radius-token);
   background: none;
   color: var(--dsw-alias-label-primary);
-  font: 500 13.5px/20px var(--ds-font-family-code);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -213,15 +216,14 @@
   gap: 2px 8px;
   margin-top: 2px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .branch {
   color: var(--dsw-alias-label-secondary);
-  font-family: var(--ds-font-family-code);
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .machineCell {
@@ -251,16 +253,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.changes::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin: 0 6px 1px 0;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--lf-tone-warning-dot);
-}
 
 .changes[data-left] {
   color: var(--lf-tone-warning-fg);
@@ -434,6 +426,38 @@
   color: var(--lf-tone-danger-fg);
 }
 
+/* The inventory's action cell spans the final two tracks for its inline buttons. */
+@container (min-width: 880px) {
+  .table[data-resource-columns] tr {
+    display: grid;
+    grid-template-columns: var(--lfs-resource-columns);
+    column-gap: var(--lfs-list-column-gap);
+    padding-inline: var(--lfs-list-inset);
+    align-items: center;
+    box-sizing: border-box;
+  }
+  .table[data-resource-columns] :is(th, td) {
+    min-width: 0;
+    padding-inline: 0;
+    border-bottom: 0;
+    text-align: start;
+  }
+  .table[data-resource-columns] :is(th, td):last-child {
+    grid-column: span 2;
+    width: auto;
+    text-align: end;
+  }
+  .table[data-resource-columns] thead tr,
+  .table[data-resource-columns] tbody tr:not(:last-child) {
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+  .table[data-resource-columns] tr[aria-selected] { background: var(--dsw-alias-interactive-bg-active); }
+  @media (hover: hover) {
+    .table[data-resource-columns] tr[data-clickable='true']:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  }
+  .table[data-resource-columns] .row td { background: transparent; }
+}
+
 @container (max-width: 600px) {
   .toolbar { gap: 10px 8px; }
   .toolbar > .search { order: 1; flex: 1 1 0; width: auto; min-width: 0; }
@@ -456,23 +480,20 @@
   .groupRow th { display: block; }
 
   .row {
+    height: auto;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     column-gap: 14px;
     row-gap: 6px;
-    padding: 10px 14px;
+    position: relative;
+    padding: 8px var(--lfs-list-inset);
     border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   }
   tbody:last-child .row:last-child { border-bottom: 0; }
   .row::after { content: ''; order: 2; flex-basis: 100%; height: 0; }
   .row td,
   .row td:last-child { padding: 0; border: 0; background: none; }
-  .row td:first-child,
-  .row[data-state='stopped'] td:first-child,
-  .row[data-state='machineDown'] td:first-child { box-shadow: none; }
-  .row[data-state='stopped'] { box-shadow: inset 2px 0 0 var(--lf-tone-danger-dot); }
-  .row[data-state='machineDown'] { box-shadow: inset 2px 0 0 var(--dsw-alias-border-l4); }
   @media (hover: hover) {
     .row[data-clickable='true']:hover { background: var(--dsw-alias-interactive-bg-hover); }
     .row[data-clickable='true']:hover td { background: none; }
@@ -499,6 +520,11 @@
     content: attr(data-label) ' ';
     color: var(--dsw-alias-label-tertiary);
   }
+  .row td[data-col='actions'] :has(> button[aria-haspopup='menu']) {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: var(--lfs-list-inset);
+  }
   .secondaryAct { display: none; }
 }
 
@@ -518,7 +544,6 @@
 
   .nameButton {
     min-height: var(--lfs-tap, 44px);
-    line-height: var(--lfs-tap, 44px);
   }
 
   .link {
@@ -530,25 +555,6 @@
   .staleMeta {
     font-size: 12px;
   }
-}
-
-/* the Peek's head line after the machine: what the Sandbox runs as, its image */
-.peekSubPart {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.peekSubPart::before {
-  content: '·';
-  margin-inline-end: 4px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.peekSubPart[data-mono] {
-  font-family: var(--ds-font-family-code);
-  font-size: 11.5px;
 }
 
 /* a Peek Workspace's second line: project · Branch · Commit (the Commit leaves a narrow Peek) */
@@ -570,12 +576,16 @@
 
 .wsSubPart[data-mono] {
   display: block;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 11px;
 }
 
 .wsSubPart[data-commit] {
   flex: none;
+}
+
+@container (max-width: 480px) {
+  .nameButton { font-size: 14px; }
 }
 
 @container (max-width: 440px) {

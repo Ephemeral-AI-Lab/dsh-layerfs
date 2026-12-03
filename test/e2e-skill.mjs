@@ -92,7 +92,7 @@ try {
   const scratch = join(fixtureRoot, `scratch-${tag}`)
   mkdirSync(scratch, { recursive: true })
   await page.getByRole('button', { name: /^Scratch folder:/ }).click()
-  await page.getByRole('menuitem', { name: 'Enter a folder path…' }).click()
+  await page.getByRole('menuitem', { name: 'Enter a folder path' }).click()
   await page.getByRole('textbox', { name: 'Local folder path' }).fill(scratch)
   await page.getByRole('button', { name: 'Select folder', exact: true }).click()
   await until('scratch selected', async () => (await must('session.place', { sessionId: placed.sessionId })).place?.scratch === scratch)

@@ -131,7 +131,7 @@ await main('e2e-inspect-files-axe', async ({ run, page }) => {
     await openFiles(page, m)
     await scan(`machine ${m.name} Files, LayerFS folders`)
     if ((await filesState(page)).views.length === 2) {
-      await switchView(page, 'Whole filesystem (/)')
+      await switchView(page, 'Whole filesystem')
       await toggle(page, '/etc')
       await scan(`machine ${m.name} Files, Whole filesystem with locked, system and link rows`)
       await goPath(page, '/nope/not/here')
@@ -200,7 +200,7 @@ await main('e2e-inspect-files-axe', async ({ run, page }) => {
       if (T.wholeMachine.name) {
         await narrowTo(T.wholeMachine)
         await noScroll('the machine\'s roots with the view switch')
-        await switchView(page, 'Whole filesystem (/)')
+        await switchView(page, 'Whole filesystem')
         await noScroll('Whole filesystem')
         await switchView(page, 'LayerFS folders')
         await shot(page, 'inspect-files-s6-machine')

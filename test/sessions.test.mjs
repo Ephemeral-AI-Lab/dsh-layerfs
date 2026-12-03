@@ -1038,7 +1038,7 @@ test('classifyStore: the 2.0 six states: blocked and broken are unavailable, bus
   const noLogin = S.classifyStore({ store: 'old', engine: 'postgresql', state: 'broken', reason: 'failed', password_saved: false, fix: 'layerfs store connect old postgresql://db/old --user <user> --password-stdin' })
   assert.equal(noLogin.state, 'unavailable')
   assert.equal(noLogin.failure?.code, 'pg_no_login')
-  assert.match(noLogin.reason, /PostgreSQL Store old has no saved password; give one with Edit connection… on its Store page/)
+  assert.match(noLogin.reason, /PostgreSQL Store old has no saved password; give one with Edit connection on its Store page/)
   assert.doesNotMatch(noLogin.reason, /file of Store|Storage page/i)
   const priv = S.classifyStore({ store: 'billing', engine: 'postgresql', state: 'broken', reason: 'unreachable', message: 'role app lacks USAGE on schema layerfs (2 privilege(s) missing in all)' })
   assert.equal(priv.failure?.code, 'pg_privilege')

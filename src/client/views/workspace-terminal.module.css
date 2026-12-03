@@ -26,7 +26,7 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  padding: 0 6px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -55,7 +55,7 @@
   box-sizing: border-box;
   width: 100%;
   max-height: 300px;
-  padding: 10px 10px 8px;
+  padding: 10px;
   overflow-y: auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
@@ -71,7 +71,7 @@
 
 .command, .output {
   margin: 0;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -81,7 +81,7 @@
 .output { max-height: 180px; overflow-y: auto; color: var(--dsw-alias-label-secondary); }
 .outputBad { color: var(--lf-tone-danger-fg); }
 
-.waiting { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }
+.waiting { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-family: var(--dsw-font-s-14-font-family, inherit); }
 .cursor { width: 6px; height: 11px; background: var(--lane, var(--dsw-alias-label-secondary)); opacity: 0.7; }
 
 

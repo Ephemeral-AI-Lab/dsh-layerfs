@@ -210,7 +210,7 @@ export function BackUpDialog({ api, t, view, onClose, done, onDialog, store: s, 
   const fileHint = state === 'missing' ? t('bkNewNameHint') : needsNew && linkFile ? t('bkConflictNameHint', { file: linkFile }) : t('fileNameHint')
   return (
     <FormModal open onClose={onClose} t={t} title={t('backupTitle', { store: s.name })}
-      description={s.size ? t('bkPick', { size: bytes(s.size.bytes) }) : t('bkPickNoSize')}
+      description={s.size ? t('bkPick', { size: bytes(s.size.bytes) }) : undefined}
       action={chosen ? t('bkBackUpTo', { bucket: chosen }) : t('backup')} valid={!!target && !fileError}
       submit={() => api.call('POST', `/api/stores/${enc(s.name)}/backup`, { bucket: chosen, ...(typed ? { file: typed } : linkFile ? { file: linkFile } : {}) }).then(done)}>
       <div className={css.servers} role="radiogroup" aria-label={t('bucket')}>

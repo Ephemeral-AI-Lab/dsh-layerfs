@@ -767,7 +767,7 @@ export function bytes(n: number | null | undefined): string {
 
 /** A Docker image digest cut to its first twelve hex digits; an archive path to its file name. */
 export const shortImage = (ref: string | null | undefined): string =>
-  !ref ? '—' : ref.startsWith('/') ? ref.slice(ref.lastIndexOf('/') + 1) : ref.replace(/^(sha256:)?([0-9a-f]{12})[0-9a-f]+$/, (_, p: string | undefined, h: string) => `${p ?? ''}${h}…`)
+  !ref ? '—' : ref.startsWith('/') ? ref.slice(ref.lastIndexOf('/') + 1) : ref.replace(/^(sha256:)?([0-9a-f]{12})[0-9a-f]+$/, (_, p: string | undefined, h: string) => `${p ?? ''}${h}`)
 
 /**
  * The sqlite Stores a machine holds: every store.list row on it (the record's

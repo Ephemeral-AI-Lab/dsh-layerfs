@@ -5,6 +5,7 @@
  * from the `layerfs/events` stream. Pages receive one `LayerfsApi` through
  * their slot `inject`; nothing here is a module-level singleton.
  */
+import type { DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 import { SHARE_INVALIDATION } from './invalidation.ts'
 import { forgetPaintHints, PAINT_HINT_EVENTS } from './ui/paint-hints.ts'
 
@@ -68,6 +69,7 @@ export interface LayerfsApi {
   /** Currently displayed conversation, including project-owned sessions. */
   selectedSessionId(): string | undefined
   /** Public DSH directory dialog; null when cancelled. */
+  listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>
   pickDirectory(): Promise<string | null>
   /** Open a project-owned session using the selected local workspace as scratch. */
   /** `machine`: where a PostgreSQL project's Sandbox runs (the person's pick; else the host's default, placement.ts). */
@@ -611,6 +613,17 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
     openWorkspace: (id) => nav.openWorkspace(id),
     openSession: (id) => nav.openSession(id),
     selectedWorkspaceId,
+    listDirectory: async (path, signal) => {
+      const picker = workspace()
+      if (!picker?.listDirectory) throw new HostError('native-picker', 'Directory browsing is unavailable', 0)
+      try { return await picker.listDirectory(path, signal) }
+      catch (error) {
+        if ((error as { rpcError?: { code?: string } })?.rpcError?.code === 'directory-picker/unavailable') {
+          throw new HostError('native-picker', 'This host uses its native folder picker', 0)
+        }
+        throw error
+      }
+    },
     pickDirectory: async () => {
       const picker = workspace()
       if (!picker?.pickDirectory) throw new HostError('no-picker', 'The local folder picker is unavailable', 0)

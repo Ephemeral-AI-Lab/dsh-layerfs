@@ -210,6 +210,7 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
         machineTitle: m ? m.name : c.input.machine,
         machineOs: m ? glyphOs(m, fleet) : undefined,
         createdAt: c.startedAt,
+        lastActiveAt: c.updatedAt,
         synthetic: true,
       }
     })
@@ -217,13 +218,15 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
       const m = sb.machine ? machineByName.get(sb.machine) : undefined
       return {
         sandbox: sb,
+        lastActiveAt: creations[sb.name]?.updatedAt,
+        createdAt: creations[sb.name]?.startedAt,
         machine: m ?? null,
         machineTitle: m ? m.name : sb.machine ?? undefined,
         machineOs: m ? glyphOs(m, fleet) : undefined,
       }
     })
     return [...createRows, ...recordRows]
-  }, [fleet, summary.activeCreating, summary.keptRecords, machineByName])
+  }, [fleet, summary.activeCreating, summary.keptRecords, machineByName, creations])
 
   useEffect(() => {
     if (selectedMachine && (allRows.length === 0 || !machineByName.has(selectedMachine))) {
@@ -312,7 +315,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
       <MachineEmpty
         icon={<SandboxGlyph size={22} />}
         title={t('noMachineTitle')}
-        body={t('noMachineBody')}
         action={onOpenMachines ? (
           <Button variant="outline" size="sm" onClick={onOpenMachines}>{t('panel')}</Button>
         ) : undefined}

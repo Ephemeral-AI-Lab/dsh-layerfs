@@ -54,7 +54,7 @@ await build({
       "export { locales } from './src/client/machines/locale.ts'",
       "export { SandboxState } from './src/client/machines/SandboxState.tsx'",
       "export { TabBar, tabName } from './src/client/ui/TabBar.tsx'",
-      "export { TabWarnings, TabWarningCount, tabWithWarnings, tabWarningHint, sandboxTabWarnings, machineTabWarnings, tipSandboxesLabel, tipMachinesLabel, formatWarningNames } from './src/client/machines/TabWarnings.tsx'",
+      "export { TabWarnings, tabWithWarnings, tabWarningHint, sandboxTabWarnings, machineTabWarnings, tipSandboxesLabel, tipMachinesLabel, formatWarningNames } from './src/client/machines/TabWarnings.tsx'",
     ].join('\n'),
     resolveDir: root,
     loader: 'tsx',
@@ -132,7 +132,7 @@ test('sandboxState synthesizes every input combination into the five UI states (
   assert.equal(M.sandboxState({ state: 'future_paused' }, 'ready'), 'future_paused')
 })
 
-test('SandboxState renders dot + text in the same state tone and handles raw unknown states', () => {
+test('SandboxState renders a progress indicator only for ongoing operations and handles raw unknown states', () => {
   const cases = [
     ['running', 'success', 'done', '运行中', 'Running'],
     ['stopped', 'danger', 'error', '意外停止', 'Stopped unexpectedly'],
@@ -148,7 +148,7 @@ test('SandboxState renders dot + text in the same state tone and handles raw unk
     if (dot === 'ongoing') {
       assert.match(zhHtml, /data-state-dot="ongoing"/)
     } else {
-      assert.match(zhHtml, new RegExp(`data-state="${dot}"[^>]*aria-hidden="true"`))
+      assert.doesNotMatch(zhHtml, /data-state-dot=|class="[^"]*chipDot/)
     }
     assert.ok(zhHtml.includes(`>${zhWord}</span>`), zhHtml)
 
@@ -215,7 +215,7 @@ test('sandboxTabWarnings, machineTabWarnings, hint wording, and >3 names truncat
   const manyZh = M.sandboxTabWarnings(manyStopped, machines, zhT)
   const manyEn = M.sandboxTabWarnings(manyStopped, machines, enT)
   assert.equal(manyZh[0].line, '5 个意外停止：s1、s2、s3 等')
-  assert.equal(manyEn[0].line, '5 stopped unexpectedly: s1, s2, s3, …')
+  assert.equal(manyEn[0].line, '5 stopped unexpectedly: s1, s2, s3 and others')
 
   // Clean tabs have no hint and numeric count
   const cleanTab = M.tabWithWarnings({ key: 'sandboxes', label: 'Sandbox', total: 2, warnings: [], t: zhT })
@@ -251,8 +251,8 @@ test('tabWithWarnings integrates with TabBar and TabWarnings without altering Ta
   )
   assert.match(html, /data-tab-tip-host/)
   assert.match(html, /data-key="sandboxes"/)
-  assert.match(html, /data-kind="stopped"/)
-  assert.match(html, /<b>1<\/b>/)
+  assert.doesNotMatch(html, /data-kind="stopped"/)
+  assert.doesNotMatch(html, /<b>1<\/b>/)
   assert.match(html, /共 2 个；1 个意外停止：abc-2/)
 })
 

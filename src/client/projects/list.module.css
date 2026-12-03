@@ -522,7 +522,7 @@
 /* A project LayerFS no longer has: dimmed, with a small Removed tag. */
 .tag {
   flex: none;
-  padding: 0 6px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);

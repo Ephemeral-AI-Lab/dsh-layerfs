@@ -22,7 +22,7 @@ export function SetupCard({ s, t, first }: { s: SetupStatus, t: SetupModalT, fir
       <span className={css.cardTile} aria-hidden="true"><LayerfsGlyph size={22} /></span>
       <span className={css.lineText}>
         <h2 className={css.cardTitle}>{first ? t('cardSetupTitle') : t('cardFinishTitle')}</h2>
-        <span className={css.lineSub}>{first ? t('cardSetupBody') : t('cardFinishBody', { what: missingWords(s, t) ?? '' })}</span>
+        {!first && <span className={css.lineSub}>{t('cardFinishBody', { what: missingWords(s, t) ?? '' })}</span>}
       </span>
       <span className={css.lineActions}>
         <Button variant="primary" size="sm" onClick={() => setupDialog.open(s.needs.includes('folder') && s.runtime.ok ? 'folder' : 'runtime')}>{t('openSetup')}</Button>

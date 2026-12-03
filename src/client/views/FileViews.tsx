@@ -65,7 +65,6 @@ export function Gate({ state, t, children }: {
     return (
       <div className={clsx(css.frame, css.empty)}>
         <p className={css.emptyTitle}>{t('notProjectTitle')}</p>
-        <p className={css.emptyBody}>{t('notProjectBody')}</p>
       </div>
     )
   }

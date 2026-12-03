@@ -8,9 +8,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  /* inline only: a page's own top inset (its className) is kept */
-  margin-inline: -4px;
-  padding: 0 4px;
+  margin-block-start: var(--lfs-page-tabs-inset);
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-base);
 }
@@ -108,7 +106,7 @@
 
 .count {
   min-width: 18px;
-  padding: 0 6px;
+  padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-interactive-bg-hover);

@@ -29,12 +29,35 @@
   min-width: 180px;
 }
 
+.writesOnly {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 10px;
+  gap: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .writesOnly:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  padding: 2px 4px 2px 10px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -99,8 +122,8 @@
 }
 
 /* Fixed content widths (plus 24px padding); the command takes the rest. */
-.wTime { width: 84px; }
-.wClient { width: 48px; }
+.wTime { width: 72px; }
+.wClient { width: 60px; }
 .wOutcome { width: 88px; }
 .wMs { width: 64px; }
 .wSaved { width: 132px; }
@@ -149,7 +172,7 @@
 }
 
 .num {
-  text-align: right !important;
+  text-align: start;
   font-variant-numeric: tabular-nums;
 }
 
@@ -167,7 +190,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 20px;
 }
@@ -197,7 +220,7 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
 .duration {
@@ -217,7 +240,7 @@
 }
 
 .hex {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -341,7 +364,7 @@
   max-width: min(640px, var(--dsh-anchored-max-width, calc(100vw - 24px)));
   max-height: min(320px, var(--dsh-anchored-max-height, 50vh));
   overflow: auto;
-  padding: 10px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-float);
   background: var(--dsw-alias-bg-layer-2);
@@ -351,7 +374,7 @@
 
 .popoverText {
   display: block;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   white-space: pre-wrap;
@@ -401,7 +424,7 @@ div.detailModal {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 15px;
   line-height: 24px;
   font-weight: 600;
@@ -471,11 +494,11 @@ div.detailModal {
   max-height: 320px;
   margin: 0;
   overflow: auto;
-  padding: 10px 12px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-primary);
@@ -504,7 +527,7 @@ div.detailModal {
 }
 
 .fullHex {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   overflow-wrap: anywhere;
   user-select: all;
@@ -582,7 +605,7 @@ div.detailModal {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -591,7 +614,7 @@ div.detailModal {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px 14px;
+  padding: 12px;
   border: 0.5px dashed var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
 }

@@ -414,7 +414,6 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   return (
     <form className={clsx(css.newForm, hideTitle && css.newFormBare)} data-mount-form onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
       {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
-      {machine && <p className={css.newIntro}>{t('mountIntro', { machine })}</p>}
       {shownRecents.length > 0 && (
         <Field label={t('mountRecent')}>
           <div className={css.recentChips} data-mount-recents>

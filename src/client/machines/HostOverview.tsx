@@ -81,7 +81,6 @@ export function RunningHereCard({ m, view, env, onNewMachine }: { m: MachineInfo
     <Card className={css.ovUsage} data-running-here={m.name}>
       <header className={css.ovUsageHead}>
         <h3 className={css.columnTitle}>{t('hoRunningHere')}</h3>
-        <span className={css.sbovHint}>{t('hoRunningHereHint')}</span>
         <span className={css.columnSpacer} />
         {hostMode && (
           <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={() => setMounting(true)} data-host-overview-mount>{t('hoMountWorkspace')}</Button>
@@ -107,7 +106,7 @@ export function RunningHereCard({ m, view, env, onNewMachine }: { m: MachineInfo
                 <span className={css.sbovMuted} title={ws.project ?? undefined}>{ref ? ref.name : '—'}</span>
                 <span className={css.sbovMuted}>{n == null ? '—' : n > 0 ? t('hoUncommittedN', { n: n.toLocaleString() }) : t('hoClean')}</span>
                 <span className={css.sbovDaemonState} data-state={state ?? 'ended'} data-ws-daemon={state ?? 'none'}>
-                  <i aria-hidden="true" />{t(state === 'running' ? 'hoDaemonRuns' : state === 'starting' ? 'sbovDaemonStarting' : 'hoNoDaemon')}
+                  {t(state === 'running' ? 'hoDaemonRuns' : state === 'starting' ? 'sbovDaemonStarting' : 'hoNoDaemon')}
                 </span>
               </div>
             )

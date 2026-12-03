@@ -110,7 +110,7 @@ export default [
   {
     file: 'entry-project-pick',
     run: async (page, h) => {
-      await newMenu(page, h, 'Other project…'); await dialog(page).getByText('handbook').first().waitFor({ timeout: 15000 })
+      await newMenu(page, h, 'Other project'); await dialog(page).getByText('handbook').first().waitFor({ timeout: 15000 })
       await dialog(page).getByText('handbook', { exact: true }).first().hover(); await h.wait(500) // the gear shows on hover
     },
     callouts: [
@@ -123,7 +123,7 @@ export default [
   {
     file: 'entry-project-configure',
     run: async (page, h) => {
-      await newMenu(page, h, 'Other project…'); await dialog(page).getByText('handbook').first().waitFor({ timeout: 15000 })
+      await newMenu(page, h, 'Other project'); await dialog(page).getByText('handbook').first().waitFor({ timeout: 15000 })
       await dialog(page).getByRole('button', { name: 'Set up handbook' }).click(); await h.wait(2500)
     },
     callouts: [
@@ -166,8 +166,8 @@ export default [
   },
   {
     file: 'entry-project-import',
-    run: async (page, h) => { await newMenu(page, h, 'Import a folder…') },
-    callouts: [(p) => dialog(p).getByRole('button', { name: 'Browse…' }), (p) => dialog(p).getByRole('button', { name: 'Import and open' })],
+    run: async (page, h) => { await newMenu(page, h, 'Import a folder') },
+    callouts: [(p) => dialog(p).getByRole('button', { name: 'Browse' }), (p) => dialog(p).getByRole('button', { name: 'Import and open' })],
   },
   {
     file: 'entry-center-rail',

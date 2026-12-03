@@ -62,7 +62,7 @@ export default [
     run: menu,
     clip: (p) => p.getByRole('menu'), pad: 60 },
   { file: 'sandbox-delete',
-    run: async (page, h) => { await menu(page, h); await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click(); await h.wait(800) },
+    run: async (page, h) => { await menu(page, h); await page.getByRole('menuitem', { name: 'Delete', exact: true }).click(); await h.wait(800) },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'sandbox-workspaces',
     run: async (page, h) => {
