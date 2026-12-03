@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doctor page mockup (dsh-layerfs#76)</title>
+<style>
+:root{
+  --canvas:#F7F6F2; --card:#FFFFFF; --line:rgba(20,20,19,.08); --line-2:rgba(20,20,19,.14);
+  --ink:#1F1F1E; --ink-2:#5F5E5A; --ink-3:#8A8984;
+  --ok:#15803D; --bad:#D41414; --warn:#B45309; --hollow:#9A9DA3; --link:#2F5FCF;
+  --bad-bg:#FDF3F2; --warn-bg:#FBF5EA; --hover:rgba(20,20,19,.04); --sel:rgba(20,20,19,.07);
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/20px Inter,"PingFang SC",-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.page{max-width:1180px;margin:0 auto;padding:32px 28px 64px;display:grid;grid-template-columns:268px minmax(0,1fr);gap:24px;align-items:start}
+svg.i{width:16px;height:16px;flex:none;color:var(--ink-2)}
+.rail{position:sticky;top:24px}
+.rail .grp{font-size:12px;color:var(--ink-3);margin:18px 10px 4px}
+.item{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;cursor:pointer;transition:background .15s;user-select:none}
+.item:hover{background:var(--hover)}
+.item.sel{background:var(--sel)}
+.item .t{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.item .t b{font-weight:500}
+.item .t span{color:var(--ink-3);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+.item.home{height:52px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:6px}
+.item.home.sel{border-color:var(--line-2);background:var(--card);box-shadow:0 0 0 1px var(--line-2)}
+.item.home .t{flex-direction:column;align-items:flex-start;gap:0}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)} .dot.warn{background:var(--warn)} .dot.nc{border:1.5px solid var(--hollow)}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:14px;min-height:560px}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px 18px;border-bottom:1px solid var(--line)}
+.ph .tt{font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.015em}
+.ph .mm{color:var(--ink-2);font-size:13px;margin-top:2px}
+.ph .rt{display:flex;align-items:center;gap:14px}
+.st{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st.ok{color:var(--ok)} .st.bad{color:var(--bad)} .st.warn{color:var(--warn)} .st.nc{color:var(--ink-3)}
+.btn{height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:500 13px/1 inherit;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:background .15s;white-space:nowrap}
+.btn:hover{background:#F3F2EE}
+.btn.primary{background:#1F1F1E;border-color:#1F1F1E;color:#fff}
+.btn.primary:hover{background:#3A3A38}
+.btn.primary svg.i{color:#fff}
+.btn.sm{height:26px;padding:0 10px;font-size:12px;border-radius:7px}
+.sec{font-size:12px;color:var(--ink-3);padding:18px 22px 6px}
+.row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:42px;padding:0 22px;border-top:1px solid var(--line)}
+.sec + .row{border-top:none}
+.row .n{display:flex;align-items:baseline;gap:10px;min-width:0}
+.row .n b{font-weight:500;white-space:nowrap}
+.row .n code{font-family:var(--mono);font-size:12.5px}
+.row .n span{color:var(--ink-3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .r{display:flex;align-items:center;gap:12px}
+.row.link{cursor:pointer;transition:background .15s}
+.row.link:hover{background:var(--hover)}
+.row .go{width:14px;height:14px;color:var(--ink-3)}
+.fd{margin:-2px 22px 12px 50px;padding:10px 14px 12px;background:var(--bad-bg);border:1px solid rgba(212,20,20,.10);border-radius:10px}
+.fd.warn{background:var(--warn-bg);border-color:rgba(180,83,9,.14)}
+.fd .msg{font-size:13.5px}
+.fd .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:5px;font-size:12px;color:var(--ink-2)}
+.fd code{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.fd .act{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--ink-2)}
+.safety{color:var(--warn);display:inline-flex;align-items:center;gap:5px;font-size:12px}
+.safety svg.i{width:14px;height:14px;color:var(--warn)}
+.blk{color:var(--ink-3);font-size:13px}
+.blk a,.path a{color:var(--link);text-decoration:none;cursor:pointer}
+.prob{padding:12px 22px;border-top:1px solid var(--line)}
+.sec + .prob{border-top:none}
+.prob .path{font-size:12.5px;color:var(--ink-3)}
+.prob .line{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2px}
+.prob .line .msg{font-size:13.5px}
+.vfy{opacity:0;transition:opacity .15s}
+.row:hover .vfy{opacity:1}
+.empty{padding:22px;color:var(--ink-3);font-size:13px}
+.dot.note{background:#3767D6} .st.note{color:#3767D6}
+.btn.danger{background:var(--warn);border-color:var(--warn);color:#fff}
+.row .n code.ck{font-size:12px;color:var(--ink-3)}
+.spin{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--line-2);border-top-color:var(--ink-2);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="machine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+  <symbol id="sandbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="bucket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2v2M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+</svg>
+
+<div class="page">
+  <nav class="rail" id="rail"></nav>
+  <main class="pane" id="pane"></main>
+</div>
+
+<script>
+const ic = (id, cls='i') => `<svg class="${cls}"><use href="#${id}"/></svg>`
+const WORD = {ok:'OK', bad:'Error', warn:'Warning', note:'Notice', nc:'Not checked'}
+const st = (s, label) => `<span class="st ${s}"><span class="dot ${s}"></span>${label ?? WORD[s]}</span>`
+
+// Each node: its own verdict (first row, "This …") and its children by kind.
+// Header status = the node's rollup. Rail dot = rollup.
+const P = {
+  home: {icon:'home', title:'Home', meta:'LayerFS 2.0.0 · ~/.layerfs/home · checked 2 min ago in 3.1 s', s:'bad', label:'3 errors',
+    body:[
+      {sec:'Problems'},
+      {prob:true, path:[['sandbox:work','Sandbox work'],[null,'Workspace ft-src']], msg:'The Workspace keeps a commit whose outcome is not known.', s:'bad'},
+      {prob:true, path:[['sandbox:dev','Sandbox dev'],[null,'daemon for lab']], msg:'Its Store session is stale, so it cannot read Store lab.', s:'bad'},
+      {prob:true, path:[['store:lab','Store lab']], msg:'A mount holder of Sandbox s1 is no longer live.', s:'bad', fix:'Settle and release'},
+      {sec:'This home'},
+      {n:'Home', m:'records, layout and free space', s:'ok'},
+    ]},
+  'machine:macos-host': {grp:'Machines', icon:'machine', title:'macos-host', sub:'this computer', meta:'native · this computer', s:'ok',
+    body:[
+      {sec:'This machine'},
+      {n:'macos-host', m:'running', s:'ok'},
+      {sec:'Sandboxes'},
+      {go:'sandbox:host', n:'host', m:'1 Workspace', s:'ok'},
+      {sec:'Stores here'},
+      {go:'store:local', n:'local', m:'sqlite · 1 project', s:'ok'},
+    ]},
+  'machine:docker': {grp:'Machines', icon:'machine', title:'docker', sub:'Docker Desktop', meta:'Docker Desktop · running', s:'bad', label:'2 errors',
+    body:[
+      {sec:'This machine'},
+      {n:'docker', m:'running', s:'ok'},
+      {sec:'Worker'},
+      {n:'worker', m:'this build', s:'ok'},
+      {sec:'Sandboxes'},
+      {go:'sandbox:work', n:'work', m:'3 Workspaces', s:'bad', label:'1 error'},
+      {go:'sandbox:dev', n:'dev', m:'2 Workspaces', s:'bad', label:'1 error'},
+      {sec:'Stores here'},
+      {go:'store:scratch', n:'scratch', m:'sqlite · 2 projects', s:'ok'},
+      {sec:'Reaches'},
+      {go:'store:lab', n:'Store lab', m:'PostgreSQL', s:'ok'},
+    ]},
+  'machine:lima1': {grp:'Machines', icon:'machine', title:'lima1', sub:'stopped', meta:'Lima · stopped', s:'note', label:'1 notice',
+    body:[
+      {sec:'This machine'},
+      {n:'lima1', m:'the VM is stopped', s:'note', code:'machine.provider'},
+      {sec:'Sandboxes'},
+      {empty:'None.'},
+    ]},
+  'store:lab': {grp:'Stores', icon:'store', title:'lab', sub:'postgresql', meta:'PostgreSQL · 3 projects', s:'bad', label:'1 error', verify:true,
+    body:[
+      {sec:'This Store'},
+      {n:'lab', m:'mount holders', s:'bad',
+        fd:{msg:'A mount holder of Sandbox s1 is no longer live and blocks compaction.', code:'store.mount_holders', ev:'lab/layerfs · branch s1-fix · op 7f3c21',
+            fix:'Settle and release', safety:'Disruptive', impact:'ends that mount admission'}},
+      {sec:'Reached from'},
+      {go:'machine:docker', n:'docker', m:'store_reach', s:'ok'},
+      {sec:'Projects'},
+      {n:'lab/layerfs', mono:true, m:'main 3208d8', s:'ok', vfy:true},
+      {n:'lab/layerfs-target', mono:true, m:'base · mac-base', s:'ok', vfy:true},
+      {n:'lab/dsh-layerfs', mono:true, m:'main 326f07', s:'ok', vfy:true},
+    ]},
+  'store:local': {grp:'Stores', icon:'store', title:'local', sub:'sqlite · macos-host', meta:'sqlite on macos-host · 1 project', s:'ok', verify:true,
+    body:[
+      {sec:'This Store'},
+      {n:'local', m:'format 3', s:'ok'},
+      {sec:'Projects'},
+      {n:'local/shop', mono:true, m:'main 9a01c2', s:'ok', vfy:true},
+    ]},
+  'store:scratch': {grp:'Stores', icon:'store', title:'scratch', sub:'sqlite · docker', meta:'sqlite on docker · 2 projects', s:'ok', verify:true,
+    body:[
+      {sec:'This Store'},
+      {n:'scratch', m:'format 3', s:'ok'},
+      {sec:'Projects'},
+      {n:'scratch/a', mono:true, m:'main 11f0e9', s:'ok', vfy:true},
+      {n:'scratch/b', mono:true, m:'main 7d2c44', s:'ok', vfy:true},
+    ]},
+  'sandbox:host': {grp:'Sandboxes', icon:'sandbox', title:'host', sub:'macos-host', meta:'on macos-host · host mounts', s:'ok',
+    body:[
+      {sec:'This Sandbox'},
+      {n:'host', m:'running', s:'ok'},
+      {sec:'Daemons'},
+      {n:'Daemon for local', m:'ready', s:'ok'},
+      {sec:'Workspaces'},
+      {n:'shop', mono:true, m:'local/shop · main', s:'ok'},
+    ]},
+  'sandbox:work': {grp:'Sandboxes', icon:'sandbox', title:'work', sub:'docker', meta:'on docker · layerfs-lab-dev:1.85.1 · running', s:'bad', label:'1 error',
+    body:[
+      {sec:'This Sandbox'},
+      {n:'work', m:'running', s:'ok'},
+      {sec:'Daemons'},
+      {n:'Daemon for lab', m:'ready', s:'ok'},
+      {sec:'Workspaces'},
+      {n:'ft-src', mono:true, m:'lab/layerfs · ft', s:'bad',
+        fd:{msg:'The Workspace keeps a commit whose outcome is not known.', code:'workspace.activity', ev:'op 7f3c21 · since 10:42', nofix:'No fix yet: no call gives up custody (#747).'}},
+      {n:'dc-src', mono:true, m:'lab/layerfs · dc', s:'ok'},
+      {n:'dc-target', mono:true, m:'lab/layerfs-target · dc', s:'ok'},
+    ]},
+  'sandbox:dev': {grp:'Sandboxes', icon:'sandbox', title:'dev', sub:'docker', meta:'on docker · layerfs-lab-dev:1.85.1 · running', s:'bad', label:'1 error',
+    body:[
+      {sec:'This Sandbox'},
+      {n:'dev', m:'running', s:'ok'},
+      {sec:'Daemons'},
+      {n:'Daemon for lab', m:'session stale', s:'bad',
+        fd:{msg:'Its Store session is stale, so it cannot read Store lab.', code:'daemon.store_session', ev:'Store lab · stale', nofix:'No fix yet: removing the Sandbox leaves its mount holder (#748).'}},
+      {sec:'Workspaces'},
+      {blk:'Not checked: blocked by the daemon for lab'},
+    ]},
+  'bucket:r2-main': {grp:'Buckets', icon:'bucket', title:'r2-main', sub:'Cloudflare R2', meta:'Cloudflare R2', s:'ok',
+    body:[
+      {sec:'This bucket'},
+      {n:'r2-main', m:'one signed request', s:'ok'},
+    ]},
+}
+
+let sel = 'home', confirm = false, verifying = null
+function rail(){
+  let h = '', g = null
+  for (const [k, p] of Object.entries(P)) {
+    if (k === 'home') {
+      h += `<div class="item home ${sel===k?'sel':''}" data-k="home">${ic('home')}<div class="t"><b>Home</b><span>~/.layerfs/home · 2.0.0</span></div><span class="dot ${p.s}"></span></div>`
+      continue
+    }
+    if (p.grp !== g) { g = p.grp; h += `<div class="grp">${g}</div>` }
+    h += `<div class="item ${sel===k?'sel':''}" data-k="${k}">${ic(p.icon)}<div class="t"><b>${p.title}</b><span>${p.sub ?? ''}</span></div><span class="dot ${p.s}"></span></div>`
+  }
+  document.getElementById('rail').innerHTML = h
+}
+function fd(f){
+  let act
+  if (f.nofix) act = `<span>${f.nofix}</span>`
+  else if (confirm) act = `<span class="safety">${ic('alert')}${f.safety}: ${f.impact}.</span><button class="btn sm" data-a="no">Cancel</button><button class="btn sm danger" data-a="no">${f.fix}</button>`
+  else act = `<button class="btn sm" data-a="fix">${f.fix}</button><span class="safety">${ic('alert')}${f.safety}</span>`
+  return `<div class="fd"><div class="msg">${f.msg}</div><div class="meta"><code>${f.code}</code><span>${f.ev}</span></div><div class="act">${act}</div></div>`
+}
+function head(p){
+  if (verifying === sel)
+    return `<span class="st nc"><span class="spin"></span>Verifying · structural · 2 of 3</span><button class="btn" data-a="cancel">Cancel</button>`
+  return `${st(p.s, p.label)}${p.verify?'<button class="btn" data-a="verify">Verify data</button>':''}<button class="btn primary">${ic('check')}Check</button>`
+}
+function pane(){
+  const p = P[sel]
+  let h = `<div class="ph"><div style="display:flex;gap:12px;align-items:center">${ic(p.icon)}<div><div class="tt">${sel==='home'?'Home':p.title}</div><div class="mm">${p.meta}</div></div></div>
+    <div class="rt">${head(p)}</div></div>`
+  for (const r of p.body) {
+    if (r.sec) { h += `<div class="sec">${r.sec}</div>`; continue }
+    if (r.empty) { h += `<div class="empty">${r.empty}</div>`; continue }
+    if (r.blk) { h += `<div class="row"><span class="dot nc"></span><div class="blk">${r.blk}</div><span></span></div>`; continue }
+    if (r.prob) {
+      const path = r.path.map(([k, t]) => k ? `<a data-k="${k}">${t}</a>` : t).join(' › ')
+      h += `<div class="prob"><div class="path">${path}</div><div class="line"><span class="msg">${r.msg}</span>${st(r.s)}</div></div>`
+      continue
+    }
+    const name = r.mono ? `<code>${r.n}</code>` : `<b>${r.n}</b>`
+    const code = r.code ? `<code class="ck">${r.code}</code>` : ''
+    h += `<div class="row ${r.go?'link':''}" ${r.go?`data-k="${r.go}"`:''}><span class="dot ${r.s}"></span><div class="n">${name}<span>${r.m}</span>${code}</div>
+      <div class="r">${r.vfy?'<button class="btn sm vfy">Verify data</button>':''}${st(r.s, r.label)}${r.go?ic('go','go'):''}</div></div>`
+    if (r.fd) h += fd(r.fd)
+  }
+  document.getElementById('pane').innerHTML = h
+}
+function render(){ rail(); pane() }
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-a]')
+  if (a) {
+    const w = a.dataset.a
+    if (w === 'fix') confirm = true
+    if (w === 'no') confirm = false
+    if (w === 'verify') verifying = sel
+    if (w === 'cancel') verifying = null
+    return render()
+  }
+  const t = e.target.closest('[data-k]'); if (!t) return
+  sel = t.dataset.k; confirm = false; render()
+})
+render()
+</script>
+</body>
+</html>
