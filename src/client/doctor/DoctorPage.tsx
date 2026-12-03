@@ -229,7 +229,7 @@ export function Sections({ item, view, w, doctor, go }: { item: Item, view: View
     return (
       <Row key={id} item={it} view={view} w={w} self={self} go={go} refused={doctor.refused} remedy={doctor.remedy}
         remedyOf={remedyOf} link={!self && LINKED.includes(it.kind)}
-        {...(it.kind === 'project' ? { verify: () => doctor.verify('project', it.name), verifyRun: verifyOf(id) } : {})} />
+        {...(it.kind === 'project' ? { verify: () => doctor.verify('project', it.name), verifyRun: verifyOf(id), cancelVerify: () => { const r = verifyOf(id); if (r) doctor.cancelVerify(r.id) } } : {})} />
     )
   }
   const storeVerify = item.kind === 'store' ? doctor.state.verifies[`store:${item.name}`] : undefined

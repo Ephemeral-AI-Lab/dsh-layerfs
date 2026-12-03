@@ -4,14 +4,14 @@
  * the Problems list and the Verify section. What each says comes from the
  * answers; the words around them from the locale.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DangerButton } from '../ui/index.tsx'
 import { MachineGlyph, SandboxGlyph, StoreKindGlyph } from '../machines/icons.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { BucketGlyph } from '../storage/parts.tsx'
-import { confirms, parseId, type Kind, type Node, type Remedy, type RemedyRun, type Status, type VerifyRun } from '../../shared/doctor.ts'
+import { confirms, parseId, safetyOf, type Kind, type Node, type Remedy, type RemedyRun, type Status, type VerifyRun } from '../../shared/doctor.ts'
 import { evidenceOf, labelOf, type Item, type Problem, type View } from './model.ts'
 import type { DoctorT } from './locale.ts'
 import type { Refused } from './use-doctor.ts'
@@ -135,7 +135,8 @@ export function NotChecked({ node, w, go }: { node: Node, w: Words, go(id: strin
       </span>
     )
   }
-  return <span className={css.nc}>{w.t('dpNotChecked', { reason: w.why(String(node.reason ?? 'incomplete')) })}</span>
+  // no reason given: plain Not checked, never one LayerFS did not say
+  return <span className={css.nc}>{node.reason ? w.t('dpNotChecked', { reason: w.why(String(node.reason)) }) : w.st('not_checked')}</span>
 }
 
 // ---------------------------------------------------------------- a row
@@ -152,13 +153,15 @@ export interface RowProps {
   /** A project row's Verify data, and its last or running Verify. */
   verify?: (() => void) | undefined
   verifyRun?: VerifyRun | undefined
+  /** Cancel of that row's running Verify. */
+  cancelVerify?: (() => void) | undefined
   /** This row links to its own place. */
   link?: boolean
   /** "This <kind>": the node's own verdict, not its rollup. */
   self?: boolean
 }
 
-export function Row({ item, view, w, remedyOf, refused, go, remedy, verify, verifyRun, link, self }: RowProps): ReactNode {
+export function Row({ item, view, w, remedyOf, refused, go, remedy, verify, verifyRun, cancelVerify, link, self }: RowProps): ReactNode {
   const verdict = view.verdict(item.id)
   const own = view.status(item.id)
   const status = self || !item.children.length ? own : view.rollup(item.id)
@@ -181,10 +184,14 @@ export function Row({ item, view, w, remedyOf, refused, go, remedy, verify, veri
       <span className={css.rowEnd}>
         {verify ? (
           <span className={clsx(css.rowVerify, verifying && css.shown)}>
-            <Button variant="outline" size="sm" aria-busy={verifying || undefined} title={w.t('dpVerifyTip', { name: item.name })}
-              onClick={(e: { stopPropagation(): void }) => { e.stopPropagation(); if (!verifying) verify() }}>
-              {verifying ? w.t('dpVerifyingStart') : w.t('dpVerify')}
-            </Button>
+            {verifying ? (
+              // its progress is the line under the row; Cancel ends it (SIGTERM), keeping what it reached
+              <Button variant="outline" size="sm" title={w.t('dpCancelVerifyTip', { name: item.name })}
+                onClick={(e: { stopPropagation(): void }) => { e.stopPropagation(); cancelVerify?.() }}>{w.t('dpCancel')}</Button>
+            ) : (
+              <Button variant="outline" size="sm" title={w.t('dpVerifyTip', { name: item.name })}
+                onClick={(e: { stopPropagation(): void }) => { e.stopPropagation(); verify() }}>{w.t('dpVerify')}</Button>
+            )}
           </span>
         ) : null}
         <StatusWord status={status} w={w} />
@@ -200,7 +207,7 @@ export function Row({ item, view, w, remedyOf, refused, go, remedy, verify, veri
           {body}
         </div>
       ) : <div className={css.row} tabIndex={verify ? -1 : undefined}>{body}</div>}
-      {finding ? <Finding id={item.id} node={verdict} w={w} run={remedyOf(item.id)} refused={refused[item.id]} remedy={remedy} /> : null}
+      {finding ? <Finding id={item.id} node={verdict} w={w} run={remedyOf(item.id)} checking={running} refused={refused[item.id]} remedy={remedy} /> : null}
       {verifyRun && !self ? <VerifyResult run={verifyRun} w={w} compact /> : null}
     </div>
   )
@@ -208,27 +215,34 @@ export function Row({ item, view, w, remedyOf, refused, go, remedy, verify, veri
 
 // ---------------------------------------------------------------- the finding box
 
-export function Finding({ id, node, w, run, refused, remedy }: {
+export function Finding({ id, node, w, run, checking = false, refused, remedy }: {
   id: string
   node: Node
   w: Words
   run: RemedyRun | null
+  /** A doctor runs over this node now (a remedy's re-check among them): its answer is about to change. */
+  checking?: boolean
   refused?: Refused | undefined
   remedy(node: string, remedy: Remedy, confirm?: string): void
 }): ReactNode {
   const [confirming, setConfirming] = useState(false)
   const tone = node.status === 'error' ? 'error' : 'warning'
   const fix = node.remedy && Array.isArray(node.remedy.steps) && node.remedy.steps.length ? node.remedy : null
+  // a newer answer's remedy is another remedy: an open confirmation closes
+  useEffect(() => { setConfirming(false) }, [fix?.id])
   const evidence = evidenceOf(node.evidence)
   const label = fix ? w.remedyLabel(fix) : ''
-  const busy = run?.state === 'running'
+  // the worst of the remedy's and its steps' safety
+  const safety = fix ? safetyOf(fix) : 'read'
+  // busy while it runs and until the node's doctor answers again
+  const busy = run?.state === 'running' || checking
   const press = () => {
     if (!fix || busy) return
-    if (confirms(fix.safety)) setConfirming(true)
+    if (confirms(safety)) setConfirming(true)
     else remedy(id, fix)
   }
   if (confirming && fix) {
-    return <RemedyConfirm tone={tone} fix={fix} label={label} w={w} onCancel={() => setConfirming(false)} onRun={() => { setConfirming(false); remedy(id, fix, fix.safety) }} />
+    return <RemedyConfirm tone={tone} fix={fix} safety={safety} label={label} w={w} onCancel={() => setConfirming(false)} onRun={() => { setConfirming(false); remedy(id, fix, safety) }} />
   }
   return (
     <div className={css.finding} data-tone={tone}>
@@ -241,8 +255,8 @@ export function Finding({ id, node, w, run, refused, remedy }: {
         {fix ? (
           <>
             <Button variant="outline" size="sm" aria-busy={busy || undefined} aria-disabled={busy || undefined} onClick={press}>{label}</Button>
-            <span className={css.safety} data-safety={fix.safety} title={w.t(`dpSafetyTip_${fix.safety}`)}>{w.safety(fix.safety)}</span>
-            {run ? <RemedyLine run={run} w={w} /> : null}
+            <span className={css.safety} data-safety={safety} title={w.t(`dpSafetyTip_${safety}`)}>{w.safety(safety)}</span>
+            {run ? <RemedyLine run={run} checking={checking} w={w} /> : null}
           </>
         ) : node.no_fix_reason ? <span className={css.noFix}>{w.t('dpNoFix', { reason: node.no_fix_reason })}</span> : null}
         {refused ? <span className={css.refused}>{w.t('dpRefused', { message: refused.message })}</span> : null}
@@ -256,26 +270,27 @@ export function Finding({ id, node, w, run, refused, remedy }: {
  * box: the safety word and the remedy's `impact`, then Cancel and the action
  * (amber for disruptive, red for destructive). No modal.
  */
-export function RemedyConfirm({ tone, fix, label, w, onCancel, onRun }: { tone: 'error' | 'warning', fix: Remedy, label: string, w: Words, onCancel(): void, onRun(): void }): ReactNode {
+export function RemedyConfirm({ tone, fix, safety = safetyOf(fix), label, w, onCancel, onRun }: { tone: 'error' | 'warning', fix: Remedy, safety?: string, label: string, w: Words, onCancel(): void, onRun(): void }): ReactNode {
   return (
-    <div className={css.finding} data-tone={tone} data-confirm={fix.safety} role="group" aria-label={label}>
+    <div className={css.finding} data-tone={tone} data-confirm={safety} role="group" aria-label={label}>
       <div className={css.confirmLead}>
-        <span className={css.safety} data-safety={fix.safety}>{w.t('dpConfirmLead', { safety: w.safety(fix.safety) })}</span>
+        <span className={css.safety} data-safety={safety}>{w.t('dpConfirmLead', { safety: w.safety(safety) })}</span>
       </div>
       <div className={css.msg}>{fix.impact}</div>
       <div className={css.act}>
         <Button variant="outline" size="sm" autoFocus onClick={onCancel}>{w.t('dpConfirmCancel')}</Button>
-        {fix.safety === 'destructive'
-          ? <DangerButton size="sm" data-safety={fix.safety} onClick={onRun}>{label}</DangerButton>
-          : <Button variant="primary" size="sm" className={css.warnSolid} data-safety={fix.safety} onClick={onRun}>{label}</Button>}
+        {safety === 'destructive'
+          ? <DangerButton size="sm" data-safety={safety} onClick={onRun}>{label}</DangerButton>
+          : <Button variant="primary" size="sm" className={css.warnSolid} data-safety={safety} onClick={onRun}>{label}</Button>}
       </div>
     </div>
   )
 }
 
-function RemedyLine({ run, w }: { run: RemedyRun, w: Words }): ReactNode {
+function RemedyLine({ run, checking, w }: { run: RemedyRun, checking: boolean, w: Words }): ReactNode {
   if (run.state === 'running') return <span className={css.progress}>{w.t('dpRemedyRunning', { step: run.steps[run.step] ?? '', n: run.step + 1, total: run.steps.length })}</span>
-  if (run.state === 'done') return <span className={css.progress}>{w.t('dpRemedyDone')}</span>
+  // Done while the node is checked again; after that, its answer speaks for it
+  if (run.state === 'done') return checking ? <span className={css.progress}>{w.t('dpRemedyDone')}</span> : null
   if (run.state === 'refused') return <span className={css.refused} role="alert">{w.t('dpRemedyRefused', { message: run.refusal?.message ?? run.refusal?.code ?? '' })}</span>
   return <span className={css.refused} role="alert">{w.t('dpRemedyLost')}</span>
 }
@@ -322,7 +337,7 @@ export function VerifyResult({ run, w, compact }: { run: VerifyRun, w: Words, co
           <Dot status={l.status} />
           <span className={css.rowName}>
             <span className={css.name}>{w.layer(l.layer)}</span>
-            {l.status === 'not_checked' ? <span className={css.nc}>{w.t('dpNotChecked', { reason: w.why(l.reason ?? 'incomplete') })}</span>
+            {l.status === 'not_checked' ? <span className={css.nc}>{l.reason ? w.t('dpNotChecked', { reason: w.why(l.reason) }) : w.st('not_checked')}</span>
               : l.problems ? <span className={css.facts}>{w.n('dpLayerProblems', l.problems)}</span> : null}
           </span>
           <StatusWord status={l.status} w={w} />
@@ -336,7 +351,7 @@ export function VerifyResult({ run, w, compact }: { run: VerifyRun, w: Words, co
             <div className={css.msg}>{p.message}</div>
             <div className={css.meta}>
               <code>{p.check}</code>
-              {p.object ? <code title="object">{p.object}</code> : null}
+              {p.object ? <code title={w.t('dpObject')}>{p.object}</code> : null}
               <span>
                 {reached.length ? <>{w.t('dpReachedBy')} {reached.map((r) => `${r.project} · ${r.branch}`).join(', ')}{extra ? ` ${w.t('dpReachedByMore', { n: extra })}` : ''}</>
                   : w.t('dpNotReached')}

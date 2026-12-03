@@ -128,6 +128,8 @@ const en = {
 
   dpVerify: 'Verify data',
   dpVerifyTip: 'Reads every object of {name} and checks it. Changes nothing.',
+  dpCancelVerifyTip: 'Stops the Verify of {name}; what it reached is kept.',
+  dpObject: 'object',
   dpCancel: 'Cancel',
   dpVerifying: 'Verifying · {phase} · {done} of {total}',
   dpVerifyingNoTotal: 'Verifying · {phase} · {done}',
@@ -274,6 +276,8 @@ const zh: typeof en = {
 
   dpVerify: '校验数据',
   dpVerifyTip: '读取并检查 {name} 的每个对象，不做任何更改。',
+  dpCancelVerifyTip: '停止校验 {name}；保留已到达的部分。',
+  dpObject: '对象',
   dpCancel: '取消',
   dpVerifying: '校验中 · {phase} · {done}/{total}',
   dpVerifyingNoTotal: '校验中 · {phase} · {done}',

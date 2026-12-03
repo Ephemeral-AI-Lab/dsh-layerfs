@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { testHost } from './routes-helper.mjs'
-import { EXAMPLES, nodesOf } from './fixtures/doctor-scenarios.mjs'
+import { answerFor, callKey, EXAMPLES, nodesOf } from './fixtures/doctor-scenarios.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = mkdtempSync(join(tmpdir(), 'dsh-doctor-routes-'))
@@ -265,4 +265,129 @@ test('Cancel sends SIGTERM: the partial answer has its unreached layers not chec
   assert.equal(end.stopped, true)
   assert.ok(end.answer.layers.every((l) => l.status === 'not_checked' && l.reason === 'cancelled'))
   assert.equal(end.answer.problems_count, 0, 'not checked is never a problem')
+})
+
+// ---------------------------------------------------------------- remedies over crafted answers
+// Answers LayerFS could give but no fixture home produces: a step worse than its
+// remedy, a step the call table lacks, a remedy on a daemon. A fake runner
+// answers the doctor calls; the steps go to a recording SDK.
+
+/** A host whose doctor calls answer `answerOf(argv)` (a value or a promise) and whose remedy steps are recorded, never run. */
+function crafted(answerOf, { refuseStep = 0 } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-doctor-crafted-'))
+  dirs.push(dir)
+  const steps = []
+  const family = (f) => new Proxy({}, {
+    get: (_, call) => async (...a) => {
+      steps.push([f, call, ...a])
+      // LayerFS refuses that step (counted from 1): a refusal changes nothing
+      if (steps.length === refuseStep) throw Object.assign(new Error('the holder is live'), { code: 'Conflict', transport: 'refusal' })
+      return {}
+    },
+  })
+  const lfs = new Proxy({}, { get: (_, f) => (f === 'spec' ? {} : f === 'then' ? undefined : family(f)) })
+  const t = testHost({ lfs, root: dir, home: dir, discovery: TABLE })
+  const run = async (_spec, argv, opts) => { opts?.onSpawn?.({ kill() {} }); return answerOf(argv) }
+  const checks = new R.DoctorChecks(t.host, run, { budgetMs: 20_000, treeKeepMs: 0, stopGraceMs: 5_000 })
+  const events = (type, runId) => t.events.filter((e) => e.type === type && (!runId || e.data.id === runId)).map((e) => e.data)
+  const ended = (type, runId) => until(() => events(type, runId).find((e) => (type === 'doctor-remedy' ? e.state !== 'running' : ENDED.includes(e.state))), `${type} ${runId} to end`)
+  const post = (path, body) => checks.route('POST', path.split('/'), body)
+  const doctor = async (kind, name) => { const runId = id(); await post('runs', { runs: [{ id: runId, kind, ...(name ? { name } : {}) }] }); return ended('doctor-run', runId) }
+  return { steps, events, ended, post, doctor }
+}
+const clone = (v) => JSON.parse(JSON.stringify(v))
+const storeAnswer = () => clone(answerFor('remedy-disruptive', 'doctor:store:local').answer)
+
+test('the confirmation follows the worst of the remedy\'s and its steps\' safety', async () => {
+  const a = storeAnswer()
+  a.remedy.safety = 'safe'
+  a.remedy.steps[1].safety = 'destructive'
+  const f = crafted(() => a)
+  await f.doctor('store', 'local')
+  const body = { node: 'store:local', remedy: a.remedy.id }
+  assert.equal((await refusal(f.post('remedies', { ...body, id: 'remedy-w1' }))).code, 'Conflict', 'a destructive step is not run on a safe remedy\'s press')
+  assert.equal((await refusal(f.post('remedies', { ...body, id: 'remedy-w2', confirm: 'safe' }))).code, 'Conflict')
+  assert.equal(f.steps.length, 0)
+  await f.post('remedies', { ...body, id: 'remedy-w3', confirm: 'destructive' })
+  assert.equal((await f.ended('doctor-remedy', 'remedy-w3')).state, 'done')
+  assert.equal(f.steps.length, 2)
+  assert.equal(R.doc.safetyOf(a.remedy), 'destructive')
+  assert.equal(R.doc.safetyOf({ safety: 'read', steps: [{ safety: 'brand-new' }] }), 'brand-new', 'a word the page does not know ranks worst')
+  assert.equal(R.doc.confirms('brand-new'), true, 'and confirms')
+})
+
+test('every step is checked before the first runs: a step the table lacks, or a gap in its positionals, refuses the whole remedy', async () => {
+  const lacks = storeAnswer()
+  lacks.remedy.steps[1].call = 'store.no-such-call'
+  let f = crafted(() => lacks)
+  await f.doctor('store', 'local')
+  const e1 = await refusal(f.post('remedies', { id: 'remedy-v1', node: 'store:local', remedy: lacks.remedy.id, confirm: 'disruptive' }))
+  assert.equal(e1.code, 'InvalidInput')
+  assert.equal(f.steps.length, 0, 'step 1 did not run')
+  const gap = storeAnswer()
+  const [first, ...rest] = Object.keys(gap.remedy.steps[0].args).filter((k) => ['project', 'branch', 'action'].includes(k))
+  assert.ok(first && rest.length, 'the step has several positionals')
+  delete gap.remedy.steps[0].args[first]
+  f = crafted(() => gap)
+  await f.doctor('store', 'local')
+  const e2 = await refusal(f.post('remedies', { id: 'remedy-v2', node: 'store:local', remedy: gap.remedy.id, confirm: 'disruptive' }))
+  assert.equal(e2.code, 'InvalidInput')
+  assert.equal(f.steps.length, 0)
+})
+
+test('a remedy runs once per answer: pressed again before the node is checked again, it is refused', async () => {
+  const a = storeAnswer()
+  a.remedy.safety = 'safe'
+  for (const s of a.remedy.steps) s.safety = 'safe'
+  let release
+  const held = new Promise((r) => { release = r })
+  let calls = 0
+  const f = crafted(() => (++calls === 1 ? a : held.then(() => a)))
+  await f.doctor('store', 'local')
+  await f.post('remedies', { id: 'remedy-o1', node: 'store:local', remedy: a.remedy.id })
+  const end = await f.ended('doctor-remedy', 'remedy-o1')
+  assert.equal(end.state, 'done')
+  assert.ok(end.check, 'the node is being checked again')
+  const again = await refusal(f.post('remedies', { id: 'remedy-o2', node: 'store:local', remedy: a.remedy.id }))
+  assert.equal(again.code, 'Conflict')
+  assert.equal(f.steps.length, 2, 'its steps ran once')
+  release()
+  await f.ended('doctor-run', end.check)
+  // the newer answer offers it again: it may run again
+  await f.post('remedies', { id: 'remedy-o3', node: 'store:local', remedy: a.remedy.id })
+  assert.equal((await f.ended('doctor-remedy', 'remedy-o3')).state, 'done')
+  assert.equal(f.steps.length, 4)
+})
+
+test('a remedy on a daemon, a node no records tree lists, checks its Sandbox again', async () => {
+  const sandbox = clone(answerFor('down', callKey('doctor', 'sandbox', 'host')).answer)
+  const daemon = nodesOf(sandbox).find((n) => n.id.startsWith('daemon:'))
+  assert.ok(daemon, 'the Sandbox answer lists its daemon')
+  const step = clone(storeAnswer().remedy.steps[0])
+  daemon.node.remedy = { id: 'daemon.restart', safety: 'safe', impact: 'restarts it', steps: [{ ...step, safety: 'safe' }] }
+  const f = crafted(() => sandbox)
+  await f.doctor('sandbox', 'host')
+  await f.post('remedies', { id: 'remedy-dm', node: daemon.id, remedy: 'daemon.restart' })
+  const end = await f.ended('doctor-remedy', 'remedy-dm')
+  assert.equal(end.state, 'done')
+  assert.ok(end.check, 'its place is checked again')
+  const check = await f.ended('doctor-run', end.check)
+  assert.equal(`${check.kind}:${check.name}`, 'sandbox:host')
+})
+
+test('a remedy refused after an earlier step ran checks its node again; one refused at its first step does not', async () => {
+  const a = storeAnswer()
+  let f = crafted(() => a, { refuseStep: 2 })
+  await f.doctor('store', 'local')
+  await f.post('remedies', { id: 'remedy-p1', node: 'store:local', remedy: a.remedy.id, confirm: 'disruptive' })
+  let end = await f.ended('doctor-remedy', 'remedy-p1')
+  assert.equal(end.state, 'refused')
+  assert.equal(end.step, 1)
+  assert.ok(end.check, 'step 1 ran: the node is checked again')
+  f = crafted(() => a, { refuseStep: 1 })
+  await f.doctor('store', 'local')
+  await f.post('remedies', { id: 'remedy-p2', node: 'store:local', remedy: a.remedy.id, confirm: 'disruptive' })
+  end = await f.ended('doctor-remedy', 'remedy-p2')
+  assert.equal(end.state, 'refused')
+  assert.equal(end.check, undefined, 'nothing changed: no check')
 })

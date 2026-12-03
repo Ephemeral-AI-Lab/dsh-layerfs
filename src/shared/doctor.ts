@@ -30,11 +30,24 @@ export const worse = (a: Status | null, b: Status | null): Status | null =>
 export type Safety = 'read' | 'safe' | 'disruptive' | 'destructive'
 export const SAFETIES: readonly Safety[] = ['read', 'safe', 'disruptive', 'destructive']
 /** Disruptive and destructive remedies confirm in place before they run. */
-export const confirms = (safety: Safety): boolean => safety === 'disruptive' || safety === 'destructive'
+/** Whether a remedy of this safety confirms in place first: disruptive, destructive, and any word this page does not know. */
+export const confirms = (safety: Safety | string): boolean => safety !== 'read' && safety !== 'safe'
 
 /** One step of a remedy: a call of the call table (`store.repair-mount-holders`) and its arguments by the table's names. */
 export interface RemedyStep { call: string, args: Record<string, unknown>, argv?: string[] | null, safety: Safety }
 export interface Remedy { id: string, steps: RemedyStep[], safety: Safety, impact: string, proven_by?: string }
+
+const SAFETY_RANK: Record<string, number> = { read: 0, safe: 1, disruptive: 2, destructive: 3 }
+/**
+ * A remedy's safety as the page and the host gate it: the worst of its own
+ * word and its steps' (DESIGN-doctor §5), so a step worse than its remedy
+ * still confirms. A word this page does not know ranks worst.
+ */
+export function safetyOf(remedy: Pick<Remedy, 'safety' | 'steps'>): Safety {
+  let worst: string = remedy.safety
+  for (const s of Array.isArray(remedy.steps) ? remedy.steps : []) if ((SAFETY_RANK[s?.safety] ?? 4) > (SAFETY_RANK[worst] ?? 4)) worst = s.safety
+  return worst as Safety
+}
 
 /** `{ <kind>: name, status }`: the dependency that blocked a node. */
 export type BlockedBy = Record<string, string>

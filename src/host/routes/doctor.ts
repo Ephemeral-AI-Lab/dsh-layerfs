@@ -37,7 +37,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { execute, type CliSpec, type Lane } from '../layerfs/cli.ts'
 import {
-  confirms, doctorArgv, doctorTargetOf, hasDoctorCalls, idOf, isVerifyAnswer, KINDS, parseId, treeArgv, verdictsOf, verifyArgv,
+  confirms, doctorArgv, doctorTargetOf, hasDoctorCalls, idOf, isVerifyAnswer, KINDS, nodesOf, parseId, safetyOf, treeArgv, verdictsOf, verifyArgv,
   type DoctorResults, type DoctorRun, type Failure, type Kind, type Node, type Progress, type Remedy, type RemedyRun, type RemedyStep, type TreeAnswer, type VerifyKind, type VerifyRun,
 } from '../../shared/doctor.ts'
 import { Answer, refuse, wire, type RouteHost } from './util.ts'
@@ -101,8 +101,10 @@ export class DoctorChecks {
   private readonly verifying = new Map<string, Live<VerifyRun>>()
   private readonly verified = new Map<string, VerifyRun>()
   private tree: { at: number, value?: TreeAnswer, pending?: Promise<TreeAnswer> } = { at: 0 }
-  /** Parent links from the last records tree, for answers that list a subtree differently. */
+  /** Parent links from the records tree and the place trees read, for answers that list a subtree differently. */
   private parents = new Map<string, string>()
+  /** `<node>|<remedy id>` → the doctor run whose answer offered it when it ran: a remedy runs once per answer. */
+  private readonly ranFrom = new Map<string, string>()
   private readonly budgetMs: number
   private readonly treeKeepMs: number
   private readonly stopGraceMs: number
@@ -124,7 +126,11 @@ export class DoctorChecks {
   async route(method: string, parts: string[], body: any): Promise<unknown> {
     const [what, id, verb, ...rest] = parts
     if (what === 'tree' && method === 'GET' && !id) return this.readTree()
-    if (what === 'tree' && method === 'GET' && id && verb && !rest.length) return this.readPlace(id, decodeURIComponent(verb))
+    if (what === 'tree' && method === 'GET' && id && verb && !rest.length) {
+      let name: string
+      try { name = decodeURIComponent(verb) } catch { throw invalid('That is not a name.') }
+      return this.readPlace(id, name)
+    }
     if (rest.length) return undefined
     if (what === 'results' && !id && method === 'GET') return this.results()
     if (what === 'runs' && !id && method === 'POST') return this.start(body ?? {})
@@ -177,7 +183,10 @@ export class DoctorChecks {
     if (!argv) throw invalid(`${kind} has no tree call.`)
     await this.supported()
     const node = await this.run(this.host.lfs().spec, argv, { read: true, timeout: TREE_TIMEOUT_MS }) as Node
-    if (!idOf(node)) throw refuse(502, 'Failed', `\`${kind} tree\` answered without a node.`)
+    const root = idOf(node)
+    if (!root) throw refuse(502, 'Failed', `\`${kind} tree\` answered without a node.`)
+    // its daemons and Workspaces are in no records tree: a remedy on one finds its place from here
+    this.learn(node, root)
     return { at: Date.now(), node }
   }
 
@@ -303,40 +312,65 @@ export class DoctorChecks {
 
   // ---------------------------------------------------------------- remedies
 
-  /** The remedy the newest answer offers on `node` under `id`, or null. */
-  private offered(node: string, id: string): Remedy | null {
-    const verdict = verdictsOf([...this.last.values()], (x) => this.parents.get(x) ?? null).get(node)
-    const remedy = verdict?.node.remedy
-    return remedy && remedy.id === id && Array.isArray(remedy.steps) && remedy.steps.length ? remedy : null
+  /** The remedy the newest answer offers on `node` under `id`, when that answer ended, and every node's parent as known; or null. */
+  private offered(node: string, id: string): { remedy: Remedy, from: string, parentOf(x: string): string | null } | null {
+    const last = [...this.last.values()]
+    const verdicts = verdictsOf(last, (x) => this.parents.get(x) ?? null)
+    const remedy = verdicts.get(node)?.node.remedy
+    if (!remedy || remedy.id !== id || !Array.isArray(remedy.steps) || !remedy.steps.length) return null
+    // the run whose answer said it: the newest that lists the node (ties in the order they ended)
+    const from = last.filter((r) => r.answer && typeof r.ended === 'number').sort((a, b) => a.ended! - b.ended!)
+      .filter((r) => nodesOf(r.answer!).some((n) => n.id === node)).pop()?.id
+    if (!from) return null
+    return { remedy, from, parentOf: (x) => this.parents.get(x) ?? verdicts.get(x)?.parent ?? null }
   }
 
-  remedy(input: any): Answer {
+  async remedy(input: any): Promise<Answer> {
     const node = String(input?.node ?? '')
     const remedyId = String(input?.remedy ?? '')
-    if (typeof input?.id !== 'string' || !ID.test(input.id)) throw invalid('The remedy needs an id.')
+    if (typeof input?.id !== 'string' || !ID.test(input.id) || this.remedies.has(input.id)) throw invalid('The remedy needs its own id.')
     if (!parseId(node)) throw invalid('Name the node the remedy is on.')
-    const remedy = this.offered(node, remedyId)
-    if (!remedy) throw refuse(409, 'Conflict', 'No answer this host holds offers that remedy on it now. Check it again.')
-    if (confirms(remedy.safety) && input?.confirm !== remedy.safety) throw refuse(409, 'Conflict', `This remedy is ${remedy.safety}: confirm it first.`)
+    const offer = this.offered(node, remedyId)
+    if (!offer) throw refuse(409, 'Conflict', 'No answer this host holds offers that remedy on it now. Check it again.')
+    const { remedy, from, parentOf } = offer
+    // the worst of the remedy's and its steps' safety decides the confirmation
+    const safety = safetyOf(remedy)
+    if (confirms(safety) && input?.confirm !== safety) throw refuse(409, 'Conflict', `This remedy is ${safety}: confirm it first.`)
     if ([...this.remedies.values()].some((r) => r.node === node && r.state === 'running')) throw refuse(409, 'Busy', 'A remedy is already running on it.')
+    const key = `${node}|${remedy.id}`
+    if (this.ranFrom.get(key) === from) throw refuse(409, 'Conflict', 'That remedy already ran from this answer. Check it again before running it again.')
+    // every step is checked against the call table before the first one runs
+    const steps: Array<() => Promise<unknown>> = []
+    for (const step of remedy.steps) steps.push(await this.prepare(step))
+    this.ranFrom.delete(key)
+    this.ranFrom.set(key, from)
+    if (this.ranFrom.size > 200) this.ranFrom.delete(this.ranFrom.keys().next().value!)
     const run: RemedyRun = { id: input.id, node, remedy: remedy.id, step: 0, steps: remedy.steps.map(verbOf), state: 'running' }
     this.remedies.set(run.id, run)
     this.emit('doctor-remedy', run)
-    void this.repair(run, remedy)
+    void this.repair(run, steps, parentOf)
     return new Answer(202, { remedy: { ...run } })
   }
 
-  /** One step as a call of the table: its `args` by the row's names, positionals in the row's order, the rest options. */
-  private async step(step: RemedyStep): Promise<unknown> {
-    const at = step.call.indexOf('.')
-    const family = step.call.slice(0, at)
-    const call = step.call.slice(at + 1).replaceAll('-', '_')
-    const entry = (await this.host.discover()).calls.find((c) => c.family === family && c.call === call)
-    if (at <= 0 || !entry) throw invalid(`The call table has no ${step.call}.`)
+  /** One step as a call of the table: its `args` by the row's names, positionals in the row's order, the rest options. Checked now; run later. */
+  private async prepare(step: RemedyStep): Promise<() => Promise<unknown>> {
+    const call0 = typeof step?.call === 'string' ? step.call : ''
+    const at = call0.indexOf('.')
+    const family = call0.slice(0, at)
+    const call = call0.slice(at + 1).replaceAll('-', '_')
+    const entry = at > 0 ? (await this.host.discover()).calls.find((c) => c.family === family && c.call === call) : undefined
+    if (!entry) throw invalid(`The call table has no ${call0 || 'such call'}.`)
     const args = step.args && typeof step.args === 'object' ? step.args : {}
     const positionals: unknown[] = []
+    let gap: string | null = null
     for (const a of entry.args) {
-      if (!(a.name in args)) break
+      if (!(a.name in args) || args[a.name] === null || args[a.name] === undefined) {
+        if (!a.optional) throw invalid(`${call0} needs ${a.name}.`)
+        gap ??= a.name
+        continue
+      }
+      // positionals have no names: a later one after a left-out one would take its place
+      if (gap) throw invalid(`${call0}: ${a.name} cannot be given without ${gap}.`)
       positionals.push(args[a.name])
     }
     const options: Record<string, unknown> = {}
@@ -344,29 +378,24 @@ export class DoctorChecks {
       if (entry.args.some((a) => a.name === k)) continue
       const o = entry.options.find((x) => x.name === k)
       // a remedy never carries a secret or a callback
-      if (!o || o.kind === 'content' || o.kind === 'function') throw invalid(`${step.call} takes no ${k}.`)
+      if (!o || o.kind === 'content' || o.kind === 'function') throw invalid(`${call0} takes no ${k}.`)
       options[k] = v
     }
     for (const v of [...positionals, ...Object.values(options)]) {
-      if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw invalid(`${step.call}: its arguments must be plain values.`)
+      if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw invalid(`${call0}: its arguments must be plain values.`)
     }
-    return (this.host.lfs() as any)[family][call](...positionals.map(String), options)
+    return () => (this.host.lfs() as any)[family][call](...positionals.map(String), options)
   }
 
-  private async repair(run: RemedyRun, remedy: Remedy): Promise<void> {
+  private async repair(run: RemedyRun, steps: Array<() => Promise<unknown>>, parentOf: (x: string) => string | null): Promise<void> {
+    let ran = 0
     try {
-      for (let i = 0; i < remedy.steps.length; i++) {
+      for (let i = 0; i < steps.length; i++) {
         if (i > 0) { run.step = i; this.emit('doctor-remedy', run) }
-        await this.step(remedy.steps[i]!)
+        await steps[i]!()
+        ran = i + 1
       }
       run.state = 'done'
-      // the node's doctor (or its nearest place's) runs again
-      const target = doctorTargetOf(run.node, (x) => this.parents.get(x) ?? null)
-      const argv = target && doctorArgv(target.kind, target.name)
-      if (target && argv && ![...this.live.values()].some((l) => l.run.kind === target.kind && l.run.name === target.name)) {
-        run.check = `chk-${run.id}`.slice(0, 64)
-        this.launch(run.check, target.kind, target.name, `remedy:${run.id}`.slice(0, 80), argv)
-      }
     } catch (error: any) {
       // a refusal is certain: that step changed nothing. Anything else may have worked: never run again from here.
       const refused = typeof error?.code === 'string' && (error.transport ?? 'refusal') === 'refusal'
@@ -374,9 +403,19 @@ export class DoctorChecks {
       if (refused) run.refusal = { code: error.code, message: String(error.message ?? error.code) }
     } finally {
       this.tree = { at: 0 }
+      // the node's doctor (or its nearest place's) runs again once anything may have changed: every step ran, an earlier step ran, or a reply was lost
+      if (run.state === 'done' || run.state === 'lost' || ran > 0) this.recheck(run, parentOf)
       this.emit('doctor-remedy', run)
       if (this.remedies.size > 100) for (const [k, r] of this.remedies) if (r.state !== 'running') { this.remedies.delete(k); break }
     }
+  }
+
+  private recheck(run: RemedyRun, parentOf: (x: string) => string | null): void {
+    const target = doctorTargetOf(run.node, parentOf)
+    const argv = target && doctorArgv(target.kind, target.name)
+    if (!target || !argv || [...this.live.values()].some((l) => l.run.kind === target.kind && l.run.name === target.name)) return
+    run.check = `chk-${run.id}`.slice(0, 64)
+    this.launch(run.check, target.kind, target.name, `remedy:${run.id}`.slice(0, 80), argv)
   }
 
   // ---------------------------------------------------------------- Verify data

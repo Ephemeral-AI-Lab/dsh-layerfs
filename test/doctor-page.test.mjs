@@ -240,6 +240,36 @@ for (const safety of ['disruptive', 'destructive']) {
   })
 }
 
+test('a step worse than its remedy decides the confirmation: a "safe" remedy with a destructive step confirms destructive', () => {
+  const pressed = []
+  const node = structuredClone(findingOf('remedy-safe'))
+  node.remedy.steps[0].safety = 'destructive'
+  const { f, view } = finding(node, (...a) => pressed.push(a))
+  assert.match(words(view()), /Settle destructive/, 'the safety shown is the worst')
+  button(view(), 'Settle').props.onClick(); f.render()
+  assert.deepEqual(pressed, [], 'the press only asks')
+  const box = all(view()).find((e) => e.props?.['data-confirm'])
+  assert.equal(box.props['data-confirm'], 'destructive')
+  button(view(), 'Settle').props.onClick(); f.render()
+  assert.deepEqual(pressed, [['store:local', node.remedy, 'destructive']])
+})
+
+test('after its steps the remedy stays busy, reading Done, until the node\'s doctor answers again', () => {
+  const node = findingOf('remedy-safe')
+  const run = { id: 'r', node: 'store:local', remedy: node.remedy.id, step: 0, steps: ['settle'], state: 'done', check: 'chk-r' }
+  const pressed = []
+  const checking = M.mount(M.Finding, { id: 'store:local', node, w, run, checking: true, refused: undefined, remedy: (...a) => pressed.push(a) })
+  let v = deep(checking.tree)
+  assert.equal(button(v, 'Settle').props['aria-disabled'], true)
+  assert.match(words(v), /Done\. Checking again…/)
+  button(v, 'Settle').props.onClick()
+  assert.deepEqual(pressed, [], 'no second run while it is checked again')
+  const after = M.mount(M.Finding, { id: 'store:local', node, w, run, checking: false, refused: undefined, remedy: () => {} })
+  v = deep(after.tree)
+  assert.doesNotMatch(words(v), /Done/, 'once it answered, the answer speaks for the node')
+  for (const m of [checking, after]) m.unmount()
+})
+
 test('a remedy through the page: POSTed with its confirmation, its steps and outcome shown on the row', async () => {
   const node = findingOf('remedy-disruptive')
   const p = await open('remedy-disruptive', { last: [doneRun('store', 'local', node, Date.now())] })
@@ -330,6 +360,29 @@ test('a project row offers Verify data; a Store of 25 projects lists 20 and "5 m
   const rows = byType(p.view(), 'div').filter((e) => /^project:/.test(e.props['data-id'] ?? ''))
   assert.equal(rows.length, 20)
   assert.ok(button(rows[0], 'Verify data'), 'on hover and on focus (CSS); in the tree always')
+})
+
+test('a project\'s Verify data: its progress under the row and Cancel on the row', async () => {
+  const p = await open('healthy')
+  await p.select('store:local')
+  const row = () => byType(p.view(), 'div').find((e) => e.props['data-id'] === 'project:local/shop')
+  button(row(), 'Verify data').props.onClick({ stopPropagation() {} })
+  await p.settle()
+  const post = p.posts('/api/doctor/verifies')[0]
+  assert.deepEqual({ ...post.body, id: 'x' }, { id: 'x', kind: 'project', name: 'local/shop' })
+  const base = { id: post.body.id, kind: 'project', name: 'local/shop', started: 1, ended: null }
+  p.emit('doctor-verify', { ...base, state: 'running', progress: { phase: 'content', done: 2, total: 5 } })
+  p.page.render()
+  assert.match(words(row()), /Verifying · Content · 2 of 5/)
+  assert.equal(button(row(), 'Verify data'), undefined)
+  button(row(), 'Cancel').props.onClick({ stopPropagation() {} })
+  await p.settle()
+  assert.equal(p.posts(`/api/doctor/verifies/${post.body.id}/stop`).length, 1)
+})
+
+test('a node not checked with no reason reads plain "Not checked", never a reason LayerFS did not give', () => {
+  const v = deep(M.mount(M.NotChecked, { node: { id: 'store:local', status: 'not_checked' }, w, go: () => {} }).tree)
+  assert.equal(words(v).trim(), 'Not checked')
 })
 
 test('the locale: en and zh have the same keys; no 医生', () => {
