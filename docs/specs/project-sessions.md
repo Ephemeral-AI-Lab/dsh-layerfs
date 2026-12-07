@@ -72,6 +72,10 @@ path from another machine.
 
 ## 3. Storage locations
 
+> Replaced by `stock-session-logs.md` (layout 3): project logs live in DSH's own
+> store (`$DSH_HOME/sessions`) and only the plugin's records stay here; archives
+> stay portable. This section describes layout 2.
+
 The project-session home is `<state>/sessions`, in the DSH x LayerFS home
 (`~/.layerfs/dsh`, see `layerfs-folder.md`). Normal sessions remain in
 `<DSH_HOME>/sessions`.
@@ -422,7 +426,9 @@ declared port.
   `SessionSidecar` remains, which the compiler checks and the bundle drops.
   The answer's shape policy belongs to the adapter; reading and writing DSH's
   files belongs to the driver.
-- **DIP-2, accepted before release.** The call sites still use the untyped
+- **DIP-2, accepted before release.** (Since `stock-session-logs.md` step 1,
+  every records call goes through `SessionRecords` in `src/host/sessions/records.ts`;
+  only it reads the registry.) The call sites still use the untyped
   registry seam. A `SessionPersistencePort` interface would type them, but it
   would also have to describe DSH's reader, catalog and session methods while
   those are pre-release and moving; the interface would be a new seam whose

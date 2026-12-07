@@ -3,8 +3,9 @@
 LayerFS Connect's Machines, Storage and explicit project-owned sessions
 (`sessions.choose` / `state.pending`): project files live in LayerFS, and the
 selected local folder is scratch. Normal sessions belong to DSH workspaces.
-Project conversations use native unpacked DSH logs with additive annotations
-under `<state>/sessions/store` (the DSH x LayerFS home, default `~/.layerfs/dsh`; dev must override), the LayerFS session store
+Project conversations keep their logs in DSH's own session store (stock persistence) with
+additive records under `<state>/sessions/<id>/` (the DSH x LayerFS home, default `~/.layerfs/dsh`;
+dev must override; `docs/specs/stock-session-logs.md`), the LayerFS session store
 and trajectory checkpoints, as a DeepSeek Harness (DSH) cordis plugin bundle.
 Current specs: `docs/specs/project-sessions.md`, `docs/specs/layerfs-folder.md` for
 where things live (the LayerFS folder `~/.layerfs`, LayerFS's root `LAYERFS_ROOT`: the LayerFS
@@ -36,7 +37,7 @@ first, the LayerFS pull request merges first, then this repository's.
     monkey-patch DSH objects/prototypes at runtime; use exported entry points only.
   - Replacing a stock row is done by disabling it in `cordis.patch.yml` and
     inserting our own row (subclassing or wrapping the stock export), as
-    `layerfs-session-persistence` and `layerfs-sandbox-policy` do.
+    `layerfs-sandbox-policy` does.
   - New behaviour is a new cordis plugin (a host row inserted by
     `cordis.patch.yml`, a client plugin registered from `src/client/`), never a
     change outside this repo.
@@ -110,9 +111,10 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
     durable persistence owner, subagent context, or a plain folder session; never a folder path),
     the Scratch folder `<state>/scratch` with a `<session>/` scratch folder per project session, checkpoints,
     LayerFS session store (mirror, discover, import, sync)
-  - `session-persistence.ts` the `layerfs-session-persistence` row (`lib/session-persistence.js`):
-    owner routing over one stock JSONL backend at `<state>/sessions/store`, unpacked project logs,
-    additive `layerfs/binding.json` + `layerfs/calls.jsonl` beside each log, validated migration, and imports on a local miss
+  - `sessions/record-store.ts` the `layerfsRecords` service: owners and deletion records in
+    `<state>/sessions/index.json`, the project catalog, and `binding.json` + `calls.jsonl` +
+    `bindings.jsonl` in `<state>/sessions/<id>/`; reached through `SessionRecords` (`sessions/records.ts`).
+    DSH's stock persistence keeps every log; `sessions/layout3.ts` moved layout-2 logs there once
   - `folder.ts` the LayerFS folder, home and state resolution (`dsh.json` with the install id and `layout`)
   - `layerfs/tracing.ts` execution-scoped receipts: one receipt id and log tag
     (`LAYERFS_LOGS_TAG=dsh:<sessionId>:<receiptId>`) per call, SDK receipts, the managed

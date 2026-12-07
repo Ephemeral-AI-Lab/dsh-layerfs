@@ -69,7 +69,7 @@ function harness({ state = S.initialState(), logs = {}, sidecars = {}, loaded = 
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
     on() {},
     effect() {},
-    get: (name) => name === 'sessionPersistence' ? persistence : name === 'sessions' ? catalog : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : name === 'sessions' ? catalog : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }

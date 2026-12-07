@@ -45,6 +45,7 @@ import { label } from '../logs/index.ts'
 import { createGroups, handle } from './router.ts'
 import { sessionOfSandbox } from './projects.ts'
 import type { RouteHost } from './util.ts'
+import { SessionRecords } from '../sessions/records.ts'
 
 export const name = 'dsh-layerfs-routes'
 export const inject = ['layerfs', 'layerfsRemote']
@@ -66,10 +67,10 @@ export function apply(ctx: Context): void {
     ensureHostDaemon: () => ctx.layerfs.ensureHostDaemon(),
     emit: (type, data) => ctx.layerfs.emit(type, data),
     assertProjectIdentity: async (project, projectId) => {
-      const persistence = ctx.get('sessionPersistence' as never) as any
-      if (!persistence?.catalog) throw new Error('Project identity service is unavailable')
+      const catalog = new SessionRecords(ctx).catalog
+      if (!catalog) throw new Error('Project identity service is unavailable')
       // A read or project action checks the identity; it never claims an unclaimed project.
-      return persistence.catalog.assert(project, projectId, { claim: false })
+      return catalog.assert(project, projectId, { claim: false })
     },
     projectRemoving: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.closeProject(project) },
     projectRemoved: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.forgetProject(project) },

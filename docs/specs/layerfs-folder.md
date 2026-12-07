@@ -20,6 +20,10 @@ only file this plugin adds there is the pointer `$DSH_HOME/layerfs.json`.
 
 ## 2. Layout
 
+> Layout 3 is current: `stock-session-logs.md` §3 (logs in DSH's store;
+> per-session `sessions/<id>/` records, `index.json`; scratch unchanged). Below
+> is layout 2, which `src/host/sessions/layout3.ts` migrates from.
+
 ```text
 ~/.layerfs/                                LayerFS folder
 ├── layerfs.json  machine/  store/  …      the LayerFS home, while LayerFS defaults to ~/.layerfs (§3)

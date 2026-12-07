@@ -7,10 +7,11 @@
 #   x LayerFS home `<folder>/dsh` and LayerFS's home is `<folder>` (the LayerFS
 #   folder, default ~/.layerfs; docs/specs/layerfs-folder.md). An older
 #   `$DSH_HOME/layerfs` is moved there on first start.
-# - `session-persistence-jsonl` is replaced by an owner router over stock JSONL:
-#   normal sessions keep the original root; project logs are unpacked under
-#   <state>/sessions/store (state: the DSH x LayerFS home, default ~/.layerfs/dsh; docs/specs/layerfs-folder.md).
-#   Missing project sessions can be imported from the LayerFS archive.
+# - Session persistence is DSH's stock row, unchanged: every conversation log,
+#   project or normal, lives in DSH's store. The plugin keeps only its records
+#   (owners, bindings, checkpoints, receipts) in <state>/sessions/<id>/
+#   (docs/specs/stock-session-logs.md); project conversations are archived into
+#   LayerFS and imported explicitly (store sync, open by id).
 # - `sandbox-policy` is replaced by a subclass that makes a bound session's
 #   selected local folder its workspace-write root and allows project execution;
 #   sessions with no binding fall back to the stock policy.
@@ -18,15 +19,9 @@
 #   plus delegation/background tools, no host filesystem tools, so sessions on
 #   remote machines work the same way — through the LayerFS CLI the host
 #   exposes as `$DSH_LAYERFS_CLI` — as sessions on a host-machine mount.
-- id: session-persistence-jsonl
-  disabled: true
 - id: sandbox-policy
   disabled: true
 - insert:
-    - id: layerfs-session-persistence
-      name: dsh-layerfs/session-persistence
-      config:
-        root: !!js dshHomePath('sessions')
     - id: layerfs
       name: dsh-layerfs
       config:

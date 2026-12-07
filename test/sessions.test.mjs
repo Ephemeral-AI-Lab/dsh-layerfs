@@ -19,7 +19,7 @@ const out = mkdtempSync(join(root, 'lib', '.test-sessions-'))
 await build({
   absWorkingDir: root,
   stdin: {
-    contents: "export * from './src/host/sessions/service.ts'\nexport * from './src/host/placement.ts'\nexport * as persistence from './src/host/session-persistence.ts'\nexport { initialState } from './src/host/sessions/state.ts'\nexport * from './src/host/sessions/availability.ts'\nexport * as tracing from './src/host/layerfs/tracing.ts'\nexport { apply as applySessionsIndex } from './src/host/sessions/index.ts'\nexport { buildTrajectory, trajectoryRevision } from './src/host/sessions/trace.ts'\n",
+    contents: "export * from './src/host/sessions/service.ts'\nexport * from './src/host/placement.ts'\nexport * as persistence from './src/host/sessions/record-store.ts'\nexport { initialState } from './src/host/sessions/state.ts'\nexport * from './src/host/sessions/availability.ts'\nexport * as tracing from './src/host/layerfs/tracing.ts'\nexport { apply as applySessionsIndex } from './src/host/sessions/index.ts'\nexport { buildTrajectory, trajectoryRevision } from './src/host/sessions/trace.ts'\n",
     resolveDir: root,
     loader: 'ts',
   },
@@ -188,7 +188,7 @@ test('checkPlacement passes for a ready project, and reads the machine a Postgre
 test('checkPlacement refuses an identity mismatch, missing project, stopped machine and unavailable Store without a placement', async () => {
   const refused = async ({ lfs, persistence, projectId, machine, code }) => {
     const { s, state } = sessions({ lfs })
-    if (persistence) s.ctx.get = (name) => (name === 'sessionPersistence' ? persistence : undefined)
+    if (persistence) s.ctx.get = (name) => ((name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined)
     await assert.rejects(s.checkPlacement('st/app', projectId, machine), (e) => e.code === code)
     assert.deepEqual(state().pending, {}, 'no pending placement')
     assert.deepEqual(state().sessions, {}, 'no binding')
@@ -338,7 +338,7 @@ test('choose refuses changing a normal session owner once its first turn started
 
 test('durable project ownership survives missing global binding state', () => {
   const { s } = sessions()
-  s.ctx.get = (name) => name === 'sessionPersistence' ? { ownerOf: () => ({ project: 'st/app' }) } : undefined
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { ownerOf: () => ({ project: 'st/app' }) } : undefined
   assert.equal(s.placeOf(session('recovered', { cwd: '/old-local-scratch' }, ran)).project, 'st/app')
   assert.deepEqual(s.placeOfId('recovered'), { project: 'st/app' })
 })
@@ -358,7 +358,7 @@ test('recovery reuses the persisted project execution context instead of startin
       readSidecar: async () => ({ project: 'st/app', codeBranch: 'existing-internal', checkpoints }),
       migrateProject: async () => {}, updateSidecar: async () => {}, recordInvocation: async () => {},
     }
-    s.ctx.get = (name) => name === 'sessionPersistence' ? persistence : undefined
+    s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined
     const moves = []
     s.ctx.workingDirectory = { get: () => scratch, set: async (_agent, dir) => { moves.push(dir) } }
     const agent = { id: 'recovered', session: session('recovered', { cwd: scratch }, [...ran, { type: 'turn/end', data: { turn: 1 } }]) }
@@ -373,7 +373,7 @@ test('recovery reuses the persisted project execution context instead of startin
 
 test('closed started session cannot change owner without loading its agent', async () => {
   const { s } = sessions()
-  s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     ownerOf: () => ({ project: 'st/app' }),
     local: { stat: async () => ({}), open: async () => ({ read: async () => ({ events: ran }), close: async () => {} }) },
   } : undefined
@@ -673,39 +673,6 @@ test('ensureBound gives a host machine project a new scratch folder, separate fr
   rmSync(s_root, { recursive: true, force: true })
 })
 
-test('session persistence row: a local miss is imported from LayerFS, then answered', async () => {
-  const { SessionPersistenceNotFoundError } = await import('@deepseek-ai/dsh-session-persistence')
-  const stored = new Set(['local-1'])
-  const local = {
-    stat: async (id) => (stored.has(id) ? { header: { id } } : undefined),
-    open: async (id) => { if (!stored.has(id)) throw new SessionPersistenceNotFoundError(id); return { id } },
-  }
-  const imports = []
-  const store = {
-    locate: async (id) => (id.startsWith('remote') ? 'st/app' : undefined),
-    import: async (project, id) => { imports.push(`${project} ${id}`); stored.add(id); return { imported: true } },
-  }
-  // The row's service without cordis: its methods over `local` and the sessions area's store.
-  const w = Object.create(S.persistence.LayerfsSessionPersistence.prototype)
-  Object.defineProperty(w, 'local', { value: local })
-  Object.defineProperty(w, 'ctx', { value: { get: (name) => (name === 'layerfsSessions' ? { store } : undefined), logger: () => ({ warn() {} }) } })
-  assert.deepEqual(await w.stat('local-1'), { header: { id: 'local-1' } })
-  assert.deepEqual(await w.open('remote-2', 'read'), { id: 'remote-2' })
-  assert.deepEqual(await w.stat('remote-3'), { header: { id: 'remote-3' } })
-  assert.equal(await w.stat('nowhere'), undefined)
-  await assert.rejects(w.open('nowhere', 'read'), SessionPersistenceNotFoundError)
-  assert.deepEqual(imports, ['st/app remote-2', 'st/app remote-3'])
-})
-
-test('session persistence row: before the sessions area is up, every call is the stock one', async () => {
-  const local = { stat: async () => undefined, open: async () => { throw new Error('stock') } }
-  const w = Object.create(S.persistence.LayerfsSessionPersistence.prototype)
-  Object.defineProperty(w, 'local', { value: local })
-  Object.defineProperty(w, 'ctx', { value: { get: () => undefined, logger: () => ({ warn() {} }) } })
-  assert.equal(await w.stat('x'), undefined)
-  await assert.rejects(w.open('x', 'read'), /stock/)
-})
-
 test('force-stopped machines invalidate only their mounts while preserving session history and ownership', () => {
   const state = S.initialState()
   state.sessions.parent = { sessionId: 'parent', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', ws: 'box:main', mount: '/mounted', scratch: '/scratch', anchor: '/anchor', state: 'bound' }
@@ -762,7 +729,7 @@ test('opening project history hydrates local context without activating executio
   try {
     const { s, state } = sessions({ layerfsRoot: dir })
     const checkpoints = [{ kind: 'turn', turn: 1, commit: 'saved', branch: 'retained', changed: 1 }]
-    s.ctx.get = (name) => name === 'sessionPersistence' ? {
+    s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
       ownerOf: () => ({ project: 'store/app' }), projectIdOf: () => 'permanent-id',
       readSidecar: async () => ({ codeBranch: 'retained', checkpoints }),
     } : undefined
@@ -783,7 +750,7 @@ test('a cached active workspace cannot bypass permanent identity validation', as
   state.sessions.active = { sessionId: 'active', kind: 'project', project: 'store/app', anchor: '/anchor', scratch: '/scratch', state: 'bound', ws: 'box:main', sandbox: 'box', branch: 'retained' }
   state.checkpoints.active = [{ commit: 'saved' }]
   const f = sessions({ state })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? { assertSessionIdentity: async () => { throw new Refusal('ProjectIdentityChanged') } } : undefined
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { assertSessionIdentity: async () => { throw new Refusal('ProjectIdentityChanged') } } : undefined
   await assert.rejects(f.s.ensureBound({ id: 'active', session: session('active', { cwd: '/scratch' }, ran) }), { code: 'ProjectIdentityChanged' })
   assert.equal(f.state().sessions.active.executionState, 'interrupted')
   assert.equal(f.state().sessions.active.project, 'store/app')
@@ -818,7 +785,7 @@ test('polling detects lost access and restored availability without replaying ex
     store: { get: async () => online ? { store: 'store', engine: 'sqlite', state: 'ready' } : { store: 'store', engine: 'sqlite', state: 'blocked', blocked_by: { machine: 'vm', reason: 'stopped' } } },
     workspace: { status: async () => ({}), mount: async () => { mounts++; return {} } },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => ({ key: 'store/app', store: 'store', machine: 'vm' }),
     projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
   } : undefined
@@ -845,7 +812,7 @@ test('an observed session.state (the views\' poll) changes nothing: a refused ma
       store: { get: async () => refused === 'store' ? { store: 'store', engine: 'sqlite', state: 'blocked', blocked_by: { machine: 'vm', reason: 'stopped' } } : { store: 'store', engine: 'sqlite', state: 'ready' } },
       workspace: { status: async () => { if (refused === 'workspace') throw new Refusal('Timeout', 'workspace status timed out'); return { overlay: { inode_count: 1 } } } },
     } })
-    f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+    f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
       assertSessionIdentity: async () => ({ key: 'store/app', store: 'store', machine: 'vm' }),
       projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
     } : undefined
@@ -873,7 +840,7 @@ test('observed reads check identity and readiness once per short window, and a r
     store: { get: async () => { calls.push('store'); return { store: 'store', engine: 'sqlite', state: 'ready' } } },
     workspace: { status: async (_ws, options) => { calls.push(`status:${options?.detail === true}`); return { overlay: { inode_count: 2 } } } },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => { calls.push('identity'); return { key: 'store/app', store: 'store', machine: 'vm' } },
     projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
   } : undefined
@@ -902,7 +869,7 @@ test('an observed read never caches a refused machine, Store or identity: the ne
       store: { get: async () => { calls.push('store'); if (refused === 'store') throw new Refusal('Unavailable', 'store is blocked'); return { store: 'store', engine: 'sqlite', state: 'ready' } } },
       workspace: { status: async () => { calls.push('status'); return {} } },
     } })
-    f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+    f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
       assertSessionIdentity: async () => { calls.push('identity'); if (refused === 'identity') throw new Refusal('ProjectIdentityChanged'); return { key: 'store/app', store: 'store', machine: 'vm' } },
       projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
     } : undefined
@@ -926,7 +893,7 @@ test('save and interrupt invalidate the observed readiness window for that sessi
     store: { get: async () => { calls.push('store'); return { store: 'store', engine: 'sqlite', state: 'ready' } } },
     workspace: { status: async () => { calls.push('status'); return {} } },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => { calls.push('identity'); return { key: 'store/app', store: 'store', machine: 'vm' } },
     projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
   } : undefined
@@ -951,7 +918,7 @@ test('a stopped machine clears observed readiness even with no binding save', as
     store: { get: async () => { calls.push('store'); return { store: 'store', engine: 'sqlite', state: 'ready' } } },
     workspace: { status: async () => { calls.push('status'); return {} } },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => { calls.push('identity'); return { key: 'store/app', store: 'store', machine: 'vm' } },
     projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
   } : undefined
@@ -971,7 +938,7 @@ test('an observed read never clears an availability error either; the explicit r
     store: { get: async () => ({ store: 'store', engine: 'sqlite', state: 'ready' }) },
     workspace: { status: async () => ({}) },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => ({ key: 'store/app', store: 'store', machine: 'vm' }),
     projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
   } : undefined
@@ -990,7 +957,7 @@ test('the session view reads workspace status --detail: its overlay counts are t
     // the long form carries `overlay`; the short form has none
     workspace: { status: async (_ws, o) => (o?.detail ? { workspace: 'box:main', overlay: { inode_count: 2, entry_count: 3 } } : { workspace: 'box:main' }) },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? {
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
     assertSessionIdentity: async () => ({ key: 'store/app', store: 'store', machine: 'vm' }),
     projectIdOf: () => 'permanent-id', local: { stat: async () => ({ eventCount: 5 }) },
   } : undefined
@@ -1009,7 +976,7 @@ test('a missing saved checkpoint blocks activation without falling back to proje
     file: { list: async () => { throw new Refusal('NotFound') } },
     branch: { fork: async () => { calls.push('fork') } }, sandbox: { create: async () => { calls.push('sandbox') } },
   } })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? { assertSessionIdentity: async () => ({ key: 'store/app', store: 'store', machine: 'vm' }) } : undefined
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { assertSessionIdentity: async () => ({ key: 'store/app', store: 'store', machine: 'vm' }) } : undefined
   await assert.rejects(f.s.ensureBound({ id: 'history', session: session('history', { cwd: '/scratch' }, ran) }), { code: 'CheckpointUnavailable' })
   assert.deepEqual(calls, [])
   assert.equal(f.state().checkpoints.history[0].commit, 'missing-checkpoint')
@@ -1168,7 +1135,7 @@ test('deleting a project\'s conversations: loaded ones are archived with activit
     deleteSessions: async (ids) => { deleted.push(...ids); return ids },
   }
   Object.assign(f.s.ctx, {
-    get: (name) => (name === 'sessionPersistence' ? persistence : undefined),
+    get: (name) => ((name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined),
     sessions: { get: (id) => (id === 'bound' ? { id } : undefined) },
     workspaceRegistry: { archiveSession: async (id, options) => { archived.push([id, options]) } },
   })
@@ -1205,7 +1172,7 @@ function removeFixture() {
     deleteSessions: async (list) => { deleted.push(...list); return list },
   }
   Object.assign(f.s.ctx, {
-    get: (name) => (name === 'sessionPersistence' ? persistence : undefined),
+    get: (name) => ((name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined),
     sessions: { get: () => undefined },
     workspaceRegistry: { archiveSession: async () => {} },
   })
@@ -1245,7 +1212,7 @@ function traced(operation, answer, tags, target) {
 function receiptFixture(lfs, state) {
   const recorded = []
   const f = sessions({ state, lfs })
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? { recordInvocation: async (row) => { recorded.push(row) }, updateSidecar: async () => {} } : undefined
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { recordInvocation: async (row) => { recorded.push(row) }, updateSidecar: async () => {} } : undefined
   return { ...f, recorded }
 }
 const boundState = (extra = {}) => {
@@ -1312,7 +1279,7 @@ test('a branched child base checkpoint carries the fork receipt, tagged with the
     sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [] }) },
   }, state)
   const persistence = s.ctx.get('sessionPersistence')
-  s.ctx.get = (name) => name === 'sessionPersistence' ? persistence : name === 'sessionController' ? { fork: async () => ({ sessionId: 'child' }) } : undefined
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : name === 'sessionController' ? { fork: async () => ({ sessionId: 'child' }) } : undefined
   await s.branchAt('a', hex('d'), 1)
   const [baseCheckpoint] = s.checkpoints('child')
   assert.equal(baseCheckpoint.kind, 'base')
@@ -1347,23 +1314,19 @@ test('a session\'s host reads fold into its sidecar; a tool read and a write kee
   }
   const ctx = new Context()
   ctx.provide('layerfs', { state: join(dir, 'plugin'), projectSessionHome: join(dir, 'project-home'), home: join(dir, 'layerfs', 'home'), lfs })
-  const fork = ctx.plugin(S.persistence, { root: join(dir, 'normal') })
+  const fork = ctx.plugin(S.persistence.LayerfsRecords)
   const header = (id) => ({ version: 4, id, createdAt: 1, cwd: '/scratch', isSeeded: false })
   const binding = (id) => ({ sessionId: id, kind: 'project', project: 'store/app', machine: 'vm', anchor: '/anchor', scratch: '/scratch',
     sandbox: 'box', ws: 'box:main', branch: 'internal', state: 'bound', executionState: 'active', createdAt: 1, updatedAt: 1 })
   try {
     await fork.await()
-    const p = ctx.get('sessionPersistence')
-    for (const id of ['live', 'fresh']) {
-      const writer = await p.create(header(id))
-      await writer.flush(); await writer.close()
-      await p.migrateProject(id, 'store/app')
-    }
+    const p = ctx.get('layerfsRecords')
+    for (const id of ['live', 'fresh']) await p.migrateProject(id, 'store/app')
     // Migration reads identity Branches without a session context; start counting here.
     tags.length = 0
     const attached = (state) => {
       const f = sessions({ state, lfs })
-      f.s.ctx.get = (name) => name === 'sessionPersistence' ? p : name === 'layerfsSessions' ? f.s : undefined
+      f.s.ctx.get = (name) => name === 'layerfsRecords' ? p : name === 'layerfsSessions' ? f.s : undefined
       return f.s
     }
     const liveState = S.initialState()
@@ -1450,7 +1413,7 @@ test('choosing a project with an unclaimed listing id claims it (the one claimin
   const asserted = []
   const lfs = { project: { get: async (key) => ({ key }) } }
   const { s, state } = sessions({ lfs, layerfsRoot: mkdtempSync(join(tmpdir(), 'dsh-root-')) })
-  s.ctx.get = (name) => name === 'sessionPersistence' ? { catalog: { assert: async (...args) => { asserted.push(args) } } } : undefined
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { catalog: { assert: async (...args) => { asserted.push(args) } } } : undefined
   await s.choose('n', 'st/app', 'unclaimed:st/app')
   assert.deepEqual(asserted, [['st/app', 'unclaimed:st/app', { claim: true }]])
   assert.deepEqual(state().pending.n, { project: 'st/app' })
@@ -1516,7 +1479,7 @@ test('a branched child whose mount fails keeps its forked branch for the next me
     sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [] }) },
   }, state)
   const persistence = s.ctx.get('sessionPersistence')
-  s.ctx.get = (name) => name === 'sessionPersistence' ? persistence : name === 'sessionController' ? { fork: async () => ({ sessionId: 'child' }) } : undefined
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : name === 'sessionController' ? { fork: async () => ({ sessionId: 'child' }) } : undefined
   await assert.rejects(s.branchAt('a', hex('d'), 1), (e) => e.code === 'Unavailable')
   const child = s.binding('child')
   assert.equal(child.branch, S.branchOf('child', 1))
@@ -1535,7 +1498,7 @@ test('a failed readiness check keeps a bound execution whose Workspace still ans
     store: { get: async () => ({ store: 'st', state: 'unknown' }) },
     workspace: { status: async () => { if (!answers) throw new Refusal('NotFound'); return { workspace: 'dsh-owner:main' } } },
   } })
-  s.ctx.get = (name) => name === 'sessionPersistence' ? { assertSessionIdentity: async () => ({ kind: 'sqlite', machine: 'docker', store: 'st', key: 'st/app' }) } : undefined
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { assertSessionIdentity: async () => ({ kind: 'sqlite', machine: 'docker', store: 'st', key: 'st/app' }) } : undefined
   await s.validateExecutionIdentity('child')
   assert.equal(now().sessions.owner.state, 'bound', 'the owner stays bound')
   assert.equal(now().sessions.owner.ws, 'dsh-owner:main')
@@ -1600,7 +1563,7 @@ test('sessions.list rows carry the branch kind too, from the row\'s branch and i
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
     on() {},
     effect() {},
-    get: (name) => name === 'sessionPersistence' ? { stat: async () => undefined, ownedSessionIds: () => [] } : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { stat: async () => undefined, ownedSessionIds: () => [] } : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }
@@ -1626,7 +1589,7 @@ test('sessions.places: a second batch in the window reuses project ids, and ids 
     projectIdOf: (id) => { projectIdCalls++; return id === 'live' ? 'pid-1' : undefined },
     ownedSessionIds: () => { ownedCalls++; return ['live'] },
   }
-  f.s.ctx.get = (name) => name === 'sessionPersistence' ? persistence : undefined
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined
   const ops = {}
   const ctx = {
     layerfs: { state: '/lfs-root', lfs: {}, emit() {}, outputs: '/lfs-root/trace/outputs' },
@@ -1636,7 +1599,7 @@ test('sessions.places: a second batch in the window reuses project ids, and ids 
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
     on() {},
     effect() {},
-    get: (name) => name === 'sessionPersistence' ? persistence : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }
@@ -1671,7 +1634,7 @@ test('sessions.places: one read-only batch over placeOfId and projectIdOf; bad i
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
     on() {},
     effect() {},
-    get: (name) => name === 'sessionPersistence' ? { projectIdOf: (id) => projectIds[id] } : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { projectIdOf: (id) => projectIds[id] } : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }
@@ -1710,7 +1673,7 @@ test('sessions.list reads each session\'s log and sidecar once per call', async 
     layerfsSessions: sessions({ state }).s,
     layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
     plugin() {}, inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) }, on() {}, effect() {},
-    get: (name) => name === 'sessionPersistence' ? persistence : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }
@@ -1764,7 +1727,7 @@ test('a cold sessions.list answers known rows at once, then the walk lands and i
     layerfsSessions: f.s,
     layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
     plugin() {}, inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) }, on() {}, effect() {},
-    get: (name) => name === 'sessionPersistence' ? persistence : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }
@@ -1836,7 +1799,7 @@ test('session.annotations answers sidecar metadata only; session.receipts pages 
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
     on() {},
     effect() {},
-    get: (name) => name === 'sessionPersistence' ? persistence : undefined,
+    get: (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : undefined,
     logger: () => ({ warn() {}, info() {} }),
     workspaceRegistry: { archivedSessionIds: [] },
   }
@@ -1881,7 +1844,7 @@ test('a choice that fails after moving the owner route moves the route back', as
     },
   }
   // Any step after the route move can fail; here the agents service does.
-  s.ctx.get = (name) => name === 'sessionPersistence' ? persistence : name === 'agents' ? { get: () => { throw new Error('agents unavailable') } } : undefined
+  s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : name === 'agents' ? { get: () => { throw new Error('agents unavailable') } } : undefined
   await assert.rejects(s.choose('draft', 'st/app'), /agents unavailable/)
   assert.equal(state().pending.draft, undefined, 'no pending placement')
   assert.equal(persistence.ownerOf('draft'), undefined, 'and no owner route: no hidden owned draft is left behind')

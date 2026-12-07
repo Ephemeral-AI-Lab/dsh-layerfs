@@ -23,6 +23,7 @@ import { CliError, pages, READ_TIMEOUT_MS, sandboxWorkspaces, type Lfs } from '.
 import { JsonFile } from '../service.ts'
 import { initialState, type Binding, type Checkpoint, type SessionsState } from './state.ts'
 import type { SessionStore } from './store.ts'
+import { localPersistence, SessionRecords } from './records.ts'
 import { withTraceContext, type Invocation } from '../layerfs/tracing.ts'
 import { classifyStore, storeOf, type StoreHealth } from './availability.ts'
 import type { SessionFailure } from '../../shared/pg-failure.ts'
@@ -180,11 +181,11 @@ export function realSessionTitle(value: unknown): string | null {
 export interface NeverStartedKnown { snapshot?: any, sidecar?: any }
 
 export class LayerfsSessions extends Service {
-  static inject = ['layerfs', 'layerfsRemote', 'workspaceRegistry', 'workingDirectory', 'sessions']
+  static inject = ['layerfs', 'layerfsRecords', 'layerfsRemote', 'workspaceRegistry', 'workingDirectory', 'sessions']
   readonly state: JsonFile<SessionsState>
   /** One operation at a time per session (bind, checkpoint, restore). */
   private readonly lanes = new Map<string, Promise<unknown>>()
-  /** The LayerFS session store, while the sessions area is up (the persistence row imports through it). */
+  /** The LayerFS session store (archive, discover, import), while the sessions area is up. */
   store: SessionStore | undefined
   /** Last observed health of each Store a project conversation uses (read-only polling). */
   private readonly storeHealth = new Map<string, StoreHealth>()
@@ -206,6 +207,8 @@ export class LayerfsSessions extends Service {
   }
 
   get lfs(): Lfs { return this.ctx.layerfs.lfs }
+  /** A project session's LayerFS records, by session id (stateless: built per use, so a swapped ctx is honoured). */
+  get records(): SessionRecords { return new SessionRecords(this.ctx) }
 
   /** Serialize work per session. */
   lane<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
@@ -349,11 +352,13 @@ export class LayerfsSessions extends Service {
   private async chooseNow(sessionId: string, project: string | null, projectId?: string, machine?: string): Promise<void> {
     const live = this.ctx.sessions.get(sessionId as never) as any
     const bound = this.binding(sessionId)
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    const previous = bound?.project ?? this.state.read().pending[sessionId]?.project ?? persistence?.ownerOf?.(sessionId)?.project ?? null
+    const records = this.records
+    // The DSH log itself (never imports a missing session).
+    const local = localPersistence(this.ctx)
+    const previous = bound?.project ?? this.state.read().pending[sessionId]?.project ?? records.ownerOf(sessionId)?.project ?? null
     let started = live?.snapshotEvents(0).some((e: any) => e.type === 'turn/start') ?? false
-    if (!live && persistence?.local && await persistence.local.stat(sessionId)) {
-      const reader = await persistence.local.open(sessionId, 'read')
+    if (!live && typeof local?.stat === 'function' && await local.stat(sessionId)) {
+      const reader = await local.open(sessionId, 'read')
       try { started = (await reader.read()).events.some((e: any) => e.type === 'turn/start') } finally { await reader.close() }
     }
     if (previous !== project && (bound || started)) {
@@ -369,11 +374,11 @@ export class LayerfsSessions extends Service {
     }
     if (project) {
       // Choosing places the session: the one place an unclaimed project is claimed.
-      if (projectId) await persistence?.catalog?.assert(project, projectId, { claim: true })
+      if (projectId) await records.catalog?.assert(project, projectId, { claim: true })
       await this.lfs.project.get(project); this.ensureAnchor(project)
     }
-    const ownerBefore = persistence?.ownerOf?.(sessionId)?.project ?? null
-    await persistence?.migrateProject?.(live ?? sessionId, project)
+    const ownerBefore = records.ownerOf(sessionId)?.project ?? null
+    await records.migrateProject(live ?? sessionId, project)
     const written = project ? { project, ...(machine ? { machine } : {}) } : undefined
     // A placement change can change the place (and with it identity/readiness).
     this.forgetFreshReads(sessionId)
@@ -406,8 +411,8 @@ export class LayerfsSessions extends Service {
       })
       // The owner route moved with the choice: move it back, or the draft stays
       // owned by a project no pending placement names (pruneNeverStarted skips it).
-      if ((persistence?.ownerOf?.(sessionId)?.project ?? null) !== ownerBefore) {
-        await persistence.migrateProject(live ?? sessionId, ownerBefore).catch((undo: any) => this.ctx.logger('layerfs').warn('session %s: owner not restored after a failed choice: %s', sessionId, undo?.message ?? undo))
+      if ((records.ownerOf(sessionId)?.project ?? null) !== ownerBefore) {
+        await records.migrateProject(live ?? sessionId, ownerBefore).catch((undo: any) => this.ctx.logger('layerfs').warn('session %s: owner not restored after a failed choice: %s', sessionId, undo?.message ?? undo))
       }
       throw error
     }
@@ -421,10 +426,10 @@ export class LayerfsSessions extends Service {
    * placement would, so the client can stop before creating a session.
    */
   async checkPlacement(project: string, projectId?: string, machine?: string): Promise<{ ok: true }> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
+    const records = this.records
     // The same two checks `chooseNow` makes before it writes anything: the
     // listed identity still names this project, and the project is readable.
-    const row = projectId ? await persistence?.catalog?.assert(project, projectId, { claim: false }) : undefined
+    const row = projectId ? await records.catalog?.assert(project, projectId, { claim: false }) : undefined
     const info: any = await this.lfs.project.get(project, { detail: true })
     const kind = row?.kind ?? info?.engine ?? null
     // A PostgreSQL project's machine is chosen per session when it is bound
@@ -460,7 +465,7 @@ export class LayerfsSessions extends Service {
     if (header.origin === 'subagent' && parent) return { kind: 'shared', parent: String(header.parentSession), anchor: header.cwd }
     const pending = this.state.read().pending[sessionId]
     if (pending?.project) return { kind: 'project', project: pending.project, anchor: this.anchorOf(pending.project) }
-    const owner = (this.ctx.get?.('sessionPersistence' as never) as any)?.ownerOf?.(sessionId)
+    const owner = this.records.ownerOf(sessionId)
     if (owner?.project) return { kind: 'project', project: owner.project, anchor: this.anchorOf(owner.project) }
     if (parent?.project) return { kind: 'project', project: parent.project, anchor: parent.anchor }
     return { kind: 'folder', cwd: String(header.cwd ?? '') }
@@ -478,8 +483,8 @@ export class LayerfsSessions extends Service {
       if (persisted?.kind === 'shared') return { project: this.binding(String(persisted.parent))?.project ?? persisted.project ?? null }
       if (persisted) return { project: persisted.project ?? null, ...(persisted.project ? { scratch: persisted.scratch } : {}), ...(persisted.project && this.neverRan(sessionId) ? { draft: true } : {}) }
       const pending = this.state.read().pending[sessionId]?.project
-      const owner = (this.ctx.get?.('sessionPersistence' as never) as any)?.ownerOf?.(sessionId)
-      return pending || owner?.project ? { project: pending ?? owner.project, ...(pending ? { draft: true } : {}) } : null
+      const owner = this.records.ownerOf(sessionId)
+      return pending || owner?.project ? { project: (pending ?? owner?.project)!, ...(pending ? { draft: true } : {}) } : null
     }
     const place = this.placeOf(session)
     if (place.kind === 'shared') return { project: this.binding(place.parent)?.project ?? null }
@@ -586,7 +591,8 @@ export class LayerfsSessions extends Service {
    * checkpoints it shows, the live log length, the mirror and the Store health.
    * Equal revisions answer identically, so a repeat can reuse the answer.
    */
-  private observedRevision(sessionId: string, ownerId: string, binding: Binding | null | undefined, persistence: any): string {
+  private observedRevision(sessionId: string, ownerId: string, binding: Binding | null | undefined): string {
+    const records = this.records
     const state = this.state.read()
     const checkpoints = state.checkpoints[ownerId] ?? []
     const last = checkpoints[checkpoints.length - 1]
@@ -602,7 +608,7 @@ export class LayerfsSessions extends Service {
       last ? `${last.kind}:${last.turn}:${last.endSeq ?? ''}:${last.commit ?? ''}:${last.changed}` : '',
       mirror ? `${mirror.count}:${mirror.updatedAt}:${mirror.error ?? ''}` : '',
       health ? `${health.state}:${health.reason ?? ''}` : '',
-      persistence?.projectIdOf?.(sessionId) ?? '', persistence?.projectIdOf?.(ownerId) ?? '',
+      records.projectIdOf(sessionId) ?? '', records.projectIdOf(ownerId) ?? '',
     ].join('|')
   }
 
@@ -616,7 +622,7 @@ export class LayerfsSessions extends Service {
     const cache = (this.freshProjectIds ??= new Map())
     const entry = cache.get(sessionId)
     if (entry && Date.now() - entry.at < OBSERVED_READY_MS) return entry.id
-    const id = (this.ctx.get?.('sessionPersistence' as never) as any)?.projectIdOf?.(sessionId) as string | undefined
+    const id = this.records.projectIdOf(sessionId) as string | undefined
     cache.set(sessionId, { at: Date.now(), id })
     return id
   }
@@ -641,8 +647,8 @@ export class LayerfsSessions extends Service {
   }
 
   private async persistMetadata(sessionId: string): Promise<void> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    await persistence?.updateSidecar?.(sessionId, (sidecar: any) => {
+    const records = this.records
+    await records.updateSidecar(sessionId, (sidecar: any) => {
       const binding = this.binding(sessionId)
       sidecar.codeBranch = binding?.kind === 'shared' && binding.parent ? this.binding(binding.parent)?.branch : binding?.branch
       sidecar.bindingKind = binding?.kind
@@ -666,9 +672,8 @@ export class LayerfsSessions extends Service {
         const bound = this.mounting?.get(sessionId) ?? this.binding(sessionId)
         if (place?.kind === 'sandbox' && !place.machine && place.sandbox && bound?.sandbox === place.sandbox) place.machine = bound.machine ?? HOST_MACHINE
         onInvocation?.(invocation)
-        const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-        if (persistence?.recordInvocation) {
-          await persistence.recordInvocation(invocation)
+        if (this.records.supports('recordInvocation')) {
+          await this.records.recordInvocation(invocation)
           this.ctx.layerfs.emit('layerfs-operation', { sessionId })
         }
       },
@@ -677,8 +682,7 @@ export class LayerfsSessions extends Service {
       // separate bundle with its own copy of that module, so a registration
       // made there never reaches the CLI calls this plugin makes.
       aggregate: async (invocation) => {
-        const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-        if (persistence?.aggregateInvocation) await persistence.aggregateInvocation(invocation)
+        await this.records.aggregateInvocation(invocation)
       },
       onError: (e) => this.ctx.logger('layerfs').warn('record host operation: %s', String(e)),
     }, run)
@@ -698,9 +702,7 @@ export class LayerfsSessions extends Service {
 
   /** A session's own binding events (docs/specs/workspace-bindings.md), oldest first; empty when none or unreadable. */
   async bindingEvents(sessionId: string): Promise<BindingEvent[]> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    if (typeof persistence?.readBindingEvents !== 'function') return []
-    return await Promise.resolve(persistence.readBindingEvents(sessionId)).catch(() => [])
+    return await this.records.readBindingEvents(sessionId).catch(() => [])
   }
 
   /** The events of `ownerId` and of the subagents sharing its Workspace, oldest first (what the views fold). */
@@ -716,11 +718,11 @@ export class LayerfsSessions extends Service {
    * must not fail that work.
    */
   private async bindingEvent(sessionId: string, event: Partial<BindingEvent> & Pick<BindingEvent, 'kind'>): Promise<void> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    if (typeof persistence?.recordBindingEvent !== 'function') return
+    const records = this.records
+    if (!records.supports('recordBindingEvent')) return
     const full: BindingEvent = { v: 1, id: `h:${randomUUID().replaceAll('-', '')}`, at: Date.now(), sessionId, by: { origin: 'host' }, ...event }
     try {
-      if (await persistence.recordBindingEvent(full)) this.ctx.layerfs.emit('layerfs-session', { sessionId })
+      if (await records.recordBindingEvent(full)) this.ctx.layerfs.emit('layerfs-session', { sessionId })
     } catch (error: any) {
       this.ctx.logger('layerfs').warn('session %s: binding event %s not recorded: %s', sessionId, event.kind, error?.message ?? error)
     }
@@ -879,9 +881,9 @@ export class LayerfsSessions extends Service {
    */
   async bindAgent(agent: any, source: string, strict = false): Promise<void> {
     const sessionId = String(agent.id)
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    if (!this.binding(sessionId) && persistence?.ownerOf?.(sessionId)) {
-      const metadata = await persistence.readSidecar(sessionId)
+    const records = this.records
+    if (!this.binding(sessionId) && records.ownerOf(sessionId)) {
+      const metadata = await records.readSidecar(sessionId)
       if (metadata?.bindingKind === 'shared' && metadata.sharedParent) {
         this.save({ sessionId, kind: 'shared', project: metadata.project, parent: metadata.sharedParent, anchor: this.anchorOf(metadata.project), scratch: '', state: 'closed', createdAt: Date.now(), updatedAt: Date.now() })
       }
@@ -894,10 +896,10 @@ export class LayerfsSessions extends Service {
       // One still waiting for its first turn keeps its folder: no binding, no new scratch folder.
       const waiting = this.state.read().pending[sessionId]
       if (place.kind === 'project' && !this.binding(sessionId) && !waiting) {
-        const metadata = await persistence?.readSidecar?.(sessionId).catch(() => undefined)
+        const metadata = await records.readSidecar(sessionId).catch(() => undefined)
         const anchor = this.ensureAnchor(place.project)
         const selected = this.selectedScratch(agent, anchor)
-        this.save({ sessionId, kind: 'project', project: place.project, projectId: persistence?.projectIdOf?.(sessionId), anchor, ...selected,
+        this.save({ sessionId, kind: 'project', project: place.project, projectId: records.projectIdOf(sessionId), anchor, ...selected,
           branch: metadata?.codeBranch, sandbox: metadata?.codeBranch ? sandboxOf(sessionId) : undefined,
           state: 'closed', executionState: 'inactive', createdAt: Date.now(), updatedAt: Date.now() })
         if (metadata?.checkpoints) this.state.update((s) => { s.checkpoints[sessionId] ??= metadata.checkpoints })
@@ -952,8 +954,7 @@ export class LayerfsSessions extends Service {
     let b = this.binding(sessionId)
     if (b?.kind === 'shared' && b.parent) b = this.binding(b.parent)
     if (b?.state === 'bound' && b.ws && (b.mount ? existsSync(b.mount) : true)) {
-      const provider = this.ctx.get?.('sessionPersistence' as never) as any
-      const usable = !provider?.assertSessionIdentity || await this.lfs.workspace.status(b.ws).then(() => true, () => false)
+      const usable = !this.records.supports('assertSessionIdentity') || await this.lfs.workspace.status(b.ws).then(() => true, () => false)
       if (usable) { await this.detach(sessionId); return }
       this.interrupt(b.sessionId, 'The execution workspace was lost. A new message reconnects it.', 'availability')
     }
@@ -974,7 +975,7 @@ export class LayerfsSessions extends Service {
    * five Store and machine reads queued behind that Store's other work).
    */
   private async validateExecutionIdentity(sessionId: string, options: { recent?: boolean } = {}): Promise<void> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
+    const records = this.records
     let binding = this.binding(sessionId)
     while (binding?.kind === 'shared' && binding.parent) binding = this.binding(binding.parent)
     const id = binding?.sessionId ?? sessionId
@@ -983,7 +984,7 @@ export class LayerfsSessions extends Service {
     if (options.recent && passed && binding?.state === 'bound' && Date.now() - passed < IDENTITY_FRESH_MS) return
     checked.delete(id)
     try {
-      const row = await persistence?.assertSessionIdentity?.(id)
+      const row = await records.assertSessionIdentity(id)
       if (row) {
         // a PostgreSQL session keeps the machine it was placed on
         const machine = row.kind === 'postgresql' ? (binding?.machine ?? HOST_MACHINE) : (row.machine ?? HOST_MACHINE)
@@ -1055,9 +1056,9 @@ export class LayerfsSessions extends Service {
       if (strict) throw new CliError('Unavailable', 'The parent session\'s LayerFS Workspace is not bound')
       return
     }
-    await (this.ctx.get?.('sessionPersistence' as never) as any)?.migrateProject?.(agent.session, root.project)
+    await this.records.migrateProject(agent.session, root.project as string | null)
     const before = this.binding(sessionId)
-    this.save({ sessionId, kind: 'shared', anchor, parent: root.sessionId, scratch: root.scratch, project: root.project, mount: root.mount, projectId: (this.ctx.get?.('sessionPersistence' as never) as any)?.projectIdOf?.(sessionId), executionState: 'active', state: 'bound', createdAt: Date.now(), updatedAt: Date.now() })
+    this.save({ sessionId, kind: 'shared', anchor, parent: root.sessionId, scratch: root.scratch, project: root.project, mount: root.mount, projectId: this.records.projectIdOf(sessionId), executionState: 'active', state: 'bound', createdAt: Date.now(), updatedAt: Date.now() })
     await this.persistMetadata(sessionId)
     // A subagent works in its parent's Workspace: a bind that names it, `via` the parent, and no mount of its own.
     if (before?.state !== 'bound' || before.parent !== root.sessionId) {
@@ -1071,9 +1072,9 @@ export class LayerfsSessions extends Service {
     const sessionId = String(agent.id)
     const header = agent.session.header
     let existing = this.binding(sessionId)
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    if (!existing && persistence?.ownerOf?.(sessionId)) {
-      const metadata = await persistence.readSidecar(sessionId)
+    const records = this.records
+    if (!existing && records.ownerOf(sessionId)) {
+      const metadata = await records.readSidecar(sessionId)
       if (!metadata?.codeBranch && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
         throw new CliError('RecoveryRequired', 'This project conversation has no saved file-context metadata; recover its LayerFS annotations before continuing')
       }
@@ -1086,12 +1087,12 @@ export class LayerfsSessions extends Service {
         }
       }
     }
-    if (!existing?.branch && persistence?.ownerOf?.(sessionId) && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
+    if (!existing?.branch && records.ownerOf(sessionId) && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
       throw new CliError('RecoveryRequired', 'This conversation has no confirmed saved file context. Recover its annotations before continuing; execution cannot start from the current project files.')
     }
     const selected = this.selectedScratch(agent, anchor, existing)
     const { scratch } = selected
-    await persistence?.migrateProject?.(agent.session, project)
+    await records.migrateProject(agent.session, project)
     // The row says Starting while the Sandbox is made and its Workspace mounted.
     // This binding is replaced by the same one saved Active below; a failure
     // leaves it Interrupted (bindAgent's catch), never stuck starting. A normal
@@ -1106,7 +1107,7 @@ export class LayerfsSessions extends Service {
     let binding: Binding
     let forkReceipt: string | undefined
     if (existing?.branch && existing.sandbox) {
-      const resolved = await persistence?.assertSessionIdentity?.(sessionId)
+      const resolved = await records.assertSessionIdentity(sessionId)
       // A PostgreSQL project has no Store-wide machine: keep the recorded one and
       // never fall back to the host machine. With none recorded (and the identity resolver
       // silent), the project's own row says the kind; then the person picks one.
@@ -1139,7 +1140,7 @@ export class LayerfsSessions extends Service {
     this.state.update((s) => { delete s.pending[sessionId] })
     binding.state = 'bound'
     binding.executionState = 'active'
-    binding.projectId = persistence?.projectIdOf?.(sessionId)
+    binding.projectId = records.projectIdOf(sessionId)
     delete binding.error
     delete binding.failure
     delete binding.interruption
@@ -1192,7 +1193,7 @@ export class LayerfsSessions extends Service {
       // The identity and status reads are this session's host reads: fold them
       // into its counter even though the save itself writes a receipt.
       await this.hostOperation(sessionId, binding.project!, turn, async () => {
-        await (this.ctx.get?.('sessionPersistence' as never) as any)?.assertSessionIdentity?.(sessionId)
+        await this.records.assertSessionIdentity(sessionId)
         // 2.0 `workspace status --detail`: `changes` (the first 20) and `changes_count`, `branch_moved`, `pending_merge`.
         // Always asked (its own budget skips KEPT_READS): the agent's `workspace exec` runs through
         // the CLI wrapper, not this client, so a panel's kept answer may predate the turn's writes.
@@ -1581,16 +1582,16 @@ export class LayerfsSessions extends Service {
     const binding = state.sessions[sessionId]
     // A subagent, a fork, or anything with a checkpoint/mirror record has history that is not this cleanup's.
     if (binding?.kind === 'shared' || binding?.from || binding?.base || state.checkpoints[sessionId]?.length || state.mirror[sessionId]) return false
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    // `local` routes to the owner's backend and never imports on a miss.
-    const local = persistence?.local ?? persistence
+    const records = this.records
+    // DSH's log; never imports on a miss.
+    const local = localPersistence(this.ctx)
     // A read that fails is not a miss: what cannot be read cannot be proven
     // blank, so it stays (when in doubt, skip).
     let unreadable = false
     const unread = (): undefined => { unreadable = true; return undefined }
     const snapshot = 'snapshot' in known ? known.snapshot : await local?.stat?.(sessionId).catch(unread)
     if (snapshot?.header?.origin === 'subagent' || snapshot?.header?.isSeeded === true) return false
-    const sidecar = 'sidecar' in known ? known.sidecar : await persistence?.readSidecar?.(sessionId, { cached: true }).catch(unread)
+    const sidecar = 'sidecar' in known ? known.sidecar : await records.readSidecar(sessionId, { cached: true }).catch(unread)
     if (unreadable) return false
     // Receipts are not consulted: `sidecar.receipts.readsTotal` counts the
     // draft's own placement reads and is kept for the trajectory's OBSERVATION.
@@ -1620,8 +1621,8 @@ export class LayerfsSessions extends Service {
    * selection and every loaded conversation are always kept. An id the person
    * archived in DSH is never a draft to prune, and `exclude` keeps further ids
    * for a caller that already knows them. `dryRun` defaults to true, so only
-   * `{ dryRun: false }` deletes; a real run removes each candidate's log and
-   * owner route through the persistence row (the same path a conversation's Delete uses),
+   * `{ dryRun: false }` deletes; a real run deletes each candidate through the
+   * records service (the same path a conversation's Delete uses: DSH archives a log, records go),
    * its binding/pending choice and checkpoint/mirror rows, and emits one
    * `layerfs-session {deleted: true}` per id. Safe to re-run: a second run finds
    * no candidates.
@@ -1660,7 +1661,7 @@ export class LayerfsSessions extends Service {
       if (await this.neverStarted(id).catch(() => false)) candidates.push(id)
     }
     if (options.dryRun !== false || !candidates.length) return { candidates, deleted: [], archiveKnown }
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
+    const records = this.records
     // Each candidate is checked again and deleted inside its own lane, after
     // its in-flight work (a bind, a choice): the scan above awaited I/O per
     // session, so a draft the person opened or wrote to since then is kept.
@@ -1674,7 +1675,7 @@ export class LayerfsSessions extends Service {
         if (!(await this.neverStarted(id).catch(() => false))) return false
         const binding = this.state.read().sessions[id]
         const project = this.state.read().pending[id]?.project ?? binding?.project
-        await persistence?.deleteSessions?.([id])
+        await records.deleteSessions([id])
         this.store?.forget(id)
         this.state.update((s) => { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id] })
         this.forgetFreshReads(id)
@@ -1704,15 +1705,15 @@ export class LayerfsSessions extends Service {
    * @returns the deleted session ids.
    */
   async deleteConversationsOfProject(project: string, projectId?: string): Promise<string[]> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
+    const records = this.records
     const state = this.state.read()
     const found = new Map<string, string>()
     const mine = (id: string, key: string) => {
-      const recorded = projectId ? persistence?.projectIdOf?.(id) as string | undefined : undefined
+      const recorded = projectId ? records.projectIdOf(id) as string | undefined : undefined
       return recorded ? recorded === projectId : key === project
     }
-    for (const id of persistence?.ownedSessionIds?.() ?? []) {
-      const key = persistence.ownerOf?.(id)?.project
+    for (const id of records.ownedSessionIds() ?? []) {
+      const key = records.ownerOf(id)?.project
       if (key && mine(id, key)) found.set(id, key)
     }
     for (const b of Object.values(state.sessions)) if (b.project && (b.kind === 'project' || b.kind === 'shared') && mine(b.sessionId, b.project)) found.set(b.sessionId, b.project)
@@ -1727,11 +1728,11 @@ export class LayerfsSessions extends Service {
    * @returns the deleted session ids (this one).
    */
   async deleteConversation(id: string): Promise<string[]> {
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
+    const records = this.records
     const state = this.state.read()
     const binding = state.sessions[id]
     const project = (binding && (binding.kind === 'project' || binding.kind === 'shared') ? binding.project : undefined)
-      ?? state.pending[id]?.project ?? persistence?.ownerOf?.(id)?.project as string | undefined
+      ?? state.pending[id]?.project ?? records.ownerOf(id)?.project as string | undefined
     if (!project) throw new CliError('NotFound', `Conversation ${id} is not a LayerFS project conversation on this DSH`)
     return this.deleteConversations([{ id, project }])
   }
@@ -1759,8 +1760,8 @@ export class LayerfsSessions extends Service {
       if (binding?.kind === 'project' && binding.sandbox) await this.lfs.sandbox.remove(binding.sandbox, { force: true }).catch(() => {})
       this.store?.forget(id)
     }
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
-    await persistence?.deleteSessions?.(ids)
+    const records = this.records
+    await records.deleteSessions(ids)
     this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id] } })
     for (const id of ids) this.forgetFreshReads(id)
     for (const id of ids) this.ctx.layerfs.emit('layerfs-session', { sessionId: id, deleted: true })
@@ -1832,14 +1833,14 @@ export class LayerfsSessions extends Service {
     let binding = this.binding(sessionId) ?? null
     let effective = binding
     if (binding?.kind === 'shared' && binding.parent) effective = this.binding(binding.parent) ?? binding
-    const persistence = this.ctx.get?.('sessionPersistence' as never) as any
+    const records = this.records
     const ownerId = effective?.sessionId ?? sessionId
     // The cheap path first: while this session's own revision holds, the last
     // answer still stands, and answering it costs no CLI call at all. Memos are
     // only kept for a placed session (an archived row has no local binding).
     if (observe && binding?.project) {
       const kept = this.observedAnswers?.get(sessionId)
-      if (kept && kept.revision === this.observedRevision(sessionId, ownerId, effective, persistence) && Date.now() - kept.at < OBSERVED_MEMO_MS) {
+      if (kept && kept.revision === this.observedRevision(sessionId, ownerId, effective) && Date.now() - kept.at < OBSERVED_MEMO_MS) {
         if (profile) profile.memo = true
         return profile ? { ...kept.view, timing: timing() } : kept.view
       }
@@ -1848,9 +1849,9 @@ export class LayerfsSessions extends Service {
     if (!effective) {
       const project = this.placeOfId(sessionId)?.project
       if (project) {
-        const metadata = await persistence?.readSidecar?.(sessionId).catch(() => undefined)
+        const metadata = await records.readSidecar(sessionId).catch(() => undefined)
         archivedCheckpoints = metadata?.checkpoints ?? []
-        effective = { sessionId, kind: 'project', project, projectId: persistence?.projectIdOf?.(sessionId), branch: metadata?.codeBranch,
+        effective = { sessionId, kind: 'project', project, projectId: records.projectIdOf(sessionId), branch: metadata?.codeBranch,
           anchor: this.anchorOf(project), scratch: '', state: 'closed', executionState: 'inactive', createdAt: 0, updatedAt: 0 }
       }
     }
@@ -1864,7 +1865,7 @@ export class LayerfsSessions extends Service {
       if (observe) {
         let row = this.observedIdentity(ownerId, effective)
         if (!row) {
-          row = await time('identity', () => persistence?.assertSessionIdentity?.(ownerId))
+          row = await time('identity', () => records.assertSessionIdentity(ownerId))
           if (row) {
             if (profile) profile.calls.identity = 2
             this.rememberObservedIdentity(ownerId, effective, row)
@@ -1876,7 +1877,7 @@ export class LayerfsSessions extends Service {
           this.rememberObservedReadiness(ownerId, effective, row)
         }
       } else {
-        const row = await persistence?.assertSessionIdentity?.(ownerId)
+        const row = await records.assertSessionIdentity(ownerId)
         if (row) await this.assertReady(row, effective?.machine)
       }
     } catch (error: any) {
@@ -1914,7 +1915,7 @@ export class LayerfsSessions extends Service {
     }
     const project = effective?.project ?? this.placeOfId(sessionId)?.project ?? null
     const live = this.ctx.sessions?.get?.(sessionId as never) as any
-    const snapshot = project ? await persistence?.local?.stat(sessionId) : undefined
+    const snapshot = project ? await localPersistence(this.ctx)?.stat(sessionId) : undefined
     const mirror = effective ? this.state.read().mirror[effective.sessionId] ?? null : null
     const view: SessionView = {
       sessionId,
@@ -1922,7 +1923,7 @@ export class LayerfsSessions extends Service {
       binding: effective ? { ...effective, ...branchFields(effective.sessionId, effective.branch) } : null,
       checkpoints: effective ? this.checkpoints(effective.sessionId).length ? this.checkpoints(effective.sessionId) : archivedCheckpoints : [],
       project,
-      execution: project ? { state: effective?.executionState ?? (effective?.state === 'bound' ? 'active' : effective?.state === 'failed' ? 'interrupted' : 'inactive'), available, reason, projectId: persistence?.projectIdOf?.(sessionId) } : undefined,
+      execution: project ? { state: effective?.executionState ?? (effective?.state === 'bound' ? 'active' : effective?.state === 'failed' ? 'interrupted' : 'inactive'), available, reason, projectId: records.projectIdOf(sessionId) } : undefined,
       status,
       mirror,
       archive: project ? {
@@ -1936,7 +1937,7 @@ export class LayerfsSessions extends Service {
     // never answered stale.
     if (observe && available && binding?.project) {
       const kept = (this.observedAnswers ??= new Map())
-      kept.set(sessionId, { at: Date.now(), revision: this.observedRevision(sessionId, ownerId, effective, persistence), ownerId, project: effective?.project ?? project ?? '', machine: effective?.machine, view })
+      kept.set(sessionId, { at: Date.now(), revision: this.observedRevision(sessionId, ownerId, effective), ownerId, project: effective?.project ?? project ?? '', machine: effective?.machine, view })
       while (kept.size > 256) kept.delete(kept.keys().next().value!)
     }
     return profile ? { ...view, timing: timing() } : view
