@@ -49,7 +49,8 @@ console.log(JSON.stringify({ ok: true }))
     execute(spec, ['file', 'write', 'b/p', 'b', '/x.md'], { input: 'z' }),
   ])
   const spans = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse)
-  const of = (store) => spans.filter((s) => storeOfCall(s.argv) === store).sort((x, y) => x.start - y.start)
+  // the spawned words carry --json after the family and call; storeOfCall reads the caller's words, without it
+  const of = (store) => spans.filter((s) => storeOfCall(s.argv.filter((word) => word !== '--json')) === store).sort((x, y) => x.start - y.start)
   const a = of('a')
   assert.equal(a.length, 4)
   for (let i = 1; i < a.length; i++) assert.ok(a[i].start >= a[i - 1].end, `Store a calls overlap: ${JSON.stringify(a)}`)

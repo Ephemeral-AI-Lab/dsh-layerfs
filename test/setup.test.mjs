@@ -163,7 +163,7 @@ test('setup check: a missing folder is created with home init; a read waits for 
   await withService({}, async ({ s, home, fake }) => {
     await s.lfs.store.list()
     assert.ok(existsSync(join(home, 'layerfs.json')))
-    assert.ok(fake.calls().includes('home init --detail'), fake.calls().join('\n'))
+    assert.ok(fake.calls().includes('home init --json --detail'), fake.calls().join('\n'))
     const status = await s.setup()
     assert.equal(status.folder.state, 'current')
     assert.deepEqual(status.needs, [])
@@ -206,7 +206,7 @@ test('kept reads: home get stays kept between writes; a read in flight across a 
     const home = join(dir, 'home')
     const fake = fakeCli(dir, { slowGetMs: 400 })
     const lfs = H.client({ cli: fake.cli, home })
-    const gets = () => fake.calls().filter((c) => c === 'home get --detail').length
+    const gets = () => fake.calls().filter((c) => c === 'home get --json --detail').length
     // a read starts, then a write runs to completion while it is still running
     const early = lfs.home.get({ detail: true })
     const until = Date.now() + 10_000

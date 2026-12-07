@@ -45,7 +45,8 @@ export function tmpRoot(prefix = 'dsh-test-') {
 
 /** Whether `cli` honours the LAYERFS_ROOT given to it (a managed wrapper or a CLI older than LAYERFS_ROOT does not). */
 function obeysRoot(cli, root) {
-  const run = spawnSync(cli, ['home', 'get'], {
+  // `--json`: LayerFS main prints text into a pipe (layerfs#899)
+  const run = spawnSync(cli, ['home', 'get', '--json'], {
     encoding: 'utf8', timeout: 30_000,
     env: { ...process.env, LAYERFS_ROOT: root },
   })

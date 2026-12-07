@@ -1,7 +1,8 @@
 /**
  * The pinned LayerFS CLI as an SDK: `lfs.<family>.<call>(...positionals, options)`
- * runs `layerfs <family> <call> [flags] -- <positionals>` once per call (no
- * replay), answering its one JSON result or throwing a LayerFSError-shaped
+ * runs `layerfs <family> <call> --json [flags] -- <positionals>` once per call
+ * (no replay; `--json` because LayerFS `main` answers a pipe in text, see
+ * {@link jsonWords}), answering its one JSON result or throwing a LayerFSError-shaped
  * {@link CliError}. The call table comes from the CLI's own `help --json`.
  * Ported from LayerFS Connect `host/cli/` (without the activity recorder).
  *
@@ -541,7 +542,7 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     if (signal?.aborted) { reject(cancelled()); return }
     // Its own process group, so a timeout or shutdown ends the CLI's helpers with it;
     // `child.kill` signals that group for every holder (shutdown).
-    const child = spawn(spec.cli, [...argv], {
+    const child = spawn(spec.cli, jsonWords(argv), {
       shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: true,
       env: { ...tagged(options), ...(spec.home ? { LAYERFS_ROOT: rootOf(spec.home) } : {}), ...(spec.bundle ? { LAYERFS_BUNDLE: spec.bundle } : {}), ...(spec.cacheHome ? { XDG_CACHE_HOME: spec.cacheHome } : {}), LAYERFS_PROGRESS_JSON: '1' },
     })
@@ -606,6 +607,21 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
   const store = options.storeRead ?? storeOfCall(argv)
   // A call waiting here for its Store is dropped when its signal aborts, as one waiting in its lane is.
   return store ? admit(JSON.stringify(['store', spec.home, store]), 1, launch, signal).catch(dropped) : launch()
+}
+
+/**
+ * The words a call is spawned with: `--json` right after the family and call, so
+ * its answer on stdout and its refusal on stderr are JSON lines whatever the CLI
+ * prints into a pipe by default. LayerFS `main` prints readable text there since
+ * layerfs#899; older 2.0 runtimes printed JSON. Both take `--json`, and both
+ * read it before `--` only, so it goes in front of every option and positional.
+ * Callers never pass it themselves; discovery (`--version --json`,
+ * `help --json`) already names it and is left as it is.
+ */
+export function jsonWords(argv: readonly string[]): string[] {
+  const [family, call] = argv
+  if (family === undefined || call === undefined || family.startsWith('-') || family === 'help') return [...argv]
+  return [family, call, '--json', ...argv.slice(2)]
 }
 
 /** The child's environment: inherited, without an inherited log tag, plus the call's own tag. */

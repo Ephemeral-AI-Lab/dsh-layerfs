@@ -75,7 +75,7 @@ test('the tree is the records read (`home get --with tree --detail`): no doctor 
   const tree = await f.checks.route('GET', ['tree'])
   assert.deepEqual(tree.tree, EXAMPLES.examples['home.get.tree'].tree)
   assert.equal(tree.home.version, '2.0.0')
-  assert.deepEqual(f.spawns('home', 'get'), [['home', 'get', '--with', 'tree', '--detail']])
+  assert.deepEqual(f.spawns('home', 'get'), [['home', 'get', '--json', '--with', 'tree', '--detail']])
   assert.equal(f.spawns().filter((a) => a[1] === 'doctor').length, 0, 'opening the page runs no doctor')
 })
 
@@ -85,7 +85,7 @@ test('a place\'s tree is its `<kind> tree --full --detail`; a kind without one, 
   assert.equal(store.node.id, 'store:local')
   assert.equal(store.node.projects.length, 20)
   assert.equal(store.node.projects_count, 25, 'even --full lists 20: the rest is counted')
-  assert.deepEqual(f.spawns('store', 'tree'), [['store', 'tree', '--full', '--detail', '--', 'local']])
+  assert.deepEqual(f.spawns('store', 'tree'), [['store', 'tree', '--json', '--full', '--detail', '--', 'local']])
   assert.equal((await refusal(f.checks.route('GET', ['tree', 'project', 'local']))).code, 'InvalidInput')
   assert.equal((await refusal(f.checks.route('GET', ['tree', 'store', 'a b']))).code, 'InvalidInput')
 })
@@ -105,7 +105,7 @@ test('Check runs the doctor long and full, with progress: each finished node is 
   const end = await f.ended('doctor-run', runId)
   assert.equal(end.state, 'done')
   assert.equal(end.answer.id, 'home')
-  assert.deepEqual(f.spawns('home', 'doctor'), [['home', 'doctor', '--detail', '--full', '--progress']])
+  assert.deepEqual(f.spawns('home', 'doctor'), [['home', 'doctor', '--json', '--detail', '--full', '--progress']])
   const progress = f.events('doctor-run', runId).filter((e) => e.progress).map((e) => e.progress)
   assert.equal(progress.length, EXAMPLES.examples['home.doctor.healthy'].progress.length)
   assert.ok(progress.every((p) => p.node && typeof p.node.status === 'string' && typeof p.done === 'number'))
@@ -115,8 +115,8 @@ test('Check runs the doctor long and full, with progress: each finished node is 
   // the other doctors' words: a Workspace and a project take no --full; a bucket's takes no --progress
   await f.doctor('workspace', 'host:shop')
   await f.doctor('project', 'local/shop')
-  assert.deepEqual(f.spawns('workspace', 'doctor'), [['workspace', 'doctor', '--detail', '--progress', '--', 'host:shop']])
-  assert.deepEqual(f.spawns('project', 'doctor'), [['project', 'doctor', '--detail', '--progress', '--', 'local/shop']])
+  assert.deepEqual(f.spawns('workspace', 'doctor'), [['workspace', 'doctor', '--json', '--detail', '--progress', '--', 'host:shop']])
+  assert.deepEqual(f.spawns('project', 'doctor'), [['project', 'doctor', '--json', '--detail', '--progress', '--', 'local/shop']])
   assert.deepEqual(R.doc.doctorArgv('bucket', 'r2'), ['backup', 'doctor', '--detail', '--', 'r2'])
 })
 
@@ -174,8 +174,8 @@ test('a disruptive remedy runs only confirmed; its steps run in order as calls, 
   assert.deepEqual(end.steps, ['settle', 'release'])
   // each step is its call, by the table's arguments; the shell `argv` line is never what runs
   assert.deepEqual(f.spawns('store', 'repair-mount-holders'), [
-    ['store', 'repair-mount-holders', '--op', '0d849bddff808574173d45e9fbd1417e', '--expect-dead=true', '--', 'local/shop', 'work', 'settle'],
-    ['store', 'repair-mount-holders', '--op', '0d849bddff808574173d45e9fbd1417e', '--expect-dead=true', '--', 'local/shop', 'work', 'release'],
+    ['store', 'repair-mount-holders', '--json', '--op', '0d849bddff808574173d45e9fbd1417e', '--expect-dead=true', '--', 'local/shop', 'work', 'settle'],
+    ['store', 'repair-mount-holders', '--json', '--op', '0d849bddff808574173d45e9fbd1417e', '--expect-dead=true', '--', 'local/shop', 'work', 'release'],
   ])
   // after the last step, that node's doctor runs again
   assert.equal(end.check, 'chk-remedy-2')
@@ -206,7 +206,7 @@ test('a destructive remedy runs only confirmed `destructive`, as its call (`sand
   await f.post('remedies', { id: 'remedy-d', node: 'store:local', remedy: remedy.id, confirm: 'destructive' })
   const end = await f.ended('doctor-remedy', 'remedy-d')
   assert.equal(end.state, 'done')
-  assert.deepEqual(f.spawns('sandbox', 'remove'), [['sandbox', 'remove', '--', 'sb']])
+  assert.deepEqual(f.spawns('sandbox', 'remove'), [['sandbox', 'remove', '--json', '--', 'sb']])
 })
 
 test('a remedy no answer offers is refused; a refused step ends it `refused` with LayerFS\'s words, and nothing after it runs', async () => {
@@ -238,7 +238,7 @@ test('Verify data reports its layers\' progress, then layers, problems and their
   assert.equal(v.status, 202)
   const end = await f.ended('doctor-verify', 'verify-1')
   assert.equal(end.state, 'done')
-  assert.deepEqual(f.spawns('store', 'verify'), [['store', 'verify', '--progress', '--', 'local']])
+  assert.deepEqual(f.spawns('store', 'verify'), [['store', 'verify', '--json', '--progress', '--', 'local']])
   const phases = f.events('doctor-verify', 'verify-1').filter((e) => e.progress).map((e) => e.progress.phase)
   assert.deepEqual([...new Set(phases)], ['physical', 'structural', 'content'])
   assert.equal(end.answer.problems_count, 3)

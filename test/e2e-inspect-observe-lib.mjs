@@ -197,7 +197,9 @@ export const statsDriver = {
 // ---------------------------------------------------------------- what the CLI answers (the rows compare the page with it)
 
 /** The CLI's answer to a read, run directly on the private home (never through the host: no call-log line of the host's). */
-export function cli(...args) {
+export function cli(family, call, ...rest) {
+  // `--json` after the family and call: LayerFS main prints text into a pipe (layerfs#899)
+  const args = [family, call, '--json', ...rest]
   const env = { ...process.env, LAYERFS_ROOT: lfsRoot }
   if (process.env.DSH_LAYERFS_BUNDLE) env.LAYERFS_BUNDLE = process.env.DSH_LAYERFS_BUNDLE
   if (standin) env.LFS_INSPECT_DIR = standin

@@ -91,14 +91,14 @@ ends. Every SDK example in this skill assumes the names above.
 | A call | `layerfs file read "$P" "$B" /a.js --line 2` | `await layerfs.file.read(P, B, "/a.js", { line: 2 })` |
 | Arguments | positionals, then `--kebab-case` options | positionals, then one trailing `{ snake_case }` options object |
 | Content | stdin, or `--from <file>` (`--old-string-from <file>`, etc.) | a string or a `Buffer` / `Uint8Array` |
-| Result | one line of JSON on stdout when piped (`--text` is default on TTY; `--text --json` exits 2), exit 0 | the same value, resolved (short form by default; `{ detail: true }` for long form) |
-| Refusal | `{"error","message","fix?",...}` on stderr (`--json`/pipe), exit 125 (`detail` only with `--detail`) | throws `LayerFSError` with `error` (`code`), `message`, `fix`, `detail` (`null` unless `detail: true`), plus flat extra fields |
+| Result | readable text on stdout; one line of JSON with `--json` (pass it whenever a script parses the answer: LayerFS 2.0 builds before layerfs#899 printed JSON into a pipe, current ones print text; `--text --json` exits 2), exit 0 | the same value, resolved (short form by default; `{ detail: true }` for long form) |
+| Refusal | `{"error","message","fix?",...}` on stderr with `--json`, exit 125 (`detail` only with `--detail`) | throws `LayerFSError` with `error` (`code`), `message`, `fix`, `detail` (`null` unless `detail: true`), plus flat extra fields |
 | Wrong arguments | exit 2, nothing ran | throws `InvalidInput` naming the call |
 
 - Short form omits `null`, `false`, empty strings/arrays/objects and default states;
   pass `--detail` (`{ detail: true }`) for every declared field in fixed order (and
   `detail` on refusals, including the folded internal `detail.code`).
-- Add `--text` on a piped command for a table. `layerfs help <family> [<call>]`
+- Add `--json` on a command whose answer a script parses, and `--text` for a table. `layerfs help <family> [<call>]`
   shows a call's arguments; in the SDK, `layerfs.table` lists every call with its
   `args`, `options`, `with` sections and forms.
 - Read `e.error` (`e.code` is an alias) before your next call; nothing retries for

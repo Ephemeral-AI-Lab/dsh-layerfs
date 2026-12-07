@@ -20,7 +20,7 @@ const WRITES = new Set([
   'home.init', 'home.clear_log', 'home.move',
   'store.create', 'store.connect', 'store.attach', 'store.detach', 'store.move', 'store.remove', 'store.compact', 'store.upgrade', 'store.disconnect', 'store.repair_mount_holders',
   'store.save_auth', 'store.remove_auth', 'store.update',
-  'backup.connect', 'backup.disconnect', 'backup.create', 'backup.restore',
+  'backup.connect', 'backup.disconnect', 'backup.create', 'backup.restore', 'backup.test_write',
   'doctor.fix',
 ])
 
@@ -29,6 +29,8 @@ test('family-only reads are not writes', () => {
   // the monitoring reads (they write no call-log line, and a line of one would be a read)
   for (const argv of [['machine', 'files', 'docker', '/etc'], ['sandbox', 'files', 'sb'], ['machine', 'stats', 'docker'], ['machine', 'log', 'docker'], ['sandbox', 'log', 'sb'], ['home', 'log'], ['home', 'doctor'], ['machine', 'doctor', 'docker']]) assert.equal(isWrite(argv), false, argv.join(' '))
   assert.equal(isWrite(['doctor', 'fix', 'macos-host:run-folder:x']), true, 'doctor fix removes a leftover')
+  // Verify data audits a Store or a project and changes nothing (LayerFS #896/#897)
+  for (const argv of [['store', 'verify', 's1'], ['project', 'verify', 's1/p']]) assert.equal(isWrite(argv), false, argv.join(' '))
 })
 
 test('every pinned CLI call is classified as its kind', { skip: !pinned() && liveSkipReason() }, () => {

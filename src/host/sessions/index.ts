@@ -236,8 +236,9 @@ export function apply(ctx: Context): void {
         const call = calls.find((c) => c.identity.scope && tag.receiptId.startsWith(`${c.identity.scope}.`) && line.at >= c.since - 1000)
         if (!call) continue
         known.add(tag.receiptId)
-        // The line has no exit code; a `workspace exec` call's stored output holds it in its final frame.
-        const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(ctx.layerfs.outputs, line.tag), line.argv.includes('--stream')) : undefined
+        // The line has no exit code; a `workspace exec` call's stored output holds it in its final
+        // frame, or (the readable form, no frame) its process exit does when the line says LayerFS answered.
+        const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(ctx.layerfs.outputs, line.tag), line.argv.includes('--stream'), line.outcome === 'ok') : undefined
         // Nor `fast_forward`: a merge's stored answer tells a new merge Commit from a moved pointer.
         const fastForward = line.argv[0] === 'branch' && line.argv[1] === 'merge' && normalizeKind(line.kind ?? '') === 'merged' && line.tag ? fastForwardOfOutput(readOutput(ctx.layerfs.outputs, line.tag)) : undefined
         await record(receiptFromLine(line, call.identity, tag.receiptId, exit, fastForward))

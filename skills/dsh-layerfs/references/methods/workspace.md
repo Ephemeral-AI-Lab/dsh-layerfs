@@ -113,7 +113,8 @@ the mount path. `HOME` is a private folder of the Sandbox.
   `duration_ms`, `cancelled`. A non-zero `exit_code` is a result, not a refusal.
 - **Command:** `--stream` writes the command's output to stdout and stderr and exits
   with the command's own exit code (125 still means LayerFS refused). Without it, the
-  result JSON is printed on stdout and the CLI exits with the command's exit code.
+  command's output is printed when it ends (the result JSON with `--json`), and the
+  CLI exits with the command's exit code.
   Note: there is **no** `--exec-id` and **no** `-m`/`--message` on `workspace exec`.
 - **SDK:** `stream: true` writes output to this process's stdout and stderr;
   `stdout` / `stderr` callbacks receive chunks (`string` or `Buffer`).

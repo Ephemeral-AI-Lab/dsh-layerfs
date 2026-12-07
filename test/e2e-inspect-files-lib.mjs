@@ -275,10 +275,11 @@ export function secondClient(ws, command, { tag = null, execId = null } = {}) {
 }
 
 /** The pinned CLI's answer to a read, run directly on the private home (setup and checks, outside any row's mark). */
-export function lfs(...args) {
+export function lfs(family, call, ...rest) {
   const env = { ...process.env, LAYERFS_ROOT: lfsRoot }
   if (process.env.DSH_LAYERFS_BUNDLE) env.LAYERFS_BUNDLE = process.env.DSH_LAYERFS_BUNDLE
-  return JSON.parse(execFileSync(cfg.cli, args, { env, encoding: 'utf8', timeout: 30000, maxBuffer: 1 << 26 }))
+  // `--json` after the family and call: the answer and a refusal are JSON (LayerFS main prints text into a pipe, layerfs#899)
+  return JSON.parse(execFileSync(cfg.cli, [family, call, '--json', ...rest], { env, encoding: 'utf8', timeout: 30000, maxBuffer: 1 << 26 }))
 }
 
 // ---------------------------------------------------------------- the Files tab

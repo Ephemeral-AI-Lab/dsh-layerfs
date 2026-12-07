@@ -126,7 +126,8 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
   delete env.LAYERFS_LOGS_TAG
   const run = (args) => {
     try {
-      const out = execFileSync(cli, args, { env, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+      // `--json`: LayerFS main prints text into a pipe (layerfs#899); these words have no `--`
+      const out = execFileSync(cli, [...args, '--json'], { env, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
       return JSON.parse(out)
     } catch (e) {
       const stderr = String(e.stderr ?? '').trim().slice(0, 400)
@@ -181,7 +182,7 @@ export function callsSince(before, after) {
   const out = []
   let cursor = null
   for (let page = 0; page < 100; page++) {
-    const text = execFileSync(after.cli, ['home', 'log', '--detail', '--limit', '1000', ...(cursor ? ['--cursor', cursor] : [])], { env, encoding: 'utf8', timeout: 60_000, maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+    const text = execFileSync(after.cli, ['home', 'log', '--json', '--detail', '--limit', '1000', ...(cursor ? ['--cursor', cursor] : [])], { env, encoding: 'utf8', timeout: 60_000, maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
     const answer = JSON.parse(text)
     let older = false
     for (const item of answer?.items ?? []) {

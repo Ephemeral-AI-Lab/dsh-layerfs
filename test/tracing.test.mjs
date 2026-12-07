@@ -74,6 +74,13 @@ test('an exec exit code comes from the 2.0 result JSON, or from a --stream call\
   assert.equal(exitOfOutput(out('raw\n', 125), true), 125, '125 and no refusal: the command\'s own')
   assert.equal(exitOfOutput(out('{"exit_code":125}', 125)), 125)
   assert.equal(exitOfOutput({ missing: true }, true), undefined)
+  // the readable form (LayerFS main into a pipe without --json, layerfs#899): no result line, and LayerFS
+  // exits with the command's own code, so the process exit counts once the call log line says it answered
+  assert.equal(exitOfOutput(out('raw output\n', 2), false, true), 2, 'answered, readable form: the process exit is the command\'s')
+  assert.equal(exitOfOutput(out('', 0), false, true), 0, 'a command that printed nothing')
+  assert.equal(exitOfOutput({ ...out('layerfs: refused\n', 125), refusal: { code: 'Busy' } }, false, true), undefined)
+  assert.equal(exitOfOutput(out('{"stdout":"x"}\n', 0), false, true), undefined, 'a result line without exit_code (killed): not the process exit')
+  assert.equal(exitOfOutput(out('{"exit_code":4}\n', 9), false, true), 4, 'a result line still wins')
 })
 test('concurrent SDK calls keep exact tool identity, host origin and failed outcomes in the smaller receipt', async () => {
   const receipts = []

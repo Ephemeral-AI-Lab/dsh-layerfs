@@ -174,7 +174,7 @@ await main('e2e-inspect-real', async ({ run, page }) => {
     const env = { ...process.env, LAYERFS_ROOT: lfsRoot }
     const tally = { ok: 0, Busy: 0, other: 0 }
     let words = null
-    const one = () => new Promise((resolve) => execFile(real, ['machine', 'files', m.name, huge, '--limit', '1000'], { env, maxBuffer: 1 << 26, timeout: 20000 }, (error, _out, err) => {
+    const one = () => new Promise((resolve) => execFile(real, ['machine', 'files', '--json', m.name, huge, '--limit', '1000'], { env, maxBuffer: 1 << 26, timeout: 20000 }, (error, _out, err) => {
       if (!error) tally.ok++
       else { let code = null; try { const j = JSON.parse(String(err).trim().split('\n').pop()); code = j.code; if (code === 'Busy') words = j.message } catch { /* not a refusal */ } if (code === 'Busy') tally.Busy++; else tally.other++ }
       resolve()

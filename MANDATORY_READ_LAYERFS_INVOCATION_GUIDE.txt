@@ -84,12 +84,12 @@ Positional order, snake_case response keys, and all 13 refusal codes are identic
     layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=$DSH_LAYERFS_PROJECT B=$DSH_LAYERFS_BRANCH SB=${DSH_LAYERFS_WS%%:*}
   Keep DSH_LAYERFS_TRACE_CONTEXT intact (never run env -i or override it).
 - Input content: file write and file apply read content/JSON from stdin or --from <file>. Text options support --<option>-from <file> (e.g., --old-string-from).
-- Output format: single-line JSON on stdout when piped; readable text on a TTY. Override with --text or --json (never pass both). Default is short form (omits null, false, empty strings/arrays/objects, default states). Pass --detail for full long form and refusal details.
+- Output format: readable text by default; single-line JSON on stdout with --json. Pass --json whenever a script parses the answer (LayerFS 2.0 builds before layerfs#899 printed JSON when piped; current ones print text). Never pass --text and --json together. Default is short form (omits null, false, empty strings/arrays/objects, default states). Pass --detail for full long form and refusal details.
 - Progress and streaming: pass --progress for JSONL progress events on stderr; pass --stream on workspace exec to stream stdout/stderr and exit with the command's exit code.
 - Exit codes:
     0   = success (doctor calls exit 0 once report is generated)
     2   = invalid CLI arguments (nothing ran)
-    125 = LayerFS refusal/failure (JSON error printed to stderr)
+    125 = LayerFS refusal/failure (its error on stderr; one JSON line with --json)
   Note: workspace exec exits with the executed command's own exit code; 125 still indicates a LayerFS refusal.
 - Built-in help: layerfs help <family> [<call>] or layerfs help --json.
 

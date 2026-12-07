@@ -322,7 +322,7 @@ test('the Storage card\'s size and Compact send `store get --detail --with stats
     assert.ok(report.kept_waste && typeof report.kept_waste === 'object', 'compact --detail answers kept_waste')
     assert.deepEqual(phases.slice(0, 1), ['mark'], 'an sqlite compaction reports its phases from mark')
     const sent = readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('store '))
-    assert.deepEqual(sent, ['store get --detail --with stats -- s1', 'store compact --detail --progress -- s1'])
+    assert.deepEqual(sent, ['store get --json --detail --with stats -- s1', 'store compact --json --detail --progress -- s1'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -432,7 +432,7 @@ test('no option is given twice: the seam joins --with, and no raw argv repeats a
     const { lfs, sent } = await recordingClient(dir, home)
     const got = await lfs.home.get({ detail: true, with: ['platforms', 'tree', 'platforms'] })
     assert.ok(got.platforms && got.tree, 'both sections answered')
-    assert.deepEqual(sent().filter((l) => l.startsWith('home get')), ['home get --detail --with platforms,tree --'])
+    assert.deepEqual(sent().filter((l) => l.startsWith('home get')), ['home get --json --detail --with platforms,tree --'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -518,7 +518,7 @@ test('machine answers: an unreadable record is listed broken/failed and not prob
     // the page's probe set (routes/machines.ts readView): every machine whose record reads
     const { unreadableRecord } = await import(pathToFileURL(join(root, 'src/host/layerfs/machine-records.ts')).href)
     assert.deepEqual(items.filter((m) => !unreadableRecord(m)).map((m) => m.machine).sort(), items.map((m) => m.machine).filter((n) => n !== 'bad').sort())
-    assert.ok(sent().includes('machine get --detail --with live -- macos-host'))
+    assert.ok(sent().includes('machine get --json --detail --with live -- macos-host'))
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

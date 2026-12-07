@@ -38,7 +38,8 @@ const check = (ok, message) => { if (!ok) fail(message) }
 
 // ---------------------------------------------------------------- seed (once)
 const root = privateRoot(devDir), home = homeIn(root)
-const lfs = (...args) => JSON.parse(execFileSync(cli, args, { env: { ...process.env, LAYERFS_ROOT: root }, encoding: 'utf8', timeout: 60_000 }))
+// `--json` after the family and call: LayerFS main prints text into a pipe (layerfs#899)
+const lfs = (family, call, ...rest) => JSON.parse(execFileSync(cli, [family, call, '--json', ...rest], { env: { ...process.env, LAYERFS_ROOT: root }, encoding: 'utf8', timeout: 60_000 }))
 const seeded = (lfs('project', 'list').items ?? []).some((p) => p.project === `${STORE}/${PROJECT}`)
 if (!seeded) {
   const src = mkdtempSync(join(tmpdir(), 'dsh-e2e-tree-'))
