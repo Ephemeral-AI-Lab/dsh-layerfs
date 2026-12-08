@@ -15,6 +15,7 @@ import { makeReceipt, renderCall, savedFields } from './call-words.ts'
 import { RAW_DIR } from './call-output.ts'
 import { displayKind, RECEIPT_META_FIELD, receiptAggregateLines, versionEffect, type ReceiptMeta } from '../../shared/trajectory.ts'
 import { rootOf } from '../folder.ts'
+import { ADMIN_AUTHOR } from './author.ts'
 import { hostNameFor } from '../../shared/host-machine.ts'
 import { targetOfCall, type ReceiptTarget } from '../../shared/bindings.ts'
 export { receiptAggregateLines, RECEIPT_META_FIELD, type ReadCount, type ReceiptMeta } from '../../shared/trajectory.ts'
@@ -74,6 +75,8 @@ export interface TraceContext extends TraceIdentity {
 }
 const context = new AsyncLocalStorage<TraceContext>()
 export const withTraceContext = <T>(value: TraceContext, run: () => T): T => context.run(value, run)
+/** The trace context the current call runs in, if any (the host spawn names its author from it). */
+export const currentTrace = (): TraceContext | undefined => context.getStore()
 /** Archive writes are session persistence, not project-file activity. */
 export const withoutTraceContext = <T>(run: () => T): T => context.exit(run)
 
@@ -551,7 +554,9 @@ function writeIfChanged(path: string, text: string): void {
  * to `raw/<tag>.out` and `.err` while passing through, and the exit code goes
  * to `.exit` when the call ends (`readRaw`, `compactRaw`). stdin, the exit code
  * and INT/TERM/HUP pass through; a call killed by a signal re-raises it. Usage
- * and help words, `logs` calls and untagged shells run the CLI directly.
+ * and help words, `logs` calls and untagged shells run the CLI directly. Every
+ * path exports `LAYERFS_AUTHOR` first: `dsh_<sessionId>` from the trace context,
+ * else `dsh-admin` (author.ts `authorFor`).
  */
 export function nativeWrapper(o: { cli: string, home: string, bundle: string | null, cacheHome: string | null, raw: string | null }): string {
   return [
@@ -565,6 +570,10 @@ export function nativeWrapper(o: { cli: string, home: string, bundle: string | n
     `cli=${shellQuote(o.cli)}`,
     `raw=${shellQuote(o.raw ?? '')}`,
     'ctx=${DSH_LAYERFS_TRACE_CONTEXT-}',
+    // The author (author.ts `authorFor`), set before any exec: the session's, else dsh-admin.
+    `author=${ADMIN_AUTHOR}`,
+    '[[ $ctx =~ \\"sessionId\\":\\"([^\\"]+)\\" ]] && { sid=${BASH_REMATCH[1]//[^A-Za-z0-9._-]/_}; author="dsh_${sid:0:251}"; }',
+    'export LAYERFS_AUTHOR="$author"',
     'case "${1-}" in \'\'|-*|help|logs) exec "$cli" "$@" ;; esac',
     'case "${2-}" in \'\'|-*) exec "$cli" "$@" ;; esac',
     '[[ $1 =~ ^[a-z][a-z_]*$ && $2 =~ ^[a-z][a-z_-]*$ ]] || exec "$cli" "$@"',

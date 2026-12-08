@@ -122,7 +122,7 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
   const root = privateRoot(devDir), home = homeIn(root)
   if (!existsSync(home)) throw new Error(`lfs-check: no LayerFS home at ${home}`)
   const errors = []
-  const env = { ...process.env, LAYERFS_ROOT: root }
+  const env = { ...process.env, LAYERFS_ROOT: root, LAYERFS_AUTHOR: 'dsh-admin' }
   delete env.LAYERFS_LOGS_TAG
   const run = (args) => {
     try {
@@ -176,7 +176,7 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
  * `before.calls.at` to `after.calls.at`. `home log` is quiet: reading it adds no line.
  */
 export function callsSince(before, after) {
-  const env = { ...process.env, LAYERFS_ROOT: after.root }
+  const env = { ...process.env, LAYERFS_ROOT: after.root, LAYERFS_AUTHOR: 'dsh-admin' }
   delete env.LAYERFS_LOGS_TAG
   const from = before.calls?.at ?? 0, to = after.calls?.at ?? Date.now()
   const out = []

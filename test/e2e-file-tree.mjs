@@ -17,6 +17,7 @@
 // before/after comparison. --keys also checks the tree's keyboard model (one tab
 // stop, arrows, Home/End, type-ahead, aria-busy), which the base view lacks.
 import { execFileSync } from 'node:child_process'
+import './support/env.mjs' // LAYERFS_AUTHOR for the CLI calls this suite makes itself
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

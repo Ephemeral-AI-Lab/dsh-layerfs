@@ -202,6 +202,14 @@ and the caller's own session ID (a subagent's, not its parent's). Calls outside
 a trace context run with any inherited `LAYERFS_LOGS_TAG` removed. Store archive
 writes stay untagged and record no receipt.
 
+**Author.** LayerFS refuses a call without an author and records it on the
+Commits it makes, so every call dsh makes sets `LAYERFS_AUTHOR` itself, replacing
+any inherited value: `dsh_<sessionId>` for an agent's call (its `bin/layerfs`,
+`sdk.mjs`) and a host call in a session's trace context (checkpoints, fork,
+mount), and `dsh-admin` for everything else (UI, setup, catalog, Storage and
+Projects routes, Doctor, cleanup, Store archive writes). The rule is
+`authorFor` in `src/host/layerfs/author.ts`.
+
 **Checkpoint receipt.** A checkpoint carries `receipt`, the receipt ID of the
 call that saved or referenced it: the host `workspace.commit` of a `turn`,
 `manual` or `idle` checkpoint (also for an `UpToDate` save, shown as unchanged,

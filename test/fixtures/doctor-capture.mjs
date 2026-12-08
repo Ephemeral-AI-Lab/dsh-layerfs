@@ -20,6 +20,7 @@
 // (control/crates/layerfs-inspect/src/doctor/{answer,remedy}.rs and
 // probe/store/mount_holders.rs). Tests say which they use.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import '../support/env.mjs' // LAYERFS_AUTHOR for every captured call
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'

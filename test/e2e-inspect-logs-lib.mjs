@@ -43,6 +43,7 @@
 // files or machine stats read. Other reads of the page (store list, machine status, sandbox
 // get) do add lines there; they are told apart by argv and tag.
 import { execFileSync, spawnSync } from 'node:child_process'
+import './support/env.mjs' // LAYERFS_AUTHOR for the CLI calls this suite makes itself
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openDev } from '../tools/e2e-lib.mjs'

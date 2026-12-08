@@ -7,8 +7,9 @@
  * for CLI calls: binds this plugin's LayerFS home (model shells get a scrubbed
  * environment), gives each call a receipt tag from the shell's
  * `DSH_LAYERFS_TRACE_CONTEXT`, passes it as the call's `log_tag` option (LayerFS
- * #659: LayerFS writes the call log line) and writes a tagged call's output
- * record to `trace/outputs/`. Tracing never changes a call's outcome: a failure
+ * #659: LayerFS writes the call log line), sets `LAYERFS_AUTHOR` (`dsh_<sessionId>`,
+ * else `dsh-admin`; a call's own `author` option wins) and writes a tagged
+ * call's output record to `trace/outputs/`. Tracing never changes a call's outcome: a failure
  * to record is swallowed.
  *
  * It exposes the families a project session works with (project, branch, commit,
@@ -23,6 +24,7 @@ import { OUTPUT_MAX } from '../../shared/logs.ts'
 import { makeReceipt } from './call-words.ts'
 import { DEFAULT_BOUNDS, outputName, outputRecord, outputSink, writeOutput, type OutputBounds } from './call-output.ts'
 import { rootOf } from '../folder.ts'
+import { authorFor } from './author.ts'
 
 /** The families `$DSH_LAYERFS_SDK` exposes. */
 export const SDK_FAMILIES = ['project', 'branch', 'commit', 'file', 'sandbox', 'workspace'] as const
@@ -77,6 +79,7 @@ export function managedSdk(options: ManagedSdkOptions): string {
     `import {randomUUID,createHash} from 'node:crypto';`,
     `const config=${JSON.stringify(config)};`,
     `const makeReceipt = ${makeReceipt.toString()};`,
+    `const authorFor = ${authorFor.toString()};`,
     `const outputSink = ${outputSink.toString()};`,
     `const outputRecord = ${outputRecord.toString()};`,
     `const outputName = ${outputName.toString()};`,
@@ -105,10 +108,12 @@ process.env.LAYERFS_NATIVE = config.addon;
 if (config.bundle) process.env.LAYERFS_BUNDLE = config.bundle;
 if (config.cacheHome) process.env.XDG_CACHE_HOME = config.cacheHome;
 delete process.env.LAYERFS_LOGS_TAG;
+let identity; try { identity = JSON.parse(process.env.DSH_LAYERFS_TRACE_CONTEXT || 'null') } catch {}
+// Every call's author (the addon reads it when a call passes no \`author\`): the session's, else dsh-admin.
+process.env.LAYERFS_AUTHOR = authorFor(identity);
 const sdk = await import(config.entry);
 const LayerFSError = sdk.LayerFSError;
 const inner = sdk.client({ root: config.root });
-let identity; try { identity = JSON.parse(process.env.DSH_LAYERFS_TRACE_CONTEXT || 'null') } catch {}
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) && !ArrayBuffer.isView(value);
 // JSON for records: bigints as numbers' text, bytes by size (never their whole content).
 const json = (value) => JSON.stringify(value, (key, item) => typeof item === 'bigint' ? item.toString() : (item && typeof item === 'object' && (ArrayBuffer.isView(item) || item.type === 'Buffer' && Array.isArray(item.data))) ? '<' + (item.byteLength ?? item.data.length) + ' bytes>' : item);

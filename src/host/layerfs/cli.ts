@@ -27,7 +27,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { traceInvocation } from './tracing.ts'
+import { currentTrace, traceInvocation } from './tracing.ts'
+import { authorFor } from './author.ts'
 import { loggable, renderCall } from './call-words.ts'
 import { outputRecord, outputSink, saveOutput, type OutputSink } from './call-output.ts'
 import { hostTag, OUTPUT_MAX } from '../../shared/logs.ts'
@@ -624,12 +625,19 @@ export function jsonWords(argv: readonly string[]): string[] {
   return [family, call, '--json', ...argv.slice(2)]
 }
 
-/** The child's environment: inherited, without an inherited log tag, plus the call's own tag. */
+/**
+ * The child's environment: inherited, without an inherited log tag, plus the
+ * call's own tag and its author (`LAYERFS_AUTHOR`, {@link authorFor}): the
+ * session's in an agent session's trace context, else `dsh-admin`. The author
+ * is always set, so a value inherited from the shell that started the server
+ * never names a call.
+ */
 function tagged(options: ExecuteOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env }
   delete env.LAYERFS_LOGS_TAG
   Object.assign(env, options.env)
   if (options.tag) env.LAYERFS_LOGS_TAG = options.tag
+  env.LAYERFS_AUTHOR = authorFor(currentTrace())
   return env
 }
 

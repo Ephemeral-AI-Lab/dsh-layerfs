@@ -37,7 +37,7 @@ export function client(options = {}) {
   const { root } = options;
   const made = {};
   for (const spec of table) (made[spec.family] ??= {})[spec.call] = async (...given) => {
-    seen.push({ call: spec.family + '.' + spec.call, given, root, env: { root: process.env.LAYERFS_ROOT, home: process.env.LAYERFS_HOME ?? null, addon: process.env.LAYERFS_NATIVE } });
+    seen.push({ call: spec.family + '.' + spec.call, given, root, env: { root: process.env.LAYERFS_ROOT, home: process.env.LAYERFS_HOME ?? null, addon: process.env.LAYERFS_NATIVE, author: process.env.LAYERFS_AUTHOR ?? null } });
     const options = given.at(-1) && typeof given.at(-1) === 'object' ? given.at(-1) : {};
     for (const key of Object.keys(options)) if (!['start_line', 'message', 'stream', 'stdout', 'log_tag'].includes(key)) throw new LayerFSError('InvalidInput', spec.family + '.' + spec.call + ': unknown option "' + key + '"', null);
     if (given[2] === '/missing') throw new LayerFSError('NoSuchPath', '/missing does not exist', { path: '/missing' });
@@ -131,6 +131,16 @@ test('no trace context: no log_tag and no output record', () => {
   const out = run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen.map((s) => s.given)))`)
   assert.deepEqual(out, [['s/p', 'work', '/a.js']])
   assert.deepEqual(records(base), [])
+})
+
+test('LAYERFS_AUTHOR: the session\'s from the trace context, else dsh-admin, an inherited one overridden', () => {
+  const dir = install(mkdtempSync(join(root, 'author-'))), base = mkdtempSync(join(root, 'r-'))
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: join(base, 'trace', 'outputs') })
+  assert.match(readFileSync(file, 'utf8'), /process\.env\.LAYERFS_AUTHOR = authorFor\(identity\);\nconst sdk = await import/, 'set before the library loads')
+  const authors = (env) => run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen.map((s) => s.env.author)))`, env)
+  assert.deepEqual(authors({ DSH_LAYERFS_TRACE_CONTEXT: trace('3f2a-uuid'), LAYERFS_AUTHOR: 'inherited' }), ['dsh_3f2a-uuid'])
+  assert.deepEqual(authors({ LAYERFS_AUTHOR: 'inherited' }), ['dsh-admin'])
+  assert.deepEqual(authors({ DSH_LAYERFS_TRACE_CONTEXT: 'not json' }), ['dsh-admin'])
 })
 
 test('arguments the SDK refuses before calling keep no output', () => {

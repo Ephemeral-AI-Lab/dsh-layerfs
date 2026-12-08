@@ -11,8 +11,8 @@ import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 const root = mkdtempSync(join(tmpdir(), 'dsh-tracing-'))
-await build({ stdin: { contents: "export * from './src/host/layerfs/tracing.ts'; export { execute } from './src/host/layerfs/cli.ts'; export { readOutput, hasOutput, compactRaw } from './src/host/layerfs/call-output.ts'; export { parseTag, sessionTag } from './src/shared/logs.ts'", resolveDir: process.cwd(), loader: 'ts' }, outfile: join(root, 'trace.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24' })
-const { readOutput, hasOutput, compactRaw, execute, savedVersions, lineVersions, fastForwardOfOutput, exitOfOutput, receiptFromLine, withTraceContext, traceInvocation, managedCli, traceEnvironment, toolScope, parseTag, sessionTag } = await import(pathToFileURL(join(root, 'trace.mjs')))
+await build({ stdin: { contents: "export * from './src/host/layerfs/tracing.ts'; export { execute } from './src/host/layerfs/cli.ts'; export { readOutput, hasOutput, compactRaw } from './src/host/layerfs/call-output.ts'; export { parseTag, sessionTag } from './src/shared/logs.ts'; export { authorFor, ADMIN_AUTHOR } from './src/host/layerfs/author.ts'", resolveDir: process.cwd(), loader: 'ts' }, outfile: join(root, 'trace.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24' })
+const { readOutput, hasOutput, compactRaw, execute, savedVersions, lineVersions, fastForwardOfOutput, exitOfOutput, receiptFromLine, withTraceContext, traceInvocation, managedCli, traceEnvironment, toolScope, parseTag, sessionTag, authorFor, ADMIN_AUTHOR, withoutTraceContext } = await import(pathToFileURL(join(root, 'trace.mjs')))
 const id = '12' + 'a'.repeat(64), base = '32' + 'b'.repeat(64)
 const RECEIPT_KEYS = ['id', 'origin', 'sessionId', 'project', 'turn', 'toolCallId', 'operation', 'outcome', 'versions', 'captureGap', 'at', 'ms', 'argv', 'tag', 'code', 'kind', 'execId', 'exit', 'step', 'target']
 
@@ -274,4 +274,52 @@ test('the managed CLI wrapper inserts no --image into sandbox create', async () 
   assert.doesNotMatch(readFileSync(command, 'utf8'), /--image|defaults\.tsv|spawnSync/)
   const answer = await run(command, ['sandbox', 'create', 's1/p', 'b1', 'lima1'], {})
   assert.deepEqual(JSON.parse(answer.stdout).argv, ['sandbox', 'create', 's1/p', 'b1', 'lima1'])
+})
+
+// LayerFS refuses a call without an author (LAYERFS_AUTHOR): an agent session's calls are
+// `dsh_<sessionId>`, every other dsh call `dsh-admin`; an inherited value never names one.
+test('authorFor: dsh_<sessionId> for a session, dsh-admin otherwise, always a valid LayerFS author', () => {
+  assert.equal(ADMIN_AUTHOR, 'dsh-admin')
+  assert.equal(authorFor({ sessionId: '04e1bc10-8ac7-43d3-8f2b-82f6f6bd4972' }), 'dsh_04e1bc10-8ac7-43d3-8f2b-82f6f6bd4972')
+  assert.equal(authorFor({ origin: 'host', sessionId: 's1.r2_x', project: 'p' }), 'dsh_s1.r2_x')
+  for (const none of [undefined, null, {}, { sessionId: '' }, { sessionId: 42 }]) assert.equal(authorFor(none), ADMIN_AUTHOR)
+  assert.equal(authorFor({ sessionId: 'a b\u0001c"d/é' }), 'dsh_a_b_c_d__')
+  const long = authorFor({ sessionId: 'x'.repeat(400) })
+  assert.equal(Buffer.byteLength(long), 255); assert.ok(long.startsWith('dsh_x'))
+})
+test('host spawn: LAYERFS_AUTHOR is the trace context\'s session, else dsh-admin, overriding an inherited one', async () => {
+  const cli = join(root, 'fake-author.mjs')
+  writeFileSync(cli, `#!/usr/bin/env node\nprocess.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({commit:'${id}',author:process.env.LAYERFS_AUTHOR??null})));`, { mode: 0o700 })
+  const spec = { cli, home: join(root, 'author-home') }
+  const saved = process.env.LAYERFS_AUTHOR
+  process.env.LAYERFS_AUTHOR = 'inherited-from-shell'
+  try {
+    const call = () => execute(spec, ['file', 'write', '--', 'p', 'b', '/x'], { input: '' })
+    const agent = await withTraceContext({ origin: 'tool', sessionId: 'agent-7', project: 'p', scope: 'ab', record: async () => {} }, call)
+    assert.equal(agent.author, 'dsh_agent-7')
+    const host = await withTraceContext({ origin: 'host', sessionId: 'agent-8', project: 'p', record: async () => {} }, call)
+    assert.equal(host.author, 'dsh_agent-8', 'a host operation for a session is that session\'s')
+    assert.equal((await call()).author, 'dsh-admin')
+    const archived = await withTraceContext({ origin: 'host', sessionId: 'agent-9', project: 'p', record: async () => {} }, () => withoutTraceContext(call))
+    assert.equal(archived.author, 'dsh-admin', 'outside any trace context')
+    assert.equal((await execute(spec, ['help', '--json'], { discovery: true })).author, 'dsh-admin', 'discovery too')
+  } finally { if (saved === undefined) delete process.env.LAYERFS_AUTHOR; else process.env.LAYERFS_AUTHOR = saved }
+})
+test('managed CLI wrapper exports LAYERFS_AUTHOR on every path: the session\'s, else dsh-admin', async () => {
+  const dir = mkdtempSync(join(root, 'author-wrap-'))
+  const cli = join(dir, 'echo-author.mjs')
+  writeFileSync(cli, `#!/usr/bin/env node\nconsole.log(JSON.stringify({author:process.env.LAYERFS_AUTHOR??null,tag:process.env.LAYERFS_LOGS_TAG??null}))`, { mode: 0o700 })
+  const command = managedCli({ root: dir, cli, home: join(dir, 'home'), outputs: join(dir, 'trace', 'outputs') })
+  const text = readFileSync(command, 'utf8')
+  assert.ok(text.indexOf('export LAYERFS_AUTHOR=') < text.indexOf('exec "$cli"'), 'set before the first exec')
+  const author = async (argv, env) => JSON.parse((await run(command, argv, { LAYERFS_AUTHOR: 'inherited', ...env })).stdout).author
+  const ctx = (sessionId) => ({ DSH_LAYERFS_TRACE_CONTEXT: traceEnvironment({ origin: 'tool', sessionId, project: 'p', scope: 'abcd1234' }) })
+  assert.equal(await author(['file', 'write', 'p', 'b', '/x'], ctx('04e1bc10-8ac7-43d3-8f2b-82f6f6bd4972')), 'dsh_04e1bc10-8ac7-43d3-8f2b-82f6f6bd4972')
+  assert.equal(await author(['help'], ctx('s1')), 'dsh_s1', 'help and usage paths exec the CLI directly, with the author')
+  assert.equal(await author(['logs', 'list'], ctx('s1')), 'dsh_s1')
+  assert.equal(await author(['file', 'write', 'p', 'b', '/x'], {}), 'dsh-admin')
+  assert.equal(await author(['--version'], {}), 'dsh-admin')
+  assert.equal(await author(['file', 'read', 'p', 'b', '/x'], { DSH_LAYERFS_TRACE_CONTEXT: '{"sessionId":""}' }), 'dsh-admin')
+  // the same name the host gives: odd characters become _, cut to 255 bytes
+  for (const sessionId of ['a b/c', 'x'.repeat(400)]) assert.equal(await author(['file', 'read', 'p', 'b', '/x'], ctx(sessionId)), authorFor({ sessionId }))
 })

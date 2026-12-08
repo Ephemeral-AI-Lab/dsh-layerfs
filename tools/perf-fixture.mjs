@@ -50,7 +50,7 @@ export function realCli() {
 function lfsAsync(cli, home, argv, input) {
   return new Promise((resolve, reject) => {
     // `--json` after the family and call: LayerFS main prints text into a pipe (layerfs#899)
-    const child = spawn(cli, [argv[0], argv[1], '--json', ...argv.slice(2)], { env: { ...process.env, LAYERFS_ROOT: rootOf(home) }, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(cli, [argv[0], argv[1], '--json', ...argv.slice(2)], { env: { ...process.env, LAYERFS_ROOT: rootOf(home), LAYERFS_AUTHOR: 'dsh-admin' }, stdio: ['pipe', 'pipe', 'pipe'] })
     let out = '', err = ''
     child.stdout.on('data', (d) => { out += d })
     child.stderr.on('data', (d) => { err += d })
