@@ -154,6 +154,21 @@ const noopStoreActions = () => ({
   disconnect: () => {}, remove: () => {}, fix: () => {}, retry: () => {}, dismiss: () => {},
 })
 
+test('a Store of an older format flags its rows: ready state, format outdated (abc on 2026-12-09)', () => {
+  for (const lang of ['en', 'zh']) {
+    const t = makeT(lang)
+    const old = { name: 'abc', kind: 'sqlite', machine: 'macos-host', state: 'ready', projects: ['da'], projectsCount: 1, links: [], ownConnections: [],
+      format: { version: 3, latest: 4, status: 'outdated', fix: 'layerfs store upgrade abc' } }
+    const view = { stores: [old], machines: [{ name: 'macos-host', platform: 'host', state: 'ready', stores: ['abc'], sandboxes: [] }], buckets: [], jobs: [], auths: [], at: 0 }
+    const trouble = M.storeTrouble(old, view, t, (m) => m ?? '?', { machines: [], live: {} })
+    assert.equal(trouble?.state, 'error')
+    assert.equal(trouble?.reason, t('spOutdated'))
+    assert.equal(trouble?.detail, 'layerfs store upgrade abc')
+    const current = { ...old, format: { ...old.format, version: 4, status: 'current', fix: null } }
+    assert.equal(M.storeTrouble(current, view, t, (m) => m ?? '?', { machines: [], live: {} }), null)
+  }
+})
+
 test('P0-1 (Option A): compact Signal renders an icon + full HoverCard body for Home & ProjectTable while default Signal keeps visible word for BucketPage', () => {
   for (const lang of ['en', 'zh']) {
     const t = makeT(lang)

@@ -15,7 +15,7 @@ export const ADMIN_AUTHOR = 'dsh-admin'
  * The author for a call in `identity`'s trace context (none: an admin call).
  * A session id's characters outside `[A-Za-z0-9._-]` become `_` and it is cut
  * to 251, so the name stays within LayerFS's 1-255 bytes without control
- * characters (DSH session ids are UUIDs: unchanged). Self-contained, so
+ * characters (DSH session ids, `session-<uuid>`, pass unchanged). Self-contained, so
  * `sdk.mjs` can carry its text.
  */
 export function authorFor(identity: { sessionId?: unknown } | null | undefined): string {

@@ -67,7 +67,7 @@ Inputs (ask me for any that are missing, and don't guess them):
 3. **Build the macOS pair and SDK addon** (prints the sealed build folder; keep it as `B`):
    ```sh
    python3 tools/worktree.py build --resources "$R" --platform macos --profile release \
-     --features layerfs-cli/postgresql,layerfs-cli/tls,layerfs-daemon/postgresql,layerfs-node/postgresql,layerfs-node/tls
+     --features layerfs-cli/tls,layerfs-node/tls
    ```
 
 4. **Build the Linux bundle** into its own folder, so the shared default under
@@ -198,7 +198,7 @@ python3 tools/worktree.py register --worktree "$PWD" --owner <name> \
   --build-image <build-image> --runtime-image <runtime-image> --sandbox-image <sandbox-image>
 # macOS CLI, daemon and Node SDK addon; prints the sealed build folder ($B)
 python3 tools/worktree.py build --resources "$R" --platform macos --profile release \
-  --features layerfs-cli/postgresql,layerfs-cli/tls,layerfs-daemon/postgresql,layerfs-node/postgresql,layerfs-node/tls
+  --features layerfs-cli/tls,layerfs-node/tls
 # the Linux bundle docker and Lima machines run; --dest keeps the shared default untouched
 for s in daemon worker helper seal; do
   python3 tools/linux_bundle.py $s --resources "$R" --profile release --dest "$HOME/layerfs-bundles/tip" || break

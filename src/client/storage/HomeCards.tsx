@@ -40,6 +40,8 @@ export function storeTrouble(s: StoreRow, view: StorageView, t: StorageT, place:
   }
   if (s.state === 'blocked') return { state: 'warning', reason: s.blockedBy?.machine ? blockedWords(s.blockedBy, t, place) : storeStateWords(s.state, t, s.blockedBy?.reason) }
   if (s.state === 'unknown') return { state: 'warning', reason: storeStateWords(s.state, t) }
+  // an older format this LayerFS does not open until it is upgraded (#804): its state reads `ready`, its projects `blocked … outdated`
+  if (s.format?.status === 'outdated') return { state: 'error', reason: t('spOutdated'), ...(s.format.fix ? { detail: s.format.fix } : {}) }
   if (s.kind === 'sqlite' && view.machines.find((m) => m.name === s.machine)?.state === 'stopped') return { state: 'warning', reason: t('machineStopped', { machine: place(s.machine) }) }
   return null
 }
