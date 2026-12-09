@@ -62,8 +62,8 @@ export function mergeSessionRows(local: readonly ProjectSession[] | undefined, a
   for (const s of local ?? []) {
     const kept = rows.get(s.sessionId)
     own.add(s.sessionId)
-    // The archive keeps a settled title; the local row's own fields win.
-    rows.set(s.sessionId, { ...kept, ...s, title: kept?.title ?? s.title })
+    // A live DSH title wins; the archive mirror fills in when the local read has none.
+    rows.set(s.sessionId, { ...kept, ...s, title: s.title ?? kept?.title ?? null })
   }
   const keyed = [...rows.values()].map((row) => {
     // The local fields win above, so the archive's answer never changes a local row's time.
