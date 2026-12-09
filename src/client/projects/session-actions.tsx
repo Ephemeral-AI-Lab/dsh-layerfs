@@ -76,7 +76,7 @@ export function sessionRowServices(scope: any): SessionRowServices {
   const uiWorkspace = get('uiWorkspace')
   const workspaces = get('workspaces')
   const sessions = get('sessions')
-  const remote = scope.remote
+  const remoteSession = get('remote.session')
   return {
     ...(workspaces?.list ? { pinSource: workspaces.list } : {}),
     ...(uiWorkspace?.pinSession ? { pin: (id) => uiWorkspace.pinSession(id) } : {}),
@@ -87,9 +87,9 @@ export function sessionRowServices(scope: any): SessionRowServices {
         if (result && typeof result === 'object' && 'ok' in result && result.ok === false) throw new Error(String(result.error?.message ?? 'The session could not be renamed'))
       },
     } : {}),
-    ...(remote?.session?.openWorkspacePath ? {
+    ...(remoteSession?.openWorkspacePath ? {
       reveal: async (path) => {
-        const result = await remote.session.openWorkspacePath({ path, action: 'reveal' })
+        const result = await remoteSession.openWorkspacePath({ path, action: 'reveal' })
         if (!result?.ok) throw new Error(String(result?.error?.message ?? 'The folder could not be revealed'))
       },
     } : {}),
