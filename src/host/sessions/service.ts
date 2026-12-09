@@ -121,25 +121,6 @@ export function machineStartFix(fix: unknown): string | null {
   return m ? m[1]! : null
 }
 
-/**
- * Whether an unmount refusal's fix is exactly `layerfs workspace unmount <handle> --force`: LayerFS
- * names it only where nothing can be lost (a gone daemon's mount point still attached, after its
- * `Dirty` check found no changes). A fix that names `--discard`, chains a Commit or says to wait is
- * never followed: `--force` drops uncommitted changes as `--discard` does.
- */
-export function forceOnlyUnmountFix(fix: unknown, handle: string): boolean {
-  const m = typeof fix === 'string' ? /^layerfs workspace unmount (\S+) --force$/.exec(fix.trim()) : null
-  return !!m && m[1]!.replace(/^'(.*)'$/, '$1') === handle
-}
-
-/** A LayerFS refusal re-said for the session: what was not done, LayerFS's own words and its fix (nothing was discarded or removed). */
-export function keptRefusal(error: any, what: string): CliError {
-  const message = String(error?.message ?? error)
-  const fix = typeof error?.fix === 'string' && error.fix ? error.fix : null
-  const words = `${what}: ${message}${/[.!?]$/.test(message) ? '' : '.'}${fix ? ` Fix: ${fix}` : ''}`
-  return Object.assign(new CliError(String(error?.code ?? 'Failed'), words, error?.detail ?? null, 'refusal', fix), { cause: error })
-}
-
 /** Where a session works: a LayerFS project, its parent's Workspace, or a plain folder (stock DSH). */
 export type Place =
   | { readonly kind: 'project', readonly project: string, readonly anchor: string }
@@ -821,19 +802,14 @@ export class LayerfsSessions extends Service {
   }
 
   /**
-   * End the session's own Workspace without ever dropping its changes: a plain unmount, and on a
-   * refusal only LayerFS's `--force` fix where it says nothing is lost ({@link forceOnlyUnmountFix}).
-   * Any other refusal (`Dirty`: unsaved changes, a gone daemon's included; `Busy`; `InUse`) is thrown
-   * with LayerFS's message and fix, so the session and the person see what keeps it and how to free it.
+   * End a leftover Workspace of the session before a fresh one is mounted. Workspaces are cheap:
+   * a leftover is discarded, never resumed (its Branch keeps every checkpoint). A forced unmount
+   * first, and when that is refused (a gone daemon's overlay with changes answers `Dirty`) one
+   * with `--discard --force`.
    */
-  private async unmountKeeping(sessionId: string, project: string, handle: string): Promise<{ value: any, receipt?: string }> {
-    const unmount = (force: boolean) => this.tracedCall(sessionId, project, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, force ? { force: true } : {}))
-    try { return await unmount(false) } catch (error: any) {
-      if (error?.code === 'Busy' && forceOnlyUnmountFix(error?.fix, handle)) {
-        try { return await unmount(true) } catch (again: any) { throw keptRefusal(again, `Workspace ${handle} was not unmounted, and nothing in it was discarded`) }
-      }
-      throw keptRefusal(error, `Workspace ${handle} was not unmounted, and nothing in it was discarded`)
-    }
+  private async discardLeftover(sessionId: string, project: string, handle: string): Promise<{ value: any, receipt?: string }> {
+    return await this.tracedCall(sessionId, project, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, { force: true, discard: false }))
+      .catch(() => this.tracedCall(sessionId, project, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, { force: true, discard: true })))
   }
 
   /** {@link mount}. */
@@ -847,12 +823,12 @@ export class LayerfsSessions extends Service {
     if (observed && environments && legacySandbox(observed, observed.workspaces?.length ? 0 : (await workspaceRecords(this.lfs, sandbox)).size)) {
       throw new CliError('Unsupported', `Sandbox ${sandbox} was made by an earlier LayerFS build, which this one does not run. Remove it on the Sandboxes page, then send the message again.`, null, 'refusal', `layerfs sandbox remove ${sandbox}`)
     }
-    // A broken Sandbox (lost, missing, not answering, unresolved) is never removed here: removing it
-    // ends its Workspaces, and one may hold unsaved changes. Its state, reason and fix are the answer;
-    // the person removes it on the Sandboxes page (LayerFS's `sandbox remove` refuses while changes are kept).
+    // A broken Sandbox (lost, missing, not answering, unresolved) is never removed here: unlike a
+    // Workspace, a Sandbox is not cheap (it holds homes). Its state, reason and fix are the answer;
+    // the person removes it on the Sandboxes page.
     if (observed?.state === 'broken') {
       const reason = [observed.reason, observed.message].filter((x: unknown) => typeof x === 'string' && x).join(': ')
-      throw new CliError('Unavailable', `Sandbox ${sandbox} is broken${reason ? ` (${reason})` : ''}, so the project files were not mounted. Nothing was removed: remove it on the Sandboxes page${typeof observed.fix === 'string' && observed.fix ? ` (${observed.fix})` : ''} once its Workspaces hold nothing you need, then send the message again.`, observed, 'refusal', typeof observed.fix === 'string' && observed.fix ? observed.fix : null)
+      throw new CliError('Unavailable', `Sandbox ${sandbox} is broken${reason ? ` (${reason})` : ''}, so the project files were not mounted. Nothing was removed: remove it on the Sandboxes page${typeof observed.fix === 'string' && observed.fix ? ` (${observed.fix})` : ''} once nothing in it (its homes) is needed, then send the message again.`, observed, 'refusal', typeof observed.fix === 'string' && observed.fix ? observed.fix : null)
     }
     if (!observed) {
       // The session's Workspace went with its Sandbox: record that once, while its events still have it mounted.
@@ -868,17 +844,12 @@ export class LayerfsSessions extends Service {
       else await this.lfs.sandbox.create(project, sandbox, on)
       observed = { workspaces: [] }
     }
+    // Workspaces are cheap: a leftover Workspace of this session (any Branch, still mounted after an
+    // interruption included) is discarded, never resumed or reattached, and a FRESH one is mounted
+    // below. Its Branch keeps every checkpoint; only the leftover's overlay goes (owner, 2026-12-09).
     const existing = (observed.workspaces ?? []).find((w: any) => w.workspace === handle)
-    if (existing && existing.branch === branch && existing.path) {
-      // Re-activating an interrupted binding (which dropped `ws`) over a Workspace that
-      // is still mounted: restore the handle too, or every tool call stays refused
-      // "Project execution is not active" (Quarry v2 FIX-LOG F23).
-      binding.ws = handle
-      return onHost ? existing.path : undefined
-    }
     if (existing) {
-      // Remount on the session's Branch: the old mount ends first, never dropping its changes (a refusal is the answer).
-      const ended = await this.unmountKeeping(sessionId, project, handle)
+      const ended = await this.discardLeftover(sessionId, project, handle)
       await this.bindingEvent(sessionId, { kind: 'unmount', reason: 'remount', own: true, outcome: 'ok', project, ...(existing.branch ? { branch: existing.branch } : {}), workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding), ...(ended.receipt ? { receipt: ended.receipt } : {}) })
     }
     const { value: mounted, receipt } = await this.tracedCall(sessionId, project, 'workspace.mount', () => environments
@@ -1362,13 +1333,13 @@ export class LayerfsSessions extends Service {
 
   /**
    * End the session's own Workspace before it is mounted on a new Branch
-   * (restore, branch): an unmount that keeps its changes ({@link unmountKeeping};
-   * restore saved them first), whose success is a `unmount` event. Its refusal is
-   * not thrown here: the remount that follows meets it again and answers it.
+   * (restore, branch): a discarding unmount whose success is a `unmount` event
+   * (Workspaces are cheap; restore saved its changes first). Its failure is
+   * ignored as before; the fresh mount that follows discards it then.
    */
   private async endOwnWorkspace(binding: Binding, reason: BindingReason): Promise<void> {
     const handle = `${binding.sandbox}:${WS_NAME}`
-    const ended = await this.unmountKeeping(binding.sessionId, binding.project!, handle).catch(() => undefined)
+    const ended = await this.tracedCall(binding.sessionId, binding.project!, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, { discard: true, force: true })).catch(() => undefined)
     if (ended) await this.bindingEvent(binding.sessionId, { kind: 'unmount', reason, own: true, outcome: 'ok', project: binding.project, branch: binding.branch, workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding), ...(ended.receipt ? { receipt: ended.receipt } : {}) })
   }
 

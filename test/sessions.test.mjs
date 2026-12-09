@@ -347,11 +347,14 @@ test('recovery reuses the persisted project execution context instead of startin
   const scratch = mkdtempSync(join(root, '.dev-session-recovery-'))
   try {
     const checkpoints = [{ kind: 'turn', turn: 1, commit: 'saved', branch: 'existing-internal', changed: 1 }]
+    const mounted = []
     const { s } = sessions({ layerfsRoot: scratch, lfs: {
       project: { get: async () => ({ store: 'st', engine: 'sqlite', machine: 'macos-host', state: 'ready' }) },
       branch: { fork: async () => { throw new Error('recovery must not fork from main') } },
       // 2.0 `sandbox get --detail`: Workspaces `{ workspace, branch, path }`
       sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: `${name}:main`, branch: 'existing-internal', path: scratch }] }) },
+      // the leftover Workspace is discarded and a fresh one mounted on the same Branch
+      workspace: { unmount: async () => ({ ok: true }), mount: async (sandbox, branch) => { mounted.push(branch); return { workspace: `${sandbox}:main`, path: scratch } } },
     } })
     const persistence = {
       ownerOf: () => ({ project: 'st/app' }),
@@ -364,6 +367,7 @@ test('recovery reuses the persisted project execution context instead of startin
     const agent = { id: 'recovered', session: session('recovered', { cwd: scratch }, [...ran, { type: 'turn/end', data: { turn: 1 } }]) }
     await s.ensureBound(agent)
     assert.equal(s.binding('recovered').branch, 'existing-internal')
+    assert.deepEqual(mounted, ['existing-internal'], 'a fresh Workspace on the persisted Branch')
     assert.deepEqual(s.checkpoints('recovered'), checkpoints)
     // With no binding left, its scratch is a new folder of its own; a session that ran moves with DSH's notice.
     assert.equal(s.binding('recovered').scratch, join(scratch, 'scratch', 'recovered'))
@@ -753,29 +757,23 @@ test('a Sandbox refused for an outdated worker follows only `machine start <m>`,
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('safe fixes: only an exact `machine start <m>` and an exact `workspace unmount <ws> --force` are followed', () => {
+test('the one Sandbox fix followed by itself is an exact `machine start <m>`', () => {
   assert.equal(S.machineStartFix('layerfs machine start vm'), 'vm')
   assert.equal(S.machineStartFix('layerfs machine stop vm && layerfs machine start vm'), null)
   assert.equal(S.machineStartFix('layerfs machine start vm --force'), null)
   assert.equal(S.machineStartFix('layerfs sandbox remove box'), null)
-  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount box:main --force', 'box:main'), true)
-  assert.equal(S.forceOnlyUnmountFix("layerfs workspace unmount 'box:main' --force", 'box:main'), true)
-  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount box:main --discard', 'box:main'), false)
-  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount box:main --discard --force', 'box:main'), false)
-  assert.equal(S.forceOnlyUnmountFix('layerfs workspace commit box:main && layerfs workspace unmount box:main --discard --force', 'box:main'), false)
-  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount other:main --force', 'box:main'), false)
 })
 
-/** A session bound on `old` whose Workspace must be remounted on `saved-branch`, with unmount answering `answer(options)`. */
-function remounting(answer) {
+/** A session whose Sandbox still holds a leftover Workspace `box:main` on `branch`, with unmount answering `answer(options)`. */
+function leftover(branch, answer) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-remount-'))
   const state = S.initialState(), calls = []
   state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
   const f = sessions({ state, layerfsRoot: root, lfs: {
-    sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'box:main', branch: 'old', path: '/x' }] }) },
+    sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'box:main', branch, path: '/x' }] }) },
     workspace: {
       unmount: async (ws, options) => { calls.push(['unmount', ws, options]); return answer(options) },
-      mount: async (name, branch) => { calls.push(['mount', name, branch]); return { workspace: 'box:main', commit: 'saved' } },
+      mount: async (name, b) => { calls.push(['mount', name, b]); return { workspace: 'box:main', commit: 'saved' } },
     },
   } })
   f.s.ctx.get = () => undefined
@@ -783,34 +781,16 @@ function remounting(answer) {
   return { f, calls, root }
 }
 
-test('a remount never discards: Dirty (a gone daemon\'s unsaved overlay) is the answer with LayerFS\'s message and fix', async () => {
-  const { f, calls, root } = remounting(() => { throw Object.assign(new Error('Workspace box:main holds unsaved changes its gone daemon left'), { code: 'Dirty', fix: 'layerfs workspace unmount box:main --discard' }) })
-  try {
-    await assert.rejects(f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }), (error) => {
-      assert.equal(error.code, 'Dirty')
-      assert.equal(error.fix, 'layerfs workspace unmount box:main --discard')
-      assert.match(error.message, /not unmounted, and nothing in it was discarded: Workspace box:main holds unsaved changes .* Fix: layerfs workspace unmount box:main --discard/)
-      return true
-    })
-    assert.deepEqual(calls, [['unmount', 'box:main', {}]], 'one plain unmount: no --discard, no --force, no mount')
-    assert.match(f.state().sessions.live.error, /nothing in it was discarded/)
-  } finally { rmSync(root, { recursive: true, force: true }) }
-})
-
-test('a remount follows a Busy refusal\'s plain `--force` fix once, and never one that names --discard', async () => {
-  let r = remounting((options) => {
-    if (options.force) return { ok: true }
-    throw Object.assign(new Error('the mount point is still attached'), { code: 'Busy', fix: 'layerfs workspace unmount box:main --force' })
+test('Workspaces are cheap: a leftover on another Branch is discarded (Dirty: --discard --force) and a fresh one mounted', async () => {
+  const { f, calls, root } = leftover('old', (options) => {
+    if (!options.discard) throw Object.assign(new Error('unsaved changes its gone daemon left'), { code: 'Dirty', fix: 'layerfs workspace unmount box:main --discard' })
+    return { ok: true }
   })
   try {
-    await r.f.s.ensureBound({ id: 'live', session: session('live', { cwd: r.root }) })
-    assert.deepEqual(r.calls, [['unmount', 'box:main', {}], ['unmount', 'box:main', { force: true }], ['mount', 'box', 'saved-branch']])
-  } finally { rmSync(r.root, { recursive: true, force: true }) }
-  r = remounting(() => { throw Object.assign(new Error('a process holds the mount'), { code: 'Busy', fix: 'layerfs workspace commit box:main && layerfs workspace unmount box:main --discard --force' }) })
-  try {
-    await assert.rejects(r.f.s.ensureBound({ id: 'live', session: session('live', { cwd: r.root }) }), { code: 'Busy' })
-    assert.deepEqual(r.calls, [['unmount', 'box:main', {}]])
-  } finally { rmSync(r.root, { recursive: true, force: true }) }
+    await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
+    assert.deepEqual(calls, [['unmount', 'box:main', { force: true, discard: false }], ['unmount', 'box:main', { force: true, discard: true }], ['mount', 'box', 'saved-branch']])
+    assert.equal(f.state().sessions.live.state, 'bound')
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
 test('opening project history hydrates local context without activating execution', async () => {
@@ -1600,18 +1580,20 @@ test('a failed readiness check keeps a bound execution whose Workspace still ans
   assert.equal(now().sessions.owner.executionState, 'interrupted')
 })
 
-// Quarry v2 FIX-LOG F23: re-activation over a still-mounted Workspace left `ws` unset.
-test('re-activating an interrupted binding over a still-mounted Workspace restores its handle (F23)', async () => {
-  const mounts = []
+// Quarry v2 FIX-LOG F23 left `ws` unset when re-activating over a still-mounted Workspace; that
+// Workspace is now a leftover like any other: discarded, never reattached, and a fresh one mounted.
+test('re-activating an interrupted binding over a still-mounted Workspace on its own Branch discards it and mounts a fresh one', async () => {
+  const mounts = [], unmounts = []
   const { s } = sessions({ lfs: {
     sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'dsh-owner:main', branch: 'dsh.owner', path: '/layerfs/run/main' }] }) },
-    workspace: { mount: async (...args) => { mounts.push(args); return { workspace: 'dsh-owner:main' } }, unmount: async () => ({ ok: true }) },
+    workspace: { mount: async (...args) => { mounts.push(args); return { workspace: 'dsh-owner:main' } }, unmount: async (...args) => { unmounts.push(args); return { ok: true } } },
   } })
   const binding = { sessionId: 'owner', kind: 'project', project: 'st/app', machine: 'docker', branch: 'dsh.owner', sandbox: 'dsh-owner', state: 'closed', executionState: 'interrupted' }
   const mount = await s.mount(binding)
   assert.equal(mount, undefined, 'a docker Workspace has no host path')
-  assert.equal(binding.ws, 'dsh-owner:main', 'the Workspace handle is restored')
-  assert.deepEqual(mounts, [], 'nothing is remounted')
+  assert.equal(binding.ws, 'dsh-owner:main', 'the Workspace handle is set')
+  assert.deepEqual(unmounts, [['dsh-owner:main', { force: true, discard: false }]], 'the leftover is ended first')
+  assert.deepEqual(mounts.map((m) => m.slice(0, 2)), [['dsh-owner', 'dsh.owner']], 'a fresh Workspace is mounted')
 })
 
 test('session.state names the branch kind the host returned, without touching the saved binding', async () => {
