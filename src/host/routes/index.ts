@@ -83,9 +83,9 @@ export function apply(ctx: Context): void {
       await sessions.close(owner.sessionId, 'user')
       return true
     },
-    labelTags: async (tags) => {
+    labelTags: async (commands) => {
       const out: Record<string, CallLabel> = {}
-      for (const line of await label(ctx, tags.map((tag) => ({ tag }) as CallLine))) if (line.tag && line.dsh) out[line.tag] = line.dsh
+      for (const line of await label(ctx, commands.map(({ tag, caller }) => ({ tag, ...(caller ? { caller } : {}) }) as CallLine))) if (line.tag && line.dsh) out[line.tag] = line.dsh
       return out
     },
     log: (line) => logger.warn(line),

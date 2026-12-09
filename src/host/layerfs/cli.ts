@@ -23,15 +23,14 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { currentTrace, traceInvocation } from './tracing.ts'
-import { authorFor } from './author.ts'
+import { callerFor } from './caller.ts'
 import { loggable, renderCall } from './call-words.ts'
 import { outputRecord, outputSink, saveOutput, type OutputSink } from './call-output.ts'
-import { hostTag, OUTPUT_MAX } from '../../shared/logs.ts'
+import { OUTPUT_MAX } from '../../shared/logs.ts'
 import { rootOf } from '../folder.ts'
 
 /** How a call failed: `refusal` = LayerFS answered a refusal; others are transport outcomes. */
@@ -457,13 +456,13 @@ export function execute(spec: CliSpec, argv: readonly string[], options: Execute
 }
 
 /**
- * Run a call with a `dsh:` tag (the session receipt's, else a host tag) and
- * keep its output in `trace/outputs/` before answering. Keeping it never
- * changes the call's outcome.
+ * Run a tagged call and keep its output in `trace/outputs/` before answering.
+ * Calls outside a session's trace context (UI, routes, setup, Doctor) carry no
+ * tag and keep no output. Keeping output never changes the call's outcome.
  */
 async function logged(spec: CliSpec, argv: readonly string[], options: ExecuteOptions): Promise<any> {
-  if (!spec.outputs || !loggable(argv)) return executeRaw(spec, argv, options)
-  const tag = options.tag ?? hostTag(randomUUID().replaceAll('-', ''))
+  if (!spec.outputs || !loggable(argv) || !options.tag) return executeRaw(spec, argv, options)
+  const tag = options.tag
   const capture: Capture = { stdout: outputSink(OUTPUT_MAX, 'head'), stderr: outputSink(OUTPUT_MAX, 'tail') }
   const at = Date.now(), started = performance.now()
   let error: any, spawned = false
@@ -627,19 +626,20 @@ export function jsonWords(argv: readonly string[]): string[] {
  * The child's environment: inherited, without an inherited log tag or build
  * override (`LAYERFS_BUNDLE`, `LAYERFS_BUILD`, `LAYERFS_DAEMON`: the CLI runs
  * the daemon and the bundle beside itself), plus the
- * call's own tag and its author (`LAYERFS_AUTHOR`, {@link authorFor}): the
- * session's in an agent session's trace context, else `dsh-admin`. The author
- * is always set, so a value inherited from the shell that started the server
- * never names a call.
+ * call's own tag and its caller (`LAYERFS_CALLER`, {@link callerFor}): the
+ * session's in an agent session's trace context, else `dsh-admin`. The caller
+ * is always set, and an inherited `LAYERFS_AUTHOR` is removed, so a value
+ * inherited from the shell that started the server never names a call.
  */
 export const BUILD_OVERRIDES = ['LAYERFS_BUNDLE', 'LAYERFS_BUILD', 'LAYERFS_DAEMON'] as const
 function tagged(options: ExecuteOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env }
+  delete env.LAYERFS_AUTHOR
   delete env.LAYERFS_LOGS_TAG
   for (const k of BUILD_OVERRIDES) delete env[k]
   Object.assign(env, options.env)
   if (options.tag) env.LAYERFS_LOGS_TAG = options.tag
-  env.LAYERFS_AUTHOR = authorFor(currentTrace())
+  env.LAYERFS_CALLER = callerFor(currentTrace())
   return env
 }
 

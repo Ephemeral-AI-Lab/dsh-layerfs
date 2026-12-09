@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { LOGS_EVENT, parseTag, type LabeledLine, type LogsProjectAnswer } from '../../shared/logs.ts'
+import { LOGS_EVENT, parseDshCaller, type LabeledLine, type LogsProjectAnswer } from '../../shared/logs.ts'
 import { enc, type LayerfsApi } from '../api.ts'
 import { LoadError, Loading } from '../ui/index.tsx'
 import { useSessionRows, type SessionsSource } from '../views/hooks.ts'
@@ -35,7 +35,7 @@ const OTHER = '#other'
 const SHAPE = new Set(['sandbox.create', 'sandbox.remove', 'workspace.mount', 'workspace.unmount'])
 
 const keyOf = (line: LabeledLine) => `${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`
-const agentOf = (line: LabeledLine) => parseTag(line.tag)?.sessionId ?? (line.tag?.startsWith('dsh:') ? HOST : OTHER)
+const agentOf = (line: LabeledLine) => parseDshCaller(line.caller)?.sessionId ?? (line.caller === 'dsh-admin' ? HOST : OTHER)
 const opOf = (line: LabeledLine) => `${line.argv[0]}.${String(line.argv[1] ?? '').replaceAll('_', '-')}`
 
 /**

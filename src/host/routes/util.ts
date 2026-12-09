@@ -59,11 +59,11 @@ export interface RouteHost {
    */
   sessionOf?(name: string): string | undefined
   /**
-   * What each session tag (`dsh:<session>:<receipt>`) means to a project
-   * session on this host: its title, turn and checkpoint, as the Logs page
-   * labels a call. A tag no session here owns is absent. Best effort.
+   * What each running command's caller/tag means to a project session on
+   * this host: its title, turn and checkpoint, as the Logs page labels a
+   * call. A caller no session here owns is absent. Best effort.
    */
-  labelTags?(tags: readonly string[]): Promise<Record<string, CallLabel>>
+  labelTags?(commands: readonly { tag: string, caller: string | null }[]): Promise<Record<string, CallLabel>>
 }
 
 /** An error the routes throw: answered as `{ code, message }` with `status` (or the code's mapped status). */

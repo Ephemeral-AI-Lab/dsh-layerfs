@@ -12,7 +12,6 @@ import type { LayerfsApi } from '../api.ts'
 import { ErrorState, Loading } from '../files/States.tsx'
 import { PREVIEW_MAX, TOOL_DESCRIPTION_MAX } from '../../shared/trajectory.ts'
 import type { PromptDiffAnswer, ToolsChange, TraceCheckpoint, TraceOp, TraceVersion, TrajectoryDetail, TrajectoryRecord, TrajectoryTool } from '../../shared/trajectory.ts'
-import { sessionTag } from '../../shared/logs.ts'
 import type { Translate } from './locale.ts'
 import { clock, durationText, KindCell, opOutcome, toolsDelta, Version, type OpenVersion } from './TrajectoryParts.tsx'
 import { checkpointVersion, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
@@ -131,8 +130,8 @@ function VersionLine({ version, t, onOpen }: { version: TraceVersion, t: Transla
 }
 
 /** A call's LayerFS calls, each with its outcome, time and versions (exported for its own test). */
-export function OpsList({ ops, sessionId, t, onOpen, onOpenLogs }: {
-  ops: readonly TraceOp[], sessionId: string, t: Translate, onOpen: OpenVersion
+export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs }: {
+  ops: readonly TraceOp[], sessionId: string, step?: string | undefined, t: Translate, onOpen: OpenVersion
   /** Opens the Logs page filtered to this call's receipt tag; refused and failed calls offer it. */
   onOpenLogs?: ((tag: string) => void) | undefined
 }): ReactNode {
@@ -150,8 +149,8 @@ export function OpsList({ ops, sessionId, t, onOpen, onOpenLogs }: {
               {op.at ? <span>{clock(op.at)}</span> : null}
               {op.ms !== undefined ? <span>{durationText(t, op.ms)}</span> : null}
             </span>
-            {failed && onOpenLogs
-              ? <Button variant="ghost" size="sm" className={css.openHistory} onClick={() => onOpenLogs(sessionTag(sessionId, op.id))}>{t('trajOpenInLogs')}</Button>
+            {failed && onOpenLogs && step
+              ? <Button variant="ghost" size="sm" className={css.openHistory} onClick={() => onOpenLogs(`${step}:${op.id}`)}>{t('trajOpenInLogs')}</Button>
               : null}
             {op.versions.length ? <ul className={css.versionList}>{op.versions.map((v) => <VersionLine key={`${v.effect}:${v.id}`} version={v} t={t} onOpen={onOpen} />)}</ul> : null}
           </li>
@@ -312,7 +311,7 @@ function ToolBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpenLo
     const older = record.opsTotal !== undefined ? record.opsTotal - record.ops.length : 0
     return (
       <>
-        <OpsList ops={record.ops} sessionId={sessionId} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
+        <OpsList ops={record.ops} sessionId={sessionId} step={record.kind === 'tool' ? record.callId : undefined} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
         {older > 0 ? <p className={css.note}>{t('trajCallsNotLoaded', { n: older })}</p> : null}
       </>
     )
@@ -464,7 +463,7 @@ function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs }: {
   checkpoint: TraceCheckpoint, tab: Tab, t: Translate, onOpen: OpenVersion, sessionId: string
   onOpenLogs?: ((tag: string) => void) | undefined
 }): ReactNode {
-  if (tab === 'layerfs') return <OpsList ops={checkpoint.op ? [checkpoint.op] : []} sessionId={sessionId} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
+  if (tab === 'layerfs') return <OpsList ops={checkpoint.op ? [checkpoint.op] : []} sessionId={sessionId} step="host.checkpoint" t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
   if (tab === 'timing') return <Timing t={t} start={checkpoint.op?.at ?? checkpoint.at} end={checkpoint.op?.at !== undefined && checkpoint.op.ms !== undefined ? checkpoint.op.at + checkpoint.op.ms : undefined} />
   const version = checkpointVersion(checkpoint)
   return (

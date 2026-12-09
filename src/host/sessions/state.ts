@@ -75,7 +75,7 @@ export interface Checkpoint {
   /**
    * Receipt id of the call that saved (`workspace commit`) or referenced
    * (`branch fork`) this checkpoint; its call log line carries the tag
-   * `dsh:<sessionId>:<receipt>` (docs/specs/layerfs-logs.md §5).
+   * `host.<kind>:<receipt>` (docs/specs/layerfs-logs.md §5).
    */
   readonly receipt?: string
 }
@@ -96,7 +96,7 @@ export interface Mirror {
   count: number
   segments: { readonly file: string, readonly from: number, readonly to: number }[]
   /** Version-3 archives: what the confirmed save holds of each stream, so the next save appends. */
-  streams?: { readonly log: StreamMark, readonly invocations: StreamMark, readonly bindings?: StreamMark }
+  streams?: { readonly log: StreamMark, readonly invocations: StreamMark }
   updatedAt: number
   error?: string
 }

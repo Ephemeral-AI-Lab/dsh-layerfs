@@ -59,8 +59,8 @@ test('the commands log names who ran each command', async () => {
   assert.match(M.text(view.tree), /name:agent-1/)
 })
 
-test('a command LayerFS says is running shows at the bottom, under the agent its tag names', async () => {
-  const view = mount({ running: [{ execId: 'exec-9', started: 1000, tag: 'dsh:sess-1:r1', program: 'cargo' }] })
+test('a command LayerFS says is running shows at the bottom, under the agent its caller names', async () => {
+  const view = mount({ running: [{ execId: 'exec-9', started: 1000, tag: 'call_1:r1', caller: 'dsh_sess-1', program: 'cargo' }] })
   await view.settle()
   assert.doesNotMatch(M.text(view.tree), /wsTerminalEmpty/)
   const row = find(view.tree, (e) => e.props?.['data-running'] === 'exec-9')

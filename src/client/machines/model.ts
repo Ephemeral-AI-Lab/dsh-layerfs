@@ -11,7 +11,7 @@
  * turned off: the host leaves them out of home get --with platforms.
  */
 import type { Tone } from '../ui/index.tsx'
-import { parseTag, type CallLabel } from '../../shared/logs.ts'
+import { parseDshCaller, type CallLabel } from '../../shared/logs.ts'
 import { removesMachine, runnableFix } from '../../shared/doctor.ts'
 import { HOST_PLATFORM, PROCESS_BACKEND } from '../../shared/host-machine.ts'
 import type { MachinesKey } from './locale.ts'
@@ -300,6 +300,8 @@ export interface RunningCommand {
   started: number
   /** The log tag of the call that started it. */
   tag: string | null
+  /** The caller LayerFS recorded for the call that started it. */
+  caller?: string | null
   /** The command's first word. */
   program: string | null
   /** A Sandbox page of this host started it: its terminal shows it. */
@@ -1282,11 +1284,11 @@ export function runningSummary(workspaces: readonly Pick<WorkspaceInfo, 'ws' | '
 }
 
 /** Who started a running command, from its tag: a project session, this app's own host call, another tagged client, or an untagged one. */
-export function runnerOf(r: Pick<RunningCommand, 'tag' | 'session'>): { kind: 'session', sessionId: string, title: string | null } | { kind: 'dsh' } | { kind: 'tag', tag: string } | { kind: 'other' } {
-  const parsed = parseTag(r.tag ?? undefined)
+export function runnerOf(r: Pick<RunningCommand, 'tag' | 'caller' | 'session'>): { kind: 'session', sessionId: string, title: string | null } | { kind: 'dsh' } | { kind: 'tag', tag: string } | { kind: 'other' } {
+  const parsed = parseDshCaller(r.caller)
   if (parsed) return { kind: 'session', sessionId: parsed.sessionId, title: r.session?.title ?? null }
-  if (r.tag?.startsWith('dsh:') || r.tag?.startsWith('dsh-sim:')) return { kind: 'dsh' }
-  return r.tag ? { kind: 'tag', tag: r.tag } : { kind: 'other' }
+  if (r.caller === 'dsh-admin') return { kind: 'dsh' }
+  return r.caller ? { kind: 'tag', tag: r.caller } : r.tag ? { kind: 'tag', tag: r.tag } : { kind: 'other' }
 }
 
 export function workspaceChanges(ws: WorkspaceInfo): Words & { tone?: 'warning' } {

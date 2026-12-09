@@ -11,19 +11,14 @@ import {
   MenuItemButton, Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
-import { TAG_PREFIX } from '../../shared/logs.ts'
+import { dshCallerTree } from '../../shared/logs.ts'
 import { openLogs } from '../logs/request.ts'
 import type { ListT } from './list-locale.ts'
 import css from './list.module.css'
 
-/**
- * The Logs tag filter for this session's calls: `dsh:<session>:`, the prefix of
- * every receipt tag the session's tool calls carry (a subagent's calls carry the
- * subagent's own id). The caller change (D0) turns this into the caller filter
- * `dsh_<session>_`, which also covers the subagents.
- */
-export function sessionCallsTag(sessionId: string): string {
-  return `${TAG_PREFIX}${sessionId}:`
+/** The LayerFS caller whose rows are this root session and its subagents (D0). */
+export function sessionCallerFilter(sessionId: string): string {
+  return dshCallerTree(sessionId)
 }
 
 /** One checkpoint as `session.state` answers it (only the fork choice reads these fields). */
@@ -96,9 +91,9 @@ export function sessionRowServices(scope: any): SessionRowServices {
   }
 }
 
-/** Open Logs filtered to this session's calls. */
+/** Open Logs at this session tree's caller filter. */
 export function showSessionCalls(api: LayerfsApi, sessionId: string): void {
-  openLogs(api, { tag: sessionCallsTag(sessionId) })
+  openLogs(api, { by: sessionCallerFilter(sessionId) })
 }
 
 /**

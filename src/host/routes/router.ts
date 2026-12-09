@@ -299,7 +299,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     // several Branches' Commits in one call: ?branch=a&branch=b
     if (sub === 'branch-commits') return projects.branchCommits(id, query.getAll('branch'))
     // the Sandboxes (records; Workspaces on demand)
-    if (sub === 'sandboxes') return projects.sandboxes(id)
+    if (sub === 'sandboxes') return projects.sandboxes(id, query)
     if (sub === 'fs') return projects.listDir(id, branch, query.get('path') ?? '/', query.get('pin'), query.get('pos') ?? 0)
     if (sub === 'file') return projects.file(id, branch, query.get('path'), query.get('pin'), query.get('line') ?? 1)
     return undefined

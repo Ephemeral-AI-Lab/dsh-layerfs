@@ -249,7 +249,8 @@ test('a new event and a new checkpoint force a fresh answer', async () => {
   assert.deepEqual(f.calls, ['status:true'], 'a new event reads the Workspace status again (identity and readiness still stand)')
   f.calls.length = 0
   f.s.markTurnEnd('live', 1, 4)
-  f.state().checkpoints.live.push({ kind: 'turn', turn: 2, seq: 4, commit: 'next', changed: 1, message: 'next', at: 2 })
+  // the session's one in-memory checkpoint list (binding.json is its durable copy)
+  f.s.checkpoints('live').push({ kind: 'turn', turn: 2, seq: 4, commit: 'next', changed: 1, message: 'next', at: 2 })
   await f.s.view('live', { observe: true })
   assert.deepEqual(f.calls, ['status:true'], 'a new checkpoint forces a fresh answer')
 })

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconBranchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { LOGS_EVENT, parseTag, type LabeledLine, type LogsListAnswer } from '../../shared/logs.ts'
+import { dshCaller, LOGS_EVENT, parseDshCaller, type LabeledLine, type LogsListAnswer } from '../../shared/logs.ts'
 import { enc } from '../api.ts'
 import { ErrorState, Loading } from '../files/States.tsx'
 import { MachineGlyph, MountGlyph, SandboxGlyph } from '../machines/icons.tsx'
@@ -59,8 +59,8 @@ function MachineMark({ kind, label }: { kind: MachineKind, label: string }): Rea
 }
 
 /** One page of an agent's map lines (state polls left out), newest first, and the cursor to older lines. */
-async function readPage(api: ViewProps['api'], id: string, args: { since?: number, cursor?: string }): Promise<{ lines: LabeledLine[], older?: string }> {
-  const answer = await api.op<LogsListAnswer>('logs.list', { tag: `dsh:${id}:`, limit: 1000, ...args })
+async function readPage(api: ViewProps['api'], id: string, root: string, args: { since?: number, cursor?: string }): Promise<{ lines: LabeledLine[], older?: string }> {
+  const answer = await api.op<LogsListAnswer>('logs.list', { by: dshCaller(id, root), limit: 1000, ...args })
   return { lines: answer.lines.filter((line) => !isQuietCall(line)), ...(answer.has_more && answer.next ? { older: answer.next } : {}) }
 }
 
@@ -116,12 +116,12 @@ function useAgentCalls(api: ViewProps['api'], agents: readonly MapAgent[], root:
         const had = store.get(id)
         try {
           if (had) {
-            const page = await readPage(api, id, { since: had.read - LATE_CALL_MS })
+            const page = await readPage(api, id, root, { since: had.read - LATE_CALL_MS })
             const lines = mergeCalls(had.lines, page.lines, CALL_KEEP)
             if (lines !== had.lines) changed = true
             store.set(id, { ...had, lines, read: started })
           } else {
-            const page = await readPage(api, id, {})
+            const page = await readPage(api, id, root, {})
             store.set(id, { lines: page.lines, read: started, pages: 1, ...(page.older ? { older: page.older } : {}) })
             if (!stopped) show()   // a first page shows at once
           }
@@ -135,7 +135,7 @@ function useAgentCalls(api: ViewProps['api'], agents: readonly MapAgent[], root:
       if (back) {
         const had = store.get(back)!
         try {
-          const page = await readPage(api, back, { cursor: had.older })
+          const page = await readPage(api, back, root, { cursor: had.older })
           const lines = mergeCalls(had.lines, page.lines, CALL_KEEP)
           if (lines !== had.lines) changed = true
           store.set(back, { ...had, lines, pages: had.pages + 1, older: page.older })
@@ -313,7 +313,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
   const laneOf = useCallback((agent: string) => `var(--lane-${laneIndex.get(agent) ?? 0})`, [laneIndex])
   const ours = useCallback((ws: MountedWorkspace) => !!mine && (binding?.ws === ws.id
     || sinceMount(index.byWs.get(ws.id), ws).some((e) => mine.has(e.agent))
-    || ws.running.some((r) => { const id = parseTag(r.tag)?.sessionId; return !!id && mine.has(id) })), [mine, binding, index])
+    || ws.running.some((r) => { const id = parseDshCaller(r.caller)?.sessionId; return !!id && mine.has(id) })), [mine, binding, index])
   const all = useMemo(() => places?.flatMap((p) => p.workspaces.map((ws) => ({ ws, place: p }))) ?? [], [places])
   const [pick, setPick] = useState<string | null>(null)
   const current = all.find((x) => x.ws.id === pick)
@@ -364,7 +364,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                     {p.workspaces.map((ws) => {
                       const on = ws.id === current?.ws.id
                       const run = ws.running.at(-1)
-                      const runner = run ? parseTag(run.tag)?.sessionId : undefined
+                      const runner = run ? parseDshCaller(run.caller)?.sessionId : undefined
                       const users = usersOf(ws)
                       return (
                         <button key={ws.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-ws-item={ws.id}

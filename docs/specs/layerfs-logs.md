@@ -22,13 +22,13 @@
 The native format of #659 §4, unchanged:
 
 ```json
-{"v":1,"at":1793000004120,"ms":212,"client":"cli","argv":["workspace","commit","ws-demo-3f1","--message","<31 bytes>"],"outcome":"ok","kind":"Committed","commit":"c0ffee…","tag":"dsh:s_4d2a:a91e…"}
+{"v":1,"at":1793000004120,"ms":212,"client":"cli","argv":["workspace","commit","ws-demo-3f1","--message","<31 bytes>"],"outcome":"ok","kind":"Committed","commit":"c0ffee…","caller":"dsh_s-4d2a","tag":"host.checkpoint:a91e…"}
 ```
 
 This plugin spawns the CLI for every call, including the SDK-style
 `ctx.layerfs.lfs.<family>.<call>` path, so every line it causes has
 `client: "cli"`. Lines from Connect, a terminal or a Python script on the
-same home appear with their own `client` and no `dsh:` tag.
+same home appear with their own `client` and caller (no `dsh_` caller).
 
 ## 3. Source of lines
 
@@ -56,24 +56,31 @@ same home appear with their own `client` and no `dsh:` tag.
 
 ## 4. Tag and receipts
 
-- **Tag:** `dsh:<sessionId>:<receiptId>`, ASCII, at most 128 bytes, one new
-  receipt id per call, for calls inside a project session's trace context:
-  agent tool calls (`origin: tool`) and host saves (`origin: host`).
-- **Host tag:** every other non-discovery call the plugin makes through
-  `execute()` (Machines and Storage pages, storage jobs, and Store archive writes under `withoutTraceContext`,
-  `src/host/sessions/store.ts:120-219`) gets `dsh:-:<random>` (`hostTag`), so
-  its line can be matched to its stored output (§6a). `-` is never a session
-  id: `parseTag` answers nothing for host tags, so they build no receipt, get
-  no session label and never match a `dsh:<sessionId>:` prefix. Agent shells
-  outside a session context stay untagged.
+- **Caller:** every call names who made it (`LAYERFS_CALLER`, LayerFS's
+  `caller` on the line): `dsh_<root>`, `dsh_<root>_agent_<sub>` for a
+  subagent, `dsh-admin` outside sessions (`src/host/layerfs/caller.ts`). The
+  session of a line comes from its caller; `--by dsh_<root>_` reads a
+  session tree.
+- **Tag:** `<step>:<receiptId>`, ASCII, at most 128 bytes, one new receipt
+  id per call, for calls inside a project session's trace context: the step
+  is the DSH tool call id for agent tool calls (`origin: tool`) and
+  `host.<kind>` (`bind`, `checkpoint`, `fork`, `close`, `view`) for host work
+  (`origin: host`). `--tag <toolCallId>:` finds every call of one tool call.
+  A tool call id too long to leave room for a receipt id gets no tag.
+- **Untagged:** every other non-discovery call the plugin makes through
+  `execute()` (Machines and Storage pages, storage jobs, and Store archive
+  writes under `withoutTraceContext`) carries no tag and keeps no output; its
+  caller is `dsh-admin`. Agent shells outside a session context stay untagged.
 - **SDK path:** `traceInvocation` already makes the receipt id before the
   call (`tracing.ts:113`); it passes the tag to `execute`, which sets
   `LAYERFS_LOGS_TAG` in the child's environment (`executeRaw` merges
   `options.env`, `cli.ts:208`) and removes an inherited one when there is
   no context.
-- **Agent shells:** `DSH_LAYERFS_TRACE_CONTEXT` stays per shell
-  (`src/host/sessions/index.ts:190`); the wrapper makes the receipt id per
-  call and sets `LAYERFS_LOGS_TAG` for its child.
+- **Agent shells:** `DSH_LAYERFS_CALLER` and `DSH_LAYERFS_TAG` stay per
+  shell (`src/host/sessions/index.ts`, the `shellEnv` contributor: a plugin
+  may set only `DSH_*` there); the wrapper copies the caller into
+  `LAYERFS_CALLER`, makes the receipt id per call and sets
+  `LAYERFS_LOGS_TAG=<DSH_LAYERFS_TAG>:<receiptId>` for its child.
 - **Receipt** (session sidecar `layerfs.json`, `invocations[]`,
   `Invocation` in `src/host/layerfs/tracing.ts`): self-sufficient, because
   the log and the outputs are per machine and resettable while sessions move
@@ -86,7 +93,8 @@ same home appear with their own `client` and no `dsh:` tag.
     at,        // start, ms since the epoch (the line's `at`)
     ms,        // duration in ms (the line's `ms`)
     argv,      // the line's redacted words, made portable (below)
-    tag?,      // the LAYERFS_LOGS_TAG it carried, dsh:<sessionId>:<id>
+    caller?,   // the caller LayerFS recorded (dsh_<root>, dsh_<root>_agent_<sub>)
+    tag?,      // the LAYERFS_LOGS_TAG it carried, <toolCallId>:<id> or host.<kind>:<id>
     code?,     // the line's outcome when not ok (refusal code, Failed, Unknown)
     kind?,     // the result kind (the line's `kind`)
     execId?,   // workspace exec: its --exec-id
@@ -141,15 +149,13 @@ a branch's base and every `UpToDate` save.
 Agent `branch.merge` and `branch.publish` lines map to a receipt but no
 checkpoint; they show session and turn only.
 
-**Join for a log line** (host side, in `logs.list`): split `tag` into
-session id and receipt id → that session's sidecar receipt (origin, turn,
-tool call) → the checkpoint whose `receipt` matches (kind, turn). A line
-without a `dsh:` tag but with a `commit` is matched against checkpoints by
-commit and shown only as "references checkpoint", never "saved".
+**Join for a log line** (host side, in `logs.list`): the line's `caller`
+names the session, the tag's last part the receipt id → that session's
+sidecar receipt (origin, turn, tool call) → the checkpoint whose `receipt`
+matches (kind, turn). A line without a dsh caller gets no session label.
 
 **From a checkpoint:** "Calls" opens the Logs page filtered by
-`tag = dsh:<sessionId>:<receipt>`; a turn's calls use the prefix
-`dsh:<sessionId>:` plus the turn's receipt ids. An imported session shows its
+`tag = host.checkpoint:<receipt>`; a session's calls use `by = dsh_<root>_`. An imported session shows its
 receipts (§5a); no lines means "reset on this machine", not an error.
 
 ## 5a. Receipt fallback and import
@@ -160,8 +166,8 @@ receipts (§5a); no lines means "reset on this machine", not an error.
   (`mergeInvocations`): local receipts stay in order, an incoming receipt
   with a known id updates it field by field, new ones are appended with
   `imported: true`.
-- **Fallback:** `logs.list` with a session tag (`dsh:<sessionId>:` or an exact
-  `dsh:<sessionId>:<receipt>`) reads the active source first; once that has
+- **Fallback:** `logs.list` with a session caller (`by = dsh_<root>`, a
+  subagent's caller, or a tree prefix `dsh_<root>_`) reads the active source first; once that has
   no more lines for the filter, the session's `imported` receipts follow,
   newest first, each rendered as a line (`receiptLine`: `at`, `ms`, `argv`,
   `outcome` = `ok` or `code`, `kind`, the first version as `commit`/`layer`,
@@ -208,7 +214,7 @@ for the calls it makes itself (only calls made through DSH, never other
 clients of the home), in both stand-in and native modes.
 
 - **Where:** `$DSH_HOME/layerfs/trace/outputs/` (0700), one file per call
-  (0600) named by a SHA-256 of its `dsh:` tag (session or host), holding a
+  (0600) named by a SHA-256 of its tag (`<toolCallId>:<receipt>` or `host.<kind>:<receipt>`), holding a
   `CallOutput` (`src/shared/logs.ts`): exit code, stdout, stderr, full byte
   counts, `truncated` flags and, for a refused call (exit 125), the parsed
   `refusal` (code, message, detail). Written after the call ends, before its
@@ -229,7 +235,8 @@ clients of the home), in both stand-in and native modes.
 - **Agent shells, native mode:** the managed wrapper is a bash script
   (`nativeWrapper` in `src/host/layerfs/tracing.ts`), since starting node for
   each call cost about 45 ms (bash adds about 9 ms over the bare CLI). It
-  builds the tag from `DSH_LAYERFS_TRACE_CONTEXT` as `makeReceipt` does,
+  builds the tag from `DSH_LAYERFS_TAG` as `makeReceipt` does (and writes it
+  exactly to `.tag`, since the file name is sanitized),
   runs the CLI with stdin, exit code and INT/TERM/HUP passed through, tees
   stdout and stderr unchanged to `trace/outputs/raw/<tag>.out` and `.err`
   (`:` and other characters outside `[A-Za-z0-9._-]` as `_`) and writes the
@@ -240,7 +247,7 @@ clients of the home), in both stand-in and native modes.
   and `logs` calls run the CLI directly.
 - The sandbox policy already lets shells write `<root>/trace`.
 - **Ops:** `logs.output {tag}` → `CallOutput | {missing: true}` (`missing`
-  when never kept, pruned or reset); the tag must be a `dsh:` tag of at most
+  when never kept, pruned or reset); the tag must be a non-empty tag of at most
   128 bytes without control characters, else `InvalidInput`. `logs.list` sets
   `output: true` on lines whose tag has a file (one stat per line).
 - **Reset** (`logs.reset`) also empties `outputs/`, in both modes.
@@ -323,4 +330,4 @@ clients of the home), in both stand-in and native modes.
   (uncommitted edits to `src/client/index.tsx` and `src/client/projects/`),
   leaving Storage as its child; Logs joins it.
 - Whether the page should default to this machine's DSH calls only
-  (`tag` prefix `dsh:`) when the native log also holds other clients.
+  (`by` prefix `dsh_`) when the native log also holds other clients.

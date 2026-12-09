@@ -4,7 +4,7 @@
  * client of the LayerFS home; discovery refuses a CLI without them). LayerFS's
  * file is only read through the CLI.
  */
-import { isWrite, operationOf, parseTag, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
+import { callerMatches, isWrite, operationOf, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
 import { clearOutputs } from '../layerfs/call-output.ts'
 import type { LayerfsService } from '../service.ts'
 
@@ -14,7 +14,7 @@ export type CallPage = Omit<LogsListAnswer, 'lines'> & { lines: CallLine[] }
 export function listArgs(raw: any): LogsListArgs {
   const text = (v: unknown) => typeof v === 'string' && v ? v : undefined
   const args: LogsListArgs = {}
-  for (const key of ['cursor', 'op', 'project', 'tag', 'outcome'] as const) { const v = text(raw?.[key]); if (v) args[key] = v }
+  for (const key of ['cursor', 'op', 'project', 'tag', 'by', 'workspace', 'outcome'] as const) { const v = text(raw?.[key]); if (v) args[key] = v }
   if (['cli', 'node', 'python', 'rust'].includes(raw?.client)) args.client = raw.client
   if (Number.isFinite(raw?.limit)) args.limit = Math.max(1, Math.min(1000, Math.floor(raw.limit)))
   if (Number.isFinite(raw?.since)) args.since = Math.floor(raw.since)
@@ -38,6 +38,8 @@ export function matches(line: CallLine, args: LogsListArgs): boolean {
     if (!project || !project.toLowerCase().includes(args.project.toLowerCase())) return false
   }
   if (args.client && line.client !== args.client) return false
+  if (args.by && !callerMatches(line.caller, args.by)) return false
+  if (args.workspace && line.workspace !== args.workspace && line.workspace_id !== args.workspace) return false
   if (args.tag && !(args.tag.endsWith(':') ? line.tag?.startsWith(args.tag) : line.tag === args.tag)) return false
   if (args.outcome && line.outcome !== args.outcome) return false
   if (typeof args.since === 'number' && line.at < args.since) return false
@@ -63,6 +65,12 @@ export function lineOfItem(item: any): CallLine | null {
     ...(!refused && word !== 'ok' ? { kind: word } : {}),
     ...(typeof item.commit === 'string' && item.commit ? { commit: item.commit } : {}),
     ...(typeof item.tag === 'string' && item.tag ? { tag: item.tag } : {}),
+    ...(typeof item.caller === 'string' && item.caller ? { caller: item.caller } : {}),
+    ...(typeof item.workspace === 'string' && item.workspace ? { workspace: item.workspace } : {}),
+    ...(typeof item.workspace_id === 'string' && item.workspace_id ? { workspace_id: item.workspace_id } : {}),
+    ...(typeof item.sandbox === 'string' && item.sandbox ? { sandbox: item.sandbox } : {}),
+    ...(Number.isInteger(item.exit_code) ? { exit_code: item.exit_code } : {}),
+    ...(typeof item.fast_forward === 'boolean' ? { fast_forward: item.fast_forward } : {}),
   }
 }
 
@@ -123,7 +131,7 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
   const local: LogsListArgs = { ...(args.project ? { project: args.project } : {}), ...(args.writes ? { writes: true } : {}) }
   const native: Record<string, unknown> = {}
   // the page's `op` filter is `home log --call` (a family, or family.call)
-  for (const [key, option] of [['op', 'call'], ['client', 'client'], ['tag', 'tag'], ['outcome', 'outcome'], ['since', 'since']] as const) {
+  for (const [key, option] of [['op', 'call'], ['client', 'client'], ['tag', 'tag'], ['by', 'by'], ['workspace', 'workspace'], ['outcome', 'outcome'], ['since', 'since']] as const) {
     if (args[key] === undefined) continue
     if (accepted.has(option)) native[option] = args[key]
     else (local as any)[key] = args[key]
@@ -276,7 +284,7 @@ export async function projectCalls(layerfs: LayerfsService, project: string, kno
     scanned += page.lines.length
     for (const line of page.lines) {
       const argv = line.argv
-      if (!parseTag(line.tag) && !isWrite(argv)) continue
+      if (!line.caller?.startsWith('dsh') && !isWrite(argv)) continue
       if (argv[0] === 'sandbox' && argv[1] === 'create' && argv[2] === project && argv[3]) sandboxes.add(argv[3])
       if (argv[0] === 'workspace' && argv[1] === 'mount' && argv[2] === project && line.outcome === 'ok') {
         const into = option(argv, 'sandbox') ?? (argv.includes('--host') ? 'host' : undefined), name = option(argv, 'name')

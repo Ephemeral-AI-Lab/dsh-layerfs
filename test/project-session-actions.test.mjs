@@ -18,7 +18,7 @@ await build({
   stdin: {
     contents: [
       "export { mount, elements, text } from 'react'",
-      "export { SessionRowMenu, RenameSessionDialog, lastFinishedForkTarget, forkProjectSession, sessionCallsTag } from './src/client/projects/session-actions.tsx'",
+      "export { SessionRowMenu, RenameSessionDialog, lastFinishedForkTarget, forkProjectSession, sessionCallerFilter } from './src/client/projects/session-actions.tsx'",
       "export { SessionLine } from './src/client/projects/ProjectList.tsx'",
       "export { sessionReadiness } from './src/client/projects/session-readiness.ts'",
       "export { mergeSessionRows } from './src/client/projects/hooks.ts'",
@@ -69,7 +69,7 @@ test('fork chooses the newest finished turn checkpoint, skipping ongoing, failed
     cp('base', 0, 'base', 0), cp('turn', 1, 'one', 4), cp('turn', 2, null, 8), cp('turn', 3, 'three', 12, true), cp('turn', 4, 'four'),
   ]), { turn: 1, commit: 'one' })
   assert.equal(M.lastFinishedForkTarget([cp('base', 0, 'base', 0)]), null)
-  assert.equal(M.sessionCallsTag('session-abc'), 'dsh:session-abc:', 'Show LayerFS calls filters Logs by the session tag prefix')
+  assert.equal(M.sessionCallerFilter('abc'), 'dsh_abc_')
 })
 
 test('forkProjectSession reads state and branches exactly at that checkpoint', async () => {

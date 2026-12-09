@@ -771,7 +771,7 @@ test('opening project history hydrates local context without activating executio
     assert.equal(state().sessions.history.executionState, 'inactive')
     assert.equal(state().sessions.history.state, 'closed')
     assert.equal(state().sessions.history.projectId, 'permanent-id')
-    assert.deepEqual(state().checkpoints.history, checkpoints)
+    assert.deepEqual(s.checkpoints('history'), checkpoints)
     assert.equal(state().sessions.history.mount, undefined)
     assert.equal(state().sessions.history.ws, undefined)
   } finally { rmSync(dir, { recursive: true, force: true }) }
@@ -1264,7 +1264,8 @@ test('a turn-end save carries its receipt; UpToDate binds as unchanged; a refuse
   const saved = await s.checkpoint('a', 'turn', 1, 'dsh turn 1')
   assert.equal(saved.commit, hex('a')); assert.equal(saved.changed, 2)
   assert.equal(saved.receipt, recorded[0].id)
-  assert.equal(tags[0], `dsh:a:${saved.receipt}`, 'tagged with the owning session id')
+  assert.equal(tags[0], `host.checkpoint:${saved.receipt}`, 'tagged as host checkpoint work')
+  assert.equal(recorded[0].caller, 'dsh_a', 'the owning session is the caller')
   assert.deepEqual(recorded[0].versions, [{ kind: 'Commit', id: hex('a'), effect: 'created' }])
   answer = { commit: hex('a'), unchanged: true }
   const same = await s.checkpoint('a', 'manual', 1, 'Checkpoint')
@@ -1297,7 +1298,8 @@ test('a restore checkpoint carries the successful fork receipt', async () => {
   assert.equal(forks.length, 2); assert.equal(forks[1].outcome, 'success')
   assert.equal(restore.receipt, forks[1].id)
   assert.deepEqual(forks[1].versions, [{ kind: 'Commit', id: hex('c'), effect: 'referenced' }])
-  assert.ok(tags.includes(`dsh:a:${restore.receipt}`))
+  assert.ok(tags.includes(`host.fork:${restore.receipt}`))
+  assert.equal(forks[1].caller, 'dsh_a')
 })
 
 test('a branched child base checkpoint carries the fork receipt, tagged with the child session', async () => {
@@ -1317,7 +1319,8 @@ test('a branched child base checkpoint carries the fork receipt, tagged with the
   assert.equal(baseCheckpoint.kind, 'base')
   assert.equal(recorded.length, 1); assert.equal(recorded[0].sessionId, 'child')
   assert.equal(baseCheckpoint.receipt, recorded[0].id)
-  assert.equal(tags[0], `dsh:child:${baseCheckpoint.receipt}`)
+  assert.equal(tags[0], `host.fork:${baseCheckpoint.receipt}`)
+  assert.equal(recorded[0].caller, 'dsh_child', 'the child session is the caller')
 })
 
 test('archive writes stay untagged and record no receipt', async () => {
@@ -1369,7 +1372,7 @@ test('a session\'s host reads fold into its sidecar; a tool read and a write kee
     assert.equal(view.execution.available, true)
     const observed = tags.filter((tag) => tag !== undefined)
     assert.ok(observed.length >= 3, 'the poll made its host reads')
-    assert.ok(observed.every((tag) => tag.startsWith('dsh:live:')), 'each call carries the session id, never dsh:-')
+    assert.ok(observed.every((tag) => /^host\.[a-z]+:[0-9a-f]+$/.test(tag)), 'each call carries a host step tag')
     const annotations = await p.readSidecar('live')
     assert.ok(annotations.receipts, 'the next annotations read carries the counter')
     assert.ok(annotations.receipts.readsTotal >= 3, 'successful host reads folded')
@@ -1407,7 +1410,7 @@ test('a session\'s host reads fold into its sidecar; a tool read and a write kee
     await live.ensureBound({ id: 'live', session: { id: 'live', cwd: '/scratch', snapshotEvents: () => [] } })
     const stepped = await p.readSidecar('live')
     assert.ok(stepped.receipts.readsTotal > beforeStep)
-    assert.ok(tags.filter((tag) => tag !== undefined).every((tag) => tag.startsWith('dsh:live:')), 'no untagged session call')
+    assert.ok(tags.filter((tag) => tag !== undefined).every((tag) => /^host\.[a-z]+:[0-9a-f]+$/.test(tag)), 'no untagged session call')
 
     // An agent's own read is a command: one receipt, no fold.
     await p.recordInvocation({ id: 'tool-read', origin: 'tool', sessionId: 'live', project: 'store/app', operation: 'file.read',
@@ -1431,7 +1434,7 @@ test('a session\'s host reads fold into its sidecar; a tool read and a write kee
     assert.ok(first, 'the observation created the sidecar')
     assert.ok(first.receipts.readsTotal >= 3, 'its first reads folded')
     assert.deepEqual(first.invocations, [])
-    assert.ok(tags.filter((tag) => tag !== undefined).some((tag) => tag.startsWith('dsh:fresh:')), 'the fresh session\'s reads carry its own tag')
+    assert.ok(tags.filter((tag) => tag !== undefined).some((tag) => tag.startsWith('host.view:')), 'the fresh session\'s reads carry the host view step (its caller names the session)')
     assert.equal(tags.filter((tag) => tag === undefined).length, 0, 'no host read of a session is untagged')
   } finally {
     await fork.dispose().catch(() => {})
@@ -1590,7 +1593,7 @@ test('sessions.list rows carry the branch kind too, from the row\'s branch and i
   const ops = {}
   const ctx = {
     layerfs: { state: '/lfs-root', lfs: {}, emit() {}, outputs: '/lfs-root/trace/outputs' },
-    layerfsSessions: { state: { read: () => state } },
+    layerfsSessions: { state: { read: () => state }, checkpoints: (id) => state.checkpoints[id] ?? [] },
     layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
     plugin() {},
     // The one scoped injection `apply` needs to register its operations.

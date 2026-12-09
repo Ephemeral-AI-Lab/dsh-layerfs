@@ -17,7 +17,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import {
-  LOGS_EVENT, operationOf, parseTag,
+  LOGS_EVENT, operationOf, parseDshCaller, receiptOfTag,
   type CallLabel, type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
 } from '../../shared/logs.ts'
 import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, type RefusalLabels } from '../ui/index.tsx'
@@ -33,7 +33,7 @@ import { sessionParts } from './session-words.ts'
 import css from './logs.module.css'
 
 /** A pre-filtered open shows exactly the tagged calls: every other filter is cleared. */
-const fromRequest = (request: LogsRequest): Filters => ({ ...DEFAULT_FILTERS, writes: false, tag: request.tag })
+const fromRequest = (request: LogsRequest): Filters => ({ ...DEFAULT_FILTERS, writes: false, tag: request.tag, by: request.by })
 
 interface Loaded {
   lines: LabeledLine[]
@@ -281,7 +281,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
     const args = argsOf(filters)
     const unfiltered = Object.keys(args).every((k) => k === 'limit') && filters.outcome === 'all'
     const stale = logEmpty.version !== logVersion
-    const action = emptyAction({ lines: data.lines.length, hasMore: data.hasMore, unfiltered, tag: !!filters.tag, known: logEmpty.value, stale })
+    const action = emptyAction({ lines: data.lines.length, hasMore: data.hasMore, unfiltered, tag: !!filters.tag || !!filters.by, known: logEmpty.value, stale })
     if (action === 'nonempty' || action === 'empty') {
       const value = action === 'empty'
       if (stale || logEmpty.value !== value) learnEmpty(logVersion, value)
@@ -331,6 +331,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           options={[{ value: 'all', label: t('outcomeAll') }, { value: 'ok', label: t('outcomeOk') }, { value: 'refused', label: t('outcomeRefused') }]} />
         <Checkbox className={css.writesOnly} checked={filters.writes} onChange={(writes) => set({ writes })} label={t('writesOnly')} />
         {filters.tag && <TagChip t={t} tag={filters.tag} onClear={() => set({ tag: undefined })} />}
+        {filters.by && <TagChip t={t} tag={filters.by} onClear={() => set({ by: undefined })} />}
       </div>
 
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
@@ -377,7 +378,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       ))}
 
       <CallDetail api={api} t={t} line={detailLine} labels={labels} onClose={closeDetail}
-        onCalls={(tag) => { setDetail(undefined); openLogs(api, { tag }) }}
+        onCalls={(filter) => { setDetail(undefined); openLogs(api, filter) }}
         nav={{
           index: detailIndex,
           total: shown.length,
@@ -400,11 +401,12 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
 }
 
 /** The outside filter, removable. */
-/** What a tag filter holds, in words: one call, a session (its id without DSH's `session-` prefix), else the tag. */
+/** What a tag or caller filter holds, in words: a session (its id without DSH's `session-` prefix), one call, else the filter. */
 export function tagWords(tag: string, t: LogsT): string {
-  const parsed = parseTag(tag)
-  return parsed ? t('tagCall', { id: parsed.receiptId.slice(0, 8) })
-    : tag.startsWith('dsh:') && tag.endsWith(':') ? t('tagSession', { id: tag.slice(4, -1).replace(/^session-/, '').slice(0, 12) }) : tag
+  const session = parseDshCaller(tag.endsWith('_') ? tag.slice(0, -1) : tag)
+  if (session) return t('tagSession', { id: session.sessionId.replace(/^session-/, '').slice(0, 12) })
+  const receipt = receiptOfTag(tag)
+  return receipt ? t('tagCall', { id: receipt.slice(0, 8) }) : tag
 }
 
 function TagChip({ t, tag, onClear }: { t: LogsT, tag: string, onClear: () => void }): ReactNode {

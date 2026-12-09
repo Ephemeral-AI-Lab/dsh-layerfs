@@ -152,8 +152,11 @@ identities. Resume local durable work first; reconcile archive progress without
 discarding locally pending events or blindly overwriting divergent histories.
 
 The storage root must be configurable. Development and tests use private `.dev*/`
-roots and must not touch the user's real `~/.layerfs`. This document authorizes no
-runtime migration or writes to that directory.
+roots and must not touch the user's real `~/.layerfs`. The one runtime migration of
+that directory is the app's own dsh home layout 3 → 4 (`src/host/sessions/layout4.ts`,
+owner decision 2026-12-10, `docs/specs/stock-session-logs.md` §8): it deletes the retired
+`bindings.jsonl` files and archive `bindings` marks, moves `state.json` checkpoint lists into
+`binding.json`, and removes layout-2 leftovers only after checking each log.
 
 ## 4. Preserve DSH's conversation format
 
@@ -182,7 +185,7 @@ DSH session / turn / tool call
 
 Each invocation (a receipt in the session sidecar's `invocations[]`) is
 `{id, origin, sessionId, project, turn?, toolCallId?, operation, outcome,
-versions, captureGap?, at, ms, argv, tag?, code?, kind?, execId?, exit?, step?,
+versions, captureGap?, at, ms, argv, caller?, tag?, code?, kind?, execId?, exit?, step?,
 imported?}`: a unique receipt ID, origin (`tool` or `host`), session
 and turn identity where available, optional DSH tool-call identity, canonical
 operation (`family.call`), target project and outcome (`success`, `refusal`,
@@ -197,18 +200,23 @@ and `error`, or lack the call fields; they are read as they are and those old
 fields are no longer written.
 
 **Tag.** Every CLI call made inside a project session's trace context carries
-`LAYERFS_LOGS_TAG=dsh:<sessionId>:<receiptId>`, with one new receipt ID per call
-and the caller's own session ID (a subagent's, not its parent's). Calls outside
-a trace context run with any inherited `LAYERFS_LOGS_TAG` removed. Store archive
-writes stay untagged and record no receipt.
+`LAYERFS_LOGS_TAG=<step>:<receiptId>`, with one new receipt ID per call: the step
+is the DSH tool call id for an agent's call and `host.<kind>` (`bind`,
+`checkpoint`, `fork`, `close`, `view`) for host work. `--tag <toolCallId>:` finds
+every call of one tool call. Calls outside a trace context are untagged and keep
+no output; any inherited `LAYERFS_LOGS_TAG` is removed. Store archive writes stay
+untagged and record no receipt.
 
-**Author.** LayerFS refuses a call without an author and records it on the
-Commits it makes, so every call dsh makes sets `LAYERFS_AUTHOR` itself, replacing
-any inherited value: `dsh_<sessionId>` for an agent's call (its `bin/layerfs`,
-`sdk.mjs`) and a host call in a session's trace context (checkpoints, fork,
-mount), and `dsh-admin` for everything else (UI, setup, catalog, Storage and
-Projects routes, Doctor, cleanup, Store archive writes). The rule is
-`authorFor` in `src/host/layerfs/author.ts`.
+**Caller.** LayerFS refuses a call without a caller, records it on every call
+log line, mount and exec, and on the Commits it makes, so every call dsh makes
+sets `LAYERFS_CALLER` itself, replacing any inherited value: `dsh_<root>` for a
+root session's call (an agent's `bin/layerfs`, `sdk.mjs`, and host calls in its
+trace context), `dsh_<root>_agent_<sub>` for a subagent's, and `dsh-admin` for
+everything else (UI, setup, catalog, Storage and Projects routes, Doctor,
+cleanup, Store archive writes). Ids are cleaned to `[A-Za-z0-9.-]`, so `_` only
+separates, and `--by dsh_<root>_` matches a session tree. The rule is `callerFor`
+in `src/host/layerfs/caller.ts`; an agent shell gets it as `DSH_LAYERFS_CALLER`
+(plugins may set only `DSH_*` variables there), which the wrapper copies.
 
 **Checkpoint receipt.** A checkpoint carries `receipt`, the receipt ID of the
 call that saved or referenced it: the host `workspace.commit` of a `turn`,
@@ -276,14 +284,14 @@ ID is made before the call, the child gets the tag, and the receipt is recorded
 from the returned result, preserving the SDK-facing operation identity.
 
 CLI calls receive the correlation context from the DSH tool execution through
-the managed CLI entry point (`<state>/bin/layerfs`): `DSH_LAYERFS_TRACE_CONTEXT`
-stays per shell and names the tool call's receipt-ID prefix (`scope`); the
-wrapper makes a receipt ID per invocation and sets the tag for its child. The
+the managed CLI entry point (`<state>/bin/layerfs`): `DSH_LAYERFS_CALLER` and
+`DSH_LAYERFS_TAG` (the tool call id) stay per shell; the wrapper makes a receipt
+ID per invocation and sets `LAYERFS_CALLER` and the tag for its child. The
 recording channel is LayerFS's own call log (#659), which the pinned CLI must
 have. After each tool call (and again when the turn stops, for calls still
 running when their tool call returned) the host builds that call's receipts from
-lines tagged `dsh:<sessionId>:<scope>.…` since the call started, deduped by
-receipt ID. A line yields versions from its `kind` and `commit`/`layer`
+lines tagged `<toolCallId>:…` since the call started, whose `caller` names the
+session, deduped by receipt ID (the tag's last part). A line yields versions from its `kind` and `commit`/`layer`
 (`Committed`/`Added` created; `UpToDate`/`NoChanges` unchanged; `Forked` and
 `Merged` referenced, since a line has no `fast_forward`); a `workspace commit`
 whose Workspace is not the bound one gets no versions and
@@ -448,8 +456,6 @@ declared port.
   seam comment in `index.ts` and in this section. Revisit after the DSH
   persistence API settles: then declare the port once, cast at the composition
   root, and keep the guards for older plugins.
-- **Binding events** (`docs/specs/workspace-bindings.md`): `recordBindingEvent`,
-  `readBindingEvents` and `mergeBindingEvents` (store import), each guarded.
 
 ## 11. Durable ownership and lazy execution
 

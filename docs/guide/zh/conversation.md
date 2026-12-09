@@ -152,7 +152,7 @@ LayerFS 调用就是历史视图的那些（`branch list`、`commit list`、`com
 | 位置（2） | 挂载在哪里：先是 **本机**（This computer，**本机挂载**（Host mount），直接挂在主机上），然后是每个 Sandbox，带机器标记和机器名；只有未就绪时才显示状态词（**损坏**（Broken）、**已停止**（Stopped）…） | — | 机器标记用 `GET /api/machines` | 没有任何工作区挂载此项目的 Sandbox 不列出 |
 | 工作区行（3） | 名称、运行命令时会闪动的圆点、分支、此对话的智能体在用时显示 **此对话**（This chat），然后是谁在运行什么（***智能体* · *程序***）或谁在那里运行过命令 | 点击 → 在右侧打开 | — | **尚无命令**（No commands yet）；会话自己的工作区显示 **本会话自己的工作区：记录检查点**（This session’s own Workspace: records checkpoints） |
 | 工作区标题（4） | 名称、分支、项目、**本机挂载** 或 **在 Sandbox *名称* 中**（In Sandbox *name*）、**挂载于 *hh:mm***（mounted *hh:mm*） | **在机器页面打开**（Open on machine page）/ **在 Sandbox 页面打开**（Open on Sandbox page）→ 那个页面的工作区标签，停在这个工作区上（实时终端、改动和文件） | — | |
-| 命令（5） | 挂载以来在其中运行的命令，最早的在上：谁在什么时候运行、智能体输入的命令、它的输出（失败时为红色）；LayerFS 报告此刻正在运行的命令在最下面，标 **运行中**（running） | 可滚动；跟随最新的命令 | 每个智能体一次 `logs.list`（读取：`home log --tag dsh:<session>:`）；命令和输出来自 `session.trajectory` 和 `logs.output`（没有 LayerFS 调用） | **这里尚未运行任何内容。**（Nothing has run here yet.）；日志隐去命令时显示 **未保留命令**（command not kept） |
+| 命令（5） | 挂载以来在其中运行的命令，最早的在上：谁在什么时候运行、智能体输入的命令、它的输出（失败时为红色）；LayerFS 报告此刻正在运行的命令在最下面，标 **运行中**（running） | 可滚动；跟随最新的命令 | 每个智能体一次 `logs.list`（读取：`home log --by dsh_<session>_`）；命令和输出来自 `session.trajectory` 和 `logs.output`（没有 LayerFS 调用） | **这里尚未运行任何内容。**（Nothing has run here yet.）；日志隐去命令时显示 **未保留命令**（command not kept） |
 
 没有任何挂载时：**当前没有挂载 *项目***（Nothing mounts *project* now）（从此项目挂载的工作区，无论在这台电脑上还是在 Sandbox 中，
 都会显示在这里，并附带在其中运行的命令）。

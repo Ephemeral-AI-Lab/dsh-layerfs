@@ -144,7 +144,7 @@ test('portable archive preserves native JSONL and sidecar, imports safely and re
     const archiveA = archiveFixture(a, files)
     archiveA.liveSessions.get = () => undefined // Session already disposed; durable log still archives.
     await archiveA.store.mirror('portable')
-    assert.equal(JSON.parse(files.get('/.dsh/session/manifest.json')).version, 3)
+    assert.equal(JSON.parse(files.get('/.dsh/session/manifest.json')).version, 4)
     assert.equal(JSON.parse(files.get('/.dsh/session/session.jsonl').trim()).id, 'portable')
     const archiveB = archiveFixture(b, files)
     assert.equal((await archiveB.store.import('store/project', 'portable')).imported, true)
@@ -536,44 +536,6 @@ test('archive saves append only the added native rows and receipts; import rebui
     assert.deepEqual(restored.state.mirror.portable.streams, archive.state.mirror.portable.streams)
     // A tampered part fails the checksum; local history stays authoritative.
     files.set('/.dsh/session/session.4.jsonl', files.get('/.dsh/session/session.4.jsonl').replace('row 3', 'row X'))
-    const third = await fixture(a.branches)
-    try { await assert.rejects(archiveFixture(third, files).store.import('store/project', 'portable'), { code: 'InvalidInput' }) } finally { await third.close() }
-    await log.close()
-  } finally { await a.close(); await b.close() }
-})
-
-test('binding events travel as a `bindings` stream: appended like receipts, paths made portable, merged by id on import', async () => {
-  const a = await fixture(), b = await fixture(a.branches), files = new Map()
-  try {
-    const log = await a.p.create(header('portable')); await log.flush()
-    await a.p.migrateProject('portable', 'store/project')
-    const archive = archiveFixture(a, files)
-    await log.append([{ seq: 0, time: 1, type: 'plugin:layerfs/test', ignorable: true, data: {} }]); await log.flush()
-    // No events yet: the archive keeps its three streams and its three-part checksum.
-    await archive.store.mirror('portable')
-    assert.deepEqual(touched(archive.applied[0]), ['write session.jsonl', 'write invocations.jsonl', 'write layerfs.json', 'write manifest.json'])
-    assert.equal(JSON.parse(files.get('/.dsh/session/manifest.json')).bindings, undefined)
-    const event = (id, extra = {}) => ({ v: 1, id, at: 10, sessionId: 'portable', kind: 'mount', by: { origin: 'tool', turn: 1 }, project: 'store/project', branch: 'work', workspace: { handle: 'host:work', name: 'work', path: '/Users/someone/mnt/work' }, place: { kind: 'host', machine: 'macos-host', sandbox: 'host' }, ...extra })
-    assert.equal(await a.p.recordBindingEvent(event('r:one')), true)
-    assert.equal(await a.p.recordBindingEvent(event('r:one')), false, 'the same id is written once')
-    await archive.store.mirror('portable')
-    assert.deepEqual(touched(archive.applied[1]), ['write bindings.jsonl', 'write layerfs.json', 'write manifest.json'])
-    const stored = JSON.parse(files.get('/.dsh/session/bindings.jsonl'))
-    assert.equal(stored.workspace.path, '<local path>', 'a machine-local path never leaves this machine')
-    assert.equal((await a.p.readBindingEvents('portable'))[0].workspace.path, '/Users/someone/mnt/work', 'the local file keeps it')
-    await a.p.recordBindingEvent(event('h:two', { kind: 'unmount', at: 20, workspace: { handle: 'host:work', name: 'work' } }))
-    await archive.store.mirror('portable')
-    assert.deepEqual(touched(archive.applied[2]), ['write bindings.1.jsonl', 'write layerfs.json', 'write manifest.json'], 'an added event is one part')
-    assert.deepEqual(JSON.parse(files.get('/.dsh/session/manifest.json')).bindings.map((p) => [p.file, p.from, p.to]), [['bindings.jsonl', 0, 1], ['bindings.1.jsonl', 1, 2]])
-    // Import: the events arrive with their ids; a local event with the same id is kept, not doubled.
-    const restored = archiveFixture(b, files)
-    assert.equal((await restored.store.import('store/project', 'portable')).imported, true)
-    assert.deepEqual((await b.p.readBindingEvents('portable')).map((e) => e.id), ['r:one', 'h:two'])
-    assert.equal(await b.p.mergeBindingEvents('portable', [event('r:one'), event('r:three', { at: 30 })]), 1)
-    assert.deepEqual((await b.p.readBindingEvents('portable')).map((e) => e.id), ['r:one', 'h:two', 'r:three'])
-    assert.deepEqual(restored.state.mirror.portable.streams.bindings, archive.state.mirror.portable.streams.bindings)
-    // A tampered events part fails the checksum.
-    files.set('/.dsh/session/bindings.1.jsonl', files.get('/.dsh/session/bindings.1.jsonl').replace('host:work', 'host:else'))
     const third = await fixture(a.branches)
     try { await assert.rejects(archiveFixture(third, files).store.import('store/project', 'portable'), { code: 'InvalidInput' }) } finally { await third.close() }
     await log.close()
