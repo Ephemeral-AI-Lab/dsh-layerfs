@@ -311,7 +311,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   ], [t])
 
   return (
-    <Page wide label={t('title')}>
+    <Page label={t('title')}>
       <PageHead title={t('title')}
         actions={(
           <>

@@ -14,8 +14,9 @@ force stop, settings and remove.
 |---|---|---|
 | 1 | Tab bar | **Overview** · **Sandboxes** *n* · **Images** · **Files** · **Log** · **Stores** *n* (Images, Files and Log only when offered, see [Variants](#variants)). At its right end on every tab: the machine's state, its power button (**Start** / **Stop…**) and **Machine actions** (⋯); on Sandboxes, **New Sandbox here** before them |
 | 2 | Head | Overview only: the machine's glyph, name (`macos-host` like any machine) and one line: kind (**Docker · Linux namespaces**), ***size* free of *size***, ***n* Sandboxes** |
-| 3 | Usage | Processor, memory and data disk as last read, with **Where it goes** for the disk |
-| 4 | Details | The machine's facts in three groups, with **Run diagnostics** and **Update settings…** |
+| 3 | Chips | **Healthy** while nothing needs you, the platform's tool and version (**Docker 29.5.2**), and **LayerFS** on the machine with its worker's uptime |
+| 4 | Usage | One row each for processor, memory and data disk: the figure, a bar, its context at the end; **Where it goes** for the disk |
+| 5 | Details | The machine's facts in three groups of one-line rows, with **Run diagnostics** and **Update settings…** |
 
 The Overview holds the machine's technical details only, nothing folded. What lives on it, and
 how many, is on the Sandboxes and Stores tabs (their counts are in the tab bar).
@@ -60,11 +61,12 @@ How the machine is doing and how it works, nothing folded; what is on it is on t
 | | | **Start with this build** (a broken machine: a worker of another build, not answering or failed) → **Start *machine* with this build?** (names the Sandboxes it closes) → **Start with this build** | `machine start` (replaces the worker, closes the Sandboxes on it) | A fix `machine stop && machine start` runs as a restart only with no Sandbox on the machine |
 | | | **Check** (an unknown or unresolved state) → reads the machines again | `machine list`, `machine get` (read) | |
 | ⋯ **Machine actions** | **Diagnose**, **Force stop…**, **Update settings…** (docker), **Remove machine…** | See [Machine menu](#machine-menu) | | **Remove machine…** off on a built-in machine |
-| Usage card | **Processor** · *n* **processors** (a share in %), **Memory** · *of whose* (used **of** total, **% used**, **Sandboxes use** *size*), **Data disk** · *filesystem* (free **free of** total, a bar split into **LayerFS** and **not LayerFS**, **inodes free**) | **Where it goes** → Disk space dialog | — (the host's metrics sampler: it reads `machine stats` once per machine every 15 s; the page asks the sampler's memory) and `machine stats --with space` for the disk split (read, kept a minute) | **Healthy** while nothing needs you; a value LayerFS did not read says **Not read** and why; **Needs a second sample** for the processor at first; no Processor column on macOS (LayerFS cannot read it) |
+| Chips | **Healthy** (green), the tool (**Docker 29.5.2**, only where the platform names one), **LayerFS 2.0.0 · up 20 min** (the worker's version and uptime; the home's LayerFS on the host) | — | the machines view; the worker from the sampler | **Healthy** only while nothing needs you |
+| Usage card | Rows: **Processor** (a share in %, ***n* processors**), **Memory** (used **of** total, **% used** · **Sandboxes use** *size*), **Data disk** (free **free of** total, a bar split into **LayerFS** and **not LayerFS** with its key under it; the filesystem and **inodes free** in the label's tip) | **Where it goes** → Disk space dialog | — (the host's metrics sampler: it reads `machine stats` once per machine every 15 s; the page asks the sampler's memory) and `machine stats --with space` for the disk split (read, kept a minute) | a value LayerFS did not read says **Not read** and why; **Needs a second sample** for the processor at first; no Processor row on macOS (LayerFS cannot read it) |
 | Fact row | Without `machine stats`: **Free disk**, **CPU and memory** as the record was created (**allocated**), the tool version and LayerFS on the machine | — | the machines view (read) | Older CLIs only |
-| Details card · Machine | **Platform** (**Docker · Built in**), **Readiness** (**Ready on this computer**, missing pieces, **Its VM is gone from this computer**), **Tool** (Docker's version; only where the platform names a tool), **Down because**, **Operation**, **Fix** (a line to copy) | — | the machines view (read) | |
-| Details card · Sandboxes | **Sandboxes run as**, **Files reach them over** (FUSE, loopback NFS), **LayerFS version** (**LayerFS 2.0.0 · up 20 min**), **PostgreSQL Sandboxes** | — | the machines view; the version line from the sampler | |
-| Details card · Store calls and connection | **SQLite calls run in** (**LayerFS service on the machine**), **PostgreSQL calls run in**, **LayerFS** version, **Docker socket** (docker) or WSL distribution | — | the machines view (read) | |
+| Details card · Machine | **Platform** (**Docker · Built in**), **Readiness** only when it is not ready (missing pieces, **Its VM is gone from this computer**), **Down because**, **Operation**, **Fix** (a line to copy) | — | the machines view (read) | |
+| Details card · Sandboxes | **Sandboxes run as**, **Files reach them over** (FUSE, loopback NFS), **PostgreSQL Sandboxes** | — | the machines view | |
+| Details card · Store calls and connection | **SQLite calls run in** (**LayerFS service on the machine**), **PostgreSQL calls run in**, **Docker socket** (docker; the full path in its tip) or WSL distribution | — | the machines view (read) | |
 | **Run diagnostics** | | Press → the Doctor page runs this machine's checks | `machine doctor` (on the Doctor page) | Off while it starts |
 | **Update settings…** | docker only | Press → [Settings dialog](#settings-dialog) | — | |
 | Danger zone | Under Details, a created VM only: **Remove *name*…** | Press → [Remove dialog](#remove-dialog) | — | Off with why while it holds Stores or Sandboxes, or while its record is unreadable |
@@ -77,12 +79,12 @@ computer in place of its free disk and the platforms it could run.
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | Head | `macos-host` · **runs Workspaces as your processes** (on Linux **…, Sandboxes isolated** and ***n* Sandboxes**) · **hosts *n* machines** · **LayerFS** *version* | — | the machines view (read) | |
-| Usage · **Host Workspaces** | The first column, where macOS has no Processor: ***n* of *capacity* mounted** over a bar; busy or idle (**All idle**, ***n* running commands**) · uncommitted files (**all clean**); ***n* of *m* Store daemons running** | — | `sandbox get host` with the Workspaces' activity (read) | **None mounted** before the first mount |
+| Usage · **Host Workspaces** | The first row, where macOS has no Processor: ***n* of *capacity* mounted** over a bar; busy or idle (**All idle**, ***n* running commands**) · uncommitted files (**all clean**); ***n* of *m* Store daemons running** | — | `sandbox get host` with the Workspaces' activity (read) | **None mounted** before the first mount |
 | **Running here** · Host Workspaces | One row per host Workspace: name, project, uncommitted files (**Clean**), **Daemon runs** / **No daemon** (its Store's daemon); a line when a Store's daemon has ended | **Open the host Sandbox ›** → the host Sandbox's page, with its Store daemons | `sandbox get host` (read) | **Nothing mounted here yet…** before the first mount |
 | **Running here** · Machines it runs | Every other machine: name, state, kind and memory, ***n* Sandboxes**; then each platform that creates machines and has none: **Can run here · none created**, or **Needs** *pieces* | Click a name → that machine's page | the machines view, `home get --with platforms` (read) | |
 | **Mount a Workspace…** | In Running here's head, with host mode | Press → the Mount a Workspace dialog on this computer | `workspace mount … --host` | |
 | **New machine** | In Running here's head | Press → [Add machine dialog](#add-machine-dialog) | — | |
-| Details | **This computer** (**Platform**, **Readiness**), **Host Workspaces** (**Run as**, **Files reach them over**, **Idle daemons end after** with writeback: **60 s · no writeback over NFS**), **Store calls** (**SQLite and PostgreSQL calls run in** when both match, **LayerFS**) | **Run diagnostics** | the machines view (read) | |
+| Details | **This computer** (**Platform**, **Readiness**), **Host Workspaces** (**Run as**, **Files reach them over**, **Idle daemons end after** with writeback: **60 s · no writeback over NFS**), **Store calls** (**SQLite and PostgreSQL calls run in** when both match) | **Run diagnostics** | the machines view (read) | |
 
 ### Disk space dialog
 
@@ -360,7 +362,7 @@ created.** One row per platform at its step of readiness.
 
 ## States and signals
 
-- **Healthy** in the Usage card: nothing on this machine needs you. A disk getting full
+- **Healthy** in the chips: nothing on this machine needs you. A disk getting full
   colours the card amber or red and adds a notice; **Where it goes** says what to free.
 - **Not read** with a reason: LayerFS did not read that value (a stopped machine, an older
   LayerFS on the machine, a value macOS does not report). It is never shown as 0.

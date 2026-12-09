@@ -1996,6 +1996,147 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* ---------- a machine's Usage as rows: label, figure, bar, context (Overview.tsx) ---------- */
+
+.muRows {
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px;
+}
+
+.muRow {
+  display: grid;
+  grid-template-columns: 120px minmax(150px, 190px) minmax(0, 1fr) minmax(0, 260px);
+  align-items: center;
+  gap: 4px 20px;
+  min-width: 0;
+  padding: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.muRow + .muRow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.muRow[data-tone='warning'] .muValue { color: var(--lf-tone-warning-fg); }
+
+.muLabel {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muValue {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muOf {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.muBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.muMeter {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+}
+
+.muMeter > span { border-radius: 0; }
+
+.muBar .ovDiskMeter { height: 8px; margin: 0; }
+
+.muBelow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.muContext {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muNotRead {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.muWhy { overflow: hidden; font-size: 12px; font-weight: 400; text-overflow: ellipsis; }
+
+/* narrow: label and figure on one line, the bar under them, the context under it */
+@container (max-width: 720px) {
+  .muRow {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+
+  .muBar,
+  .muContext {
+    grid-column: 1 / -1;
+  }
+
+  .muContext { text-align: start; }
+  .muValue { text-align: end; }
+}
+
+/* ---------- a machine's Details: label and value on one line, hairline rows ---------- */
+
+.mdCompact .dtGrid { gap: 12px 32px; }
+.mdCompact .dtList { gap: 0; }
+
+.mdCompact .dtItem {
+  display: grid;
+  grid-template-columns: minmax(96px, 42%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.mdCompact .dtItem + .dtItem { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+
+.mdCompact .dtItem dt { font-size: 12px; line-height: 18px; }
+
+.mdCompact .dtItem dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
 /* a Sandbox's space parts (SandboxOverview.tsx), keyed as its bar draws them */
 .ovKey[data-part='changes'] { background: var(--dsw-alias-state-business-primary); }
 .ovKey[data-part='files'] { background: var(--dsw-alias-state-business-primary); opacity: 0.7; }
@@ -3435,6 +3576,16 @@ p.sbovMuted {
 .sbStateCompact {
   font-size: 12px;
   font-weight: 500;
+}
+
+/* the host mode environment's tag beside its state: a hairline pill, so it reads as a kind, not a state */
+.hostModeTag {
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-token);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 11.5px;
+  line-height: 16px;
 }
 
 .sbStateCompact[data-tone='danger'] {

@@ -24,7 +24,7 @@ import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
 import type { Translate } from './locale.ts'
 import {
-  agentTree, buildSandboxMap, indexEvents, isQuietCall, mergeCalls, mountPlaces, stateWords,
+  agentTree, buildSandboxMap, isQuietCall, mergeCalls, mountPlaces, stateWords,
   type MapAgent, type MapBinding, type MapEvent, type MountPlace, type MountSandboxRow, type MountWorkspaceRow, type MountedWorkspace,
 } from './model.ts'
 import { WorkspaceTerminal } from './WorkspaceTerminal.tsx'
@@ -304,7 +304,12 @@ export interface MountsViewProps {
 export function MountsView({ api, t, project, mounts, events, agentName, mine, binding, placeState, placeActions, note, crumbs }: MountsViewProps): ReactNode {
   const { places, error, reload } = mounts
   const kindOf = useMachinesNow(api, places?.length ?? 0)
-  const index = useMemo(() => indexEvents(events), [events])
+  // Each Workspace's commands by where they ran, refused ones and dsh's own Workspace's included (`execWs`).
+  const index = useMemo(() => {
+    const byWs = new Map<string, MapEvent[]>()
+    for (const e of [...events].sort((a, b) => a.at - b.at)) if (e.execWs) { const list = byWs.get(e.execWs); if (list) list.push(e); else byWs.set(e.execWs, [e]) }
+    return { byWs }
+  }, [events])
   const laneIndex = useMemo(() => {
     const out = new Map<string, number>()
     for (const e of events) if (!out.has(e.agent)) out.set(e.agent, out.size % LANES)

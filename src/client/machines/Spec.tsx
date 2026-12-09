@@ -1,8 +1,9 @@
 /**
  * The Overview's Details card and danger zone (Overview.tsx): what LayerFS
- * says about one machine — platform, readiness, tool version and what is on
- * it; how its Sandboxes run and reach their files, the worker, PostgreSQL
- * support; where Store calls run, the LayerFS version and the connection —
+ * says about one machine — platform (readiness only when it is not ready);
+ * how its Sandboxes run and reach their files, PostgreSQL support; where
+ * Store calls run and the connection (the Overview's chips hold the tool,
+ * LayerFS and worker versions) —
  * in a grid of groups, then, for a created VM, Remove. The host machine
  * (this computer) shows how its host Workspaces run instead of Sandboxes
  * (Sandboxes too where they are isolated, on Linux) and the machines it can
@@ -16,8 +17,6 @@ import { useMachinesContext } from './context.tsx'
 import type { MachinesKey } from './locale.ts'
 import { BUILT_IN, fixAction, fixRemoves, heldWords, inUse, machineState, opWords, supports, unreadableRecord, vmGone, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { pgStoresHere, pgSupportKey } from './notices.ts'
-import { useMachineStats } from './MachineStats.tsx'
-import { upTime, unitsOf } from './metrics.ts'
 import css from './machines.module.css'
 
 export const RUNS_AS: Record<string, MachinesKey> = { docker: 'runsContainers', process: 'runsProcessesNotIsolated', namespaces: 'runsNamespacesCgroup' }
@@ -58,7 +57,6 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
   const { t, kind, stateWord } = useMachinesContext()
   const p = view.platforms.find((x) => x.platform === m.platform)
   const state = machineState(m, live)
-  const worker = useMachineStats(m).read?.stats?.worker ?? null
   const missing = p?.missing ?? []
   // the PostgreSQL Stores that run here, counted as the Stores tab lists them
   const postgresql = pgStoresHere(view, m).length
@@ -71,7 +69,7 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
   // the host: one line when SQLite and PostgreSQL calls run in the same place (its own process)
   const sameCalls = host && !!p?.sqlite && p.sqlite === p.postgresql.store_calls
   return (
-    <Card className={css.ovDetails} data-machine-details={m.name}>
+    <Card className={`${css.ovDetails} ${css.mdCompact}`} data-machine-details={m.name}>
       <header className={css.columnHead}>
         <h3 className={css.columnTitle}>{t('details')}</h3>
         <span className={css.columnSpacer} />
@@ -80,12 +78,12 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
       <div className={css.dtGrid}>
         <Group title={t(host ? 'ovGroupThisComputer' : 'ovGroupMachine')}>
           <Item label={t('platform')} title={p?.description ?? undefined}>{[kind(m.platform), p?.how ? pick(HOW, p.how) : null].filter(Boolean).join(' · ')}</Item>
-          {/* an unreadable record names no platform: its readiness is not known, not "not offered" */}
-          <Item label={t('readiness')} tone={missing.length || vmGone(m) ? 'danger' : p ? 'success' : undefined} title={unreadable ? m.message ?? undefined : undefined}>
-            {unreadable ? t('readinessRecordUnreadable') : vmGone(m) ? t('readinessVmGone') : !p ? t('notListed') : missing.length ? t('missingList', { list: missing.join(', ') }) : t('readyHere')}
-          </Item>
-          {/* only a tool this platform names (Docker, Lima, WSL); the host has none */}
-          {(live?.toolVersion ?? p?.version) ? <Item label={t('tool')} mono>{live?.toolVersion ?? p?.version}</Item> : null}
+          {/* readiness only when it is not ready here (the chips say the rest); an unreadable record names no platform: not known, not "not offered" */}
+          {unreadable || vmGone(m) || !p || missing.length ? (
+            <Item label={t('readiness')} tone={missing.length || vmGone(m) ? 'danger' : undefined} title={unreadable ? m.message ?? undefined : undefined}>
+              {unreadable ? t('readinessRecordUnreadable') : vmGone(m) ? t('readinessVmGone') : !p ? t('notListed') : t('missingList', { list: missing.join(', ') })}
+            </Item>
+          ) : null}
           {/* why it is down: the state's word, LayerFS's message as its tip; the head's fix is its one action (no prose here) */}
           {unreadable
             ? <Item label={t('downBecause')} tone="danger" title={m.message ?? undefined}>{t('stateUnreadable')}</Item>
@@ -110,11 +108,6 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
           <Group title={t('sandboxes')}>
             <Item label={t('ovSandboxesRun')}>{pick(RUNS_AS, m.backend) ?? t('runsUnknown')}</Item>
             {p?.route && <Item label={t('filesOver')}>{pick(KERNEL, p.route)}</Item>}
-            {worker && (
-              <Item label={t('worker')}>
-                {[worker.version ? t('workerVersion', { version: worker.version }) : null, worker.startedAt != null ? t('mxUpFor', { time: upTime(worker.startedAt, Date.now(), unitsOf(t)) }) : null].filter(Boolean).join(' · ') || null}
-              </Item>
-            )}
             <Item label={t('pgSandboxes')} tone={supports(m, 'postgresql_sandbox') === false ? 'muted' : undefined}>
               {supports(m, 'postgresql_sandbox')
                 ? t(pgSupportKey(postgresql), { n: String(postgresql) })
@@ -129,8 +122,7 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
               {p?.postgresql.store_calls && <Item label={t('pgCallsIn')}>{pick(CALLS, p.postgresql.store_calls)}</Item>}
             </>
           )}
-          <Item label={t('layerfs')} mono>{view.layerfs}</Item>
-          {m.docker && <Item label={t('dockerSocket')} mono>{m.docker}</Item>}
+          {m.docker && <Item label={t('dockerSocket')} mono title={m.docker}>{m.docker}</Item>}
           {m.wsl && <Item label={t('wslDistribution')}>{m.wsl}</Item>}
         </Group>
       </div>

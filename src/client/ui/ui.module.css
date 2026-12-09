@@ -83,9 +83,8 @@
 }
 
 .page {
-  --lfs-page-inset: clamp(24px, 4vw, 48px);
+  --lfs-page-inset: clamp(20px, 2.5vw, 32px);
   --lfs-page-top-inset: var(--lfs-section-gap);
-  --lfs-page-max: 960px;
 
   box-sizing: border-box;
   height: 100%;
@@ -96,8 +95,9 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l1);
 }
 
+/* Inner pages fill the window; Home keeps a centred column. */
 .page[data-wide] {
-  --lfs-page-max: 1200px;
+  --lfs-page-inset: clamp(24px, 4vw, 48px);
 }
 
 @media (max-width: 767px) {
@@ -112,9 +112,12 @@
   gap: var(--lfs-section-gap);
   box-sizing: border-box;
   width: 100%;
-  max-width: calc(var(--lfs-page-max) + 2 * var(--lfs-page-inset));
   margin: 0 auto;
   padding: 0 var(--lfs-page-inset) 48px;
+}
+
+.page[data-wide] > .column {
+  max-width: calc(1200px + 2 * var(--lfs-page-inset));
 }
 
 /* ---------- page head ---------- */
