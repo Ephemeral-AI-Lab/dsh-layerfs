@@ -259,7 +259,7 @@ function MachineRow({ m, view, peeked, onPeek, onOpen, onRemoving }: {
   const engine = engineStart(m, block, osOfView(view))
   const { run, pending: localPending } = useMachineRun()
   const pending = localPending ?? (startingNow ? startup.kind : null)
-  const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | 'start-build' | null>(null)
   const name = m.name
   const sub = m.platform ? `${kind(m.platform)} · ${tw(runtimeOf(m))}` : t('platformUnknown')
   return (

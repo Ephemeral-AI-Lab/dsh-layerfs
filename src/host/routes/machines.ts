@@ -150,8 +150,22 @@ const isoOf = (value: unknown): string | null => {
   return null
 }
 
-/** LayerFS's `Unavailable` for a machine whose worker runs another LayerFS build ("is of another build", "replace its worker"). */
-const WORKER_OUTDATED = /another build|replace its worker|outdated/i
+/**
+ * Whether a LayerFS refusal says the machine's worker is of another build,
+ * keyed on its kind: `Unavailable` whose `detail` carries `reason: outdated`,
+ * or names both sides of the hello mismatch (`worker` and `expected`, what
+ * LayerFS's other-build refusal keeps: "M runs build OLD; `layerfs machine
+ * start M` with this CLI replaces it"). Never keyed on words or `fix`.
+ */
+export function workerOfOtherBuild(error: any): boolean {
+  if (error?.code !== 'Unavailable') return false
+  const d = error?.detail
+  if (d && typeof d === 'object') {
+    if (d.reason === 'outdated') return true
+    if (d.worker != null && d.expected != null) return true
+  }
+  return false
+}
 
 /**
  * Why a machine.images read failed, as the answer's `stale` (§4.1): the
@@ -163,7 +177,7 @@ export function staleOf(error: any, at: number): { at: number, code: string, mes
   const message = error instanceof Error ? error.message : typeof error?.message === 'string' ? error.message : String(error)
   const code = typeof error?.code === 'string' ? error.code : 'Unknown'
   const fix = typeof error?.fix === 'string' && error.fix ? error.fix : null
-  return { at, code: code === 'Unavailable' && WORKER_OUTDATED.test(message) ? 'WorkerOutdated' : code, message, ...(fix ? { fix } : {}) }
+  return { at, code: workerOfOtherBuild(error) ? 'WorkerOutdated' : code, message, ...(fix ? { fix } : {}) }
 }
 
 /** An image's name (§5.1.1): the ref ending `:latest` if it has one (what people pick), else its first ref. */
@@ -381,9 +395,7 @@ export class Machines {
    */
   constructor(private readonly host: RouteHost, private readonly place: ((store: string, machine: string, made?: boolean) => Promise<unknown>) | null = null, options: { clock?: Clock } = {}) {
     this.metrics = new MetricsSampler({
-      // the host machine's daemon is recorded once before the first call, as the router does before every route
       list: async () => {
-        await this.host.ensureHostDaemon()
         return list((await this.lfs.machine.list({ detail: true })).items).map((m: any) => ({
           name: String(m?.machine ?? ''), state: text(m?.state) ?? 'ready',
           readable: !unreadableRecord({ state: m?.state, reason: m?.reason, platform: m?.platform }),
@@ -982,12 +994,39 @@ export class Machines {
   }
 
   /**
+   * A placement's start (a Sandbox create with `start: true`, the "Start and
+   * create" press on a stopped machine): `machine start` only a machine that is
+   * *stopped*. A ready one is used as it is (`{ unchanged: true }`). Any other
+   * (a broken or busy one) is refused `Unavailable` with LayerFS's own reason
+   * (and fix, only when LayerFS gives one): starting it would replace its worker and
+   * close every Sandbox on it (other sessions' and the lab's), so a person does
+   * that from the Machines page. Never `--force`. A ready machine whose worker
+   * is of another build is not told apart here (its record reads `ready`): the
+   * Sandbox call after it is refused `Unavailable` by LayerFS with no runnable
+   * fix, and that message is the answer (nothing here runs a start for it).
+   */
+  async startStopped(name: string) {
+    if (!name) throw refuse(null, 'InvalidInput', 'name the machine to start')
+    const m: any = await this.lfs.machine.get(name, { detail: true })
+    const state = text(m?.state) ?? 'ready'
+    if (state === 'stopped' && !m?.op) return this.start(name)
+    if (state === 'ready' && !m?.op) return { unchanged: true }
+    const reason = text(m?.reason) ?? text(m?.message)
+    // only LayerFS's own fix, never one made up here: a start that closes Sandboxes is a person's press
+    const fix = text(m?.fix)
+    throw Object.assign(
+      refuse(409, 'Unavailable', `Machine ${name} is ${m?.op ? `busy (${text(m.op?.kind) ?? text(m.op) ?? 'an operation runs'})` : state}${reason ? `: ${reason}` : ''}. Starting it replaces its worker and closes every Sandbox on it, so it is not started from here: start it on the Machines page.`),
+      fix ? { fix } : {},
+    )
+  }
+
+  /**
    * The fix `machine stop <m> && machine start <m>` (a worker that does not
    * answer while its provider runs it): one attempt each; refused before
    * anything runs while Sandboxes are on the machine (their stop needs
-   * `--force`, which this host never sends for a fix). An outdated worker's
-   * fix is `machine start <m>` alone since LayerFS a450128120 ({@link start}:
-   * it replaces the worker in place and keeps its Sandboxes).
+   * `--force`, which this host never sends for a fix). A worker of another
+   * build's fix is `machine start <m>` alone ({@link start}: it replaces the
+   * worker with this build's and closes the Sandboxes on it, LayerFS one-root §3.1).
    */
   async restart(name: string) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to restart')

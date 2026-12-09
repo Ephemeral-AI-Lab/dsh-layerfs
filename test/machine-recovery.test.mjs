@@ -3,7 +3,7 @@
 // action the fix line becomes. (The Doctor page's own fixes: test/doctor-model.test.mjs.)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fixAction, machineState, workerDown, powerOf, unreadableRecord } from '../src/client/machines/model.ts'
+import { fixAction, machineState, workerDown, powerOf, startsWithBuild, unreadableRecord } from '../src/client/machines/model.ts'
 import { machineOf, unreadableRecord as hostUnreadable } from '../src/host/layerfs/machine-records.ts'
 
 const vm = (state, extra = {}) => ({ name: 'demo-build', platform: 'lima', state, stores: ['demo-build-cache'], sandboxes: [], ...extra })
@@ -27,9 +27,9 @@ test('the fix line becomes the action only when the page runs exactly that call'
   assert.deepEqual(fixAction(vm('broken', { reason: 'failed', fix: 'layerfs machine start demo-build' })), { kind: 'start' })
   // another machine's name, another call or an extra word is copied, never run in part
   for (const fix of ['layerfs machine start other', 'layerfs machine remove other', 'layerfs machine remove demo-build --force', 'layerfs machine start demo-build && layerfs store list']) {
-    assert.deepEqual(fixAction(vm('broken', { reason: 'failed', fix })), { kind: 'copy', line: fix })
+    assert.deepEqual(fixAction(vm('broken', { reason: 'unreachable', fix })), { kind: 'copy', line: fix })
   }
-  assert.equal(fixAction(vm('broken', { reason: 'failed', fix: null })), null)
+  assert.equal(fixAction(vm('broken', { reason: 'unreachable', fix: null })), null)
   // the cut: a record with no vm_name (a created machine, or the built-in docker) is fixed by its remove, records only, behind a confirm
   assert.deepEqual(fixAction(vm('broken', { reason: 'outdated', fix: 'layerfs machine remove demo-build' })), { kind: 'remove' })
   assert.deepEqual(fixAction({ ...vm('broken', { reason: 'outdated' }), name: 'docker', platform: 'docker', fix: 'layerfs machine remove docker' }), { kind: 'remove' })
@@ -72,4 +72,27 @@ test('an unreadable machine record: broken, "record unreadable", nothing to star
   // a broken machine whose record reads is not one
   assert.equal(unreadableRecord(vm('broken', { reason: 'failed', fix: 'layerfs machine start demo-build' })), false)
   assert.equal(machineState(vm('broken', { reason: 'failed' })).label, 'stateFailed')
+})
+
+test('a worker of another build, not answering or failed offers the person-clicked Start with this build, keyed on the reason, not the fix', () => {
+  // one root, one build: LayerFS gives no runnable fix for these (the start closes the machine's Sandboxes), only the reason
+  for (const reason of ['outdated', 'not_answering', 'failed']) {
+    const m = vm('broken', { reason, fix: null, sandboxes: ['tests'], message: 'demo-build runs build 99f9a742ab65; `layerfs machine start demo-build` with this CLI replaces it (closes its Sandboxes)' })
+    assert.equal(startsWithBuild(m), true, reason)
+    assert.equal(workerDown(m), true, reason)
+    assert.deepEqual(fixAction(m), { kind: 'start' }, reason)
+    assert.equal(powerOf(m), null, 'no plain Start/Stop: the one action is Start with this build')
+    // whatever line LayerFS gives, or none: the reason decides
+    assert.deepEqual(fixAction({ ...m, fix: 'layerfs machine doctor demo-build' }), { kind: 'start' }, reason)
+  }
+  // records no start repairs keep their own action: no vm_name (its remove), unreadable (the Doctor)
+  const nameless = vm('broken', { reason: 'outdated', fix: 'layerfs machine remove demo-build' })
+  assert.equal(startsWithBuild(nameless), false)
+  assert.deepEqual(fixAction(nameless), { kind: 'remove' })
+  const unreadable = vm('broken', { reason: 'failed', platform: '', fix: 'layerfs machine doctor demo-build' })
+  assert.equal(startsWithBuild(unreadable), false)
+  // other reasons and states: not this button
+  for (const m of [vm('ready'), vm('stopped'), vm('broken', { reason: 'missing', fix: 'layerfs machine remove demo-build' }), vm('broken', { reason: 'engine_down' }), vm('broken', { reason: 'unreachable' })]) {
+    assert.equal(startsWithBuild(m), false, `${m.state} ${m.reason ?? ''}`)
+  }
 })

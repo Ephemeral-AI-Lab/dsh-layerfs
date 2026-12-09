@@ -118,6 +118,10 @@ test('wrapper: tees stdout byte-identical and keeps the bounded output for its t
   const env = { DSH_LAYERFS_TRACE_CONTEXT: L.traceEnvironment(identity) }
   const direct = await run(cli, ['file', 'read', 'big'], {})
   const command = L.managedCli({ root: dir, cli, home: join(dir, 'home'), outputs })
+  // one root, one build: the CLI finds the bundle beside itself; the wrapper exports no build override and unsets inherited ones
+  const wrapper = readFileSync(command, 'utf8')
+  assert.doesNotMatch(wrapper, /export LAYERFS_(BUNDLE|BUILD|DAEMON)/)
+  assert.match(wrapper, /\nunset LAYERFS_LOGS_TAG LAYERFS_BUNDLE LAYERFS_BUILD LAYERFS_DAEMON\n/)
   const big = await run(command, ['file', 'read', 'big'], env)
   assert.equal(big.code, 0); assert.ok(big.stdout.equals(direct.stdout), 'stdout passes through unchanged'); assert.equal(big.stdout.length, 200 * 1024 + 1)
   await new Promise(resolve => setTimeout(resolve, 100)) // the tee processes finish after the CLI

@@ -137,7 +137,8 @@ export function createGroups(host: RouteHost, runtime: () => Promise<unknown>): 
   // sandbox.get's running commands: the ones a Sandbox page of this host started are its own
   projects.ownExec = (ws, id) => commands.started(ws, id)
   // "Start and create" starts the machine as the Machines page does (machine-progress events)
-  projects.startMachine = (name) => machines.start(name)
+  // a placement starts only a stopped machine (never one that runs another build: that closes its Sandboxes)
+  projects.startMachine = (name) => machines.startStopped(name)
   projects.sandboxMade = (name) => machines.metrics.created(name)
   // Stage 1: a Docker image that cannot fit on the machine is refused Capacity before its copy starts
   projects.spaceFor = (machine, image) => machines.spaceFor(machine, image)
@@ -259,7 +260,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (id && sub === 'load-image' && method === 'POST') return machines.loadImage(id, body ?? {})
     if (id && sub === 'start' && method === 'POST') return machines.start(id)
     // the fix `machine stop && machine start` (a worker that does not answer), refused InUse while Sandboxes are on it;
-    // an outdated worker's fix is `start` alone (LayerFS a450128120 replaces the worker and keeps its Sandboxes)
+    // a worker of another build's fix is `start` alone (it replaces the worker and closes its Sandboxes; a person presses it)
     if (id && sub === 'restart' && method === 'POST') return machines.restart(id)
     if (id && sub === 'stop' && method === 'POST') return machines.stop(id, { force: body?.force === true })
     if (!id && !sub && method === 'POST') return machines.create(body)
@@ -395,8 +396,6 @@ export async function handle(g: Groups, request: { method?: string, path?: strin
         try { body = JSON.parse(request.body) } catch { throw httpError(400, 'InvalidInput', 'Invalid JSON request body.') }
       } else body = request.body
     }
-    // Connect recorded the host machine's daemon at boot; here once, before the first call that needs it
-    await g.host.ensureHostDaemon()
     const answer = await route(g, method, parts, url.searchParams, body, signal)
     if (answer === undefined) return { status: 404, body: { code: 'NotFound', message: `no route ${method} ${url.pathname}` } }
     if (answer instanceof Answer) return { status: answer.status, body: wire(answer.body) ?? null }

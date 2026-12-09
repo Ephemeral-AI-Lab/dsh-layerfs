@@ -5,7 +5,7 @@
 //   node --test test/setup.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,7 +16,7 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-setup-'))
 await build({
   stdin: {
-    contents: "export * from './src/host/layerfs/runtime-home.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { client } from './src/host/layerfs/cli.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
+    contents: "export * from './src/host/layerfs/build.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { client } from './src/host/layerfs/cli.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
     resolveDir: root,
     loader: 'ts',
   },
@@ -52,47 +52,6 @@ test('stamps: bundle.json source.head/dirty, the daemon build identity read from
     assert.deepEqual(H.daemonStamp(join(dir, 'old-daemon')), { commit: null, dirty: null })
     assert.equal(H.daemonStamp(join(dir, 'missing')), null)
   } finally { rmSync(dir, { recursive: true, force: true }) }
-})
-
-function runtimeFixture() {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-setup-'))
-  const src = join(dir, 'src')
-  mkdirSync(join(src, 'bundle', 'linux-aarch64'), { recursive: true })
-  writeFileSync(join(src, 'layerfs'), '#!/bin/sh\necho cli\n', { mode: 0o755 })
-  writeFileSync(join(src, 'bundle', 'linux-aarch64', 'bundle.json'), JSON.stringify({ hash: 'h1' }))
-  return { dir, src, home: join(dir, 'home'), done: () => rmSync(dir, { recursive: true, force: true }) }
-}
-
-test('a different bundle for the same CLI replaces the old one only when no worker runs', () => {
-  const f = runtimeFixture()
-  try {
-    const given = { cli: join(f.src, 'layerfs'), daemon: null, bundle: join(f.src, 'bundle', 'linux-aarch64') }
-    const a = H.installRuntime(f.home, '2.0.0', given)
-    writeFileSync(join(f.src, 'bundle', 'linux-aarch64', 'bundle.json'), JSON.stringify({ hash: 'h2' }))
-    assert.throws(() => H.installRuntime(f.home, '2.0.0', given), /different Linux bundle/)
-    const b = H.installRuntime(f.home, '2.0.0', given, { replaceBundle: true })
-    assert.equal(b.bundle, a.bundle)
-    assert.equal(JSON.parse(readFileSync(join(b.bundle, 'bundle.json'), 'utf8')).hash, 'h2')
-    assert.deepEqual(readdirSync(join(b.bundle, '..')), ['linux-aarch64'])
-  } finally { f.done() }
-})
-
-test('a pin lease keeps a runtime from another host\'s cleanup and moves with the pin', () => {
-  const f = runtimeFixture()
-  try {
-    const one = H.installRuntime(f.home, '1.0.0', { cli: join(f.src, 'layerfs'), daemon: null, bundle: null })
-    writeFileSync(join(f.src, 'layerfs'), '#!/bin/sh\necho cli-2\n', { mode: 0o755 })
-    const two = H.installRuntime(f.home, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: null, bundle: null })
-    H.leasePin(f.home, f.dir, one.cli)
-    const id = H.hostId(f.dir)
-    assert.ok(existsSync(join(f.home, 'runtime', one.id, 'pins', id)))
-    const plan = H.planRuntimeCleanup(H.installedRuntimes(f.home), { pinned: [], machines: { items: [] }, processes: [], newest: 0 })
-    assert.equal(plan.keep.get(one.id), 'lease')
-    assert.deepEqual(plan.remove.map((r) => r.id), [two.id])
-    H.leasePin(f.home, f.dir, two.cli)
-    assert.ok(!existsSync(join(f.home, 'runtime', one.id, 'pins', id)))
-    assert.ok(existsSync(join(f.home, 'runtime', two.id, 'pins', id)))
-  } finally { f.done() }
 })
 
 /**
@@ -222,71 +181,68 @@ test('kept reads: home get stays kept between writes; a read in flight across a 
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('a stopped docker counts as idle for replacing a bundle; a ready (running) one does not', async () => {
-  await withService({}, async ({ s, home }) => {
-    mkdirSync(home, { recursive: true })
-    writeFileSync(join(home, 'layerfs.json'), JSON.stringify({ layout: 3 }))
-    // 2.0 records: the host machine mounts no bundle; a worker machine runs when ready or busy
-    s.sdk = { machine: { list: async () => ({ items: [{ machine: 'macos-host', platform: 'host', state: 'ready' }, { machine: 'docker', platform: 'docker', state: 'stopped' }] }) } }
-    assert.equal(await s.workersIdle(), true)
-    s.sdk = { machine: { list: async () => ({ items: [{ machine: 'docker', platform: 'docker', state: 'ready' }] }) } }
-    assert.equal(await s.workersIdle(), false)
-    s.sdk = { machine: { list: async () => ({ items: [{ machine: 'docker', platform: 'docker', state: 'busy', op: { name: 'machine.stop', phase: null, started_at: '2026-11-18T09:00:00Z' } }] }) } }
-    assert.equal(await s.workersIdle(), false)
+/** A build folder holding the fake CLI (bin/layerfs), and optionally a daemon and a bundle beside it. */
+function buildFolder(dir, opts = {}, { daemon = null, bundle = null } = {}) {
+  const b = join(dir, 'build')
+  mkdirSync(join(b, 'bin'), { recursive: true })
+  const fake = fakeCli(join(b, 'bin'), opts)
+  if (daemon) writeFileSync(join(b, 'bin', 'layerfs-daemon'), Buffer.concat([Buffer.alloc(256, 1), Buffer.from(`layerfs-build-identity:${daemon}:clean\0`)]), { mode: 0o755 })
+  if (bundle) {
+    mkdirSync(join(b, 'bundle', 'linux-aarch64'), { recursive: true })
+    writeFileSync(join(b, 'bundle', 'linux-aarch64', 'bundle.json'), JSON.stringify({ hash: 'h', source: { head: bundle, dirty: false } }))
+  }
+  return { folder: b, cli: fake.cli, fake }
+}
+
+test('Settings -> Runtime: names a build folder (or its CLI); only that CLI path is saved in dsh\'s runtime.json, nothing is copied into the home and no machine is updated', async () => {
+  await withService({}, async ({ home }) => {
+    const dir = join(home, '..', '..')
+    // no CLI in the plugin config (that would win over Settings)
+    const s = new H.LayerfsService(new H.Context(), {})
+    const b = buildFolder(dir, {}, { daemon: A, bundle: A })
+    const status = await s.savePin({ cli: b.folder })
+    // saved as the real file (links resolved: /var -> /private/var on macOS)
+    const cli = realpathSync(b.cli)
+    assert.equal(status.cli, cli)
+    assert.equal(status.source, 'settings')
+    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), { cli })
+    assert.ok(!existsSync(join(home, 'runtime')), 'nothing installed into <home>/runtime')
+    // the daemon (macOS) and the bundle are the ones beside the CLI
+    assert.equal(s.bundle?.endsWith(join('build', 'bundle', 'linux-aarch64')), process.arch === 'arm64')
+    if (process.platform === 'darwin') assert.ok(s.daemon?.endsWith(join('build', 'bin', 'layerfs-daemon')))
+    assert.ok(!b.fake.calls().some((line) => line.startsWith('machine update')), 'no machine update --daemon')
+    // naming the CLI file itself saves the same
+    await s.savePin({ cli: b.cli })
+    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), { cli })
+    // clearing it
+    await s.savePin({ cli: null })
+    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), {})
   })
 })
 
-test('a lease whose host root is gone holds nothing', () => {
-  const f = runtimeFixture()
-  try {
-    const one = H.installRuntime(f.home, '1.0.0', { cli: join(f.src, 'layerfs'), daemon: null, bundle: null })
-    mkdirSync(join(one.cli, '..', '..', 'pins'), { recursive: true })
-    writeFileSync(join(one.cli, '..', '..', 'pins', 'gone'), JSON.stringify({ root: join(f.dir, 'no-such-root') }))
-    assert.equal(H.leased(join(one.cli, '..', '..')), false)
-    writeFileSync(join(one.cli, '..', '..', 'pins', 'live'), JSON.stringify({ root: f.dir }))
-    assert.equal(H.leased(join(one.cli, '..', '..')), true)
-  } finally { f.done() }
-})
-
-test('a service built in a test writes no pin lease until the plugin starts it', () => {
-  const f = runtimeFixture()
-  const saved = process.env.DSH_HOME, pinned = process.env.DSH_LAYERFS_CLI, folder = process.env.DSH_LAYERFS_FOLDER
-  try {
-    process.env.DSH_HOME = join(f.dir, 'dsh-home')
-    // the folder is the fixture's root: its home is f.home (<folder>/home)
-    process.env.DSH_LAYERFS_FOLDER = f.dir
-    // the newest runtime in the home is the pin only when no CLI is named (a test run may name the pinned one)
-    delete process.env.DSH_LAYERFS_CLI
-    const one = H.installRuntime(f.home, '1.0.0', { cli: join(f.src, 'layerfs'), daemon: null, bundle: null })
-    const s = new H.LayerfsService(new H.Context(), {})
-    assert.equal(s.cli, one.cli)
-    assert.ok(!existsSync(join(f.home, 'runtime', one.id, 'pins')), 'no lease before startSetup')
-  } finally {
-    if (saved === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = saved
-    if (pinned !== undefined) process.env.DSH_LAYERFS_CLI = pinned
-    if (folder === undefined) delete process.env.DSH_LAYERFS_FOLDER; else process.env.DSH_LAYERFS_FOLDER = folder
-    f.done()
-  }
-})
-
-test('Use this daemon is offered only when the recorded daemon is gone or from another build, not for a same-build copy elsewhere', { skip: process.platform !== 'darwin' && 'macOS only: a host daemon is only recordable on macOS' }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-setup-daemon-'))
-  try {
-    const ours = join(dir, 'layerfs-daemon')
-    writeFileSync(ours, Buffer.concat([Buffer.alloc(256, 1), Buffer.from(`layerfs-build-identity:${A}:clean\0`)]), { mode: 0o755 })
-    const elsewhere = { path: join(dir, 'debug', 'layerfs-daemon'), source: 'recorded', present: true }
-    const cases = [
-      [{ ...elsewhere, commit: A, dirty: false, matches: true }, false],
-      [{ ...elsewhere, commit: B, dirty: false, matches: false }, true],
-      [{ ...elsewhere, present: false, commit: null, dirty: null, matches: null }, true],
-      [{ ...elsewhere, commit: A, dirty: true, matches: null }, false],
-      [{ path: ours, source: 'recorded', present: true, commit: A, dirty: false, matches: true }, false],
-    ]
-    for (const [recorded, offered] of cases) {
-      await withService({ recorded, daemon: ours }, async ({ s }) => {
-        const status = await s.setup()
-        assert.equal(status.daemonRecordable, offered, JSON.stringify(recorded))
-      })
+test('Settings -> Runtime: a relative or missing path is refused; a daemon or bundle beside the CLI from another commit is refused MixedBuild, unchanged', async () => {
+  await withService({}, async ({ s, home }) => {
+    const dir = join(home, '..', '..')
+    await assert.rejects(s.savePin({ cli: 'build/bin/layerfs' }), (e) => e.code === 'InvalidInput')
+    await assert.rejects(s.savePin({ cli: join(dir, 'nowhere') }), (e) => e.code === 'InvalidInput')
+    // F4: a CLI not in a build folder's bin/ is refused
+    mkdirSync(join(dir, 'target', 'release'), { recursive: true })
+    writeFileSync(join(dir, 'target', 'release', 'layerfs'), '#!/bin/sh\n', { mode: 0o755 })
+    await assert.rejects(s.savePin({ cli: join(dir, 'target', 'release', 'layerfs') }), (e) => e.code === 'InvalidInput' && /Choose a build folder \(bin\/layerfs, bin\/layerfs-daemon, bundle\/linux-<arch>\/\)/.test(e.message))
+    const b = buildFolder(dir, {}, { daemon: process.platform === 'darwin' ? B : null, bundle: B })
+    if (process.arch === 'arm64' || process.platform === 'darwin') {
+      await assert.rejects(s.savePin({ cli: b.folder }), (e) => e.code === 'MixedBuild')
+      assert.ok(!existsSync(join(s.state, 'runtime.json')), 'nothing saved')
     }
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
 })
+
+test('the runtime.save op takes only the CLI (old clients\' daemon/bundle fields are ignored)', () => {
+  const index = readFileSync(join(root, 'src', 'host', 'index.ts'), 'utf8')
+  const row = index.split('\n').find((l) => l.includes("'runtime.save'"))
+  assert.ok(row)
+  assert.doesNotMatch(row, /daemon|bundle/)
+  assert.doesNotMatch(index, /setup\.recordDaemon/)
+})
+
+test.after(() => rmSync(out, { recursive: true, force: true }))

@@ -95,11 +95,13 @@ Inputs (ask me for any that are missing, and don't guess them):
    ```
 
 7. **Pin.**
+   Put the pieces in one build folder first: `<build>/bin/layerfs`,
+   `<build>/bin/layerfs-daemon` and `<build>/bundle/linux-<arch>/` (the CLI runs the
+   daemon and bundle beside it; nothing is copied into the LayerFS home).
    - **`dsh web` running:** open DSH → the LayerFS sidebar row → Center → Settings →
-     Runtime → **Change…**. Give it `$B/layerfs`, `$B/layerfs-daemon` and `BUNDLE`.
-     It copies them into `~/.layerfs/runtime/<version>-<sha>/` and pins those copies.
-   - **Not running:** start `dsh web` with `DSH_LAYERFS_CLI=$B/layerfs`,
-     `DSH_LAYERFS_DAEMON=$B/layerfs-daemon` and `DSH_LAYERFS_BUNDLE=$BUNDLE`.
+     Runtime → **Change…** → Other build…, and give it the build folder (or its
+     `bin/layerfs`). Only that CLI path is saved, in `~/.layerfs/dsh/runtime.json`.
+   - **Not running:** start `dsh web` with `DSH_LAYERFS_CLI=<build>/bin/layerfs`.
 
    A host restart is needed only if the plugin's host code changed since `dsh web`
    started; follow the rule above before restarting.
@@ -220,13 +222,14 @@ grep -E '"profile"|"head"' "$HOME"/layerfs-bundles/tip/*/linux-*/bundle.json   #
 node scripts/install-sdk.mjs "$B"     # in this checkout; must match the pinned CLI's commit
 ```
 
-Pin it on **Center → Settings → Runtime → Change…** (`$B/layerfs`, `$B/layerfs-daemon`
-and the bundle folder), which installs the CLI, daemon and bundle into the LayerFS
-home (`runtime/<version>-<sha>/`) and pins those copies; or start `dsh web` with
-`DSH_LAYERFS_CLI`, `DSH_LAYERFS_DAEMON` and `DSH_LAYERFS_BUNDLE`. Then stop and start
-each docker or Lima machine so its worker is of the new build (close its Sandboxes
-first; while the new CLI refuses a worker "of another build", pin the old runtime to
-close and stop, then pin the new one and start). When LayerFS `main` moves, check
+Put the CLI, the daemon and the Linux bundle in one build folder (`bin/layerfs`,
+`bin/layerfs-daemon`, `bundle/linux-<arch>/`) and name it on **Center → Settings →
+Runtime → Change…** (only that CLI path is saved in dsh's own `runtime.json`; nothing
+goes into the LayerFS home), or start `dsh web` with `DSH_LAYERFS_CLI=<build>/bin/layerfs`.
+Restart `dsh web` (Node cannot reload the SDK addon). Each docker or Lima machine moves
+to the new build at its next Start on the Machines page, which closes its Sandboxes
+(the answer lists them); the host daemon moves at the next host mount that finds no
+Workspaces on the old one. When LayerFS `main` moves, check
 out the new tip in the same worktree and repeat steps 2 and 3.
 The LayerFS home is LayerFS's own, apart from DSH, found in the LayerFS folder
 (LayerFS's root, `~/.layerfs` by default): the folder itself while it holds
@@ -242,7 +245,7 @@ is read from LayerFS's records in the home. This plugin's per-install state
 | --- | --- | --- |
 | `folder` | the `$DSH_HOME/layerfs.json` pointer, else `~/.layerfs` | The LayerFS folder, LayerFS's root (`DSH_LAYERFS_FOLDER`, then `LAYERFS_ROOT`, override the pointer); the LayerFS home is found in it |
 | `state` | `<folder>/dsh` | The DSH x LayerFS home: runtime pin, sessions, scratch (`DSH_LAYERFS_STATE` overrides) |
-| `cli`, `daemon`, `bundle` | unset | Explicit pins (otherwise saved setting, then env, then the newest runtime installed in the LayerFS home) |
+| `cli`, `daemon`, `bundle` | unset | Explicit pins (otherwise the saved `runtime.json` `{cli}`, then `DSH_LAYERFS_CLI`; nothing else is looked for) |
 | `cacheHome` | unset | The XDG cache home holding prepared VM OS images (`<cacheHome>/layerfs/machine-images`, built by LayerFS `tools/machine_image.py`), passed to every CLI as `XDG_CACHE_HOME`. Otherwise the saved setting (Machines → LayerFS runtime), then `DSH_LAYERFS_CACHE_HOME`, then the host's own `XDG_CACHE_HOME`. Without a prepared image, a new Lima machine boots the stock Ubuntu image (about 30 s instead of about 9 s) |
 | `secrets` | `<home>/secret` | Where bucket keys and PostgreSQL passwords entered in the panel are saved (owner-only files LayerFS reads through `file:` references); `DSH_LAYERFS_SECRETS` overrides the default. A bucket keeps the key file it was connected with; only new saves use a changed folder |
 | `checkpoints` | `turn` | `off` disables per-turn commits |

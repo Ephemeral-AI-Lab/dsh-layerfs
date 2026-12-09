@@ -9,8 +9,7 @@
 // <dev dir> defaults to $DSH_LAYERFS_DEV_DIR, else .dev. The LayerFS folder (LayerFS's
 // root, passed as LAYERFS_ROOT) is <dev dir>/layerfs, the one scripts/dev.mjs gives the
 // server, and the home is found in it: <dev dir>/layerfs/home (never ~/.layerfs). The
-// pinned CLI is $DSH_LAYERFS_CLI, else the newest runtime installed in ~/.layerfs
-// (scripts/runtime-pin.mjs, read only).
+// pinned CLI is $DSH_LAYERFS_CLI (scripts/runtime-pin.mjs); nothing else is looked for.
 // Every CLI call made here is a read (`list`, `get`, `doctor`) without a `dsh` tag, so
 // none of them counts as one of the dev server's calls.
 //

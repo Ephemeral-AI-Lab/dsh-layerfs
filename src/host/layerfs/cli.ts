@@ -100,8 +100,6 @@ export interface CliSpec {
   readonly scope?: { readonly project: string, readonly folder: string, readonly branch?: string }
   /** `false`: every read asks the CLI (no `KEPT_READS` answers), e.g. to count spawns per repetition. */
   readonly keepReads?: boolean
-  /** The Linux bundle folder VM/container machines start workers from (LAYERFS_BUNDLE). */
-  readonly bundle?: string | null
   /**
    * The XDG cache home LayerFS reads prepared machine OS images from
    * (`<cacheHome>/layerfs/machine-images`), passed as XDG_CACHE_HOME. Unset:
@@ -498,7 +496,7 @@ function gateOf(spec: CliSpec, argv: readonly string[], options: ExecuteOptions)
 
 function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOptions): Promise<any> {
   if (!spec.cli || !isAbsolute(spec.cli) || !existsSync(spec.cli)) {
-    return Promise.reject(new CliError('CliUnavailable', 'No LayerFS runtime is chosen yet. Open Set up LayerFS in Center, or set DSH_LAYERFS_CLI', null, 'unavailable'))
+    return Promise.reject(new CliError('CliUnavailable', 'No LayerFS CLI is saved: name it in Settings → Runtime (a build folder\'s bin/layerfs)', null, 'unavailable'))
   }
   const own = laneOf(argv)
   // workspace cancel and monitoring reads keep their own lane whatever the caller names
@@ -545,7 +543,7 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     // `child.kill` signals that group for every holder (shutdown).
     const child = spawn(spec.cli, jsonWords(argv), {
       shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: true,
-      env: { ...tagged(options), ...(spec.home ? { LAYERFS_ROOT: rootOf(spec.home) } : {}), ...(spec.bundle ? { LAYERFS_BUNDLE: spec.bundle } : {}), ...(spec.cacheHome ? { XDG_CACHE_HOME: spec.cacheHome } : {}), LAYERFS_PROGRESS_JSON: '1' },
+      env: { ...tagged(options), ...(spec.home ? { LAYERFS_ROOT: rootOf(spec.home) } : {}), ...(spec.cacheHome ? { XDG_CACHE_HOME: spec.cacheHome } : {}), LAYERFS_PROGRESS_JSON: '1' },
     })
     const kill = child.kill.bind(child)
     child.kill = ((signal: NodeJS.Signals | number = 'SIGTERM') => signalGroup(child, kill, signal as NodeJS.Signals)) as typeof child.kill
@@ -626,15 +624,19 @@ export function jsonWords(argv: readonly string[]): string[] {
 }
 
 /**
- * The child's environment: inherited, without an inherited log tag, plus the
+ * The child's environment: inherited, without an inherited log tag or build
+ * override (`LAYERFS_BUNDLE`, `LAYERFS_BUILD`, `LAYERFS_DAEMON`: the CLI runs
+ * the daemon and the bundle beside itself), plus the
  * call's own tag and its author (`LAYERFS_AUTHOR`, {@link authorFor}): the
  * session's in an agent session's trace context, else `dsh-admin`. The author
  * is always set, so a value inherited from the shell that started the server
  * never names a call.
  */
+export const BUILD_OVERRIDES = ['LAYERFS_BUNDLE', 'LAYERFS_BUILD', 'LAYERFS_DAEMON'] as const
 function tagged(options: ExecuteOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env }
   delete env.LAYERFS_LOGS_TAG
+  for (const k of BUILD_OVERRIDES) delete env[k]
   Object.assign(env, options.env)
   if (options.tag) env.LAYERFS_LOGS_TAG = options.tag
   env.LAYERFS_AUTHOR = authorFor(currentTrace())

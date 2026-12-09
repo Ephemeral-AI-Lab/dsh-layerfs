@@ -135,7 +135,7 @@ this browser.
 
 | I want to… | Go to | Behind it |
 |---|---|---|
-| Set LayerFS up the first time, or change its runtime or folder | [Entry points › Set up LayerFS](entry-points.md#set-up-layerfs) | `home get`, `home init`, `machine update macos-host` |
+| Set LayerFS up the first time, or change its runtime or folder | [Entry points › Set up LayerFS](entry-points.md#set-up-layerfs) | `home get`, `home init` |
 | Start a conversation in a project | [Entry points › New Session project control](entry-points.md#new-session-project-control), or a project's [Sessions](project.md#sessions) tab | `project get`, then `branch fork` for the session's Branch |
 | Create a project, or import a folder as one | [Entry points › Project dialog](entry-points.md#project-dialog) | `store create`, `project init`, `store move` |
 | See what a project looks like at any Commit | [Project › Files](project.md#files) and [History](project.md#history) | `file list`, `file read`, `commit list`, `commit diff` |

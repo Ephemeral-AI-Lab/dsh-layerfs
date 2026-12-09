@@ -65,24 +65,7 @@ export interface SetupStatus {
   readonly warnings: readonly { readonly code: string, readonly message: string }[]
   readonly needs: readonly SetupNeed[]
   readonly mixedAllowed: boolean
-  readonly daemonRecordable: boolean
   readonly error: { readonly code: string, readonly message: string } | null
-}
-
-/** `runtime.installed` (host service.ts `InstalledView`). */
-export interface InstalledRuntime {
-  readonly id: string
-  readonly cli: string
-  readonly daemon: string | null
-  readonly bundle: string | null
-  readonly at: number
-  readonly version: string | null
-  readonly commit: string | null
-  readonly dirty: boolean | null
-  readonly pieces: { readonly daemon: Piece | null, readonly bundle: Piece | null }
-  readonly sdk: boolean
-  readonly active: boolean
-  readonly error: string | null
 }
 
 /** How long the folder reads "created just now" after the setup check did it. */
@@ -199,18 +182,6 @@ export function useSetupStatus(api: LayerfsApi, visible = false, afterPaint = fa
   // Check/Check again reads the host; an event tick (`bump`) may reuse a recent answer.
   const check = () => { forced.current = true; bump() }
   return { ...read, check }
-}
-
-/** `runtime.installed`, reread on setup events. */
-export function useInstalled(api: LayerfsApi) {
-  const [tick, bump] = useTick()
-  const read = useQuery(() => api.op<{ runtimes: InstalledRuntime[], pinned: string | null, source: string, root: string }>('runtime.installed'), [api], { refresh: [tick], cache: 'op runtime.installed' })
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const offs = ['setup-changed', 'runtime-changed'].map((type) => api.onEvent(type, () => { clearTimeout(timer); timer = setTimeout(bump, 500) }))
-    return () => { clearTimeout(timer); for (const off of offs) off() }
-  }, [api])
-  return { ...read, check: bump }
 }
 
 function useTick(): [number, () => void] {

@@ -177,7 +177,6 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
       <div className={css.block} data-block="build">
       <Row data="build" wide tile={<LayerfsGlyph size={16} />} title={title} line={line} lineWarn={b.state !== 'ready'} state={b.state === 'ready' ? '' : t(b.word)} warn={b.state !== 'ready'}
         action={changing ? null : <Button variant="outline" size="sm" onClick={() => setChanging('pick')}>{r.cli ? t('changeVersion') : t('choose')}</Button>} />
-      {s.daemonRecordable ? <RecordDaemon api={api} t={t} /> : null}
       {b.state === 'mixed' && s.mixedAllowed ? <p className={css.rowNote}>{t('mixedAllowedNote')}</p> : null}
       {formatsLine(r.formats, t) ? <p className={css.rowNote} data-formats>{formatsLine(r.formats, t)}</p> : null}
       {changing ? <RuntimePicker api={api} t={t} other={changing === 'other'} onOther={() => setChanging('other')} onDone={() => setChanging(null)} cancellable={!!r.cli} /> : null}
@@ -276,7 +275,7 @@ function FolderPicker({ api, t, current, onDone }: { api: LayerfsApi, t: SetupMo
 /** Details: one table, a piece per row (its word and path), then the terminal line; LayerFS's notes when it has any. */
 function Pieces({ s, t }: { s: SetupStatus, t: SetupModalT }): ReactNode {
   const r = s.runtime, p = s.pieces
-  const terminal = r.cli ? [`LAYERFS_ROOT='${s.folder.root}'`, ...(r.bundle ? [`LAYERFS_BUNDLE='${r.bundle}'`] : []), `'${r.cli}'`].join(' ') : null
+  const terminal = r.cli ? [`LAYERFS_ROOT='${s.folder.root}'`, `'${r.cli}'`].join(' ') : null
   return (
     <div className={css.detailsBody}>
       {r.error ? <p className={dialog.error} role="alert">{t('runtimeError', { code: r.error.code, message: r.error.message })}</p> : null}
@@ -312,20 +311,6 @@ function PieceRow({ label, path, value }: { label: string, path: string | null, 
         {value}
         {path ? <span className={css.path} title={path}>{path}</span> : null}
       </dd>
-    </div>
-  )
-}
-
-/** The host machine records another build's daemon: record this runtime's (never automatic: hosts sharing a home would flip it). */
-function RecordDaemon({ api, t }: { api: LayerfsApi, t: SetupModalT }): ReactNode {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const run = async () => { setBusy(true); setError(null); try { await api.op('setup.recordDaemon') } catch (e) { setError(e) } finally { setBusy(false) } }
-  return (
-    <div className={css.rowFollow}>
-      <span className={css.rowFollowText}>{t('daemonRecordShort')}</span>
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => void run()}>{busy ? t('saving') : t('recordDaemon')}</Button>
-      {error != null ? <p className={dialog.error} role="alert">{messageOf(error)}</p> : null}
     </div>
   )
 }

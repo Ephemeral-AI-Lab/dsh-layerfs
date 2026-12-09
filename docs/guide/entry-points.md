@@ -233,7 +233,7 @@ load on its own when something is missing (unless you chose **Later**). It reads
 |---|---|---|---|---|
 | LayerFS | **Ready** or **{n} to fix** | — | — | — |
 | Folder | The LayerFS folder's path | A copyable fix line when it cannot be used | `home get` (read) | **Ready**, **Created just now**, **Made by an older LayerFS**, **Not created yet**, **Can’t be read** |
-| Runtime | **LayerFS 2.0.0** `ed911896` (Incomplete · No Linux bundle) | 1 **Change…** (or **Choose…**) → the runtime picker · **Details** → its pieces (CLI, Host daemon, Linux bundle, Node SDK, Terminal line) with copy buttons | `--version --json`, `help --json` (read) | **Use this daemon** when the host machine records another daemon: `machine get macos-host`, `machine update macos-host --daemon` |
+| Runtime | **LayerFS 2.0.0** `ed911896` (Incomplete · No Linux bundle) | 1 **Change…** (or **Choose…**) → the runtime picker · **Details** → its pieces (CLI, Host daemon, Linux bundle, Node SDK, Terminal line) with copy buttons | `--version --json`, `help --json` (read) | A daemon or bundle beside the CLI from another build reads Mixed; the host daemon is always the one beside the CLI |
 | Machines | **{n} of {total} available**: Host, Docker, Lima, Apple Container (the providers; not the LayerFS home) | **Install…** / **Set up…** → how-to; **Check** → reads again | `GET /api/machines?fresh=1`: `home get`, `machine get`, `machine list` (read) | **Ready**, **Available**, **Not installed**, **Not running**, **Needs setup**, **Needs the Linux bundle** |
 | 2 Check again | — | Reads everything again | as above | — |
 | **Later** | Only when something is missing | Closes; the need moves to Home's Overview head | — (remembered in this browser) | — |
@@ -243,7 +243,7 @@ load on its own when something is missing (unless you chose **Later**). It reads
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Installed runtimes | One row per installed runtime | **Use** → pins it | `runtime.save`: `--version --json`, `help --json`, `machine update macos-host` | **No installed runtimes** |
+| CLI | One field: a build folder or its `bin/layerfs` (required; nothing else is looked for) | **Use this build** → saves the CLI's real path | `runtime.save`: `--version --json`, `help --json` | — |
 | **Other build…** | — | Pick a CLI, daemon and bundle by path | as above | — |
 | **Cancel** | — | Closes the picker | — | — |
 
@@ -267,7 +267,7 @@ folder to start using projects and machines." (or **Finish setting up LayerFS**)
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
 | Project dialog | sidebar +, project control, ⚙, Home | New project, Import a folder, Pick, settings | `store create`, `project init`, `store move`, `sessions.choose` | delete the project on Home |
-| Set up LayerFS | Home's runtime and Center’s **Settings**, Set up card, on its own | Folder, runtime, machines | `home get`, `machine update macos-host` | choose the old runtime again |
+| Set up LayerFS | Home's runtime and Center’s **Settings**, Set up card, on its own | Folder, runtime, machines | `home get` | choose the old runtime again |
 | Choose scratch folder | **Enter a folder path…** | Sets a project session's scratch | — | choose another |
 
 ## States and signals

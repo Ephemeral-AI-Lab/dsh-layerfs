@@ -249,9 +249,13 @@ test('create: start runs machine.start first (machine-progress), then sandbox.cr
   const lfs = {
     project: { get: async (key) => ({ project: key, store: 's1', machine: 'lima1', engine: 'sqlite' }) },
     store: { get: async () => ({ store: 's1', engine: 'sqlite', machine: 'lima1' }) },
-    machine: { start: async (name, { on_progress }) => { order.push(`start ${name}`); on_progress({ stage: 'boot' }); return { ok: true } } },
+    machine: {
+      get: async () => record,
+      start: async (name, { on_progress }) => { order.push(`start ${name}`); on_progress({ stage: 'boot' }); return { ok: true } },
+    },
     sandbox: { create: async (project, name) => { order.push(`create ${name}`); return { sandbox: name } } },
   }
+  let record = { machine: 'lima1', state: 'stopped' }
   const f = fixture(lfs)
   try {
     assert.equal((await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b1', start: true })).status, 200)
@@ -259,6 +263,34 @@ test('create: start runs machine.start first (machine-progress), then sandbox.cr
     assert.ok(f.events.some((e) => e.type === 'machine-progress' && e.data.name === 'lima1'))
     await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b2' })
     assert.deepEqual(order.slice(2), ['create b2'], 'no start without start: true')
+  } finally { f.close() }
+})
+
+test('create: start: true starts only a stopped machine; a ready one is used as it is, any other is refused with no start and no made-up fix', async () => {
+  const order = []
+  let record
+  const lfs = {
+    project: { get: async (key) => ({ project: key, store: 's1', machine: 'lima1', engine: 'sqlite' }) },
+    store: { get: async () => ({ store: 's1', engine: 'sqlite', machine: 'lima1' }) },
+    machine: { get: async () => record, start: async (name) => { order.push(`start ${name}`); return { ok: true } } },
+    sandbox: { create: async (project, name) => { order.push(`create ${name}`); return { sandbox: name } } },
+  }
+  const f = fixture(lfs)
+  try {
+    // ready (a worker of another build also reads ready: the Sandbox call's own refusal answers then)
+    record = { machine: 'lima1', state: 'ready', op: null }
+    assert.equal((await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b1', start: true })).status, 200)
+    assert.deepEqual(order, ['create b1'], 'a ready machine is never started (that would close its Sandboxes)')
+    // broken / busy: refused, nothing started or created; LayerFS's fix only when it gives one
+    for (const [r, fix] of [[{ machine: 'lima1', state: 'broken', reason: 'the worker does not answer', fix: null }, undefined], [{ machine: 'lima1', state: 'ready', op: { kind: 'start' } }, undefined], [{ machine: 'lima1', state: 'broken', fix: 'layerfs machine stop lima1' }, 'layerfs machine stop lima1']]) {
+      record = r
+      order.length = 0
+      const answer = await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b2', start: true })
+      assert.equal(answer.body.code, 'Unavailable')
+      assert.match(answer.body.message, /Machines page/)
+      assert.equal(answer.body.fix, fix)
+      assert.deepEqual(order, [], 'no machine start, no Sandbox create')
+    }
   } finally { f.close() }
 })
 
@@ -812,9 +844,10 @@ test('sandbox-images Stage 1: a stopped machine (Unavailable) answers the kept a
 })
 
 test('sandbox-images Stage 1: a worker of another LayerFS build is WorkerOutdated (message kept), not a stopped machine', async () => {
-  const message = 'machine docker is of another build (2.0.0+abc); stop it and start it again to replace its worker'
+  const message = 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with this CLI replaces it (closes its Sandboxes)'
   let refuse = false
-  const f = stage1Fixture({ images: async () => { if (refuse) throw new Refusal('Unavailable', message, { what: 'machine' }); return imagesAnswer() } })
+  // keyed on the refusal's kind (the hello mismatch's worker and expected), never its words
+  const f = stage1Fixture({ images: async () => { if (refuse) throw new Refusal('Unavailable', message, { worker: { bundle: '99f9a742ab65' }, expected: { bundle: 'c0ffee' } }); return imagesAnswer() } })
   try {
     refuse = true
     const none = (await f.http('GET', '/api/machines/lima1/sandbox-images')).body
@@ -828,6 +861,11 @@ test('sandbox-images Stage 1: a worker of another LayerFS build is WorkerOutdate
     assert.equal(kept.stale.code, 'WorkerOutdated')
     assert.deepEqual(R.machinesModule.staleOf(new Refusal('Unavailable', 'machine lima1 is stopped'), 1), { at: 1, code: 'Unavailable', message: 'machine lima1 is stopped' })
     assert.equal(R.machinesModule.staleOf(new Refusal('Busy', 'replace its worker later'), 1).code, 'Busy', 'only Unavailable')
+    // one root, one build: the refusal's kind, not its words or fix: the hello mismatch's detail, or reason outdated
+    const otherBuild = 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with this CLI replaces it (closes its Sandboxes)'
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', otherBuild, { worker: { bundle: '99f9a742ab65' }, expected: { bundle: 'c0ffee' } }), 1).code, 'WorkerOutdated')
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'outdated' }), 1).code, 'WorkerOutdated')
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'not_answering' }), 1).code, 'Unavailable')
     assert.deepEqual(f.logs, [])
   } finally { f.close() }
 })

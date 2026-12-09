@@ -87,7 +87,7 @@ const SENT = {
   'machine.stop': { options: ['force'], progress: true },
   'machine.create': { options: ['cpus', 'memory', 'disk', 'image', 'os_image'], progress: true },
   'machine.remove': { progress: true },
-  'machine.update': { options: ['cpus', 'memory', 'image', 'docker', 'wsl', 'daemon'] },
+  'machine.update': { options: ['cpus', 'memory', 'image', 'docker', 'wsl'] },
   // Storage (routes/storage.ts, jobs.ts)
   'store.list': { with: ['stats'] },
   'store.get': { with: ['live', 'stats'] },

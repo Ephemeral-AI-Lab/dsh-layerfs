@@ -62,8 +62,7 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 | Project settings: **Move to {machine}** | project dialog › settings | `POST /api/machines/:id/stores` | `store move` |
 | Project settings: **Hide from sidebar** | project dialog › settings | — (this browser) | — |
 | Set up LayerFS: **Check** / **Check again** | Set up LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`; `machine get`, `machine list` (read) |
-| Runtime: **Use** / **Other build…** | Set up LayerFS › **Change…** | op `runtime.save` | `--version --json`, `help --json`, `machine update macos-host` |
-| **Use this daemon** | Set up LayerFS | op `setup.recordDaemon` | `machine get macos-host`, `machine update macos-host --daemon` |
+| Runtime: **Use** / **Other build…** | Set up LayerFS › **Change…** | op `runtime.save` (saves the CLI path only) | `--version --json`, `help --json` |
 
 ## Stores and buckets
 

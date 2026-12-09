@@ -856,7 +856,6 @@ export class Projects {
         await this.startMachine(input.machine)
         report({ phase: 'queued' })
       }
-      await this.host.ensureHostDaemon()
       // the CLI's create phases (inspect, lock, export, send, unpack, start) as the job's, bytes while a phase reports them
       const progress = features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}
       let made: any
@@ -885,8 +884,13 @@ export class Projects {
   /** A Sandbox was made: the router wires the metrics sampler's `created` (no stale "daemon not running" point). */
   sandboxMade: (name: string) => void = () => {}
 
-  /** machine.start of `name` before a create (`start: true`); the router wires Machines.start (machine-progress events). */
-  startMachine: (name: string) => Promise<unknown> = (name) => this.lfs.machine.start(name)
+  /** machine.start of `name` before a create (`start: true`), only when it is stopped; the router wires Machines.startStopped (machine-progress events). */
+  startMachine: (name: string) => Promise<unknown> = async (name) => {
+    const m: any = await this.lfs.machine.get(name, { detail: true })
+    if (m?.state === 'stopped') return this.lfs.machine.start(name)
+    if ((m?.state ?? 'ready') === 'ready' && !m?.op) return { unchanged: true }
+    throw Object.assign(refuse(409, 'Unavailable', `Machine ${name} is ${m?.state ?? 'unknown'}; start it on the Machines page (that closes its Sandboxes).`), typeof m?.fix === 'string' && m.fix ? { fix: m.fix } : {})
+  }
 
   /** One Sandbox with its Workspaces (sandbox.get). */
   async sandbox(name: string) {

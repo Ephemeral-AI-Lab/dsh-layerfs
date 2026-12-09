@@ -841,12 +841,29 @@ export function heldWords(held: { stores: number }): Words {
 }
 
 /**
+ * A machine a person's Start with this app's build repairs: `broken` because
+ * its worker is of another build (`outdated`), does not answer
+ * (`not_answering`) or failed (`failed`). Keyed on LayerFS's reason, never on
+ * its `fix`: LayerFS gives no runnable fix for these (the start replaces the
+ * worker and closes every Sandbox on the machine), so the page offers the
+ * person-clicked "Start with this build" and never runs it on its own. Not a
+ * record no start repairs (no vm_name: {@link recordOutdated}; unreadable:
+ * {@link unreadableRecord}).
+ */
+export const startsWithBuild = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix' | 'platform'>): boolean =>
+  m.state === 'broken' && ['outdated', 'not_answering', 'failed'].includes(m.reason ?? '') && !recordOutdated(m) && !unreadableRecord(m) && !(m.reason === 'outdated' && removesRecord(m.fix))
+
+/** A LayerFS fix that removes a record (alone or after Stores, for any machine): on an `outdated` machine, a record with no vm_name, which no start repairs. */
+const removesRecord = (fix: string | null | undefined): boolean => { const k = runnableFix(fix ?? '')?.kind; return k === 'removeMachine' || k === 'removeStore' || k === 'chain' }
+
+/**
  * A VM or worker LayerFS cannot reach: `broken` with a reason a start or a
- * restart repairs (`not_answering`, `outdated`, `unreachable`, `engine_down`,
- * `missing`). Its `fix` says how; {@link fixAction} says what the page runs.
+ * restart repairs (`not_answering`, `outdated`, `failed`, `unreachable`,
+ * `engine_down`). Its `fix` says how when LayerFS gives one; {@link fixAction}
+ * says what the page runs.
  */
 export const workerDown = (m: MachineInfo, _live?: MachineLive): boolean =>
-  m.state === 'broken' && ['not_answering', 'outdated', 'unreachable', 'engine_down'].includes(m.reason ?? '') && !recordOutdated(m)
+  m.state === 'broken' && (['unreachable', 'engine_down'].includes(m.reason ?? '') || startsWithBuild(m))
 
 /**
  * A machine whose VM or container is gone (LayerFS reason `missing`, fix
@@ -864,6 +881,22 @@ export const vmGone = (m: Pick<MachineInfo, 'platform' | 'state' | 'reason'>): b
  */
 export const recordOutdated = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix'>): boolean =>
   m.state === 'broken' && m.reason === 'outdated' && removesMachine(runnableFix(m.fix)) === m.name
+
+/**
+ * Whether the ⋯ menu offers "Start with this build" on a running machine:
+ * every ready worker machine but the host. LayerFS reads a worker of another
+ * build as plain `ready` (no reason, no fix), so the page cannot tell; the
+ * person's start, behind a confirm naming the Sandboxes on it, replaces a
+ * worker of another build (closing them) and leaves this build's worker as it
+ * is (`unchanged`).
+ */
+export const startsReadyWithBuild = (m: Pick<MachineInfo, 'state' | 'platform'>): boolean =>
+  m.state === 'ready' && m.platform !== HOST_PLATFORM
+
+/** The confirm's words for Start with this build on a running machine: it names the Sandboxes a worker of another build's replacement closes. */
+export function startBuildBody(m: Pick<MachineInfo, 'name' | 'sandboxes'>): { key: 'startBuildBody' | 'startBuildBodyNone', vars: Record<string, string> } {
+  return m.sandboxes.length ? { key: 'startBuildBody', vars: { name: m.name, names: m.sandboxes.join(', ') } } : { key: 'startBuildBodyNone', vars: { name: m.name } }
+}
 
 /** Start or Stop: Stop when it is ready, Start when it is stopped (the host machine too: LayerFS stops and starts it). */
 export const powerOf = (m: MachineInfo): 'start' | 'stop' | null =>
@@ -901,6 +934,8 @@ export function fixAction(m: MachineInfo): FixAction | null {
   if (commands.length === 2 && word(commands[0]!, 'stop', true) && word(commands[1]!, 'start')) return { kind: 'forced', sandboxes: heldSandboxes(m), line }
   // a chain about this very machine (its last step removes it): run step by step, never "Run diagnostics" (UI pass 3 R FAIL 1)
   if (commands.length > 1 && runnableFix(line)?.kind === 'chain' && removesMachine(runnableFix(line)) === m.name) return { kind: 'chain', line }
+  // a worker of another build, not answering or failed: the person-clicked Start with this build, whatever the fix says (LayerFS gives none)
+  if (startsWithBuild(m)) return { kind: 'start' }
   return line ? { kind: 'copy', line } : null
 }
 
@@ -1058,22 +1093,26 @@ export interface MachineStartup {
   status: 'running' | 'success' | 'failed' | 'uncertain'
   stages: StartupStage[]
   error?: unknown
-  /** What a finished start said beyond `ok` (its message), when anything. */
+  /** What a finished start said beyond `ok` (its message, the Sandboxes it closed), when anything. */
   result?: StartResult
 }
 
 /**
- * What a finished `machine start` said beyond `ok`: its `message`, shown as words only. The
- * answer's other fields are not built on (LayerFS is changing what a start that replaces a worker
- * reports, owner 2026-12-09), so nothing here reads an outcome or a Sandbox list.
+ * What a finished `machine start` said beyond `ok`: its `message` and `closed` (the Sandboxes a
+ * start that replaced the worker closed), shown as words only; never an outcome.
  */
-export interface StartResult { message: string }
+export interface StartResult { message: string, closed: string[] }
 
-/** The message of a `machine start` answer, or undefined when it has none. */
+/**
+ * The message of a `machine start` answer and the Sandboxes it closed (`closed`: a worker of
+ * another build, a dead or a stopped one was replaced, LayerFS one-root §3.1), or undefined when
+ * it says neither.
+ */
 export function startResult(answer: unknown): StartResult | undefined {
   const a = answer && typeof answer === 'object' ? answer as Record<string, unknown> : {}
   const message = typeof a.message === 'string' ? a.message.trim() : ''
-  return message ? { message } : undefined
+  const closed = Array.isArray(a.closed) ? a.closed.filter((s): s is string => typeof s === 'string' && s !== '') : []
+  return message || closed.length ? { message, closed } : undefined
 }
 
 /** A lost reply cannot establish whether the provider changed state. */
