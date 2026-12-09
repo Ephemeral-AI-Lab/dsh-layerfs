@@ -13,9 +13,9 @@ A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postg
 | # | Component | What it is |
 |---|---|---|
 | 1 | Nav bar | [Components › Nav bar](components.md#nav-bar): `Home › Stores › demo-starter`; the last crumb's switcher lists every Store |
-| 2 | Head | The Store's glyph, name, a state chip when it is not ready, and its family and place (**docker** opens that machine) |
-| 3 | **Check integrity** | Runs the Store's doctor and opens the Doctor page |
-| 4 | ⋯ | The Store menu: [Components › Store menu](components.md#store-menu) |
+| 2 | Head | Overview only: the Store's glyph, name, a state chip when it is not ready, and its family and place (**docker** opens that machine); the other tabs open on their content, with the state chip at the tab bar's end |
+| 3 | **Check integrity** | At the tab bar's end on every tab: runs the Store's doctor and opens the Doctor page |
+| 4 | ⋯ | At the tab bar's end on every tab: the Store menu, [Components › Store menu](components.md#store-menu) |
 | 5 | Tabs | **Overview** · **Projects** *n* · **Machines** *n* · **Backups** *n*, each count in a badge |
 | 6 | Chips | The machine (or a PostgreSQL Store's connection and machines), size on disk, projects and commits, backups |
 | 7 | Storage | Content, metadata and free pages, the file size and the packing ratio |

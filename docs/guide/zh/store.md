@@ -13,9 +13,9 @@ Store 是存放项目的数据库：某台机器上的一个 SQLite 文件，或
 | # | 组件 | 说明 |
 |---|---|---|
 | 1 | 导航栏 | [组件 › 导航栏](components.md#nav-bar)：`主页 › Store › demo-starter`；最后一级的切换器列出所有 Store |
-| 2 | 头部 | Store 的图标、名称、未就绪时的状态标签，以及它的类型和所在位置（点 **docker** 打开那台机器） |
-| 3 | **检查完整性**（Check integrity） | 对 Store 运行诊断，并打开诊断页 |
-| 4 | ⋯ | Store 菜单：[组件 › Store 菜单](components.md#store-menu) |
+| 2 | 头部 | 仅在概览：Store 的图标、名称、未就绪时的状态标签，以及它的类型和所在位置（点 **docker** 打开那台机器）；其他标签页直接显示内容，状态标签在标签栏末尾 |
+| 3 | **检查完整性**（Check integrity） | 每个标签页的标签栏末尾：对 Store 运行诊断，并打开诊断页 |
+| 4 | ⋯ | 每个标签页的标签栏末尾：Store 菜单，[组件 › Store 菜单](components.md#store-menu) |
 | 5 | 标签页 | **概览**（Overview）· **项目**（Projects）*n* · **机器**（Machines）*n* · **备份**（Backups）*n*，数量显示在徽标里 |
 | 6 | 标签 | 机器（PostgreSQL Store 为连接和机器）、磁盘占用、项目及提交数、备份 |
 | 7 | 存储（Storage） | 内容、元数据和空闲页，文件大小和压缩比 |
