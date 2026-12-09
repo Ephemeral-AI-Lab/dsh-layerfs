@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { projectCalls } from '../src/host/logs/source.ts'
 
-const line = (at, argv, tag = 'dsh:-:x', outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome, tag })
+const line = (at, argv, caller = undefined, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome, ...(caller ? { caller } : {}), tag: 'call:receipt' })
 
 /** A layerfs whose call log holds `lines` (oldest first); `home log` pages newest first by an offset cursor. */
 function home(lines) {
-  const items = [...lines].reverse().map((l) => ({ logged_at: new Date(l.at).toISOString(), duration_ms: l.ms, client: l.client, argv: l.argv, outcome: l.outcome, tag: l.tag }))
+  const items = [...lines].reverse().map((l) => ({ logged_at: new Date(l.at).toISOString(), duration_ms: l.ms, client: l.client, argv: l.argv, outcome: l.outcome, tag: l.tag, ...(l.caller ? { caller: l.caller } : {}) }))
   const log = async ({ cursor, limit }) => {
     const from = Number(cursor ?? 0), page = items.slice(from, from + limit)
     return { items: page, ...(from + page.length < items.length ? { next_cursor: String(from + page.length) } : {}) }
@@ -25,7 +25,7 @@ test('projectCalls keeps the project\'s calls and its Sandboxes\' calls, newest 
     line(6, ['file', 'write', 's/p', 'main', 'a.txt']),
     line(7, ['file', 'write', 's/q', 'main', 'a.txt']),
     line(8, ['branch', 'commits', 's/p', 'main']),
-    line(9, ['file', 'read', 's/p', 'main', 'a.txt'], 'dsh:session-1:r1'),
+    line(9, ['file', 'read', 's/p', 'main', 'a.txt'], 'dsh_session-1'),
     line(10, ['workspace', 'commit', 'made:w', '--message', '<3 bytes>']),
   ])
   const answer = await projectCalls(layerfs, 's/p', ['known'])

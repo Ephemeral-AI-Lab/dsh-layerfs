@@ -18,7 +18,6 @@ import {
   foldRead, RECEIPT_CAP, RECEIPT_META, receiptDisposition, readOnlyOperation, withReceiptMeta,
   type Invocation, type ReceiptMeta,
 } from '../layerfs/tracing.ts'
-import { BINDINGS_CAP, BINDINGS_FILE, BINDINGS_MARKER, completeTarget, isBindingEvent, parseBindings, type BindingEvent } from '../../shared/bindings.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context { layerfsRecords: LayerfsRecords }
@@ -81,15 +80,6 @@ interface ReceiptLoad { receipts: any[], dropped: number, skipped: number, bytes
 
 /** The receipts sibling of a sidecar path. */
 function receiptsPathOf(sidecar: string): string { return join(dirname(sidecar), RECEIPTS_FILE) }
-/**
- * The binding events sibling of a sidecar path (`bindings.jsonl`,
- * docs/specs/workspace-bindings.md §4): written only by the host, append-only,
- * the same discipline as `calls.jsonl` (one `writeSync` per line on an `a+`
- * descriptor, no fsync per line). A handful of lines per session; past
- * {@link BINDINGS_CAP} lines the oldest are dropped behind a marker line.
- */
-function bindingsPathOf(sidecar: string): string { return join(dirname(sidecar), BINDINGS_FILE) }
-
 /** Device, inode, size and nanosecond times: an append or replacement changes it. */
 function fileIdentity(path: string): { key: string, bytes: number } | undefined {
   try {
@@ -735,113 +725,11 @@ export class LayerfsRecords extends Service {
       else this.forgetSidecar(path)
     })
   }
-  // ------------------------------------------------------------ binding events
-
-  /** Parsed `bindings.jsonl` files by path, while the file's identity holds (lazy: tests build the object without field initializers). */
-  private bindingsCacheMap?: Map<string, { key: string, events: BindingEvent[], dropped: number }>
-  private get bindingsCache(): Map<string, { key: string, events: BindingEvent[], dropped: number }> { return (this.bindingsCacheMap ??= new Map()) }
-  /** Event lines kept per session; overridable so a test can use a small cap. */
-  private bindingCap?: number
-  /** One events file, parsed once per identity (an append moves size/mtime). */
-  private bindingsAt(sidecarPath: string): { events: BindingEvent[], dropped: number } {
-    const path = bindingsPathOf(sidecarPath)
-    const identity = fileIdentity(path)
-    if (!identity) { this.bindingsCache.delete(path); return { events: [], dropped: 0 } }
-    const kept = this.bindingsCache.get(path)
-    if (kept?.key === identity.key) return kept
-    let text = ''
-    try { text = readFileSync(path, 'utf8') } catch (error: any) { if (error?.code !== 'ENOENT') throw error }
-    const parsed = parseBindings(text)
-    const entry = { key: identity.key, events: parsed.events, dropped: parsed.dropped }
-    this.bindingsCache.set(path, entry)
-    while (this.bindingsCache.size > 256) this.bindingsCache.delete(this.bindingsCache.keys().next().value!)
-    return entry
-  }
-  /**
-   * Append events to one session's `bindings.jsonl` (the caller holds the
-   * sidecar lock): an id already in the file is skipped, so an event made from
-   * a receipt (`r:<receiptId>`) is written once however often the log is
-   * rebuilt. Past the cap the oldest lines are dropped behind a marker.
-   */
-  private appendBindings(sidecarPath: string, rows: readonly BindingEvent[]): number {
-    const known = new Set(this.bindingsAt(sidecarPath).events.map((e) => e.id))
-    const fresh = rows.filter((row) => isBindingEvent(row) && !known.has(row.id) && (known.add(row.id), true))
-    if (!fresh.length) return 0
-    const path = bindingsPathOf(sidecarPath)
-    mkdirSync(dirname(path), { recursive: true })
-    const fd = openSync(path, 'a+', 0o600)
-    try {
-      const size = Number(fstatSync(fd).size)
-      if (size > 0) {
-        const last = Buffer.alloc(1)
-        readSync(fd, last, 0, 1, size - 1)
-        if (last[0] !== 10) writeSync(fd, '\n')
-      }
-      for (const row of fresh) writeSync(fd, `${JSON.stringify(row)}\n`)
-    } finally { closeSync(fd) }
-    const after = this.bindingsAt(sidecarPath)
-    const cap = this.bindingCap ?? BINDINGS_CAP
-    if (after.events.length > cap) {
-      const drop = after.events.length - cap
-      const marker = { [BINDINGS_MARKER]: { version: 1, truncated: true, dropped: after.dropped + drop, at: Date.now() } }
-      atomicBytes(path, [JSON.stringify(marker), ...after.events.slice(drop).map((e) => JSON.stringify(e))].join('\n') + '\n')
-      this.bindingsCache.delete(path)
-    }
-    return fresh.length
-  }
-  /**
-   * Record one binding event in its session's `layerfs/bindings.jsonl`
-   * (docs/specs/workspace-bindings.md §4). Only project sessions keep them;
-   * an event whose id is already recorded is a no-op. Answers whether it was written.
-   */
-  async recordBindingEvent(event: BindingEvent): Promise<boolean> {
-    if (!isBindingEvent(event)) return false
-    const id = event.sessionId
-    if (!this.index.sessions[id]?.project) return false
-    const path = await this.sidecarPath(id)
-    return withFileLock(`${path}.lock`, () => this.appendBindings(path, [event]) > 0)
-  }
-  /** A session's binding events, oldest first (empty for a session without any, or without a log). */
-  async readBindingEvents(id: string): Promise<BindingEvent[]> {
-    if (!this.index.sessions[id]?.project) return []
-    const path = await this.sidecarPath(id).catch(() => undefined)
-    return path ? this.bindingsAt(path).events : []
-  }
-  /** A store import's events, merged by id: local events stay, unknown ones are appended in their stored order. */
-  async mergeBindingEvents(id: string, events: readonly unknown[]): Promise<number> {
-    if (!this.index.sessions[id]?.project) return 0
-    const rows = (Array.isArray(events) ? events : []).filter(isBindingEvent)
-    if (!rows.length) return 0
-    const path = await this.sidecarPath(id)
-    return withFileLock(`${path}.lock`, () => this.appendBindings(path, rows))
-  }
-  /**
-   * The events a receipt's target is completed from: the session's own and, for
-   * a subagent's shared binding, its parent's (whose Workspace it works in).
-   */
-  private async targetEvents(id: string): Promise<BindingEvent[]> {
-    const own = await this.readBindingEvents(id).catch(() => [] as BindingEvent[])
-    const meta: any = await this.readSidecar(id, { cached: true }).catch(() => undefined)
-    const parent = meta?.bindingKind === 'shared' && typeof meta.sharedParent === 'string' ? meta.sharedParent : undefined
-    if (!parent || parent === id) return own
-    const theirs = await this.readBindingEvents(parent).catch(() => [] as BindingEvent[])
-    return theirs.length ? [...theirs, ...own] : own
-  }
-
   async recordInvocation(invocation: any): Promise<void> {
     const id = String(invocation.sessionId)
     const path = await this.sidecarPath(id)
     const owner = this.index.sessions[id]
     if (!owner?.project) return
-    // The receipt target (spec §5) is filled once, here: what the call's words
-    // named, completed from the session's latest mount of that Workspace.
-    if (invocation && typeof invocation === 'object' && invocation.target && typeof invocation.target === 'object') {
-      const events = await this.targetEvents(id)
-      // A call log line is dated to the second: a call made in the second its mount ended is after it.
-      const at = Number.isFinite(invocation.at) ? invocation.at + (invocation.at % 1000 === 0 ? 999 : 0) : Date.now()
-      const target = completeTarget(invocation.target, events, at, typeof invocation.operation === 'string' ? invocation.operation : undefined)
-      if (target) invocation = { ...invocation, target }
-    }
     const operation = typeof invocation.operation === 'string' ? invocation.operation : ''
     const readOnly = !!operation && readOnlyOperation(operation, Array.isArray(invocation.argv) ? invocation.argv : undefined)
     // A host read that bypassed traceInvocation is still a counter, not a row;

@@ -108,7 +108,7 @@ restart:
 | Binding, unsaved count, execution | `session.state { observe: true }` |
 | Trajectory and its records | `session.trajectory`, `session.trajectory.record` |
 | Files, branches, commits, diffs | the shared file views (`files/`) over the `http` op |
-| Calls per session | `logs.list { tag: "dsh:<sessionId>:" }` |
+| Calls per session | `logs.list { by: "dsh_<root>_" }` (a subagent: its own caller) |
 | Live refresh | events `layerfs-session`, `layerfs-checkpoint`, `layerfs-operation`; a 10 s poll while visible. Content views follow `layerfs-checkpoint` only (plus reconnect); Trajectory 1 s on events, 3 s while running |
 
 ## 3. Files
@@ -183,7 +183,7 @@ time.
 The commands come from the call log (`logs.list` per agent, newest page first,
 older pages in the background, following `logs` events for the root session,
 coalesced 4 s; a hidden page reads nothing until shown). The exec command is
-redacted in the call log (`<N bytes>`): a call's tag (`dsh:<sessionId>:<receiptId>`)
+redacted in the call log (`<N bytes>`): a call's caller and tag (`<toolCallId>:<receiptId>`)
 joins it to the agent's tool call in `session.trajectory`, whose arguments hold
 the command and whose result holds the output (`session.trajectory.record`);
 calls one tool call made share one entry. The command is shown as the agent

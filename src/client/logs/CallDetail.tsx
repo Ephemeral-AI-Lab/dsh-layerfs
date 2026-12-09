@@ -12,7 +12,7 @@ import {
   Modal, Tag, fileSizeText, useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
-import { OUTPUT_MAX, type CallLabel, type CallOutput, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
+import { dshCallerTree, OUTPUT_MAX, parseDshCaller, type CallLabel, type CallOutput, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
 import { Card, Fact, Facts, LinkButton, Notice, Refusal, toneScope, type RefusalLabels } from '../ui/index.tsx'
 import { absoluteTime, commandParts, duration, jsonText, operationWords, readable } from './format.ts'
 import { CommandWords } from './Command.tsx'
@@ -67,7 +67,7 @@ export function CallDetail({ api, t, line, nav, labels, onClose, onCalls }: {
   nav: DetailNav
   labels: RefusalLabels
   onClose: () => void
-  onCalls: (tag: string) => void
+  onCalls: (filter: { tag?: string, by?: string }) => void
 }): ReactNode {
   const op = line ? operationWords(line.argv) : ''
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -106,7 +106,7 @@ export function CallDetail({ api, t, line, nav, labels, onClose, onCalls }: {
   )
 }
 
-function DetailBody({ api, t, line, labels, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, labels: RefusalLabels, onCalls: (tag: string) => void }): ReactNode {
+function DetailBody({ api, t, line, labels, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, labels: RefusalLabels, onCalls: (filter: { tag?: string, by?: string }) => void }): ReactNode {
   const parts = commandParts(line.argv)
   const version = line.commit ?? line.layer
   return (
@@ -170,15 +170,15 @@ function SessionFact({ t, label }: { t: LogsT, label: CallLabel }): ReactNode {
   )
 }
 
-function SessionActions({ api, t, line, label, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, label: CallLabel, onCalls: (tag: string) => void }): ReactNode {
+function SessionActions({ api, t, line, label, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, label: CallLabel, onCalls: (filter: { tag?: string, by?: string }) => void }): ReactNode {
   const checkpoint = checkpointWords(label, t)
   return (
     <div className={css.detailActions}>
       <Button variant="outline" size="sm" onClick={() => api.openSession(label.sessionId)}>{t('openSessionAction')}</Button>
       {label.match === 'tag' && line.tag && (
-        <LinkButton onClick={() => onCalls(line.tag!)}>{checkpoint ? t('callsCheckpoint') : t('callsReceipt')}</LinkButton>
+        <LinkButton onClick={() => onCalls({ tag: line.tag! })}>{checkpoint ? t('callsCheckpoint') : t('callsReceipt')}</LinkButton>
       )}
-      <LinkButton onClick={() => onCalls(`dsh:${label.sessionId}:`)}>{t('callsSession')}</LinkButton>
+      <LinkButton onClick={() => { const root = parseDshCaller(line.caller)?.root ?? label.sessionId; onCalls({ by: dshCallerTree(root) }) }}>{t('callsSession')}</LinkButton>
     </div>
   )
 }

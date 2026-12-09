@@ -118,10 +118,10 @@ test('8: the Move dialog\'s notice names the move', () => {
   assert.doesNotMatch(M.storageLocales.en.heldNow, /push/)
 })
 
-test('10: a session tag reads without DSH\'s session- prefix', () => {
+test('10: a session caller filter reads without DSH\'s session- prefix', () => {
   const t = tOf(M.logsLocales.en)
-  assert.equal(M.tagWords('dsh:session-ef98a1b2c3d4e5f6:', t), 'session ef98a1b2c3d4')
-  assert.equal(M.tagWords('dsh:abc:', t), 'session abc')
+  assert.equal(M.tagWords('dsh_session-ef98a1b2c3d4e5f6_', t), 'session ef98a1b2c3d4')
+  assert.equal(M.tagWords('dsh_abc', t), 'session abc')
   assert.equal(M.tagWords('other', t), 'other')
 })
 

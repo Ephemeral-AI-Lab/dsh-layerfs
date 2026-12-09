@@ -3,8 +3,6 @@
  * A line is LayerFS #659 §4 verbatim; `dsh` is this plugin's label, added by
  * the host's `logs.list` from the session sidecars and never stored in a line.
  */
-import type { ReceiptTarget } from './bindings.ts'
-
 /** Who made the call. This plugin always spawns the CLI, so its own lines are `cli`. */
 export type CallClient = 'cli' | 'node' | 'python' | 'rust'
 
@@ -24,6 +22,18 @@ export interface CallLine {
   commit?: string
   layer?: string
   tag?: string
+  /** Who made the call (`--caller`/`LAYERFS_CALLER`); absent on lines written before caller recording. */
+  caller?: string
+  /** The Workspace handle the call ran on, when LayerFS resolved one. */
+  workspace?: string
+  /** The Workspace record id (64 hex), when resolved. */
+  workspace_id?: string
+  /** The Sandbox the call names or its Workspace runs in (`host` for a host mount). */
+  sandbox?: string
+  /** `workspace.exec`: the command's exit code. */
+  exit_code?: number
+  /** `branch.merge`: whether it fast-forwarded. */
+  fast_forward?: boolean
 }
 
 /** What a line means to a project session, when its tag or commit maps to one. */
@@ -43,8 +53,6 @@ export interface CallLabel {
     /** True only for a tag match on a checkpoint whose save created a version. */
     saved: boolean
   }
-  /** The receipt's target (docs/specs/workspace-bindings.md §5): the Workspace and place the call ran on, when recorded. */
-  target?: ReceiptTarget
 }
 
 export interface LabeledLine extends CallLine {
@@ -71,6 +79,10 @@ export interface LogsListArgs {
   client?: CallClient
   /** Exact tag, or a prefix ending in `:`. */
   tag?: string
+  /** One caller, a comma list, or a prefix ending in `_` (which also matches the name without the `_`). */
+  by?: string
+  /** A Workspace handle or record id. */
+  workspace?: string
   outcome?: string
   /** Lines with `at >= since`. */
   since?: number
@@ -116,36 +128,73 @@ export interface LogsResetAnswer { removed: number }
 /** Host event after new lines may exist (coalesced). */
 export const LOGS_EVENT = 'logs'
 
-export const TAG_PREFIX = 'dsh:'
 /** Longest tag LayerFS accepts (#659 §8). */
 export const TAG_MAX = 128
 
-/** `dsh:<sessionId>:<receiptId>`. */
-export function sessionTag(sessionId: string, receiptId: string): string {
-  return `${TAG_PREFIX}${sessionId}:${receiptId}`
+/**
+ * The receipt id a dsh tag carries: the part after its last `:`. Tags are
+ * `<toolCallId>:<receiptId>` for an agent's call and `host.<kind>:<receiptId>`
+ * for host work; LayerFS treats the tag itself as opaque.
+ */
+export function receiptOfTag(tag: string | undefined): string | undefined {
+  const at = tag?.lastIndexOf(':') ?? -1
+  if (!tag || at <= 0 || at === tag.length - 1) return undefined
+  return tag.slice(at + 1)
 }
 
-/** Session id slot of a tag for a plugin call made outside any project session. */
-export const HOST_SESSION = '-'
-
-/** `dsh:-:<callId>`: a plugin call outside any session (pages, discovery-free host calls). */
-export function hostTag(callId: string): string {
-  return `${TAG_PREFIX}${HOST_SESSION}:${callId}`
+/** The step a dsh tag names: everything before the receipt id. */
+export function stepOfTag(tag: string | undefined): string | undefined {
+  const at = tag?.lastIndexOf(':') ?? -1
+  if (!tag || at <= 0 || at === tag.length - 1) return undefined
+  return tag.slice(0, at)
 }
 
-/** True for any tag this plugin set (session or host); such calls may have a stored output. */
-export function isDshTag(tag: string | undefined): boolean {
-  return !!tag?.startsWith(TAG_PREFIX)
+/**
+ * The session a dsh caller names: the root for `dsh_<root>`, the subagent for
+ * `dsh_<root>_agent_<sub>`. Undefined for `dsh-admin` and other callers.
+ */
+export function parseDshCaller(caller: string | null | undefined): { root: string, sessionId: string, subagent?: string } | undefined {
+  if (!caller?.startsWith('dsh_')) return undefined
+  const body = caller.slice(4)
+  if (!body) return undefined
+  const marker = '_agent_'
+  const at = body.indexOf(marker)
+  if (at < 0) return { root: body, sessionId: body }
+  const root = body.slice(0, at), subagent = body.slice(at + marker.length)
+  return root && subagent ? { root, sessionId: subagent, subagent } : undefined
 }
 
-/** The session and receipt a session `dsh:` tag names, or undefined (also for host tags). */
-export function parseTag(tag: string | undefined): { sessionId: string, receiptId: string } | undefined {
-  if (!tag?.startsWith(TAG_PREFIX)) return undefined
-  const rest = tag.slice(TAG_PREFIX.length), at = rest.lastIndexOf(':')
-  if (at <= 0 || at === rest.length - 1) return undefined
-  const sessionId = rest.slice(0, at)
-  if (sessionId === HOST_SESSION) return undefined
-  return { sessionId, receiptId: rest.slice(at + 1) }
+/** One session id as a caller part (`_` is reserved for dsh's separators). */
+export function dshCallerPart(id: string): string {
+  return Array.from(id, (c) => /^[A-Za-z0-9.-]$/.test(c) ? c : '-').join('')
+}
+
+/** The caller of a root session or, with `rootId`, of its subagent. */
+export function dshCaller(sessionId: string, rootId: string = sessionId): string {
+  const session = dshCallerPart(sessionId), root = dshCallerPart(rootId)
+  return root === session ? `dsh_${root}` : `dsh_${root}_agent_${session}`
+}
+
+/** The `--by` prefix that matches a root session and every subagent below it. */
+export function dshCallerTree(rootId: string): string {
+  return `${dshCaller(rootId)}_`
+}
+
+/**
+ * LayerFS's `--by` matching: an entry not ending in `_` matches the whole
+ * caller; one ending in `_` matches that prefix and the name without the `_`.
+ * A comma list matches when any entry does.
+ */
+export function callerMatches(caller: string | undefined, by: string | undefined): boolean {
+  if (!caller || !by) return false
+  for (const raw of by.split(',')) {
+    const entry = raw.trim()
+    if (!entry) continue
+    if (entry.endsWith('_')) {
+      if (caller.startsWith(entry) || caller === entry.slice(0, -1)) return true
+    } else if (caller === entry) return true
+  }
+  return false
 }
 
 /**

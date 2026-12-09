@@ -6,9 +6,9 @@
  * It does for SDK calls what the managed CLI (`bin/layerfs`, tracing.ts) does
  * for CLI calls: binds this plugin's LayerFS home (model shells get a scrubbed
  * environment), gives each call a receipt tag from the shell's
- * `DSH_LAYERFS_TRACE_CONTEXT`, passes it as the call's `log_tag` option (LayerFS
- * #659: LayerFS writes the call log line), sets `LAYERFS_AUTHOR` (`dsh_<sessionId>`,
- * else `dsh-admin`; a call's own `author` option wins) and writes a tagged
+ * `DSH_LAYERFS_TAG`, passes it as the call's `log_tag` option (LayerFS
+ * #659: LayerFS writes the call log line), sets `LAYERFS_CALLER` (`dsh_<root>`,
+ * else `dsh-admin`; a call's own `caller` option wins) and writes a tagged
  * call's output record to `trace/outputs/`. Tracing never changes a call's outcome: a failure
  * to record is swallowed.
  *
@@ -24,7 +24,6 @@ import { OUTPUT_MAX } from '../../shared/logs.ts'
 import { makeReceipt } from './call-words.ts'
 import { DEFAULT_BOUNDS, outputName, outputRecord, outputSink, writeOutput, type OutputBounds } from './call-output.ts'
 import { rootOf } from '../folder.ts'
-import { authorFor } from './author.ts'
 
 /** The families `$DSH_LAYERFS_SDK` exposes. */
 export const SDK_FAMILIES = ['project', 'branch', 'commit', 'file', 'sandbox', 'workspace'] as const
@@ -89,7 +88,6 @@ export function managedSdk(options: ManagedSdkOptions): string {
     `import {randomUUID,createHash} from 'node:crypto';`,
     `const config=${JSON.stringify(config)};`,
     `const makeReceipt = ${makeReceipt.toString()};`,
-    `const authorFor = ${authorFor.toString()};`,
     `const outputSink = ${outputSink.toString()};`,
     `const outputRecord = ${outputRecord.toString()};`,
     `const outputName = ${outputName.toString()};`,
@@ -120,10 +118,10 @@ process.env.LAYERFS_NATIVE = config.addon;
 delete process.env.LAYERFS_BUNDLE; delete process.env.LAYERFS_DAEMON; delete process.env.LAYERFS_BUILD;
 if (config.build) process.env.LAYERFS_BUILD = config.build;
 if (config.cacheHome) process.env.XDG_CACHE_HOME = config.cacheHome;
-delete process.env.LAYERFS_LOGS_TAG;
-let identity; try { identity = JSON.parse(process.env.DSH_LAYERFS_TRACE_CONTEXT || 'null') } catch {}
-// Every call's author (the addon reads it when a call passes no \`author\`): the session's, else dsh-admin.
-process.env.LAYERFS_AUTHOR = authorFor(identity);
+delete process.env.LAYERFS_AUTHOR; delete process.env.LAYERFS_LOGS_TAG;
+// Every call's caller (the addon reads it when a call passes no \`caller\`): the session's, else dsh-admin.
+const caller = typeof process.env.DSH_LAYERFS_CALLER === 'string' && process.env.DSH_LAYERFS_CALLER && Buffer.byteLength(process.env.DSH_LAYERFS_CALLER, 'utf8') <= 255 && !/[\u0000-\u001f\u007f]/.test(process.env.DSH_LAYERFS_CALLER) ? process.env.DSH_LAYERFS_CALLER : 'dsh-admin';
+process.env.LAYERFS_CALLER = caller;
 const sdk = await import(config.entry);
 const LayerFSError = sdk.LayerFSError;
 const inner = sdk.client({ root: config.root });
@@ -155,8 +153,8 @@ function record(spec, o) {
 function traced(spec, call) {
   const name = spec.family + '.' + spec.call;
   return async function (...given) {
-    const scope = identity && typeof identity.scope === 'string' && /^[a-f0-9]{1,16}$/.test(identity.scope) ? identity.scope : undefined;
-    const receipt = identity && typeof identity.sessionId === 'string' && identity.sessionId ? makeReceipt(identity.sessionId, scope, randomUUID().replaceAll('-', '')) : undefined;
+    const step = typeof process.env.DSH_LAYERFS_TAG === 'string' && process.env.DSH_LAYERFS_TAG ? process.env.DSH_LAYERFS_TAG : undefined;
+    const receipt = step ? makeReceipt(step, randomUUID().replaceAll('-', '')) : undefined;
     const tag = receipt && receipt.tag;
     const { args, options } = split(spec, given);
     const tagged = !!tag && isPlain(options);

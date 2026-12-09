@@ -119,8 +119,8 @@ export const savedRef = (id: string | null | undefined, branch?: string | null) 
  * CommitInfo: `commit`, `created_at`, `size`, `new_*_bytes`; a publication on
  * main carries `source_branch`/`source_commit` and no message.
  */
-/** A Commit row's `author`, or null (none recorded, or not a name). */
-export const authorOf = (c: any): string | null => typeof c?.author === 'string' && c.author ? c.author : null
+/** A Commit row's `caller`, or null (none recorded, or not a name). */
+export const callerOf = (c: any): string | null => typeof c?.caller === 'string' && c.caller ? c.caller : null
 
 export const commitInfo = (c: any, branch?: string | null): any => {
   const id = c.commit ?? c.id
@@ -129,8 +129,8 @@ export const commitInfo = (c: any, branch?: string | null): any => {
     id,
     branch: c.branch ?? branch ?? '',
     message: c.message ?? '',
-    /** Who made it (`commit list`/`commit get` `author`): null for a Commit made before LayerFS recorded authors, and for a publication of main. */
-    author: authorOf(c),
+    /** Who made it (`commit list`/`commit get` `caller`): null for a Commit made before LayerFS recorded callers, and for a publication of main. */
+    caller: callerOf(c),
     at,
     parent: c.parent ?? null,
     merged: c.second_parent ?? null,
@@ -274,6 +274,8 @@ export interface RunningCommand {
   started: number
   /** The log tag of the call that started it; null when it had none. */
   tag: string | null
+  /** The caller of the call that started it; null when LayerFS recorded none. */
+  caller?: string | null
   /** The command's first word; null when LayerFS did not record it. */
   program: string | null
   /** This host started it from a Sandbox page (its terminal shows it). */
@@ -347,7 +349,7 @@ function runningOf(w: any): { running?: RunningCommand[] | null } {
     if (!r || typeof r.exec !== 'string' || !r.exec) continue
     running.push({
       execId: r.exec, started: msAt(r.started_at) ?? 0,
-      tag: typeof r.tag === 'string' && r.tag ? r.tag : null, program: typeof r.program === 'string' && r.program ? r.program : null,
+      tag: typeof r.tag === 'string' && r.tag ? r.tag : null, caller: typeof r.caller === 'string' && r.caller ? r.caller : null, program: typeof r.program === 'string' && r.program ? r.program : null,
     })
   }
   return { running: running.sort((a, b) => a.started - b.started) }
@@ -451,11 +453,11 @@ export class Projects {
    */
   readonly madeOn = new Map<string, string | null>()
   /**
-   * `<project> <commit>` -> who made it (`author`, null when LayerFS recorded none): every
+   * `<project> <commit>` -> who made it (`caller`, null when LayerFS recorded none): every
    * `commit list` and `commit get` answer names it, file history and blame do not. A Commit
    * never changes, so it is kept as {@link madeOn} is.
    */
-  readonly authors = new Map<string, string | null>()
+  readonly callers = new Map<string, string | null>()
   /** Init job id -> ProjectInitJob: the Inits this host started (2.0 keeps no job registry). */
   readonly inits = new Map<string, ProjectInitJob>()
   readonly creations = new Map<string, Promise<unknown>>()
@@ -498,7 +500,7 @@ export class Projects {
     for (let i = 0; i < ask.length; i += 4) {
       await Promise.all(ask.slice(i, i + 4).map(async (id) => {
         let made: string | null = null
-        try { const c: any = await this.lfs.commit.get(project, id); made = typeof c?.branch === 'string' && c.branch ? c.branch : null; this.keepAuthor(project, id, c) } catch { out.set(id, null); return }
+        try { const c: any = await this.lfs.commit.get(project, id); made = typeof c?.branch === 'string' && c.branch ? c.branch : null; this.keepCaller(project, id, c) } catch { out.set(id, null); return }
         out.set(id, made)
         this.madeOn.set(`${project} ${id}`, made)
         if (this.madeOn.size > MADE_ON_KEPT) this.madeOn.delete(this.madeOn.keys().next().value!)
@@ -507,10 +509,10 @@ export class Projects {
     return out
   }
 
-  /** Keeps the author a `commit list`/`commit get` row of `id` names (an answer without one: none recorded). */
-  private keepAuthor(project: string, id: unknown, row: any): void {
+  /** Keeps the caller a `commit list`/`commit get` row of `id` names (an answer without one: none recorded). */
+  private keepCaller(project: string, id: unknown, row: any): void {
     if (typeof id !== 'string' || !id || !row || typeof row !== 'object') return
-    keep(this.authors, `${project} ${id}`, authorOf(row), MADE_ON_KEPT)
+    keep(this.callers, `${project} ${id}`, callerOf(row), MADE_ON_KEPT)
   }
 
   /**
@@ -519,10 +521,10 @@ export class Projects {
    * `commit get` for each still unknown, at most 4 at a time; every answer is kept. A Commit
    * LayerFS cannot read is left out (the view names no author for it).
    */
-  private async authorsOf(project: string, ids: readonly string[], branch: string, at: string): Promise<Map<string, string | null>> {
+  private async callersOf(project: string, ids: readonly string[], branch: string, at: string): Promise<Map<string, string | null>> {
     const out = new Map<string, string | null>()
     const unknown = () => [...new Set(ids)].filter((id) => !out.has(id))
-    const fromKept = () => { for (const id of unknown()) if (this.authors.has(`${project} ${id}`)) out.set(id, this.authors.get(`${project} ${id}`)!) }
+    const fromKept = () => { for (const id of unknown()) if (this.callers.has(`${project} ${id}`)) out.set(id, this.callers.get(`${project} ${id}`)!) }
     fromKept()
     if (unknown().length) {
       await this.commitPage(project, branch, at, AUTHOR_SEED).catch(() => null)
@@ -533,8 +535,8 @@ export class Projects {
       await Promise.all(ask.slice(i, i + 4).map(async (id) => {
         try {
           const c: any = await this.lfs.commit.get(project, id)
-          this.keepAuthor(project, id, c)
-          out.set(id, authorOf(c))
+          this.keepCaller(project, id, c)
+          out.set(id, callerOf(c))
           if (typeof c?.branch === 'string' && c.branch && !this.madeOn.has(`${project} ${id}`)) keep(this.madeOn, `${project} ${id}`, c.branch, MADE_ON_KEPT)
         } catch { /* unreadable: no author named */ }
       }))
@@ -752,12 +754,28 @@ export class Projects {
     }
   }
 
-  /** SandboxInfo[] of the project's records (Workspaces are read on demand). */
-  async sandboxes(key: string) {
+  /**
+   * What mounts the project now, grouped by Sandbox: one `workspace list
+   * --project --detail` read (records layout 4). Rows are shaped like the
+   * earlier Sandbox records answer; a Sandbox with no matching mount is not in
+   * the answer, and a mount's own `caller` stays on its Workspace row.
+   */
+  async sandboxes(key: string, query?: URLSearchParams) {
     const { key: project } = projectRef(key)
-    const listed = await pages((p) => this.lfs.sandbox.list({ project, ...p, detail: true }))
-    const named = await this.namedWorkspaces(listed)
-    return listed.map((s) => sandboxInfo(s, null, this.sessionOf, named))
+    const by = query?.get('by')
+    const rows = await pages((p) => this.lfs.workspace.list({ project, detail: true, ...(by ? { by } : {}), ...p }))
+    const grouped = new Map<string, any[]>()
+    for (const row of rows as any[]) {
+      const handle = typeof row?.workspace === 'string' ? row.workspace : ''
+      if (!handle.includes(':')) continue
+      const sandbox = typeof row.sandbox === 'string' && row.sandbox ? row.sandbox : handle.slice(0, handle.indexOf(':'))
+      if (!grouped.has(sandbox)) grouped.set(sandbox, [])
+      grouped.get(sandbox)!.push({
+        workspace: handle, branch: row.branch ?? '', project: row.project ?? project, path: row.path ?? null,
+        mounted_at: row.mounted_at, caller: row.caller ?? null, commands: row.commands ?? row.running ?? [], running: row.running ?? [],
+      })
+    }
+    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: name === HOST_ENVIRONMENT ? HOST_MACHINE : null }, workspaces, this.sessionOf, new Map()))
   }
 
   /** The projects of the Workspaces `rows` list ({@link workspaceProjects}); none read when no row lists a Workspace. */
@@ -900,10 +918,10 @@ export class Projects {
     const legacy = legacySandbox(record, [...records.keys()].filter((ws) => ws.startsWith(`${name}:`)).length)
     const info = sandboxInfo({ ...record, sandbox: record?.sandbox ?? name, ...(legacy ? { legacy: true } : {}) }, Array.isArray(record?.workspaces) ? record.workspaces : [], this.sessionOf, named)
     // running commands: which ones this host's Sandbox pages started (by exact exec id), and whose session a tag names
-    const tags = new Set<string>()
-    for (const w of info.workspaces) for (const r of w.running ?? []) if (r.tag) tags.add(r.tag)
+    const tags = new Map<string, string | null>()
+    for (const w of info.workspaces) for (const r of w.running ?? []) if (r.tag) tags.set(r.tag, r.caller ?? null)
     let labels: Record<string, unknown> = {}
-    if (tags.size) { try { labels = await this.host.labelTags?.([...tags]) ?? {} } catch { /* a label is optional */ } }
+    if (tags.size) { try { labels = await this.host.labelTags?.([...tags].map(([tag, caller]) => ({ tag, caller }))) ?? {} } catch { /* a label is optional */ } }
     for (const w of info.workspaces) {
       for (const r of w.running ?? []) {
         r.own = this.ownExec?.(w.ws, r.execId) ?? false
@@ -1243,7 +1261,7 @@ export class Projects {
    */
   async commitPage(project: string, branch: string, at: string | null, limit: number): Promise<{ items: any[], more: boolean }> {
     const page: any = await this.lfs.commit.list(project, branch, { limit, ...(at ? { at } : {}), detail: true })
-    for (const c of page?.items ?? []) this.keepAuthor(project, c?.commit, c)
+    for (const c of page?.items ?? []) this.keepCaller(project, c?.commit, c)
     return { items: (page?.items ?? []).map((c: any) => ({ ...c, id: c.commit })), more: !!page?.next_cursor }
   }
 
@@ -1295,13 +1313,13 @@ export class Projects {
       const ranges: any[] = Array.isArray(blame?.ranges) ? blame.ranges : []
       const owners = ranges.map((r) => r.commit).filter(Boolean).map(String)
       const madeOn = await this.branchesOf(project, owners, branch)
-      const authors = await this.authorsOf(project, owners, branch, at)
+      const callers = await this.callersOf(project, owners, branch, at)
       const text: string = typeof window?.text === 'string' ? window.text : ''
       const rows = text === '' ? [] : text.replace(/\n$/, '').split('\n')
       const lines = rows.map((t, i) => {
         const n = line + i
         const owner = ranges.find((r) => n >= r.start && n <= r.end)?.commit
-        return { n, text: t, owner: owner ? { ref: savedRef(owner, madeOn.get(String(owner)))!, message: messages.get(String(owner)) ?? null, author: authors.get(String(owner)) ?? null } : null }
+        return { n, text: t, owner: owner ? { ref: savedRef(owner, madeOn.get(String(owner)))!, message: messages.get(String(owner)) ?? null, caller: callers.get(String(owner)) ?? null } : null }
       })
       return { at: savedRef(at, branch), lines, coverage: { status: blame?.partial ? 'partial' : 'complete' }, next_line: blame?.next_line ?? window?.next_line ?? null }
     }
@@ -1334,12 +1352,12 @@ export class Projects {
       }
       // a Commit's parent is on its Branch (a Branch's first Commit has none)
       const madeOn = await this.branchesOf(project, items.map((r) => String(r.commit)), branch, own)
-      const authors = await this.authorsOf(project, items.map((r) => String(r.commit)), branch, at)
+      const callers = await this.callersOf(project, items.map((r) => String(r.commit)), branch, at)
       return {
         items: items.map((r: any) => {
           const on = madeOn.get(String(r.commit))
           return {
-            ref: savedRef(r.commit, on), compared_to: savedRef(r.parent, on), kind: changeKind(r.change), message: r.message ?? null, author: authors.get(String(r.commit)) ?? null,
+            ref: savedRef(r.commit, on), compared_to: savedRef(r.parent, on), kind: changeKind(r.change), message: r.message ?? null, caller: callers.get(String(r.commit)) ?? null,
             recorded_at: msAt(r.created_at), after: typeof r.size === 'number' ? { size: r.size } : null,
             changes: { content: r.content ?? undefined, metadata: r.metadata ?? undefined, identity: r.identity ?? undefined },
           }

@@ -1,12 +1,13 @@
 /**
  * Additive invocation receipts. Original DSH events and CLI streams are never
  * rewritten. Every CLI call made inside a project session's trace context gets
- * one receipt id and carries it to LayerFS as `LAYERFS_LOGS_TAG=dsh:<sessionId>:<receiptId>`
- * (docs/specs/layerfs-logs.md §4); the call log line with that tag is the
- * record a receipt is built from when the host did not see the result itself.
+ * one receipt id and carries it to LayerFS as `LAYERFS_LOGS_TAG=<step>:<receiptId>`
+ * (`<step>` is the DSH tool call id, or `host.<kind>` for host work); the call
+ * log line with that tag is the record a receipt is built from when the host
+ * did not see the result itself.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -15,9 +16,7 @@ import { makeReceipt, renderCall, savedFields } from './call-words.ts'
 import { RAW_DIR } from './call-output.ts'
 import { displayKind, RECEIPT_META_FIELD, receiptAggregateLines, versionEffect, type ReceiptMeta } from '../../shared/trajectory.ts'
 import { rootOf } from '../folder.ts'
-import { ADMIN_AUTHOR } from './author.ts'
-import { hostNameFor } from '../../shared/host-machine.ts'
-import { targetOfCall, type ReceiptTarget } from '../../shared/bindings.ts'
+import { ADMIN_CALLER, callerFor } from './caller.ts'
 export { receiptAggregateLines, RECEIPT_META_FIELD, type ReadCount, type ReceiptMeta } from '../../shared/trajectory.ts'
 
 export interface VersionLink { kind: 'Commit' | 'Layer'; id: string; effect: 'created' | 'unchanged' | 'referenced' }
@@ -36,7 +35,9 @@ export interface Invocation {
   at?: number; ms?: number
   /** The call as redacted CLI words ({@link portableArgv}): no secrets, no machine-local paths, bounded. */
   argv?: string[]
-  /** The `LAYERFS_LOGS_TAG` the call carried (`dsh:<sessionId>:<id>`). */
+  /** The caller LayerFS recorded for the call (`dsh_<root>`, `dsh_<root>_agent_<sub>`). */
+  caller?: string
+  /** The `LAYERFS_LOGS_TAG` the call carried (`<toolCallId>:<id>` or `host.<kind>:<id>`). */
   tag?: string
   /** The line's outcome code when not `ok` (refusal code, `Failed` or `Unknown`). */
   code?: string
@@ -46,12 +47,6 @@ export interface Invocation {
   execId?: string; exit?: number | null
   /** Arrived through a session store import: never in this machine's call log. */
   imported?: true
-  /**
-   * What the call ran on (docs/specs/workspace-bindings.md §5): its words and
-   * trace context here, completed from the session's binding events when the
-   * receipt is recorded. Written once, never recomputed; absent when unknown.
-   */
-  target?: ReceiptTarget
 }
 export interface TraceIdentity {
   origin: 'tool' | 'host'; sessionId: string; project: string; turn?: number; toolCallId?: string
@@ -59,8 +54,10 @@ export interface TraceIdentity {
   workspace?: string
   /** Internal history writes are never project-file checkpoints. */
   internal?: boolean
-  /** Prefix of this tool call's receipt ids (`<scope>.<random>`), see {@link toolScope}. */
-  scope?: string
+  /** The caller this identity's calls name (`dsh_<root>` or `dsh_<root>_agent_<sub>`). */
+  caller?: string
+  /** Host work kind (`bind`, `checkpoint`, `fork`, `close`, `view`): the tag step is `host.<kind>`. */
+  hostKind?: string
 }
 export interface TraceContext extends TraceIdentity {
   record: (invocation: Invocation) => Promise<void>
@@ -82,11 +79,6 @@ export const withoutTraceContext = <T>(run: () => T): T => context.exit(run)
 
 /** Exact allowlist; matching a family prefix would mislabel exec/read/lifecycle calls. */
 export const CHECKPOINT_OPERATIONS = ['file.write', 'file.edit', 'file.apply', 'file.rm', 'file.mkdir', 'file.mv', 'file.cp', 'workspace.commit', 'branch.fork', 'branch.merge', 'branch.publish'] as const
-
-/** The receipt-id prefix of one tool call: stable for (session, call), so the shell and the host agree. */
-export function toolScope(sessionId: string, callId: string): string {
-  return createHash('sha256').update(`${sessionId}\0${callId}`).digest('hex').slice(0, 8)
-}
 
 /**
  * Decode 2.0 answers only: every saving call answers `commit` (66 hex), with
@@ -123,10 +115,11 @@ export function lineVersions(line: Pick<CallLine, 'argv' | 'kind' | 'commit' | '
   return []
 }
 
-const portable = (identity: TraceIdentity, id: string, project: string): Pick<Invocation, 'id' | 'origin' | 'sessionId' | 'project' | 'turn' | 'toolCallId'> => ({
+const portable = (identity: TraceIdentity, id: string, project: string): Pick<Invocation, 'id' | 'origin' | 'sessionId' | 'project' | 'turn' | 'toolCallId' | 'caller'> => ({
   id, origin: identity.origin === 'tool' ? 'tool' : 'host', sessionId: identity.sessionId, project,
   ...(Number.isInteger(identity.turn) ? { turn: identity.turn } : {}),
   ...(typeof identity.toolCallId === 'string' ? { toolCallId: identity.toolCallId } : {}),
+  ...(typeof identity.caller === 'string' ? { caller: identity.caller } : { caller: callerFor(identity) }),
 })
 
 /** Receipt argv bounds: words kept, and the JSON size past which long words are cut to 40 characters. */
@@ -223,16 +216,6 @@ export function fastForwardOfOutput(output: CallOutput | { missing: true } | und
  * `exit` is the exec exit code and `fastForward` a merge's `fast_forward`, both
  * from the call's stored output, when the caller has it.
  */
-/** This computer's host machine name, for a `--host` mount's place. */
-const HOST = hostNameFor(process.platform) ?? 'linux-host'
-
-/** A receipt's target from the call's words and its trace context's Workspace (spec §5); none for an internal write. */
-export function callTarget(operation: string, argv: readonly string[] | undefined, identity: Pick<TraceIdentity, 'workspace' | 'internal'>): { target?: ReceiptTarget } {
-  if (identity.internal) return {}
-  const target = targetOfCall(operation, argv, identity.workspace, HOST)
-  return target ? { target } : {}
-}
-
 export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: string, exit?: number, fastForward?: boolean): Invocation {
   const operation = operationOf(line.argv)
   const targetKnown = operation !== 'workspace.commit' || (!!identity.workspace && line.argv[2] === identity.workspace)
@@ -244,12 +227,12 @@ export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: str
   const code = line.outcome === 'ok' ? undefined : shortText(line.outcome), rawKind = shortText(line.kind), kind = rawKind ? displayKind(rawKind) : undefined
   return {
     ...portable(identity, id, project), operation, outcome,
-    versions: outcome === 'success' && targetKnown && !identity.internal ? lineVersions(line, fastForward) : [],
+    ...(line.caller ? { caller: line.caller } : {}),
+    versions: outcome === 'success' && targetKnown && !identity.internal ? lineVersions(line, fastForward ?? line.fast_forward) : [],
     ...(captureGap ? { captureGap } : {}),
     at: line.at, ms: line.ms, argv: portableArgv(line.argv),
     ...(line.tag ? { tag: line.tag } : {}), ...(code ? { code } : {}), ...(kind ? { kind } : {}),
-    ...execFacts(operation, exit),
-    ...callTarget(operation, line.argv, identity),
+    ...execFacts(operation, exit ?? line.exit_code),
   }
 }
 
@@ -439,7 +422,8 @@ export interface CallDescription { argv: readonly string[], input?: string | Buf
 export async function traceInvocation<T>(operation: string, run: (tag?: string) => Promise<T>, targetProject?: string, targetWorkspace?: string, describe?: () => CallDescription): Promise<T> {
   const trace = context.getStore()
   if (!trace) return run(undefined)
-  const { id, tag } = makeReceipt(trace.sessionId, trace.scope, randomUUID().replaceAll('-', ''))
+  const step = trace.hostKind ? `host.${trace.hostKind}` : trace.toolCallId
+  const { id, tag } = makeReceipt(step, randomUUID().replaceAll('-', ''))
   const at = Date.now(), started = performance.now()
   let result: T | undefined, error: any
   try { result = await run(tag); return result } catch (e) { error = e; throw e } finally {
@@ -462,7 +446,6 @@ export async function traceInvocation<T>(operation: string, run: (tag?: string) 
       ...(words ? { argv: portableArgv(words) } : {}),
       ...(tag ? { tag } : {}), ...(code ? { code } : {}), ...(kind ? { kind } : {}),
       ...execFacts(operation, error ? undefined : (result as any)?.exit_code, error ? undefined : (result as any)?.exec),
-      ...callTarget(operation, words, trace),
     }
     // History first: a mutation, any refusal/unknown, and every agent command get
     // their receipt. A successful host read is observation: it folds into the
@@ -504,9 +487,6 @@ export function mergeInvocations(local: unknown, incoming: unknown): any[] {
   return out
 }
 
-/** Only serializable provenance crosses into a shell. No shared current-tool variable. */
-export function traceEnvironment(identity: TraceIdentity): string { return JSON.stringify(identity) }
-
 export interface ManagedCliOptions {
   root: string; cli: string; home: string; cacheHome?: string | null
   /** `<state>/trace/outputs`: a tagged call's output goes to its `raw/`; without it outputs are not kept. */
@@ -515,10 +495,11 @@ export interface ManagedCliOptions {
 
 /**
  * Generate the managed CLI, `<root>/bin/layerfs`: a bash script ({@link nativeWrapper})
- * that sets `LAYERFS_LOGS_TAG` from the shell's `DSH_LAYERFS_TRACE_CONTEXT` with a
- * new receipt id per invocation (removing an inherited tag otherwise) and keeps a
- * tagged call's output in `trace/outputs/raw/`. LayerFS writes the call log line
- * itself. Bypassing this entry point is outside capture coverage.
+ * that copies the shell's `DSH_LAYERFS_CALLER` into `LAYERFS_CALLER` and sets
+ * `LAYERFS_LOGS_TAG` from `DSH_LAYERFS_TAG` with a new receipt id per
+ * invocation (removing inherited caller/tag values otherwise), and keeps a
+ * tagged call's output in `trace/outputs/raw/`. LayerFS writes the call log
+ * line itself. Bypassing this entry point is outside capture coverage.
  */
 export function managedCli(options: ManagedCliOptions): string {
   const file = join(options.root, 'bin', 'layerfs')
@@ -548,15 +529,16 @@ function writeIfChanged(path: string, text: string): void {
 
 /**
  * The managed CLI's text: a bash script, since starting node for every call
- * cost about 45 ms. It sets `LAYERFS_LOGS_TAG` to `dsh:<sessionId>:<scope>.<random>` (the
- * `makeReceipt` shape) from `DSH_LAYERFS_TRACE_CONTEXT`, removing an inherited
- * tag otherwise, and keeps a tagged call's output: stdout and stderr are teed
- * to `raw/<tag>.out` and `.err` while passing through, and the exit code goes
- * to `.exit` when the call ends (`readRaw`, `compactRaw`). stdin, the exit code
- * and INT/TERM/HUP pass through; a call killed by a signal re-raises it. Usage
- * and help words, `logs` calls and untagged shells run the CLI directly. Every
- * path exports `LAYERFS_AUTHOR` first: `dsh_<sessionId>` from the trace context,
- * else `dsh-admin` (author.ts `authorFor`).
+ * cost about 45 ms. It copies `DSH_LAYERFS_CALLER` into `LAYERFS_CALLER` (or
+ * uses `dsh-admin`), sets `LAYERFS_LOGS_TAG` to `<DSH_LAYERFS_TAG>:<random>`
+ * when the tool call id leaves room for a receipt id, removes inherited
+ * caller/tag/build variables otherwise, and keeps a tagged call's output:
+ * stdout and stderr are teed to `raw/<tag>.out` and `.err` while passing
+ * through, the exact tag goes to `.tag` (the file name itself is sanitized),
+ * and the exit code goes to `.exit` when the call ends (`readRaw`,
+ * `compactRaw`). stdin, the exit code and INT/TERM/HUP pass through; a call
+ * killed by a signal re-raises it. Usage and help words, `logs` calls and
+ * untagged shells run the CLI directly.
  */
 export function nativeWrapper(o: { cli: string, home: string, cacheHome: string | null, raw: string | null }): string {
   return [
@@ -565,27 +547,28 @@ export function nativeWrapper(o: { cli: string, home: string, cacheHome: string 
     'umask 077',
     `export LAYERFS_ROOT=${shellQuote(rootOf(o.home))}`,
     ...(o.cacheHome ? [`export XDG_CACHE_HOME=${shellQuote(o.cacheHome)}`] : []),
-    'unset LAYERFS_LOGS_TAG LAYERFS_BUNDLE LAYERFS_BUILD LAYERFS_DAEMON',
+    'unset LAYERFS_AUTHOR LAYERFS_LOGS_TAG LAYERFS_BUNDLE LAYERFS_BUILD LAYERFS_DAEMON',
     `cli=${shellQuote(o.cli)}`,
     `raw=${shellQuote(o.raw ?? '')}`,
-    'ctx=${DSH_LAYERFS_TRACE_CONTEXT-}',
-    // The author (author.ts `authorFor`), set before any exec: the session's, else dsh-admin.
-    `author=${ADMIN_AUTHOR}`,
-    '[[ $ctx =~ \\"sessionId\\":\\"([^\\"]+)\\" ]] && { sid=${BASH_REMATCH[1]//[^A-Za-z0-9._-]/_}; author="dsh_${sid:0:251}"; }',
-    'export LAYERFS_AUTHOR="$author"',
+    // The caller (caller.ts), set before any exec: the session's, else dsh-admin.
+    'caller=${DSH_LAYERFS_CALLER-}',
+    `[ -n "$caller" ] || caller=${ADMIN_CALLER}`,
+    '[ ${#caller} -le 255 ] || caller=dsh-admin',
+    'export LAYERFS_CALLER="$caller"',
     'case "${1-}" in \'\'|-*|help|logs) exec "$cli" "$@" ;; esac',
     'case "${2-}" in \'\'|-*) exec "$cli" "$@" ;; esac',
     '[[ $1 =~ ^[a-z][a-z_]*$ && $2 =~ ^[a-z][a-z_-]*$ ]] || exec "$cli" "$@"',
-    '[[ $ctx =~ \\"sessionId\\":\\"([A-Za-z0-9.-]{1,100})\\" ]] || exec "$cli" "$@"',
-    'tag="dsh:${BASH_REMATCH[1]}:"',
-    '[[ $ctx =~ \\"scope\\":\\"([a-f0-9]{1,16})\\" ]] && tag="$tag${BASH_REMATCH[1]}."',
+    'step=${DSH_LAYERFS_TAG-}',
+    '[ -n "$step" ] || exec "$cli" "$@"',
+    'case "$step" in *[$\'\\r\\n\']*) exec "$cli" "$@" ;; esac',
     'id=$(LC_ALL=C od -An -N16 -tx1 /dev/urandom 2>/dev/null); id=${id//[^0-9a-f]/}',
-    'room=$((128 - ${#tag})); [ "$room" -gt 32 ] && room=32',
+    'room=$((128 - ${#step} - 1)); [ "$room" -gt 32 ] && room=32',
     '[ "$room" -ge 8 ] && [ ${#id} -ge 8 ] || exec "$cli" "$@"',
-    'export LAYERFS_LOGS_TAG="$tag${id:0:$room}"',
+    'export LAYERFS_LOGS_TAG="$step:${id:0:$room}"',
     '[ -n "$raw" ] || exec "$cli" "$@"',
     '[ -d "$raw" ] || mkdir -p "$raw" 2>/dev/null || exec "$cli" "$@"',
     'out="$raw/${LAYERFS_LOGS_TAG//[^A-Za-z0-9._-]/_}"',
+    'printf \'%s\\n\' "$LAYERFS_LOGS_TAG" > "$out.tag" 2>/dev/null || exec "$cli" "$@"',
     // Named pipes, not `>(…)`: DSH's command sandbox denies /dev/fd. The CLI runs in the
     // background with stdin given explicitly (an async command's stdin is /dev/null
     // otherwise), so signals can be forwarded to it.

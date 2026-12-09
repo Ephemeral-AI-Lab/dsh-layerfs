@@ -4,9 +4,7 @@
  * parts holding the native rows added since (concatenated in manifest order
  * they are the exact log), and the sidecar is `layerfs.json` without its
  * receipts plus `invocations.jsonl` / `invocations.<line>.jsonl`, one receipt
- * per line, and the binding events (`bindings.jsonl` / `bindings.<line>.jsonl`,
- * docs/specs/workspace-bindings.md §7) once a session has any, with
- * machine-local Workspace paths made portable. A save writes only what was added; a stream is rewritten as one
+ * per line. Version 4 keeps no binding-event stream. A save writes only what was added; a stream is rewritten as one
  * base file when its archived prefix changed or its parts outgrow the base.
  * Local logs are authoritative; archive progress advances only after confirmed
  * saves. Version-2 (one native file) and version-1 segmented archives remain
@@ -18,7 +16,6 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
 import { mergeInvocations, withoutTraceContext } from '../layerfs/tracing.ts'
-import { portableEvent } from '../../shared/bindings.ts'
 import { CliError, pages } from '../layerfs/cli.ts'
 import { HOST_MACHINE } from '../layerfs/machine-records.ts'
 import type { LayerfsSessions } from './service.ts'
@@ -81,9 +78,9 @@ export function planStream(stem: Stream, lines: readonly string[], mark: StreamM
 }
 
 /**
- * Version-3 archive checksum: the native log, the sidecar without its receipts
- * or archive progress, the receipts, and the binding events when the archive
- * has them (an archive without them keeps its three-part checksum).
+ * Archive checksum: the native log, the sidecar without its receipts or
+ * archive progress, the receipts, and (only while checking a version-3 archive)
+ * its binding-event bytes. Version 4 writes no binding-event stream.
  */
 const archiveDigest = (logDigest: string, rest: any, invocationsDigest: string, bindingsDigest?: string) =>
   sha(JSON.stringify([logDigest, sha(JSON.stringify({ ...rest, archive: undefined })), invocationsDigest, ...(bindingsDigest !== undefined ? [bindingsDigest] : [])]))
@@ -214,9 +211,6 @@ export class SessionStore {
       ...events!.map((event: any) => JSON.stringify(sessionFormatCatalog.encodeCurrentEvent(event))),
     ]
     const invocationLines = (Array.isArray(invocations) ? invocations : []).map((row: any) => JSON.stringify(row))
-    // Binding events travel as a third stream once the session has any; Workspace paths become `<local path>`.
-    const bindingRows: any[] = await records.readBindingEvents(sessionId).catch(() => [])
-    const bindingLines = bindingRows.map((row: any) => JSON.stringify(portableEvent(row)))
     // Only a confirmed save (one with a digest) continues an archive; a state
     // left by a failed first save is retried as a first save.
     const confirmed = state?.digest ? state : undefined
@@ -231,23 +225,21 @@ export class SessionStore {
           throw new CliError('ArchiveConflict', 'The project archive differs from the last confirmed save, possibly after restore or another writer. Local history is retained; reconcile the archive before saving again.')
         }
       }
-      const v3 = remote?.version === 3
+      const v3 = remote?.version === 3 || remote?.version === 4
       const marks = v3 ? confirmed?.streams : undefined
       const log = planStream('session', logLines, marks?.log, v3 ? piecesOf(remote, 'session') : undefined)
       const receipts = planStream('invocations', invocationLines, marks?.invocations, v3 ? piecesOf(remote, 'invocations') : undefined)
-      const events = bindingLines.length ? planStream('bindings', bindingLines, marks?.bindings, v3 && Array.isArray(remote.bindings) && remote.bindings.length ? piecesOf(remote, 'bindings') : undefined) : undefined
-      const digest = archiveDigest(log.mark.digest, rest, receipts.mark.digest, events?.mark.digest)
+      const digest = archiveDigest(log.mark.digest, rest, receipts.mark.digest)
       if (confirmed?.digest === digest && !confirmed.error) return
       const manifest = {
-        version: 3, kind: 'dsh-session', sessionId, project, projectId: records.projectIdOf(sessionId), header,
+        version: 4, kind: 'dsh-session', sessionId, project, projectId: records.projectIdOf(sessionId), header,
         inheritedEventCount, title, codeBranch, bindingKind: binding.kind, ...(binding.parent ? { sharedParent: binding.parent } : {}),
-        count: at, log: log.pieces, invocations: receipts.pieces, ...(events ? { bindings: events.pieces } : {}), checkpoints, digest, updatedAt: Date.now(),
+        count: at, log: log.pieces, invocations: receipts.pieces, checkpoints, digest, updatedAt: Date.now(),
       }
       const changes: any[] = [
         ...(confirmed ? [] : [{ op: 'mkdir', path: DIR }]),
         ...log.changes,
         ...receipts.changes,
-        ...(events?.changes ?? []),
         { op: 'write', path: `${DIR}/layerfs.json`, content: JSON.stringify(rest) + '\n' },
         { op: 'write', path: `${DIR}/manifest.json`, content: JSON.stringify(manifest) + '\n' },
       ]
@@ -270,7 +262,7 @@ export class SessionStore {
       if (!saved) await withoutTraceContext(() => this.lfs.file.apply(project, branch, changes, { message: `dsh session ${compact(sessionId).slice(0, 8)}: events ${from}..${at} (${bytes} bytes)` }))
       // An existing identical save holds the same content in its own layout: the
       // marks stay valid, and the next save reads its file list from its manifest.
-      const streams = { log: log.mark, invocations: receipts.mark, ...(events ? { bindings: events.mark } : {}) }
+      const streams = { log: log.mark, invocations: receipts.mark }
       this.sessions.state.update((s) => { s.mirror[sessionId] = { project, branch, count: at, segments: log.pieces.map(({ file, from, to }) => ({ file, from, to })), streams, updatedAt: Date.now(), digest } })
       await records.updateSidecar(sessionId, (value: any) => { value.title = sidecar.title; value.bindingKind = binding.kind; if (binding.parent) value.sharedParent = binding.parent; value.codeBranch = codeBranch; value.checkpoints = checkpoints; value.archive = sidecar.archive })
       // This process just wrote a manifest: the next list must see it, not a memo.
@@ -537,8 +529,8 @@ export class SessionStore {
     let header = manifest.header
     let inheritedEventCount = manifest.inheritedEventCount ?? 0
     let sidecar: any
-    let streams: { log: StreamMark, invocations: StreamMark, bindings?: StreamMark } | undefined
-    let bindingEvents: any[] = []
+    let streams: { log: StreamMark, invocations: StreamMark } | undefined
+    let bindingsDigest: string | undefined
     const restoreLog = (text: string) => {
       const lines = text.split('\n').filter((line) => line.trim())
       const restore = sessionFormatCatalog.createRestore(JSON.parse(lines.shift()!), { recovery: 'strict', validation: 'current' })
@@ -548,7 +540,7 @@ export class SessionStore {
       events = [...artifact.events]
       inheritedEventCount = artifact.inheritedEventCount
     }
-    if (manifest.version === 3) {
+    if (manifest.version === 3 || manifest.version === 4) {
       // Each stream is its files concatenated in manifest order, checked line by line.
       const stream = async (name: Stream) => {
         let text = ''
@@ -562,18 +554,17 @@ export class SessionStore {
       }
       const logText = await stream('session')
       const invocationsText = await stream('invocations')
-      const bindingsText = Array.isArray(manifest.bindings) && manifest.bindings.length ? await stream('bindings') : undefined
+      const bindingsText = manifest.version === 3 && Array.isArray(manifest.bindings) && manifest.bindings.length ? await stream('bindings') : undefined
       restoreLog(logText)
       const rest = JSON.parse(await read(`${DIR}/layerfs.json`))
       if (rest.sessionId !== sessionId || rest.project !== project) throw new CliError('InvalidInput', 'The stored annotations name another session or project')
       const lines = { log: logText.split('\n').length - 1, invocations: invocationsText ? invocationsText.split('\n').length - 1 : 0 }
       streams = {
         log: { lines: lines.log, digest: sha(logText) }, invocations: { lines: lines.invocations, digest: sha(invocationsText) },
-        ...(bindingsText !== undefined ? { bindings: { lines: bindingsText ? bindingsText.split('\n').length - 1 : 0, digest: sha(bindingsText) } } : {}),
       }
-      if (manifest.digest !== archiveDigest(streams.log.digest, rest, streams.invocations.digest, streams.bindings?.digest)) throw new CliError('InvalidInput', 'The archived session checksum does not match its manifest')
+      if (bindingsText !== undefined) bindingsDigest = sha(bindingsText)
+      if (manifest.digest !== archiveDigest(streams.log.digest, rest, streams.invocations.digest, bindingsDigest)) throw new CliError('InvalidInput', 'The archived session checksum does not match its manifest')
       sidecar = { ...rest, invocations: invocationsText.split('\n').filter(Boolean).map((line) => JSON.parse(line)) }
-      bindingEvents = bindingsText ? bindingsText.split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []
     } else if (manifest.version === 2) {
       const text = await read(`${DIR}/session.jsonl`)
       restoreLog(text)
@@ -601,8 +592,6 @@ export class SessionStore {
     }
     // Receipts merge by id (local ones are kept, incoming ones marked imported); other fields as stored.
     if (sidecar) await records.updateSidecar(sessionId, (value: any) => { const local = value.invocations; Object.assign(value, sidecar); value.invocations = mergeInvocations(local, sidecar.invocations) })
-    // Binding events merge by id: an imported event keeps its id, local ones stay.
-    if (bindingEvents.length) await records.mergeBindingEvents(sessionId, bindingEvents)
     const scratch = join(anchor, sessionId)
     mkdirSync(scratch, { recursive: true })
     // The session keeps its code branch and checkpoints; a new Sandbox mounts that branch on first use.

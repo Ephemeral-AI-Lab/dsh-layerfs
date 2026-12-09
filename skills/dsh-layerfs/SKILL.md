@@ -35,7 +35,7 @@ Every bash call has these variables:
 | `DSH_LAYERFS_PROJECT` | The project, `<store>/<project>`, such as `shop/api` |
 | `DSH_LAYERFS_BRANCH` | The session Branch: the project as this conversation has it, and its saved history |
 | `DSH_LAYERFS_WS` | dsh's own Workspace, `<sandbox>:main`, which records the checkpoints. Leave it alone; its Sandbox part is the session Sandbox, where you mount Workspaces |
-| `DSH_LAYERFS_TRACE_CONTEXT` | Ties each call to this session and tool call. Keep it: never `env -i` or override it |
+| `DSH_LAYERFS_CALLER`, `DSH_LAYERFS_TAG` | Name this session (the caller LayerFS records) and this tool call (the log tag). Keep them: never `env -i` or override them |
 
 The runtime context names the project and its machine. There is nothing to install,
 import or configure: no `LAYERFS_HOME`, no `npm install`, no Store, no machine.

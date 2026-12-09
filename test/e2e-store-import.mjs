@@ -85,7 +85,7 @@ try {
   const exec = invocations.find((row) => row.operation === 'workspace.exec' && row.origin === 'tool')
   assert.ok(exec?.toolCallId, 'managed CLI invocation has exact tool provenance')
   assert.deepEqual(exec.versions, [], 'workspace.exec receives no checkpoint links')
-  assert.ok(Number.isFinite(exec.at) && Number.isFinite(exec.ms) && exec.tag === `dsh:${placed1.sessionId}:${exec.id}`, 'the receipt carries its time and tag')
+  assert.ok(Number.isFinite(exec.at) && Number.isFinite(exec.ms) && exec.tag === `${exec.toolCallId}:${exec.id}` && exec.caller === `dsh_${placed1.sessionId}`, 'the receipt carries its time, caller and tag')
   assert.deepEqual(exec.argv?.slice(0, 2), ['workspace', 'exec'], 'the receipt carries its redacted argv')
   assert.ok(!JSON.stringify(invocations).includes(src), 'no machine-local path in a receipt')
   assert.ok(invocations.some((row) => row.operation === 'workspace.commit' && row.origin === 'host' && row.versions.some((v) => v.effect === 'created')), 'turn save has its own host checkpoint receipt')
@@ -123,7 +123,7 @@ try {
   const importedReceipts = await receiptsOf(B, sid)
   assert.ok(importedReceipts.some((row) => row.id === exec.id), 'portable sidecar preserves invocation identities')
   step('B: the Logs view shows the imported session from its receipts')
-  const receiptLog = await B.op('logs.list', { tag: `dsh:${sid}:`, limit: 1000 })
+  const receiptLog = await B.op('logs.list', { by: `dsh_${sid}`, limit: 1000 })
   const execLine = receiptLog.lines.find((line) => line.tag === exec.tag)
   console.log({ lines: receiptLog.lines.length, sources: [...new Set(receiptLog.lines.map((line) => line.source ?? 'log'))] })
   // The two servers read one call log (LayerFS's own: they share the home), so A's lines are B's too.

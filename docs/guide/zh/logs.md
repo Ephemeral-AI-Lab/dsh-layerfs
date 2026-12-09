@@ -43,7 +43,7 @@
 这个列表回答的是“LayerFS 做了什么、为谁做的、成功了没有”。页面读取的是 LayerFS 自己为这个主目录记的
 调用日志（`home log`），凡是使用这个主目录的客户端都会往里写（DSH、LayerFS Connect、终端、脚本）。
 如果运行时还没有 `home log`，页面就读插件的替代日志（`trace/calls.jsonl`），里面只有 DSH 发起的调用。
-一行就是一次调用；DSH 给自己的每次调用打上 `dsh:<session>:<receipt>` 标签，主机据此在这一行标出
+一行就是一次调用；DSH 用调用者（caller）`dsh_<session>`（子智能体为 `dsh_<root>_agent_<sub>`）标明会话，并给每次调用打上 `<tool call>:<receipt>` 标签，主机据此在这一行标出
 会话标题、轮次和检查点。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
@@ -81,7 +81,7 @@
 | **详情**（Details）（3） | **开始时间**（Started）、**耗时**（Duration）、**客户端**（Client）、**结果**（Outcome）、**结果类型**（Result，`committed`）、**保存的版本**（Saved version，**新建**（created）/ **无变化**（unchanged）/ **引用**（references），以及完整 id）、**标签**（Tag）、**会话**（Session，标题、轮次和检查点） | 版本和标签旁边各有 **复制**（Copy） | — | |
 | **打开会话**（Open session）（4） | | 按下 → 打开那个对话 | — | 只有 DSH 发起的调用才有 |
 | **此检查点的调用**（Calls of this checkpoint）/ **带此标签的调用**（Calls with this tag）（5） | | 按下 → 表格只显示带这个标签的调用 | `home log --tag` (读取) | |
-| **此会话的调用**（Calls of this session）（6） | | 按下 → 表格只显示这个会话的调用 | `home log --tag dsh:<session>:` (读取) | |
+| **此会话的调用**（Calls of this session）（6） | | 按下 → 表格只显示这个会话的调用 | `home log --by dsh_<session>_` (读取) | |
 | **输出**（Output） | **退出码**（Exit code）、**stdout** 和 **stderr** 的大小，每个流都有 **复制**（Copy），JSON 会标出来；被拒绝的调用显示错误码、消息、**修复：**（Fix:）和 **拒绝详情**（Refusal details） | 输出读不出来时有 **重试**（Retry） | `logs.output`（没有 LayerFS 调用：DSH 为自己发起的调用保留的输出） | **正在读取输出…**（Loading output…）；**此调用没有输出。**（The call printed nothing.）；**已截断：…**（Truncated: …） |
 
 手机上，调用详情是一张全高面板：占满整个面板，头部的控件留在顶部，内容在下面滚动，

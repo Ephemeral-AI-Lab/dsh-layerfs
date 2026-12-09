@@ -9,8 +9,10 @@ import { openStorage } from '../projects/navigation.ts'
 
 /** What the page should show when it opens. */
 export interface LogsRequest {
-  /** Exact `dsh:<session>:<receipt>` tag, or a prefix ending in `:`. */
+  /** Exact `<step>:<receipt>` tag, or a prefix ending in `:` (`<toolCallId>:`, `host.checkpoint:`). */
   readonly tag?: string
+  /** D0 caller filter: this session and its subagents (`dsh_<root>_`). */
+  readonly by?: string
 }
 
 let pending: LogsRequest | undefined

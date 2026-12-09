@@ -11,7 +11,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { parseTag, type LogsOutputAnswer } from '../../shared/logs.ts'
+import { parseDshCaller, receiptOfTag, type LogsOutputAnswer } from '../../shared/logs.ts'
 import type { TrajectoryAnswer, TrajectoryDetail } from '../../shared/trajectory.ts'
 import type { ViewProps } from './FileViews.tsx'
 import type { Translate } from './locale.ts'
@@ -29,7 +29,7 @@ interface Entry { key: string, events: MapEvent[], tool?: ToolRef }
 
 /** Receipt id → the tool call that made it, per session, read once per growth of the calls. */
 function useToolCalls(api: ViewProps['api'], events: readonly MapEvent[]) {
-  const sessions = [...new Set(events.map((e) => parseTag(e.tag)?.sessionId).filter((id): id is string => !!id))].sort()
+  const sessions = [...new Set(events.map((e) => parseDshCaller(e.caller)?.sessionId).filter((id): id is string => !!id))].sort()
   const key = `${sessions.join('|')}#${events.filter((e) => e.tag).length}`
   const [byReceipt, setByReceipt] = useState<Map<string, ToolRef>>(new Map())
   useEffect(() => {
@@ -79,7 +79,7 @@ export function WorkspaceTerminal({ api, t, events: all, wsName, agentName, lane
   const entries = useMemo(() => {
     const out: Entry[] = []
     for (const e of events) {
-      const receipt = parseTag(e.tag)?.receiptId
+      const receipt = receiptOfTag(e.tag)
       const tool = receipt ? tools.get(receipt) : undefined
       const last = out.at(-1)
       if (tool && last?.tool && last.tool.sessionId === tool.sessionId && last.tool.seq === tool.seq) last.events.push(e)
@@ -149,7 +149,7 @@ export function WorkspaceTerminal({ api, t, events: all, wsName, agentName, lane
         )
       })}
       {running.map((r) => {
-        const agent = parseTag(r.tag)?.sessionId
+        const agent = parseDshCaller(r.caller)?.sessionId
         return (
           <div key={r.execId} className={css.entry} data-running={r.execId} style={agent ? { ['--lane' as string]: laneOf(agent) } : undefined}>
             <div className={css.meta}><span className={css.who}>{agent ? agentName(agent) : t('wsOtherClient')}</span>{r.started ? <time dateTime={new Date(r.started).toISOString()}>{at(r.started)}</time> : null}<span>{t('wsRunningNow')}</span></div>

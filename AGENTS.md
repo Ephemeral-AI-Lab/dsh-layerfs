@@ -112,12 +112,16 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
     the Scratch folder `<state>/scratch` with a `<session>/` scratch folder per project session, checkpoints,
     LayerFS session store (mirror, discover, import, sync)
   - `sessions/record-store.ts` the `layerfsRecords` service: owners and deletion records in
-    `<state>/sessions/index.json`, the project catalog, and `binding.json` + `calls.jsonl` +
-    `bindings.jsonl` in `<state>/sessions/<id>/`; reached through `SessionRecords` (`sessions/records.ts`).
-    DSH's stock persistence keeps every log; `sessions/layout3.ts` moved layout-2 logs there once
+    `<state>/sessions/index.json`, the project catalog, and `binding.json` (with the one
+    checkpoint list) + `calls.jsonl` in `<state>/sessions/<id>/`; reached through `SessionRecords`
+    (`sessions/records.ts`). DSH's stock persistence keeps every log; `sessions/layout3.ts` moved
+    layout-2 logs there once, and `sessions/layout4.ts` removes the retired binding-event files and
+    the checked layout-2 leftovers
   - `folder.ts` the LayerFS folder, home and state resolution (`dsh.json` with the install id and `layout`)
+  - `layerfs/caller.ts` who a call is (`LAYERFS_CALLER`): `dsh_<root>`, `dsh_<root>_agent_<sub>`
+    for a subagent, `dsh-admin` outside sessions
   - `layerfs/tracing.ts` execution-scoped receipts: one receipt id and log tag
-    (`LAYERFS_LOGS_TAG=dsh:<sessionId>:<receiptId>`) per call, SDK receipts, the managed
+    (`LAYERFS_LOGS_TAG=<toolCallId>:<receiptId>`, host work `host.<kind>:<receiptId>`) per call, SDK receipts, the managed
     `bin/layerfs` wrapper (a bash script; LayerFS writes the call log line, outputs teed to
     `<state>/trace/outputs/raw/`), receipts rebuilt from tagged `home log` lines (no spool);
     `workspace.exec` never gets checkpoint links

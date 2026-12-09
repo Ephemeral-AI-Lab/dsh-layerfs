@@ -184,40 +184,6 @@ test('buildSandboxMap places calls on nodes and the replay clock', () => {
   assert.ok(model.duration > late.end)
 })
 
-test('binding events place Workspaces under their place (this computer, a Sandbox) without changing the calls', () => {
-  const agents = agentTree('root', byId)
-  const line = (at, argv, outcome = 'ok', ms = 10, dsh) => ({ v: 1, at, ms, client: 'cli', argv, outcome, ...(dsh ? { dsh } : {}) })
-  const calls = {
-    root: [line(1000, ['workspace', 'exec', 'host:feature', '<5 bytes>'], 'ok', 100)],
-    kid: [line(1500, ['workspace', 'exec', 'box:w2', '<3 bytes>']), line(4000, ['workspace', 'exec', '<redacted>', '<3 bytes>'], 'ok', 10, { target: { workspace: 'box:w2', branch: 'feature2' } })],
-  }
-  const ev = (id, at, kind, handle, place, extra = {}) => ({ v: 1, id, at, sessionId: 'root', kind, by: { origin: 'tool' }, workspace: { handle, name: handle.split(':')[1] }, place, ...extra })
-  const hostPlace = { kind: 'host', machine: 'macos-host', sandbox: 'host' }, boxPlace = { kind: 'sandbox', machine: 'lima1', sandbox: 'box' }
-  const bindings = [
-    ev('r:1', 900, 'mount', 'host:feature', hostPlace, { branch: 'feature', workspace: { handle: 'host:feature', id: 'ws-1', name: 'feature' } }),
-    ev('r:2', 1400, 'mount', 'box:w2', boxPlace, { branch: 'feature2', sessionId: 'kid' }),
-    ev('r:3', 3000, 'unmount', 'host:feature', hostPlace),
-  ]
-  const plain = buildSandboxMap(agents, null, calls)
-  const placed = buildSandboxMap(agents, null, calls, undefined, bindings)
-  // Without events the map is as before; with them, calls keep their order, timing and travel.
-  assert.equal(plain.mounts, undefined)
-  assert.deepEqual(placed.events.slice(0, 2).map((e) => [e.agent, e.start, e.end, e.ws, e.sandbox]), plain.events.slice(0, 2).map((e) => [e.agent, e.start, e.end, e.ws, e.sandbox]))
-  const box = (name) => placed.sandboxes.find((s) => s.name === name)
-  assert.equal(box('host').place, 'host'); assert.equal(box('host').machine, 'macos-host')
-  assert.equal(box('box').place, 'sandbox'); assert.equal(box('box').machine, 'lima1', 'the machine comes from the mount event')
-  assert.deepEqual(box('host').workspaces.map((w) => [w.id, w.wsId, w.place?.kind]), [['host:feature', 'ws-1', 'host']])
-  // A call whose words lost the handle attaches by its receipt target.
-  assert.equal(placed.events[2].ws, 'box:w2'); assert.equal(placed.events[2].branch, 'feature2')
-  const untargeted = buildSandboxMap(agents, null, { ...calls, kid: calls.kid.map(({ dsh, ...rest }) => rest) })
-  assert.equal(untargeted.events[2].ws, undefined, 'without a target the words decide, as before')
-  // Replay: between mount and unmount the Workspace is on its place; after, it is still drawn, not mounted (dashed).
-  assert.deepEqual(workspacesAt(placed, 2000).map((w) => [w.id, w.place.kind, w.mounted]), [['host:feature', 'host', true], ['box:w2', 'sandbox', true]])
-  assert.deepEqual(workspacesAt(placed, 3500).map((w) => [w.id, w.mounted]), [['host:feature', false], ['box:w2', true]])
-  assert.deepEqual(workspacesAt(placed, 500), [], 'nothing before its mount')
-  assert.deepEqual(workspacesAt(plain, 2000), [], 'no events: the call words decide')
-})
-
 test('replay pacing: every call gets one step, a long call holds the replay until a later call, folded reads list each read', () => {
   const agents = agentTree('root', byId)
   const line = (at, argv, ms = 5) => ({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok' })

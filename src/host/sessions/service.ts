@@ -25,6 +25,7 @@ import { initialState, type Binding, type Checkpoint, type SessionsState } from 
 import type { SessionStore } from './store.ts'
 import { localPersistence, SessionRecords } from './records.ts'
 import { withTraceContext, type Invocation } from '../layerfs/tracing.ts'
+import { callerFor } from '../layerfs/caller.ts'
 import { classifyStore, storeOf, type StoreHealth } from './availability.ts'
 import type { SessionFailure } from '../../shared/pg-failure.ts'
 import { branchFields, type BranchFields } from '../../shared/session-branch.ts'
@@ -32,8 +33,6 @@ import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { HOST_MACHINE, isHostName, machineRows } from '../layerfs/machine-records.ts'
 import { legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
 import { featuresOf } from '../routes/util.ts'
-import { randomUUID } from 'node:crypto'
-import { foldOwn, type BindingEvent, type BindingReason } from '../../shared/bindings.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
 const SCRATCH_README = `# Scratch
@@ -142,12 +141,6 @@ export interface SessionView {
   readonly archive: { localCount: number, savedCount: number, updatedAt?: number, error?: string } | null
   /** Opt-in (`debug: true`): where an observed read spent its time. */
   readonly timing?: SessionViewTiming
-  /**
-   * The binding events of the session and of the subagents sharing its
-   * Workspace, oldest first (docs/specs/workspace-bindings.md §4); empty for a
-   * session that has none (an older one: readers fall back to the call words).
-   */
-  readonly bindings?: readonly BindingEvent[]
 }
 
 /** Whether a session has not started its first turn (its preset can still change). */
@@ -499,6 +492,10 @@ export class LayerfsSessions extends Service {
     return !!this.state.read().pending[sessionId] && !this.checkpoints(sessionId).length
   }
 
+  /** The one in-memory copy of each session's checkpoint list; `binding.json` is its durable copy. */
+  private checkpointCacheMap?: Map<string, Checkpoint[]>
+  private get checkpointCache(): Map<string, Checkpoint[]> { return (this.checkpointCacheMap ??= new Map()) }
+
   // ------------------------------------------------------------- binding
 
   binding(sessionId: string): Binding | undefined { return this.state.read().sessions[sessionId] }
@@ -512,7 +509,21 @@ export class LayerfsSessions extends Service {
     const state = this.state.read()
     return !!state.sessions[sessionId] || !!state.pending[sessionId] || !!this.ctx.sessions?.get?.(sessionId as never)
   }
-  checkpoints(sessionId: string): Checkpoint[] { return this.state.read().checkpoints[sessionId] ?? [] }
+  checkpoints(sessionId: string): Checkpoint[] {
+    const cached = this.checkpointCache.get(sessionId)
+    if (cached) return cached
+    // `binding.json` is the one durable checkpoint list (layout 4). Read it
+    // synchronously: its writers are this process's synchronous sidecar updates.
+    try {
+      const path = join(this.ctx.layerfs.state, 'sessions', sessionId, 'binding.json')
+      const value = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
+      if (Array.isArray(value?.checkpoints)) {
+        this.checkpointCache.set(sessionId, value.checkpoints)
+        return value.checkpoints
+      }
+    } catch { /* fall back to a pre-migration in-memory copy */ }
+    return this.state.read().checkpoints[sessionId] ?? []
+  }
 
   /**
    * Clear an owner's remembered reads: a saved binding (a mount, a detach, an
@@ -594,7 +605,7 @@ export class LayerfsSessions extends Service {
   private observedRevision(sessionId: string, ownerId: string, binding: Binding | null | undefined): string {
     const records = this.records
     const state = this.state.read()
-    const checkpoints = state.checkpoints[ownerId] ?? []
+    const checkpoints = this.checkpoints(ownerId)
     const last = checkpoints[checkpoints.length - 1]
     const mirror = state.mirror[ownerId]
     const live = this.ctx.sessions?.get?.(sessionId as never) as any
@@ -641,36 +652,34 @@ export class LayerfsSessions extends Service {
   }
 
   private async record(sessionId: string, checkpoint: Checkpoint): Promise<void> {
-    this.state.update((s) => { (s.checkpoints[sessionId] ??= []).push(checkpoint) })
-    await this.persistMetadata(sessionId)
+    const next = [...this.checkpoints(sessionId), checkpoint]
+    this.checkpointCache.set(sessionId, next)
+    await this.persistMetadata(sessionId, next)
     this.ctx.layerfs.emit('layerfs-checkpoint', { sessionId, checkpoint })
   }
 
-  private async persistMetadata(sessionId: string): Promise<void> {
+  private async persistMetadata(sessionId: string, checkpoints?: Checkpoint[]): Promise<void> {
     const records = this.records
     await records.updateSidecar(sessionId, (sidecar: any) => {
       const binding = this.binding(sessionId)
       sidecar.codeBranch = binding?.kind === 'shared' && binding.parent ? this.binding(binding.parent)?.branch : binding?.branch
       sidecar.bindingKind = binding?.kind
       sidecar.sharedParent = binding?.kind === 'shared' ? binding.parent : undefined
-      sidecar.checkpoints = this.checkpoints(sessionId)
+      sidecar.checkpoints = checkpoints ?? this.checkpoints(sessionId)
     })
   }
 
   /**
    * Run host calls in `sessionId`'s trace context: each call gets a receipt
-   * (and the log tag `dsh:<sessionId>:<receipt>`); `onInvocation` sees each
+   * (and the log tag `host.<kind>:<receipt>`); `onInvocation` sees each
    * receipt before it is recorded, even when recording fails.
    */
-  private hostOperation<T>(sessionId: string, project: string, turn: number | undefined, run: () => Promise<T>, onInvocation?: (invocation: Invocation) => void): Promise<T> {
+  private hostOperation<T>(sessionId: string, project: string, kind: string, turn: number | undefined, run: () => Promise<T>, onInvocation?: (invocation: Invocation) => void): Promise<T> {
+    const bound = this.binding(sessionId)
+    const root = bound?.kind === 'shared' && bound.parent ? bound.parent : sessionId
     return withTraceContext({
-      origin: 'host', sessionId, project, workspace: this.binding(sessionId)?.ws, turn,
+      origin: 'host', sessionId, project, workspace: bound?.ws, turn, caller: callerFor(sessionId, root), hostKind: kind,
       record: async (invocation) => {
-        // The host's own Sandbox: its machine is the binding's (the session's mount
-        // event lands after the call that made it, so it cannot complete this target).
-        const place = invocation.target?.place
-        const bound = this.mounting?.get(sessionId) ?? this.binding(sessionId)
-        if (place?.kind === 'sandbox' && !place.machine && place.sandbox && bound?.sandbox === place.sandbox) place.machine = bound.machine ?? HOST_MACHINE
         onInvocation?.(invocation)
         if (this.records.supports('recordInvocation')) {
           await this.records.recordInvocation(invocation)
@@ -694,43 +703,10 @@ export class LayerfsSessions extends Service {
    */
   private async tracedCall<T>(sessionId: string, project: string, operation: string, run: () => Promise<T>): Promise<{ value: T, receipt?: string }> {
     let receipt: string | undefined
-    const value = await this.hostOperation(sessionId, project, undefined, run, (invocation) => {
+    const value = await this.hostOperation(sessionId, project, 'close', undefined, run, (invocation) => {
       if (invocation.operation === operation && invocation.outcome === 'success') receipt = invocation.id
     })
     return { value, ...(receipt ? { receipt } : {}) }
-  }
-
-  /** A session's own binding events (docs/specs/workspace-bindings.md), oldest first; empty when none or unreadable. */
-  async bindingEvents(sessionId: string): Promise<BindingEvent[]> {
-    return await this.records.readBindingEvents(sessionId).catch(() => [])
-  }
-
-  /** The events of `ownerId` and of the subagents sharing its Workspace, oldest first (what the views fold). */
-  async treeBindingEvents(ownerId: string): Promise<BindingEvent[]> {
-    const ids = [ownerId, ...Object.values(this.state.read().sessions).filter((b) => b.kind === 'shared' && b.parent === ownerId).map((b) => b.sessionId)]
-    const all = (await Promise.all(ids.map((id) => this.bindingEvents(id)))).flat()
-    return all.length > 1 ? all.sort((a, b) => a.at - b.at) : all
-  }
-
-  /**
-   * Append one host-made binding event to `sessionId`'s `layerfs/bindings.jsonl`.
-   * Never throws: the event records the session's work, and failing to write it
-   * must not fail that work.
-   */
-  private async bindingEvent(sessionId: string, event: Partial<BindingEvent> & Pick<BindingEvent, 'kind'>): Promise<void> {
-    const records = this.records
-    if (!records.supports('recordBindingEvent')) return
-    const full: BindingEvent = { v: 1, id: `h:${randomUUID().replaceAll('-', '')}`, at: Date.now(), sessionId, by: { origin: 'host' }, ...event }
-    try {
-      if (await records.recordBindingEvent(full)) this.ctx.layerfs.emit('layerfs-session', { sessionId })
-    } catch (error: any) {
-      this.ctx.logger('layerfs').warn('session %s: binding event %s not recorded: %s', sessionId, event.kind, error?.message ?? error)
-    }
-  }
-
-  /** The place of a session's own Sandbox (records layout 4 mounts every own Workspace with `--sandbox`). */
-  private ownPlace(binding: Binding): NonNullable<BindingEvent['place']> {
-    return { kind: 'sandbox', machine: binding.machine ?? HOST_MACHINE, sandbox: binding.sandbox! }
   }
 
   /** The refusal a PostgreSQL placement without a single attached machine gets (nothing is guessed). */
@@ -802,10 +778,6 @@ export class LayerfsSessions extends Service {
     // not answering, unresolved) is removed and a fresh one made, never resumed or repaired in place.
     if (!observed || observed.state === 'broken') {
       if (observed) await this.lfs.sandbox.remove(sandbox, { force: true }).catch(() => {})
-      // The session's Workspace went with its Sandbox: record that once, while its events still have it mounted.
-      if (foldOwn(await this.bindingEvents(sessionId)).ws === handle) {
-        await this.bindingEvent(sessionId, { kind: 'unmount', reason: 'sandbox-gone', own: true, project, branch, workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding) })
-      }
       const machine = binding.machine ?? HOST_MACHINE
       const on = !isHostName(machine) ? { machine } : {}
       // records layout 4: an environment bound to no project, on the session's machine (LayerFS's
@@ -820,20 +792,13 @@ export class LayerfsSessions extends Service {
     // below. Its Branch keeps every checkpoint; only the leftover's overlay goes (owner, 2026-12-09).
     const existing = (observed.workspaces ?? []).find((w: any) => w.workspace === handle)
     if (existing) {
-      const ended = await this.discardLeftover(sessionId, project, handle)
-      await this.bindingEvent(sessionId, { kind: 'unmount', reason: 'remount', own: true, outcome: 'ok', project, ...(existing.branch ? { branch: existing.branch } : {}), workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding), ...(ended.receipt ? { receipt: ended.receipt } : {}) })
+      await this.discardLeftover(sessionId, project, handle)
     }
-    const { value: mounted, receipt } = await this.tracedCall(sessionId, project, 'workspace.mount', () => environments
+    const { value: mounted } = await this.tracedCall(sessionId, project, 'workspace.mount', () => environments
       ? this.lfs.workspace.mount(project, branch, { sandbox, name: WS_NAME, detail: true })
       : this.lfs.workspace.mount(sandbox, branch, { name: WS_NAME, detail: true }))
     binding.base ??= mounted.commit ?? mounted.base_layer ?? null
     if (typeof mounted.workspace === 'string') binding.ws = mounted.workspace
-    const started = mounted.commit ?? mounted.base_layer ?? null
-    await this.bindingEvent(sessionId, {
-      kind: 'mount', own: true, outcome: 'ok', project, branch, base: typeof started === 'string' ? started : null,
-      workspace: { handle: typeof mounted.workspace === 'string' ? mounted.workspace : handle, ...(typeof mounted.id === 'string' && mounted.id ? { id: mounted.id } : {}), name: WS_NAME },
-      place: this.ownPlace(binding), ...(receipt ? { receipt } : {}),
-    })
     return onHost ? mounted.path : undefined
   }
 
@@ -907,7 +872,8 @@ export class LayerfsSessions extends Service {
         this.save({ sessionId, kind: 'project', project: place.project, projectId: records.projectIdOf(sessionId), anchor, ...selected,
           branch: metadata?.codeBranch, sandbox: metadata?.codeBranch ? sandboxOf(sessionId) : undefined,
           state: 'closed', executionState: 'inactive', createdAt: Date.now(), updatedAt: Date.now() })
-        if (metadata?.checkpoints) this.state.update((s) => { s.checkpoints[sessionId] ??= metadata.checkpoints })
+        // `binding.json` is the one checkpoint list (layout 4): what the sidecar read holds is the in-memory copy.
+        if (Array.isArray(metadata?.checkpoints) && !this.checkpointCache.has(sessionId)) this.checkpointCache.set(sessionId, metadata.checkpoints)
       }
       if (place.kind === 'project') await this.selectPreset(agent)
       return
@@ -916,7 +882,7 @@ export class LayerfsSessions extends Service {
       try {
         await this.validateExecutionIdentity(sessionId)
         if (place.kind === 'shared') return await this.bindShared(agent, place.parent, place.anchor, strict)
-        await this.hostOperation(sessionId, place.project, undefined, () => this.bindProject(agent, place.project, place.anchor, source))
+        await this.hostOperation(sessionId, place.project, 'bind', undefined, () => this.bindProject(agent, place.project, place.anchor, source))
       } catch (error: any) {
         const previous = this.binding(sessionId)
         this.ctx.logger('layerfs').warn('session %s: bind failed: %s', sessionId, error?.message ?? error)
@@ -946,10 +912,10 @@ export class LayerfsSessions extends Service {
     // From here on every LayerFS call is this session's host work, so run it in
     // the session's trace context: successful reads fold into its receipt
     // counter (no receipt), writes and refusals keep theirs, and each call
-    // carries `dsh:<sessionId>:` rather than the session-less `dsh:-:` tag.
+    // names the session's caller and a `host.bind:` tag rather than going untagged as `dsh-admin`.
     const project = this.binding(sessionId)?.project ?? (place.kind === 'project' ? place.project : undefined)
     if (!project) return await this.ensureBoundNow(agent, options)
-    await this.hostOperation(sessionId, project, undefined, () => this.ensureBoundNow(agent, options))
+    await this.hostOperation(sessionId, project, 'bind', undefined, () => this.ensureBoundNow(agent, options))
   }
 
   /** {@link ensureBound} once the session's place and project are known. */
@@ -1062,13 +1028,8 @@ export class LayerfsSessions extends Service {
       return
     }
     await this.records.migrateProject(agent.session, root.project as string | null)
-    const before = this.binding(sessionId)
     this.save({ sessionId, kind: 'shared', anchor, parent: root.sessionId, scratch: root.scratch, project: root.project, mount: root.mount, projectId: this.records.projectIdOf(sessionId), executionState: 'active', state: 'bound', createdAt: Date.now(), updatedAt: Date.now() })
     await this.persistMetadata(sessionId)
-    // A subagent works in its parent's Workspace: a bind that names it, `via` the parent, and no mount of its own.
-    if (before?.state !== 'bound' || before.parent !== root.sessionId) {
-      await this.bindingEvent(sessionId, { kind: 'bind', via: root.sessionId, project: root.project, ...(root.branch ? { branch: root.branch } : {}), ...(root.ws ? { workspace: { handle: root.ws, name: root.ws.slice(root.ws.indexOf(':') + 1) } } : {}), ...(root.sandbox ? { place: this.ownPlace(root) } : {}) })
-    }
     await this.moveTo(agent, root.scratch)
     await this.detach(sessionId)
   }
@@ -1083,7 +1044,7 @@ export class LayerfsSessions extends Service {
       if (!metadata?.codeBranch && !this.state.read().pending[sessionId] && agent.session.snapshotEvents(0).some((e: any) => e.type === 'turn/end')) {
         throw new CliError('RecoveryRequired', 'This project conversation has no saved file-context metadata; recover its LayerFS annotations before continuing')
       }
-      if (metadata?.checkpoints) this.state.update((s) => { s.checkpoints[sessionId] = metadata.checkpoints })
+      if (Array.isArray(metadata?.checkpoints)) this.checkpointCache.set(sessionId, metadata.checkpoints)
       if (metadata?.codeBranch) {
         existing = {
           sessionId, kind: 'project', project, anchor, scratch: '', branch: metadata.codeBranch,
@@ -1150,7 +1111,6 @@ export class LayerfsSessions extends Service {
     delete binding.failure
     delete binding.interruption
     this.save(binding)
-    if (existing?.state !== 'bound') await this.bindingEvent(sessionId, { kind: 'bind', own: true, project, branch: binding.branch!, ...(binding.ws ? { workspace: { handle: binding.ws, name: WS_NAME } } : {}), place: this.ownPlace(binding) })
     if (!this.checkpoints(sessionId).length) {
       await this.record(sessionId, {
         kind: 'base', turn: 0, seq: agent.session.seq, endSeq: agent.session.seq, commit: binding.from?.commit ?? binding.base ?? null, branch: binding.branch!,
@@ -1197,7 +1157,7 @@ export class LayerfsSessions extends Service {
     try {
       // The identity and status reads are this session's host reads: fold them
       // into its counter even though the save itself writes a receipt.
-      await this.hostOperation(sessionId, binding.project!, turn, async () => {
+      await this.hostOperation(sessionId, binding.project!, 'checkpoint', turn, async () => {
         await this.records.assertSessionIdentity(sessionId)
         // 2.0 `workspace status --detail`: `changes` (the first 20) and `changes_count`, `branch_moved`, `pending_merge`.
         // Always asked (its own budget skips KEPT_READS): the agent's `workspace exec` runs through
@@ -1207,12 +1167,12 @@ export class LayerfsSessions extends Service {
       const entries = Number(status?.changes_count ?? (Array.isArray(status?.changes) ? status.changes.length : 0)) || 0
       if (!entries && !status?.pending_merge && !status?.branch_moved && kind === 'turn') return undefined
       // Tagged with this session's own id: the session that owns the checkpoint.
-      const result = await this.hostOperation(sessionId, binding.project!, turn, () => this.lfs.workspace.commit(binding.ws!, { message, detail: true }), (invocation) => { receipt = invocation.id })
+      const result = await this.hostOperation(sessionId, binding.project!, 'checkpoint', turn, () => this.lfs.workspace.commit(binding.ws!, { message, detail: true }), (invocation) => { receipt = invocation.id })
       const commit = typeof result?.commit === 'string' ? result.commit : null
       // Agents change files with `file` calls and their own Workspaces' Commits, so the
       // session Branch often moved while this Workspace changed nothing: count what moved.
       const changed = result?.unchanged !== true ? Math.max(entries, 1)
-        : status?.branch_moved && commit ? await this.hostOperation(sessionId, binding.project!, turn, () => this.pathsChanged(binding.project!, status.commit ?? status.base_layer, commit)) : 0
+        : status?.branch_moved && commit ? await this.hostOperation(sessionId, binding.project!, 'checkpoint', turn, () => this.pathsChanged(binding.project!, status.commit ?? status.base_layer, commit)) : 0
       checkpoint = { kind, turn, seq, commit, branch: binding.branch!, changed, message, at: Date.now(), ...(receipt ? { receipt } : {}) }
     } catch (error: any) {
       // Conflict markers or an uncertain outcome: never retry blindly; the panel shows it.
@@ -1234,12 +1194,11 @@ export class LayerfsSessions extends Service {
 
   /** `turn/end` seen: complete the turn's checkpoint with its boundary seq. */
   markTurnEnd(sessionId: string, turn: number, seq: number): void {
-    const list = this.state.read().checkpoints[sessionId]
-    if (!list?.some((c) => c.kind === 'turn' && c.turn === turn && c.endSeq === undefined)) return
-    this.state.update((s) => {
-      for (const c of s.checkpoints[sessionId] ?? []) if (c.kind === 'turn' && c.turn === turn && c.endSeq === undefined) c.endSeq = seq
-    })
-    void this.persistMetadata(sessionId).catch((e) => this.ctx.logger('layerfs').warn('persist checkpoint boundary: %s', String(e)))
+    const list = this.checkpoints(sessionId).map((c) => ({ ...c }))
+    this.checkpointCache.set(sessionId, list)
+    if (!list.some((c) => c.kind === 'turn' && c.turn === turn && c.endSeq === undefined)) return
+    for (const c of list) if (c.kind === 'turn' && c.turn === turn && c.endSeq === undefined) c.endSeq = seq
+    void this.persistMetadata(sessionId, list).catch((e) => this.ctx.logger('layerfs').warn('persist checkpoint boundary: %s', String(e)))
   }
 
   /**
@@ -1266,13 +1225,12 @@ export class LayerfsSessions extends Service {
       // and it claims no Workspace until the mount succeeds.
       const forked: Binding = { ...binding, branch, restores: generation, base: undefined, mount: undefined, ws: undefined, state: 'closed', executionState: 'activating', error: undefined, interruption: undefined }
       this.save(forked)
-      await this.bindingEvent(sessionId, { kind: 'rebind', own: true, project: binding.project, branch, from: { branch: target.branch ?? binding.branch ?? 'main', commit }, by: { origin: 'host', turn: this.lastTurn(sessionId) } })
       await this.record(sessionId, {
         kind: 'restore', turn: target.turn, seq: session?.seq ?? 0, endSeq: session?.seq ?? 0, commit,
         branch, changed: 0, at: Date.now(), message: `Restored files to ${target.kind === 'base' ? 'the start' : `turn ${target.turn}`}`,
         ...(receipt ? { receipt } : {}),
       })
-      await this.endOwnWorkspace(binding, 'restore')
+      await this.endOwnWorkspace(binding)
       const next: Binding = { ...forked, ws: binding.ws ?? `${binding.sandbox}:${WS_NAME}`, state: 'bound', executionState: 'active' }
       next.mount = await this.mountOrFail(forked, next)
       this.save(next)
@@ -1295,33 +1253,28 @@ export class LayerfsSessions extends Service {
   private async mountOrFail(forked: Binding, next: Binding): Promise<string | undefined> {
     try { return await this.mount(next) } catch (error: any) {
       this.save({ ...forked, state: 'failed', executionState: 'interrupted', error: `Mounting the project files failed: ${errorOf(error).message}. A new message mounts them again.` })
-      // The one refusal that changes the binding (spec §4): recorded as a failed unmount.
-      const handle = next.ws ?? `${next.sandbox}:${WS_NAME}`
-      await this.bindingEvent(next.sessionId, { kind: 'unmount', reason: 'failed', outcome: 'refused', code: errorOf(error).code, own: true, project: next.project, branch: next.branch, workspace: { handle, name: WS_NAME }, ...(next.sandbox ? { place: this.ownPlace(next) } : {}) })
       throw error
     }
   }
 
   /**
    * End the session's own Workspace before it is mounted on a new Branch
-   * (restore, branch): a discarding unmount whose success is a `unmount` event
-   * (Workspaces are cheap; restore saved its changes first). Its failure is
-   * ignored as before; the fresh mount that follows discards it then.
+   * (restore, branch): a discarding unmount (Workspaces are cheap; restore saved
+   * its changes first). Its failure is ignored as before; the fresh mount that
+   * follows discards it then.
    */
-  private async endOwnWorkspace(binding: Binding, reason: BindingReason): Promise<void> {
+  private async endOwnWorkspace(binding: Binding): Promise<void> {
     const handle = `${binding.sandbox}:${WS_NAME}`
-    const ended = await this.tracedCall(binding.sessionId, binding.project!, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, { discard: true, force: true })).catch(() => undefined)
-    if (ended) await this.bindingEvent(binding.sessionId, { kind: 'unmount', reason, own: true, outcome: 'ok', project: binding.project, branch: binding.branch, workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding), ...(ended.receipt ? { receipt: ended.receipt } : {}) })
+    await this.tracedCall(binding.sessionId, binding.project!, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, { discard: true, force: true })).catch(() => undefined)
   }
 
   /** {@link forkAt} as a host operation of `sessionId`: answers the successful fork's receipt id. */
   private async tracedFork(sessionId: string, project: string, turn: number, branch: string, from: string, commit: string | null): Promise<string | undefined> {
     let receipt: string | undefined
-    const forked = await this.hostOperation(sessionId, project, turn, () => this.forkAt(project, branch, from, commit), (invocation) => {
+    const forked = await this.hostOperation(sessionId, project, 'fork', turn, () => this.forkAt(project, branch, from, commit), (invocation) => {
       if (invocation.operation === 'branch.fork' && invocation.outcome === 'success') receipt = invocation.id
     })
     const head = typeof forked.answer?.commit === 'string' ? forked.answer.commit : undefined
-    await this.bindingEvent(sessionId, { kind: 'fork', own: true, outcome: 'ok', project, branch, from: { branch: forked.from, commit }, ...(head ? { base: head } : {}), by: { origin: 'host', turn }, ...(receipt ? { receipt } : {}) })
     return receipt
   }
 
@@ -1372,17 +1325,15 @@ export class LayerfsSessions extends Service {
       // mount re-mounts it on the next message (which also records the base checkpoint).
       const forked: Binding = { ...bound, branch, restores: (bound.restores ?? 0) + 1, base: undefined, from: { session: sessionId, commit: start.commit, turn: target.turn }, mount: undefined, ws: undefined, state: 'closed', executionState: 'activating', error: undefined, interruption: undefined }
       this.save(forked)
-      await this.bindingEvent(child, { kind: 'rebind', own: true, project: start.project, branch, from: { branch: start.branch ?? 'main', commit: start.commit ?? null } })
       await this.persistMetadata(child)
-      await this.endOwnWorkspace(bound, 'restore')
+      await this.endOwnWorkspace(bound)
       const next: Binding = { ...forked, ws: bound.ws ?? `${bound.sandbox}:${WS_NAME}`, state: 'bound', executionState: 'active' }
       next.mount = await this.mountOrFail(forked, next)
       this.save(next)
-      this.state.update((s) => {
-        delete s.pending[child]
-        s.checkpoints[child] = [{ kind: 'base', turn: 0, seq: 0, endSeq: 0, commit: start.commit ?? next.base ?? null, branch, changed: 0, at: Date.now(), message: `Forked from turn ${target.turn}`, ...(receipt ? { receipt } : {}) }]
-      })
-      await this.persistMetadata(child)
+      this.state.update((s) => { delete s.pending[child] })
+      const baseCheckpoints: Checkpoint[] = [{ kind: 'base', turn: 0, seq: 0, endSeq: 0, commit: start.commit ?? next.base ?? null, branch, changed: 0, at: Date.now(), message: `Forked from turn ${target.turn}`, ...(receipt ? { receipt } : {}) }]
+      this.checkpointCache.set(child, baseCheckpoints)
+      await this.persistMetadata(child, baseCheckpoints)
       const agent = (this.ctx.get('agents' as never) as any)?.get?.(child)
       if (agent) await this.moveTo(agent, next.scratch)
     })
@@ -1525,12 +1476,8 @@ export class LayerfsSessions extends Service {
       if (!binding || binding.kind !== 'project' || binding.state !== 'bound' || !binding.sandbox) return
       const saved = await this.checkpoint(sessionId, 'idle', this.lastTurn(sessionId), reason === 'idle' ? 'Saved before the idle Sandbox closed' : 'Saved before closing')
       if (saved?.error) throw new CliError(saved.error.code, saved.error.message)
-      const removed = await this.tracedCall(sessionId, binding.project!, 'sandbox.remove', () => this.lfs.sandbox.remove(binding.sandbox!, { force: true }))
+      await this.tracedCall(sessionId, binding.project!, 'sandbox.remove', () => this.lfs.sandbox.remove(binding.sandbox!, { force: true }))
       this.save({ ...binding, state: 'closed', executionState: 'inactive', mount: undefined, ws: undefined })
-      // Removing the Sandbox ended its Workspace: the last unmount, then the close.
-      const handle = binding.ws ?? `${binding.sandbox}:${WS_NAME}`
-      await this.bindingEvent(sessionId, { kind: 'unmount', reason, own: true, outcome: 'ok', project: binding.project, branch: binding.branch, workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding), ...(removed.receipt ? { receipt: removed.receipt } : {}) })
-      await this.bindingEvent(sessionId, { kind: 'close', reason, own: true, project: binding.project, branch: binding.branch })
       this.store?.schedule(sessionId, 0)
     })
   }
@@ -1587,7 +1534,7 @@ export class LayerfsSessions extends Service {
     const state = this.state.read()
     const binding = state.sessions[sessionId]
     // A subagent, a fork, or anything with a checkpoint/mirror record has history that is not this cleanup's.
-    if (binding?.kind === 'shared' || binding?.from || binding?.base || state.checkpoints[sessionId]?.length || state.mirror[sessionId]) return false
+    if (binding?.kind === 'shared' || binding?.from || binding?.base || this.checkpoints(sessionId).length || state.mirror[sessionId]) return false
     const records = this.records
     // DSH's log; never imports on a miss.
     const local = localPersistence(this.ctx)
@@ -1683,7 +1630,7 @@ export class LayerfsSessions extends Service {
         const project = this.state.read().pending[id]?.project ?? binding?.project
         await records.deleteSessions([id])
         this.store?.forget(id)
-        this.state.update((s) => { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id] })
+        this.state.update((s) => { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id]; this.checkpointCache.delete(id) })
         this.forgetFreshReads(id)
         if (project) projects.add(project)
         // The log is gone first, so the slow Sandbox removal cannot widen the
@@ -1768,7 +1715,7 @@ export class LayerfsSessions extends Service {
     }
     const records = this.records
     await records.deleteSessions(ids)
-    this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id] } })
+    this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id]; this.checkpointCache.delete(id) } })
     for (const id of ids) this.forgetFreshReads(id)
     for (const id of ids) this.ctx.layerfs.emit('layerfs-session', { sessionId: id, deleted: true })
     for (const project of new Set(targets.map((t) => t.project))) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
@@ -1804,17 +1751,14 @@ export class LayerfsSessions extends Service {
   async view(sessionId: string, options: { observe?: boolean, debug?: boolean } = {}): Promise<SessionView> {
     // The panel polls and effect reads are the session's own host work: every
     // LayerFS call below runs in its trace context, so a successful poll folds
-    // into that session's counter (and carries its `dsh:<sessionId>:` tag)
+    // into that session's counter (and names its caller with a `host.view:` tag)
     // instead of disappearing as an untagged host call. A session with no
     // project (a plain folder or a not-yet-placed draft) makes no project call.
     const binding = this.binding(sessionId)
     const effective = binding?.kind === 'shared' && binding.parent ? this.binding(binding.parent) ?? binding : binding
     const project = effective?.project ?? this.placeOfId(sessionId)?.project
     if (!project) return this.viewNow(sessionId, options)
-    const answer = await this.hostOperation(sessionId, project, undefined, () => this.viewNow(sessionId, options))
-    // Read beside the memo: an event lands without moving the observed revision.
-    const bindings = await this.treeBindingEvents(effective?.sessionId ?? sessionId)
-    return bindings.length ? { ...answer, bindings } : answer
+    return await this.hostOperation(sessionId, project, 'view', undefined, () => this.viewNow(sessionId, options))
   }
 
   /** {@link view} in the session's trace context (see there). */

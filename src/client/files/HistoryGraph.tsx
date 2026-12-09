@@ -140,10 +140,10 @@ const GAP_TOUCH = 48
 
 /** The touch layout: the media condition the plugin's touch tokens use (src/client/ui/responsive.css). */
 /** Who made a Branch's Commits, newest first, each named once (empty: none recorded). */
-export function branchAuthors(rows: readonly { commit?: { author?: string | null } | null | undefined }[] | undefined): string[] {
+export function branchAuthors(rows: readonly { commit?: { caller?: string | null } | null | undefined }[] | undefined): string[] {
   const out: string[] = []
   for (const r of [...(rows ?? [])].reverse()) {
-    const author = r.commit?.author
+    const author = r.commit?.caller
     if (author && !out.includes(author)) out.push(author)
   }
   return out
@@ -605,7 +605,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
                 <>
                   <b>{branchLabel(hover.row.branch, t)}</b> <span>#{hover.row.slot.toLocaleString()}{clock(hover.row) ? ` · ${clock(hover.row)}` : ''} · {shortId(hover.row.id)}</span>
                   <div>{hover.row.commit?.message || t(hover.row.kind === 'layer' ? 'files_layerOnMain' : hover.row.kind === 'merge' ? 'files_merge' : 'files_checkpoint')}</div>
-                  {hover.row.commit?.author ? <div data-author={hover.row.commit.author}>{t('files_authorBy', { author: hover.row.commit.author })}</div> : null}
+                  {hover.row.commit?.caller ? <div data-author={hover.row.commit.caller}>{t('files_authorBy', { author: hover.row.commit.caller })}</div> : null}
                 </>
               ) : (
                 <>

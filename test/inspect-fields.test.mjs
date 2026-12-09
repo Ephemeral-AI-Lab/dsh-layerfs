@@ -61,19 +61,19 @@ test('host: a Workspace on a fork with no Commit of its own has its Layer as bas
 })
 
 test('host: workspace_capacity, running (oldest first, own marked by exact exec id, sessions labelled) and overlay_bytes', async () => {
-  const tag = 'dsh:sess-1234abcd:rcpt-1'
+  const tag = 'call_1:rcpt-1'
   const answer = record([
     item(1, { commands: [
       { exec: 'x-late', started_at: iso(1763290000500), tag: null, program: 'npm' },
-      { exec: 'dsh-own', started_at: iso(1763290000100), tag: 'dsh:-:host-1', program: 'ls' },
-      { exec: 'dsh-lookalike', started_at: iso(1763290000300), tag, program: 'sleep' },
+      { exec: 'dsh-own', started_at: iso(1763290000100), tag: 'host.view:host-1', caller: 'dsh_sess-other', program: 'ls' },
+      { exec: 'dsh-lookalike', started_at: iso(1763290000300), tag, caller: 'dsh_sess-1234abcd', program: 'sleep' },
       { started_at: iso(5), program: 'no-id' },
     ] }),
     item(2),
     item(3, { running: [] }),
   ], { workspace_capacity: 16, stats: { workspaces: [{ workspace: 'sb:w1', overlay_bytes: 81920 }, { workspace: 'sb:w2', overlay_bytes: null }] } })
   const asked = []
-  const { groups, done } = routes(answer, { own: ['sb:w1 dsh-own'], labelTags: async (tags) => { asked.push(...tags); return { [tag]: { sessionId: 'sess-1234abcd', match: 'tag', title: 'Build the shop', turn: 3 } } } })
+  const { groups, done } = routes(answer, { own: ['sb:w1 dsh-own'], labelTags: async (commands) => { asked.push(...commands.map((c) => `${c.caller} ${c.tag}`)); return { [tag]: { sessionId: 'sess-1234abcd', match: 'tag', title: 'Build the shop', turn: 3 } } } })
   try {
     const info = await get(groups)
     assert.equal(info.workspaceCapacity, 16)
@@ -83,13 +83,14 @@ test('host: workspace_capacity, running (oldest first, own marked by exact exec 
     assert.deepEqual(a.running.map((r) => r.own), [true, false, false])
     assert.deepEqual(a.running[1].session, { sessionId: 'sess-1234abcd', match: 'tag', title: 'Build the shop', turn: 3 })
     assert.equal(a.running[0].session, undefined)
-    assert.deepEqual(a.running[2], { execId: 'x-late', started: 1763290000500, tag: null, program: 'npm', own: false })
+    assert.deepEqual(a.running[2], { execId: 'x-late', started: 1763290000500, tag: null, caller: null, program: 'npm', own: false })
+    assert.equal(a.running[1].caller, 'dsh_sess-1234abcd', 'the caller LayerFS recorded')
     assert.equal(a.overlayBytes, 81920)
     assert.equal('running' in b, false, 'no commands listed: absent')
     assert.equal(b.overlayBytes, null)
     assert.deepEqual(c.running, [])
     assert.equal(c.overlayBytes, null, 'stats read, the Workspace not in them: not observed')
-    assert.deepEqual(asked.sort(), ['dsh:-:host-1', tag].sort())
+    assert.deepEqual(asked.sort(), ['dsh_sess-other host.view:host-1', `dsh_sess-1234abcd ${tag}`].sort())
   } finally { done() }
 })
 
@@ -202,10 +203,12 @@ test('model: the toolbar summary counts all running and those by another client,
   assert.deepEqual(M.runningSummary([ws('a', [{ execId: '1', own: true }])]), { running: 1, others: 0, first: 'a' })
 })
 
-test('model: who started a command, from its tag', () => {
-  assert.deepEqual(M.runnerOf({ tag: 'dsh:sess-9:rcpt', session: { sessionId: 'sess-9', match: 'tag', title: 'T' } }), { kind: 'session', sessionId: 'sess-9', title: 'T' })
-  assert.deepEqual(M.runnerOf({ tag: 'dsh:sess-9:rcpt' }), { kind: 'session', sessionId: 'sess-9', title: null })
-  assert.deepEqual(M.runnerOf({ tag: 'dsh:-:host-call' }), { kind: 'dsh' })
+test('model: who started a command, from its caller', () => {
+  assert.deepEqual(M.runnerOf({ tag: 'call_1:rcpt', caller: 'dsh_sess-9', session: { sessionId: 'sess-9', match: 'tag', title: 'T' } }), { kind: 'session', sessionId: 'sess-9', title: 'T' })
+  assert.deepEqual(M.runnerOf({ tag: 'call_1:rcpt', caller: 'dsh_sess-9' }), { kind: 'session', sessionId: 'sess-9', title: null })
+  assert.deepEqual(M.runnerOf({ tag: 'call_1:rcpt', caller: 'dsh_sess-9_agent_sub-1' }), { kind: 'session', sessionId: 'sub-1', title: null }, 'a subagent names itself')
+  assert.deepEqual(M.runnerOf({ tag: null, caller: 'dsh-admin' }), { kind: 'dsh' })
+  assert.deepEqual(M.runnerOf({ tag: null, caller: 'claude_code_x' }), { kind: 'tag', tag: 'claude_code_x' })
   assert.deepEqual(M.runnerOf({ tag: 'ci-run-7' }), { kind: 'tag', tag: 'ci-run-7' })
   assert.deepEqual(M.runnerOf({ tag: null }), { kind: 'other' })
 })

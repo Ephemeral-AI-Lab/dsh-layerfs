@@ -18,7 +18,7 @@ export interface FolderConfig {
 export type FolderSource = 'config' | 'env' | 'pointer' | 'default'
 
 /** The layout of the DSH x LayerFS home this build writes (docs/specs/layerfs-folder.md §2). */
-export const LAYOUT = 3
+export const LAYOUT = 4
 
 export interface DshRecord {
   version: 1

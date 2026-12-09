@@ -11,6 +11,8 @@ export interface Filters {
   outcome: OutcomeChoice
   writes: boolean
   tag?: string | undefined
+  /** D0 caller filter (`by` in `logs.list`). */
+  by?: string | undefined
 }
 
 /**
@@ -60,6 +62,7 @@ export function argsOf(f: Filters): LogsListArgs {
     // `refused` is every outcome but `ok`; the contract filters one code, so it is narrowed here.
     ...(f.outcome === 'ok' ? { outcome: 'ok' } : {}),
     ...(f.tag ? { tag: f.tag } : {}),
+    ...(f.by ? { by: f.by } as LogsListArgs & { by: string } : {}),
     ...(f.writes ? { writes: true } : {}),
   }
 }
