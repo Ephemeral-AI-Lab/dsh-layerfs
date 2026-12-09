@@ -27,7 +27,7 @@ import { sidebarStatus } from './readiness.ts'
 import { sidebarHidden, sidebarProjects, type RecentProject } from './recent.ts'
 import { formatSessionFailure, pgStoreFailure, type LocalizedFailure } from './session-failure.ts'
 import { sessionReadiness, type SessionReadiness } from './session-readiness.ts'
-import { archivable, visibleProjectSessions } from './session-visibility.ts'
+import { archivable, pinnedFirst, visibleProjectSessions } from './session-visibility.ts'
 import { primaryMachine, runsOn } from './setup/model.ts'
 import { ago, marksTip, shortAgo, type MarkContext } from './marks.tsx'
 import { forkProjectSession, RenameSessionDialog, SessionRowMenu, showSessionCalls, type SessionRowServices } from './session-actions.tsx'
@@ -319,7 +319,10 @@ function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles
   // its Start <machine> behind the press guard, like every power control
   const startGuard = usePressGuard(`start:${availability.machine ?? ''}:${availability.state}`)
   const selected = api.selectedSessionId()
-  const sessions = visibleProjectSessions(read.sessions, titles, selected)
+  // DSH's pin list is one global array; pinned conversations lead their project, as in DSH's list.
+  const pinSource = services?.pinSource ?? NO_PINS
+  const pins = useSyncExternalStore(pinSource.subscribe.bind(pinSource), () => pinSource.getSnapshot().pinnedSessionIds)
+  const sessions = pinnedFirst(visibleProjectSessions(read.sessions, titles, selected), pins)
   const status = sidebarStatus(project, availability)
   const storeFail = formatSessionFailure(pgStoreFailure(item.store), null, t, storeName, item.store)
   const statusWord = !availability.canRun && status.key === 'storeUnavailable' && storeFail ? storeFail.short : t(status.key)
@@ -432,6 +435,12 @@ export function useSidebarProjects(api: LayerfsApi, sessionSource?: SessionSourc
     sessionsOf: (key: string, projectId?: string) => (recent.data?.projects ?? []).filter((r) => (projectId && r.projectId === projectId) || r.project === key).reduce((n, r) => n + r.sessionIds.length, 0),
     error: recent.error ?? data.catalog.error,
     titles: summaries.byId,
+    /** `projects.recent`, for the header search (every conversation this DSH has, by project). */
+    recent: recent.data?.projects ?? null,
+    /** A recent row's project name, from the catalog when it lists it. */
+    projectName: (r: RecentProject) => { const row = data.catalog.data?.rows.find((p) => (r.projectId && p.projectId === r.projectId) || p.key === r.project); return row ? nameOf(row) : r.project.split('/')[1] ?? r.project },
+    /** Opens one of this DSH's project conversations (a search result). */
+    open: (sessionId: string, project: string) => api.op('sessions.open', { sessionId, project, workspaceId: api.selectedWorkspaceId() }),
     reload: () => { recent.reload(); data.reload() },
   }
 }

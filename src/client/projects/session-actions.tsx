@@ -54,11 +54,13 @@ export async function forkProjectSession(api: Pick<LayerfsApi, 'op'>, sessionId:
 /** DSH services the row actions use; every piece is optional so a smaller test or profile simply hides that action. */
 export interface SessionRowServices {
   pinSource?: {
-    getSnapshot(): { pinnedSessionIds?: readonly string[] }
+    /** DSH's workspace list: its global pin array and archive set. */
+    getSnapshot(): { pinnedSessionIds?: readonly string[], archivedSessionIds?: readonly string[] }
     subscribe(listener: () => void): () => void
   }
   pin?(sessionId: string): Promise<void>
   unpin?(sessionId: string): Promise<void>
+  unarchive?(sessionId: string): Promise<void>
   rename?(sessionId: string, title: string): Promise<void>
   reveal?(path: string): Promise<void>
 }
@@ -76,6 +78,7 @@ export function sessionRowServices(scope: any): SessionRowServices {
     ...(workspaces?.list ? { pinSource: workspaces.list } : {}),
     ...(uiWorkspace?.pinSession ? { pin: (id) => uiWorkspace.pinSession(id) } : {}),
     ...(uiWorkspace?.unpinSession ? { unpin: (id) => uiWorkspace.unpinSession(id) } : {}),
+    ...(uiWorkspace?.unarchiveSession ? { unarchive: (id) => uiWorkspace.unarchiveSession(id) } : {}),
     ...(sessions?.using ? {
       rename: async (id, title) => {
         const result = await sessions.using(id, { source: 'workspaceOperation' }, (reference: any) => reference.binding.session.rename(title))

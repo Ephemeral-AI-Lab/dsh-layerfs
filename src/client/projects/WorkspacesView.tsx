@@ -14,7 +14,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { Button, IconChecklistOutlineRegular, IconFolderCloseRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconFolderCloseRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
@@ -23,6 +23,7 @@ import { projectDialog } from './dialog.ts'
 import { SidebarProjects, useSidebarProjects, type SessionSource, type SidebarData } from './ProjectList.tsx'
 import { sessionRowServices, type SessionRowServices } from './session-actions.tsx'
 import { ManageSidebar } from './ManageSidebar.tsx'
+import { SearchResults } from './SearchResults.tsx'
 import { workspacesView, type WorkspacesView } from './view-mode.ts'
 import css from './workspaces.module.css'
 
@@ -42,8 +43,9 @@ function ViewSwitch({ t, rail }: { t: ListT, rail?: boolean }): ReactNode {
   const view = useView()
   const layerfs = view === 'layerfs'
   const label = layerfs ? t('showDsh') : t('showLayerfs')
+  // DSH's header buttons have no filled state: the LayerFS view shows as the mark in its colours, the DSH view as a grey mark.
   return <Button className={clsx(css.switch, layerfs && css.switchOn, rail && css.switchRail)} variant="ghost" size="sm"
-    icon={<LayerfsGlyph size={16} />} aria-label={label} aria-pressed={layerfs} title={label}
+    icon={<LayerfsGlyph size={16} mono={!layerfs} />} aria-label={label} aria-pressed={layerfs} title={label}
     data-layerfs-view-switch="" onClick={() => workspacesView.set(layerfs ? 'dsh' : 'layerfs')} />
 }
 
@@ -84,20 +86,34 @@ function WideWorkspaces({ api, sessionSource, rowServices, dshT, t }: { api: Lay
   const data = useSidebarProjects(api, sessionSource)
   const [error, setError] = useState<string | null>(null)
   const [managing, setManaging] = useState(false)
+  // DSH's header search: the button opens a field across the header; a non-blank query replaces the tree.
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const closeSearch = () => { setQuery(''); setSearching(false) }
   return <div className={css.region} data-layerfs-workspaces-view="">
     <div className={css.header}>
+      {searching ? <div className={css.search}>
+        <IconSearchOutlineRegular size={14} className={css.searchIcon} />
+        <input className={css.searchInput} autoFocus value={query} placeholder={t('searchSessions')} aria-label={t('searchSessions')} data-layerfs-search=""
+          onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeSearch() } }} />
+        <Button className={css.clearSearch} variant="ghost" size="sm" icon={<IconCloseOutlineRegular size={14} />} aria-label={t('clearSearch')} title={t('clearSearch')} onClick={closeSearch} />
+      </div> : <>
       {/* LayerFS mode lists projects, so the section says so (DSH's own view keeps Workspaces) */}
       <span className={css.label}>{t('projectsHeader')}</span>
       <div className={css.actions}>
+        <Button className={css.newMenu} variant="ghost" size="sm" icon={<IconSearchOutlineRegular size={16} />} aria-label={t('searchSessions')} title={t('searchSessions')}
+          data-layerfs-search-button="" onClick={() => setSearching(true)} />
         <ViewSwitch t={t} />
         <Button className={css.newMenu} variant="ghost" size="sm" icon={<IconChecklistOutlineRegular size={16} />} aria-label={t('manageSidebar')} title={t('manageSidebar')}
           aria-haspopup="dialog" data-layerfs-manage-sidebar-button="" onClick={() => setManaging(true)} />
         <NewMenu api={api} t={t} data={data} onError={setError} />
-      </div>
+      </div></>}
     </div>
     {error ? <div className={css.error} role="alert">{error}</div> : null}
     <div className={css.list} aria-label={t('layerfs')} role="region">
-      <SidebarProjects api={api} t={t} data={data} services={rowServices} />
+      {query.trim() ? <SearchResults query={query} data={data} t={t} selected={api.selectedSessionId()} services={rowServices} onOpened={closeSearch} /> : null}
+      {/* Kept mounted under a search, so the projects that were open stay open afterwards. */}
+      <div hidden={!!query.trim()}><SidebarProjects api={api} t={t} data={data} services={rowServices} /></div>
     </div>
     {managing ? <ManageSidebar t={t} data={data} onClose={() => setManaging(false)} /> : null}
   </div>
