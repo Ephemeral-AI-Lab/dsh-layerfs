@@ -170,7 +170,7 @@ time.
   runs there (`sandbox get` `running`), its Branch, **This chat** when the
   binding's Workspace is it or this conversation tree's agents made calls or
   run commands there, then who runs what (the running command's tag names its
-  session) or who made calls there since its mount.
+  session) or who ran commands there since its mount.
 - The chosen Workspace (this chat's first, else the first): name, Branch,
   project, **Host mount** or **In Sandbox *name***, the mount time, and
   **Open on machine page** / **Open on Sandbox page** (that page's Workspaces

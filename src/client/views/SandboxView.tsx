@@ -320,7 +320,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
     ?? all.find((x) => !x.ws.session && ours(x.ws)) ?? all.find((x) => !x.ws.session) ?? all[0]
   const where = (p: MountPlace) => p.host ? t('platformHost') : p.sandbox
   const machineWords = (p: MountPlace) => [p.machine, p.host ? null : t('sandboxWord')].filter(Boolean).join(' · ')
-  const usersOf = (ws: MountedWorkspace) => [...new Set(sinceMount(index.byWs.get(ws.id), ws).map((e) => e.agent))]
+  // who ran commands there: the transcript's own entries (a mount or a status read is no command)
+  const usersOf = (ws: MountedWorkspace) => [...new Set(sinceMount(index.byWs.get(ws.id), ws).filter((e) => e.method === 'workspace.exec').map((e) => e.agent))]
 
   if (!places && error) return <div className={css.page}><ErrorState title={t('mountsReadFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
   if (!places) return <div className={css.page}><Loading label={t('loading')} /></div>
