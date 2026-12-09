@@ -16,7 +16,7 @@ Store 是存放项目的数据库：某台机器上的一个 SQLite 文件，或
 | 2 | 头部 | 仅在概览：Store 的图标、名称、未就绪时的状态标签，以及它的类型和所在位置（点 **docker** 打开那台机器）；其他标签页直接显示内容，状态标签在标签栏末尾 |
 | 3 | **检查完整性**（Check integrity） | 每个标签页的标签栏末尾：对 Store 运行诊断，并打开诊断页 |
 | 4 | ⋯ | 每个标签页的标签栏末尾：Store 菜单，[组件 › Store 菜单](components.md#store-menu) |
-| 5 | 标签页 | **概览**（Overview）· **项目**（Projects）*n* · **机器**（Machines）*n* · **备份**（Backups）*n*，数量显示在徽标里 |
+| 5 | 标签页 | **概览**（Overview）· **项目**（Projects）*n* · **备份**（Backups）*n*，数量显示在徽标里 |
 | 6 | 标签 | 机器（PostgreSQL Store 为连接和机器）、磁盘占用、项目及提交数、备份 |
 | 7 | 存储（Storage） | 内容、元数据和空闲页，文件大小和压缩比 |
 | 8 | 项目 · 正在使用（In use now） | 每个项目在打包字节中的占比，旁边是使用此 Store 的 Sandbox；两张卡片等高，各自滚动 |
@@ -78,15 +78,6 @@ Store 里的所有项目，和主页 › 项目里的表格一样，只是少了
 | | 搜索 | 按名称筛选行 | 输入；Escape 清空 | — | 项目超过四个时才出现 |
 | 1 | **添加项目**（Add project） | | 按下 → [添加项目](#modals-opened-here) | `project init` | Store 未就绪时不可用 |
 | 2 | 项目表 | 每个项目：名称及 **n 个运行中**（n running）、最新一条提交、**会话**（Sessions）、**Sandbox**（Sandboxes）、**最近会话**（Last session）、**最近提交**（Last commit）、**提交**（Commits）、**分支**（Branches）、**大小**（Size），附一条表示其在 Store 中占比的横条 | 点列标题排序（有会话运行时，最近会话一列保持不动）；箭头展开该行的会话或 Sandbox；点名称打开项目页；点 Sandbox 打开它的页面 | `project list`、`project stats`、`branch get` (读取)；会话来自这个 DSH（无调用）；Sandbox 来自 `sandbox list` (读取) | 账本读完之前，行里先不显示数字；**还没有项目**（No projects yet）、**没有匹配的项目**（No matching projects） |
-
-## 机器（SQLite）
-
-这个 Store 在哪里、被什么使用。PostgreSQL Store 的机器标签页是它挂接的机器（[见下文](#postgresql-store-页面)）。
-
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|
-| **所在机器**（Lives on） | 数据库文件所在的机器：标记、名称、平台和 **可用** 磁盘，以及状态标签（***机器* 运行中** 绿、**已停止** 灰、**已损坏** 红）；*它的数据库文件在这台机器上，它的 Sandbox 也在这里运行。* | 名称 → 机器页面；已停止时 **启动 *机器***；**迁移到其他机器…** → [迁移](#modals-opened-here) | `machine list` (读取，`GET /api/machines`) | **LayerFS 没有为此 Store 记录机器。** |
-| **使用它的 Sandbox**（Sandboxes using it） | 每个使用此 Store 的 Sandbox（**本机** 在前）：所在机器、挂载在其中的此 Store 的项目、**运行中** 或其状态 | 名称 → 那个 Sandbox 的页面（本机：其机器页面） | `sandbox list` (读取，`GET /api/machines`) | **当前没有 Sandbox 使用此 Store** |
 
 ## 备份（SQLite）
 

@@ -27,7 +27,6 @@ import { Location, MachineStartAction, StoreAction, StoreMenu, storePageNotice, 
 import { StoreBackups } from './StoreLinks.tsx'
 import { PgMachinesPanel } from './PgPanels.tsx'
 import { StoreOverview } from './StoreOverview.tsx'
-import { SqliteMachinesPanel } from './SqliteMachines.tsx'
 import { StoreProjects } from './StoreProjects.tsx'
 import type { TabId } from './tabs.ts'
 import { runningSandboxesOf, stillCounting, storeTabs, storeUnread, type StoreProjectsView, type StoreStats, type StoreTab } from './store-page.ts'
@@ -119,7 +118,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const counts: Partial<Record<StoreTab, number>> = {
     projects: s.projects.length,
     backups: s.links.length,
-    machines: pg ? (s.attached ?? []).length : new Set([s.machine, ...(machines.data?.available ? machines.data.sandboxes : []).filter((b) => b.state !== 'gone' && (b.stores ?? []).includes(s.name)).map((b) => b.machine)].filter(Boolean)).size,
+    machines: (s.attached ?? []).length,
   }
   // a Store of an older format, as its stats read found it (its records still say ready)
   const outdated = !stats.data && storeUnread(stats.error)?.outdated
@@ -181,11 +180,6 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
           <StoreProjects api={api} store={{ name: s.name, kind: s.kind, state: s.state }} names={s.projects} projects={projects.data?.projects} stored={typeof stats.data?.stored_bytes === 'number' ? stats.data.stored_bytes : null} unread={!stats.data && !!stats.error}
             stores={view.stores} fleet={machines.data?.available ? machines.data : null} t={t} now={now} tick={tick}
             canAdd={canAddProject(s) && !runningJob} addDisabledReason={addDisabledReason} onAdd={on.addProject} onOpen={(id) => (onOpen ? onOpen(id) : id.startsWith('project:') ? onOpenProject(id.slice('project:'.length)) : undefined)} />
-        ) : tab === 'machines' && !pg ? (
-          <SqliteMachinesPanel s={s} view={view} t={t} on={on} machineState={machineState}
-            sandboxes={machines.data?.available ? machines.data.sandboxes : undefined}
-            freeDisk={machines.data?.available && s.machine ? machines.data.live[s.machine]?.freeDisk ?? null : null}
-            onOpenSandbox={onOpen ? (box, machine) => onOpen(box === 'host' ? `machine:${machine}` : `sandbox:${machine}/${box}`) : undefined} />
         ) : tab === 'machines' ? (
           <PgMachinesPanel s={s} view={view} t={t} on={on} checking={checking} sandboxes={machines.data?.available ? machines.data.sandboxes : undefined} />
         ) : tab === 'backups' ? (
