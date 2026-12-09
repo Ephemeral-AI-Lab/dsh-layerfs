@@ -34,7 +34,7 @@ export function registerProjects(ctx: any, api: LayerfsApi): void {
     name: 'shell.overlay', id: 'dsh-layerfs.opening-conversation', locale: LIST_NS,
     inject: () => ({ api, t: tl }),
   }, OpeningConversation)), 'dsh-layerfs: opening conversation')
-  ctx.inject(['sessions'], (scope: any) => {
+  ctx.inject(['sessions', 'remote'], (scope: any) => {
     registerWorkspacesView(scope, api)
   })
 }
