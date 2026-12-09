@@ -176,7 +176,7 @@ time.
   **Open on machine page** / **Open on Sandbox page** (that page's Workspaces
   tab on this Workspace, with its live terminal, Changes and Files).
 - Its commands: the `workspace.exec` calls in the agents' call logs on this
-  Workspace since its current mount (a name mounted again starts a new
+  Workspace (refused ones too, and dsh's own Workspace's; `MapEvent.execWs`) since its current mount (a name mounted again starts a new
   transcript), oldest first, newest forty, following the newest, each under
   who ran it and when; then what LayerFS says runs there now, **running**.
 

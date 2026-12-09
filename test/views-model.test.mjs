@@ -518,3 +518,18 @@ test('mountPlaces: what mounts the project now, this computer first, only the pr
   assert.deepEqual(places[1].workspaces.map((w) => w.id), ['late:w'], 'an unread Sandbox takes its Workspaces from sandbox get')
   assert.deepEqual(mountPlaces(boxes, {}, 'st/none'), [])
 })
+
+test('execWs: every workspace exec keeps where it ran, refused before any mount was seen and dsh\'s own Workspace included', () => {
+  const agents = agentTree('root', byId)
+  const line = (at, argv, outcome = 'ok', dsh) => ({ v: 1, at, ms: 10, client: 'cli', argv, outcome, ...(dsh ? { dsh } : {}) })
+  const model = buildSandboxMap(agents, null, {
+    root: [
+      line(1000, ['workspace', 'exec', 'host:docs', '<9 bytes>'], 'Failed'),
+      line(2000, ['workspace', 'exec', 'dsh-abc:main', '<5 bytes>']),
+      line(3000, ['workspace', 'exec', '<redacted>', '<5 bytes>'], 'ok', { target: { workspace: 'box:w' } }),
+      line(4000, ['workspace', 'mount', 'st/p', 'b', '--sandbox', 'box', '--name', 'w2']),
+    ],
+  })
+  assert.deepEqual(model.events.map((e) => e.execWs), ['host:docs', 'dsh-abc:main', 'box:w', undefined])
+  assert.equal(model.events[0].ws, undefined, 'the map still adds no node for a refused call')
+})
