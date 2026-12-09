@@ -21,7 +21,7 @@ import { Signal } from './Signal.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { PgConnectionCard } from './PgPanels.tsx'
 import { overviewBackupHealth, storeBackups } from './store-backups.ts'
-import { commitTotal, commitTotalWords, compressionOf, fileParts, growthRuns, projectShares, storeUnread, type ObservationJournal, type StoreProject, type StoreStats, type StoreUnread } from './store-page.ts'
+import { commitTotal, commitTotalWords, compressionOf, fileParts, growthRuns, hueOf, projectShares, storeUnread, type ObservationJournal, type StoreProject, type StoreStats, type StoreUnread } from './store-page.ts'
 import { hostStatus, pgSummary, REACH_LABEL, type ReachStatus } from './store-rows.ts'
 import type { StorageView, StoreRow } from './types.ts'
 import css from './StorePage.module.css'
@@ -375,7 +375,15 @@ function WhoWroteCard({ projects, stats, unread, pg, t, onAll }: { projects: rea
   const rest = stored !== null && stored > counted ? stored - counted : 0
   const whole = counted + rest
   const refused = projects ? commitTotal(projects).refused : null
-  const rows = [...shares.map((p) => ({ key: p.name, name: p.name, bytes: p.bytes, hue: String(p.hue) })), ...(rest > 0 ? [{ key: '#rest', name: t('spSharesRest'), bytes: rest, hue: 'rest' }] : [])]
+  // A project whose only Commits are its import has no counters (LayerFS leaves an init Commit's new_* bytes null):
+  // it is still listed, and when it is the Store's one project the bytes no Commit counted are its own.
+  const named = new Set(shares.map((p) => p.name))
+  const uncounted = (projects ?? []).filter((p) => !named.has(p.name)).map((p) => ({ name: p.name, bytes: 0, hue: hueOf(p.name, projects ?? []) }))
+  const only = projects?.length === 1 ? projects[0]!.name : null
+  const rows = [
+    ...[...shares, ...uncounted].map((p) => ({ key: p.name, name: p.name, bytes: p.bytes + (p.name === only ? rest : 0), hue: String(p.hue) })),
+    ...(rest > 0 && !only ? [{ key: '#rest', name: t('spSharesRest'), bytes: rest, hue: 'rest' }] : []),
+  ]
   return (
     <Card className={`${css.panel} ${css.pairCard}`} data-store-shares>
       <header className={css.panelHead}>
