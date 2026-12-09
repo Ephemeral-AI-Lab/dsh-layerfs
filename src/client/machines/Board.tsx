@@ -25,7 +25,7 @@ import {
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { engineStart, machineBlock, hostGlyphOs, osOfView, stepReasons, type Readiness } from './needs.ts'
-import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, useMachineRun } from './parts.tsx'
+import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, StartReport, useMachineRun } from './parts.tsx'
 import { ObservedDisk, useMachineStats } from './MachineStats.tsx'
 import { MemoryCell } from './MetricsViews.tsx'
 import { Blocked } from './Readiness.tsx'
@@ -358,6 +358,7 @@ function MachinePeek({ m, view, onClose, onMove, onOpen, onAddStore, storeMenu }
       )}
       {error !== null && <div className={css.blockReason}><Refusal error={error} labels={refusal} compact /></div>}
       {startingNow && <div className={css.blockProgress}><MachineProgress name={m.name} compact /></div>}
+      {startup?.status === 'success' && startup.result ? <div className={css.blockProgress}><StartReport result={startup.result} /></div> : null}
       <PeekStats items={[
         { label: t('memory'), value: <span className={css.peekCell}><MemoryCell m={m} /></span> },
         { label: t('disk'), value: block ? '—' : <span className={css.peekCell}><DiskCell m={m} view={view} /></span> },

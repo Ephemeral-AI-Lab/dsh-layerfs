@@ -14,7 +14,7 @@
 import { HostError, enc, q, type HostEvent, type HostPriority, type LayerfsApi } from '../api.ts'
 import { afterFirstPaint } from '../ui/first-paint.ts'
 import {
-  mergeStage, staleView, startupFailure,
+  mergeStage, staleView, startResult, startupFailure,
   type Creation, type MachineSandboxSpaceView, type MachineStartup, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
 } from './model.ts'
 import { MetricsPoller, type MetricsSnapshot, type MetricsView } from './metrics.ts'
@@ -55,7 +55,7 @@ export type MachineAction =
   | { kind: 'create', input: NewMachine }
   | { kind: 'remove', name: string }
   | { kind: 'start', name: string, platform: string }
-  /** A broken machine's fix `machine stop <m> && machine start <m>` (no Sandbox on it). */
+  /** A broken machine's fix `machine stop <m> && machine start <m>` (a worker that does not answer; no Sandbox on it). */
   | { kind: 'restart', name: string, platform: string }
   | { kind: 'stop', name: string, force?: boolean }
   | { kind: 'update', name: string, changes: { image?: string, docker?: string, wsl?: string } }
@@ -374,8 +374,8 @@ export class MachinesController {
     const id = `startup-${Date.now()}-${++this.seq}`
     this.publish({ ...input, id, startedAt: Date.now(), status: 'running', stages: [] })
     try {
-      await request()
-      this.update(input.name, id, (s) => ({ ...s, status: 'success', endedAt: Date.now() }))
+      const result = startResult(await request())
+      this.update(input.name, id, (s) => ({ ...s, status: 'success', endedAt: Date.now(), ...(result ? { result } : {}) }))
       // a started machine's facts changed: read its stats now (F14)
       this.metrics.refresh()
     } catch (error) {

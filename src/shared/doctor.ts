@@ -187,8 +187,8 @@ export interface FixStep { family: string, call: string, args: string[] }
 
 /**
  * A refusal fix line other pages may run behind one button:
- *   restart  `layerfs machine stop M && layerfs machine start M` (an outdated worker, R2)
- *   start    `layerfs machine start M`
+ *   restart  `layerfs machine stop M && layerfs machine start M` (a worker that does not answer)
+ *   start    `layerfs machine start M` (also an outdated worker since LayerFS a450128120: replaced in place, its Sandboxes kept)
  *   delete   `layerfs project delete S/P`
  *   backup   `layerfs backup create S B` (a Store whose backup is behind)
  * Anything else stays text to copy: a command with an option is never run, so

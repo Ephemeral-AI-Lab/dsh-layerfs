@@ -13,7 +13,7 @@ import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
 import { PowerGlyph } from './icons.tsx'
 import type { MachinesKey } from './locale.ts'
-import { BUILT_IN, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, unreadableRecord, workerDown, type MachineInfo, type MachineLive } from './model.ts'
+import { BUILT_IN, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
 import { chipOpWords } from './notices.ts'
 import { socketSetting, socketSourceWords, type SocketChoice, type SocketSetting } from './socket.ts'
 import css from './machines.module.css'
@@ -501,6 +501,7 @@ export function MachineProgress({ name, compact, failedAction }: { name: string,
           {current}{latest?.state === 'completed' ? ` · ${t('stageComplete')}` : latest?.state === 'failed' ? ` · ${t('stageFailed')}` : ''}
         </p>
       )}
+      {status === 'success' && operation.result ? <StartReport result={operation.result} /> : null}
       {status === 'uncertain' && <p className={css.progressNote}>{t('progressUncertainNote')}</p>}
       {status === 'failed' && <p className={css.progressNote}>{t('progressFailedNote')}</p>}
       {completed.length > 0 && !compact && (
@@ -525,6 +526,29 @@ export function MachineProgress({ name, compact, failedAction }: { name: string,
       {(status === 'failed' || status === 'uncertain') && operation.error != null && !compact && <Refusal error={operation.error} labels={refusal} compact />}
       {(status === 'failed' || status === 'uncertain') && !compact && failedAction ? <p className={css.progressNote}>{failedAction}</p> : null}
     </section>
+  )
+}
+
+/**
+ * What an upgrading `machine start` reported: the worker replaced, the Sandboxes running again,
+ * and each `left` sentence as LayerFS wrote it (a Sandbox released or still carried, with the call
+ * that settles it). The sentences stay words to read and copy; nothing in them becomes a button.
+ */
+export function StartReport({ result }: { result: StartResult }): ReactNode {
+  const { t } = useMachinesContext()
+  return (
+    <div className={css.startReport} role="status" data-start-report={result.outcome ?? ''}>
+      {result.outcome === 'upgraded' ? <p>{t('startUpgraded')}</p> : null}
+      {result.sandboxes.length ? <p data-start-sandboxes="">{t(result.sandboxes.length === 1 ? 'startSandboxesOne' : 'startSandboxesMany', { n: String(result.sandboxes.length), names: result.sandboxes.join(', ') })}</p> : null}
+      {result.left.length ? (
+        <>
+          <p>{t('startLeft')}</p>
+          <ul className={css.startLeft} data-start-left="">
+            {result.left.map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
+        </>
+      ) : null}
+    </div>
   )
 }
 

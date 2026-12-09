@@ -15,6 +15,7 @@ import { StatusDot } from './StatusDot.tsx'
 import tones from './tones.module.css'
 import { PeekSlot, type PeekSlotValue } from './Peek.tsx'
 import { useScrollFeedback } from './use-scroll-feedback.ts'
+import { unsavedOf } from './refusal-next.ts'
 import scrollCss from './scroll-feedback.module.css'
 import css from './ui.module.css'
 
@@ -454,7 +455,11 @@ export interface RefusalLabels {
   readonly kind: (kind: string) => string
   readonly phase: (phase: string) => string
   readonly operation: (op: string) => string
+  /** The heading over the Workspaces whose unsaved changes keep a refused call from going on (`next.unsaved`). */
+  readonly unsaved?: string
 }
+
+export { unsavedOf }
 
 /** The refusal an error carries, or a plain error's words. */
 export function refusalOf(error: unknown): RefusalShape {
@@ -486,6 +491,7 @@ export function Refusal({ error, labels, compact, className, noFix }: { error: u
     typeof d?.op === 'string' && labels.operation(d.op),
   ].filter(Boolean)
   const extra = d ? Object.entries(d).filter(([key]) => EXTRA.includes(key)) : []
+  const unsaved = unsavedOf(d)
   return (
     <div role="alert" className={clsx(css.refusal, className)}>
       {!compact && <p className={css.refusalCategory}>{labels.category(category)}</p>}
@@ -497,6 +503,14 @@ export function Refusal({ error, labels, compact, className, noFix }: { error: u
           <p className={css.refusalWhere}>{labels.inTheWay}</p>
           <ul className={css.refusalRelated}>
             {related.map((x) => <li key={`${x.kind}:${x.name}`}>{labels.kind(x.kind)} {x.name}{x.why ? ` — ${x.why}` : ''}</li>)}
+          </ul>
+        </>
+      )}
+      {unsaved.length > 0 && (
+        <>
+          <p className={css.refusalWhere}>{labels.unsaved ?? 'Unsaved changes in:'}</p>
+          <ul className={css.refusalRelated} data-unsaved="">
+            {unsaved.map((ws) => <li key={ws}><code>{ws}</code></li>)}
           </ul>
         </>
       )}

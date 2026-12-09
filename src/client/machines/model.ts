@@ -872,7 +872,9 @@ export const powerOf = (m: MachineInfo): 'start' | 'stop' | null =>
 /**
  * The one action a machine's state offers (UI rule: dot, word, tip, one
  * action): from its `fix` line when it is one this page runs (`machine start`,
- * or `machine stop && machine start` with no Sandbox on it), Start that first
+ * an outdated worker's fix since LayerFS a450128120, which keeps its Sandboxes;
+ * or `machine stop && machine start`, a worker that does not answer, with no
+ * Sandbox on it), Start that first
  * launches Docker for `engine_down`, Check (a live read) for `unresolved` or
  * `unknown`; a `--force` restart is offered off, with the line to copy.
  * `remove`: `layerfs machine remove M`, the fix of a record with no vm_name
@@ -1056,6 +1058,27 @@ export interface MachineStartup {
   status: 'running' | 'success' | 'failed' | 'uncertain'
   stages: StartupStage[]
   error?: unknown
+  /** What a finished start answered beyond `ok` (an upgrade's Sandboxes), when anything. */
+  result?: StartResult
+}
+
+/**
+ * A `machine start` answer's report: `outcome` (`upgraded` when it replaced a worker of another
+ * build, LayerFS a450128120), `sandboxes` (those running again) and `left` (sentences about a
+ * Sandbox released, or still carried, with the call that settles it). The sentences are shown as
+ * words only: a `sandbox remove` in one is never a button.
+ */
+export interface StartResult { outcome: string | null, sandboxes: string[], left: string[] }
+
+/** The report of a `machine start` answer, or undefined when it says nothing beyond `ok`/`unchanged`. */
+export function startResult(answer: unknown): StartResult | undefined {
+  const a = answer && typeof answer === 'object' ? answer as Record<string, unknown> : {}
+  const names = (v: unknown): string[] => Array.isArray(v) ? v.map((x) => typeof x === 'string' ? x : x && typeof x === 'object' && typeof (x as { sandbox?: unknown }).sandbox === 'string' ? (x as { sandbox: string }).sandbox : null).filter((x): x is string => !!x) : []
+  const left = Array.isArray(a.left) ? a.left.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+  const outcome = typeof a.outcome === 'string' && a.outcome ? a.outcome : null
+  const sandboxes = names(a.sandboxes)
+  if (outcome !== 'upgraded' && !sandboxes.length && !left.length) return undefined
+  return { outcome, sandboxes, left }
 }
 
 /** A lost reply cannot establish whether the provider changed state. */

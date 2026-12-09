@@ -982,10 +982,12 @@ export class Machines {
   }
 
   /**
-   * An outdated worker's fix (R2, review fix 5): `machine stop <m>` then
-   * `machine start <m>`, one attempt each; refused before anything runs while
-   * Sandboxes are on the machine (their stop needs `--force`, which this host
-   * never sends for a fix).
+   * The fix `machine stop <m> && machine start <m>` (a worker that does not
+   * answer while its provider runs it): one attempt each; refused before
+   * anything runs while Sandboxes are on the machine (their stop needs
+   * `--force`, which this host never sends for a fix). An outdated worker's
+   * fix is `machine start <m>` alone since LayerFS a450128120 ({@link start}:
+   * it replaces the worker in place and keeps its Sandboxes).
    */
   async restart(name: string) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to restart')

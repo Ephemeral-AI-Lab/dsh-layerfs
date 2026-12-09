@@ -243,6 +243,7 @@ export function refusalLabels(t: ListT): RefusalLabels {
     kind: (kind) => kind.charAt(0).toUpperCase() + kind.slice(1),
     phase: (phase) => t('phase', { phase }),
     operation: (op) => t('operation', { op }),
+    unsaved: t('unsavedIn'),
   }
 }
 

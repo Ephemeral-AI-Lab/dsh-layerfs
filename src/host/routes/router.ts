@@ -258,7 +258,8 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     // { image } -> 202 { load }: machine.load_image in the background (`image-load` events); 501 while the pinned CLI has no machine.load_image
     if (id && sub === 'load-image' && method === 'POST') return machines.loadImage(id, body ?? {})
     if (id && sub === 'start' && method === 'POST') return machines.start(id)
-    // an outdated worker's fix: machine stop then machine start, refused InUse while Sandboxes are on it
+    // the fix `machine stop && machine start` (a worker that does not answer), refused InUse while Sandboxes are on it;
+    // an outdated worker's fix is `start` alone (LayerFS a450128120 replaces the worker and keeps its Sandboxes)
     if (id && sub === 'restart' && method === 'POST') return machines.restart(id)
     if (id && sub === 'stop' && method === 'POST') return machines.stop(id, { force: body?.force === true })
     if (!id && !sub && method === 'POST') return machines.create(body)

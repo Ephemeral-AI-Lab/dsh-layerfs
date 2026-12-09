@@ -72,16 +72,17 @@ export function useImageName(): (row: Pick<ReadyImage, 'name' | 'refs' | 'source
 }
 
 /**
- * Restart worker for a machine whose worker is of another LayerFS build
- * (`stale.code` `WorkerOutdated`): the machine page's Stop, then Start (the
- * usual power actions: Start shows as the machine's startup), then the
- * images read again. `pending` is the step running.
+ * Update the worker of a machine whose worker is of another LayerFS build
+ * (`stale.code` `WorkerOutdated`): the machine's Start (it shows as the
+ * machine's startup), which since LayerFS a450128120 replaces the worker in
+ * place and keeps its Sandboxes (a Stop first would refuse while Sandboxes are
+ * recorded); then the images read again. `pending` is the step running.
  */
 export function useRestartWorker(machine: Pick<MachineInfo, 'name' | 'platform'>, reread: () => void): { restart: () => Promise<void>, pending: string | null, error: unknown } {
   const { run, pending, error } = useMachineRun()
   const restart = async () => {
     try {
-      if (await run('stop', { kind: 'stop', name: machine.name })) await run('start', { kind: 'start', name: machine.name, platform: machine.platform })
+      await run('start', { kind: 'start', name: machine.name, platform: machine.platform })
     } finally { reread() }
   }
   return { restart, pending, error }

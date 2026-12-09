@@ -616,6 +616,26 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* an upgrading start's report: words only, LayerFS's `left` sentences selectable to copy */
+.startReport {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 22px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.startReport p {
+  margin: 0;
+}
+
+.startLeft {
+  margin: 0;
+  padding-left: 16px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
 .progressToggle {
   display: inline-flex;
   align-items: center;
