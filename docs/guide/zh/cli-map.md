@@ -86,7 +86,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **⋯ › 移除…**（⋯ › Remove…）→ **移除**（Remove） | `… › <store> ⋯`、Store 详情 | `DELETE /api/stores/:id?confirm=` | `store remove` ↻ |
 | **⋯ › 断开连接…**（⋯ › Disconnect…）（PostgreSQL） | `… › <store> ⋯` | `POST /api/stores/:id/disconnect` | `store disconnect` ↻ |
 | **解除挂接**（Detach）（运行于的行；机器的 Store） | `… › <store>`、机器 › Store | `POST /api/stores/:id/detach` `{machine}` | `store detach --machine` ↻ |
-| **⋯ › 检查**（⋯ › Check）、**检查**（Check）、**全部检查**（Check all） | `… › <store>`、`主页 › Store` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
+| **⋯ › 检查**（⋯ › Check）、**检查**（Check） | `… › <store>`、`主页 › Store` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
 | **编辑连接…**（Edit connection…）→ **保存并检查**（Save and check） | `… › <store>`、行上的失败 | `POST /api/stores/:id/connection` | `store connect`，然后 `store doctor` ↻ |
 | **+ 挂接机器**（+ Attach machine）→ **挂接并检查**（Attach and check） | `… › <store> › 运行于`、行 | `POST /api/stores/:id/attach` `{machines}` | 每台机器 `store attach --machine` |
 | **+ 挂接 Store**（+ Attach Store）→ **挂接并检查**（Attach and check） | 机器 › Store › PostgreSQL | 每个 Store `POST /api/stores/:id/attach` `{machines: [m]}` | `store attach --machine` |

@@ -59,8 +59,7 @@ viewer) and shows one kind at a time as a **table of rows**, one per Store,
 under column headings. Pressing a row opens the Store's **Peek** (ui/Peek.tsx,
 docs/guide/components.md#peek): a panel over the right edge of the page, one
 Store at a time; pressing it again, × or Esc closes it, ↑/↓ move to the next
-row. After "Check all", the first Store whose host check just failed opens in
-the Peek.
+row.
 
 A row is one line, built as on the Machines board: the Store's **glyph with
 its state dot** and its **name** (opens the Store page), the kind's cells, then
@@ -100,8 +99,8 @@ Actions: `Check` (this Store's host, then its machines), `Attach machine`, copy
 the address.
 
 ⋯ menu: Open <name>, Check, Edit connection…, Attach a machine…, Compact…,
-Disconnect…. View actions: `Check all` beside the switch; `New Store` and
-`Connect a database` in the tab bar.
+Disconnect…. View actions: `New Store` and `Connect a database` in the tab
+bar.
 
 ### SQLite row
 

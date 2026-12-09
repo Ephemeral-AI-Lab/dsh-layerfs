@@ -1,4 +1,4 @@
-<!-- source: 2b625332402a -->
+<!-- source: ccb0b97c946a -->
 # 主页
 
 > 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
@@ -161,7 +161,7 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 1 种类 | 两个磁贴：**SQLite** *{n}* 和 **PostgreSQL** *{n}* | 按下 → 该种类的行；会被记住 | —（本地视图状态） | — |
-| 2 新建 Store | **新建 Store**（New Store，SQLite），或 **全部检查**（Check all）和 **连接数据库**（Connect a database，PostgreSQL），在标签栏右端 | 按下 → 新建 Store / 连接数据库对话框；**全部检查** 会检查每个 PostgreSQL Store，并在预览中打开第一个检查失败的 Store | `store create` / `store connect` / `store doctor` | — |
+| 2 新建 Store | **新建 Store**（New Store，SQLite），或 **连接数据库**（Connect a database，PostgreSQL），在标签栏右端 | 按下 → 新建 Store / 连接数据库对话框 | `store create` / `store connect` | — |
 | 3 Store 行 | 一行：名称、所在机器、大小、项目数、上次备份、状态圆点 | 按下该行 → 它的[预览](components.md#peek)：**项目**、**大小**、**所在机器**、**上次备份**；**详情**；**项目**（5 个，之后为 **另有 n 个**）、**备份**（每个存储桶一个 **备份**）；**添加存储桶**、**添加项目**、**升级…**（Upgrade…，只在格式较旧且 LayerFS 能升级时出现；详情里 **格式** 旁也有），**压缩…**（Compact…，会先确认；Store 在等待时置灰并显示原因）；名称 → Store 页面；⋯ 里是 [Store 菜单](components.md#store-menu) | `GET /api/storage` (读取)；项目 `GET /api/stores/:id/projects` (读取，预览打开时) | 迁移或备份进行时显示任务行；**机器已停止** 附 **启动** |
 
 没有 Store 时：**还没有 SQLite Store。**（No SQLite Store yet.） / **还没有连接 PostgreSQL 数据库。**（No PostgreSQL database connected yet.）整个主页既没有 Store 也没有存储桶时，标签页显示 **还没有 Store**（No Stores yet）——“在 Home 中新建 Store、从备份恢复，或连接 PostgreSQL 数据库。”——并给出 **新建 Store**（New Store）和 **连接数据库**（Connect a database）。
@@ -181,7 +181,7 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 1 PostgreSQL | 被选中的磁贴 | — | — | — |
-| 2 连接数据库 | 该种类的添加按钮，在标签栏右端，**全部检查** 旁边 | 按下 → 连接数据库 | `store connect`（密码经标准输入） | — |
+| 2 连接数据库 | 该种类的添加按钮，在标签栏右端 | 按下 → 连接数据库 | `store connect`（密码经标准输入） | — |
 | 3 行 | 每个数据库一行：**从这台电脑检查** 的圆点、名称、`user@host:port/database` 与 **复制**、项目数、机器（一台时显示名称与状态圆点，多台时显示 **+n** 与 **n 台机器**，没有时显示 **没有机器** 与 **挂接…**），以及一个词：**n 台未通过**、**n 台已停止** 或 **本地地址** | 按下该行 → 它的预览：**项目**、**机器**（每台机器的状态及其操作、**×**、**+ 挂接**）、**检查**、**挂接机器**；名称 → Store 页面 | `GET /api/storage` (读取：每个 Store 的 `store get`)；项目 `GET /api/stores/:id/projects` (读取)；**×** 用 `store detach`；**+ 挂接机器** 用 `store attach` | **还没有连接 PostgreSQL 数据库。**（示例数据里没有）；挂接后尚未检查的机器显示 **未检查** |
 
 ## 机器

@@ -194,8 +194,7 @@ says enough to decide whether to open it; the open rows are remembered per viewe
 | SQLite | Name, size, projects, the machine it lives on (by name, `macos-host` included), last backup (**n failed** in red), a status dot (**ready**, **operation running**, **machine stopped** in amber with **Start**, **needs attention**) | **Projects** (largest first, 5 then **+n projects →**; **No commits since Init** for a project with only its Init), **Lives on** (the machine, **Move…** with the one-machine rule on hover), **Backups** (each bucket with its last backup, **Back up**, **Restore…** when it has a copy; **Not backed up to any bucket** when none) |
 | PostgreSQL | The dot of **Checked from this computer** (status and when on hover), name, `user@host:port/database` with **Copy** beside it, projects, then the machines: one shows its glyph, status dot and name; several show glyphs, **+n** and **n machines**; none shows **no machines** and **Attach…**. Then one word: **n failed** (red), else **n stopped** (amber), else **local address** (grey; the machines sharing this computer's network on hover), else nothing. A failed host check shows **check failed** and **Edit connection…** instead of the machines | **Projects** (**last read** *when* while the list is stale), **Runs on** (each machine's status and action, **×**, **+ Attach machine**) |
 
-The header's **Check all** checks every PostgreSQL Store and opens each row whose host check
-failed. **Connect a database** and **New Store** start new ones.
+**Connect a database** and **New Store** start new ones.
 
 ## Variants
 

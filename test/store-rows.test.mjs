@@ -1,7 +1,7 @@
 // The home Store tab's rows, as data (src/client/storage/store-rows.ts;
 // docs/specs/store-home-rows.md): the caps, the shared status labels, a
 // PostgreSQL row's summary and status word, loopback and login-in-URL
-// detection, a SQLite row's state, the attach picker and Check all.
+// detection, a SQLite row's state, the attach picker.
 //   node --test test/store-rows.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -173,9 +173,4 @@ test('three terms: "this computer" is the host\'s own check; the host machine is
   assert.equal(R.providerBeside('vm1', 'Lima'), 'Lima')
   assert.equal(R.listWords(['a']), 'a')
   assert.match(R.listWords(['a', 'b', 'c']), /^a, b,? and c$/)
-})
-
-test('Check all opens every row whose host check failed and keeps the ones already open', () => {
-  const next = R.openFailed(new Set(['kept']), [{ store: 'a', host: { ok: false } }, { store: 'b', host: { ok: true } }, { store: 'c', host: null }])
-  assert.deepEqual([...next].sort(), ['a', 'kept'])
 })

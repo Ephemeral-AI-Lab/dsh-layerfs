@@ -166,7 +166,7 @@ backups go to have their own tab.
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | 1 Kind | Two tiles: **SQLite** *{n}* and **PostgreSQL** *{n}* | Press → that kind's rows; remembered | — (local view state) | — |
-| 2 New Store | **New Store** (SQLite) or **Check all** and **Connect a database** (PostgreSQL), at the right end of the tab bar | Press → the New Store / Connect a database dialog; **Check all** checks every PostgreSQL Store and opens the first one whose check failed in its Peek | `store create` / `store connect` / `store doctor` | — |
+| 2 New Store | **New Store** (SQLite) or **Connect a database** (PostgreSQL), at the right end of the tab bar | Press → the New Store / Connect a database dialog | `store create` / `store connect` | — |
 | 3 Store row | One line: name, the machine it lives on, size, projects, last backup, a status dot | Press the row → its [Peek](components.md#peek): **Projects**, **Size**, **Lives on**, **Last backup**; **Details**; **Projects** (5, then **+n more**), **Backups** with **Back up** per bucket; **Add bucket**, **Add project**, **Upgrade…** (only when its format is older and LayerFS can upgrade it; also beside **Format** in Details), **Compact…** (asks first; off with the reason while the Store waits); the name → the Store page; [Store menu](components.md#store-menu) in ⋯ | `GET /api/storage` (read); projects `GET /api/stores/:id/projects` (read, while its Peek is open) | a job line while a move or backup runs; **machine stopped** with **Start** |
 
 Empty: **No SQLite Store yet.** / **No PostgreSQL database connected yet.** With neither a
@@ -189,7 +189,7 @@ restore one from a backup, or connect a PostgreSQL database." — with **New Sto
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | 1 PostgreSQL | The tile, selected | — | — | — |
-| 2 Connect a database | The kind's add button, at the right end of the tab bar, beside **Check all** | Press → Connect a database | `store connect` (password on stdin) | — |
+| 2 Connect a database | The kind's add button, at the right end of the tab bar | Press → Connect a database | `store connect` (password on stdin) | — |
 | 3 Rows | One row per database: the dot of **Checked from this computer**, name, `user@host:port/database` with **Copy**, projects, the machines (one by name with its status dot, several as **+n** and **n machines**, none as **no machines** and **Attach…**), and one word: **n failed**, **n stopped** or **local address** | Press the row → its Peek: **Projects**, **Machines** (each machine's status and its one action, **×**, **+ Attach**), **Check**, **Attach machine**; the name → the Store page | `GET /api/storage` (read: `store get` per Store); projects `GET /api/stores/:id/projects` (read); **×** `store detach`; **+ Attach machine** `store attach` | **No PostgreSQL database connected yet.** (shown: the fixture has none); a machine attached but not checked reads **not checked** |
 
 ## Machines

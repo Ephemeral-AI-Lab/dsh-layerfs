@@ -366,9 +366,3 @@ export function writeOpenRows(kind: string, open: ReadonlySet<string>): void {
   try { localStorage.setItem(OPEN_KEY + kind, JSON.stringify([...open].sort())) } catch { /* private window or blocked storage */ }
 }
 
-/** After Check all: the open set plus every Store whose host check just failed. */
-export function openFailed(open: ReadonlySet<string>, checks: readonly { store: string, host: Pick<PgReach, 'ok'> | null }[]): Set<string> {
-  const next = new Set(open)
-  for (const c of checks) if (c.host && !c.host.ok) next.add(c.store)
-  return next
-}

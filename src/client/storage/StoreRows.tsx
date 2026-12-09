@@ -82,7 +82,6 @@ export interface StoreRowsProps {
 
 export function StoreRows(props: StoreRowsProps): ReactNode {
   const { t } = props
-  const pg = props.stores.filter(s => s.kind === 'postgresql')
   const shown = byActivity(props.stores, s => newest(s.created, s.op?.started, s.postgresql?.passwordChangedAt,
     s.postgresql?.host?.at, ...s.links.map(link => newest(link.last?.at, link.attempt?.at)),
     ...props.jobs.filter(job => job.store === s.name).map(job => job.ended ?? job.started),
@@ -104,16 +103,6 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
     mark([s.name], true)
     return Promise.resolve(props.actionsFor(s).check()).finally(() => mark([s.name], false))
   }
-  const [checkingAll, setCheckingAll] = useState(false)
-  const checkAll = () => {
-    if (checkingAll || !pg.length) return
-    setCheckingAll(true)
-    void Promise.all(pg.map((s) => check(s).then((c) => (c ? { store: s.name, host: c.host } : null), () => null))).then((checks) => {
-      // the first Store whose host check just failed opens in the Peek
-      const failed = checks.find((c): c is { store: string, host: PgCheck['host'] } => !!c && !!c.host && !c.host.ok)
-      if (failed) setPeek(failed.store)
-    }).finally(() => setCheckingAll(false))
-  }
   // rows move only after the user's add or delete (ui/user-flip.ts): the keys are every Store, so the kind tabs alone never move them
   const panel = useRef<HTMLElement>(null)
   const flip = useUserFlip(panel, props.stores.map((s) => s.name), { attr: 'data-store' })
@@ -131,11 +120,6 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
   return (
     <div className={css.stack} data-store-rows="">
       {props.actionHost ? createPortal(actions, props.actionHost) : <span className={css.barActions}>{actions}</span>}
-      {pg.length > 0 && <span className={css.kindAside}>
-        <button type="button" className={css.link} disabled={checkingAll} onClick={checkAll}>
-          {checkingAll ? <StatusDot state="ongoing" size={11} /> : <IconRefreshOutlineRegular size={12} />}{t('rowsCheckAll')}
-        </button>
-      </span>}
       <section ref={panel} className={css.panelWrap} aria-label={t('ovStores')}>
         <div className={css.list}>
           <div className={css.cols} data-kind="all" aria-hidden="true">

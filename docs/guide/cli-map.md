@@ -88,7 +88,7 @@ Pages: [Store](store.md) · [Bucket](bucket.md)
 | **⋯ › Remove…** → **Remove** | `… › <store> ⋯`, Store details | `DELETE /api/stores/:id?confirm=` | `store remove` ↻ |
 | **⋯ › Disconnect…** (PostgreSQL) | `… › <store> ⋯` | `POST /api/stores/:id/disconnect` | `store disconnect` ↻ |
 | **Detach** (Runs on row; a machine's Stores) | `… › <store>`, machine › Stores | `POST /api/stores/:id/detach` `{machine}` | `store detach --machine` ↻ |
-| **⋯ › Check**, **Check**, **Check all** | `… › <store>`, `Home › Stores` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
+| **⋯ › Check**, **Check** | `… › <store>`, `Home › Stores` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
 | **Edit connection…** → **Save and check** | `… › <store>`, a row's failure | `POST /api/stores/:id/connection` | `store connect`, then `store doctor` ↻ |
 | **+ Attach machine** → **Attach and check** | `… › <store> › Runs on`, a row | `POST /api/stores/:id/attach` `{machines}` | `store attach --machine` per machine |
 | **+ Attach Store** → **Attach and check** | machine › Stores › PostgreSQL | `POST /api/stores/:id/attach` `{machines: [m]}` per Store | `store attach --machine` |

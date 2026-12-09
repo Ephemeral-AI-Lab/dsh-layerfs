@@ -512,15 +512,6 @@
   align-items: center;
   gap: 8px;
 }
-.kindAside {
-  display: inline-flex;
-  margin-inline-start: auto;
-}
-.kindAside .link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .tiles {
   display: inline-flex;
   gap: 2px;
@@ -831,7 +822,6 @@
   }
 
   .barActions :global(button),
-  .kindAside :global(button),
   .foot :global(button) {
     min-height: var(--lfs-tap, 44px);
   }
