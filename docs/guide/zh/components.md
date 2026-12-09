@@ -397,7 +397,7 @@ Sandbox 标签页）里按一行，就会打开这一行的预览（Peek）；�
 | SQLite Store | **项目**、**大小**、**所在机器**、**上次备份** | **项目**（**+ 添加**）、**备份**（每个存储桶一个 **备份**；**+ 添加存储桶**） | **添加存储桶**、**添加项目** |
 | PostgreSQL Store | **项目**、**机器** | **项目**（**+ 添加**）、**机器**（连通状态、它的修复、**×** 解除挂接；**+ 挂接**） | **检查**、**挂接机器**、复制地址 |
 | 机器 | **内存**、**磁盘**、**Store**、**Sandbox** | **Store**（**添加 Store**）、**Sandbox**（**新建 Sandbox**），每行带自己的菜单 | **启动** / **停止**、**新建 Sandbox** |
-| Sandbox | **当前活动**、**占用** | **Workspace**，每个带正在运行的程序及其项目、Branch 和 Commit | **终端**、**文件**、**删除…**、**查看详情** |
+| Sandbox | **当前活动** | **Workspace**，每个带正在运行的程序及其项目、Branch 和 Commit | **终端**、**文件**、**删除…**、**查看详情** |
 
 ## Sandbox 列表
 
@@ -411,15 +411,14 @@ Sandbox 标签页）里按一行，就会打开这一行的预览（Peek）；�
 |---|---|---|---|---|
 | 搜索 | **搜索 Sandbox、项目、分支或机器**（Search Sandboxes, projects, branches or machines） | 输入 → 匹配的行 | —（筛选已读到的行） | **没有符合的 Sandbox**（No matching Sandboxes），带 **清除筛选**（Clear filters） |
 | 筛选 | **全部**（All）*n*、**运行中**（Running）*n*、**需要处理**（Needs attention）*n* | 按下 → 只看这些 | —（视图状态） | 每个 Sandbox 都在运行且没有需要处理的时隐藏（没有可选的）；数量不同、开着筛选或列表为空时出现 |
-| **排序**（Sort） | **最近活动**（Recent activity）、**名称**（Name）、**占用空间**（Space used） | 选一项 → 在每组内重新排序 | — | |
+| **排序**（Sort） | **最近活动**（Recent activity）、**名称**（Name） | 选一项 → 在每组内重新排序 | — | |
 | 分组 | **需要处理**（Needs attention，意外停止的）在 **其余**（Everything else）上面 | — | — | 只在有需要处理的 Sandbox 时分组 |
 | **Sandbox** | 图标（运行中为浅蓝，损坏为红色）、名称和状态；运行中的再加 ***n* 个 Workspace**（主页以外还有琥珀色的未提交文件数或 **无改动**），悬停显示项目和分支；其他的显示项目和 **分支 *b***（branch *b*；或 **分支 …**，branches …） | — | `sandbox list` (读取，在 `GET /api/machines` 里：它的分支) | **运行中**（Running）、**意外停止**（Stopped unexpectedly，红色）、**机器已停止**（Machine stopped，灰色）、**正在创建**（Creating）、**正在删除**（Deleting）；**分支读不到**（Branches unreadable） |
 | **当前活动**（Activity） | **正在执行 *cmd* · *time***（Running *cmd* · *time*）、**空闲 *time***（Idle for *time*）、***ago* 意外停止**（Stopped unexpectedly *ago*）、**等机器启动**（Waiting for its machine）、**正在准备镜像**（Preparing its image） | — | 屏幕上运行中的行用 `sandbox get --detail` (读取，`GET /api/sandbox-activity`，同时最多 50 个) | 只读你看得见的行；页面显示时每 15 秒再读一次 |
 | **未提交的改动**（Uncommitted，主页上没有） | **干净**（Clean）、**1 个文件**（1 file）、***n* 个文件**（*n* files）或 **改动 *size***（*size* changed）；已停止的 Sandbox 上为 **…，只能查看**（…, view only） | — | 运行中的 Sandbox 的每个 Workspace 一次 `workspace status --detail` (读取，同一个请求)；大小来自 `machine stats --with space` | **机器停了，读不到**（Unknown while its machine is stopped） |
-| **占用**（Space） | 这个 Sandbox 用掉的磁盘 | — | `machine stats --with space` (读取，`GET /api/machines/:id/sandbox-space`，缓存 1 分钟) | 已停止的机器不去问 |
 | ⋯ **更多**（More） | **终端**（Terminal）、**文件**（Files）、**查看详情**（View details）、**机器详情**（Machine details）、**复制名称**（Copy name）、**删除…**（Delete…） | 如其名；**删除…** → [删除 Sandbox](#confirm-dialog) 对话框 | `sandbox remove`（`--force`） | |
 | 创建中的行 | 正在创建的 Sandbox：它的阶段，复制镜像时还有一条进度条 | 失败时：**重试**（Retry）、**释放空间**（Free space）、LayerFS 的修复，或关闭 | **重试**：`sandbox create` | |
-| 预览 | 所按行的[预览](#peek)：状态和机器，**当前活动**和**占用**磁贴；它的 Workspace，有改动的排在前面，每个都以标签显示正在运行的程序（或 **空闲**），按下 → Workspace 标签页的终端，另有 **改动**（只在有改动时）、**文件**和**终端**图标按钮（没有时显示 **还没有 Workspace**）；每个 Workspace 名称下方是它挂载自的项目（来自 Workspace 自己的记录：Sandbox 不绑定任何项目）、它的 Branch，预览够宽时还有它的 Commit；Sandbox 的运行方式和镜像（摘要只显示前 12 位）跟在名称下方的机器后面；已停止的 Sandbox 用一行说明还剩什么（**{name} 意外停止。已提交的内容都在；未提交的改动只能查看。**，*name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.；或 **{machine} 已停止，{name} 要等机器启动后才能用。**，*machine* is stopped; *name* can be used once it starts.） | **终端**、**文件**、**查看详情** → Sandbox 页的对应标签页；**机器详情**；**删除…**。**↑ ↓** 移到下一行，**Esc** 关闭 | —（行里已读到的内容） | 手机上是整高面板 |
+| 预览 | 所按行的[预览](#peek)：状态和机器，**当前活动**、**Workspace** 和 **未提交**磁贴；它的 Workspace，有改动的排在前面，每个都以标签显示正在运行的程序（或 **空闲**），按下 → Workspace 标签页的终端，另有 **改动**（只在有改动时）、**文件**和**终端**图标按钮（没有时显示 **还没有 Workspace**）；每个 Workspace 名称下方是它挂载自的项目（来自 Workspace 自己的记录：Sandbox 不绑定任何项目）、它的 Branch，预览够宽时还有它的 Commit；Sandbox 的运行方式和镜像（摘要只显示前 12 位）跟在名称下方的机器后面；已停止的 Sandbox 用一行说明还剩什么（**{name} 意外停止。已提交的内容都在；未提交的改动只能查看。**，*name* stopped unexpectedly. Committed work is safe; uncommitted changes can only be viewed.；或 **{machine} 已停止，{name} 要等机器启动后才能用。**，*machine* is stopped; *name* can be used once it starts.） | **终端**、**文件**、**查看详情** → Sandbox 页的对应标签页；**机器详情**；**删除…**。**↑ ↓** 移到下一行，**Esc** 关闭 | —（行里已读到的内容） | 手机上是整高面板 |
 
 列表重新读取时保留已画出的内容，换页会取消不再需要的读取。没有 Sandbox 时：**还没有 Sandbox**（No Sandboxes yet）——
 “Sandbox 是给一个项目跑命令的隔离环境。新建一个，挂上分支就能开始。”——并给出 **新建 Sandbox**（New Sandbox）。

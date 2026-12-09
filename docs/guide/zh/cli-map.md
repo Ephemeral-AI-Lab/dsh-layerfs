@@ -41,7 +41,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | `POST /api/doctor/runs` `{kind: home}` | `home doctor` |
 | Sandbox 标签页：机器条、各行 | `主页 › Sandbox` | `GET /api/machines` | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (读取) |
 | Sandbox 列表的 **当前活动**（Activity）、**未提交的改动**（Uncommitted） | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/sandbox-activity?names=…&rid=` | 每个 Sandbox 一次 `sandbox get --detail`，运行中的 Sandbox 再对每个 Workspace 一次 `workspace status --detail` (读取；只读屏幕上的行，最多 50 个；整个主机同时最多 4 个) |
-| Sandbox 列表的 **占用**（Space） | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (读取，缓存 1 分钟；已停止的机器不去问) |
+| Sandbox 列表：已停止 Sandbox 的未提交大小、**删除…** 对话框 | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (读取，缓存 1 分钟；已停止的机器不去问) |
 | 离开列表、屏幕上的行变了 | Sandbox 列表 | op `inspect.cancel` | — （仅主机：丢弃排队中和进行中的活动读取） |
 | **新建 Sandbox**（New Sandbox） | `主页 › Sandbox`，标签栏 | `POST /api/projects/:id/sandboxes` | 见下文的新建 Sandbox |
 | LayerFS 侧边栏行 | DSH 侧边栏 | — | — |

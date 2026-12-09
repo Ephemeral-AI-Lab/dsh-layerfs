@@ -353,9 +353,9 @@ test('SandboxesTab (SandboxCards.tsx) confirms every delete via ConfirmDialog an
 test('SandboxList locale keys match between en and zh with identical placeholders and no forbidden words', () => {
   const listKeys = [
     'sbListSearch', 'sbListFilterLabel', 'sbListFilterAll', 'sbListFilterRunning', 'sbListFilterAttention',
-    'sbListSortLabel', 'sbListSortRecent', 'sbListSortName', 'sbListSortSpace',
+    'sbListSortLabel', 'sbListSortRecent', 'sbListSortName',
     'sbListGroupAttention', 'sbListGroupRest',
-    'sbListColSandbox', 'sbListColDoing', 'sbListColChanges', 'sbListColSpace',
+    'sbListColSandbox', 'sbListColDoing', 'sbListColChanges',
     'doingBusy', 'doingBusyNoTime', 'doingIdle', 'doingStopped', 'doingMachineDown', 'doingCreating',
     'changesOne', 'changesN', 'changesNone', 'changesLeftOne', 'changesLeft', 'changesSize', 'changesLeftSize',
     'onBranch', 'branchesUnreadable',
@@ -374,7 +374,7 @@ test('SandboxList locale keys match between en and zh with identical placeholder
   }
 })
 
-test('externalFilter suppresses group headings and stale space marks both Uncommitted and Space cells', () => {
+test('externalFilter suppresses group headings and stale space marks the Uncommitted cell (no Space column)', () => {
   const staleView = {
     machine: 'docker',
     observedAt: 1000,
@@ -398,7 +398,8 @@ test('externalFilter suppresses group headings and stale space marks both Uncomm
   assert.equal(groupHeaders.length, 0)
   const tds = M.elements(tree.tree).filter((el) => el.type === 'td')
   const staleMarks = tds.filter((td) => /as of .*Busy/.test(M.text(td)))
-  assert.equal(staleMarks.length, 2)
+  assert.equal(staleMarks.length, 1)
+  assert.equal(tds.filter((td) => td.props['data-col'] === 'space').length, 0)
   assert.ok(staleMarks.every((td) => /last read was refused \(Busy\): lock held/.test(String(td.props.title ?? ''))))
 })
 
@@ -460,7 +461,7 @@ test('SandboxPeek: clicking row toggles Peek, collapses Doing and Uncommitted co
   rootEl.render()
 
   const thsDuring = M.elements(rootEl.tree).filter((el) => el.type === 'th' && el.props.scope === 'col').map((el) => M.text(el))
-  assert.deepEqual(thsDuring, [enT('sbListColSandbox'), enT('colMachine'), enT('sbListColSpace')])
+  assert.deepEqual(thsDuring, [enT('sbListColSandbox'), enT('colMachine')])
   const selectedRow = M.elements(rootEl.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === 'alpha')
   assert.equal(selectedRow.props['aria-selected'], true)
 

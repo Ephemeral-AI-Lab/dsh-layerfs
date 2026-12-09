@@ -116,9 +116,9 @@ Pressing a row opens its Peek.
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Search, filter and **Sort** | **All** *n*, **Running** *n*, **Needs attention** *n*; **Recent activity**, **Name**, **Space used** | As in the [Sandbox list](components.md#sandbox-list) | — (view state) | |
+| 1 | Search, filter and **Sort** | **All** *n*, **Running** *n*, **Needs attention** *n*; **Recent activity**, **Name** | As in the [Sandbox list](components.md#sandbox-list) | — (view state) | |
 | 2 | **New Sandbox here** | | Press → [New Sandbox dialog](#new-sandbox-dialog) with this machine chosen | — | Off with **Wait until the machine finishes starting or stopping** |
-| 3 | Rows | **Sandbox**, **Activity**, **Uncommitted**, **Space**, ⋯ | Press → the Peek; ⋯ → **Terminal**, **Files**, **View details**, **Copy name**, **Delete…** | `sandbox list` (read); `GET /api/sandbox-activity` and `GET /api/machines/:id/sandbox-space` (read) | **Stopped unexpectedly** rows first, under **Needs attention** |
+| 3 | Rows | **Sandbox**, **Activity**, **Uncommitted**, ⋯ | Press → the Peek; ⋯ → **Terminal**, **Files**, **View details**, **Copy name**, **Delete…** | `sandbox list` (read); `GET /api/sandbox-activity` and `GET /api/machines/:id/sandbox-space` (read) | **Stopped unexpectedly** rows first, under **Needs attention** |
 | | Creating row | A Sandbox being created: its phase in words and a bar while the image copies | Failed: **Retry**, **Free space** (no room), LayerFS's fix, or dismiss | **Retry**: `sandbox create`; dismiss: — (host only) | |
 | | Empty | **No Sandboxes yet** with **New Sandbox here**, or **No matching Sandboxes** with **Clear filters** | | | |
 

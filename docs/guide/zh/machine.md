@@ -93,9 +93,9 @@
 
 | # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 搜索、筛选和 **排序**（Sort） | **全部**（All）*n*、**运行中**（Running）*n*、**需要处理**（Needs attention）*n*；**最近活动**（Recent activity）、**名称**（Name）、**占用空间**（Space used） | 同 [Sandbox 列表](components.md#sandbox-list) | —（视图状态） | |
+| 1 | 搜索、筛选和 **排序**（Sort） | **全部**（All）*n*、**运行中**（Running）*n*、**需要处理**（Needs attention）*n*；**最近活动**（Recent activity）、**名称**（Name） | 同 [Sandbox 列表](components.md#sandbox-list) | —（视图状态） | |
 | 2 | **在此新建 Sandbox**（New Sandbox here） | | 按下 → 选好这台机器的[新建 Sandbox 对话框](#new-sandbox-dialog) | — | 不可用时提示 **请等待机器启动或停止完成**（Wait until the machine finishes starting or stopping） |
-| 3 | 各行 | **Sandbox**、**当前活动**（Activity）、**未提交的改动**（Uncommitted）、**占用**（Space）、⋯ | 按下 → 预览；⋯ → **终端**（Terminal）、**文件**（Files）、**查看详情**（View details）、**复制名称**（Copy name）、**删除…**（Delete…） | `sandbox list`(读取)；`GET /api/sandbox-activity` 和 `GET /api/machines/:id/sandbox-space`(读取) | **意外停止**（Stopped unexpectedly）的行排在最前，归在 **需要处理**（Needs attention）下 |
+| 3 | 各行 | **Sandbox**、**当前活动**（Activity）、**未提交的改动**（Uncommitted）、⋯ | 按下 → 预览；⋯ → **终端**（Terminal）、**文件**（Files）、**查看详情**（View details）、**复制名称**（Copy name）、**删除…**（Delete…） | `sandbox list`(读取)；`GET /api/sandbox-activity` 和 `GET /api/machines/:id/sandbox-space`(读取) | **意外停止**（Stopped unexpectedly）的行排在最前，归在 **需要处理**（Needs attention）下 |
 | | 创建中的行 | 正在创建的 Sandbox：用文字说明当前阶段，复制镜像时显示进度条 | 失败时：**重试**（Retry）、**释放空间**（Free space，空间不足时）、LayerFS 的修复，或关闭 | **重试**：`sandbox create`；关闭：—（仅主机） | |
 | | 空状态 | **还没有 Sandbox**（No Sandboxes yet），附 **在此新建 Sandbox**；或 **没有符合的 Sandbox**（No matching Sandboxes），附 **清除筛选**（Clear filters） | | | |
 

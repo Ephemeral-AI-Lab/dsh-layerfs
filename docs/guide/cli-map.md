@@ -43,7 +43,7 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 | **Diagnose this host** | `Home › Machines`, tab bar | `POST /api/doctor/runs` `{kind: home}` | `home doctor` |
 | Sandboxes tab: machine strip, rows | `Home › Sandboxes` | `GET /api/machines` | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read) |
 | Sandbox list **Activity**, **Uncommitted** | `Home › Sandboxes`, `… › <machine> › Sandboxes` | `GET /api/sandbox-activity?names=…&rid=` | `sandbox get --detail` per Sandbox, then `workspace status --detail` per Workspace of a running one (read; rows on screen, at most 50; 4 at a time across the host) |
-| Sandbox list **Space** | `Home › Sandboxes`, `… › <machine> › Sandboxes` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (read, kept 1 min; a stopped machine is not asked) |
+| Sandbox list: a stopped Sandbox's uncommitted size, the **Delete…** dialog | `Home › Sandboxes`, `… › <machine> › Sandboxes` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (read, kept 1 min; a stopped machine is not asked) |
 | Leave the list, change the rows on screen | Sandbox list | op `inspect.cancel` | — (host only: drops queued and running activity reads) |
 | **New Sandbox** | `Home › Sandboxes`, tab bar | `POST /api/projects/:id/sandboxes` | see New Sandbox below |
 | LayerFS sidebar row | DSH sidebar | — | — |

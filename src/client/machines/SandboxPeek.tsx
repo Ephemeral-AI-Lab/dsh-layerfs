@@ -30,7 +30,6 @@ export interface SandboxPeekProps {
   row: ResolvedSandboxRow
   doing: { text: string, busy: boolean, title?: string | undefined }
   stale: { note: string, title: string } | undefined
-  spaceTitle?: string | undefined
   onClose: () => void
   onOpen: (name: string, tab: SandboxListTab) => void
   onOpenMachine?: ((machine: string) => void) | undefined
@@ -222,7 +221,6 @@ export function SandboxPeek({
   row: r,
   doing,
   stale,
-  spaceTitle,
   onClose,
   onOpen,
   onOpenMachine,
@@ -234,14 +232,6 @@ export function SandboxPeek({
   const s = r.row.sandbox
   const st = r.uiState
   const machineLabel = r.row.machineTitle ?? s.machine ?? '—'
-
-  const spaceNode: ReactNode = st === 'creating'
-    ? '—'
-    : r.spaceCell.status === 'ready'
-      ? (stale
-        ? <><div>{spaceSize(r.spaceCell.bytes)}</div><div className={css.staleMeta} data-stale={r.spaceCell.stale?.code}>{stale.note}</div></>
-        : spaceSize(r.spaceCell.bytes))
-      : '—'
 
   const transitioning = st === 'creating' || st === 'deleting' || !!r.row.synthetic
 
@@ -284,7 +274,6 @@ export function SandboxPeek({
       {st === 'machineDown' && <PeekNote tone="neutral">{t('machineDownLine', { machine: machineLabel, name: s.name })}</PeekNote>}
       <PeekStats items={[
         { label: t('sbListColDoing'), value: <span title={doing.title}>{doing.text}</span> },
-        { label: t('sbListColSpace'), value: spaceNode, title: spaceTitle },
         { label: t('secWorkspaces'), value: r.activity?.workspaces?.length ?? s.workspaces ?? '—' },
         { label: t('sbListColChanges'), value: r.activitySummary.files ?? '—' },
       ]} />

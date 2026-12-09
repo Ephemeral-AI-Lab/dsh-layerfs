@@ -408,7 +408,6 @@ function ListSkeleton({ t, hideMachine, label }: { t: Translate, hideMachine: bo
             <SkeletonBlock width="42%" height={12} />
             <SkeletonBlock width="55%" height={12} />
             <SkeletonBlock width="60%" height={12} />
-            <SkeletonBlock width="45%" height={12} />
             <SkeletonBlock width="40%" height={12} />
           </div>
           {[0, 1, 2, 3, 4].map((i) => (
@@ -419,7 +418,6 @@ function ListSkeleton({ t, hideMachine, label }: { t: Translate, hideMachine: bo
               </div>
               <SkeletonBlock width="72%" height={14} />
               <SkeletonBlock width="64%" height={14} />
-              <SkeletonBlock width="52%" height={14} />
               <SkeletonBlock width="84%" height={26} />
             </div>
           ))}
@@ -754,7 +752,6 @@ export function SandboxList({
                   {!hideMachine && <th scope="col">{t('colMachine')}</th>}
                   {!peekOpen && <th scope="col">{t('sbListColDoing')}</th>}
                   {!peekOpen && !hideChanges && <th scope="col">{t('sbListColChanges')}</th>}
-                  <th scope="col" className={css.num}>{t('sbListColSpace')}</th>
                   {!peekOpen && <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>}
                 </tr>
               </thead>
@@ -765,10 +762,6 @@ export function SandboxList({
                     const changes = renderChangesCell(r, t, tw)
                     const clickable = !r.row.synthetic
                     const selected = peeked?.row.sandbox.name === s.name
-                    const spaceStale = staleInfo(r.spaceCell.stale, t)
-                    const spaceTitle = spaceStale
-                      ? spaceStale.title
-                      : r.spaceCell.reason ? tw(r.spaceCell.reason) : undefined
                     const acts = r.uiState === 'running' && r.activity && !r.activity.error ? r.activity.workspaces : null
                     const summary = acts && acts.length > 0 && !s.legacy
                       ? { count: acts.length, files: acts.every((w) => w.changes) ? acts.reduce((n, w) => n + (w.changes?.files ?? 0), 0) : -1 }
@@ -844,15 +837,6 @@ export function SandboxList({
                           </td>
                         )}
                         {!peekOpen && !hideChanges && <td data-col="changes" data-label={t('sbListColChanges')} title={changes.title}>{changes.node}</td>}
-                        <td className={css.num} data-col="space" data-label={t('sbListColSpace')} title={spaceTitle}>
-                          {r.uiState === 'creating'
-                            ? '—'
-                            : r.spaceCell.status === 'ready'
-                              ? (spaceStale
-                                ? <><div>{spaceSize(r.spaceCell.bytes)}</div><div className={css.staleMeta} data-stale={r.spaceCell.stale?.code}>{spaceStale.note}</div></>
-                                : spaceSize(r.spaceCell.bytes))
-                              : '—'}
-                        </td>
                         {!peekOpen && (
                           <td className={css.actionsCell} data-col="actions">
                             <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />
@@ -870,10 +854,6 @@ export function SandboxList({
             row={peeked}
             doing={formatDoing(peeked, t, tw, now)}
             stale={staleInfo(peeked.spaceCell.stale, t)}
-            spaceTitle={
-              staleInfo(peeked.spaceCell.stale, t)?.title
-              ?? (peeked.spaceCell.reason ? tw(peeked.spaceCell.reason) : undefined)
-            }
             onClose={() => closePeek(true)}
             onOpen={onOpen}
             onOpenMachine={onOpenMachine}
