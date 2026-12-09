@@ -356,14 +356,14 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
                 <th role="columnheader" className={css.wOutcome}>{t('colOutcome')}</th>
                 <th role="columnheader" className={clsx(css.wMs, css.num)}>{t('colMs')}</th>
                 <th role="columnheader" className={css.wSaved}>{t('colSaved')}</th>
-                <th role="columnheader" className={css.wSession}>{t('colSession')}</th>
+                <th role="columnheader" className={css.wCaller}>{t('colCaller')}</th>
               </tr>
             </thead>
             <tbody role="rowgroup" ref={tbody}>
               {shown.map((line) => {
                 const key = lineKey(line)
                 return <Row key={key} rowKey={key} api={api} t={t} line={line} now={now} detailOpen={detail !== undefined}
-                  onOpen={() => setDetail(key)} onKeyDown={(e) => onRowKey(e, key)} />
+                  onOpen={() => setDetail(key)} onKeyDown={(e) => onRowKey(e, key)} onCaller={(by) => set({ by })} />
               })}
             </tbody>
           </table>
@@ -438,7 +438,7 @@ function opensDetail(e: MouseEvent<HTMLTableRowElement>): boolean {
   return !(selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode))
 }
 
-function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown }: {
+function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown, onCaller }: {
   api: LayerfsApi
   t: LogsT
   line: LabeledLine
@@ -447,6 +447,8 @@ function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown }: {
   detailOpen: boolean
   onOpen: () => void
   onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => void
+  /** Filters the log to this line's caller. */
+  onCaller: (caller: string) => void
 }): ReactNode {
   const parts = commandParts(line.argv)
   const ok = line.outcome === 'ok'
@@ -470,7 +472,16 @@ function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown }: {
       <td role="cell" className={clsx(css.saved, css.wSaved)} data-empty={version ? undefined : ''}>
         {version ? <>{line.kind && <span className={css.kind} title={line.kind}>{kindWords(line.kind, t)}</span>}<code className={css.hex} title={version}>{shortHex(version)}</code></> : <span className={css.muted}>—</span>}
       </td>
-      <td role="cell" data-empty={line.dsh ? undefined : ''}>{line.dsh ? <SessionLabel api={api} t={t} label={line.dsh} /> : <span className={css.muted}>—</span>}</td>
+      {/* Who made the call. A DSH session's call names its session (the name opens it); any other
+          caller (`LAYERFS_CALLER`) is shown as given, and a press filters the log to it. Lines from
+          before caller recording have none. */}
+      <td role="cell" className={css.callerCell} data-empty={line.dsh || line.caller ? undefined : ''}>
+        {line.dsh
+          ? <SessionLabel api={api} t={t} label={line.dsh} />
+          : line.caller
+            ? <LinkButton className={css.caller} title={t('callerFilter', { caller: line.caller })} onClick={() => onCaller(line.caller!)}>{line.caller}</LinkButton>
+            : <span className={css.muted}>—</span>}
+      </td>
     </tr>
   )
 }

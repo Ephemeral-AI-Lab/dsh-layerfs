@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
-test('empty Saved and Session cells are marked empty', () => {
+test('empty Saved and Caller cells are marked empty', () => {
   const page = read('../src/client/logs/LogsPage.tsx')
   assert.match(page, /className=\{clsx\(css\.saved, css\.wSaved\)\} data-empty=\{version \? undefined : ''\}/)
-  assert.match(page, /<td role="cell" data-empty=\{line\.dsh \? undefined : ''\}>\{line\.dsh \? <SessionLabel/)
+  assert.match(page, /<td role="cell" className=\{css\.callerCell\} data-empty=\{line\.dsh \|\| line\.caller \? undefined : ''\}>/)
 })
 
 test('the phone card layout does not draw an empty cell, after the cell placements', () => {

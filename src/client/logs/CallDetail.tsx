@@ -126,6 +126,7 @@ function DetailBody({ api, t, line, labels, onCalls }: { api: LayerfsApi, t: Log
             <Fact label={t('factStarted')}>{absoluteTime(line.at)}</Fact>
             <Fact label={t('factDuration')}>{line.ms >= 1000 ? `${duration(line.ms, t)} (${t('durMs', { n: line.ms })})` : duration(line.ms, t)}</Fact>
             <Fact label={t('factClient')} mono>{line.client}</Fact>
+            <Fact label={t('factCaller')} mono>{line.caller}</Fact>
             <Fact label={t('factOutcome')}><OutcomeBadge outcome={line.outcome} t={t} /></Fact>
             <Fact label={t('factKind')} mono>{line.kind}</Fact>
             <Fact label={t('factVersion')}>
