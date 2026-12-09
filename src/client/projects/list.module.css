@@ -561,3 +561,29 @@
 .projectRow:has(.tag) .mark {
   opacity: 0.55;
 }
+
+/* Search results: the project (or Archived) where a row shows its time; an
+   archived result is greyed, like DSH's archived rows, and keeps Unarchive. */
+.searchMeta {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.searchItem[data-archived] .title {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.searchItem[data-archived] .session {
+  cursor: default;
+}
+
+.searchAction {
+  flex: none;
+  align-self: center;
+}

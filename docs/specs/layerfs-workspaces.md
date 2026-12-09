@@ -159,6 +159,11 @@ project goes (`website → shop`). Opened from the picker, the head has a
   Fork; then Copy session ID, Reveal scratch folder where a host scratch path
   exists, Show LayerFS calls; then Archive… and red Delete… (confirmed). Double-click renames; Mod+Alt+G remains DSH's rename shortcut.
   Copy feedback and action failures are row-local notices, never global toast.
+  Pinned sessions lead their project in DSH's pin order (DSH's pin list is
+  global, so DSH's own list shows the same pins); the rest keep their order.
+  Archive lives in the menu, not inline: an archived session leaves the
+  project's list and comes back through search's Unarchive (or DSH's own
+  view, where an archived row keeps Rename, Fork and Unarchive).
 - Rename uses DSH's session rename, with DSH's rules: an unnamed session
   starts from an empty draft, an empty draft cannot be saved, an unchanged
   title can. The live DSH title wins over the archive mirror when local and
@@ -167,12 +172,21 @@ project goes (`website → shop`). Opened from the picker, the head has a
   `checkpoints.branch` at the newest finished `turn` checkpoint with an
   `endSeq` and a commit, so the child starts with that turn's files as well as
   its conversation prefix, and opens. Show LayerFS calls opens Logs filtered to
-  the session's tag prefix `dsh:<session>:` (the caller filter
-  `dsh_<session>_`, which also covers subagents, replaces it with the caller
-  change).
-- Header: the LayerFS switch and `+` (recent projects, Other project…, New
-  project, Import a folder…). Nothing under the list: Resources is in the
+  the caller filter `dsh_<session>_`, which covers the session and its
+  subagents.
+- Header: search, the LayerFS switch, Projects in sidebar and `+` (recent
+  projects, Other project…, New project, Import a folder…). Like DSH's header
+  buttons the switch has no fill: the LayerFS mark is grey in DSH's view and
+  in its own colours in this one. Nothing under the list: Resources is in the
   LayerFS navigation.
+- Search, as DSH's (metadata part, no content search): the button opens a
+  field across the header; a non-blank query replaces the project tree (kept
+  mounted, so open projects stay open) with one flat list of this DSH's
+  project conversations whose title, project name or session id contains it,
+  case-insensitive, at most 20. A result shows its project; choosing it opens
+  the session and closes the search. An archived result is greyed, reads
+  Archived and offers Unarchive; pressing it explains instead of opening.
+  Escape or ✕ closes the search.
 
 ## 6. New Session project menu
 
