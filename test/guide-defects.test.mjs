@@ -120,8 +120,11 @@ test('8: the Move dialog\'s notice names the move', () => {
 
 test('10: a session caller filter reads without DSH\'s session- prefix', () => {
   const t = tOf(M.logsLocales.en)
-  assert.equal(M.tagWords('dsh_session-ef98a1b2c3d4e5f6_', t), 'session ef98a1b2c3d4')
-  assert.equal(M.tagWords('dsh_abc', t), 'session abc')
+  // A caller filter reads as the caller id the table shows, without its subtree `_`.
+  assert.equal(M.tagWords('dsh_session-ef98a1b2c3d4e5f6_', t), 'dsh_session-ef98a1b2c3d4e5f6')
+  assert.equal(M.tagWords('dsh_abc', t), 'dsh_abc')
+  assert.equal(M.tagWords('claude_code_24bad03c-76f2_', t), 'claude_code_24bad03c-76f2')
+  assert.equal(M.tagWords('dsh-admin', t), 'dsh-admin')
   assert.equal(M.tagWords('other', t), 'other')
 })
 
