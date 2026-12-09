@@ -420,17 +420,18 @@ test('B2 #1: "N unsaved" counts changed entries, not inodes; it follows tool cal
   assert.match(hooks, /setInterval\([^\n]*SESSION_POLL_MS\)/)
 })
 
-test('B2 #2: the session map lists dsh\'s own mounted Workspace on its Sandbox card (as sandbox get does), off the flow', () => {
+test('B2 #2: dsh\'s own mounted Workspace is listed with what mounts the project (as sandbox get does), last and marked', () => {
   const binding = { project: 's/p', branch: 'dsh.f5d2', sandbox: 'dsh-f5d2', ws: 'dsh-f5d2:main', state: 'bound' }
   const model = M.vm.buildSandboxMap([], binding, {}, { at: 1, sandboxes: [{ name: 'dsh-f5d2', workspaces: [{ id: 'dsh-f5d2:main', branch: 'dsh.f5d2' }] }] })
   const box = model.sandboxes.find((b) => b.name === 'dsh-f5d2')
   assert.equal(box.reserved, 1, 'the 1/16 count')
-  assert.deepEqual(box.own, [{ id: 'dsh-f5d2:main', name: 'main', branch: 'dsh.f5d2' }], 'and the Workspace itself, so the card never says "No workspaces mounted"')
-  assert.deepEqual(box.workspaces, [], 'not a flow node')
-  const view = src('src/client/views/SandboxView.tsx')
-  assert.match(view, /data-own-ws=\{ws\.id\}/)
-  assert.match(view, /shownWs\.length === 0 && !\(box\.own\?\.length && !ghost\)/)
-  assert.ok(M.viewsLocales.zh.sessionWorkspace)
+  assert.deepEqual(box.workspaces, [], 'not a call target')
+  const places = M.vm.mountPlaces([{ name: 'dsh-f5d2', state: 'ready', workspaces: [
+    { ws: 'dsh-f5d2:main', branch: 'dsh.f5d2', project: 's/p' }, { ws: 'dsh-f5d2:work', branch: 'side', project: 's/p' },
+  ] }], {}, 's/p')
+  assert.deepEqual(places[0].workspaces.map((w) => [w.id, w.session]), [['dsh-f5d2:work', false], ['dsh-f5d2:main', true]])
+  assert.match(src('src/client/views/SandboxView.tsx'), /ws\.session \? t\('sessionWorkspaceNote'\) : t\('wsNoCommands'\)/)
+  assert.ok(M.viewsLocales.zh.sessionWorkspaceNote)
 })
 
 test('B2 #3: the Trajectory counts every version the session made, its turn checkpoints and unlinked tool commits too', () => {

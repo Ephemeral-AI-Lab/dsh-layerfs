@@ -101,12 +101,10 @@ test('mono uses currentColor for both tones, and a string size lands on the svg 
   assert.equal(svg.props.className, 'hub-mark')
 })
 
-test('the Sandbox hub draws LayerfsGlyph, and marks.tsx no longer exports a second mark', () => {
+test('marks.tsx exports no second LayerFS mark', () => {
   assert.equal('LayerfsMark' in M.marks, false, 'LayerfsMark must be gone, not a second copy')
   assert.equal(typeof M.marks.Whale, 'function', 'the whale illustration stays')
 
   const sandbox = readFileSync(join(client, 'views', 'SandboxView.tsx'), 'utf8')
-  assert.match(sandbox, /import \{ LayerfsGlyph \} from '\.\.\/overview\/glyph\.tsx'/)
-  assert.match(sandbox, /<LayerfsGlyph size="56%" \/>/)
   assert.doesNotMatch(sandbox, /LayerfsMark/)
 })

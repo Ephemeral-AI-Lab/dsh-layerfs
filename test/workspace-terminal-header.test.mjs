@@ -1,7 +1,7 @@
-// The Sandbox map's Workspace panel is a replay transcript, not a terminal:
-// its header always says "Replay", and the live terminal is a link to the
-// Sandbox page (group 9's `TerminalPane`), offered only when the caller has
-// one to open. Mounted through mini-react, like test/trajectory-logs-link.
+// A Workspace's commands on the Workspaces tab: a transcript of what ran,
+// with no replay (no "Replay" badge, no replay clock), and what LayerFS says
+// runs there now at the bottom. Mounted through mini-react, like
+// test/trajectory-logs-link.
 //   node --test test/workspace-terminal-header.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -32,7 +32,6 @@ test.after(() => rmSync(out, { recursive: true, force: true }))
 const t = (key, vars = {}) => String(key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
 const find = (tree, pred) => M.elements(tree).filter((e) => pred(e))
 const badge = (tree) => find(tree, (e) => e.props?.children === 'wsReplay')
-const liveLink = (tree) => find(tree, (e) => e.props?.children === 'wsOpenLive' && typeof e.props?.onClick === 'function')
 const exec = {
   id: 'e1', agent: 'agent-1', method: 'workspace.exec', outcome: 'ok', at: 0, ms: 120, start: 0, end: 1,
   argv: ['workspace', 'exec', 'ws-1', 'bash', '-c', 'ls'], ws: 'ws-1',
@@ -40,41 +39,33 @@ const exec = {
 
 function mount(extra = {}) {
   return M.mount(M.WorkspaceTerminal, {
-    api: {}, t, events: [], wsName: 'ws-1', now: 2, agentName: () => 'agent-1', laneOf: () => 'lane-0', reduced: false, ...extra,
+    api: {}, t, events: [], wsName: 'ws-1', agentName: (id) => `name:${id}`, laneOf: () => 'lane-0', ...extra,
   })
 }
 
-test('the header says Replay and offers the live terminal; pressing it only calls the caller', async () => {
-  const opened = []
-  const view = mount({ onOpenLive: () => opened.push('live') })
+test('no replay: no Replay badge, and an empty Workspace says nothing ran', async () => {
+  const view = mount()
   await view.settle()
-  assert.equal(badge(view.tree).length, 1, 'the Replay badge always renders')
-  const links = liveLink(view.tree)
-  assert.equal(links.length, 1)
-  links[0].props.onClick()
-  assert.deepEqual(opened, ['live'], 'the component does not navigate itself')
-  assert.match(M.text(view.tree), /wsTerminalEmpty/, 'the empty state stays')
+  assert.equal(badge(view.tree).length, 0)
+  assert.match(M.text(view.tree), /wsTerminalEmpty/)
 })
 
-test('without onOpenLive there is no link, and the caller\'s reason shows muted; with no reason, nothing', async () => {
-  const noLive = mount({ liveUnavailable: 'live-terminal-not-here' })
-  await noLive.settle()
-  assert.equal(liveLink(noLive.tree).length, 0)
-  assert.equal(badge(noLive.tree).length, 1, 'the header still renders')
-  assert.match(M.text(noLive.tree), /live-terminal-not-here/)
-  assert.match(M.text(noLive.tree), /wsTerminalEmpty/)
-
-  const bare = mount()
-  await bare.settle()
-  assert.equal(liveLink(bare.tree).length, 0)
-  assert.doesNotMatch(M.text(bare.tree), /live-terminal-not-here/)
-})
-
-test('the transcript log is labelled as a replay, not the live terminal', async () => {
+test('the commands log names who ran each command', async () => {
   const view = mount({ events: [exec] })
   await view.settle()
   const log = find(view.tree, (e) => e.props?.role === 'log')
   assert.equal(log.length, 1)
-  assert.equal(log[0].props['aria-label'], 'wsReplayLabel')
-  assert.equal(liveLink(view.tree).length, 0, 'the header renders above a transcript too')
+  assert.equal(log[0].props['aria-label'], 'wsCommandsLabel')
+  assert.match(M.text(view.tree), /name:agent-1/)
+})
+
+test('a command LayerFS says is running shows at the bottom, under the agent its tag names', async () => {
+  const view = mount({ running: [{ execId: 'exec-9', started: 1000, tag: 'dsh:sess-1:r1', program: 'cargo' }] })
+  await view.settle()
+  assert.doesNotMatch(M.text(view.tree), /wsTerminalEmpty/)
+  const row = find(view.tree, (e) => e.props?.['data-running'] === 'exec-9')
+  assert.equal(row.length, 1)
+  assert.match(M.text(view.tree), /name:sess-1/)
+  assert.match(M.text(view.tree), /cargo/)
+  assert.match(M.text(view.tree), /wsRunningNow/)
 })

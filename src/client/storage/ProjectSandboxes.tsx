@@ -1,24 +1,23 @@
 /**
- * A project's Sandboxes tab: the conversation Sandbox map at project scope.
- * Every conversation (and its subagents) that called LayerFS on this project
- * or its Sandboxes, plus the calls made outside conversations (pages,
- * other clients), wired to the branches and the open Sandboxes, live.
+ * A project's Sandboxes tab: the conversation Workspaces tab at project scope.
+ * What mounts the project now (this computer's direct mounts and each
+ * Sandbox's), and the commands every conversation (and its subagents) and
+ * the calls made outside conversations (pages, other clients) ran in them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LOGS_EVENT, parseTag, type LabeledLine, type LogsProjectAnswer } from '../../shared/logs.ts'
 import { enc, type LayerfsApi } from '../api.ts'
-import { useQuery } from '../files/use-query.ts'
 import { LoadError, Loading } from '../ui/index.tsx'
 import { useSessionRows, type SessionsSource } from '../views/hooks.ts'
 import type { Translate } from '../views/locale.ts'
-import { agentTree, rootOf, type LiveSandboxes, type MapAgent } from '../views/model.ts'
-import { SandboxMap } from '../views/SandboxView.tsx'
+import { agentTree, buildSandboxMap, rootOf, type MapAgent } from '../views/model.ts'
+import { MountsView, usePoll, useProjectMounts } from '../views/SandboxView.tsx'
 import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
 import { refusalLabels, SessionTag } from './parts.tsx'
-import type { SandboxInfo } from './types.ts'
 import { sandboxStateWords } from './model.ts'
+import type { SandboxInfo } from './types.ts'
 
 /** What the Storage page needs of the conversation views to draw the map. */
 export interface ProjectMapShare {
@@ -105,35 +104,19 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
 }): ReactNode {
   const t = share.t
   const [closed, setClosed] = useState(0)
-  // The Sandbox list is reread on a refresh, a Close, and when the calls open or close something.
+  // What mounts the project is read again on a refresh, a Close, a poll, and when the calls open or close something.
   const [shape, setShape] = useState(0)
-  const boxes = useQuery(() => api.call<SandboxInfo[]>('GET', `/api/projects/${enc(project)}/sandboxes`), [api, project, shape], { refresh: [tick, closed], cache: `sandboxes:${project}:${String(shape)}` })
-  const names = useMemo(() => boxes.data?.map((b) => b.name), [boxes.data])
-  const calls = useProjectCalls(api, project, boxes.data || boxes.error ? names ?? [] : undefined, tick)
+  const poll = usePoll(15_000)
+  const mounts = useProjectMounts(api, project, [tick, closed, shape, poll])
+  const names = useMemo(() => mounts.sandboxes?.map((b) => b.name), [mounts.sandboxes])
+  const calls = useProjectCalls(api, project, mounts.sandboxes || mounts.error ? names ?? [] : undefined, tick)
   const shapeCount = useMemo(() => calls.lines?.filter((l) => l.outcome === 'ok' && SHAPE.has(opOf(l))).length ?? 0, [calls.lines])
   const lastShape = useRef(shapeCount)
   useEffect(() => { if (lastShape.current !== shapeCount) { lastShape.current = shapeCount; setShape((n) => n + 1) } }, [shapeCount])
 
+  // The list's own rows (state, op, owner) for the state words and Close.
+  const boxes = mounts.sandboxes as readonly SandboxInfo[] | undefined
   const { byId, title, label } = useSessionRows(share.sessions)
-  // The list carries no Workspaces (`unread`): read each open Sandbox's (sandbox.get, cached
-  // by the host) once the list is in, so a mounted Workspace is not shown as "No workspaces".
-  const [detail, setDetail] = useState<Record<string, SandboxInfo['workspaces']>>({})
-  useEffect(() => {
-    const unread = boxes.data?.filter((b) => b.unread && b.state !== 'gone') ?? []
-    if (!unread.length) return
-    let on = true
-    void Promise.all(unread.map((b) => api.call<SandboxInfo>('GET', `/api/sandboxes/${enc(b.name)}`)
-      .then((r) => [b.name, r.workspaces] as const, () => null)))
-      .then((pairs) => { if (on) setDetail(Object.fromEntries(pairs.filter((p) => p !== null))) })
-    return () => { on = false }
-  }, [api, boxes.data])
-  const live = useMemo<LiveSandboxes | undefined>(() => boxes.data && {
-    at: Date.now(),
-    sandboxes: boxes.data.filter((b) => b.state !== 'gone').map((b) => ({
-      name: b.name, machine: b.machine, workspaces: (b.unread ? detail[b.name] ?? [] : b.workspaces).map((w) => ({ id: w.ws, branch: w.branch || undefined })),
-    })),
-  }, [boxes.data, detail])
-
   // Agents: each conversation tree that called, newest activity first, then the calls outside conversations.
   const { agents, byAgent } = useMemo(() => {
     const byAgent: Record<string, LabeledLine[]> = {}
@@ -154,20 +137,22 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
     for (const id of [HOST, OTHER]) if (byAgent[id]) agents.push({ id, depth: 0, running: false, ...(id === OTHER && byAgent[HOST] ? { joins: HOST } : {}) })
     return { agents, byAgent }
   }, [calls.lines, byId])
+  const events = useMemo(() => buildSandboxMap(agents, null, byAgent).events, [agents, byAgent])
 
   const lineTitle = useCallback((id: string) => byAgent[id]?.find((l) => l.dsh?.title)?.dsh?.title, [byAgent])
-  const name = useCallback((agent: MapAgent) => agent.id === HOST ? t('hostAgent') : agent.id === OTHER ? t('otherClients')
-    : agent.depth === 0 ? t('mainAgent') : label(agent.id) ?? title(agent.id) ?? lineTitle(agent.id) ?? t('subagent', { n: agents.indexOf(agent) }), [t, label, title, lineTitle, agents])
-  const groupTitle = useCallback((head: MapAgent) => head.id === HOST || head.id === OTHER ? t('outside')
-    : title(head.id) ?? lineTitle(head.id) ?? t('untitled'), [t, title, lineTitle])
-  const boxState = useCallback((box: string) => {
-    const info = boxes.data?.find((b) => b.name === box)
-    // the same word and colour as the machine pages (Lost, red; Broken; Ready…), never the raw state
-    return info ? { text: info.op ? `${info.op.name} · ${info.op.phase}` : sandboxStateWords(info, ts), live: info.state === 'running' || info.state === 'creating' || info.state === 'closing', bad: info.state === 'broken' } : undefined
-  }, [boxes.data, ts])
-  const boxActions = useCallback((box: string) => {
-    const info = boxes.data?.find((b) => b.name === box)
-    if (!info) return null
+  // A conversation by its title (a subagent by the label it was delegated under), the calls outside conversations by where they came from.
+  const agentName = useCallback((id: string) => id === HOST ? t('hostAgent') : id === OTHER ? t('otherClients')
+    : label(id) ?? title(id) ?? lineTitle(id) ?? t('untitled'), [t, label, title, lineTitle])
+  const placeState = useCallback((box: string) => {
+    const info = boxes?.find((b) => b.name === box)
+    // the same word and colour as the machine pages (Lost, red; Broken…), never the raw state; nothing while it is ready
+    if (info && !info.op && (info.state === 'ready' || info.state === 'running')) return null
+    return info ? { text: info.op ? `${info.op.name} · ${info.op.phase}` : sandboxStateWords(info, ts), bad: info.state === 'broken' } : undefined
+  }, [boxes, ts])
+  const placeActions = useCallback((box: string) => {
+    const info = boxes?.find((b) => b.name === box)
+    // this computer is no Sandbox to close
+    if (!info || box === 'host') return null
     return (
       <>
         <SessionTag sessionId={info.sessionId} t={ts} />
@@ -178,16 +163,15 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
         })}>{ts('closeSandbox')}</Button>
       </>
     )
-  }, [boxes.data, api, onDialog, ts])
+  }, [boxes, api, onDialog, ts])
 
   const unsupported = !!calls.error && /unknown-op|no dsh-layerfs operation/i.test(String((calls.error as any)?.code ?? '') + String((calls.error as any)?.message ?? ''))
-  if (calls.error && !unsupported && !calls.lines) return <LoadError title={ts('projectFailed')} error={calls.error} labels={refusalLabels(ts)} retryLabel={ts('retry')} onRetry={() => setShape((n) => n + 1)} />
-  if (!calls.lines && !unsupported) return <Loading label={ts('loading')} />
+  if (calls.error && !unsupported && !calls.lines && !mounts.places) return <LoadError title={ts('projectFailed')} error={calls.error} labels={refusalLabels(ts)} retryLabel={ts('retry')} onRetry={() => setShape((n) => n + 1)} />
+  if (!calls.lines && !unsupported && !mounts.places) return <Loading label={ts('loading')} />
   const shown = calls.lines?.length ?? 0
-  const note = unsupported ? t('projectUnsupported') : shown ? (calls.hasMore ? t('projectCallsOlder', { n: shown }) : t('projectCalls', { n: shown })) : undefined
+  const note = unsupported ? t('projectUnsupported') : shown && calls.hasMore ? t('projectCallsOlder', { n: shown }) : undefined
   return (
-    <SandboxMap api={api} t={t} project={project} agents={agents} calls={byAgent} loaded binding={null} live={live}
-      startLive name={name} groupTitle={groupTitle} boxState={boxState} boxActions={boxActions} note={note}
-      emptyTitle={t('projectNoActivity')} />
+    <MountsView api={api} t={t} project={project} mounts={mounts} events={events} agentName={agentName}
+      placeState={placeState} placeActions={placeActions} note={note} />
   )
 }

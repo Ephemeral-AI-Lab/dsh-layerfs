@@ -137,24 +137,21 @@ Sandbox 和调用、属于它的 DSH 会话，以及它在 Store 里占了多少
 
 ![Sandbox 标签页](../img/project-sandboxes.png)
 
-此刻谁在操作这个项目，在哪里操作。这是把对话的 Sandbox 图扩展到整个项目：每个对这个项目或其
-Sandbox 调用过 LayerFS 的对话（及其子智能体），以及在对话之外发起的调用（**本插件**（This plugin）
-指本主机自己的调用，**其他客户端**（Other clients）），都经由 LayerFS 中枢连到它们碰过的分支和右侧
-的 Sandbox。属于一个对话的 Sandbox 会带一个安静的小 **会话**（Session）标签（悬停：*这个 Sandbox
-属于一个对话，对话关闭时会被移除。*）。播放条可以回放这些调用（**暂停**（Pause）/**播放**（Play）、**1×**…**100×**、
-**实时**（Live）），**活动**（Activity）把它们列出来。主页和机器页上的列表见
-[组件 › Sandbox 列表](components.md#sandbox-list)；它和 Sandbox 页共用的部分见[终端
-面板](components.md#terminal-pane)。
+此刻这个项目挂载在哪里、那里运行过什么：把对话的[工作区标签](conversation.md#工作区)扩展到整个项目。左边是 **本机**
+（This computer，直接挂在主机上）和每个挂着此项目工作区的 Sandbox；右边是选中工作区里的命令，来自每个对话（及其子智能体）
+以及对话之外发起的调用（**本插件**（This plugin）指本主机自己的调用，**其他客户端**（Other clients））。没有回放。属于一个对话的
+Sandbox 会带一个安静的小 **会话**（Session）标签（悬停：*这个 Sandbox 属于一个对话，对话关闭时会被移除。*）。主页和机器页上的
+列表见[组件 › Sandbox 列表](components.md#sandbox-list)。
 
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+| 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 说明行 | **此项目及其 Sandbox 最近的 `<n>` 次调用**（The newest `<n>` calls on this project and its sandboxes）（有更早的调用时：**…；更早的调用见日志页**（…; older ones are on the Logs page）） | — | —（插件的调用日志，仅在主机上） | 旧版主机上显示 **重启 DeepSeek Harness 后即可在这里查看此项目的调用。**（Restart DeepSeek Harness to see this project's calls here.） |
-| 智能体 | 每个对话一张卡片（标题、**主智能体**（Main agent）、子智能体），以及 **会话之外**（Outside conversations） | 悬停或选中 → 在图上跟随它的调用 | —（调用日志） | **完成**（Done）、工作中、**turn `<n>`** |
-| Sandbox 卡片 | 项目每个打开着的 Sandbox：名称、`<n>/<max>` 个 workspace、状态词、它的 Workspace 及其分支 | **关闭**（Close）→ [确认对话框](components.md#confirm-dialog) **关闭 Sandbox `<name>`？**（Close Sandbox `<name>`?）（带 **强制关闭**（Force close））→ 已关闭，列表重新读取 | 列表：`sandbox list` (读取)，每个 Sandbox 的 Workspace：`sandbox get` (读取，由主机缓存)；关闭：`sandbox remove` | 正在关闭或已不存在时 **关闭**（Close）禁用；**没有挂载的工作区**（No workspaces mounted） |
-| 活动 | 调用，最新的在前：时间、调用、Sandbox 或 Workspace、发起者 | 选中 → 在图上高亮 | —（调用日志） | **此项目还没有 LayerFS 调用**（No LayerFS calls on this project yet） |
+| 说明行 | 调用比显示的多时：**此项目最新的 `<n>` 次调用……；更早的在日志页** | — | —（插件的调用日志，仅主机） | 主机较旧时：**重启 DeepSeek Harness 才能在这里看到此项目的调用。** |
+| 位置 | **本机** 或一个 Sandbox：机器标记、机器名，未就绪时显示机器页的状态词（**丢失**（Lost）、**损坏**（Broken）…） | **关闭**（仅 Sandbox）→ [确认对话框](components.md#confirm-dialog) **关闭 Sandbox `<name>`？**（带 **强制关闭**）→ 关闭，重新读取列表 | 列表：`sandbox list --project`（读取），每个 Sandbox 的工作区：`sandbox get`（读取，由主机缓存）；关闭：`sandbox remove` | 关闭中或已不存在时 **关闭** 不可用 |
+| 工作区行 | 名称、分支、此刻谁在运行什么或谁在那里运行过命令 | 点击 → 右侧显示它的命令 | — | **尚无命令** |
+| 命令 | 挂载以来在工作区里运行的命令：谁、何时、命令和输出；此刻正在运行的在最下面 | **在 Sandbox 页面打开** / **在机器页面打开** → 那个页面的工作区标签，停在这个工作区上 | —（调用日志） | **当前没有挂载 `<项目>`** |
 
-列表会在 **刷新项目**（Refresh project）时、关闭 Sandbox 之后，以及有新调用创建、删除、挂载或卸载
-东西时重新读取。有新日志行到来且页面可见时，调用最多每 3 秒重新读取一次。
+在 **刷新项目**、关闭 Sandbox 之后、页面可见时每 15 秒，以及有新调用创建、删除、挂载或卸载内容时，列表会重新读取。
+有新日志行且页面可见时，调用最多每 3 秒重新读取一次。
 
 ## 会话
 

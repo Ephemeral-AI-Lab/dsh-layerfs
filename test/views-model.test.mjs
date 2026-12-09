@@ -495,3 +495,26 @@ test('dsh\'s own session Workspace stays off the map but keeps its slot', () => 
   assert.equal(commit.sandbox, SB)
   assert.equal(commit.branch, B, 'a checkpoint Commit lands on the session Branch')
 })
+
+test('mountPlaces: what mounts the project now, this computer first, only the project\'s Workspaces', async () => {
+  const { mountPlaces } = await import('../src/client/views/model.ts')
+  const boxes = [
+    { name: 'sbx', machine: 'docker', state: 'ready', workspaces: [
+      { ws: 'sbx:a', branch: 'b1', project: 'st/p', mountedAt: 10, running: [{ execId: 'x1', started: 5, tag: 'dsh:s1:r1', program: 'make' }] },
+      { ws: 'sbx:b', branch: 'b2', project: 'st/p', mountedAt: 20 },
+      { ws: 'sbx:other', branch: 'main', project: 'st/q' },
+      { ws: 'sbx:unknown', branch: 'x', project: null },
+    ] },
+    { name: 'host', machine: 'macos-host', state: 'ready', workspaces: [{ ws: 'host:src', branch: 'b3', project: 'st/p' }] },
+    { name: 'late', machine: 'lima', state: 'ready', unread: true, workspaces: [] },
+    { name: 'gone', machine: 'docker', state: 'gone', workspaces: [{ ws: 'gone:a', project: 'st/p' }] },
+    { name: 'idle', machine: 'docker', state: 'ready', workspaces: [{ ws: 'idle:q', project: 'st/q' }] },
+  ]
+  const places = mountPlaces(boxes, { late: [{ ws: 'late:w', name: 'w', branch: 'b4', project: 'st/p' }] }, 'st/p')
+  assert.deepEqual(places.map((p) => [p.sandbox, p.host]), [['host', true], ['late', false], ['sbx', false]], 'this computer first, then Sandboxes by name; gone and unrelated left out')
+  assert.deepEqual(places[2].workspaces.map((w) => w.id), ['sbx:b', 'sbx:a'], 'newest mount first; another project and an unnamed one left out')
+  assert.deepEqual(places[2].workspaces[1].running, [{ execId: 'x1', started: 5, tag: 'dsh:s1:r1', program: 'make' }])
+  assert.equal(places[0].workspaces[0].name, 'src')
+  assert.deepEqual(places[1].workspaces.map((w) => w.id), ['late:w'], 'an unread Sandbox takes its Workspaces from sandbox get')
+  assert.deepEqual(mountPlaces(boxes, {}, 'st/none'), [])
+})

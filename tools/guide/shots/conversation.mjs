@@ -92,29 +92,14 @@ export default [
   },
   {
     file: 'conversation-sandbox',
-    run: async (page, h) => open(page, h, 'Sandbox', () => h.see('workspace.commit')),
+    run: async (page, h) => open(page, h, 'Workspaces', () => page.locator('[data-mounts]').first().waitFor({ timeout: 30000 })),
     callouts: [
-      (p) => p.locator('[class*=sandbox_facts]').first(),
-      (p) => p.getByRole('button', { name: /^(Play|Pause|Play again)$/ }),
-      (p) => p.getByRole('button', { name: 'Replay' }),
-      (p) => p.locator('[class*=sandbox_speed]').first(),
-      (p) => p.getByRole('button', { name: 'Live' }),
-      (p) => p.locator('[data-col="agents"]'),
-      (p) => p.locator('[data-flow-node="project:"]'),
-      (p) => p.locator('[data-flow-node^="branch:"]').first(),
-      (p) => p.locator('[data-box]').first(),
-      (p) => p.locator('[class*=sandbox_playback]').first(),
-      (p) => p.getByRole('button', { name: /^(Activity|Following)/ }),
+      (p) => p.locator('[class*=sandbox_sideHead]').first(),
+      (p) => p.locator('[data-place]').first(),
+      (p) => p.locator('[data-ws-item]').first(),
+      (p) => p.locator('[class*=sandbox_paneHead]').first(),
+      (p) => p.locator('[data-mounts] [role=log]').first(),
     ],
-  },
-  {
-    file: 'conversation-sandbox-call',
-    run: async (page, h) => {
-      await open(page, h, 'Sandbox', () => h.see('workspace.commit'))
-      await page.locator('ol li button').filter({ hasText: 'workspace.commit' }).first().click()
-      await h.wait(1500)
-    },
-    clip: (p) => p.locator('section[class*=sandbox_inspector]').first(),
   },
   {
     file: 'conversation-stats',

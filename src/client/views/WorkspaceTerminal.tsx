@@ -1,6 +1,7 @@
 /**
- * A workspace's terminal on the Sandbox map: what ran in it up to the replay
- * clock, as a transcript. The call log redacts commands and keeps little
+ * A Workspace's commands on the Workspaces tab: what the agents ran in it, as
+ * a transcript, newest at the bottom, and what LayerFS says runs there now.
+ * The call log redacts commands and keeps little
  * output, so each call is joined to the agent's tool call that made it (its
  * tag's receipt id → `session.trajectory`), whose arguments hold the command
  * the agent typed and whose result holds what it printed
@@ -10,17 +11,16 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { parseTag, type LogsOutputAnswer } from '../../shared/logs.ts'
 import type { TrajectoryAnswer, TrajectoryDetail } from '../../shared/trajectory.ts'
 import type { ViewProps } from './FileViews.tsx'
 import type { Translate } from './locale.ts'
-import { execWords, sanitizeCommand, type MapEvent } from './model.ts'
+import { execWords, sanitizeCommand, type MapEvent, type MountRunning } from './model.ts'
 import { clockTime } from '../ui/locale-sync.ts'
 import css from './workspace-terminal.module.css'
 
 /** Newest entries kept on screen. */
-const ENTRIES = 12
+const ENTRIES = 40
 /** Output characters shown per entry (the tail: where results and errors are). */
 const OUTPUT_TAIL = 6000
 
@@ -61,23 +61,19 @@ function commandOf(args: string | undefined, fallback: string | undefined): stri
 
 const tail = (text: string) => text.length > OUTPUT_TAIL ? `…${text.slice(-OUTPUT_TAIL)}` : text
 
-export function WorkspaceTerminal({ api, t, events: all, wsName, now, agentName, laneOf, reduced, onOpenLive, liveUnavailable }: {
+export function WorkspaceTerminal({ api, t, events: all, wsName, agentName, laneOf, running = [] }: {
   api: ViewProps['api']
   t: Translate
-  /** This workspace's calls that started by `now`, oldest first. */
+  /** This workspace's calls, oldest first (the log has a call once it ended). */
   events: readonly MapEvent[]
   /** The workspace's own name, for `$DSH_LAYERFS_WS` in commands. */
   wsName: string
-  now: number
   agentName: (id: string) => string
   laneOf: (agent: string) => string
-  reduced: boolean
-  /** Opens the Sandbox page's live terminals; absent when there is no live terminal to open. */
-  onOpenLive?: () => void
-  /** Why no live terminal can be opened, shown muted beside the Replay badge. */
-  liveUnavailable?: string
+  /** What LayerFS says runs in it now (sandbox get `running`), oldest first. */
+  running?: readonly MountRunning[]
 }): ReactNode {
-  // A terminal shows what ran: the execs (mounts and saves are on the map and in Activity).
+  // A terminal shows what ran: the execs (mounts and saves are not commands).
   const events = useMemo(() => all.filter((e) => e.method === 'workspace.exec'), [all])
   const tools = useToolCalls(api, events)
   const entries = useMemo(() => {
@@ -117,55 +113,51 @@ export function WorkspaceTerminal({ api, t, events: all, wsName, now, agentName,
 
   // Follow the newest entry, as a terminal does (again as outputs arrive).
   const scroller = useRef<HTMLDivElement>(null)
-  const newest = `${entries.at(-1)?.key}:${entries.at(-1)?.events.filter((e) => e.end <= now).length}:${Object.keys(details).length}:${Object.keys(outputs).length}`
+  const newest = `${entries.at(-1)?.key}:${running.map((r) => r.execId).join(',')}:${Object.keys(details).length}:${Object.keys(outputs).length}`
   useLayoutEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight }, [newest])
 
-  return (
-    <div className={css.panel}>
-      <div className={css.header}>
-        <span className={css.badge}>{t('wsReplay')}</span>
-        {onOpenLive ? (
-          <Button variant="ghost" size="sm" className={css.live} onClick={onOpenLive}>{t('wsOpenLive')}</Button>
-        ) : liveUnavailable ? (
-          <span className={css.liveOff}>{liveUnavailable}</span>
-        ) : null}
-      </div>
-      {entries.length === 0 ? (
-        <div className={css.terminal}><p className={css.quiet}>{t('wsTerminalEmpty')}</p></div>
-      ) : (
-        <div className={css.terminal} ref={scroller} role="log" aria-label={t('wsReplayLabel')}>
-          {entries.map((entry) => {
-            const first = entry.events[0], lastCall = entry.events.at(-1)!
-            const running = entry.events.some((e) => e.end > now)
-            const failed = entry.events.find((e) => e.end <= now && e.outcome !== 'ok')
-            const detail = entry.tool ? details[entry.key] : undefined
-            const typed = entry.tool ? commandOf(detail?.args, entry.tool.summary) : undefined
-            const kept = !entry.tool && first.tag ? outputs[first.tag] : undefined
-            const keptText = kept && !('missing' in kept) ? [kept.stdout, kept.stderr].filter(Boolean).join('\n').trim() : ''
-            const raw = (entry.tool ? (detail?.result ?? entry.tool.result ?? '') : keptText).trim()
-            const result = raw === '(no output)' ? '' : raw
-            const exit = kept && !('missing' in kept) ? kept.exit : undefined
-            const words = entry.tool ? null : execWords(first.argv)
-            const shown = typed ? sanitizeCommand(typed, wsName) : words
-            return (
-              <div key={entry.key} className={css.entry} style={{ ['--lane' as string]: laneOf(first.agent) }}
-                title={`${agentName(first.agent)} · ${clockTime(first.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}${typed ? `\n${typed}` : ''}`}>
-                <pre className={css.command}><span className={css.prompt}>$</span>{shown ?? <span className={css.dim}>{t('wsCommandNotKept')}</span>}</pre>
-                {running ? (
-                  <div className={css.waiting}>{!reduced && Math.floor((now - lastCall.start) * 1.8) % 2 === 1 ? null : <span className={css.cursor} />}</div>
-                ) : entry.tool && detail === undefined && !entry.tool.result ? (
-                  <div className={css.waiting}>{t('loading')}</div>
-                ) : result ? (
-                  <pre className={clsx(css.output, (failed || entry.tool?.isError) && css.outputBad)}>{tail(result)}</pre>
-                ) : null}
-                {!running && (failed || (exit != null && exit !== 0)) ? (
-                  <div className={css.bad}>{failed ? failed.outcome : t('trajExit', { code: exit! })}</div>
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-      )}
+  const at = (ms: number) => clockTime(ms, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return entries.length === 0 && running.length === 0 ? (
+    <div className={css.terminal}><p className={css.quiet}>{t('wsTerminalEmpty')}</p></div>
+  ) : (
+    <div className={css.terminal} ref={scroller} role="log" aria-label={t('wsCommandsLabel')}>
+      {entries.map((entry) => {
+        const first = entry.events[0]
+        const failed = entry.events.find((e) => e.outcome !== 'ok')
+        const detail = entry.tool ? details[entry.key] : undefined
+        const typed = entry.tool ? commandOf(detail?.args, entry.tool.summary) : undefined
+        const kept = !entry.tool && first.tag ? outputs[first.tag] : undefined
+        const keptText = kept && !('missing' in kept) ? [kept.stdout, kept.stderr].filter(Boolean).join('\n').trim() : ''
+        const raw = (entry.tool ? (detail?.result ?? entry.tool.result ?? '') : keptText).trim()
+        const result = raw === '(no output)' ? '' : raw
+        const exit = kept && !('missing' in kept) ? kept.exit : undefined
+        const words = entry.tool ? null : execWords(first.argv)
+        const shown = typed ? sanitizeCommand(typed, wsName) : words
+        return (
+          <div key={entry.key} className={css.entry} style={{ ['--lane' as string]: laneOf(first.agent) }} title={typed}>
+            <div className={css.meta}><span className={css.who}>{agentName(first.agent)}</span><time dateTime={new Date(first.at).toISOString()}>{at(first.at)}</time></div>
+            <pre className={css.command}><span className={css.prompt}>$</span>{shown ?? <span className={css.dim}>{t('wsCommandNotKept')}</span>}</pre>
+            {entry.tool && detail === undefined && !entry.tool.result ? (
+              <div className={css.waiting}>{t('loading')}</div>
+            ) : result ? (
+              <pre className={clsx(css.output, (failed || entry.tool?.isError) && css.outputBad)}>{tail(result)}</pre>
+            ) : null}
+            {failed || (exit != null && exit !== 0) ? (
+              <div className={css.bad}>{failed ? failed.outcome : t('trajExit', { code: exit! })}</div>
+            ) : null}
+          </div>
+        )
+      })}
+      {running.map((r) => {
+        const agent = parseTag(r.tag)?.sessionId
+        return (
+          <div key={r.execId} className={css.entry} data-running={r.execId} style={agent ? { ['--lane' as string]: laneOf(agent) } : undefined}>
+            <div className={css.meta}><span className={css.who}>{agent ? agentName(agent) : t('wsOtherClient')}</span>{r.started ? <time dateTime={new Date(r.started).toISOString()}>{at(r.started)}</time> : null}<span>{t('wsRunningNow')}</span></div>
+            <pre className={css.command}><span className={css.prompt}>$</span>{r.program ?? <span className={css.dim}>{t('wsCommandNotKept')}</span>}</pre>
+            <div className={css.waiting}><span className={css.cursor} /></div>
+          </div>
+        )
+      })}
     </div>
   )
 }

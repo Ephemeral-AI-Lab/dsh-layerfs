@@ -341,7 +341,7 @@ try {
   await must('sessions.open', { sessionId: sid, project })
   for (const name of ['Files', 'History', 'Workspaces']) await page.getByRole('tab', { name, exact: true }).first().waitFor({ timeout: 15000 })
   await page.getByRole('tab', { name: 'Workspaces', exact: true }).first().click()
-  await page.getByText('Agents', { exact: true }).first().waitFor({ timeout: 15000 })
+  await page.locator('[data-mounts]').first().waitFor({ timeout: 15000 })
   assert.equal(await page.locator('[data-composer-seat] [contenteditable="true"]:visible').count(), 0, 'LayerFS tabs hide the composer')
   assert.equal(await page.getByRole('button', { name: new RegExp(`^Project ${project.replace('/', '\\/')}`) }).count(), 0, 'no LayerFS header button')
   assert.ok(!(await page.locator(`[role=treeitem][data-row-key="session:${sid}"]`).isVisible()), 'project conversation is excluded from normal workspace rows')

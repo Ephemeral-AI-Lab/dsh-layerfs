@@ -215,9 +215,9 @@ Pages: [Conversation](conversation.md) · [Doctor](health.md) · [Logs](logs.md)
 | Session line, unsaved count | Files, History, Stats tabs | op `session.state` | `workspace status --detail`, `project get`, `branch list --prefix dsh.project.`, `machine get`, `store get` (read) |
 | Files tab | project session › Files | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (read) |
 | Stats tab | project session › Stats | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (read) |
-| Sandbox map agents, Activity | project session › Sandbox | op `logs.list` `{tag: dsh:<session>:}` | `home log --tag` (read, 1000 per page) |
-| Sandbox map machine marks | project session › Sandbox | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |
-| Play, Pause, Replay, speed, **Live**, scrub, This chat | project session › Sandbox | — | — |
+| Workspaces tab commands | project session › Workspaces | op `logs.list` `{tag: dsh:<session>:}` | `home log --tag` (read, 1000 per page) |
+| Workspaces tab: what mounts the project | project session › Workspaces | `GET /api/projects/<key>/sandboxes`, `GET /api/sandboxes/<name>` | `sandbox list --project` (read), `sandbox get`, `workspace list --detail` (read) |
+| Workspaces tab machine marks | project session › Workspaces | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |
 | Activity call detail | project session › Sandbox | ops `logs.output`, `session.trajectory.record` | — (kept outputs) |
 | Doctor page draws | `LayerFS › Doctor` | `GET /api/doctor/tree`, `GET /api/doctor/results` | `home get --with tree --detail` (read); results: — |
 | **Check** | a Doctor row | `POST /api/doctor/runs` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `project doctor <s/p>` / `sandbox doctor <b>` / `backup doctor <b>` |

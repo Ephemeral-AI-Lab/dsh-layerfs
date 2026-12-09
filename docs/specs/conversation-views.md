@@ -85,7 +85,7 @@ A subagent shares its root's project context (`binding.kind === 'shared'`).
 Views resolve the root through DSH's session list (`useSessions`:
 `byId[id].parentSessionId` while `origin === 'subagent'`) and read
 `session.state` for that root. Files, History, Workspaces and Stats show the
-root's project; the Workspaces map also lists every subagent under the root.
+root's project; the Workspaces tab also shows every subagent's commands under the root.
 Trajectory is the mounted session's own view (`session.trajectory`), so a
 subagent's Trajectory shows its own records.
 
@@ -131,133 +131,70 @@ Session checkpoints are out of scope for now. They are still made and stored
 
 ## 5. Workspaces
 
-A map of where the session's work runs. The tab is named for what a session
-owns, its Workspaces (a Branch mounted in a Sandbox or on the host); since
-records layout 4 a Sandbox is a machine's shared environment, not the
-session's, and the project page keeps a Sandboxes tab for those. The view id
-stays `layerfs-sandbox` and the code `SandboxView`. The LayerFS mark sits in a round hub
-at the centre; branches are pills on an arc around it (an ellipse when there
-are many); agents wire into the hub from the left; sandboxes with their
-workspaces sit on the right:
+What mounts the session's project now, and what ran there. The tab is named for
+what a session owns, its Workspaces (a Branch mounted in a Sandbox or on the
+host); since records layout 4 a Sandbox is a machine's shared environment, not
+the session's. The view id stays `layerfs-sandbox` and the code `SandboxView`.
+It has the Machine page's Workspaces shape: a list on the left, the chosen
+Workspace on the right. There is no replay (the step clock, Play/Live, the
+flow map and Activity were removed); the Trajectory tab keeps the calls over
+time.
 
 ```text
-Agents (whales)        LayerFS                  Sandboxes
-root ──────────┐          ┌── branch ─────────>  sandbox (machine, state)
-  subagent ────┼──> (LayerFS) ── branch ──────>    workspace (branch, status)
-  subagent ────┘          └── branch
+┌ Workspaces 3 ──────────────┬ ws-a  [⑂ dsh.ef12]  st/p     In Sandbox sbx · mounted 14:02  Open on Sandbox page ┐
+│  This computer  Host mount │ Main agent 14:03:10                                                              │
+│   src           This chat  │ $ cargo test                                                                     │
+│   ⑂ side                   │   ok                                                                             │
+│   Main agent               │ Docs worker 14:05:41  running                                                    │
+│ ▣ sbx           docker     │ $ make                                                                           │
+│   ws-a  ●       This chat  │   ▌                                                                              │
+│   ⑂ dsh.ef12               │                                                                                  │
+│   Docs worker · make       │                                                                                  │
+└────────────────────────────┴──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Each agent is drawn as a whale in its own hue (six token-mixed hues, repeated);
-its calls travel in that hue. The whale's spout shows, and it bobs, only while
-the agent has a call running.
+- What mounts the project (`mountPlaces` in `model.ts`): the project's
+  Sandboxes (`GET /api/projects/<key>/sandboxes`, `sandbox list --project`,
+  which lists the built-in `host` environment too), then `GET /api/sandboxes/<name>`
+  (`sandbox get`) for each the list did not read (`unread`). Only Workspaces
+  whose `project` is this project are listed (one LayerFS did not name is left
+  out: it may be another project of the same Store); a Sandbox with none, or
+  one that is gone, is left out. `host` is **This computer** (a direct host
+  mount) and comes first; the rest by name, each with its machine mark
+  (`GET /api/machines`) and machine. Workspaces are newest mount first, dsh's
+  own session Workspace (`dsh-<id>:main`, which records checkpoints and runs
+  no commands) last. Read again when the conversation's calls move on and
+  every 15 s while the page is shown, since a running command is not in the
+  call log until it ends.
+- A Workspace row: its name, a dot that pulses while LayerFS says a command
+  runs there (`sandbox get` `running`), its Branch, **This chat** when the
+  binding's Workspace is it or this conversation tree's agents made calls or
+  run commands there, then who runs what (the running command's tag names its
+  session) or who made calls there since its mount.
+- The chosen Workspace (this chat's first, else the first): name, Branch,
+  project, **Host mount** or **In Sandbox *name***, the mount time, and
+  **Open on machine page** / **Open on Sandbox page** (that page's Workspaces
+  tab on this Workspace, with its live terminal, Changes and Files).
+- Its commands: the `workspace.exec` calls in the agents' call logs on this
+  Workspace since its current mount (a name mounted again starts a new
+  transcript), oldest first, newest forty, following the newest, each under
+  who ran it and when; then what LayerFS says runs there now, **running**.
 
-Nodes are derived, not configured:
-
-- Agents: the root and its subagents from the DSH session list (`origin:
-  'subagent'` rows and their `parentId`); a running session shows a live dot.
-  The root is "Main agent"; a subagent is named by the label it was delegated
-  under (the `subagent` projection, e.g. "Docs worker"), else its title.
-  Subagents with no LayerFS calls (theirs or their subagents') fold into one
-  "N more subagents without LayerFS calls" row. A subagent's own Workspaces tab
-  shows its root's tree, with "This chat" on it.
-- Branches: the binding's branch and any branch named by a call (`file|branch|commit <project> <branch>`,
-  `workspace mount <project> <branch>`, `branch fork <project> <name>`).
-- Sandboxes and workspaces: the binding's sandbox/workspace plus those named by
-  calls (`sandbox create <name> [--machine M]`,
-  `workspace mount <project> <branch> --sandbox S | --host [--name <ws>]` → `S:<ws>` (`host:<ws>`),
-  `workspace exec|commit|status|unmount <sandbox>:<ws>`; the layout-3 forms
-  `sandbox create <project> <name> <machine>` and `workspace mount <sandbox> <branch>` still read).
-- Closed: a Sandbox the calls name that is not open now (and has no call newer
-  than that list) is drawn as one "`<name>` closed" line. The conversation map
-  takes the open list from `GET /api/machines` (`sandboxes`, re-read when its
-  calls move on; it adds no Sandbox to the map, and the built-in `host` is never
-  closed); the project page's Sandboxes tab uses its own list, which also seeds
-  the map. A failed read closes nothing.
-
-Each call from the agents' call logs becomes an event (polling reads such as
-`project.get`, `file.list`, `workspace.status` and the `list` calls are left
-out). Only an answered call adds a node: a refused `sandbox create` or mount
-made nothing, so its event names only the nodes that exist. A call
-travels one continuous path: agent → into the hub → out along its branch's
-spoke (→ the workspace, for a workspace call), or, for a sandbox call without a
-branch (`sandbox create|close`), agent → hub → out between the pills → the
-sandbox. Agent → hub, hub → branch and branch → workspace wires stay drawn
-(dashed before the branch is forked or the workspace mounted); branches mounted
-in a workspace take arc slots in workspace order so those wires do not cross.
-Every call travels once: its request packet (the agent's hue, with a short
-tail) eases out to the target, which ripples on arrival and stays lit while the
-call runs; when it ends the result travels back once (green, red for a
-refusal), ripples at the whale, and the path fades over 1.5 s. Nothing moves
-when no call runs. Every position of a packet, ripple, spout or fade is a pure
-function of the replay clock, so pausing freezes it and scrubbing moves it
-(`phaseOf` in `model.ts`). Sandboxes and branches not created yet at the
-playhead show as dashed ghosts, so the layout does not jump during a replay.
-Hovering a node or a call dims what it does not touch; selecting a call opens
-its command, timing, outcome and, when this plugin kept it, what it printed
-(`logs.output`).
-
-The map reads the log (`logs.list` per agent) and follows `logs` events. An
-event names the root session and project that changed when everything appended
-in its one-second window has exactly one owner of each; the map ignores another
-session's calls. A rotation, a partial or untagged line, an output write, or a
-window that mixed sessions or projects names none, and every open view
-refreshes. Reads are coalesced: 4 s for the map, 3 s for the project page's
-Sandboxes tab, which follows the same event filtered by project instead of root
-session. A hidden page reads nothing until it is shown.
-
-Time: calls are written to the log when they finish, so the map replays rather
-than streams.
-
-Step clock (`stepClock` in `model.ts`): the replay follows uniform steps, not
-time. Each call gets one step in start order, every step `STEP_S` (1.2 s at
-1×) long; calls from different agents whose real spans overlapped start in the
-same step (a wave: a call joins the newest step when its agent has none there
-and it overlapped one that has), and a run of one agent's consecutive reads
-(`isWrite` false; broken by a write, a new turn or a real gap over a minute)
-folds into one step. A call holds its target until the step of the first call
-that started after it ended, or the end, so a long build stays open across
-steps and results come home in their true order. Only each event's
-`start`/`end` change: `phaseOf` and the drawing are the same. Real gaps take
-no replay time; each step keeps its real start, the gap since the step before
-and how long nothing ran before it, and `wallAt` reads real time from the
-steps (a playhead before an idle gap reads as the end of the calls before it).
-The replay ends `TAIL_S` after the last step so it comes to rest.
-
-Controls are Play/Pause (Play again at the end), Replay from the start, speed
-1× · 2× · 4× · 8× (steps per `STEP_S`), Live, and a playback bar under the map:
-‹ › (and ← / → while the map or the bar has focus) step back and forward,
-paused; the scrubber; **Step n / total** with the step's real clock time and
-gap. Above the scrubber the strip has one equal cell per step and agent (a
-paler run while a long call stays open, red for a refused call, a pale cell
-for folded reads) and marks: **turn n** where a main agent's turn starts, ◆ at
-a checkpoint (an answered save), ***n* min idle** where a real gap over 60 s
-comes before a step, ***n* reads** for a folded run, as many as fit (turns
-first); hovering a step shows its real time and gap. Activity rows and a call's
-detail keep real time and duration (folded reads are one row; the detail lists
-each read). Live appends new calls as steps and keeps the playhead at the end;
-more than 3 steps behind, it plays faster to catch up. The view opens at Live
-while any agent is running, otherwise at the end, paused. `prefers-reduced-motion`
-turns packets, ripples, the whales' bob and fades off: a running call shows its
-lit path, then its result colour.
-
-Each sandbox card shows its machine's mark (the macOS/Linux host machine, Docker, Lima,
-Apple Container, microsandbox, from `GET /api/machines`), its name and status;
-the machine and workspace count are in its tooltip. A workspace is one line
-(name, and what it is doing now); clicking it unfolds its terminal under it and
-widens the column. The Activity list under the map folds, and its state is
-remembered per browser.
-
-The exec command is redacted in the call log (`<N bytes>`), so the map itself
-names the call and its workspace, not the command line. The workspace terminal
-recovers it: a call's tag (`dsh:<sessionId>:<receiptId>`) joins it to the
-agent's tool call in `session.trajectory`, whose arguments hold the command and
-whose result holds the output (`session.trajectory.record`); calls one tool call
-made share one entry. The command is shown as the agent meant it: the plugin's
-`test -n "$DSH_LAYERFS_WS" &&` guard is dropped and each
+The commands come from the call log (`logs.list` per agent, newest page first,
+older pages in the background, following `logs` events for the root session,
+coalesced 4 s; a hidden page reads nothing until shown). The exec command is
+redacted in the call log (`<N bytes>`): a call's tag (`dsh:<sessionId>:<receiptId>`)
+joins it to the agent's tool call in `session.trajectory`, whose arguments hold
+the command and whose result holds the output (`session.trajectory.record`);
+calls one tool call made share one entry. The command is shown as the agent
+meant it: the plugin's `test -n "$DSH_LAYERFS_WS" &&` guard is dropped and each
 `"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" '<cmd>' --stream` part
 becomes `<cmd>`. A call with no tool call shows its logged words (or "command
-not kept" when redacted) and what `logs.output` kept. Only `workspace.exec`
-calls appear, up to the replay clock, newest twelve, following the newest.
+not kept" when redacted) and what `logs.output` kept.
+
+The project page's Sandboxes tab is the same view for the whole project: the
+commands come from `logs.project` (every conversation and the calls outside
+them), and each Sandbox carries the machine pages' state word and **Close**.
 
 ## 6. Stats
 

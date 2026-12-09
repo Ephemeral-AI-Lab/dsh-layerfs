@@ -147,28 +147,26 @@ next 100. Folding is view state (no call); opening an unread Branch reads its fi
 
 ![Sandboxes tab](img/project-sandboxes.png)
 
-Who is working on this project right now and where. It is the conversation Sandbox map
-drawn for the whole project: every conversation (and its subagents) that called LayerFS
-on this project or its Sandboxes, plus the calls made outside conversations (**This
-plugin** for this host's own calls, **Other clients**), wired through the LayerFS hub to
-the Branches they touched and the Sandboxes on the right. The play bar replays the calls
-(**Pause**/**Play**, **1×**…**100×**, **Live**) and **Activity** lists them. A Sandbox
-that belongs to one conversation carries a small quiet **Session** tag (hover: *This
-Sandbox belongs to one conversation and is removed when it closes.*). See
-[Components › Sandbox list](components.md#sandbox-list) for the list on Home and machine
-pages, and [Terminal pane](components.md#terminal-pane) for the part it shares with the
-Sandbox page.
+What mounts this project right now and what ran there: the conversation
+[Workspaces tab](conversation.md#workspaces) for the whole project. On the left, **This
+computer** (direct host mounts) and each Sandbox with the project's Workspaces in it; on
+the right, the chosen Workspace's commands from every conversation (and its subagents)
+and the calls made outside conversations (**This plugin** for this host's own calls,
+**Other clients**). There is no replay. A Sandbox that belongs to one conversation carries
+a small quiet **Session** tag (hover: *This Sandbox belongs to one conversation and is
+removed when it closes.*). See [Components › Sandbox list](components.md#sandbox-list) for
+the list on Home and machine pages.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Note line | **The newest `<n>` calls on this project and its sandboxes** (older ones: **…; older ones are on the Logs page**) | — | — (the plugin's call log, host only) | **Restart DeepSeek Harness to see this project's calls here.** on an older host |
-| Agents | one card per conversation (its title, **Main agent**, subagents) and **Outside conversations** | hover or select → follows its calls on the map | — (call log) | **Done**, working, **turn `<n>`** |
-| Sandbox card | each open Sandbox of the project: name, `<n>/<max>` workspaces, state word, its Workspaces and their Branches | **Close** → the [Confirm dialog](components.md#confirm-dialog) **Close Sandbox `<name>`?** (with **Force close**) → closed, list reread | list: `sandbox list` (read), each Sandbox's Workspaces: `sandbox get` (read, kept by the host); Close: `sandbox remove` | **Close** disabled while closing or gone; **No workspaces mounted** |
-| Activity | the calls, newest first: time, call, Sandbox or Workspace, who made it | select → highlights it on the map | — (call log) | **No LayerFS calls on this project yet** |
+| Note line | **The newest `<n>` calls…; older ones are on the Logs page** when more calls than shown exist | — | — (the plugin's call log, host only) | **Restart DeepSeek Harness to see this project's calls here.** on an older host |
+| Place | **This computer** or a Sandbox: machine mark, machine, the state word of the machine pages (**Lost**, **Broken**…) when not ready | **Close** (a Sandbox only) → the [Confirm dialog](components.md#confirm-dialog) **Close Sandbox `<name>`?** (with **Force close**) → closed, list reread | list: `sandbox list --project` (read), each Sandbox's Workspaces: `sandbox get` (read, kept by the host); Close: `sandbox remove` | **Close** disabled while closing or gone |
+| Workspace row | name, Branch, who is running what now or who ran commands there | Click → its commands on the right | — | **No commands yet** |
+| Commands | the commands run in the Workspace since its mount: who, when, the command and its output; what runs there now at the bottom | **Open on Sandbox page** / **Open on machine page** → that page's Workspaces tab, on this Workspace | — (call log) | **Nothing mounts `<project>` now** |
 
-The list is read again on **Refresh project**, after a Close, and when a new call
-creates, removes, mounts or unmounts something. The calls are reread at most every
-3 seconds while new log lines arrive and the page is visible.
+The list is read again on **Refresh project**, after a Close, every 15 seconds while the
+page is visible, and when a new call creates, removes, mounts or unmounts something. The
+calls are reread at most every 3 seconds while new log lines arrive and the page is visible.
 
 ## Sessions
 
@@ -289,7 +287,7 @@ Dialogs](components.md#dialogs)).
   `FileViewer.tsx`, `WindowedText.tsx`, `FileBlame.tsx`, `FileHistory.tsx`,
   `ProjectHistory.tsx`, `HistoryGraph.tsx`, `CommitDiff.tsx`, `BranchCompare.tsx`,
   `api.ts`, `locale.ts`
-- `src/client/views/SandboxView.tsx` (the Sandbox map)
+- `src/client/views/SandboxView.tsx` (the Workspaces view: what mounts the project, and the commands)
 - `src/host/routes/projects.ts` (`history`, `branches`, `listDir`, `file`, `fileQuery`,
   `projectStorage`, `sandboxes`, `closeSandbox`, `remove`), `project-storage.ts`,
   `src/host/sessions/index.ts` (`sessions.list`, `sessions.open`, `sessions.choose`),

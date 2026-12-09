@@ -130,7 +130,7 @@ recent ones; Reset clears them. LayerFS’s own call log never stores output.*
 ## Where next
 
 - [Conversation](conversation.md): a session's own view of these calls (Trajectory, and the
-  Sandbox map's Activity).
+  Workspaces tab's commands).
 - [Doctor](health.md): check what a refused call points at.
 - [cli-map.md](cli-map.md): which click runs which call.
 

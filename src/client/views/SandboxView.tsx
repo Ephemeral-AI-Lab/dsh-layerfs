@@ -1,58 +1,44 @@
-import { StatusDot } from '../ui/StatusDot.tsx'
 /**
- * Sandbox conversation view: where the session's work runs. The LayerFS mark
- * sits in a hub at the centre; branches are pills on an arc around it, agents
- * (whales, one hue each) wire into the hub from the left and sandboxes with
- * their workspaces sit on the right. Every call travels once: agent → hub →
- * branch (→ workspace), or hub → sandbox for a call without a branch; it lands
- * with a ripple, holds while it runs, and its result comes back once in green
- * or red. Positions are measured per layout; everything that moves is a pure
- * function of the replay clock (docs/specs/conversation-views.md §5).
+ * The Workspaces tab (docs/specs/conversation-views.md §5): what mounts the
+ * session's project now, this computer's direct mounts and each Sandbox's,
+ * as the Machine page's Workspaces tab lists them, and the commands run in
+ * the Workspace chosen. The project page's Sandboxes tab shows the same for
+ * every conversation (`ProjectSandboxes.tsx`).
  */
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type SVGProps } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import {
-  Button, Checkbox, IconBranchOutlineRegular, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
-  IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, IconUsersOutlineRegular, IconWarningOutlineRegular,
-  SegmentedControl,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import { LOGS_EVENT, shellCommand, type LabeledLine, type LogsListAnswer, type LogsOutputAnswer } from '../../shared/logs.ts'
+import { Button, IconBranchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { LOGS_EVENT, parseTag, type LabeledLine, type LogsListAnswer } from '../../shared/logs.ts'
+import { enc } from '../api.ts'
+import { ErrorState, Loading } from '../files/States.tsx'
 import { MachineGlyph, MountGlyph, SandboxGlyph } from '../machines/icons.tsx'
-import { openStorage } from '../projects/navigation.ts'
+import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
 import type { MachinesView } from '../machines/model.ts'
+import { openStorage } from '../projects/navigation.ts'
+import { writeDetailTab } from '../storage/tabs.ts'
+import { StatusDot } from '../ui/StatusDot.tsx'
+import { clockTime, dateTime, useLocaleRevision } from '../ui/locale-sync.ts'
+import { useQuery } from '../ui/use-query.ts'
+import { isHostName } from '../../shared/host-machine.ts'
 import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
 import type { Translate } from './locale.ts'
-import { useLocaleRevision } from '../ui/locale-sync.ts'
-import { useQuery } from '../ui/use-query.ts'
-import { LayerfsGlyph } from '../overview/glyph.tsx'
-import { Whale } from './marks.tsx'
-import { WorkspaceTerminal } from './WorkspaceTerminal.tsx'
 import {
-  IDLE_MARK_MS, RESULT_S, RIPPLE_S, STEP_S, TAIL_S, activeAt, agentTree, buildSandboxMap, liveFromMachines, stateWords, recentBranches, onlyBranches, wallAt, countEnded, easeOut, indexEvents, isQuietCall, lastEnded, mergeCalls, mountedAt, phaseOf, requestS, rippleAt, startedBy, stepIndex, stepTarget, windowAt,
-  type LiveSandboxes, type MapAgent, type MapBinding, type MapEvent, type MapStep, type MapWorkspace, type SandboxMapModel,
+  agentTree, buildSandboxMap, indexEvents, isQuietCall, mergeCalls, mountPlaces, stateWords,
+  type MapAgent, type MapBinding, type MapEvent, type MountPlace, type MountSandboxRow, type MountWorkspaceRow, type MountedWorkspace,
 } from './model.ts'
+import { WorkspaceTerminal } from './WorkspaceTerminal.tsx'
 import css from './sandbox.module.css'
-import { clockTime, dateTime } from '../ui/locale-sync.ts'
-import { isHostName } from '../../shared/host-machine.ts'
-import type { BindingEvent } from '../../shared/bindings.ts'
 
 /** Agent hues (`--lane-0` … in sandbox.module.css). */
 const LANES = 6
-const OK = 'var(--lf-tone-success-dot)'
-const BAD = 'var(--lf-tone-danger-dot)'
-/** Calls that save a version on their branch. */
-
-const ACTIVITY_KEY = 'dsh-layerfs:sandbox-activity'
-const readFlag = (key: string) => { try { return window.localStorage.getItem(key) } catch { return null } }
-const writeFlag = (key: string, value: string) => { try { window.localStorage.setItem(key, value) } catch { /* storage unavailable */ } }
-/** Map lines an agent's first read gathers (state polls not counted). */
+/** Call lines an agent's first read gathers (state polls not counted). */
 const CALL_LIMIT = 500
 /** Pages of 1000 log lines read per agent at most while older calls fill in. */
 const CALL_PAGES = 3
 /** Pause between background reads of older pages. */
 const BACKFILL_MS = 1200
-/** Map lines kept per agent as refreshes add to them. */
+/** Call lines kept per agent as refreshes add to them. */
 const CALL_KEEP = 2000
 /** How far before its last read an agent's refresh looks: a bash call runs up to 600 s and its line is dated at its start. */
 const LATE_CALL_MS = 660_000
@@ -60,26 +46,10 @@ const LATE_CALL_MS = 660_000
 const REFRESH_MS = 4000
 /** Agents whose newest page is read at the same time (the host's log reads are cheap since its tail cache, F15). */
 const READERS = 3
-const EVENT_ROWS = 50
-/** Workspaces a Store daemon holds at most by default (records layout 4: K per Store, not per Sandbox). */
-const WS_SLOTS = 16
-type Kind = 'agent' | 'project' | 'branch' | 'ws' | 'sandbox'
-const node = (kind: Kind, id: string) => `${kind}:${id}`
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+/** How often the mounts are read again while the page is shown: what runs in a Workspace is not in the log until it ends. */
+const MOUNTS_POLL_MS = 15_000
 
-function Glyph({ size = 13, children, ...rest }: { size?: number, children: ReactNode } & SVGProps<SVGSVGElement>): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...rest}>
-      {children}
-    </svg>
-  )
-}
-/** A command: a prompt chevron and a cursor. */
-const PromptGlyph = ({ size }: { size?: number }) => <Glyph size={size}><path d="m3 4.5 3.5 3.5L3 11.5" /><path d="M8.5 11.5H13" /></Glyph>
-/** A save on a branch. */
-const CommitGlyph = ({ size }: { size?: number }) => <Glyph size={size}><circle cx="8" cy="8" r="2.6" /><path d="M1.5 8h3.9M10.6 8h3.9" /></Glyph>
-/** A sandbox's machine: the platform's brand mark (Docker, Apple, Lima…) on a small tile. */
+/** A machine's mark: the platform's brand (Docker, Apple, Lima…) on a small tile. */
 function MachineMark({ kind, label }: { kind: MachineKind, label: string }): ReactNode {
   return (
     <span className={css.machineMark} title={label} aria-label={label} role="img">
@@ -87,8 +57,6 @@ function MachineMark({ kind, label }: { kind: MachineKind, label: string }): Rea
     </span>
   )
 }
-/** A workspace: a window. */
-const WorkspaceGlyph = ({ size }: { size?: number }) => <Glyph size={size}><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M2 6.2h12" /></Glyph>
 
 /** One page of an agent's map lines (state polls left out), newest first, and the cursor to older lines. */
 async function readPage(api: ViewProps['api'], id: string, args: { since?: number, cursor?: string }): Promise<{ lines: LabeledLine[], older?: string }> {
@@ -208,12 +176,7 @@ function guessKind(name: string): MachineKind {
   for (const platform of ['docker', 'lima', 'apple-container', 'microsandbox']) if (n.includes(platform.split('-')[0])) return { platform }
   return { platform: 'unknown' }
 }
-/**
- * `GET /api/machines`, read once and again whenever the calls shown move on
- * (`after`, the newest call's time; the map's reads are already coalesced):
- * each machine's kind, and the Sandboxes open now (`liveFromMachines`), so a
- * Sandbox closed since its calls is drawn closed.
- */
+/** `GET /api/machines`, read once and again on `after`: each machine's kind, for its mark. */
 function useMachinesNow(api: ViewProps['api'], after: number) {
   const read = useQuery(() => Promise.resolve().then(() => api.call<MachinesView>('GET', '/api/machines')).then((view) => ({ at: Date.now(), view })),
     [api], { refresh: [after], cache: 'sandbox-map:machines' })
@@ -223,1117 +186,228 @@ function useMachinesNow(api: ViewProps['api'], after: number) {
       platform: m.platform, os: m.backend === 'namespaces' ? 'linux' : m.backend == null && m.platform === 'host' ? 'pc' : undefined,
     } satisfies MachineKind])), [view])
   const kindOf = useCallback((name: string | undefined): MachineKind => name ? known[name] ?? guessKind(name) : { platform: 'unknown' }, [known])
-  const live = useMemo(() => read.data && liveFromMachines(read.data.view, read.data.at), [read.data])
-  return { kindOf, live }
+  return kindOf
 }
 
-/** Replay clock renders per second at most. */
-const CLOCK_FPS = 30
-/** Wall-clock now, re-read every `everyMs` while `on`. */
-function useWallClock(on: boolean, everyMs: number): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!on) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), everyMs)
-    return () => clearInterval(timer)
-  }, [on, everyMs])
-  return now
-}
-
-/** Replay speeds offered beside Replay: steps played per `STEP_S`. */
-const REPLAY_SPEEDS = ['1', '2', '4', '8'] as const
-type ReplaySpeed = typeof REPLAY_SPEEDS[number]
-
-/** Steps Live may trail the newest call before it plays faster to catch up. */
-const LIVE_LAG_STEPS = 3
-/** Fastest catch-up (steps per `STEP_S`). */
-const LIVE_MAX_RATE = 12
-/** Live never trails the newest call by more steps than this: it jumps. */
-const LIVE_MAX_LAG_STEPS = 40
-
-/** A real clock time (hh:mm:ss) in the page's locale. */
-const realTime = (at: number) => clockTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-/** A real gap in the page's words: seconds, minutes or hours. */
-function gapWords(ms: number, t: Translate): string {
-  // The call log dates calls to the second: under one reads as "under a second".
-  if (ms < 1000) return t('gapSub')
-  if (ms < 60_000) return t('gapS', { n: ms < 10_000 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000) })
-  if (ms < 3_600_000) return t('gapMin', { n: Math.round(ms / 60_000) })
-  const h = ms / 3_600_000
-  return t('gapH', { n: h < 10 ? h.toFixed(1) : Math.round(h) })
-}
-function idleWords(ms: number, t: Translate): string {
-  if (ms < 3_600_000) return t('idleMin', { n: Math.round(ms / 60_000) })
-  const h = ms / 3_600_000
-  return t('idleH', { n: h < 10 ? h.toFixed(1) : Math.round(h) })
-}
-
-/**
- * Replay clock: play/pause, scrub, step, Replay, Live. Live follows the end:
- * new calls are appended as steps and the playhead plays through them, faster
- * while it trails the newest by more than `LIVE_LAG_STEPS`.
- */
-function useClock(duration: number, startLive: boolean) {
-  const [t, setT] = useState(duration)
-  // Steps per `STEP_S` while replaying; Live follows the end at 1×, faster to catch up.
-  const [speed, setSpeed] = useState<ReplaySpeed>('1')
-  const [playing, setPlaying] = useState(startLive && !reducedMotion())
-  const [live, setLive] = useState(startLive)
-  const durationRef = useRef(duration)
-  durationRef.current = duration
-  const started = useRef(false)
-  // Untouched (no pause, scrub or replay yet), a paused playhead stays at the end as older calls fill in.
-  const pinned = useRef(true)
-  // Open at the end; once the user moves it, keep a paused playhead where it is.
-  useEffect(() => { if ((!started.current || pinned.current) && duration > 0) { started.current = true; setT(duration) } }, [duration])
-  const atEnd = t >= duration
-  useEffect(() => {
-    // Live at the end has nothing to draw until the log grows (`duration` changes).
-    if (!playing || (live && atEnd)) return
-    let raf = 0, last = 0
-    const frame = (now: number) => {
-      // At most `CLOCK_FPS` renders a second: the whole map redraws on each. Real elapsed time, so a slow
-      // frame does not play the replay slow.
-      if (last && now - last < 1000 / CLOCK_FPS - 2) { raf = requestAnimationFrame(frame); return }
-      const dt = last ? Math.min(1, (now - last) / 1000) : 0
-      last = now
-      setT((value) => {
-        const end = durationRef.current
-        let next: number
-        if (live) {
-          // Steps behind the newest call: past `LIVE_LAG_STEPS` it plays faster, and it never trails by more than `LIVE_MAX_LAG_STEPS`.
-          const lag = (end - TAIL_S - value) / STEP_S
-          const rate = lag > LIVE_LAG_STEPS ? Math.min(LIVE_MAX_RATE, 1 + lag - LIVE_LAG_STEPS) : 1
-          next = Math.min(end, Math.max(value + dt * rate, end - TAIL_S - LIVE_MAX_LAG_STEPS * STEP_S))
-        } else next = Math.min(end, value + dt * Number(speed))
-        if (next >= end && !live) setPlaying(false)
-        return next
-      })
-      raf = requestAnimationFrame(frame)
-    }
-    raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
-  }, [playing, live, atEnd, speed])
-  return {
-    t, playing, live, speed,
-    setSpeed,
-    toggle: () => {
-      pinned.current = false
-      if (playing) { setPlaying(false); setLive(false); return }
-      if (t >= durationRef.current) setT(0)
-      setPlaying(true)
-    },
-    scrub: (value: number) => { pinned.current = false; setLive(false); setPlaying(false); setT(value) },
-    goLive: () => { setLive(true); setT(durationRef.current); setPlaying(!reducedMotion()) },
-    replay: () => { pinned.current = false; setLive(false); setT(0); setPlaying(true) },
-  }
-}
-
-type Focus = { kind: Kind | 'event', id: string } | null
 
 export function SandboxView(props: ViewProps): ReactNode {
   const { api, sessionId, sessions } = props
-  // B2 #6: the translator is a stable function, so the memoized rows (Activity's agent and turn words) take a new one on a locale switch
+  // B2 #6: the translator is a stable function, so the memoized rows (agent words) take a new one on a locale switch
   const revision = useLocaleRevision()
   const t = useMemo<Translate>(() => (key, params) => props.t(key, params), [props.t, revision])
   const state = useRootState(api, sessionId, sessions)
   useNoComposer(props.hideComposer, !!state.view?.binding)
   return (
     <Gate state={state} t={t}>
-      {(view, project) => <ChatSandboxMap {...props} t={t} project={project} binding={view.binding} bindings={view.bindings} root={state.root} byId={state.byId} title={state.title} label={state.label} />}
+      {(view, project) => <ChatWorkspaces {...props} t={t} project={project} binding={view.binding} root={state.root} byId={state.byId} title={state.title} label={state.label} />}
     </Gate>
   )
 }
 
-function ChatSandboxMap({ api, t, sessionId, project, binding, bindings, root, byId, title, label }: ViewProps & {
+function ChatWorkspaces({ api, t, project, binding, root, byId, title, label }: ViewProps & {
   project: string
   binding: MapBinding
-  bindings?: readonly BindingEvent[]
   root: string
   byId: ReturnType<typeof useRootState>['byId']
   title: (id: string) => string | undefined
   label: (id: string) => string | undefined
 }): ReactNode {
   const agents = useMemo(() => agentTree(root, byId), [root, byId])
-  const { calls, loaded, backfilling } = useAgentCalls(api, agents, root)
-  const name = useCallback((agent: MapAgent) => agent.depth === 0 ? t('mainAgent')
-    : label(agent.id) ?? title(agent.id) ?? t('subagent', { n: agents.indexOf(agent) }), [label, title, t, agents])
-  const groupTitle = useCallback((head: MapAgent) => title(head.id) ?? t('lead'), [title, t])
+  const { calls, backfilling } = useAgentCalls(api, agents, root)
+  const newestCall = useMemo(() => Object.values(calls).reduce((m, lines) => lines.reduce((n, l) => Math.max(n, l.at), m), 0), [calls])
+  const poll = usePoll(MOUNTS_POLL_MS)
+  const mounts = useProjectMounts(api, project, [newestCall, poll])
+  const events = useMemo(() => buildSandboxMap(agents, binding, calls).events, [agents, binding, calls])
+  const mine = useMemo(() => new Set(agents.map((a) => a.id)), [agents])
+  const agentName = useCallback((id: string) => {
+    const at = agents.findIndex((a) => a.id === id)
+    if (at < 0) return label(id) ?? title(id) ?? t('otherConversation')
+    return agents[at].depth === 0 ? t('mainAgent') : label(id) ?? title(id) ?? t('subagent', { n: at })
+  }, [agents, label, title, t])
   return (
-    <SandboxMap api={api} t={t} project={project} agents={agents} calls={calls} loaded={loaded} binding={binding} bindings={bindings}
-      sessionId={sessionId} startLive={agents.some((a) => a.running)} name={name} groupTitle={groupTitle}
+    <MountsView api={api} t={t} project={project} mounts={mounts} events={events} agentName={agentName} mine={mine} binding={binding}
       note={backfilling ? t('olderLoading') : undefined} crumbs={<ViewCrumb label={t('tabSandbox')} t={t} />} />
   )
 }
 
-/** What the map draws, from whichever scope (one conversation, or one project). */
-export interface SandboxMapProps {
+/** A Workspace's calls since its current mount: a name mounted again starts a new transcript (a second of slack for the log's whole seconds). */
+const sinceMount = (list: readonly MapEvent[] | undefined, ws: MountedWorkspace): readonly MapEvent[] =>
+  !list ? [] : ws.mountedAt == null ? list : list.filter((e) => e.at >= ws.mountedAt! - 1000)
+
+/** A tick every `ms` while the page is shown (none while hidden; one on showing again). */
+export function usePoll(ms: number): number {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }, ms)
+    const shown = () => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }
+    document.addEventListener('visibilitychange', shown)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', shown) }
+  }, [ms])
+  return tick
+}
+
+export interface ProjectMounts {
+  /** What mounts the project now; null until read. */
+  places: MountPlace[] | null
+  /** The project's Sandboxes as listed (the project page's state words and Close read them). */
+  sandboxes: readonly MountSandboxRow[] | undefined
+  error: unknown
+  reload: () => void
+}
+
+/**
+ * What mounts `project` now: its Sandboxes (`GET /api/projects/<key>/sandboxes`,
+ * this computer's `host` among them), then the Workspaces of each the list
+ * did not read (`GET /api/sandboxes/<name>`, sandbox get), so a mounted
+ * Workspace is never missed. Read again on each `refresh` value.
+ */
+export function useProjectMounts(api: ViewProps['api'], project: string, refresh: readonly unknown[]): ProjectMounts {
+  const boxes = useQuery(() => api.call<MountSandboxRow[]>('GET', `/api/projects/${enc(project)}/sandboxes`), [api, project], { refresh, cache: `mounts:${project}` })
+  const unread = (boxes.data ?? []).filter((b) => b.unread && b.state !== 'gone').map((b) => b.name)
+  const key = unread.join('|')
+  const details = useQuery(() => Promise.all(key.split('|').map((name) => api.call<{ workspaces?: MountWorkspaceRow[] }>('GET', `/api/sandboxes/${enc(name)}`)
+    .then((r) => [name, r.workspaces ?? []] as const, () => [name, undefined] as const))).then((pairs) => Object.fromEntries(pairs)),
+  [api, key], { refresh, cache: `mounts:${project}:${key}`, enabled: !!key })
+  const waiting = !!key && !details.data
+  const places = useMemo(() => boxes.data && !waiting ? mountPlaces(boxes.data, details.data ?? {}, project) : null, [boxes.data, details.data, waiting, project])
+  return { places, sandboxes: boxes.data, error: boxes.data ? null : boxes.error, reload: boxes.reload }
+}
+
+export interface MountsViewProps {
   api: ViewProps['api']
   t: Translate
   project: string
-  /** Agent trees in order: each depth-0 agent heads a group of the Agents column. */
-  agents: MapAgent[]
-  calls: Readonly<Record<string, readonly LabeledLine[]>>
-  loaded: boolean
-  /** A conversation's binding (its branch and workspace stay on the map). */
-  binding: MapBinding | null
-  /** The conversation tree's binding events: which place each Workspace sits under (docs/specs/workspace-bindings.md). */
-  bindings?: readonly BindingEvent[]
-  /** The Sandboxes open now, when known. */
-  live?: LiveSandboxes
-  /** The conversation this map is opened from (tags "This chat", offers the filter). */
-  sessionId?: string
-  startLive: boolean
-  name: (agent: MapAgent) => string
-  /** The title of a group, from its head agent. */
-  groupTitle: (head: MapAgent) => string
-  /** A Sandbox's state when the page knows it better than the calls. */
-  boxState?: (name: string) => { text: string, live: boolean, bad?: boolean } | undefined
-  /** Controls beside a Sandbox (Close). */
-  boxActions?: (name: string) => ReactNode
-  /** A line under the toolbar (what the calls shown cover). */
+  mounts: ProjectMounts
+  /** The calls of the agents shown, oldest first: each Workspace's commands come from them. */
+  events: readonly MapEvent[]
+  /** An agent's (a session's) name. */
+  agentName: (id: string) => string
+  /** This conversation's agents: their Workspaces are tagged "This chat". Absent on the project page. */
+  mine?: ReadonlySet<string>
+  /** The conversation's binding: its Workspace is tagged "This chat" too. */
+  binding?: MapBinding | null
+  /** A Sandbox's state when the page knows it better (the project page's words). */
+  placeState?: (sandbox: string) => { text: string, bad?: boolean } | null | undefined
+  /** Controls on a Sandbox's row (the project page's Close). */
+  placeActions?: (sandbox: string) => ReactNode
+  /** A line over the list (what the calls shown cover). */
   note?: ReactNode
-  /** A phone's one-line view marker (the conversation view only; the project page has its own tab). */
+  /** A phone's one-line view marker (the conversation view only). */
   crumbs?: ReactNode
-  /** The inspector's copy while there are no calls. */
-  emptyTitle?: string
 }
 
 /**
- * The map's frame from its width and branch count: the side columns, the hub
- * radius, the arc the branch pills sit on and how wide a pill may grow. A
- * pure function, so the render and the measuring pass agree.
+ * The mounts as the Machine page's Workspaces tab draws a Sandbox's: a list
+ * on the left, this computer's direct mounts first, then each Sandbox with
+ * its machine; on the right the chosen Workspace and its commands.
  */
-function frameOf(W: number, n: number, wide = false) {
-  const pad = 16, top = 40, bottom = 34
-  const narrow = W < 1000
-  const leftW = clamp(Math.round(W * 0.25), 220, 300)
-  // A workspace terminal unfolded widens the Sandboxes column for its output.
-  const rightW = wide ? clamp(Math.round(W * 0.34), 260, 440) : clamp(Math.round(W * 0.25), 220, 320)
-  const cz0 = pad + leftW, cz1 = W - pad - rightW, czW = cz1 - cz0
-  const rh = czW < 470 ? 30 : 36
-  const step = n <= 1 ? 0 : n <= 6 ? 46 : n <= 9 ? 36 : narrow ? 28 : 30
-  const half = (n - 1) / 2 * step
-  const leftRoom = narrow ? 48 : 58, rightRoom = narrow ? 36 : 46
-  // The pills sit on a circle around the hub; with many branches it flattens
-  // into an ellipse (as tall, narrower), so the pills keep room for their names.
-  const Ry = Math.max(rh + (narrow ? 72 : 84), half / Math.sin((narrow ? 72 : 66) * Math.PI / 180))
-  const Rx = Math.min(Ry, Math.max(rh + 60, czW - leftRoom - rightRoom - rh - 130))
-  const pillCap = clamp(czW - leftRoom - rightRoom - rh - Rx, 84, 172)
-  return { pad, top, bottom, narrow, leftW, rightW, cz0, cz1, czW, rh, step, half, Rx, Ry, leftRoom, rightRoom, pillCap }
-}
-
-interface Rect { x: number, y: number, w: number, h: number }
-/** Where everything sits, measured once per geometry (never from the clock). */
-interface Layout {
-  W: number, H: number, hx: number, hy: number, rh: number, Rx: number, Ry: number
-  agentsTop: number, boxesTop: number, hubLabelLeft: number
-  branch: Record<string, { x: number, y: number, left: number, right: number, ang: number, w: number }>
-  /** An agent's wire start (row edge), its port on the hub, and its whale's centre. */
-  agent: Record<string, { x: number, y: number, phi: number, px: number, py: number, cx: number, cy: number }>
-  ws: Record<string, { x: number, y: number, r: Rect }>
-  box: Record<string, { x: number, y: number, r: Rect }>
-  /** Heights between pills where a branchless call leaves the hub. */
-  gaps: number[]
-  maxRight: number
-}
-
-const f1 = (v: number) => Math.round(v * 10) / 10
-const curve = (x1: number, y1: number, x2: number, y2: number, k = 0.5) => {
-  const d = Math.max(18, (x2 - x1) * k)
-  return `C ${f1(x1 + d)} ${f1(y1)}, ${f1(x2 - d)} ${f1(y2)}, ${f1(x2)} ${f1(y2)}`
-}
-function agentWire(L: Layout, id: string): string | null {
-  const A = L.agent[id]
-  if (!A) return null
-  const k = Math.max(26, (A.px - A.x) * 0.55)
-  return `M ${f1(A.x)} ${f1(A.y)} C ${f1(A.x + k)} ${f1(A.y)}, ${f1(A.px + Math.cos(A.phi) * k * 0.7)} ${f1(A.py + Math.sin(A.phi) * k * 0.7)}, ${f1(A.px)} ${f1(A.py)}`
-}
-const hubEdge = (L: Layout, ang: number) => [L.hx + L.rh * Math.cos(ang), L.hy + L.rh * Math.sin(ang)] as const
-/**
- * One continuous path per call: agent → into the hub → out along the branch
- * spoke (→ workspace), or out through the gap between pills to a sandbox for
- * a call without a branch.
- */
-function chainOf(L: Layout, e: MapEvent): { d: string, target: string } | null {
-  let d = agentWire(L, e.agent)
-  if (!d) return null
-  if (e.branch && L.branch[e.branch]) {
-    const B = L.branch[e.branch]
-    const [sx, sy] = hubEdge(L, B.ang)
-    d += ` Q ${f1(L.hx)} ${f1(L.hy)}, ${f1(sx)} ${f1(sy)} L ${f1(B.left)} ${f1(B.y)}`
-    const W = e.ws ? L.ws[e.ws] : undefined
-    if (!W) return { d, target: node('branch', e.branch) }
-    return { d: `${d} L ${f1(B.right)} ${f1(B.y)} ${curve(B.right, B.y, W.x, W.y)}`, target: node('ws', e.ws!) }
-  }
-  const box = e.sandbox ? L.box[e.sandbox] : undefined
-  if (!box) return null
-  const gy = [...L.gaps].filter((g) => Math.abs(g - L.hy) < L.rh - 6).sort((a, b) => Math.abs(a - box.y) - Math.abs(b - box.y))[0] ?? L.hy
-  const gx = L.hx + Math.sqrt(Math.max(0, L.rh ** 2 - (gy - L.hy) ** 2))
-  const run = L.maxRight + 14
-  return { d: `${d} Q ${f1(L.hx)} ${f1(L.hy)}, ${f1(gx)} ${f1(gy)} L ${f1(run)} ${f1(gy)} ${curve(run, gy, box.x, box.y)}`, target: node('sandbox', e.sandbox!) }
-}
-const SVG_NS = 'http://www.w3.org/2000/svg'
-
-export function SandboxMap({ api, t, project, agents, calls, loaded, binding, bindings, live, sessionId, startLive, name, groupTitle, boxState, boxActions, note, emptyTitle, crumbs }: SandboxMapProps): ReactNode {
-  // The project page knows its open Sandboxes (`live`); a conversation's map asks the machines list.
-  const newestCall = useMemo(() => Object.values(calls).reduce((m, lines) => lines.reduce((n, l) => Math.max(n, l.at), m), 0), [calls])
-  const machinesNow = useMachinesNow(api, newestCall)
-  const open = live ?? machinesNow.live
-  const full = useMemo(() => buildSandboxMap(agents, binding, calls, open, bindings), [agents, binding, calls, open, bindings])
-  const clock = useClock(full.duration, startLive)
-  // Only the Branches active in the 5 minutes before the playhead (Live: before
-  // now), with a Workspace mounted, or the session Branch. The set is keyed by
-  // name so a playing replay rebuilds the map only when a Branch comes or goes.
-  const wall = useWallClock(clock.live, 15_000)
-  const atMs = clock.live ? wall : wallAt(full, clock.t)
-  // Real time at the playhead, Live included: a running call's elapsed time reads from it.
-  const replayWall = clock.live ? wallAt(full, clock.t) : atMs
-  const realSince = (e: MapEvent) => clamp(replayWall - e.at, 0, Math.max(0, e.ms)) / 1000
-  const untilS = clock.live ? Infinity : clock.t
-  const sessionBranch = binding?.branch
-  const branchKey = useMemo(() => [...recentBranches(full, atMs, sessionBranch ? [sessionBranch] : [], undefined, untilS)].sort().join('\n'), [full, atMs, untilS, sessionBranch])
-  const model = useMemo(() => onlyBranches(full, new Set(branchKey ? branchKey.split('\n') : [])), [full, branchKey])
-  const hiddenBranches = full.branches.length - model.branches.length
-  const speedId = useId()
-  const machineLabel = (kind: MachineKind, name: string | undefined) => [PLATFORM_LABEL[kind.platform] ? t(PLATFORM_LABEL[kind.platform]) : null, name].filter(Boolean).join(' · ')
-  const kindOf = machinesNow.kindOf
-  const now = clock.t
-  const [onlyChat, setOnlyChat] = useState(false)
-  const [showQuiet, setShowQuiet] = useState(false)
-  const [hover, setHover] = useState<Focus>(null)
-  const [selected, setSelected] = useState<Focus>(null)
-  const focus = hover ?? selected
-  // The Activity list folds away so the map has the page; the choice is remembered per browser.
-  const [activityOpen, setActivityOpen] = useState(() => readFlag(ACTIVITY_KEY) !== 'folded')
-  const toggleActivity = () => setActivityOpen((open) => { writeFlag(ACTIVITY_KEY, open ? 'folded' : 'open'); return !open })
-  // Workspaces unfolded to their terminal.
-  const [openWs, setOpenWs] = useState<ReadonlySet<string>>(new Set())
-  const toggleWs = (id: string) => setOpenWs((had) => { const next = new Set(had); if (!next.delete(id)) next.add(id); return next })
-  const reduced = reducedMotion()
-  const motion = !reduced
-
-  const shownAgents = onlyChat && sessionId ? agents.filter((a) => a.id === sessionId || a.parent === sessionId) : agents
-  const shownKey = shownAgents.map((a) => a.id).join('|')
-  const events = useMemo(() => {
-    const shown = new Set(shownKey.split('|'))
-    return model.events.filter((e) => shown.has(e.agent))
-  }, [model.events, shownKey])
-  // Lookups built once per set of calls; a frame reads only the calls near the playhead.
+export function MountsView({ api, t, project, mounts, events, agentName, mine, binding, placeState, placeActions, note, crumbs }: MountsViewProps): ReactNode {
+  const { places, error, reload } = mounts
+  const kindOf = useMachinesNow(api, places?.length ?? 0)
   const index = useMemo(() => indexEvents(events), [events])
-  const win = windowAt(index, now, index.maxSpan + TAIL_S + RIPPLE_S + 0.05)
-  const active = activeAt(win, now)
-  const done = (e: MapEvent) => e.end <= now
-  // Each agent keeps one hue; its calls travel in it.
-  const laneIndex = useMemo(() => new Map(agents.map((a, i) => [a.id, i % LANES])), [agents])
-  const laneOf = useCallback((agent: string) => `var(--lane-${laneIndex.get(agent) ?? 0})`, [laneIndex])
-
-  // What the focused node or call touches, for dimming the rest.
-  const related = useMemo(() => {
-    if (!focus) return null
-    const set = new Set<string>([node('project', '')])
-    const touch = (e: MapEvent) => {
-      set.add(e.id); set.add(node('agent', e.agent))
-      if (e.branch) set.add(node('branch', e.branch))
-      if (e.ws) set.add(node('ws', e.ws))
-      if (e.sandbox) set.add(node('sandbox', e.sandbox))
-    }
-    if (focus.kind === 'event') {
-      const e = events.find((x) => x.id === focus.id)
-      if (e) touch(e)
-      return set
-    }
-    set.add(node(focus.kind, focus.id))
-    for (const e of events) {
-      if ((focus.kind === 'agent' && e.agent === focus.id) || (focus.kind === 'branch' && e.branch === focus.id) || (focus.kind === 'project')
-        || (focus.kind === 'ws' && e.ws === focus.id) || (focus.kind === 'sandbox' && e.sandbox === focus.id)) touch(e)
-    }
-    for (const box of model.sandboxes) for (const ws of box.workspaces) {
-      const mine = (focus.kind === 'ws' && focus.id === ws.id) || (focus.kind === 'sandbox' && focus.id === box.name) || (focus.kind === 'branch' && focus.id === ws.branch)
-      if (mine) { set.add(node('ws', ws.id)); set.add(node('sandbox', box.name)); if (ws.branch) set.add(node('branch', ws.branch)) }
-    }
-    return set
-  }, [focus, events, model.sandboxes])
-  const dim = (key: string) => related !== null && !related.has(key)
-
-  // A sandbox retires when its close ends; its workspaces leave the map with it.
-  const retired = (box: SandboxMapModel['sandboxes'][number]) => {
-    const closure = index.closeBySandbox.get(box.name)
-    return box.closed && (!closure || done(closure))
-  }
-  const openBoxes = model.sandboxes.filter((box) => !retired(box))
-  // A Workspace lives from its mount to its unmount (usually one bash call), so a Sandbox lists only the ones
-  // mounted at the playhead (and any whose terminal is open), each on the Branch of its current mount.
-  const mountsOf = (id: string) => index.mountsByWs.get(id) ?? []
-  const branchAt = (ws: MapWorkspace) => {
-    let branch = ws.branch
-    for (const e of mountsOf(ws.id)) { if (e.start > now) break; if (e.method === 'workspace.mount' && e.branch) branch = e.branch }
-    return branch
-  }
-  const liveWs = new Map(openBoxes.map((box) => [box.name, box.workspaces
-    .filter((ws) => openWs.has(ws.id) || mountedAt(mountsOf(ws.id), ws.id, now))
-    .map((ws) => ({ ...ws, branch: branchAt(ws) }))]))
-  const wsOrder = openBoxes.flatMap((box) => liveWs.get(box.name) ?? [])
-  // The Workspaces the map shows at the playhead: the mounted ones and each open Sandbox's own (dsh's session Workspace)
-  const workspaceCount = wsOrder.length + openBoxes.reduce((n, box) => n + (box.own?.length ?? 0), 0)
-  // Every Workspace seen, for the arc: Branch places stay put while Workspaces come and go.
-  const allWs = openBoxes.flatMap((box) => box.workspaces)
-  // Branches mounted in a workspace take arc slots in workspace order, so branch → workspace wires rarely cross.
-  const arc = useMemo(() => {
-    const at = (b: string) => allWs.findIndex((w) => w.branch === b)
-    const mounted = model.branches.filter((b) => at(b) >= 0).sort((a, b) => at(a) - at(b))
-    let k = 0
-    return model.branches.map((b) => at(b) >= 0 ? mounted[k++] : b)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model.branches, allWs.map((w) => `${w.id}>${w.branch}`).join('|')])
-  const born = useMemo(() => {
+  const laneIndex = useMemo(() => {
     const out = new Map<string, number>()
-    for (const b of model.branches) {
-      const first = model.events.find((e) => e.branch === b)
-      out.set(node('branch', b), first?.method === 'branch.fork' ? first.start : -1)
-    }
-    for (const box of model.sandboxes) {
-      const create = model.events.find((e) => e.method === 'sandbox.create' && e.sandbox === box.name)
-      out.set(node('sandbox', box.name), create ? create.start : -1)
-    }
-    return out
-  }, [model])
-  const unborn = (key: string) => { const at = born.get(key) ?? -1; return at >= 0 && now < at }
-
-  // Subagents with no LayerFS calls (theirs or their subagents') fold into one row.
-  const quiet = useMemo(() => {
-    const busy = new Set(model.events.map((e) => e.agent))
-    const parentOf = new Map(agents.map((a) => [a.id, a.parent]))
-    for (const id of [...busy]) for (let up = parentOf.get(id); up && !busy.has(up); up = parentOf.get(up)) busy.add(up)
-    return new Set(agents.filter((a) => a.depth > 0 && !a.running && !busy.has(a.id)).map((a) => a.id))
-  }, [agents, model.events])
-  // One group per tree. Its card is the tree's: the title stays the root's when filtered to one subagent.
-  const groups = useMemo(() => {
-    const out: { head: MapAgent, agents: MapAgent[] }[] = []
-    let head: MapAgent | undefined
-    const shown = new Set(shownKey.split('|'))
-    for (const agent of agents) {
-      if (agent.depth === 0 && !(agent.joins && head?.id === agent.joins)) head = agent
-      if (!head || !shown.has(agent.id)) continue
-      if (out.at(-1)?.head !== head) out.push({ head, agents: [] })
-      out.at(-1)!.agents.push(agent)
-    }
-    return out
-  }, [agents, shownKey])
-  const listedRows = groups.reduce((n, g) => n + (showQuiet ? g.agents.length : g.agents.filter((a) => !quiet.has(a.id)).length), 0)
-  const compactAgents = listedRows > 6
-  const compactWs = wsOrder.length > 5
-
-  // Layout: measured from the DOM when the set of nodes or the width changes, never from the clock.
-  const mapRef = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  const [L, setL] = useState<Layout | null>(null)
-  const frame = frameOf(width || 1200, arc.length, openWs.size > 0)
-  const busyAgents = useMemo(() => {
-    const busy = new Set(events.map((e) => e.agent))
-    return shownAgents.filter((a) => busy.has(a.id)).map((a) => a.id)
-  }, [events, shownAgents])
-  const geometry = [arc.join(','), busyAgents.join(','), shownKey, showQuiet, openBoxes.map((b) => `${b.name}:${(liveWs.get(b.name) ?? []).map((w) => w.id).join('+')}`).join(','), model.sandboxes.length, compactAgents, compactWs, [...openWs].join('+')].join('#')
-  const measure = useCallback(() => {
-    const el = mapRef.current
-    if (!el || !el.clientWidth) return
-    const W = el.clientWidth
-    setWidth(W)
-    const f = frameOf(W, arc.length, openWs.size > 0)
-    const nodes = new Map([...el.querySelectorAll<HTMLElement>('[data-flow-node]')].map((n) => [n.dataset.flowNode!, n]))
-    const agentsCol = el.querySelector<HTMLElement>('[data-col="agents"]'), boxesCol = el.querySelector<HTMLElement>('[data-col="boxes"]')
-    if (!agentsCol || !boxesCol) return
-    const leftH = agentsCol.offsetHeight, rightH = boxesCol.offsetHeight
-    const pw = arc.map((b) => nodes.get(node('branch', b))?.offsetWidth ?? 80)
-    const maxPill = Math.max(0, ...pw)
-    const hx = f.cz0 + f.leftRoom + f.rh + Math.max(0, (f.czW - f.leftRoom - f.rightRoom - (f.rh + f.Rx + maxPill)) / 2)
-    const contentH = Math.max(leftH, rightH, arc.length ? 2 * f.half + 40 : 0, 2 * f.rh + 48)
-    const H = f.top + contentH + f.bottom
-    const hy = f.top + contentH / 2
-    const agentsTop = f.top + Math.max(0, (contentH - leftH) / 2), boxesTop = f.top + Math.max(0, (contentH - rightH) / 2)
-    const n = arc.length
-    const branch: Layout['branch'] = {}
-    arc.forEach((b, i) => {
-      const y = hy + (i - (n - 1) / 2) * f.step
-      const x = hx + f.Rx * Math.sqrt(Math.max(0, 1 - ((y - hy) / f.Ry) ** 2))
-      branch[b] = { x, y, left: x - 6, right: x - 6 + pw[i], ang: Math.atan2(y - hy, x - hx), w: pw[i] }
-    })
-    const mapBox = el.getBoundingClientRect()
-    const colBox = { agents: agentsCol.getBoundingClientRect(), boxes: boxesCol.getBoundingClientRect() }
-    // Rows sit where their column will: the column's new top plus the row's place in it.
-    const place = (n: HTMLElement, col: 'agents' | 'boxes'): Rect => {
-      const r = n.getBoundingClientRect()
-      return { x: r.left - mapBox.left, y: (col === 'agents' ? agentsTop : boxesTop) + r.top - colBox[col].top, w: r.width, h: r.height }
-    }
-    const agent: Layout['agent'] = {}
-    const ports = busyAgents.filter((id) => nodes.has(node('agent', id)))
-    const spread = Math.min(84, 16 * Math.max(1, ports.length - 1)) * Math.PI / 180
-    ports.forEach((id, i) => {
-      const row = nodes.get(node('agent', id))!
-      const r = place(row, 'agents')
-      const av = row.querySelector<HTMLElement>('[data-avatar]')
-      const a = av ? place(av, 'agents') : r
-      const phi = Math.PI + spread / 2 - spread * (ports.length === 1 ? 0.5 : i / (ports.length - 1))
-      agent[id] = { x: r.x + r.w, y: r.y + r.h / 2, phi, px: hx + f.rh * Math.cos(phi), py: hy + f.rh * Math.sin(phi), cx: a.x + a.w / 2, cy: a.y + a.h / 2 }
-    })
-    const ws: Layout['ws'] = {}
-    for (const w of wsOrder) { const n = nodes.get(node('ws', w.id)); if (n) { const r = place(n, 'boxes'); ws[w.id] = { x: r.x, y: r.y + Math.min(r.h / 2, 16), r } } }
-    const box: Layout['box'] = {}
-    for (const b of openBoxes) {
-      const head = nodes.get(node('sandbox', b.name))
-      const card = head?.closest<HTMLElement>('[data-box]')
-      if (head && card) { const r = place(head, 'boxes'); box[b.name] = { x: place(card, 'boxes').x, y: r.y + r.h / 2, r } }
-    }
-    const ys = arc.map((b) => branch[b].y)
-    const gaps = n === 0 ? [hy] : n === 1 ? [hy + 22, hy - 22] : ys.slice(1).map((y, i) => (y + ys[i]) / 2)
-    const zone = el.querySelector<HTMLElement>('[data-zone="hub"]')
-    const zw = zone?.offsetWidth ?? 0
-    const next: Layout = {
-      W, H, hx, hy, rh: f.rh, Rx: f.Rx, Ry: f.Ry, agentsTop, boxesTop, hubLabelLeft: clamp(hx - zw / 2, f.cz0 + 8, Math.max(f.cz0 + 8, f.cz1 - zw - 8)),
-      branch, agent, ws, box, gaps, maxRight: Math.max(hx + f.rh + 20, ...Object.values(branch).map((p) => p.right)),
-    }
-    setL((prev) => prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geometry])
-  useLayoutEffect(() => {
-    const el = mapRef.current
-    if (!el) return
-    const observer = new ResizeObserver(() => measure())
-    observer.observe(el)
-    el.querySelectorAll<HTMLElement>('[data-col]').forEach((c) => observer.observe(c))
-    measure()
-    return () => observer.disconnect()
-  }, [measure])
-
-  // Path lengths come from hidden SVG paths, one per chain, kept per layout.
-  const meter = useRef<SVGGElement>(null)
-  const meters = useMemo(() => new Map<string, { el: SVGPathElement, len: number }>(), [L])
-  useEffect(() => () => { for (const m of meters.values()) m.el.remove() }, [meters])
-  const measured = (d: string) => {
-    let m = meters.get(d)
-    if (!m && meter.current) {
-      const el = document.createElementNS(SVG_NS, 'path')
-      el.setAttribute('d', d)
-      meter.current.appendChild(el)
-      m = { el, len: el.getTotalLength() }
-      meters.set(d, m)
-    }
-    return m
-  }
-  const chains = useMemo(() => new Map(L ? events.map((e) => [e.id, chainOf(L, e)] as const) : []), [L, events])
-
-  const agentStatus = (agent: MapAgent) => {
-    const running = active.find((e) => e.agent === agent.id)
-    const last = lastEnded(index.endedByAgent.get(agent.id), now)
-    if (running) return { live: true, text: verb(running, t), running, last }
-    if (last && last.outcome !== 'ok') return { live: false, warn: true, text: t('needsAttention'), last }
-    if (agent.running) return { live: true, text: t('working'), last }
-    return { live: false, text: last ? t('done') : t('idle'), last }
-  }
-  /** The call of `ended` that ended last, and how much of its green/red glow is left (1 → 0). */
-  const flashOf = (ended: Parameters<typeof lastEnded>[0]) => {
-    const found = lastEnded(ended, now)
-    if (!found) return null
-    const k = (now - found.end) / TAIL_S
-    return k < 1 ? { e: found, f: reduced ? 1 : 1 - easeOut(k) } : null
-  }
-  const arrived = (e: MapEvent) => now >= e.start + requestS(e, reduced) * 0.9
-
-  // Calls in flight: the lit trail, the packet and its tail, arrival ripples.
-  const lit: ReactNode[] = [], packets: ReactNode[] = [], ripples: ReactNode[] = []
-  const litAgents = new Set<string>()
-  const ripple = (key: string, target: string, k: number, color: string, muted: boolean) => {
-    if (!L) return
-    const op = 0.55 * (1 - k), grow = easeOut(k) * 10
-    const props = { fill: 'none', stroke: color, strokeWidth: 1.5, strokeOpacity: op, className: clsx(muted && css.faded) }
-    if (target.startsWith('agent:')) {
-      const A = L.agent[target.slice(6)]
-      if (A) ripples.push(<circle key={key} cx={A.cx} cy={A.cy} r={15 + grow} {...props} />)
-      return
-    }
-    let r: Rect & { rx: number } | undefined
-    if (target.startsWith('branch:')) { const B = L.branch[target.slice(7)]; if (B) r = { x: B.left, y: B.y - 12, w: B.w, h: 24, rx: 12 } }
-    else if (target.startsWith('ws:')) { const W = L.ws[target.slice(3)]; if (W) r = { ...W.r, rx: 9 } }
-    else if (target.startsWith('sandbox:')) { const b = L.box[target.slice(8)]; if (b) r = { x: b.r.x + 4, y: b.r.y, w: b.r.w - 8, h: b.r.h, rx: 9 } }
-    if (r) ripples.push(<rect key={key} x={r.x - grow} y={r.y - grow} width={r.w + 2 * grow} height={r.h + 2 * grow} rx={r.rx + grow} {...props} />)
-  }
-  for (const e of win) {
-    if (now < e.start || now > e.end + TAIL_S + RIPPLE_S) continue
-    const chain = chains.get(e.id)
-    if (!chain) continue
-    const ph = phaseOf(e, now, reduced)
-    const lane = laneOf(e.agent), result = e.outcome === 'ok' ? OK : BAD
-    const muted = related !== null && !related.has(e.id)
-    if (motion) {
-      const k1 = rippleAt(now, e.start + requestS(e)); if (k1 !== null) ripple(`${e.id}:in`, chain.target, k1, lane, muted)
-      const k2 = rippleAt(now, e.end + RESULT_S); if (k2 !== null) ripple(`${e.id}:home`, node('agent', e.agent), k2, result, muted)
-    }
-    if (!ph) continue
-    if (ph.kind !== 'flash') litAgents.add(e.agent)
-    const m = measured(chain.d)
-    if (!m) continue
-    const len = m.len
-    const base = { d: chain.d, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className: clsx(muted && css.faded) }
-    if (ph.kind === 'request') lit.push(<path key={e.id} {...base} stroke={lane} strokeWidth={1.6} strokeOpacity={0.75} strokeDasharray={`${f1(ph.u * len)} ${f1(len + 10)}`} />)
-    else if (ph.kind === 'held') lit.push(<path key={e.id} {...base} stroke={lane} strokeWidth={1.6} strokeOpacity={0.75} />)
-    else if (ph.kind === 'result') {
-      const s = ph.u * len
-      lit.push(<path key={e.id} {...base} stroke={lane} strokeWidth={1.6} strokeOpacity={0.75} strokeDasharray={`${f1(s)} ${f1(len + 10)}`} />)
-      lit.push(<path key={`${e.id}:r`} {...base} stroke={result} strokeWidth={1.8} strokeOpacity={0.85} strokeDasharray={`${f1(len)} ${f1(len + 10)}`} strokeDashoffset={f1(-s)} />)
-    } else lit.push(<path key={e.id} {...base} stroke={result} strokeWidth={1.6} strokeOpacity={0.8 * ph.f * ph.f} />)
-    if (motion && (ph.kind === 'request' || ph.kind === 'result')) {
-      const s = ph.u * len
-      const color = ph.kind === 'request' ? lane : result
-      const tail = 26
-      const from = ph.kind === 'request' ? Math.max(0, s - tail) : s, to = ph.kind === 'request' ? s : Math.min(len, s + tail)
-      const pt = m.el.getPointAtLength(clamp(s, 0, len))
-      packets.push(<path key={`${e.id}:tail`} {...base} stroke={color} strokeWidth={3.6} strokeOpacity={0.32} strokeDasharray={`${f1(to - from)} ${f1(len + 40)}`} strokeDashoffset={f1(-from)} />)
-      packets.push(
-        <g key={`${e.id}:p`} transform={`translate(${f1(pt.x)} ${f1(pt.y)})`} className={clsx(muted && css.faded)}>
-          <circle r={7} fill={color} fillOpacity={0.14} />
-          <circle r={4.2} fill={color} className={css.packet} />
-          <circle r={4.2} fill="url(#sandbox-map-bubble)" />
-        </g>,
-      )
-    }
-  }
-
-  const selectedEvent = useMemo(() => selected?.kind === 'event' ? events.find((e) => e.id === selected.id) : undefined, [selected, events])
-  // A folded run of reads: each read keeps its own line in the detail.
-  const selectedRun = useMemo(() => selectedEvent?.folded ? events.filter((e) => e.folded?.id === selectedEvent.folded!.id) : undefined, [selectedEvent, events])
-  const listFocus = focus && focus.kind !== 'event' ? focus : null
-  const focusCalls = !listFocus || listFocus.kind === 'project' ? events
-    : (listFocus.kind === 'agent' ? index.byAgent : listFocus.kind === 'branch' ? index.byBranch : listFocus.kind === 'ws' ? index.byWs : index.bySandbox).get(listFocus.id) ?? []
-  const listedCount = startedBy(focusCalls, now)
-  const recentCalls = focusCalls.slice(Math.max(0, listedCount - EVENT_ROWS), listedCount)
-  const agentName = useCallback((id: string) => { const a = agents.find((x) => x.id === id); return a ? name(a) : id }, [agents, name])
-  const focusName = (f: Focus) => !f || f.kind === 'event' ? null : f.kind === 'agent' ? agentName(f.id) : f.kind === 'project' ? project.split('/').at(-1) ?? project : f.id.split(':').at(-1) ?? f.id
-  const choose = useCallback((next: NonNullable<Focus>) => setSelected((s) => s && s.kind === next.kind && s.id === next.id ? null : next), [])
-  const hoverProps = (f: NonNullable<Focus>) => ({ onMouseEnter: () => setHover(f), onMouseLeave: () => setHover(null), onFocus: () => setHover(f), onBlur: () => setHover(null), onClick: () => choose(f) })
-  const isSelected = (f: NonNullable<Focus>) => selected?.kind === f.kind && selected.id === f.id
-  const empty = loaded && model.events.length === 0
-  const disabled = model.duration === 0
-  const playState = clock.live && clock.playing ? t('live') : clock.playing ? t('playing') : t('paused')
-  const following = focusName(focus)
-  const hubBusy = win.some((e) => e.start <= now && now < e.end + RESULT_S)
-  const projectName = project.split('/').at(-1) ?? project
-  // The step clock: one equal cell per step; a longer log only changes the viewBox, and new calls add cells.
-  const steps = full.steps
-  const stepCount = steps.length
-  const stepNow = stepIndex(now, stepCount)
-  const current = Math.min(stepCount - 1, stepNow)
-  const stepBy = (dir: -1 | 1) => { if (stepCount) clock.scrub(stepTarget(now, stepCount, dir)) }
-  // ← / → step while the map or the playback bar has focus (not in a text field or a tab list, which use the arrows).
-  const onStepKey = (e: KeyboardEvent<HTMLElement>) => {
-    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
-    const el = e.target as HTMLElement
-    if (el.closest('input:not([type="range"]), textarea, select, [contenteditable="true"], [role="tablist"], [role="tab"]')) return
-    e.preventDefault()
-    stepBy(e.key === 'ArrowLeft' ? -1 : 1)
-  }
-  const strip = useMemo(() => {
-    const rows = agents.filter((a) => index.byAgent.has(a.id))
-    return (
-      <svg className={css.strip} viewBox={`0 0 ${Math.max(1, stepCount)} ${Math.max(1, rows.length)}`} preserveAspectRatio="none" aria-hidden>
-        {rows.map((a, r) => <StripRow key={a.id} row={r} lane={laneIndex.get(a.id) ?? 0} events={index.byAgent.get(a.id)!} />)}
-      </svg>
-    )
-  }, [agents, index, stepCount, laneIndex])
-  // Track width, for which step labels fit.
-  const trackRef = useRef<HTMLDivElement>(null)
-  const [trackW, setTrackW] = useState(0)
-  useLayoutEffect(() => {
-    const el = trackRef.current
-    if (!el) return
-    const observer = new ResizeObserver(() => setTrackW(el.clientWidth))
-    observer.observe(el)
-    setTrackW(el.clientWidth)
-    return () => observer.disconnect()
-  }, [])
-  // Reads folded into each step (the largest run there).
-  const readsAt = useMemo(() => {
-    const out = new Map<number, number>()
-    for (const e of events) if (e.folded && e.folded.id === e.id && e.step !== undefined) out.set(e.step, Math.max(out.get(e.step) ?? 0, e.folded.n))
+    for (const e of events) if (!out.has(e.agent)) out.set(e.agent, out.size % LANES)
     return out
   }, [events])
-  const stepWords = useCallback((k: number, s: MapStep) => [
-    s.turn !== undefined ? t('turn', { n: s.turn }) : null,
-    s.idleMs > IDLE_MARK_MS ? idleWords(s.idleMs, t) : null,
-    readsAt.has(k) ? t('readsN', { n: readsAt.get(k)! }) : null,
-  ].filter((w): w is string => !!w), [t, readsAt])
-  // One label per marked step (◆ a checkpoint, the turn, an idle gap, folded reads), as many as fit without overlapping: turns first.
-  const marks = useMemo(() => {
-    if (!stepCount || trackW <= 12) return { labels: [], idle: [] as number[] }
-    const w = trackW - 12
-    const rank = (s: MapStep, k: number) => s.turn !== undefined ? 0 : s.checkpoint ? 1 : s.idleMs > IDLE_MARK_MS ? 2 : readsAt.has(k) ? 3 : -1
-    const wanted: { k: number, rank: number, text: string, x: number, width: number }[] = []
-    steps.forEach((s, k) => {
-      const r = rank(s, k)
-      if (r < 0) return
-      const text = [s.checkpoint ? '◆' : null, stepWords(k, s).join(' · ')].filter(Boolean).join(' ')
-      wanted.push({ k, rank: r, text, x: (k / stepCount) * w, width: text.length * 6.6 + 6 })
-    })
-    const placed: typeof wanted = []
-    for (const m of [...wanted].sort((a, b) => a.rank - b.rank || a.k - b.k)) {
-      if (m.x + m.width > w + 6) continue
-      if (placed.some((p) => m.x < p.x + p.width + 4 && p.x < m.x + m.width + 4)) continue
-      placed.push(m)
-    }
-    return { labels: placed.sort((a, b) => a.k - b.k), idle: steps.flatMap((s, k) => k > 0 && s.idleMs > IDLE_MARK_MS ? [k] : []) }
-  }, [steps, stepCount, trackW, readsAt, stepWords])
-  // The step under the pointer on the track, for its real time.
-  const [hoverStep, setHoverStep] = useState<number | null>(null)
-  const onTrackMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!stepCount) return
-    const r = e.currentTarget.getBoundingClientRect()
-    setHoverStep(clamp(Math.floor(((e.clientX - r.left - 6) / Math.max(1, r.width - 12)) * stepCount), 0, stepCount - 1))
+  const laneOf = useCallback((agent: string) => `var(--lane-${laneIndex.get(agent) ?? 0})`, [laneIndex])
+  const ours = useCallback((ws: MountedWorkspace) => !!mine && (binding?.ws === ws.id
+    || sinceMount(index.byWs.get(ws.id), ws).some((e) => mine.has(e.agent))
+    || ws.running.some((r) => { const id = parseTag(r.tag)?.sessionId; return !!id && mine.has(id) })), [mine, binding, index])
+  const all = useMemo(() => places?.flatMap((p) => p.workspaces.map((ws) => ({ ws, place: p }))) ?? [], [places])
+  const [pick, setPick] = useState<string | null>(null)
+  const current = all.find((x) => x.ws.id === pick)
+    ?? all.find((x) => !x.ws.session && ours(x.ws)) ?? all.find((x) => !x.ws.session) ?? all[0]
+  const where = (p: MountPlace) => p.host ? t('platformHost') : p.sandbox
+  const machineWords = (p: MountPlace) => [p.machine, p.host ? null : t('sandboxWord')].filter(Boolean).join(' · ')
+  const usersOf = (ws: MountedWorkspace) => [...new Set(sinceMount(index.byWs.get(ws.id), ws).map((e) => e.agent))]
+
+  if (!places && error) return <div className={css.page}><ErrorState title={t('mountsReadFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
+  if (!places) return <div className={css.page}><Loading label={t('loading')} /></div>
+  const open = (x: { ws: MountedWorkspace, place: MountPlace }) => {
+    const { place } = x
+    if (!place.machine) return
+    openWorkspaceAt(place.sandbox, x.ws.id)
+    if (place.host) { writeDetailTab('machine', place.machine, 'terminals'); openStorage(api, `machine:${place.machine}`) }
+    else { writeDetailTab('sandbox', place.sandbox, 'terminals'); openStorage(api, `sandbox:${place.machine}/${place.sandbox}`) }
   }
-  const stepTip = (k: number) => {
-    const s = steps[k]
-    return [t('stepTip', { n: k + 1, time: realTime(s.at) }), k > 0 ? t('stepGap', { gap: gapWords(s.gapMs, t) }) : null, s.checkpoint ? t('checkpoint') : null, ...stepWords(k, s)].filter(Boolean).join(' · ')
-  }
+  const at = (ms: number) => clockTime(ms, { hour: '2-digit', minute: '2-digit' })
 
   return (
-    <div className={css.page} data-playing={clock.playing || undefined}>
+    <div className={css.page} data-mounts={project}>
       {crumbs}
-      <div className={css.console}>
-        <header className={css.mapHeader}>
-          <div className={css.summary}>
-            <span className={css.facts}><IconUsersOutlineRegular size={13} /><span>{[count(t, shownAgents.length, 'factAgentOne', 'factAgents'), count(t, model.branches.length, 'factBranchOne', 'factBranches'), count(t, workspaceCount, 'factWorkspaceOne', 'factWorkspaces')].join(' · ')}
-              {hiddenBranches > 0 ? <span className={css.muted} title={t('recentBranchesHint')}> · {t('recentBranches', { n: full.branches.length })}</span> : null}</span></span>
-            {note ? <p className={css.note}>{note}</p> : null}
-          </div>
-          {sessionId && agents.length > 1 ? <Checkbox className={css.filter} checked={onlyChat} onChange={setOnlyChat} label={t('thisChat')} /> : null}
-        </header>
-
-        <div className={css.scroller}>
-        <div className={clsx(css.map, !L && css.measuring)} ref={mapRef} onMouseLeave={() => setHover(null)}
-          tabIndex={0} role="group" aria-label={t('stepKeys')} aria-keyshortcuts="ArrowLeft ArrowRight" onKeyDown={onStepKey}
-          style={{ height: L?.H }}>
-          <svg className={css.under} aria-hidden>
-            <defs>
-              <radialGradient id="sandbox-map-bubble" cx="35%" cy="32%" r="70%">
-                <stop offset="0" stopColor="var(--dsw-static-neutral-00, #fff)" stopOpacity={0.95} />
-                <stop offset="0.35" stopColor="var(--dsw-static-neutral-00, #fff)" stopOpacity={0} />
-              </radialGradient>
-            </defs>
-            <g ref={meter} visibility="hidden" />
-            {L ? (
-              <>
-                <g className={css.wires}>
-                  {busyAgents.map((id) => {
-                    const d = agentWire(L, id)
-                    return d ? <path key={id} d={d} className={clsx(dim(node('agent', id)) && css.wireDim)}
-                      style={litAgents.has(id) ? { stroke: `color-mix(in srgb, ${laneOf(id)} 30%, transparent)` } : undefined} /> : null
-                  })}
-                  {arc.map((b) => {
-                    const B = L.branch[b]
-                    if (!B) return null
-                    const [sx, sy] = hubEdge(L, B.ang)
-                    return <path key={b} d={`M ${f1(sx)} ${f1(sy)} L ${f1(B.left)} ${f1(B.y)}`} strokeDasharray={unborn(node('branch', b)) ? '2 4' : undefined} className={clsx(dim(node('branch', b)) && css.wireDim)} />
-                  })}
-                  {wsOrder.map((w) => {
-                    const B = w.branch ? L.branch[w.branch] : undefined, W = L.ws[w.id]
-                    if (!B || !W) return null
-                    return <path key={w.id} d={`M ${f1(B.right)} ${f1(B.y)} ${curve(B.right, B.y, W.x, W.y)}`} strokeDasharray={!mountedAt(index.mountsByWs.get(w.id) ?? [], w.id, now) ? '2 4' : undefined} className={clsx(dim(node('ws', w.id)) && css.wireDim)} />
-                  })}
-                </g>
-                <g>{lit}</g>
-                <g>{ripples}</g>
-                <g>{packets}</g>
-              </>
-            ) : null}
-          </svg>
-
-          <div className={css.zone} data-zone="agents" style={{ left: frame.pad }}><IconUsersOutlineRegular size={13} /><b>{t('agents')}</b><span className={css.count}>{shownAgents.length}</span></div>
-          <div className={css.zone} data-zone="hub" style={{ left: L?.hubLabelLeft ?? frame.cz0 + 8, maxWidth: frame.czW - 16 }}>
-            <b>{t('layerfs')}</b><span className={css.project} title={project}>{projectName}</span><span className={css.count}>{count(t, model.branches.length, 'factBranchOne', 'factBranches')}</span>
-          </div>
-          <div className={css.zone} data-zone="sandboxes" style={{ left: frame.cz1 }}><MountGlyph size={13} /><b>{t('zoneWorkspaces')}</b><span className={css.count}>{workspaceCount}</span></div>
-
-          <section className={clsx(css.col, compactAgents && css.compact)} data-col="agents" style={{ left: frame.pad, width: frame.leftW, top: L?.agentsTop ?? frame.top }}>
-            {groups.map((group) => {
-              const quietShown = group.agents.filter((a) => quiet.has(a.id)).length
-              const listedAgents = showQuiet ? group.agents : group.agents.filter((a) => !quiet.has(a.id))
-              return (
-                <div key={group.head.id} className={css.pod}>
-                  <div className={css.podHead}>
-                    <span className={css.podTitle} title={groupTitle(group.head)}>{groupTitle(group.head)}</span>
-                    {group.head.id === sessionId ? <span className={css.tag}>{t('thisChat')}</span> : null}
-                  </div>
-                  {listedAgents.map((agent) => {
-                    const s = agentStatus(agent)
-                    const f = { kind: 'agent', id: agent.id } as const
-                    const run = s.running
-                    const since = run ? now - run.start : 0
-                    const depth = Math.min(agent.depth, 3)
-                    return (
-                      <button key={agent.id} type="button" data-flow-node={node('agent', agent.id)} {...hoverProps(f)}
-                        className={clsx(css.agent, run && css.working, s.warn && css.warn, dim(node('agent', agent.id)) && css.dim, isSelected(f) && css.selected)}
-                        style={{ paddingLeft: 8 + depth * 14, ['--lane' as string]: laneOf(agent.id) }}>
-                        {depth > 0 ? <span className={css.guide} style={{ left: depth * 14 - 4 }} aria-hidden /> : null}
-                        <span className={css.avatar} data-avatar>
-                          <Whale size={compactAgents ? 24 : 28}
-                            spout={run ? (motion ? easeOut(clamp(since / 0.35, 0, 1)) : 1) : 0}
-                            bob={run && motion ? -Math.sin(since * Math.PI * 2 / 1.9) * 1.1 : 0} />
-                        </span>
-                        <span className={css.rowHead}>
-                          <span className={css.rowName} title={name(agent)}>{name(agent)}</span>
-                          {agent.depth > 0 && agent.id === sessionId ? <span className={css.tag}>{t('thisChat')}</span> : null}
-                          <span className={css.status}>{s.text}</span>
-                        </span>
-                        <span className={css.callLine}>
-                          {run ? <><PromptGlyph size={12} /><span className={css.mono}>{run.method}</span><span className={css.right}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span></>
-                            : s.last ? <>{s.last.outcome === 'ok' ? <IconCheckOutlineRegular size={12} /> : <IconWarningOutlineRegular size={12} className={css.errorText} />}<span className={css.mono}>{s.last.method}</span><span className={css.right}>{s.last.turn ? t('turn', { n: s.last.turn }) : realTime(s.last.at + s.last.ms)}</span></>
-                            : <><IconBranchOutlineRegular size={12} /><span>{binding?.branch ?? t('noCalls')}</span></>}
-                        </span>
-                      </button>
-                    )
-                  })}
-                  {quietShown > 0 ? (
-                    <button type="button" className={css.fold} aria-expanded={showQuiet} onClick={() => setShowQuiet((v) => !v)}>
-                      <IconChevronRightOutlineRegular size={12} className={clsx(css.foldIcon, showQuiet && css.foldOpen)} />
-                      {showQuiet ? t('quietHide', { n: quietShown }) : t('quietShow', { n: quietShown })}
-                    </button>
-                  ) : null}
-                </div>
-              )
-            })}
-          </section>
-
-          <button type="button" className={clsx(css.hub, hubBusy && css.hubBusy, dim(node('project', '')) && css.dim, isSelected({ kind: 'project', id: '' }) && css.selected)}
-            data-flow-node={node('project', '')} aria-label={`${t('layerfs')} ${projectName}`} title={project} {...hoverProps({ kind: 'project', id: '' })}
-            style={L ? { left: L.hx - L.rh, top: L.hy - L.rh, width: 2 * L.rh, height: 2 * L.rh } : { width: 2 * frame.rh, height: 2 * frame.rh }}>
-            <LayerfsGlyph size="56%" />
-          </button>
-
-          <div className={css.pillRow}>
-          {arc.map((branch) => {
-            const f = { kind: 'branch', id: branch } as const
-            const key = node('branch', branch)
-            const use = win.filter((e) => e.branch === branch && arrived(e) && now < e.end)
-            const flash = use.length ? null : flashOf(index.endedOnBranch.get(branch))
-            const saves = countEnded(index.savesByBranch.get(branch), now)
-            const B = L?.branch[branch]
-            return (
-              <button key={branch} type="button" data-flow-node={key} {...hoverProps(f)}
-                className={clsx(css.pill, unborn(key) && css.ghost, use.length > 0 && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), dim(key) && css.dim, isSelected(f) && css.selected)}
-                style={{ left: B ? B.left : 0, top: B ? B.y - 12 : 0, maxWidth: frame.pillCap, ['--lane' as string]: use.length ? laneOf(use.at(-1)!.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
-                <IconBranchOutlineRegular size={13} aria-hidden="true" />
-                <span className={css.pillName} title={branch}>{branch}</span>
-                {binding && branch === binding.branch ? <span className={css.tag}>{t('thisChat')}</span> : null}
-                {saves > 0 ? <span className={css.saves} title={saves === 1 ? t('saveOne') : t('saves', { n: saves })}><CommitGlyph size={11} /><span key={saves} className={css.bump}>{saves}</span></span> : null}
-              </button>
-            )
-          })}
-          </div>
-
-          <section className={css.col} data-col="boxes" style={{ left: frame.cz1, width: frame.rightW, top: L?.boxesTop ?? frame.top }}>
-            {model.sandboxes.length === 0 ? (
-              <div className={css.boxNone}><MountGlyph size={15} /><div><p className={css.emptyTitle}>{t('noWorkspacesYet')}</p></div></div>
-            ) : null}
-            {model.sandboxes.map((box) => {
-              const f = { kind: 'sandbox', id: box.name } as const
-              const key = node('sandbox', box.name)
-              if (retired(box)) return <div key={box.name} className={css.retired}><IconCheckOutlineRegular size={13} />{t('closed', { name: box.name })}<span className={css.muted}>{t('closedNote')}</span></div>
-              const creation = index.createBySandbox.get(box.name)
-              const creating = !!creation && creation.start <= now && now < creation.end
-              const ghost = unborn(key)
-              const bound = !!binding && binding.sandbox === box.name
-              const known = boxState?.(box.name)
-              const state = ghost ? t('notCreated') : creating ? t('creating') : known ? known.text : bound ? stateWords(binding.executionState ?? (binding.state === 'bound' ? 'active' : binding.state), t) : t('active')
-              const use = win.find((e) => !e.branch && e.sandbox === box.name && arrived(e) && now < e.end)
-              const machine = box.machine ?? (bound ? binding.machine : undefined)
-              // The live terminals are on the Sandbox page; only offer them while the Sandbox is open and its machine is known.
-              const openLive = machine && !box.closed ? () => openStorage(api, `sandbox:${machine}/${box.name}`) : undefined
-              const shownWs = liveWs.get(box.name) ?? []
-              const mounted = shownWs.filter((ws) => mountedAt(mountsOf(ws.id), ws.id, now))
-              const used = mounted.length + (box.reserved ?? 0)   // dsh's own Workspace holds a slot though it is not drawn
-              return (
-                <div key={box.name} data-box className={clsx(css.box, ghost && css.ghost, dim(key) && css.dim)}>
-                  <button type="button" className={clsx(css.boxHead, use && css.use, isSelected(f) && css.selected)} data-flow-node={key} {...hoverProps(f)}
-                    title={[box.name, machineLabel(kindOf(machine), machine ?? t('machineUnknown')), t('workspacesMounted', { n: used, max: WS_SLOTS })].join('\n')}
-                    style={{ ['--lane' as string]: use ? laneOf(use.agent) : creation ? laneOf(creation.agent) : undefined }}>
-                    <MachineMark kind={kindOf(machine)} label={machineLabel(kindOf(machine), machine)} /><span className={css.rowName}>{box.name}</span>
-                    {/* records layout 4: up to WS_SLOTS per Store daemon, not per Sandbox, so the count stands alone */}
-                    {!ghost ? <span className={css.count} title={t('workspacesMounted', { n: used, max: WS_SLOTS })}>{used}</span> : null}
-                    <span className={css.status}>{state}</span>
-                  </button>
-                  {boxActions ? <div className={css.boxActions}>{boxActions(box.name)}</div> : null}
-                  {/* dsh's own session Workspace: listed (it holds a slot), off the flow; nobody runs commands in it */}
-                  {!ghost && box.own?.map((ws) => (
-                    <p key={ws.id} className={css.boxOwn} data-own-ws={ws.id} title={[ws.id, ws.branch ? `${t('branch')}: ${ws.branch}` : null].filter(Boolean).join('\n')}>
-                      <span className={css.rowName}>{ws.name}</span><span className={css.muted}>{t('sessionWorkspace')}</span>
-                    </p>
-                  ))}
-                  {shownWs.length === 0 && !(box.own?.length && !ghost) ? <p className={css.boxEmpty}>{creating ? t('starting') : t('noWorkspaces')}</p> : shownWs.map((ws) => {
-                    const wf = { kind: 'ws', id: ws.id } as const
-                    const wkey = node('ws', ws.id)
-                    const wsGhost = ghost || !mountedAt(mountsOf(ws.id), ws.id, now)
-                    const run = active.find((e) => e.ws === ws.id)
-                    const here = !!run && arrived(run)
-                    const last = lastEnded(index.endedByWs.get(ws.id), now)
-                    const bad = !run && !!last && last.outcome !== 'ok'
-                    const flash = run ? null : flashOf(index.endedByWs.get(ws.id))
-                    const users = (index.usersByWs.get(ws.id) ?? []).filter((u) => u.first <= now).map((u) => u.agent)
-                    const open = openWs.has(ws.id)
-                    // One line: the name, and a state only when something is going on. The rest is in the tooltip and the terminal.
-                    const state = run ? (here ? verb(run, t) : t('incoming')) : bad ? last!.outcome : wsGhost ? t('notMounted') : null
-                    const tip = [ws.id, ws.branch ? `${t('branch')}: ${ws.branch}` : null, users.length ? users.map(agentName).join(', ') : null, open ? t('wsTerminalHide') : t('wsTerminalShow')].filter(Boolean).join('\n')
-                    return (
-                      <Fragment key={ws.id}>
-                      <button type="button" data-flow-node={wkey} {...hoverProps(wf)} onClick={() => toggleWs(ws.id)} aria-expanded={open} title={tip}
-                        className={clsx(css.ws, open && css.wsOpen, wsGhost && css.ghost, here && css.use, flash && (flash.e.outcome === 'ok' ? css.okFlash : css.badFlash), bad && css.bad, dim(wkey) && css.dim, isSelected(wf) && css.selected)}
-                        style={{ ['--lane' as string]: run ? laneOf(run.agent) : undefined, ['--f' as string]: flash ? flash.f.toFixed(3) : undefined }}>
-                        <span className={css.wsName}><IconChevronRightOutlineRegular size={11} className={clsx(css.foldIcon, css.wsChevron, open && css.foldOpen)} /><span className={css.rowName}>{ws.name}</span></span>
-                        {state ? <span className={css.status}>{state}{run ? <span className={css.elapsed}>{t('dur_s', { n: realSince(run).toFixed(1) })}</span> : null}</span> : null}
-                      </button>
-                      {open ? <WorkspaceTerminal api={api} t={t} events={(index.byWs.get(ws.id) ?? []).slice(0, startedBy(index.byWs.get(ws.id) ?? [], now))} wsName={ws.name} now={now} agentName={agentName} laneOf={laneOf} reduced={reduced}
-                        onOpenLive={openLive} liveUnavailable={openLive ? undefined : t('wsLiveUnavailable')} /> : null}
-                      </Fragment>
-                    )
-                  })}
-                </div>
-              )
-            })}
-          </section>
-
-          <div className={css.legend} style={{ left: L?.hx ?? frame.cz0 + frame.czW / 2 }}>
-            <span><i className={css.legendLane} />{t('legendRequest')}</span>
-            <span><i className={css.legendOk} />{t('legendResult')}</span>
-            <span><i className={css.legendError} />{t('legendRefused')}</span>
-          </div>
+      {note ? <p className={css.note}>{note}</p> : null}
+      {all.length === 0 ? (
+        <div className={css.empty} data-mounts-empty>
+          <MountGlyph size={18} />
+          <p className={css.emptyTitle}>{t('mountsNone', { project: project.slice(project.indexOf('/') + 1) })}</p>
+          <p className={css.muted}>{t('mountsNoneBody')}</p>
         </div>
-        </div>
-
-        <div className={css.transport}>
-          <div className={css.toolbar}>
-            <div className={css.commands}>
-              <Button variant="outline" size="sm" disabled={disabled} onClick={clock.toggle}
-                icon={clock.playing ? <IconPauseOutlineRegular size={14} /> : <IconPlayOutlineRegular size={14} />}>
-                {clock.playing ? t('pause') : now >= model.duration && !disabled ? t('playAgain') : t('play')}
-              </Button>
-              <Button variant="ghost" size="sm" className={css.replay} disabled={disabled} onClick={clock.replay} aria-label={t('replay')} title={t('replay')} icon={<IconRefreshOutlineRegular size={14} />} />
-              <Button variant={clock.live ? 'outline' : 'ghost'} size="sm" disabled={disabled} onClick={clock.goLive} aria-pressed={clock.live}>
-                {t('live')}
-              </Button>
-              <span className={css.speedWrap} title={t('replaySpeedHint')}>
-                <SegmentedControl<ReplaySpeed> id={`${speedId}-speed`} className={css.speed} value={clock.speed} label={t('replaySpeed')}
-                  disabled={disabled} onChange={clock.setSpeed} options={REPLAY_SPEEDS.map((v) => ({ value: v, label: t('speed', { n: v }) }))} />
-              </span>
+      ) : (
+        <div className={css.ide}>
+          <nav className={css.side} aria-label={t('tabSandbox')}>
+            <div className={css.sideHead}><span className={css.sideTitle}>{t('tabSandbox')}</span><span className={css.count}>{all.length}</span></div>
+            <div className={css.sideList} role="tablist" aria-orientation="vertical">
+              {places.map((p) => {
+                const known = placeState?.(p.sandbox)
+                const state = known !== undefined ? known : (['ready', 'running', 'active'].includes(p.state) ? undefined : { text: stateWords(p.state, t), bad: p.state === 'broken' })
+                return (
+                  <section key={p.sandbox} className={css.place} data-place={p.sandbox}>
+                    <div className={css.placeHead} title={[where(p), machineWords(p)].filter(Boolean).join('\n')}>
+                      <MachineMark kind={p.host ? { platform: 'host', ...(isHostName(p.machine) && p.machine === 'linux-host' ? { os: 'linux' as const } : {}) } : kindOf(p.machine)} label={p.machine ?? where(p)} />
+                      <span className={css.placeName}>{where(p)}</span>
+                      <span className={css.placeKind}>{p.host ? t('hostMount') : p.machine}</span>
+                      {state ? <span className={clsx(css.placeState, state.bad && css.bad)}>{state.text}</span> : null}
+                    </div>
+                    {placeActions ? <div className={css.placeActions}>{placeActions(p.sandbox)}</div> : null}
+                    {p.workspaces.map((ws) => {
+                      const on = ws.id === current?.ws.id
+                      const run = ws.running.at(-1)
+                      const runner = run ? parseTag(run.tag)?.sessionId : undefined
+                      const users = usersOf(ws)
+                      return (
+                        <button key={ws.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-ws-item={ws.id}
+                          className={clsx(css.item, ws.session && css.itemQuiet)} onClick={() => setPick(ws.id)} title={ws.id}>
+                          <span className={css.dot}>{run ? <StatusDot state="ongoing" size={7} /> : <i className={css.idleDot} />}</span>
+                          <span className={css.itemName}>{ws.name}</span>
+                          {ours(ws) ? <span className={css.tag}>{t('thisChat')}</span> : null}
+                          <span className={css.itemBranch}>{ws.branch ? <><IconBranchOutlineRegular size={11} />{ws.branch}</> : null}</span>
+                          <span className={css.itemUse} style={runner ? { ['--lane' as string]: laneOf(runner) } : undefined}>
+                            {run ? <>{runner ? agentName(runner) : t('wsOtherClient')} · <span className={css.mono}>{run.program ?? t('wsRunningNow')}</span></>
+                              : users.length ? users.map(agentName).join(', ')
+                              : ws.session ? t('sessionWorkspaceNote') : t('wsNoCommands')}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </section>
+                )
+              })}
             </div>
-            <div className={css.readout}>
-              {!(clock.live && clock.playing) && <span className={css.playState}>{playState}</span>}
-              <span className={css.time} title={current >= 0 ? stepTip(current) : undefined}>
-                {t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })}
-                {current >= 0 ? <span className={css.when}>{realTime(steps[current].at)}{current > 0 && steps[current].gapMs >= 1000 ? ` · +${gapWords(steps[current].gapMs, t)}` : ''}</span> : null}
-              </span>
-            </div>
-          </div>
-          <div className={css.playback} onKeyDown={onStepKey}>
-            <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || (stepNow === 0 && now <= STEP_S)} onClick={() => stepBy(-1)}
-              aria-label={t('stepBack')} title={t('stepBack')} icon={<IconChevronLeftOutlineRegular size={14} />} />
-            <div className={css.track} ref={trackRef} onMouseMove={onTrackMove} onMouseLeave={() => setHoverStep(null)}>
-              <div className={css.marks} aria-hidden>
-                {marks.labels.map((m) => <span key={m.k} className={clsx(css.mark, m.rank === 0 && css.markTurn)} style={{ left: `${(m.k / stepCount) * 100}%` }}>{m.text}</span>)}
+          </nav>
+          {current ? (
+            <section className={css.pane} role="tabpanel" aria-label={current.ws.name}>
+              <header className={css.paneHead}>
+                <span className={css.paneName}>{current.ws.name}</span>
+                {current.ws.branch ? <span className={css.chip} title={current.ws.branch}><IconBranchOutlineRegular size={12} />{current.ws.branch}</span> : null}
+                <span className={css.muted} title={project}>{project}</span>
+                <span className={css.spacer} />
+                <span className={css.muted} title={current.ws.mountedAt ? dateTime(current.ws.mountedAt) : undefined}>
+                  {current.place.host ? t('hostMount') : t('inSandbox', { name: current.place.sandbox })}
+                  {current.ws.mountedAt ? ` · ${t('mountedAt', { time: at(current.ws.mountedAt) })}` : ''}
+                </span>
+                {current.place.machine ? (
+                  <Button variant="ghost" size="sm" onClick={() => open(current)}>{current.place.host ? t('openOnMachine') : t('openOnSandbox')}</Button>
+                ) : null}
+              </header>
+              <div className={css.paneBody}>
+                <WorkspaceTerminal key={current.ws.id} api={api} t={t} events={sinceMount(index.byWs.get(current.ws.id), current.ws)} wsName={current.ws.name}
+                  agentName={agentName} laneOf={laneOf} running={current.ws.running} />
               </div>
-              {strip}
-              <div className={css.idleLines} aria-hidden>{marks.idle.map((k) => <i key={k} style={{ left: `${(k / stepCount) * 100}%` }} />)}</div>
-              <input className={css.scrub} type="range" min={0} max={Math.max(1, stepCount)} step={0.01} value={Math.min(stepCount, now / STEP_S)}
-                style={{ ['--fill' as string]: `${stepCount ? Math.min(100, (now / STEP_S / stepCount) * 100) : 0}%` }}
-                aria-label={t('scrub')} aria-valuetext={t('stepOf', { n: Math.min(stepCount, stepNow + 1), total: stepCount })} disabled={disabled}
-                onChange={(e) => { const v = Number(e.target.value); clock.scrub(v >= stepCount ? model.duration : v * STEP_S) }} />
-              {hoverStep !== null && hoverStep < stepCount ? (
-                <span className={css.stepTip} style={{ left: `calc(6px + (100% - 12px) * ${((hoverStep + 0.5) / stepCount).toFixed(4)})` }}>{stepTip(hoverStep)}</span>
-              ) : null}
-            </div>
-            <Button variant="ghost" size="sm" className={css.stepButton} disabled={disabled || now >= model.duration} onClick={() => stepBy(1)}
-              aria-label={t('stepForward')} title={t('stepForward')} icon={<IconChevronRightOutlineRegular size={14} />} />
-
-          </div>
+            </section>
+          ) : null}
         </div>
-      </div>
-
-      <section className={css.inspector}>
-        <header className={css.inspectorHead}>
-          <button type="button" className={css.activityToggle} aria-expanded={activityOpen} onClick={() => toggleActivity()}
-            title={activityOpen ? t('activityHide') : t('activityShow')}>
-            <IconChevronRightOutlineRegular size={12} className={clsx(css.foldIcon, activityOpen && css.foldOpen)} />
-            <strong>{selectedEvent ? selectedEvent.method : following ? t('following', { name: following }) : t('activity')}</strong>
-          </button>
-          {!activityOpen ? <span className={css.muted}>{count(t, listedCount, 'callsOne', 'callsN')}</span>
-            : selected ? (
-              <Button variant="ghost" size="sm" aria-label={t('clear')} title={t('clear')} icon={<IconCloseOutlineRegular size={13} />} onClick={() => { setSelected(null); setHover(null) }} />
-            ) : <span className={css.muted}>{listedCount > EVENT_ROWS ? t('callsShown', { n: EVENT_ROWS }) : t('follow')}</span>}
-        </header>
-        {!activityOpen ? null : selectedEvent ? <EventDetail api={api} e={selectedEvent} run={selectedRun} t={t} now={now} owner={agentName(selectedEvent.agent)} lane={laneOf(selectedEvent.agent)} />
-          : empty ? (
-            <div className={css.emptyCalls}><p className={css.emptyTitle}>{emptyTitle ?? t('noActivity')}</p></div>
-          ) : (
-            <ActivityRows calls={focusCalls} count={listedCount} ended={recentCalls.filter(done).length} now={now} t={t}
-              choose={choose} setHover={setHover} laneOf={laneOf} agentName={agentName} />
-          )}
-      </section>
+      )}
     </div>
   )
 }
-
-
-interface ActivityRowsProps {
-  /** The calls listed (sorted by start) and how many of them have started. */
-  calls: readonly MapEvent[]
-  count: number
-  /** How many of the rows shown have ended: with `calls` and `count`, all that changes the rows. */
-  ended: number
-  now: number
-  t: Translate
-  choose: (f: NonNullable<Focus>) => void
-  setHover: (f: Focus) => void
-  laneOf: (agent: string) => string
-  agentName: (id: string) => string
-}
-
-/**
- * The newest `EVENT_ROWS` calls, newest first, a run of folded reads as one
- * row ("12 reads"); redrawn only when a row is added or ends, not every frame.
- * Times are real (the call's clock time), not the replay's.
- */
-const ActivityRows = memo(function ActivityRows({ calls, count, now, t, choose, setHover, laneOf, agentName }: ActivityRowsProps): ReactNode {
-  const listed = calls.slice(Math.max(0, count - EVENT_ROWS), count)
-  // A folded run is listed once, at its first read, with what went wrong in any of them.
-  const rows: { e: MapEvent, n?: number, outcome: string }[] = []
-  const runRow = new Map<string, { e: MapEvent, n?: number, outcome: string }>()
-  for (const e of listed) {
-    const run = e.folded ? runRow.get(e.folded.id) : undefined
-    if (run) { if (run.outcome === 'ok' && e.outcome !== 'ok') run.outcome = e.outcome; continue }
-    const row = { e, ...(e.folded ? { n: e.folded.n } : {}), outcome: e.outcome }
-    if (e.folded) runRow.set(e.folded.id, row)
-    rows.push(row)
-  }
-  rows.reverse()
-  return (
-    <ol className={css.events}>
-      {rows.map(({ e, n, outcome }) => {
-        const id = e.folded?.id ?? e.id
-        return (
-          <li key={id}>
-            <button type="button" className={css.event} onClick={() => choose({ kind: 'event', id })}
-              onMouseEnter={() => setHover({ kind: 'event', id })} onMouseLeave={() => setHover(null)} style={{ ['--lane' as string]: laneOf(e.agent) }}>
-              <EventIcon e={{ ...e, outcome }} now={now} />
-              <time className={css.eventTime} dateTime={new Date(e.at).toISOString()} title={dateTime(e.at)}>{realTime(e.at)}</time>
-              <span className={css.eventMethod}>{n ? t('readsN', { n }) : e.method}</span>
-              <span className={css.eventTarget}>{e.ws ?? e.branch ?? e.sandbox ?? ''}</span>
-              {outcome !== 'ok' && e.end <= now ? <span className={css.errorText}>{outcome}</span> : null}
-              <span className={css.eventOwner}><Whale size={16} />{agentName(e.agent)}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
-              <IconChevronRightOutlineRegular size={12} className={css.muted} />
-            </button>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}, (a, b) => a.calls === b.calls && a.count === b.count && a.ended === b.ended && a.t === b.t && a.choose === b.choose
-  && a.setHover === b.setHover && a.laneOf === b.laneOf && a.agentName === b.agentName)
-
-/**
- * One agent's row of the step strip: an equal cell per step it started a call
- * in, the paler run of a call held open across later steps, red for a refused
- * call, a pale cell for a run of folded reads. A cell keeps at least a pixel at any zoom.
- */
-const StripRow = memo(function StripRow({ row, lane, events }: { row: number, lane: number, events: readonly MapEvent[] }): ReactNode {
-  const badRuns = new Set(events.flatMap((e) => e.folded && e.outcome !== 'ok' ? [e.folded.id] : []))
-  const cells: ReactNode[] = []
-  for (const e of events) {
-    if (e.folded && e.folded.id !== e.id) continue
-    const step = e.step ?? 0, until = Math.max(step + 1, e.resultStep ?? step + 1)
-    const bad = e.folded ? badRuns.has(e.folded.id) : e.outcome !== 'ok'
-    const color = bad ? BAD : 'currentColor'
-    if (until > step + 1) cells.push(<rect key={`${e.id}:run`} x={step + 1} y={row + 0.32} width={until - step - 1} height={0.36} fill={color} fillOpacity={0.4} />)
-    cells.push(<rect key={e.id} x={step + 0.06} y={row + 0.12} width={0.88} height={0.76} fill={color} fillOpacity={e.folded ? 0.4 : 1}
-      stroke={color} strokeOpacity={e.folded ? 0.5 : 1} strokeWidth={1} vectorEffect="non-scaling-stroke" />)
-  }
-  return <g style={{ color: `var(--lane-${lane})` }}>{cells}</g>
-})
-
-/** `1 agent` or `{n} agents`: a count with its singular. */
-function count(t: Translate, n: number, one: string, many: string): string {
-  return n === 1 ? t(one) : t(many, { n })
-}
-
-const VERBS: Record<string, string> = {
-  'workspace.exec': 'executing', 'workspace.commit': 'saving', 'commit.create': 'saving', 'workspace.mount': 'mounting',
-  'sandbox.create': 'creating', 'branch.fork': 'forking', 'branch.merge': 'merging', 'branch.publish': 'publishing', 'file.write': 'writing',
-}
-function verb(e: MapEvent, t: Translate): string {
-  return t(VERBS[e.method] ?? 'calling')
-}
-
-function EventIcon({ e, now }: { e: MapEvent, now: number }): ReactNode {
-  const running = e.end > now
-  return (
-    <span className={clsx(css.eventIcon, !running && (e.outcome === 'ok' ? css.okText : css.errorText))}>
-      {running ? <StatusDot state="ongoing" size={12} /> : e.outcome === 'ok' ? <IconCheckOutlineRegular size={13} /> : <IconWarningOutlineRegular size={13} />}
-    </span>
-  )
-}
-
-/** A real duration: ms under a second, else seconds. */
-const realDuration = (ms: number, t: Translate) => ms < 1000 ? t('dur_ms', { n: ms }) : t('dur_s', { n: (ms / 1000).toFixed(1) })
-
-/**
- * One call: the command, its real time and duration and outcome, and what it
- * printed when this plugin kept it. A run of folded reads lists each read.
- */
-function EventDetail({ api, e, run, t, now, owner, lane }: { api: ViewProps['api'], e: MapEvent, run?: readonly MapEvent[], t: Translate, now: number, owner: string, lane: string }): ReactNode {
-  const [output, setOutput] = useState<LogsOutputAnswer | null>(null)
-  useEffect(() => {
-    setOutput(null)
-    if (!e.tag || !e.output) return
-    let live = true
-    api.op<LogsOutputAnswer>('logs.output', { tag: e.tag }).then((answer) => { if (live) setOutput(answer) }, () => { if (live) setOutput({ missing: true }) })
-    return () => { live = false }
-  }, [api, e.tag, e.output])
-  const inFlight = now < e.end
-  const text = output && !('missing' in output) ? [output.stdout, output.stderr].filter(Boolean).join('\n').trim() : ''
-  if (run && run.length > 1) {
-    const last = run.reduce((m, x) => Math.max(m, x.at + x.ms), e.at)
-    return (
-      <div className={css.detail}>
-        <div className={css.detailFacts}>
-          <EventIcon e={e} now={now} />
-          <span className={css.detailOwner} style={{ ['--lane' as string]: lane }}><Whale size={16} />{owner}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
-          <span>{t('readsN', { n: run.length })}</span>
-          <span>{realTime(e.at)} → {realTime(last)}</span>
-        </div>
-        <ol className={css.runReads}>
-          {run.map((x) => (
-            <li key={x.id}>
-              <time className={css.eventTime} dateTime={new Date(x.at).toISOString()} title={dateTime(x.at)}>{realTime(x.at)}</time>
-              <code className={css.runCommand}>{shellCommand(x.argv)}</code>
-              <span className={css.muted}>{realDuration(x.ms, t)}</span>
-              {!inFlight ? <span className={x.outcome === 'ok' ? css.okText : css.errorText}>{x.outcome === 'ok' ? t('outcomeOk') : x.outcome}</span> : null}
-            </li>
-          ))}
-        </ol>
-      </div>
-    )
-  }
-  return (
-    <div className={css.detail}>
-      <div className={css.detailFacts}>
-        <EventIcon e={e} now={now} />
-        <span className={css.detailOwner} style={{ ['--lane' as string]: lane }}><Whale size={16} />{owner}{e.turn ? ` · ${t('turn', { n: e.turn })}` : ''}</span>
-        <span title={dateTime(e.at)}>{realTime(e.at)} → {realTime(e.at + e.ms)}</span>
-        <span>{realDuration(e.ms, t)}</span>
-        {!inFlight ? <span className={e.outcome === 'ok' ? css.okText : css.errorText}>{e.outcome === 'ok' ? t('outcomeOk') : e.outcome}</span> : null}
-      </div>
-      <code className={css.detailCommand}>{shellCommand(e.argv)}</code>
-      <pre className={clsx(css.detailOutput, !inFlight && e.outcome !== 'ok' && css.errorText)}>
-        {now < e.start ? t('notYet') : inFlight ? t('inFlight') : text ? text.slice(0, 4000) : e.output && !output ? t('loading') : t('noOutput')}
-      </pre>
-    </div>
-  )
-}
-
-export type { SandboxMapModel }

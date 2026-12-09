@@ -906,3 +906,74 @@ export function stateWords(state: string | null | undefined, t: (key: string) =>
   const key = STATE_WORDS[state]
   return key ? t(key) : state
 }
+
+/** A Workspace row as `GET /api/projects/<key>/sandboxes` and `GET /api/sandboxes/<name>` answer it (the fields the mounts view reads). */
+export interface MountWorkspaceRow {
+  ws: string
+  name?: string | null
+  branch?: string | null
+  /** The project it was mounted from; null or absent when LayerFS did not name it. */
+  project?: string | null
+  mountedAt?: number | null
+  running?: readonly { execId: string, started: number, tag?: string | null, program?: string | null }[] | null
+}
+/** A Sandbox row of the same answers. */
+export interface MountSandboxRow {
+  name: string
+  machine?: string | null
+  state: string
+  /** Its Workspaces were not read with the list: `details` has them, once read. */
+  unread?: boolean
+  workspaces: readonly MountWorkspaceRow[]
+}
+/** A command LayerFS says is running in a Workspace now. */
+export interface MountRunning { execId: string, started: number, tag?: string, program?: string }
+/** One Workspace that mounts the project now. */
+export interface MountedWorkspace {
+  /** The handle, `<sandbox>:<name>`. */
+  id: string
+  name: string
+  branch?: string
+  /** dsh's own Workspace of a project session (`isSessionWorkspace`): it records checkpoints, nobody runs commands in it. */
+  session: boolean
+  mountedAt?: number
+  running: MountRunning[]
+}
+/** Where the project is mounted: this computer (the built-in `host` environment) or a Sandbox. */
+export interface MountPlace {
+  sandbox: string
+  machine?: string
+  host: boolean
+  state: string
+  workspaces: MountedWorkspace[]
+}
+
+/** The built-in environment of this computer (`sandbox get host`): a Workspace in it is a direct host mount. */
+export const HOST_SANDBOX = 'host'
+
+/**
+ * What mounts `project` now (docs/specs/conversation-views.md §5): each
+ * Sandbox, this computer first, with only its Workspaces mounted from the
+ * project. A Workspace whose project LayerFS did not name is left out (it may
+ * be another project of the same Store); a Sandbox none of whose Workspaces
+ * mount the project is left out, and so is one that is gone. Workspaces are
+ * newest mount first, dsh's own session Workspace last.
+ */
+export function mountPlaces(boxes: readonly MountSandboxRow[], details: Readonly<Record<string, readonly MountWorkspaceRow[] | undefined>>, project: string): MountPlace[] {
+  const out: MountPlace[] = []
+  for (const box of boxes) {
+    if (box.state === 'gone') continue
+    const rows = box.unread ? details[box.name] ?? [] : box.workspaces
+    const workspaces = rows.filter((w) => w.project === project).map((w): MountedWorkspace => ({
+      id: w.ws,
+      name: w.name || w.ws.slice(w.ws.indexOf(':') + 1),
+      ...(w.branch ? { branch: w.branch } : {}),
+      session: isSessionWorkspace(w.ws),
+      ...(w.mountedAt != null ? { mountedAt: w.mountedAt } : {}),
+      running: (w.running ?? []).map((r) => ({ execId: r.execId, started: r.started, ...(r.tag ? { tag: r.tag } : {}), ...(r.program ? { program: r.program } : {}) })),
+    })).sort((a, b) => Number(a.session) - Number(b.session) || (b.mountedAt ?? 0) - (a.mountedAt ?? 0) || a.name.localeCompare(b.name))
+    if (!workspaces.length) continue
+    out.push({ sandbox: box.name, ...(box.machine ? { machine: box.machine } : {}), host: box.name === HOST_SANDBOX, state: box.state, workspaces })
+  }
+  return out.sort((a, b) => Number(b.host) - Number(a.host) || a.sandbox.localeCompare(b.sandbox))
+}
