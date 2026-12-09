@@ -127,7 +127,7 @@
 .wOutcome { width: 88px; }
 .wMs { width: 64px; }
 .wSaved { width: 132px; }
-.wSession { width: 160px; }
+.wCaller { width: 180px; }
 
 /* A narrow table keeps the command readable: Client and Saved go first.
    Fixed columns plus their padding take ~750px, so below ~1000px the
@@ -727,4 +727,20 @@ div.detailModal {
   .moreRow button {
     min-height: var(--lfs-tap, 44px);
   }
+}
+
+/* The caller cell: one line, cut at the end (the prefix names who: claude_code_, codex_, dsh_, user_), the full name in its tooltip. */
+.callerCell {
+  max-width: 180px;
+}
+
+.caller {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  font-size: 12px;
+  text-align: left;
 }
