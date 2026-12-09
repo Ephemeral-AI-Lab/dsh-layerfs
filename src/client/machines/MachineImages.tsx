@@ -404,6 +404,7 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
             : <p>{status === 'stopped' ? t('imagesStoppedNote', { machine: machineTitle }) : footing ? tw(footing) : t('imagesNote')}</p>}
         </div>
       )}
+      {restarting.confirm}
       {restarting.error != null && <Refusal error={restarting.error} labels={refusal} compact className={css.errorText} />}
       {error != null && <Refusal error={error} labels={refusal} compact className={css.errorText} />}
       <Refused refused={refused} names={names} machine={m.name} />

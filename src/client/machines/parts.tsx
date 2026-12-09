@@ -145,9 +145,12 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
       )
     }
     return (
-      <Button size={size} variant="ghost" icon={<PowerGlyph size={14} />} aria-label={named(words)} data-machine={m.name} disabled={guard.settling} aria-disabled={guard.settling || undefined}
-        title={`${words} · ${t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}`}
-        onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setArmedFor(armKey); else void run(power, { kind: 'start', name: m.name, platform: m.platform }) })} />
+      <>
+        <Button size={size} variant="ghost" icon={<PowerGlyph size={14} />} aria-label={named(words)} data-machine={m.name} disabled={guard.settling} aria-disabled={guard.settling || undefined}
+          title={`${words} · ${t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}`}
+          onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setArmedFor(armKey); else if (confirmsStart(m)) setConfirmStart(true); else void run(power, { kind: 'start', name: m.name, platform: m.platform }) })} />
+        {confirmStart && <Contained><StartWithBuildDialog m={m} run={run} onClose={() => setConfirmStart(false)} /></Contained>}
+      </>
     )
   }
   const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : power === 'start' && startLabel ? startLabel : power === 'stop' && stopLabel ? stopLabel : t(powerKey(m, power, engine))
@@ -156,10 +159,11 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
       <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
         title={t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}
         aria-label={named(label)} data-machine={m.name}
-        onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setConfirmStop(true); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
+        onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setConfirmStop(true); else if (confirmsStart(m)) setConfirmStart(true); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
         {label}
       </Button>
       {confirmStop && <Contained><StopMachineDialog m={m} run={run} onClose={() => setConfirmStop(false)} /></Contained>}
+      {confirmStart && <Contained><StartWithBuildDialog m={m} run={run} onClose={() => setConfirmStart(false)} /></Contained>}
     </>
   )
 }
@@ -270,7 +274,7 @@ export function MachineDialogs({ m, dialog, onClose, pending, run, onRemoved }: 
   return null
 }
 
-/** Confirm Start with this build (`layerfs machine start`, POST /machines/<m>/start), naming the Sandboxes it closes: on a running machine it replaces a worker of another build (this build's is unchanged); on a broken one ({@link confirmsStart}) it replaces the worker. */
+/** Confirm Start with this build (`layerfs machine start`, POST /machines/<m>/start), naming the Sandboxes it closes: on a running machine it replaces a worker of another build (this build's is unchanged); on a broken one ({@link confirmsStart}) it replaces the worker. Also the images page's start on a `WorkerOutdated` read (ImageMenu.tsx useRestartWorker). */
 export function StartWithBuildDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, run: Run }): ReactNode {
   const { t, refusal } = useMachinesContext()
   const body = startBuildBody(m)

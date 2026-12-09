@@ -39,7 +39,8 @@ for (const need of ['layerfs.node', 'api/node/package.json', 'api/node/src/index
 }
 // The build's own identity: the same answer the host compares (commit, dirty).
 const cli = join(build, 'layerfs')
-if (!hashes.has('layerfs') || createHash('sha256').update(readFileSync(cli)).digest('hex') !== hashes.get('layerfs')) throw new Error(`${build}: the sealed build's layerfs does not match the manifest`)
+if (!hashes.has('layerfs')) throw new Error(`${build}: the sealed build's manifest lists no layerfs`)
+if (createHash('sha256').update(readFileSync(cli)).digest('hex') !== hashes.get('layerfs')) throw new Error(`${build}: the sealed build's layerfs does not match the manifest`)
 const identity = JSON.parse(execFileSync(cli, ['--version', '--json'], { encoding: 'utf8' }))
 if (identity?.commit !== commit || typeof identity?.dirty !== 'boolean') throw new Error(`${build}: layerfs --version --json answers commit ${identity?.commit} dirty ${identity?.dirty}; the manifest says ${commit}`)
 const dirty = identity.dirty

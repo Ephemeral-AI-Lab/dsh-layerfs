@@ -36,11 +36,16 @@ test('the start keeps its message, and the page shows it as words with no button
   for (const key of ['startUpgraded', 'startSandboxesOne', 'startSandboxesMany', 'startLeft']) assert.doesNotMatch(src('src/client/machines/locale.ts'), new RegExp(`  ${key}: `))
 })
 
-test('an outdated worker\'s Update runs Start alone (no Stop first)', () => {
+test('an outdated worker\'s Start with this build asks the confirm, then runs Start alone (no Stop first)', () => {
   const menu = src('src/client/machines/ImageMenu.tsx')
   const hook = menu.slice(menu.indexOf('export function useRestartWorker'), menu.indexOf('/** The menu\'s footer row'))
-  assert.match(hook, /await run\('start', \{ kind: 'start'/)
-  assert.doesNotMatch(hook, /run\('stop'/)
+  // the press opens the confirm naming the Sandboxes; the dialog's run is the start (StartWithBuildDialog)
+  assert.match(hook, /restart: \(\) => setAsking\(true\)/)
+  assert.match(hook, /<StartWithBuildDialog m=\{machine\} run=\{confirmed\}/)
+  assert.doesNotMatch(hook, /run\('stop'|kind: 'start'/)
+  const parts = src('src/client/machines/parts.tsx')
+  const dialog = parts.slice(parts.indexOf('export function StartWithBuildDialog'), parts.indexOf('/** Confirm stopping a running machine'))
+  assert.match(dialog, /run\('start', \{ kind: 'start', name: m\.name, platform: m\.platform \}, \{ rethrow: true \}\)/)
 })
 
 test('a Store refusal\'s next.unsaved reaches the page and is named in the refusal', () => {

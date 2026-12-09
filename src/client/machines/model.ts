@@ -895,13 +895,14 @@ export const startsReadyWithBuild = (m: Pick<MachineInfo, 'state' | 'platform'>)
 
 /**
  * Whether a person's Start with this build goes behind the confirm that names
- * the Sandboxes it closes: on a running machine ({@link startsReadyWithBuild})
- * and on a broken one whose worker is of another build, does not answer or
- * failed ({@link startsWithBuild}); either start replaces the worker and closes
- * every Sandbox on the machine.
+ * the Sandboxes it closes: on a running machine ({@link startsReadyWithBuild}),
+ * on a broken one whose worker is of another build, does not answer or failed
+ * ({@link startsWithBuild}), and on one LayerFS cannot reach (`unreachable`,
+ * `engine_down`) while Sandboxes are recorded on it; each start replaces the
+ * worker and closes every Sandbox on the machine.
  */
-export const confirmsStart = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix' | 'platform'>): boolean =>
-  startsReadyWithBuild(m) || startsWithBuild(m)
+export const confirmsStart = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix' | 'platform' | 'sandboxes' | 'sandboxesCount'>): boolean =>
+  startsReadyWithBuild(m) || startsWithBuild(m) || (m.state === 'broken' && ['unreachable', 'engine_down'].includes(m.reason ?? '') && heldSandboxes(m) > 0)
 
 /**
  * The confirm's words for Start with this build: they name the Sandboxes the

@@ -8,11 +8,11 @@
  */
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
-import { SelectAnchor, refusalOf, usePressGuard } from '../ui/index.tsx'
+import { Contained, SelectAnchor, refusalOf, usePressGuard } from '../ui/index.tsx'
 import { useQuery, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { agoWords, displayRef, dockerTag, imagesFooter, imagesStatus, pickOf, reasonWords, type ImagePick } from './images.ts'
-import { useMachineRun } from './parts.tsx'
+import { StartWithBuildDialog, useMachineRun, type Run } from './parts.tsx'
 import type { DockerImage, MachineInfo, ReadyImage, SandboxImagesView } from './model.ts'
 import css from './machines.module.css'
 
@@ -72,20 +72,21 @@ export function useImageName(): (row: Pick<ReadyImage, 'name' | 'refs' | 'source
 }
 
 /**
- * Update the worker of a machine whose worker is of another LayerFS build
- * (`stale.code` `WorkerOutdated`): the machine's Start (it shows as the
- * machine's startup), which since LayerFS a450128120 replaces the worker in
- * place and keeps its Sandboxes (a Stop first would refuse while Sandboxes are
- * recorded); then the images read again. `pending` is the step running.
+ * Start with this build on a machine whose worker is of another LayerFS build
+ * (`stale.code` `WorkerOutdated`): `restart` opens the confirm that names the
+ * Sandboxes the start closes ({@link StartWithBuildDialog}, `confirm` is the
+ * element to render); the confirmed start alone (no Stop first) replaces the
+ * worker with this build's and closes those Sandboxes (one root, one build),
+ * then the images read again. `pending` is the step running.
  */
-export function useRestartWorker(machine: Pick<MachineInfo, 'name' | 'platform'>, reread: () => void): { restart: () => Promise<void>, pending: string | null, error: unknown } {
+export function useRestartWorker(machine: MachineInfo, reread: () => void): { restart: () => void, confirm: ReactNode, pending: string | null, error: unknown } {
   const { run, pending, error } = useMachineRun()
-  const restart = async () => {
-    try {
-      await run('start', { kind: 'start', name: machine.name, platform: machine.platform })
-    } finally { reread() }
+  const [asking, setAsking] = useState(false)
+  const confirmed: Run = async (key, action, options) => {
+    try { return await run(key, action, options) } finally { reread() }
   }
-  return { restart, pending, error }
+  const confirm = asking ? <Contained><StartWithBuildDialog m={machine} run={confirmed} onClose={() => setAsking(false)} /></Contained> : null
+  return { restart: () => setAsking(true), confirm, pending, error }
 }
 
 /** The menu's footer row that restarts the worker. */
@@ -157,6 +158,7 @@ export function ImageMenu({ machine, images, value, onChange, disabled }: {
       : fromDocker ? label(fromDocker.name, dockerTagOf(fromDocker), !fromDocker.usable)
         : !ready.length && answer ? label(t('imageLayerfsDefault'), t('imageReadyTag'), false) : ''
   return (
+    <>
     <Menu open={open} onClose={() => setOpen(false)} portal autoFocus minWidthFromAnchor selection="check" selectedId={selected}
       items={items} footer={footer}
       onSelect={(id) => {
@@ -171,5 +173,7 @@ export function ImageMenu({ machine, images, value, onChange, disabled }: {
           placeholder={loading ? t('imagesLoading', { machine: machine.name }) : t('imageLayerfsDefault')}
           title={(chosen ?? fromDocker)?.refs.join('\n') || undefined} />
       )} />
+    {restarting.confirm}
+    </>
   )
 }

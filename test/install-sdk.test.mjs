@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -54,4 +54,26 @@ test('a build whose CLI names another commit is refused', () => {
   const r = install(sealed('other', false, 'e'.repeat(40)), join(root, 'out-other'))
   assert.notEqual(r.status, 0)
   assert.match(r.stderr, /the manifest says/)
+})
+
+test('a layerfs whose sha256 differs from the manifest is refused, and nothing is installed', () => {
+  const build = sealed('tampered', false)
+  writeFileSync(join(build, 'layerfs'), `#!/bin/sh\necho '${JSON.stringify({ version: '2.0.0', commit, dirty: false, features: [] })}' # changed\n`)
+  const out = join(root, 'out-tampered')
+  const r = install(build, out)
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /the sealed build's layerfs does not match the manifest/)
+  assert.equal(existsSync(join(out, commit)), false)
+})
+
+test('a manifest with no layerfs entry is refused, and nothing is installed', () => {
+  const build = sealed('no-cli', false)
+  const manifest = JSON.parse(readFileSync(join(build, 'manifest.json'), 'utf8'))
+  delete manifest.files.layerfs
+  writeFileSync(join(build, 'manifest.json'), JSON.stringify(manifest))
+  const out = join(root, 'out-no-cli')
+  const r = install(build, out)
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /the sealed build's manifest lists no layerfs/)
+  assert.equal(existsSync(join(out, commit)), false)
 })

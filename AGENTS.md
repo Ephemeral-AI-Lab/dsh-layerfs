@@ -149,7 +149,9 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 
 - Build: `node scripts/build.mjs` (both faces). Typecheck: `npx tsc -p tsconfig.json`.
 - Tests: `node --test test/*.test.mjs` (`routes.test.mjs` incl. a live pinned-CLI case;
-  `sessions.test.mjs` placeOf, pre-step guarantee, persistence row).
+  `sessions.test.mjs` placeOf, pre-step guarantee, persistence row). The full suite runs
+  with `DSH_LAYERFS_CLI=<build>/bin/layerfs` set: without it the call-table and other
+  contract and live tests skip (each on a private `LAYERFS_ROOT`, never `~/.layerfs`).
 - Side server (for verification before merging into 3080, see above):
   `node scripts/dev.mjs [--port N]` with `DSH_LAYERFS_DEV_DIR=<abs dir>`
   for a private DSH_HOME + LayerFS home (default `.dev/`, port 3091). It installs
@@ -194,7 +196,7 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 
 - Keep each loop's checks scoped to the change, and save restarts and UI checks
   on 3080 for what the change touched: `docs/test-speed.md`.
-- `node scripts/build.mjs && npx tsc -p tsconfig.json && node --test test/*.test.mjs`
+- `node scripts/build.mjs && npx tsc -p tsconfig.json && DSH_LAYERFS_CLI=<build>/bin/layerfs node --test test/*.test.mjs`
 - End to end with the keyless scripted model (`dev/fake-llm`): start the dev server with
   `DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs`, then
   `node test/e2e-sessions.mjs` (project session, checkpoints, restore, branch, store,

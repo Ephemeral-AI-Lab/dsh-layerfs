@@ -142,7 +142,6 @@ const START_SITES = {
   'src/client/machines/controller.ts': 'the machine page\'s act(): its action type and the POSTs to that machine\'s own /start and /restart',
   'src/client/machines/model.ts': 'a fix\'s kind (a type and a classification): sends nothing',
   'src/client/machines/parts.tsx': 'the machine card\'s own Start / power button and its own fix',
-  'src/client/machines/ImageMenu.tsx': 'that machine\'s own Restart worker (its images menu)',
   'src/client/projects/ProjectList.tsx': 'the project row\'s "Start <machine>"',
   'src/client/projects/setup/ProjectDialog.tsx': 'StartFirst (twice) and the project row\'s "Start <machine>"',
   'src/client/projects/setup/run.ts': 'startMachine itself (called only from StartFirst)',

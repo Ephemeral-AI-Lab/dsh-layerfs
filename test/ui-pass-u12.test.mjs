@@ -655,7 +655,7 @@ test('every machine start/stop/restart press sits behind the press guard (no exc
   assert.equal((menu.match(/onSelect=\{guarded\(\(\) => \{ close\(\);/g) ?? []).length, 4, 'Start with this build too (it opens its confirm)')
   assert.equal((menu.match(/guard\.settling\}/g) ?? []).length, 4)
   // the earlier sites keep theirs: power button, fix button, Home need actions, Restart worker card, FixAction
-  assert.match(parts, /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); if \(power === 'stop'\) setConfirmStop\(true\); else void run\('start',/)
+  assert.match(parts, /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); if \(power === 'stop'\) setConfirmStop\(true\); else if \(confirmsStart\(m\)\) setConfirmStart\(true\); else void run\('start',/)
   assert.match(src('src/client/storage/HomeOverview.tsx'), /onClick=\{guard\(\(\) => \{ if \(n\.secondary!\.confirm && !armed\) setArmed\(true\); else go\(n\.secondary!\.run\) \}\)\}/)
   assert.match(src('src/client/storage/HomeCards.tsx'), /onClick=\{guard\(\(\) => \{ setBusy\(true\)/)
 })
