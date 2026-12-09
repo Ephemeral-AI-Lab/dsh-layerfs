@@ -459,16 +459,25 @@ test('file history and blame name the Branch each Commit was made on, asking Lay
       read: async () => ({ text: 'a\nb\n' }),
       blame: async () => ({ ranges: [{ start: 1, end: 1, commit: 'm1' }, { start: 2, end: 2, commit: 'c3' }], commits: [] }),
     },
-    commit: { get: async (_p, id) => { gets.push(id); return { m1: { branch: 'main' }, c3: { branch: 'feat' } }[id] ?? {} } },
+    commit: {
+      get: async (_p, id) => { gets.push(id); return { m1: { branch: 'main', author: 'dsh-admin' }, c3: { branch: 'feat', author: 'dsh_s1' } }[id] ?? {} },
+      // the Branch's newest Commits name who made them (one read for the whole page)
+      list: async () => { lists.push('list'); return { items: [{ commit: 'c3', author: 'dsh_s1' }, { commit: 'c2', author: 'claude_code_x' }] } },
+    },
   }
+  const lists = []
   const f = fixture(lfs)
   const query = (kind) => f.http('GET', `/api/projects/${encodeURIComponent('s1/p')}/file-query?branch=feat&path=%2Fa.txt&kind=${kind}`)
   try {
     const revisions = (await query('revisions')).body.items
     assert.deepEqual(revisions.map((r) => [r.ref.id, r.ref.branch, r.compared_to?.branch ?? null]), [['c3', 'feat', 'feat'], ['c2', 'feat', null], ['m1', 'main', 'main']])
+    assert.deepEqual(revisions.map((r) => r.author), ['dsh_s1', 'claude_code_x', 'dsh-admin'], 'each version names its Commit\'s author')
     assert.deepEqual(gets, ['m1'], 'only the Commit not on the Branch\'s own line is asked')
+    assert.deepEqual(lists, ['list'], 'one commit list names the own line\'s authors')
     const blame = (await query('blame')).body.lines
     assert.deepEqual(blame.map((l) => l.owner.ref.branch), ['main', 'feat'])
+    assert.deepEqual(blame.map((l) => l.owner.author), ['dsh-admin', 'dsh_s1'])
+    assert.deepEqual(lists, ['list'], 'authors are kept: blame reads no list')
     assert.deepEqual(gets, ['m1', 'c3'], 'm1 was kept from the history read')
     await query('blame')
     assert.deepEqual(gets, ['m1', 'c3'], 'a Commit\'s Branch is asked once')

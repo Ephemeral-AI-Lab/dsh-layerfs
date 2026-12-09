@@ -90,11 +90,12 @@ export function FileHistory({ api, project, branch, path, pin, t, focus }: FileH
               : /remov|del/i.test(v.kind) ? <Tag tone="danger" className={css.changeTag}>{t('files_kindRemoved')}</Tag> : null
             return (
               <li key={v.ref.id}>
-                <button type="button" className={css.revisionRow} data-active={v.ref.id === current.ref.id || undefined} title={`${v.ref.id}${at != null ? `\n${when(at)}` : ''}`}
+                <button type="button" className={css.revisionRow} data-active={v.ref.id === current.ref.id || undefined} title={`${v.ref.id}${v.author ? `\n${t('files_authorBy', { author: v.author })}` : ''}${at != null ? `\n${when(at)}` : ''}`}
                   onClick={() => { setSelected(v.ref.id); setAgainst(PREVIOUS) }}>
                   <span className={css.revisionTop}><span className={css.revisionTitle}>{revisionTitle(v, t)}</span>{tag}</span>
                   <span className={css.blameMeta}>
                     <code title={v.ref.id}>{shortId(v.ref.id)}</code>
+                    {v.author ? <span className={css.author} data-author={v.author} title={t('files_authorBy', { author: v.author })}>{v.author}</span> : null}
                     {other ? <span title={other}>{branchLabel(other, t)}</span> : null}
                     {at != null ? <span>{ago(at, now, t)}</span> : null}
                   </span>

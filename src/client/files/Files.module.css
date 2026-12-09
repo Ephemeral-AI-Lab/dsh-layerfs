@@ -689,6 +689,11 @@
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
+/* who made the version (its Commit's author) */
+.author {
+  color: var(--dsw-alias-label-secondary);
+}
+
 /* Long branch names stay on their line instead of pushing into the next column. */
 .blameMeta > * {
   min-width: 0;

@@ -68,6 +68,8 @@ const HISTORY_COUNTS_KEPT = 2048
 const HISTORY_OWN_KEPT = 512
 /** Commits whose Branch is kept (`Projects.madeOn`). */
 const MADE_ON_KEPT = 20000
+/** How many of a Branch's newest Commits one `commit list` reads to name the authors of file history and blame rows. */
+const AUTHOR_SEED = 200
 
 /** Tagged ids: a Layer's first byte is 0x32. */
 const isLayer = (id: unknown) => typeof id === 'string' && id.startsWith('32')
@@ -117,6 +119,9 @@ export const savedRef = (id: string | null | undefined, branch?: string | null) 
  * CommitInfo: `commit`, `created_at`, `size`, `new_*_bytes`; a publication on
  * main carries `source_branch`/`source_commit` and no message.
  */
+/** A Commit row's `author`, or null (none recorded, or not a name). */
+export const authorOf = (c: any): string | null => typeof c?.author === 'string' && c.author ? c.author : null
+
 export const commitInfo = (c: any, branch?: string | null): any => {
   const id = c.commit ?? c.id
   const at = msAt(c.created_at)
@@ -124,6 +129,8 @@ export const commitInfo = (c: any, branch?: string | null): any => {
     id,
     branch: c.branch ?? branch ?? '',
     message: c.message ?? '',
+    /** Who made it (`commit list`/`commit get` `author`): null for a Commit made before LayerFS recorded authors, and for a publication of main. */
+    author: authorOf(c),
     at,
     parent: c.parent ?? null,
     merged: c.second_parent ?? null,
@@ -443,6 +450,12 @@ export class Projects {
    * answer is kept, the oldest dropped past {@link MADE_ON_KEPT}.
    */
   readonly madeOn = new Map<string, string | null>()
+  /**
+   * `<project> <commit>` -> who made it (`author`, null when LayerFS recorded none): every
+   * `commit list` and `commit get` answer names it, file history and blame do not. A Commit
+   * never changes, so it is kept as {@link madeOn} is.
+   */
+  readonly authors = new Map<string, string | null>()
   /** Init job id -> ProjectInitJob: the Inits this host started (2.0 keeps no job registry). */
   readonly inits = new Map<string, ProjectInitJob>()
   readonly creations = new Map<string, Promise<unknown>>()
@@ -485,10 +498,45 @@ export class Projects {
     for (let i = 0; i < ask.length; i += 4) {
       await Promise.all(ask.slice(i, i + 4).map(async (id) => {
         let made: string | null = null
-        try { const c: any = await this.lfs.commit.get(project, id); made = typeof c?.branch === 'string' && c.branch ? c.branch : null } catch { out.set(id, null); return }
+        try { const c: any = await this.lfs.commit.get(project, id); made = typeof c?.branch === 'string' && c.branch ? c.branch : null; this.keepAuthor(project, id, c) } catch { out.set(id, null); return }
         out.set(id, made)
         this.madeOn.set(`${project} ${id}`, made)
         if (this.madeOn.size > MADE_ON_KEPT) this.madeOn.delete(this.madeOn.keys().next().value!)
+      }))
+    }
+    return out
+  }
+
+  /** Keeps the author a `commit list`/`commit get` row of `id` names (an answer without one: none recorded). */
+  private keepAuthor(project: string, id: unknown, row: any): void {
+    if (typeof id !== 'string' || !id || !row || typeof row !== 'object') return
+    keep(this.authors, `${project} ${id}`, authorOf(row), MADE_ON_KEPT)
+  }
+
+  /**
+   * Who made each of `ids` (file history and blame rows name no author): kept answers first,
+   * then one `commit list` of `branch` at `at` (its newest {@link AUTHOR_SEED} Commits), then
+   * `commit get` for each still unknown, at most 4 at a time; every answer is kept. A Commit
+   * LayerFS cannot read is left out (the view names no author for it).
+   */
+  private async authorsOf(project: string, ids: readonly string[], branch: string, at: string): Promise<Map<string, string | null>> {
+    const out = new Map<string, string | null>()
+    const unknown = () => [...new Set(ids)].filter((id) => !out.has(id))
+    const fromKept = () => { for (const id of unknown()) if (this.authors.has(`${project} ${id}`)) out.set(id, this.authors.get(`${project} ${id}`)!) }
+    fromKept()
+    if (unknown().length) {
+      await this.commitPage(project, branch, at, AUTHOR_SEED).catch(() => null)
+      fromKept()
+    }
+    const ask = unknown()
+    for (let i = 0; i < ask.length; i += 4) {
+      await Promise.all(ask.slice(i, i + 4).map(async (id) => {
+        try {
+          const c: any = await this.lfs.commit.get(project, id)
+          this.keepAuthor(project, id, c)
+          out.set(id, authorOf(c))
+          if (typeof c?.branch === 'string' && c.branch && !this.madeOn.has(`${project} ${id}`)) keep(this.madeOn, `${project} ${id}`, c.branch, MADE_ON_KEPT)
+        } catch { /* unreadable: no author named */ }
       }))
     }
     return out
@@ -1192,6 +1240,7 @@ export class Projects {
    */
   async commitPage(project: string, branch: string, at: string | null, limit: number): Promise<{ items: any[], more: boolean }> {
     const page: any = await this.lfs.commit.list(project, branch, { limit, ...(at ? { at } : {}), detail: true })
+    for (const c of page?.items ?? []) this.keepAuthor(project, c?.commit, c)
     return { items: (page?.items ?? []).map((c: any) => ({ ...c, id: c.commit })), more: !!page?.next_cursor }
   }
 
@@ -1241,13 +1290,15 @@ export class Projects {
       ])
       const messages = new Map<string, string | null>((Array.isArray(blame?.commits) ? blame.commits : []).map((c: any) => [String(c.commit), c.message ?? null]))
       const ranges: any[] = Array.isArray(blame?.ranges) ? blame.ranges : []
-      const madeOn = await this.branchesOf(project, ranges.map((r) => r.commit).filter(Boolean).map(String), branch)
+      const owners = ranges.map((r) => r.commit).filter(Boolean).map(String)
+      const madeOn = await this.branchesOf(project, owners, branch)
+      const authors = await this.authorsOf(project, owners, branch, at)
       const text: string = typeof window?.text === 'string' ? window.text : ''
       const rows = text === '' ? [] : text.replace(/\n$/, '').split('\n')
       const lines = rows.map((t, i) => {
         const n = line + i
         const owner = ranges.find((r) => n >= r.start && n <= r.end)?.commit
-        return { n, text: t, owner: owner ? { ref: savedRef(owner, madeOn.get(String(owner)))!, message: messages.get(String(owner)) ?? null } : null }
+        return { n, text: t, owner: owner ? { ref: savedRef(owner, madeOn.get(String(owner)))!, message: messages.get(String(owner)) ?? null, author: authors.get(String(owner)) ?? null } : null }
       })
       return { at: savedRef(at, branch), lines, coverage: { status: blame?.partial ? 'partial' : 'complete' }, next_line: blame?.next_line ?? window?.next_line ?? null }
     }
@@ -1280,11 +1331,12 @@ export class Projects {
       }
       // a Commit's parent is on its Branch (a Branch's first Commit has none)
       const madeOn = await this.branchesOf(project, items.map((r) => String(r.commit)), branch, own)
+      const authors = await this.authorsOf(project, items.map((r) => String(r.commit)), branch, at)
       return {
         items: items.map((r: any) => {
           const on = madeOn.get(String(r.commit))
           return {
-            ref: savedRef(r.commit, on), compared_to: savedRef(r.parent, on), kind: changeKind(r.change), message: r.message ?? null,
+            ref: savedRef(r.commit, on), compared_to: savedRef(r.parent, on), kind: changeKind(r.change), message: r.message ?? null, author: authors.get(String(r.commit)) ?? null,
             recorded_at: msAt(r.created_at), after: typeof r.size === 'number' ? { size: r.size } : null,
             changes: { content: r.content ?? undefined, metadata: r.metadata ?? undefined, identity: r.identity ?? undefined },
           }

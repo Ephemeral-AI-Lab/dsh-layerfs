@@ -823,20 +823,56 @@ test('file history: a provenance page walks the Branch\'s own line once per pinn
     branch: { get: async () => ({ commit: pin('f') }) },
     // provenance: two of feat's own Commits and one made on main before the fork
     file: { history: async (_project, _branch, _path, o) => (o.traversal === 'branch' ? { items: own } : { items: [...own, ...other] }) },
-    commit: { get: async (_project, id) => ({ m1: { branch: 'main' }, c3: { branch: 'feat' }, c2: { branch: 'feat' } })[id] ?? {} },
+    commit: {
+      get: async (_project, id) => ({ m1: { branch: 'main', author: 'dsh-admin' }, c3: { branch: 'feat' }, c2: { branch: 'feat' } })[id] ?? {},
+      list: async () => ({ items: [{ commit: 'c3', author: 'dsh_a' }, { commit: 'c2', author: null }] }),
+    },
   }
   const { http, calls, root } = fakeGroups(impl)
   const path = `/api/projects/${encodeURIComponent('s1/p')}/file-query?branch=feat&path=%2Fa.txt&kind=revisions`
   try {
     const first = await http('GET', path)
     assert.equal(first.status, 200, JSON.stringify(first.body))
-    assert.deepEqual(first.body.items.map((r) => [r.ref.id, r.ref.branch, r.message]), [['c3', 'feat', 'three'], ['c2', 'feat', 'two'], ['m1', 'main', 'one']])
+    assert.deepEqual(first.body.items.map((r) => [r.ref.id, r.ref.branch, r.message, r.author]), [['c3', 'feat', 'three', 'dsh_a'], ['c2', 'feat', 'two', null], ['m1', 'main', 'one', 'dsh-admin']])
     assert.deepEqual([first.body.has_more, first.body.continuation], [false, null])
-    assert.deepEqual(calls, ['branch.get', 'file.history', 'file.history', 'commit.get'], 'the page, its own line, and the one version saved elsewhere')
+    assert.deepEqual(calls, ['branch.get', 'file.history', 'file.history', 'commit.get', 'commit.list'], 'the page, its own line, the one version saved elsewhere, and the own line\'s authors')
     calls.length = 0
     const again = await http('GET', path)
     assert.deepEqual(again.body, first.body, 'the same rows in the same order')
     assert.deepEqual(calls, ['branch.get', 'file.history'], 'the own line of this pinned head is kept, so the history is walked once')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('history, a Commit header and branch-commits pass each Commit\'s author through (null when none was recorded)', async () => {
+  const pin = (c) => c.repeat(66)
+  const rows = [
+    { commit: pin('c'), parent: pin('b'), branch: 'feat', message: 'agent step', author: 'dsh_s1', created_at: new Date(3).toISOString() },
+    { commit: pin('b'), parent: pin('a'), branch: 'feat', message: 'by hand', author: 'dsh-admin', created_at: new Date(2).toISOString() },
+    { commit: pin('a'), parent: null, branch: 'feat', message: 'before authors', created_at: new Date(1).toISOString() },
+  ]
+  const impl = {
+    ...base,
+    branch: {
+      get: async () => ({ branch: 'feat', commit: pin('c'), forked_from: null }),
+      list: async () => ({ items: [{ branch: 'feat', commit: pin('c'), forked_from: null }] }),
+    },
+    commit: {
+      list: async () => ({ items: rows }),
+      get: async () => ({ ...rows[0], author: 'claude_code_x' }),
+      diff: async () => ({ items: [] }),
+    },
+  }
+  const { http, root } = fakeGroups(impl)
+  const key = encodeURIComponent('s1/p')
+  try {
+    const page = await http('GET', `/api/projects/${key}/history?branch=feat&fork=none`)
+    assert.equal(page.status, 200, JSON.stringify(page.body))
+    assert.deepEqual(page.body.items.map((c) => c.author), ['dsh_s1', 'dsh-admin', null])
+    const header = await http('GET', `/api/projects/${key}/history?branch=feat&commit=${pin('c')}&changes=0`)
+    assert.equal(header.body.item.author, 'claude_code_x')
+    const lanes = await http('GET', `/api/projects/${key}/branch-commits?branch=feat`)
+    assert.equal(lanes.status, 200, JSON.stringify(lanes.body))
+    assert.deepEqual(lanes.body.feat.map((c) => c.author), ['dsh_s1', 'dsh-admin', null])
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 

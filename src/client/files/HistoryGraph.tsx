@@ -139,6 +139,16 @@ const GAP_MIN = 16
 const GAP_TOUCH = 48
 
 /** The touch layout: the media condition the plugin's touch tokens use (src/client/ui/responsive.css). */
+/** Who made a Branch's Commits, newest first, each named once (empty: none recorded). */
+export function branchAuthors(rows: readonly { commit?: { author?: string | null } | null | undefined }[] | undefined): string[] {
+  const out: string[] = []
+  for (const r of [...(rows ?? [])].reverse()) {
+    const author = r.commit?.author
+    if (author && !out.includes(author)) out.push(author)
+  }
+  return out
+}
+
 export const TOUCH_QUERY = '(pointer: coarse), (max-width: 834px)'
 const touchNow = (): boolean => typeof matchMedia === 'function' && matchMedia(TOUCH_QUERY).matches
 const onTouchChange = (change: () => void) => {
@@ -496,6 +506,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   let lastLayerLabel = -Infinity
   const inView = Math.min(count, Math.round(size.width / (k || 1)))
   const tipBranch = hover ? layout.byName.get(hover.branch) : undefined
+  const tipAuthors = branchAuthors(tipBranch?.rows)
 
   const controls = (
     <div className={css.mapControls} role="group" aria-label={t('files_zoomHistory')}>
@@ -594,10 +605,12 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
                 <>
                   <b>{branchLabel(hover.row.branch, t)}</b> <span>#{hover.row.slot.toLocaleString()}{clock(hover.row) ? ` · ${clock(hover.row)}` : ''} · {shortId(hover.row.id)}</span>
                   <div>{hover.row.commit?.message || t(hover.row.kind === 'layer' ? 'files_layerOnMain' : hover.row.kind === 'merge' ? 'files_merge' : 'files_checkpoint')}</div>
+                  {hover.row.commit?.author ? <div data-author={hover.row.commit.author}>{t('files_authorBy', { author: hover.row.commit.author })}</div> : null}
                 </>
               ) : (
                 <>
                   <b>{branchLabel(hover.branch, t)}</b> <span>{t('files_checkpointCount', { count: tipBranch?.rows.length ?? 0 })}</span>
+                  {tipAuthors.length ? <div data-authors="">{t('files_authors', { authors: tipAuthors.join(', ') })}</div> : null}
                   {tipBranch && !tipBranch.live ? <div>{t('files_neverReachedMain')}</div> : tipBranch?.partial ? <div>{t('files_earlierUnread')}</div> : null}
                 </>
               )}

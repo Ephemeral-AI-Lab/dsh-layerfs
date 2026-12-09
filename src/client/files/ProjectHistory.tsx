@@ -550,6 +550,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
     if (before) swapInspector(card)
     else growInspector(root, card, pick.pressed?.closest(`.${css.forkBaseRow}`) ?? null)
   }, [shownSelection])
+  const selectedAuthor = detail.data?.item.author || selectedCommit?.author || null
   const inspector = selected ? (
     <aside ref={cardRef} className={css.detail} aria-label={t('files_commitDetails')}>
       <button type="button" className={css.inspectorClose} aria-label={t('files_closeDetails')} onClick={closeInspector}><IconCloseOutlineRegular size={14} /></button>
@@ -561,6 +562,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         {selectedEmpty
           ? <><dt>{t('files_forkedFrom')}</dt><dd><CopyId id={selected.id} short={shortId(selected.id)} copyLabel={t('files_copy')} copiedLabel={t('files_copied')} failedLabel={t('files_copyFailed')} /></dd></>
           : <><dt>{t('files_id')}</dt><dd><CopyId id={selected.id} short={shortId(selected.id)} copyLabel={t('files_copy')} copiedLabel={t('files_copied')} failedLabel={t('files_copyFailed')} /></dd></>}
+        {!selectedEmpty && selectedAuthor ? <><dt>{t('files_author')}</dt><dd data-author={selectedAuthor} title={selectedAuthor}>{selectedAuthor}</dd></> : null}
         {!selectedEmpty && selectedCommit?.at ? <><dt>{t('files_when')}</dt><dd>{when(selectedCommit.at)}</dd></> : null}
       </dl>
       {!selectedLive ? <p>{t('files_neverReachedMain')}</p> : null}
