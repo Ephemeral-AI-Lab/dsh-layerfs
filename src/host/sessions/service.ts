@@ -44,6 +44,12 @@ folder for it. Scratch files are never saved into the project.
 
 /** How long a passed identity and readiness check stands for pre-step checks. */
 const IDENTITY_FRESH_MS = 15_000
+/**
+ * How often the availability poll asks a watched PostgreSQL Store's server
+ * itself (`store get --with live`). A conversation's own calls fail at once when
+ * the server is gone; this clears or sets the interruption for idle ones.
+ */
+export const SERVER_CHECK_MS = 5 * 60_000
 
 /**
  * How long a successful observed identity check (project.get + branch.list)
@@ -1419,8 +1425,8 @@ export class LayerfsSessions extends Service {
     for (const name of stores) {
       const row = rows.find((r) => r?.store === name)
       let live: any
-      // a PostgreSQL Store's server is asked once a minute (`store get --with live`, from this computer); records answer the rest
-      const askServer = row?.engine === 'postgresql' && Date.now() - (this.serverChecked.get(name) ?? 0) >= 60_000
+      // a PostgreSQL Store's server is asked every SERVER_CHECK_MS (`store get --with live`, from this computer); records answer the rest
+      const askServer = row?.engine === 'postgresql' && Date.now() - (this.serverChecked.get(name) ?? 0) >= SERVER_CHECK_MS
       if (askServer) {
         this.serverChecked.set(name, Date.now())
         live = await this.lfs.store.get(name, { detail: true, with: ['live'] }).catch(() => undefined)

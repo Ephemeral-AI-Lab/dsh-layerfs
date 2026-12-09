@@ -34,6 +34,7 @@ export class LayerfsRemote extends TypertRemoteService {
   static inject = ['typert']
   private readonly operations = new Map<string, Operation>()
   private readonly listeners = new Set<(event: LayerfsEvent) => void>()
+  private readonly before = new Set<() => void>()
 
   constructor(ctx: Context) {
     super(ctx, SERVICE, { namespace: NAMESPACE })
@@ -61,6 +62,12 @@ export class LayerfsRemote extends TypertRemoteService {
     }, 'dsh-layerfs: operations')
   }
 
+  /** Run `hook` before each operation (the LayerFS change feed's look, service.ts); the answer removes it. */
+  beforeCall(hook: () => void): () => void {
+    this.before.add(hook)
+    return () => { this.before.delete(hook) }
+  }
+
   /** Publish one event to every open `events` stream. */
   emit(type: string, data?: unknown): void {
     for (const listener of this.listeners) listener({ type, data })
@@ -70,6 +77,7 @@ export class LayerfsRemote extends TypertRemoteService {
   async call(request: LayerfsCall, signal: AbortSignal): Promise<unknown> {
     const fn = this.operations.get(request.op)
     if (!fn) throw new RemoteError('layerfs/unknown-op', `no dsh-layerfs operation "${request.op}"`, { op: request.op })
+    for (const hook of this.before) { try { hook() } catch { /* a hook never fails a call */ } }
     try {
       const value = await fn(request.args ?? {}, signal)
       return value === undefined ? null : value

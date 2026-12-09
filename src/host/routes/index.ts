@@ -43,6 +43,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { CallLabel, CallLine } from '../../shared/logs.ts'
 import { label } from '../logs/index.ts'
 import { createGroups, handle } from './router.ts'
+import { pageRead } from '../layerfs/cli.ts'
+import { hasCall, touches } from '../layerfs/changes.ts'
 import { sessionOfSandbox } from './projects.ts'
 import type { RouteHost } from './util.ts'
 import { SessionRecords } from '../sessions/records.ts'
@@ -93,6 +95,14 @@ export function apply(ctx: Context): void {
   const groups = createGroups(host, () => ctx.layerfs.status())
   // the metrics sampler runs as long as dsh does, whether a page is open or not (layerfs-project#182 D1)
   groups.machines.metrics.start()
+  // LayerFS changed through any client (its call log, changes.ts): the views built from what
+  // changed are read again, and the pages hear of it with the events they already follow
+  ctx.effect(() => ctx.layerfs.changes.on((change) => {
+    if (touches(change, ['machine'])) groups.machines.metrics.relist()
+    if (touches(change, ['machine', 'sandbox', 'workspace', 'store'])) groups.machines.changed()
+    if (touches(change, ['store', 'backup', 'project', 'machine'])) groups.storage.changed()
+    if (hasCall(change, ['workspace.mount', 'workspace.unmount'])) ctx.layerfs.emit('layerfs-workspaces-changed', change.projects.length === 1 ? { project: change.projects[0] } : {})
+  }), 'dsh-layerfs: routes follow LayerFS changes')
   ctx.effect(() => () => {
     groups.machines.metrics.stop()
     groups.storage.close()
@@ -101,7 +111,8 @@ export function apply(ctx: Context): void {
     void groups.projects.close()
   }, 'dsh-layerfs: routes state')
   ctx.layerfsRemote.operate(ctx, {
-    http: (args: { method: string, path: string, body?: unknown }, signal: AbortSignal) => handle(groups, args ?? {}, signal),
+    // a page's read may be answered from what was read since the last change (cli.ts PAGE_KEEP_MS)
+    http: (args: { method: string, path: string, body?: unknown }, signal: AbortSignal) => (String(args?.method ?? 'GET').toUpperCase() === 'GET' ? pageRead(() => handle(groups, args ?? {}, signal)) : handle(groups, args ?? {}, signal)),
     // The page stopped waiting for a monitoring read it named with `?rid=` (a left tab, a collapsed folder):
     // queued, the read leaves the inspect lane without a process; running, its process is ended.
     // Not a route: a POST would mark the machines view changed and drop its shared read.

@@ -49,7 +49,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CliError, pages } from '../layerfs/cli.ts'
+import { CliError, pageRead, pages } from '../layerfs/cli.ts'
+import { touches } from '../layerfs/changes.ts'
 import { readOutput } from '../layerfs/call-output.ts'
 import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, receiptMetaOf, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
 import { callerFor } from '../layerfs/caller.ts'
@@ -91,8 +92,12 @@ function agentCli(ctx: Context): string | null {
   return ctx.layerfs.agentCli()
 }
 
-/** How often Store health is polled while a project conversation is active. */
-const AVAILABILITY_POLL_MS = 10_000
+/**
+ * How often Store health is polled while a project conversation is active. A
+ * Store changed through any client of this home (LayerFS's call log, changes.ts)
+ * is checked at once; this catches what no call shows.
+ */
+const AVAILABILITY_POLL_MS = 60_000
 
 /** The most session ids one `sessions.places` batch accepts. */
 const PLACES_MAX = 200
@@ -277,8 +282,16 @@ export function apply(ctx: Context): void {
       const timer = setInterval(() => {
         if (sessions.watchesAvailability()) void sessions.refreshAvailability().catch((e) => ctx.logger('layerfs').warn('availability: %s', String(e?.message ?? e)))
       }, AVAILABILITY_POLL_MS)
-      return () => clearInterval(timer)
+      // a Store or machine changed (removed, disconnected, moved, stopped): check now
+      const off = ctx.layerfs.changes.on((change) => {
+        if (touches(change, ['store', 'machine']) && sessions.watchesAvailability()) void sessions.refreshAvailability().catch((e) => ctx.logger('layerfs').warn('availability: %s', String(e?.message ?? e)))
+      })
+      return () => { clearInterval(timer); off() }
     }, 'dsh-layerfs: store availability')
+    // Branches written through any client: the catalog reads identity Branches of those projects again
+    ctx.effect(() => ctx.layerfs.changes.on((change) => {
+      if (touches(change, ['branch', 'project'])) sessionRecords.catalog?.changed(change.unknown ? null : change.projects)
+    }), 'dsh-layerfs: catalog follows LayerFS changes')
     const idle = new Map<string, NodeJS.Timeout>()
     ctx.effect(() => () => { for (const t of idle.values()) clearTimeout(t); idle.clear() }, 'dsh-layerfs: idle timers')
 
@@ -550,9 +563,8 @@ export function apply(ctx: Context): void {
     }
 
     ctx.layerfsRemote.operate(ctx, {
-      'projects.catalog': async () => {
-        return { rows: await sessionRecords.catalogProjects() }
-      },
+      // a page's read: answered from what was read since the last change (cli.ts PAGE_KEEP_MS)
+      'projects.catalog': () => pageRead(async () => ({ rows: await sessionRecords.catalogProjects() })),
       // Projects with sessions on this DSH, newest activity first (docs/specs/layerfs-workspaces.md §4).
       // Local records only: no LayerFS call, so listing never resolves or claims a project.
       'projects.recent': async () => {
@@ -639,7 +651,8 @@ export function apply(ctx: Context): void {
         const out = await sessions.ensureScratchWorkspace()
         return { ...out, ...(args?.navigate === false ? {} : { navigate: { workspaceId: out.workspaceId } }) }
       },
-      'sessions.list': async (args: any) => {
+      // a page's read: answered from what was read since the last change (cli.ts PAGE_KEEP_MS)
+      'sessions.list': (args: any) => pageRead(async () => {
         const project = need(args, 'project')
         const projectId = typeof args?.projectId === 'string' ? args.projectId : undefined
         const records = sessionRecords
@@ -812,7 +825,7 @@ export function apply(ctx: Context): void {
         // The same annotation `session.state` gives: the host says which branch each row is on.
         mark('rows')
         return { project, discoveryError, ...(debug ? { timing: debug.phases } : {}), sessions: visible.map((row) => ({ ...row, ...branchFields(row.sessionId, row.branch) })) }
-      },
+      }),
       // Delete the empty New Session rows for good (the owner's one-off cleanup):
       // a dry run (the default) lists them; `dryRun: false` deletes them. A host
       // that cannot name DSH's archived conversations (no workspaceRegistry

@@ -16,6 +16,9 @@ const iso = (ms) => new Date(ms).toISOString()
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const probeCalls = (calls) => calls.filter((c) => c.call === 'machine.get')
 const statsCalls = (calls) => calls.filter((c) => c.call === 'machine.stats')
+/** metrics.ts: a machine whose stats reads answer is probed this often; the machine list is read this often on its own. */
+const PROBE_MS = 5 * 60_000
+const LIST_MS = 5 * 60_000
 
 /** A clock a test moves by hand (the sampler's, as in metrics.test.mjs). */
 function fakeClock(start = 1_000_000) {
@@ -97,10 +100,10 @@ test('a Docker machine that dies reads broken within one sampler window; the rea
   const clock = fakeClock()
   let alive = true
   const f = fake({
-    // the record never changes: the live probe is the only signal that Docker died
+    // the record never changes: the live probe says Docker died, once the stats read stops answering
     'machine.list': async () => ({ items: [machineRow('ready')] }),
     'machine.get': async () => probeAnswer(alive ? 'ready' : 'broken', clock.now()),
-    'machine.stats': async () => statsAnswer(clock.now()),
+    'machine.stats': async () => { if (!alive) throw Object.assign(new Error('the worker does not answer'), { code: 'Unavailable' }); return statsAnswer(clock.now()) },
     'store.list': async () => ({ items: [] }),
     'sandbox.list': async () => ({ items: [] }),
     'home.get': async () => ({ platforms: { host: 'linux', items: [] } }),
@@ -126,7 +129,7 @@ test('a Docker machine that dies reads broken within one sampler window; the rea
     assert.equal(down.machines[0].reason, 'engine_down')
     assert.equal(down.live.docker.freeDisk, null)
     assert.equal(probeCalls(f.calls).length, before + 1, 'the read added no probe')
-    // the next window's probe is the newer word again
+    // the first read that answers again probes again: the newer word
     alive = true
     await clock.advance(15_000)
     Date.now = () => realNow() + 12_000
@@ -157,18 +160,25 @@ test('only a ready/unknown machine is probed every window: a stopped one gets on
     await clock.advance(0)
     assert.equal(probeCalls(f.calls).length, 1, 'ready: probed')
     await clock.advance(15_000)
-    assert.equal(probeCalls(f.calls).length, 2, 'ready: probed again next window')
+    assert.equal(probeCalls(f.calls).length, 1, 'its stats reads answer: no probe every window')
+    await clock.advance(PROBE_MS - 15_000)
+    assert.equal(probeCalls(f.calls).length, 2, 'ready: probed again after PROBE_MS')
+    // a stop through any client is in LayerFS's call log: the routes ask the sampler to list again
     state = 'stopped'
+    machines.metrics.relist()
     await clock.advance(15_000)
     assert.equal(probeCalls(f.calls).length, 3, 'a changed state asks once more')
-    await clock.advance(30_000)
-    assert.equal(probeCalls(f.calls).length, 3, 'a stopped machine is not probed every window')
+    await clock.advance(PROBE_MS)
+    assert.equal(probeCalls(f.calls).length, 3, 'a stopped machine is not probed')
     state = 'unknown'
+    machines.metrics.relist()
     await clock.advance(15_000)
     assert.equal(probeCalls(f.calls).length, 4, 'unknown is probed: it is how it becomes known')
-    await clock.advance(15_000)
+    await clock.advance(PROBE_MS)
     assert.equal(probeCalls(f.calls).length, 5, 'still unknown: probed again')
-    assert.equal(statsCalls(f.calls).filter((c) => c.args[0] === 'docker').length < 7, true, 'stats turns stay on the sampler cadence')
+    const lists = f.calls.filter((c) => c.call === 'machine.list').length
+    await clock.advance(LIST_MS - 15_000)
+    assert.equal(f.calls.filter((c) => c.call === 'machine.list').length - lists <= 1, true, 'the list is read once per LIST_MS on its own')
   } finally {
     machines.metrics.stop()
     f.close()
