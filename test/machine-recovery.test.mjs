@@ -17,10 +17,14 @@ test('a broken VM whose worker does not answer is "not answering", needs you, an
   // no Start or Stop: the fix line is the one action
   assert.equal(powerOf(broken), null)
   assert.deepEqual(fixAction(broken), { kind: 'restart' })
-  // with Sandboxes on it the restart needs --force: offered off, with the line to copy
-  assert.deepEqual(fixAction({ ...broken, sandboxes: ['tests'] }), { kind: 'forced', sandboxes: 1, line: restart })
+  // with Sandboxes on it the restart's stop would close them: the line is not run; a worker that does not answer
+  // gets the person's Start with this build (behind its confirm, naming them); any other reason copies the line
+  assert.deepEqual(fixAction({ ...broken, sandboxes: ['tests'] }), { kind: 'start' })
+  assert.deepEqual(fixAction({ ...broken, reason: 'unreachable', sandboxes: ['tests'] }), { kind: 'copy', line: restart })
+  // there is no forced kind: a `--force` line is copied, or the Start with this build
   const forced = 'layerfs machine stop demo-build --force && layerfs machine start demo-build'
-  assert.deepEqual(fixAction({ ...broken, reason: 'outdated', fix: forced, sandboxes: ['tests'] }), { kind: 'forced', sandboxes: 1, line: forced })
+  assert.deepEqual(fixAction({ ...broken, reason: 'outdated', fix: forced, sandboxes: ['tests'] }), { kind: 'start' })
+  assert.deepEqual(fixAction({ ...broken, reason: 'unreachable', fix: forced }), { kind: 'copy', line: forced })
 })
 
 test('the fix line becomes the action only when the page runs exactly that call', () => {

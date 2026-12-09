@@ -26,7 +26,9 @@ test('machineOf keeps the counts beside the cut name lists; inUse and a restart 
   assert.equal(m.storesCount, 23)
   assert.equal(m.sandboxesCount, 31)
   assert.deepEqual(M.inUse(m), { stores: 23, sandboxes: 31 })
-  assert.deepEqual(M.fixAction(m), { kind: 'forced', sandboxes: 31, line: 'layerfs machine stop dev && layerfs machine start dev' })
+  // 31 Sandboxes (the count, not the cut list) keep the restart line from running: an outdated worker gets Start with this build
+  assert.deepEqual(M.fixAction(m), { kind: 'start' })
+  assert.deepEqual(M.fixAction({ ...m, sandboxes: [], sandboxesCount: 31, reason: 'unreachable' }), { kind: 'copy', line: 'layerfs machine stop dev && layerfs machine start dev' })
   const whole = M.machineOf({ machine: 'vm', platform: 'lima', state: 'ready', stores: ['a'], sandboxes: [] })
   assert.deepEqual([whole.storesCount, whole.sandboxesCount, M.inUse(whole)], [1, 0, { stores: 1, sandboxes: 0 }], 'a whole list is its own count')
 })

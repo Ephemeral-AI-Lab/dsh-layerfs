@@ -29,7 +29,7 @@ import { LogPane } from './LogPane.tsx'
 import type { View } from './context.tsx'
 import { storeLines } from './Inventory.tsx'
 import {
-  BUILT_IN, clearingCall, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, recordOutdated,
+  BUILT_IN, clearingCall, confirmsStart, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, recordOutdated,
   HOST_ENVIRONMENT, runsFix, runtimeOf, sandboxesOn, heldStores, supports, startsReadyWithBuild, unreadableRecord, vmGone, workerDown,
   type AvailableView, type MachineInfo,
 } from './model.ts'
@@ -279,9 +279,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             </MenuItemButton>
             {down && (
               <>
-                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || menuGuard.settling}
-                  disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
-                  onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
+                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling} data-start-build={fix?.kind !== 'restart' && confirmsStart(m) ? m.name : undefined}
+                  onSelect={guarded(() => { close(); if (fix?.kind === 'restart') void run('restart', { kind: 'restart', name: m.name, platform: m.platform }); else if (confirmsStart(m)) setDialog('start-build'); else void run('start', startAction(m)) })}>
                   {t('powerFor', { action: t('restartWorker'), name })}
                 </MenuItemButton>
                 <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling}

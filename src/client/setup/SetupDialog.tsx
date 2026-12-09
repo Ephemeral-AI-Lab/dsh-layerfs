@@ -179,7 +179,7 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
         action={changing ? null : <Button variant="outline" size="sm" onClick={() => setChanging('pick')}>{r.cli ? t('changeVersion') : t('choose')}</Button>} />
       {b.state === 'mixed' && s.mixedAllowed ? <p className={css.rowNote}>{t('mixedAllowedNote')}</p> : null}
       {formatsLine(r.formats, t) ? <p className={css.rowNote} data-formats>{formatsLine(r.formats, t)}</p> : null}
-      {changing ? <RuntimePicker api={api} t={t} other={changing === 'other'} onOther={() => setChanging('other')} onDone={() => setChanging(null)} cancellable={!!r.cli} /> : null}
+      {changing ? <RuntimePicker api={api} t={t} current={r} other={changing === 'other'} onOther={() => setChanging('other')} onDone={() => setChanging(null)} cancellable={!!r.cli} /> : null}
       {r.cli ? (
         <div className={css.details}>
           <button type="button" className={css.detailsToggle} aria-expanded={details} onClick={() => setDetails(!details)}>

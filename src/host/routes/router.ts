@@ -259,8 +259,8 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     // { image } -> 202 { load }: machine.load_image in the background (`image-load` events); 501 while the pinned CLI has no machine.load_image
     if (id && sub === 'load-image' && method === 'POST') return machines.loadImage(id, body ?? {})
     if (id && sub === 'start' && method === 'POST') return machines.start(id)
-    // the fix `machine stop && machine start` (a worker that does not answer), refused InUse while Sandboxes are on it;
-    // a worker of another build's fix is `start` alone (it replaces the worker and closes its Sandboxes; a person presses it)
+    // a fix `machine stop && machine start`, refused InUse while Sandboxes are on it (the stop closes them);
+    // a worker of another build, not answering or failed has no fix: a person's `start` replaces it and closes its Sandboxes
     if (id && sub === 'restart' && method === 'POST') return machines.restart(id)
     if (id && sub === 'stop' && method === 'POST') return machines.stop(id, { force: body?.force === true })
     if (!id && !sub && method === 'POST') return machines.create(body)

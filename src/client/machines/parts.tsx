@@ -13,7 +13,7 @@ import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
 import { PowerGlyph } from './icons.tsx'
 import type { MachinesKey } from './locale.ts'
-import { BUILT_IN, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, startBuildBody, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
+import { BUILT_IN, confirmsStart, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, startBuildBody, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
 import { chipOpWords } from './notices.ts'
 import { socketSetting, socketSourceWords, type SocketChoice, type SocketSetting } from './socket.ts'
 import css from './machines.module.css'
@@ -101,6 +101,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
   // while the button has just appeared or changed (a re-render moved it under the pointer, or arming) does nothing
   const guard = usePressGuard(`${m.name}:${m.state}:${m.reason ?? ''}:${fix?.kind ?? power ?? ''}:${pending ?? ''}:${armed ? 'armed' : ''}`)
   const [confirmStop, setConfirmStop] = useState(false)
+  const [confirmStart, setConfirmStart] = useState(false)
   const named = (action: string) => t('powerFor', { action, name: m.name })
   // a record with no vm_name: Remove its record (a confirm press), or LayerFS's chain (its Stores, then the record) step by step,
   // where Center runs fixes; else the line stays the tip to copy
@@ -112,18 +113,22 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
   if (fix && fix.kind !== 'engine' && fix.kind !== 'copy') {
     const busy = pending !== null
     const words = pending === 'start' || pending === 'restart' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : fix.kind === 'check' ? t('fixCheck') : t('restartWorker')
-    const title = fix.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) })
-      : fix.kind === 'check' ? t('fixCheckTitle', { name: m.name }) : fix.kind === 'start' || fix.kind === 'restart' || !m.fix ? t('restartWorkerTitle', { name: m.name }) : t('fixCopyTitle', { fix: m.fix })
+    const title = fix.kind === 'check' ? t('fixCheckTitle', { name: m.name }) : fix.kind === 'start' || fix.kind === 'restart' || !m.fix ? t('restartWorkerTitle', { name: m.name }) : t('fixCopyTitle', { fix: m.fix })
     const act = () => {
       if (fix.kind === 'check') { void recheck(); return }
       if (fix.kind === 'restart') void run('restart', { kind: 'restart', name: m.name, platform: m.platform })
+      // a worker of another build, not answering or failed: its start closes the Sandboxes on it, so it asks first, naming them
+      else if (fix.kind === 'start' && confirmsStart(m)) setConfirmStart(true)
       else if (fix.kind === 'start') void run('start', { kind: 'start', name: m.name, platform: m.platform })
     }
     return (
-      <Button size={size} variant={fix.kind === 'check' ? 'outline' : 'primary'} disabled={busy || fix.kind === 'forced' || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />} title={title}
-        aria-label={named(words)} data-machine={m.name} onClick={guard((e) => { e.stopPropagation(); act() })}>
-        {words}
-      </Button>
+      <>
+        <Button size={size} variant={fix.kind === 'check' ? 'outline' : 'primary'} disabled={busy || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />} title={title}
+          aria-label={named(words)} data-machine={m.name} onClick={guard((e) => { e.stopPropagation(); act() })}>
+          {words}
+        </Button>
+        {confirmStart && <Contained><StartWithBuildDialog m={m} run={run} onClose={() => setConfirmStart(false)} /></Contained>}
+      </>
     )
   }
   if (!power) return null
@@ -197,9 +202,8 @@ export function MachineMenu({ m, pending, run, onOpen, onDialog }: { m: MachineI
             {onOpen && <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); onOpen() }}>{t('open')}</MenuItemButton>}
             {down ? (
               <>
-                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || fix?.kind === 'forced' || guard.settling}
-                  disabledReason={fix?.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) }) : undefined}
-                  onSelect={guarded(() => { close(); void run(fix?.kind === 'restart' ? 'restart' : 'start', { kind: fix?.kind === 'restart' ? 'restart' : 'start', name: m.name, platform: m.platform }) })}>
+                <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling} data-start-build={fix?.kind !== 'restart' && confirmsStart(m) ? m.name : undefined}
+                  onSelect={guarded(() => { close(); if (fix?.kind === 'restart') void run('restart', { kind: 'restart', name: m.name, platform: m.platform }); else if (confirmsStart(m)) onDialog('start-build'); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
                   {t('powerFor', { action: t('restartWorker'), name: m.name })}
                 </MenuItemButton>
                 <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling}
@@ -266,7 +270,7 @@ export function MachineDialogs({ m, dialog, onClose, pending, run, onRemoved }: 
   return null
 }
 
-/** Confirm Start with this build on a running machine (`layerfs machine start`, POST /machines/<m>/start): replaces a worker of another build, closing its Sandboxes; this build's worker is unchanged. */
+/** Confirm Start with this build (`layerfs machine start`, POST /machines/<m>/start), naming the Sandboxes it closes: on a running machine it replaces a worker of another build (this build's is unchanged); on a broken one ({@link confirmsStart}) it replaces the worker. */
 export function StartWithBuildDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, run: Run }): ReactNode {
   const { t, refusal } = useMachinesContext()
   const body = startBuildBody(m)

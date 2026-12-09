@@ -893,9 +893,27 @@ export const recordOutdated = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' 
 export const startsReadyWithBuild = (m: Pick<MachineInfo, 'state' | 'platform'>): boolean =>
   m.state === 'ready' && m.platform !== HOST_PLATFORM
 
-/** The confirm's words for Start with this build on a running machine: it names the Sandboxes a worker of another build's replacement closes. */
-export function startBuildBody(m: Pick<MachineInfo, 'name' | 'sandboxes'>): { key: 'startBuildBody' | 'startBuildBodyNone', vars: Record<string, string> } {
-  return m.sandboxes.length ? { key: 'startBuildBody', vars: { name: m.name, names: m.sandboxes.join(', ') } } : { key: 'startBuildBodyNone', vars: { name: m.name } }
+/**
+ * Whether a person's Start with this build goes behind the confirm that names
+ * the Sandboxes it closes: on a running machine ({@link startsReadyWithBuild})
+ * and on a broken one whose worker is of another build, does not answer or
+ * failed ({@link startsWithBuild}); either start replaces the worker and closes
+ * every Sandbox on the machine.
+ */
+export const confirmsStart = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix' | 'platform'>): boolean =>
+  startsReadyWithBuild(m) || startsWithBuild(m)
+
+/**
+ * The confirm's words for Start with this build: they name the Sandboxes the
+ * start closes. On a running machine only a worker of another build is
+ * replaced (this build's is left as it is); on a broken one the start
+ * replaces its worker.
+ */
+export function startBuildBody(m: Pick<MachineInfo, 'name' | 'state' | 'sandboxes'>): { key: 'startBuildBody' | 'startBuildBodyNone' | 'startBrokenBody' | 'startBrokenBodyNone', vars: Record<string, string> } {
+  const broken = m.state === 'broken'
+  return m.sandboxes.length
+    ? { key: broken ? 'startBrokenBody' : 'startBuildBody', vars: { name: m.name, names: m.sandboxes.join(', ') } }
+    : { key: broken ? 'startBrokenBodyNone' : 'startBuildBodyNone', vars: { name: m.name } }
 }
 
 /** Start or Stop: Stop when it is ready, Start when it is stopped (the host machine too: LayerFS stops and starts it). */
@@ -905,20 +923,19 @@ export const powerOf = (m: MachineInfo): 'start' | 'stop' | null =>
 /**
  * The one action a machine's state offers (UI rule: dot, word, tip, one
  * action): from its `fix` line when it is one this page runs (`machine start`,
- * an outdated worker's fix since LayerFS a450128120, which keeps its Sandboxes;
- * or `machine stop && machine start`, a worker that does not answer, with no
- * Sandbox on it), Start that first
- * launches Docker for `engine_down`, Check (a live read) for `unresolved` or
- * `unknown`; a `--force` restart is offered off, with the line to copy.
+ * or `machine stop && machine start` with no Sandbox on it: a restart that
+ * closes nothing), Start that first launches Docker for `engine_down`, Check
+ * (a live read) for `unresolved` or `unknown`, and the person-clicked Start
+ * with this build for a worker of another build, one that does not answer or
+ * failed ({@link startsWithBuild}; behind its confirm, {@link confirmsStart}).
  * `remove`: `layerfs machine remove M`, the fix of a record with no vm_name
  * (records only; a built-in comes back fresh), run behind a confirm press.
- * Null when there is none.
+ * Any other line is copied. Null when there is none.
  */
 export type FixAction =
   | { kind: 'start' | 'restart' | 'engine' | 'check' | 'remove' }
   /** LayerFS's multi-command fix the page runs step by step behind one confirm press (`layerfs store remove S && layerfs machine remove M`). */
   | { kind: 'chain', line: string }
-  | { kind: 'forced', sandboxes: number, line: string }
   | { kind: 'copy', line: string }
 export function fixAction(m: MachineInfo): FixAction | null {
   if (m.state === 'unknown') return { kind: 'check' }
@@ -927,11 +944,11 @@ export function fixAction(m: MachineInfo): FixAction | null {
   if (m.reason === 'unresolved') return { kind: 'check' }
   const line = m.fix ?? ''
   const commands = line.split('&&').map((c) => c.trim()).filter(Boolean)
-  const word = (c: string, verb: string, force = false) => c.split(/\s+/).join(' ') === ['layerfs', 'machine', verb, m.name, ...(force ? ['--force'] : [])].join(' ')
+  const word = (c: string, verb: string) => c.split(/\s+/).join(' ') === ['layerfs', 'machine', verb, m.name].join(' ')
   if (commands.length === 1 && word(commands[0]!, 'start')) return { kind: 'start' }
   if (commands.length === 1 && word(commands[0]!, 'remove')) return { kind: 'remove' }
-  if (commands.length === 2 && word(commands[0]!, 'stop') && word(commands[1]!, 'start')) return heldSandboxes(m) ? { kind: 'forced', sandboxes: heldSandboxes(m), line } : { kind: 'restart' }
-  if (commands.length === 2 && word(commands[0]!, 'stop', true) && word(commands[1]!, 'start')) return { kind: 'forced', sandboxes: heldSandboxes(m), line }
+  // a restart's stop closes the Sandboxes on the machine (one root: a stop is never refused for them), so with any on it the line is not run from here
+  if (commands.length === 2 && word(commands[0]!, 'stop') && word(commands[1]!, 'start') && !heldSandboxes(m)) return { kind: 'restart' }
   // a chain about this very machine (its last step removes it): run step by step, never "Run diagnostics" (UI pass 3 R FAIL 1)
   if (commands.length > 1 && runnableFix(line)?.kind === 'chain' && removesMachine(runnableFix(line)) === m.name) return { kind: 'chain', line }
   // a worker of another build, not answering or failed: the person-clicked Start with this build, whatever the fix says (LayerFS gives none)
@@ -942,7 +959,7 @@ export function fixAction(m: MachineInfo): FixAction | null {
 /** Whether LayerFS's own fix for a machine removes its record (alone, or after its Stores): Remove… is then that machine's fix, built in or not. */
 export const fixRemoves = (m: MachineInfo): boolean => { const f = fixAction(m); return f?.kind === 'remove' || f?.kind === 'chain' }
 
-/** Whether LayerFS's fix for a machine is one the page runs behind its one button (start, restart, remove, force): then nothing else is offered beside it. */
+/** Whether LayerFS's fix for a machine is one the page runs behind its one button (start, restart, engine, remove, chain): then nothing else is offered beside it. */
 export const runsFix = (m: MachineInfo): boolean => { const f = fixAction(m); return !!f && f.kind !== 'copy' && f.kind !== 'check' }
 
 /** Force stop remains available for registered runtimes even when the worker

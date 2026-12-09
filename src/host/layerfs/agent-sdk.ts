@@ -1,7 +1,7 @@
 /**
  * The LayerFS Node SDK agents get in bash as `$DSH_LAYERFS_SDK`: a generated
  * module, `<root>/bin/sdk.mjs`, over the real `@layerfs/node` built from the
- * pinned CLI's commit (installed by `scripts/install-sdk.mjs`).
+ * pinned CLI's build: its commit and dirty flag (installed by `scripts/install-sdk.mjs`).
  *
  * It does for SDK calls what the managed CLI (`bin/layerfs`, tracing.ts) does
  * for CLI calls: binds this plugin's LayerFS home (model shells get a scrubbed
@@ -30,24 +30,31 @@ import { authorFor } from './author.ts'
 export const SDK_FAMILIES = ['project', 'branch', 'commit', 'file', 'sandbox', 'workspace'] as const
 
 /** An installed SDK: `<dir>/sdk.json`, `<dir>/layerfs.node`, `<dir>/api/node/src/index.js`. */
-export interface InstalledSdk { readonly dir: string, readonly commit: string, readonly entry: string, readonly addon: string }
+export interface InstalledSdk { readonly dir: string, readonly commit: string, readonly dirty: boolean, readonly entry: string, readonly addon: string }
+
+/** The folder `scripts/install-sdk.mjs` installs a build's SDK in: `<commit>`, or `<commit>-dirty` for a dirty build. */
+export const sdkFolderName = (commit: string, dirty: boolean): string => dirty ? `${commit}-dirty` : commit
 
 /**
- * The SDK installed for `commit` under `dir`, else null. `dir` is either the install
- * itself (it holds `sdk.json`) or the folder of installs (`<dir>/<commit>/sdk.json`),
- * as `scripts/install-sdk.mjs --out <dir>` writes them.
+ * The SDK installed for the CLI's build (`commit` and `dirty`) under `dir`, else
+ * null. `dir` is either the install itself (it holds `sdk.json`) or the folder of
+ * installs (`<dir>/<commit>/` or `<dir>/<commit>-dirty/`), as
+ * `scripts/install-sdk.mjs --out <dir>` writes them. An install whose `sdk.json`
+ * `dirty` differs from the CLI's is not that build's, so a dirty CLI never loads
+ * the clean SDK of its commit, nor the reverse.
  * @param dir - `.layerfs-sdk/`, `.layerfs-sdk/<commit>/`, or `DSH_LAYERFS_SDK_DIR`.
  * @param commit - the pinned CLI's commit (`layerfs --version --json`).
+ * @param dirty - the pinned CLI's dirty flag (the same answer).
  */
-export function findSdk(dir: string | null | undefined, commit: string | null | undefined): InstalledSdk | null {
-  if (!dir || !commit) return null
+export function findSdk(dir: string | null | undefined, commit: string | null | undefined, dirty: boolean | null | undefined): InstalledSdk | null {
+  if (!dir || !commit || typeof dirty !== 'boolean') return null
   dir = resolve(dir)
-  if (!existsSync(join(dir, 'sdk.json'))) dir = join(dir, commit)
+  if (!existsSync(join(dir, 'sdk.json'))) dir = join(dir, sdkFolderName(commit, dirty))
   try {
     const meta = JSON.parse(readFileSync(join(dir, 'sdk.json'), 'utf8'))
     const entry = join(dir, 'api', 'node', 'src', 'index.js'), addon = join(dir, 'layerfs.node')
-    if (meta?.commit !== commit || !existsSync(entry) || !existsSync(addon)) return null
-    return { dir, commit, entry, addon }
+    if (meta?.commit !== commit || meta?.dirty !== dirty || !existsSync(entry) || !existsSync(addon)) return null
+    return { dir, commit, dirty, entry, addon }
   } catch { return null }
 }
 

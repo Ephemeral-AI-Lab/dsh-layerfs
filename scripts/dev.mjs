@@ -7,8 +7,9 @@
 //
 // Env: DSH_LAYERFS_CLI pins LayerFS: a CLI in a build folder (bin/layerfs; the host
 // daemon bin/layerfs-daemon and the Linux bundle bundle/linux-<arch>/ beside it are
-// the ones it runs); unset, the server starts with no runtime and says so
-// (scripts/runtime-pin.mjs). DSH_LAYERFS_CACHE_HOME names the prepared machine image
+// the ones it runs); unset, dev.mjs exits and says so (scripts/runtime-pin.mjs),
+// unless DSH_LAYERFS_DEV_NO_RUNTIME=1 asks for a server with no runtime (the setup
+// modal's "no runtime" state). DSH_LAYERFS_CACHE_HOME names the prepared machine image
 // cache; unset, the CLI uses the per-user cache (~/.cache).
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

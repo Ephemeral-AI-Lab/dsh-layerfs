@@ -26,7 +26,7 @@ export function RuntimePicker({ api, t, onDone, cancellable, current }: {
   /** After a save, or Cancel. */
   onDone: () => void
   cancellable: boolean
-  /** The pin to prefill the field with. */
+  /** The saved runtime (`setup.status` `runtime`): its CLI prefills the field, and its cache when it was saved in Settings. */
   current?: { cli: string | null, cacheHome?: string | null, cacheHomeSource?: string | null, source?: string } | undefined
 }): ReactNode {
   const [busy, setBusy] = useState<string | null>(null)

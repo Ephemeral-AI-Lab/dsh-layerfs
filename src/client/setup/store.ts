@@ -32,7 +32,10 @@ export interface SetupStatus {
     readonly daemon: string | null
     readonly bundle: string | null
     readonly home: string
-    readonly source: 'config' | 'settings' | 'env' | 'home' | 'none'
+    readonly source: 'config' | 'settings' | 'env' | 'none'
+    /** The machine image cache the CLI reads, and where it came from (`settings`: saved in Settings → Runtime). */
+    readonly cacheHome?: string | null
+    readonly cacheHomeSource?: 'config' | 'settings' | 'env' | 'inherited' | 'default' | null
     readonly version: string | null
     readonly commit: string | null
     /** The Store formats this build writes, by engine (LayerFS #804); null or absent from a build that does not say. */

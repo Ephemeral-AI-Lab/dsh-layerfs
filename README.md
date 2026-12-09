@@ -219,7 +219,7 @@ grep -E '"profile"|"head"' "$HOME"/layerfs-bundles/tip/*/linux-*/bundle.json   #
 ### 3. The Node SDK agents import, then the pin
 
 ```sh
-node scripts/install-sdk.mjs "$B"     # in this checkout; must match the pinned CLI's commit
+node scripts/install-sdk.mjs "$B"     # in this checkout; must match the pinned CLI's commit and dirty flag
 ```
 
 Put the CLI, the daemon and the Linux bundle in one build folder (`bin/layerfs`,

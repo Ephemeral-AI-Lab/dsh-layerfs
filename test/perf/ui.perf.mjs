@@ -4,12 +4,11 @@
 // Start the side server with the count shim in a FRESH dev dir (a CLI pinned in
 // Settings → runtime.json would win over DSH_LAYERFS_CLI; src/host/service.ts):
 //
-//   R=~/.layerfs/runtime/<id>          # the pinned runtime (read only)
+//   R=<a build folder>                 # bin/layerfs, bin/layerfs-daemon, bundle/linux-<arch>/ (read only)
 //   DSH_LAYERFS_DEV_DIR=$PWD/.dev-perf \
 //   DSH_LAYERFS_DEV_OVERLAY=<fake-llm overlay naming this checkout's dev/fake-llm/index.js> \
 //   LFS_REAL_CLI=$R/bin/layerfs LFS_COUNT_FILE=$PWD/.dev-perf/spawns.log \
 //   DSH_LAYERFS_CLI=$PWD/test/fixtures/cli-count.sh \
-//   DSH_LAYERFS_DAEMON=$R/bin/layerfs-daemon DSH_LAYERFS_BUNDLE=$R/bundle/linux-aarch64 \
 //   node scripts/dev.mjs --port 3095
 //
 // The run takes ~14 min and serves the linked checkout's lib/; if others rebuild
