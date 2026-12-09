@@ -1,7 +1,6 @@
-// What an upgrading `machine start` reports (LayerFS a450128120: `outcome: "upgraded"`,
-// `sandboxes` running again, `left` sentences) reaches the Machines page as words, and a
-// Store/project refusal's `next.unsaved` Workspaces are named in the refusal. A `left`
-// sentence's `sandbox remove` is never a button.
+// A finished `machine start`'s message reaches the Machines page as words (nothing built on
+// its outcome or Sandbox list: LayerFS is changing them, owner 2026-12-09), and a
+// Store/project refusal's `next.unsaved` Workspaces are named in the refusal.
 //   node --test test/machine-upgrade-report.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -15,25 +14,23 @@ import { refusalOf } from '../src/host/layerfs/cli.ts'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const src = (rel) => readFileSync(join(root, rel), 'utf8')
 
-test('startResult: an upgrade, its Sandboxes and left sentences; a plain start reports nothing', () => {
+test('startResult: only the answer\'s message, nothing built on outcome or Sandboxes (owner 2026-12-09)', () => {
   assert.equal(startResult({ ok: true }), undefined)
-  assert.equal(startResult({ unchanged: true }), undefined)
+  assert.equal(startResult({ ok: true, outcome: 'upgraded', sandboxes: ['api'], left: ['x'] }), undefined, 'an outcome alone says nothing')
   assert.equal(startResult(null), undefined)
-  const left = ['Sandbox old is no longer recorded here: released for the worker\'s next start.', 'Sandbox web may start later: run layerfs machine start vm, then layerfs sandbox remove web if it fails the same way.']
-  assert.deepEqual(startResult({ ok: true, outcome: 'upgraded', machine: 'vm', sandboxes: ['api', { sandbox: 'db' }], left }), { outcome: 'upgraded', sandboxes: ['api', 'db'], left })
-  assert.deepEqual(startResult({ outcome: 'upgraded' }), { outcome: 'upgraded', sandboxes: [], left: [] })
-  assert.deepEqual(startResult({ left: ['  ', 7, 'one'] }), { outcome: null, sandboxes: [], left: ['one'] })
+  assert.equal(startResult({ message: '  ' }), undefined)
+  assert.deepEqual(startResult({ ok: true, message: 'Worker replaced.' }), { message: 'Worker replaced.' })
 })
 
-test('the start keeps its report, and the page shows it as words with no button', () => {
+test('the start keeps its message, and the page shows it as words with no button', () => {
   assert.match(src('src/client/machines/controller.ts'), /const result = startResult\(await request\(\)\)/)
   const parts = src('src/client/machines/parts.tsx')
   const report = parts.slice(parts.indexOf('export function StartReport'), parts.indexOf('/** "Observed 14:02'))
-  assert.match(report, /result\.left\.map\(\(line, i\) => <li key=\{i\}>\{line\}<\/li>\)/)
-  assert.doesNotMatch(report, /<Button|<button|FixAction|onClick|runnableFix|fixCall/, 'a left sentence never becomes an action')
+  assert.match(report, /\{result\.message\}/)
+  assert.doesNotMatch(report, /<Button|<button|FixAction|onClick|runnableFix|fixCall|upgraded|sandboxes|left/, 'words only; no outcome UI')
   assert.match(parts, /status === 'success' && operation\.result \? <StartReport result=\{operation\.result\} \/>/)
   assert.match(src('src/client/machines/Board.tsx'), /startup\?\.status === 'success' && startup\.result \? <div className=\{css\.blockProgress\}><StartReport/)
-  for (const key of ['startUpgraded', 'startSandboxesOne', 'startSandboxesMany', 'startLeft']) assert.equal(src('src/client/machines/locale.ts').split(`  ${key}: `).length, 3, `${key} in EN and ZH`)
+  for (const key of ['startUpgraded', 'startSandboxesOne', 'startSandboxesMany', 'startLeft']) assert.doesNotMatch(src('src/client/machines/locale.ts'), new RegExp(`  ${key}: `))
 })
 
 test('an outdated worker\'s Update runs Start alone (no Stop first)', () => {

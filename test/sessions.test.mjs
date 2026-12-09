@@ -705,14 +705,14 @@ test('force-stopped machines invalidate only their mounts while preserving sessi
   assert.deepEqual(f.state().checkpoints, state.checkpoints)
 })
 
-test('a broken Sandbox is never removed: its reason and fix are the answer, and nothing is mounted', async () => {
+test('a session recreates its force-stopped gone Sandbox on the retained branch', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-force-rebind-'))
   const state = S.initialState(), calls = []
   state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
   const f = sessions({ state, layerfsRoot: root, lfs: {
     sandbox: {
-      // 2.0: a Sandbox whose daemon is gone reads broken (lost); its fix is `sandbox remove`
-      get: async (name) => ({ sandbox: name, state: 'broken', reason: 'lost', fix: `layerfs sandbox remove ${name}`, workspaces: [] }),
+      // 2.0: a Sandbox whose daemon is gone reads broken (lost)
+      get: async (name) => ({ sandbox: name, state: 'broken', reason: 'lost', workspaces: [] }),
       remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
       create: async (...args) => { calls.push(['create', ...args]); return { ok: true } },
     },
@@ -721,69 +721,13 @@ test('a broken Sandbox is never removed: its reason and fix are the answer, and 
   f.s.ctx.get = () => undefined
   f.s.ctx.workingDirectory = { get: () => root }
   try {
-    await assert.rejects(f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }), (error) => {
-      assert.equal(error.code, 'Unavailable')
-      assert.equal(error.fix, 'layerfs sandbox remove box')
-      assert.match(error.message, /Sandbox box is broken \(lost\).*Nothing was removed.*layerfs sandbox remove box/)
-      return true
-    })
-    assert.deepEqual(calls, [], 'no remove, create or mount')
-    assert.equal(f.state().sessions.live.state, 'failed')
-    assert.match(f.state().sessions.live.error, /Nothing was removed/)
+    await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
+    assert.deepEqual(calls, [['remove', 'box'], ['create', 'st/p', 'box', { machine: 'vm' }], ['mount', 'box', 'saved-branch']])
+    assert.equal(f.state().sessions.live.state, 'bound')
     assert.equal(f.state().sessions.live.branch, 'saved-branch')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('a Sandbox refused for an outdated worker follows only `machine start <m>`, then mounts', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-upgrade-rebind-'))
-  const state = S.initialState(), calls = []
-  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
-  let upgraded = false
-  const outdated = () => Object.assign(new Error('the worker on vm is of another build'), { code: 'Unavailable', fix: 'layerfs machine start vm' })
-  const f = sessions({ state, layerfsRoot: root, lfs: {
-    machine: {
-      get: async (name) => ({ machine: name, state: 'broken', reason: 'outdated' }),
-      start: async (name) => { calls.push(['machine.start', name]); upgraded = true; return { outcome: 'upgraded', sandboxes: ['box'] } },
-    },
-    sandbox: {
-      get: async (name) => { calls.push(['get', name]); if (!upgraded) throw outdated(); return { sandbox: name, state: 'ready', workspaces: [] } },
-      remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
-    },
-    workspace: { mount: async (name, branch) => { calls.push(['mount', name, branch]); return { workspace: 'box:main', commit: 'saved' } } },
-  } })
-  f.s.ctx.get = () => undefined
-  f.s.ctx.workingDirectory = { get: () => root }
-  try {
-    await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
-    assert.deepEqual(calls, [['get', 'box'], ['machine.start', 'vm'], ['get', 'box'], ['mount', 'box', 'saved-branch']])
-    assert.equal(f.state().sessions.live.state, 'bound')
-  } finally { rmSync(root, { recursive: true, force: true }) }
-})
-
-test('a Sandbox refused with `machine start <m>` on a stopped machine is the answer: power stays manual', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-stopped-rebind-'))
-  const state = S.initialState(), calls = []
-  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
-  const f = sessions({ state, layerfsRoot: root, lfs: {
-    machine: { get: async (name) => ({ machine: name, state: 'stopped' }), start: async (name) => { calls.push(['machine.start', name]) } },
-    sandbox: { get: async () => { throw Object.assign(new Error('vm is stopped'), { code: 'Unavailable', fix: 'layerfs machine start vm' }) } },
-  } })
-  f.s.ctx.get = () => undefined
-  f.s.ctx.workingDirectory = { get: () => root }
-  try {
-    await assert.rejects(f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }), { code: 'Unavailable' })
-    assert.deepEqual(calls, [], 'a stopped machine is never started')
-  } finally { rmSync(root, { recursive: true, force: true }) }
-})
-
-test('the one Sandbox fix followed by itself is an exact `machine start <m>`', () => {
-  assert.equal(S.machineStartFix('layerfs machine start vm'), 'vm')
-  assert.equal(S.machineStartFix('layerfs machine stop vm && layerfs machine start vm'), null)
-  assert.equal(S.machineStartFix('layerfs machine start vm --force'), null)
-  assert.equal(S.machineStartFix('layerfs sandbox remove box'), null)
-})
-
-/** A session whose Sandbox still holds a leftover Workspace `box:main` on `branch`, with unmount answering `answer(options)`. */
 function leftover(branch, answer) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-remount-'))
   const state = S.initialState(), calls = []

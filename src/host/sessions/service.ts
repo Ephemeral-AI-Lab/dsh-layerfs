@@ -111,16 +111,6 @@ const real = (path: string): string => { try { return realpathSync(path) } catch
 const errorOf = (error: any) => ({ code: String(error?.code ?? 'Failed'), message: String(error?.message ?? error) })
 const exists = (error: any) => error?.code === 'Exists'
 
-/**
- * The machine a fix line restarts when it is exactly `layerfs machine start <m>`, else null. That
- * is the one Sandbox fix this host follows by itself: since LayerFS a450128120 it replaces a worker
- * of another build in place and keeps its Sandboxes (a carried Sandbox runs again), so nothing is lost.
- */
-export function machineStartFix(fix: unknown): string | null {
-  const m = typeof fix === 'string' ? /^layerfs machine start ([A-Za-z0-9][A-Za-z0-9_.-]*)$/.exec(fix.trim()) : null
-  return m ? m[1]! : null
-}
-
 /** Where a session works: a LayerFS project, its parent's Workspace, or a plain folder (stock DSH). */
 export type Place =
   | { readonly kind: 'project', readonly project: string, readonly anchor: string }
@@ -783,28 +773,6 @@ export class LayerfsSessions extends Service {
   private mounting?: Map<string, Binding>
 
   /**
-   * The Sandbox as `sandbox get --detail` reads it, or undefined when there is none. A Sandbox on a
-   * machine whose worker is of another build is refused `Unavailable` with the fix
-   * `layerfs machine start <m>`, which replaces the worker and keeps its Sandboxes (LayerFS
-   * a450128120): that fix is followed once and the Sandbox read again. Any other refusal (an earlier
-   * build's Sandbox with its `sandbox remove` fix among them) is the answer; nothing here removes it.
-   */
-  private async observeSandbox(sandbox: string): Promise<any> {
-    for (let attempt = 0; ; attempt++) {
-      try { return await sandboxWorkspaces(this.lfs, sandbox) } catch (error: any) {
-        if (error?.code === 'NotFound') return undefined
-        const machine = attempt === 0 ? machineStartFix(error?.fix) : null
-        if (!machine) throw error
-        // power stays manual: a stopped machine is never started here, only a running one's worker replaced
-        const record: any = await this.lfs.machine.get(machine).catch(() => null)
-        if (!record || record.state === 'stopped') throw error
-        this.ctx.logger('layerfs').info('sandbox %s: following its fix, layerfs machine start %s', sandbox, machine)
-        await this.lfs.machine.start(machine)
-      }
-    }
-  }
-
-  /**
    * End a leftover Workspace of the session before a fresh one is mounted. Workspaces are cheap:
    * a leftover is discarded, never resumed (its Branch keeps every checkpoint). A forced unmount
    * first, and when that is refused (a gone daemon's overlay with changes answers `Dirty`) one
@@ -822,18 +790,19 @@ export class LayerfsSessions extends Service {
     const onHost = isHostName(binding.machine ?? HOST_MACHINE)
     if (onHost) await this.ctx.layerfs.ensureHostDaemon()
     const environments = featuresOf(await this.ctx.layerfs.discovery?.().catch(() => null)).sandboxEnvironments
-    let observed: any = await this.observeSandbox(sandbox)
+    let observed: any
+    try { observed = await sandboxWorkspaces(this.lfs, sandbox) } catch (error: any) {
+      // an earlier build's Sandbox (records layout 3) is never run or migrated: its refusal, with
+      // its `sandbox remove` fix, is the answer; nothing here removes it unasked
+      if (error?.code !== 'NotFound') throw error
+    }
     if (observed && environments && legacySandbox(observed, observed.workspaces?.length ? 0 : (await workspaceRecords(this.lfs, sandbox)).size)) {
       throw new CliError('Unsupported', `Sandbox ${sandbox} was made by an earlier LayerFS build, which this one does not run. Remove it on the Sandboxes page, then send the message again.`, null, 'refusal', `layerfs sandbox remove ${sandbox}`)
     }
-    // A broken Sandbox (lost, missing, not answering, unresolved) is never removed here: unlike a
-    // Workspace, a Sandbox is not cheap (it holds homes). Its state, reason and fix are the answer;
-    // the person removes it on the Sandboxes page.
-    if (observed?.state === 'broken') {
-      const reason = [observed.reason, observed.message].filter((x: unknown) => typeof x === 'string' && x).join(': ')
-      throw new CliError('Unavailable', `Sandbox ${sandbox} is broken${reason ? ` (${reason})` : ''}, so the project files were not mounted. Nothing was removed: remove it on the Sandboxes page${typeof observed.fix === 'string' && observed.fix ? ` (${observed.fix})` : ''} once nothing in it (its homes) is needed, then send the message again.`, observed, 'refusal', typeof observed.fix === 'string' && observed.fix ? observed.fix : null)
-    }
-    if (!observed) {
+    // Workspaces and Sandboxes are ephemeral (owner, 2026-12-09): a broken Sandbox (lost, missing,
+    // not answering, unresolved) is removed and a fresh one made, never resumed or repaired in place.
+    if (!observed || observed.state === 'broken') {
+      if (observed) await this.lfs.sandbox.remove(sandbox, { force: true }).catch(() => {})
       // The session's Workspace went with its Sandbox: record that once, while its events still have it mounted.
       if (foldOwn(await this.bindingEvents(sessionId)).ws === handle) {
         await this.bindingEvent(sessionId, { kind: 'unmount', reason: 'sandbox-gone', own: true, project, branch, workspace: { handle, name: WS_NAME }, place: this.ownPlace(binding) })

@@ -6,6 +6,9 @@
 // continues it on the same branch. Then: a session opened in B by id alone is
 // imported by the session persistence row, and a folder session (no project)
 // is never stored, so B cannot see it.
+// Isolated: fresh Store/project names per run, the folder turn in a NEW Scratch
+// session (a reused server's Scratch workspace may still select an older session,
+// e.g. after e2e-sessions --keep), and cleanup in `finally`, failed runs included.
 //   A_DIR=<dev dir A> B_DIR=<dev dir B> node test/e2e-store-import.mjs
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -59,14 +62,17 @@ const receiptsOf = async (client, sessionId) => {
 }
 
 let failed = false
+const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+const store = `imp${tag}`, project = `${store}/app`
+let A = null, B = null, created = false
+const madeSessions = []
 try {
-  const A = await open(dirA)
-  const tag = Date.now().toString(36)
-  const store = `imp${tag}`, project = `${store}/app`
+  A = await open(dirA)
   step(`A: project ${project}, one turn`)
   const src = mkdtempSync(join(tmpdir(), 'dshlfs-imp-'))
   writeFileSync(join(src, 'README.md'), '# app\n')
   await createStore(A.http, store)
+  created = true
   const init = await A.http('POST', '/api/projects', { store, name: 'app', source: src })
   for (let i = 0; i < 120 && (await A.http('GET', `/api/project-inits/${init.id}`)).step !== 'done'; i++) await new Promise((r) => setTimeout(r, 500))
   const placed1 = await A.openProject(project)
@@ -86,11 +92,12 @@ try {
   // The placed blank keeps its id when the first turn materializes it; the
   // sidebar's selected-row scrape can lag behind navigation.
   const sid = placed1.sessionId
+  madeSessions.push(sid)
   await new Promise((r) => setTimeout(r, 2500))
   await A.op('session.mirror', { sessionId: sid })
 
   step('B: the project lists the stored session')
-  const B = await open(dirB)
+  B = await open(dirB)
   // A cold `sessions.list` answers the rows it already knows and completes the
   // Store walk behind the call, announcing it with `layerfs-session`
   // (`discovery: true`); the stored row shows on the next read (commit deeb565).
@@ -142,6 +149,7 @@ try {
   const tx = await runTurn(A.page, { message: projectCommand('echo x > x.txt'), newSession: false })
   assert.ok(tx.ok, tx.error)
   const xid = placed2.sessionId
+  madeSessions.push(xid)
   await new Promise((r) => setTimeout(r, 2500))
   await A.op('session.mirror', { sessionId: xid })
   const xopened = await B.op('sessions.open', { sessionId: xid })
@@ -154,8 +162,11 @@ try {
   step('A: a folder session (Scratch workspace); it is never stored, so B cannot see it')
   await A.op('sessions.prepareScratch')
   await A.page.waitForTimeout(1500)
-  const ts = await runTurn(A.page, { message: 'bash: echo sx > sx.txt', newSession: false })
+  // a NEW session in the Scratch workspace: never whichever session happens to be selected
+  const ts = await runTurn(A.page, { workspace: 'Scratch', message: 'bash: echo sx > sx.txt' })
   assert.ok(ts.ok, ts.error)
+  assert.ok(ts.sessionId && ![sid, xid].includes(ts.sessionId), 'the folder turn ran in a fresh session')
+  madeSessions.push(ts.sessionId)
   const sstate = await A.op('session.state', { sessionId: ts.sessionId })
   assert.equal(sstate.binding, null, 'a folder session binds to nothing')
   await new Promise((r) => setTimeout(r, 2500))
@@ -163,18 +174,20 @@ try {
   const missing = await B.op('sessions.open', { sessionId: ts.sessionId }).then(() => null, () => true)
   assert.ok(missing, 'B cannot open a session that was never stored in a project')
 
-  step('cleanup')
-  for (const id of [sid, xid, ts.sessionId]) {
-    await B.op('sessions.forget', { sessionId: id })
-    await A.op('sessions.forget', { sessionId: id })
-  }
-  await A.http('DELETE', `/api/projects/${encodeURIComponent(project)}`)
-  await A.http('DELETE', `/api/stores/${encodeURIComponent(store)}?confirm=${encodeURIComponent(store)}`).catch((e) => console.log('store kept:', e.message))
   console.log('\nE2E PASS')
 } catch (error) {
   failed = true
   console.error('\nE2E FAIL:', error?.stack ?? error)
 } finally {
+  // this run's own sessions, project and Store only, whether it passed or not
+  step('cleanup')
+  for (const id of madeSessions) {
+    for (const side of [B, A]) if (side) await side.op('sessions.forget', { sessionId: id }).catch((e) => console.log('forget:', e.message))
+  }
+  if (A && created) {
+    await A.http('DELETE', `/api/projects/${encodeURIComponent(project)}`).catch((e) => console.log('project kept:', e.message))
+    await A.http('DELETE', `/api/stores/${encodeURIComponent(store)}?confirm=${encodeURIComponent(store)}`).catch((e) => console.log('store kept:', e.message))
+  }
   await browser.close()
   process.exit(failed ? 1 : 0)
 }

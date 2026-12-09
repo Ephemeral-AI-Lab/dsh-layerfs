@@ -529,27 +529,9 @@ export function MachineProgress({ name, compact, failedAction }: { name: string,
   )
 }
 
-/**
- * What an upgrading `machine start` reported: the worker replaced, the Sandboxes running again,
- * and each `left` sentence as LayerFS wrote it (a Sandbox released or still carried, with the call
- * that settles it). The sentences stay words to read and copy; nothing in them becomes a button.
- */
+/** What a finished `machine start` said (its message), as words to read and copy; never a button. */
 export function StartReport({ result }: { result: StartResult }): ReactNode {
-  const { t } = useMachinesContext()
-  return (
-    <div className={css.startReport} role="status" data-start-report={result.outcome ?? ''}>
-      {result.outcome === 'upgraded' ? <p>{t('startUpgraded')}</p> : null}
-      {result.sandboxes.length ? <p data-start-sandboxes="">{t(result.sandboxes.length === 1 ? 'startSandboxesOne' : 'startSandboxesMany', { n: String(result.sandboxes.length), names: result.sandboxes.join(', ') })}</p> : null}
-      {result.left.length ? (
-        <>
-          <p>{t('startLeft')}</p>
-          <ul className={css.startLeft} data-start-left="">
-            {result.left.map((line, i) => <li key={i}>{line}</li>)}
-          </ul>
-        </>
-      ) : null}
-    </div>
-  )
+  return <p className={css.startReport} role="status" data-start-report="">{result.message}</p>
 }
 
 /** "Observed 14:02: running" after an explicit inspect. */
