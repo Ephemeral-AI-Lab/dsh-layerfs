@@ -685,12 +685,8 @@ test('live: machines, store create, project init, list/get, branches, fs, file',
   writeFileSync(join(src, 'README.md'), '# hello\nworld\n')
   writeFileSync(join(src, 'lib', 'a.js'), 'export const a = 1\n')
   const lfs = R.cli.client({ cli: pin.cli, home })
-  let recorded
-  const t = testHost({
-    lfs, root, home, cli: pin.cli, daemon: pin.daemon ?? null,
-    discovery: () => R.cli.discover({ cli: pin.cli }),
-    ensureHostDaemon: () => recorded ??= (process.platform === 'darwin' && pin.daemon ? lfs.machine.update('macos-host', { daemon: pin.daemon }) : Promise.resolve()),
-  })
+  // one root, one build: the CLI runs the host daemon and the Linux bundle beside it (no daemon recorded)
+  const t = testHost({ lfs, root, home, cli: pin.cli, discovery: () => R.cli.discover({ cli: pin.cli }) })
   const groups = R.createGroups(t.host, async () => ({ ok: true }))
   const http = async (method, path, body) => {
     const r = await R.handle(groups, { method, path, body })
@@ -747,20 +743,16 @@ test('live: machines, store create, project init, list/get, branches, fs, file',
 
 // A Linux host machine Sandbox needs root for FUSE; the docker machine's worker runs
 // namespaces Sandboxes as the container's own user. On macOS the host machine runs
-// them directly. Either way the project sits on a Store of that machine.
-const sandboxHost = !pin ? null : process.platform === 'darwin' ? 'macos-host' : existsSync('/var/run/docker.sock') && pin.bundle ? 'docker' : null
-const sandboxSkip = !pin ? liveSkipReason() : !sandboxHost && 'needs Docker and DSH_LAYERFS_BUNDLE: a Linux host machine Sandbox needs root for FUSE'
+// them directly. Either way the project sits on a Store of that machine, and the CLI
+// runs the Linux bundle beside it (one root, one build).
+const sandboxHost = !pin ? null : process.platform === 'darwin' ? 'macos-host' : existsSync('/var/run/docker.sock') ? 'docker' : null
+const sandboxSkip = !pin ? liveSkipReason() : !sandboxHost && 'needs Docker: a Linux host machine Sandbox needs root for FUSE'
 
 test('live: a Sandbox, a forked side Branch mounted in it, its status, unmount and close', { skip: sandboxSkip, timeout: 600_000 }, async (context) => {
   const root = tmpRoot('dshsb-'), home = join(root, 'home'), src = join(root, 'src')
-  const env = { ...process.env, LAYERFS_ROOT: root, ...(pin.bundle ? { LAYERFS_BUNDLE: pin.bundle } : {}) }
-  const savedBundle = process.env.LAYERFS_BUNDLE
-  if (pin.bundle) process.env.LAYERFS_BUNDLE = pin.bundle
-  const lfs = R.cli.client({ cli: pin.cli, home, bundle: pin.bundle })
-  // the host machine's Sandboxes run this build's daemon, recorded once before the first call (as the host does)
-  let recorded
-  const ensureHostDaemon = () => recorded ??= (sandboxHost === 'macos-host' && pin.daemon ? lfs.machine.update('macos-host', { daemon: pin.daemon }) : Promise.resolve())
-  const t = testHost({ lfs, root, home, cli: pin.cli, daemon: pin.daemon ?? null, discovery: () => R.cli.discover({ cli: pin.cli }), ensureHostDaemon })
+  const env = { ...process.env, LAYERFS_ROOT: root }
+  const lfs = R.cli.client({ cli: pin.cli, home })
+  const t = testHost({ lfs, root, home, cli: pin.cli, discovery: () => R.cli.discover({ cli: pin.cli }) })
   const groups = R.createGroups(t.host, async () => ({ ok: true }))
   const http = async (method, path, body) => R.handle(groups, { method, path, body })
   const ok = async (method, path, body) => {
@@ -774,7 +766,6 @@ test('live: a Sandbox, a forked side Branch mounted in it, its status, unmount a
     await groups.projects.close()
     // --force: a failed assertion may leave the Sandbox recorded; its worker must still go.
     try { execFileSync(pin.cli, ['machine', 'stop', sandboxHost, '--force'], { env, timeout: 120_000 }) } catch {}
-    if (savedBundle === undefined) delete process.env.LAYERFS_BUNDLE; else process.env.LAYERFS_BUNDLE = savedBundle
     rmSync(root, { recursive: true, force: true })
   })
   execFileSync(pin.cli, ['home', 'init'], { env, timeout: 30_000 })

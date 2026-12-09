@@ -48,12 +48,12 @@ export function client(options = {}) {
   return made;
 }`
 
-function install(dir, at = commit) {
+function install(dir, at = commit, dirty = false) {
   mkdirSync(join(dir, 'api', 'node', 'src'), { recursive: true })
   writeFileSync(join(dir, 'api', 'node', 'package.json'), '{"type":"module"}')
   writeFileSync(join(dir, 'api', 'node', 'src', 'index.js'), STUB)
   writeFileSync(join(dir, 'layerfs.node'), '')
-  writeFileSync(join(dir, 'sdk.json'), JSON.stringify({ commit: at }))
+  writeFileSync(join(dir, 'sdk.json'), JSON.stringify({ commit: at, dirty }))
   return dir
 }
 
@@ -72,17 +72,17 @@ const trace = (sessionId = 'session-1') => JSON.stringify({ sessionId, scope: 'a
 
 test('findSdk answers an install only for its own commit', () => {
   const dir = install(mkdtempSync(join(root, 'find-')))
-  assert.equal(S.findSdk(dir, commit)?.commit, commit)
-  assert.equal(S.findSdk(dir, 'a'.repeat(40)), null)
-  assert.equal(S.findSdk(join(root, 'nowhere'), commit), null)
-  assert.equal(S.findSdk(null, commit), null)
+  assert.equal(S.findSdk(dir, commit, false)?.commit, commit)
+  assert.equal(S.findSdk(dir, 'a'.repeat(40), false), null)
+  assert.equal(S.findSdk(join(root, 'nowhere'), commit, false), null)
+  assert.equal(S.findSdk(null, commit, false), null)
 })
 
 test('the module binds the root of the home and the addon and exposes the six families only', () => {
   const dir = install(mkdtempSync(join(root, 'bind-'))), base = mkdtempSync(join(root, 'r-'))
   // the home LayerFS finds in a root without layerfs.json: <root>/home, so the root is its parent
   const lfsRoot = join(base, 'lfs'), home = join(lfsRoot, 'home')
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home, outputs: join(base, 'trace', 'outputs') })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home, outputs: join(base, 'trace', 'outputs') })
   assert.equal(file, join(base, 'bin', 'sdk.mjs'))
   const out = run(file, `const r = await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify({ r, keys: Object.keys(m.default).sort(), store: 'store' in m.default, seen: globalThis.__seen, table: m.table.map((t) => t.family) }))`)
   assert.deepEqual(out.r, { kind: 'ok', text: 'hi' })
@@ -95,30 +95,30 @@ test('the module binds the root of the home and the addon and exposes the six fa
   // a home holding layerfs.json is a root of its own
   const legacy = join(base, 'legacy-home')
   mkdirSync(legacy); writeFileSync(join(legacy, 'layerfs.json'), '{}')
-  const again = S.managedSdk({ root: mkdtempSync(join(root, 'r-')), sdk: S.findSdk(dir, commit), home: legacy })
+  const again = S.managedSdk({ root: mkdtempSync(join(root, 'r-')), sdk: S.findSdk(dir, commit, false), home: legacy })
   assert.equal(run(again, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen[0].root))`), legacy)
   // Rewriting the same options keeps the file as it is.
   const before = S.sdkDigest(file)
-  S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home, outputs: join(base, 'trace', 'outputs') })
+  S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home, outputs: join(base, 'trace', 'outputs') })
   assert.equal(S.sdkDigest(file), before)
 })
 
 test('one root, one build: the module sets LAYERFS_BUILD to the pinned CLI\'s build folder (Node is not a LayerFS CLI), never LAYERFS_BUNDLE', () => {
   const dir = install(mkdtempSync(join(root, 'build-'))), base = mkdtempSync(join(root, 'r-'))
   const build = join(base, 'b1')
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', build, outputs: null })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', build, outputs: null })
   const out = run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen[0].env))`)
   assert.equal(out.build, build)
   assert.equal(out.bundle, null)
   assert.doesNotMatch(readFileSync(file, 'utf8'), /process\.env\.LAYERFS_BUNDLE\s*=/)
   // without a build (nothing pinned) the variable is left alone
-  const none = S.managedSdk({ root: mkdtempSync(join(root, 'r-')), sdk: S.findSdk(dir, commit), home: '/h', outputs: null })
+  const none = S.managedSdk({ root: mkdtempSync(join(root, 'r-')), sdk: S.findSdk(dir, commit, false), home: '/h', outputs: null })
   assert.equal(run(none, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen[0].env.build))`), null)
 })
 
 test('each traced call passes its receipt tag as log_tag and keeps its output record', () => {
   const dir = install(mkdtempSync(join(root, 'tagged-'))), base = mkdtempSync(join(root, 'r-'))
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: join(base, 'trace', 'outputs') })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
   const out = run(file, `
     const l = m.default;
     await l.file.write('s/p', 'work', '/notes.md', 'hello', { message: 'secret words' });
@@ -140,7 +140,7 @@ test('each traced call passes its receipt tag as log_tag and keeps its output re
 
 test('no trace context: no log_tag and no output record', () => {
   const dir = install(mkdtempSync(join(root, 'untag-'))), base = mkdtempSync(join(root, 'r-'))
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: join(base, 'trace', 'outputs') })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
   const out = run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen.map((s) => s.given)))`)
   assert.deepEqual(out, [['s/p', 'work', '/a.js']])
   assert.deepEqual(records(base), [])
@@ -148,7 +148,7 @@ test('no trace context: no log_tag and no output record', () => {
 
 test('LAYERFS_AUTHOR: the session\'s from the trace context, else dsh-admin, an inherited one overridden', () => {
   const dir = install(mkdtempSync(join(root, 'author-'))), base = mkdtempSync(join(root, 'r-'))
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: join(base, 'trace', 'outputs') })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
   assert.match(readFileSync(file, 'utf8'), /process\.env\.LAYERFS_AUTHOR = authorFor\(identity\);\nconst sdk = await import/, 'set before the library loads')
   const authors = (env) => run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen.map((s) => s.env.author)))`, env)
   assert.deepEqual(authors({ DSH_LAYERFS_TRACE_CONTEXT: trace('3f2a-uuid'), LAYERFS_AUTHOR: 'inherited' }), ['dsh_3f2a-uuid'])
@@ -158,14 +158,14 @@ test('LAYERFS_AUTHOR: the session\'s from the trace context, else dsh-admin, an 
 
 test('arguments the SDK refuses before calling keep no output', () => {
   const dir = install(mkdtempSync(join(root, 'bad-'))), base = mkdtempSync(join(root, 'r-'))
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: join(base, 'trace', 'outputs') })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
   run(file, `try { await m.default.file.read('s/p', 'work', '/a.js', { nope: 1 }) } catch (e) { if (e.code !== 'InvalidInput') throw e } console.log('null')`, { DSH_LAYERFS_TRACE_CONTEXT: trace() })
   assert.deepEqual(records(base), [])
 })
 
 test('the Stores close when the script ends', () => {
   const dir = install(mkdtempSync(join(root, 'close-'))), base = mkdtempSync(join(root, 'r-'))
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: null })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: null })
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(file).href)}); process.on('exit', () => console.log('closed=' + globalThis.__closed))`], { encoding: 'utf8', env: { PATH: process.env.PATH } })
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /closed=[1-9]/)
@@ -173,7 +173,7 @@ test('the Stores close when the script ends', () => {
 
 test('a workspace exec output record is its one result JSON, exiting with the command\'s code (2.0)', () => {
   const dir = install(mkdtempSync(join(root, 'exec-'))), base = mkdtempSync(join(root, 'r-'))
-  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', outputs: join(base, 'trace', 'outputs') })
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
   run(file, `await m.default.workspace.exec('sb:w', 'false'); console.log('null')`, { DSH_LAYERFS_TRACE_CONTEXT: trace() })
   const [name] = readdirSync(join(base, 'trace', 'outputs')).filter((f) => f.endsWith('.json'))
   const record = JSON.parse(readFileSync(join(base, 'trace', 'outputs', name), 'utf8'))
@@ -181,9 +181,26 @@ test('a workspace exec output record is its one result JSON, exiting with the co
   assert.deepEqual(JSON.parse(record.stdout), { exit_code: 3, stdout: 'out', stderr: '' })
 })
 
+test('findSdk answers an install only for the CLI\'s dirty flag; a dirty build has its own folder', () => {
+  const parent = mkdtempSync(join(root, 'dirty-'))
+  install(join(parent, commit))
+  assert.equal(S.findSdk(parent, commit, true), null, 'a dirty CLI never loads the clean SDK of its commit')
+  install(join(parent, `${commit}-dirty`), commit, true)
+  assert.equal(S.findSdk(parent, commit, true)?.dir, join(parent, `${commit}-dirty`))
+  assert.equal(S.findSdk(parent, commit, true)?.dirty, true)
+  assert.equal(S.findSdk(parent, commit, false)?.dir, join(parent, commit))
+  assert.equal(S.findSdk(join(parent, commit), commit, true), null, 'one install named directly is checked too')
+  assert.equal(S.findSdk(join(parent, `${commit}-dirty`), commit, false), null)
+  // an sdk.json without dirty is not this build's (no reading of pre-migration installs)
+  const old = mkdtempSync(join(root, 'old-'))
+  install(old); writeFileSync(join(old, 'sdk.json'), JSON.stringify({ commit }))
+  assert.equal(S.findSdk(old, commit, false), null)
+  assert.equal(S.findSdk(parent, commit, null), null)
+})
+
 test('findSdk takes the folder of installs as well as one install', () => {
   const parent = mkdtempSync(join(root, 'parent-'))
   install(join(parent, commit))
-  assert.equal(S.findSdk(parent, commit)?.dir, join(parent, commit))
-  assert.equal(S.findSdk(join(parent, commit), commit)?.dir, join(parent, commit))
+  assert.equal(S.findSdk(parent, commit, false)?.dir, join(parent, commit))
+  assert.equal(S.findSdk(join(parent, commit), commit, false)?.dir, join(parent, commit))
 })

@@ -45,8 +45,8 @@ export interface LayerfsConfig {
   /**
    * Absolute pinned `layerfs` CLI in a build folder (`bin/layerfs`; the host
    * daemon and the Linux bundle are the ones beside it, layerfs/build.ts);
-   * else runtime.json, else DSH_LAYERFS_CLI, else the `layerfs` on PATH
-   * (resolved through its links to its build folder).
+   * else runtime.json, else DSH_LAYERFS_CLI, else none: there is no runtime
+   * until Settings → Runtime names one (no PATH lookup).
    */
   cli?: string
   /**
@@ -255,9 +255,9 @@ export class LayerfsService extends Service {
   readonly checkpoints: 'turn' | 'off'
   readonly idleMinutes: number
   /**
-   * `<state>/runtime.json`: the CLI chosen in Settings → Runtime (`cli`, an
-   * absolute path in a build folder; wins over env), or, as older versions saved
-   * it, a legacy runtime folder in the home by id (`runtime`); and the image cache.
+   * `<state>/runtime.json`: the CLI chosen in Settings → Runtime (`cli`, the real
+   * absolute path of a build folder's `bin/layerfs`; wins over env) and the image
+   * cache (`cacheHome`). Nothing else is read from it.
    */
   readonly settings: JsonFile<{ cli?: string, cacheHome?: string }>
   private pin!: { cli: string | null, daemon: string | null, bundle: string | null, cacheHome: string | null, cacheHomeSource: RuntimeStatus['cacheHomeSource'], source: RuntimeStatus['source'] }
@@ -563,21 +563,22 @@ export class LayerfsService extends Service {
 
   /**
    * `<state>/bin/sdk.mjs`, the LayerFS Node SDK agent shells import as
-   * `$DSH_LAYERFS_SDK`, or null when no SDK built from the pinned CLI's commit is
-   * installed (`DSH_LAYERFS_SDK_DIR`, else `.layerfs-sdk/<commit>/` in this
-   * package; `scripts/install-sdk.mjs`) or the CLI is not discovered yet.
+   * `$DSH_LAYERFS_SDK`, or null when no SDK built from the pinned CLI's build (its
+   * commit and dirty flag) is installed (`DSH_LAYERFS_SDK_DIR`, else
+   * `.layerfs-sdk/<commit>/` or `<commit>-dirty/` in this package;
+   * `scripts/install-sdk.mjs`) or the CLI is not discovered yet.
    */
   agentSdk(): string | null {
     const cli = this.pin.cli
     if (!cli) return null
-    const commit = knownIdentity(cli)?.commit
-    if (!commit) { void discover({ cli }).catch(() => {}); return null }
-    const sdk = findSdk(this.sdkDir(), commit)
+    const identity = knownIdentity(cli)
+    if (!identity) { void discover({ cli }).catch(() => {}); return null }
+    const sdk = findSdk(this.sdkDir(), identity.commit, identity.dirty)
     if (!sdk) return null
     return managedSdk({ root: this.state, sdk, home: this.home, build: buildOf(cli).folder, cacheHome: this.pin.cacheHome, outputs: this.outputs })
   }
 
-  /** Where Node SDK installs are looked for (`<dir>/<commit>/`, or `<dir>` itself): `DSH_LAYERFS_SDK_DIR`, else `.layerfs-sdk/` in this package. */
+  /** Where Node SDK installs are looked for (`<dir>/<commit>/` or `<dir>/<commit>-dirty/`, or `<dir>` itself): `DSH_LAYERFS_SDK_DIR`, else `.layerfs-sdk/` in this package. */
   private sdkDir(): string {
     return process.env.DSH_LAYERFS_SDK_DIR || join(packageRoot(), '.layerfs-sdk')
   }
@@ -636,7 +637,7 @@ export class LayerfsService extends Service {
     }
     try {
       const d = await this.discovery()
-      const sdkDir = this.sdkDir(), sdk = findSdk(sdkDir, d.identity.commit)
+      const sdkDir = this.sdkDir(), sdk = findSdk(sdkDir, d.identity.commit, d.identity.dirty)
       return { ...base, ok: true, version: d.identity.version, commit: d.identity.commit, features: d.identity.features, formats: formatsOf(d.identity.formats), sdk: sdk && { dir: sdk.dir, commit: sdk.commit }, sdkDir, error: null }
     } catch (error: any) {
       return { ...base, ok: false, version: null, commit: null, features: [], formats: null, sdk: null, sdkDir: null, error: { code: error?.code ?? 'Failed', message: String(error?.message ?? error) } }
@@ -646,8 +647,8 @@ export class LayerfsService extends Service {
   /**
    * Settings → Runtime: save the CLI to use (or clear it with null) and switch
    * to it. `cli` is an absolute path to the `layerfs` CLI or to a build folder
-   * (its `bin/layerfs`); `runtime` names a legacy runtime folder in the home by
-   * id. Only that CLI path is saved, in dsh's own `runtime.json`: the host
+   * (its `bin/layerfs`); its real path is saved and must sit in a `bin/` folder.
+   * Only that CLI path is saved, in dsh's own `runtime.json`: the host
    * daemon and the Linux bundle are the ones beside it, and nothing is copied
    * into the LayerFS home. The CLI is discovered first; an incompatible one, or
    * one whose daemon or bundle is from another commit, is refused unchanged.

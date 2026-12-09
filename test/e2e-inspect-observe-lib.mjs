@@ -201,7 +201,6 @@ export function cli(family, call, ...rest) {
   // `--json` after the family and call: LayerFS main prints text into a pipe (layerfs#899)
   const args = [family, call, '--json', ...rest]
   const env = { ...process.env, LAYERFS_ROOT: lfsRoot }
-  if (process.env.DSH_LAYERFS_BUNDLE) env.LAYERFS_BUNDLE = process.env.DSH_LAYERFS_BUNDLE
   if (standin) env.LFS_INSPECT_DIR = standin
   const r = spawnSync(cfg.cli, args, { env, encoding: 'utf8', timeout: 30000, maxBuffer: 1 << 26 })
   // `layerfs doctor` exits 1 when it has findings; its report is on stdout either way

@@ -91,9 +91,11 @@ and the home holds records only.
   not a LayerFS CLI, so it sets `LAYERFS_BUILD=<the build folder>` (LayerFS
   derives the host daemon and the bundle from it). CLI calls (dsh's own and the
   managed `bin/layerfs` agents run) pass no `LAYERFS_BUNDLE`: the CLI finds its
-  bundle beside itself. The SDK install is still chosen by the CLI's commit
-  (`scripts/install-sdk.mjs <sealed build>` into `.layerfs-sdk/<commit>/`); a
-  new build needs its SDK installed, or agents get no `$DSH_LAYERFS_SDK`. The
+  bundle beside itself. The SDK install is chosen by the CLI's commit and dirty
+  flag (`scripts/install-sdk.mjs <sealed build>` into `.layerfs-sdk/<commit>/`,
+  or `<commit>-dirty/` for a dirty build; `sdk.json` records `dirty`), so a
+  dirty build never loads the clean SDK of its commit; a new build needs its
+  SDK installed, or agents get no `$DSH_LAYERFS_SDK`. The
   host never loads the addon itself (agent shells import it), so a save needs
   no restart.
 - **Choosing a runtime.** `runtime.json` `{cli}` is required: the real path

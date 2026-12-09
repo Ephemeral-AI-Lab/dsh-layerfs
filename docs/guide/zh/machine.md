@@ -1,4 +1,4 @@
-<!-- source: 5d9a1033d72a -->
+<!-- source: 90f4761e4805 -->
 # 机器
 
 > **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器名、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、Sandbox 的 **机器**（Machine）一项 · **源码：** 见文末
@@ -43,7 +43,7 @@
 | 电源按钮 | 见要点表 (1) | **停止…**（Stop…）→ **停止 *machine*？**（Stop *machine*?）（**上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。未提交的改动留在磁盘上，机器再启动后还在。**，Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.）→ **停止**（Stop） | `machine stop` | 另一个电源操作运行时不可用；按钮刚变化时立即按下不起作用 |
 | | | **启动**（Start）→ 启动它，并显示启动进度 | `machine start` | |
 | | | **启动 Docker 和机器**（Start Docker and machine）→ 打开 Docker Desktop，等待其引擎就绪，然后启动 | `machine start`（主机先启动 Docker Desktop） | macOS 上 docker 的引擎未运行时 |
-| | | **重启并更新**（Restart to update，机器上的 LayerFS 版本过旧时的修复） | `machine get`，然后 `machine stop`，再 `machine start` | 上面有 Sandbox 时被拒绝（InUse）：不可用，并提示 **复制修复命令以强制停止**（copy the fix to stop it anyway） |
+| | | **用此构建启动**（Start with this build，损坏的机器：worker 属于其他构建、无响应或失败）→ **用此构建启动 *machine*？**（列出将被关闭的 Sandbox）→ **用此构建启动** | `machine start`（替换 worker，关闭其上的 Sandbox） | 修复命令 `machine stop && machine start` 只在机器上没有 Sandbox 时作为重启运行 |
 | | | **检查**（Check，状态未知或未确定时）→ 重新读取机器 | `machine list`、`machine get`(读取) | |
 | ⋯ **机器操作**（Machine actions） | **诊断**（Diagnose）、**强制停止…**（Force stop…）、**更新设置…**（Update settings…，docker）、**移除机器…**（Remove machine…） | 见[机器菜单](#machine-menu) | | 内置机器上 **移除机器…** 不可用 |
 | 用量卡片 | **处理器**（Processor）· *n* **个处理器**（processors，占用百分比）、**内存**（Memory）· *谁的*（已用/总量、**% used**、**Sandbox 占用** *大小*（Sandboxes use *size*））、**数据盘**（Data disk）· *文件系统*（可用 **，共** 总量（free **free of** total）、一根分成 **LayerFS** 和 **非 LayerFS**（not LayerFS）两段的条、**可用 inode**（inodes free）） | **空间去向**（Where it goes）→ 磁盘空间对话框 | —（主机的指标采样器：每 15 秒对每台机器读一次 `machine stats`；页面向采样器的内存要数据），磁盘分段用 `machine stats --with space`(读取，缓存 1 分钟) | 没有需要处理的事时显示 **运行良好**（Healthy）；LayerFS 没读到的值显示 **未读取**（Not read）及原因；处理器一开始显示 **需要第二个样本**（Needs a second sample）；macOS 上没有处理器一栏（LayerFS 读不到） |

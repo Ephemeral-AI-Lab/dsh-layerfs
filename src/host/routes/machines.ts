@@ -151,20 +151,22 @@ const isoOf = (value: unknown): string | null => {
 }
 
 /**
- * Whether a LayerFS refusal says the machine's worker is of another build,
- * keyed on its kind: `Unavailable` whose `detail` carries `reason: outdated`,
- * or names both sides of the hello mismatch (`worker` and `expected`, what
- * LayerFS's other-build refusal keeps: "M runs build OLD; `layerfs machine
- * start M` with this CLI replaces it"). Never keyed on words or `fix`.
+ * Whether a LayerFS refusal says the machine's worker is of another build:
+ * what LayerFS's other-build refusal carries (`route::guest::hello`
+ * `Hello::mismatch`, kept by `other_build`): `Unavailable`, no `fix`, and
+ * in the long form (`--detail`, as machine.images is called) a `detail`
+ * naming both sides of the worker hello, `worker` and `expected`, each
+ * `{ protocol, bundle }` (the bundle hash, null for a worker run from no
+ * sealed bundle). The message reads "M runs build OLD; `layerfs machine start
+ * M` with the CLI you mean to use replaces the worker and closes M's
+ * Sandboxes". The host worker's hello mismatch (`expected` has `home_id` and
+ * `build`, no `bundle`) is not this. Never keyed on words or `fix`.
  */
 export function workerOfOtherBuild(error: any): boolean {
   if (error?.code !== 'Unavailable') return false
+  const side = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v) && 'protocol' in v && 'bundle' in v
   const d = error?.detail
-  if (d && typeof d === 'object') {
-    if (d.reason === 'outdated') return true
-    if (d.worker != null && d.expected != null) return true
-  }
-  return false
+  return !!d && typeof d === 'object' && side(d.worker) && side(d.expected)
 }
 
 /**
@@ -1004,6 +1006,10 @@ export class Machines {
    * is of another build is not told apart here (its record reads `ready`): the
    * Sandbox call after it is refused `Unavailable` by LayerFS with no runnable
    * fix, and that message is the answer (nothing here runs a start for it).
+   * The read and the start are two calls (LayerFS has no "start only if
+   * stopped"): a machine another CLI starts between them, with another build,
+   * is replaced by this start, closing the Sandboxes just made on it; a start
+   * by a CLI of this build answers `unchanged`.
    */
   async startStopped(name: string) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to start')
@@ -1021,17 +1027,19 @@ export class Machines {
   }
 
   /**
-   * The fix `machine stop <m> && machine start <m>` (a worker that does not
-   * answer while its provider runs it): one attempt each; refused before
-   * anything runs while Sandboxes are on the machine (their stop needs
-   * `--force`, which this host never sends for a fix). A worker of another
-   * build's fix is `machine start <m>` alone ({@link start}: it replaces the
-   * worker with this build's and closes the Sandboxes on it, LayerFS one-root §3.1).
+   * A fix `machine stop <m> && machine start <m>`, when LayerFS gives one:
+   * one attempt each. Refused before anything runs while Sandboxes are on the
+   * machine: the stop closes them (one root: a stop is never refused for
+   * Sandboxes), and a fix never closes Sandboxes on its own; a person stops or
+   * starts the machine on the Machines page, behind a confirm naming them. A
+   * worker of another build, one that does not answer or one that failed has
+   * no runnable fix (LayerFS review F5): the person's Start with this build
+   * ({@link start}) replaces it and closes the Sandboxes on it.
    */
   async restart(name: string) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to restart')
     const m = machineOf(await this.lfs.machine.get(name, { detail: true }))
-    if (m.sandboxes.length) throw refuse(409, 'InUse', `${m.sandboxes.length} Sandbox${m.sandboxes.length === 1 ? ' is' : 'es are'} on ${name}; copy the fix to stop it anyway`)
+    if (m.sandboxes.length) throw refuse(409, 'InUse', `${m.sandboxes.length} Sandbox${m.sandboxes.length === 1 ? ' is' : 'es are'} on ${name} and its stop closes them, so this fix does not run; stop or start it on the Machines page`)
     await this.stop(name)
     return this.start(name)
   }

@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { startBuildBody, startsReadyWithBuild, powerOf, fixAction } from '../src/client/machines/model.ts'
+import { confirmsStart, startBuildBody, startsReadyWithBuild, powerOf, fixAction } from '../src/client/machines/model.ts'
 import { locales } from '../src/client/machines/locale.ts'
 const { en, zh } = locales
 
@@ -42,4 +42,33 @@ test('board and detail menus open the confirm; the confirm runs start, which pos
   assert.match(dialog, /body=\{t\(body\.key, body\.vars\)\}/)
   assert.match(dialog, /run\('start', \{ kind: 'start', name: m\.name, platform: m\.platform \}, \{ rethrow: true \}\)/)
   assert.match(src('src/client/machines/controller.ts'), /case 'start':\n[^\n]*api\.call\('POST', `\/api\/machines\/\$\{enc\(action\.name\)\}\/start`\)/)
+})
+
+// N4: a broken machine's Start (reason outdated / not_answering / failed) asks the same confirm, naming the Sandboxes it closes
+test('a broken machine\'s Start with this build asks the same confirm, naming the Sandboxes it closes', () => {
+  for (const reason of ['outdated', 'not_answering', 'failed']) {
+    const m = { ...docker, state: 'broken', reason, fix: null }
+    assert.equal(confirmsStart(m), true, reason)
+    assert.deepEqual(fixAction(m), { kind: 'start' }, reason)
+    assert.deepEqual(startBuildBody(m), { key: 'startBrokenBody', vars: { name: 'docker', names: 'e2edock, tests' } }, reason)
+    assert.deepEqual(startBuildBody({ ...m, sandboxes: [] }), { key: 'startBrokenBodyNone', vars: { name: 'docker' } }, reason)
+  }
+  assert.equal(confirmsStart(docker), true, 'the ready case')
+  // a stopped machine's plain Start, and other broken reasons, run as before
+  assert.equal(confirmsStart({ ...docker, state: 'stopped' }), false)
+  for (const reason of ['unreachable', 'engine_down', 'missing']) assert.equal(confirmsStart({ ...docker, state: 'broken', reason }), false, reason)
+  for (const L of [en, zh]) assert.ok(L.startBrokenBody.includes('{names}') && L.startBrokenBody.includes('{name}') && L.startBrokenBodyNone.includes('{name}'))
+  assert.match(en.startBrokenBody, /closes the Sandboxes on it: \{names\}/)
+})
+
+test('every broken Start (the fix button, the board and detail ⋯ items) opens the confirm instead of starting', () => {
+  const parts = src('src/client/machines/parts.tsx')
+  // the fix button: a confirmed start opens StartWithBuildDialog
+  assert.match(parts, /fix\.kind === 'start' && confirmsStart\(m\)\) setConfirmStart\(true\)/)
+  assert.match(parts, /confirmStart && <Contained><StartWithBuildDialog m=\{m\}/)
+  // the ⋯ items of a down machine: restart runs, a confirmed start opens the dialog, any other start runs
+  assert.match(parts, /else if \(confirmsStart\(m\)\) onDialog\('start-build'\)/)
+  assert.match(src('src/client/machines/MachineDetail.tsx'), /else if \(confirmsStart\(m\)\) setDialog\('start-build'\)/)
+  // no forced kind is left
+  assert.doesNotMatch(parts + src('src/client/machines/MachineDetail.tsx') + src('src/client/machines/model.ts'), /'forced'|fixForced/)
 })

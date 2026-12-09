@@ -17,6 +17,20 @@ class Refusal extends Error {
   constructor(code, message, detail = null) { super(message); Object.assign(this, { code, detail, transport: 'refusal' }) }
 }
 
+/**
+ * LayerFS's other-build refusal as the CLI prints it for a call made with `--detail`
+ * (machine.images is): `route::guest::hello` `Hello::mismatch` through `other_build`,
+ * printed by `layerfs-api` `dispatch::answer::refusal::value` (long form: `fix` null,
+ * `detail` the rest). Bundle hashes are the sealed bundles' (bundle.json `hash`).
+ */
+const OTHER_BUNDLE = '99f9a742ab65' + '1'.repeat(52), THIS_BUNDLE = 'c0ffee' + '2'.repeat(58)
+const OTHER_BUILD = {
+  error: 'Unavailable',
+  message: 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with the CLI you mean to use replaces the worker and closes lima1\'s Sandboxes',
+  fix: null,
+  detail: { worker: { protocol: 3, bundle: OTHER_BUNDLE }, expected: { protocol: 3, bundle: THIS_BUNDLE } },
+}
+
 const entry = (family, call, options = [], kind = 'text') => ({ family, call, args: [], options: options.map((name) => ({ name, kind: name === 'on_progress' ? 'function' : kind })) })
 /** The pinned 2.0 table: no machine.images/load/prune, no force, `image` a text option (digests only). */
 const PINNED = [entry('machine', 'list'), entry('machine', 'stop'), entry('sandbox', 'create', ['image'])]
@@ -844,10 +858,10 @@ test('sandbox-images Stage 1: a stopped machine (Unavailable) answers the kept a
 })
 
 test('sandbox-images Stage 1: a worker of another LayerFS build is WorkerOutdated (message kept), not a stopped machine', async () => {
-  const message = 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with this CLI replaces it (closes its Sandboxes)'
+  const message = OTHER_BUILD.message
   let refuse = false
   // keyed on the refusal's kind (the hello mismatch's worker and expected), never its words
-  const f = stage1Fixture({ images: async () => { if (refuse) throw new Refusal('Unavailable', message, { worker: { bundle: '99f9a742ab65' }, expected: { bundle: 'c0ffee' } }); return imagesAnswer() } })
+  const f = stage1Fixture({ images: async () => { if (refuse) throw new Refusal('Unavailable', message, OTHER_BUILD.detail); return imagesAnswer() } })
   try {
     refuse = true
     const none = (await f.http('GET', '/api/machines/lima1/sandbox-images')).body
@@ -861,13 +875,29 @@ test('sandbox-images Stage 1: a worker of another LayerFS build is WorkerOutdate
     assert.equal(kept.stale.code, 'WorkerOutdated')
     assert.deepEqual(R.machinesModule.staleOf(new Refusal('Unavailable', 'machine lima1 is stopped'), 1), { at: 1, code: 'Unavailable', message: 'machine lima1 is stopped' })
     assert.equal(R.machinesModule.staleOf(new Refusal('Busy', 'replace its worker later'), 1).code, 'Busy', 'only Unavailable')
-    // one root, one build: the refusal's kind, not its words or fix: the hello mismatch's detail, or reason outdated
-    const otherBuild = 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with this CLI replaces it (closes its Sandboxes)'
-    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', otherBuild, { worker: { bundle: '99f9a742ab65' }, expected: { bundle: 'c0ffee' } }), 1).code, 'WorkerOutdated')
-    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'outdated' }), 1).code, 'WorkerOutdated')
-    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'not_answering' }), 1).code, 'Unavailable')
+    // one root, one build: the refusal's kind, not its words or fix: the worker hello mismatch's detail only
+    // (LayerFS sends no `reason` in a refusal's detail; a worker run from no sealed bundle has bundle null)
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'outdated' }), 1).code, 'Unavailable')
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'x', { worker: { protocol: 2, bundle: null }, expected: { protocol: 3, bundle: null } }), 1).code, 'WorkerOutdated')
+    // the host worker's hello mismatch (expected names home_id and build, no bundle) is not a machine worker of another build
+    const host = { worker: { ready: true, kind: 'host', protocol: 2, home_id: 'h', generation: 'g', build: 'old' }, expected: { protocol: 2, home_id: 'h', build: 'new' } }
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'host worker hello does not match this home, protocol or executable; wait for its idle exit', host), 1).code, 'Unavailable')
     assert.deepEqual(f.logs, [])
   } finally { f.close() }
+})
+
+test('workerOfOtherBuild: LayerFS\'s other-build refusal, from the CLI\'s exact stderr line', () => {
+  const frame = JSON.parse(JSON.stringify(OTHER_BUILD))
+  const r = R.cli.refusalOf(frame)
+  assert.deepEqual(r, { error: 'Unavailable', message: OTHER_BUILD.message, fix: null, detail: OTHER_BUILD.detail })
+  const error = new R.cli.CliError(r.error, r.message, r.detail, 'refusal', r.fix)
+  assert.equal(R.machinesModule.workerOfOtherBuild(error), true)
+  assert.deepEqual(R.machinesModule.staleOf(error, 7), { at: 7, code: 'WorkerOutdated', message: OTHER_BUILD.message })
+  // the short form (no --detail) carries no detail: a plain Unavailable
+  const short = R.cli.refusalOf({ error: 'Unavailable', message: OTHER_BUILD.message })
+  assert.equal(R.machinesModule.workerOfOtherBuild(new R.cli.CliError(short.error, short.message, short.detail, 'refusal', short.fix)), false)
+  // another code with the same detail is not it
+  assert.equal(R.machinesModule.workerOfOtherBuild(new R.cli.CliError('Busy', 'x', OTHER_BUILD.detail)), false)
 })
 
 test('sandbox-images Stage 1: an image is named by its :latest ref, else its first; every ref listed', async () => {

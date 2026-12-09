@@ -83,7 +83,7 @@ function candidates(selected) {
 }
 
 let resolved
-/** The pinned CLI when it can use a private home, else an unpinned sibling, else null. */
+/** `{ cli }`: the pinned CLI when it can use a private home, else an unpinned sibling, else null. */
 export function liveCli() {
   if (resolved !== undefined) return resolved
   const selected = runtimePin()
@@ -92,14 +92,8 @@ export function liveCli() {
   const probe = join(storeBase(), `probe-${process.pid}-${Date.now()}`)
   if (obeysRoot(selected.cli, probe)) return (resolved = selected)
   for (const path of candidates(selected)) {
-    if (!obeysRoot(path, probe)) continue
-    const daemon = join(dirname(path), 'layerfs-daemon')
-    let bundle = selected.bundle
-    if (!bundle) {
-      const named = /^\s*export\s+LAYERFS_BUNDLE=['"]?([^'"\s]+)['"]?/m.exec(readFileSync(selected.cli, 'utf8').slice(0, 64 * 1024))?.[1]
-      if (named && existsSync(named)) bundle = named
-    }
-    return (resolved = { cli: path, daemon: existsSync(daemon) ? daemon : null, bundle })
+    // the CLI runs the host daemon and the Linux bundle beside it: nothing else to name
+    if (obeysRoot(path, probe)) return (resolved = { cli: path })
   }
   return (resolved = null)
 }
@@ -108,7 +102,7 @@ export function liveCli() {
 export function liveSkipReason() {
   if (liveCli()) return false
   const selected = runtimePin()
-  if (!selected?.cli) return 'no pinned LayerFS CLI (set DSH_LAYERFS_CLI or install a runtime in ~/.layerfs/runtime)'
+  if (!selected?.cli) return 'no LayerFS CLI (set DSH_LAYERFS_CLI to the bin/layerfs of a build folder)'
   if (!existsSync(selected.cli)) return `the selected LayerFS CLI does not exist (${selected.cli})`
   return 'the selected CLI does not honour LAYERFS_ROOT: a managed wrapper or a CLI older than LAYERFS_ROOT (set DSH_LAYERFS_TEST_CLI to an unpinned current CLI)'
 }
