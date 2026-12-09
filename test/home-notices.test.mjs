@@ -17,3 +17,23 @@ test('only an actual later success clears the same failure; dismissed and remove
   assert.deepEqual(visibleFailures([failed], stores, new Set(['a'])), [])
   assert.deepEqual(visibleFailures([failed], [], new Set()), [])
 })
+
+test('a failed restore of a Store that does not exist names that, links nowhere and expires after a day', async () => {
+  const { storeGone, GONE_STORE_NOTICE_MS } = await import('../src/client/storage/home-notices.ts')
+  const day = GONE_STORE_NOTICE_MS
+  const restore = { id: 'r', kind: 'restore', store: 'demo-services', target: 'r2', ended: 1000, error: { code: 'InvalidInput', message: 'Store demo-services is a PostgreSQL database' } }
+  const stores = [{ name: 'books' }]
+  assert.equal(storeGone(restore, stores), true)
+  assert.equal(storeGone(restore, [{ name: 'demo-services' }]), false)
+  assert.equal(storeGone({ kind: 'backup', store: 'gone' }, stores), false, 'only a restore makes its Store')
+  assert.deepEqual(visibleFailures([restore], stores, new Set(), 1000 + day - 1), [restore], 'shown within the day')
+  assert.deepEqual(visibleFailures([restore], stores, new Set(), 1000 + day + 1), [], 'expired after it (the 3080 one was 10 days old)')
+  assert.deepEqual(visibleFailures([restore], stores, new Set()), [restore], 'no clock: no expiry')
+  assert.deepEqual(visibleFailures([restore], stores, new Set(['r'])), [], 'dismissable as before')
+  const kept = { ...restore, store: 'books' }
+  assert.deepEqual(visibleFailures([kept], stores, new Set(), 1000 + 10 * day), [kept], 'a failure of a Store that exists does not expire')
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../src/client/storage/HomeOverview.tsx', import.meta.url), 'utf8')
+  assert.match(page, /storeGone\(j, view\.stores\)\s*\? <span data-store-gone=\{j\.store\}>/)
+  assert.match(page, /visibleFailures\(props\.jobs, view\.stores, props\.dismissed, now\)/)
+})

@@ -29,7 +29,7 @@ import { PgMachinesPanel } from './PgPanels.tsx'
 import { StoreOverview } from './StoreOverview.tsx'
 import { StoreProjects } from './StoreProjects.tsx'
 import type { TabId } from './tabs.ts'
-import { runningByProject, stillCounting, storeTabs, storeUnread, type StoreProjectsView, type StoreStats, type StoreTab } from './store-page.ts'
+import { runningSandboxesOf, stillCounting, storeTabs, storeUnread, type StoreProjectsView, type StoreStats, type StoreTab } from './store-page.ts'
 import type { ProjectSummary, StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './Storage.module.css'
 import tabCss from './StorePage.module.css'
@@ -103,7 +103,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const machineState = view.machines.find((m) => m.name === s.machine)?.state
   const notice = storePageNotice(s, machineState, t)
   const noticeTone = storeNoticeTone(s, machineState)
-  const running = runningByProject(s.name, machines.data?.available ? machines.data.sandboxes : null)
+  const running = runningSandboxesOf(s.name, machines.data?.available ? machines.data.sandboxes : null)
   // A job of an earlier Store that had this name (over before this one was created) is not this Store's.
   const current = job && (s.created == null || (job.ended ?? Infinity) >= s.created) ? job : undefined
   const runningJob = !!current && !current.ended

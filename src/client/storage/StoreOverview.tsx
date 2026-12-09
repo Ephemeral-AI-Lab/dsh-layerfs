@@ -36,7 +36,8 @@ export interface StoreOverviewProps {
   /** Why the last stats read was refused. */
   statsError: unknown
   projects: readonly StoreProject[] | undefined
-  running: ReadonlyMap<string, number>
+  /** The running Sandboxes that hold this Store (store-page.ts runningSandboxesOf), by name. */
+  running: readonly string[]
   machineState: string | null | undefined
   onTab: (tab: 'projects' | 'backups' | 'machines') => void
   onRemove: () => void
@@ -52,7 +53,7 @@ export function StoreOverview({ store: s, view, t, api, now, stats, statsError, 
   const tt = t as Translate
   // Each stats read is journaled by the host, so the journal is read again after one.
   const journal = useQuery(() => api.call<ObservationJournal>('GET', `/api/stores/${enc(s.name)}/observations`), [api, s.name], { refresh: [stats], cache: `store-observations:${s.name}` })
-  const sandboxes = [...running.values()].reduce((a, n) => a + n, 0)
+  const sandboxes = running.length
   const commits = projects ? commitTotal(projects) : null
   // a Store whose read was refused (an older format, say) claims no counts
   const unread = stats ? null : storeUnread(statsError)
@@ -82,7 +83,7 @@ export function StoreOverview({ store: s, view, t, api, now, stats, statsError, 
         )}
         <Tile label={t('tabProjects')} value={String(s.projectsCount ?? s.projects.length)} onOpen={() => onTab('projects')}
           sub={commitsSub} />
-        <Tile label={t('spRunning')} value={t(sandboxes === 1 ? 'spSandboxOne' : 'spSandboxes', { n: String(sandboxes) })} />
+        <Tile label={t('spRunning')} value={t(sandboxes === 1 ? 'spSandboxOne' : 'spSandboxes', { n: String(sandboxes) })} sub={listWords(running) || undefined} />
         {pg ? (
           <Tile label={t('rowRunsOn')} value={t((s.attached ?? []).length === 1 ? 'spMachineOne' : 'spMachines', { n: String((s.attached ?? []).length) })} onOpen={() => onTab('machines')}
             sub={listWords((s.attached ?? []).map((a) => a.machine)) || undefined} />

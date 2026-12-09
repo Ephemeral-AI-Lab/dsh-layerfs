@@ -104,3 +104,13 @@ test('folder tree words: ~ for the user home, plurals for counts', () => {
   assert.equal(countWords(11, locales.en.storeOne, locales.en.storeMany), '11 Stores')
   assert.equal(countWords(0, locales.en.machineOne, locales.en.machineMany), '0 machines')
 })
+
+test('Settings names the platform rows machine types, not machines', async () => {
+  const { readFileSync } = await import('node:fs')
+  const locale = readFileSync(new URL('../src/client/setup/locale.ts', import.meta.url), 'utf8')
+  assert.match(locale, /railMachines: 'Machine types'/)
+  assert.match(locale, /railMachines: '机器类型'/)
+  assert.match(locale, /canRunCount: '\{n\} of \{total\} types available'/)
+  assert.equal(locale.split('machineTypesNote: ').length, 3, 'the note in EN and ZH')
+  assert.match(readFileSync(new URL('../src/client/setup/SetupDialog.tsx', import.meta.url), 'utf8'), /<p className=\{dialog\.notice\} data-machine-types-note="">\{t\('machineTypesNote'\)\}<\/p>/)
+})

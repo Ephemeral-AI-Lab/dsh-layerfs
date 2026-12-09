@@ -101,6 +101,26 @@ test('running Sandboxes count live daemons of this Store only', () => {
   assert.deepEqual([...counts], [['web', 2], ['api', 1]])
 })
 
+test('runningByProject counts a 2.0 ready Sandbox when live is not reported', () => {
+  assert.deepEqual([...P.runningByProject('s', [{ project: 's/web', state: 'ready' }, { project: 's/web', state: 'ready', live: false }])], [['web', 1]])
+})
+
+test('Running now: each running Sandbox holding the Store once, by a daemon of it or a Workspace of its projects', () => {
+  // the 3080 lab case: host holds two lab/layerfs Workspaces, sandbox-1/unk/work run a daemon of lab
+  const names = P.runningSandboxesOf('lab', [
+    { name: 'host', state: 'ready', live: true, stores: ['lab'], projects: ['lab/layerfs'], mounts: [{ project: 'lab/layerfs' }, { project: 'lab/layerfs' }], workspaces: 2 },
+    { name: 'sandbox-1', state: 'ready', stores: ['lab'], workspaces: 0 },
+    { name: 'unk', state: 'ready', live: null, stores: ['lab'] },
+    { name: 'work', state: 'ready', stores: ['build', 'lab'] },
+    { name: 'unk-l', state: 'ready', stores: ['unk'] },
+    { name: 'gone', state: 'ready', live: false, stores: ['lab'] },
+    { name: 'broken', state: 'broken', stores: ['lab'] },
+    { name: 'old', state: 'running', project: 'lab/app' },
+  ])
+  assert.deepEqual(names, ['host', 'old', 'sandbox-1', 'unk', 'work'])
+  assert.deepEqual(P.runningSandboxesOf('lab', null), [])
+})
+
 test('commit totals say whether every ledger finished, and the file figure marks a cut walk', () => {
   assert.deepEqual(P.commitTotal([project('a', { totals: totals(3, 1) }), project('b', { totals: totals(4, 1) })]), { commits: 7, complete: true, refused: null })
   assert.deepEqual(P.commitTotal([project('a', { totals: totals(3, 1), partial: true })]), { commits: 3, complete: false, refused: null })

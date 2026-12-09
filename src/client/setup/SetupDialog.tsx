@@ -343,6 +343,7 @@ function MachinesSection({ usable, view, rows, os, error, t, tm, tw, recheck }: 
   if (rows.length === 0) return <p className={dialog.notice}>{t('machinesNone')}</p>
   return (
     <div className={css.rows}>
+      <p className={dialog.notice} data-machine-types-note="">{t('machineTypesNote')}</p>
       {rows.map((row) => <PlatformLine key={row.platform} row={row} os={os} open={open === row.platform} onOpen={(on) => setOpen(on ? row.platform : null)} t={t} tm={tm} tw={tw} recheck={recheck} />)}
     </div>
   )

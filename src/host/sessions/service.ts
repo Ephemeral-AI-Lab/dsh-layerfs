@@ -795,6 +795,9 @@ export class LayerfsSessions extends Service {
         if (error?.code === 'NotFound') return undefined
         const machine = attempt === 0 ? machineStartFix(error?.fix) : null
         if (!machine) throw error
+        // power stays manual: a stopped machine is never started here, only a running one's worker replaced
+        const record: any = await this.lfs.machine.get(machine).catch(() => null)
+        if (!record || record.state === 'stopped') throw error
         this.ctx.logger('layerfs').info('sandbox %s: following its fix, layerfs machine start %s', sandbox, machine)
         await this.lfs.machine.start(machine)
       }

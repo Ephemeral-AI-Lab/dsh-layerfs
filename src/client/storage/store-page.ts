@@ -155,17 +155,51 @@ export function orderProjects(projects: readonly StoreProject[], order: ProjectO
   return shown.sort((a, b) => at(b) - at(a) || byName(a, b))
 }
 
-/** Sandboxes of this Store's projects whose daemon runs now (`live` true, or running state when `live` is not reported), per project name. */
+/** Sandboxes of this Store's projects whose daemon runs now (`live` true, or a ready/running record when `live` is not reported), per project name. */
 export function runningByProject(store: string, sandboxes: readonly { project: string | null, state?: string, live?: boolean | null }[] | null | undefined): Map<string, number> {
   const counts = new Map<string, number>()
   for (const b of sandboxes ?? []) {
     if (!b.project || !b.project.startsWith(`${store}/`)) continue
-    const running = b.live === true || (b.live === undefined && b.state === 'running')
+    // 2.0 calls a running Sandbox `ready` (1.x said `running`)
+    const running = b.live === true || (b.live === undefined && (b.state === 'ready' || b.state === 'running'))
     if (!running) continue
     const name = b.project.slice(store.length + 1)
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   return counts
+}
+
+/** A listed Sandbox as the Store page counts it (the machines view's row). */
+export interface CountedSandbox {
+  name: string
+  state?: string
+  live?: boolean | null
+  /** The Stores its daemons serve (records layout 4). */
+  stores?: readonly string[] | null
+  /** Its Workspaces' projects (`<store>/<project>`), as the view lists them. */
+  projects?: readonly string[] | null
+  /** A count in the machines view, or rows naming their project. */
+  workspaces?: number | readonly { project?: string | null }[] | null
+  mounts?: readonly { project?: string | null }[] | null
+  /** An earlier build's one project. */
+  project?: string | null
+}
+
+/**
+ * The Sandboxes that run now and hold this Store: a daemon of it, or a Workspace of one of its
+ * projects (records layout 4 binds a Sandbox to no project, so `project` alone counted none).
+ * Running is the Sandboxes tab's: `ready` (or 1.x `running`) and not seen ended (`live` false).
+ * Names, sorted; each Sandbox once however many of the Store's projects it holds.
+ */
+export function runningSandboxesOf(store: string, sandboxes: readonly CountedSandbox[] | null | undefined): string[] {
+  const out = new Set<string>()
+  for (const b of sandboxes ?? []) {
+    if (!(b.state === 'ready' || b.state === 'running') || b.live === false) continue
+    const projects = [...(b.projects ?? []), ...(Array.isArray(b.workspaces) ? b.workspaces : []).map((w) => w?.project), ...(b.mounts ?? []).map((m) => m?.project), b.project]
+    const held = (b.stores ?? []).includes(store) || projects.some((p) => typeof p === 'string' && p.startsWith(`${store}/`))
+    if (held) out.add(b.name)
+  }
+  return [...out].sort()
 }
 
 /**

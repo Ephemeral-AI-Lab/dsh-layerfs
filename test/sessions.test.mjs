@@ -741,7 +741,10 @@ test('a Sandbox refused for an outdated worker follows only `machine start <m>`,
   let upgraded = false
   const outdated = () => Object.assign(new Error('the worker on vm is of another build'), { code: 'Unavailable', fix: 'layerfs machine start vm' })
   const f = sessions({ state, layerfsRoot: root, lfs: {
-    machine: { start: async (name) => { calls.push(['machine.start', name]); upgraded = true; return { outcome: 'upgraded', sandboxes: ['box'] } } },
+    machine: {
+      get: async (name) => ({ machine: name, state: 'broken', reason: 'outdated' }),
+      start: async (name) => { calls.push(['machine.start', name]); upgraded = true; return { outcome: 'upgraded', sandboxes: ['box'] } },
+    },
     sandbox: {
       get: async (name) => { calls.push(['get', name]); if (!upgraded) throw outdated(); return { sandbox: name, state: 'ready', workspaces: [] } },
       remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
@@ -754,6 +757,22 @@ test('a Sandbox refused for an outdated worker follows only `machine start <m>`,
     await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
     assert.deepEqual(calls, [['get', 'box'], ['machine.start', 'vm'], ['get', 'box'], ['mount', 'box', 'saved-branch']])
     assert.equal(f.state().sessions.live.state, 'bound')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a Sandbox refused with `machine start <m>` on a stopped machine is the answer: power stays manual', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-stopped-rebind-'))
+  const state = S.initialState(), calls = []
+  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
+  const f = sessions({ state, layerfsRoot: root, lfs: {
+    machine: { get: async (name) => ({ machine: name, state: 'stopped' }), start: async (name) => { calls.push(['machine.start', name]) } },
+    sandbox: { get: async () => { throw Object.assign(new Error('vm is stopped'), { code: 'Unavailable', fix: 'layerfs machine start vm' }) } },
+  } })
+  f.s.ctx.get = () => undefined
+  f.s.ctx.workingDirectory = { get: () => root }
+  try {
+    await assert.rejects(f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }), { code: 'Unavailable' })
+    assert.deepEqual(calls, [], 'a stopped machine is never started')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 

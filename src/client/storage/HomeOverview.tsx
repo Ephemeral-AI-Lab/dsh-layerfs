@@ -32,7 +32,7 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { compareNeeds, visibleFailures } from './home-notices.ts'
+import { compareNeeds, storeGone, visibleFailures } from './home-notices.ts'
 import { storeTrouble } from './HomeCards.tsx'
 import { Signal } from './Signal.tsx'
 import type { StorageT } from './locale.ts'
@@ -157,7 +157,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
 
   // ---------- what needs you, most pressing first ----------
   const needs: Need[] = []
-  const failures = visibleFailures(props.jobs, view.stores, props.dismissed)
+  const failures = visibleFailures(props.jobs, view.stores, props.dismissed, now)
   for (const j of failures) {
     // the card's word is how the job ended; LayerFS's own words are the tip (UI rule: no raw errors on cards);
     // its fix line, where the page runs it, is the one action, else Retry
@@ -166,7 +166,10 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     const { holders: [holder], tip } = jobEnd(j, fleet?.sandboxes ?? [], t, fixes ? (line) => fixes.tip(line) : undefined)
     needs.push({
       key: `job:${j.id}`, tone: 'danger',
-      title: <StoreLink name={j.store} onOpen={props.onOpen}>{endedWords(j, t, bytes)}</StoreLink>,
+      // a failed restore whose Store does not exist names that, and opens no page (there is none)
+      title: storeGone(j, view.stores)
+        ? <span data-store-gone={j.store}>{endedWords(j, t, bytes)} · {t('jobStoreGone', { store: j.store })}</span>
+        : <StoreLink name={j.store} onOpen={props.onOpen}>{endedWords(j, t, bytes)}</StoreLink>,
       detail: <>{tip}<br />{ago(j.ended, now, t as Translate)}</>,
       action: fix && fixes ? { label: fixes.label(fix), run: () => fixes.run(fix) }
         : holder ? { label: t('jobOpenSandbox', { name: holder.name }), run: () => props.onOpen(holderTab(holder)) }

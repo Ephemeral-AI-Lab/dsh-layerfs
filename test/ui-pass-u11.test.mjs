@@ -155,6 +155,7 @@ const START_SITES = {
   'src/host/routes/machines.ts': 'the POST /api/machines/<m>/start route',
   'src/host/routes/projects.ts': 'a Sandbox create that asks for it (`start: true`; no page sends it)',
   'src/shared/doctor.ts': 'a fix\'s kind (classification): sends nothing',
+  'src/host/sessions/service.ts': 'a session\'s mount following a Sandbox refusal\'s exact `machine start <m>` fix on a machine that runs (an outdated worker replaced in place, Sandboxes kept, LayerFS a450128120); never a stopped machine',
 }
 const START = [/\/api\/machines\/\$\{[^}]*\}\/(start|restart)`/g, /kind: 'start'/g, /startMachine\(/g, /machine\.start\(/g, /\['machine', 'start'/g]
 

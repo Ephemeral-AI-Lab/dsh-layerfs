@@ -327,7 +327,7 @@ test('F11: a failed job\'s notice goes after a later success on its Store, or wh
   assert.equal(M.sm.failureSuperseded(failed, [failed, { id: 'b', kind: 'compact', store: 's', ended: 5, error: null }], stores), false, 'an earlier success does not')
   assert.equal(M.sm.failureSuperseded(failed, [failed, { id: 'b', kind: 'backup', store: 's', ended: 20, error: null }], stores), false, 'another kind does not')
   assert.equal(M.sm.failureSuperseded(failed, [failed], []), true, 'its Store removed')
-  assert.match(src('src/client/storage/HomeOverview.tsx'), /visibleFailures\(props\.jobs, view\.stores, props\.dismissed\)/)
+  assert.match(src('src/client/storage/HomeOverview.tsx'), /visibleFailures\(props\.jobs, view\.stores, props\.dismissed, now\)/)
 })
 
 test('F10: an in-use compaction is a word, its holders as the tip and Open <Sandbox>; never "failed in mark" or a raw refusal', () => {
@@ -397,7 +397,7 @@ test('F14: a stats read from before the machine\'s last start is not shown as it
     setTimeout(() => {
       assert.ok(reads > before, 'refresh polled now')
       poller.dispose()
-      assert.match(src('src/client/machines/controller.ts'), /status: 'success', endedAt: Date\.now\(\) \}\)\)\n\s+\/\/ a started machine's facts changed: read its stats now \(F14\)\n\s+this\.metrics\.refresh\(\)/)
+      assert.match(src('src/client/machines/controller.ts'), /status: 'success', endedAt: Date\.now\(\), \.\.\.\(result \? \{ result \} : \{\}\) \}\)\)\n\s+\/\/ a started machine's facts changed: read its stats now \(F14\)\n\s+this\.metrics\.refresh\(\)/)
       assert.match(src('src/client/machines/MachineStats.tsx'), /sinceStart\(statsReadOf\(snapshot, m\.name\), startedAt\)/)
       resolve()
     }, 10)
