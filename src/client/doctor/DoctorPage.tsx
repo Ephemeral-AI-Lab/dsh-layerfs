@@ -285,7 +285,7 @@ export function DoctorPage({ api, t, ts, refreshKey = 0 }: {
   refreshKey?: number
 }): ReactNode {
   return (
-    <Page wide label={t('healthTitle')}>
+    <Page label={t('healthTitle')}>
       <DoctorBody api={api} t={t} ts={ts} refreshKey={refreshKey} />
     </Page>
   )

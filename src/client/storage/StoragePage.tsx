@@ -540,7 +540,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
       const s = view?.stores.find((x) => x.name === name)
       if (!view) return <Page label={t('title')}><Loading label={t('readingStores')} /></Page>
       return (
-        <Page wide label={t('title')}>
+        <Page label={t('title')}>
           <StorePage refreshKey={pageRefresh} name={name} view={view} t={t} api={api} doctorT={doctorT} now={now} job={cardJob(jobs, name, dismissed, now)} jobs={jobs.filter((j) => j.store === name)}
             catalog={catalog} on={s ? actionsFor(s) : undefined} onOpenProject={(key) => open(`project:${key}`)} onOpen={open}
             onListBucket={listBucket} listingBucket={listingAll ? '*' : listing} onReconnect={reconnect} />
@@ -551,7 +551,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
       const key = id.slice(8)
       const store = key.slice(0, key.indexOf('/'))
       return (
-        <Page wide label={t('title')}>
+        <Page label={t('title')}>
           <ProjectPage refreshKey={pageRefresh} api={api} t={t} map={map} project={key} store={view?.stores.find((x) => x.name === store)} onDialog={setDialog} onOpenStore={(store) => open(`store:${store}`)}
             onRemoved={() => { reload(); reloadCatalog(); close(id) }} />
         </Page>

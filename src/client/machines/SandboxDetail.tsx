@@ -58,7 +58,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
   // neither the list row nor sandbox.get knows it (yet): nothing to draw a head from
   if ((!info && !listed) || wrong) {
     return (
-      <Page wide label={name}>
+      <Page label={name}>
         <PageHead title={name} icon={<SandboxGlyph size={22} />}
           actions={!wrong ? <SandboxMenu name={name} op={listed?.op} closing={closing} onDeleted={() => go({ kind: 'machine', name: machine })} /> : undefined} />
         {wrong
@@ -105,7 +105,7 @@ export function SandboxDetail({ machine, name, go, refreshKey }: { refreshKey?: 
   }
 
   return (
-    <Page wide label={name}>
+    <Page label={name}>
       <SandboxHeader
         name={name}
         machine={machine}

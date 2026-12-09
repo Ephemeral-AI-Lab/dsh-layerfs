@@ -64,7 +64,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
   const label = name
   if (!view) {
     return (
-      <Page wide label={label}>
+      <Page label={label}>
         <PageHead title={label} />
         {read.status === 'error'
           ? <MachineError error={read.error} title={t('readMachinesFailed')} onRetry={reload} />
@@ -90,7 +90,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
   }
   if (!m) {
     return (
-      <Page wide label={label}>
+      <Page label={label}>
         <PageHead title={label} />
         <MachineEmpty icon={<MachinesGlyph size={22} />} title={t('noSuchMachine', { name })} body={t('noSuchMachineBody')}
           action={<Button variant="outline" size="sm" onClick={() => go({ kind: 'board' })}>{t('backToMachines')}</Button>} />
@@ -347,7 +347,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     </div>
   ) : null
   return (
-    <Page wide label={name}>
+    <Page label={name}>
       {/* the head (name, kind, free disk, count) is the Overview's; every other tab keeps the whole page */}
       {tab !== 'overview' && <h1 className={css.srOnly}>{host ? hostTitle : name}</h1>}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
