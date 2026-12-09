@@ -860,6 +860,11 @@ test('sandbox-images Stage 1: a worker of another LayerFS build is WorkerOutdate
     assert.equal(kept.stale.code, 'WorkerOutdated')
     assert.deepEqual(R.machinesModule.staleOf(new Refusal('Unavailable', 'machine lima1 is stopped'), 1), { at: 1, code: 'Unavailable', message: 'machine lima1 is stopped' })
     assert.equal(R.machinesModule.staleOf(new Refusal('Busy', 'replace its worker later'), 1).code, 'Busy', 'only Unavailable')
+    // one root, one build: the refusal's kind, not its words or fix: the hello mismatch's detail, or reason outdated
+    const otherBuild = 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with this CLI replaces it (closes its Sandboxes)'
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', otherBuild, { worker: { bundle: '99f9a742ab65' }, expected: { bundle: 'c0ffee' } }), 1).code, 'WorkerOutdated')
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'outdated' }), 1).code, 'WorkerOutdated')
+    assert.equal(R.machinesModule.staleOf(new Refusal('Unavailable', 'lima1 cannot be reached', { reason: 'not_answering' }), 1).code, 'Unavailable')
     assert.deepEqual(f.logs, [])
   } finally { f.close() }
 })

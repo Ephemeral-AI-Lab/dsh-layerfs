@@ -841,12 +841,29 @@ export function heldWords(held: { stores: number }): Words {
 }
 
 /**
+ * A machine a person's Start with this app's build repairs: `broken` because
+ * its worker is of another build (`outdated`), does not answer
+ * (`not_answering`) or failed (`failed`). Keyed on LayerFS's reason, never on
+ * its `fix`: LayerFS gives no runnable fix for these (the start replaces the
+ * worker and closes every Sandbox on the machine), so the page offers the
+ * person-clicked "Start with this build" and never runs it on its own. Not a
+ * record no start repairs (no vm_name: {@link recordOutdated}; unreadable:
+ * {@link unreadableRecord}).
+ */
+export const startsWithBuild = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix' | 'platform'>): boolean =>
+  m.state === 'broken' && ['outdated', 'not_answering', 'failed'].includes(m.reason ?? '') && !recordOutdated(m) && !unreadableRecord(m) && !(m.reason === 'outdated' && removesRecord(m.fix))
+
+/** A LayerFS fix that removes a record (alone or after Stores, for any machine): on an `outdated` machine, a record with no vm_name, which no start repairs. */
+const removesRecord = (fix: string | null | undefined): boolean => { const k = runnableFix(fix ?? '')?.kind; return k === 'removeMachine' || k === 'removeStore' || k === 'chain' }
+
+/**
  * A VM or worker LayerFS cannot reach: `broken` with a reason a start or a
- * restart repairs (`not_answering`, `outdated`, `unreachable`, `engine_down`,
- * `missing`). Its `fix` says how; {@link fixAction} says what the page runs.
+ * restart repairs (`not_answering`, `outdated`, `failed`, `unreachable`,
+ * `engine_down`). Its `fix` says how when LayerFS gives one; {@link fixAction}
+ * says what the page runs.
  */
 export const workerDown = (m: MachineInfo, _live?: MachineLive): boolean =>
-  m.state === 'broken' && ['not_answering', 'outdated', 'unreachable', 'engine_down'].includes(m.reason ?? '') && !recordOutdated(m)
+  m.state === 'broken' && (['unreachable', 'engine_down'].includes(m.reason ?? '') || startsWithBuild(m))
 
 /**
  * A machine whose VM or container is gone (LayerFS reason `missing`, fix
@@ -901,6 +918,8 @@ export function fixAction(m: MachineInfo): FixAction | null {
   if (commands.length === 2 && word(commands[0]!, 'stop', true) && word(commands[1]!, 'start')) return { kind: 'forced', sandboxes: heldSandboxes(m), line }
   // a chain about this very machine (its last step removes it): run step by step, never "Run diagnostics" (UI pass 3 R FAIL 1)
   if (commands.length > 1 && runnableFix(line)?.kind === 'chain' && removesMachine(runnableFix(line)) === m.name) return { kind: 'chain', line }
+  // a worker of another build, not answering or failed: the person-clicked Start with this build, whatever the fix says (LayerFS gives none)
+  if (startsWithBuild(m)) return { kind: 'start' }
   return line ? { kind: 'copy', line } : null
 }
 

@@ -113,7 +113,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
     const busy = pending !== null
     const words = pending === 'start' || pending === 'restart' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : fix.kind === 'check' ? t('fixCheck') : t('restartWorker')
     const title = fix.kind === 'forced' ? t(fix.sandboxes === 1 ? 'fixForcedOneTip' : 'fixForcedTip', { n: String(fix.sandboxes) })
-      : fix.kind === 'check' ? t('fixCheckTitle', { name: m.name }) : m.fix ? t('fixCopyTitle', { fix: m.fix }) : t('restartWorkerTitle', { name: m.name })
+      : fix.kind === 'check' ? t('fixCheckTitle', { name: m.name }) : fix.kind === 'start' || fix.kind === 'restart' || !m.fix ? t('restartWorkerTitle', { name: m.name }) : t('fixCopyTitle', { fix: m.fix })
     const act = () => {
       if (fix.kind === 'check') { void recheck(); return }
       if (fix.kind === 'restart') void run('restart', { kind: 'restart', name: m.name, platform: m.platform })

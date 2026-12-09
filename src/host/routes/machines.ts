@@ -150,8 +150,27 @@ const isoOf = (value: unknown): string | null => {
   return null
 }
 
-/** LayerFS's `Unavailable` for a machine whose worker runs another LayerFS build ("is of another build", "replace its worker"). */
+/** Older LayerFS builds' words for a worker of another build, when the refusal carries no kind ("is of another build", "replace its worker"). */
 const WORKER_OUTDATED = /another build|replace its worker|outdated/i
+
+/**
+ * Whether a LayerFS refusal says the machine's worker is of another build,
+ * keyed on its kind: `Unavailable` whose `detail` carries `reason: outdated`,
+ * or names both sides of the hello mismatch (`worker` and `expected`, what
+ * LayerFS's other-build refusal keeps: "M runs build OLD; `layerfs machine
+ * start M` with this CLI replaces it"); older builds' words as the fallback.
+ * Never keyed on `fix` (LayerFS gives none for it).
+ */
+export function workerOfOtherBuild(error: any): boolean {
+  if (error?.code !== 'Unavailable') return false
+  const d = error?.detail
+  if (d && typeof d === 'object') {
+    if (d.reason === 'outdated') return true
+    if (d.worker != null && d.expected != null) return true
+  }
+  const message = error instanceof Error ? error.message : typeof error?.message === 'string' ? error.message : ''
+  return WORKER_OUTDATED.test(message)
+}
 
 /**
  * Why a machine.images read failed, as the answer's `stale` (§4.1): the
@@ -163,7 +182,7 @@ export function staleOf(error: any, at: number): { at: number, code: string, mes
   const message = error instanceof Error ? error.message : typeof error?.message === 'string' ? error.message : String(error)
   const code = typeof error?.code === 'string' ? error.code : 'Unknown'
   const fix = typeof error?.fix === 'string' && error.fix ? error.fix : null
-  return { at, code: code === 'Unavailable' && WORKER_OUTDATED.test(message) ? 'WorkerOutdated' : code, message, ...(fix ? { fix } : {}) }
+  return { at, code: workerOfOtherBuild(error) ? 'WorkerOutdated' : code, message, ...(fix ? { fix } : {}) }
 }
 
 /** An image's name (§5.1.1): the ref ending `:latest` if it has one (what people pick), else its first ref. */
