@@ -6,9 +6,9 @@
 // continues it on the same branch. Then: a session opened in B by id alone is
 // imported by the session persistence row, and a folder session (no project)
 // is never stored, so B cannot see it.
-// Isolated: fresh Store/project names per run, the folder turn in a NEW Scratch
-// session (a reused server's Scratch workspace may still select an older session,
-// e.g. after e2e-sessions --keep), and cleanup in `finally`, failed runs included.
+// Isolated: fresh Store/project names per run, the folder turn in a Scratch session
+// with any project placement cleared (a reused server's Scratch blank may still be
+// placed, e.g. after e2e-sessions --keep), and cleanup in `finally`, failed runs included.
 //   A_DIR=<dev dir A> B_DIR=<dev dir B> node test/e2e-store-import.mjs
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -162,8 +162,18 @@ try {
   step('A: a folder session (Scratch workspace); it is never stored, so B cannot see it')
   await A.op('sessions.prepareScratch')
   await A.page.waitForTimeout(1500)
-  // a NEW session in the Scratch workspace: never whichever session happens to be selected
-  const ts = await runTurn(A.page, { workspace: 'Scratch', message: 'bash: echo sx > sx.txt' })
+  // A session in the Scratch workspace, never whichever session happens to be selected. DSH reuses
+  // a workspace's blank (never-run) session, and on a reused server that blank may still carry a
+  // project placement (e.g. one left by e2e-sessions --keep): clear it before the folder turn.
+  const newScratch = A.page.locator('button[aria-label="New session in Scratch"]').first()
+  await newScratch.locator('xpath=ancestor::*[@role="treeitem"][1]').hover({ timeout: 2000 }).catch(() => {})
+  await newScratch.click({ force: true })
+  await A.page.waitForTimeout(800)
+  const scratchId = await A.page.evaluate(() => window.__dshLayerfs?.selectedSessionId?.())
+  assert.ok(scratchId && ![sid, xid].includes(scratchId), 'a Scratch session is selected')
+  await A.op('sessions.choose', { sessionId: scratchId, project: null })
+  const ts = await runTurn(A.page, { message: 'bash: echo sx > sx.txt', newSession: false })
+  assert.equal(ts.sessionId, scratchId, 'the folder turn ran in that session')
   assert.ok(ts.ok, ts.error)
   assert.ok(ts.sessionId && ![sid, xid].includes(ts.sessionId), 'the folder turn ran in a fresh session')
   madeSessions.push(ts.sessionId)
