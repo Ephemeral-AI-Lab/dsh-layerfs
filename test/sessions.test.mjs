@@ -701,14 +701,14 @@ test('force-stopped machines invalidate only their mounts while preserving sessi
   assert.deepEqual(f.state().checkpoints, state.checkpoints)
 })
 
-test('a session recreates its force-stopped gone Sandbox on the retained branch', async () => {
+test('a broken Sandbox is never removed: its reason and fix are the answer, and nothing is mounted', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-force-rebind-'))
   const state = S.initialState(), calls = []
   state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
   const f = sessions({ state, layerfsRoot: root, lfs: {
     sandbox: {
-      // 2.0: a Sandbox whose daemon is gone reads broken (lost)
-      get: async (name) => ({ sandbox: name, state: 'broken', reason: 'lost', workspaces: [] }),
+      // 2.0: a Sandbox whose daemon is gone reads broken (lost); its fix is `sandbox remove`
+      get: async (name) => ({ sandbox: name, state: 'broken', reason: 'lost', fix: `layerfs sandbox remove ${name}`, workspaces: [] }),
       remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
       create: async (...args) => { calls.push(['create', ...args]); return { ok: true } },
     },
@@ -717,11 +717,100 @@ test('a session recreates its force-stopped gone Sandbox on the retained branch'
   f.s.ctx.get = () => undefined
   f.s.ctx.workingDirectory = { get: () => root }
   try {
-    await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
-    assert.deepEqual(calls, [['remove', 'box'], ['create', 'st/p', 'box', { machine: 'vm' }], ['mount', 'box', 'saved-branch']])
-    assert.equal(f.state().sessions.live.state, 'bound')
+    await assert.rejects(f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }), (error) => {
+      assert.equal(error.code, 'Unavailable')
+      assert.equal(error.fix, 'layerfs sandbox remove box')
+      assert.match(error.message, /Sandbox box is broken \(lost\).*Nothing was removed.*layerfs sandbox remove box/)
+      return true
+    })
+    assert.deepEqual(calls, [], 'no remove, create or mount')
+    assert.equal(f.state().sessions.live.state, 'failed')
+    assert.match(f.state().sessions.live.error, /Nothing was removed/)
     assert.equal(f.state().sessions.live.branch, 'saved-branch')
   } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a Sandbox refused for an outdated worker follows only `machine start <m>`, then mounts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-upgrade-rebind-'))
+  const state = S.initialState(), calls = []
+  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
+  let upgraded = false
+  const outdated = () => Object.assign(new Error('the worker on vm is of another build'), { code: 'Unavailable', fix: 'layerfs machine start vm' })
+  const f = sessions({ state, layerfsRoot: root, lfs: {
+    machine: { start: async (name) => { calls.push(['machine.start', name]); upgraded = true; return { outcome: 'upgraded', sandboxes: ['box'] } } },
+    sandbox: {
+      get: async (name) => { calls.push(['get', name]); if (!upgraded) throw outdated(); return { sandbox: name, state: 'ready', workspaces: [] } },
+      remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
+    },
+    workspace: { mount: async (name, branch) => { calls.push(['mount', name, branch]); return { workspace: 'box:main', commit: 'saved' } } },
+  } })
+  f.s.ctx.get = () => undefined
+  f.s.ctx.workingDirectory = { get: () => root }
+  try {
+    await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
+    assert.deepEqual(calls, [['get', 'box'], ['machine.start', 'vm'], ['get', 'box'], ['mount', 'box', 'saved-branch']])
+    assert.equal(f.state().sessions.live.state, 'bound')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('safe fixes: only an exact `machine start <m>` and an exact `workspace unmount <ws> --force` are followed', () => {
+  assert.equal(S.machineStartFix('layerfs machine start vm'), 'vm')
+  assert.equal(S.machineStartFix('layerfs machine stop vm && layerfs machine start vm'), null)
+  assert.equal(S.machineStartFix('layerfs machine start vm --force'), null)
+  assert.equal(S.machineStartFix('layerfs sandbox remove box'), null)
+  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount box:main --force', 'box:main'), true)
+  assert.equal(S.forceOnlyUnmountFix("layerfs workspace unmount 'box:main' --force", 'box:main'), true)
+  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount box:main --discard', 'box:main'), false)
+  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount box:main --discard --force', 'box:main'), false)
+  assert.equal(S.forceOnlyUnmountFix('layerfs workspace commit box:main && layerfs workspace unmount box:main --discard --force', 'box:main'), false)
+  assert.equal(S.forceOnlyUnmountFix('layerfs workspace unmount other:main --force', 'box:main'), false)
+})
+
+/** A session bound on `old` whose Workspace must be remounted on `saved-branch`, with unmount answering `answer(options)`. */
+function remounting(answer) {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-remount-'))
+  const state = S.initialState(), calls = []
+  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
+  const f = sessions({ state, layerfsRoot: root, lfs: {
+    sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'box:main', branch: 'old', path: '/x' }] }) },
+    workspace: {
+      unmount: async (ws, options) => { calls.push(['unmount', ws, options]); return answer(options) },
+      mount: async (name, branch) => { calls.push(['mount', name, branch]); return { workspace: 'box:main', commit: 'saved' } },
+    },
+  } })
+  f.s.ctx.get = () => undefined
+  f.s.ctx.workingDirectory = { get: () => root }
+  return { f, calls, root }
+}
+
+test('a remount never discards: Dirty (a gone daemon\'s unsaved overlay) is the answer with LayerFS\'s message and fix', async () => {
+  const { f, calls, root } = remounting(() => { throw Object.assign(new Error('Workspace box:main holds unsaved changes its gone daemon left'), { code: 'Dirty', fix: 'layerfs workspace unmount box:main --discard' }) })
+  try {
+    await assert.rejects(f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }), (error) => {
+      assert.equal(error.code, 'Dirty')
+      assert.equal(error.fix, 'layerfs workspace unmount box:main --discard')
+      assert.match(error.message, /not unmounted, and nothing in it was discarded: Workspace box:main holds unsaved changes .* Fix: layerfs workspace unmount box:main --discard/)
+      return true
+    })
+    assert.deepEqual(calls, [['unmount', 'box:main', {}]], 'one plain unmount: no --discard, no --force, no mount')
+    assert.match(f.state().sessions.live.error, /nothing in it was discarded/)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a remount follows a Busy refusal\'s plain `--force` fix once, and never one that names --discard', async () => {
+  let r = remounting((options) => {
+    if (options.force) return { ok: true }
+    throw Object.assign(new Error('the mount point is still attached'), { code: 'Busy', fix: 'layerfs workspace unmount box:main --force' })
+  })
+  try {
+    await r.f.s.ensureBound({ id: 'live', session: session('live', { cwd: r.root }) })
+    assert.deepEqual(r.calls, [['unmount', 'box:main', {}], ['unmount', 'box:main', { force: true }], ['mount', 'box', 'saved-branch']])
+  } finally { rmSync(r.root, { recursive: true, force: true }) }
+  r = remounting(() => { throw Object.assign(new Error('a process holds the mount'), { code: 'Busy', fix: 'layerfs workspace commit box:main && layerfs workspace unmount box:main --discard --force' }) })
+  try {
+    await assert.rejects(r.f.s.ensureBound({ id: 'live', session: session('live', { cwd: r.root }) }), { code: 'Busy' })
+    assert.deepEqual(r.calls, [['unmount', 'box:main', {}]])
+  } finally { rmSync(r.root, { recursive: true, force: true }) }
 })
 
 test('opening project history hydrates local context without activating execution', async () => {
