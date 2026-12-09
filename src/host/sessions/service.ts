@@ -788,7 +788,6 @@ export class LayerfsSessions extends Service {
     const { project, sandbox, branch, sessionId } = binding as Required<Binding>
     const handle = `${sandbox}:${WS_NAME}`
     const onHost = isHostName(binding.machine ?? HOST_MACHINE)
-    if (onHost) await this.ctx.layerfs.ensureHostDaemon()
     const environments = featuresOf(await this.ctx.layerfs.discovery?.().catch(() => null)).sandboxEnvironments
     let observed: any
     try { observed = await sandboxWorkspaces(this.lfs, sandbox) } catch (error: any) {

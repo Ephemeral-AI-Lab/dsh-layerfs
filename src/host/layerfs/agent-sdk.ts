@@ -52,7 +52,10 @@ export function findSdk(dir: string | null | undefined, commit: string | null | 
 }
 
 export interface ManagedSdkOptions {
-  root: string; sdk: InstalledSdk; home: string; bundle?: string | null; cacheHome?: string | null
+  root: string; sdk: InstalledSdk; home: string
+  /** The build folder of the pinned CLI (`bin/layerfs-daemon`, `bundle/linux-<arch>/`): the SDK runs that build's host daemon and bundle (`LAYERFS_BUILD`). */
+  build?: string | null
+  cacheHome?: string | null
   /** `<state>/trace/outputs`: where a tagged call's output record goes; without it outputs are not kept. */
   outputs?: string | null
   /** Output store bounds (tests). */
@@ -67,7 +70,7 @@ export function managedSdk(options: ManagedSdkOptions): string {
   const file = join(options.root, 'bin', 'sdk.mjs')
   const config = {
     entry: pathToFileURL(options.sdk.entry).href, addon: options.sdk.addon, commit: options.sdk.commit,
-    root: rootOf(options.home), bundle: options.bundle ?? null, cacheHome: options.cacheHome ?? null,
+    root: rootOf(options.home), build: options.build ?? null, cacheHome: options.cacheHome ?? null,
     outputs: options.outputs ?? null, families: SDK_FAMILIES,
     max: OUTPUT_MAX, bounds: options.outputBounds ?? DEFAULT_BOUNDS,
   }
@@ -102,10 +105,11 @@ export const sdkDigest = (file: string): string => createHash('sha256').update(r
 // The module body. Self-contained: it runs in the agent's own Node process.
 const BODY = String.raw`
 if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('The LayerFS Node SDK needs Node 22 or later; this is Node ' + process.versions.node);
-// The library reads its root (the home is found in it), bundle and addon from the environment.
+// The library reads its root (the home is found in it), build folder and addon from the environment.
+// Node is not a LayerFS CLI, so LAYERFS_BUILD names the build whose host daemon and Linux bundle it runs.
 process.env.LAYERFS_ROOT = config.root;
 process.env.LAYERFS_NATIVE = config.addon;
-if (config.bundle) process.env.LAYERFS_BUNDLE = config.bundle;
+if (config.build) process.env.LAYERFS_BUILD = config.build;
 if (config.cacheHome) process.env.XDG_CACHE_HOME = config.cacheHome;
 delete process.env.LAYERFS_LOGS_TAG;
 let identity; try { identity = JSON.parse(process.env.DSH_LAYERFS_TRACE_CONTEXT || 'null') } catch {}

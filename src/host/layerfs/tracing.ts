@@ -508,7 +508,7 @@ export function mergeInvocations(local: unknown, incoming: unknown): any[] {
 export function traceEnvironment(identity: TraceIdentity): string { return JSON.stringify(identity) }
 
 export interface ManagedCliOptions {
-  root: string; cli: string; home: string; bundle?: string | null; cacheHome?: string | null
+  root: string; cli: string; home: string; cacheHome?: string | null
   /** `<state>/trace/outputs`: a tagged call's output goes to its `raw/`; without it outputs are not kept. */
   outputs?: string | null
 }
@@ -534,7 +534,7 @@ export function managedCli(options: ManagedCliOptions): string {
   const outputs = options.outputs ?? null
   mkdirSync(join(options.root, 'bin'), { recursive: true })
   if (outputs) mkdirSync(outputs, { recursive: true, mode: 0o700 })
-  writeIfChanged(file, nativeWrapper({ cli: options.cli, home: options.home, bundle: options.bundle ?? null, cacheHome: options.cacheHome ?? null, raw: outputs ? join(outputs, RAW_DIR) : null }))
+  writeIfChanged(file, nativeWrapper({ cli: options.cli, home: options.home, cacheHome: options.cacheHome ?? null, raw: outputs ? join(outputs, RAW_DIR) : null }))
   chmodSync(file, 0o700)
   return file
 }
@@ -558,13 +558,12 @@ function writeIfChanged(path: string, text: string): void {
  * path exports `LAYERFS_AUTHOR` first: `dsh_<sessionId>` from the trace context,
  * else `dsh-admin` (author.ts `authorFor`).
  */
-export function nativeWrapper(o: { cli: string, home: string, bundle: string | null, cacheHome: string | null, raw: string | null }): string {
+export function nativeWrapper(o: { cli: string, home: string, cacheHome: string | null, raw: string | null }): string {
   return [
     '#!/bin/bash',
     '# dsh-layerfs managed LayerFS CLI. Generated; do not edit.',
     'umask 077',
     `export LAYERFS_ROOT=${shellQuote(rootOf(o.home))}`,
-    ...(o.bundle ? [`export LAYERFS_BUNDLE=${shellQuote(o.bundle)}`] : []),
     ...(o.cacheHome ? [`export XDG_CACHE_HOME=${shellQuote(o.cacheHome)}`] : []),
     'unset LAYERFS_LOGS_TAG',
     `cli=${shellQuote(o.cli)}`,

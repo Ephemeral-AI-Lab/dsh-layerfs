@@ -1058,22 +1058,26 @@ export interface MachineStartup {
   status: 'running' | 'success' | 'failed' | 'uncertain'
   stages: StartupStage[]
   error?: unknown
-  /** What a finished start said beyond `ok` (its message), when anything. */
+  /** What a finished start said beyond `ok` (its message, the Sandboxes it closed), when anything. */
   result?: StartResult
 }
 
 /**
- * What a finished `machine start` said beyond `ok`: its `message`, shown as words only. The
- * answer's other fields are not built on (LayerFS is changing what a start that replaces a worker
- * reports, owner 2026-12-09), so nothing here reads an outcome or a Sandbox list.
+ * What a finished `machine start` said beyond `ok`: its `message` and `closed` (the Sandboxes a
+ * start that replaced the worker closed), shown as words only; never an outcome.
  */
-export interface StartResult { message: string }
+export interface StartResult { message: string, closed: string[] }
 
-/** The message of a `machine start` answer, or undefined when it has none. */
+/**
+ * The message of a `machine start` answer and the Sandboxes it closed (`closed`: a worker of
+ * another build, a dead or a stopped one was replaced, LayerFS one-root §3.1), or undefined when
+ * it says neither.
+ */
 export function startResult(answer: unknown): StartResult | undefined {
   const a = answer && typeof answer === 'object' ? answer as Record<string, unknown> : {}
   const message = typeof a.message === 'string' ? a.message.trim() : ''
-  return message ? { message } : undefined
+  const closed = Array.isArray(a.closed) ? a.closed.filter((s): s is string => typeof s === 'string' && s !== '') : []
+  return message || closed.length ? { message, closed } : undefined
 }
 
 /** A lost reply cannot establish whether the provider changed state. */

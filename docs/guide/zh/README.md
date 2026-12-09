@@ -119,7 +119,7 @@ flowchart TD
 
 | 我想…… | 去这里 | 背后的调用 |
 |---|---|---|
-| 第一次设置 LayerFS，或更换它的运行时或文件夹 | [入口 › 设置 LayerFS](entry-points.md#set-up-layerfs) | `home get`、`home init`、`machine update macos-host` |
+| 第一次设置 LayerFS，或更换它的运行时或文件夹 | [入口 › 设置 LayerFS](entry-points.md#set-up-layerfs) | `home get`、`home init` |
 | 在项目里开始一个对话 | [入口 › 新会话项目控件](entry-points.md#new-session-project-control)，或项目的[会话](project.md#sessions)标签页 | `project get`，然后用 `branch fork` 建会话分支 |
 | 创建项目，或把文件夹导入成项目 | [入口 › 项目对话框](entry-points.md#project-dialog) | `store create`、`project init`、`store move` |
 | 查看项目在任意提交时的样子 | [项目 › 文件](project.md#files)和[历史](project.md#history) | `file list`、`file read`、`commit list`、`commit diff` |

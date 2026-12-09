@@ -1,7 +1,8 @@
 # Two homes: DSH_HOME and LAYERFS_HOME
 
 Status: implementation specification. §2–§6 are built in dsh-layerfs; §7 lists
-what LayerFS itself has to adopt, and §8 the decisions still open.
+what LayerFS itself has to adopt (item 4 answered: builds beside the CLI), and
+§8 the decisions still open.
 
 > Since LayerFS `f83bc8cd8b`, LayerFS has no `LAYERFS_HOME`: callers name a root
 > (`LAYERFS_ROOT`, default `~/.layerfs`) and the home is found in it (the root
@@ -14,16 +15,17 @@ DSH uses LayerFS; it does not contain it. There are two homes, each owned by
 one side:
 
 - **`LAYERFS_HOME`** is LayerFS's. It holds everything any LayerFS client needs:
-  the records (machines, Stores, buckets), the LayerFS programs, and the secrets
-  the records reference. Any client (dsh-layerfs, Connect, the bare CLI) can use
+  the records (machines, Stores, buckets) and the secrets the records
+  reference. It holds no builds: a LayerFS build is a folder the user keeps
+  anywhere, and a CLI runs the daemon and bundle beside itself (§3). Any client (dsh-layerfs, Connect, the bare CLI) can use
   it, and removing a DSH install never breaks it.
 - **`DSH_HOME`** is DSH's. dsh-layerfs keeps only what belongs to this DSH
   install under `$DSH_HOME/layerfs`.
 
 dsh-layerfs changes LayerFS records only through the CLI; it may read them
 (the bucket list, §5). The only files it writes into the LayerFS home itself
-are in `runtime/`, `secret/`, `job/` and `stat/` (§3–§5), folders whose layout
-this spec fixes and LayerFS should adopt (§7). None is named after a client:
+are in `secret/`, `job/` and `stat/` (§4–§5), folders whose layout this spec
+fixes and LayerFS should adopt (§7). It never writes into `runtime/` (§3). None is named after a client:
 any client of the home (dsh-layerfs, Connect, the CLI) uses the same folders.
 
 ## 2. Layout
@@ -33,10 +35,8 @@ LAYERFS_HOME  (default ~/.layerfs)       LayerFS's
   layerfs.json  layerfs.lock             identity and lock (LayerFS)
   machine/  store/  backup/  trace/  log/   records (LayerFS); trace/calls.jsonl is LayerFS's
                                          own call log (#659), read only through `layerfs logs`
-  runtime/<version>-<sha12>/             the LayerFS programs (§3)
-    bin/layerfs
-    bin/layerfs-daemon                   macOS host machine (macos-host)
-    bundle/<platform>/                   Linux bundle: bundle.json, workers, Sandbox image
+  runtime/<version>-<sha12>/             legacy: build folders older dsh-layerfs versions
+                                         copied here (§3); read only, never written or cleaned
   secret/                                (0700) files that file: references name (§4)
     bucket-<name>.key
     pg-<store>--<random>.pw  pg-<store>--<machine>--<random>.pw
@@ -47,6 +47,11 @@ LAYERFS_HOME  (default ~/.layerfs)       LayerFS's
     storage-observations/                Store statistics journals
     project-storage/                     per-project storage ledgers (Stats tab)
 
+<a build folder>/                        anywhere: a release, a build output, ~/layerfs-bundles/<commit>/
+  bin/layerfs                            the CLI dsh's Settings -> Runtime names
+  bin/layerfs-daemon                     the host daemon (macOS)
+  bundle/linux-<arch>/                   Linux bundle: bundle.json, worker, Sandbox daemon, image
+
 DSH_HOME                                 DSH's
   sessions/                              normal DSH sessions (stock)
   layerfs.json                           pointer to the LayerFS folder; dsh-layerfs's own state is
@@ -55,59 +60,69 @@ DSH_HOME                                 DSH's
 
 The LayerFS home's folders are owner-only (0700): LayerFS's `doctor` reports
 anything else as an error. When dsh-layerfs is the first to create the home
-(installing a runtime or saving a key before LayerFS ran), it creates it 0700.
-LayerFS adopts a home that already holds `runtime/` and `secret/`, and its
-`doctor` does not report them (checked against the 2.0 CLI).
+(saving a key before LayerFS ran), it creates it 0700. LayerFS adopts a home
+that already holds `runtime/` and `secret/`, and its `doctor` does not report
+them (checked against the 2.0 CLI).
 
-## 3. The runtime lives in the LayerFS home
+## 3. The runtime is a build folder beside its CLI (not in the home)
 
-The runtime is the LayerFS CLI, the daemon behind the macOS host machine (`macos-host`),
-and the Linux bundle the docker and VM machines start workers from.
+LayerFS "one root, builds beside their CLI" (lab spec `one-root-one-build.md`,
+2026-12-09): a CLI runs the host daemon and the Linux bundle that sit beside it,
+and the home holds records only.
 
-- **One folder per CLI build:** `runtime/<version>-<first 12 hex of the CLI's
-  sha256>/`. Hosts sharing a home can pin different builds; a dirty rebuild of
-  the same commit gets its own folder.
-- **Install on Change.** Machines → LayerFS runtime → Change (`runtime.save`)
-  checks the CLI with discovery, copies the CLI, daemon and bundle into that
-  folder (cloned on APFS, through a temporary sibling then renamed), and pins the
-  copies in `runtime.json`. Paths already inside the folder are kept as they are.
-- **A folder is filled once.** A later install into the same folder must bring
-  the same daemon bytes and the same `bundle.json`; a different one is refused
-  `InvalidInput` and nothing is replaced, since a running machine may use the
-  files. A daemon or bundle not given keeps the folder's.
-- **Choosing a runtime.** The pin is, in order: config `cli`/`daemon`/`bundle`,
-  then `runtime.json`, then `DSH_LAYERFS_CLI`/`DSH_LAYERFS_DAEMON`, then the
-  newest runtime installed in the home (source `home`). So a fresh DSH install
-  pointed at an existing home just works.
+```text
+<build>/bin/layerfs            the CLI
+<build>/bin/layerfs-daemon     the host daemon (macOS, macos-host): <dir of the CLI>/layerfs-daemon
+<build>/bundle/linux-<arch>/   the Linux bundle: <dir of the CLI, links resolved>/../bundle/linux-<arch>/
+```
+
+- **Settings -> Runtime records one path.** `runtime.save` takes the CLI the
+  user names (its absolute path, or its build folder, or the build's `bin/`
+  folder), checks it with discovery, and saves only that CLI path in dsh's own
+  `runtime.json` (`{ "cli": ... }`). There are no separate daemon or bundle
+  pins and nothing is copied anywhere. A daemon or bundle beside it from
+  another commit is refused `MixedBuild` (development may allow it,
+  `DSH_LAYERFS_ALLOW_MIXED=1`).
+- **No host daemon record.** dsh never runs `machine update --daemon` (LayerFS
+  removed it): the host daemon is the one beside the CLI, and LayerFS moves it
+  at the next host mount that finds no Workspaces on the old one (§3.4 of the
+  lab spec). There is no "Use this daemon" fix.
+- **The in-Node SDK** (`$DSH_LAYERFS_SDK`, `agent-sdk.ts`) runs in node, which is
+  not a LayerFS CLI, so it sets `LAYERFS_BUILD=<the build folder>` (LayerFS
+  derives the host daemon and the bundle from it). CLI calls (dsh's own and the
+  managed `bin/layerfs` agents run) pass no `LAYERFS_BUNDLE`: the CLI finds its
+  bundle beside itself. The SDK install is still chosen by the CLI's commit
+  (`scripts/install-sdk.mjs`); a new build needs its SDK installed and a 3080
+  restart (Node cannot reload the addon).
+- **Choosing a runtime.** The pin is, in order: config `cli`, then
+  `runtime.json` (`cli`; an older save's `runtime: <id>` names
+  `<home>/runtime/<id>/bin/layerfs`, which is a build folder and keeps
+  working), then `DSH_LAYERFS_CLI`, then the newest legacy runtime folder in the
+  home (source `home`). `DSH_LAYERFS_DAEMON`, `DSH_LAYERFS_BUNDLE` and config
+  `daemon`/`bundle` are gone.
+- **Legacy `runtime/<id>/` folders** (what older dsh-layerfs versions copied
+  into the home) are listed by the runtime picker as choices and read, never
+  written or cleaned: dsh has no install, cleanup or pin lease any more. The
+  lab removes them once nothing runs from them.
+- **Moving to a new build:** put the build in a folder, point `~/.local/bin/layerfs`
+  and Settings -> Runtime at its `bin/layerfs`, restart 3080. Machines move at
+  their next `machine start` (closing their Sandboxes), the host daemon at the
+  next host mount with no Workspaces on the old one.
 - **Prepared machine images** are not part of the runtime: LayerFS reads them
   from `$XDG_CACHE_HOME/layerfs/machine-images` when a Lima or Apple Container
   machine is created. The cache home is config `cacheHome`, then `runtime.json`,
   then `DSH_LAYERFS_CACHE_HOME`, else the CLI inherits the host's
-  `XDG_CACHE_HOME`; it is passed as `XDG_CACHE_HOME` to every CLI call. It is
-  never copied into the home: `XDG_CACHE_HOME` is a per-user cache shared by
-  every home (the default Linux bundle, the prepared images, and the Docker
-  image locks that keep homes sharing one Docker Engine from importing at the
-  same time), so it is not data about one home. A pin should name a stable
-  cache (the default `~/.cache`), never a build worktree. `scripts/dev.mjs`
-  leaves it unset (it reads nothing from LayerFS Connect):
-  a cache without the default bundle makes unpinned Docker and VM machines
-  refuse to start.
-- **The host machine** (`macos-host`) records the daemon path the pin names. With installed
-  runtimes that path is inside the home.
-- **Old folders are removed after an install** (`cleanRuntimes`, layerfs-project#180).
-  After a Change installs a runtime, folders nothing uses are removed. Kept: any
-  folder a pin names (this host's pin, `runtime.json`, config and the environment),
-  the 3 newest, any folder `machine.list()` names a path in (the host machine's
-  `daemon`), any folder a running process was started from (`ps`: a host-machine
-  Sandbox's daemon), and every folder with a Linux bundle unless all machines other
-  than the host machine (platform `host`) are `stopped`. The last rule is broad on purpose: a docker worker
-  bind-mounts its bundle folder and LayerFS reports no path for it, so while any
-  worker machine may run, no bundle is removed. When `machine.list()` or the
-  process list cannot be read, nothing is removed. A folder goes by a rename to
-  `<id>.tmp-rm-<8 hex>` and then a delete; a symlink is never followed or removed.
-  Another host sharing the home is protected only by the "3 newest" rule and by
-  its processes and machine records.
-- Dev servers and tests pin through the environment and do not install.
+  `XDG_CACHE_HOME`; it is passed as `XDG_CACHE_HOME` to every CLI call and is
+  never copied into the home (a per-user cache shared by every home).
+- **Machines and Sandboxes.** A session placement (`start: true` on a Sandbox
+  create) runs `machine start` only on a *stopped* machine and never passes
+  `--force`. A machine whose worker is of another build answers `Unavailable`
+  with LayerFS's message (no runnable fix): dsh shows it and runs nothing. Only
+  a person's Start on the Machines page replaces such a worker; the start's
+  answer lists the Sandboxes it closed (`closed`). A host mount refused `Busy`
+  by another build's daemon is shown with the Workspaces it names.
+- Dev servers and tests pin through `DSH_LAYERFS_CLI` (a build folder's
+  `bin/layerfs`) and write nothing into any home but their private one.
 
 ## 4. Secrets live in the LayerFS home
 
@@ -162,22 +177,24 @@ Superseded by `layerfs-folder.md`: the plugin's state is the DSH x LayerFS home
 dsh-layerfs cannot change LayerFS; these are changes to LayerFS's home design
 (`layerfs/core/docs/proposals/host-platform-connections.md` §7.8 and §9):
 
-1. Reserve `runtime/<version>-<sha>/`, `secret/`, `job/` and `stat/` in the home
-   layout, with these file formats as the shared contract between clients.
+1. Reserve `secret/`, `job/` and `stat/` in the home layout, with these file
+   formats as the shared contract between clients. (`runtime/` is no longer
+   dsh's: LayerFS answered with builds beside the CLI, item 4.)
 2. Preferably, a call that lists the connected buckets from the home's records
    without contacting them, so clients need not read `backup/*/record.json`.
 3. Replace the guarantee "No secret is written to the home" with: secrets may
    live in `<home>/secret/` (0700, files 0600); reset, doctor and copying a home
    treat that folder deliberately.
-4. Preferably, a CLI call that installs a runtime into the home, and machine
-   records that name a runtime folder instead of an absolute daemon path. That
-   also settles O16 (where the Linux bundle comes from). When it exists,
-   dsh-layerfs calls it instead of copying files itself.
+4. Answered (2026-12-09, one root): no runtime install in the home. A CLI runs
+   the host daemon and the Linux bundle beside itself; an in-process embedder
+   names its build folder with `LAYERFS_BUILD`; machine records no longer name
+   a daemon (`machine update --daemon` removed). dsh records only the CLI path
+   (§3).
 
 ## 8. Open decisions
 
 - **Moving an existing home.** LayerFS now has `layerfs home move <to>`; the
   home a server uses follows from its LayerFS folder (`layerfs-folder.md` §3).
 - **Sharing with Connect.** Connect keeps its own home
-  (`~/.layerfs-connect/home-2`). Pointing it at `~/.layerfs` needs matching CLI
-  builds per host (which §3 allows) and one agreed host daemon.
+  (`~/.layerfs-connect/home-2`). Pointing it at `~/.layerfs` is now a matter of
+  pointing both at the same build folder (§3).

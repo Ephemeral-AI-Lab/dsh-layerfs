@@ -256,20 +256,13 @@ test('null options are left out; an omitted optional positional followed by a gi
   assert.ok(!f.log().some((argv) => argv[1] === 'stats' && argv.includes('c1')), 'the shifted call never ran')
 })
 
-test('ensureHostDaemon retries after a failed record and caches a success', { skip: process.platform !== 'darwin' && 'macOS only', timeout: 20000 }, async (t) => {
+test('one root, one build: the service never records a host daemon (no machine update) and has no ensureHostDaemon', { timeout: 20000 }, async () => {
   const f = fresh()
-  rmSync(join(f.home, 'layerfs.json'))
-  const daemon = join(f.dir, 'layerfs-daemon'); writeFileSync(daemon, '')
-  process.env.FAKE_UPDATE_FAILS = '1'
-  t.after(() => { delete process.env.FAKE_UPDATE_FAILS })
-  const service = new C.LayerfsService(new C.Context(), { cli: f.cli, daemon, folder: f.dir, state: join(f.dir, 'root') })
-  const updates = () => f.log().filter((argv) => argv[0] === 'machine' && argv[1] === 'update').length
-  await service.ensureHostDaemon()
-  assert.equal(updates(), 1)
-  await service.ensureHostDaemon()
-  assert.equal(updates(), 2, 'the failed attempt is not kept')
-  await service.ensureHostDaemon()
-  assert.equal(updates(), 2, 'a recorded daemon is kept')
+  const service = new C.LayerfsService(new C.Context(), { cli: f.cli, folder: f.dir, state: join(f.dir, 'root') })
+  assert.equal(typeof service.ensureHostDaemon, 'undefined')
+  assert.equal(typeof service.recordDaemon, 'undefined')
+  await service.setup()
+  assert.equal(f.log().filter((argv) => argv[0] === 'machine' && argv[1] === 'update').length, 0)
 })
 
 test('Stage 1 calls: machine.images is kept 5 s and cleared by machine.prune; sandbox.create sends the reference and --progress', { timeout: 20000 }, async () => {

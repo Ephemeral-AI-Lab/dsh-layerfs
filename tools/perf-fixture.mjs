@@ -163,14 +163,13 @@ export async function buildHome({ tier, dir = join(root, `.dev-perf-${tier}`), f
   mkdirSync(home, { recursive: true, mode: 0o700 })
   const { loadRoutes, testHost } = await import('../test/routes-helper.mjs')
   const R = await loadRoutes()
-  const daemonPath = process.env.DSH_LAYERFS_DAEMON ?? join(dirname(cli), 'layerfs-daemon')
+  // the host daemon is the one beside the CLI (LayerFS one root: nothing records it)
+  const daemonPath = join(dirname(cli), 'layerfs-daemon')
   const pin = { daemon: existsSync(daemonPath) ? daemonPath : null }
   const lfs = R.cli.client({ cli, home })
-  let recorded
   const t = testHost({
     lfs, root: dir, home, cli, daemon: pin?.daemon ?? null,
     discovery: () => R.cli.discover({ cli }),
-    ensureHostDaemon: () => recorded ??= (process.platform === 'darwin' && pin?.daemon ? lfs.machine.update(HOST_MACHINE, { daemon: pin.daemon }) : Promise.resolve()),
   })
   const groups = R.createGroups(t.host, async () => ({ ok: true }))
   const http = async (method, path, body) => {

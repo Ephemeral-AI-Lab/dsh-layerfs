@@ -184,14 +184,13 @@ list` call `home init`, and the SDK knows `Uninitialized`.
 - **One build.** The pin is checked whatever its source (config, saved,
   environment, newest in the home), not only on save: a `BundleMismatch` or
   `DaemonMismatch` makes the runtime "from another build". Saving refuses a
-  mixed set unless `DSH_LAYERFS_ALLOW_MIXED=1` (development). A runtime folder
-  whose bundle is from another build may have it replaced while no worker
-  machine runs (`placeBundle` refuses this today).
-- **Host daemon.** Re-recorded only when the recorded one is missing or
-  unreadable. A mismatch is a warning, not an automatic re-record (two hosts
-  sharing a home would flip it). `cleanRuntimes` also keeps a runtime that a
-  pin lease names (`<home>/runtime/<id>/pins/<host id>`), so one host never
-  removes another's pinned runtime.
+  mixed set unless `DSH_LAYERFS_ALLOW_MIXED=1` (development). The pin is one
+  CLI path in a build folder; its daemon and bundle are the ones beside it
+  (homes.md §3), so there is nothing to replace or install.
+- **Host daemon.** Never recorded by dsh (LayerFS removed `machine update
+  --daemon`): the host daemon is the one beside the CLI, and LayerFS moves it at
+  the next host mount that finds no Workspaces on the old one. No "Use this
+  daemon" fix, no runtime cleanup, no pin lease.
 - **SDK.** The setup modal shows whether an SDK exists for the build; installing
   one stays `scripts/install-sdk.mjs` from a sealed build (runtime folders hold
   no SDK). It never blocks Done.

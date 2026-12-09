@@ -1,7 +1,7 @@
 # The LayerFS folder: the LayerFS home and the DSH x LayerFS home
 
 Status: implemented. Replaces the placement rules of `homes.md` §1, §2 and §6
-(homes.md keeps §3–§5: runtime, secrets, storage state). Reviewed against the
+(homes.md keeps §3–§5: runtime (a build folder beside the CLI, never in the home), secrets, storage state). Reviewed against the
 stock JSONL store, LayerFS `layerfs_v2_0_0`, every path in this repo and the
 live 3080 state before it was built.
 
@@ -9,7 +9,8 @@ live 3080 state before it was built.
 
 One folder on the machine holds everything LayerFS-related, by owner:
 
-- the **LayerFS home**: LayerFS's records, runtime, secrets. The folder is
+- the **LayerFS home**: LayerFS's records and secrets (no builds: a build is a
+  folder beside its CLI, homes.md §3). The folder is
   LayerFS's root (`LAYERFS_ROOT`), and LayerFS finds the home in it;
 - the **DSH x LayerFS home** (`dsh/`): this plugin's LayerFS-related state for
   one DSH install: project conversations, their bindings and call records,
@@ -30,7 +31,7 @@ only file this plugin adds there is the pointer `$DSH_HOME/layerfs.json`.
 │   (or home/ once LayerFS's default moves there)
 └── dsh/                                   DSH x LayerFS home
     ├── dsh.json                           { version, owner: DSH_HOME, install, layout: 2 }
-    ├── runtime.json                       runtime pin (the setup modal's picker)
+    ├── runtime.json                       runtime pin: { cli } (Settings -> Runtime; homes.md §3)
     ├── scratch/                           the Scratch workspace
     │   └── session-<uuid>/                a project session's default scratch folder
     ├── sessions/
@@ -68,8 +69,7 @@ $DSH_HOME/layerfs.json                     pointer: { "folder": "<path>" }
 - **dsh**: config `state` → `DSH_LAYERFS_STATE` →
   `<folder>/dsh`. A `dsh/` owned by another DSH_HOME (`dsh.json` `owner`) is
   never shared: that install uses `<folder>/dsh-<8 hex of its DSH_HOME>`.
-- `install` (in dsh.json) names this install in Sandbox names and the runtime
-  pin lease.
+- `install` (in dsh.json) names this install in Sandbox names.
 
 ## 4. Sessions
 

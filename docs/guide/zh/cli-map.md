@@ -60,8 +60,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 项目设置：**移到 {machine}**（Move to {machine}） | 项目对话框 › 设置 | `POST /api/machines/:id/stores` | `store move` |
 | 项目设置：**从侧边栏隐藏**（Hide from sidebar） | 项目对话框 › 设置 | — （当前浏览器） | — |
 | 设置 LayerFS：**检查**（Check）/ **重新检查**（Check again） | 设置 LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`；`machine get`, `machine list` (读取) |
-| 运行时：**使用**（Use）/ **其他构建…**（Other build…） | 设置 LayerFS › **更改…**（Change…） | op `runtime.save` | `--version --json`, `help --json`, `machine update macos-host` |
-| **使用此守护进程**（Use this daemon） | 设置 LayerFS | op `setup.recordDaemon` | `machine get macos-host`, `machine update macos-host --daemon` |
+| 运行时：**使用**（Use）/ **其他构建…**（Other build…） | 设置 LayerFS › **更改…**（Change…） | op `runtime.save`（只保存 CLI 路径） | `--version --json`, `help --json` |
 
 ## Store 和存储桶
 

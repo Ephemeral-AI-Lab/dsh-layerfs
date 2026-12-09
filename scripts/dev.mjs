@@ -5,10 +5,11 @@
 //
 //   node scripts/dev.mjs [--port 3091] [--fresh] [-- extra dsh args]
 //
-// Env: DSH_LAYERFS_CLI / DSH_LAYERFS_DAEMON / DSH_LAYERFS_BUNDLE pin LayerFS; unset,
-// the newest runtime installed in ~/.layerfs is used (scripts/runtime-pin.mjs). DSH_LAYERFS_CACHE_HOME
-// names the prepared machine image cache; unset, the CLI uses the per-user cache
-// (~/.cache), which also holds the default Linux bundle.
+// Env: DSH_LAYERFS_CLI pins LayerFS: a CLI in a build folder (bin/layerfs; the host
+// daemon bin/layerfs-daemon and the Linux bundle bundle/linux-<arch>/ beside it are
+// the ones it runs); unset, the newest legacy runtime folder in ~/.layerfs is used
+// (scripts/runtime-pin.mjs). DSH_LAYERFS_CACHE_HOME names the prepared machine image
+// cache; unset, the CLI uses the per-user cache (~/.cache).
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,14 +31,12 @@ mkdirSync(join(dev, 'state'), { recursive: true })
 const env = { ...process.env, DSH_HOME: join(dev, 'state') }
 // DSH_LAYERFS_DEV_NO_RUNTIME=1: pin nothing (the setup modal's "no runtime" state)
 const pin = process.env.DSH_LAYERFS_DEV_NO_RUNTIME === '1' ? null : runtimePin(env)
-if (!pin && process.env.DSH_LAYERFS_DEV_NO_RUNTIME !== '1') { console.error('dev.mjs: no LayerFS CLI. Set DSH_LAYERFS_CLI (and _DAEMON, _BUNDLE) or install a runtime from the app.'); process.exit(1) }
+if (!pin && process.env.DSH_LAYERFS_DEV_NO_RUNTIME !== '1') { console.error('dev.mjs: no LayerFS CLI. Set DSH_LAYERFS_CLI to the bin/layerfs of a build folder.'); process.exit(1) }
 if (pin) {
   env.DSH_LAYERFS_CLI = pin.cli
-  if (pin.daemon) env.DSH_LAYERFS_DAEMON = pin.daemon
-  if (pin.bundle) env.DSH_LAYERFS_BUNDLE = pin.bundle
   console.log(`dev.mjs: LayerFS CLI ${pin.cli}`)
 } else {
-  delete env.DSH_LAYERFS_CLI; delete env.DSH_LAYERFS_DAEMON; delete env.DSH_LAYERFS_BUNDLE
+  delete env.DSH_LAYERFS_CLI
   console.log('dev.mjs: no LayerFS CLI pinned (DSH_LAYERFS_DEV_NO_RUNTIME=1)')
 }
 // The dev LayerFS folder (docs/specs/layerfs-folder.md): <dev>/layerfs/dsh holds the plugin state.

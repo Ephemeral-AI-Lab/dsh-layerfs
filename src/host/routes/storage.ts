@@ -749,7 +749,6 @@ export class Storage {
     checkName(store, 'A move')
     checkName(machine, 'A move')
     const job = this.start('push', store, machine, null, async (on_progress, _step, on_spawn) => {
-      await this.host.ensureHostDaemon()
       return this.lfs.store.move(store, machine, { on_progress, on_spawn, detail: true })
     })
     if (!made) return job
@@ -765,7 +764,6 @@ export class Storage {
     // the machine it comes from (store.get reads the record; it starts nothing): the job row reads "<store> ← <machine>"
     const from = (await this.lfs.store.get(store))?.machine ?? null
     return this.start('pull', store, HOST_MACHINE, null, async (on_progress, _step, on_spawn) => {
-      await this.host.ensureHostDaemon()
       return this.lfs.store.move(store, HOST_MACHINE, { on_progress, on_spawn, detail: true })
     }, from)
   }
@@ -779,7 +777,6 @@ export class Storage {
     checkName(store, 'A move')
     checkName(machine, 'A move')
     return this.start('move', store, machine, null, async (on_progress, step, on_spawn) => {
-      await this.host.ensureHostDaemon()
       const source = await this.lfs.store.get(store)
       step('pull', source.machine ?? null)
       await this.lfs.store.move(store, HOST_MACHINE, { on_progress, on_spawn, detail: true })

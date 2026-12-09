@@ -10,7 +10,7 @@ and trajectory checkpoints, as a DeepSeek Harness (DSH) cordis plugin bundle.
 Current specs: `docs/specs/project-sessions.md`, `docs/specs/layerfs-folder.md` for
 where things live (the LayerFS folder `~/.layerfs`, LayerFS's root `LAYERFS_ROOT`: the LayerFS
 home found in it (`~/.layerfs` while it holds `layerfs.json`, else `~/.layerfs/home`), which
-holds LayerFS's records, runtime and secrets, and `~/.layerfs/dsh`, this plugin's state; DSH_HOME
+holds LayerFS's records and secrets (builds live beside their CLI, not in the home), and `~/.layerfs/dsh`, this plugin's state; DSH_HOME
 only gets the `layerfs.json` pointer), and `docs/specs/homes.md` for the runtime, secrets and
 storage state in the home. Earlier design docs:
 `../layerfs-connect/docs/dsh-layerfs/`.
@@ -155,27 +155,29 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   for a private DSH_HOME + LayerFS home (default `.dev/`, port 3091). It installs
   this checkout into the private `web` profile with `dsh plugin add link:` and writes
   the authenticated URL to `<dev dir>/url.txt`. Client rebuilds hot-reload; host
-  changes need a server restart. Pinned CLI/daemon/bundle come from `DSH_LAYERFS_CLI`/
-  `DSH_LAYERFS_DAEMON`/`DSH_LAYERFS_BUNDLE`, else the newest runtime installed in
-  `~/.layerfs/runtime` (the build the app pins; read only, `scripts/runtime-pin.mjs`).
-  Set the env vars to test your own build.
+  changes need a server restart. The pinned CLI comes from `DSH_LAYERFS_CLI` (the
+  `bin/layerfs` of a build folder; the host daemon `bin/layerfs-daemon` and the Linux
+  bundle `bundle/linux-<arch>/` beside it are the ones LayerFS runs), else the newest
+  legacy runtime folder in `~/.layerfs/home/runtime` (read only, `scripts/runtime-pin.mjs`).
+  There are no daemon or bundle pins (docs/specs/homes.md §3). Set `DSH_LAYERFS_CLI` to
+  test your own build; the SDK needs its install (`DSH_LAYERFS_SDK_DIR` or `.layerfs-sdk/`).
 - LayerFS build (latest `main`): fetch it, check out
   `origin/main` in a LayerFS worktree registered with `tools/worktree.py`
   (`docs/general/parallel-worktrees.md` in that repo), then build the host pair with
   `python3 tools/worktree.py build --resources <R> --platform macos` (it prints the
-  sealed bundle holding `layerfs` and `layerfs-daemon`; point `DSH_LAYERFS_CLI`/
-  `DSH_LAYERFS_DAEMON` there) and the Linux bundle with `python3 tools/linux_bundle.py
-  daemon|worker|helper|seal --resources <R>` (point `DSH_LAYERFS_BUNDLE` at
-  `<cache>/layerfs/bundle/<version>/linux-<arch>/`). Record the commit you built, and
-  rebuild when the branch moves.
+  sealed bundle holding `layerfs` and `layerfs-daemon`) and the Linux bundle with
+  `python3 tools/linux_bundle.py daemon|worker|helper|seal --resources <R>`; put them in one
+  build folder (`<build>/bin/layerfs`, `<build>/bin/layerfs-daemon`,
+  `<build>/bundle/linux-<arch>/`) and point `DSH_LAYERFS_CLI` at `<build>/bin/layerfs`.
+  Record the commit you built, and rebuild when the branch moves.
 - Or develop inside LayerFS (LayerFS's
   [recursive development skill](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/SKILL.md), [node.md](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/references/postgresql/node.md)):
   this repository is one LayerFS project with `node_modules` and `lib/`
   committed and `/.lww` = `%include .gitignore` (`.lww` listed in the clone's
   `.git/info/exclude`). Install, build and test only on a macOS host mount:
   esbuild's binary is platform-specific, so a `node_modules` from a Linux
-  Sandbox breaks on macOS and the reverse. Point `DSH_LAYERFS_CLI`/`_DAEMON`/
-  `_BUNDLE` at the LayerFS task Branch's build, with a private
+  Sandbox breaks on macOS and the reverse. Point `DSH_LAYERFS_CLI` at the
+  `bin/layerfs` of the LayerFS task Branch's build folder, with a private
   `DSH_LAYERFS_DEV_DIR` and port as for any side server.
 - A git worktree of this repo needs its own `node_modules` (`cp -cR ../dsh-layerfs/node_modules .`
   clones it on APFS). A symlink makes DSH resolve `dsh-layerfs/client` by package

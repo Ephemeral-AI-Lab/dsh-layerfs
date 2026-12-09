@@ -37,7 +37,7 @@ export function client(options = {}) {
   const { root } = options;
   const made = {};
   for (const spec of table) (made[spec.family] ??= {})[spec.call] = async (...given) => {
-    seen.push({ call: spec.family + '.' + spec.call, given, root, env: { root: process.env.LAYERFS_ROOT, home: process.env.LAYERFS_HOME ?? null, addon: process.env.LAYERFS_NATIVE, author: process.env.LAYERFS_AUTHOR ?? null } });
+    seen.push({ call: spec.family + '.' + spec.call, given, root, env: { root: process.env.LAYERFS_ROOT, home: process.env.LAYERFS_HOME ?? null, addon: process.env.LAYERFS_NATIVE, author: process.env.LAYERFS_AUTHOR ?? null, build: process.env.LAYERFS_BUILD ?? null, bundle: process.env.LAYERFS_BUNDLE ?? null } });
     const options = given.at(-1) && typeof given.at(-1) === 'object' ? given.at(-1) : {};
     for (const key of Object.keys(options)) if (!['start_line', 'message', 'stream', 'stdout', 'log_tag'].includes(key)) throw new LayerFSError('InvalidInput', spec.family + '.' + spec.call + ': unknown option "' + key + '"', null);
     if (given[2] === '/missing') throw new LayerFSError('NoSuchPath', '/missing does not exist', { path: '/missing' });
@@ -101,6 +101,19 @@ test('the module binds the root of the home and the addon and exposes the six fa
   const before = S.sdkDigest(file)
   S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home, outputs: join(base, 'trace', 'outputs') })
   assert.equal(S.sdkDigest(file), before)
+})
+
+test('one root, one build: the module sets LAYERFS_BUILD to the pinned CLI\'s build folder (Node is not a LayerFS CLI), never LAYERFS_BUNDLE', () => {
+  const dir = install(mkdtempSync(join(root, 'build-'))), base = mkdtempSync(join(root, 'r-'))
+  const build = join(base, 'b1')
+  const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit), home: '/h', build, outputs: null })
+  const out = run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen[0].env))`)
+  assert.equal(out.build, build)
+  assert.equal(out.bundle, null)
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /process\.env\.LAYERFS_BUNDLE\s*=/)
+  // without a build (nothing pinned) the variable is left alone
+  const none = S.managedSdk({ root: mkdtempSync(join(root, 'r-')), sdk: S.findSdk(dir, commit), home: '/h', outputs: null })
+  assert.equal(run(none, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen[0].env.build))`), null)
 })
 
 test('each traced call passes its receipt tag as log_tag and keeps its output record', () => {

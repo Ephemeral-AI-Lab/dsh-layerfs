@@ -26,7 +26,8 @@ function packageRoot(): string {
     dir = up
   }
 }
-import { bundleStamp, cleanRuntimes, daemonStamp, installRuntime, installedRuntimes, leasePin, runningCommands, runtimePieces, runtimeRoot, verdictOf, type BuildStamp, type RuntimeCleanup, type Verdict } from './layerfs/runtime-home.ts'
+import { bundleStamp, daemonStamp, installedRuntimes, runtimePieces, runtimeRoot, verdictOf, type BuildStamp, type Verdict } from './layerfs/runtime-home.ts'
+import { buildOf, cliOfChoice, presentPieces } from './layerfs/build.ts'
 import type { LayerfsRemote } from './remote.ts'
 import { FOLDER_PARTS, isFolderPart, type FolderContents, type FolderEntry } from '../shared/folder-parts.ts'
 
@@ -42,12 +43,13 @@ export interface LayerfsConfig {
   folder?: string
   /** The DSH x LayerFS home, this install's plugin state; else DSH_LAYERFS_STATE, else `<folder>/dsh`. */
   state?: string
-  /** Absolute pinned `layerfs` CLI; else runtime.json, else DSH_LAYERFS_CLI, else the newest runtime installed in the home. */
+  /**
+   * Absolute pinned `layerfs` CLI in a build folder (`bin/layerfs`; the host
+   * daemon and the Linux bundle are the ones beside it, layerfs/build.ts);
+   * else runtime.json, else DSH_LAYERFS_CLI, else the newest legacy runtime
+   * folder in the home.
+   */
   cli?: string
-  /** Absolute matching `layerfs-daemon` (the macOS host machine, `macos-host`). */
-  daemon?: string
-  /** Absolute Linux bundle folder (holds bundle.json) the docker/VM machines start workers from. */
-  bundle?: string
   /**
    * Absolute XDG cache home LayerFS reads prepared machine OS images from
    * (`<cacheHome>/layerfs/machine-images`, built by LayerFS `tools/machine_image.py`);
@@ -186,8 +188,6 @@ export interface SetupStatus {
   readonly needs: readonly SetupNeed[]
   /** Mixed builds may be saved (DSH_LAYERFS_ALLOW_MIXED=1, development): a piece from another build is a note, not a need. */
   readonly mixedAllowed: boolean
-  /** The host machine records another daemon than this runtime's, and this runtime's is from its build: the modal offers to record it. */
-  readonly daemonRecordable: boolean
   /** The setup check could not finish (the CLI failed): its refusal. */
   readonly error: { readonly code: string, readonly message: string } | null
 }
@@ -261,7 +261,7 @@ export class LayerfsService extends Service {
   readonly state: string
   /** `<folder>/dsh` when it belongs to another DSH_HOME and `state` is this install's own fallback. */
   readonly stateTaken: string | null
-  /** This install's id (64 hex): Sandbox names and the runtime pin lease. */
+  /** This install's id (64 hex): Sandbox names. */
   readonly install: string
   /** `$DSH_HOME/layerfs.json`: the folder chosen in the setup modal. */
   readonly pointer: string
@@ -277,11 +277,14 @@ export class LayerfsService extends Service {
   readonly statDir: string
   readonly checkpoints: 'turn' | 'off'
   readonly idleMinutes: number
-  /** `<state>/runtime.json`: the installed runtime chosen in the UI, by id (`runtime`; wins over env), and the image cache. */
-  readonly settings: JsonFile<{ runtime?: string, cacheHome?: string }>
+  /**
+   * `<state>/runtime.json`: the CLI chosen in Settings → Runtime (`cli`, an
+   * absolute path in a build folder; wins over env), or, as older versions saved
+   * it, a legacy runtime folder in the home by id (`runtime`); and the image cache.
+   */
+  readonly settings: JsonFile<{ cli?: string, runtime?: string, cacheHome?: string }>
   private pin!: { cli: string | null, daemon: string | null, bundle: string | null, cacheHome: string | null, cacheHomeSource: RuntimeStatus['cacheHomeSource'], source: RuntimeStatus['source'] }
   private sdk: Lfs | undefined
-  private hostDaemonRecorded: Promise<unknown> | undefined
   /** The LayerFS folder's last known state (the setup check); `outdated` closes the home gate. */
   private homeState: HomeState | null = null
   /** Goes up when the folder changes under a running check (set up, moved aside) or the pin moves: older answers are stale. */
@@ -323,14 +326,13 @@ export class LayerfsService extends Service {
 
   /**
    * Starts the setup check's background parts (index.ts, once the plugin
-   * runs; a service built in a test starts none of them): this host's pin
-   * lease, the watch on `<home>/runtime`, and the first setup check, which
-   * creates a missing LayerFS folder without asking.
+   * runs; a service built in a test starts none of them): the watch on
+   * `<home>/runtime` and the first setup check, which creates a missing
+   * LayerFS folder without asking.
    */
   startSetup(): void {
     if (this.started) return
     this.started = true
-    leasePin(this.home, this.state, this.pin.cli, this.install)
     this.ctx.effect(() => () => { clearTimeout(this.watchTimer); this.watcher?.close(); this.watcher = undefined }, 'dsh-layerfs: runtime watch')
     this.armWatch()
     const first = setTimeout(() => { void this.setup().catch(() => {}) }, 0)
@@ -373,15 +375,17 @@ export class LayerfsService extends Service {
 
   private resolvePin(): void {
     const saved = this.settings.read()
-    // a saved pin names an installed runtime by id, found in this home (a moved home keeps its runtimes)
+    // a saved CLI path; else (older saves) a legacy runtime folder in this home by id
     const r = typeof saved.runtime === 'string' && /^[0-9A-Za-z_.+-]+$/.test(saved.runtime) ? runtimePieces(this.home, saved.runtime) : undefined
-    const c = abs(this.config.cli), s = r?.cli, e = abs(process.env.DSH_LAYERFS_CLI)
-    // nothing pinned: the newest runtime installed in the LayerFS home
+    const c = abs(this.config.cli), s = abs(saved.cli) ?? r?.cli, e = abs(process.env.DSH_LAYERFS_CLI)
+    // nothing pinned: the newest legacy runtime folder in the LayerFS home
     const h = c || s || e ? undefined : installedRuntimes(this.home)[0]
     const cli = c ?? s ?? e ?? h?.cli ?? null
     const source = c ? 'config' : s ? 'settings' : e ? 'env' : h ? 'home' : 'none'
-    const daemon = (c ? abs(this.config.daemon) : s ? r!.daemon : e ? abs(process.env.DSH_LAYERFS_DAEMON) : h?.daemon) ?? null
-    const bundle = (c ? abs(this.config.bundle) : s ? r!.bundle ?? undefined : h ? h.bundle ?? undefined : undefined) ?? abs(process.env.DSH_LAYERFS_BUNDLE) ?? abs(process.env.LAYERFS_BUNDLE) ?? null
+    // the host daemon and the Linux bundle are the ones beside the CLI (LayerFS finds them there itself)
+    const build = cli ? buildOf(cli) : null
+    const daemon = build && process.platform === 'darwin' ? build.daemon : null
+    const bundle = build?.bundle ?? null
     // prepared machine images: independent of which CLI is pinned
     const cc = abs(this.config.cacheHome), cs = abs(saved.cacheHome), ce = abs(process.env.DSH_LAYERFS_CACHE_HOME)
     const cacheHome = cc ?? cs ?? ce ?? null
@@ -391,9 +395,6 @@ export class LayerfsService extends Service {
     this.homeState = null
     // a pin change makes a running check's answer stale
     this.homeGeneration = (this.homeGeneration ?? 0) + 1
-    this.hostDaemonRecorded = undefined
-    // this host's lease on the runtime folder it pins, so no host's cleanup removes it (only once the plugin runs: never from a test)
-    if (this.started) leasePin(this.home, this.state, cli, this.install)
     // Discover the CLI now, so the first agent shell already gets $DSH_LAYERFS_SDK.
     if (cli) void discover({ cli }).catch(() => {})
   }
@@ -401,7 +402,7 @@ export class LayerfsService extends Service {
   /** The SDK over the pinned CLI. Throws `CliUnavailable` when nothing is pinned. */
   get lfs(): Lfs {
     if (!this.pin.cli) throw new CliError('CliUnavailable', 'No LayerFS runtime is chosen yet. Open Set up LayerFS in Center, or set DSH_LAYERFS_CLI.', null, 'unavailable')
-    return this.sdk ??= client({ cli: this.pin.cli, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, outputs: this.outputs, gate: (call) => this.gate(call) })
+    return this.sdk ??= client({ cli: this.pin.cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs, gate: (call) => this.gate(call) })
   }
 
   /** The gate's refusal for a folder this LayerFS can't use as it is. */
@@ -487,15 +488,6 @@ export class LayerfsService extends Service {
     this.homeGeneration++
     this.homeState = null
     await this.setupRead?.catch(() => {})
-    this.emit('setup-changed')
-    return await this.setup()
-  }
-
-  /** Re-records this runtime's daemon on the host machine (the setup modal's fix for a daemon from another build). */
-  async recordDaemon(): Promise<SetupStatus> {
-    if (!this.pin.daemon) throw new CliError('InvalidInput', 'This runtime has no host daemon to record')
-    this.hostDaemonRecorded = undefined
-    await this.ensureHostDaemon(true)
     this.emit('setup-changed')
     return await this.setup()
   }
@@ -589,11 +581,11 @@ export class LayerfsService extends Service {
     const cliStamp: BuildStamp | null = identity ? { commit: identity.commit, dirty: identity.dirty } : null
     const cli: Piece | null = this.pin.cli ? { path: this.pin.cli, commit: cliStamp?.commit ?? null, dirty: cliStamp?.dirty ?? null, verdict: !cliStamp ? 'unknown' : cliStamp.dirty === false ? 'matches' : 'unknown' } : null
     const judged = (matches: boolean | null | undefined): Verdict => (matches === true ? 'matches' : matches === false ? 'other' : 'unknown')
-    // the bundle LayerFS resolved (LAYERFS_BUNDLE, else its cache) when it says; else the pinned folder
+    // the bundle LayerFS resolved (beside the CLI) when it says; else the one beside the pinned CLI
     const bundle: Piece | null = got?.bundle
       ? (got.bundle.present ? { path: got.bundle.path, commit: got.bundle.commit, dirty: got.bundle.dirty, verdict: judged(got.bundle.matches) } : { path: got.bundle.path, commit: null, dirty: null, verdict: 'missing' })
       : pieceOf(this.pin.bundle, bundleStamp(this.pin.bundle), cliStamp)
-    // the daemon the host machine has recorded when LayerFS says (what its DaemonMismatch is about); else the pinned one
+    // the host daemon LayerFS names when it says; else the one beside the pinned CLI
     const daemon: Piece | null = process.platform !== 'darwin' ? null
       : got?.daemon
         ? (got.daemon.present === false ? { path: got.daemon.path, commit: null, dirty: null, verdict: 'missing' } : { path: got.daemon.path, commit: got.daemon.commit, dirty: got.daemon.dirty ?? null, verdict: judged(got.daemon.matches) })
@@ -616,15 +608,12 @@ export class LayerfsService extends Service {
       // a home that is not ready: LayerFS's sentence and its fix (2.0 has no warnings list; `home doctor` reports the rest)
       warnings: got && got.state !== 'ready' && got.message ? [{ code: got.reason ?? got.state, message: got.fix ? `${got.message} (${got.fix})` : got.message }] : [],
       needs, mixedAllowed: mixedAllowed(), error,
-      // only when the recorded one is gone or from another build (a same-build copy elsewhere is fine), and ours is not
-      daemonRecordable: process.platform === 'darwin' && !!this.pin.daemon && !!daemon?.path && daemon.path !== this.pin.daemon
-        && (daemon.verdict === 'other' || daemon.verdict === 'missing') && verdictOf(cliStamp, daemonStamp(this.pin.daemon)) !== 'other',
     }
     this.lastSetup = answer
     return answer
   }
 
-  /** The runtimes installed in the LayerFS home, newest first, each judged (`runtime.installed`). */
+  /** The legacy runtime folders in the LayerFS home (build folders older dsh versions made), newest first, each judged (`runtime.installed`). */
   async installed(): Promise<{ runtimes: InstalledView[], pinned: string | null, source: RuntimeStatus['source'], root: string }> {
     const sdkDir = this.sdkDir()
     const runtimes = await Promise.all(installedRuntimes(this.home).map(async (r): Promise<InstalledView> => {
@@ -649,16 +638,6 @@ export class LayerfsService extends Service {
     return { runtimes, pinned: this.pin.cli, source: this.pin.source, root: runtimeRoot(this.home) }
   }
 
-  /** Whether every worker machine (docker, Lima, Apple Container) is stopped, so none has a bundle mounted; false when unknown. */
-  private async workersIdle(): Promise<boolean> {
-    try {
-      if (!this.pin.cli || !existsSync(join(this.home, 'layerfs.json'))) return true
-      // records only (2.0): every worker machine stopped; a built-in docker never started reads `stopped`.
-      // The host machine mounts no bundle: its state does not count.
-      return (await machineRows(this.lfs, { timeout_ms: 15000 })).every((m) => isHostMachine(m) || m.state === 'stopped')
-    } catch { return false }
-  }
-
   /**
    * `<state>/bin/layerfs`, the managed CLI agent shells run (rewritten when
    * the pin changes), or null when nothing is pinned.
@@ -666,7 +645,7 @@ export class LayerfsService extends Service {
   agentCli(): string | null {
     const cli = this.pin.cli
     if (!cli) return null
-    return managedCli({ root: this.state, cli, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, outputs: this.outputs })
+    return managedCli({ root: this.state, cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs })
   }
 
   /**
@@ -682,7 +661,7 @@ export class LayerfsService extends Service {
     if (!commit) { void discover({ cli }).catch(() => {}); return null }
     const sdk = findSdk(this.sdkDir(), commit)
     if (!sdk) return null
-    return managedSdk({ root: this.state, sdk, home: this.home, bundle: this.pin.bundle, cacheHome: this.pin.cacheHome, outputs: this.outputs })
+    return managedSdk({ root: this.state, sdk, home: this.home, build: buildOf(cli).folder, cacheHome: this.pin.cacheHome, outputs: this.outputs })
   }
 
   /** Where Node SDK installs are looked for (`<dir>/<commit>/`, or `<dir>` itself): `DSH_LAYERFS_SDK_DIR`, else `.layerfs-sdk/` in this package. */
@@ -692,9 +671,9 @@ export class LayerfsService extends Service {
 
   /** The pinned CLI path, if any. */
   get cli(): string | null { return this.pin.cli }
-  /** The pinned daemon path, if any. */
+  /** The host daemon beside the pinned CLI (macOS; present or not), if any. */
   get daemon(): string | null { return this.pin.daemon }
-  /** The pinned Linux bundle folder, if any. */
+  /** The Linux bundle folder beside the pinned CLI (present or not), if any. */
   get bundle(): string | null { return this.pin.bundle }
   /** The pinned XDG cache home for prepared machine images, if any (else the CLI inherits the host's). */
   get cacheHome(): string | null { return this.pin.cacheHome }
@@ -729,31 +708,6 @@ export class LayerfsService extends Service {
     return await discover({ cli: this.lfs.spec.cli }, fresh)
   }
 
-  /**
-   * Before calls that need the host machine (macOS): record the pinned daemon
-   * on `macos-host` when none, or a missing one, is recorded; after a runtime
-   * change (`moved`), whenever another one is recorded. Never throws.
-   */
-  ensureHostDaemon(moved = false): Promise<unknown> {
-    if (this.hostDaemonRecorded) return this.hostDaemonRecorded
-    let failed = false
-    const attempt: Promise<unknown> = (async () => {
-      if (process.platform !== 'darwin' || !this.pin.cli || !this.pin.daemon) return
-      try {
-        const recorded = existsSync(join(this.home, 'layerfs.json')) ? (await this.lfs.machine.get(HOST_MACHINE, { detail: true })).daemon ?? null : null
-        if (recorded && existsSync(recorded) && (!moved || recorded === this.pin.daemon)) return
-        await this.lfs.machine.update(HOST_MACHINE, { daemon: this.pin.daemon })
-      } catch (error) {
-        failed = true
-        this.ctx.logger('layerfs').warn('host daemon not recorded: %s', (error as Error)?.message ?? error)
-      }
-    })()
-    this.hostDaemonRecorded = attempt
-    // Not recorded: the next caller tries again (unless the pin changed meanwhile).
-    void attempt.then(() => { if (failed && this.hostDaemonRecorded === attempt) this.hostDaemonRecorded = undefined })
-    return attempt
-  }
-
   private persistenceKind(): RuntimeStatus['sessionPersistence'] {
     const persistence = this.ctx.get('sessionPersistence' as never) as any
     return !persistence ? 'none' : persistence.local ? 'layerfs' : 'stock'
@@ -777,78 +731,47 @@ export class LayerfsService extends Service {
   }
 
   /**
-   * Save a new CLI/daemon pin (or clear it with nulls) and switch to it.
-   * The new CLI is discovered first; an incompatible one is refused unchanged.
-   * The CLI, daemon and bundle are installed into the LayerFS home
-   * (`<home>/runtime/<version>-<sha>`) and the pin names those copies.
+   * Settings → Runtime: save the CLI to use (or clear it with null) and switch
+   * to it. `cli` is an absolute path to the `layerfs` CLI or to a build folder
+   * (its `bin/layerfs`); `runtime` names a legacy runtime folder in the home by
+   * id. Only that CLI path is saved, in dsh's own `runtime.json`: the host
+   * daemon and the Linux bundle are the ones beside it, and nothing is copied
+   * into the LayerFS home. The CLI is discovered first; an incompatible one, or
+   * one whose daemon or bundle is from another commit, is refused unchanged.
    * `cacheHome` (the prepared machine image cache) is saved as given; left out,
    * the saved one is kept, except when the pin is cleared.
    */
-  async savePin(given: { cli: string | null, daemon: string | null, bundle?: string | null, cacheHome?: string | null, runtime?: string | null }): Promise<RuntimeStatus> {
-    let next = given
+  async savePin(given: { cli: string | null, cacheHome?: string | null, runtime?: string | null }): Promise<RuntimeStatus> {
+    let chosen = given.cli
     if (given.runtime) {
-      // an installed runtime by its folder name: its own CLI, daemon and bundle
+      // a legacy runtime folder by its name: its own CLI (the folder is a build folder)
       const r = installedRuntimes(this.home).find((x) => x.id === given.runtime)
-      if (!r) throw new CliError('InvalidInput', `No runtime ${given.runtime} is installed in ${runtimeRoot(this.home)}`)
-      next = { cli: r.cli, daemon: r.daemon, bundle: r.bundle, ...(given.cacheHome !== undefined ? { cacheHome: given.cacheHome } : {}) }
+      if (!r) throw new CliError('InvalidInput', `No runtime ${given.runtime} is in ${runtimeRoot(this.home)}`)
+      chosen = r.cli
     }
-    if (next.cacheHome && (!abs(next.cacheHome) || !existsSync(next.cacheHome) || !statSync(next.cacheHome).isDirectory())) throw new CliError('InvalidInput', 'The machine image cache must be an absolute path to an existing folder')
-    const cacheHome = next.cacheHome !== undefined ? next.cacheHome : next.cli === null ? null : this.settings.read().cacheHome ?? null
-    let pin: { id?: string, cli: string | null, daemon: string | null, bundle?: string | null } = next
-    if (next.cli !== null) {
-      if (!abs(next.cli) || !existsSync(next.cli)) throw new CliError('InvalidInput', 'The CLI must be an absolute path to an existing file')
-      if (next.daemon !== null && (!abs(next.daemon) || !existsSync(next.daemon))) throw new CliError('InvalidInput', 'The daemon must be an absolute path to an existing file')
-      if (next.bundle && (!abs(next.bundle) || !existsSync(join(next.bundle, 'bundle.json')))) throw new CliError('InvalidInput', 'The Linux bundle must be an absolute folder holding bundle.json')
-      const found = await discover({ cli: next.cli }, true)
-      // one build: a daemon or bundle from another commit is refused (development may allow it)
+    if (given.cacheHome && (!abs(given.cacheHome) || !existsSync(given.cacheHome) || !statSync(given.cacheHome).isDirectory())) throw new CliError('InvalidInput', 'The machine image cache must be an absolute path to an existing folder')
+    const cacheHome = given.cacheHome !== undefined ? given.cacheHome : chosen === null ? null : this.settings.read().cacheHome ?? null
+    let cli: string | null = null
+    if (chosen !== null) {
+      cli = typeof chosen === 'string' ? cliOfChoice(chosen) : null
+      if (!cli) throw new CliError('InvalidInput', 'Name the LayerFS CLI (an absolute path to bin/layerfs) or its build folder (holding bin/layerfs)')
+      const found = await discover({ cli }, true)
+      // one build: a daemon or bundle beside it from another commit is refused (development may allow it)
       const stamp: BuildStamp = { commit: found.identity.commit, dirty: found.identity.dirty }
+      const beside = presentPieces(cli)
       const other = [
-        ...(next.daemon && verdictOf(stamp, daemonStamp(next.daemon)) === 'other' ? [`the daemon (${daemonStamp(next.daemon)?.commit?.slice(0, 8)})`] : []),
-        ...(next.bundle && verdictOf(stamp, bundleStamp(next.bundle)) === 'other' ? [`the Linux bundle (${bundleStamp(next.bundle)?.commit?.slice(0, 8)})`] : []),
+        ...(beside.daemon && verdictOf(stamp, daemonStamp(beside.daemon)) === 'other' ? [`the daemon (${daemonStamp(beside.daemon)?.commit?.slice(0, 8)})`] : []),
+        ...(beside.bundle && verdictOf(stamp, bundleStamp(beside.bundle)) === 'other' ? [`the Linux bundle (${bundleStamp(beside.bundle)?.commit?.slice(0, 8)})`] : []),
       ]
       if (other.length && !mixedAllowed()) {
-        throw new CliError('MixedBuild', `The CLI was built from ${found.identity.commit.slice(0, 8)}, but ${other.join(' and ')} from another commit. Choose pieces from one build (DSH_LAYERFS_ALLOW_MIXED=1 allows this in development).`, { cli: found.identity.commit, other })
-      }
-      try {
-        pin = installRuntime(this.home, found.identity.version, { cli: next.cli, daemon: next.daemon, bundle: next.bundle ?? null }, { replaceBundle: !!next.bundle && await this.workersIdle() })
-      } catch (error: any) {
-        throw new CliError(error?.code === 'InvalidInput' ? 'InvalidInput' : 'Failed', `Could not install the runtime into the LayerFS home: ${error?.message ?? error}`)
+        throw new CliError('MixedBuild', `The CLI was built from ${found.identity.commit.slice(0, 8)}, but ${other.join(' and ')} beside it from another commit. Choose a build folder of one build (DSH_LAYERFS_ALLOW_MIXED=1 allows this in development).`, { cli: found.identity.commit, other })
       }
     }
-    this.settings.write({ ...(pin.id ? { runtime: pin.id } : {}), ...(cacheHome ? { cacheHome } : {}) })
+    this.settings.write({ ...(cli ? { cli } : {}), ...(cacheHome ? { cacheHome } : {}) })
     this.resolvePin()
-    // the host machine follows the new daemon (the installed copy in the home)
-    if (pin.daemon) await this.ensureHostDaemon(true)
     this.emit('runtime-changed')
     this.emit('setup-changed')
-    // a new runtime folder was installed: remove the ones nothing uses any more (never fails the save)
-    if (pin.cli !== null) void this.cleanRuntimes()
     return await this.status()
-  }
-
-  /**
-   * Removes old runtime folders from `<home>/runtime` (layerfs-project#180).
-   * Kept: the pinned one (this host's pin, its saved pin and the environment's),
-   * the newest few, any a machine record names (`machine.list()`), any a running
-   * process was started from, and every one with a Linux bundle unless all
-   * worker machines are stopped (LayerFS does not report which bundle folder a
-   * running docker worker has mounted). When `machine.list()` or the process
-   * list cannot be read nothing is removed. Never throws.
-   */
-  async cleanRuntimes(): Promise<RuntimeCleanup> {
-    const saved = this.settings.read()
-    const kept = typeof saved.runtime === 'string' ? runtimePieces(this.home, saved.runtime) : undefined
-    const pinned = [this.pin.cli, this.pin.daemon, this.pin.bundle, kept?.cli, kept?.daemon, kept?.bundle,
-      this.config.cli, this.config.daemon, this.config.bundle,
-      process.env.DSH_LAYERFS_CLI, process.env.DSH_LAYERFS_DAEMON, process.env.DSH_LAYERFS_BUNDLE, process.env.LAYERFS_BUNDLE]
-    let machines: unknown = null
-    // a deliberate probe (its own budget), so the answer is read now, after the host machine's record moved
-    try { if (this.pin.cli && existsSync(join(this.home, 'layerfs.json'))) machines = await this.lfs.machine.list({ timeout_ms: 15000, detail: true }) } catch { machines = null }
-    const result = cleanRuntimes(this.home, { pinned, machines, processes: runningCommands() })
-    const logger = this.ctx.logger('layerfs')
-    if (result.removed.length) logger.info('removed %d unused LayerFS runtime folder(s): %s', result.removed.length, result.removed.join(', '))
-    for (const f of result.failed) logger.warn('runtime folder %s not removed: %s', f.id, f.message)
-    return result
   }
 
   /** Publish a host event to connected clients (the `layerfs/events` stream). */

@@ -28,7 +28,8 @@ function fixture() {
     project: { get: async (key) => ({ project: key, store: 's1', machine: 'lima1', engine: 'sqlite' }) },
     // a sqlite project's Sandboxes run on its Store's machine (2.0 `store get`)
     store: { get: async (name) => ({ store: name, engine: 'sqlite', machine: 'lima1', state: 'ready' }) },
-    machine: { start: async (name, { on_progress }) => { order.push(`start ${name}`); on_progress({ stage: 'boot' }); return { name } } },
+    // a placement starts only a stopped machine (one root, one build)
+    machine: { get: async (name) => ({ machine: name, state: 'stopped' }), start: async (name, { on_progress }) => { order.push(`start ${name}`); on_progress({ stage: 'boot' }); return { name } } },
     sandbox: {
       // 2.0 `sandbox create <project> <sandbox>`: the machine is the Store's (no option for a sqlite project)
       create: (project, name, options) => {

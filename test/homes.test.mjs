@@ -1,11 +1,12 @@
 // The two homes (docs/specs/homes.md, placed by docs/specs/layerfs-folder.md):
 // the LayerFS home (found in the LayerFS folder, LayerFS's root: LAYERFS_ROOT)
-// holds LayerFS's records, its runtime (runtime/<version>-<sha>/)
-// and secrets (secret/); the LayerFS folder's dsh/ holds dsh-layerfs's own state.
+// holds LayerFS's records and secrets (secret/); the LayerFS folder's dsh/ holds
+// dsh-layerfs's own state. Builds live beside their CLI (layerfs/build.ts); dsh
+// never installs into or cleans the home's legacy runtime/<id>/ folders.
 //   node --test test/homes.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync as realpath, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,7 +18,7 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-homes-'))
 await build({
   stdin: {
-    contents: "export * from './src/host/layerfs/runtime-home.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
+    contents: "export * from './src/host/layerfs/runtime-home.ts'\nexport * from './src/host/layerfs/build.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
     resolveDir: root,
     loader: 'ts',
   },
@@ -44,72 +45,79 @@ function fixture() {
   return { dir, src, home: join(dir, 'home'), done: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-test('runtime install: copies into <home>/runtime/<version>-<sha>, owner-only home, reused when identical', () => {
+/** A legacy runtime folder `<home>/runtime/<id>/` as older dsh versions made it (a build folder). */
+function legacy(home, id, src) {
+  const dir = join(home, 'runtime', id)
+  mkdirSync(join(dir, 'bin'), { recursive: true })
+  writeFileSync(join(dir, 'bin', 'layerfs'), readFileSync(join(src, 'layerfs')), { mode: 0o755 })
+  writeFileSync(join(dir, 'bin', 'layerfs-daemon'), 'daemon-1', { mode: 0o755 })
+  mkdirSync(join(dir, 'bundle', 'linux-aarch64'), { recursive: true })
+  writeFileSync(join(dir, 'bundle', 'linux-aarch64', 'bundle.json'), '{}')
+  return { id, dir, cli: join(dir, 'bin', 'layerfs'), daemon: join(dir, 'bin', 'layerfs-daemon'), bundle: join(dir, 'bundle', 'linux-aarch64') }
+}
+
+test('one root, one build: dsh has no runtime install, cleanup or pin lease any more', () => {
+  for (const gone of ['installRuntime', 'cleanRuntimes', 'planRuntimeCleanup', 'leasePin', 'leased', 'runningCommands', 'runtimeId', 'KEEP_NEWEST']) assert.equal(H[gone], undefined, gone)
+  const service = readFileSync(join(root, 'src', 'host', 'service.ts'), 'utf8')
+  assert.doesNotMatch(service, /installRuntime|cleanRuntimes|leasePin|machine\.update|ensureHostDaemon/)
+})
+
+test('build folder: the daemon and the bundle beside the CLI, links resolved (as LayerFS finds them)', () => {
   const f = fixture()
   try {
-    const given = { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') }
-    const a = H.installRuntime(f.home, '2.0.0', given)
-    assert.match(a.id, /^2\.0\.0-[0-9a-f]{12}$/)
-    const dir = join(f.home, 'runtime', a.id)
-    assert.deepEqual([a.cli, a.daemon, a.bundle], [join(dir, 'bin', 'layerfs'), join(dir, 'bin', 'layerfs-daemon'), join(dir, 'bundle', 'linux-aarch64')])
-    assert.equal(readFileSync(a.cli, 'utf8'), '#!/bin/sh\necho cli-1\n')
-    assert.equal(statSync(a.cli).mode & 0o111, 0o111)
-    assert.equal(readFileSync(join(a.bundle, 'worker'), 'utf8'), 'w')
-    assert.equal(statSync(f.home).mode & 0o777, 0o700)
-    // again, and from the installed copies themselves: the same folder
-    assert.deepEqual(H.installRuntime(f.home, '2.0.0', given), a)
-    assert.deepEqual(H.installRuntime(f.home, '2.0.0', { cli: a.cli, daemon: null, bundle: null }), a)
-    const listed = H.installedRuntimes(f.home)
-    assert.deepEqual(listed.map((r) => [r.id, r.cli, r.daemon, r.bundle]), [[a.id, a.cli, a.daemon, a.bundle]])
+    const build = join(f.dir, 'b1')
+    mkdirSync(join(build, 'bin'), { recursive: true })
+    writeFileSync(join(build, 'bin', 'layerfs'), '#!/bin/sh\n', { mode: 0o755 })
+    writeFileSync(join(build, 'bin', 'layerfs-daemon'), 'd', { mode: 0o755 })
+    mkdirSync(join(build, 'bundle', 'linux-aarch64'), { recursive: true })
+    writeFileSync(join(build, 'bundle', 'linux-aarch64', 'bundle.json'), '{}')
+    const real = H.buildOf(join(build, 'bin', 'layerfs'), 'arm64')
+    assert.deepEqual(real, { folder: realpath(build), daemon: join(realpath(build), 'bin', 'layerfs-daemon'), bundle: join(realpath(build), 'bundle', 'linux-aarch64') })
+    assert.equal(H.buildOf(join(build, 'bin', 'layerfs'), 'x64').bundle, join(realpath(build), 'bundle', 'linux-x86_64'))
+    // ~/.local/bin/layerfs -> <build>/bin/layerfs: the build is the link's target's
+    mkdirSync(join(f.dir, 'local', 'bin'), { recursive: true })
+    symlinkSync(join(build, 'bin', 'layerfs'), join(f.dir, 'local', 'bin', 'layerfs'))
+    assert.deepEqual(H.buildOf(join(f.dir, 'local', 'bin', 'layerfs'), 'arm64'), real)
+    // what Settings -> Runtime takes: the CLI, the build folder, or its bin folder; never a relative path
+    assert.equal(H.cliOfChoice(join(build, 'bin', 'layerfs')), join(build, 'bin', 'layerfs'))
+    assert.equal(H.cliOfChoice(build), join(build, 'bin', 'layerfs'))
+    assert.equal(H.cliOfChoice(join(build, 'bin')), join(build, 'bin', 'layerfs'))
+    assert.equal(H.cliOfChoice('b1/bin/layerfs'), null)
+    assert.equal(H.cliOfChoice(join(f.dir, 'absent')), null)
+    assert.equal(H.cliOfChoice(f.dir), null)
+    assert.deepEqual(H.presentPieces(join(build, 'bin', 'layerfs'), 'darwin'), { daemon: join(realpath(build), 'bin', 'layerfs-daemon'), bundle: process.arch === 'arm64' ? join(realpath(build), 'bundle', 'linux-aarch64') : null })
+    assert.equal(H.presentPieces(join(build, 'bin', 'layerfs'), 'linux').daemon, null, 'the host daemon is macOS only')
   } finally { f.done() }
 })
 
-test('runtime install: a different daemon or bundle for the same CLI is refused, never replaced', () => {
-  const f = fixture()
-  try {
-    const given = { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') }
-    const a = H.installRuntime(f.home, '2.0.0', given)
-    writeFileSync(join(f.src, 'layerfs-daemon'), 'daemon-2')
-    assert.throws(() => H.installRuntime(f.home, '2.0.0', given), (e) => e.code === 'InvalidInput' && /different daemon/.test(e.message))
-    assert.equal(readFileSync(a.daemon, 'utf8'), 'daemon-1')
-    writeFileSync(join(f.src, 'layerfs-daemon'), 'daemon-1')
-    writeFileSync(join(given.bundle, 'bundle.json'), JSON.stringify({ hash: 'h2' }))
-    assert.throws(() => H.installRuntime(f.home, '2.0.0', given), (e) => e.code === 'InvalidInput' && /different Linux bundle/.test(e.message))
-    // another CLI build gets its own folder
-    writeFileSync(join(f.src, 'layerfs'), '#!/bin/sh\necho cli-2\n')
-    const b = H.installRuntime(f.home, '2.0.0', given)
-    assert.notEqual(b.id, a.id)
-    assert.equal(H.installedRuntimes(f.home).length, 2)
-    assert.ok(!H.installedRuntimes(f.home).some((r) => r.id.includes('.tmp-')))
-  } finally { f.done() }
-})
-
-test('a saved pin names an installed runtime by id: it follows the home when the home moves into <folder>/home', () => {
+test('a saved pin: `cli` (a build folder\'s CLI) wins; an older save naming a legacy runtime folder by id keeps working, its daemon and bundle beside it', () => {
   const f = fixture()
   const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_DAEMON', 'DSH_LAYERFS_BUNDLE', 'LAYERFS_BUNDLE', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE']
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
   try {
     for (const k of keys) delete process.env[k]
     process.env.DSH_HOME = join(f.dir, 'dsh')
-    const folder = join(f.dir, 'folder')
+    const folder = join(f.dir, 'folder'), home = join(folder, 'home')
     process.env.DSH_LAYERFS_FOLDER = folder
-    // a home made before the root layout: the folder itself holds layerfs.json and runtime/
-    mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'layerfs.json'), '{}')
-    const a = H.installRuntime(folder, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') })
-    H.installRuntime(folder, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: null, bundle: null })
+    const a = legacy(home, '2.0.0-aaaaaaaaaaaa', f.src)
     mkdirSync(join(folder, 'dsh'), { recursive: true })
     writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ runtime: a.id }))
     const before = new H.LayerfsService(new H.Context(), {})
-    assert.deepEqual([before.home, before.cli, before.daemon, before.bundle], [folder, a.cli, a.daemon, a.bundle])
-    // `layerfs home move <folder>/home`: LayerFS's entries move, dsh/ stays
-    mkdirSync(join(folder, 'home'))
-    for (const name of ['layerfs.json', 'runtime']) renameSync(join(folder, name), join(folder, 'home', name))
-    const after = new H.LayerfsService(new H.Context(), {})
-    const dir = join(folder, 'home', 'runtime', a.id)
-    assert.deepEqual([after.home, after.cli, after.daemon, after.bundle], [join(folder, 'home'), join(dir, 'bin', 'layerfs'), join(dir, 'bin', 'layerfs-daemon'), join(dir, 'bundle', 'linux-aarch64')])
+    const darwin = process.platform === 'darwin'
+    assert.deepEqual([before.cli, before.daemon, before.bundle], [a.cli, darwin ? realpath(a.daemon) : null, process.arch === 'arm64' ? realpath(a.bundle) : before.bundle])
     // a pin naming a runtime that is gone points at its missing CLI, never at another runtime
     writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ runtime: '2.0.0-000000000000' }))
-    assert.equal(new H.LayerfsService(new H.Context(), {}).cli, join(folder, 'home', 'runtime', '2.0.0-000000000000', 'bin', 'layerfs'))
+    assert.equal(new H.LayerfsService(new H.Context(), {}).cli, join(home, 'runtime', '2.0.0-000000000000', 'bin', 'layerfs'))
+    // the new save: a CLI path anywhere; it wins over a legacy id
+    writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ cli: join(f.src, 'layerfs'), runtime: a.id }))
+    const now = new H.LayerfsService(new H.Context(), {})
+    assert.equal(now.cli, join(f.src, 'layerfs'))
+    assert.equal(now.bundle, join(realpath(f.dir), 'bundle', `linux-${H.linuxArch()}`), 'the bundle beside the CLI (<dir of the CLI>/../bundle/linux-<arch>)')
+    // the environment's daemon and bundle pins are gone: only the CLI counts
+    process.env.DSH_LAYERFS_BUNDLE = '/elsewhere/bundle'; process.env.LAYERFS_BUNDLE = '/elsewhere/bundle'; process.env.DSH_LAYERFS_DAEMON = '/elsewhere/daemon'
+    const env = new H.LayerfsService(new H.Context(), {})
+    assert.notEqual(env.bundle, '/elsewhere/bundle')
+    assert.notEqual(env.daemon, '/elsewhere/daemon')
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
     f.done()
@@ -169,10 +177,10 @@ test('service defaults: the LayerFS home is <folder>/home (or the folder itself 
     assert.equal(s.outputs, join(folder, 'dsh', 'trace', 'outputs'))
     assert.equal(JSON.parse(readFileSync(join(folder, 'dsh', 'dsh.json'), 'utf8')).owner, join(f.dir, 'dsh'))
     assert.equal(s.cli, null)
-    // nothing pinned: the newest runtime installed in the home
-    const a = H.installRuntime(home, '2.0.0', { cli: join(f.src, 'layerfs'), daemon: join(f.src, 'layerfs-daemon'), bundle: join(f.src, 'bundle', 'linux-aarch64') })
+    // nothing pinned: the newest legacy runtime folder in the home (a build folder)
+    const a = legacy(home, '2.0.0-aaaaaaaaaaaa', f.src)
     const t = new H.LayerfsService(new H.Context(), {})
-    assert.deepEqual([t.cli, t.daemon, t.bundle], [a.cli, a.daemon, a.bundle])
+    assert.equal(t.cli, a.cli)
     // an explicit pin still wins
     const u = new H.LayerfsService(new H.Context(), { cli: join(f.src, 'layerfs') })
     assert.equal(u.cli, join(f.src, 'layerfs'))
@@ -185,129 +193,6 @@ test('service defaults: the LayerFS home is <folder>/home (or the folder itself 
     process.env.LAYERFS_ROOT = other
     const w = new H.LayerfsService(new H.Context(), {})
     assert.deepEqual([w.folder, w.home], [other, join(other, 'home')])
-  } finally {
-    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
-    f.done()
-  }
-})
-
-/** `n` runtimes in `home`, r0 the oldest; each with a CLI, a daemon and (unless `bare` names it) a bundle. */
-function runtimes(home, n, { bare = [] } = {}) {
-  const made = []
-  for (let i = 0; i < n; i++) {
-    const dir = join(home, 'runtime', `2.0.0-${String(i).padStart(12, '0')}`)
-    mkdirSync(join(dir, 'bin'), { recursive: true })
-    writeFileSync(join(dir, 'bin', 'layerfs'), `cli-${i}`)
-    writeFileSync(join(dir, 'bin', 'layerfs-daemon'), `daemon-${i}`)
-    if (!bare.includes(i)) {
-      mkdirSync(join(dir, 'bundle', 'linux-aarch64'), { recursive: true })
-      writeFileSync(join(dir, 'bundle', 'linux-aarch64', 'bundle.json'), '{}')
-    }
-    // installedRuntimes orders by the CLI's mtime: one second apart
-    utimesSync(join(dir, 'bin', 'layerfs'), 1_700_000_000 + i, 1_700_000_000 + i)
-    made.push({ id: `2.0.0-${String(i).padStart(12, '0')}`, dir, cli: join(dir, 'bin', 'layerfs'), daemon: join(dir, 'bin', 'layerfs-daemon'), bundle: join(dir, 'bundle', 'linux-aarch64') })
-  }
-  return made
-}
-// `machine list --detail` (2.0): rows keyed `machine`, the host machine record's `daemon` path in the long form
-const stopped = (extra = {}) => ({ items: [{ machine: 'macos-host', platform: 'host', state: 'ready', ...extra }, { machine: 'docker', platform: 'docker', state: 'stopped' }] })
-const left = (home) => readdirSync(join(home, 'runtime')).sort()
-const whys = (result) => Object.fromEntries(result.kept.map((k) => [k.id.slice(-1), k.why]))
-
-test('runtime cleanup: keeps the pinned runtime, the newest few, one a machine record names and one a process runs from; removes the rest', () => {
-  const f = fixture()
-  try {
-    const r = runtimes(f.home, 8)
-    assert.equal(H.KEEP_NEWEST, 3)
-    const result = H.cleanRuntimes(f.home, {
-      pinned: [r[0].cli, null, undefined],
-      machines: stopped({ daemon: r[1].daemon }),
-      processes: ['/sbin/launchd', `${r[2].daemon} --config /x/config`],
-    })
-    assert.deepEqual(whys(result), { 7: 'newest', 6: 'newest', 5: 'newest', 2: 'process', 1: 'machine', 0: 'pinned' })
-    assert.deepEqual(result.removed.sort(), [r[3].id, r[4].id])
-    assert.deepEqual(result.failed, [])
-    assert.deepEqual(left(f.home), [r[0], r[1], r[2], r[5], r[6], r[7]].map((x) => x.id))
-    assert.deepEqual(H.installedRuntimes(f.home).map((x) => x.id), [r[7], r[6], r[5], r[2], r[1], r[0]].map((x) => x.id))
-    // a second run has nothing left to remove
-    assert.deepEqual(H.cleanRuntimes(f.home, { pinned: [r[0].cli], machines: stopped({ daemon: r[1].daemon }), processes: ['x', `${r[2].daemon}`] }).removed, [])
-  } finally { f.done() }
-})
-
-test('runtime cleanup: a worker machine that is not stopped keeps every runtime with a bundle', () => {
-  const f = fixture()
-  try {
-    const r = runtimes(f.home, 6, { bare: [1] })
-    for (const state of ['ready', 'busy', 'broken', 'blocked', 'unknown', undefined]) {
-      const machines = { items: [{ machine: 'macos-host', platform: 'host', state: 'ready' }, { machine: 'docker', platform: 'docker', state }] }
-      const plan = H.planRuntimeCleanup(H.installedRuntimes(f.home), { pinned: [], machines, processes: ['x'] })
-      assert.deepEqual(plan.remove.map((x) => x.id), [r[1].id], `state ${state}: only the runtime without a bundle may go`)
-      assert.equal(plan.keep.get(r[0].id), 'worker')
-    }
-    // a machine with no readable platform counts as a worker that may run
-    const odd = H.planRuntimeCleanup(H.installedRuntimes(f.home), { pinned: [], machines: { items: [null, { machine: 'x' }] }, processes: ['x'] })
-    assert.deepEqual(odd.remove.map((x) => x.id), [r[1].id])
-    const result = H.cleanRuntimes(f.home, { pinned: [], machines: { items: [{ machine: 'vm', platform: 'lima', state: 'ready' }] }, processes: ['x'] })
-    assert.deepEqual(result.removed, [r[1].id])
-    assert.deepEqual(left(f.home), [r[0], r[2], r[3], r[4], r[5]].map((x) => x.id))
-    // all workers stopped: the old ones with a bundle go too
-    assert.deepEqual(H.cleanRuntimes(f.home, { pinned: [], machines: stopped(), processes: ['x'] }).removed.sort(), [r[0].id, r[2].id])
-  } finally { f.done() }
-})
-
-test('runtime cleanup: removes nothing when a fact is missing, and never a symlinked folder', () => {
-  const f = fixture()
-  try {
-    const r = runtimes(f.home, 6)
-    const before = left(f.home)
-    for (const facts of [
-      { pinned: [], machines: null, processes: ['x'] },
-      { pinned: [], machines: stopped(), processes: null },
-      { pinned: [], machines: { machines: [] }, processes: ['x'] },
-      { pinned: [], machines: 'nope', processes: ['x'] },
-    ]) {
-      const result = H.cleanRuntimes(f.home, facts)
-      assert.deepEqual(result.removed, [])
-      assert.deepEqual(whys(result), { 5: 'newest', 4: 'newest', 3: 'newest', 2: 'unknown', 1: 'unknown', 0: 'unknown' })
-      assert.deepEqual(left(f.home), before)
-    }
-    // an old runtime that is a symlink to a folder elsewhere: kept, and its target untouched
-    const elsewhere = join(f.dir, 'elsewhere')
-    mkdirSync(join(elsewhere, 'bin'), { recursive: true })
-    writeFileSync(join(elsewhere, 'bin', 'layerfs'), 'cli-x')
-    utimesSync(join(elsewhere, 'bin', 'layerfs'), 1_600_000_000, 1_600_000_000)
-    symlinkSync(elsewhere, join(f.home, 'runtime', '2.0.0-linked'))
-    const result = H.cleanRuntimes(f.home, { pinned: [], machines: stopped(), processes: ['x'] })
-    assert.deepEqual(result.removed.sort(), [r[0].id, r[1].id, r[2].id])
-    assert.ok(result.kept.some((k) => k.id === '2.0.0-linked' && k.why === 'unknown'))
-    assert.ok(existsSync(join(elsewhere, 'bin', 'layerfs')))
-    // no home, no runtime folder: nothing to do, no throw
-    assert.deepEqual(H.cleanRuntimes(join(f.dir, 'absent'), { pinned: [], machines: stopped(), processes: ['x'] }), { kept: [], removed: [], failed: [] })
-  } finally { f.done() }
-})
-
-test('runtime cleanup: the service keeps its pin and what machine.list names; an unreadable machine list removes nothing', async () => {
-  const f = fixture()
-  const saved = { DSH_HOME: process.env.DSH_HOME, LAYERFS_ROOT: process.env.LAYERFS_ROOT, DSH_LAYERFS_CLI: process.env.DSH_LAYERFS_CLI, DSH_LAYERFS_DAEMON: process.env.DSH_LAYERFS_DAEMON, DSH_LAYERFS_BUNDLE: process.env.DSH_LAYERFS_BUNDLE, LAYERFS_BUNDLE: process.env.LAYERFS_BUNDLE, DSH_LAYERFS_FOLDER: process.env.DSH_LAYERFS_FOLDER, DSH_LAYERFS_STATE: process.env.DSH_LAYERFS_STATE }
-  try {
-    for (const k of Object.keys(saved)) delete process.env[k]
-    process.env.DSH_HOME = join(f.dir, 'dsh-home')
-    // the folder is the fixture's root: its home is f.home (<folder>/home)
-    process.env.DSH_LAYERFS_FOLDER = f.dir
-    const r = runtimes(f.home, 7)
-    // pinned through the config: the oldest runtime
-    const s = new H.LayerfsService(new H.Context(), { cli: r[0].cli, daemon: r[0].daemon, bundle: r[0].bundle })
-    // the fake "CLI" is not a LayerFS CLI and the home has no layerfs.json: machine.list cannot be read
-    const none = await s.cleanRuntimes()
-    assert.deepEqual(none.removed, [])
-    assert.equal(left(f.home).length, 7)
-    // with a readable machine list (a stand-in SDK): r1 is named by the host machine record, r2 and r3 go
-    writeFileSync(join(f.home, 'layerfs.json'), '{}')
-    s.sdk = { machine: { list: async () => stopped({ daemon: r[1].daemon }) } }
-    const result = await s.cleanRuntimes()
-    assert.deepEqual(result.removed.sort(), [r[2].id, r[3].id])
-    assert.deepEqual(whys(result), { 6: 'newest', 5: 'newest', 4: 'newest', 1: 'machine', 0: 'pinned' })
-    assert.deepEqual(left(f.home), [r[0], r[1], r[4], r[5], r[6]].map((x) => x.id))
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
     f.done()

@@ -529,9 +529,15 @@ export function MachineProgress({ name, compact, failedAction }: { name: string,
   )
 }
 
-/** What a finished `machine start` said (its message), as words to read and copy; never a button. */
+/** What a finished `machine start` said (its message, and the Sandboxes it closed), as words to read and copy; never a button. */
 export function StartReport({ result }: { result: StartResult }): ReactNode {
-  return <p className={css.startReport} role="status" data-start-report="">{result.message}</p>
+  const { t } = useMachinesContext()
+  return (
+    <p className={css.startReport} role="status" data-start-report="">
+      {result.message}
+      {result.closed.length ? <>{result.message ? ' ' : null}{t('startClosed', { names: result.closed.join(', ') })}</> : null}
+    </p>
+  )
 }
 
 /** "Observed 14:02: running" after an explicit inspect. */
