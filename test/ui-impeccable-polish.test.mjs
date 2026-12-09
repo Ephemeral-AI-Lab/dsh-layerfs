@@ -293,7 +293,7 @@ test('#10: BucketPage deduplicates empty copy (Stores not Projects) and disables
   assert.match(rowOf('broken.db'), /data-tooltip-disabled="false"[^>]*data-tooltip-label="[^"]+"[\s\S]*?aria-disabled="true"[^>]*>立即备份</)
 })
 
-test('#11: StoreOverview avoids nested <dl> in tiles and follows DSH hairline/focus/code-font/non-link-blue rules', () => {
+test('#11: StoreOverview avoids nested <dl> in its chips and follows DSH hairline/focus/code-font/non-link-blue rules', () => {
   const store = {
     name: 'ready-store', kind: 'sqlite', machine: 'macos-host', state: 'ready',
     projects: ['api'], projectsCount: 1, size: { bytes: 512000 },
@@ -304,19 +304,20 @@ test('#11: StoreOverview avoids nested <dl> in tiles and follows DSH hairline/fo
   const html = renderToStaticMarkup(createElement(M.StoreOverview, {
     store, view, t: makeStorageT('zh'), api: noopApi, now: 1000,
     stats: { file_bytes: 512000, stored_bytes: 300000, metadata_bytes: 100000, reusable_bytes: 112000, canonical_bytes: 700000 },
-    statsError: undefined, projects: [], running: new Map(), machineState: 'ready',
+    statsError: undefined, projects: [], running: ['host', 'box'], runningOn: { host: 'macos-host', box: 'macos-host' }, machineState: 'ready',
     onTab: () => {}, onRemove: () => {},
   }))
-  const tilesStart = html.indexOf('role="group"')
-  assert.ok(tilesStart > 0, 'StoreOverview tiles must use role="group" container')
-  const tilesSlice = html.slice(tilesStart, html.indexOf('data-store-file'))
-  assert.ok(!tilesSlice.includes('<dl'), 'StoreOverview tiles must not render <dl>')
-  assert.ok(!tilesSlice.includes('<dt'), 'StoreOverview tiles must not render <dt>')
+  const chipsStart = html.indexOf('data-store-health')
+  assert.ok(chipsStart > 0 && chipsStart < html.indexOf('data-store-file'), 'StoreOverview opens with its chip row, before the storage card')
+  const chipsSlice = html.slice(chipsStart, html.indexOf('data-store-file'))
+  assert.ok(!chipsSlice.includes('<dl'), 'StoreOverview chips must not render <dl>')
+  assert.ok(!chipsSlice.includes('<dt'), 'StoreOverview chips must not render <dt>')
+  assert.ok(html.includes('data-store-details'), 'the Store details are a card, not folded away')
 
   const spCss = readSrc('src/client/storage/StorePage.module.css')
   assert.doesNotMatch(spCss, /--dsw-alias-font-mono/)
-  assert.match(spCss, /@media \(hover: hover\)\s*\{\s*\.tileButton:hover/)
-  assert.match(spCss, /\.tileButton:focus-visible/)
+  assert.match(spCss, /@media \(hover: hover\)\s*\{\s*\.chipButton:hover/)
+  assert.match(spCss, /\.chipButton:focus-visible/)
   assert.match(spCss, /\.shareBlock \+ \.shareBlock\s*\{\s*border-top:\s*0\.5px/)
   assert.match(spCss, /\.ratioLine strong\s*\{[^}]*color:\s*var\(--dsw-alias-label-primary\)/)
 })

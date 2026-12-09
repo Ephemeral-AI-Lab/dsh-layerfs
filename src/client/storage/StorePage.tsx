@@ -104,6 +104,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const notice = storePageNotice(s, machineState, t)
   const noticeTone = storeNoticeTone(s, machineState)
   const running = runningSandboxesOf(s.name, machines.data?.available ? machines.data.sandboxes : null)
+  const runningOn = Object.fromEntries((machines.data?.available ? machines.data.sandboxes : []).filter((b) => running.includes(b.name)).map((b) => [b.name, b.machine]))
   // A job of an earlier Store that had this name (over before this one was created) is not this Store's.
   const current = job && (s.created == null || (job.ended ?? Infinity) >= s.created) ? job : undefined
   const runningJob = !!current && !current.ended
@@ -180,6 +181,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
             onOpen={onOpen} onListBucket={onListBucket} listingBucket={listingBucket} onReconnect={onReconnect} />
         ) : (
           <StoreOverview store={s} view={view} t={t} api={api} now={now} stats={stats.data} statsError={stats.error} projects={projects.data?.projects} running={running}
+            runningOn={runningOn} onOpenSandbox={onOpen ? (box, machine) => onOpen(box === 'host' ? `machine:${machine}` : `sandbox:${machine}/${box}`) : undefined}
             machineState={machineState} onTab={setTab} onRemove={pg ? on.disconnect : on.remove} onUpgrade={runningJob ? undefined : on.upgrade} checking={checking} onEditConnection={on.editConnection} />
         )}
       </div>

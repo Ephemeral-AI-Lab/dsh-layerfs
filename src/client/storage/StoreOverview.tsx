@@ -1,26 +1,28 @@
 /**
- * A Store's Overview tab: four tiles (database size, projects and Commits,
- * Sandboxes running, last backup or the machines it runs on), a PostgreSQL
- * Store's connection, then what fills the database, how the Store grew, which
- * projects wrote it, its health, and its details with removal folded at the
- * bottom. No activity feed: a job in flight is the page's own panel.
+ * A Store's Overview tab: a row of chips that sum it up (the machine or the
+ * connection, its size on disk, projects and Commits, backups), a PostgreSQL
+ * Store's connection, then its storage (what fills the database file), how
+ * the Store grew, which projects wrote it beside the Sandboxes that hold it
+ * now, and its details with removal at their foot. No activity feed:
+ * a job in flight is the page's own panel; a problem is the page's notice.
  */
 import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { ago, bytes, when } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
+import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
 import { useQuery } from '../ui/use-query.ts'
-import { Card, DangerButton, Disclosure, Fact, Facts, FixAction, FixContext, resolveFix } from '../ui/index.tsx'
+import { Card, DangerButton, Fact, Facts, FixAction, FixContext, resolveFix } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { backupChip, formatWords, namesUpgrade, overviewMachineHealth, pgStoreBytes } from './model.ts'
 import { refusalLabels } from './parts.tsx'
 import { Signal } from './Signal.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { PgConnectionCard } from './PgPanels.tsx'
-import { latestBackupCopy, overviewBackupHealth, storeBackups } from './store-backups.ts'
+import { overviewBackupHealth, storeBackups } from './store-backups.ts'
 import { commitTotal, commitTotalWords, compressionOf, fileParts, growthRuns, projectShares, storeUnread, type ObservationJournal, type StoreProject, type StoreStats, type StoreUnread } from './store-page.ts'
-import { hostStatus, listWords, pgSummary, REACH_LABEL, type ReachStatus } from './store-rows.ts'
+import { hostStatus, pgSummary, REACH_LABEL, type ReachStatus } from './store-rows.ts'
 import type { StorageView, StoreRow } from './types.ts'
 import css from './StorePage.module.css'
 import storageCss from './Storage.module.css'
@@ -38,6 +40,10 @@ export interface StoreOverviewProps {
   projects: readonly StoreProject[] | undefined
   /** The running Sandboxes that hold this Store (store-page.ts runningSandboxesOf), by name. */
   running: readonly string[]
+  /** Each running Sandbox's machine, when the machines list names it (its mark, and where it opens). */
+  runningOn?: Readonly<Record<string, string | null | undefined>> | undefined
+  /** Opens a Sandbox's page (this computer's environment: its machine's page). */
+  onOpenSandbox?: ((name: string, machine: string) => void) | undefined
   machineState: string | null | undefined
   onTab: (tab: 'projects' | 'backups' | 'machines') => void
   onRemove: () => void
@@ -48,91 +54,140 @@ export interface StoreOverviewProps {
   onEditConnection?: () => void
 }
 
-export function StoreOverview({ store: s, view, t, api, now, stats, statsError, projects, running, machineState, onTab, onRemove, onUpgrade, checking = false, onEditConnection }: StoreOverviewProps): ReactNode {
+/** A chip's tone: green when all is well, red for a problem, grey for the rest (a stopped machine, no backup yet). */
+type ChipTone = 'ok' | 'warning' | 'danger' | 'info' | 'neutral'
+interface SummaryChip { key: string, tone: ChipTone, value?: string | undefined, text: string, title?: string | undefined, onOpen?: (() => void) | undefined }
+
+const healthTone = (tone: ReachStatus['tone']): ChipTone => (tone === 'ok' ? 'ok' : tone === 'danger' ? 'danger' : tone === 'warning' ? 'warning' : 'info')
+/** The built-in environment of this computer. */
+const HOST_SANDBOX = 'host'
+/** A project session's own Sandbox (`dsh-<id>`): listed after the named ones, by a short name. */
+const isSessionSandbox = (name: string) => /^dsh-[0-9a-z]{12,}$/.test(name)
+/** Sandboxes shown before a "+n" chip. */
+const SANDBOX_CHIPS = 8
+
+export function StoreOverview({ store: s, view, t, api, now, stats, statsError, projects, running, runningOn, onOpenSandbox, machineState, onTab, onRemove, onUpgrade, checking = false, onEditConnection }: StoreOverviewProps): ReactNode {
   const pg = s.kind === 'postgresql'
-  const tt = t as Translate
   // Each stats read is journaled by the host, so the journal is read again after one.
   const journal = useQuery(() => api.call<ObservationJournal>('GET', `/api/stores/${enc(s.name)}/observations`), [api, s.name], { refresh: [stats], cache: `store-observations:${s.name}` })
-  const sandboxes = running.length
-  const commits = projects ? commitTotal(projects) : null
   // a Store whose read was refused (an older format, say) claims no counts
   const unread = stats ? null : storeUnread(statsError)
-  const commitsSub = unread && (unread.outdated || !commits?.commits) ? t('spCommitsUnread')
-    : commits ? t(commitTotalWords(commits).key, { n: commitTotalWords(commits).n }) : undefined
-  const backups = pg ? [] : storeBackups(s, view.buckets)
-  const latestCopy = latestBackupCopy(backups)
-  const bh = overviewBackupHealth(backups)
-  const backupTileValue = latestCopy?.at != null
-    ? ago(latestCopy.at, now, tt)
-    : bh.kind === 'none' ? t('noBackup')
-      : bh.kind === 'ok' ? t('backupCurrent')
-        : bh.kind === 'problem' ? backupChip(bh.state, t).label
-          : backupChip(backups[0]?.state, t).label
-  const backupTileTone = latestCopy?.at != null ? undefined
-    : bh.kind === 'problem' ? 'danger'
-      : bh.kind === 'ok' ? undefined : 'muted'
-  const backupTileSub = latestCopy?.link.bucket ?? backups[0]?.link.bucket
+  const chips = summaryChips({ s, view, t, now, stats, statsError, projects, unread, machineState, checking, onTab })
 
   return (
     <div className={css.stack}>
-      <div className={css.tiles} role="group" aria-label={t('storeFacts')}>
-        {pg ? (
-          <Tile label={t('spDatabasePg')} value={stats?.file_bytes != null ? bytes(stats.file_bytes) : pgStoreBytes(stats) !== null ? bytes(pgStoreBytes(stats)!) : stats || statsError ? t('sizeUnavailable') : t('spReading')} />
-        ) : (
-          <Tile label={t('spDatabaseFile')} value={s.size ? bytes(s.size.bytes) : t('sizeUnavailable')} sub={s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : undefined} />
-        )}
-        <Tile label={t('tabProjects')} value={String(s.projectsCount ?? s.projects.length)} onOpen={() => onTab('projects')}
-          sub={commitsSub} />
-        <Tile label={t('spRunning')} value={t(sandboxes === 1 ? 'spSandboxOne' : 'spSandboxes', { n: String(sandboxes) })} sub={listWords(running) || undefined} />
-        {pg ? (
-          <Tile label={t('rowRunsOn')} value={t((s.attached ?? []).length === 1 ? 'spMachineOne' : 'spMachines', { n: String((s.attached ?? []).length) })} onOpen={() => onTab('machines')}
-            sub={listWords((s.attached ?? []).map((a) => a.machine)) || undefined} />
-        ) : (
-          <Tile label={t('factLastBackup')} value={backupTileValue} title={latestCopy?.at != null ? when(latestCopy.at) : undefined}
-            onOpen={() => onTab('backups')} tone={backupTileTone} sub={backupTileSub} />
-        )}
-      </div>
+      <ul className={css.chips} data-store-health aria-label={t('spHealthTitle')}>
+        {chips.map((c) => {
+          const body = (
+            <>
+              <i className={css.chipMark} aria-hidden="true" />
+              {c.value ? <strong className={css.chipValue}>{c.value}</strong> : null}
+              <span className={css.chipText}>{c.text}</span>
+              {c.onOpen ? <IconChevronRightOutlineRegular size={12} className={css.chipGo} aria-hidden="true" /> : null}
+            </>
+          )
+          return (
+            <li key={c.key} data-tone={c.tone} data-chip={c.key}>
+              {c.onOpen ? <button type="button" className={css.chipButton} title={c.title} onClick={c.onOpen}>{body}</button>
+                : <span className={css.chipBody} title={c.title}>{body}</span>}
+            </li>
+          )
+        })}
+      </ul>
 
       {pg && onEditConnection ? <PgConnectionCard s={s} t={t} now={now} checking={checking} onEdit={onEditConnection} /> : null}
       <FileCard stats={stats} unread={unread} pg={pg} t={t} onRemove={onRemove} onUpgrade={view.upgrade && namesUpgrade(unread?.fix ?? s.format?.fix, s.name) ? onUpgrade : undefined} />
       {/* The host journals a read only when store.stats names the Store's identity
           (store_id, store_generation); a build without it records nothing, so no card. */}
       {growthRuns(journal.data).length ? <GrowthCard journal={journal.data} t={t} now={now} /> : null}
-      <WhoWroteCard projects={projects} stats={stats} unread={unread} pg={pg} t={t} />
-      <HealthCard store={s} view={view} t={t} now={now} stats={stats} unread={unread} machineState={machineState} checking={checking} />
+      <div className={css.overviewPair}>
+        <WhoWroteCard projects={projects} stats={stats} unread={unread} pg={pg} t={t} onAll={() => onTab('projects')} />
+        <InUseCard running={running} runningOn={runningOn} view={view} t={t} onOpen={onOpenSandbox} />
+      </div>
 
-      <Disclosure summary={t('storeFacts')}>
-        <Card>
+      <Card className={css.panel} data-store-details>
+        <header className={css.panelHead}><h2 className={css.panelTitle}>{t('storeFacts')}</h2></header>
+        <div className={css.detailsFacts}>
           <Facts>
             {s.created != null ? <Fact label={t('factCreated')}>{when(s.created)}</Fact> : null}
             {!pg ? <Fact label={t('factFile')}>{s.size ? bytes(s.size.bytes) : null}</Fact> : null}
             {formatWords(s.format, t) ? <Fact label={t('factFormat')}>{formatWords(s.format, t)}</Fact> : null}
             {pg ? <Fact label={t('factServer')} mono>{s.postgresql?.target}</Fact> : null}
           </Facts>
-        </Card>
-        <Card tone="danger" className={storageCss.danger}>
-          <div className={storageCss.dangerText}>
+        </div>
+        <div className={css.detailsDanger}>
+          <div className={css.detailsDangerText}>
             <p className={storageCss.dangerTitle}>{pg ? t('disconnectStoreTitle') : t('removeStoreTitle')}</p>
             <p className={storageCss.sectionNote}>{pg ? t('disconnectStoreBody') : t('removeStoreBody')}</p>
           </div>
           <DangerButton appearance="outline" size="sm" onClick={onRemove}>{pg ? t('disconnect') : t('remove')}</DangerButton>
-        </Card>
-      </Disclosure>
+        </div>
+      </Card>
     </div>
   )
 }
 
-function Tile({ label, value, sub, onOpen, tone, title }: { label: string, value: string, sub?: string | undefined, onOpen?: () => void, tone?: 'muted' | 'warning' | 'danger' | undefined, title?: string | undefined }): ReactNode {
-  const body = (
-    <span className={css.tileInner}>
-      <span className={css.tileLabel}>{label}</span>
-      <span className={css.tileValue} data-tone={tone} title={title}>{value}</span>
-      {sub ? <span className={css.tileSub}>{sub}</span> : null}
-    </span>
-  )
-  return onOpen
-    ? <div className={css.tile}><button type="button" className={css.tileButton} onClick={onOpen}>{body}</button></div>
-    : <div className={css.tile}>{body}</div>
+/**
+ * The Overview's chips, in reading order: a Store that could not be read
+ * first, then where it runs (a SQLite Store's machine; a PostgreSQL Store's
+ * connection and machines), its size on disk (a SQLite file with its
+ * write-ahead log), its projects and Commits, and its backups. Tones follow
+ * the machine pages: a stopped machine and a missing backup stay grey.
+ */
+function summaryChips({ s, view, t, now, stats, statsError, projects, unread, machineState, checking, onTab }: {
+  s: StoreRow, view: StorageView, t: StorageT, now: number, stats: StoreStats | undefined, statsError: unknown, projects: readonly StoreProject[] | undefined
+  unread: StoreUnread | null, machineState: string | null | undefined, checking: boolean, onTab: StoreOverviewProps['onTab']
+}): SummaryChip[] {
+  const tt = t as Translate
+  const pg = s.kind === 'postgresql'
+  const out: SummaryChip[] = []
+  if (unread) out.push({ key: 'store', tone: unread.outdated ? 'danger' : 'warning', text: unread.outdated ? t('spOutdated') : t('spUnread'), title: unread.message })
+  if (pg) {
+    const host = hostStatus(s, checking)
+    out.push({ key: 'host', tone: healthTone(host.tone), text: `${t('spConnection')} · ${t(REACH_LABEL[host.key])}` })
+    const sum = pgSummary(s, view)
+    const n = String(sum.machines.length)
+    out.push(!sum.machines.length ? { key: 'machines', tone: 'warning', text: t('rowNoMachinesBody'), onOpen: () => onTab('machines') }
+      : sum.failed ? { key: 'machines', tone: 'danger', text: t('pgRowFailed', { n: sum.failed }), onOpen: () => onTab('machines') }
+        : sum.stopped ? { key: 'machines', tone: 'info', text: t('pgRowStopped', { n: sum.stopped }), onOpen: () => onTab('machines') }
+          : { key: 'machines', tone: 'ok', text: t('spMachinesOk', { n }), onOpen: () => onTab('machines') })
+  } else {
+    const mh = overviewMachineHealth(s, machineState)
+    out.push({ key: 'machine', tone: mh.tone, text: t(mh.key, { machine: s.machine ?? '?' }) })
+  }
+  // size on disk: a SQLite Store's file with its write-ahead log (the gap to the database file is the log)
+  const total = pg ? (stats?.file_bytes ?? pgStoreBytes(stats)) : s.size?.bytes ?? null
+  if (total != null) {
+    const file = !pg ? stats?.file_bytes ?? null : null
+    const wal = file != null && total > file ? total - file : 0
+    const stale = !pg && s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : undefined
+    out.push({
+      key: 'size', tone: 'neutral', value: bytes(total), text: wal ? t('spOnDiskLog', { wal: bytes(wal) }) : t('spOnDisk'),
+      title: [wal && file != null ? t('spOnDiskTitle', { file: bytes(file), wal: bytes(wal) }) : null, stale].filter(Boolean).join('\n') || undefined,
+    })
+  } else if (!stats && !statsError) out.push({ key: 'size', tone: 'neutral', text: t('spReading') })
+  // projects and their Commits
+  const count = s.projectsCount ?? s.projects.length
+  const commits = projects ? commitTotal(projects) : null
+  const commitWords = unread && (unread.outdated || !commits?.commits) ? t('spCommitsUnread')
+    : commits ? t(commitTotalWords(commits).key, { n: commitTotalWords(commits).n }) : null
+  out.push({ key: 'projects', tone: 'neutral', value: String(count), text: [t(count === 1 ? 'spChipProjectOne' : 'spChipProjects'), commitWords].filter(Boolean).join(' · '), onOpen: () => onTab('projects') })
+  // backups: a PostgreSQL Store's are the server's own
+  if (pg) out.push({ key: 'backup', tone: 'info', text: t('spPgBackups') })
+  else {
+    const backups = storeBackups(s, view.buckets)
+    const bh = overviewBackupHealth(backups)
+    const text = bh.kind === 'problem' ? backupChip(bh.state, t).label
+      : bh.kind === 'none' ? t('noBackup')
+      : bh.kind === 'store_changed' ? (bh.at !== null ? t('spBackupBehind', { ago: ago(bh.at, now, tt) }) : t('spBackupBehindUndated'))
+      : bh.kind === 'bucket_changed' ? backupChip('bucket_changed', t).label
+      : bh.kind === 'not_checked' ? backupChip('unknown', t).label
+      : bh.kind === 'not_listed' ? backupChip(null, t).label
+      : bh.at !== null ? t('spBackupOk', { ago: ago(bh.at, now, tt) }) : t('spBackupOkUndated')
+    const bucket = bh.kind === 'store_changed' ? bh.bucket : backups[0]?.link.bucket
+    out.push({ key: 'backup', tone: bh.tone, text, title: [bucket, bh.at !== null ? when(bh.at) : null].filter(Boolean).join(' · ') || undefined, onOpen: () => onTab('backups') })
+  }
+  return out
 }
 
 /**
@@ -220,7 +275,8 @@ function FileCard({ stats, unread, pg, t, onRemove, onUpgrade }: { stats: StoreS
     <Card className={css.panel} data-store-file>
       <header className={css.panelHead}>
         <h2 className={css.panelTitle}>{pg ? t('spFileTitlePg') : t('spFileTitle')}</h2>
-        {stats?.file_bytes != null ? <span className={css.panelFigure}>{bytes(stats.file_bytes)}</span> : null}
+        {stats?.file_bytes != null ? <span className={css.panelFigure} title={t('spDatabaseFile')}>{bytes(stats.file_bytes)}</span> : null}
+        {ratio !== null ? <span className={css.packedChip}>{t('spRatio', { n: ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1) })}</span> : null}
       </header>
       {parts ? (
         <>
@@ -244,8 +300,9 @@ function FileCard({ stats, unread, pg, t, onRemove, onUpgrade }: { stats: StoreS
               )
             })}
           </div>
+          <div className={css.legendRow}>
           <ul className={css.partsLegend}>
-            {parts.map((p) => (
+            {parts.filter((p) => p.key !== 'free' || p.bytes > 0).map((p) => (
               <li
                 key={p.key}
                 data-dim={hovered && hovered !== p.key ? '' : undefined}
@@ -253,16 +310,15 @@ function FileCard({ stats, unread, pg, t, onRemove, onUpgrade }: { stats: StoreS
                 onMouseLeave={() => setHovered(null)}
               >
                 <span className={css.legendName}><i data-part={p.key} />{words[p.key]}</span>
-                <span className={css.legendValue}>{bytes(p.bytes)} <span className={css.muted}>{Math.round(p.share * 100)}%</span></span>
+                <span className={css.legendValue}>{bytes(p.bytes)}</span>
+                <span className={css.legendShare}>{Math.round(p.share * 100)}%</span>
               </li>
             ))}
           </ul>
           {ratio !== null && stats?.canonical_bytes != null && stats.stored_bytes != null ? (
-            <p className={css.ratioLine}>
-              <span>{t('spCompression', { canonical: bytes(stats.canonical_bytes), stored: bytes(stats.stored_bytes) })}</span>
-              <strong>{t('spRatio', { n: ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1) })}</strong>
-            </p>
+            <p className={css.ratioLine}>{t('spCompression', { canonical: bytes(stats.canonical_bytes), stored: bytes(stats.stored_bytes) })}</p>
           ) : null}
+          </div>
         </>
       ) : unread ? <StoreUnreadSignal unread={unread} pg={pg} t={t} onRemove={onRemove} onUpgrade={onUpgrade} />
         : <p className={css.muted}>{stats ? t('spFileUnknown') : t('spReading')}</p>}
@@ -312,88 +368,91 @@ function GrowthCard({ journal, t, now }: { journal: ObservationJournal | undefin
 }
 
 /** Include bytes from before commit accounting so the shares add up to the stored content. */
-function WhoWroteCard({ projects, stats, unread, pg, t }: { projects: readonly StoreProject[] | undefined, stats: StoreStats | undefined, unread: StoreUnread | null, pg: boolean, t: StorageT }): ReactNode {
+function WhoWroteCard({ projects, stats, unread, pg, t, onAll }: { projects: readonly StoreProject[] | undefined, stats: StoreStats | undefined, unread: StoreUnread | null, pg: boolean, t: StorageT, onAll: () => void }): ReactNode {
   const shares = projects ? projectShares(projects) : []
   const counted = shares.reduce((a, p) => a + p.bytes, 0)
   const stored = typeof stats?.stored_bytes === 'number' ? stats.stored_bytes : null
   const rest = stored !== null && stored > counted ? stored - counted : 0
   const whole = counted + rest
   const refused = projects ? commitTotal(projects).refused : null
+  const rows = [...shares.map((p) => ({ key: p.name, name: p.name, bytes: p.bytes, hue: String(p.hue) })), ...(rest > 0 ? [{ key: '#rest', name: t('spSharesRest'), bytes: rest, hue: 'rest' }] : [])]
   return (
-    <Card className={css.panel} data-store-shares>
-      <header className={css.panelHead}><h2 className={css.panelTitle}>{t('spSharesTitle')}</h2></header>
+    <Card className={`${css.panel} ${css.pairCard}`} data-store-shares>
+      <header className={css.panelHead}>
+        <h2 className={css.panelTitle}>{t('spSharesTitle')}</h2>
+        <button type="button" className={css.panelLink} onClick={onAll}>{t('spAll')}<IconChevronRightOutlineRegular size={12} aria-hidden="true" /></button>
+      </header>
+      <div className={css.pairBody}>
       {whole > 0 ? (
         <ul className={css.shares}>
-          {shares.map((p) => (
-            <li key={p.name} className={css.shareBlock} title={`${p.name} ${bytes(p.bytes)}`}>
-              <span className={css.shareName}>{p.name}</span>
-              <span className={css.shareValue}>{bytes(p.bytes)} · {Math.round(p.bytes / whole * 100)}%</span>
-            </li>
-          ))}
-          {rest > 0 ? (
-            <li className={css.shareBlock} title={`${t('spSharesRest')} ${bytes(rest)}`}>
-              <span className={css.shareName}>{t('spSharesRest')}</span>
-              <span className={css.shareValue}>{bytes(rest)} · {Math.round(rest / whole * 100)}%</span>
-            </li>
-          ) : null}
+          {rows.map((p) => {
+            const pct = Math.round(p.bytes / whole * 100)
+            return (
+              <li key={p.key} className={css.shareBlock} data-hue={p.hue} title={`${p.name} ${bytes(p.bytes)}`}>
+                <span className={css.shareName}><i aria-hidden="true" />{p.name}</span>
+                <span className={css.shareBar} aria-hidden="true"><i style={{ width: `${Math.max(1, pct)}%` }} /></span>
+                <span className={css.shareValue}>{bytes(p.bytes)}</span>
+                <span className={css.sharePct}>{pct}%</span>
+              </li>
+            )
+          })}
         </ul>
       ) : unread ? <StoreUnreadSignal unread={unread} pg={pg} t={t} />
         : refused ? <StoreUnreadSignal unread={storeUnread({ message: refused })!} pg={pg} t={t} />
           : <p className={css.muted}>{!projects ? t('spReading') : t('spSharesNone')}</p>}
+      </div>
     </Card>
   )
 }
 
-type HealthTone = 'ok' | 'warning' | 'danger' | 'info'
-
-const healthTone = (tone: ReachStatus['tone']): HealthTone => (tone === 'ok' ? 'ok' : tone === 'danger' ? 'danger' : tone === 'warning' ? 'warning' : 'info')
-
-function HealthCard({ store: s, view, t, now, stats, unread, machineState, checking }: { store: StoreRow, view: StorageView, t: StorageT, now: number, stats: StoreStats | undefined, unread: StoreUnread | null, machineState: string | null | undefined, checking: boolean }): ReactNode {
-  const tt = t as Translate
-  const rows: { key: string, tone: HealthTone, label: string, text: string }[] = []
-  // a Store that could not be read says so first: its file (or database) and the word
-  if (unread) rows.push({ key: 'store', tone: unread.outdated ? 'danger' : 'warning', label: s.kind === 'postgresql' ? t('spDatabasePg') : t('spDatabaseFile'), text: unread.outdated ? t('spOutdated') : t('spUnread') })
-  if (s.kind === 'postgresql') {
-    // the connection as this computer last saw it, then the attached machines' last checks
-    const host = hostStatus(s, checking)
-    rows.push({ key: 'host', tone: healthTone(host.tone), label: t('spConnection'), text: t(REACH_LABEL[host.key]) })
-    const sum = pgSummary(s, view)
-    const label = t('spTabMachines')
-    rows.push(!sum.machines.length ? { key: 'machines', tone: 'warning', label, text: t('rowNoMachinesBody') }
-      : sum.failed ? { key: 'machines', tone: 'danger', label, text: t('pgRowFailed', { n: sum.failed }) }
-        : sum.stopped ? { key: 'machines', tone: 'warning', label, text: t('pgRowStopped', { n: sum.stopped }) }
-          : { key: 'machines', tone: 'ok', label, text: t('spMachinesOk', { n: String(sum.machines.length) }) })
-    rows.push({ key: 'backups', tone: 'info', label: t('backupsSection'), text: t('spPgBackups') })
-  } else {
-    const place = s.machine ?? '?'
-    const mh = overviewMachineHealth(s, machineState)
-    rows.push({ key: 'machine', tone: mh.tone, label: t('spMachine'), text: t(mh.key, { machine: place }) })
-    const backups = storeBackups(s, view.buckets)
-    const bh = overviewBackupHealth(backups)
-    const behindText = bh.kind === 'store_changed'
-      ? (bh.at !== null ? t('spBackupBehind', { ago: ago(bh.at, now, tt) }) : t('spBackupBehindUndated'))
-      : ''
-    const backupText = bh.kind === 'problem' ? backupChip(bh.state, t).label
-      : bh.kind === 'none' ? t('noBackup')
-      : bh.kind === 'store_changed' ? (bh.bucket ? `${bh.bucket} · ${behindText}` : behindText)
-      : bh.kind === 'bucket_changed' ? backupChip('bucket_changed', t).label
-      : bh.kind === 'not_checked' ? backupChip('unknown', t).label
-      : bh.kind === 'not_listed' ? backupChip(null, t).label
-      : bh.at !== null ? t('spBackupOk', { ago: ago(bh.at, now, tt) }) : t('spBackupOkUndated')
-    rows.push({ key: 'backup', tone: bh.tone, label: t('backupsSection'), text: backupText })
-    if (stats?.reusable_bytes != null && stats.file_bytes) rows.push({ key: 'free', tone: 'ok', label: t('spPartFree'), text: t('spFreeText', { free: bytes(stats.reusable_bytes), n: String(Math.round(stats.reusable_bytes / stats.file_bytes * 100)) }) })
-  }
+/**
+ * The Sandboxes that hold the Store now, as chips: this computer first, then
+ * the named ones, then project sessions' own (`dsh-…`, by a short name); each
+ * with its machine's mark, opening its page. More than {@link SANDBOX_CHIPS}
+ * fold into a "+n" chip.
+ */
+function InUseCard({ running, runningOn, view, t, onOpen }: { running: readonly string[], runningOn: StoreOverviewProps['runningOn'], view: StorageView, t: StorageT, onOpen: StoreOverviewProps['onOpenSandbox'] }): ReactNode {
+  const [all, setAll] = useState(false)
+  const order = (name: string) => (name === HOST_SANDBOX ? 0 : isSessionSandbox(name) ? 2 : 1)
+  const sorted = [...running].sort((a, b) => order(a) - order(b) || a.localeCompare(b))
+  const shown = all ? sorted : sorted.slice(0, SANDBOX_CHIPS)
+  const platformOf = (machine: string | null | undefined) => view.machines.find((m) => m.name === machine)?.platform
+  const sandboxes = running.filter((n) => n !== HOST_SANDBOX).length
   return (
-    <Card className={css.panel} data-store-health>
-      <header className={css.panelHead}><h2 className={css.panelTitle}>{t('spHealthTitle')}</h2></header>
-      <ul className={css.health}>
-        {rows.map((r) => (
-          <li key={r.key} data-tone={r.tone}>
-            <span className={css.healthLabel}>{r.label}</span>
-            <span className={css.healthText}>{r.text}</span>
-          </li>
-        ))}
-      </ul>
+    <Card className={`${css.panel} ${css.pairCard}`} data-store-running>
+      <header className={css.panelHead}>
+        <h2 className={css.panelTitle}>{t('spInUseTitle')}</h2>
+        {running.length ? <span className={css.panelCount}>{[sandboxes ? t(sandboxes === 1 ? 'spSandboxOne' : 'spSandboxes', { n: String(sandboxes) }) : null, running.includes(HOST_SANDBOX) ? t('spThisComputer') : null].filter(Boolean).join(' · ')}</span> : null}
+      </header>
+      <div className={css.pairBody}>
+      {running.length ? (
+        <ul className={css.sandboxChips}>
+          {shown.map((name) => {
+            const machine = runningOn?.[name] ?? undefined
+            const platform = platformOf(machine)
+            const session = isSessionSandbox(name)
+            const label = name === HOST_SANDBOX ? t('spThisComputer') : session ? `${name.slice(0, 8)}…` : name
+            const body = (
+              <>
+                <span className={css.sandboxMark}>{platform ? <MachineGlyph platform={platform} size={12} /> : <SandboxGlyph size={12} />}</span>
+                <span className={css.sandboxName}>{label}</span>
+                {session ? <span className={css.sandboxTag}>{t('spSessionTag')}</span> : null}
+              </>
+            )
+            const title = [name, machine].filter(Boolean).join(' · ')
+            return (
+              <li key={name} data-sandbox-chip={name}>
+                {onOpen && machine ? <button type="button" className={css.sandboxChip} title={title} onClick={() => onOpen(name, machine)}>{body}</button>
+                  : <span className={css.sandboxChip} title={title}>{body}</span>}
+              </li>
+            )
+          })}
+          {!all && sorted.length > shown.length ? (
+            <li><button type="button" className={css.sandboxChip} data-more onClick={() => setAll(true)}>{t('spMoreSandboxes', { n: String(sorted.length - shown.length) })}</button></li>
+          ) : null}
+        </ul>
+      ) : <p className={css.muted}>{t('spInUseNone')}</p>}
+      </div>
     </Card>
   )
 }

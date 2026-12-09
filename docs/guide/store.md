@@ -17,11 +17,10 @@ A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postg
 | 3 | **Check integrity** | Runs the Store's doctor and opens the Doctor page |
 | 4 | ⋯ | The Store menu: [Components › Store menu](components.md#store-menu) |
 | 5 | Tabs | **Overview** · **Projects** *n* · **Backups** *n*, each count in a badge |
-| 6 | Tiles | Database file, Projects with their commits, Running now, Last backup |
-| 7 | What fills the database file | Content, metadata and free pages, and the compression ratio |
-| 8 | Which projects wrote it | Each project's share of the packed bytes |
-| 9 | Health | Machine, backups and free pages |
-| 10 | Store details | Folded: created and file size in one card, **Remove Store** in a red card under it |
+| 6 | Chips | The machine (or a PostgreSQL Store's connection and machines), size on disk, projects and commits, backups |
+| 7 | Storage | Content, metadata and free pages, the file size and the packing ratio |
+| 8 | Projects · In use now | Each project's share of the packed bytes, beside the Sandboxes that hold the Store; both the same height, each scrolling |
+| 9 | Store details | Open: created, file size and format, with **Remove Store** at its foot |
 
 ## Layout
 
@@ -55,17 +54,18 @@ What the Store weighs, who wrote it and whether anything needs attention.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| **Database file** tile (SQLite) | The file's size, with **last read** *when* if its machine did not answer | — | `store list` (read) | **Size unknown** |
-| **Projects** tile | The project count and **n commits** (or **n commits so far** while ledgers are counted) | Click → Projects tab | `project list`, `project stats`, `branch get` (read) | **Not read: …** when the Store refused |
-| **Running now** tile | Sandboxes of this Store's projects whose daemon runs | — | `machine list`, `sandbox list` (read, `GET /api/machines`) | |
-| **Last backup** tile (SQLite) | How long ago (from the newest dated copy) and its bucket; or the known backup state when no time was recorded | Click → Backups tab | `store list` (read: its links), `backup list` (read) | muted **No backup yet** when unlinked |
-| What fills the database file | A bar of **Content**, **Metadata** (cool slate-blue, never amber), and **Free pages** labeled directly inside wide segments, with sizes and shares underneath; zero-byte parts are omitted from the bar; **Unique content** *x* **packs into** *y* and the **×** ratio | Hover → segment details and highlight | `store get --with stats` (read) | **Reading…**, **Not read: …**, **LayerFS did not report this Store's parts.** |
+| Machine chip (SQLite) | ***machine* running** (green), **stopped** (grey), **broken** (red) | — | `machine list` (read) | follows the machine's state |
+| Connection and machines chips (PostgreSQL) | **Connection · reachable** and ***n* reachable** / ***n* stopped** / ***n* failed** | Machines chip → Machines tab | the last Check (`store test`) | green, grey, red |
+| Size chip | ***size* on disk**; a SQLite Store adds its write-ahead log (**· *n* log**: what is on disk beyond the database file; the tip names both) | — | `store list` (read), `store get --with stats` (read) | **last read** *when* in the tip when its machine did not answer |
+| Projects chip | The project count and **n commits** (or **n commits so far** while ledgers are counted) | Click → Projects tab | `project list`, `project stats`, `branch get` (read) | **commits not read** when the Store refused |
+| Backup chip (SQLite) | **Backed up** *ago* (green, every copy verified current), **Changed since backup** *ago*, **Bucket changed**, **Not checked**, **Not listed** or **No backup yet** (grey), **Missing** / **Both changed** (red); the tip names the bucket and time | Click → Backups tab | `store list` (read: its links), `backup list` (read) | **Server's own backups** for a PostgreSQL Store |
+| Storage | A bar of **Content**, **Metadata** (cool slate-blue, never amber) and **Free pages** labeled inside wide segments; the file size and **n× packed** in the head; one legend row (free pages only when there are any) ending in ***x* unique → *y* packed** | Hover → segment details and highlight | `store get --with stats` (read) | **Reading…**, **Not read: …**, **LayerFS did not report this Store's parts.** |
 | How the Store grew | File, content and metadata over this host's past reads; gaps longer than the journal's are breaks | — | — (host journal of earlier `store get --with stats` reads) | only once a read was journaled; **The chart starts with this host's reads of the Store: one so far.** |
-| Which projects wrote it | A vertical list of projects with packed bytes and shares; **Init and earlier** for bytes no Commit counted | — | `project stats` (read), `store get --with stats` (read) | **No project has committed content yet.** |
-| Health | **Machine** (*docker* **is running** / stopped), **Backups** (green **up to date** only when every copy is verified current; neutral **changed since the last backup** using only the behind copy's time, **Bucket changed**, **Not checked**, **Not listed**, or **No backup yet**; red **Missing** / **Both changed**), **Free pages** (reusable share) | — | from the reads above | green, grey, red dots |
-| Store details | A card with **Created** and **Database file**; under it a red card, **Remove Store**, with **Remove** | **Remove** → [typed-name confirm](#modals-opened-here) | `store remove` ↻ | folded by default |
+| Projects | Each project with a bar in its colour, its packed bytes and share; **Init and earlier** for bytes no Commit counted | **All ›** → Projects tab | `project stats` (read), `store get --with stats` (read) | **No project has committed content yet.** |
+| In use now | The Sandboxes that hold the Store: **This computer** first, then named Sandboxes, then project sessions' own (**dsh-…** with a **session** tag), each with its machine's mark; **+n more** past eight | Click → that Sandbox's page (this computer: its machine's page) | `machine list`, `sandbox list` (read, `GET /api/machines`) | **No Sandbox holds this Store now** |
+| Store details | **Created**, **Database file**, **Format** (a PostgreSQL Store: **Server**); **Remove Store** with **Remove** at its foot | **Remove** → [typed-name confirm](#modals-opened-here) | `store remove` ↻ | always open |
 
-![Store details, unfolded](img/store-details.png)
+![Store details](img/store-details.png)
 
 ## Projects
 
