@@ -367,7 +367,7 @@
   transform: translateX(-50%);
 }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
-.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+.legend i { display: inline-block; width: 12px; height: 3px; border-radius: var(--lf-radius-mark); }
 .legendLane { background: var(--lane-0); }
 .legendOk { background: var(--lf-tone-success-dot); }
 .legendError { background: var(--lf-tone-danger-dot); }

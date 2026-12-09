@@ -130,7 +130,9 @@ test('ProjectTable and the machines table: no fold-out chevron, and a 44px menu 
   for (const t of tracks) {
     assert.match(t, / (var\(--pt-menu\)|max\(28px, var\(--lfs-tap-track, 0px\)\)|var\(--lfs-tap, 44px\))$/, `last track fits the menu: ${t}`)
   }
-  assert.match(table, /--pt-menu: max\(40px, var\(--lfs-tap-track, 0px\)\);/)
+  // the menu track is the shared list token (ui/ui.module.css), still at least the touch track
+  assert.match(table, /--pt-menu: var\(--lfs-list-menu\);/)
+  assert.match(read('src/client/ui/ui.module.css'), /--lfs-list-menu: max\(40px, var\(--lfs-tap-track, 0px\)\);/)
   const machines = read('src/client/machines/machines.module.css')
   assert.doesNotMatch(machines, /\.fleetToggle/)
   const fleet = [...machines.matchAll(/\.fleetTable \{\s*(?:display: grid;\s*)?grid-template-columns:\s*([^;]+);/g)].map((m) => m[1].replace(/\s+/g, ' ').trim())

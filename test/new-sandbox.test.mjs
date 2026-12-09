@@ -302,7 +302,7 @@ test('host createSandbox passes mount to sandbox.create and refuses mounting mai
   }
 })
 
-test('SandboxList places creating rows at the very top above Needs attention without spurious group headers', () => {
+test('SandboxList puts a creating row (the newest activity) at the very top, with no group headers', () => {
   const mk = (name, extra = {}) => M.resolveRow({
     sandbox: { name, machine: 'native', project: 'notes/handbook', state: 'ready', workspaces: 1, branches: ['draft'], ...extra.sandbox },
     machine: { name: 'native', platform: 'native', state: 'ready' },
@@ -318,11 +318,12 @@ test('SandboxList places creating rows at the very top above Needs attention wit
   const stoppedRow = mk('abc-2', { sandbox: { state: 'broken', reason: 'lost' }, createdAt: 200 })
   const runningRow = mk('abc-1', { createdAt: 100 })
 
-  const withAttention = M.arrangeRows([runningRow, stoppedRow, creatingRow], { query: '', filter: 'all', sort: 'recent' })
-  assert.deepEqual(withAttention.shown.map((r) => r.row.sandbox.name), ['abc-3', 'abc-2', 'abc-1'])
-  assert.deepEqual(withAttention.groups.map((g) => g.key), ['creating', 'attention', 'rest'])
+  // c239ccf: arrangeRows(rows, query) answers one list by latest activity (no filter, sort or groups)
+  const shown = M.arrangeRows([runningRow, stoppedRow, creatingRow], '')
+  assert.deepEqual(shown.map((r) => r.row.sandbox.name), ['abc-3', 'abc-2', 'abc-1'])
+  assert.deepEqual(M.arrangeRows([runningRow, stoppedRow, creatingRow], '  ABC-2 ').map((r) => r.row.sandbox.name), ['abc-2'])
 
-  // Without attention rows, creating + rest renders no group header row
+  // The table renders no group header row
   const rootEl = M.mount(M.SandboxList, {
     rows: [
       { sandbox: { name: 'abc-1', machine: 'native', project: 'notes/handbook', state: 'ready', workspaces: 1, branches: ['draft'] }, machine: { name: 'native', platform: 'native', state: 'ready' } },

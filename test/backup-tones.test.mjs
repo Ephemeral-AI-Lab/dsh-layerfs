@@ -74,8 +74,11 @@ test('healthOf: only missing and both_changed are problem; store_changed and buc
   assert.equal(M.healthOf('unlinked'), 'unknown')
   assert.equal(M.healthOf('unknown'), 'unknown')
   assert.equal(M.healthOf(null), 'unknown')
-  // CSS must render data-health="stale" neutrally, never with warn/amber tokens
-  for (const cssPath of ['src/client/storage/MachineStores.module.css', 'src/client/storage/BucketCards.module.css']) {
+  // CSS must render data-health="stale" neutrally, never with warn/amber tokens. BucketCards draws no
+  // data-health marks since c239ccf (its rows tone only a problem, data-tone="danger"): none to style there.
+  assert.doesNotMatch(src('src/client/storage/BucketCards.tsx'), /data-health=/)
+  assert.doesNotMatch(src('src/client/storage/BucketCards.module.css'), /state-warn|tone-warning/)
+  for (const cssPath of ['src/client/storage/MachineStores.module.css']) {
     const css = src(cssPath)
     const staleRules = css.match(/\[data-health='stale'\][^}]*\}/g) ?? []
     assert.ok(staleRules.length > 0, `${cssPath} styles data-health='stale'`)

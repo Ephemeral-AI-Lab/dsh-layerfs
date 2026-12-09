@@ -42,7 +42,7 @@
 }
 
 .bar > [role='tablist'] > button[aria-selected='true'] {
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-elevation-soft);
 }

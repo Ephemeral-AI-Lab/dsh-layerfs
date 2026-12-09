@@ -209,7 +209,8 @@ test('ui/205 StorePage: header chip, notice banner, and Health › Machine match
     // 1. Stopped store: neutral chip ("Machine stopped" / "机器已停止"), neutral status notice with Start docker, neutral info Health › Machine
     const stoppedHtml = renderStore('stopped-store')
     assert.match(stoppedHtml, new RegExp(`<span[^>]*data-tone="neutral"[^>]*>[^]*?${t('stateMachineStopped')}</span>`), `stopped StorePage chip must be neutral Machine stopped (${lang})`)
-    const noticeMatch = /<div[^>]*class="([^"]+)"[^>]*role="([^"]+)"[^>]*>/.exec(stoppedHtml)
+    // the notice row, wherever it sits (the tab bar, a role="tablist" div, now comes before it)
+    const noticeMatch = /<div[^>]*class="([^"]*\bStorePage_noticeRow\b[^"]*)"[^>]*role="([^"]+)"[^>]*>/.exec(stoppedHtml)
     assert.ok(noticeMatch && noticeMatch[2] === 'status', `stopped StorePage notice must have role="status" (${lang})`)
     assert.match(noticeMatch[1], /\bStorePage_noticeRow\b/, `rendered stopped Notice must carry StorePage_noticeRow class (${lang})`)
     assert.ok(!noticeMatch[0].includes('data-tone="danger"') && !noticeMatch[0].includes('data-tone="warning"'), `stopped notice must not carry danger/warning tone (${lang})`)
@@ -273,9 +274,11 @@ test('ui/205 CSS & locale: compiled statusRow and notice default colors stay neu
 
   const spCss = src('src/client/storage/StorePage.module.css')
   assert.match(spCss, /\.noticeRow\s*\{[^}]*flex-direction:\s*row;[^}]*justify-content:\s*space-between;/)
-  assert.match(spCss, /\.health li\[data-tone='info'\] > i\s*\{\s*background:\s*var\(--dsw-alias-border-l3\);/)
-  assert.match(spCss, /\.health li\[data-tone='danger'\] > i\s*\{\s*background:\s*var\(--lf-tone-danger-dot\);/)
-  assert.match(spCss, /\.health li > i\s*\{[^}]*background:\s*var\(--lf-tone-success-dot\);/)
+  // Health rows are words only since c239ccf (no dot in StoreOverview's markup): no dot rule, and no tone of a
+  // Health row is amber, so a stopped machine's `info` row stays neutral
+  assert.doesNotMatch(spCss, /\.health li(\[data-tone='[a-z]+'\])? > i\s*\{/)
+  assert.doesNotMatch(src('src/client/storage/StoreOverview.tsx'), /<li key=\{r\.key\} data-tone=\{r\.tone\}>\s*<i /)
+  assert.doesNotMatch(spCss, /\.health li\[data-tone='info'\][^{]*\{[^}]*(state-warn|tone-warning|tone-danger)/)
 
   for (const lang of ['en', 'zh']) {
     for (const key of ['stateMachineStopped', 'cardMachineStopped', 'storeStoppedNotice', 'spMachineStopped', 'spMachineBroken', 'spMachineUnreadable', 'spMachineBusy', 'spMachineUnknown']) {

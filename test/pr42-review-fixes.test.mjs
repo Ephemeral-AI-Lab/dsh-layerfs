@@ -38,10 +38,12 @@ test('New machine opens while a VM platform still needs its install or setup', (
   }
 })
 
-test('Doctor tabs keep a mark for a problem, a notice or a stopped machine, not only a running check', () => {
+test('a tab keeps its reason for a problem, a notice or a stopped machine, and a dot for a running check', () => {
+  // c239ccf made every StatusDot ongoing-only (the calm tone pass): a tab draws a dot only for a running
+  // check, and a problem, notice or stopped machine is named by its hint (the tooltip label and the sr text)
   const bar = src('src/client/ui/TabBar.tsx')
-  assert.match(bar, /\{x\.tone \? <span className=\{css\.dot\}/)
-  assert.doesNotMatch(bar, /x\.tone === 'ongoing' \? <span className=\{css\.dot\}/)
+  assert.match(bar, /x\.tone === 'ongoing' \? <span className=\{css\.dot\}/)
+  assert.match(bar, /\{x\.hint \? <span className=\{css\.sr\}>, \{x\.hint\}<\/span> : null\}/)
 })
 
 test('a Sandbox page passes the global Refresh to its sandbox read', () => {
