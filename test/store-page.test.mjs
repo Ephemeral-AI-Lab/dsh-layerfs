@@ -20,7 +20,7 @@ const project = (name, over = {}) => ({ name, created: 1000, totals: null, last:
 const totals = (saves, stored) => ({ saves, merges: 0, branches: 1, stored, metadata: 0, commitLogical: 0, canonical: 0 })
 
 test('the third tab follows the Store family', () => {
-  assert.deepEqual(P.storeTabs('sqlite'), ['overview', 'projects', 'backups'])
+  assert.deepEqual(P.storeTabs('sqlite'), ['overview', 'projects', 'machines', 'backups'], 'Machines: where its file lives and the Sandboxes that use it')
   assert.deepEqual(P.storeTabs('postgresql'), ['overview', 'projects', 'machines'], 'Machines, where its Sandboxes run, in place of Backups')
 })
 

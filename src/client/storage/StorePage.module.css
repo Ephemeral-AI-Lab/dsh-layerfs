@@ -601,6 +601,112 @@ button.sandboxChip:focus-visible {
   font-size: 12px;
 }
 
+/* ---------- a SQLite Store's Machines tab (SqliteMachines.tsx) ---------- */
+
+.homeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.homeMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-base);
+}
+
+.homeText { display: flex; flex: 1 1 200px; flex-direction: column; min-width: 0; }
+
+.homeName {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .homeName:hover { text-decoration: underline; text-underline-offset: 2px; }
+}
+
+.homeName:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-radius: var(--lf-radius-mark);
+}
+
+.homeMeta { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.homeNote { margin: 12px 0 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+
+.smRows { margin: 0; padding: 0; list-style: none; }
+
+.smRow {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1.4fr) 88px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.smRow + .smRow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+
+.smName {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.smName { cursor: pointer; }
+
+@media (hover: hover) {
+  button.smName:hover { text-decoration: underline; text-underline-offset: 2px; }
+}
+
+button.smName:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-radius: var(--lf-radius-mark);
+}
+
+.smMeta,
+.smProjects { min-width: 0; overflow: hidden; font-size: 12px; color: var(--dsw-alias-label-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.smProjects { color: var(--dsw-alias-label-tertiary); }
+.smState { font-size: 12px; color: var(--dsw-alias-label-secondary); text-align: end; }
+.smState[data-state='ready'],
+.smState[data-state='running'] { color: var(--lf-tone-success-fg); }
+.smState[data-state='broken'] { color: var(--lf-tone-danger-fg); }
+
+@container (max-width: 620px) {
+  .smRow { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .smMeta, .smProjects { display: none; }
+}
+
 /* ---------- project list: one row per project, sortable columns ---------- */
 
 .projectList {

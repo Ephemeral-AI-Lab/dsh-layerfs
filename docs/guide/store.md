@@ -16,7 +16,7 @@ A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postg
 | 2 | Head | The Store's glyph, name, a state chip when it is not ready, and its family and place (**docker** opens that machine) |
 | 3 | **Check integrity** | Runs the Store's doctor and opens the Doctor page |
 | 4 | ⋯ | The Store menu: [Components › Store menu](components.md#store-menu) |
-| 5 | Tabs | **Overview** · **Projects** *n* · **Backups** *n*, each count in a badge |
+| 5 | Tabs | **Overview** · **Projects** *n* · **Machines** *n* · **Backups** *n*, each count in a badge |
 | 6 | Chips | The machine (or a PostgreSQL Store's connection and machines), size on disk, projects and commits, backups |
 | 7 | Storage | Content, metadata and free pages, the file size and the packing ratio |
 | 8 | Projects · In use now | Each project's share of the packed bytes, beside the Sandboxes that hold the Store; both the same height, each scrolling |
@@ -79,6 +79,15 @@ Every project in the Store, the same table as Home › Projects without the Stor
 | | Search | Filters rows by name | Type; Escape clears | — | only past four projects |
 | 1 | **Add project** | | Press → [Add project](#modals-opened-here) | `project init` | off unless the Store is Ready |
 | 2 | Project table | Per project: name with **n running**, its newest Commit line, **Sessions**, **Sandboxes**, **Last session**, **Last commit**, **Commits**, **Branches**, **Size** with a bar for its share of the Store | Headings sort (Last session is held still while sessions run); the chevron opens the row's sessions or Sandboxes; the name opens the project page; a Sandbox opens its page | `project list`, `project stats`, `branch get` (read); sessions from this DSH (no call); Sandboxes from `sandbox list` (read) | rows show without figures until their ledger is read; **No projects yet**, **No matching projects** |
+
+## Machines (SQLite)
+
+Where the Store lives and what uses it. A PostgreSQL Store's Machines tab is the machines it is attached to ([below](#postgresql-store-page)).
+
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| **Lives on** | The machine its database file is on: its mark, name, platform and **free** disk, and its state chip (***machine* running** green, **stopped** grey, **broken** red); *Its database file is on this machine, and its Sandboxes run here.* | The name → the machine's page; **Start *machine*** while it is stopped; **Move to another machine…** → [Move](#modals-opened-here) | `machine list` (read, `GET /api/machines`) | **LayerFS names no machine for this Store.** |
+| **Sandboxes using it** | Each Sandbox that holds the Store (**This computer** first): its machine, the Store's projects mounted in it, **Running** or its state | The name → that Sandbox's page (this computer: its machine's page) | `sandbox list` (read, `GET /api/machines`) | **No Sandbox holds this Store now** |
 
 ## Backups (SQLite)
 

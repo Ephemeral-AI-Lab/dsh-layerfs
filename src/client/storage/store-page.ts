@@ -12,7 +12,7 @@ export type StoreTab = 'overview' | 'projects' | 'backups' | 'machines'
 
 /** A Store page's tabs: a SQLite Store's backups, or the machines a PostgreSQL Store's Sandboxes run on. */
 export function storeTabs(kind: string): StoreTab[] {
-  return kind === 'postgresql' ? ['overview', 'projects', 'machines'] : ['overview', 'projects', 'backups']
+  return kind === 'postgresql' ? ['overview', 'projects', 'machines'] : ['overview', 'projects', 'machines', 'backups']
 }
 
 /** `GET /api/stores/<name>/stats`: the Store's engine and its `store get --with stats` section (LayerFS 2.0). */
