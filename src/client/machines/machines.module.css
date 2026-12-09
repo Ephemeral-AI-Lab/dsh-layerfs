@@ -2015,6 +2015,7 @@
 }
 
 .muRow + .muRow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.muRow[data-tone='warning'] .muValue { color: var(--lf-tone-warning-fg); }
 
 .muLabel {
   overflow: hidden;
@@ -3575,6 +3576,16 @@ p.sbovMuted {
 .sbStateCompact {
   font-size: 12px;
   font-weight: 500;
+}
+
+/* the host mode environment's tag beside its state: a hairline pill, so it reads as a kind, not a state */
+.hostModeTag {
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-token);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 11.5px;
+  line-height: 16px;
 }
 
 .sbStateCompact[data-tone='danger'] {
