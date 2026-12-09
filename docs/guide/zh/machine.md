@@ -11,8 +11,9 @@
 |---|---|---|
 | 1 | 标签栏 | **概览**（Overview）· **Sandbox** *n* · **镜像**（Images）· **文件**（Files）· **日志**（Log）· **Store** *n*（镜像、文件和日志只在提供时出现，见[变体](#variants)）。每个标签页上，它的右端都有机器的状态、电源按钮（**启动**（Start）/ **停止…**（Stop…））和 **机器操作**（Machine actions，⋯）；在 Sandbox 标签页上，前面还有 **在此新建 Sandbox**（New Sandbox here） |
 | 2 | 头部 | 只在概览里：机器的图标、名称（`macos-host` 和其他机器一样显示名称），以及一行信息：类型（**Docker · Linux 命名空间**（Docker · Linux namespaces））、**剩余 *size*，共 *size***（*size* free of *size*）、***n* 个 Sandbox**（*n* Sandboxes） |
-| 3 | 用量 | 最近一次读到的处理器、内存和数据盘，磁盘附 **空间去向**（Where it goes） |
-| 4 | 详情 | 机器的各项信息，分三组，附 **运行诊断**（Run diagnostics）和 **更新设置…**（Update settings…） |
+| 3 | 标签 | 没有需要处理的事时显示 **运行良好**（Healthy）、平台工具及版本（**Docker 29.5.2**）、机器上的 **LayerFS** 及其 worker 运行时长 |
+| 4 | 用量 | 处理器、内存和数据盘各一行：数值、一根条和末尾的说明；磁盘附 **空间去向**（Where it goes） |
+| 5 | 详情 | 机器的各项信息，分三组单行显示，附 **运行诊断**（Run diagnostics）和 **更新设置…**（Update settings…） |
 
 概览只放这台机器的技术细节，不折叠。上面有什么、有多少，在 Sandbox 和 Store 标签页里看（数量显示在标签栏上）。
 
@@ -46,11 +47,12 @@
 | | | **用此构建启动**（Start with this build，损坏的机器：worker 属于其他构建、无响应或失败）→ **用此构建启动 *machine*？**（列出将被关闭的 Sandbox）→ **用此构建启动** | `machine start`（替换 worker，关闭其上的 Sandbox） | 修复命令 `machine stop && machine start` 只在机器上没有 Sandbox 时作为重启运行 |
 | | | **检查**（Check，状态未知或未确定时）→ 重新读取机器 | `machine list`、`machine get`(读取) | |
 | ⋯ **机器操作**（Machine actions） | **诊断**（Diagnose）、**强制停止…**（Force stop…）、**更新设置…**（Update settings…，docker）、**移除机器…**（Remove machine…） | 见[机器菜单](#machine-menu) | | 内置机器上 **移除机器…** 不可用 |
-| 用量卡片 | **处理器**（Processor）· *n* **个处理器**（processors，占用百分比）、**内存**（Memory）· *谁的*（已用/总量、**% used**、**Sandbox 占用** *大小*（Sandboxes use *size*））、**数据盘**（Data disk）· *文件系统*（可用 **，共** 总量（free **free of** total）、一根分成 **LayerFS** 和 **非 LayerFS**（not LayerFS）两段的条、**可用 inode**（inodes free）） | **空间去向**（Where it goes）→ 磁盘空间对话框 | —（主机的指标采样器：每 15 秒对每台机器读一次 `machine stats`；页面向采样器的内存要数据），磁盘分段用 `machine stats --with space`(读取，缓存 1 分钟) | 没有需要处理的事时显示 **运行良好**（Healthy）；LayerFS 没读到的值显示 **未读取**（Not read）及原因；处理器一开始显示 **需要第二个样本**（Needs a second sample）；macOS 上没有处理器一栏（LayerFS 读不到） |
+| 标签 | **运行良好**（Healthy，绿）、工具（**Docker 29.5.2**，只在平台有工具时显示）、**LayerFS 2.0.0 · 已运行 20 分钟**（worker 的版本和运行时长；本机显示 home 的 LayerFS） | — | 机器视图；worker 来自采样器 | 只在没有需要处理的事时显示 **运行良好** |
+| 用量卡片 | 每项一行：**处理器**（Processor，占用百分比、*n* **个处理器**）、**内存**（Memory，已用/总量、**% used** · **Sandbox 占用** *大小*）、**数据盘**（Data disk，可用 **，共** 总量、一根分成 **LayerFS** 和 **非 LayerFS** 两段的条，图例在条下方；文件系统和 **可用 inode** 在标签的提示里） | **空间去向**（Where it goes）→ 磁盘空间对话框 | —（主机的指标采样器：每 15 秒对每台机器读一次 `machine stats`；页面向采样器的内存要数据），磁盘分段用 `machine stats --with space`(读取，缓存 1 分钟) | LayerFS 没读到的值显示 **未读取**（Not read）及原因；处理器一开始显示 **需要第二个样本**（Needs a second sample）；macOS 上没有处理器一行（LayerFS 读不到） |
 | 信息行 | 没有 `machine stats` 时：**可用磁盘**（Free disk）、创建记录时的 **CPU 与内存**（CPU and memory，**已分配**（allocated））、工具版本和机器上的 LayerFS | — | 机器视图(读取) | 仅较旧的 CLI |
-| 详情卡片 · 机器 | **平台**（Platform，**Docker · 内置**（Docker · Built in））、**就绪情况**（Readiness，**在这台电脑上就绪**（Ready on this computer）、缺少的组件、**其虚拟机已不在这台电脑上**（Its VM is gone from this computer））、**工具**（Tool，Docker 的版本；只在平台有工具时显示）、**不可用原因**（Down because）、**操作**（Operation）、**修复**（Fix，一行可复制的命令） | — | 机器视图(读取) | |
-| 详情卡片 · Sandbox | **Sandbox 运行方式**（Sandboxes run as）、**文件访问方式**（Files reach them over，FUSE、loopback NFS）、**LayerFS 版本**（LayerFS version，**LayerFS 2.0.0 · up 20 min**）、**PostgreSQL Sandbox**（PostgreSQL Sandboxes） | — | 机器视图；版本一行来自采样器 | |
-| 详情卡片 · Store 调用与连接 | **SQLite 调用运行于**（SQLite calls run in，**机器上的 LayerFS 服务**（LayerFS service on the machine））、**PostgreSQL 调用运行于**（PostgreSQL calls run in）、**LayerFS** 版本、**Docker 套接字**（Docker socket，docker）或 WSL 发行版 | — | 机器视图(读取) | |
+| 详情卡片 · 机器 | **平台**（Platform，**Docker · 内置**（Docker · Built in））、**就绪情况**（Readiness，只在未就绪时显示：缺少的组件、**其虚拟机已不在这台电脑上**（Its VM is gone from this computer））、**不可用原因**（Down because）、**操作**（Operation）、**修复**（Fix，一行可复制的命令） | — | 机器视图(读取) | |
+| 详情卡片 · Sandbox | **Sandbox 运行方式**（Sandboxes run as）、**文件访问方式**（Files reach them over，FUSE、loopback NFS）、**PostgreSQL Sandbox**（PostgreSQL Sandboxes） | — | 机器视图 | |
+| 详情卡片 · Store 调用与连接 | **SQLite 调用运行于**（SQLite calls run in，**机器上的 LayerFS 服务**（LayerFS service on the machine））、**PostgreSQL 调用运行于**（PostgreSQL calls run in）、**Docker 套接字**（Docker socket，docker；完整路径在提示里）或 WSL 发行版 | — | 机器视图(读取) | |
 | **运行诊断**（Run diagnostics） | | 按下 → 诊断页运行这台机器的检查 | `machine doctor`（在诊断页上） | 启动期间不可用 |
 | **更新设置…**（Update settings…） | 仅 docker | 按下 → [设置对话框](#settings-dialog) | — | |
 | 危险操作 | 在详情下方，仅限创建的虚拟机：**移除 *名称*…**（Remove *name*…） | 按下 → [移除对话框](#remove-dialog) | — | 上面还有 Store 或 Sandbox、或记录无法读取时不可用，并说明原因 |
@@ -62,7 +64,7 @@
 | 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 页头 | `macos-host` · **以你的进程运行 Workspace**（runs Workspaces as your processes；Linux 上为 **…，Sandbox 隔离** 和 ***n* 个 Sandbox**）· **托管 *n* 台机器**（hosts *n* machines）· **LayerFS** *版本* | — | 机器视图（读取） | |
-| 用量 · **主机 Workspace**（Host Workspaces） | 第一栏，位于 macOS 没有的处理器一栏的位置：**已挂载 *n* 个，共 *容量* 个**，下方一条进度条；忙碌或空闲（**全部空闲**（All idle）、***n* 个正在执行命令**）· 未提交的文件（**全部无改动**（all clean））；***m* 个 Store 守护进程中 *n* 个运行** | — | `sandbox get host` 及各 Workspace 的活动（读取） | 第一次挂载之前为 **未挂载**（None mounted） |
+| 用量 · **主机 Workspace**（Host Workspaces） | 第一行，位于 macOS 没有的处理器一行的位置：**已挂载 *n* 个，共 *容量* 个**，下方一条进度条；忙碌或空闲（**全部空闲**（All idle）、***n* 个正在执行命令**）· 未提交的文件（**全部无改动**（all clean））；***m* 个 Store 守护进程中 *n* 个运行** | — | `sandbox get host` 及各 Workspace 的活动（读取） | 第一次挂载之前为 **未挂载**（None mounted） |
 | **在这里运行**（Running here）· 主机 Workspace | 每个主机 Workspace 一行：名称、项目、未提交的文件（**无改动**（Clean））、**守护进程运行中**（Daemon runs）/ **无守护进程**（No daemon）（它所属 Store 的守护进程）；某个 Store 的守护进程结束时多一行说明 | **打开主机 Sandbox ›**（Open the host Sandbox ›）→ 主机 Sandbox 的页面，含它的 Store 守护进程 | `sandbox get host`（读取） | 第一次挂载之前为 **这里还没有挂载……**（Nothing mounted here yet…） |
 | **在这里运行** · 它运行的机器（Machines it runs） | 其他每台机器：名称、状态、类型和内存、***n* 个 Sandbox**；然后是每个能创建机器但还没有机器的平台：**可在这里运行 · 尚未创建**（Can run here · none created），或 **需要** *缺少的部分* | 点击名称 → 那台机器的页面 | 机器视图、`home get --with platforms`（读取） | |
 | **挂载 Workspace…**（Mount a Workspace…） | 在“在这里运行”的标题行，开启主机模式时 | 按下 → 在这台电脑上挂载 Workspace 的对话框 | `workspace mount … --host` | |
@@ -300,7 +302,7 @@ created.）每个平台一行，显示它当前的就绪程度。
 
 ## 状态与信号
 
-- 用量卡片里的 **运行良好**（Healthy）：这台机器上没有需要你处理的事。磁盘快满时卡片会变成琥珀色或红色，并多出一条提示；**空间去向**（Where it goes）告诉你该释放什么。
+- 标签里的 **运行良好**（Healthy）：这台机器上没有需要你处理的事。磁盘快满时卡片会变成琥珀色或红色，并多出一条提示；**空间去向**（Where it goes）告诉你该释放什么。
 - **未读取**（Not read）附原因：LayerFS 没有读取这个值（机器已停止、机器上的 LayerFS 较旧、macOS 不报告这个值）。它绝不会显示成 0。
 - **空间**：磁盘剩余不到 8 % 时，头部的 **剩余 *size*，共 *size*** 和空间条会变成琥珀色，并有一条提示告诉你该释放什么。
 - **请先关闭它的 *n* 个 Sandbox**（Close its *n* Sandboxes first）：有 Sandbox 在运行时，LayerFS 拒绝了停止。关掉它们（或 **强制停止…**（Force stop…））后再试。

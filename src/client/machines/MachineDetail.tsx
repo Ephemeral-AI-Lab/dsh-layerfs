@@ -40,7 +40,7 @@ import { closeFirstKey, inUseNow } from './notices.ts'
 import { onSocketRequest, takeSocketRequest } from './socket.ts'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import { MachineOverview } from './Overview.tsx'
-import { ObservedCpuMemory, useMachineStats, workerLine } from './MachineStats.tsx'
+import { ObservedCpuMemory, useMachineStats } from './MachineStats.tsx'
 import { hostTabs, machineTabs, type MachineTab } from './machine-tabs.ts'
 import { HostLogs, HostMachines, HostWorkspaces, hostEnvironment } from './HostTabs.tsx'
 import { openWorkspaceAt } from './SandboxTerminals.tsx'
@@ -64,7 +64,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
   const label = name
   if (!view) {
     return (
-      <Page wide label={label}>
+      <Page label={label}>
         <PageHead title={label} />
         {read.status === 'error'
           ? <MachineError error={read.error} title={t('readMachinesFailed')} onRetry={reload} />
@@ -90,7 +90,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
   }
   if (!m) {
     return (
-      <Page wide label={label}>
+      <Page label={label}>
         <PageHead title={label} />
         <MachineEmpty icon={<MachinesGlyph size={22} />} title={t('noSuchMachine', { name })} body={t('noSuchMachineBody')}
           action={<Button variant="outline" size="sm" onClick={() => go({ kind: 'board' })}>{t('backToMachines')}</Button>} />
@@ -170,7 +170,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const tabPanel = useRef<HTMLDivElement | null>(null)
   useTabEnter(tabPanel, tab)
   const ids = useId()
-  const worker = observed.offered ? workerLine(observed.read?.stats, t) : null
   const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton> : null
   const sbWarn = sandboxTabWarnings(machineSandboxes, [m], t, { includeMachineDown: false })
   const startGuard = usePressGuard(`banner-start:${m.name}:${m.state}:${pending ?? ''}`)
@@ -347,7 +346,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
     </div>
   ) : null
   return (
-    <Page wide label={name}>
+    <Page label={name}>
       {/* the head (name, kind, free disk, count) is the Overview's; every other tab keeps the whole page */}
       {tab !== 'overview' && <h1 className={css.srOnly}>{host ? hostTitle : name}</h1>}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
@@ -452,8 +451,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             <dl className={css.factRow} aria-label={t('resources')}>
               <div><dt>{t(observed.offered ? 'disk' : 'freeDisk')}</dt><dd><DiskLine m={m} view={view} /></dd></div>
               <div><dt>{t('cpuMemory')}</dt><dd>{observed.offered && observed.read?.stats ? <ObservedCpuMemory read={observed.read} /> : resourcesOf(m, t)}</dd></div>
-              {live?.toolVersion && <div><dt>{t('toolVersionOf', { kind: kind(m.platform) })}</dt><dd className={css.mono}>{live.toolVersion}</dd></div>}
-              {worker && <div><dt>{t('worker')}</dt><dd data-worker-line>{worker}</dd></div>}
             </dl>
           )}
           actions={(

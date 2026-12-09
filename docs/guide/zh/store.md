@@ -13,15 +13,14 @@ Store 是存放项目的数据库：某台机器上的一个 SQLite 文件，或
 | # | 组件 | 说明 |
 |---|---|---|
 | 1 | 导航栏 | [组件 › 导航栏](components.md#nav-bar)：`主页 › Store › demo-starter`；最后一级的切换器列出所有 Store |
-| 2 | 头部 | Store 的图标、名称、未就绪时的状态标签，以及它的类型和所在位置（点 **docker** 打开那台机器） |
-| 3 | **检查完整性**（Check integrity） | 对 Store 运行诊断，并打开诊断页 |
-| 4 | ⋯ | Store 菜单：[组件 › Store 菜单](components.md#store-menu) |
+| 2 | 头部 | 仅在概览：Store 的图标、名称、未就绪时的状态标签，以及它的类型和所在位置（点 **docker** 打开那台机器）；其他标签页直接显示内容，状态标签在标签栏末尾 |
+| 3 | **检查完整性**（Check integrity） | 每个标签页的标签栏末尾：对 Store 运行诊断，并打开诊断页 |
+| 4 | ⋯ | 每个标签页的标签栏末尾：Store 菜单，[组件 › Store 菜单](components.md#store-menu) |
 | 5 | 标签页 | **概览**（Overview）· **项目**（Projects）*n* · **备份**（Backups）*n*，数量显示在徽标里 |
-| 6 | 磁贴 | 数据库文件、项目及其提交数、正在运行、上次备份 |
-| 7 | 数据库文件的构成 | 内容、元数据和空闲页，以及压缩比 |
-| 8 | 由哪些项目写入 | 每个项目在打包字节中的占比 |
-| 9 | 健康状况 | 机器、备份和空闲页 |
-| 10 | Store 详情 | 默认折叠：创建时间和文件大小在一张卡片里，下面一张红色卡片是 **移除 Store**（Remove Store） |
+| 6 | 标签 | 机器（PostgreSQL Store 为连接和机器）、磁盘占用、项目及提交数、备份 |
+| 7 | 存储（Storage） | 内容、元数据和空闲页，文件大小和压缩比 |
+| 8 | 项目 · 正在使用（In use now） | 每个项目在打包字节中的占比，旁边是使用此 Store 的 Sandbox；两张卡片等高，各自滚动 |
+| 9 | Store 详情 | 展开显示：创建时间、文件大小和格式，底部是 **移除 Store**（Remove Store） |
 
 ## 布局
 
@@ -54,17 +53,18 @@ Store 有多大、是谁写的、有没有需要你留意的地方。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| **数据库文件**（Database file）磁贴（SQLite） | 文件大小；机器没有响应时显示 **读取于** *时间*（last read *when*） | — | `store list` (读取) | **大小未知**（Size unknown） |
-| **项目**（Projects）磁贴 | 项目数和 **n 次提交**（n commits）（账本统计中时为 **已统计 n 次提交**（n commits so far）） | 点击 → 项目标签页 | `project list`、`project stats`、`branch get` (读取) | Store 拒绝时显示 **未读取：…**（Not read: …） |
-| **正在运行**（Running now）磁贴 | 这个 Store 的项目中 daemon 正在运行的 Sandbox | — | `machine list`、`sandbox list` (读取，`GET /api/machines`) | |
-| **上次备份**（Last backup）磁贴（SQLite） | 最近一次有时间记录的副本距今多久及其对应存储桶；若无时间戳则显示已知状态 | 点击 → 备份标签页 | `store list` (读取：其链接)、`backup list` (读取) | 未关联备份时显示灰色 **尚未备份**（No backup yet） |
-| 数据库文件的构成 | 一条堆叠构成条，展示 **内容**（Content）、**元数据**（Metadata，采用中性蓝灰，不用警告橙）和 **空闲页**（Free pages），宽分段直接在条内标出名称与占比、下方列出详细大小，0 字节分段不在条内占位；**唯一内容** *x* **打包为** *y*（Unique content *x* packs into *y*）以及 **×** 比例 | 悬停 → 分段详情与联动高亮 | `store get --with stats` (读取) | **读取中…**（Reading…）、**未读取：…**（Not read: …）、**LayerFS 未报告此 Store 的构成。**（LayerFS did not report this Store's parts.） |
+| 机器标签（SQLite） | ***机器* 运行中**（绿）、**已停止**（灰）、**已损坏**（红） | — | `machine list` (读取) | 跟随机器状态 |
+| 连接和机器标签（PostgreSQL） | **连接 · 可访问** 和 ***n* 台可访问** / ***n* 台已停止** / ***n* 台未通过** | 机器标签 → 机器标签页 | 上次检查（`store test`） | 绿、灰、红 |
+| 大小标签 | ***大小* 磁盘占用**；SQLite Store 另显示预写日志（**· 日志 *n***：磁盘上超出数据库文件的部分；提示中给出两者） | — | `store list` (读取)、`store get --with stats` (读取) | 机器没有响应时提示中显示 **读取于** *时间* |
+| 项目标签 | 项目数和 **n 次提交**（账本统计中为 **已统计 n 次提交**） | 点击 → 项目标签页 | `project list`、`project stats`、`branch get` (读取) | Store 拒绝时显示 **提交未读取** |
+| 备份标签（SQLite） | **已备份 · *时间***（绿，全部副本核验最新）、**备份后有更改**、**桶已更改**、**未检查**、**未列出** 或 **尚未备份**（灰）、**缺失** / **两侧均已更改**（红）；提示中给出桶名和时间 | 点击 → 备份标签页 | `store list` (读取：其链接)、`backup list` (读取) | PostgreSQL Store 显示 **由服务器自身备份** |
+| 存储 | 一条构成条：**内容**、**元数据**（中性蓝灰，不用警告橙）和 **空闲页**，宽分段在条内标出名称与占比；头部显示文件大小和 **压缩 n×**；一行图例（有空闲页时才显示），末尾是 **唯一内容 *x* → 打包后 *y*** | 悬停 → 分段详情与联动高亮 | `store get --with stats` (读取) | **读取中…**、**未读取：…**、**LayerFS 未报告此 Store 的构成。** |
 | Store 的增长 | 文件、内容和元数据在本机过去各次读取中的变化；间隔超过日志记录间隔的地方显示为断开 | — | —（本机对早先 `store get --with stats` 读取的记录） | 至少记录过一次读取后才显示；**图表从本机对此 Store 的读取开始：目前只有一次。**（The chart starts with this host's reads of the Store: one so far.） |
-| 由哪些项目写入 | 纵向列表，展示每个项目的打包字节与占比；没有被任何提交计入的字节归为 **初始化及更早**（Init and earlier） | — | `project stats` (读取)、`store get --with stats` (读取) | **还没有项目提交内容。**（No project has committed content yet.） |
-| 健康状况 | **机器**（Machine）（*docker* **正在运行**（is running）/ 已停止）、**备份**（Backups）（仅全部副本核验最新时亮绿点 **已是最新**；落后副本只用自身时间并标明桶名显示灰色 **自上次备份后已更改**、**桶已更改**、**未检查**、**未列出** 或 **尚未备份**；仅 **缺失** / **两侧均已更改** 标红）、**空闲页**（Free pages）（可重用的比例） | — | 来自上面的读取 | 绿、灰、红色圆点 |
-| Store 详情 | 一张卡片，含 **创建时间**（Created）和 **数据库文件**（Database file）；下面一张红色卡片 **移除 Store**（Remove Store），带 **移除**（Remove） | **移除**（Remove）→ [输入名称确认](#modals-opened-here) | `store remove` ↻ | 默认折叠 |
+| 项目 | 每个项目一条其颜色的占比条、打包字节和占比；没有被任何提交计入的字节归为 **初始化及更早** | **全部 ›** → 项目标签页 | `project stats` (读取)、`store get --with stats` (读取) | **还没有项目提交内容。** |
+| 正在使用（In use now） | 使用此 Store 的 Sandbox：先是 **本机**，再是有名称的 Sandbox，然后是项目会话自己的（**dsh-…**，带 **会话** 标签），各带其机器的标记；超过八个时显示 **另外 n 个** | 点击 → 那个 Sandbox 的页面（本机：其机器页面） | `machine list`、`sandbox list` (读取，`GET /api/machines`) | **当前没有 Sandbox 使用此 Store** |
+| Store 详情 | **创建时间**、**数据库文件**、**格式**（PostgreSQL Store：**服务器**）；底部是 **移除 Store** 和 **移除** | **移除** → [输入名称确认](#modals-opened-here) | `store remove` ↻ | 始终展开 |
 
-![展开的 Store 详情](../img/store-details.png)
+![Store 详情](../img/store-details.png)
 
 ## 项目
 

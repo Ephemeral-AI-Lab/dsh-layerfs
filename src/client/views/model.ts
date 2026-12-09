@@ -208,6 +208,8 @@ export interface MapEvent {
   ws?: string
   sandbox?: string
   turn?: number
+  /** A `workspace exec`'s Workspace as it ran, whatever its outcome (dsh's own Workspace included): the Workspaces tab's transcripts. */
+  execWs?: string
   /** The call as CLI words (redacted), for the inspector. */
   argv: string[]
   /** The caller LayerFS recorded. */
@@ -525,6 +527,7 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
   flat.forEach(({ agent, line }, index) => {
     const method = methodOf(line.argv)
     const target = targetsOf(line.argv)
+    const execWs = method === 'workspace.exec' ? target.ws : undefined
     // dsh's own Workspace stays off the map: its calls (checkpoint Commits) land on its Sandbox and the session Branch.
     if (isSessionWorkspace(target.ws)) {
       if (!target.branch && binding && binding.ws === target.ws && binding.branch) target.branch = binding.branch
@@ -552,7 +555,7 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
     events.push({
       id: idOf(index), agent, method, outcome: line.outcome, at: line.at, ms: line.ms, start, end, step, resultStep, argv: [...line.argv],
       ...(run ? { folded: { id: idOf(run.first), n: run.n } } : {}),
-      ...(target.branch ? { branch: target.branch } : {}), ...(target.ws ? { ws: target.ws } : {}),
+      ...(target.branch ? { branch: target.branch } : {}), ...(target.ws ? { ws: target.ws } : {}), ...(execWs ? { execWs } : {}),
       ...(target.sandbox ? { sandbox: target.sandbox } : {}), ...(typeof line.dsh?.turn === 'number' ? { turn: line.dsh.turn } : {}),
       ...(line.caller ? { caller: line.caller } : {}), ...(line.tag ? { tag: line.tag } : {}), ...((line as { output?: boolean }).output ? { output: true } : {}),
     })
