@@ -11,9 +11,14 @@ test('the Logs table\'s last column is the caller (it replaced Session)', () => 
   assert.deepEqual(heads, ['colTime', 'colClient', 'colCommand', 'colOutcome', 'colMs', 'colSaved', 'colCaller'])
 })
 
-test('a DSH session\'s call names its session; another caller is shown as given and filters on press', () => {
-  assert.match(page, /line\.dsh\s*\? <SessionLabel api=\{api\} t=\{t\} label=\{line\.dsh\} \/>\s*: line\.caller\s*\? <LinkButton[^>]*onClick=\{\(\) => onCaller\(line\.caller!\)\}>\{line\.caller\}<\/LinkButton>\s*: <span className=\{css\.muted\}>—<\/span>/)
-  assert.match(page, /onCaller=\{\(by\) => set\(\{ by \}\)\}/)
+test('every call shows its caller id (a session too, its title in the tip) and filters on press', () => {
+  assert.doesNotMatch(page, /SessionLabel/)
+  assert.match(page, /\{line\.caller\s*\? <LinkButton[^>]*onClick=\{\(\) => onCaller\(line\.caller!\)\}>\{line\.caller\}<\/LinkButton>\s*: <span className=\{css\.muted\}>—<\/span>\}/)
+  const work = readFileSync(new URL('../src/client/logs/WorkView.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(work, /CallerName|callerName/, 'the rail and group rows show the id, not a kind + short name')
+  assert.match(work, /<CallerId id=\{entry\.root\}/)
+  assert.match(work, /<CallerId id=\{root\}/)
+  assert.match(page, /onCaller=\{\(by\) => set\(\{ by, tag: undefined \}\)\}/)
 })
 
 test('the call detail lists the caller', () => {

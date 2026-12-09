@@ -8,7 +8,7 @@ import { argsOf, DEFAULT_FILTERS, emptyAction } from '../src/client/logs/filters
 
 test('the page opens on all calls, not the client-side writes scan', () => {
   assert.equal(DEFAULT_FILTERS.writes, false)
-  assert.deepEqual(argsOf(DEFAULT_FILTERS), { limit: 100 }, 'no writes filter is sent on mount')
+  assert.deepEqual(argsOf(DEFAULT_FILTERS), { limit: 400 }, 'no writes filter is sent on mount')
   assert.equal(argsOf({ ...DEFAULT_FILTERS, writes: true }).writes, true, 'Only writes is an explicit filter')
 })
 

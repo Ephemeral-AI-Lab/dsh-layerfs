@@ -245,24 +245,6 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.sessionLabel {
-  display: inline-flex;
-  flex-direction: column;
-  max-width: 100%;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.sessionLabel > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sessionName {
-  font-size: 13px;
-}
-
 /* ---------- a phone: one call per stacked card ----------
    The table keeps its header for assistive technology (role=table is explicit),
    but on a phone the seven columns cannot share 350px: the row becomes three
@@ -347,10 +329,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .sessionLabel {
-    width: 100%;
   }
 }
 
@@ -713,12 +691,6 @@ div.detailModal {
     min-height: var(--lfs-tap, 44px);
   }
 
-  .sessionName {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--lfs-tap, 44px);
-  }
-
   .chipClear {
     width: var(--lfs-tap, 44px);
     height: var(--lfs-tap, 44px);
@@ -743,4 +715,270 @@ div.detailModal {
   font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   text-align: left;
+}
+
+/* ---------- work first: family chips, caller rail, bursts and folds (view.ts) ---------- */
+
+.clientSelect {
+  min-width: 120px;
+}
+
+.families {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.familyChip,
+.opChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.opChip {
+  min-height: 24px;
+  font-size: 12px;
+}
+
+.familyChip[aria-pressed='true'],
+.opChip[aria-pressed='true'] {
+  border-color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .familyChip:hover,
+  .opChip:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.familyChip:focus-visible,
+.opChip:focus-visible,
+.railItem:focus-visible,
+.callerButton:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+.chipCount {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The rail beside the table on a wide page, above it (scrolling sideways) on a narrow one. */
+.workArea {
+  container-type: inline-size;
+}
+
+.workLayout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.workMain {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+}
+
+.railGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.railHeading {
+  margin: 0;
+  padding: 0 8px 2px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.railItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.railItem[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover));
+}
+
+@media (hover: hover) {
+  .railItem:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.railName {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railCount {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.railWrites {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.callerId {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: bottom;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.callerButton {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.groupSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.groupArrow {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 150ms var(--ds-ease-in-out);
+}
+
+.groupArrowOpen {
+  transform: rotate(90deg);
+}
+
+.groupCount {
+  flex: none;
+  font-weight: 500;
+}
+
+.groupSteps {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.groupSteps b {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.foldRow .groupCount,
+.foldRow .groupSteps,
+.backgroundRow td {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.refusedCount {
+  font-size: 12px;
+  color: var(--lf-tone-danger-fg);
+}
+
+/* A call inside an open burst or fold sits under its summary. */
+.nestedRow td:nth-child(3) {
+  padding-left: 30px;
+}
+
+@container (max-width: 760px) {
+  .workLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail {
+    position: static;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 6px;
+    max-height: none;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .railGroup {
+    flex-direction: row;
+    margin-top: 0;
+  }
+
+  .railHeading {
+    display: none;
+  }
+
+  .railItem {
+    flex: none;
+    width: auto;
+    max-width: 200px;
+    border: 0.5px solid var(--dsw-alias-border-l2);
+  }
 }
