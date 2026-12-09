@@ -40,7 +40,7 @@ import { closeFirstKey, inUseNow } from './notices.ts'
 import { onSocketRequest, takeSocketRequest } from './socket.ts'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import { MachineOverview } from './Overview.tsx'
-import { ObservedCpuMemory, useMachineStats, workerLine } from './MachineStats.tsx'
+import { ObservedCpuMemory, useMachineStats } from './MachineStats.tsx'
 import { hostTabs, machineTabs, type MachineTab } from './machine-tabs.ts'
 import { HostLogs, HostMachines, HostWorkspaces, hostEnvironment } from './HostTabs.tsx'
 import { openWorkspaceAt } from './SandboxTerminals.tsx'
@@ -170,7 +170,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const tabPanel = useRef<HTMLDivElement | null>(null)
   useTabEnter(tabPanel, tab)
   const ids = useId()
-  const worker = observed.offered ? workerLine(observed.read?.stats, t) : null
   const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton> : null
   const sbWarn = sandboxTabWarnings(machineSandboxes, [m], t, { includeMachineDown: false })
   const startGuard = usePressGuard(`banner-start:${m.name}:${m.state}:${pending ?? ''}`)
@@ -452,8 +451,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             <dl className={css.factRow} aria-label={t('resources')}>
               <div><dt>{t(observed.offered ? 'disk' : 'freeDisk')}</dt><dd><DiskLine m={m} view={view} /></dd></div>
               <div><dt>{t('cpuMemory')}</dt><dd>{observed.offered && observed.read?.stats ? <ObservedCpuMemory read={observed.read} /> : resourcesOf(m, t)}</dd></div>
-              {live?.toolVersion && <div><dt>{t('toolVersionOf', { kind: kind(m.platform) })}</dt><dd className={css.mono}>{live.toolVersion}</dd></div>}
-              {worker && <div><dt>{t('worker')}</dt><dd data-worker-line>{worker}</dd></div>}
             </dl>
           )}
           actions={(
