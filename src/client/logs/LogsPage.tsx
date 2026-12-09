@@ -10,7 +10,7 @@
  */
 import { PageSearch } from '../ui/PageSearch.tsx'
 import { usePageReading } from '../storage/PaneBar.tsx'
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   Button, Checkbox, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input, SegmentedControl, Tag, Tooltip,
@@ -29,8 +29,8 @@ import { clockTime, dateTime } from '../ui/locale-sync.ts'
 import { absoluteTime, commandParts, duration, kindWords } from './format.ts'
 import type { LogsT } from './locale.ts'
 import { openLogs, onLogsRequest, peekLogsRequest, takeLogsRequest, type LogsRequest } from './request.ts'
-import { arrange, familiesOf, isBackground, railOf, rootOfFilter, whoOf, type CallerEntry, type FamilyCount, type Item } from './view.ts'
-import { CallerId, CallerRail, FamilyChips, GroupRow } from './WorkView.tsx'
+import { familiesOf, isBackground, railOf, rootOfFilter, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
+import { CallerId, CallerRail, FamilyChips } from './WorkView.tsx'
 import css from './logs.module.css'
 
 /** A pre-filtered open shows exactly the tagged calls: every other filter is cleared. */
@@ -71,10 +71,8 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const [loading, setLoading] = useState(true)
   usePageReading(loading)
   const [more, setMore] = useState(false)
-  /** Background reads show as greyed lines instead of minute folds. */
+  /** Background reads (`view.ts`) are hidden unless shown, then greyed. */
   const [showBackground, setShowBackground] = useState(false)
-  /** Bursts and folds shown open, by item key. */
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set())
   const [confirming, setConfirming] = useState(false)
   const [removed, setRemoved] = useState<number>()
   const [now, setNow] = useState(() => Date.now())
@@ -253,10 +251,9 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const counted = useMemo(() => showBackground ? base : base.filter((line) => !isBackground(line)), [base, showBackground])
   if (data && !filters.by && filters.op === 'all') overview.current = { ...overview.current, rail: railOf(base) }
   if (data && filters.op === 'all') overview.current = { ...overview.current, families: familiesOf(counted) }
-  const items = useMemo(() => arrange(base, lineKey, showBackground), [base, showBackground])
-  /** The call rows on screen, in order: single calls and the calls of open groups (detail ↑/↓ walks these). */
-  const shown = useMemo(() => items.flatMap((item: Item) => item.kind === 'line' ? [item.line] : openGroups.has(item.key) ? item.lines : []), [items, openGroups])
-  const toggleGroup = (key: string) => setOpenGroups((now) => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next })
+  /** The call rows on screen, one per call, newest first (detail ↑/↓ walks these). */
+  const shown = counted
+  const hidden = base.length - counted.length
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailIndex = detail === undefined ? -1 : shown.findIndex((line) => lineKey(line) === detail)
   const detailLine = detailIndex >= 0 ? shown[detailIndex] : undefined
@@ -346,10 +343,10 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
       {!data && loading && error === undefined && <Loading label={t('loading')} />}
-      {data && !showBackground && items.length > 0 && items.every((item) => item.kind === 'fold') && (
-        <p className={css.note} role="status">{t('onlyBackground')} <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton></p>
+      {data && hidden > 0 && (
+        <p className={css.note} role="status">{hidden === 1 ? t('hiddenBackgroundOne') : t('hiddenBackground', { n: hidden })} <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton></p>
       )}
-      {data && (items.length === 0 && !data.hasMore ? (
+      {data && (shown.length === 0 && hidden === 0 && !data.hasMore ? (
         filters.tag ? <Empty title={t('emptyTag')} />
           : filtered ? <Empty title={t('emptyFiltered')} />
             : filters.writes && logEmpty.value !== true ? (
@@ -372,22 +369,10 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
               </tr>
             </thead>
             <tbody role="rowgroup" ref={tbody}>
-              {items.map((item) => {
-                const row = (line: LabeledLine, background: boolean, nested: boolean) => {
-                  const key = lineKey(line)
-                  return <Row key={key} rowKey={key} api={api} t={t} line={line} now={now} detailOpen={detail !== undefined} background={background} nested={nested}
-                    onOpen={() => setDetail(key)} onKeyDown={(e) => onRowKey(e, key)} onCaller={(by) => set({ by, tag: undefined })} />
-                }
-                if (item.kind === 'line') return row(item.line, item.background, false)
-                const open = openGroups.has(item.key)
-                const newest = item.lines[0]!
-                return <Fragment key={item.key}>
-                  <GroupRow kind={item.kind} lines={item.lines} open={open} t={t}
-                    {...(item.kind === 'burst' ? { root: item.root, title: item.lines.find((l) => l.dsh?.title)?.dsh?.title } : {})}
-                    time={<Tooltip label={absoluteTime(newest.at)} side="top" portal delayMs={400}><span className={css.time}>{when(newest.at, now, t)}</span></Tooltip>}
-                    onToggle={() => toggleGroup(item.key)} onKeyDown={(e) => onRowKey(e, item.key)} onCaller={(by) => set({ by, tag: undefined })} />
-                  {open ? item.lines.map((line) => row(line, item.kind === 'fold', true)) : null}
-                </Fragment>
+              {shown.map((line) => {
+                const key = lineKey(line)
+                return <Row key={key} rowKey={key} api={api} t={t} line={line} now={now} detailOpen={detail !== undefined} background={showBackground && isBackground(line)}
+                  onOpen={() => setDetail(key)} onKeyDown={(e) => onRowKey(e, key)} onCaller={(by) => set({ by, tag: undefined })} />
               })}
             </tbody>
           </table>
@@ -465,7 +450,7 @@ function opensDetail(e: MouseEvent<HTMLTableRowElement>): boolean {
   return !(selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode))
 }
 
-function Row({ api, t, line, now, rowKey, detailOpen, background = false, nested = false, onOpen, onKeyDown, onCaller }: {
+function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen, onKeyDown, onCaller }: {
   api: LayerfsApi
   t: LogsT
   line: LabeledLine
@@ -478,8 +463,6 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, nested
   onCaller: (caller: string) => void
   /** A background read (greyed). */
   background?: boolean
-  /** Inside an open burst or fold (indented under its summary). */
-  nested?: boolean
 }): ReactNode {
   const parts = commandParts(line.argv)
   const ok = line.outcome === 'ok'
@@ -487,7 +470,7 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, nested
   const [focused, setFocused] = useState(false)
   const popoverId = useId()
   return (
-    <tr role="row" className={clsx(css.row, background && css.backgroundRow, nested && css.nestedRow)} tabIndex={0} data-key={rowKey} data-background={background || undefined} aria-describedby={focused ? popoverId : undefined}
+    <tr role="row" className={clsx(css.row, background && css.backgroundRow)} tabIndex={0} data-key={rowKey} data-background={background || undefined} aria-describedby={focused ? popoverId : undefined}
       onClick={(e) => { if (opensDetail(e)) onOpen() }} onKeyDown={onKeyDown}
       onFocus={(e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) setFocused(true) }}
       onBlur={(e) => { if (e.target === e.currentTarget) setFocused(false) }}>

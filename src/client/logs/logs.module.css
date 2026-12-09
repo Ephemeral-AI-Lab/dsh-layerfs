@@ -899,56 +899,8 @@ div.detailModal {
   cursor: pointer;
 }
 
-.groupSummary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.groupArrow {
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  transition: transform 150ms var(--ds-ease-in-out);
-}
-
-.groupArrowOpen {
-  transform: rotate(90deg);
-}
-
-.groupCount {
-  flex: none;
-  font-weight: 500;
-}
-
-.groupSteps {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.groupSteps b {
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-}
-
-.foldRow .groupCount,
-.foldRow .groupSteps,
 .backgroundRow td {
   color: var(--dsw-alias-label-tertiary);
-}
-
-.refusedCount {
-  font-size: 12px;
-  color: var(--lf-tone-danger-fg);
-}
-
-/* A call inside an open burst or fold sits under its summary. */
-.nestedRow td:nth-child(3) {
-  padding-left: 30px;
 }
 
 @container (max-width: 760px) {

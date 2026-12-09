@@ -1,5 +1,6 @@
 /**
- * How the Logs page arranges calls (docs/specs/layerfs-logs.md, "Work first"):
+ * How the Logs page sorts out calls. Every call is its own row, newest first;
+ * nothing is grouped.
  *
  * - **Work and background.** A call is background when it only read, was not
  *   refused, and came from DSH itself: `dsh-admin` (the plugin refreshing its
@@ -8,19 +9,12 @@
  *   checkpointing the session). Everything else is work: every write, every
  *   refusal, every call by an agent or a person, and a session agent's own tool
  *   calls (tagged `<toolCallId>:<receipt>`).
- * - **Folds.** Background calls fold into one row per minute; the row expands.
- * - **Bursts.** Consecutive work calls by one caller root, each within
- *   {@link BURST_GAP_MS} of the next, become one row that expands.
+ *   Background calls are hidden until "Show background", then show greyed.
  * - **Callers.** Callers group by root (`claude_code_<id>` covers its forks,
  *   subagents and /btw; `dsh_<root>` covers its subagents) for the rail.
  * - **Families.** Operations cluster by family (`workspace`, `branch`, …).
  */
 import { isWrite, operationOf, parseDshCaller, type LabeledLine } from '../../shared/logs.ts'
-
-/** Two work calls by one caller this close (ms) belong to one burst. */
-export const BURST_GAP_MS = 60_000
-/** Background folds span one minute. */
-export const FOLD_MS = 60_000
 
 /** Who a caller is, for the rail's groups (in this order). */
 export type Who = 'agent' | 'session' | 'person' | 'other' | 'background'
@@ -120,80 +114,4 @@ export function familiesOf(lines: readonly LabeledLine[]): FamilyCount[] {
   return [...byFamily.entries()]
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([family, e]) => ({ family, calls: e.calls, writes: e.writes, ops: [...e.ops.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([op, calls]) => ({ op, calls })) }))
-}
-
-/** What the table shows: single calls, bursts of one caller's work, and folds of background reads. */
-export type Item =
-  | { kind: 'line', key: string, line: LabeledLine, background: boolean }
-  | { kind: 'burst', key: string, root: string, lines: LabeledLine[] }
-  | { kind: 'fold', key: string, minute: number, lines: LabeledLine[] }
-
-/**
- * Arranges newest-first lines into table items, newest first.
- * @param keyOf - a line's stable key (the page's `lineKey`).
- * @param showBackground - background calls show as lines (greyed) instead of folds.
- */
-export function arrange(lines: readonly LabeledLine[], keyOf: (line: LabeledLine) => string, showBackground: boolean): Item[] {
-  const sorted = [...lines].sort((a, b) => b.at - a.at)
-  const items: { at: number, item: Item }[] = []
-  const folds = new Map<number, LabeledLine[]>()
-  let burst: { root: string, lines: LabeledLine[] } | undefined
-  const flush = () => {
-    if (!burst) return
-    const [first] = burst.lines
-    items.push({ at: first!.at, item: burst.lines.length === 1
-      ? { kind: 'line', key: keyOf(first!), line: first!, background: false }
-      : { kind: 'burst', key: `burst|${keyOf(first!)}`, root: burst.root, lines: burst.lines } })
-    burst = undefined
-  }
-  for (const line of sorted) {
-    if (isBackground(line)) {
-      if (showBackground) items.push({ at: line.at, item: { kind: 'line', key: keyOf(line), line, background: true } })
-      else {
-        const minute = Math.floor(line.at / FOLD_MS)
-        const fold = folds.get(minute)
-        if (fold) fold.push(line)
-        else folds.set(minute, [line])
-      }
-      continue
-    }
-    const root = callerRoot(line.caller)
-    const last = burst?.lines[burst.lines.length - 1]
-    if (burst && last && burst.root === root && root !== '' && last.at - line.at <= BURST_GAP_MS) burst.lines.push(line)
-    else { flush(); burst = { root, lines: [line] } }
-  }
-  flush()
-  for (const [minute, fold] of folds) items.push({ at: fold[0]!.at, item: { kind: 'fold', key: `fold|${minute}`, minute, lines: fold } })
-  // Stable: a fold and a burst starting in the same millisecond keep their order.
-  return items.sort((a, b) => b.at - a.at).map(({ item }) => item)
-}
-
-/** A burst's steps oldest first, repeats run together: `mount → exec ×3 → unmount`. */
-export function burstSteps(lines: readonly LabeledLine[], max = 5): { op: string, times: number }[] {
-  const steps: { op: string, times: number }[] = []
-  for (const line of [...lines].reverse()) {
-    const op = `${line.argv[0] ?? ''} ${line.argv[1] ?? ''}`.trim()
-    const last = steps[steps.length - 1]
-    if (last?.op === op) last.times++
-    else steps.push({ op, times: 1 })
-  }
-  return steps.length > max ? [...steps.slice(0, max - 1), { op: '…', times: 1 }, steps[steps.length - 1]!] : steps
-}
-
-/** A fold's most frequent calls and callers, for its summary. */
-export function foldSummary(lines: readonly LabeledLine[]): { ops: { op: string, calls: number }[], callers: { root: string, calls: number, title?: string }[] } {
-  const ops = new Map<string, number>(), callers = new Map<string, { calls: number, title?: string }>()
-  for (const line of lines) {
-    const op = operationOf(line.argv)
-    ops.set(op, (ops.get(op) ?? 0) + 1)
-    const root = callerRoot(line.caller)
-    const entry = callers.get(root) ?? { calls: 0 }
-    entry.calls++
-    if (!entry.title && line.dsh?.title) entry.title = line.dsh.title
-    callers.set(root, entry)
-  }
-  return {
-    ops: [...ops.entries()].sort((a, b) => b[1] - a[1]).map(([op, calls]) => ({ op, calls })),
-    callers: [...callers.entries()].sort((a, b) => b[1].calls - a[1].calls).map(([root, e]) => ({ root, calls: e.calls, ...(e.title ? { title: e.title } : {}) })),
-  }
 }

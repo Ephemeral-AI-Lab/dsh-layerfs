@@ -17,7 +17,6 @@ test('every call shows its caller id (a session too, its title in the tip) and f
   const work = readFileSync(new URL('../src/client/logs/WorkView.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(work, /CallerName|callerName/, 'the rail and group rows show the id, not a kind + short name')
   assert.match(work, /<CallerId id=\{entry\.root\}/)
-  assert.match(work, /<CallerId id=\{root\}/)
   assert.match(page, /onCaller=\{\(by\) => set\(\{ by, tag: undefined \}\)\}/)
 })
 
