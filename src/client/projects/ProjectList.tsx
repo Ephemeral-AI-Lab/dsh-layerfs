@@ -8,12 +8,12 @@
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconTriangleRightFillRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTriangleRightFillRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { listProjects, type ProjectRow } from '../picker/NewProjectForm.tsx'
 import { useQuery } from '../files/use-query.ts'
-import { ConfirmDialog, MoreMenu, usePressGuard, type RefusalLabels } from '../ui/index.tsx'
+import { ConfirmDialog, copyText, MoreMenu, usePressGuard, type RefusalLabels } from '../ui/index.tsx'
 import { useHostEvents } from '../storage/hooks.ts'
 import type { StorageView, StoreRow } from '../storage/types.ts'
 import { projectAvailability, type ProjectAvailability } from './availability.ts'
@@ -29,14 +29,16 @@ import { formatSessionFailure, pgStoreFailure, type LocalizedFailure } from './s
 import { sessionReadiness, type SessionReadiness } from './session-readiness.ts'
 import { archivable, visibleProjectSessions } from './session-visibility.ts'
 import { primaryMachine, runsOn } from './setup/model.ts'
-import { ago, marksTip, ProjectMarks, shortAgo, type MarkContext } from './marks.tsx'
+import { ago, marksTip, shortAgo, type MarkContext } from './marks.tsx'
+import { forkProjectSession, RenameSessionDialog, SessionRowMenu, showSessionCalls, type SessionRowServices } from './session-actions.tsx'
 
-interface SessionSummary { title?: string, blank?: boolean }
+interface SessionSummary { title?: string, blank?: boolean, running?: boolean, updatedAt?: number, cwd?: string }
 /** DSH's session summaries (`sessions.list`), for live titles and unused drafts. */
 export interface SessionSource { getSnapshot(): { byId: Record<string, SessionSummary> }, subscribe(fn: () => void): () => void }
 
 const EMPTY = { byId: {} as Record<string, SessionSummary> }
 const NO_SOURCE: SessionSource = { getSnapshot: () => EMPTY, subscribe: () => () => {} }
+const NO_PINS: NonNullable<SessionRowServices['pinSource']> = { getSnapshot: () => ({}), subscribe: () => () => {} }
 
 const enc = encodeURIComponent
 const nameOf = (p: ProjectRow) => p.name ?? p.key.split('/')[1] ?? p.key
@@ -50,7 +52,7 @@ const errorMessage = (error: unknown, t: ListT) => error instanceof ReadDeadline
  */
 function LeadingSlot({ open }: { open: boolean }): ReactNode {
   return <span className={css.slot} aria-hidden="true">
-    <span className={css.mark}><LayerfsGlyph size={16} /></span>
+    <span className={css.mark}><LayerfsGlyph size={16} mono /></span>
     <span className={css.fold}><IconTriangleRightFillRegular size={12} className={clsx(css.arrow, open && css.arrowOpen)} /></span>
   </span>
 }
@@ -157,8 +159,10 @@ export function archiveConversation(api: Pick<LayerfsApi, 'op'>, sessionId: stri
  * `disabled`, so keyboard focus is not dropped mid-open, and it is described
  * by the reason line under it.
  */
-export function SessionLine({ session, title, selected, t, failure, readiness, onOpen, onArchive, onDelete }: {
+export function SessionLine({ session, title, ownTitle, selected, t, failure, readiness, summary, services, revealPath, onOpen, onArchive, onDelete, onFork, onCalls }: {
   session: ProjectSession, title: string, selected: boolean, t: ListT
+  /** The session's own title, empty when unnamed: Rename's starting draft (`title` may be the "Untitled" word). */
+  ownTitle?: string | undefined
   /** The interrupted session's failure in words (its tip and failure code). */
   failure?: LocalizedFailure | null
   /** The row's readiness word and reason ({@link sessionReadiness}). */
@@ -169,6 +173,16 @@ export function SessionLine({ session, title, selected, t, failure, readiness, o
   onArchive: () => Promise<string | null>
   /** Deletes it for good once confirmed; a refusal rejects and stays in the dialog. */
   onDelete?: () => Promise<unknown>
+  /** DSH's live summary for this row (running/time/scratch cwd). */
+  summary?: SessionSummary | undefined
+  /** Pin, rename and reveal over DSH's public services. */
+  services?: SessionRowServices | undefined
+  /** The scratch folder Reveal opens, when this machine has one. */
+  revealPath?: string | undefined
+  /** Forks through the newest finished checkpoint. */
+  onFork?: () => Promise<unknown>
+  /** Opens Logs at this session tree's caller filter. */
+  onCalls?: () => void
 }): ReactNode {
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -181,7 +195,23 @@ export function SessionLine({ session, title, selected, t, failure, readiness, o
   const row = useRef<HTMLButtonElement>(null)
   const reasonId = useId()
   const unavailable = readiness.key === 'unavailable'
+  const pinSource = services?.pinSource ?? NO_PINS
+  const pinned = useSyncExternalStore(pinSource.subscribe.bind(pinSource), () => pinSource.getSnapshot().pinnedSessionIds?.includes(session.sessionId) === true)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const [note, setNote] = useState<{ kind: 'ok' | 'error', message: string } | null>(null)
   const archive = () => { setBusy(true); setRefusal(null); void onArchive().then(setRefusal).finally(() => setBusy(false)) }
+  const act = (work: () => Promise<unknown>) => {
+    setNote(null)
+    void work().then(
+      () => {},
+      (e: unknown) => setNote({ kind: 'error', message: String((e as Error)?.message ?? e) }),
+    )
+  }
+  const copyId = () => void copyText(session.sessionId).then((done) => {
+    setNote(done === 'copied' ? { kind: 'ok', message: t('copiedSessionId') } : { kind: 'error', message: t('copySessionIdFailed') })
+    if (done === 'copied') setTimeout(() => setNote((n) => n?.kind === 'ok' ? null : n), 1000)
+  })
   const open = () => {
     if (opening || unavailable) return
     setOpening(true)
@@ -201,26 +231,46 @@ export function SessionLine({ session, title, selected, t, failure, readiness, o
   const interrupted = readiness.key === 'interrupted'
   const wordTip = interrupted ? failure?.message ?? session.error ?? t('interruptedHint') : readiness.reason
   const reason = readiness.reason
+  const activity = summary?.updatedAt ?? session.updatedAt
+  const quiet = readiness.key === 'active' || readiness.key === 'notStarted' || readiness.key === 'unknown'
+  const rename = services?.rename ? () => setRenaming(true) : undefined
   return <>
-    <li className={css.sessionItem}>
+    <li className={css.sessionItem} data-menu-open={menuOpen || undefined}>
       <button ref={row} type="button" className={css.session} data-selected={selected || undefined} data-open-session={session.sessionId}
         aria-disabled={opening || unavailable || undefined} aria-busy={opening || undefined}
         aria-describedby={reason ? reasonId : undefined}
-        title={unavailable ? reason : undefined} onClick={open}>
+        title={unavailable ? reason : rename ? t('renameHint') : undefined} onClick={open}
+        onDoubleClick={(e) => { e.preventDefault(); rename?.() }}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenuOpen(true) }}>
         <span className={css.slot} aria-hidden="true" />
         <span className={css.title}>{title}</span>
-        {readiness.word ? <span className={interrupted ? css.interrupted : css.word} data-session-state={readiness.key} title={wordTip}>{readiness.word}</span> : null}
+        <span className={css.sessionMeta}>
+          {summary?.running || readiness.key === 'starting' ? <span className={css.runningDot} data-session-state={readiness.key} role="status" aria-label={readiness.word ?? t('active')} /> : null}
+          {!summary?.running && readiness.word && !quiet && readiness.key !== 'starting' ? <span className={interrupted ? css.interrupted : css.word} data-session-state={readiness.key} title={wordTip}>{readiness.word}</span> : null}
+          {(quiet || !readiness.word) && activity ? <span className={css.sessionTime}>{shortAgo(activity, t)}</span> : null}
+          {pinned ? <IconPinFillRegular size={12} className={css.pinMark} aria-label={t('pinned')} /> : null}
+        </span>
       </button>
-      {/* B2 #7: the row's second action, Archive (DSH's archive set; DSH's archived list unarchives it), only where DSH can */}
-      {archivable(session) ? <Button className={clsx(css.iconButton, css.sessionAction)} variant="ghost" size="sm" icon={<IconArchiveOutlineRegular size={14} />} disabled={busy}
-        aria-label={t('archiveSession', { session: title })} title={t('archiveSession', { session: title })} data-archive-session={session.sessionId}
-        onClick={archive} /> : null}
-      {onDelete && archivable(session) ? <Button className={clsx(css.iconButton, css.sessionAction)} variant="ghost" size="sm" icon={<IconTrashOutlineRegular size={14} />} disabled={busy}
-        aria-label={t('deleteSession', { session: title })} title={t('deleteSession', { session: title })} data-delete-session={session.sessionId}
-        onClick={() => setDeleting(true)} /> : null}
+      <span className={css.sessionActions}>
+        {pinned && services?.unpin ? <Button className={clsx(css.iconButton, css.sessionAction)} variant="ghost" size="sm" icon={<IconPinOutlineRegular size={14} />} disabled={busy}
+          aria-label={t('unpinSession')} title={t('unpinSession')} data-unpin-session={session.sessionId}
+          onClick={() => act(() => services.unpin!(session.sessionId))} /> : null}
+        <SessionRowMenu sessionId={session.sessionId} title={title} pinned={pinned} t={t} open={menuOpen} setOpen={setMenuOpen}
+          canPin={!!(pinned ? services?.unpin : services?.pin)} canArchive={archivable(session)} canDelete={!!onDelete && archivable(session)} canReveal={!!revealPath && !!services?.reveal}
+          onPin={() => act(() => (pinned ? services?.unpin : services?.pin)!(session.sessionId))}
+          onRename={() => rename?.()}
+          onFork={() => { if (onFork) act(onFork) }}
+          onCopy={copyId}
+          onReveal={() => { if (revealPath && services?.reveal) act(() => services.reveal!(revealPath)) }}
+          onCalls={() => onCalls?.()}
+          onArchive={archive}
+          onDelete={() => setDeleting(true)} />
+      </span>
     </li>
     {deleting && onDelete ? <ConfirmDialog onClose={() => setDeleting(false)} title={t('deleteTitle', { session: title })} body={t('deleteBody')} action={t('deleteAction')}
       labels={{ cancel: t('cancel'), close: t('close'), refusal: refusalLabels(t) }} run={onDelete} /> : null}
+    {renaming && services?.rename ? <RenameSessionDialog sessionId={session.sessionId} title={ownTitle ?? title} t={t} rename={services.rename} onClose={() => setRenaming(false)} /> : null}
+    {note ? <li className={clsx(css.notice, note.kind === 'error' && css.error)} data-session-action-note={session.sessionId} role={note.kind === 'error' ? 'alert' : 'status'}>{note.message}</li> : null}
     {reason ? <li className={css.sessionReason} id={reasonId} data-session-reason={readiness.key} data-session-failure={interrupted ? failure?.code : undefined}>
       <span>{reason}</span>
     </li> : null}
@@ -256,7 +306,7 @@ export function removeProjectConversations(api: Pick<LayerfsApi, 'op'>, project:
 }
 
 /** One sidebar row (§4). */
-function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles, t, onChanged }: { item: ProjectItem, showStore: boolean, hideKey: string, lastActivity: number, marks: MarkContext, api: LayerfsApi, titles: Record<string, SessionSummary>, t: ListT, onChanged: () => void }): ReactNode {
+function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles, t, services, onChanged }: { item: ProjectItem, showStore: boolean, hideKey: string, lastActivity: number, marks: MarkContext, api: LayerfsApi, titles: Record<string, SessionSummary>, t: ListT, services?: SessionRowServices | undefined, onChanged: () => void }): ReactNode {
   const { row: project, availability } = item
   const [open, setOpen] = useState(false)
   // a project LayerFS no longer has offers no New session (its settings hold Delete conversations)
@@ -288,21 +338,18 @@ function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles
   const where = item.runsOn.join(', ')
   const archiveFail = read.error ? formatSessionFailure(null, errorMessage(read.error, t), t, storeName, item.store) : null
   const hasInterruptedFailure = sessions.some((s) => s.executionState === 'interrupted' && !!formatSessionFailure(s.failure, s.error, t, storeName, item.store))
+  const activeProject = selected !== undefined && sessions.some((s) => s.sessionId === selected)
   return <li data-layerfs-project={idOf(project)} data-ready={availability.canRun || undefined} className={css.projectItem}>
-    <div className={clsx(css.projectRow, !availability.canRun && css.inactive)} data-open={open || undefined} data-actions={availability.canStart || gone ? 2 : 3}>
+    <div className={clsx(css.projectRow, !availability.canRun && css.inactive)} data-open={open || undefined} data-active={activeProject || undefined} data-actions={availability.canStart || gone ? 2 : 3}>
       <button className={css.projectToggle} type="button"
-        title={`${nameOf(project)} · ${storeName}${where ? ` · ${where}` : ''}`} aria-expanded={open} aria-label={t('expandProject', { project: label })} onClick={() => setOpen(!open)}>
+        title={`${nameOf(project)} · ${storeName}${where ? ` · ${where}` : ''} · ${marksTip(item, marks)}${lastActivity ? ` · ${t('lastSessionTip', { ago: ago(lastActivity, t) })}` : ''}`} aria-expanded={open} aria-label={t('expandProject', { project: label })} onClick={() => setOpen(!open)}>
         <LeadingSlot open={open} />
         <span className={css.title}>{nameOf(project)}{showStore ? <span className={css.store}> · {storeName}</span> : null}</span>
         {gone
           ? <span className={css.tag} title={blockedTip}>{statusWord}</span>
           : !availability.canRun && availability.state !== 'checking'
             ? <span className={clsx(css.why, storeFail && css.whyError)} title={blockedTip}>{statusWord}</span>
-            : availability.canStart ? null
-              : <span className={css.meta} title={[marksTip(item, marks), lastActivity ? t('lastSessionTip', { ago: ago(lastActivity, t) }) : ''].filter(Boolean).join(' · ')}>
-                <ProjectMarks item={item} ctx={marks} />
-                {lastActivity ? <span className={css.when}>{shortAgo(lastActivity, t)}</span> : null}
-              </span>}
+            : null}
       </button>
       <span className={css.rowActions}>
         <Button className={css.iconButton} variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={14} />} aria-label={t('configure', { project: label })} title={t('configure', { project: label })}
@@ -333,15 +380,21 @@ function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles
         </span>
       </li> : read.loading && !read.loaded ? <li className={css.notice}>{t('archiveLoading')}</li> : null}
       {sessions.length ? sessions.map((session) => {
-        const title = titles[session.sessionId]?.title || session.title || t('untitled')
+        const ownTitle = titles[session.sessionId]?.title || session.title || ''
+        const title = ownTitle || t('untitled')
         const readiness = sessionReadiness(session, availability, storeName, t, item.store)
         const sessionFail = readiness.key === 'interrupted' ? formatSessionFailure(session.failure, session.error, t, storeName, item.store) : null
-        return <SessionLine key={session.sessionId} session={session} title={title} selected={selected === session.sessionId} t={t}
+        return <SessionLine key={session.sessionId} session={session} title={title} ownTitle={ownTitle} selected={selected === session.sessionId} t={t}
           readiness={readiness}
           failure={sessionFail}
+          summary={titles[session.sessionId]}
+          services={services}
+          revealPath={titles[session.sessionId]?.cwd}
           onOpen={() => resume(session.sessionId)}
           onArchive={() => archiveConversation(api, session.sessionId).then((refusal) => { if (refusal === null) read.reload(); return refusal })}
-          onDelete={() => deleteConversation(api, session.sessionId).then(() => { read.reload(); onChanged() })} />
+          onDelete={() => deleteConversation(api, session.sessionId).then(() => { read.reload(); onChanged() })}
+          onFork={() => forkProjectSession(api, session.sessionId).then(() => { read.reload(); onChanged() })}
+          onCalls={() => showSessionCalls(api, session.sessionId)} />
       }) : !read.error && !read.loading ? <li className={css.notice}>{t('noSessions')}</li> : null}
     </ul> : null}
   </li>
@@ -388,7 +441,7 @@ export type SidebarData = ReturnType<typeof useSidebarProjects>
 export const SIDEBAR_FOLD = 8
 
 /** The sidebar's LayerFS list (§4): project rows, folded after SIDEBAR_FOLD (the selected session's project always shows). */
-export function SidebarProjects({ api, t, data }: { api: LayerfsApi, t: ListT, data: SidebarData }): ReactNode {
+export function SidebarProjects({ api, t, data, services }: { api: LayerfsApi, t: ListT, data: SidebarData, services?: SessionRowServices | undefined }): ReactNode {
   const { items } = data
   const [all, setAll] = useState(false)
   const folding = !!items && items.length > SIDEBAR_FOLD + 1
@@ -402,7 +455,7 @@ export function SidebarProjects({ api, t, data }: { api: LayerfsApi, t: ListT, d
         <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={14} />} onClick={() => projectDialog.open({ mode: 'new' })}>{t('newProject')}</Button>
       </div>
     </div> : <>
-      <ul className={css.projects}>{(listed ?? []).map((item) => <SidebarRow key={idOf(item.row)} item={item} showStore={item.showStore} hideKey={item.hideKey} lastActivity={item.lastActivity} marks={{ t, ...data.marks }} api={api} titles={data.titles} t={t} onChanged={data.reload} />)}</ul>
+      <ul className={css.projects}>{(listed ?? []).map((item) => <SidebarRow key={idOf(item.row)} item={item} showStore={item.showStore} hideKey={item.hideKey} lastActivity={item.lastActivity} marks={{ t, ...data.marks }} api={api} titles={data.titles} t={t} services={services} onChanged={data.reload} />)}</ul>
       {folding ? <button type="button" className={css.foldRow} aria-expanded={all} onClick={() => setAll(!all)}>
         {all ? <IconChevronUpOutlineRegular size={12} /> : <IconChevronDownOutlineRegular size={12} />}
         <span>{all ? t('showFewer') : t('showMore', { n: items.length - SIDEBAR_FOLD })}</span>

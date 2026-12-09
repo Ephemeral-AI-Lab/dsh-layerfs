@@ -141,13 +141,35 @@ project goes (`website → shop`). Opened from the picker, the head has a
 
 - Projects with at least one session on this DSH (`projects.recent`, §7),
   newest activity first; unused drafts count.
-- Rows match DSH's own Workspaces list (32px, 14px titles, one 16px leading
-  slot): the **LayerFS mark**, swapped for the fold arrow on hover or keyboard
-  focus, then the project name. **No status lights.** When it can't run, a few
-  words follow the name. Sessions keep an empty leading slot so their titles
-  line up under the project's.
-- On hover or focus: **⚙** (configure) and **+** (new session); **Start**
-  instead of `+` while its machine is stopped.
+- Rows match DSH's own Workspaces list (34px, 14px titles, one 16px leading
+  slot): the **LayerFS mark** in the row's grey, blue while it holds the
+  selected session, swapped for the fold arrow on hover or keyboard focus,
+  then the project name. Store and machine marks stay in the tooltip rather
+  than on every row. **No status lights.** When it can't run, a few words
+  follow the name. A project LayerFS no longer has is greyed; it does not wear
+  a separate pill. Sessions keep an empty leading slot so their titles line up
+  under the project's.
+- Project-row hover or focus: **⚙** (configure) and **+** (new session);
+  **Start** instead of `+` while its machine is stopped.
+- A session row shows its time at rest (a running dot while DSH says it is
+  running; words remain for Stored, Unavailable or Interrupted). Hover or
+  focus hides that trailing time/state and shows **Unpin** when pinned plus
+  **⋯** (DSH's 5px between the 24px buttons, as on project rows).
+  Right-click opens the same menu. Its order follows DSH: Pin/Unpin, Rename…,
+  Fork; then Copy session ID, Reveal scratch folder where a host scratch path
+  exists, Show LayerFS calls; then Archive… and red Delete… (confirmed). Double-click renames; Mod+Alt+G remains DSH's rename shortcut.
+  Copy feedback and action failures are row-local notices, never global toast.
+- Rename uses DSH's session rename, with DSH's rules: an unnamed session
+  starts from an empty draft, an empty draft cannot be saved, an unchanged
+  title can. The live DSH title wins over the archive mirror when local and
+  stored rows merge, so a rename survives the next archive read; the mirror
+  still fills a local row with no title. Fork reads `session.state` and calls
+  `checkpoints.branch` at the newest finished `turn` checkpoint with an
+  `endSeq` and a commit, so the child starts with that turn's files as well as
+  its conversation prefix, and opens. Show LayerFS calls opens Logs filtered to
+  the session's tag prefix `dsh:<session>:` (the caller filter
+  `dsh_<session>_`, which also covers subagents, replaces it with the caller
+  change).
 - Header: the LayerFS switch and `+` (recent projects, Other project…, New
   project, Import a folder…). Nothing under the list: Resources is in the
   LayerFS navigation.

@@ -21,6 +21,7 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { NS as LIST_NS, type ListT } from './list-locale.ts'
 import { projectDialog } from './dialog.ts'
 import { SidebarProjects, useSidebarProjects, type SessionSource, type SidebarData } from './ProjectList.tsx'
+import { sessionRowServices, type SessionRowServices } from './session-actions.tsx'
 import { ManageSidebar } from './ManageSidebar.tsx'
 import { workspacesView, type WorkspacesView } from './view-mode.ts'
 import css from './workspaces.module.css'
@@ -79,7 +80,7 @@ function NewMenu({ api, t, data, onError }: { api: LayerfsApi, t: ListT, data: S
 }
 
 /** The LayerFS view's full width (docs/specs/layerfs-workspaces.md): header, project rows, links. */
-function WideWorkspaces({ api, sessionSource, dshT, t }: { api: LayerfsApi, sessionSource: SessionSource, dshT: (key: string) => string, t: ListT }): ReactNode {
+function WideWorkspaces({ api, sessionSource, rowServices, dshT, t }: { api: LayerfsApi, sessionSource: SessionSource, rowServices?: SessionRowServices | undefined, dshT: (key: string) => string, t: ListT }): ReactNode {
   const data = useSidebarProjects(api, sessionSource)
   const [error, setError] = useState<string | null>(null)
   const [managing, setManaging] = useState(false)
@@ -96,22 +97,22 @@ function WideWorkspaces({ api, sessionSource, dshT, t }: { api: LayerfsApi, sess
     </div>
     {error ? <div className={css.error} role="alert">{error}</div> : null}
     <div className={css.list} aria-label={t('layerfs')} role="region">
-      <SidebarProjects api={api} t={t} data={data} />
+      <SidebarProjects api={api} t={t} data={data} services={rowServices} />
     </div>
     {managing ? <ManageSidebar t={t} data={data} onClose={() => setManaging(false)} /> : null}
   </div>
 }
 
 /** The LayerFS view: shadows the stock browser while registered. */
-function LayerfsWorkspaces({ wide, expandSidebar, api, sessionSource, dshT, t }: {
-  wide: boolean, expandSidebar: () => void, api: LayerfsApi, sessionSource: SessionSource, dshT: (key: string) => string, t: ListT,
+function LayerfsWorkspaces({ wide, expandSidebar, api, sessionSource, rowServices, dshT, t }: {
+  wide: boolean, expandSidebar: () => void, api: LayerfsApi, sessionSource: SessionSource, rowServices?: SessionRowServices | undefined, dshT: (key: string) => string, t: ListT,
 }): ReactNode {
   if (!wide) {
     return <div className={css.rail} data-layerfs-workspaces-view="">
       <Button className={css.switchRail} variant="ghost" size="sm" icon={<IconFolderCloseRegular size={18} />} aria-label={t('layerfs')} title={t('layerfs')} onClick={expandSidebar} />
     </div>
   }
-  return <WideWorkspaces api={api} sessionSource={sessionSource} dshT={dshT} t={t} />
+  return <WideWorkspaces api={api} sessionSource={sessionSource} rowServices={rowServices} dshT={dshT} t={t} />
 }
 
 /**
@@ -167,7 +168,7 @@ export function registerWorkspacesView(scope: any, api: LayerfsApi): void {
       if (want && !dispose) {
         dispose = scope.slots.inject(SLOT, () => scope.slots.register({
           name: SLOT, priority: PRIORITY, locale: LIST_NS,
-          inject: () => ({ api, sessionSource: scope.get('sessions').list, dshT }),
+          inject: () => ({ api, sessionSource: scope.get('sessions').list, rowServices: sessionRowServices(scope), dshT }),
         }, LayerfsWorkspaces))
       } else if (!want && dispose) {
         dispose(); dispose = undefined
