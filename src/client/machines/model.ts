@@ -289,7 +289,7 @@ export interface WorkspaceInfo {
    * per Workspace; null with `usageReason` when there was none to read (LayerFS
    * removes the group once no command runs, so its CPU time starts again).
    */
-  usage?: { cpuUsec: number | null, memoryCurrent: number | null, memoryPeak: number | null, pids: number | null } | null
+  usage?: { cpuUsec: number | null, memoryCurrent: number | null, memoryPeak: number | null, memoryFile?: number | null, pids: number | null } | null
   usageReason?: string
 }
 
@@ -1251,6 +1251,20 @@ export function fullStoreOf(use: WorkspaceUse, project: string | null | undefine
  */
 export function alsoRunning(ws: Pick<WorkspaceInfo, 'running'>, ownIds: ReadonlySet<string> = new Set()): RunningCommand[] {
   return (ws.running ?? []).filter((r) => !r.own && !ownIds.has(r.execId))
+}
+
+/**
+ * A Workspace's memory as its chip shows it: what its programs hold, and the
+ * file cache its group is charged for (pages of files its commands read or
+ * wrote, which the kernel frees when memory is short). Without a
+ * `memoryFile` (a build before it) everything counts as programs; null
+ * without a `memoryCurrent`.
+ */
+export function workspaceMemory(usage: { memoryCurrent: number | null, memoryFile?: number | null } | null | undefined): { programs: number, cache: number | null } | null {
+  if (usage?.memoryCurrent == null) return null
+  const cache = usage.memoryFile ?? null
+  if (cache == null) return { programs: usage.memoryCurrent, cache: null }
+  return { programs: Math.max(0, usage.memoryCurrent - cache), cache: Math.min(cache, usage.memoryCurrent) }
 }
 
 /** A Sandbox's running commands in numbers: all of them, and those another client started. */

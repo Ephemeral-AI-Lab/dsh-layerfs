@@ -23,7 +23,7 @@ import { bytes, shortId } from '../files/format.ts'
 import { MoreMenu, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { sessionParts } from '../logs/session-words.ts'
-import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo } from './model.ts'
+import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceMemory, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo } from './model.ts'
 import { duration, historyStep, mountLabel, paneStore, transcript, type Row } from './terminal.ts'
 import { cpuWords, latestRate, type UsageTrack } from './workspace-usage.ts'
 import { WorkspaceChanges } from './WorkspaceChanges.tsx'
@@ -144,6 +144,10 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     return by.kind === 'dsh' ? t('alsoByDsh') : by.kind === 'tag' ? t('alsoByTag', { tag: by.tag }) : t('alsoByOther')
   }
   const alsoLine = (r: RunningCommand): string => t('alsoRunning', { program: r.program ?? t('alsoProgramUnknown'), age: r.started > 0 ? duration(Math.max(1, Math.floor((now - r.started) / 1000)) * 1000) : '—', who: who(r) })
+  /** The running chip for another client's command: program, age and who started it. */
+  const otherChip = (r: RunningCommand): string => t('wsCardOther', { program: r.program ?? t('alsoProgramUnknown'), age: r.started > 0 ? duration(Math.max(1, Math.floor((now - r.started) / 1000)) * 1000) : '—', who: who(r) })
+  // the memory chip: what the programs hold; the file cache the group is charged for is its tooltip
+  const memory = workspaceMemory(ws.usage)
   const rows = transcript(entries, pane.clearedAt, now)
   // what moves the Changes panel: a command that ended, the overlay's counts, a commit's notice
   const changesTick = `${entries.filter((e) => e.state !== 'running').length}:${ws.dirty?.entries ?? ''}:${ws.dirty?.inodes ?? ''}:${notice?.text ?? ''}`
@@ -323,10 +327,13 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
           <div className={css.ideChips}>
             {busy
               ? <span className={css.chip} data-tone="active" data-chip="running"><StatusDot state="ongoing" size={7} />{running ? running.command : t('wsCardIdle')}</span>
-              : <span className={css.chip} data-chip="idle">{t('wsCardIdle')}</span>}
+              // a command another client started (an agent's CLI call): named, with who started it, never "Idle"
+              : others.length > 0
+                ? <span className={css.chip} data-tone="active" data-chip="running-other" title={[t('alsoViewOnly'), ...others.map(alsoLine)].join('\n')}><StatusDot state="ongoing" size={7} />{otherChip(others[0]!)}{others.length > 1 ? ` ${t('alsoRunningMore', { n: String(others.length - 1) })}` : ''}</span>
+                : <span className={css.chip} data-chip="idle">{t('wsCardIdle')}</span>}
             {typeof ws.overlayBytes === 'number' && <span className={css.chip} data-chip="overlay" title={overlayTip}><span className={css.chipKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
             {cpuWords(latestRate(track)) != null && <span className={css.chip} data-chip="cpu"><span className={css.chipKey}>{t('wsCardCpu')}</span>{t('wsCardCpuValue', { n: cpuWords(latestRate(track))! })}</span>}
-            {ws.usage?.memoryCurrent != null && <span className={css.chip} data-chip="memory"><span className={css.chipKey}>{t('wsCardMemory')}</span>{bytes(ws.usage.memoryCurrent)}</span>}
+            {memory && <span className={css.chip} data-chip="memory" title={memory.cache != null ? t('wsCardMemoryTip', { programs: bytes(memory.programs), cache: bytes(memory.cache) }) : undefined}><span className={css.chipKey}>{t('wsCardMemory')}</span>{bytes(memory.programs)}</span>}
           </div>
           </div>
         </header>

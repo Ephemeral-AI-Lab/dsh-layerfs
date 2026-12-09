@@ -63,7 +63,7 @@ Sandbox 列表绘制，所以页面不会等某一次慢读取；Workspace 要�
 | 3 | Workspace 行 | 活动圆点、名称、未提交文件数的角标（等待合并时为 **!**）、它的分支 | 点击或 ↑/↓/Home/End → 切到那个 Workspace | `sandbox get` (读取) | 一个都没有时显示 **还没有 Workspace**（No Workspaces yet） |
 | 4 | 侧栏底部 | 已用槽位的进度条，以及读写层总大小 | — | `sandbox get` (读取) | |
 | 5 | 信息条 | 名称、分支、挂载文件夹（`workspaces/1`）；**提交…**（Commit…）、文件、复制路径和 × 关闭这几个图标按钮 | **提交…** → [提交对话框](#commit-dialog)；文件 → 文件标签页；× 立即卸载，不再确认（未提交的改动会丢弃，正在运行的命令会取消） | `workspace commit`；× `workspace unmount --discard --force` | 窗口较窄时 **提交…** 只显示图标 |
-| 6 | 标签页和标签 | 标签页 **终端**（Terminal）、**更改**（Changes，带未提交文件数，合并待处理时显示 **!**）和 **文件**（Files）；然后是标签：正在运行的命令或 **空闲**（Idle）、**读写层**（Write layer）*大小*、**CPU**、**内存**（Memory） | 点击或 ←/→/Home/End → 切到那个标签页；每次选中 Workspace 时显示终端 | `sandbox get` (读取) | LayerFS 没报告的数值不显示标签 |
+| 6 | 标签页和标签 | 标签页 **终端**（Terminal）、**更改**（Changes，带未提交文件数，合并待处理时显示 **!**）和 **文件**（Files）；然后是标签：正在运行的命令（其他客户端启动的命令，例如代理的 CLI 调用，显示程序、时长和启动者；悬停列出全部）或 **空闲**（Idle）、**读写层**（Write layer）*大小*、**CPU**、**内存**（Memory，程序占用的内存；Workspace 被计入的文件缓存见悬停提示） | 点击或 ←/→/Home/End → 切到那个标签页；每次选中 Workspace 时显示终端 | `sandbox get` (读取) | LayerFS 没报告的数值不显示标签 |
 | 7 | 终端 | 本应用在这里运行过的命令、它们的输出和 **[退出码 _n_ · _时间_]**（[exit *n* · *time*]）；提示符 *name*:*folder* **$** | Enter 运行这一行；↑/↓ 翻历史；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏 | `workspace exec`；Ctrl+C：`workspace cancel --exec` | |
 
 终端在另外两个标签页后面继续运行。**更改** 按 修改、新增、删除 分组列出未提交的文件（还有更多时显示

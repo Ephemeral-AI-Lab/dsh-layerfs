@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const out = mkdtempSync(join(root, 'lib', '.test-inspect-fields-'))
 await build({
   absWorkingDir: root,
-  stdin: { contents: "export { SANDBOX_CAPACITY, alsoRunning, runnerOf, runningSummary, workspaceCapacity, workspaceUse, fullStoreOf } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { SANDBOX_CAPACITY, alsoRunning, runnerOf, runningSummary, workspaceCapacity, workspaceMemory, workspaceUse, fullStoreOf } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' },
   outfile: join(out, 'model.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning',
 })
 const M = await import(pathToFileURL(join(out, 'model.mjs')).href)
@@ -180,6 +180,19 @@ test('model: "also running" leaves out own commands by exact id; absent and null
   assert.deepEqual(M.alsoRunning({ running }, new Set(['x-1'])).map((r) => r.execId), ['dsh-bbbb'])
   assert.deepEqual(M.alsoRunning({}), [])
   assert.deepEqual(M.alsoRunning({ running: null }), [])
+})
+
+test('model: a Workspace\'s memory chip is what programs hold; file cache is apart', () => {
+  // the build of the screenshot: 8.5 GB charged, 7.9 GB of it file cache
+  assert.deepEqual(M.workspaceMemory({ memoryCurrent: 8_500, memoryFile: 7_900 }), { programs: 600, cache: 7_900 })
+  // a build before memory_file_bytes: everything counts as programs
+  assert.deepEqual(M.workspaceMemory({ memoryCurrent: 500 }), { programs: 500, cache: null })
+  assert.deepEqual(M.workspaceMemory({ memoryCurrent: 500, memoryFile: null }), { programs: 500, cache: null })
+  // two reads a moment apart never show a negative figure
+  assert.deepEqual(M.workspaceMemory({ memoryCurrent: 100, memoryFile: 130 }), { programs: 0, cache: 100 })
+  assert.equal(M.workspaceMemory({ memoryCurrent: null, memoryFile: 10 }), null)
+  assert.equal(M.workspaceMemory(null), null)
+  assert.equal(M.workspaceMemory(undefined), null)
 })
 
 test('model: the toolbar summary counts all running and those by another client, and names the Workspace to show', () => {
