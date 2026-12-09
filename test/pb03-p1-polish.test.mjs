@@ -108,12 +108,11 @@ test('LayerFS text and technical values use the DSH interface typeface', () => {
   assert.match(src('src/client/storage/Storage.module.css'), /\.shell\s*\{\s*font-family: var\(--dsw-font-s-14-font-family, inherit\)/)
 })
 
-test('P1-1: e2e-crawl navigates to Doctor/Logs/Settings through the NavBar instead of removed Health navigation', () => {
+test('P1-1: e2e-crawl navigates to Logs/Settings through the NavBar; the hidden Doctor page is not visited', () => {
   const crawl = src('test/e2e-crawl.mjs')
   assert.doesNotMatch(crawl, /Health, Logs and Settings/, 'must not target removed Health, Logs and Settings navigation')
-  assert.doesNotMatch(crawl, /centerPage\('Health'\)/, 'must not click renamed Health button')
-  assert.match(crawl, /centerPage\('Doctor'\)/, 'opens Doctor via NavBar')
-  assert.match(crawl, /getByRole\('region',\s*\{\s*name:\s*'Doctor'\s*\}\)/, 'waits for Doctor region landmark')
+  assert.doesNotMatch(crawl, /centerPage\('(Health|Doctor)'\)/, 'must not open the hidden Doctor page')
+  assert.match(crawl, /centerPage\('Logs'\)/, 'opens Logs via NavBar')
 })
 
 test('P1-3 (FIX1): freeStoreName and resolveNewStoreName handle 62/63-char names and multi-suffix collisions validly without hanging', () => {

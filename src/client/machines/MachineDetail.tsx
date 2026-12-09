@@ -274,7 +274,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       <MoreMenu label={t('mActionsMenu')}>
         {(close) => (
           <>
-            <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { close(); void startDoctor('machine', m.name) }}>
+            <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { close(); startDoctor('machine', m.name).catch(() => {}) }}>
               {t('actDiagnose')}
             </MenuItemButton>
             {down && (

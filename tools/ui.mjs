@@ -48,11 +48,11 @@ async function openGlobalPanel(page, label) {
 /**
  * LayerFS pages reached from the LayerFS navigation bar
  * (`header[aria-label="Home navigation"]`, src/client/storage/Nav.tsx), by the
- * accessible name of their control: Doctor (Health), Logs and Settings are
- * icon buttons on every LayerFS page; on a phone (≤ 480 px) they fold into its
- * "More" menu as menu items.
+ * accessible name of their control: Logs and Settings are icon buttons on
+ * every LayerFS page; on a phone (≤ 480 px) they fold into its "More" menu as
+ * menu items. The Doctor page is hidden.
  */
-const CENTER_PAGES = { Health: 'Doctor', Doctor: 'Doctor', Logs: 'Logs', Settings: 'Settings' }
+const CENTER_PAGES = { Logs: 'Logs', Settings: 'Settings' }
 export async function openPanel(page, label) {
   await dismiss(page)
   const name = CENTER_PAGES[label]
@@ -62,7 +62,7 @@ export async function openPanel(page, label) {
       await openGlobalPanel(page, 'LayerFS')
       await bar.first().waitFor({ timeout: 15000 })
     }
-    // "Doctor" or "Doctor: 3 findings" (a menu item's text); the button's name is the word itself.
+    // the button's or menu item's name starts with the word itself
     const named = new RegExp(`^${name}\\b`)
     const direct = bar.getByRole('button', { name: named })
     if (await visible(direct)) await direct.first().click()

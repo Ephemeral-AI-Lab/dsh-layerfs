@@ -2,7 +2,7 @@
 import { PageSearchTarget } from '../ui/PageSearch.tsx'
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LogsPanelIcon } from '../logs/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
@@ -27,7 +27,7 @@ import { ProjectTable } from './ProjectTable.tsx'
 import { ProjectFinderBar, useProjectFinder } from './ProjectFinder.tsx'
 import { projectMatches } from './project-list.ts'
 import { Board } from '../machines/Board.tsx'
-import { useStartDoctor } from '../doctor/Doctor.tsx'
+import { DoctorAction } from '../doctor/Doctor.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
@@ -122,7 +122,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   // to open the modal; Home's copy only decorates the first card, so it reads after paint.
   const setupRead = useSetupStatus(mc.api, false, true)
   const setup = setupRead.data
-  const startDoctor = useStartDoctor(mc.api)
   const dockerDetailsId = useId()
   const [dockerExpanded, setDockerExpanded] = useState(false)
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
@@ -314,8 +313,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     : tab === 'machines' ? (
       <>
         <Button title={machineReason} disabled={!!machineReason} variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={props.onNewMachine}>{t('newMachine')}</Button>
-        <Button variant="outline" size="sm" className={heroCss.actionButton} icon={<IconInspectOutlineRegular size={14} />}
-          onClick={() => { void startDoctor('host').catch(() => props.onOpen('health')) }}>{mc.doctorT('diagnoseHost')}</Button>
+        <DoctorAction api={mc.api} t={mc.doctorT} target="host" label={mc.doctorT('diagnoseHost')} className={heroCss.actionButton} />
       </>
     )
     : tab === 'sandboxes' ? (
@@ -330,9 +328,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     return s ? <StoreMenu store={s} on={props.actionsFor(s)} t={t} machine={s.kind === 'postgresql' ? machine : undefined} /> : null
   }
   const checked = doctor.data?.at ? t('ovChecked', { ago: ago(doctor.data.at, now, t as Translate) }) : null
-  const findings = doctor.data?.findings ?? []
-  const findingCount = findings.length
-  const findingTone = findings.some((f) => f.severity === 'error') ? 'danger' : findingCount ? 'warning' : undefined
   const rt = setup?.runtime
   const runtimeWarning = rt && !rt.ok ? (
     <button type="button" className={heroCss.runtime}
@@ -371,11 +366,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             toolsLabel={t('ovToolsLabel')}
             tools={(
               <>
-                <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<IconShieldOutlineRegular size={15} />} onClick={() => props.onOpen('health')}
-                  aria-label={findingCount ? t('navHealthFindings', { n: findingCount }) : t('navHealth')} title={findingCount ? t('navHealthFindings', { n: findingCount }) : t('navHealth')}>
-                  <span className={heroCss.toolText}>{t('navHealth')}</span>
-                  {findingTone ? <span className={heroCss.toolCount} data-tone={findingTone} aria-hidden="true">{findingCount}</span> : null}
-                </Button>
                 <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<LogsPanelIcon size={15} />} onClick={() => props.onOpen('logs')} aria-label={t('navLogs')} title={t('navLogs')}>
                   <span className={heroCss.toolText}>{t('navLogs')}</span>
                 </Button>

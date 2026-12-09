@@ -52,7 +52,6 @@ const fixture = () => `<!doctype html><html><head><style>
     document.getElementById('main').innerHTML = \`
       <header aria-label="${en.navLabel}">
         <nav aria-label="${en.crumbsLabel}"><ol><li><span aria-current="page">Home</span></li></ol></nav>
-        <button class="secondary" aria-label="${en.navHealth}" data-go="health">🛡<span>2</span></button>
         <button class="secondary" aria-label="${en.navLogs}" data-go="logs">≣</button>
         <button class="secondary" aria-label="${en.navSettings}" data-go="settings">⚙</button>
         <button class="more" aria-label="${en.navMore}" aria-haspopup="menu">⋯</button>
@@ -62,7 +61,6 @@ const fixture = () => `<!doctype html><html><head><style>
       const menu = document.createElement('div')
       menu.setAttribute('role', 'menu')
       menu.innerHTML = \`
-        <button role="menuitem" data-go="health">${en.navHealthFindings.replace('{n}', '2')}</button>
         <button role="menuitem" data-go="logs">${en.navLogs}</button>
         <button role="menuitem" data-go="settings">${en.navSettings}</button>\`
       for (const b of menu.querySelectorAll('[data-go]')) b.addEventListener('click', () => { shown(b.dataset.go); menu.remove() })
@@ -76,7 +74,7 @@ const browser = chrome ? await chrome.launch({ executablePath: CHROME, headless:
 test.after(() => browser?.close())
 
 for (const [w, h] of [[1280, 820], [390, 844]]) {
-  for (const [label, page] of [['LayerFS', 'layerfs'], ['Logs', 'logs'], ['Health', 'health'], ['Settings', 'settings']]) {
+  for (const [label, page] of [['LayerFS', 'layerfs'], ['Logs', 'logs'], ['Settings', 'settings']]) {
     test(`${w}x${h}: openPanel(page, '${label}')`, { skip: !browser && 'system Chrome not found' }, async () => {
       const tab = await browser.newPage({ viewport: { width: w, height: h } })
       try {

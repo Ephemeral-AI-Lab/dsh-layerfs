@@ -137,10 +137,12 @@ test('minor: a busy machine says its op once ("Stopping", not "Stopping · stop 
   assert.equal(N.chipOpWords({ label: 'stateBusy', state: 'busy', op: { ...op, name: 'machine.repair', phase: 'boot' } }), 'machine.repair · boot')
 })
 
-test('minor: the Doctor page re-reads the tree on Refresh', () => {
+test('minor: the Doctor page is hidden: Center has no route into it, and its hook still re-reads on Refresh', () => {
   const page = src('src/client/storage/StoragePage.tsx')
-  assert.match(page, /const refresh = \(\) => \{[^}]*setPageRefresh\(\(n\) => n \+ 1\)/)
-  assert.match(page, /<HealthView api=\{api\} t=\{doctorT\} ts=\{t\} refreshKey=\{pageRefresh\} \/>/)
+  assert.doesNotMatch(page, /HealthView|'health'/)
+  assert.doesNotMatch(src('src/client/storage/Nav.tsx'), /'health'/)
+  assert.doesNotMatch(src('src/client/storage/HomeOverview.tsx'), /'health'/)
+  assert.doesNotMatch(src('src/client/doctor/Doctor.tsx'), /openStorageTab/)
   const hook = src('src/client/doctor/use-doctor.ts')
   assert.match(hook, /if \(lastKey\.current === refreshKey\) return\s*lastKey\.current = refreshKey\s*void load\(\)/)
 })

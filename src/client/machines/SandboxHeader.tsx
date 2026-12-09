@@ -104,7 +104,7 @@ export function SandboxHeader({
             </MenuItemButton>
           ) : (
             <>
-              <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { dismiss(); void startDoctor('sandbox', name) }}>
+              <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { dismiss(); startDoctor('sandbox', name).catch(() => {}) }}>
                 {t('actDiagnose')}
               </MenuItemButton>
               <MenuItemButton icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} onSelect={() => { copyName(); dismiss() }}>

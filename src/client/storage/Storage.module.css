@@ -856,8 +856,13 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.shell > .refusalBar {
+.shell > .refusalBar,
+.shell > .doctorBar {
   margin: 10px 16px 0;
+}
+
+.doctorBar:empty {
+  display: none;
 }
 
 .panels {

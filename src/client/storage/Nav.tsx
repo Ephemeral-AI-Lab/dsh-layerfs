@@ -14,9 +14,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'
-import { Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular, Menu, MenuItemButton, Modal, ShortcutKeys, modalSelector } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Menu, MenuItemButton, Modal, ShortcutKeys, modalSelector } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import type { DoctorFinding } from '../../shared/doctor.ts'
 import { LogsPanelIcon } from '../logs/index.tsx'
 import { setupDialog } from '../setup/store.ts'
 import type { SessionsSource } from '../views/hooks.ts'
@@ -115,11 +114,10 @@ export interface NavBarProps {
   onSession: (id: string) => void
   jump: readonly JumpItem[]
   jobs: readonly StorageJob[]
-  findings: readonly DoctorFinding[]
   refreshing: boolean
   /** None on Home, whose head card has Refresh. */
   onRefresh?: (() => void) | undefined
-  /** Home's head card holds Doctor, Logs, Settings and Refresh; every other page reaches them through "…". */
+  /** Home's head card holds Logs, Settings and Refresh; every other page reaches them through "…". */
   home?: boolean
   add: readonly AddItem[]
   onOpen: (id: TabId) => void
@@ -143,7 +141,7 @@ function HomeIcon({ size = 15 }: { size?: number }): ReactNode {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, findings, refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
+export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
   const [jumping, setJumping] = useState<false | 'desktop' | 'address'>(false)
   const barRef = useRef<HTMLElement>(null)
   const crumbListRef = useRef<HTMLOListElement | null>(null)
@@ -279,7 +277,7 @@ export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSessio
           <ShortcutKeys keys={[isMac ? '⌘' : 'Ctrl', 'K']} className={css.jumpKeys} />
         </button>
         <AddMenu items={add} t={t} />
-        <NavMore t={t} always={!home} findings={findings} refreshing={refreshing} onRefresh={onRefresh} onOpen={onOpen} jobs={running} history={history} />
+        <NavMore t={t} always={!home} refreshing={refreshing} onRefresh={onRefresh} onOpen={onOpen} jobs={running} history={history} />
       </span>
       {jumping ? <JumpDialog here={jumping === 'address' ? crumbs : undefined} items={jump} sessions={sessions} onSession={(id) => { setJumping(false); onSession(id) }} t={t} onClose={() => setJumping(false)} onOpen={(id) => { setJumping(false); onOpen(id) }} /> : null}
     </header>
@@ -370,13 +368,12 @@ function subscribePhone(onChange: () => void): () => void {
   return () => mq.removeEventListener('change', onChange)
 }
 
-/** Doctor, Logs, Settings, Refresh (and on a phone Forward and every transfer) behind one "…": on a phone everywhere, and at every width on pages other than Home. */
-function NavMore({ t, always, findings, refreshing, onRefresh, onOpen, jobs, history }: {
+/** Logs, Settings, Refresh (and on a phone Forward and every transfer) behind one "…": on a phone everywhere, and at every width on pages other than Home. */
+function NavMore({ t, always, refreshing, onRefresh, onOpen, jobs, history }: {
   /** Shown at every width (a page without Home's head card), not only on a phone. */
   always: boolean
   history: NavHistory
   t: StorageT
-  findings: readonly DoctorFinding[]
   refreshing: boolean
   onRefresh?: (() => void) | undefined
   onOpen: (id: TabId) => void
@@ -385,20 +382,15 @@ function NavMore({ t, always, findings, refreshing, onRefresh, onOpen, jobs, his
   const [open, setOpen] = useState(false)
   // Forward has its own arrow above a phone's width; the menu carries it only where that arrow folds.
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => true)
-  const tone = findings.some((f) => f.severity === 'error') ? 'danger' : findings.length ? 'warning' : undefined
   return (
     <Menu open={open} onClose={() => setOpen(false)} portal autoFocus align="end" listClassName={css.moreList}
       anchor={(
-        <Button variant="ghost" size="sm" className={clsx(css.iconButton, css.moreTool)} data-always={always ? '' : undefined} aria-label={tone ? `${t('navMore')} · ${t('navHealthFindings', { n: findings.length })}` : t('navMore')} title={t('navMore')}
+        <Button variant="ghost" size="sm" className={clsx(css.iconButton, css.moreTool)} data-always={always ? '' : undefined} aria-label={t('navMore')} title={t('navMore')}
           aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} icon={<IconEllipsisOutlineRegular size={16} />}>
-          {tone ? <span className={clsx(css.moreCount, css.toolCount)} data-tone={tone} aria-hidden="true">{findings.length}</span> : null}
         </Button>
       )}>
       {phone ? <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} disabled={!history.canForward} onSelect={() => { setOpen(false); history.forward() }}>{t('navForward')}</MenuItemButton> : null}
-      <MenuItemButton separatorBefore={phone} icon={<IconShieldOutlineRegular size={14} />} onSelect={() => { setOpen(false); onOpen('health') }}>
-        <span className={css.moreRow}>{t('navHealth')}{' '}{tone ? <span className={css.toolCount} data-tone={tone}>{findings.length}</span> : null}</span>
-      </MenuItemButton>
-      <MenuItemButton icon={<LogsPanelIcon size={14} />} onSelect={() => { setOpen(false); onOpen('logs') }}>{t('navLogs')}</MenuItemButton>
+      <MenuItemButton separatorBefore={phone} icon={<LogsPanelIcon size={14} />} onSelect={() => { setOpen(false); onOpen('logs') }}>{t('navLogs')}</MenuItemButton>
       <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { setOpen(false); setupDialog.open() }}>{t('navSettings')}</MenuItemButton>
       {onRefresh ? (
         <MenuItemButton icon={<IconRefreshOutlineRegular size={14} />} disabled={refreshing} onSelect={() => { setOpen(false); onRefresh() }}>{t('refresh')}</MenuItemButton>

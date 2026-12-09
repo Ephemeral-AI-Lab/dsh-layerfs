@@ -21,7 +21,7 @@
 // views on the e2e-sessions seed), ~9 min for the default 4; narrow with --sizes/--schemes.
 // Not covered: the scratch-folder menu (it needs a project-placed new session, i.e. a
 // sessions.choose write, which a read-only crawl does not make).
-// Panels (for --only): resources, store, machine, sandbox, project, overview, health,
+// Panels (for --only): resources, store, machine, sandbox, project, overview,
 // logs, settings, projects, hero, conversation.
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, rmSync } from 'node:fs'
@@ -300,7 +300,7 @@ async function resources() {
   await bar().waitFor()
 }
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** A top-bar tool page: Doctor (its label may carry the findings count), Logs, Settings. */
+/** A top-bar tool page: Logs, Settings (the Doctor page is hidden). */
 async function centerPage(name) {
   await resources()
   await bar().getByRole('button', { name: new RegExp(`^${name}\\b`) }).first().click()
@@ -476,7 +476,6 @@ for (const project of projects) {
   view('project', `project ${project} actions menu`, async () => { await open(null); await openAndDismiss(btn(page, `${name} actions`), 'menu') })
 }
 
-view('health', 'Doctor', async () => { await centerPage('Doctor'); await page.getByRole('region', { name: 'Doctor' }).first().waitFor() })
 view('logs', 'Logs', async () => {
   await centerPage('Logs'); await page.getByRole('heading', { name: 'Logs', level: 1 }).waitFor()
   // Content check: with "Writes only" the table lists no read call (tools/lfs-check.mjs isWriteCall).

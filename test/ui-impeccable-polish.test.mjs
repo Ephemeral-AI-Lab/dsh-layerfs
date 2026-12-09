@@ -239,7 +239,7 @@ test('#9: toolbar diagnose button and the Store kind switcher share unified heig
   const rowsCss = readSrc('src/client/storage/StoreRows.module.css')
   const bcCss = readSrc('src/client/storage/BucketCards.module.css')
 
-  assert.match(homeTsx, /<Button variant="outline" size="sm" className=\{heroCss\.actionButton\}[\s\S]*?\{mc\.doctorT\('diagnoseHost'\)\}<\/Button>/)
+  assert.match(homeTsx, /<DoctorAction api=\{mc\.api\} t=\{mc\.doctorT\} target="host" label=\{mc\.doctorT\('diagnoseHost'\)\} className=\{heroCss\.actionButton\} \/>/)
   assert.match(rowsCss, /\.tile\s*\{[^}]*height:\s*28px;/)
   // every provider sits in one bucket table: no provider tabs above it
   assert.doesNotMatch(bcCss, /\.seg\b/)

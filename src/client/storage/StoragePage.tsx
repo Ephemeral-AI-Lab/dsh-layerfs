@@ -17,9 +17,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import type { DoctorT } from '../doctor/locale.ts'
-import { useStartDoctor } from '../doctor/Doctor.tsx'
+import { DoctorOutcomeBar, useStartDoctor } from '../doctor/Doctor.tsx'
 import { useQuery } from '../files/use-query.ts'
-import { HealthView } from '../health/index.tsx'
 import { LogsPage, type LogsT } from '../logs/index.tsx'
 import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
@@ -110,8 +109,8 @@ export function chainSteps(fix: Extract<RunnableFix, { kind: 'chain' }>, label: 
 
 /**
  * Every refusal under Center offers its fix line as its one action
- * ({@link FixContext}). A machine's doctor fix starts that doctor and opens the
- * Doctor page; a PostgreSQL Store's connection fix opens Edit connection for
+ * ({@link FixContext}). A machine's doctor fix starts that doctor (its outcome
+ * in the doctor bar; the Doctor page is hidden); a PostgreSQL Store's connection fix opens Edit connection for
  * that Store (the person gives the user and password there).
  */
 function CenterFixes({ api, t, loginRef, reconnectRef, confirmRef, children }: { api: LayerfsApi, t: StorageT, loginRef: { current: (store: string) => void }, reconnectRef: { current: (again: Reconnect) => void }, confirmRef: { current: (dialog: StorageDialog) => void }, children: ReactNode }): ReactNode {
@@ -409,9 +408,8 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const machineSiblings: Sibling[] = places.map((p) => ({ id: `machine:${p.name}`, label: machineWord(p.name), meta: mc.kind(p.platform) }))
   const storeSiblings: Sibling[] = stores.map((s) => ({ id: `store:${s.name}`, label: s.name, meta: `${kindWord(s)} · ${storeWhere(s)}`, group: s.kind }))
   const bucketSiblings: Sibling[] = (view?.buckets ?? []).map((b) => ({ id: `bucket:${b.name}`, label: b.name, meta: providerWords(b.provider, t) }))
-  // Health and Logs: pages under Home, opened from the navigation bar (and Jump to); Settings is the Set up LayerFS modal.
+  // Logs: a page under Home, opened from the navigation bar (and Jump to); Settings is the Set up LayerFS modal. The Doctor page is hidden.
   const pages: NavPage[] = [
-    { id: 'health', label: t('navHealth') },
     { id: 'logs', label: t('navLogs') },
   ]
   const crumbsOf = (id: TabId): Crumb[] => {
@@ -501,11 +499,6 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   ) : null
 
   const pageOf = (id: TabId): ReactNode => {
-    if (id === 'health') {
-      return (
-        <HealthView api={api} t={doctorT} ts={t} refreshKey={pageRefresh} />
-      )
-    }
     if (id === 'logs') return <LogsPage refreshKey={pageRefresh} api={api} t={more.logs} />
     if (id.startsWith('machine:')) {
       return (
@@ -602,10 +595,11 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   return (
     <div ref={shellRef} className={css.shell}>
       <div className={css.navArea}>
-        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} findings={doctor.data?.findings ?? []} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
-          onRefresh={active === 'overview' || active === 'health' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
+        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
+          onRefresh={active === 'overview' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
       </div>
       {refusal}
+      <div className={css.doctorBar}><DoctorOutcomeBar t={doctorT} /></div>
       <div className={css.panels}>
         <div key={active} className={css.tabBody} data-storage-page={active}>
           <PageReading.Provider value={setDetailReading}>
