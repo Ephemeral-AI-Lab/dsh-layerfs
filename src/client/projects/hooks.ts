@@ -5,12 +5,17 @@ import { useQuery } from '../files/use-query.ts'
 import type { MachinesView } from '../machines/model.ts'
 import { useHostEvents } from '../storage/hooks.ts'
 import { readWithDeadline, steadyRead } from './read-deadline.ts'
+import { changeTouches, LAYERFS_CHANGED } from '../changes.ts'
 
 /**
  * The sidebar's reads (catalog, Storage, machines) are on every page: host events
- * carry their changes, so the poll only catches what no event reports (a VM that died).
+ * carry their changes, those made through any LayerFS client included (the host
+ * follows LayerFS's call log), so the poll only catches what no event reports
+ * (another computer writing to a shared Store).
  */
-export const SIDEBAR_POLL_MS = 60_000
+export const SIDEBAR_POLL_MS = 5 * 60_000
+/** The `layerfs-changed` families the machines read shows: a Sandbox made or removed, a Workspace mounted. */
+const MACHINE_FAMILIES = ['machine', 'sandbox', 'workspace']
 /** Host events arrive many a second during a team run: one reread per burst. */
 export const EVENT_COALESCE_MS = 2_000
 
@@ -19,6 +24,7 @@ export function useProjectMachines(api: LayerfsApi) {
   // The same view the Machines board reads: an in-flight or one-second-old answer serves both.
   const read = useQuery(() => steadyRead(last, () => readWithDeadline(api.call<MachinesView>('GET', '/api/machines', undefined, { share: true }))), [api], { cache: 'GET /api/machines' })
   useHostEvents(api, ['machine-progress', 'layerfs-availability', 'storage', 'runtime-changed', 'connection'], read.reload, { coalesceMs: EVENT_COALESCE_MS })
+  useHostEvents(api, [LAYERFS_CHANGED], (event) => { if (changeTouches(event, MACHINE_FAMILIES)) read.reload() })
   useEffect(() => {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') read.reload() }, SIDEBAR_POLL_MS)
     return () => clearInterval(timer)

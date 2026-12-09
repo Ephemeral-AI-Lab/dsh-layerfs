@@ -20,14 +20,17 @@
  *   starts empty (`epoch` says when it began).
  *
  * The machine list the sampler takes its turns from is `machine.list` (a kept
- * read shared with the machines view), asked at most once per {@link TICK_MS}.
+ * read shared with the machines view), asked once per {@link LIST_MS}, and
+ * sooner after {@link MetricsSampler.relist}.
  *
- * **Liveness is sampled here too** (layerfs-project#B4): alongside its stats
- * read, each machine's turn runs the live probe (`machine get --with live`)
+ * **Liveness is sampled here too** (layerfs-project#B4): beside its stats
+ * reads, each machine's turns run the live probe (`machine get --with live`)
  * through {@link SamplerDeps.probe}, so `GET /api/machines` answers from the
  * last probe instead of paying 200+ ms on a page read. A ready or unknown
- * machine is probed every {@link TICK_MS}; a stop, start or any state change
- * asks once more; a stopped or broken machine is otherwise not probed. A
+ * machine is probed every {@link PROBE_MS} while its stats reads answer (every
+ * {@link TICK_MS} when the CLI has no `machine.stats`); a stats read that
+ * starts failing or answers again, a stop, start or any state change asks
+ * once more; a stopped or broken machine is otherwise not probed. A
  * probe refusal is kept by the view as the machine's last known liveness.
  * `stop()` aborts a stats read in flight but not a probe: the probe is
  * single-flight and shared with the machines view's explicit `fresh=1` read,
@@ -42,6 +45,18 @@ import { liveOf, statsAnswer, type MachineStats, type SandboxRow, type Usage } f
 
 /** One machine's turn: a read every 15 s, counted from the end of its last read. */
 export const TICK_MS = 15_000
+/**
+ * How often the machine list is read again on its own. A machine made, removed,
+ * started or stopped, here or by another client, asks sooner ({@link MetricsSampler.relist}:
+ * this host's actions, and LayerFS's call log, changes.ts).
+ */
+export const LIST_MS = 5 * 60_000
+/**
+ * How often a machine whose stats reads answer is probed live. Its stats read
+ * every {@link TICK_MS} already reaches its worker; a read that starts failing,
+ * or answers again, asks for a probe at once.
+ */
+export const PROBE_MS = 5 * 60_000
 /** Points kept per machine and per Sandbox: one hour at {@link TICK_MS}. */
 export const RING = 240
 /** How long a Sandbox that went keeps its history. */
@@ -141,7 +156,7 @@ export interface SamplerDeps {
    * One machine's live probe (`machine get <m> --detail --with live`), the
    * only read that says whether a Docker machine died. It runs in the
    * machine's turns, never on a page read (layerfs-project#B4): once every
-   * {@link TICK_MS} while the record says `ready` or `unknown`, and once more
+   * {@link PROBE_MS} while the record says `ready` or `unknown` (sooner when its stats reads start failing or answer again), and once more
    * when its record changes (a stop, a start). Absent: no liveness sampling
    * (a test or a caller that has nothing to probe).
    *
@@ -238,7 +253,7 @@ export class MetricsSampler {
     this.stepping = true
     try {
       let now = this.clock.now()
-      if (now - this.listedAt >= TICK_MS) {
+      if (now - this.listedAt >= LIST_MS) {
         this.listedAt = now
         this.isOffered = await this.deps.offered().catch(() => false)
         // the liveness sampler still needs the rows when the pinned CLI cannot read stats
@@ -273,14 +288,15 @@ export class MetricsSampler {
   private async probe(m: MachineTrack): Promise<void> {
     try { await this.deps.probe?.(m.name) } catch { /* the view keeps the refusal the probe stored */ }
     if (!this.running) return
-    // a ready or unknown machine is asked again next tick; a stopped/broken one only got the probe its state change asked for
-    m.probeDue = SAMPLED_STATES.has(m.state) || m.state === 'unknown' ? this.clock.now() + TICK_MS : Infinity
+    // a ready or unknown machine is asked again (its stats reads ask sooner when they start failing or answer again);
+    // a stopped/broken one only got the probe its state change asked for
+    m.probeDue = SAMPLED_STATES.has(m.state) || m.state === 'unknown' ? this.clock.now() + (this.isOffered ? PROBE_MS : TICK_MS) : Infinity
   }
 
   /** Milliseconds until the next turn or list. */
   private nextIn(): number {
     const now = this.clock.now()
-    let at = this.listedAt + TICK_MS
+    let at = this.listedAt + LIST_MS
     for (const m of this.machines.values()) {
       if (this.isOffered) at = Math.min(at, m.due)
       if (this.deps.probe && m.readable) at = Math.min(at, m.probeDue)
@@ -324,6 +340,9 @@ export class MetricsSampler {
     if (!this.running) return
     const end = this.clock.now()
     m.due = end + TICK_MS
+    // a read that starts failing, or answers again, makes the last live probe stale: probe now
+    const last = m.points.at(-1)
+    if (last && (last.values === null) !== !!error) m.probeDue = Math.min(m.probeDue, end)
     if (error) {
       const code = typeof error?.code === 'string' ? error.code : 'Unknown'
       const message = error instanceof Error ? error.message : typeof error?.message === 'string' ? error.message : String(error)

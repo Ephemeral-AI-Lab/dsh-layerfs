@@ -68,10 +68,12 @@ const GONE_MS = 10 * 60_000
  * How long a listing trusts that a live project has no identity branch before
  * reading its Branches again. Listings run on every open page's timer and each
  * unclaimed project costs a full `branch list`; a claim made here is remembered
- * at once, so only a claim by another installation shows up this much later.
+ * at once, and a claim made through any client of this home writes a Branch
+ * that LayerFS's call log shows ({@link ProjectCatalog.changed}), so only a
+ * claim by another computer sharing the Store shows up this much later.
  * Reads that place or resolve a conversation never use this.
  */
-const UNCLAIMED_MS = 60_000
+export const UNCLAIMED_MS = 30 * 60_000
 const changed = () => new CliError('ProjectIdentityChanged', 'This name now refers to another project. The original conversation remains available; recover its original project before continuing.')
 
 /** Durable inventory, independent of the current live LayerFS listing. */
@@ -104,6 +106,15 @@ export class ProjectCatalog {
   }
 
   private readonly reading = new Map<string, Promise<string | null>>()
+
+  /**
+   * Branches of these projects changed (LayerFS's call log, changes.ts), or of
+   * any project (`null`): a listing reads their identity Branches again.
+   */
+  changed(projects: readonly string[] | null): void {
+    if (!projects) { this.unclaimed.clear(); return }
+    for (const key of [...this.unclaimed.keys()]) if (projects.includes(key.slice(0, key.indexOf('\0')))) this.unclaimed.delete(key)
+  }
 
   /**
    * The UUID on the project's branches, or null when it has none. Concurrent
@@ -194,14 +205,15 @@ export class ProjectCatalog {
       if (!retained.length) throw error
       return retained.map((row) => ({ ...row, catalogState: 'unavailable', catalogError: String(error?.message ?? error), storeState: null }))
     }
-    const statuses = new Map<string, Promise<any>>()
+    // each Store's state from one `store list` (records), not one `store get` per Store
+    const states = this.lfs().store.list({ detail: true })
+      .then((answer: any) => new Map<string, string | null>((Array.isArray(answer?.items) ? answer.items : []).map((s: any) => [String(s?.store), typeof s?.state === 'string' ? s.state : null])), () => null)
     const listed = new Set<string>()
     const rows: CatalogProject[] = []
     const seen = new Map<string, string>()
     for (const info of live) {
       const key = keyOf(info)
       const store = info.store ?? key.split('/')[0]
-      if (!statuses.has(store)) statuses.set(store, this.lfs().store.get(store, { detail: true }).catch(() => null))
       const known = retained.find((row) => row.key === key && row.created === info.created && !row.projectId.startsWith(UNCLAIMED))
       let id: string | null = known?.projectId ?? null
       let failure: any
@@ -213,7 +225,7 @@ export class ProjectCatalog {
       }
       if (id) this.unclaimed.delete(unclaimedKey)
       listed.add(unclaimedKey)
-      const storeState = (await statuses.get(store))?.state ?? null
+      const storeState = (await states)?.get(store) ?? null
       const base = { key, name: info.name ?? key.split('/')[1], store, kind: info.kind ?? null, machine: info.machine ?? null, created: info.created ?? null, lastSeen: Date.now(), storeState }
       if (!id) {
         rows.push({ ...base, projectId: `${UNCLAIMED}${key}`, catalogState: failure ? 'unavailable' : 'available', ...(failure ? { catalogError: String(failure?.message ?? failure) } : {}) })

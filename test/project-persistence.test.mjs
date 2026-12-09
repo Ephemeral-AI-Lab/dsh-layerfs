@@ -25,7 +25,7 @@ async function fixture(branches = ['main']) {
   ctx.provide('layerfs', { state: join(dir, 'plugin'), projectSessionHome: join(dir, 'project-home'), home: join(dir, 'layerfs', 'home'), lfs: {
     project: { list: async () => ({ items: [info('store/project')] }), get: async (key) => info(key) },
     branch: { list: async (_, o = {}) => ({ items: branches.filter((name) => !o.prefix || name.startsWith(o.prefix)).map((branch) => ({ branch })) }), fork: async (_, name) => { if (!branches.includes(name)) branches.push(name); return { commit: `32${'a'.repeat(64)}` } } },
-    store: { get: async () => ({ state: 'ready' }) },
+    store: { get: async () => ({ state: 'ready' }), list: async () => ({ items: [{ store: 'store', state: 'ready' }] }) },
   } })
   // DSH's stock store holds every log; the records service keeps owners and sidecars.
   const stockFork = ctx.plugin(jsonl, { root: join(dir, 'normal'), compression: 'none' })

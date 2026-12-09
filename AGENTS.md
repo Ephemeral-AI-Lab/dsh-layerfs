@@ -246,3 +246,11 @@ run events arrive many times a second. Every view follows these:
 - **Host side:** polling reads go through the SDK client's kept answers (`KEPT_READS` in
   `src/host/layerfs/cli.ts`), and no request handler re-reads or re-parses a whole file
   per call.
+- **Follow LayerFS's changes, not timers.** The host follows LayerFS's call log
+  (`src/host/layerfs/changes.ts`): a write by any client clears the kept answers at once
+  and reaches the pages as the events they already follow (`storage`,
+  `layerfs-workspaces-changed`) or as `layerfs-changed` (`src/client/changes.ts`, filter it
+  by family). A page's reads (`http` GETs, `projects.catalog`, `sessions.list`, run in
+  `pageRead`) keep records answers for `PAGE_KEEP_MS` while the log is followed, so a
+  page timer costs no CLI process while nothing changes. Session work never runs in
+  `pageRead`. A new background poll needs a reason no call shows (a VM that died).

@@ -13,6 +13,7 @@
  */
 import { HostError, enc, q, type HostEvent, type HostPriority, type LayerfsApi } from '../api.ts'
 import { afterFirstPaint } from '../ui/first-paint.ts'
+import { changeTouches, LAYERFS_CHANGED } from '../changes.ts'
 import {
   mergeStage, staleView, startResult, startupFailure,
   type Creation, type MachineSandboxSpaceView, type MachineStartup, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
@@ -175,6 +176,8 @@ export class MachinesController {
     this.off.push(api.onEvent('sandbox-progress', (e) => this.creationEvent(e)))
     this.off.push(api.onEvent('runtime-changed', () => { this.reloadRuntime(); if (this.active) this.reload() }))
     this.off.push(api.onEvent('machine-progress', (e) => this.progress(e)))
+    // a machine, Sandbox or Workspace changed through any LayerFS client: a shown page reads the view again
+    this.off.push(api.onEvent(LAYERFS_CHANGED, (e) => { if (this.active && changeTouches(e, ['machine', 'sandbox', 'workspace', 'store'])) this.reload() }))
   }
 
   /** The face handed to the page; callbacks are stable for the controller's life. */

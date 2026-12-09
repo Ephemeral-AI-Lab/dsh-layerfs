@@ -65,7 +65,8 @@ test('a sampler probe that finds a changed state shows on the very next read and
   const f = fake({
     'machine.list': async () => ({ items: [machineRow('ready')] }),
     'machine.get': async () => probeAnswer(alive ? 'ready' : 'broken', clock.now()),
-    'machine.stats': async () => statsAnswer(clock.now()),
+    // a machine that died stops answering its stats read: that read asks for the probe
+    'machine.stats': async () => { if (!alive) throw Object.assign(new Error('the worker does not answer'), { code: 'Unavailable' }); return statsAnswer(clock.now()) },
     ...quiet,
   })
   const machines = new R.machinesModule.Machines(f.host, null, { clock })
