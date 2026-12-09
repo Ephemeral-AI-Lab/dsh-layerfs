@@ -32,7 +32,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     ctx.layerfs.startSetup()
     ctx.layerfsRemote.operate(ctx, {
       'runtime.status': () => ctx.layerfs.status(),
-      'runtime.save': (args: { cli: string | null, cacheHome?: string | null, runtime?: string | null }) => ctx.layerfs.savePin({ cli: args?.cli ?? null, ...(args?.runtime ? { runtime: args.runtime } : {}), ...(args && 'cacheHome' in args ? { cacheHome: args.cacheHome ?? null } : {}) }),
+      'runtime.save': (args: { cli: string | null, cacheHome?: string | null }) => ctx.layerfs.savePin({ cli: args?.cli ?? null, ...(args && 'cacheHome' in args ? { cacheHome: args.cacheHome ?? null } : {}) }),
       // the setup check (docs/specs/layerfs-setup.md §3): runtime, LayerFS folder, one build
       'setup.status': () => ctx.layerfs.setup(),
       // a refusal's `layerfs home init` fix (a missing folder); an older LayerFS's folder is never converted
@@ -42,7 +42,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       // the setup modal's folder tree: what each home holds (one listing per listed folder)
       'setup.contents': () => ctx.layerfs.folderContents(),
       'setup.folder': (args: { path?: string }) => ({ next: ctx.layerfs.saveFolder(args?.path) }),
-      'runtime.installed': () => ctx.layerfs.installed(),
     })
     ctx.plugin(routes)
     ctx.plugin(sessions)

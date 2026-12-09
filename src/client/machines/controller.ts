@@ -111,7 +111,7 @@ export interface MachinesFace {
   /** Deletes a Store and every project in it (the guided machine Remove). */
   removeStore: (name: string) => Promise<void>
   /** Settings → Runtime: the CLI (or its build folder) to use; the daemon and bundle are the ones beside it. */
-  saveRuntime: (pin: { cli: string | null, cacheHome?: string | null, runtime?: string | null }) => Promise<RuntimeStatus>
+  saveRuntime: (pin: { cli: string | null, cacheHome?: string | null }) => Promise<RuntimeStatus>
   clearStartup: (name: string) => void
   /** Open another dsh-layerfs page (Storage) by its panel id. */
   openPanel: (id: string) => void

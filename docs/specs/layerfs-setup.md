@@ -182,7 +182,7 @@ list` call `home init`, and the SDK knows `Uninitialized`.
   user (it can lock out older CLIs). A CLI without the `home` family (older
   runtimes; known from discovery) gets today's behaviour: one `machine list`.
 - **One build.** The pin is checked whatever its source (config, saved,
-  environment, newest in the home), not only on save: a `BundleMismatch` or
+  environment), not only on save: a `BundleMismatch` or
   `DaemonMismatch` makes the runtime "from another build". Saving refuses a
   mixed set unless `DSH_LAYERFS_ALLOW_MIXED=1` (development). The pin is one
   CLI path in a build folder; its daemon and bundle are the ones beside it
@@ -205,9 +205,8 @@ list` call `home init`, and the SDK knows `Uninitialized`.
   start, stop and Start Docker. While the setup modal or Settings is visible,
   `home get` is re-read (debounced, page visible). Views use
   `useQuery(load, deps, {refresh, cache})`.
-- **Installed runtimes.** A `runtime.installed` op: the home's runtimes, each
-  with its version, commit and `home get`'s bundle and daemon verdict (one call
-  per CLI, kept by path and modification time).
+- **No installed-runtime list.** Nothing is listed or picked: the saved
+  `{cli}` is the runtime; with none, dsh says so (homes.md §3).
 
 ## 4. UI
 
@@ -242,10 +241,9 @@ platform word comes from LayerFS's `host` (This Mac, This computer).
 
 ### 4.2 Runtime picker (shared)
 
-One component for the setup modal and Settings' Change…: the installed
-runtimes (`runtime.installed`), each with version, commit and what is wrong
-("Linux bundle from another build", "No Linux bundle: only the host machine
-can run"); path fields behind Other build….
+One component for the setup modal and Settings' Change…: one CLI field (the
+`layerfs` CLI or its build folder; the daemon and the Linux bundle are the
+ones beside it) and the image cache, saved by `runtime.save`.
 
 ### 4.3 Changes to existing views
 

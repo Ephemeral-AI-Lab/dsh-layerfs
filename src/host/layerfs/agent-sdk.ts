@@ -109,6 +109,8 @@ if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('The Layer
 // Node is not a LayerFS CLI, so LAYERFS_BUILD names the build whose host daemon and Linux bundle it runs.
 process.env.LAYERFS_ROOT = config.root;
 process.env.LAYERFS_NATIVE = config.addon;
+// never an inherited override: the build folder dsh names, or none
+delete process.env.LAYERFS_BUNDLE; delete process.env.LAYERFS_DAEMON; delete process.env.LAYERFS_BUILD;
 if (config.build) process.env.LAYERFS_BUILD = config.build;
 if (config.cacheHome) process.env.XDG_CACHE_HOME = config.cacheHome;
 delete process.env.LAYERFS_LOGS_TAG;

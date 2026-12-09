@@ -245,7 +245,7 @@ is read from LayerFS's records in the home. This plugin's per-install state
 | --- | --- | --- |
 | `folder` | the `$DSH_HOME/layerfs.json` pointer, else `~/.layerfs` | The LayerFS folder, LayerFS's root (`DSH_LAYERFS_FOLDER`, then `LAYERFS_ROOT`, override the pointer); the LayerFS home is found in it |
 | `state` | `<folder>/dsh` | The DSH x LayerFS home: runtime pin, sessions, scratch (`DSH_LAYERFS_STATE` overrides) |
-| `cli`, `daemon`, `bundle` | unset | Explicit pins (otherwise saved setting, then env, then the newest runtime installed in the LayerFS home) |
+| `cli`, `daemon`, `bundle` | unset | Explicit pins (otherwise the saved `runtime.json` `{cli}`, then `DSH_LAYERFS_CLI`; nothing else is looked for) |
 | `cacheHome` | unset | The XDG cache home holding prepared VM OS images (`<cacheHome>/layerfs/machine-images`, built by LayerFS `tools/machine_image.py`), passed to every CLI as `XDG_CACHE_HOME`. Otherwise the saved setting (Machines → LayerFS runtime), then `DSH_LAYERFS_CACHE_HOME`, then the host's own `XDG_CACHE_HOME`. Without a prepared image, a new Lima machine boots the stock Ubuntu image (about 30 s instead of about 9 s) |
 | `secrets` | `<home>/secret` | Where bucket keys and PostgreSQL passwords entered in the panel are saved (owner-only files LayerFS reads through `file:` references); `DSH_LAYERFS_SECRETS` overrides the default. A bucket keeps the key file it was connected with; only new saves use a changed folder |
 | `checkpoints` | `turn` | `off` disables per-turn commits |

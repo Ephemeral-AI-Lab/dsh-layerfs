@@ -7,7 +7,7 @@
 //
 // Env: DSH_LAYERFS_CLI pins LayerFS: a CLI in a build folder (bin/layerfs; the host
 // daemon bin/layerfs-daemon and the Linux bundle bundle/linux-<arch>/ beside it are
-// the ones it runs); unset, the newest legacy runtime folder in ~/.layerfs is used
+// the ones it runs); unset, the server starts with no runtime and says so
 // (scripts/runtime-pin.mjs). DSH_LAYERFS_CACHE_HOME names the prepared machine image
 // cache; unset, the CLI uses the per-user cache (~/.cache).
 import { spawn, spawnSync } from 'node:child_process'

@@ -243,7 +243,7 @@ load on its own when something is missing (unless you chose **Later**). It reads
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Installed runtimes | One row per legacy runtime folder in the home (each a build folder) | **Use** → saves its CLI path · **Other build…** → a CLI or build folder anywhere | `runtime.save`: `--version --json`, `help --json` | **No installed runtimes** |
+| CLI | One field: a build folder or its `bin/layerfs` (required; nothing else is looked for) | **Use this build** → saves the CLI's real path | `runtime.save`: `--version --json`, `help --json` | — |
 | **Other build…** | — | Pick a CLI, daemon and bundle by path | as above | — |
 | **Cancel** | — | Closes the picker | — | — |
 

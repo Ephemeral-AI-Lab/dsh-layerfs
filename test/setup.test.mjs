@@ -5,7 +5,7 @@
 //   node --test test/setup.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,7 +16,7 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-setup-'))
 await build({
   stdin: {
-    contents: "export * from './src/host/layerfs/runtime-home.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { client } from './src/host/layerfs/cli.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
+    contents: "export * from './src/host/layerfs/build.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { client } from './src/host/layerfs/cli.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
     resolveDir: root,
     loader: 'ts',
   },
@@ -201,9 +201,11 @@ test('Settings -> Runtime: names a build folder (or its CLI); only that CLI path
     const s = new H.LayerfsService(new H.Context(), {})
     const b = buildFolder(dir, {}, { daemon: A, bundle: A })
     const status = await s.savePin({ cli: b.folder })
-    assert.equal(status.cli, b.cli)
+    // saved as the real file (links resolved: /var -> /private/var on macOS)
+    const cli = realpathSync(b.cli)
+    assert.equal(status.cli, cli)
     assert.equal(status.source, 'settings')
-    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), { cli: b.cli })
+    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), { cli })
     assert.ok(!existsSync(join(home, 'runtime')), 'nothing installed into <home>/runtime')
     // the daemon (macOS) and the bundle are the ones beside the CLI
     assert.equal(s.bundle?.endsWith(join('build', 'bundle', 'linux-aarch64')), process.arch === 'arm64')
@@ -211,7 +213,7 @@ test('Settings -> Runtime: names a build folder (or its CLI); only that CLI path
     assert.ok(!b.fake.calls().some((line) => line.startsWith('machine update')), 'no machine update --daemon')
     // naming the CLI file itself saves the same
     await s.savePin({ cli: b.cli })
-    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), { cli: b.cli })
+    assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), { cli })
     // clearing it
     await s.savePin({ cli: null })
     assert.deepEqual(JSON.parse(readFileSync(join(s.state, 'runtime.json'), 'utf8')), {})
@@ -223,6 +225,10 @@ test('Settings -> Runtime: a relative or missing path is refused; a daemon or bu
     const dir = join(home, '..', '..')
     await assert.rejects(s.savePin({ cli: 'build/bin/layerfs' }), (e) => e.code === 'InvalidInput')
     await assert.rejects(s.savePin({ cli: join(dir, 'nowhere') }), (e) => e.code === 'InvalidInput')
+    // F4: a CLI not in a build folder's bin/ is refused
+    mkdirSync(join(dir, 'target', 'release'), { recursive: true })
+    writeFileSync(join(dir, 'target', 'release', 'layerfs'), '#!/bin/sh\n', { mode: 0o755 })
+    await assert.rejects(s.savePin({ cli: join(dir, 'target', 'release', 'layerfs') }), (e) => e.code === 'InvalidInput' && /Choose a build folder \(bin\/layerfs, bin\/layerfs-daemon, bundle\/linux-<arch>\/\)/.test(e.message))
     const b = buildFolder(dir, {}, { daemon: process.platform === 'darwin' ? B : null, bundle: B })
     if (process.arch === 'arm64' || process.platform === 'darwin') {
       await assert.rejects(s.savePin({ cli: b.folder }), (e) => e.code === 'MixedBuild')

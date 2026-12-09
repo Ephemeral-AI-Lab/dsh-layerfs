@@ -882,6 +882,22 @@ export const vmGone = (m: Pick<MachineInfo, 'platform' | 'state' | 'reason'>): b
 export const recordOutdated = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix'>): boolean =>
   m.state === 'broken' && m.reason === 'outdated' && removesMachine(runnableFix(m.fix)) === m.name
 
+/**
+ * Whether the ⋯ menu offers "Start with this build" on a running machine:
+ * every ready worker machine but the host. LayerFS reads a worker of another
+ * build as plain `ready` (no reason, no fix), so the page cannot tell; the
+ * person's start, behind a confirm naming the Sandboxes on it, replaces a
+ * worker of another build (closing them) and leaves this build's worker as it
+ * is (`unchanged`).
+ */
+export const startsReadyWithBuild = (m: Pick<MachineInfo, 'state' | 'platform'>): boolean =>
+  m.state === 'ready' && m.platform !== HOST_PLATFORM
+
+/** The confirm's words for Start with this build on a running machine: it names the Sandboxes a worker of another build's replacement closes. */
+export function startBuildBody(m: Pick<MachineInfo, 'name' | 'sandboxes'>): { key: 'startBuildBody' | 'startBuildBodyNone', vars: Record<string, string> } {
+  return m.sandboxes.length ? { key: 'startBuildBody', vars: { name: m.name, names: m.sandboxes.join(', ') } } : { key: 'startBuildBodyNone', vars: { name: m.name } }
+}
+
 /** Start or Stop: Stop when it is ready, Start when it is stopped (the host machine too: LayerFS stops and starts it). */
 export const powerOf = (m: MachineInfo): 'start' | 'stop' | null =>
   (m.state === 'ready' || m.state === 'stopped') ? (m.state === 'ready' ? 'stop' : 'start') : null

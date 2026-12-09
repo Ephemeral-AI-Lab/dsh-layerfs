@@ -157,8 +157,8 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   the authenticated URL to `<dev dir>/url.txt`. Client rebuilds hot-reload; host
   changes need a server restart. The pinned CLI comes from `DSH_LAYERFS_CLI` (the
   `bin/layerfs` of a build folder; the host daemon `bin/layerfs-daemon` and the Linux
-  bundle `bundle/linux-<arch>/` beside it are the ones LayerFS runs), else the newest
-  legacy runtime folder in `~/.layerfs/home/runtime` (read only, `scripts/runtime-pin.mjs`).
+  bundle `bundle/linux-<arch>/` beside it are the ones LayerFS runs); unset, there is
+  no runtime (`scripts/runtime-pin.mjs` looks nowhere else).
   There are no daemon or bundle pins (docs/specs/homes.md §3). Set `DSH_LAYERFS_CLI` to
   test your own build; the SDK needs its install (`DSH_LAYERFS_SDK_DIR` or `.layerfs-sdk/`).
 - LayerFS build (latest `main`): fetch it, check out

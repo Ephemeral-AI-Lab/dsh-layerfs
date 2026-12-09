@@ -234,7 +234,7 @@ Store 已经不在的项目会显示：“此项目的存储已不在这个 Laye
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 已安装的运行时 | 主目录里每个旧的运行时文件夹一行（每个都是构建文件夹） | **使用**（Use）→ 保存它的 CLI 路径 · **其他构建…** → 任意位置的 CLI 或构建文件夹 | `runtime.save`：`--version --json`、`help --json` | **没有已安装的运行时**（No installed runtimes） |
+| CLI | 一个字段：构建文件夹或它的 `bin/layerfs`（必填；不会查找别处） | **使用此构建**（Use this build）→ 保存 CLI 的真实路径 | `runtime.save`：`--version --json`、`help --json` | — |
 | **其他构建…**（Other build…） | — | 按路径挑选 CLI、守护进程和 Linux 包 | 同上 | — |
 | **取消**（Cancel） | — | 关闭选择器 | — | — |
 

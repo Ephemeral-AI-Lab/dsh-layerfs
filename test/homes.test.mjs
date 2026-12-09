@@ -6,7 +6,7 @@
 //   node --test test/homes.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync as realpath, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync as realpath, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -18,7 +18,7 @@ mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-homes-'))
 await build({
   stdin: {
-    contents: "export * from './src/host/layerfs/runtime-home.ts'\nexport * from './src/host/layerfs/build.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
+    contents: "export * from './src/host/layerfs/build.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
     resolveDir: root,
     loader: 'ts',
   },
@@ -78,19 +78,28 @@ test('build folder: the daemon and the bundle beside the CLI, links resolved (as
     mkdirSync(join(f.dir, 'local', 'bin'), { recursive: true })
     symlinkSync(join(build, 'bin', 'layerfs'), join(f.dir, 'local', 'bin', 'layerfs'))
     assert.deepEqual(H.buildOf(join(f.dir, 'local', 'bin', 'layerfs'), 'arm64'), real)
-    // what Settings -> Runtime takes: the CLI, the build folder, or its bin folder; never a relative path
-    assert.equal(H.cliOfChoice(join(build, 'bin', 'layerfs')), join(build, 'bin', 'layerfs'))
-    assert.equal(H.cliOfChoice(build), join(build, 'bin', 'layerfs'))
-    assert.equal(H.cliOfChoice(join(build, 'bin')), join(build, 'bin', 'layerfs'))
+    // what Settings -> Runtime takes: the CLI, the build folder, or its bin folder, saved as the real file; never a relative path
+    const cli = realpath(join(build, 'bin', 'layerfs'))
+    assert.equal(H.cliOfChoice(join(build, 'bin', 'layerfs')), cli)
+    assert.equal(H.cliOfChoice(build), cli)
+    assert.equal(H.cliOfChoice(join(build, 'bin')), cli)
+    // F3: a link (~/.local/bin/layerfs) is saved as its target, so a later relink never leaves a stale identity
+    assert.equal(H.cliOfChoice(join(f.dir, 'local', 'bin', 'layerfs')), cli)
     assert.equal(H.cliOfChoice('b1/bin/layerfs'), null)
     assert.equal(H.cliOfChoice(join(f.dir, 'absent')), null)
     assert.equal(H.cliOfChoice(f.dir), null)
+    // F4: a CLI whose folder is not `bin` (…/target/release/layerfs) is not in a build folder: refused
+    mkdirSync(join(f.dir, 'target', 'release'), { recursive: true })
+    writeFileSync(join(f.dir, 'target', 'release', 'layerfs'), '#!/bin/sh\n', { mode: 0o755 })
+    assert.equal(H.cliOfChoice(join(f.dir, 'target', 'release', 'layerfs')), null)
+    assert.equal(H.cliOfChoice(join(f.src, 'layerfs')), null)
+    assert.match(H.NOT_A_BUILD, /bin\/layerfs, bin\/layerfs-daemon, bundle\/linux-<arch>/)
     assert.deepEqual(H.presentPieces(join(build, 'bin', 'layerfs'), 'darwin'), { daemon: join(realpath(build), 'bin', 'layerfs-daemon'), bundle: process.arch === 'arm64' ? join(realpath(build), 'bundle', 'linux-aarch64') : null })
     assert.equal(H.presentPieces(join(build, 'bin', 'layerfs'), 'linux').daemon, null, 'the host daemon is macOS only')
   } finally { f.done() }
 })
 
-test('a saved pin: `cli` (a build folder\'s CLI) wins; an older save naming a legacy runtime folder by id keeps working, its daemon and bundle beside it', () => {
+test('the saved pin is runtime.json `{cli}` only: no legacy `runtime` id, no PATH, no home/runtime folder; daemon and bundle beside the CLI', () => {
   const f = fixture()
   const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_DAEMON', 'DSH_LAYERFS_BUNDLE', 'LAYERFS_BUNDLE', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE']
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
@@ -101,23 +110,24 @@ test('a saved pin: `cli` (a build folder\'s CLI) wins; an older save naming a le
     process.env.DSH_LAYERFS_FOLDER = folder
     const a = legacy(home, '2.0.0-aaaaaaaaaaaa', f.src)
     mkdirSync(join(folder, 'dsh'), { recursive: true })
+    // an old save by id is not read: no runtime, said plainly
     writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ runtime: a.id }))
     const before = new H.LayerfsService(new H.Context(), {})
-    const darwin = process.platform === 'darwin'
-    assert.deepEqual([before.cli, before.daemon, before.bundle], [a.cli, darwin ? realpath(a.daemon) : null, process.arch === 'arm64' ? realpath(a.bundle) : before.bundle])
-    // a pin naming a runtime that is gone points at its missing CLI, never at another runtime
-    writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ runtime: '2.0.0-000000000000' }))
-    assert.equal(new H.LayerfsService(new H.Context(), {}).cli, join(home, 'runtime', '2.0.0-000000000000', 'bin', 'layerfs'))
-    // the new save: a CLI path anywhere; it wins over a legacy id
+    assert.deepEqual([before.cli, before['pin'].source], [null, 'none'])
+    // runtime.json {cli}: that CLI, the daemon and bundle beside it
     writeFileSync(join(folder, 'dsh', 'runtime.json'), JSON.stringify({ cli: join(f.src, 'layerfs'), runtime: a.id }))
     const now = new H.LayerfsService(new H.Context(), {})
     assert.equal(now.cli, join(f.src, 'layerfs'))
+    assert.equal(now['pin'].source, 'settings')
     assert.equal(now.bundle, join(realpath(f.dir), 'bundle', `linux-${H.linuxArch()}`), 'the bundle beside the CLI (<dir of the CLI>/../bundle/linux-<arch>)')
     // the environment's daemon and bundle pins are gone: only the CLI counts
     process.env.DSH_LAYERFS_BUNDLE = '/elsewhere/bundle'; process.env.LAYERFS_BUNDLE = '/elsewhere/bundle'; process.env.DSH_LAYERFS_DAEMON = '/elsewhere/daemon'
     const env = new H.LayerfsService(new H.Context(), {})
     assert.notEqual(env.bundle, '/elsewhere/bundle')
     assert.notEqual(env.daemon, '/elsewhere/daemon')
+    // nothing in dsh lists, picks or cleans home/runtime/<id>
+    for (const gone of ['installedRuntimes', 'runtimePieces', 'runtimeRoot', 'pathCli']) assert.equal(H[gone], undefined, gone)
+    assert.equal(existsSync(join(root, 'src', 'host', 'layerfs', 'runtime-home.ts')), false)
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
     f.done()
@@ -159,11 +169,13 @@ test('the setup modal\'s folder tree: each home\'s listed folders with counts an
 
 test('service defaults: the LayerFS home is <folder>/home (or the folder itself while it holds layerfs.json) and apart from DSH_HOME; secrets in <home>/secret; plugin state in <folder>/dsh', () => {
   const f = fixture()
-  const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_SESSION_HOME', 'DSH_LAYERFS_SECRETS', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE']
+  const keys = ['DSH_HOME', 'LAYERFS_ROOT', 'DSH_LAYERFS_CLI', 'DSH_LAYERFS_SESSION_HOME', 'DSH_LAYERFS_SECRETS', 'DSH_LAYERFS_FOLDER', 'DSH_LAYERFS_STATE', 'PATH']
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
   try {
     for (const k of keys) delete process.env[k]
     process.env.DSH_HOME = join(f.dir, 'dsh')
+    // no `layerfs` on PATH (never the machine's own)
+    process.env.PATH = join(f.dir, 'empty-bin')
     // never the real ~/.layerfs: the folder is a temp one (docs/specs/layerfs-folder.md §3)
     const folder = join(f.dir, 'folder'), home = join(folder, 'home')
     process.env.DSH_LAYERFS_FOLDER = folder
@@ -177,10 +189,14 @@ test('service defaults: the LayerFS home is <folder>/home (or the folder itself 
     assert.equal(s.outputs, join(folder, 'dsh', 'trace', 'outputs'))
     assert.equal(JSON.parse(readFileSync(join(folder, 'dsh', 'dsh.json'), 'utf8')).owner, join(f.dir, 'dsh'))
     assert.equal(s.cli, null)
-    // nothing pinned: the newest legacy runtime folder in the home (a build folder)
-    const a = legacy(home, '2.0.0-aaaaaaaaaaaa', f.src)
+    // nothing configured: no runtime (a legacy runtime folder or a `layerfs` on PATH is never picked)
+    legacy(home, '2.0.0-aaaaaaaaaaaa', f.src)
+    const bin = join(f.dir, 'local-bin')
+    mkdirSync(bin, { recursive: true })
+    symlinkSync(join(f.src, 'layerfs'), join(bin, 'layerfs'))
+    process.env.PATH = bin
     const t = new H.LayerfsService(new H.Context(), {})
-    assert.equal(t.cli, a.cli)
+    assert.deepEqual([t.cli, t['pin'].source], [null, 'none'])
     // an explicit pin still wins
     const u = new H.LayerfsService(new H.Context(), { cli: join(f.src, 'layerfs') })
     assert.equal(u.cli, join(f.src, 'layerfs'))

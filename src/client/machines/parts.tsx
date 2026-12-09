@@ -13,7 +13,7 @@ import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
 import { PowerGlyph } from './icons.tsx'
 import type { MachinesKey } from './locale.ts'
-import { BUILT_IN, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
+import { BUILT_IN, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, startBuildBody, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
 import { chipOpWords } from './notices.ts'
 import { socketSetting, socketSourceWords, type SocketChoice, type SocketSetting } from './socket.ts'
 import css from './machines.module.css'
@@ -176,7 +176,7 @@ function useElapsed(on: boolean): number {
 }
 
 /** The `…` menu: Open (on the board), power, Update settings… (docker) and Remove… (VMs). */
-export function MachineMenu({ m, pending, run, onOpen, onDialog }: { m: MachineInfo, pending: string | null, run: Run, onOpen?: () => void, onDialog: (d: 'settings' | 'remove' | 'force-stop') => void }): ReactNode {
+export function MachineMenu({ m, pending, run, onOpen, onDialog }: { m: MachineInfo, pending: string | null, run: Run, onOpen?: () => void, onDialog: (d: 'settings' | 'remove' | 'force-stop' | 'start-build') => void }): ReactNode {
   const { t, useMachines } = useMachinesContext()
   const hasSandboxes = useMachines((snapshot) => m.sandboxes.length > 0 || !!(snapshot.data?.available && snapshot.data.sandboxes.some((sandbox) => sandbox.machine === m.name)))
   // only a CLI whose machine.stop takes force offers Force stop
@@ -211,6 +211,12 @@ export function MachineMenu({ m, pending, run, onOpen, onDialog }: { m: MachineI
               <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling}
                 onSelect={guarded(() => { close(); if (power === 'stop') setConfirmStop(true); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
                 {t('powerFor', { action: t(powerKey(m, power)), name: m.name })}
+              </MenuItemButton>
+            )}
+            {startsReadyWithBuild(m) && (
+              <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || guard.settling} data-start-build={m.name}
+                onSelect={guarded(() => { close(); onDialog('start-build') })}>
+                {t('powerFor', { action: t('restartWorker'), name: m.name })}
               </MenuItemButton>
             )}
             {forceStopOf(m, hasSandboxes, features) && (
@@ -251,12 +257,29 @@ export function MachineMenu({ m, pending, run, onOpen, onDialog }: { m: MachineI
 export const hasSettings = (m: MachineInfo): boolean => m.platform === 'docker'
 
 /** The menu's dialogs: the docker machine's settings, or removing a VM. */
-export function MachineDialogs({ m, dialog, onClose, pending, run, onRemoved }: { m: MachineInfo, dialog: 'settings' | 'remove' | 'force-stop' | null, onClose: () => void, pending: string | null, run: Run, onRemoved?: () => void }): ReactNode {
+export function MachineDialogs({ m, dialog, onClose, pending, run, onRemoved }: { m: MachineInfo, dialog: 'settings' | 'remove' | 'force-stop' | 'start-build' | null, onClose: () => void, pending: string | null, run: Run, onRemoved?: () => void }): ReactNode {
   // a press inside the dialog stays there: never the row's toggle or a button under it (UI pass 3 F6)
   if (dialog === 'settings' && hasSettings(m)) return <Contained><SettingsDialog m={m} onClose={onClose} pending={pending} run={run} /></Contained>
   if (dialog === 'force-stop') return <Contained><ForceStopDialog m={m} onClose={onClose} pending={pending} run={run} /></Contained>
+  if (dialog === 'start-build') return <Contained><StartWithBuildDialog m={m} onClose={onClose} run={run} /></Contained>
   if (dialog === 'remove') return <Contained><RemoveDialog m={m} onClose={onClose} pending={pending} run={run} onRemoved={onRemoved} /></Contained>
   return null
+}
+
+/** Confirm Start with this build on a running machine (`layerfs machine start`, POST /machines/<m>/start): replaces a worker of another build, closing its Sandboxes; this build's worker is unchanged. */
+export function StartWithBuildDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, run: Run }): ReactNode {
+  const { t, refusal } = useMachinesContext()
+  const body = startBuildBody(m)
+  return (
+    <ConfirmDialog
+      onClose={onClose}
+      title={t('startBuildTitle', { name: m.name })}
+      body={t(body.key, body.vars)}
+      action={t('restartWorker')}
+      labels={{ cancel: t('cancel'), close: t('close'), refusal }}
+      run={() => run('start', { kind: 'start', name: m.name, platform: m.platform }, { rethrow: true })}
+    />
+  )
 }
 
 /** Confirm stopping a running machine (`plain` ConfirmDialog: Sandboxes stop, commands interrupt, uncommitted changes stay on disk). */

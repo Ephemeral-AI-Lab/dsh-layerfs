@@ -337,7 +337,7 @@ function shareMaxAge(share: true | ShareOptions): number {
 const READ_OPS: ReadonlySet<string> = new Set([
   'logs.list', 'logs.output', 'logs.project',
   'projects.catalog', 'projects.recent',
-  'runtime.installed', 'runtime.status',
+  'runtime.status',
   'session.state', 'session.trajectory', 'session.trajectory.record',
   'sessions.checkPlacement', 'sessions.list', 'sessions.places', 'sessions.scratchOptions',
   'setup.status',

@@ -844,9 +844,10 @@ test('sandbox-images Stage 1: a stopped machine (Unavailable) answers the kept a
 })
 
 test('sandbox-images Stage 1: a worker of another LayerFS build is WorkerOutdated (message kept), not a stopped machine', async () => {
-  const message = 'machine docker is of another build (2.0.0+abc); stop it and start it again to replace its worker'
+  const message = 'lima1 runs build 99f9a742ab65; `layerfs machine start lima1` with this CLI replaces it (closes its Sandboxes)'
   let refuse = false
-  const f = stage1Fixture({ images: async () => { if (refuse) throw new Refusal('Unavailable', message, { what: 'machine' }); return imagesAnswer() } })
+  // keyed on the refusal's kind (the hello mismatch's worker and expected), never its words
+  const f = stage1Fixture({ images: async () => { if (refuse) throw new Refusal('Unavailable', message, { worker: { bundle: '99f9a742ab65' }, expected: { bundle: 'c0ffee' } }); return imagesAnswer() } })
   try {
     refuse = true
     const none = (await f.http('GET', '/api/machines/lima1/sandbox-images')).body

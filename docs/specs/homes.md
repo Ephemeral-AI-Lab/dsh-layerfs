@@ -35,8 +35,8 @@ LAYERFS_HOME  (default ~/.layerfs)       LayerFS's
   layerfs.json  layerfs.lock             identity and lock (LayerFS)
   machine/  store/  backup/  trace/  log/   records (LayerFS); trace/calls.jsonl is LayerFS's
                                          own call log (#659), read only through `layerfs logs`
-  runtime/<version>-<sha12>/             legacy: build folders older dsh-layerfs versions
-                                         copied here (§3); read only, never written or cleaned
+  runtime/<version>-<sha12>/             old dsh-layerfs copies; dsh never reads, lists or
+                                         cleans them (the migration removes them, §3)
   secret/                                (0700) files that file: references name (§4)
     bucket-<name>.key
     pg-<store>--<random>.pw  pg-<store>--<machine>--<random>.pw
@@ -92,20 +92,23 @@ and the home holds records only.
   derives the host daemon and the bundle from it). CLI calls (dsh's own and the
   managed `bin/layerfs` agents run) pass no `LAYERFS_BUNDLE`: the CLI finds its
   bundle beside itself. The SDK install is still chosen by the CLI's commit
-  (`scripts/install-sdk.mjs`); a new build needs its SDK installed and a 3080
-  restart (Node cannot reload the addon).
-- **Choosing a runtime.** The pin is, in order: config `cli`, then
-  `runtime.json` (`cli`; an older save's `runtime: <id>` names
-  `<home>/runtime/<id>/bin/layerfs`, which is a build folder and keeps
-  working), then `DSH_LAYERFS_CLI`, then the newest legacy runtime folder in the
-  home (source `home`). `DSH_LAYERFS_DAEMON`, `DSH_LAYERFS_BUNDLE` and config
-  `daemon`/`bundle` are gone.
-- **Legacy `runtime/<id>/` folders** (what older dsh-layerfs versions copied
-  into the home) are listed by the runtime picker as choices and read, never
-  written or cleaned: dsh has no install, cleanup or pin lease any more. The
-  lab removes them once nothing runs from them.
-- **Moving to a new build:** put the build in a folder, point `~/.local/bin/layerfs`
-  and Settings -> Runtime at its `bin/layerfs`, restart 3080. Machines move at
+  (`scripts/install-sdk.mjs <sealed build>` into `.layerfs-sdk/<commit>/`); a
+  new build needs its SDK installed, or agents get no `$DSH_LAYERFS_SDK`. The
+  host never loads the addon itself (agent shells import it), so a save needs
+  no restart.
+- **Choosing a runtime.** `runtime.json` `{cli}` is required: the real path
+  of a build folder's `bin/layerfs` (`runtime.save` resolves links and refuses
+  a CLI whose folder is not `bin`). Config `cli` and `DSH_LAYERFS_CLI` (dev
+  servers, tests) name one too. Nothing else is read or looked for: no old
+  `runtime`/`daemon`/`bundle` fields, no `<home>/runtime/<id>/`, no PATH. With
+  none, or with a build folder missing its daemon or bundle, dsh says so
+  plainly (Settings → Runtime names the CLI) and does nothing else.
+- **Old `runtime/<id>/` folders** (what older dsh-layerfs versions copied into
+  the home) are not read, listed, picked or cleaned: dsh has no install,
+  cleanup or pin lease. The migration saves `{cli}` and removes them.
+- **Moving to a new build:** put the build in a folder, save its
+  `bin/layerfs` in Settings -> Runtime (`runtime.save {cli}`, an absolute
+  path; a link is saved as its target) and install its SDK. The pin moves at once; no restart. Machines move at
   their next `machine start` (closing their Sandboxes), the host daemon at the
   next host mount with no Workspaces on the old one.
 - **Prepared machine images** are not part of the runtime: LayerFS reads them

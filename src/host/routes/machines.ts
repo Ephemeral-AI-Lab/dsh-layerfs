@@ -150,16 +150,12 @@ const isoOf = (value: unknown): string | null => {
   return null
 }
 
-/** Older LayerFS builds' words for a worker of another build, when the refusal carries no kind ("is of another build", "replace its worker"). */
-const WORKER_OUTDATED = /another build|replace its worker|outdated/i
-
 /**
  * Whether a LayerFS refusal says the machine's worker is of another build,
  * keyed on its kind: `Unavailable` whose `detail` carries `reason: outdated`,
  * or names both sides of the hello mismatch (`worker` and `expected`, what
  * LayerFS's other-build refusal keeps: "M runs build OLD; `layerfs machine
- * start M` with this CLI replaces it"); older builds' words as the fallback.
- * Never keyed on `fix` (LayerFS gives none for it).
+ * start M` with this CLI replaces it"). Never keyed on words or `fix`.
  */
 export function workerOfOtherBuild(error: any): boolean {
   if (error?.code !== 'Unavailable') return false
@@ -168,8 +164,7 @@ export function workerOfOtherBuild(error: any): boolean {
     if (d.reason === 'outdated') return true
     if (d.worker != null && d.expected != null) return true
   }
-  const message = error instanceof Error ? error.message : typeof error?.message === 'string' ? error.message : ''
-  return WORKER_OUTDATED.test(message)
+  return false
 }
 
 /**

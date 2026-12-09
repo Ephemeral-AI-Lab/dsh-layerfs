@@ -30,7 +30,7 @@ import type { View } from './context.tsx'
 import { storeLines } from './Inventory.tsx'
 import {
   BUILT_IN, clearingCall, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, recordOutdated,
-  HOST_ENVIRONMENT, runsFix, runtimeOf, sandboxesOn, heldStores, supports, unreadableRecord, vmGone, workerDown,
+  HOST_ENVIRONMENT, runsFix, runtimeOf, sandboxesOn, heldStores, supports, startsReadyWithBuild, unreadableRecord, vmGone, workerDown,
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, hasSettings, startAction, useMachineRun } from './parts.tsx'
@@ -113,7 +113,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const startup = useStartups((all) => all[m.name])
   const { run, pending: localPending, error: lastError, clear: clearError } = useMachineRun()
   const pending = localPending ?? (startup?.status === 'running' ? startup.kind : null)
-  const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | 'start-build' | null>(null)
   // "Choose another socket" elsewhere (Docker isn't answering): docker's page opens its socket setting
   useEffect(() => {
     if (!hasSettings(m)) return undefined
@@ -289,6 +289,12 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
                   {t('powerFor', { action: t(m.platform === 'docker' ? 'stop' : 'stopUnreachable'), name })}
                 </MenuItemButton>
               </>
+            )}
+            {startsReadyWithBuild(m) && (
+              <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling} data-start-build={m.name}
+                onSelect={guarded(() => { close(); setDialog('start-build') })}>
+                {t('powerFor', { action: t('restartWorker'), name })}
+              </MenuItemButton>
             )}
             {forceStopOf(m, sandboxCount > 0, view.features) && (
               <MenuItemButton danger icon={<PowerGlyph size={14} />} disabled={pending !== null}

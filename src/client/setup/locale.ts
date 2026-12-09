@@ -59,7 +59,7 @@ const en = {
   rowDaemonOther: 'Daemon from another build', rowDaemonMissing: 'No host daemon', rowBroken: 'Can’t be used: {message}',
   otherTitle: 'Another build',
   fieldCli: 'CLI or build folder', besideCli: 'The host daemon and the Linux bundle are the ones beside this CLI (bin/layerfs-daemon, bundle/linux-<arch>/).', fieldImages: 'Machine image cache (optional)',
-  errAbsolute: 'Use an absolute path.', save: 'Use this build', saving: 'Saving', reset: 'Back to automatic', resetTitle: 'Forget the chosen runtime: the newest one in the LayerFS folder is used',
+  errAbsolute: 'Use an absolute path.', save: 'Use this build', saving: 'Saving', reset: 'Back to automatic', resetTitle: 'Forget the chosen runtime: the layerfs on PATH is used',
   // cards
   cardSetupTitle: 'LayerFS isn’t set up yet', cardSetupBody: 'Choose a runtime and check the LayerFS folder to start using projects and machines.',
   cardFinishTitle: 'Finish setting up LayerFS', cardFinishBody: '{what}', openSetup: 'Set up LayerFS',
@@ -121,7 +121,7 @@ const zh: typeof en = {
   rowDaemonOther: '守护进程来自其他构建', rowDaemonMissing: '没有主机守护进程', rowBroken: '无法使用：{message}',
   otherTitle: '其他构建',
   fieldCli: 'CLI 或构建文件夹', besideCli: '主机守护进程和 Linux 包使用此 CLI 旁边的那份（bin/layerfs-daemon、bundle/linux-<arch>/）。', fieldImages: '机器镜像缓存（可选）',
-  errAbsolute: '请使用绝对路径。', save: '使用此构建', saving: '正在保存', reset: '恢复自动', resetTitle: '忘记所选运行时：使用 LayerFS 文件夹中最新的运行时',
+  errAbsolute: '请使用绝对路径。', save: '使用此构建', saving: '正在保存', reset: '恢复自动', resetTitle: '忘记所选运行时：使用 PATH 上的 layerfs',
   cardSetupTitle: 'LayerFS 尚未设置', cardSetupBody: '选择运行时并检查 LayerFS 文件夹，即可开始使用项目和机器。',
   cardFinishTitle: '完成 LayerFS 设置', cardFinishBody: '{what}', openSetup: '设置 LayerFS',
   terminal: '终端', warnings: 'LayerFS 的提示',

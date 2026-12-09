@@ -565,7 +565,7 @@ export function nativeWrapper(o: { cli: string, home: string, cacheHome: string 
     'umask 077',
     `export LAYERFS_ROOT=${shellQuote(rootOf(o.home))}`,
     ...(o.cacheHome ? [`export XDG_CACHE_HOME=${shellQuote(o.cacheHome)}`] : []),
-    'unset LAYERFS_LOGS_TAG',
+    'unset LAYERFS_LOGS_TAG LAYERFS_BUNDLE LAYERFS_BUILD LAYERFS_DAEMON',
     `cli=${shellQuote(o.cli)}`,
     `raw=${shellQuote(o.raw ?? '')}`,
     'ctx=${DSH_LAYERFS_TRACE_CONTEXT-}',
