@@ -80,7 +80,7 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
               </button>
               {pg ? busy
                 // why it can't be detached, said in the row (not a dead ✕ with a tooltip)
-                ? <span className={css.ssSub} data-detach-blocked={name}>{busy}</span>
+                ? <span className={`${css.ssSub} ${css.smBlocked}`} data-detach-blocked={name}>{busy}</span>
                 : <button type="button" className={css.stTabLink} aria-label={t('rowDetach', { machine: name })} onClick={() => on.detach(name)} data-store-detach={name}>{t('rowDetachShort')}</button>
                 : null}
             </div>
