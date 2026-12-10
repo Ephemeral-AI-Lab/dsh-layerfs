@@ -320,3 +320,9 @@
 /* a Sandbox's own glyph on a machine's page (the machine is the page): quiet, no brand tile */
 .placeGlyph { color: var(--dsw-alias-label-tertiary); }
 .placeGlyph { border-color: transparent; background: none; }
+
+/* nothing chosen (the Workspace just unmounted had no neighbour of the person's own) */
+.paneEmpty { margin: auto; padding: 24px; font-size: 14px; color: var(--dsw-alias-label-tertiary); text-align: center; }
+/* a Sandbox a link asked for (Jump to, Open on Sandbox page): its heading marked */
+.place[data-place-on] > .placeHead { border-radius: var(--lf-radius-control); background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+.placeHead:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link); outline-offset: -1px; border-radius: var(--lf-radius-control); }

@@ -4,16 +4,18 @@
  * line. Enter sends exactly the typed line to `workspace.exec` through
  * POST /api/workspaces/<ws>/commands; output appears when the command ends
  * (LayerFS 2.0 answers it then, never live), which a running row says.
- * × closes at once, with no confirmation: it unmounts with discard and force,
- * so uncommitted changes are dropped and running commands are cancelled
- * (docs/specs/sandbox-terminals.md).
+ * Unmount (in ⋯) unmounts plainly when nothing would be lost; otherwise it
+ * asks first and says what goes (uncommitted changes, a running command),
+ * and only then discards or forces (terminal.ts `unmountPlan`;
+ * docs/specs/sandbox-terminals.md). In a split the × only hides the pane.
  *
  * `layout="ide"` (the Workspaces tab's editor side): the head becomes the
- * Workspace's strip, its name and Branch with Commit, ⋯ (Files, Copy path)
- * and Close, over its tabs; under the command box a status bar holds the
- * figures (running, write layer, CPU, memory) and the mount path. Each
- * command is a block (ui/CommandBlock.tsx); the box takes several lines
- * (Shift+Enter), earlier lines (↑, Ctrl+R) and path completion (Tab).
+ * Workspace's strip, its name and Branch with Commit (and
+ * "Committed <id>" in its place for a moment after), ⋯ (Files, Copy path,
+ * Unmount), over its tabs; under the command box a status bar holds what
+ * runs, CPU, memory and the mount path. Each command is a block
+ * (ui/CommandBlock.tsx); the box takes several lines (Shift+Enter), earlier
+ * lines (↑, Ctrl+R) and path completion (Tab).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -24,11 +26,11 @@ import {
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc } from '../api.ts'
 import { bytes, shortId } from '../files/format.ts'
-import { MoreMenu, Refusal, touchField } from '../ui/index.tsx'
+import { ConfirmDialog, Field, MoreMenu, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { sessionParts } from '../logs/session-words.ts'
 import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceMemory, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo, type WorkspaceStatus } from './model.ts'
-import { completions, completionTarget, duration, historyMatches, historyStep, mountLabel, onFirstLine, onLastLine, paneStore, sharedStart, transcript, type Row } from './terminal.ts'
+import { completions, completionTarget, duration, historyMatches, historyStep, mountLabel, onFirstLine, onLastLine, paneStore, refusedUnmount, sharedStart, transcript, unmountPlan, type Row, type UnmountFacts } from './terminal.ts'
 import { CommandBlock, joinStreams } from '../ui/CommandBlock.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { OTHER_AGENT, useAgentCommands, type AgentCommand } from '../views/command-items.ts'
@@ -70,8 +72,10 @@ const SHORTCUTS = [
   ['⇥', 'termKeyComplete'], ['⌃ C', 'termKeyCancel'], ['⌃ L', 'termKeyClear'],
 ] as const
 
-/** How long a button's success word stays (Committed, Copied). */
+/** How long a button's success word stays (Copied). */
 const DONE_MS = 1200
+/** How long "Committed <id>" stays where Commit was. */
+const COMMITTED_MS = 4000
 /** Whose commands the transcript shows. */
 const FILTERS = ['all', 'agents', 'mine'] as const
 type Filter = typeof FILTERS[number]
@@ -107,8 +111,10 @@ export interface TerminalPaneProps {
   agentName?: ((id: string) => string | undefined) | undefined
   /** ide: more entries for the ⋯ menu (the project page's Open on machine page). */
   moreItems?: ((dismiss: () => void) => ReactNode) | undefined
-  /** Shown in a split: the × only takes this view away (the Workspace stays mounted) and Close moves into ⋯. */
+  /** Shown in a split: the × only takes this view away (the Workspace stays mounted). */
   onHide?: (() => void) | undefined
+  /** After this pane unmounted its Workspace: the list chooses what shows next (never someone else's Workspace). */
+  onUnmounted?: (() => void) | undefined
   /** A session Branch (`dsh.<hex>`) by its chat's title (views/branch-label.ts). */
   branchName?: ((branch: string) => string | undefined) | undefined
   /** ide: the uncommitted count once known (the Workspaces list shows it on the Workspace's card). */
@@ -134,12 +140,12 @@ function useFresh(keys: readonly string[]): (key: string) => boolean {
 }
 const SETTLE_MS = 2500
 
-/** A word that shows for `DONE_MS` after `flash()` (a button's Committed, Copied). */
-function useFlash(): [boolean, () => void] {
+/** A word that shows for `ms` after `flash()` (a button's Copied). */
+function useFlash(ms = DONE_MS): [boolean, () => void] {
   const [on, setOn] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  return [on, () => { setOn(true); clearTimeout(timer.current); timer.current = setTimeout(() => setOn(false), DONE_MS) }]
+  return [on, () => { setOn(true); clearTimeout(timer.current); timer.current = setTimeout(() => setOn(false), ms) }]
 }
 
 /** One Workspace's commands, newest first, polled while one runs and read again on its events. */
@@ -172,7 +178,7 @@ function useTick(on: boolean): number {
   return on ? now : Date.now()
 }
 
-export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount, onHide }: TerminalPaneProps): ReactNode {
+export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount, onHide, onUnmounted }: TerminalPaneProps): ReactNode {
   const { t, tw, api, refusal, logsT } = useMachinesContext()
   const log = useWorkspaceLog(ws.ws)
   const pane = useSyncExternalStore(paneStore.subscribe, () => paneStore.get(ws.ws))
@@ -180,8 +186,12 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   const [notice, setNotice] = useState<{ text: string, tone?: 'error' } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [committing, setCommitting] = useState(false)
-  const [committed, flashCommitted] = useFlash()
+  // "Committed <id>" where Commit was, for a few seconds (there was no feedback, 2026-12-11)
+  const [committed, flashCommitted] = useFlash(COMMITTED_MS)
+  const [committedText, setCommittedText] = useState('')
   const [copied, flashCopied] = useFlash()
+  // Unmount's question: what would be lost (null: not asking)
+  const [unmounting, setUnmounting] = useState<UnmountFacts | null>(null)
   const [cancelling, setCancelling] = useState(false)
   // the Workspace's tabs (ide layout): its terminal, what is uncommitted, its files; the terminal unless another page asked for one
   const [view, setView] = useState<WorkspaceView>(() => (layout === 'ide' ? askedWorkspaceView(sandbox, ws.ws) ?? 'terminal' : 'terminal'))
@@ -215,9 +225,9 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   // commands LayerFS says run here that this pane did not start: by the exact exec ids of its own log, never by an id's prefix
   const others = alsoRunning(ws, new Set(entries.map((e) => e.id)))
   const now = useTick(!!running || others.length > 0)
-  // the changes chip: the count only; the overlay file's size is its tooltip, when LayerFS reported one
+  // the changes chip: the count only (LayerFS's overlay size is its overlay file's folder entry, the same for every
+  // Workspace, edited or not: never shown, 2026-12-11)
   const changes = ws.pendingMerge || ws.dirty != null ? workspaceChanges(ws) : null
-  const overlayTip = typeof ws.overlayBytes === 'number' ? t('wsOverlayTip', { size: bytes(ws.overlayBytes) }) : undefined
   /** Who started a command, in words: a session as the Logs page names it, this app, a tag, or another client. */
   const who = (r: RunningCommand): string => {
     const by = runnerOf(r)
@@ -403,14 +413,26 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     if (e.key === 'Escape' && pane.draft) { e.preventDefault(); paneStore.patch(ws.ws, { draft: '', cursor: -1 }) }
   }
 
-  /** × : unmount now, dropping uncommitted changes and cancelling commands (no confirmation). */
-  const close = async () => {
+  /** What runs here now: this terminal's command and every other client's. */
+  const runningNow = (): string[] => [...(running ? [running.command.split(/\s+/)[0] ?? ''] : []), ...others.map((r) => r.program ?? '')]
+  /** Sends the unmount (`discard` / `force` only once the person was told what goes). */
+  const sendUnmount = async (plan: { discard: boolean, force: boolean }) => {
+    const q = [plan.discard ? 'discard=1' : null, plan.force ? 'force=1' : null].filter(Boolean).join('&')
+    await api.call('DELETE', `/api/workspaces/${enc(ws.ws)}${q ? `?${q}` : ''}`)
+    paneStore.forget(ws.ws)
+    onAnnounce(t('unmountDone', { name }))
+    onUnmounted?.()
+    onChanged()
+  }
+  /** Unmount…: plainly when nothing is lost; else (or when LayerFS refuses the plain one) ask first. */
+  const unmount = async () => {
     setError(null)
-    try {
-      await api.call('DELETE', `/api/workspaces/${enc(ws.ws)}?discard=1&force=1`)
-      paneStore.forget(ws.ws)
-      onChanged()
-    } catch (e) { setError(e) }
+    const facts: UnmountFacts = { changed: changedKnown ? changedN : null, pendingMerge: !!ws.pendingMerge, running: runningNow() }
+    if (unmountPlan(facts).ask) { setUnmounting(facts); return }
+    try { await sendUnmount({ discard: false, force: false }) } catch (e) {
+      const refused = refusedUnmount(e, facts)
+      if (refused) setUnmounting(refused); else setError(e)
+    }
   }
 
   const focusPrompt = () => {
@@ -434,7 +456,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
           ? <TranscriptRow key={x.row.id} row={x.row} who={agentItems.length ? t('termYou') : undefined} canRerun={canRun && !busy && !own} onRerun={() => void run(x.row.command)} onCancel={cancel} cancelling={cancelling} fresh={isFresh(`${x.row.id}:${x.row.state}`)} />
           : <AgentCommandBlock key={x.item.key} item={x.item} t={t} who={whoOf(x.item.agent)} lane={laneOf(x.item.agent)} notKept={t('termCommandNotKept')} loading={t('termLoadingOutput')} fresh={isFresh(x.item.key)}
               actions={x.item.typed && !own ? <RerunButton disabled={!canRun || busy} onRerun={() => void run(x.item.typed!)} /> : undefined} />)}
-        {notice && <div key={notice.text} className={clsx(css.line, css.notice, notice.tone === 'error' ? css.err : css.meta)} data-tone={notice.tone ?? 'ok'}>{notice.tone !== 'error' && <IconCheckOutlineRegular size={12} />}{notice.text}</div>}
+        {notice && (notice.tone === 'error' || layout !== 'ide') && <div key={notice.text} className={clsx(css.line, css.notice, notice.tone === 'error' ? css.err : css.meta)} data-tone={notice.tone ?? 'ok'}>{notice.tone !== 'error' && <IconCheckOutlineRegular size={12} />}{notice.text}</div>}
         {log.error != null && !log.items && <Refusal error={log.error} labels={refusal} compact />}
       </div>
       {behind && <button type="button" className={css.jump} onClick={toBottom}>↓ {t('termJump')}</button>}
@@ -522,46 +544,46 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
               </span>
             )}
             <span className={css.spacer} />
-            {typeof ws.overlayBytes === 'number' && <span className={css.ideStat} data-chip="overlay" title={overlayTip}><span className={css.statusKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
             {!own && (ws.pendingMerge || changedN > 0) && (
               <button type="button" className={css.ideChanged} data-ws-changed={ws.pendingMerge ? '!' : changedN} title={changes ? tw(changes) : undefined}
                 onClick={(e) => { e.stopPropagation(); setView('changes') }}>{ws.pendingMerge ? t('wsMergeWaitingShort') : t('wsChangedCount', { n: String(changedN) })}</button>
             )}
-            {!own && (
-              <Tooltip label={!canRun ? t('termCommitWhyOffline') : committed ? t('termCommittedShort') : changedN > 0 ? t('termCommitTip', { n: String(changedN) }) : changedKnown ? t('termCommitNothingTip') : t('termCommitUnknownTip')} portal>
-                <span className={css.btnWrap} data-idle={changedKnown && changedN === 0 && !ws.pendingMerge && !committed ? '' : undefined}>
+            {!own && (committed ? (
+              // where Commit was: what it made, for a few seconds
+              <span className={css.committed} role="status" data-ws-committed>{committedText}</span>
+            ) : (
+              <Tooltip label={!canRun ? t('termCommitWhyOffline') : changedN > 0 ? t('termCommitTip', { n: String(changedN) }) : changedKnown ? t('termCommitNothingTip') : t('termCommitUnknownTip')} portal>
+                <span className={css.btnWrap} data-idle={changedKnown && changedN === 0 && !ws.pendingMerge ? '' : undefined}>
                   {/* a clean Workspace has nothing to commit: Commit keeps its place but shows only once there are changes (design spec §4, 2026-12-11) */}
-                  <Button size="sm" variant={changedN > 0 && !committed ? 'primary' : 'outline'} className={clsx(css.press, committed && css.done)} icon={<IconCheckOutlineRegular size={13} />} disabled={!canRun || (changedKnown && changedN === 0 && !committed)} aria-label={committed ? t('termCommittedShort') : t('termCommit')} data-ws-commit={committed ? 'done' : changedN > 0 ? 'changes' : 'clean'}
-                    onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{committed ? t('termCommittedShort') : t('termCommit')}</span></Button>
+                  <Button size="sm" variant={changedN > 0 ? 'primary' : 'outline'} className={css.press} icon={<IconCheckOutlineRegular size={13} />}
+                    disabled={!canRun || (changedKnown && changedN === 0)}
+                    aria-label={t('termCommit')} data-ws-commit={changedN > 0 ? 'changes' : 'clean'}
+                    onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{t('termCommit')}</span></Button>
                 </span>
               </Tooltip>
-            )}
+            ))}
             <MoreMenu label={t('termMore', { name })} className={css.iconButton}>
               {(dismiss) => (
                 <>
                   {onOpenFiles && <MenuItemButton icon={<IconFolderCloseRegular size={14} />} onSelect={() => { dismiss(); onOpenFiles() }}>{t('wsCardFiles')}</MenuItemButton>}
                   <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { dismiss(); void navigator.clipboard?.writeText(ws.path).then(() => { flashCopied(); onAnnounce(t('termPathCopied')) }) }}>{t('termCopyPath')}</MenuItemButton>
                   {moreItems?.(dismiss)}
-                  {onHide && !own && (
+                  {!own && (
                     <MenuItemButton danger separatorBefore icon={<IconCloseOutlineRegular size={14} />} disabled={!canRun}
-                      onSelect={() => { dismiss(); void close() }} data-ws-close={ws.ws}>
-                      {t('termClose', { name })}
+                      onSelect={() => { dismiss(); void unmount() }} data-ws-unmount={ws.ws}>
+                      {t('termUnmount')}
                     </MenuItemButton>
                   )}
                 </>
               )}
             </MoreMenu>
+            {/* a split's ×: this view goes, the Workspace stays mounted (Unmount is in ⋯) */}
             {onHide ? (
               <Tooltip label={t('termHide', { name })}>
                 <Button size="sm" className={css.iconButton} aria-label={t('termHide', { name })} data-split-hide={ws.ws}
                   icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); onHide() }} />
               </Tooltip>
-            ) : !own && (
-              <Tooltip label={t('termClose', { name })}>
-                <Button size="sm" className={css.iconButton} aria-label={t('termClose', { name })} disabled={!canRun}
-                  icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
-              </Tooltip>
-            )}
+            ) : null}
           </div>
           <div className={css.ideBar}>
           <div className={css.ideTabs} role="tablist" aria-label={t('wsViews', { name })}>
@@ -595,9 +617,9 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
       ) : (
       <header className={css.head}>
         <span className={css.name} title={ws.ws}>{name}</span>
-        {ws.branch && <span className={css.branch}>{ws.branch}</span>}
+        {ws.branch && <span className={css.branch} title={ws.branch}>{branchText}</span>}
         <span className={css.path} title={ws.path}>{label}</span>
-        {changes && <span className={css.changes} data-ws-changes data-tone={changes.tone} title={overlayTip}>{tw(changes)}</span>}
+        {changes && <span className={css.changes} data-ws-changes data-tone={changes.tone}>{tw(changes)}</span>}
         {busy && <StatusDot state="ongoing" size={7} />}
         <span className={css.spacer} />
         <Tooltip label={maximized ? t('termRestore') : t('termMaximize')}>
@@ -612,9 +634,9 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
             </>
           )}
         </MoreMenu>
-        <Tooltip label={t('termClose', { name })}>
-          <Button size="sm" className={css.iconButton} aria-label={t('termClose', { name })} disabled={!canRun}
-            icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
+        <Tooltip label={t('termUnmountName', { name })}>
+          <Button size="sm" className={css.iconButton} aria-label={t('termUnmountName', { name })} disabled={!canRun}
+            icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void unmount() }} />
         </Tooltip>
       </header>
       )}
@@ -630,7 +652,10 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
 
       {committing && (
         <CommitDialog ws={ws} name={name} onClose={() => setCommitting(false)}
-          onDone={(text, unchanged) => { setCommitting(false); setNotice({ text }); if (!unchanged) flashCommitted(); onChanged() }} />
+          onDone={(text) => { setCommitting(false); setNotice({ text }); setCommittedText(text); flashCommitted(); onAnnounce(text); onChanged() }} />
+      )}
+      {unmounting && (
+        <UnmountDialog name={name} facts={unmounting} onClose={() => setUnmounting(null)} run={(plan) => sendUnmount(plan)} />
       )}
     </section>
   )
@@ -661,10 +686,28 @@ function CommitDialog({ ws, name, onClose, onDone }: { ws: WorkspaceInfo, name: 
           </Button>
         </>
       )}>
-      <Input className={touchField} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('termCommitMessage')} aria-label={t('termCommitMessage')}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!saving) void submit() } }} autoFocus />
+      <Field label={t('termCommitMessage')}>
+        <Input className={touchField} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('termCommitPlaceholder')}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!saving) void submit() } }} autoFocus />
+      </Field>
       {failed != null && <Refusal error={failed} labels={refusal} compact />}
     </Modal>
+  )
+}
+
+/** Unmount's question: what goes (terminal.ts `unmountPlan`), then the unmount with `discard` / `force` as needed. */
+function UnmountDialog({ name, facts, onClose, run }: { name: string, facts: UnmountFacts, onClose: () => void, run: (plan: { discard: boolean, force: boolean }) => Promise<unknown> }): ReactNode {
+  const { t, refusal } = useMachinesContext()
+  const plan = unmountPlan(facts)
+  return (
+    <ConfirmDialog onClose={onClose} title={t('unmountTitle', { name })} action={plan.discard ? t('unmountDiscardAction') : t('unmountAction')}
+      labels={{ cancel: t('cancel'), close: t('close'), refusal }} run={() => run(plan)}>
+      <ul className={css.lossList} data-unmount-loses>
+        {plan.lose.map((l, i) => (
+          <li key={i}>{l.key === 'unmountLoseRunning' ? t(l.key, { cmd: l.cmd || t('alsoProgramUnknown') }) : 'n' in l ? t(l.key, { n: String(l.n) }) : t(l.key)}</li>
+        ))}
+      </ul>
+    </ConfirmDialog>
   )
 }
 
