@@ -31,14 +31,6 @@
   color: var(--ov-ink-primary);
 }
 
-/* The tabs and, under them, the problem line: closer to each other than to the table. */
-.head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ov-panel-inset);
-  min-width: 0;
-}
-
 .link {
   display: inline;
   padding: 0;

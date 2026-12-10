@@ -117,8 +117,10 @@ export interface NavBarProps {
   jump: readonly JumpItem[]
   jobs: readonly StorageJob[]
   refreshing: boolean
-  /** The page's Refresh, in "…" (none on Logs). */
+  /** None on Home, whose head card has Refresh. */
   onRefresh?: (() => void) | undefined
+  /** Home's head card holds Logs, Settings and Refresh; every other page reaches them through "…". */
+  home?: boolean
   add: readonly AddItem[]
   onOpen: (id: TabId) => void
 }
@@ -141,7 +143,7 @@ function HomeIcon({ size = 15 }: { size?: number }): ReactNode {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, refreshing, onRefresh, add, onOpen }: NavBarProps): ReactNode {
+export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
   const [jumping, setJumping] = useState<false | 'desktop' | 'address'>(false)
   const barRef = useRef<HTMLElement>(null)
   const crumbListRef = useRef<HTMLOListElement | null>(null)
@@ -277,7 +279,7 @@ export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSessio
           <ShortcutKeys keys={[isMac ? '⌘' : 'Ctrl', 'K']} className={css.jumpKeys} />
         </button>
         <AddMenu items={add} t={t} />
-        <NavMore t={t} always refreshing={refreshing} onRefresh={onRefresh} onOpen={onOpen} jobs={running} history={history} />
+        <NavMore t={t} always={!home} refreshing={refreshing} onRefresh={onRefresh} onOpen={onOpen} jobs={running} history={history} />
       </span>
       {jumping ? <JumpDialog here={jumping === 'address' ? crumbs : undefined} items={jump} sessions={sessions} onSession={(id) => { setJumping(false); onSession(id) }} t={t} onClose={() => setJumping(false)} onOpen={(id) => { setJumping(false); onOpen(id) }} /> : null}
     </header>
@@ -370,7 +372,7 @@ function subscribePhone(onChange: () => void): () => void {
 
 /** Logs, Settings, Refresh (and on a phone Forward and every transfer) behind one "…": on a phone everywhere, and at every width on pages other than Home. */
 function NavMore({ t, always, refreshing, onRefresh, onOpen, jobs, history }: {
-  /** Shown at every width, not only on a phone (every page reaches Logs, Settings and Refresh through it). */
+  /** Shown at every width (a page without Home's head card), not only on a phone. */
   always: boolean
   history: NavHistory
   t: StorageT

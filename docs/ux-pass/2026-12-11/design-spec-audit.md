@@ -212,7 +212,7 @@ The rendered measurements below cover the same 22 screens before and after (`scr
 |---|---|---|
 | Spacing values not a multiple of 4 px | 2,603 of 6,525 | 408 of 6,163. All are inside DSH primitives: Button padding 10/14, Input wrap and input, kbd keys, Tag, Menu item. Two are screen-reader-only boxes |
 | Text sizes | 12 / 12.5 / 13 / 13.5 / 11 / 11.5 px | 14 px body, 12 px meta, 18/600 titles. The 24–32 px sizes are stat figures. The 13 and 11 px that remain are DSH's Menu, kbd and Tooltip |
-| Decorative background images (gradients, dot grid) | 11 | 0 |
+| Decorative background images (gradients, dot grid) | 11 | 0 (the Home hero's two were restored afterwards at the owner's request) |
 | Radii below 8 px (besides dots and chart marks) | 4 px tags | none |
 | Pills missing `corner-shape: round` | 52 | 0. The lint now catches `--lf-radius-pill` |
 
@@ -223,7 +223,7 @@ What changed, by area:
   - Agent lanes in the terminal are neutral.
 - **Dialogs.** A title at 18/600 only. No tiles, purpose lines or hints that don't prevent an error.
 - **Home and Store.**
-  - No hero card or gradient. A problem is one line under the tabs.
+  - The LayerFS × DSH hero card stays as it was (owner, 2026-12-11: rank 1 reverted), with Logs, Settings and Refresh in it.
   - Tables are unframed, one line per cell, 72 px rows, and row actions show on hover or focus.
   - PostgreSQL rows show the database name. Move to… is in the Store's ⋯ menu.
   - Stats is flat, with no frames or captions, and the accent marks Packed only.
@@ -239,4 +239,3 @@ What changed, by area:
 
 Still open:
 - Geist, Reicon, the text colours (#181818 / #6A6A6A), the Menu submenu delays and safe triangle, and DSH's Button and Modal metrics. All of these belong to DSH ([Not recommended](#not-recommended) explains why they should not be done in the plugin).
-- On the home page, Logs, Settings and Refresh now sit in the nav bar's ⋯ menu.

@@ -88,10 +88,9 @@ test('home: a shared panel inset below the hero and a phone hero inset', () => {
   assert.match(block(overview, '.section'), /gap:\s*var\(--ov-tab-gap\)/)
   assert.match(block(overview, '.section'), /margin-block-start:\s*calc\(var\(--ov-panel-inset\) - var\(--lfs-section-gap\)\)/)
   const hero = src('storage/HomeHero.module.css')
-  // no hero card (design spec 2026-12-11): the problem line lines up with the table's first column
-  assert.match(block(hero, '.status {'), /padding-inline:\s*var\(--lfs-list-inset, 24px\)/)
+  assert.match(block(hero, '@media (max-width: 480px)'), /padding:\s*var\(--lfs-space-4, 16px\)/)
   const touch = hero.slice(hero.indexOf(coarse))
-  assert.match(touch, /\.actions\s*\{\s*gap:\s*var\(--lfs-gap-control, 8px\)/)
+  assert.match(touch, /\.tools,\s*\.actions\s*\{\s*gap:\s*var\(--lfs-gap-control, 8px\)/)
 })
 
 test('sidebars and call sheet: coarse switches are thumb targets; the call-sheet nav is 8 px', () => {
