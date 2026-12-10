@@ -126,6 +126,8 @@ const GROW_RATE = 200
 
 /** The axis band, the room kept right of the newest step for a name tag, and the widest a step gets. */
 const AXIS = 24
+/** Dragged up or down, main stops this far from the pane's top or bottom edge. */
+const DRAG_EDGE = 48
 const LEFT = 18
 const TAG_ROOM = 120
 const STEP_MAX = 26
@@ -228,12 +230,11 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   const touch = useSyncExternalStore(onTouchChange, touchNow, () => false)
   // Lines sit as far apart as the height allows, and spread further as the steps widen.
   const gap = laneGap(size.height, lanes, cam.k, touch)
-  /** The tree's own height: every lane at its resting gap, so no empty band sits above or below it. */
-  const fitHeight = Math.max(160, Math.ceil((AXIS + (lanes + 2 * MAIN_ROOM) * (touch ? GAP_TOUCH : GAP_MAX) + 28) / 4) * 4)
   const laneY = useCallback((lane: number) => (lane + Math.sign(lane) * MAIN_ROOM) * gap, [gap])
-  const overflowY = Math.max(0, ((lanes + 2 * MAIN_ROOM) * gap + 28 - (size.height - AXIS)) / 2)
-  const overflowRef = useRef(overflowY)
-  overflowRef.current = overflowY
+  // How far the tree may be dragged up or down: past its overflow, until main is DRAG_EDGE px from the pane's edge.
+  const reachY = Math.max(0, ((lanes + 2 * MAIN_ROOM) * gap + 28 - (size.height - AXIS)) / 2) + Math.max(0, (size.height - AXIS) / 2 - DRAG_EDGE)
+  const reachRef = useRef(reachY)
+  reachRef.current = reachY
   /** The step width that shows the whole run. */
   const fitK = useCallback(() => clamp((sizeRef.current.width - LEFT - TAG_ROOM) / Math.max(1, countRef.current), 0.02, STEP_MAX), [])
   const apply = useCallback((k: number, left: number, top = camRef.current.top) => {
@@ -242,7 +243,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
     whole.current = next <= fit * 1.001
     const width = LEFT + countRef.current * next + TAG_ROOM
     const maxLeft = Math.max(0, width - sizeRef.current.width)
-    const camera = { k: next, left: clamp(left, 0, maxLeft), top: clamp(top, -overflowRef.current, overflowRef.current) }
+    const camera = { k: next, left: clamp(left, 0, maxLeft), top: clamp(top, -reachRef.current, reachRef.current) }
     tail.current = !whole.current && maxLeft > 0 && camera.left >= maxLeft - 2
     camRef.current = camera
     setCam(camera)
@@ -511,7 +512,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   return (
     <div className={css.map}>
       {controlsHost ? createPortal(controls, controlsHost) : controls}
-      <div className={clsx(css.graph, hover && css.pointing)} ref={host} tabIndex={0} aria-label={t('files_graphAria')} style={{ height: fitHeight }}
+      <div className={clsx(css.graph, hover && css.pointing)} ref={host} tabIndex={0} aria-label={t('files_graphAria')}
         onPointerDown={startDrag} onPointerMove={move} onPointerUp={endDrag} onPointerCancel={() => { drag.current = null }} onPointerLeave={() => setHover(null)}
         onKeyDown={(e) => {
           if ((e.target as Element).closest('[data-branch-tag]')) return

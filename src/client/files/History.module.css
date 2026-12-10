@@ -114,8 +114,8 @@
 .stage {
   position: relative;
   display: flex;
-  /* as tall as the tree, not the page: no empty band under it */
-  flex: 0 1 auto;
+  /* fills the page below the toolbar; the tree sits in its middle (owner, 2026-12-11) */
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 160px;
   overflow: hidden;
@@ -133,14 +133,14 @@
   min-height: 0;
 }
 
-/* The tree: time-free, one step per checkpoint. The camera pans, and zoom stretches the axis only.
-   Its height (inline) fits its lanes; a shorter page squeezes it. */
+/* The tree: time-free, one step per checkpoint, centred in the stage. The camera pans both ways
+   (drag), and zoom stretches the axis only. */
 .graph {
   position: relative;
   flex: 1 1 auto;
+  align-self: stretch;
   min-width: 0;
   min-height: 0;
-  max-height: 100%;
   overflow: hidden;
   overscroll-behavior: contain;
   touch-action: none;
