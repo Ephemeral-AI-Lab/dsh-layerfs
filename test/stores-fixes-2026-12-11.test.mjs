@@ -200,3 +200,37 @@ test('35: an export reading its version says so, never "Waiting for another expo
     rmSync(folder, { recursive: true, force: true })
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
+
+test('12: Browse opens the host\'s folder dialog only for a person on that computer, and fills only their pick', async () => {
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-p-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export * from './src/client/picker/host-picker.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 'p.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'warning', packages: 'external' })
+    const P = await import(pathToFileURL(join(o, 'p.mjs')).href)
+    let opened = 0, answer = '/Users/me/notes', typed = null
+    const api = { pickDirectory: async () => { opened++; if (typed !== null) field = typed; return answer } }
+    let field = ''
+    const here = { hostname: '127.0.0.1', webdriver: false }
+    // the tutorial's headless browser and a browser on another computer: nothing opens on the host
+    assert.equal(await P.pickFolderHere(api, () => field, { hostname: '127.0.0.1', webdriver: true }), 'elsewhere')
+    assert.equal(await P.pickFolderHere(api, () => field, { hostname: '192.168.1.20', webdriver: false }), 'elsewhere')
+    assert.equal(opened, 0)
+    assert.equal(P.pickHereAllowed({ hostname: 'localhost', webdriver: false }), true)
+    assert.equal(P.pickHereAllowed({ hostname: '[::1]', webdriver: false }), true)
+    // the person's pick
+    assert.equal(await P.pickFolderHere(api, () => field, here), '/Users/me/notes')
+    // Cancel, or an answer that is no folder path: the field stays
+    answer = null
+    assert.equal(await P.pickFolderHere(api, () => field, here), null)
+    answer = 'notes'
+    assert.equal(await P.pickFolderHere(api, () => field, here), null)
+    // the person typed while the dialog was open: their typing wins
+    answer = '/Users/me/other'; typed = '/Users/me/typed'
+    assert.equal(await P.pickFolderHere(api, () => field, here), null)
+    // every native pick in the stores area goes through this rule
+    for (const f of ['src/client/picker/NewProjectForm.tsx', 'src/client/projects/setup/ProjectDialog.tsx', 'src/client/exports/Export.tsx']) {
+      assert.doesNotMatch(src(f), /api\.pickDirectory\(\)/, f)
+      assert.match(src(f), /pickFolderHere\(api,/, f)
+    }
+  } finally { rmSync(o, { recursive: true, force: true }) }
+})

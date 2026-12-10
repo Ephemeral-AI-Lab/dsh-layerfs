@@ -13,6 +13,7 @@
  * changes every view.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { pickFolderHere, pickHereAllowed } from '../picker/host-picker.ts'
 import {
   Button, IconCheckCircleFillRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconFolderOpenOutlineRegular,
   IconStopFillRegular, IconWarningOutlineRegular, Input,
@@ -168,11 +169,15 @@ export function FolderInput({ api, t, folder, onFolder, invalid, onPickError }: 
   api: LayerfsApi, t: Translate, folder: string, onFolder: (folder: string) => void, invalid?: boolean, onPickError?: (message: string | null) => void
 }): ReactNode {
   const [pickerMissing, setPickerMissing] = useState(false)
+  const folderNow = useRef(folder)
+  folderNow.current = folder
   const browse = async () => {
     onPickError?.(null)
     try {
-      const picked = await api.pickDirectory()
-      if (picked) onFolder(picked)
+      // the host's own dialog: only for a person on that computer, and only their pick fills the field (host-picker.ts)
+      const picked = await pickFolderHere(api, () => folderNow.current)
+      if (picked === 'elsewhere') setPickerMissing(true)
+      else if (picked) onFolder(picked)
     } catch (e) {
       // a host without the native dialog keeps the typed path only
       if ((e as { code?: string })?.code === 'no-picker') setPickerMissing(true)
@@ -183,7 +188,7 @@ export function FolderInput({ api, t, folder, onFolder, invalid, onPickError }: 
     <div className={css.folderRow}>
       <Input value={folder} autoComplete="off" spellCheck={false} className={`${css.input} ${css.mono}`} placeholder={t('export_folderPlaceholder')}
         aria-label={t('export_folder')} aria-invalid={invalid || undefined} data-export-folder="" onChange={(e) => onFolder(e.target.value)} />
-      {pickerMissing ? null : (
+      {pickerMissing || !pickHereAllowed() ? null : (
         <Button variant="outline" size="sm" type="button" data-export-pick="" onClick={() => void browse()}>{folder ? t('export_change') : t('export_choose')}</Button>
       )}
     </div>

@@ -16,6 +16,7 @@ import { MachineGlyph, StoreKindGlyph } from '../../machines/icons.tsx'
 import { LayerfsGlyph } from '../../overview/glyph.tsx'
 import { messageOf, NAME, type ProjectInitJob, type ProjectRow } from '../../picker/NewProjectForm.tsx'
 import { slugify } from '../../picker/location.ts'
+import { pickFolderHere } from '../../picker/host-picker.ts'
 import { useHostEvents } from '../../storage/hooks.ts'
 import { hasPgUrlLogin, isLinuxLocalhostUrl, PgLocalhostNotice, replaceLocalhostWithIpv4 } from '../../storage/pg-fields.tsx'
 import { Signal } from '../../storage/Signal.tsx'
@@ -338,6 +339,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   const [from, setFrom] = useState<StartFrom>(draft?.from ?? (startFromFolder ? 'folder' : 'empty'))
   const importing = from === 'folder'
   const [source, setSource] = useState(draft?.source ?? '')
+  // the field as it is now, for a native pick that answers later (host-picker.ts)
+  const sourceNow = useRef(source)
+  sourceNow.current = source
   const [initJob, setInitJob] = useState<ProjectInitJob | null>(null)
   const [directory, setDirectory] = useState<Awaited<ReturnType<LayerfsApi['listDirectory']>> | null>(null)
   const [readingFolder, setReadingFolder] = useState(false)
@@ -426,7 +430,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       } catch (error) {
         if (request.signal.aborted) return
         if ((error as { code?: string })?.code !== 'native-picker') throw error
-        const selected = await api.pickDirectory()
+        // the host's own dialog: only for a person on that computer, and only their pick fills the field
+        const selected = await pickFolderHere(api, () => sourceNow.current)
+        if (selected === 'elsewhere') { if (!request.signal.aborted) setBrowseError(t('browseElsewhere')); return }
         if (selected && !request.signal.aborted) pickSource(selected)
       }
     } catch (error) {
