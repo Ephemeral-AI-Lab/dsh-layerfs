@@ -42,6 +42,7 @@ import { processOf, usageOf, type Usage } from './observed.ts'
 import { SandboxCreates, type Report } from './sandbox-creates.ts'
 import { HOST_ENVIRONMENT, legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
 import { namedOtherBuild } from '../layerfs/worker-build.ts'
+import type { BackgroundExecs } from './background-execs.ts'
 
 export { legacySandbox, workspaceProjects, workspaceRecords }
 
@@ -306,17 +307,17 @@ export interface SandboxActivity {
   error?: { code: string, message: string, detail?: unknown, fix?: string }
 }
 
-function activityRunningOf(w: any): { program: string | null, started: number }[] | null {
+function activityRunningOf(w: any, background: (exec: string) => boolean = () => false): { program: string | null, started: number }[] | null {
   if (!w || (!('commands' in w) && !('running' in w))) return null
   const source = Array.isArray(w.commands) ? w.commands : Array.isArray(w.running) ? w.running : null
   if (!source) return null
   const running: { program: string | null, started: number }[] = []
   for (const r of source) {
     if (typeof r === 'string') {
-      if (r) running.push({ program: null, started: 0 })
+      if (r && !background(r)) running.push({ program: null, started: 0 })
       continue
     }
-    if (!r || typeof r !== 'object') continue
+    if (!r || typeof r !== 'object' || (typeof r.exec === 'string' && background(r.exec))) continue
     const started = typeof r.started === 'number' && Number.isFinite(r.started) ? r.started : (msAt(r.started_at) ?? 0)
     const program = typeof r.program === 'string' && r.program ? r.program : null
     if ((typeof r.exec === 'string' && r.exec) || program !== null || started > 0) {
@@ -784,7 +785,11 @@ export class Projects {
         mounted_at: row.mounted_at, caller: row.caller ?? null, commands: row.commands ?? row.running ?? [], running: row.running ?? [],
       })
     }
-    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: machineOf.get(name) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null) }, workspaces, this.sessionOf, new Map()))
+    return [...grouped].map(([name, workspaces]) => {
+      const info = sandboxInfo({ sandbox: name, state: 'ready', machine: machineOf.get(name) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null) }, workspaces, this.sessionOf, new Map())
+      for (const w of info.workspaces) this.background?.strip(w)
+      return info
+    })
   }
 
   /** The projects of the Workspaces `rows` list ({@link workspaceProjects}); none read when no row lists a Workspace. */
@@ -938,6 +943,7 @@ export class Projects {
     let labels: Record<string, unknown> = {}
     if (tags.size) { try { labels = await this.host.labelTags?.([...tags].map(([tag, caller]) => ({ tag, caller }))) ?? {} } catch { /* a label is optional */ } }
     for (const w of info.workspaces) {
+      this.background?.strip(w)
       for (const r of w.running ?? []) {
         r.own = this.ownExec?.(w.ws, r.execId) ?? false
         if (r.tag && labels[r.tag]) r.session = labels[r.tag]
@@ -948,6 +954,8 @@ export class Projects {
 
   /** Whether this host's Sandbox pages started command `execId` in Workspace `ws` (set by the router from commands.ts). */
   ownExec?: (ws: string, execId: string) => boolean
+  /** The plugin's own background reads in a Workspace (background-execs.ts): left out of every `running` (set by the router). */
+  background?: BackgroundExecs
 
   /**
    * Mounts a Workspace in Sandbox `name`: `{ project, branch, fork?, name? }`.
@@ -1682,7 +1690,7 @@ export class Projects {
       const workspaces = await Promise.all(record.workspaces.map(async (w: any): Promise<WorkspaceActivity> => {
         const handle = typeof w?.workspace === 'string' ? w.workspace : ''
         const wsName = handle.includes(':') ? handle.slice(handle.indexOf(':') + 1) : handle
-        const running = activityRunningOf(w)
+        const running = activityRunningOf(w, (exec) => !!handle && !!this.background?.has(handle, exec))
         const project = (typeof w?.project === 'string' && w.project) || named.get(handle) || null
         const commit = [w?.commit, w?.base_layer].find((c): c is string => typeof c === 'string' && !!c) ?? null
         let changes: { files: number } | null = null
