@@ -27,9 +27,11 @@
   flex: none;
   align-items: flex-start;
   gap: 12px;
-  padding: 20px 16px 16px 24px;
+  padding: 24px 20px 20px 32px;
 }
 
+/* The head is the title alone (design spec 1.6): no icon tile, no purpose line.
+   `.icon` stays only for exports/ExportDialog.tsx, which still draws its own tile. */
 .icon {
   display: inline-flex;
   flex: none;
@@ -38,57 +40,24 @@
   width: 36px;
   height: 36px;
   border-radius: var(--lf-radius-control);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
 }
 
-.icon[data-tone='brand'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.icon[data-tone='danger'] {
-  border-color: var(--lf-tone-danger-border);
-  background: var(--lf-tone-danger-bg);
-  color: var(--lf-tone-danger-fg);
-}
-
-.icon[data-tone='warning'] {
-  border-color: var(--lf-tone-warning-border);
-  background: var(--lf-tone-warning-bg);
-  color: var(--lf-tone-warning-fg);
-}
-
-.icon[data-tone='success'] {
-  border-color: var(--lf-tone-success-border);
-  background: var(--lf-tone-success-bg);
-  color: var(--lf-tone-success-fg);
-}
-
-.titles {
-  display: flex;
+.title {
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  padding-top: 0px;
+  margin: 0;
+  padding-top: 4px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
 }
 
-.title {
-  margin: 0;
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-}
-
-.purpose {
-  margin: 0;
-  font-size: 14px;
-  line-height: 19px;
+/* DSH inputs inside our dialogs: a placeholder readable on white (design spec 5.6) */
+.frame input::placeholder,
+.frame textarea::placeholder {
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -99,7 +68,6 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  margin-top: 0px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -134,9 +102,9 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
   min-height: 0;
-  padding: 4px 24px 20px;
+  padding: 4px 32px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
@@ -148,23 +116,11 @@
 
 /* ---------- sections ---------- */
 
+/* a group of fields: spacing only, no frame inside the card (design spec 1) */
 .section {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 16px 16px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-module-platform);
-}
-
-.sectionTitle {
-  margin: 0;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: var(--dsw-alias-label-tertiary);
 }
 
 .sectionBody {
@@ -181,7 +137,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 14px 24px calc(16px + var(--lfs-safe-bottom, 0px));
+  padding: 16px 32px calc(20px + var(--lfs-safe-bottom, 0px));
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -212,6 +168,6 @@
   }
 
   .foot {
-    padding: 12px 18px calc(14px + var(--lfs-safe-bottom, 0px));
+    padding: 12px 20px calc(16px + var(--lfs-safe-bottom, 0px));
   }
 }

@@ -166,9 +166,10 @@
 .title {
   margin: 0;
   overflow: hidden;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 28px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -184,6 +185,7 @@
   margin: 4px 0 0;
   font-size: 14px;
   line-height: 20px;
+  font-weight: 400;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
@@ -214,22 +216,15 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 48px;
-  height: 48px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-control);
+  /* the glyph alone beside the title: no tile, no frame */
   color: var(--dsw-alias-label-secondary);
 }
 
 .headIcon[data-tone='accent'] {
-  border-color: var(--lf-tone-info-border);
-  background: var(--lf-tone-info-bg);
   color: var(--lf-tone-info-fg);
 }
 
 .headIcon[data-tone='danger'] {
-  border-color: var(--lf-tone-danger-border);
-  background: var(--lf-tone-danger-bg);
   color: var(--lf-tone-danger-fg);
 }
 
@@ -306,9 +301,10 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
 }
 
 .sectionCount {
@@ -531,14 +527,12 @@ button.chip:focus-visible {
 
 /* ---------- notice: a tinted strip under a head ---------- */
 
+/* words only: no tinted strip or frame (design spec 1); the tone colours the text */
 .notice {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  padding: 12px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
   font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
@@ -546,34 +540,27 @@ button.chip:focus-visible {
 }
 
 .notice[data-tone='danger'] {
-  background: var(--lf-tone-danger-bg);
   color: var(--lf-tone-danger-fg);
 }
 
 .notice[data-tone='warning'] {
-  background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
 }
 
 .notice[data-tone='success'] {
-  background: var(--lf-tone-success-bg);
   color: var(--lf-tone-success-fg);
 }
 
 .notice[data-tone='info'] {
-  background: var(--lf-tone-info-bg);
   color: var(--lf-tone-info-fg);
 }
 
+/* an icon, words and actions: no frame (design spec 1); the tone colours the icon and title */
 .callout {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
   font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
@@ -581,26 +568,18 @@ button.chip:focus-visible {
 }
 
 .callout[data-tone='danger'] {
-  border-color: var(--lf-tone-danger-border);
-  background: var(--lf-tone-danger-bg);
   --callout-accent: var(--lf-tone-danger-fg);
 }
 
 .callout[data-tone='warning'] {
-  border-color: var(--lf-tone-warning-border);
-  background: var(--lf-tone-warning-bg);
   --callout-accent: var(--lf-tone-warning-fg);
 }
 
 .callout[data-tone='success'] {
-  border-color: var(--lf-tone-success-border);
-  background: var(--lf-tone-success-bg);
   --callout-accent: var(--lf-tone-success-fg);
 }
 
 .callout[data-tone='info'] {
-  border-color: var(--lf-tone-info-border);
-  background: var(--lf-tone-info-bg);
   --callout-accent: var(--lf-tone-info-fg);
 }
 
@@ -724,12 +703,15 @@ button.chip:focus-visible {
   color: var(--dsw-alias-label-secondary);
 }
 
+/* on the page, not in a card (design spec 1.8): .empty is drawn on a Card, so it clears the frame */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 40px 24px;
+  gap: 12px;
+  padding: 48px 24px;
+  border: 0;
+  background: transparent;
   text-align: center;
 }
 
@@ -738,11 +720,7 @@ button.chip:focus-visible {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 40px;
-  height: 40px;
   margin-bottom: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -751,6 +729,7 @@ button.chip:focus-visible {
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
+  color: var(--dsw-alias-label-primary);
 }
 
 .emptyBody {
@@ -758,15 +737,19 @@ button.chip:focus-visible {
   margin: 0;
   font-size: 14px;
   line-height: 20px;
+  font-weight: 400;
   color: var(--dsw-alias-label-secondary);
 }
 
+/* a failed read on the page: words and Retry, no frame (LoadError draws it on a Card) */
 .error {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  padding: var(--lfs-card-padding, 16px);
+  padding: 24px 0;
+  border: 0;
+  background: transparent;
   color: var(--lf-tone-danger-fg);
 }
 
@@ -1062,7 +1045,15 @@ button.chip:focus-visible {
 .confirmForm {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+}
+
+.confirmBody {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .confirmSteps {
