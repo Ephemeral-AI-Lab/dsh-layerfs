@@ -20,7 +20,7 @@ import {
   LOGS_EVENT, receiptOfTag,
   type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
 } from '../../shared/logs.ts'
-import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
+import { ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
 import { argsOf, DEFAULT_FILTERS, emptyAction, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
@@ -400,7 +400,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
               </Empty>
             ) : <Empty title={t('empty')} />
       ) : (
-        <Card className={css.tableCard}>
+        <div className={css.tableCard}>
           <table role="table" className={css.table} aria-busy={loading || more} aria-label={t('tableLabel')}>
             <thead role="rowgroup">
               <tr role="row">
@@ -429,7 +429,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
               : <p className={css.note}>{t('allLoaded')}</p>}
             {data.skipped > 0 && <p className={css.note}>{t('skipped', { n: data.skipped })}</p>}
           </div>
-        </Card>
+        </div>
       ))}
       </div>
       </div>
