@@ -6,6 +6,7 @@
  */
 import { callerMatches, isWrite, operationOf, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
 import { clearOutputs } from '../layerfs/call-output.ts'
+import { pages } from '../layerfs/cli.ts'
 import type { LayerfsService } from '../service.ts'
 
 export type CallPage = Omit<LogsListAnswer, 'lines'> & { lines: CallLine[] }
@@ -34,7 +35,7 @@ export function matches(line: CallLine, args: LogsListArgs): boolean {
     if (op.includes('.') ? operationOf(line.argv) !== op : line.argv[0] !== op) return false
   }
   if (args.project) {
-    const project = projectOf(line.argv)
+    const project = line.project ?? projectOf(line.argv)
     if (!project || !project.toLowerCase().includes(args.project.toLowerCase())) return false
   }
   if (args.client && line.client !== args.client) return false
@@ -66,6 +67,7 @@ export function lineOfItem(item: any): CallLine | null {
     ...(typeof item.commit === 'string' && item.commit ? { commit: item.commit } : {}),
     ...(typeof item.tag === 'string' && item.tag ? { tag: item.tag } : {}),
     ...(typeof item.caller === 'string' && item.caller ? { caller: item.caller } : {}),
+    ...(typeof item.project === 'string' && item.project ? { project: item.project } : {}),
     ...(typeof item.workspace === 'string' && item.workspace ? { workspace: item.workspace } : {}),
     ...(typeof item.workspace_id === 'string' && item.workspace_id ? { workspace_id: item.workspace_id } : {}),
     ...(typeof item.sandbox === 'string' && item.sandbox ? { sandbox: item.sandbox } : {}),
@@ -74,61 +76,107 @@ export function lineOfItem(item: any): CallLine | null {
   }
 }
 
-/** Native lines one filtered read scans (the CLI's largest page). */
+/** Native lines one filtered read asks for (the CLI's largest page; LayerFS 2.0 answers ~450 a page). */
 const FILTER_SCAN = 1000
 
 /**
- * Native pages one filtered request scans at most. A match can be anywhere in
- * the log, so a filtered request cannot stop at a line count (B1: a rare write
- * had to be walked to). It stops at this page budget instead: the matches so
- * far, `has_more: true` and a cursor after the last scanned page carry on, with
- * `partial: true` saying the scan did not reach the end. An empty filtered
- * answer is therefore only returned once the log itself ended, and one request
- * stays bounded (8 × 1000 lines) however large the log is.
+ * Native pages one filtered request reads at most, over all its streams. A match
+ * can be anywhere in the log, so a filtered request cannot stop at a line count
+ * (B1: a rare write had to be walked to). It stops at this page budget instead:
+ * the matches so far, `has_more: true` and a cursor after the last scanned pages
+ * carry on, with `partial: true` saying the scan did not reach the end. An empty
+ * filtered answer is therefore only returned once the log itself ended, and one
+ * request stays bounded however large the log is. A request over several
+ * projects (`project` matching more than one) adds one page per project.
  */
 export const FILTER_BUDGET = 8
 
 /**
- * A filtered page's own cursor: the native cursor its scan started at, and how
- * many matching lines of that scan were already returned. A filtered page hands
- * over at most `limit` matching lines; the rest of the scan (when a page holds
- * more than that) follows from this cursor instead of being skipped.
+ * Projects one project search reads natively (one `home log --project` stream
+ * each); a search matching more falls back to filtering the whole log here.
  */
-function filteredCursor(native: string | undefined, skip: number): string {
-  return Buffer.from(JSON.stringify({ w: 1, ...(native ? { c: native } : {}), s: skip })).toString('base64url')
+export const PROJECT_STREAMS = 16
+
+/** How long a project list is reused for project searches (ms). */
+const PROJECTS_KEEP_MS = 15_000
+const projectLists = new WeakMap<object, { at: number, names: Promise<string[] | null> }>()
+
+/**
+ * The projects of this home (`project list`), kept for {@link PROJECTS_KEEP_MS}:
+ * a project search is read per project with LayerFS's own `--project` filter.
+ * Null when the list cannot be read (a project search then filters here).
+ */
+function projectNames(layerfs: LayerfsService): Promise<string[] | null> {
+  const kept = projectLists.get(layerfs)
+  if (kept && Date.now() - kept.at < PROJECTS_KEEP_MS) return kept.names
+  const names = pages((p) => layerfs.lfs.project.list({ ...p }))
+    .then((items) => items.map((item: any) => typeof item?.project === 'string' ? item.project : '').filter(Boolean))
+    .catch(() => null)
+  projectLists.set(layerfs, { at: Date.now(), names })
+  return names
 }
 
-/** `{ native, skip }` of a filtered cursor; a bare native cursor (or none) starts a scan. */
-function readFilteredCursor(cursor: string | undefined): { native?: string, skip: number } {
-  if (!cursor) return { skip: 0 }
+/** Forget the kept project list (tests). */
+export function forgetProjects(layerfs: LayerfsService): void { projectLists.delete(layerfs) }
+
+/**
+ * Where one stream of a filtered read stands: the native cursor of the page its
+ * next match is on (none: the newest page) and how many matches of that page
+ * were already handed out; `null` once the stream reached the end of its lines.
+ */
+type StreamAt = { c?: string, k: number } | null
+
+/**
+ * A filtered read's own cursor: each stream's place (by project, `''` for the
+ * single whole-log stream). A stream a cursor does not name (a project created
+ * since) is not read again: its lines are newer than the cursor.
+ */
+function streamsCursor(at: Record<string, StreamAt>): string {
+  return Buffer.from(JSON.stringify({ w: 2, at })).toString('base64url')
+}
+
+/** Each stream's place in a filtered cursor; a bare native cursor (or none) starts the whole-log stream there. */
+function readStreamsCursor(cursor: string | undefined, keys: readonly string[]): Record<string, StreamAt> {
+  const start = Object.fromEntries(keys.map((key) => [key, { k: 0 } as StreamAt]))
+  if (!cursor) return start
   try {
     const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'))
-    if (value?.w === 1 && Number.isInteger(value.s) && value.s >= 0 && (value.c === undefined || typeof value.c === 'string')) {
-      return { native: value.c || undefined, skip: value.s }
+    if (value?.w === 2 && value.at && typeof value.at === 'object') {
+      const at: Record<string, StreamAt> = {}
+      for (const key of keys) {
+        const place = value.at[key]
+        at[key] = place && Number.isInteger(place.k) && place.k >= 0 && (place.c === undefined || typeof place.c === 'string')
+          ? { ...(place.c ? { c: place.c } : {}), k: place.k }
+          : null
+      }
+      return at
     }
   } catch { /* not ours: a native cursor */ }
-  return { native: cursor, skip: 0 }
+  if (keys.length === 1 && keys[0] === '') return { '': { c: cursor, k: 0 } }
+  throw Object.assign(new Error('The log cursor is not valid; list from the start'), { code: 'InvalidInput' })
 }
 
 /**
  * One page of lines, newest first, from LayerFS's own call log.
  *
- * A local filter (`writes`, or a filter the pinned CLI's `home log` has no
- * option for) cannot be pushed into the CLI. It is applied to native pages of
- * `FILTER_SCAN` lines, scanned until the page holds one more matching line than
- * asked for (so `has_more` is a fact), the log ends (so an empty filtered view
- * really has no such lines), or `FILTER_BUDGET` pages were read (so one request
- * stays bounded: then `partial` is set and `next` carries on). `next` continues
- * over the filtered set: a native cursor after the scanned pages, or a cursor
- * into the page that held the next matching line, so "More" has no gap and no
- * repeat.
+ * Filters `home log` has an option for are LayerFS's (`--call`, `--by`, …). A
+ * project search is read per matching project with `--project` (LayerFS keeps
+ * each call's project), so other projects' calls never fill the scan; it is
+ * filtered here only when the project list cannot be read or more than
+ * {@link PROJECT_STREAMS} projects match. `writes` (and any filter the pinned
+ * CLI lacks) is applied here, to native pages of `FILTER_SCAN` lines.
+ *
+ * A filtered read merges its streams newest first and stops when it has one
+ * matching line more than asked for (so `has_more` is a fact), every stream
+ * ended (so an empty answer really has no such lines), or `FILTER_BUDGET` pages
+ * were read. Then it still returns every match no unread page can precede, sets
+ * `partial` and `next` carries on: "More" has no gap and no repeat.
  */
 export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Promise<CallPage> {
   const entry = (await layerfs.discovery()).calls.find((c) => c.family === 'home' && c.call === 'log')
   const accepted = new Set(entry?.options.map((o) => o.name) ?? [])
   const limit = args.limit ?? 100
-  // LayerFS matches `project` exactly; the page searches by substring, and `writes` is ours (#659 Q1).
-  const local: LogsListArgs = { ...(args.project ? { project: args.project } : {}), ...(args.writes ? { writes: true } : {}) }
+  const local: LogsListArgs = { ...(args.writes ? { writes: true } : {}) }
   const native: Record<string, unknown> = {}
   // the page's `op` filter is `home log --call` (a family, or family.call)
   for (const [key, option] of [['op', 'call'], ['client', 'client'], ['tag', 'tag'], ['by', 'by'], ['workspace', 'workspace'], ['outcome', 'outcome'], ['since', 'since']] as const) {
@@ -136,9 +184,18 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
     if (accepted.has(option)) native[option] = args[key]
     else (local as any)[key] = args[key]
   }
-  const read = async (cursor: string | undefined, pageLimit: number): Promise<any> => {
+  // The page searches projects by substring; LayerFS's `--project` is one exact project.
+  let projects: string[] | undefined
+  if (args.project) {
+    const text = args.project.toLowerCase()
+    const names = accepted.has('project') ? await projectNames(layerfs) : null
+    const found = names?.filter((name) => name.toLowerCase().includes(text))
+    if (found?.length && found.length <= PROJECT_STREAMS) projects = found.sort()
+    else local.project = args.project
+  }
+  const read = async (options: Record<string, unknown>, cursor: string | undefined, pageLimit: number): Promise<any> => {
     try {
-      return await layerfs.lfs.home.log({ ...native, ...(cursor ? { cursor } : {}), limit: pageLimit, detail: true })
+      return await layerfs.lfs.home.log({ ...options, ...(cursor ? { cursor } : {}), limit: pageLimit, detail: true })
     } catch (error: any) {
       // A home that was never initialized (or is not set up yet) has no log yet.
       if ((error?.code === 'Unavailable' || error?.code === 'Uninitialized' || error?.code === 'NotFound') && !args.cursor) return null
@@ -156,52 +213,92 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
     const next = typeof page?.next_cursor === 'string' && page.next_cursor ? String(page.next_cursor) : undefined
     return { lines, skipped, ...(next ? { next } : {}) }
   }
-  if (Object.keys(local).length === 0) {
-    const page = await read(args.cursor, limit)
+  if (!projects && Object.keys(local).length === 0) {
+    const page = await read(native, args.cursor, limit)
     if (!page) return { lines: [], has_more: false, skipped: 0, source: 'layerfs' }
     const { lines, skipped, next } = parse(page)
     return { lines, ...(next ? { next } : {}), has_more: !!next, skipped, source: 'layerfs' }
   }
-  // Filtered: scan native pages until one line more than `limit` matches, the
-  // log ends, or FILTER_BUDGET pages are read. A resumed cursor re-reads the page
-  // it names and drops the matches this page already handed out.
-  const from = readFilteredCursor(args.cursor)
-  const pages: { start?: string, skippedMatches: number, lines: CallLine[] }[] = []
-  let cursor = from.native, drop = from.skip, skipped = 0, total = 0, more = false, scan = 0
-  while (total <= limit) {
-    // The budget bounds one request, not the search: a resumed cursor keeps scanning.
-    if (scan >= FILTER_BUDGET) break
-    const page = await read(cursor, FILTER_SCAN)
-    scan++
-    if (!page) break
+
+  // Filtered: one stream per project (or one over the whole log), merged newest first.
+  const keys = projects ?? ['']
+  const places = readStreamsCursor(args.cursor, keys)
+  /** Read pages not handed out yet: each with the cursor it was read at and the matches it held. */
+  interface Page { start?: string, first: number, lines: CallLine[] }
+  interface Stream { key: string, options: Record<string, unknown>, pages: Page[], next?: string, done: boolean, drop: number, oldest: number }
+  const streams: Stream[] = keys.map((key) => {
+    const place = places[key]
+    return {
+      key, options: key ? { ...native, project: key } : native, pages: [],
+      ...(place?.c ? { next: place.c } : {}), done: place === null, drop: place?.k ?? 0, oldest: Infinity,
+    }
+  })
+  const budget = FILTER_BUDGET + keys.length - 1
+  let reads = 0, skipped = 0
+  const readStream = async (stream: Stream): Promise<void> => {
+    const start = stream.next
+    const page = await read(stream.options, start, FILTER_SCAN)
+    if (!page) { stream.done = true; return }
     const parsed = parse(page)
     skipped += parsed.skipped
     const matching = parsed.lines.filter((line) => matches(line, local))
-    // The cursor's skip names lines of the page it resumes; a shorter re-read
-    // (a changed log) must not drop matches from the pages after it.
-    const skippedMatches = pages.length === 0 ? Math.min(drop, matching.length) : 0
-    drop -= skippedMatches
-    pages.push({ start: cursor, skippedMatches, lines: matching.slice(skippedMatches) })
-    total += matching.length - skippedMatches
-    more = !!parsed.next
-    cursor = parsed.next
-    // Newest first: a page that reaches a line older than a local `since` ends
-    // the search (the Logs page's refresh reads only what was logged since).
+    // The cursor's count names matches of the page it resumes (carried on if a re-read is shorter).
+    const dropped = Math.min(stream.drop, matching.length)
+    stream.drop -= dropped
+    if (matching.length > dropped) stream.pages.push({ ...(start ? { start } : {}), first: dropped, lines: matching.slice(dropped) })
+    for (const line of parsed.lines) stream.oldest = Math.min(stream.oldest, line.at)
+    if (parsed.next) stream.next = parsed.next
+    else { delete stream.next; stream.done = true }
+    // Newest first: a page that reaches a line older than a local `since` ends the stream
+    // (the Logs page's refresh reads only what was logged since).
     const since = local.since
-    if (since !== undefined && parsed.lines.some((line) => line.at < since)) more = false
-    if (!more) break
+    if (since !== undefined && parsed.lines.some((line) => line.at < since)) stream.done = true
   }
-  const flat: { line: CallLine, page: number, index: number }[] = []
-  pages.forEach((page, at) => page.lines.forEach((line, index) => flat.push({ line, page: at, index })))
-  const lines = flat.slice(0, limit).map((entry) => entry.line)
-  const after = flat[limit]
-  const next = after
-    ? filteredCursor(pages[after.page]!.start, pages[after.page]!.skippedMatches + after.index)
-    : more ? filteredCursor(cursor, 0) : undefined
+  const head = (stream: Stream) => stream.pages[0]?.lines[0]
+  const take = (stream: Stream): CallLine => {
+    const page = stream.pages[0]!
+    const line = page.lines.shift()!
+    page.first++
+    if (!page.lines.length) stream.pages.shift()
+    return line
+  }
+  const lines: CallLine[] = []
+  let stopped = false
+  // Hand out `limit` lines, then make sure one more exists (or every stream ended).
+  for (;;) {
+    const waiting = streams.filter((s) => !s.done && !head(s))
+    if (lines.length >= limit && streams.some((s) => head(s))) break
+    if (waiting.length) {
+      if (reads >= budget) { stopped = true; break }
+      const batch = waiting.slice(0, budget - reads)
+      reads += batch.length
+      await Promise.all(batch.map(readStream))
+      continue
+    }
+    const ready = streams.filter((s) => head(s))
+    if (!ready.length || lines.length >= limit) break
+    lines.push(take(ready.reduce((a, b) => head(b)!.at > head(a)!.at ? b : a)))
+  }
+  if (stopped) {
+    // Out of budget: a stream still to read can only hold lines older than its oldest read line,
+    // so every match at least that new is in order already.
+    const floor = Math.max(...streams.filter((s) => !s.done && !head(s)).map((s) => s.oldest))
+    while (lines.length < limit) {
+      const ready = streams.filter((s) => head(s) && head(s)!.at >= floor)
+      if (!ready.length) break
+      lines.push(take(ready.reduce((a, b) => head(b)!.at > head(a)!.at ? b : a)))
+    }
+  }
+  const at: Record<string, StreamAt> = {}
+  for (const s of streams) {
+    const page = s.pages[0]
+    at[s.key] = page ? { ...(page.start ? { c: page.start } : {}), k: page.first } : s.done ? null : { ...(s.next ? { c: s.next } : {}), k: s.drop }
+  }
+  const more = Object.values(at).some((place) => place !== null)
   // The budget stopped the scan before the log ended: older lines are unscanned,
   // so `has_more` is "not proven empty", never "there is another match".
-  const partial = !after && more
-  return { lines, ...(next ? { next } : {}), has_more: !!next, ...(partial ? { partial: true } : {}), skipped, source: 'layerfs' }
+  const partial = stopped && !streams.some((s) => head(s))
+  return { lines, ...(more ? { next: streamsCursor(at) } : {}), has_more: more, ...(partial ? { partial: true } : {}), skipped, source: 'layerfs' }
 }
 
 /** Clears LayerFS's call log (`home clear-log`); the stored outputs (`trace/outputs/`) go too. */

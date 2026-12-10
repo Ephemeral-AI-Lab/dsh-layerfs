@@ -151,3 +151,19 @@ test('a refused Store read: an older-format Store is outdated with LayerFS’s s
   assert.deepEqual(P.storeUnread({ code: 'Busy', message: 'held', fix: 'layerfs store doctor s' }), { outdated: false, message: 'held', fix: 'layerfs store doctor s' })
   assert.equal(P.storeUnread(undefined), null)
 })
+
+test('Activity: a page cut short by its scan budget never reads as "no calls yet"', async () => {
+  const { storeActivityView } = await import('../src/client/storage/store-page.ts')
+  const write = (at) => ({ at, argv: ['branch', 'fork', 'tutorial/tiny-site', 'main', 'b'], outcome: 'ok' })
+  // the scan stopped before a match: there may be older ones
+  assert.deepEqual(storeActivityView([{ lines: [], next: 'c1', has_more: true, partial: true }]), { lines: [], older: 'c1', empty: 'notRecent' })
+  // the scan reached the end: the Store has none
+  assert.deepEqual(storeActivityView([{ lines: [], has_more: false }]), { lines: [], empty: 'none' })
+  // nothing read yet
+  assert.deepEqual(storeActivityView([]), { lines: [] })
+  // Show older appends; a line read twice (a refresh moved the window) shows once, newest first
+  const view = storeActivityView([{ lines: [write(30), write(20)], next: 'c1', has_more: true }, { lines: [write(20), write(10)], has_more: false }])
+  assert.deepEqual(view.lines.map((l) => l.at), [30, 20, 10])
+  assert.equal(view.older, undefined)
+  assert.equal(view.empty, undefined)
+})

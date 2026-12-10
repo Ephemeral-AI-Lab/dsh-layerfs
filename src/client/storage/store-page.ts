@@ -298,3 +298,40 @@ export function filesNumber(files: StoreProject['files']): string | null {
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** What the Activity tab shows from the `logs.list` pages it read (the newest first, then each "Show older"). */
+export interface StoreActivityView<L> {
+  /** Every line read, newest first, each once. */
+  lines: L[]
+  /** The cursor "Show older" continues from, while older calls may hold more. */
+  older?: string
+  /**
+   * With no line: `none` when the read reached the log's end (the Store has no
+   * such call), `notRecent` when it stopped first (none among the calls read so far).
+   */
+  empty?: 'none' | 'notRecent'
+}
+
+type ActivityLine = { at: number, tag?: string, argv: readonly string[] }
+type ActivityPage<L> = { lines: L[], next?: string, has_more: boolean }
+
+/**
+ * The Activity tab's view of its pages: a page that holds no line but has more
+ * (a scan stopped at its budget) never reads as "no calls yet".
+ */
+export function storeActivityView<L extends ActivityLine>(pages: readonly ActivityPage<L>[]): StoreActivityView<L> {
+  const seen = new Set<string>()
+  const lines: L[] = []
+  for (const page of pages) {
+    for (const line of page.lines) {
+      const key = `${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      lines.push(line)
+    }
+  }
+  lines.sort((a, b) => b.at - a.at)
+  const last = pages[pages.length - 1]
+  const older = last?.has_more && last.next ? last.next : undefined
+  return { lines, ...(older ? { older } : {}), ...(lines.length || !last ? {} : { empty: older ? 'notRecent' as const : 'none' as const }) }
+}

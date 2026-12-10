@@ -4,7 +4,7 @@
  * Projects (where each is open, its last change, its size) and Activity (the
  * calls that wrote it, All in Logs); Machines is StoreMachines.tsx.
  */
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { bytes } from '../files/format.ts'
@@ -19,7 +19,7 @@ import type { LogsListAnswer } from '../../shared/logs.ts'
 import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
 import { formatWords } from './model.ts'
-import { commitTotal, fileParts, type StoreProject, type StoreStats } from './store-page.ts'
+import { commitTotal, fileParts, storeActivityView, type StoreProject, type StoreStats } from './store-page.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import css from './Storage.module.css'
@@ -137,23 +137,49 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
 
 /** The newest calls that wrote this Store, from the call log, in plain words. */
 export function StoreActivity({ api, s, t, now, tick }: { api: LayerfsApi, s: StoreRow, t: StorageT, now: number, tick: number }): ReactNode {
-  const read = useQuery(() => api.op<LogsListAnswer>('logs.list', { project: `${s.name}/`, writes: true, limit: 20 }), [api, s.name], { refresh: [tick], cache: `store-activity:${s.name}` })
-  const lines = useMemo(() => [...(read.data?.lines ?? [])].sort((a, b) => b.at - a.at).slice(0, 20), [read.data])
-  if (!lines.length) return <p className={css.stEmpty}>{read.data ? t('ssNoActivity') : read.error ? t('ssNotRead') : '…'}</p>
+  const args = useMemo(() => ({ project: `${s.name}/`, writes: true, limit: ACTIVITY_PAGE }), [s.name])
+  const read = useQuery(() => api.op<LogsListAnswer>('logs.list', args), [api, args], { refresh: [tick], cache: `store-activity:${s.name}` })
+  /** Pages read through "Show older", after the newest page (reset when the Store changes). */
+  const [older, setOlder] = useState<{ store: string, pages: LogsListAnswer[] }>({ store: s.name, pages: [] })
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [olderError, setOlderError] = useState(false)
+  const olderPages = older.store === s.name ? older.pages : []
+  const view = useMemo(() => storeActivityView(read.data ? [read.data, ...olderPages] : []), [read.data, olderPages])
+  const showOlder = async (cursor: string) => {
+    setLoadingOlder(true)
+    setOlderError(false)
+    try {
+      const page = await api.op<LogsListAnswer>('logs.list', { ...args, cursor })
+      setOlder((o) => ({ store: s.name, pages: [...(o.store === s.name ? o.pages : []), page] }))
+    } catch { setOlderError(true) } finally { setLoadingOlder(false) }
+  }
+  const more = view.older
+    ? <button type="button" className={css.stTabLink} disabled={loadingOlder} aria-busy={loadingOlder} onClick={() => { void showOlder(view.older!) }} data-store-activity-older>{olderError ? t('ssNotRead') : t('ssShowOlder')}</button>
+    : null
+  if (!view.lines.length) {
+    const said = !read.data ? (read.error ? t('ssNotRead') : '…') : view.empty === 'notRecent' ? t('ssNoRecentActivity') : t('ssNoActivity')
+    return <div className={css.stEmpty}><span>{said}</span>{more}</div>
+  }
   return (
-    <ul className={css.stList} data-store-activity={s.name}>
-      {lines.map((l, i) => (
-        <li key={`${l.at}-${i}`} className={css.stRow}>
-          <span className={css.stRowMain}>
-            <span>{operationWords(l.argv)}{l.outcome !== 'ok' ? <span className={css.ssBad}> · {l.outcome}</span> : null}</span>
-            {l.caller ? <span className={css.ssSub}>{l.caller}</span> : null}
-          </span>
-          <span className={css.ssSub}>{relative(l.at, now)}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={css.stList} data-store-activity={s.name}>
+        {view.lines.map((l, i) => (
+          <li key={`${l.at}-${i}`} className={css.stRow}>
+            <span className={css.stRowMain}>
+              <span>{operationWords(l.argv)}{l.outcome !== 'ok' ? <span className={css.ssBad}> · {l.outcome}</span> : null}</span>
+              {l.caller ? <span className={css.ssSub}>{l.caller}</span> : null}
+            </span>
+            <span className={css.ssSub}>{relative(l.at, now)}</span>
+          </li>
+        ))}
+      </ul>
+      {more ? <div className={css.stMore}>{more}</div> : null}
+    </>
   )
 }
+
+/** Calls the Activity tab reads at a time. */
+const ACTIVITY_PAGE = 20
 
 /** All in Logs: the Logs page filtered to this Store. */
 export function AllInLogs({ api, s, t }: { api: LayerfsApi, s: StoreRow, t: StorageT }): ReactNode {

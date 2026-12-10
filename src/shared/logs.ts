@@ -24,6 +24,8 @@ export interface CallLine {
   tag?: string
   /** Who made the call (`--caller`/`LAYERFS_CALLER`); absent on lines written before caller recording. */
   caller?: string
+  /** The project LayerFS logged the call on (`<store>/<project>`), when it names or resolves one. */
+  project?: string
   /** The Workspace handle the call ran on, when LayerFS resolved one. */
   workspace?: string
   /** The Workspace record id (64 hex), when resolved. */
