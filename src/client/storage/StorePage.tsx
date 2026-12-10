@@ -23,12 +23,12 @@ import { brokenBlock, canAddProject, canMove, canUpgrade, formatChip, formatTip,
 import { Signal } from './Signal.tsx'
 import { StoreGlyph } from './parts.tsx'
 import { Location, MachineStartAction, StoreAction, StoreMenu, storePageNotice, useStoreTip, type StoreActions } from './StoreCard.tsx'
-import { PgMachinesPanel } from './PgPanels.tsx'
-import { AllInLogs, sandboxesUsing, storeMounts, StoreActivity, StoreMetrics, StoreProjectRows, StoreSandboxes } from './StoreSummary.tsx'
+import { AllInLogs, storeMounts, StoreActivity, StoreMetrics, StoreProjectRows } from './StoreSummary.tsx'
+import { StoreMachinesPanel } from './StoreMachines.tsx'
 import { TabBar } from '../ui/TabBar.tsx'
 import { useDetailTab } from '../machines/detail-tabs.ts'
 
-type StoreTab = 'projects' | 'sandboxes' | 'activity' | 'machines'
+type StoreTab = 'projects' | 'machines' | 'activity'
 import type { OpenWorkspace } from './ProjectTable.tsx'
 import type { TabId } from './tabs.ts'
 import { stillCounting, storeUnread, type StoreProjectsView, type StoreStats } from './store-page.ts'
@@ -110,7 +110,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
     return () => clearTimeout(id)
   }, [checkedAt])
   const startDoctor = useStartDoctor(api)
-  const offered: StoreTab[] = s?.kind === 'postgresql' ? ['projects', 'sandboxes', 'activity', 'machines'] : ['projects', 'sandboxes', 'activity']
+  const offered: StoreTab[] = ['projects', 'machines', 'activity']
   const [tab, setTab] = useDetailTab<StoreTab>('store', name, offered, 'projects')
   if (!s || !on) return <><PageHead title={name} /><Empty title={t('storeMissing', { name })}>{t('storeMissingBody')}</Empty></>
   const pg = s.kind === 'postgresql'
@@ -161,13 +161,11 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const open = [...mounts.values()].reduce((a, list) => a + list.length, 0)
   const go = (id: TabId) => (onOpen ? onOpen(id) : id.startsWith('project:') ? onOpenProject(id.slice('project:'.length)) : undefined)
   const projectCount = s.projectsCount ?? s.projects.length
-  const using = sandboxesUsing(mounts)
   const free = !pg && s.machine ? fleet?.live?.[s.machine]?.freeDisk ?? null : null
   const tabs = [
     { key: 'projects', label: t('tabProjects'), count: projectCount },
-    { key: 'sandboxes', label: t('ssTabSandboxes'), count: fleet ? using.length : null },
+    { key: 'machines', label: pg ? t('ssTabMachines') : t('ssTabMachine'), count: pg ? (s.attached?.length ?? 0) : null },
     { key: 'activity', label: t('ssActivity') },
-    ...(pg ? [{ key: 'machines', label: t('ssTabMachines') }] : []),
   ].map((x) => ({ ...x, id: `${ids}-${x.key}`, controls: `${ids}-${x.key}-panel` }))
   const shown = tabs.some((x) => x.key === tab) ? tab : 'projects'
   return (
@@ -214,9 +212,8 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
       <div className={css.stPanel} role="tabpanel" id={`${ids}-${shown}-panel`} aria-labelledby={`${ids}-${shown}`}>
         {shown === 'projects' ? (s.projects.length ? <StoreProjectRows s={s} projects={projects.data?.projects} mounts={mounts} t={t} now={now} onOpen={go} />
           : <p className={css.stEmpty}>{t('noProjects')}</p>)
-          : shown === 'sandboxes' ? <StoreSandboxes mounts={mounts} t={t} onOpen={go} />
-            : shown === 'activity' ? <StoreActivity api={api} s={s} t={t} now={now} tick={tick} />
-              : <PgMachinesPanel s={s} view={view} t={t} on={on} checking={checking} sandboxes={fleet ? fleet.sandboxes : undefined} />}
+          : shown === 'activity' ? <StoreActivity api={api} s={s} t={t} now={now} tick={tick} />
+            : <StoreMachinesPanel s={s} view={view} fleet={fleet} mounts={mounts} t={t} on={on} checking={checking} onOpen={go} />}
       </div>
     </section>
   )

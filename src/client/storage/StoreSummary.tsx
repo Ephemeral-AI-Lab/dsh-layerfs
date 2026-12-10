@@ -1,8 +1,8 @@
 /**
  * A Store page's parts, in the machine page's shape (Store page, 2026-12-11):
  * the head row's facts (Size, History, Health), then the tabs' panels:
- * Projects (where each is open, its last change, its size), Sandboxes (who
- * holds the Store now) and Activity (the calls that wrote it, All in Logs).
+ * Projects (where each is open, its last change, its size) and Activity (the
+ * calls that wrote it, All in Logs); Machines is StoreMachines.tsx.
  */
 import { useMemo, type ReactNode } from 'react'
 import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -132,40 +132,6 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
       })}
     </div>
   )
-}
-
-/** The Sandboxes using the Store: each with its machine and the Workspaces of the Store's projects in it. */
-export function StoreSandboxes({ mounts, t, onOpen }: { mounts: Map<string, ProjectMount[]>, t: StorageT, onOpen: (id: TabId) => void }): ReactNode {
-  const using = sandboxesUsing(mounts)
-  if (!using.length) return <p className={css.stEmpty}>{t('spInUseNone')}</p>
-  return (
-    <ul className={css.stList} data-store-sandboxes>
-      {using.map(({ b, ws }) => (
-        <li key={b.name} className={css.stRow} data-store-used-by={b.name}>
-          <span className={css.stRowMain}>
-            <button type="button" className={css.ssLink} onClick={() => onOpen(`sandbox:${b.machine ?? ''}/${b.name}` as TabId)}>{b.name}</button>
-            <span className={css.ssSub}>{[b.machine, t(ws.length === 1 ? 'ssWorkspacesOne' : 'ssWorkspacesN', { n: String(ws.length) })].filter(Boolean).join(' · ')}</span>
-          </span>
-          <span className={css.stChips}>
-            {ws.map((w) => <span key={w.name} className={ptCss.runningPill}><i aria-hidden="true" />{[w.name, w.branch].filter(Boolean).join(' · ')}</span>)}
-          </span>
-          <button type="button" className={css.spGo} aria-label={t('ssOpenSandbox', { name: b.name })} onClick={() => onOpen(`sandbox:${b.machine ?? ''}/${b.name}` as TabId)}>
-            <IconChevronRightOutlineRegular size={14} />
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** Each Sandbox holding one of the Store's projects, with those Workspaces. */
-export function sandboxesUsing(mounts: Map<string, ProjectMount[]>): { b: MachineSandbox, ws: ProjectMount[] }[] {
-  const using = new Map<string, { b: MachineSandbox, ws: ProjectMount[] }>()
-  for (const list of mounts.values()) for (const x of list) {
-    const at = using.get(x.sandbox.name)
-    if (at) at.ws.push(x); else using.set(x.sandbox.name, { b: x.sandbox, ws: [x] })
-  }
-  return [...using.values()]
 }
 
 /** The newest calls that wrote this Store, from the call log, in plain words. */

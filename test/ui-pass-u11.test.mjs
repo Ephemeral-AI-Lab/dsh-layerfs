@@ -125,6 +125,7 @@ const START_SITES = {
   'src/client/storage/HomeOverview.tsx': 'a trouble row\'s "Restart <machine>\'s worker"',
   'src/client/storage/StoragePage.tsx': 'the Store page\'s "Start <machine>" on a stopped machine',
   'src/client/storage/StoreRows.tsx': 'a Store row\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
+  'src/client/storage/StoreMachines.tsx': 'a Store page Machines tab row\'s Start, through the same ReachWord as a Store row',
   'src/client/storage/MachineStores.tsx': 'the machine page\'s attached Store row: Start that machine (aria-label "Start <machine>")',
   'src/client/storage/PgDialogs.tsx': 'the attach picker\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
   'src/client/storage/dialogs.tsx': 'StartFirst and the place dialog\'s "Start <machine>"',

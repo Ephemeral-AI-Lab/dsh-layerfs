@@ -53,7 +53,7 @@ const testPlugin = {
     })
 
     const stubHooks = {
-      'machines/context.tsx': `export const useMachinesMaybe = () => ({ useMachines: (sel) => sel({ data: { available: true, machines: globalThis.__u205Machines }, loading: false, error: null }), openStorageTab: () => {} })`,
+      'machines/context.tsx': `export const useMachinesContext = () => ({ t: (k) => k }); export const useMachinesMaybe = () => ({ useMachines: (sel) => sel({ data: { available: true, machines: globalThis.__u205Machines }, loading: false, error: null }), openStorageTab: () => {} })`,
       'machines/detail-tabs.ts': `export const useDetailTab = (_kind, _name, _offered, first) => [first, () => {}]`,
       'projects/hooks.ts': `export const useProjectMachines = () => ({ data: { available: true, machines: globalThis.__u205Machines, sandboxes: [] } }); export const useProjectSessions = () => ({ data: null })`,
       'doctor/Doctor.tsx': `export const DoctorAction = () => null; export const useStartDoctor = () => async () => {}`,
