@@ -1497,22 +1497,6 @@
   line-height: 18px;
   min-width: 0;
 }
-.spaceChip {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px;
-  border-radius: var(--lf-radius-pill);
-  border: 0.5px solid currentColor;
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.spaceChip[data-tone='warning'] {
-  color: var(--lf-tone-warning-fg);
-}
-.spaceChip[data-tone='danger'] {
-  color: var(--lf-tone-danger-fg);
-}
 .spaceHint {
   color: var(--lf-tone-warning-fg);
   font-size: 12px;

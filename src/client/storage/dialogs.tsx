@@ -10,7 +10,7 @@ import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { bytes } from '../files/format.ts'
 import { useQuery } from '../files/use-query.ts'
-import { ConfirmDialog as SharedConfirmDialog, Contained, Field, Notice, Refusal } from '../ui/index.tsx'
+import { ConfirmDialog as SharedConfirmDialog, Contained, Field, Notice, Refusal, StateChip } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { canMove, diskFit, storeStateWords, storeWaitsFor } from './model.ts'
 import { LocationPicker, StartFirst } from '../projects/setup/MachineTiles.tsx'
@@ -271,7 +271,7 @@ function PlaceDialog({ api, t, kind, store: s, onClose, done }: { api: LayerfsAp
         submit={() => api.call('POST', `/api/stores/${enc(s.name)}/${kind}`, { machine: target }).then(done)}>
         <div className={css.mvSteps}>
           {step(1, !held, t('mvFreeTitle'),
-            view ? <span className={css.mvChip} data-tone={held ? 'warning' : 'success'}>{held ? t('mvToClose', { n: String(holders.length) }) : t('mvFree')}</span> : null,
+            view ? <StateChip tone={held ? 'warning' : 'success'} dot label={held ? t('mvToClose', { n: String(holders.length) }) : t('mvFree')} /> : null,
             held ? (
               <>
                 <p className={css.mvText}>{t('mvFreeBody')}</p>

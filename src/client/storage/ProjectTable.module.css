@@ -223,31 +223,6 @@
   white-space: nowrap;
 }
 
-.runningPill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  padding: 4px;
-  border: 0.5px solid var(--lf-tone-success-border);
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--lf-tone-success-bg);
-  font-size: 12px;
-  line-height: 17px;
-  font-variant-numeric: tabular-nums;
-  color: var(--lf-tone-success-fg);
-  white-space: nowrap;
-}
-
-.runningPill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: currentColor;
-}
-
 /* A sortable heading (a Store's page): the column's name as a quiet button. */
 .sort {
   padding: 0;
@@ -514,10 +489,6 @@
   .row button {
     min-width: var(--lfs-tap, 44px);
     min-height: var(--lfs-tap, 44px);
-  }
-
-  .runningPill {
-    font-size: 12px;
   }
 }
 

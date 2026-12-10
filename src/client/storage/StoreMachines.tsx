@@ -15,7 +15,7 @@ import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
 import { sandboxStores, type AvailableView } from '../machines/model.ts'
 import { NewSandboxDialog } from '../machines/Sandboxes.tsx'
-import { MoreMenu } from '../ui/index.tsx'
+import { MoreMenu, StateChip } from '../ui/index.tsx'
 import type { ProjectMount } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
 import { storeStateWords } from './model.ts'
@@ -24,7 +24,6 @@ import { ReachWord } from './StoreRows.tsx'
 import type { StoreActions } from './StoreCard.tsx'
 import type { TabId } from './tabs.ts'
 import type { StorageView, StoreRow } from './types.ts'
-import ptCss from './ProjectTable.module.css'
 import css from './Storage.module.css'
 
 export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, onOpen }: {
@@ -90,7 +89,7 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
                         <span className={css.ssSub}>{[storeStateWords(b.state ?? 'unknown', t), t(ws.length === 1 ? 'ssWorkspacesOne' : 'ssWorkspacesN', { n: String(ws.length) })].join(' · ')}</span>
                       </span>
                       <span className={css.stChips}>
-                        {ws.map((w) => <span key={w.name} className={ptCss.runningPill}><i aria-hidden="true" />{[w.name, w.branch].filter(Boolean).join(' · ')}</span>)}
+                        {ws.map((w) => <StateChip key={w.name} tone="success" fill dot label={[w.name, w.branch].filter(Boolean).join(' · ')} />)}
                       </span>
                       <MoreMenu label={t('smSandboxActions', { name: b.name })}>
                         {(close) => (

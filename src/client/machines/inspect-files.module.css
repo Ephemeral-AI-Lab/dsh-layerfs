@@ -281,22 +281,6 @@
   font-size: 12px;
 }
 
-/* what follows a row */
-.chip {
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-token);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.chip[data-tone='warning'] {
-  border-color: var(--lf-tone-warning-dot);
-  color: var(--lf-tone-warning-fg);
-}
-
 .hint {
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;

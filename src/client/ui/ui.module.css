@@ -480,6 +480,46 @@
 /* a state as dot + word: a 7px dot in the word's colour (filled chips are for live activity and errors) */
 .chipMark { flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: currentColor; }
 
+/* filled: live activity ("1 running", a program running) and errors only; a state elsewhere is a dot and a word */
+.chip[data-fill] {
+  gap: 5px;
+  padding: 4px;
+  border: 0.5px solid var(--lf-tone-neutral-border);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--lf-tone-neutral-bg);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[data-fill][data-tone='success'] { border-color: var(--lf-tone-success-border); background: var(--lf-tone-success-bg); }
+.chip[data-fill][data-tone='info'] { border-color: var(--lf-tone-info-border); background: var(--lf-tone-info-bg); }
+.chip[data-fill][data-tone='warning'] { border-color: var(--lf-tone-warning-border); background: var(--lf-tone-warning-bg); }
+.chip[data-fill][data-tone='danger'] { border-color: var(--lf-tone-danger-border); background: var(--lf-tone-danger-bg); }
+.chip[data-fill] .chipMark { width: 6px; height: 6px; }
+
+.chipIcon { display: inline-flex; flex: none; align-items: center; }
+
+/* a chip that opens what it names */
+button.chip {
+  margin: 0;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.chip[data-fill]:hover { background: color-mix(in srgb, var(--lf-tone-neutral-bg) 70%, var(--dsw-alias-interactive-bg-hover)); }
+  button.chip[data-fill][data-tone='success']:hover { background: color-mix(in srgb, var(--lf-tone-success-bg) 70%, var(--dsw-alias-interactive-bg-hover)); }
+}
+
+button.chip:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
 .chipOp {
   min-width: 0;
   overflow: hidden;

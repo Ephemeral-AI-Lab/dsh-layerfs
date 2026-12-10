@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import {
   Button, IconFolderCloseRegular, IconTrashOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekNote, PeekSection, PeekStats, type PeekTone } from '../ui/index.tsx'
+import { Peek, PeekFacts, PeekItem, PeekItems, PeekNote, PeekSection, PeekStats, StateChip, type PeekTone } from '../ui/index.tsx'
 import { TerminalGlyph } from '../ui/TerminalGlyph.tsx'
 import { openWorkspaceAt } from './SandboxTerminals.tsx'
 import type { WorkspaceView } from './TerminalPane.tsx'
@@ -101,7 +101,7 @@ function renderPeekMounts(r: ResolvedSandboxRow, t: Translate, stale: { note: st
               data={{ 'data-peek-workspace': w.name || w.ws || '' }}
               end={(
                 <>
-                  {program ? <PeekChip tone="accent" icon={<PlayGlyph />} label={program} /> : <PeekChip tone="neutral" label={t('stateIdle')} />}
+                  {program ? <StateChip tone="info" fill icon={<PlayGlyph />} label={program} /> : <StateChip tone="neutral" dot label={t('stateIdle')} />}
                 </>
               )} />
           )

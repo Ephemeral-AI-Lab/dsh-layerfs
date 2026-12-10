@@ -161,14 +161,15 @@ test('#2: doctor zh locale eliminates machine-translated 医生 and unifies term
 
 test('#3: contrast fixes use DSH token color-mix for green labels and secondary ink for placeholders/nav/tab counts without literal colors', () => {
   const uiCss = readSrc('src/client/ui/ui.module.css')
-  const ptCss = readSrc('src/client/storage/ProjectTable.module.css')
   const hcCss = readSrc('src/client/storage/HomeCards.module.css')
   const navCss = readSrc('src/client/storage/Nav.module.css')
   const tbCss = readSrc('src/client/ui/TabBar.module.css')
 
   const greenFg = /color:\s*var\(--lf-tone-success-fg\)/
   assert.match(uiCss, new RegExp(`\\.chip\\[data-tone='success'\\][^}]*${greenFg.source}`))
-  assert.match(ptCss, new RegExp(`\\.runningPill\\s*\\{[^}]*${greenFg.source}`))
+  // the "1 running" pill is StateChip's filled variant: the success word on the success fill
+  assert.match(uiCss, /\.chip\[data-fill\]\[data-tone='success'\][^}]*background:\s*var\(--lf-tone-success-bg\)/)
+  assert.match(readSrc('src/client/storage/ProjectTable.tsx'), /<StateChip tone="success" fill label=\{t\('spRunningN'/)
   assert.match(hcCss, /\.finderSearch\s+input::placeholder\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpField\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpKeys\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)

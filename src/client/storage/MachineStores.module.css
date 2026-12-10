@@ -261,32 +261,6 @@
     min-height: var(--lfs-tap, 44px);
   }
 
-  .card button {
-    min-width: var(--lfs-tap, 44px);
-    min-height: var(--lfs-tap, 44px);
-  }
-
-  .card .name {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .card .chip {
-    height: var(--lfs-tap, 44px);
-  }
-
-  .card .machines {
-    min-height: var(--lfs-tap, 44px);
-  }
-
-  .card .project {
-    height: var(--lfs-tap, 44px);
-  }
-
-  .card .slot {
-    min-height: calc(3 * var(--lfs-tap, 44px));
-  }
-
   .pgServer :global(button) {
     min-height: var(--lfs-tap, 44px);
   }

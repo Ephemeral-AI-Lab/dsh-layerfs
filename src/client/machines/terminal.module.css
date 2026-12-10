@@ -1182,12 +1182,6 @@
   animation: termIn 150ms ease-out both;
 }
 
-.ideChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .chip {
   display: inline-flex;
   align-items: center;
@@ -1203,25 +1197,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
-}
-
-.chip[data-chip='idle'] {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.chip[data-tone='active'] {
-  border-color: var(--dsw-alias-border-l3);
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-}
-
-.chip[data-tone='warning'] {
-  border-color: var(--lf-tone-warning-dot);
-  background: var(--lf-tone-warning-bg);
-  color: var(--lf-tone-warning-fg);
-}
-
-.chipKey {
-  color: var(--dsw-alias-label-tertiary);
 }
 
 /* narrow (a phone, a slim window): the sidebar folds into a picker above the terminal */
@@ -1267,7 +1242,7 @@
 
 /* ---------------------------------------------------------------- a Workspace's Changes panel (WorkspaceChanges.tsx) */
 
-/* the changes chip opens the panel */
+/* the file view's Now / Diff switch */
 button.chip {
   cursor: pointer;
   font: inherit;
@@ -1277,10 +1252,6 @@ button.chip {
 @media (hover: hover) {
   button.chip:hover {
     border-color: var(--dsw-alias-border-l3);
-  }
-
-  button.chip[data-tone='warning']:hover {
-    border-color: var(--lf-tone-warning-border);
   }
 }
 

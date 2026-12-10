@@ -460,37 +460,6 @@
   color: var(--lf-tone-danger-fg);
 }
 
-.reachList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.reachChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-pill);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.reachSep {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.reachState {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.reachChip[data-reach='failed'] .reachState {
-  color: var(--lf-tone-danger-fg);
-}
-
 /* Machines */
 .machines {
   display: grid;

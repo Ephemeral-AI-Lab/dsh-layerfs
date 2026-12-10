@@ -830,29 +830,6 @@ button.sandboxChip:focus-visible {
   color: var(--dsw-alias-label-tertiary);
 }
 
-.runningPill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--lf-tone-success-bg);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--lf-tone-success-fg);
-  white-space: nowrap;
-}
-
-.runningPill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: currentColor;
-}
-
 /* ---------- backup and connection cards ---------- */
 
 /* ---------- narrow panes ---------- */
@@ -946,7 +923,6 @@ button.sandboxChip:focus-visible {
   }
 
   /* the small state words reach the 12px floor on touch */
-  .runningPill,
   .axis,
   .projectBranch {
     font-size: 12px;

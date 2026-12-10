@@ -36,7 +36,7 @@ import { runsOn } from '../projects/setup/model.ts'
 import { isHostName } from '../../shared/host-machine.ts'
 import { useProjectSessions, type ProjectSession } from '../projects/hooks.ts'
 import { formatSessionFailure } from '../projects/session-failure.ts'
-import { Card, FixAction, FixContext, MoreMenu, Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, resolveFix } from '../ui/index.tsx'
+import { Card, FixAction, FixContext, MoreMenu, Peek, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, resolveFix } from '../ui/index.tsx'
 import { useDeferredQuery, useQuery } from '../ui/use-query.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
@@ -462,7 +462,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
           <span className={css.main}>
             <span className={css.nameLine}>
               <button type="button" className={css.name} data-flip-open={`project:${key}`} onClick={openProject} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
-              {running ? <span className={css.runningPill}>{t('spRunningN', { n: String(running) })}</span> : null}
+              {running ? <StateChip tone="success" fill label={t('spRunningN', { n: String(running) })} /> : null}
               {trouble ? (
                 <span data-signal>
                   <Signal dot state={trouble.state} title={trouble.reason} detail={trouble.detail}
@@ -672,8 +672,8 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
   return (
     <Peek label={p.name} title={p.name} icon={<LayerfsGlyph size={20} />} iconTone={trouble?.state === 'error' ? 'danger' : 'accent'} closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={key}
       data={{ 'data-project-peek': key }}
-      state={trouble ? <PeekChip tone={trouble.state === 'error' ? 'danger' : 'warning'} label={trouble.reason} dot />
-        : running ? <PeekChip tone="success" label={t('spRunningN', { n: String(running) })} dot /> : null}
+      state={trouble ? <StateChip tone={trouble.state === 'error' ? 'danger' : 'warning'} fill={trouble.state === 'error'} dot label={trouble.reason} />
+        : running ? <StateChip tone="success" fill label={t('spRunningN', { n: String(running) })} /> : null}
       sub={<><StoreGlyph kind={store.kind} size={12} /><span>{store.name}</span>{machine ? <span>· {machine.label}</span> : null}</>}
       actions={(
         <>

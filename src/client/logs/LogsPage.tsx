@@ -20,7 +20,7 @@ import {
   LOGS_EVENT, receiptOfTag,
   type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
 } from '../../shared/logs.ts'
-import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, type RefusalLabels } from '../ui/index.tsx'
+import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
 import { argsOf, DEFAULT_FILTERS, emptyAction, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
@@ -545,7 +545,7 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
         })()}
       </td>
       <td role="cell" title={outcomeTip}>
-        {ok ? <span className={css.ok}>{t('outcomeOk')}</span> : <Tag tone="danger" className={clsx(css.tag, css.codeTag)}>{line.outcome}</Tag>}
+        {ok ? <StateChip tone="success" dot label={t('outcomeOk')} className={css.ok} /> : <Tag tone="danger" className={clsx(css.tag, css.codeTag)}>{line.outcome}</Tag>}
         {repeats > 1 && <span className={css.repeatCount} title={t('repeats', { n: repeats })}>{t('repeatsShort', { n: repeats })}</span>}
       </td>
       <td role="cell" className={clsx(css.num, css.duration)}>{duration(line.ms, t)}</td>

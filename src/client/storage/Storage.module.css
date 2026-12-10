@@ -1537,9 +1537,6 @@
 .mvBody { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .mvHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mvTitle { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--dsw-alias-label-primary); }
-.mvChip { padding: 2px 8px; border-radius: var(--lf-radius-pill); font-size: 12px; }
-.mvChip[data-tone='warning'] { background: var(--lf-tone-warning-bg); color: var(--lf-tone-warning-fg); }
-.mvChip[data-tone='success'] { background: var(--lf-tone-success-bg); color: var(--lf-tone-success-fg); }
 .mvText { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); }
 .mvMuted { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
 .mvHolders { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -1560,13 +1557,8 @@
 .stIdent { grid-area: ident; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .stNameLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
 .stName { margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
-/* a state reads as a dot and a word, as machine and Sandbox rows do (icons/chips pass, 2026-12-11) */
-.stState { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
-.stState::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: currentColor; }
-.stState[data-tone='success'] { color: var(--lf-tone-success-fg); }
-.stState[data-tone='warning'] { color: var(--lf-tone-warning-fg); }
-.stState[data-tone='danger'] { color: var(--lf-tone-danger-fg); }
-.stState[data-tone='info'] { color: var(--lf-tone-info-fg); }
+/* the head's state: a StateChip (dot and word, as machine and Sandbox rows) at the head's 14px */
+.stNameLine .stState { font-size: 14px; }
 .stSub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 13.5px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .stActions { grid-area: actions; align-self: start; display: flex; align-items: center; gap: 8px; }
 .stMetrics { grid-area: facts; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 13.5px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }

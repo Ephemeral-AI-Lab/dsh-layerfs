@@ -13,7 +13,7 @@ import { operationWords } from '../logs/format.ts'
 import type { MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
-import ptCss from './ProjectTable.module.css'
+import { StateChip } from '../ui/index.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import type { LogsListAnswer } from '../../shared/logs.ts'
 import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
@@ -118,9 +118,8 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
             </span>
             {anyOpen ? <span role="cell">
               {first ? (
-                <button type="button" className={ptCss.runningPill} onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}>
-                  <i aria-hidden="true" />{t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}{open.length > 1 ? ` +${open.length - 1}` : ''}
-                </button>
+                <StateChip tone="success" fill dot onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}
+                  label={`${t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}${open.length > 1 ? ` +${open.length - 1}` : ''}`} />
               ) : null}
             </span> : null}
             <span role="cell" className={css.ssSub}>{last}</span>

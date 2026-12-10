@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Notice } from '../ui/index.tsx'
+import { Notice, StateChip } from '../ui/index.tsx'
 import { useQuery, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { useMachineStats } from './MachineStats.tsx'
@@ -126,10 +126,8 @@ export function DiskWarning({ m }: { m: MachineInfo }): ReactNode {
   const total = r?.diskTotal ?? m.disk ?? live?.totalDisk ?? null
   if (m.state !== 'ready' || !isLowSpace(free, total)) return null
   return (
-    <span className={css.spaceChip} data-tone="warning" data-disk-level="low" role="status"
-      title={t('diskLowTitle', { free: diskSize(free), total: diskSize(total) })}>
-      {t('diskLowChip', { free: diskSize(free) })}
-    </span>
+    <StateChip tone="warning" dot role="status" data-disk-level="low"
+      title={t('diskLowTitle', { free: diskSize(free), total: diskSize(total) })} label={t('diskLowChip', { free: diskSize(free) })} />
   )
 }
 

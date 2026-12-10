@@ -209,10 +209,9 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.ok {
+/* OK is a StateChip (dot and word) at the table's 12px */
+td .ok {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--lf-tone-success-fg);
 }
 
 /* A refusal code or exit code as a pill: the Tag palette in code type. */

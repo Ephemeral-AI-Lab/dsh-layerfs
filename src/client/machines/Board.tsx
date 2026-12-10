@@ -344,7 +344,7 @@ function MachinePeek({ m, view, onClose, onMove, onOpen, onAddStore, storeMenu }
   const platform = view.platforms.find((x) => x.platform === m.platform)
   return (
     <Peek label={name} title={name} icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />} iconDot={MACHINE_DOT[machineState(m, live).key]} sub={sub}
-      state={<MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} />}
+      state={<MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} dot />}
       closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={name} data={{ 'data-machine-peek': name }} className={css.machinePeek}
       actions={(
         <>

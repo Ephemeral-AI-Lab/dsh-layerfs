@@ -131,7 +131,7 @@ function PlatformRow({ p, r, os, view, busy, form, onForm, help, onHelp, onLeave
           <span className={css.platformSub} title={ready ? p.version ?? p.description ?? undefined : undefined}>{sub}</span>
         </div>
         {builtIn
-          ? machine && <MachineStateChip m={machine} live={view.live[machine.name]} pending={null} />
+          ? machine && <MachineStateChip m={machine} live={view.live[machine.name]} pending={null} dot />
           : ready
             ? <Button size="sm" variant={form ? 'ghost' : 'outline'} disabled={busy} aria-expanded={form} aria-label={t('createPlatformNamed', { platform: kind(p.platform) })} onClick={() => onForm(!form)}>{t('create')}</Button>
             : step && (

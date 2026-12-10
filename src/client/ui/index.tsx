@@ -3,7 +3,7 @@
  * share so they read as native DSH pages. Every visible word arrives as a
  * prop from the caller's locale `t`; nothing here owns copy.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular,
@@ -31,7 +31,7 @@ export const touchField = css.touchField
 export const touchLinks = css.touchLinks
 /** A DSH SegmentedControl whose segment tabs grow to thumb height on the touch layout. */
 export const touchSegments = css.touchSegments
-export { Peek, PeekChip, PeekItem, PeekItems, PeekLink, PeekFacts, PeekNote, PeekSection, PeekStats, PeekSlot, type PeekFact, type PeekStat, type PeekTone } from './Peek.tsx'
+export { Peek, PeekItem, PeekItems, PeekLink, PeekFacts, PeekNote, PeekSection, PeekStats, PeekSlot, type PeekFact, type PeekStat, type PeekTone } from './Peek.tsx'
 export { ConfirmDialog, type ConfirmDialogProps, type ConfirmForce, type ConfirmLabels } from './ConfirmDialog.tsx'
 
 // ---------- page shell ----------
@@ -227,23 +227,37 @@ export function Facts({ children, label }: { children: ReactNode, label?: string
 
 export type Tone = 'success' | 'neutral' | 'warning' | 'danger' | 'info'
 
-export function StateChip({ tone, label, live, dot, dashed, op, title, className, ...rest }: {
+/**
+ * A state as words, one look everywhere (icons/chips rule, 2026-12-11): in tables, heads and peeks a state
+ * reads as a dot and a word (`dot`; `live` swaps the dot for the ongoing one). `fill` draws a filled chip,
+ * kept for live activity ("1 running", a program running) and errors. With `onClick` it is a button.
+ */
+export function StateChip({ tone, label, live, dot, fill, icon, dashed, op, title, className, onClick, ...rest }: {
   tone: Tone
   label: string
   live?: boolean | undefined
   dot?: boolean | undefined
+  fill?: boolean | undefined
+  icon?: ReactNode
   dashed?: boolean | undefined
   op?: string | null | undefined
   title?: string | undefined
   className?: string | undefined
+  onClick?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined
+  role?: string | undefined
 } & Record<`data-${string}`, string | undefined>): ReactNode {
-  return (
-    <span {...rest} className={clsx(css.chip, className)} data-tone={tone} data-dashed={dashed || undefined} title={title}>
-      {live ? <span className={css.chipDot}><StatusDot state="ongoing" /></span> : dot ? <span className={css.chipMark} aria-hidden="true" /> : null}
+  const mark = icon ? <span className={css.chipIcon} aria-hidden="true">{icon}</span>
+    : live ? <span className={css.chipDot}><StatusDot state="ongoing" /></span>
+      : dot ? <span className={css.chipMark} aria-hidden="true" /> : null
+  const body = (
+    <>
+      {mark}
       <span className={css.chipLabel}>{label}</span>
       {op && <span className={css.chipOp}>· {op}</span>}
-    </span>
+    </>
   )
+  const props = { ...rest, className: clsx(css.chip, className), 'data-tone': tone, 'data-fill': fill || undefined, 'data-dashed': dashed || undefined, title }
+  return onClick ? <button type="button" {...props} onClick={onClick}>{body}</button> : <span {...props}>{body}</span>
 }
 
 // ---------- click safety ----------

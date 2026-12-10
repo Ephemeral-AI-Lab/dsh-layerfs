@@ -136,10 +136,10 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
       .then(() => new Promise((r) => setTimeout(r, Math.max(0, 450 - (Date.now() - started)))))
       .finally(() => { setChecking(false); setCheckedAt(Date.now()) })
   }
-  const badge = s.state !== 'ready' ? <StateChip tone={storeTone(s.state, s.blockedBy)} label={stoppedBlock(s) ? t('stateMachineStopped') : storeStateWords(s.state, t)} live={s.state === 'busy'} />
-    : chip ? <FormatSignal s={s} t={t} chip={chip} onUpgrade={runningJob || !canUpgrade(s, view) ? undefined : on.upgrade}
+  // beside a ready Store's state: its format's word (and the upgrade), or Outdated
+  const badge = chip ? <FormatSignal s={s} t={t} chip={chip} onUpgrade={runningJob || !canUpgrade(s, view) ? undefined : on.upgrade}
       onRemove={s.format?.status === 'unsupported' && !runningJob ? (pg ? on.disconnect : on.remove) : undefined} />
-      : outdated ? <StateChip tone="danger" label={t('spOutdated')} /> : undefined
+      : outdated ? <StateChip tone="danger" dot label={t('spOutdated')} /> : undefined
   const actions = (
     <>
       {pg ? (
@@ -176,7 +176,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
         <span className={css.stIdent}>
           <span className={css.stNameLine}>
             <h1 className={css.stName}>{s.name}</h1>
-            <span className={css.stState} data-tone={storeTone(s.state, s.blockedBy)} data-store-state={s.state}>{stoppedBlock(s) ? t('stateMachineStopped') : storeStateWords(s.state, t)}</span>
+            <StateChip className={css.stState} tone={storeTone(s.state, s.blockedBy)} dot={s.state !== 'busy'} live={s.state === 'busy'} label={stoppedBlock(s) ? t('stateMachineStopped') : storeStateWords(s.state, t)} data-store-state={s.state} />
             {s.state === 'ready' ? badge : null}
           </span>
           <span className={css.stSub} data-store-status>

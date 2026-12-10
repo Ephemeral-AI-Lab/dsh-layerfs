@@ -40,7 +40,7 @@ import { useUserFlip } from '../ui/user-flip.ts'
 import { JobLine } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
 import { canAddProject, canUpgrade, cardJob, compactWaitsFor, brokenWords, formatChip, formatTip, formatWords, storeTip } from './model.ts'
-import { Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, type PeekFact, type PeekTone } from '../ui/index.tsx'
+import { Peek, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, type PeekFact, type Tone } from '../ui/index.tsx'
 import { sandboxRuns } from '../machines/stats.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
 import { StoreGlyph } from './parts.tsx'
@@ -161,7 +161,7 @@ function Head({ s, open, onToggle, icon, cells, menu, onOpen, t }: {
         {/* its format (`--with format`, #804): Outdated or Newer format, "Format 2 · latest 3" as the tip */}
         {chip ? <span data-store-format={s.format?.status}><StateChip tone={chip.tone} label={chip.label} dot title={formatTip(s.format, t) ?? undefined} /></span> : null}
         {/* a Store that can't be used names its state where its name is, as a machine's row does (a ready one stays quiet) */}
-        {s.state === 'broken' ? <span data-store-state={s.state}><StateChip tone="danger" label={brokenWords(s, t)} title={storeTip(s, t)} /></span> : null}
+        {s.state === 'broken' ? <span data-store-state={s.state}><StateChip tone="danger" dot label={brokenWords(s, t)} title={storeTip(s, t)} /></span> : null}
       </span>
       <div className={css.cells}>{cells}</div>
       <span className={css.menuCell} onClick={stop}>{menu}</span>
@@ -437,7 +437,9 @@ function PeekProjects({ api, s, t, now, sandboxes, onOpenProject, onOpenStore, s
 }
 
 /** A status tone as a Peek tone. */
-const peekTone = (tone: ReachStatus['tone']): PeekTone => (tone === 'ok' ? 'success' : tone === 'ongoing' ? 'accent' : tone === 'idle' ? 'neutral' : tone)
+/** A reach tone as a state chip's: a dot and a word, the ongoing dot while it checks. */
+const reachChip = (tone: ReachStatus['tone']): { tone: Tone, live: boolean, dot: boolean } => (
+  { tone: tone === 'ok' ? 'success' : tone === 'ongoing' ? 'info' : tone === 'idle' ? 'neutral' : tone, live: tone === 'ongoing', dot: tone !== 'ongoing' })
 const upper = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
 
 /**
@@ -497,7 +499,7 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
     const pg = s.postgresql ?? null
     return (
       <Peek {...common} icon={<StoreGlyph kind="postgresql" size={20} />} iconTone={hostFailed ? 'danger' : upgradable ? 'warning' : 'accent'}
-        state={<><PeekChip tone={peekTone(sum.host.tone)} label={upper(t(REACH_LABEL[sum.host.key]))} dot title={sum.host.detail ?? undefined} />{formatChipNode}</>}
+        state={<><StateChip {...reachChip(sum.host.tone)} label={upper(t(REACH_LABEL[sum.host.key]))} title={sum.host.detail ?? undefined} />{formatChipNode}</>}
         sub={address ? <span className={css.mono} title={address}>{address}</span> : t('rowNoAddress')}
         actions={(
           <>
@@ -574,7 +576,7 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
   const stateWord = t(state === 'ready' ? 'rowSqliteReady' : state === 'busy' ? 'rowSqliteBusy' : state === 'stopped' ? 'stMachineStopped' : 'rowSqliteAttention')
   return (
     <Peek {...common} icon={<StoreGlyph kind="sqlite" size={20} />} iconTone={state === 'attention' ? 'danger' : upgradable ? 'warning' : state === 'stopped' ? undefined : 'accent'}
-      state={<><PeekChip tone={peekTone(sqliteTone(state))} label={upper(stateWord)} dot />{formatChipNode}</>}
+      state={<><StateChip {...reachChip(sqliteTone(state))} label={upper(stateWord)} />{formatChipNode}</>}
       sub={<><MachineGlyph platform={machine?.platform ?? ''} size={12} /><span>{s.machine ?? '?'}</span><span>· {t('sqlite')}</span></>}
       actions={(
         <>

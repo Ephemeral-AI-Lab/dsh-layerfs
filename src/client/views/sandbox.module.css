@@ -297,21 +297,6 @@
 }
 .iconButton { width: 28px; min-width: 28px; height: 28px; padding: 0; justify-content: center; color: var(--dsw-alias-label-tertiary); }
 .paneName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary); }
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 260px;
-  padding: 1px 6px;
-  overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  font: 12px/18px var(--dsw-font-s-14-font-family, inherit);
-  color: var(--dsw-alias-label-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .paneBody { flex: 1; min-height: 0; }
 .paneFill { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .paneFill > * { flex: 1; min-height: 0; }
