@@ -330,3 +330,10 @@
 /* a Sandbox a link asked for (Jump to, Open on Sandbox page): its heading marked */
 .place[data-place-on] > .placeHead { border-radius: var(--lf-radius-control); background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
 .placeHead:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link); outline-offset: -1px; border-radius: var(--lf-radius-control); }
+
+/* A phone: the list over the commands grows the page (it scrolls) rather than squeezing the commands
+   into the space left under the list (the log read 40px at 390x844, review 2026-12-11). After .pageFlush. */
+@container workspaces (max-width: 620px) {
+  .ide, .pageFlush .ide { flex: none; height: auto; grid-template-rows: auto auto; overflow: visible; }
+  .ide > .pane, .ide > .split { height: max(360px, calc(100dvh - 160px)); }
+}

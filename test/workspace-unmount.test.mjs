@@ -6,6 +6,7 @@
 //   node --test test/workspace-unmount.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -160,4 +161,17 @@ test('unmountPlan: another caller\'s Workspace is never taken away unasked, even
   const both = T.unmountPlan({ changed: 2, running: [], mountedBy: 'user_x' })
   assert.deepEqual(both.lose.map((l) => l.key), ['unmountLoseChanges', 'unmountLoseOther'])
   assert.deepEqual(T.refusedUnmount({ code: 'Dirty', detail: { changes: 1 } }, { changed: 0, running: [], mountedBy: 'user_x' }).mountedBy, 'user_x', 'a refusal keeps who mounted it')
+})
+
+test('phone: the Workspace pane is not squeezed under the list (the stacked page grows and scrolls instead)', () => {
+  const css = readFileSync(new URL('../src/client/views/sandbox.module.css', import.meta.url), 'utf8')
+  const flush = css.indexOf('\n.pageFlush .ide {')
+  assert.ok(flush > 0)
+  // a phone rule for both pages that comes after the machine page's fixed height (same specificity: last wins)
+  const at = css.indexOf('@container workspaces (max-width: 620px)', flush)
+  assert.ok(at > flush, 'a phone rule after .pageFlush .ide')
+  const body = css.slice(at, css.indexOf('\n}', at))
+  assert.match(body, /\.ide, \.pageFlush \.ide \{[^}]*height: auto;[^}]*\}/)
+  assert.match(body, /grid-template-rows: auto auto/)
+  assert.match(body, /\.ide > \.pane[^{]*\{[^}]*height: max\(360px/)
 })
