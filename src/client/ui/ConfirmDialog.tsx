@@ -28,8 +28,6 @@ export interface ConfirmDialogProps {
   plain?: boolean | undefined
   steps?: readonly string[] | undefined
   actionFid?: string | undefined
-  /** Not drawn: dialog heads are the title alone (design spec 1.6). Kept so callers compile while they drop it. */
-  icon?: ReactNode
   labels: ConfirmLabels
   run: (force: boolean) => Promise<unknown>
   children?: ReactNode

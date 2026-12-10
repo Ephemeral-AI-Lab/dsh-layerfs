@@ -74,8 +74,7 @@ export interface FormModalProps {
 }
 
 /**
- * A form in the shared dialog frame (ui/DialogFrame.tsx): icon tile, title and
- * purpose; its fields; a foot that stays in view with the hint or refusal on
+ * A form in the shared dialog frame (ui/DialogFrame.tsx): its title; its fields; a foot that stays in view with the hint or refusal on
  * the left and one submit, whose refusal shows under the fields.
  */
 export function FormModal({ open, onClose, title, action, valid, submit, hint, busyHint, busyAction, t, danger, keepOpen, hideCancel, wide, renderError, onError, children }: FormModalProps): ReactNode {

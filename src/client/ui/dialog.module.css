@@ -30,19 +30,7 @@
   padding: 24px 20px 20px 32px;
 }
 
-/* The head is the title alone (design spec 1.6): no icon tile, no purpose line.
-   `.icon` stays only for exports/ExportDialog.tsx, which still draws its own tile. */
-.icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--lf-radius-control);
-  color: var(--dsw-alias-label-secondary);
-}
-
+/* The head is the title alone (design spec 1.6): no icon tile, no purpose line. */
 .title {
   flex: 1 1 auto;
   min-width: 0;

@@ -17,18 +17,10 @@ import { IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primi
 import tones from './tones.module.css'
 import css from './dialog.module.css'
 
-export type DialogTone = 'brand' | 'neutral' | 'danger' | 'warning' | 'success'
-
 export interface DialogFrameProps {
   open?: boolean
   onClose: () => void
   title: string
-  /** Not drawn: the head is the title alone (design spec 1.6). Kept so callers compile while they drop it. */
-  purpose?: ReactNode
-  /** Not drawn: the head has no icon tile (design spec 1.6). Kept so callers compile while they drop it. */
-  icon?: ReactNode
-  /** Not drawn (it coloured the icon tile). */
-  tone?: DialogTone
   closeLabel: string
   /** While true the close button reads as unavailable (onClose should ignore it too). */
   busy?: boolean

@@ -66,20 +66,7 @@
   .back:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 }
 
-/* `.headTile`, `.headText` and `.sub` are left only for projects/ManageSidebar.tsx,
-   which still draws them; the project dialog and Set up LayerFS no longer do. */
-.headTile {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lf-radius-control);
-  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-}
-
+/* ManageSidebar.tsx's title box */
 .headText {
   display: flex;
   flex-direction: column;
@@ -98,17 +85,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.sub {
-  font-size: 12px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-secondary);
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .close {
