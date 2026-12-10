@@ -471,11 +471,11 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines'], 'no Buckets or Sandboxes tab')
   assert.equal(heroEl.props.tabs.find((x) => x.key === 'machines') !== undefined, true)
 
-  // StoragePage breadcrumb routes sandbox:<machine>/<name> back to sectionCrumb('sandboxes', ...)
+  // a Sandbox has no page: StoragePage opens sandbox:<machine>/<name> as its machine's Workspaces tab
   const storageSrc = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')
-  const sbCrumbBranch = storageSrc.match(/if \(id\.startsWith\('sandbox:'\)\) \{[\s\S]*?\n\s{4}\}/)
-  assert.ok(sbCrumbBranch)
-  assert.match(sbCrumbBranch[0], /sectionCrumb\('sandboxes',\s*t\('jumpSandboxes'\)\)/)
+  const sbOpen = storageSrc.match(/const open = \(id: TabId\) => \{[\s\S]*?\n\s{2}\}/)
+  assert.ok(sbOpen)
+  assert.match(sbOpen[0], /writeDetailTab\('machine', machine, 'sandboxes'\); history\.open\(`machine:\$\{machine\}`\)/)
 })
 
 test('Home Sandboxes and MachineStrip locale keys match between en and zh with identical placeholders and approved wording', () => {

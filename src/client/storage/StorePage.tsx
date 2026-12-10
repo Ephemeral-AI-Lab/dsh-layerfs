@@ -6,18 +6,16 @@
  * wrote it, its health and details. Projects: one card per project. Machines
  * (PostgreSQL: where its Sandboxes run).
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Button, IconCheckOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { DoctorAction } from '../doctor/Doctor.tsx'
 import type { DoctorT } from '../doctor/locale.ts'
-import { useDetailTab } from '../machines/detail-tabs.ts'
 import { useProjectMachines } from '../projects/hooks.ts'
 import { useQuery } from '../ui/use-query.ts'
-import { DangerButton, Empty, Notice, PageHead, StateChip } from '../ui/index.tsx'
+import { Card, DangerButton, Empty, ExplainedButton, Notice, PageHead, StateChip } from '../ui/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { StableLabel } from '../ui/StableLabel.tsx'
-import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import { useHostEvents } from './hooks.ts'
 import { JobPanel, OpPanel } from './JobProgress.tsx'
 import type { StorageT } from './locale.ts'
@@ -26,11 +24,10 @@ import { Signal } from './Signal.tsx'
 import { StoreGlyph } from './parts.tsx'
 import { Location, MachineStartAction, StoreAction, StoreMenu, storePageNotice, useStoreTip, type StoreActions } from './StoreCard.tsx'
 import { PgMachinesPanel } from './PgPanels.tsx'
-import { bytes } from '../files/format.ts'
-import { StoreProjects } from './StoreProjects.tsx'
+import { storeMounts, StoreActivity, StoreFacts, StoreMachine, StoreProjectRows } from './StoreSummary.tsx'
 import type { OpenWorkspace } from './ProjectTable.tsx'
 import type { TabId } from './tabs.ts'
-import { stillCounting, storeTabs, storeUnread, type StoreProjectsView, type StoreStats, type StoreTab } from './store-page.ts'
+import { stillCounting, storeUnread, type StoreProjectsView, type StoreStats } from './store-page.ts'
 import type { ProjectSummary, StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './Storage.module.css'
 import tabCss from './StorePage.module.css'
@@ -86,11 +83,6 @@ function FormatSignal({ s, t, chip, onUpgrade, onRemove }: { s: StoreRow, t: Sto
 export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, job, on, onOpenProject, onOpen, onOpenWorkspace }: StorePageProps): ReactNode {
   const ids = useId()
   const s = view.stores.find((x) => x.name === name)
-  const kind = s?.kind ?? 'sqlite'
-  const tabs = storeTabs(kind)
-  const [tab, setTab] = useDetailTab<StoreTab>('store', name, tabs, 'projects')
-  const tabPanel = useRef<HTMLDivElement | null>(null)
-  useTabEnter(tabPanel, tab)
   const [eventTick, setTick] = useState(0)
   const tick = eventTick + refreshKey
   useHostEvents(api, ['storage', 'storage-job', 'layerfs-workspaces-changed'], () => setTick((n) => n + 1), { coalesceMs: 2000 })
@@ -122,14 +114,6 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const current = job && (s.created == null || (job.ended ?? Infinity) >= s.created) ? job : undefined
   const runningJob = !!current && !current.ended
   const addDisabledReason = storeWaitsFor(s, t, runningJob)
-  const labels: Record<StoreTab, string> = {
-    projects: t('tabProjects'),
-    machines: t('spTabMachines'),
-  }
-  const counts: Partial<Record<StoreTab, number>> = {
-    projects: s.projects.length,
-    machines: (s.attached ?? []).length,
-  }
   // a Store of an older format, as its stats read found it (its records still say ready)
   const outdated = !stats.data && storeUnread(stats.error)?.outdated
   // the Store's format (`--with format`, #804): Outdated in red with its tip and Upgrade…, or Newer format
@@ -161,34 +145,34 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
           }} />
         </Button>
       ) : null}
-      <DoctorAction api={api} t={doctorT} target="store.integrity" name={s.name} label={doctorT('checkIntegrity')} />
       <StoreMenu store={s} on={on} t={t} runningJob={runningJob} />
     </>
   )
-  const size = typeof stats.data?.stored_bytes === 'number' ? bytes(stats.data.stored_bytes) : null
+  // every Workspace mounting one of its projects now (the status line, the table's Open in, the Machine column)
+  const fleet = machines.data?.available ? machines.data : null
+  const mounts = storeMounts(s, view.stores, fleet ? fleet.sandboxes : null)
+  const open = [...mounts.values()].reduce((a, list) => a + list.length, 0)
+  const go = (id: TabId) => (onOpen ? onOpen(id) : id.startsWith('project:') ? onOpenProject(id.slice('project:'.length)) : undefined)
+  const projectCount = s.projectsCount ?? s.projects.length
   return (
     <>
-      {/* one head line: glyph, name, state, kind, place and size; no Overview tab (page simplification, 2026-12-11) */}
-      <PageHead title={s.name} headerProps={{ 'data-store-head': '' }} icon={<StoreGlyph kind={s.kind} size={22} />}
+      {/* the head: tile, name, one status line (state · kind on machine · Workspaces open), Add project and ⋯ (Store page design, 2026-12-11) */}
+      <PageHead title={s.name} headerProps={{ 'data-store-head': '' }} icon={<StoreGlyph kind={s.kind} size={22} />} iconTone={s.state === 'broken' ? 'danger' : 'accent'}
         badge={badge}
         intro={(
-          <span className={`${css.cardSub} ${tabCss.storeMeta}`}>
-            <span>{pg ? t('postgresql') : t('sqlite')}</span>
-            <span className={css.dotSep} aria-hidden="true">·</span>
-            <Location store={s} t={t} onMachine={on.openMachine} />
-            {size ? <><span className={css.dotSep} aria-hidden="true">·</span><span>{size}</span></> : null}
+          <span className={`${css.cardSub} ${tabCss.storeMeta}`} data-store-status>
+            {s.state === 'ready' ? <StateChip tone="success" dot label={storeStateWords(s.state, t)} /> : null}
+            {pg ? <span>{t('postgresql')}</span> : <span>{t('ssKindOn', { kind: t('sqlite') })} <Location store={s} t={t} onMachine={on.openMachine} /></span>}
+            {open ? <><span className={css.dotSep} aria-hidden="true">·</span><span>{t(open === 1 ? 'ssOpenOne' : 'ssOpenN', { n: String(open) })}</span></> : null}
+          </span>
+        )}
+        actions={(
+          <span className={tabCss.headActions} data-store-controls={s.name}>
+            <ExplainedButton variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} disabled={!canAddProject(s) || runningJob || !!addDisabledReason}
+              disabledReason={addDisabledReason ?? undefined} onClick={on.addProject} data-store-add-project>{t('addProject')}</ExplainedButton>
+            {pg ? actions : <StoreMenu store={s} on={on} t={t} runningJob={runningJob} />}
           </span>
         )} />
-      <TabBar
-        label={t('spTabs', { name: s.name })} active={tab} onSelect={(key) => setTab(key as StoreTab)}
-        tabs={tabs.map((x) => ({
-          key: x,
-          label: labels[x],
-          ...(counts[x] !== undefined ? { count: counts[x] } : {}),
-          id: `${ids}-${x}`,
-          controls: `${ids}-${x}-panel`,
-        }))}
-        actions={<span className={tabCss.headActions} data-store-controls={s.name}>{actions}</span>} />
 
       {notice ? (
         <Notice tone={noticeTone} role={noticeTone === 'danger' ? 'alert' : 'status'} className={tabCss.noticeRow}>
@@ -203,15 +187,20 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
       ) : null}
       {current ? <JobPanel job={current} t={t} onRetry={() => on.retry(current)} onDismiss={() => on.dismiss(current)} onStop={on.stopJob ? () => on.stopJob!(current) : undefined} onCheck={on.checkJob ? () => on.checkJob!(current) : undefined} /> : s.state === 'busy' && s.op ? <OpPanel store={s} t={t} /> : null}
 
-      <div ref={tabPanel} className={tabCss.panelArea} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
-        {tab === 'projects' ? (
-          <StoreProjects api={api} store={{ name: s.name, kind: s.kind, state: s.state }} names={s.projects} projects={projects.data?.projects} stored={typeof stats.data?.stored_bytes === 'number' ? stats.data.stored_bytes : null} unread={!stats.data && !!stats.error}
-            stores={view.stores} fleet={machines.data?.available ? machines.data : null} t={t} now={now} tick={tick}
-            canAdd={canAddProject(s) && !runningJob} addDisabledReason={addDisabledReason} onAdd={on.addProject} onOpenWorkspace={onOpenWorkspace} onOpen={(id) => (onOpen ? onOpen(id) : id.startsWith('project:') ? onOpenProject(id.slice('project:'.length)) : undefined)} />
-        ) : tab === 'machines' ? (
-          <PgMachinesPanel s={s} view={view} t={t} on={on} checking={checking} sandboxes={machines.data?.available ? machines.data.sandboxes : undefined} />
-        ) : null}
+      <StoreFacts s={s} stats={stats.data} unread={!stats.data && !!stats.error} projects={projects.data?.projects} t={t}
+        check={<DoctorAction api={api} t={doctorT} target="store.integrity" name={s.name} label={doctorT('checkIntegrity')} />} />
+
+      <section className={css.ssSection} aria-labelledby={`${ids}-projects`}>
+        <h2 className={css.ssSectionTitle} id={`${ids}-projects`}>{t('tabProjects')} <span className={css.ssCount}>{projectCount}</span></h2>
+        {s.projects.length ? <StoreProjectRows s={s} projects={projects.data?.projects} mounts={mounts} t={t} now={now} onOpen={go} />
+          : <Card className={css.panel}><p className={css.muted}>{t('noProjects')}</p></Card>}
+      </section>
+
+      <div className={css.ssColumns}>
+        <StoreMachine s={s} fleet={fleet} mounts={mounts} t={t} onOpen={go} onMove={on.move} onOpenMachine={on.openMachine} />
+        <StoreActivity api={api} s={s} t={t} now={now} tick={tick} />
       </div>
+      {pg ? <PgMachinesPanel s={s} view={view} t={t} on={on} checking={checking} sandboxes={fleet ? fleet.sandboxes : undefined} /> : null}
     </>
   )
 }

@@ -132,15 +132,18 @@ const elements = (tree) => M.elements(tree)
 const powerButtons = (tree) => elements(tree).filter((e) => e.type === M.PowerButton)
 const isTree = (e) => typeof e.type === 'function' && e.type.name === 'FileTree'
 
-/** The machine page as a stopped/running machine draws it, with its Files tab up. */
+/**
+ * The machine page as a stopped/running machine draws it, and the machine's
+ * Files view as InspectFiles draws it (the machine page has no Files tab since
+ * the page simplification, 2026-12-11; the component keeps its stopped guidance).
+ */
 async function machinePage(platform, state, lang = 'en', answer = folderAnswer) {
   const m = machine(platform, state)
-  const t = render(M.MachineDetail, { name: platform, go: () => {} }, { ctx: ctxOf({ m, lang, answer }), tab: 'files' })
+  const t = render(M.MachineDetail, { name: platform, go: () => {} }, { ctx: ctxOf({ m, lang, answer }) })
   const viewElement = t.tree
   const page = M.mount(viewElement.type, viewElement.props)
   await page.settle()
-  const files = elements(page.tree).find((e) => e.type === M.InspectFiles)
-  assert.ok(files, 'the machine page draws its Files tab')
+  const files = { props: { kind: 'machine', name: platform, label: platform, stopped: state === 'stopped', sandboxes: [], onOpenWorkspace: () => {} } }
   return { page, files }
 }
 

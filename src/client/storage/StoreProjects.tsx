@@ -8,7 +8,6 @@
 import { PageSearch } from '../ui/PageSearch.tsx'
 import { useState, type ReactNode } from 'react'
 import { IconPlusOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import { bytes } from '../files/format.ts'
 import type { AvailableView, MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import type { LayerfsApi } from '../api.ts'
@@ -18,7 +17,7 @@ import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import { mountsOfProject } from './HomeCards.tsx'
 import { ProjectGrid, placeholderProject, type OpenWorkspace, useSessionLists, useSessionOrder } from './ProjectTable.tsx'
-import { commitTotal, commitTotalWords, orderProjects, type ProjectOrder, type StoreProject } from './store-page.ts'
+import { orderProjects, type ProjectOrder, type StoreProject } from './store-page.ts'
 import css from './StorePage.module.css'
 
 export interface StoreProjectsProps {
@@ -60,19 +59,11 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
     : orderProjects(rows, order, query)
   const sandboxes: readonly MachineSandbox[] = fleet?.sandboxes ?? []
   const mountsOf = (name: string) => mountsOfProject(sandboxes, stores, store.name, name, sandboxRuns)
-  const runningAll = names.reduce((a, n) => a + mountsOf(n).filter((m) => sandboxRuns(m.sandbox)).length, 0)
-  const commits = commitTotal(rows)
-  const summary = [
-    unread && !commits.commits ? t('spCommitsUnread')
-      : projects ? t(commitTotalWords(commits).key, { n: commitTotalWords(commits).n }) : null,
-    stored && stored > 0 ? bytes(stored) : null,
-    runningAll ? t('spRunningN', { n: String(runningAll) }) : null,
-  ].filter(Boolean).join(' · ')
   const place = (machine: string | null | undefined) => machine ?? '?'
   return (
     <div className={css.stack}>
       <div className={css.toolbar}>
-        <span className={css.muted}>{summary}</span>
+        <h2 className={css.ssTableTitle}>{t('tabProjects')}</h2>
         <span className={css.spacer} />
         {rows.length > 4 ? (
           <PageSearch>

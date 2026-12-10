@@ -15,20 +15,20 @@ const T = await import(pathToFileURL(join(out, 'host.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 const src = (p) => readFileSync(join(root, p), 'utf8')
 
-test('host tabs: a Mac (folders-only Sandboxes) has Workspaces, Stores, Machines, Files and Logs, never Sandboxes or Images', () => {
-  assert.deepEqual(T.hostTabs({ isolated: false, images: true, files: true, log: true }), ['overview', 'terminals', 'stores', 'machines', 'files', 'log'])
-  assert.deepEqual(T.hostTabs({ isolated: false, images: false, files: false, log: false }), ['overview', 'terminals', 'stores', 'machines'])
+test('host tabs: a Mac (folders-only Sandboxes) has Workspaces, Stores, Machines and Logs, never Sandboxes, Images or Files', () => {
+  assert.deepEqual(T.hostTabs({ isolated: false, images: true, log: true }), ['overview', 'terminals', 'stores', 'machines', 'log'])
+  assert.deepEqual(T.hostTabs({ isolated: false, images: false, log: false }), ['overview', 'terminals', 'stores', 'machines'])
 })
 
 test('host tabs: a Linux host (namespaces) adds Sandboxes, and Images when the CLI has them', () => {
-  assert.deepEqual(T.hostTabs({ isolated: true, images: true, files: true, log: true }), ['overview', 'terminals', 'sandboxes', 'images', 'stores', 'machines', 'files', 'log'])
-  assert.deepEqual(T.hostTabs({ isolated: true, images: false, files: true, log: true }), ['overview', 'terminals', 'sandboxes', 'stores', 'machines', 'files', 'log'])
+  assert.deepEqual(T.hostTabs({ isolated: true, images: true, log: true }), ['overview', 'terminals', 'sandboxes', 'images', 'stores', 'machines', 'log'])
+  assert.deepEqual(T.hostTabs({ isolated: true, images: false, log: true }), ['overview', 'terminals', 'sandboxes', 'stores', 'machines', 'log'])
 })
 
 test('page wiring: the host reads as This Mac with no power button, and its own tab bodies', () => {
   const page = src('src/client/machines/MachineDetail.tsx')
   assert.match(page, /const host = m\.platform === 'host'/)
-  assert.match(page, /hostTabs\(\{ isolated, images: hasImages, files: hasFiles, log: view\.features\?\.inspect\?\.sandboxLog === true && !!hostEnvironment\(view, m\) \}\)/)
+  assert.match(page, /hostTabs\(\{ isolated, images: hasImages, log: view\.features\?\.inspect\?\.sandboxLog === true && !!hostEnvironment\(view, m\) \}\)/)
   assert.match(page, /\{!host && power\}/)
   assert.match(page, /<HostWorkspaces /)
   assert.match(page, /<HostMachines /)

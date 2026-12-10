@@ -104,7 +104,7 @@ export function PageHead({ title, titleMono, intro, actions, crumbs, current, ic
   crumbs?: readonly CrumbStep[]
   current?: string
   icon?: ReactNode
-  iconTone?: 'danger' | undefined
+  iconTone?: 'danger' | 'accent' | undefined
   /** Next to the title (a state chip). */
   badge?: ReactNode
   headerProps?: Record<`data-${string}`, string | undefined> | undefined

@@ -265,10 +265,10 @@ test('isLowSpace uses strict 8% free threshold and guards null inputs', () => {
   assert.equal(M.isLowSpace(32, 100), false)
 })
 
-test('machineTabs puts Overview · Sandboxes · Images · Files · Log · Stores', () => {
-  assert.deepEqual(M.machineTabs({ images: true, files: true, log: true }), ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
-  assert.deepEqual(M.machineTabs({ images: false, files: true, log: true }), ['overview', 'sandboxes', 'files', 'log', 'stores'])
-  assert.deepEqual(M.machineTabs({ images: false, files: false, log: false }), ['overview', 'sandboxes', 'stores'])
+test('machineTabs puts Workspaces · Images · Log · Stores', () => {
+  assert.deepEqual(M.machineTabs({ images: true, log: true }), ['sandboxes', 'images', 'log', 'stores'])
+  assert.deepEqual(M.machineTabs({ images: false, log: true }), ['sandboxes', 'log', 'stores'])
+  assert.deepEqual(M.machineTabs({ images: false, log: false }), ['sandboxes', 'stores'])
 })
 
 test('Machine page locale keys match between en and zh with identical placeholders and clean copy', () => {
@@ -479,9 +479,9 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   // Low space warning banner + Images button
   assert.match(runHtml, /data-tone="warning"/)
   assert.ok(runText.includes('has only 5.4 GB free'))
-  // Tabs in order: Overview · Sandboxes · Images · Files · Log · Stores
+  // Tabs in order: Workspaces · Images · Log · Stores (no Overview or Files)
   const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
+  assert.deepEqual(tabKeys, ['sandboxes', 'images', 'log', 'stores'])
   assert.ok(!runText.includes('Worker log'))
   // The tab exposes the stopped count in its accessible name and hover details.
   assert.match(runHtml, /aria-label="[^"]*1 stopped unexpectedly[^"]*"/)

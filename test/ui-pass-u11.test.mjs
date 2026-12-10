@@ -194,7 +194,7 @@ test('NOTE 9: a machine tile and the Move picker give a machine\'s state in the 
   assert.equal(M.setupStateWord('broken', setupZh), '损坏', 'the Storage pages\' word')
   assert.equal(M.setupStateWord('blocked', setupZh), '受阻')
   assert.equal(M.setupStateWord('weird', setupZh), '未知', 'another word reads Unknown, never raw')
-  assert.match(src('src/client/storage/dialogs.tsx'), /\$\{storeStateWords\(m\.state \?\? 'unknown', t\)\}/)
+  assert.match(src('src/client/storage/dialogs.tsx'), /storeStateWords\(m\.state \?\? 'unknown', t\)/)
 })
 
 test('NOTE 10: a refused Start in StartFirst is a word on that machine\'s line with LayerFS\'s message as the tip; its Start is the action', async () => {

@@ -41,7 +41,7 @@ import { failureCause, failureKey, recentFailures, storageT, type FailureCause }
 import css from './logs.module.css'
 
 /** A pre-filtered open shows exactly the tagged calls: every other filter is cleared. */
-const fromRequest = (request: LogsRequest): Filters => ({ ...DEFAULT_FILTERS, writes: false, tag: request.tag, by: request.by })
+const fromRequest = (request: LogsRequest): Filters => ({ ...DEFAULT_FILTERS, writes: false, tag: request.tag, by: request.by, project: request.project ?? '' })
 
 interface Loaded {
   lines: LabeledLine[]

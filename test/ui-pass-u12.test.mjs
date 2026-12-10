@@ -500,7 +500,8 @@ test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R
   assert.match(table, /<PeekItem key=\{x\.sessionId\} icon=\{[^\n]*\} disabled=\{down\} onClick=\{\(\) => openSession\(x\.sessionId\)\}/)
   assert.match(table, /<Button variant="primary"[^\n]*disabled=\{down\} title=\{down \? t\('ovSessionBlocked'\)/)
   assert.match(table, /store: \{ name: s\.name, kind: s\.kind, state: s\.state \}/)
-  assert.match(src('src/client/storage/StorePage.tsx'), /<StoreProjects api=\{api\} store=\{\{ name: s\.name, kind: s\.kind, state: s\.state \}\}/)
+  // the Store page's own projects table has no session controls (Store page design, 2026-12-11)
+  assert.match(src('src/client/storage/StorePage.tsx'), /<StoreProjectRows s=\{s\}/)
 })
 
 test('R1 F3: New project offers a PostgreSQL Store only running, not-broken machines that run PostgreSQL Sandboxes', () => {

@@ -25,10 +25,9 @@ import { LogsPage, type LogsT } from '../logs/index.tsx'
 import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
 import { MachineDetail } from '../machines/MachineDetail.tsx'
-import { MachineWorkspaces } from './MachineWorkspaces.tsx'
+import { MachineWorkspaces, pickSandbox } from './MachineWorkspaces.tsx'
 import { NewSandboxDialog, machineSupportsNewSandbox, projectSupportsMachine } from '../machines/Sandboxes.tsx'
-import { canAddMachine, sandboxPlace, sandboxStores, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
-import { SandboxDetail } from '../machines/SandboxDetail.tsx'
+import { canAddMachine, sandboxPlace, sandboxStores, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { projectDialog } from '../projects/dialog.ts'
 import { takeStorageRequest, useStorageRequest } from '../projects/navigation.ts'
 import type { SetupModalT } from '../setup/locale.ts'
@@ -50,7 +49,7 @@ import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import type { StoreActions } from './StoreCard.tsx'
 import { PageReading } from './PaneBar.tsx'
 import { StorePage } from './StorePage.tsx'
-import { isTabId, underPage, type OverviewTab, type TabId } from './tabs.ts'
+import { isTabId, underPage, writeDetailTab, type OverviewTab, type TabId } from './tabs.ts'
 import type { PgCheck, ProjectSummary, StorageJob, StorageView, StoreRow } from './types.ts'
 import { useDoctorCount } from '../doctor/use-doctor-count.ts'
 import css from './Storage.module.css'
@@ -264,7 +263,15 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
   }
 
   // The machines board is the Overview's Machines tab: `machines` opens that tab.
-  const open = (id: TabId) => { if (id === 'machines') { setSection('machines'); history.open('overview') } else { if (id === 'overview') setSection('projects'); history.open(id) } }
+  // a Sandbox has no page of its own (page simplification, 2026-12-11): its machine's Workspaces tab, that Sandbox chosen
+  const open = (id: TabId) => {
+    if (id.startsWith('sandbox:')) {
+      const body = id.slice('sandbox:'.length)
+      const machine = body.slice(0, body.indexOf('/')) || sandboxes.find((b) => b.name === body.slice(body.indexOf('/') + 1))?.machine
+      if (machine) { pickSandbox(body.slice(body.indexOf('/') + 1)); writeDetailTab('machine', machine, 'sandboxes'); history.open(`machine:${machine}`); return }
+    }
+    if (id === 'machines') { setSection('machines'); history.open('overview') } else { if (id === 'overview') setSection('projects'); history.open(id) }
+  }
   openRef.current = open
   // A link from another page asked for a page: open it once.
   const request = useStorageRequest(api)
@@ -401,16 +408,6 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       key: `machine:${name}`, label: machineWord(name), id: `machine:${name}`, siblings: machineSiblings, ...(here ? {} : { go: () => openMachine(name) }),
     })
     if (id.startsWith('machine:')) return [root, sectionCrumb('machines', t('ovMachines')), machineCrumb(body, true)]
-    if (id.startsWith('sandbox:')) {
-      const name = body.slice(body.indexOf('/') + 1)
-      const beside: Sibling[] = sandboxes
-        .map((b) => ({
-          id: `sandbox:${b.machine ?? ''}/${b.name}`,
-          label: shortSandbox(b.name),
-          meta: [b.machine ? machineWord(b.machine) : null, sandboxPlace(b) ? t('jumpBound', { project: sandboxPlace(b) }) : null].filter(Boolean).join(' · ') || undefined,
-        }))
-      return [root, sectionCrumb('sandboxes', t('jumpSandboxes')), { key: id, label: shortSandbox(name), id, siblings: beside }]
-    }
     if (id.startsWith('store:') || id.startsWith('project:')) {
       const storeName = id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body
       const storeCrumb: Crumb = { key: `store:${storeName}`, label: storeName, id: `store:${storeName}`, siblings: storeSiblings }
@@ -504,9 +501,10 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
           ))} />
       )
     }
+    // a Sandbox tab kept from before (no Sandbox page now): its machine's Workspaces
     if (id.startsWith('sandbox:')) {
       const body = id.slice(8)
-      return <SandboxDetail refreshKey={pageRefresh} key={id} machine={body.slice(0, body.indexOf('/'))} name={body.slice(body.indexOf('/') + 1)} go={mc.go} />
+      return <SandboxRedirect machine={body.slice(0, body.indexOf('/'))} name={body.slice(body.indexOf('/') + 1)} open={open} />
     }
     if (id === 'overview') {
       return (
@@ -569,4 +567,10 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       {dialogs}
     </div>
   )
+}
+
+/** A Sandbox tab kept from before there was no Sandbox page: opens its machine's Workspaces, that Sandbox chosen. */
+function SandboxRedirect({ machine, name, open }: { machine: string, name: string, open: (id: TabId) => void }): ReactNode {
+  useEffect(() => { open(`sandbox:${machine}/${name}` as TabId) }, [machine, name]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
 }

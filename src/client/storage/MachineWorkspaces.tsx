@@ -6,7 +6,7 @@
  * terminal fills the right. A machine with no Sandbox yet shows the Sandbox
  * list's own empty state (and the ones being made).
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
@@ -23,6 +23,10 @@ import { isSessionWorkspace, type MountedWorkspace, type MountPlace, type MountW
 import { MountsView, usePoll, type ProjectMounts } from '../views/SandboxView.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import css from './Storage.module.css'
+
+/** The Sandbox a link asked for (a Sandbox has no page now): the machine's Workspaces tab chooses it once it shows. */
+let picked: string | null = null
+export function pickSandbox(name: string): void { picked = name }
 
 type SandboxAnswer = Omit<SandboxInfo, 'workspaces'> & { machine?: string | null, workspaces?: MountWorkspaceRow[] }
 
@@ -71,6 +75,16 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   const [focus, setFocus] = useState<string | null>(null)
   const reload = useCallback(() => setTick((n) => n + 1), [])
   const agentName = useCallback((id: string) => id, [])
+  // a Sandbox link: its newest Workspace chosen, and its group scrolled into view
+  useEffect(() => {
+    const want = picked
+    if (!want || !mounts.places) return
+    const place = mounts.places.find((p) => p.sandbox === want)
+    picked = null
+    if (!place) return
+    if (place.workspaces[0]) setFocus(place.workspaces[0].id)
+    requestAnimationFrame(() => document.querySelector(`[data-place="${CSS.escape(want)}"]`)?.scrollIntoView({ block: 'nearest' }))
+  }, [mounts.places])
 
   const placeActions = useCallback((box: string) => (
     <MoreMenu label={tm('sbListMore')}>

@@ -220,6 +220,12 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.headIcon[data-tone='accent'] {
+  border-color: var(--lf-tone-info-border);
+  background: var(--lf-tone-info-bg);
+  color: var(--lf-tone-info-fg);
+}
+
 .headIcon[data-tone='danger'] {
   border-color: var(--lf-tone-danger-border);
   background: var(--lf-tone-danger-bg);
