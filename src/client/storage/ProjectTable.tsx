@@ -36,7 +36,7 @@ import { runsOn } from '../projects/setup/model.ts'
 import { isHostName } from '../../shared/host-machine.ts'
 import { useProjectSessions, type ProjectSession } from '../projects/hooks.ts'
 import { formatSessionFailure } from '../projects/session-failure.ts'
-import { Card, FixAction, FixContext, MoreMenu, Peek, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, resolveFix } from '../ui/index.tsx'
+import { FixAction, FixContext, MoreMenu, Peek, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, resolveFix } from '../ui/index.tsx'
 import { useDeferredQuery, useQuery } from '../ui/use-query.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
@@ -143,7 +143,7 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
   }
   return (
     <div className={css.frame}>
-      <Card className={css.card}>
+      <div className={css.card}>
         <div ref={table} className={css.table} role="table" aria-label={label} data-store-column={showStore || undefined}>
           <div className={clsx(css.row, css.head)} role="row">
             <span role="columnheader">
@@ -163,7 +163,7 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
               onOpen={onOpen} onOpenWorkspace={onOpenWorkspace} onRemove={onRemove} onRestart={onRestart} arrived={arrived.has(r.key)} />
             ))}
         </div>
-      </Card>
+      </div>
       {peeked ? <ProjectPeek key={peeked.key} api={api} r={peeked} t={t} now={now} tick={tick} place={place} onOpen={onOpen} onOpenWorkspace={onOpenWorkspace}
         onClose={() => setPeek(null)} onMove={rows.length > 1 ? move : undefined} /> : null}
     </div>
@@ -375,20 +375,13 @@ export function EarlyCard({ r, t, now, onOpen }: { r: GridRow, t: StorageT, now:
  * first with "+N", and the tip names them all. Each name opens its page.
  */
 function WhereCell({ store, machines, t, onOpen }: { store: GridRow['store'], machines: NonNullable<GridRow['machines']>, t: StorageT, onOpen: (id: TabId) => void }): ReactNode {
-  const [first, ...more] = machines
+  // one line (design spec 2026-12-11): the Store; the machines it runs on are its tip (and the Peek's)
+  const tip = machines.length ? `${store.name} · ${t('ptRunsOn', { machines: machines.map((m) => m.label).join(', ') })}` : store.name
   return (
-    <span role="cell" className={clsx(css.colWhere, css.stack)}>
-      <button type="button" className={css.store} title={store.name} onClick={() => onOpen(`store:${store.name}`)}>
-        <StoreGlyph kind={store.kind} size={13} /><span className={css.ellipsis} data-flip-open={`store:${store.name}`}>{store.name}</span>
+    <span role="cell" className={css.colWhere}>
+      <button type="button" className={css.store} title={tip} onClick={() => onOpen(`store:${store.name}`)}>
+        <StoreGlyph kind={store.kind} size={14} /><span className={css.ellipsis} data-flip-open={`store:${store.name}`}>{store.name}</span>
       </button>
-      {first ? (
-        <span className={css.sub} title={more.length ? t('ptRunsOn', { machines: machines.map((m) => m.label).join(', ') }) : undefined}>
-          <button type="button" className={css.store} title={first.label} onClick={() => onOpen(`machine:${first.name}`)}>
-            <MachineGlyph platform={first.platform} os={first.os} size={12} /><span className={css.ellipsis} data-flip-open={`machine:${first.name}`}>{first.label}</span>
-          </button>
-          {more.length ? <span className={css.moreMachines}>{t('ptMoreMachines', { n: more.length })}</span> : null}
-        </span>
-      ) : null}
     </span>
   )
 }
@@ -490,38 +483,38 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
           </span>
         </span>
         {showStore ? <WhereCell store={store} machines={r.machines ?? []} t={t} onOpen={onOpen} /> : null}
-        <span role="cell" className={clsx(css.num, css.colActivity, css.stack)}>
+        {/* one line (design spec 2026-12-11): its sessions, else the Workspaces it is mounted as; the other count is the tip */}
+        <span role="cell" className={clsx(css.num, css.colActivity)}>
           {local == null
             ? <Pending t={t} width={64} />
-            : local.length === 0
-              ? <span className={css.muted}>{t('ptNoSessionsShort')}</span>
-              : (
-                <button type="button" className={css.cellLink} onClick={onPeek}
-                  title={active > 0 ? t('ptSessionsActive', { n: local.length, active }) : undefined}>
-                  <span>{local.length === 1 ? t('ptSessionsOne') : t('ptSessionsN', { n: local.length.toLocaleString() })}</span>
+            : local.length === 0 && mounts.length
+              ? (
+                <button type="button" className={css.cellLink} onClick={() => { const m = workspaceTarget(mounts); if (m && onOpenWorkspace) onOpenWorkspace(m); else onPeek() }}
+                  title={[t('ptNoSessionsShort'), running > 0 ? t('ptRunning', { n: running }) : null, ...mounts.map((m) => [m.name, shortSandbox(m.sandbox.name), m.branch].filter(Boolean).join(' · ')), workspaceTarget(mounts) && onOpenWorkspace ? t('ptOpenWorkspaceTip') : null].filter(Boolean).join('\n')}>
+                  <span>{mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })}</span>
                 </button>
-              )}
-          {mounts.length ? (
-            <button type="button" className={clsx(css.cellLink, css.sub)} onClick={() => { const m = workspaceTarget(mounts); if (m && onOpenWorkspace) onOpenWorkspace(m); else onPeek() }}
-              title={[running > 0 ? t('ptRunning', { n: running }) : null, ...mounts.map((m) => [m.name, shortSandbox(m.sandbox.name), m.branch].filter(Boolean).join(' · ')), workspaceTarget(mounts) && onOpenWorkspace ? t('ptOpenWorkspaceTip') : null].filter(Boolean).join('\n')}>
-              <span>{mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })}</span>
-            </button>
-          ) : null}
+              )
+              : local.length === 0
+                ? <span className={css.muted}>{t('ptNoSessionsShort')}</span>
+                : (
+                  <button type="button" className={css.cellLink} onClick={onPeek}
+                    title={[active > 0 ? t('ptSessionsActive', { n: local.length, active }) : null, mounts.length ? (mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })) : null].filter(Boolean).join(' · ') || undefined}>
+                    <span>{local.length === 1 ? t('ptSessionsOne') : t('ptSessionsN', { n: local.length.toLocaleString() })}</span>
+                  </button>
+                )}
         </span>
-        <span role="cell" className={clsx(css.num, css.colUpdated, css.stack)} title={updated ? when(updated.at) : undefined}>
+        <span role="cell" className={clsx(css.num, css.colUpdated)} title={updated ? `${when(updated.at)} · ${t(updated.via)}` : undefined}>
           {updated
-            ? <><span>{ago(updated.at, now, tt)}</span><span className={css.sub}>{t(updated.via)}</span></>
+            ? <span>{ago(updated.at, now, tt)}</span>
             : reading || local == null ? <Pending t={t} width={60} /> : <span className={css.muted}>—</span>}
         </span>
-        <span role="cell" className={clsx(css.num, css.colHistory, css.stack)}>
+        <span role="cell" className={clsx(css.num, css.colHistory)}
+          title={totals && totals.saves > 0 ? (totals.branches === 1 ? t('ptBranchesOne') : t('ptBranchesN', { n: totals.branches.toLocaleString() })) : undefined}>
           {totals
             ? totals.saves === 0
               // an imported or Init-only project has files on main, so not just "No commits" (UI pass)
               ? <span className={css.muted}>{totals.publications ? t('spNoCommits') : t('ptNoCommits')}</span>
-              : <>
-                <span>{totals.saves === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: totals.saves.toLocaleString() })}</span>
-                <span className={css.sub}>{totals.branches === 1 ? t('ptBranchesOne') : t('ptBranchesN', { n: totals.branches.toLocaleString() })}</span>
-              </>
+              : <span>{totals.saves === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: totals.saves.toLocaleString() })}</span>
             : reading ? <Pending t={t} width={68} /> : <span className={css.muted}>—</span>}
         </span>
         <span role="cell" className={clsx(css.num, css.colSize)}
@@ -534,7 +527,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
           {share != null ? <span className={css.share} aria-hidden="true"><span style={{ width: `${Math.max(share * 100, share > 0 ? 2 : 0).toFixed(1)}%` }} /></span> : null}
         </span>
         <span role="cell" className={css.actions}>
-          <MoreMenu label={t('projectActions', { name: p.name })}>
+          <MoreMenu className={css.more} label={t('projectActions', { name: p.name })}>
             {(close) => (
               <>
                 <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); openProject() }}>{t('ovOpen')}</MenuItemButton>

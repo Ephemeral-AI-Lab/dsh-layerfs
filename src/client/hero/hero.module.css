@@ -11,7 +11,7 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   max-width: 240px;
   height: 28px;
@@ -21,7 +21,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
@@ -44,7 +44,7 @@
 /* The failed read's one action, beside the chip (the menu stays available). */
 .retry {
   flex: none;
-  padding: 0 2px;
+  padding: 0 4px;
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -123,12 +123,12 @@
   flex-direction: column;
   gap: 8px;
   width: 260px;
-  padding: 8px 10px 10px;
+  padding: 8px 12px 12px;
 }
 
 .progressTitle {
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
 }
@@ -137,7 +137,7 @@
   position: relative;
   height: 4px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -147,7 +147,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 100%;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-label-secondary);
   transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
   transition: transform 0.3s ease;

@@ -35,7 +35,7 @@
 .session {
   display: flex;
   align-items: center;
-  gap: var(--dsh-sidebar-label-gap, 6px);
+  gap: var(--dsh-sidebar-label-gap, 8px);
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -166,7 +166,7 @@
   display: inline-flex;
   align-items: center;
   /* DSH: 24px buttons, -4px margins, 13px gap, so 5px between the boxes */
-  gap: 5px;
+  gap: 4px;
   margin-inline-start: calc(-1 * var(--hidden));
 }
 
@@ -230,13 +230,13 @@
 /* Sessions sit at the project's inset with an empty leading slot, so their
    titles line up under the project title. */
 .sessions {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .sessions > li + li {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 /* A session row's hover controls (Unpin when pinned, then More): the time or
@@ -245,14 +245,14 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-inline-end: 6px;
+  padding-inline-end: 8px;
 }
 
 .sessionActions {
   flex: none;
   display: none;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .sessionItem:hover .sessionActions,
@@ -265,7 +265,7 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -276,7 +276,7 @@
 }
 
 .sessionTime {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
@@ -434,8 +434,8 @@
 
 .emptyActions {
   display: flex;
-  gap: 6px;
-  padding: 2px var(--dsh-sidebar-row-padding, 12px) 4px;
+  gap: 8px;
+  padding: 4px var(--dsh-sidebar-row-padding, 12px) 4px;
 }
 
 /* B2: the pending-open status at the centre of the conversation pane. The
@@ -452,7 +452,7 @@
   z-index: 21;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   /* `left` at the pane centre leaves only the right half as the shrink-to-fit
      space at 390/430, so an auto width would wrap the one-line status there.
      The pill takes its own content width and stays one line; the cap still
@@ -468,7 +468,6 @@
   color: var(--dsw-alias-label-secondary, #666);
   font-size: 12px;
   line-height: 18px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   pointer-events: none;
 }
 
@@ -518,10 +517,10 @@
 .foldRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  margin: 2px 0 0;
-  padding: 6px var(--dsh-sidebar-row-padding, 12px);
+  margin: 4px 0 0;
+  padding: 8px var(--dsh-sidebar-row-padding, 12px);
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -570,7 +569,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
 }

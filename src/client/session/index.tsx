@@ -51,7 +51,7 @@ function RowMark({ sessionId, api, t }: { sessionId: string, api: LayerfsApi, t:
   // next answer. An unknown read with no project answer yet shows none.
   const project = ownership.state === 'project' || ownership.state === 'unknown' ? ownership.project : undefined
   if (!project) return null
-  return <span ref={mark} className={css.rowMark} title={t('inProject', { project })}><LayerfsGlyph size={11} /></span>
+  return <span ref={mark} className={css.rowMark} title={t('inProject', { project })}><LayerfsGlyph size={12} /></span>
 }
 
 export function registerSession(ctx: any, api: LayerfsApi): void {

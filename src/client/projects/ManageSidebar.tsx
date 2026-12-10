@@ -59,10 +59,8 @@ export function ManageSidebar({ t, data, onClose }: { t: ListT, data: SidebarDat
   return <Modal open headless onClose={onClose} title={t('sidebarTitle')} className={clsx(css.dialog, table.wide)}>
     <header className={css.head}>
       <div className={css.headRow}>
-        <span className={css.headTile} aria-hidden="true"><LayerfsGlyph size={18} /></span>
         <span className={css.headText}>
           <h2 className={css.title}>{t('sidebarTitle')}</h2>
-          <span className={css.sub}>{data.items && data.catalog ? t('shownOf', { shown: entries.filter((e) => e.shown).length, n: entries.length }) : t('sidebarSub')}</span>
         </span>
         <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')} onClick={onClose} />
       </div>

@@ -18,22 +18,23 @@ import { useAuthorWords } from './authors.tsx'
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
-/** One hue per family of Branches (the name up to its first digit or separator), from semantic state colors. */
+/**
+ * Lane colours: one accent and greys. main and the Branch in focus take the accent; every
+ * other family of Branches (the name up to its first digit or separator) one of three greys,
+ * so neighbouring lines still read apart by tone, label and position.
+ */
 const BOUGHS = [
-  'var(--dsw-alias-state-business-primary)',
-  'var(--dsw-alias-state-done-primary)',
-  'var(--lf-tone-warning-dot)',
-  'color-mix(in srgb, var(--lf-tone-success-dot) 45%, var(--dsw-alias-state-business-primary))',
-  'var(--lf-tone-danger-dot)',
-  'color-mix(in srgb, var(--lf-tone-warning-dot) 55%, var(--lf-tone-danger-dot))',
+  'var(--lf-tone-neutral-fg)',
+  'var(--lf-tone-neutral-dot)',
+  'color-mix(in srgb, var(--lf-tone-neutral-dot) 55%, var(--lf-tone-neutral-border))',
 ]
-const MAIN = 'var(--lf-tone-success-dot)'
-export const branchColor = (name: string): string => {
-  if (name === 'main') return MAIN
+const ACCENT = 'var(--lf-tone-info-dot)'
+export const branchColor = (name: string, focus?: string): string => {
+  if (name === 'main' || name === focus) return ACCENT
   const family = name.startsWith('dsh.') ? name : /^[A-Za-z]+/.exec(name)?.[0] ?? name
   let hash = 0
   for (const c of family) hash = (hash * 31 + c.charCodeAt(0)) | 0
-  return BOUGHS[Math.abs(hash) % BOUGHS.length]
+  return BOUGHS[Math.abs(hash) % BOUGHS.length]!
 }
 
 /**
@@ -226,6 +227,8 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   const touch = useSyncExternalStore(onTouchChange, touchNow, () => false)
   // Lines sit as far apart as the height allows, and spread further as the steps widen.
   const gap = laneGap(size.height, lanes, cam.k, touch)
+  /** The tree's own height: every lane at its resting gap, so no empty band sits above or below it. */
+  const fitHeight = Math.max(160, Math.ceil((AXIS + (lanes + 2 * MAIN_ROOM) * (touch ? GAP_TOUCH : GAP_MAX) + 28) / 4) * 4)
   const laneY = useCallback((lane: number) => (lane + Math.sign(lane) * MAIN_ROOM) * gap, [gap])
   const overflowY = Math.max(0, ((lanes + 2 * MAIN_ROOM) * gap + 28 - (size.height - AXIS)) / 2)
   const overflowRef = useRef(overflowY)
@@ -528,7 +531,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   return (
     <div className={css.map}>
       {controlsHost ? createPortal(controls, controlsHost) : controls}
-      <div className={clsx(css.graph, hover && css.pointing)} ref={host} tabIndex={0} aria-label={t('files_graphAria')}
+      <div className={clsx(css.graph, hover && css.pointing)} ref={host} tabIndex={0} aria-label={t('files_graphAria')} style={{ height: fitHeight }}
         onPointerDown={startDrag} onPointerMove={move} onPointerUp={endDrag} onPointerCancel={() => { drag.current = null }} onPointerLeave={() => setHover(null)}
         onKeyDown={(e) => {
           if ((e.target as Element).closest('[data-branch-tag]')) return
@@ -562,9 +565,9 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
             </defs>
           ) : null}
           <g transform={`translate(${-left},${cy})`} mask={reveal !== Infinity ? `url(#${maskId})` : undefined}>
-            {links.map((l) => <path key={l.key} className={clsx(l.publish ? css.publishPath : css.mergePath, lit && (dim(l.branch) ? css.dimmed : css.lit))} style={{ '--bough': branchColor(l.branch) } as CSSProperties} d={l.d} />)}
+            {links.map((l) => <path key={l.key} className={clsx(l.publish ? css.publishPath : css.mergePath, lit && (dim(l.branch) ? css.dimmed : css.lit))} style={{ '--bough': branchColor(l.branch, branch) } as CSSProperties} d={l.d} />)}
             {[false, true].map((live) => shapes.filter((s) => s.b.live === live).map((s) => (
-              <g key={s.b.name} data-branch={s.b.name} style={{ '--bough': branchColor(s.b.name) } as CSSProperties} className={clsx(css.bough, !s.b.live && css.dead, dim(s.b.name) && css.dimmed, (hover?.branch === s.b.name || branch === s.b.name) && css.hot)}>
+              <g key={s.b.name} data-branch={s.b.name} style={{ '--bough': branchColor(s.b.name, branch) } as CSSProperties} className={clsx(css.bough, !s.b.live && css.dead, dim(s.b.name) && css.dimmed, (hover?.branch === s.b.name || branch === s.b.name) && css.hot)}>
                 <path className={s.b.partial ? css.unloadedPath : css.forkPath} d={s.sprout} />
                 <path className={css.branchPath} d={s.run} />
                 {s.leaves ? <path className={css.leaves} d={s.leaves} /> : null}
@@ -585,11 +588,11 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
             })}
             {[...layout.buds.entries()].map(([id, names]) => {
               const r = layout.byId.get(id)!
-              return r.slot < first - 20 || r.slot > last + 20 ? null : <circle key={id} className={css.bud} style={{ '--bough': branchColor(names[0]) } as CSSProperties} cx={X(r.slot)} cy={laneY(laneOf(r.branch)) - 9} r={3} />
+              return r.slot < first - 20 || r.slot > last + 20 ? null : <circle key={id} className={css.bud} style={{ '--bough': branchColor(names[0], branch) } as CSSProperties} cx={X(r.slot)} cy={laneY(laneOf(r.branch)) - 9} r={3} />
             })}
             {tags.map(({ b, x, w, text }) => {
               if (x - left > size.width || x + w - left < 0) return null
-              const bough = branchColor(b.name)
+              const bough = branchColor(b.name, branch)
               return (
                 <g key={b.name} data-branch-tag={b.name} data-hit-height={tagHit} role="button" tabIndex={0} aria-label={t('files_openBranch', { name: text })}
                   className={clsx(css.branchTag, !b.live && css.dead, dim(b.name) && css.dimmed)} style={{ '--bough': bough, '--bough-ink': tagInk(bough, dark) } as CSSProperties}
@@ -606,7 +609,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
           </g>
         </svg>
         {hover ? (
-          <div className={css.tip} role="status" style={{ left: clamp(hover.x + 14, 4, Math.max(4, size.width - 330)), top: hover.y + 18 > size.height - 70 ? hover.y - 62 : hover.y + 18 }}>
+          <div className={css.tip} role="status" style={{ left: clamp(hover.x + 16, 4, Math.max(4, size.width - 332)), top: hover.y + 20 > size.height - 72 ? hover.y - 64 : hover.y + 20 }}>
             {hover.names ? <span>{t('files_emptyBranches', { count: hover.names.length, names: hover.names.map((n) => branchLabel(n, t)).join(', ') })}</span>
               : hover.row ? (
                 <>

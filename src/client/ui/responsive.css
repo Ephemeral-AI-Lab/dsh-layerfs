@@ -15,7 +15,7 @@
    window wider than 834px (a half-screen desktop window) keeps the desktop
    density. HistoryGraph.tsx's TOUCH_QUERY repeats this condition for script. */
 :root {
-  --lfs-tap: 30px;
+  --lfs-tap: 32px;
   --lfs-control-h: 30px;
   --lfs-row-h: 30px;
   /* The gap between two controls that share a row. Micro-spacing (4 px) is

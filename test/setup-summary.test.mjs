@@ -111,6 +111,8 @@ test('Settings names the platform rows machine types, not machines', async () =>
   assert.match(locale, /railMachines: 'Machine types'/)
   assert.match(locale, /railMachines: '机器类型'/)
   assert.match(locale, /canRunCount: '\{n\} of \{total\} types available'/)
-  assert.equal(locale.split('machineTypesNote: ').length, 3, 'the note in EN and ZH')
-  assert.match(readFileSync(new URL('../src/client/setup/SetupDialog.tsx', import.meta.url), 'utf8'), /<p className=\{dialog\.notice\} data-machine-types-note="">\{t\('machineTypesNote'\)\}<\/p>/)
+  // design spec: no explanatory paragraph under the section title, no purpose line under the dialog title
+  assert.doesNotMatch(locale, /machineTypesNote|purpose:/)
+  const dialog = readFileSync(new URL('../src/client/setup/SetupDialog.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(dialog, /machineTypesNote|headTile|dialog\.sub\b/)
 })
