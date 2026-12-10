@@ -49,4 +49,8 @@ export interface TraceCheckpoint {
   error?: { code: string, message: string }
   /** The host call that saved or referenced it, when traced. */
   op?: TraceOp
+  /** A fork's copy of a checkpoint its source session made (the source's id). */
+  inherited?: string
+  /** Its turn has ended (the conversation can be forked there). */
+  ended?: boolean
 }

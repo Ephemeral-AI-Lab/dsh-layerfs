@@ -1314,7 +1314,9 @@ test('a branched child base checkpoint carries the fork receipt, tagged with the
   const persistence = s.ctx.get('sessionPersistence')
   s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : name === 'sessionController' ? { fork: async () => ({ sessionId: 'child' }) } : undefined
   await s.branchAt('a', hex('d'), 1)
-  const [baseCheckpoint] = s.checkpoints('child')
+  // the inherited turn first (a copy marked with its source), then the child's own start
+  const [inherited, baseCheckpoint] = s.checkpoints('child')
+  assert.equal(inherited.kind, 'turn'); assert.equal(inherited.inherited, 'a'); assert.equal(inherited.commit, hex('d'))
   assert.equal(baseCheckpoint.kind, 'base')
   assert.equal(recorded.length, 1); assert.equal(recorded[0].sessionId, 'child')
   assert.equal(baseCheckpoint.receipt, recorded[0].id)
@@ -1498,7 +1500,7 @@ test('a branched child that already bound moves to a Branch forked at the checkp
   assert.equal(child.branch, S.branchOf('child', 1))
   assert.equal(child.state, 'bound'); assert.equal(child.ws, undefined); assert.equal(child.base, hex('d'))
   assert.deepEqual(child.from, { session: 'a', commit: hex('d'), turn: 1 })
-  assert.equal(s.checkpoints('child')[0].kind, 'base')
+  assert.deepEqual(s.checkpoints('child').map((c) => [c.kind, c.inherited ?? null]), [['turn', 'a'], ['base', null]])
 })
 
 // Quarry v2 FIX-LOG F21: a readiness read failing under host load interrupted a running team.

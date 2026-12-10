@@ -63,7 +63,7 @@ import { localPersistence, SessionStore } from './store.ts'
 import { sidecarMetadata } from './annotations.ts'
 import { promptDiff } from './prompt-diff.ts'
 import { normalizeKind } from '../../shared/trajectory.ts'
-import { trajectoryDetail, trajectoryReader, type TrajectoryInput, type TrajectoryWindowInput } from './trace.ts'
+import { inheritedReceipts, trajectoryDetail, trajectoryReader, type TrajectoryInput, type TrajectoryWindowInput } from './trace.ts'
 import { mayReadTail, tailFile, tailPageReader } from './trajectory-tail.ts'
 import { SessionRecords } from './records.ts'
 import { LayerfsRecords } from './record-store.ts'
@@ -531,6 +531,13 @@ export function apply(ctx: Context): void {
       if (!events) {
         events = await sessionEvents(id)
         invocations = Array.isArray(sidecar?.invocations) ? sidecar.invocations : []
+      }
+      // A fork's inherited turns carry its source's LayerFS calls (same tool call ids).
+      const source = sessions.forkSourceOf(id)
+      if (source && events?.length) {
+        const parent = await records.readSidecar(source, { cached: true }).catch(() => undefined)
+        const inherited = inheritedReceipts(events, parent?.invocations)
+        if (inherited.length) invocations = withReceiptMeta([...inherited, ...(invocations ?? [])], (sidecar as any)?.[RECEIPT_META])
       }
       return {
         sessionId: id,
