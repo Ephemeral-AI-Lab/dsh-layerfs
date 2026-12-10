@@ -305,3 +305,28 @@ test('24, 26/27, 38/40: a Store\'s machine row says why it can\'t be detached, c
   assert.doesNotMatch(machines, /project=\{s\.projects\[0\]/, 'no Sandbox named after an arbitrary project')
   assert.match(machines, /onCreated=\{\(input\) => setMade/)
 })
+
+test('28: Add machine says a taken name as it is typed and keeps Create off; the VM being made is not one of "your other VMs"', async () => {
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-a-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export { vmErrors, roomOf } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 'a.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'warning', packages: 'external' })
+    const A = await import(pathToFileURL(join(o, 'a.mjs')).href)
+    const dialog = src('src/client/machines/AddMachineDialog.tsx')
+    // the dialog's own rule, its types stripped
+    const live = new Function(`return (${dialog.match(/export const liveErrors = (\([^\n]+)/)[1].replace(/: FormErrors/g, '')})`)()
+    const machines = [{ name: 'lima1', platform: 'lima', cpus: 2, memory: 4 * 2 ** 30 }]
+    const form = { name: 'lima1', cpus: '2', memory: '4G', disk: '20G' }
+    assert.equal(live(A.vmErrors(form, machines)).name.key, 'errNameTaken')
+    assert.equal(live(A.vmErrors({ ...form, name: 'docker' }, machines)).name.key, 'errNameBuiltIn')
+    assert.deepEqual(live(A.vmErrors({ ...form, name: 'lima2', cpus: 'x' }, machines)), {}, 'a bad size waits for Create')
+    assert.match(dialog, /disabled=\{busy \|\| !!liveErrors\(errors\)\.name\}/)
+    // while lima2 is made it is listed: the room line and the name check use the others
+    assert.match(dialog, /const others = submitted \? view\.machines\.filter\(\(m\) => m\.name !== submitted\) : view\.machines/)
+    assert.match(dialog, /<RoomLine view=\{view\} machines=\{others\}/)
+    const making = [...machines, { name: 'lima2', platform: 'lima', cpus: 2, memory: 4 * 2 ** 30 }]
+    assert.equal(A.roomOf({ cpus: 8, memory: 16 * 2 ** 30, diskFree: null }, making.filter((m) => m.name !== 'lima2'), { cpus: 2, memory: null, disk: null }).others.count, 1)
+    // the keep-open note is its own line, not in the sticky actions row
+    assert.match(dialog, /\{busy && <p className=\{css\.muted\} role="status" data-keep-open="">/)
+  } finally { rmSync(o, { recursive: true, force: true }) }
+})
