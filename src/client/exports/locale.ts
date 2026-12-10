@@ -27,7 +27,8 @@ export const exportEn = {
   export_of: '{branch} @ {commit}',
   export_inspectorHead: 'Export latest {branch}',
   export_inspectorCommit: 'Export this version',
-  export_queued: 'Waiting for another export',
+  // the host reads the version's size and Commit before LayerFS copies (project-exports.ts): no other export is waited for
+  export_queued: 'Reading the version',
   export_prepare: 'Preparing',
   export_copy: 'Copying files',
   export_finalize: 'Finishing',
@@ -83,7 +84,7 @@ export const exportZh: typeof exportEn = {
   export_of: '{branch} @ {commit}',
   export_inspectorHead: '导出 {branch} 最新',
   export_inspectorCommit: '导出此版本',
-  export_queued: '排队中 · 等待另一个导出',
+  export_queued: '正在读取版本',
   export_prepare: '准备中',
   export_copy: '复制文件',
   export_finalize: '完成中',

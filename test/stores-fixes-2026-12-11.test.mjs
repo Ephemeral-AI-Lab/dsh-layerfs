@@ -177,3 +177,26 @@ test('13: the export dialog\'s version map keeps its controls in the map, not at
   assert.match(rule(src('src/client/exports/ExportDialog.module.css'), '.fill'), /contain:\s*layout/)
   assert.match(src('src/client/exports/ExportDialog.tsx'), /<ProjectHistory [^>]*className=\{css\.fill\}/)
 })
+
+test('35: an export reading its version says so, never "Waiting for another export" (no export waits for another)', async () => {
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-x-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export { ProjectExports } from './src/host/routes/project-exports.ts'\nexport { exportEn, exportZh } from './src/client/exports/locale.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 'x.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning', packages: 'external' })
+    const X = await import(pathToFileURL(join(o, 'x.mjs')).href)
+    const folder = mkdtempSync(join(tmpdir(), 'stores-export-'))
+    const asked = []
+    const pending = new Promise(() => {})
+    const host = { lfs: () => ({ project: { stats: async (p) => { asked.push(p); return pending } } }), emit: () => {}, log: () => {} }
+    const exports = new X.ProjectExports(host)
+    const job = exports.start({ project: 't4/todo', folder })
+    await new Promise((r) => setTimeout(r, 0))
+    // the one export, in its first phase, is reading its version (project stats) at once
+    assert.equal(job.phase, 'queued')
+    assert.deepEqual(asked, ['t4/todo'])
+    assert.equal(exports.list().exports.filter((j) => j.id !== job.id).length, 0)
+    assert.doesNotMatch(X.exportEn.export_queued, /another/i)
+    assert.doesNotMatch(X.exportZh.export_queued, /另一个/)
+    rmSync(folder, { recursive: true, force: true })
+  } finally { rmSync(o, { recursive: true, force: true }) }
+})
