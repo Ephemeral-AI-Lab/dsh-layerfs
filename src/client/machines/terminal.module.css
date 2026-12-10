@@ -47,12 +47,12 @@
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-bg-base);
   /* the agents' hues, as the project page's Workspaces tab draws them (views/sandbox.module.css) */
-  --lane-0: var(--dsw-alias-state-business-primary);
-  --lane-1: var(--dsw-alias-state-done-primary);
-  --lane-2: color-mix(in srgb, var(--lf-tone-warning-dot) 82%, var(--lf-tone-danger-dot));
-  --lane-3: color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, var(--lf-tone-success-dot));
-  --lane-4: color-mix(in srgb, var(--dsw-alias-state-done-primary) 55%, var(--lf-tone-danger-dot));
-  --lane-5: color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, var(--dsw-alias-label-tertiary));
+  --lane-0: var(--dsw-alias-label-secondary);
+  --lane-1: var(--dsw-alias-label-secondary);
+  --lane-2: var(--dsw-alias-label-secondary);
+  --lane-3: var(--dsw-alias-label-secondary);
+  --lane-4: var(--dsw-alias-label-secondary);
+  --lane-5: var(--dsw-alias-label-secondary);
 }
 
 .pane[data-active] {
