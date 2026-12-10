@@ -517,7 +517,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   const selection: HistorySelection | null = selected ? { branch: selectedBranch, commit: selected.id, head: selectedHead } : null
   const exportAction = !selection ? null
     : inspectorAction ? inspectorAction(selection)
-      : <ExportInline api={api} t={t} project={project} branch={selection.branch} commit={selection.commit} head={selection.head} />
+      : <ExportInline api={api} t={t} project={project} branch={selection.branch} label={branchLabel(selection.branch, t)} commit={selection.commit} head={selection.head} />
   useEffect(() => { if (selection) onSelectionChange?.(selection) }, [selection?.branch, selection?.commit, selection?.head])
   // The inspector card moves only on a user's pick or close (docs/specs/continuous-transitions.md, 5):
   // a deep link, a remount or Commits landing from a read show it in place.
