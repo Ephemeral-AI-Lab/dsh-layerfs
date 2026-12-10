@@ -5,8 +5,11 @@
  * packed bytes and what each recent save added. The first read of a long
  * history runs on the host; the page shows its progress and polls, drawing
  * the totals counted so far (`partial`) as they grow.
+ *
+ * Design spec 2026-12-11: no frames, cards or tiles; each block is a title,
+ * its numbers and its chart, separated by space. No captions: a figure's
+ * explanation is its tip. Nothing shows until the first answer.
  */
-import { SkeletonBar, SkeletonRows } from '../ui/Skeleton.tsx'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -18,7 +21,6 @@ import { LinkButton, LoadError, Loading, Refusal } from '../ui/index.tsx'
 import { exactBytes, exactCount } from './exact-count.ts'
 import type { StorageT } from './locale.ts'
 import { refusalLabels } from './parts.tsx'
-import { ratioText } from './measures.ts'
 import { StagedStorageFlow, ratioStep, type StorageStage } from './StorageVisuals.tsx'
 import type { ProjectStorageView } from './types.ts'
 import css from './StorageVisuals.module.css'
@@ -34,13 +36,11 @@ export interface ProjectStorageProps {
   tick: number
   /** Opens the owning Store's page. */
   onOpenStore: (store: string) => void
-  /** The headline (packed bytes, saves, ratio); off in the conversation's Stats tab. */
+  /** Formerly the headline (packed bytes, saves, ratio); the project's tab bar carries those now, so it is never drawn. */
   hero?: boolean
 }
 
-const ratio = (a: number, b: number): string | null => a > 0 && b > 0 ? ratioText(a / b) : null
-
-export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true }: ProjectStorageProps): ReactNode {
+export function ProjectStorage({ api, t, project, tick, onOpenStore }: ProjectStorageProps): ReactNode {
   const force = useRef(false)
   const q = useQuery(() => {
     const refresh = force.current
@@ -57,7 +57,8 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
   const recount = () => { force.current = true; q.reload() }
 
   if (q.error && !view) return <LoadError title={t('projectStorageFailed')} error={q.error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={q.reload} />
-  if (!view) return <div className={css.dashboard}><div className={css.facts}>{[0, 1, 2, 3].map((i) => <div key={i} className={css.fact}><SkeletonBar width="50%" height={9} /><SkeletonBar width="70%" height={16} /></div>)}</div><section className={css.panel}><SkeletonRows rows={3} label={t('loading')} /></section></div>
+  // nothing until the first answer: no ghost figures, no half-drawn chart (design spec 5.5)
+  if (!view) return <div className={css.dashboard} aria-busy="true"><span className={css.srOnly} role="status">{t('loading')}</span></div>
   const s = view.totals
   // read at once, before any save is counted
   const mainFact = <Fact label={t('psMainLatest')} value={view.main ? exactBytes(view.main.logical) : '—'}
@@ -80,12 +81,6 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
         </>
       ) : s ? (
         <>
-          {hero ? (
-            <div className={css.hero}>
-              <strong>{exactBytes(s.stored)}</strong>
-              <span>{t(view.partial ? 'psHeroSoFar' : 'psHero', { saves: exactCount(s.saves), ratio: ratio(s.commitLogical, s.stored) ?? '—' })}</span>
-            </div>
-          ) : null}
           <Flow t={t} totals={s} />
           <Share t={t} view={view} stored={s.stored} onOpenStore={onOpenStore} />
           <div className={css.facts}>
@@ -127,14 +122,14 @@ function Progress({ t, building, first }: { t: StorageT, building: NonNullable<P
 
 function Flow({ t, totals }: { t: StorageT, totals: NonNullable<ProjectStorageView['totals']> }): ReactNode {
   const stages: StorageStage[] = [
-    { label: t('psStageSnapshots'), caption: t('psStageSnapshotsCaption'), value: totals.commitLogical, tone: 'referenced' },
-    { label: t('psStageUnique'), caption: t('psStageUniqueCaption'), value: totals.canonical, tone: 'canonical' },
-    { label: t('psStagePacked'), caption: t('psStagePackedCaption', { bytes: exactBytes(totals.metadata) }), value: totals.stored, tone: 'stored' },
+    { label: t('psStageSnapshots'), value: totals.commitLogical },
+    { label: t('psStageUnique'), value: totals.canonical },
+    { label: t('psStagePacked'), value: totals.stored },
   ]
   return (
     <section className={css.panel} aria-label={t('psFlowTitle')}>
       <div className={css.panelHead}><h3>{t('psFlowTitle')}</h3></div>
-      <StagedStorageFlow t={t} stages={stages} label={t('psFlowTitle')}
+      <StagedStorageFlow stages={stages} label={t('psFlowTitle')}
         steps={[ratioStep(t, totals.commitLogical, totals.canonical, t('dedupeLabel'), t('dedupeNone')), ratioStep(t, totals.canonical, totals.stored, t('compressionLabel'))]} />
     </section>
   )
@@ -154,11 +149,11 @@ function Share({ t, view, stored, onOpenStore }: { t: StorageT, view: ProjectSto
       {store.refusal ? <Refusal error={store.refusal} labels={refusalLabels(t)} compact /> : total && pct !== null ? (
         <>
           <div className={css.share} role="img" aria-label={t('psShareAria', { project: name, pct })}>
-            <span style={{ width: `${pct}%`, background: 'var(--storage-stored)' }} />
+            <span style={{ width: `${pct}%` }} />
           </div>
           <div className={css.legend}>
-            <span><i style={{ background: 'var(--storage-stored)' }} /><b>{name}</b> {t('psShareThis', { bytes: exactBytes(stored), pct })}</span>
-            <span><i style={{ background: 'var(--dsw-alias-border-l2)' }} />{store.projects && store.projects > 1 ? t(store.projects === 2 ? 'psShareRestProject' : 'psShareRestProjects', { bytes: exactBytes(total - stored), n: store.projects - 1 }) : t('psShareRest', { bytes: exactBytes(total - stored) })}</span>
+            <span><i data-part="this" /><b>{name}</b> {t('psShareThis', { bytes: exactBytes(stored), pct })}</span>
+            <span><i data-part="rest" />{store.projects && store.projects > 1 ? t(store.projects === 2 ? 'psShareRestProject' : 'psShareRestProjects', { bytes: exactBytes(total - stored), n: store.projects - 1 }) : t('psShareRest', { bytes: exactBytes(total - stored) })}</span>
             <LinkButton onClick={() => onOpenStore(store.name)}>{t('viewStoreUsage')}</LinkButton>
           </div>
         </>
@@ -167,8 +162,9 @@ function Share({ t, view, stored, onOpenStore }: { t: StorageT, view: ProjectSto
   )
 }
 
+/** A label over its number; what the number counts is its tip, not a caption. */
 function Fact({ label, value, note }: { label: string, value: string, note: string }): ReactNode {
-  return <div className={css.fact}><span>{label}</span><strong>{value}</strong><span>{note}</span></div>
+  return <div className={css.fact} title={note}><span>{label}</span><strong>{value}</strong></div>
 }
 
 function Growth({ t, growth, saves }: { t: StorageT, growth: number[], saves: number }): ReactNode {
@@ -180,8 +176,7 @@ function Growth({ t, growth, saves }: { t: StorageT, growth: number[], saves: nu
       {growth.length > 1 ? (
         <>
           <svg className={css.growth} viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={t('psGrowthAria', { bytes: exactBytes(top), saves: exactCount(saves) })}>
-            <polygon className={css.growthArea} points={`0,96 ${points.join(' ')} 300,96`} fill="var(--storage-canonical)" fillOpacity=".08" />
-            <polyline className={css.growthLine} points={points.join(' ')} fill="none" stroke="var(--storage-canonical)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            <polyline className={css.growthLine} points={points.join(' ')} fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </svg>
           <div className={css.ends}><span>{t('psFirstSave')}</span><span><b>{exactBytes(top)}</b> {t('psAfterSaves', { saves: exactCount(saves) })}</span></div>
         </>
@@ -206,8 +201,8 @@ function Recent({ t, recent }: { t: StorageT, recent: ProjectStorageView['recent
             <span><b>{exactBytes(max)}</b> {t('psLargest')}</span>
             {recent.some((r) => r.via === 'merge') ? (
               <span className={css.legend}>
-                <span><i style={{ background: 'var(--storage-stored)' }} />{t('psSave')}</span>
-                <span><i style={{ background: 'var(--storage-canonical)' }} />{t('psMerge')}</span>
+                <span><i data-part="save" />{t('psSave')}</span>
+                <span><i data-part="merge" />{t('psMerge')}</span>
               </span>
             ) : null}
           </div>
@@ -216,7 +211,7 @@ function Recent({ t, recent }: { t: StorageT, recent: ProjectStorageView['recent
               <button key={r.id} type="button" className={css.barSlot} aria-label={describe(r)} aria-pressed={picked === r.id}
                 onMouseEnter={() => setPicked(r.id)} onFocus={() => setPicked(r.id)} onBlur={() => setPicked(null)}>
                 <span className={css.bar} data-merge={r.via === 'merge'}
-                  style={{ height: `${Math.max(3, r.stored / max * 100)}%`, '--storage-delay': `${300 + i * 20}ms` } as CSSProperties} />
+                  style={{ height: `${Math.max(4, r.stored / max * 100)}%`, '--storage-delay': `${300 + i * 20}ms` } as CSSProperties} />
               </button>
             ))}
           </div>

@@ -8,7 +8,7 @@ import { ago, bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { FixAction, FixContext, LinkButton, MoreMenu, resolveFix, usePressGuard } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
-import { blockedWords, brokenBlock, brokenWords, canUpgrade, compactWaitsFor, inHome, stoppedBlock, storeMachineStopped, storeStateWords, storeTip, storeWaitsFor } from './model.ts'
+import { blockedWords, brokenBlock, brokenWords, canMove, canUpgrade, compactWaitsFor, inHome, stoppedBlock, storeMachineStopped, storeStateWords, storeTip, storeWaitsFor } from './model.ts'
 export { brokenBlock, stoppedBlock }
 import { useMachinesMaybe } from '../machines/context.tsx'
 import type { MachineInfo } from '../machines/model.ts'
@@ -58,10 +58,12 @@ export function Location({ store: s, t, onMachine }: { store: StoreRow, t: Stora
  * (the host, then its attached machines), Edit connection…, Attach a
  * machine…, and Disconnect.
  */
-export function StoreMenu({ store: s, on, t, runningJob, onOpen }: {
+export function StoreMenu({ store: s, on, t, runningJob, onOpen, withMove }: {
   store: StoreRow, on: StoreActions, t: StorageT, machine?: string | undefined, runningJob?: boolean | undefined
   /** Home › Stores rows: Open (the Store page) first. */
   onOpen?: (() => void) | undefined
+  /** The Store page: Move to… (once a button of its head) first. */
+  withMove?: boolean | undefined
 }): ReactNode {
   const pg = s.kind === 'postgresql'
   const storeBlocked = storeWaitsFor(s, t, !!runningJob)
@@ -89,6 +91,7 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen }: {
         ) : (
           <>
             {open}
+            {withMove && inHome(s) ? <MenuItemButton disabled={!canMove(s) || !!runningJob} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)} data-store-move>{t('ssMoveTo')}</MenuItemButton> : null}
             {inHome(s)
               ? <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.push)}>{t('pushTo')}</MenuItemButton>
               : (

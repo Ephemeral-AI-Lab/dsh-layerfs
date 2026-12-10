@@ -53,20 +53,15 @@
   }
 }
 
-/* ---------- the list: one bordered box, a hairline between rows ---------- */
+/* ---------- the list: unframed (design spec 2026-12-11), one hairline under the headings, none between rows ---------- */
 
 .list {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-settings-card-fill);
-  /* clip, not hidden: the corners still clip, and the column headings can stick */
-  overflow: clip;
 }
-.row + .row {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+.row {
+  border-radius: var(--lf-radius-field);
 }
 
 .head {
@@ -77,11 +72,44 @@
   column-gap: 12px;
   min-width: 0;
   padding: 12px 16px;
+  border-radius: var(--lf-radius-field);
   cursor: pointer;
 }
 @media (hover: hover) {
   .head:hover {
     background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+/* a row's secondary controls (its ⋯, Copy) show on hover or focus, always on touch, and while a menu is open */
+.menuCell,
+.copy {
+  opacity: 0;
+  transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.head:focus-within .menuCell,
+.head:focus-within .copy,
+.head[data-peeked] .menuCell,
+.menuCell:has([aria-expanded='true']),
+.copy:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .head:hover .menuCell,
+  .head:hover .copy,
+  .line2:hover .copy {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .menuCell,
+  .copy {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menuCell,
+  .copy {
+    transition: none;
   }
 }
 .main {
@@ -383,9 +411,6 @@
   min-height: 28px;
   font-size: 14px;
 }
-.item + .item {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
 .projectItem {
   grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto);
 }
@@ -521,7 +546,6 @@
 .tile[aria-selected='true'] {
   background: var(--dsw-alias-settings-card-fill);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsw-elevation-soft);
 }
 .tile:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
@@ -556,9 +580,10 @@
   top: 0;
   z-index: 2;
   box-sizing: border-box;
-  height: 32px;
+  height: 40px;
+  margin-bottom: 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-settings-card-fill);
+  background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
@@ -577,7 +602,7 @@
   grid-template-areas: none;
   box-sizing: border-box;
   min-height: var(--lfs-list-row-height);
-  padding-block: 8px;
+  padding-block: 12px;
 }
 /* the old head's named areas place the toggle and the chevron; a table head places by column */
 .head[data-kind] > .main {
@@ -678,10 +703,9 @@
   gap: 4px;
   min-width: 0;
 }
-.address > .mono {
+.address > .dbName {
   min-width: 0;
   overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
   text-overflow: ellipsis;
 }
 .hostFailed {
@@ -825,7 +849,6 @@
   .tile[aria-selected='true'] {
     background: var(--dsw-alias-bg-layer-1);
     color: var(--dsw-alias-label-primary);
-    box-shadow: var(--dsw-elevation-soft);
   }
 
   .head[data-kind] {

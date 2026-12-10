@@ -1,8 +1,9 @@
-/* A project's storage: the staged flow (LayerFS Connect's staged-flow part of
-   storage.css), the Store share, the growth line and the per-save bars. The
-   measurement tones are component-local custom properties rebound to theme
-   aliases; hover sits under (hover:hover) and every animation settles under
-   prefers-reduced-motion. */
+/* A project's storage: the staged flow, the Store share, main's facts, the
+   growth line and the per-save bars. Design spec 2026-12-11: no frames, cards
+   or tiles; each block is a title, its numbers and its chart, separated by
+   space. Neutral grey marks with the one accent on the result (Packed, this
+   project's share, the line of packed bytes, the bar in focus). Hover sits
+   under (hover:hover) and every animation settles under prefers-reduced-motion. */
 
 .nums {
   font-variant-numeric: tabular-nums;
@@ -10,23 +11,27 @@
 
 .dashboard,
 .stagedFlow {
-  --storage-referenced: var(--dsw-alias-state-business-tertiary);
-  --storage-canonical: var(--dsw-alias-state-business-primary);
-  --storage-stored: var(--dsw-alias-state-done-primary);
-  --storage-metadata: var(--lf-tone-warning-dot);
-  --storage-overhead: var(--lf-tone-warning-dot);
-  --storage-free: var(--dsw-alias-border-l3);
-  --storage-canonical-ink: var(--dsw-alias-label-primary-bluish);
-  --storage-stored-ink: var(--dsw-alias-state-done-primary);
-  --storage-tint: color-mix(in srgb, var(--dsw-alias-state-business-primary) 5%, transparent);
-  --storage-stored-tint: color-mix(in srgb, var(--dsw-alias-state-done-primary) 6%, transparent);
+  --storage-accent: var(--lf-tone-info-dot);
+  --storage-mark: var(--dsw-alias-label-tertiary);
+  --storage-band: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  --storage-bar: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  --storage-track: var(--dsw-alias-border-l2);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .note {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .note strong {
@@ -34,20 +39,12 @@
   font-weight: 500;
 }
 
-.heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
 .dashboard {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 48px;
   min-width: 0;
+  padding-block: 24px 48px;
 }
 
 .dashboard :is(button, [role='button']):focus-visible {
@@ -55,62 +52,38 @@
   outline-offset: 2px;
 }
 
-/* ---------- headline ---------- */
-
-.hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-
-.hero strong {
-  font-size: 28px;
-  line-height: 34px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-
-.hero span {
-  font-size: 14px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* ---------- panels ---------- */
+/* ---------- blocks: a title, then its figures ---------- */
 
 .panel {
   min-width: 0;
-  padding: 20px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-base);
 }
 
 .panelHead {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 8px 12px;
 }
 
 .panelHead h3 {
   margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
 }
 
 .panelHead > span {
   margin-left: auto;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
+  gap: 48px;
 }
 
 /* ---------- progress ---------- */
@@ -119,10 +92,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px;
-  border-radius: var(--lf-radius-control);
-  background: var(--storage-tint);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -136,7 +106,7 @@
   height: 4px;
   overflow: hidden;
   border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-border-l2);
+  background: var(--storage-track);
 }
 
 /* spans the track and slides in from the left (--lfs-fill, 0 to 1): a transform,
@@ -145,7 +115,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--storage-canonical);
+  background: var(--storage-accent);
   transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
   transition: transform 400ms ease-out;
 }
@@ -154,33 +124,46 @@
 
 .share {
   display: flex;
-  height: 12px;
+  height: 8px;
   margin: 16px 0 12px;
   overflow: hidden;
   border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-border-l2);
+  background: var(--storage-track);
 }
 
 .share > span {
   height: 100%;
-  transform-origin: left;
-  animation: revealX 800ms ease-out both;
+  background: var(--storage-accent);
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  align-items: center;
+  gap: 8px 24px;
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .legend i {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   margin-right: 8px;
   border-radius: var(--lf-radius-mark);
+  background: var(--storage-track);
+}
+
+.legend i[data-part='this'] {
+  background: var(--storage-accent);
+}
+
+.legend i[data-part='save'] {
+  background: var(--storage-bar);
+}
+
+.legend i[data-part='merge'] {
+  background: var(--storage-mark);
 }
 
 .legend b {
@@ -188,12 +171,12 @@
   font-weight: 500;
 }
 
-/* ---------- facts ---------- */
+/* ---------- facts: a label over its number ---------- */
 
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
+  gap: 24px 48px;
 }
 
 .fact {
@@ -201,21 +184,19 @@
   min-width: 0;
   flex-direction: column;
   gap: 4px;
-  padding: 16px;
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-module-platform);
 }
 
 .fact > span {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .fact > strong {
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 24px;
+  line-height: 32px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary);
 }
 
 /* ---------- growth line ---------- */
@@ -224,43 +205,21 @@
   display: block;
   width: 100%;
   height: 96px;
-  margin-top: 16px;
+  margin-top: 24px;
   overflow: visible;
 }
 
 .growthLine {
-  animation: draw 1200ms ease-out both;
-  animation-delay: 300ms;
-}
-
-.growthArea {
-  animation: fadeIn 900ms ease-out both;
-  animation-delay: 600ms;
-}
-
-@keyframes draw {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
+  stroke: var(--storage-accent);
 }
 
 .ends {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .ends b {
@@ -273,10 +232,11 @@
 .summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  align-items: center;
+  gap: 4px 24px;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .summary b {
@@ -289,8 +249,7 @@
   height: 80px;
   align-items: flex-end;
   gap: 4px;
-  margin-top: 12px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: 24px;
 }
 
 .barSlot {
@@ -309,39 +268,30 @@
   display: block;
   width: 100%;
   border-radius: var(--lf-radius-mark) var(--lf-radius-mark) 0 0;
-  background: var(--storage-stored);
-  opacity: 0.6;
-  transform-origin: bottom;
-  animation: barGrow 500ms ease-out both;
-  animation-delay: var(--storage-delay, 0ms);
-}
-
-.barSlot[aria-pressed='true'] .bar {
-  opacity: 1;
+  background: var(--storage-bar);
 }
 
 .bar[data-merge='true'] {
-  background: var(--storage-canonical);
+  background: var(--storage-mark);
+}
+
+.barSlot[aria-pressed='true'] .bar {
+  background: var(--storage-accent);
 }
 
 @media (hover: hover) {
   .barSlot:hover .bar {
-    opacity: 1;
-  }
-}
-
-@keyframes barGrow {
-  from {
-    transform: scaleY(0);
+    background: var(--storage-accent);
   }
 }
 
 .tip {
-  min-height: 18px;
-  margin-top: 8px;
+  min-height: 20px;
+  margin-top: 12px;
   overflow: hidden;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -354,20 +304,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-@keyframes revealX {
-  from {
-    transform: scaleX(0);
-    opacity: 0;
-  }
-
-  to {
-    transform: scaleX(1);
-    opacity: 1;
-  }
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* ---------- the staged flow ---------- */
@@ -384,33 +322,34 @@
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .flowLabels > div > span {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .flowLabels i {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   margin-right: 8px;
   border-radius: 50%;
   corner-shape: round;
+  background: var(--storage-mark);
+}
+
+.stageLabel[data-result] i {
+  background: var(--storage-accent);
 }
 
 .flowLabels strong {
   font-size: 24px;
+  line-height: 32px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-
-.flowLabels small {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-primary);
 }
 
 .flowSvg {
@@ -421,124 +360,45 @@
   overflow: visible;
 }
 
-.flowPillar {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: stageGrow 600ms ease-out both;
-  animation-delay: var(--storage-delay, 0ms);
-}
-
-.stageLabel {
-  animation: stageEnter 450ms ease-out both;
-  animation-delay: var(--storage-delay, 0ms);
-}
-
-.stageUnknown {
-  color: var(--dsw-alias-label-tertiary);
-}
-
 .flowBand {
-  transform-box: fill-box;
-  transform-origin: left;
-  animation: revealX 600ms ease-out both;
-  animation-delay: var(--storage-delay, 0ms);
+  fill: var(--storage-band);
 }
 
-.flowStroke {
-  opacity: 0;
-  stroke-dasharray: 0.06 0.14;
-  animation: flowTravel 1100ms linear 2;
-  animation-delay: var(--storage-delay, 0ms);
+.flowPillar {
+  fill: var(--storage-mark);
 }
 
-@keyframes stageGrow {
-  from {
-    transform: scaleY(0);
-    opacity: 0;
-  }
+.flowPillar[data-result] {
+  fill: var(--storage-accent);
 }
 
-@keyframes stageEnter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes flowTravel {
-  0% {
-    stroke-dashoffset: 1;
-    opacity: 0;
-  }
-
-  20%,
-  80% {
-    opacity: 0.65;
-  }
-
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
+.flowLabels .stageUnknown {
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .flowSteps {
   display: grid;
   gap: 12px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--storage-stored-ink);
-  text-align: center;
-}
-
-.flowReplay {
-  display: flex;
-  justify-content: flex-end;
   margin-top: 12px;
-}
-
-.flowReplay button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .flowReplay button:hover {
-    color: var(--dsw-alias-label-primary);
-  }
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
 }
 
 /* ---------- responsive ---------- */
 
 @media (max-width: 600px) {
-  .panel {
-    padding: 16px;
-  }
-
   .flowLabels {
     gap: 8px;
   }
 
   .flowLabels strong {
     font-size: 18px;
-  }
-
-  .flowLabels > div > span {
-    font-size: 12px;
-  }
-
-  .flowLabels small {
-    font-size: 12px;
+    line-height: 24px;
   }
 
   .flowSteps {
     margin-inline: 0 !important;
-    font-size: 12px;
   }
 
   .flowSvg {
@@ -547,17 +407,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stageLabel,
-  .flowPillar,
-  .flowBand,
-  .flowStroke,
-  .share > span,
-  .growthLine,
-  .growthArea,
-  .bar {
-    animation: none;
-  }
-
   .track > span {
     transition: none;
   }
@@ -576,15 +425,11 @@
   }
 }
 
-/* A phone: the panels take the screen's width, the fact cards stack one per
-   row, and the pair never keeps two columns it cannot fit. */
+/* A phone: the figures stack one per row, and the pair never keeps two
+   columns it cannot fit. */
 @media (max-width: 640px) {
   .dashboard {
-    gap: 12px;
-  }
-
-  .panel {
-    padding: 16px;
+    gap: 32px;
   }
 
   .pair {
@@ -593,15 +438,6 @@
 
   .facts {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hero strong {
-    font-size: 24px;
-    line-height: 30px;
-  }
-
-  .ends {
-    font-size: 12px;
   }
 
   .tip {

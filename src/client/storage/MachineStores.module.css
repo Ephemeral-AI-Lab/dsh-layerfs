@@ -46,7 +46,6 @@
 .tile[aria-selected='true'] {
   background: var(--dsw-alias-settings-card-fill);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsw-elevation-soft);
 }
 /* A phone: the kind switch fills its row, so its two tiles cannot spill the
    page by their own padding; a long figure ends in an ellipsis instead. */

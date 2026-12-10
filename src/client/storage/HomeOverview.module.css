@@ -15,10 +15,9 @@
   --ov-warning: var(--lf-tone-warning-dot);
   --ov-danger: var(--lf-tone-danger-dot);
   --ov-radius-lg: 8px;
-  --ov-radius-sm: 6px;
+  --ov-radius-sm: 8px;
   --ov-panel-inset: 24px;
   --ov-tab-gap: 12px;
-  --ov-shadow: var(--dsw-elevation-soft);
   --ov-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   display: flex;
@@ -30,6 +29,14 @@
   font-size: 14px;
   line-height: 18px;
   color: var(--ov-ink-primary);
+}
+
+/* The tabs and, under them, the problem line: closer to each other than to the table. */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-panel-inset);
+  min-width: 0;
 }
 
 .link {

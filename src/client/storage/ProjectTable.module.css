@@ -1,19 +1,16 @@
 /* The shared project table (ProjectTable.tsx): Home › Projects and a
-   Store's Projects tab. A row per project (two lines: name over its newest
-   Commit), open to its sessions or its Sandboxes. The head row and the 20px
-   chevron match the Machines table's.
-   Hover affordances sit under @media (hover: hover). */
+   Store's Projects tab. A row per project (the name over its newest Commit;
+   every other cell one line), open to its sessions or its Sandboxes.
+   Unframed (design spec 2026-12-11): no card around it, one hairline under the
+   head and none between rows. Hover affordances sit under @media (hover: hover). */
 
-/* On the shared Card (ui.module.css), like the Machines table. */
 .frame {
   min-width: 0;
   container-type: inline-size;
 }
 
 .card {
-  /* clip, not hidden: the corners still clip, and the head row can stick */
-  overflow: clip;
-  padding: 0;
+  min-width: 0;
 }
 
 /* The row-menu track: 40px with a mouse, at least the tap size on touch
@@ -31,46 +28,12 @@
 /* Home adds Where: the Store over the machine it runs on. */
 .table[data-store-column] {
   grid-template-columns:
-    minmax(190px, 1.6fr) minmax(140px, 1.2fr) repeat(3, minmax(92px, 0.75fr)) minmax(68px, 0.55fr) var(--pt-menu);
-}
-
-/* A two-line cell: the value, and a smaller detail under it. */
-.stack {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0px;
-  min-width: 0;
-}
-
-.num.stack {
-  align-items: flex-end;
+    minmax(190px, 1.6fr) minmax(140px, 1fr) minmax(92px, 0.75fr) minmax(92px, 0.75fr) minmax(92px, 0.95fr) minmax(68px, 0.55fr) var(--pt-menu);
 }
 
 .colWhere {
-  align-items: flex-start;
-}
-
-.sub {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.sub .store {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.moreMachines {
-  flex: none;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
 }
 
 /* A value still being read: a quiet bar, not a dash that reads as "none". */
@@ -97,18 +60,14 @@
   grid-template-columns: subgrid;
 }
 
-.group + .group,
-.head + .group {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
 .row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 60px;
-  padding: 8px var(--lfs-list-inset);
+  min-height: var(--lfs-list-row-height);
+  padding: 12px var(--lfs-list-inset);
+  border-radius: var(--lf-radius-field);
   font-size: 14px;
   line-height: 20px;
   cursor: pointer;
@@ -125,13 +84,44 @@
   top: 0;
   z-index: 2;
   min-height: 0;
-  padding-block: 8px;
-  background: var(--dsw-alias-settings-card-fill);
+  padding-block: 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 0;
+  background: var(--dsw-alias-bg-base);
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;
   color: var(--dsw-alias-label-secondary);
   cursor: default;
+}
+
+/* The head's hairline is the only rule: a gap before the first row. */
+.head + .group {
+  margin-top: 8px;
+}
+
+/* The row's menu shows on hover or focus (always on touch), and while it is open. */
+.more {
+  opacity: 0;
+  transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.row:focus-within .more,
+.group[data-peeked] .more,
+.more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .row:hover .more {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
 }
 
 @media (hover: hover) {
@@ -406,17 +396,18 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* Overview uses compact two-line density with breathing room above the 720px fold. */
+/* Home: the same 72px rows. */
 .table[data-store-column] .group > .row {
   box-sizing: border-box;
   min-height: var(--lfs-list-row-height);
-  padding-block: 8px;
+  padding-block: 12px;
 }
 .table[data-store-column] .identity { gap: var(--lfs-list-name-gap); }
 .table[data-store-column] .name { font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .row {
+  .row,
+  .more {
     transition: none;
   }
 }
@@ -439,7 +430,6 @@
     text-align: start;
   }
 
-  .table .num.stack,
   .table .colSize {
     align-items: flex-start;
   }
@@ -628,11 +618,8 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 4px 12px;
-  min-height: 60px;
-  padding: 16px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-module-platform);
+  min-height: var(--lfs-list-row-height);
+  padding: 12px var(--lfs-list-inset);
 }
 
 .earlySep {

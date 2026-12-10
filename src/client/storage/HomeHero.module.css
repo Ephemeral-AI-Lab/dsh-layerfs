@@ -1,57 +1,6 @@
-/* Overview open header, quiet status line, notices & semantic multi-color underline tabs (docs/design/DESIGN-overview.md) */
+/* Home: the underline tabs, then one unframed problem line and its notices (design spec 2026-12-11: no hero card). */
 
-/* The head card: a soft accent glow in its top right over DSH's card fill, and a faint dot grid fading in from the right. */
-.hero {
-  --accent: var(--dsw-alias-state-business-primary);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  /* One height whatever the status line says: the lockup row and one status line. */
-  box-sizing: border-box;
-  min-height: 108px;
-  padding: 16px;
-  container-type: inline-size;
-  overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--lf-radius-card);
-  background:
-    radial-gradient(60% 140% at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
-    var(--dsw-alias-settings-card-fill);
-  isolation: isolate;
-}
-
-.hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image: radial-gradient(var(--dsw-alias-border-l3) 1px, transparent 1.2px);
-  background-size: 16px 16px;
-  -webkit-mask-image: linear-gradient(90deg, transparent 45%, black 100%);
-  mask-image: linear-gradient(90deg, transparent 45%, black 100%);
-  pointer-events: none;
-}
-
-@media (max-width: 480px) {
-  .hero {
-    /* the card's phone inset: 16 px on both sides (never a flush status row) */
-    padding: var(--lfs-space-4, 16px);
-  }
-}
-
-.heroTop {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "heading tools" "status tools";
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.heading,
 .status,
-.tools,
 .actions,
 .toolbar,
 .tabList,
@@ -60,59 +9,10 @@
   align-items: center;
 }
 
-.heading,
 .status,
 .toolbar,
 .actions {
   flex-wrap: wrap;
-}
-
-.heading {
-  grid-area: heading;
-  align-items: center;
-  gap: 8px 12px;
-  min-width: 0;
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
-}
-
-/* The LayerFS × DSH lockup that heads Home (the h1's visible face). */
-.lockup {
-  /* Brand inks: LayerFS's rail from the mark's one definition, and DeepSeek's blue. */
-  --lfs-ink: var(--lfs-dark);
-  --dsh-ink: #4D6BFE;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: clamp(24px, 2.4vw, 28px);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.word {
-  display: inline-flex;
-}
-
-.fs {
-  color: var(--lfs-ink);
-}
-
-.times {
-  margin: 0 4px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.fish {
-  display: inline-flex;
-  color: var(--dsh-ink);
 }
 
 .srOnly {
@@ -124,45 +24,16 @@
   white-space: nowrap;
 }
 
-/* Clean open status line with native semantic status dot colors. */
+/* What needs you: one unframed line under the tabs (a dot, the headline, why, the fix).
+   It wraps rather than cutting anything off. */
 .status {
-  grid-area: status;
-  flex-wrap: nowrap;
-  gap: 8px 8px;
+  gap: 8px 12px;
   min-width: 0;
-  height: 28px;
+  /* lines up with the table's first column */
+  padding-inline: var(--lfs-list-inset, 24px);
+  font-size: 14px;
+  line-height: 20px;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
-  white-space: nowrap;
-}
-
-/* A failed fix's refusal is the one thing allowed a second line. */
-.status:has(.refusal) {
-  flex-wrap: wrap;
-  height: auto;
-}
-
-/* What needs you, small: the signal and the reason in one tinted pill, cut to one line. */
-.alert {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 26px;
-  padding: 0 12px 0 8px;
-  border: 0.5px solid var(--lf-tone-warning-border);
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--lf-tone-warning-bg);
-}
-
-.alert[data-tone='danger'] {
-  border-color: var(--lf-tone-danger-border);
-  background: var(--lf-tone-danger-bg);
-}
-
-.when {
-  color: var(--dsw-alias-label-tertiary);
 }
 
 .signalWrap {
@@ -172,14 +43,10 @@
 }
 
 .headline {
-  flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
   font-weight: 400;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .status[data-alert] .headline {
@@ -187,108 +54,15 @@
   color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
 }
 
-/* The pill's link (a Store or machine name) is cut with an ellipsis inside
-   the pill, never by the pill's edge; the pill's tip holds the whole line. */
-.headline > :is(button, a) {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Why, beside the pill (finding P): quieter, and the first to give way. */
+/* Why, beside the headline (finding P): quieter. */
 .reason {
-  flex: 0 100 auto;
-  min-width: 4ch;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
+  min-width: 0;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.tools,
 .actions {
   gap: 8px;
-}
-
-/* Span the heading and status so the group centers against the whole card. */
-.tools {
-  grid-area: tools;
-  justify-self: end;
-  gap: 4px;
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  background: color-mix(in srgb, var(--dsw-alias-settings-card-fill) 72%, transparent);
-}
-
-.toolTextButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 12px;
-  font-size: 14px;
-  line-height: 18px;
-  white-space: nowrap;
-  color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
-}
-
-.toolSep {
-  flex: none;
-  width: 0.5px;
-  height: 16px;
-  margin: 0 4px;
-  background: var(--dsw-alias-border-l2);
-}
-
-/* Doctor's findings count: amber for warnings, red when a finding refuses calls. */
-.toolCount {
-  min-width: 16px;
-  padding: 4px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  background: var(--lf-tone-warning-bg);
-  color: var(--lf-tone-warning-fg);
-}
-
-.toolCount[data-tone='danger'] {
-  background: var(--lf-tone-danger-bg);
-  color: var(--lf-tone-danger-fg);
-}
-
-/* A narrow card keeps the tools as icons (their names stay as labels and tooltips). */
-@container (max-width: 900px) {
-  .toolText {
-    display: none;
-  }
-
-  .toolTextButton {
-    width: auto;
-    min-width: 30px;
-    padding: 0 4px;
-  }
-}
-
-.toolButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  padding: 0;
-  line-height: 1;
-  color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
 }
 
 .actionButton,
@@ -458,14 +232,13 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
 }
 
 .statusActions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 26px;
+  height: 32px;
   padding: 0 12px;
   font-size: 14px;
   line-height: 18px;
@@ -490,18 +263,18 @@
   border: 0.5px solid var(--lf-tone-danger-border);
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-danger-bg);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
+/* The other needs, under the line: the same unframed lines, no box and no rules. */
 .notices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   list-style: none;
   margin: 0;
-  padding: 0 16px;
-  border: 0.5px solid var(--ov-border, var(--dsw-alias-border-l2));
-  border-radius: var(--lf-radius-control);
-  background: var(--ov-surface, var(--dsw-alias-bg-layer-1));
-  box-shadow: var(--ov-shadow);
+  padding: 0 var(--lfs-list-inset, 24px);
 }
 
 .notice {
@@ -509,19 +282,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 8px 0;
-}
-
-.notice + .notice {
-  border-top: 0.5px solid var(--ov-border, var(--dsw-alias-border-l2));
 }
 
 .noticeTitle {
-  flex: 1 1 16rem;
   min-width: 0;
-  max-width: 65ch;
   font-size: 14px;
-  line-height: 18px;
+  line-height: 20px;
   color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
   overflow-wrap: anywhere;
 }
@@ -536,45 +302,6 @@
   .tabList::-webkit-scrollbar {
     display: none;
   }
-
-  /* a phone stacks the fix under the reason instead of cutting it */
-  .status {
-    flex-wrap: wrap;
-    height: auto;
-    gap: 8px;
-    margin-top: 4px;
-    padding-top: 12px;
-    border-top: 0.5px solid var(--ov-border, var(--dsw-alias-border-l2));
-  }
-
-  .headline {
-    flex: 1 1 0;
-    max-width: 100%;
-    line-height: 18px;
-  }
-
-  .statusActions {
-    flex: 1 1 100%;
-    margin-left: 0;
-    justify-content: flex-end;
-  }
-}
-
-/* Stack by card width: the sidebar can narrow Home even on a wide viewport. */
-@container (max-width: 520px) {
-  .heroTop {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "heading" "tools" "status";
-    grid-template-rows: 1fr auto 1fr;
-  }
-}
-
-/* a phone-width Home: the lockup steps down so it stays on one line */
-@media (max-width: 420px) {
-  .lockup {
-    gap: 8px;
-    font-size: 20px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -588,14 +315,14 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 4px 8px;
+  border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   cursor: pointer;
 }
 .dockerNotice::after {
@@ -614,10 +341,6 @@
   align-self: flex-start;
   box-sizing: border-box;
   max-width: min(100%, 64ch);
-  margin-top: 8px;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
@@ -625,20 +348,9 @@
 
 .storeActions { display: inline-flex; align-items: center; gap: inherit; flex-wrap: wrap; justify-content: flex-end; }
 
-/* Touch: the hero's tabs and tools are thumb targets; on a phone the tab strip
-   scrolls sideways instead of squeezing or stacking into two rows. */
+/* Touch: the tabs and the line's actions are thumb targets; on a phone the tab
+   strip scrolls sideways instead of squeezing or stacking into two rows. */
 @media (pointer: coarse), (max-width: 834px) {
-  .toolTextButton {
-    min-width: var(--lfs-tap, 44px);
-    height: var(--lfs-tap, 44px);
-  }
-
-  .toolButton {
-    width: var(--lfs-tap, 44px);
-    min-width: var(--lfs-tap, 44px);
-    height: var(--lfs-tap, 44px);
-  }
-
   .actionButton,
   .storeActions > button,
   .statusActions button {
@@ -666,9 +378,7 @@
 @media (max-width: 640px) {
   .toolbar {
     align-items: stretch;
-    /* The tabs' -0.5 px margin (their underline meets the bar's rule) eats half
-       a pixel of the row gap: the actions keep the coarse control gap, 8 px. */
-    row-gap: calc(var(--lfs-gap-control, 8px) + 0.5px);
+    row-gap: var(--lfs-gap-control, 8px);
   }
 
   .tabList {
@@ -688,10 +398,8 @@
   }
 }
 
-/* Coarse: the hero's two icon tools and the status actions get the coarse
-   control gap; fine keeps its deliberate 6 px cluster. */
+/* Coarse: the tab bar's actions get the coarse control gap. */
 @media (pointer: coarse), (max-width: 834px) {
-  .tools,
   .actions {
     gap: var(--lfs-gap-control, 8px);
   }

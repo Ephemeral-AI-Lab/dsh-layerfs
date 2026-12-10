@@ -1499,14 +1499,19 @@
 .ssSection { margin-bottom: 24px; }
 .ssSectionTitle { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .ssCount { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
-.spTable { border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-card); overflow: hidden; }
-.spHead, .spRow { display: grid; grid-template-columns: 1.4fr 2fr 1.2fr .8fr 32px; align-items: center; gap: 12px; padding: 12px 16px; }
+.spTable { min-width: 0; }
+.spHead, .spRow { display: grid; grid-template-columns: 1.4fr 2fr 1.2fr .8fr 32px; align-items: center; gap: 12px 32px; padding: 12px 24px; }
 /* nothing of this Store is open anywhere: no Open in column (a column of blanks says nothing) */
 .spTable[data-open='none'] .spHead, .spTable[data-open='none'] .spRow { grid-template-columns: 2fr 1.2fr .8fr 32px; }
-.spHead { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.spHead { margin-bottom: 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .spMark { display: inline-flex; flex: none; }
 .spIdent { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.spRow { border-top: 0.5px solid var(--dsw-alias-border-l2); font-size: 14px; }
+.spRow { box-sizing: border-box; min-height: var(--lfs-list-row-height); border-radius: var(--lf-radius-field); font-size: 14px; }
+/* a row's ›, × show on hover or focus (always on touch) */
+.spGo { opacity: 0; }
+:is(.spRow, .smMachine, .stRow):focus-within .spGo { opacity: 1; }
+@media (hover: hover) { :is(.spRow, .smMachine, .stRow):hover .spGo { opacity: 1; } }
+@media (hover: none) { .spGo { opacity: 1; } }
 .spName { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .spGo { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-control); }
 .spGo:focus-visible, .ssLink:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
@@ -1556,7 +1561,7 @@
 .stTile[data-tone='danger'] { border-color: var(--lf-tone-danger-border); background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
 .stIdent { grid-area: ident; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .stNameLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
-.stName { margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.stName { margin: 0; font-size: 18px; line-height: 28px; font-weight: 600; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 /* the head's state: a StateChip (dot and word, as machine and Sandbox rows) at the head's 14px */
 .stNameLine .stState { font-size: 14px; }
 .stSub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 14px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
@@ -1567,14 +1572,13 @@
 .stMetric .ssBar { width: 48px; }
 .stCheck { padding: 0; border: 0; background: none; font: inherit; color: var(--dsw-alias-state-business-primary); cursor: pointer; border-radius: var(--lf-radius-token); }
 .stCheck:focus-visible, .stTabLink:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
-.stTabs { margin-top: 4px; }
-.stPanel { margin-top: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-card); overflow: hidden; }
-.stPanel .spTable { border: 0; border-radius: 0; }
+.stTabs { margin-top: 24px; }
+/* unframed (design spec 2026-12-11): the tab's rows sit on the page */
+.stPanel { margin-top: 24px; }
 .spNum { font-variant-numeric: tabular-nums; }
-.stEmpty { margin: 0; padding: 20px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
+.stEmpty { margin: 0; padding: 24px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
 .stList { margin: 0; padding: 0; list-style: none; }
-.stRow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 14px; }
-.stRow + .stRow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.stRow { display: flex; align-items: center; gap: 12px; padding: 12px 24px; font-size: 14px; }
 .stRowMain { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .stChips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .stTabLink { padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-token); }
@@ -1582,11 +1586,11 @@
 @media (max-width: 760px) { .stHead { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tile ident' 'tile facts' 'actions actions'; } }
 
 /* Store page Machines tab (StoreMachines.tsx): each machine, then the Sandboxes using the Store there */
-.stPanelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
-.smGroup + .smGroup { border-top: 0.5px solid var(--dsw-alias-border-l2); }
-.smMachine { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 14px; font-weight: 500; }
+.stPanelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; }
+.smGroup + .smGroup { margin-top: 16px; }
+.smMachine { display: flex; align-items: center; gap: 12px; padding: 12px 24px; font-size: 14px; font-weight: 500; }
 .smMark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; color: var(--dsw-alias-label-secondary); }
-.smSandbox { padding-left: 48px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
-.smNone { margin: 0; padding: 0 16px 16px 48px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
+.smSandbox { padding-left: 56px; }
+.smNone { margin: 0; padding: 0 24px 16px 56px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
 .stTabLink { display: inline-flex; align-items: center; gap: 4px; }
 .stTabLink:disabled { cursor: default; opacity: .5; }
