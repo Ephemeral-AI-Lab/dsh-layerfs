@@ -554,8 +554,8 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
   return (
     <div ref={shellRef} className={css.shell}>
       <div className={css.navArea}>
-        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && (catalogRead.loading || doctor.loading))}
-          onRefresh={active === 'logs' ? undefined : active === 'overview' ? () => { refresh(); setChecks((n) => n + 1) } : refresh} add={add} onOpen={open} />
+        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
+          onRefresh={active === 'overview' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
       </div>
       {refusal}
       <div className={css.doctorBar}><DoctorOutcomeBar t={doctorT} /></div>
