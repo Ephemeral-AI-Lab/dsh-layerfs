@@ -202,7 +202,7 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
     <>
       <MountsView api={api} t={t} project={project} mounts={mounts} events={events} agentName={agentName}
         placeState={placeState} placeActions={placeActions} placeName={placeName} note={note}
-        onMount={openMount} focus={focus} branchName={branchName}
+        onMount={openMount} focus={focus} branchName={branchName} layoutKey={`project:${project}`} flush
         renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={mounts.reload} />} />
       {mounting && (
         <MountForProjectDialog project={project} onClose={closeMount} branchName={branchName}

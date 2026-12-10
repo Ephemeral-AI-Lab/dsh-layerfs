@@ -107,6 +107,8 @@ export interface TerminalPaneProps {
   agentName?: ((id: string) => string | undefined) | undefined
   /** ide: more entries for the ⋯ menu (the project page's Open on machine page). */
   moreItems?: ((dismiss: () => void) => ReactNode) | undefined
+  /** Shown in a split: the × only takes this view away (the Workspace stays mounted) and Close moves into ⋯. */
+  onHide?: (() => void) | undefined
   /** A session Branch (`dsh.<hex>`) by its chat's title (views/branch-label.ts). */
   branchName?: ((branch: string) => string | undefined) | undefined
   /** ide: the uncommitted count once known (the Workspaces list shows it on the Workspace's card). */
@@ -170,7 +172,7 @@ function useTick(on: boolean): number {
   return on ? now : Date.now()
 }
 
-export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount }: TerminalPaneProps): ReactNode {
+export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount, onHide }: TerminalPaneProps): ReactNode {
   const { t, tw, api, refusal, logsT } = useMachinesContext()
   const log = useWorkspaceLog(ws.ws)
   const pane = useSyncExternalStore(paneStore.subscribe, () => paneStore.get(ws.ws))
@@ -541,10 +543,21 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
                   {onOpenFiles && <MenuItemButton icon={<IconFolderCloseRegular size={14} />} onSelect={() => { dismiss(); onOpenFiles() }}>{t('wsCardFiles')}</MenuItemButton>}
                   <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { dismiss(); void navigator.clipboard?.writeText(ws.path).then(() => { flashCopied(); onAnnounce(t('termPathCopied')) }) }}>{t('termCopyPath')}</MenuItemButton>
                   {moreItems?.(dismiss)}
+                  {onHide && !own && (
+                    <MenuItemButton danger separatorBefore icon={<IconCloseOutlineRegular size={14} />} disabled={!canRun}
+                      onSelect={() => { dismiss(); void close() }} data-ws-close={ws.ws}>
+                      {t('termClose', { name })}
+                    </MenuItemButton>
+                  )}
                 </>
               )}
             </MoreMenu>
-            {!own && (
+            {onHide ? (
+              <Tooltip label={t('termHide', { name })}>
+                <Button size="sm" className={css.iconButton} aria-label={t('termHide', { name })} data-split-hide={ws.ws}
+                  icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); onHide() }} />
+              </Tooltip>
+            ) : !own && (
               <Tooltip label={t('termClose', { name })}>
                 <Button size="sm" className={css.iconButton} aria-label={t('termClose', { name })} disabled={!canRun}
                   icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />

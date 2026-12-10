@@ -179,6 +179,7 @@
   word-break: break-word;
 }
 
+.headFacts { margin-top: 6px; }
 .intro {
   margin: 4px 0 0;
   font-size: 13px;
@@ -475,6 +476,9 @@
   width: 14px;
   height: 14px;
 }
+
+/* a state as dot + word: a 7px dot in the word's colour (filled chips are for live activity and errors) */
+.chipMark { flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: currentColor; }
 
 .chipOp {
   min-width: 0;

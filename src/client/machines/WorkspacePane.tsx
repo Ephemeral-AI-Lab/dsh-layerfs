@@ -34,6 +34,8 @@ export interface PaneShare {
   report?: ((sandbox: string, workspaces: readonly WorkspaceInfo[]) => void) | undefined
   /** The pane's uncommitted count for a Workspace whose Sandbox read does not report one. */
   reportCount?: ((ws: string, n: number) => void) | undefined
+  /** In a split: take this Workspace's view away (it stays mounted). */
+  hide?: (() => void) | undefined
 }
 export const PaneShareContext = createContext<PaneShare>({})
 
@@ -83,7 +85,7 @@ export function WorkspacePane({ api, ws, place, agentName, onChanged }: { api: L
     <>
       <TerminalPane layout="ide" sandbox={info.name} ws={found} canRun={reachable} maximized={false} active={false}
         onFocus={() => {}} onMaximize={() => {}} onChanged={changed} onAnnounce={setAnnounce} track={tracks.get(found.ws)}
-        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount}
+        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount} onHide={share.hide}
         moreItems={place.machine ? (dismiss) => (
           <MenuItemButton onSelect={() => { dismiss(); openThere() }}>{place.host ? t('termOpenOnMachine') : t('termOpenOnSandbox')}</MenuItemButton>
         ) : undefined} />

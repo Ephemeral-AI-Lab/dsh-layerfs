@@ -93,12 +93,14 @@ export interface CrumbStep {
 }
 
 /** The head every page shares: optional crumbs, the icon and title block, and actions at the end. */
-export function PageHead({ title, titleMono, intro, actions, crumbs, current, icon, iconTone, badge, hideTitle, headerProps }: {
+export function PageHead({ title, titleMono, intro, facts, actions, crumbs, current, icon, iconTone, badge, hideTitle, headerProps }: {
   title: string
   titleMono?: boolean | undefined
   /** The title is for assistive technology only (the tab or panel around the page already shows it). */
   hideTitle?: boolean
   intro?: ReactNode
+  /** A second quiet line under the intro, aligned with the title (a machine's resources). */
+  facts?: ReactNode
   actions?: ReactNode
   /** Steps back, outermost first; `current` names the page itself after them. */
   crumbs?: readonly CrumbStep[]
@@ -122,6 +124,7 @@ export function PageHead({ title, titleMono, intro, actions, crumbs, current, ic
               {badge}
             </div>
             {intro && <p className={css.intro}>{intro}</p>}
+            {facts && <div className={css.headFacts}>{facts}</div>}
           </div>
         </div>
         {actions && <div className={css.toolbar}>{actions}</div>}
@@ -236,7 +239,7 @@ export function StateChip({ tone, label, live, dot, dashed, op, title, className
 } & Record<`data-${string}`, string | undefined>): ReactNode {
   return (
     <span {...rest} className={clsx(css.chip, className)} data-tone={tone} data-dashed={dashed || undefined} title={title}>
-      {live ? <span className={css.chipDot}><StatusDot state="ongoing" /></span> : null}
+      {live ? <span className={css.chipDot}><StatusDot state="ongoing" /></span> : dot ? <span className={css.chipMark} aria-hidden="true" /> : null}
       <span className={css.chipLabel}>{label}</span>
       {op && <span className={css.chipOp}>· {op}</span>}
     </span>
@@ -652,14 +655,14 @@ export function MenuSelect<V extends string>({ value, options, groups, shown, on
 }
 
 /** A `…` toolbar button opening a DSH `Menu` of `MenuItemButton` children. */
-export function MoreMenu({ label, disabled, children, className }: { label: string, disabled?: boolean, children: (close: () => void) => ReactNode, className?: string }): ReactNode {
+export function MoreMenu({ label, disabled, children, className, icon }: { label: string, disabled?: boolean, children: (close: () => void) => ReactNode, className?: string, /** The anchor's glyph in place of `…` (an add menu's +). */ icon?: ReactNode }): ReactNode {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
   return (
     <Menu open={open} onClose={close} align="end" portal autoFocus listClassName={clsx(tones.lfTone, css.menuTouch)}
       anchor={(
         <Button variant="ghost" size="sm" className={clsx(css.iconButton, className)} disabled={disabled} aria-label={label} title={label}
-          aria-haspopup="menu" aria-expanded={open} icon={<IconEllipsisOutlineRegular size={16} />}
+          aria-haspopup="menu" aria-expanded={open} icon={icon ?? <IconEllipsisOutlineRegular size={16} />}
           onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }} />
       )}>
       {children(close)}

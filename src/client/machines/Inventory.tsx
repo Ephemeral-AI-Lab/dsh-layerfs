@@ -11,7 +11,8 @@ import clsx from 'clsx'
 import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { FixContext, Meter, StateChip, refusalOf, resolveFix } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
-import { SandboxGlyph, StoreKindGlyph } from './icons.tsx'
+import { MountGlyph, SandboxGlyph, StoreKindGlyph } from './icons.tsx'
+import { openWorkspaceAt } from './SandboxTerminals.tsx'
 import { besideCreating, creatingOn, creationStore, needsSpace, phaseShare, phaseWords } from './images.ts'
 
 export { besideCreating, creatingOn } from './images.ts'
@@ -227,7 +228,10 @@ function StoreRows({ rows, menu, projects: named = true }: { rows: StoreLine[], 
   )
 }
 
-/** The board's Sandbox rows: name, slots and unified state component (the project only in the row's tooltip). */
+/** The most Workspaces listed under one Sandbox in a peek; the rest are a "N more" row to its Workspaces tab. */
+const PEEK_WORKSPACES = 5
+
+/** The board's Sandbox rows: name, state and its Workspaces under it (each opens in the machine's Workspaces tab). */
 function SandboxRows({ rows, machine, machineState: parentState, menus }: { rows: MachineSandbox[], machine: string, machineState: string, menus?: boolean | undefined }): ReactNode {
   const { t, tw, go } = useMachinesContext()
   return (
@@ -244,13 +248,36 @@ function SandboxRows({ rows, machine, machineState: parentState, menus }: { rows
               <span className={css.lineIcon} aria-hidden="true"><SandboxGlyph size={14} /></span>
               <span className={clsx(css.lineName, css.mono)}>{shortSandbox(b.name)}</span>
               <span className={css.lineMeta} />
-              {/* labelled: "1 of 16" alone does not say it counts mounted Workspaces */}
+              {/* its Workspaces are listed under it; a count only when they are not (none, or the list unread) */}
               <span className={css.lineSlots} title={b.workspaces != null ? t('slotsOfTitle', { n: String(b.workspaces), max: String(SANDBOX_CAPACITY) }) : undefined}>
-                {b.workspaces != null ? t('slotsOfWs', { n: String(b.workspaces), max: String(SANDBOX_CAPACITY) }) : ''}
+                {b.mounts?.length ? '' : b.mounts || b.workspaces === 0 ? t('peekNoWorkspaces') : b.workspaces != null ? t('slotsOfWs', { n: String(b.workspaces), max: String(SANDBOX_CAPACITY) }) : ''}
               </span>
               <SandboxState state={st} compact t={t} />
             </button>
             {menus && <span className={css.lineMenu}><SandboxRowMenu b={b} machine={machine} /></span>}
+            {b.mounts && b.mounts.length > 0 && (
+              <ul className={css.wsLines} aria-label={t('peekWorkspacesOf', { name: b.name })}>
+                {b.mounts.slice(0, PEEK_WORKSPACES).map((w) => (
+                  <li key={w.ws}>
+                    <button type="button" className={clsx(css.line, css.wsLine)} data-peek-workspace={w.ws}
+                      title={[w.name, w.branch, w.project].filter(Boolean).join(' · ')} aria-label={t('peekOpenWorkspace', { name: w.name })}
+                      onClick={() => { openWorkspaceAt(b.name, w.ws); go({ kind: 'sandbox', machine, name: b.name }) }}>
+                      <span className={css.lineIcon} aria-hidden="true"><MountGlyph size={12} /></span>
+                      <span className={css.lineName}>{w.name}</span>
+                      <span className={css.wsLineWhere}>{w.branch && w.branch !== w.name ? w.branch : w.project ?? ''}</span>
+                    </button>
+                  </li>
+                ))}
+                {b.mounts.length > PEEK_WORKSPACES && (
+                  <li>
+                    <button type="button" className={clsx(css.line, css.wsLine, css.wsMore)} onClick={() => go({ kind: 'sandbox', machine, name: b.name })}>
+                      <span />
+                      <span className={css.lineName}>{t('peekMoreWorkspaces', { n: String(b.mounts.length - PEEK_WORKSPACES) })}</span>
+                    </button>
+                  </li>
+                )}
+              </ul>
+            )}
           </li>
         )
       })}

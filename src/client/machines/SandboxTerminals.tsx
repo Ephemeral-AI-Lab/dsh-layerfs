@@ -40,6 +40,8 @@ const BOTTOM_PX = 24
 /** The chosen Workspace, per Sandbox, for this browser. */
 const PICK_KEY = 'dsh-layerfs:sandbox-workspace:'
 
+/** The Workspace last asked for in `sandbox` (`openWorkspaceAt`), if any. */
+export function pickedWorkspace(sandbox: string): string | null { return readPick(sandbox) }
 function readPick(sandbox: string): string | null {
   try { return localStorage.getItem(PICK_KEY + sandbox) } catch { return null }
 }

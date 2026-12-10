@@ -764,7 +764,15 @@ export class Projects {
   async sandboxes(key: string, query?: URLSearchParams) {
     const { key: project } = projectRef(key)
     const by = query?.get('by')
-    const rows = await pages((p) => this.lfs.workspace.list({ project, detail: true, ...(by ? { by } : {}), ...p }))
+    // each Sandbox's machine from sandbox.list --detail (workspace.list has none; a plain list names no machine): a PostgreSQL project's Workspaces may sit on several machines
+    const [rows, boxes] = await Promise.all([
+      pages((p) => this.lfs.workspace.list({ project, detail: true, ...(by ? { by } : {}), ...p })),
+      pages((p) => this.lfs.sandbox.list({ ...p, detail: true })).catch(() => [] as any[]),
+    ])
+    const machineOf = new Map<string, string>(boxes.flatMap((b: any) => {
+      const name = typeof b?.sandbox === 'string' && b.sandbox ? b.sandbox : typeof b?.name === 'string' ? b.name : ''
+      return name && typeof b?.machine === 'string' && b.machine ? [[name, b.machine] as [string, string]] : []
+    }))
     const grouped = new Map<string, any[]>()
     for (const row of rows as any[]) {
       const handle = typeof row?.workspace === 'string' ? row.workspace : ''
@@ -776,7 +784,7 @@ export class Projects {
         mounted_at: row.mounted_at, caller: row.caller ?? null, commands: row.commands ?? row.running ?? [], running: row.running ?? [],
       })
     }
-    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: name === HOST_ENVIRONMENT ? HOST_MACHINE : null }, workspaces, this.sessionOf, new Map()))
+    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: machineOf.get(name) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null) }, workspaces, this.sessionOf, new Map()))
   }
 
   /** The projects of the Workspaces `rows` list ({@link workspaceProjects}); none read when no row lists a Workspace. */

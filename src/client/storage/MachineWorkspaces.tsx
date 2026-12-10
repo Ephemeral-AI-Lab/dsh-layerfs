@@ -7,7 +7,7 @@
  * list's own empty state (and the ones being made).
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPlusOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
 import { useMachinesContext } from '../machines/context.tsx'
@@ -21,8 +21,10 @@ import { MoreMenu } from '../ui/index.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { isSessionWorkspace, type MountedWorkspace, type MountPlace, type MountWorkspaceRow } from '../views/model.ts'
 import { MountsView, usePoll, type ProjectMounts } from '../views/SandboxView.tsx'
+import { pickedWorkspace } from '../machines/SandboxTerminals.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import css from './Storage.module.css'
+import mcss from '../machines/machines.module.css'
 
 /** The Sandbox a link asked for (a Sandbox has no page now): the machine's Workspaces tab chooses it once it shows. */
 let picked: string | null = null
@@ -82,7 +84,10 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
     const place = mounts.places.find((p) => p.sandbox === want)
     picked = null
     if (!place) return
-    if (place.workspaces[0]) setFocus(place.workspaces[0].id)
+    // the Workspace the link named (a peek's Workspace row), else the newest
+    const named = pickedWorkspace(want)
+    const ws = place.workspaces.find((w) => w.id === named) ?? place.workspaces[0]
+    if (ws) setFocus(ws.id)
     requestAnimationFrame(() => document.querySelector(`[data-place="${CSS.escape(want)}"]`)?.scrollIntoView({ block: 'nearest' }))
   }, [mounts.places])
 
@@ -99,16 +104,34 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   ), [tm, mounts.infos, startDoctor])
   const placeEmpty = useCallback((box: string) => (
     <button type="button" className={css.placeMount} onClick={() => setMounting(box)} disabled={!mounts.infos[box]} data-place-mount={box}>
-      {tm('sbWorkspaceMount')}
+      <span className={mcss.mountRowLabel}><IconPlusOutlineRegular size={12} aria-hidden="true" />{tm('sbWorkspaceMount')}</span>
     </button>
   ), [tm, mounts.infos])
+
+  // the list's +: mount a Workspace in a Sandbox here, or make a new Sandbox (New Sandbox lives in this tab, not the page head)
+  const readable = names.filter((box) => mounts.infos[box])
+  const sideAdd = (
+    <MoreMenu label={tm('wsAdd')} icon={<IconPlusOutlineRegular size={14} />}>
+      {(dismiss) => (
+        <>
+          {readable.slice(0, 8).map((box) => (
+            <MenuItemButton key={box} onSelect={() => { dismiss(); setMounting(box) }} data-mount-in={box}>{tm('wsMountIn', { sandbox: box })}</MenuItemButton>
+          ))}
+          <MenuItemButton separatorBefore={readable.length > 0} icon={<IconPlusOutlineRegular size={14} />} disabled={!canCreate}
+            disabledReason={canCreate ? undefined : tm('sandboxAfterPower')} onSelect={() => { dismiss(); onCreate() }} data-new-sandbox-here={m.name}>
+            {tm('wsNewSandbox')}
+          </MenuItemButton>
+        </>
+      )}
+    </MoreMenu>
+  )
 
   // no Sandbox here yet: the Sandbox list's own empty state and the ones being made
   if (names.length === 0) return <SandboxesTab m={m} view={view} canCreate={canCreate} onCreate={onCreate} />
   const info = mounting ? mounts.infos[mounting] : undefined
   return (
     <div className={css.machineIde} data-machine-workspaces={m.name}>
-      <MountsView api={api} t={t} project="" mounts={mounts} events={[]} agentName={agentName} keepEmpty
+      <MountsView api={api} t={t} project="" mounts={mounts} events={[]} agentName={agentName} keepEmpty layoutKey={`machine:${m.name}`} sideAdd={sideAdd} flush placeGlyph="sandbox"
         placeActions={placeActions} placeEmpty={placeEmpty} focus={focus}
         emptyPane={<p className={css.machineIdeEmpty}>{tm('sbNoWorkspacesBody')}</p>}
         renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={reload} />} />

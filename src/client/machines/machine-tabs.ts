@@ -10,13 +10,14 @@ import type { SandboxSpace } from './space.ts'
 export type MachineTab = 'overview' | 'terminals' | 'sandboxes' | 'stores' | 'machines' | 'images' | 'files' | 'log'
 
 /**
- * The tabs a machine page has, in order (page simplification, 2026-12-11):
+ * The tabs a machine page has, in order (machine page redesign, 2026-12-11):
  * Workspaces (`sandboxes`: every Sandbox's Workspaces, first and default),
- * Images (Stage 1, not macOS host), Log (machine.log and machine supports
- * log), Stores. No Overview (its facts are the head line) and no Files.
+ * Stores, then Images (Stage 1, not macOS host). The machine's log is a
+ * dialog from its ⋯ menu, not a tab; no Overview (its facts are the head and
+ * the resources strip) and no Files.
  */
-export function machineTabs(has: { images: boolean, log: boolean }): MachineTab[] {
-  return ['sandboxes', ...(has.images ? ['images' as const] : []), ...(has.log ? ['log' as const] : []), 'stores']
+export function machineTabs(has: { images: boolean }): MachineTab[] {
+  return ['sandboxes', 'stores', ...(has.images ? ['images' as const] : [])]
 }
 
 /**

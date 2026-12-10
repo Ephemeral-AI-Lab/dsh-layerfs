@@ -276,7 +276,7 @@ function MachineRow({ m, view, peeked, onPeek, onOpen, onRemoving }: {
             <span className={css.blockSub} title={sub}>{sub}</span>
           </span>
         </span>
-        <span role="cell" className={css.fleetState}><MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} /></span>
+        <span role="cell" className={css.fleetState}><MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} dot /></span>
         <span role="cell" className={css.fleetMemory}><MemoryCell m={m} /></span>
         <span role="cell" className={css.fleetDisk}>
           {/* a blocked machine reports no disk: why it cannot run shows here */}

@@ -17,6 +17,7 @@ import { useMachinesContext } from './context.tsx'
 import type { MachinesKey } from './locale.ts'
 import { BUILT_IN, fixAction, fixRemoves, heldWords, inUse, machineState, opWords, supports, unreadableRecord, vmGone, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { pgStoresHere, pgSupportKey } from './notices.ts'
+import { useMachineStats } from './MachineStats.tsx'
 import css from './machines.module.css'
 
 export const RUNS_AS: Record<string, MachinesKey> = { docker: 'runsContainers', process: 'runsProcessesNotIsolated', namespaces: 'runsNamespacesCgroup' }
@@ -68,6 +69,8 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
   const isolated = m.backend === 'namespaces'
   // the host: one line when SQLite and PostgreSQL calls run in the same place (its own process)
   const sameCalls = host && !!p?.sqlite && p.sqlite === p.postgresql.store_calls
+  // the LayerFS its worker runs (no longer a chip over the Overview)
+  const version = useMachineStats(m).read?.stats?.worker?.version ?? view.layerfs ?? null
   return (
     <Card className={`${css.ovDetails} ${css.mdCompact}`} data-machine-details={m.name}>
       <header className={css.columnHead}>
@@ -78,6 +81,7 @@ export function MachineDetailsCard({ m, live, view, actions }: { m: MachineInfo,
       <div className={css.dtGrid}>
         <Group title={t(host ? 'ovGroupThisComputer' : 'ovGroupMachine')}>
           <Item label={t('platform')} title={p?.description ?? undefined}>{[kind(m.platform), p?.how ? pick(HOW, p.how) : null].filter(Boolean).join(' · ')}</Item>
+          {version ? <Item label="LayerFS">{version}</Item> : null}
           {/* readiness only when it is not ready here (the chips say the rest); an unreadable record names no platform: not known, not "not offered" */}
           {unreadable || vmGone(m) || !p || missing.length ? (
             <Item label={t('readiness')} tone={missing.length || vmGone(m) ? 'danger' : undefined} title={unreadable ? m.message ?? undefined : undefined}>

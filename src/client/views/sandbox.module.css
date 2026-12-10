@@ -330,3 +330,60 @@
   .press:active:not(:disabled) { transform: none; }
   .wsDot[data-state='running'], .item[data-fresh] { animation: none; }
 }
+
+/* Single / Split (machine page redesign, 2026-12-11) */
+.sideHead > .count { margin-inline-end: auto; }
+.layoutSwitch {
+  display: inline-flex;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-control);
+  overflow: hidden;
+}
+.layoutSwitch > button {
+  padding: 2px 8px;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.layoutSwitch > button + button { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
+.layoutSwitch > button[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.layoutSwitch > button:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+.split[data-split='2'] { grid-template-rows: minmax(0, 1fr); }
+.splitPane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+.splitPane:nth-child(odd) { border-inline-start: none; }
+.splitPane:nth-child(-n + 2) { border-top: none; }
+.splitPane[data-on] { box-shadow: inset 0 2px 0 var(--dsw-alias-state-business-primary); }
+/* three: the first takes the left column whole */
+.split[data-split='3'] > .splitPane:first-child { grid-row: span 2; }
+.split[data-split='3'] > .splitPane:nth-child(2) { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
+.split[data-split='3'] > .splitPane:nth-child(3) { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.item[data-in-split] { box-shadow: inset 2px 0 0 var(--dsw-alias-state-business-primary); }
+/* Inside a machine's tab: the page's own inset only, and the IDE sized to what is left under the head and tabs */
+.pageFlush { padding: 0; }
+.pageFlush .ide { height: max(360px, calc(100dvh - 250px)); }
+
+.placeMachine { flex: none; font-size: 12px; color: var(--dsw-alias-label-tertiary); white-space: nowrap; }
+.placeName:has(+ .placeMachine) { flex: 0 1 auto; }
+.placeMachine { margin-inline-end: auto; }
+/* a Sandbox's own glyph on a machine's page (the machine is the page): quiet, no brand tile */
+.placeGlyph { color: var(--dsw-alias-label-tertiary); }
+.placeGlyph { border-color: transparent; background: none; }

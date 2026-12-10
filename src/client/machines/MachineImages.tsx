@@ -10,14 +10,15 @@
  */
 import { PageSearch } from '../ui/PageSearch.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Checkbox, IconCopyOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, MenuItemButton, IconCopyOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
-import { Card, Refusal, Section, usePressGuard, touchField } from '../ui/index.tsx'
+import { Card, Meter, MoreMenu, Refusal, Section, usePressGuard, touchField } from '../ui/index.tsx'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import { useMachinesContext } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { onMac, useImageName, useRestartWorker, useSandboxImages } from './ImageMenu.tsx'
 import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
-import { agoWords, badgeHue, diskSegments, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, phaseShare, reasonWords, removable, type ImageLabel } from './images.ts'
+import { agoWords, badgeHue, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, phaseShare, reasonWords, removable, type ImageLabel } from './images.ts'
 import { useDiskLevel } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import { bytes, type DockerImage, type ImageLoad, type MachineInfo, type PruneAnswer, type ReadyImage, type SandboxImagesView } from './model.ts'
@@ -60,23 +61,31 @@ function Refused({ refused, names, machine, onLeave }: { refused: PruneAnswer['r
 export function ImagesTab({ m, taken = [], canCreate = false }: { m: MachineInfo, /** The machine's Sandbox names (New Sandbox suggests a free one). */ taken?: string[], canCreate?: boolean }): ReactNode {
   const images = useSandboxImages(m)
   const answer = images.data
-  // New Sandbox from a stored image's card: the dialog with that image preselected
+  // New Sandbox from a stored image's row: the dialog with that image preselected
   const [creating, setCreating] = useState<string | null>(null)
+  // this computer's Docker images: a dialog behind "Add from Docker", not a long list on the page
+  const [adding, setAdding] = useState(false)
   if (answer && (answer.stage !== 1 || answer.mode === 'host')) return null
   return (
     <div className={css.tabStack}>
-      <Card className={css.imgInventory}>
-        {answer && <ImagesDisk m={m} answer={answer} />}
-        <ImagesSection m={m} images={images} onCreate={canCreate ? setCreating : undefined} />
-      </Card>
-      {answer && <DockerSection m={m} images={images} />}
+      <ImagesSection m={m} images={images} onCreate={canCreate ? setCreating : undefined} onAdd={answer?.docker ? () => setAdding(true) : undefined} />
+      {adding && answer && <DockerDialog m={m} images={images} onClose={() => setAdding(false)} />}
       {creating && <NewSandboxDialog machine={m} taken={taken} image={creating} onClose={() => setCreating(null)} />}
     </div>
   )
 }
 
-/** The disk legend names this many images, then says how many more. */
-const LEGEND_MAX = 6
+/** "Add from Docker": this computer's Docker images not on the machine yet, with search and Copy (DockerSection), in a dialog. */
+function DockerDialog({ m, images, onClose }: { m: MachineInfo, images: Query<SandboxImagesView>, onClose: () => void }): ReactNode {
+  const { t } = useMachinesContext()
+  return (
+    <DialogFrame wide onClose={onClose} closeLabel={t('close')} title={t('imgAddTitle', { machine: m.name })} purpose={t('imgAddPurpose')}
+      icon={<IconDownloadOutlineRegular size={16} />} bodyClassName={css.imgAddBody}
+      footer={<Button variant="outline" onClick={onClose}>{t('close')}</Button>}>
+      <DockerSection m={m} images={images} bare />
+    </DialogFrame>
+  )
+}
 
 /** A repository's letter on its colour (the same colour every time for the same name). */
 function ImageBadge({ repo, bundle = false, off = false }: { repo: string, bundle?: boolean, off?: boolean }): ReactNode {
@@ -91,45 +100,6 @@ function ImageTitle({ label }: { label: ImageLabel }): ReactNode {
       <span className={css.imgRepo}>{label.repo}</span>
       {label.tags.map((tag) => <span key={tag} className={css.imgTagChip}>{tag}</span>)}
     </span>
-  )
-}
-
-/**
- * How much of the machine's data disk the stored images take, from
- * machine.stats (no read of its own): one segment per image, everything else
- * used, free; with what this computer's Docker still offers. Without the
- * disk's total it shows the images' size and free space alone.
- */
-function ImagesDisk({ m, answer }: { m: MachineInfo, answer: SandboxImagesView }): ReactNode {
-  const { t } = useMachinesContext()
-  const machineTitle = m.name
-  const nameOf = useImageName()
-  const disk = useDiskLevel(m)
-  const seg = diskSegments(answer.ready, disk.total, disk.free ?? answer.free)
-  const docker = answer.docker?.available ? answer.docker.images : null
-  const imagesBytes = answer.ready.reduce((sum, r) => sum + (r.size ?? 0), 0)
-  const hueOf = (r: ReadyImage) => (r.source === 'bundle' ? 'bundle' : String(badgeHue(imageLabel(nameOf(r), r.refs).repo)))
-  return (
-    <div className={css.imgDisk} data-images-disk>
-      <div className={css.imgDiskHead}>
-        <span className={css.imgDiskTitle}>{t('imgSpaceTitle', { machine: machineTitle })}</span>
-        <span className={css.imgDiskSub}>{seg ? t('imgSpaceOf', { images: bytes(imagesBytes), total: bytes(seg.total) }) : bytes(imagesBytes)}</span>
-        <span className={css.columnSpacer} />
-        {docker && <span className={css.imgDiskSub}>{t(onMac() ? 'imgDockerMoreMac' : 'imgDockerMoreHost', { n: String(docker.length), usable: String(docker.filter((r) => r.usable).length) })}</span>}
-      </div>
-      {seg && (
-        <div className={css.imgDiskBar} role="img" aria-label={t('imgSpaceBar', { images: bytes(seg.imagesBytes), rest: bytes(seg.rest), free: bytes(seg.free) })}>
-          {answer.ready.map((r, i) => <span key={r.id} data-hue={hueOf(r)} style={{ width: `${(seg.images[i]?.share ?? 0) * 100}%` }} title={`${nameOf(r)} ${bytes(r.size)}`} />)}
-          <span data-part="rest" style={{ width: `${(seg.rest / seg.total) * 100}%` }} />
-        </div>
-      )}
-      <div className={css.imgDiskLegend}>
-        {answer.ready.slice(0, LEGEND_MAX).map((r) => <span key={r.id} className={css.imgLegendItem} title={nameOf(r)}><i data-hue={hueOf(r)} /><span className={css.imgLegendName}>{nameOf(r)}</span> {bytes(r.size)}</span>)}
-        {answer.ready.length > LEGEND_MAX && <span>{t('imgLegendMore', { n: String(answer.ready.length - LEGEND_MAX) })}</span>}
-        {seg && <span><i data-part="rest" />{t('imgSpaceRest', { size: bytes(seg.rest) })}</span>}
-        {(seg ? seg.free : answer.free) != null && <span>{t('imgSpaceFree', { size: bytes(seg ? seg.free : answer.free) })}</span>}
-      </div>
-    </div>
   )
 }
 
@@ -189,7 +159,7 @@ function BuildHint(): ReactNode {
  * here follow, dimmed, with why. Copying needs a machine that answers now; a
  * stopped machine or an outdated worker shows the list without Copy.
  */
-function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxImagesView> }): ReactNode {
+function DockerSection({ m, images, bare = false }: { m: MachineInfo, images: Query<SandboxImagesView>, /** Inside a dialog: no card of its own, the dialog's title stands for the section's. */ bare?: boolean }): ReactNode {
   const { t, tw, refusal } = useMachinesContext()
   const machineTitle = m.name
   const answer = images.data
@@ -199,11 +169,11 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
   if (!answer?.docker) return null
   const title = t(onMac() ? 'imgDockerTitleMac' : 'imgDockerTitleHost', { machine: machineTitle })
   if (!answer.docker.available) {
+    const off = <p className={css.muted}>{t(answer.docker.reason === 'not-installed' ? 'noteDockerMissing' : 'noteDockerOff', { machine: machineTitle })}</p>
+    if (bare) return off
     return (
       <Card className={css.block}>
-        <Section title={title} className={css.imagesSection}>
-          <p className={css.muted}>{t(answer.docker.reason === 'not-installed' ? 'noteDockerMissing' : 'noteDockerOff', { machine: machineTitle })}</p>
-        </Section>
+        <Section title={title} className={css.imagesSection}>{off}</Section>
       </Card>
     )
   }
@@ -254,23 +224,26 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
       </li>
     )
   }
-  return (
-    <Card className={css.block}>
-      <Section title={title} count={answer.docker.images.filter((r) => r.usable).length} className={css.imagesSection}
-        actions={(
-          <span className={css.imgTools}>
-            {total > 6 && (
-              <PageSearch>
-                <Input value={query} placeholder={t('imgSearchPlaceholder')} aria-label={t('imgSearch')} className={clsx(touchField, css.imgSearch)} onChange={(e) => setQuery(e.target.value)} />
-              </PageSearch>
-            )}
-            <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>
-          </span>
-        )}>
-        {/* Above the list: the list scrolls, so a hint below it would sit over
-            the rows it clips (their boxes extend past the scrollport). */}
-        <BuildHint />
-        {total === 0
+  const tools = (
+    <span className={css.imgTools}>
+      {total > 6 && (
+        bare
+          ? <Input value={query} placeholder={t('imgSearchPlaceholder')} aria-label={t('imgSearch')} className={clsx(touchField, css.imgSearch)} onChange={(e) => setQuery(e.target.value)} autoFocus />
+          : (
+            <PageSearch>
+              <Input value={query} placeholder={t('imgSearchPlaceholder')} aria-label={t('imgSearch')} className={clsx(touchField, css.imgSearch)} onChange={(e) => setQuery(e.target.value)} />
+            </PageSearch>
+          )
+      )}
+      <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>
+    </span>
+  )
+  const body = (
+    <>
+      {/* Above the list: the list scrolls, so a hint below it would sit over
+          the rows it clips (their boxes extend past the scrollport). */}
+      <BuildHint />
+      {total === 0
           ? <MachineEmpty compact icon={<SandboxGlyph size={20} />} title={t('imgDockerEmpty', { machine: machineTitle })}
               action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
           : usable.length + unusable.length === 0
@@ -279,23 +252,46 @@ function DockerSection({ m, images }: { m: MachineInfo, images: Query<SandboxIma
             : <ul className={css.imgList} aria-label={title}>{usable.map(row)}{unusable.map(row)}</ul>}
         {!canCopy && <p className={css.muted}>{t('imgCopyNeedsRunning', { machine: machineTitle })}</p>}
         {error != null && <Refusal error={error} labels={refusal} compact className={css.errorText} />}
+    </>
+  )
+  if (bare) {
+    return (
+      <div className={css.imgAddInner} data-docker-images={m.name}>
+        <div className={css.imgAddTools}>
+          <span className={css.muted}>{t('imgAddCount', { n: String(answer.docker.images.filter((r) => r.usable).length) })}</span>
+          <span className={css.columnSpacer} />
+          {tools}
+        </div>
+        {body}
+      </div>
+    )
+  }
+  return (
+    <Card className={css.block}>
+      <Section title={title} count={answer.docker.images.filter((r) => r.usable).length} className={css.imagesSection} actions={tools}>
+        {body}
       </Section>
     </Card>
   )
 }
 
 /**
- * The images stored on the machine, as cards (each Sandbox names its own on
- * its card): badge, name and tags, where it came from, the machine default,
- * its size, the Sandboxes using it and when one last started from it, and
- * Remove on an unused copied one. Rendered only at Stage 1 and when the
- * machine runs images (not the macOS host machine).
+ * The images stored on the machine (machine page redesign, 2026-12-11): one
+ * line saying what the images take and what is free, with "Remove unused"
+ * (the Free space dialog, the unused ones checked) and "Add from Docker";
+ * then one table: the image (badge, name and tags, the machine default, where
+ * it came from and the Sandboxes using it), when one last started from it,
+ * its size, and its ⋯ (New Sandbox from this image, Remove). A bundled image
+ * that is not the default while another bundled one is reads "earlier LayerFS
+ * build" and is quieter. Rendered only at Stage 1 and when the machine runs
+ * images (not the macOS host machine).
  */
-export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images: Query<SandboxImagesView>, /** New Sandbox from an image (its Id); absent where no Sandbox can be made here. */ onCreate?: ((image: string) => void) | undefined }): ReactNode {
+export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, images: Query<SandboxImagesView>, /** New Sandbox from an image (its Id); absent where no Sandbox can be made here. */ onCreate?: ((image: string) => void) | undefined, /** Add from Docker (the dialog); absent where this computer's Docker is not asked. */ onAdd?: (() => void) | undefined }): ReactNode {
   const { t, tw, refusal, pruneImages } = useMachinesContext()
   const machineTitle = m.name
   const nameOf = useImageName()
   const answer = images.data
+  const disk = useDiskLevel(m)
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [refused, setRefused] = useState<PruneAnswer['refused']>([])
@@ -310,17 +306,37 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
   const rows = answer?.ready ?? []
   const names = new Map(rows.map((r) => [r.id, nameOf(r)]))
   const now = Date.now()
+  const imagesBytes = rows.reduce((sum, r) => sum + (r.size ?? 0), 0)
+  const free = disk.free ?? answer?.free ?? null
+  const unused = rows.filter((r) => removable(r) && r.sandboxes <= 0 && r.state !== 'busy')
+  const unusedBytes = unused.reduce((sum, r) => sum + (r.size ?? 0), 0)
+  const defaultBundled = rows.some((r) => r.source === 'bundle' && answer?.default === r.id)
+  const earlier = (r: ReadyImage) => r.source === 'bundle' && answer?.default !== r.id && defaultBundled
   const remove = async (id: string) => {
     setRemoving(id); setError(null); setRefused([])
     try { setRefused((await pruneImages(m.name, [id])).refused) } catch (e) { setError(e) } finally { setRemoving(null); images.reload() }
   }
   return (
     <section className={css.imgStored} aria-label={t('imagesOnMachine', { machine: machineTitle })} data-images-stored>
-      <div className={css.tabToolbar}>
-        <span className={css.imgStoredTitle}>{t('imagesOnMachine', { machine: machineTitle })}</span>
-        {answer && <span className={css.muted}>{rows.length}</span>}
+      <div className={css.imgHead} data-images-disk>
+        <span className={css.imgHeadText}>
+          <strong>{bytes(imagesBytes)}</strong> {t('imgHeadIn', { machine: machineTitle })}
+          {free != null ? <span className={css.muted}> · {t('imgSpaceFree', { size: bytes(free) })}</span> : null}
+        </span>
+        {disk.total != null && free != null && disk.total > 0 ? (
+          <Meter share={(disk.total - free) / disk.total} label={t('diskUse')} className={css.imgHeadMeter} />
+        ) : null}
         <span className={css.columnSpacer} />
-        {answer && !stopped && rows.some(removable) && <Button variant="outline" size="sm" onClick={() => setFreeing(true)}>{t('freeSpaceItem')}</Button>}
+        {answer && !stopped && unused.length > 0 && (
+          <Button variant="outline" size="sm" icon={<IconTrashOutlineRegular size={12} />} onClick={() => setFreeing(true)} data-remove-unused>
+            {t('imgRemoveUnused', { size: bytes(unusedBytes) })}
+          </Button>
+        )}
+        {onAdd && (
+          <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAdd} data-add-from-docker>
+            {t('imgAddFromDocker')}
+          </Button>
+        )}
       </div>
       {!answer
         ? images.error != null
@@ -335,30 +351,37 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
             : answer.stale
               ? <MachineError error={answer.stale} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
               : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: machineTitle })}
-                  action={<Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
-          : (() => {
-            const largest = Math.max(1, ...rows.map((r) => r.size ?? 0))
-            return (
-              <ul className={css.imgList}>
+                  action={onAdd ? <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAdd}>{t('imgAddFromDocker')}</Button>
+                    : <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
+          : (
+            <Card className={css.imgTable}>
+              <div className={clsx(css.imgTr, css.imgTh)} aria-hidden="true">
+                <span />
+                <span>{t('imgColImage')}</span>
+                <span>{t('imgColLastUsed')}</span>
+                <span className={css.imgNum}>{t('imgColSize')}</span>
+                <span />
+              </div>
+              <ul className={css.imgRows} aria-label={t('imagesOnMachine', { machine: machineTitle })}>
                 {rows.map((r) => {
                   const bundle = r.source === 'bundle'
+                  const old = earlier(r)
                   const label = bundle ? { registry: '', repo: names.get(r.id) ?? '', tags: [] } : imageLabel(names.get(r.id) ?? r.name, r.refs)
                   const ago = agoWords(r.lastUsed, now)
-                  const canRemove = !stopped && removable(r) && r.sandboxes <= 0 && r.state !== 'busy'
+                  const inUse = Math.max(0, r.sandboxes)
+                  const canRemove = !stopped && removable(r) && inUse <= 0 && r.state !== 'busy'
+                  const whyNot = !removable(r) ? t('imgRemoveBundled') : inUse > 0 ? t('inUseBy', { n: String(inUse) }) : stopped ? t('imagesStoppedNote', { machine: machineTitle }) : r.state === 'busy' ? t('imgStateBusy') : undefined
+                  const origin = old ? t('imgEarlierBuild') : t(bundle ? (answer.default === r.id ? 'imgThisBuild' : 'imgBundled') : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')
                   return (
-                    <li key={r.id} className={clsx(css.imgRow, css.imgStoredRow)} data-stored-image={names.get(r.id)} title={[...r.refs, r.id].join('\n')}>
-                      <ImageBadge repo={label.repo} bundle={bundle} />
+                    <li key={r.id} className={css.imgTr} data-stored-image={names.get(r.id)} data-earlier={old || undefined} title={[...r.refs, r.id].join('\n')}>
+                      <ImageBadge repo={label.repo} bundle={bundle} off={old} />
                       <span className={css.imgRowMain}>
                         <span className={css.imgStoredName}>
                           <ImageTitle label={label} />
                           {answer.default === r.id && <span className={css.imgDefault}>{t('imgDefault')}</span>}
                         </span>
                         <span className={css.imgRowSub}>
-                          {t(bundle ? 'imgBundled' : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')}
-                          {' · '}
-                          {t('imgFactSandboxes')} {Math.max(0, r.sandboxes)}
-                          {' · '}
-                          {t('imgFactLastUsed')} {ago ? tw(ago) : t('imgNever')}
+                          {origin} · {inUse > 0 ? t(inUse === 1 ? 'imgUsedByOne' : 'imgUsedBy', { n: String(inUse) }) : t('imgUnused')}
                         </span>
                         {r.state && (
                           <span className={clsx(css.imgRowSub, css.imgWarn)} data-image-state={r.state}
@@ -367,29 +390,31 @@ export function ImagesSection({ m, images, onCreate }: { m: MachineInfo, images:
                           </span>
                         )}
                       </span>
-                      <span className={css.imgRowSize}>
-                        <span>{bytes(r.size)}</span>
-                        <span className={css.imgSizeBar} aria-hidden="true"><span style={{ width: `${Math.max(2, ((r.size ?? 0) / largest) * 100)}%` }} /></span>
-                      </span>
-                      <span className={clsx(css.imgRowAction, css.imgStoredActions)}>
-                        {onCreate && r.usable && (
-                          <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={() => onCreate(r.id)} data-new-sandbox-image={names.get(r.id)}>
-                            {t('newSandbox')}
-                          </Button>
-                        )}
-                        {canRemove && (
-                          <Button variant="ghost" size="sm" icon={<IconTrashOutlineRegular size={12} />} disabled={removing !== null} onClick={() => void remove(r.id)}
-                            className={css.imgRemove} data-remove-image={names.get(r.id)}>
-                            {removing === r.id ? t('imageRemoving') : t('imageRemove')}
-                          </Button>
-                        )}
+                      <span className={css.imgRowSub}>{ago ? tw(ago) : t('imgNever')}</span>
+                      <span className={css.imgNum}>{bytes(r.size)}</span>
+                      <span className={css.imgRowMenu}>
+                        <MoreMenu label={t('imgRowMenu', { image: names.get(r.id) ?? r.id })}>
+                          {(close) => (
+                            <>
+                              <MenuItemButton icon={<IconPlusOutlineRegular size={14} />} disabled={!onCreate || !r.usable}
+                                disabledReason={!r.usable ? t('imgCannotRun', { reason: tw(reasonWords(r.reason)) }) : !onCreate ? t('sandboxAfterPower') : undefined}
+                                onSelect={() => { close(); onCreate?.(r.id) }} data-new-sandbox-image={names.get(r.id)}>
+                                {t('imgNewSandboxFrom')}
+                              </MenuItemButton>
+                              <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} disabled={!canRemove || removing !== null} disabledReason={canRemove ? undefined : whyNot}
+                                onSelect={() => { close(); void remove(r.id) }} data-remove-image={names.get(r.id)}>
+                                {removing === r.id ? t('imageRemoving') : t('imageRemove')}
+                              </MenuItemButton>
+                            </>
+                          )}
+                        </MoreMenu>
                       </span>
                     </li>
                   )
                 })}
               </ul>
-            )
-          })()}
+            </Card>
+          )}
       {answer && (
         <div className={css.imgStoredFoot}>
           {status === 'outdated'

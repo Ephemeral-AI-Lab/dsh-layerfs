@@ -22,14 +22,14 @@ test('P1-4: MachineDetail opens on the tab bar for all machines (head in Overvie
   assert.doesNotMatch(detail, /\{docker && machineHead\}/, 'PageHead must not be docker-only above TabBar')
   assert.doesNotMatch(detail, /m\.platform !== 'docker' && tab !== 'overview'/, 'persistent PageHead removes non-docker notice power fallback')
   assert.doesNotMatch(detail, /data-docker=/, 'factRow must not special-case docker')
-  // the head (name, kind, free disk, count) is the Overview's, for every machine; the other tabs keep the whole page,
-  // and the machine's state, power and ⋯ menu stay at the tab bar's end on every tab
-  // a machine's head line tops every tab (no Overview tab); the host keeps its Overview's head (page simplification, 2026-12-11)
-  assert.match(detail, /<Page label=\{name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{!host \? <div className=\{css\.ovHead\} data-machine-head=\{m\.name\}>\{machineHead\}<\/div>\s*: tab !== 'overview' && <h1 className=\{css\.srOnly\}>\{hostTitle\}<\/h1>\}\s*<TabWarnings/,
-    'the head line, then the tab bar, opens every machine page')
+  // a machine's head (name, state, Start/Stop and ⋯ next to the name) and its resources top every tab; the host keeps its Overview's head
+  // and its controls at the tab bar's end (machine page redesign, 2026-12-11)
+  assert.match(detail, /<Page label=\{name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{!host \? \(\s*<div className=\{css\.ovHead\} data-machine-head=\{m\.name\}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{machineHead\}\s*<\/div>\s*\)\s*: tab !== 'overview' && <h1 className=\{css\.srOnly\}>\{hostTitle\}<\/h1>\}\s*<TabWarnings/,
+    'the head (with its resources line), then the tab bar, opens every machine page')
   assert.match(detail, /<\/TabWarnings>\s*\{banners\}/, 'machine status banners appear directly after the tab bar')
   assert.match(detail, /aria-labelledby=\{`\$\{ids\}-overview`\}>\s*<div className=\{css\.ovHead\}>\{machineHead\}<\/div>/, 'the Overview tab opens on the machine head')
-  assert.match(detail, /data-machine-controls=\{m\.name\}>[\s\S]*?\{headBadge\}\s*\{machineActions\}/, 'state, power and ⋯ sit in the tab bar actions')
+  assert.match(detail, /badge=\{host \? undefined : headBadge\}\s*actions=\{host \? undefined : machineActions\}/, 'a machine\'s state, power and ⋯ sit next to its name')
+  assert.match(detail, /data-machine-controls=\{m\.name\}>[\s\S]*?\{host \? headBadge : null\}\s*\{host \? machineActions : null\}/, 'the host\'s stay in the tab bar actions')
 
   const css = src('src/client/machines/machines.module.css')
   assert.doesNotMatch(css, /\.factRow\[data-docker\]/, 'factRow card styling must apply to all machines, not only [data-docker]')
