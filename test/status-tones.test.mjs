@@ -166,7 +166,7 @@ const NON_STATUS_CHROMATIC_ALLOWLIST = new Set([
 
 const NON_STATUS_VAR_ALLOWLIST = /^--(doc-(run|link|tip-run)|ov-(accent|ink-\w+)|lfs-(light|dark|ink)|dsh-ink)$/
 
-test('lint: every circular (50%/100%) or pill (999px/radius-full) border-radius in src/client declares corner-shape: round', () => {
+test('lint: every circular (50%/100%) or pill (999px/radius-full/--lf-radius-pill) border-radius in src/client declares corner-shape: round', () => {
   const files = walk(CLIENT_DIR).filter((f) => /\.(css|ts|tsx)$/.test(f))
   const missing = []
 
@@ -175,7 +175,7 @@ test('lint: every circular (50%/100%) or pill (999px/radius-full) border-radius 
     const text = readFileSync(file, 'utf8')
     if (file.endsWith('.css')) {
       for (const { selector, body } of iterCssBlocks(text)) {
-        if (/border-radius\s*:\s*[^;]*(?:50%|100%|999+px|radius-full)/.test(body)) {
+        if (/border-radius\s*:\s*[^;]*(?:50%|100%|999+px|radius-full|radius-pill)/.test(body)) {
           if (!/corner-shape\s*:\s*round\b/.test(body)) {
             missing.push(`${rel} [${selector}]`)
           }
@@ -326,13 +326,9 @@ test('tokens: Palette A Calm defines complete light/dark token sets and meets WC
       assert.ok(contrast(dot, pageBg) >= 3.0, `${mode} ${tone} dot vs page (${contrast(dot, pageBg).toFixed(2)}) < 3.0`)
       assert.ok(contrast(onSolid, solid) >= 4.5, `${mode} ${tone} on-solid vs solid (${contrast(onSolid, solid).toFixed(2)}) < 4.5`)
 
-      if (tone === 'neutral' || tone === 'info') {
-        assert.equal(vars[`--lf-tone-${tone}-halo`], 'none', `${mode} ${tone} halo must be none`)
-        assert.equal(vars[`--lf-tone-${tone}-halo-tight`], 'none', `${mode} ${tone} tight halo must be none`)
-      } else {
-        assert.match(vars[`--lf-tone-${tone}-halo`], /^0 0 3px 0\.5px .*0 0 8px 1\.5px /, `${mode} ${tone} halo must match third-draft soft glow`)
-        assert.match(vars[`--lf-tone-${tone}-halo-tight`], /^0 0 2px 0\.5px .*0 0 5px 0\.5px /, `${mode} ${tone} tight halo must match third-draft compact glow`)
-      }
+      // design spec 2026-12-11: no glows (no neon); every tone's halo is none
+      assert.equal(vars[`--lf-tone-${tone}-halo`], 'none', `${mode} ${tone} halo must be none`)
+      assert.equal(vars[`--lf-tone-${tone}-halo-tight`], 'none', `${mode} ${tone} tight halo must be none`)
     }
   }
 })

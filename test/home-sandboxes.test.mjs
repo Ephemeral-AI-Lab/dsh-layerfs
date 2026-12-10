@@ -456,15 +456,12 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   ctx.metrics = { watch: () => { metricsWatched += 1; return () => {} }, subscribe: () => () => {}, getSnapshot: () => ({}) }
   const rootEl = M.mount(M.HomeOverview, baseProps)
   assert.equal(metricsWatched, 0, 'HomeOverview must not watch /api/metrics on Home')
-  const tipHostEl = M.elements(rootEl.tree).find((el) => el.type === M.TabWarnings)
-  assert.ok(tipHostEl, 'expected TabWarnings wrapper')
-  assert.equal(tipHostEl.props.warnings.machines.length, 2)
-  assert.equal(tipHostEl.props.warnings.sandboxes.length, 2)
-  assert.equal(tipHostEl.props.totals.machines, '3 台机器')
-  assert.equal(tipHostEl.props.totals.sandboxes, '4 个 Sandbox')
-
+  // no multi-line status tooltip over the tabs (design spec 5.1): the Machines tab's warnings are its screen-reader hint
+  assert.ok(!M.elements(rootEl.tree).some((el) => el.type === M.TabWarnings), 'no TabWarnings tooltip on Home')
   const heroEl = M.elements(rootEl.tree).find((el) => el.type === M.HomeHero)
   assert.ok(heroEl, 'expected HomeHero')
+  const machinesHint = heroEl.props.tabs.find((x) => x.key === 'machines')?.hint ?? ''
+  assert.ok(machinesHint.length > 0, 'the Machines tab names its warnings for assistive technology')
   const heroTree = expand(M.mount(M.HomeHero, heroEl.props).tree)
   const tabEls = M.elements(heroTree).filter((el) => el.type === 'button' && el.props.role === 'tab')
   // no Home Sandboxes tab: a Sandbox lives under its machine; a saved 'sandboxes' tab opens Machines (page simplification, 2026-12-11)

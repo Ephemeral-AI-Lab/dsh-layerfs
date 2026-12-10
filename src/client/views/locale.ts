@@ -132,7 +132,6 @@ const en = {
   wsOutputNotKept: 'Output not kept for this call.',
   // Workspaces tab: what mounts the project now
   mountsNone: 'Nothing mounts {project} now',
-  mountsNoneBody: 'Workspaces mounted from this project, on this computer or in a Sandbox, appear here: type in their terminal, see their changes and files.',
   mountWorkspace: 'Mount a Workspace',
   wsLayout: 'Layout',
   wsLayoutSingle: 'Single',
@@ -330,13 +329,6 @@ const en = {
   factWorkspaces: '{n} Workspaces',
 
   // Workspaces tab: empty steps, list cards (design pass)
-  mountSteps: 'How it works',
-  mountStepSandbox: 'Pick a Sandbox',
-  mountStepSandboxSub: 'Where it runs',
-  mountStepFork: 'Fork a Branch',
-  mountStepForkSub: 'Your own copy to change',
-  mountStepType: 'Type commands',
-  mountStepTypeSub: 'You and agents, one terminal',
   mountsEarlierOne: 'Earlier in this chat: 1 Workspace (see Trajectory)',
   mountsEarlier: 'Earlier in this chat: {n} Workspaces (see Trajectory)',
   wsStateRunning: 'Running',
@@ -476,7 +468,6 @@ const zh: Dict = {
   wsOutputNotKept: '未保留此调用的输出。',
   // 工作区标签页：当前挂载此项目的位置
   mountsNone: '当前没有挂载 {project}',
-  mountsNoneBody: '从此项目挂载的工作区（在这台电脑上或在 Sandbox 中）会显示在这里：可以在终端中输入命令，查看改动和文件。',
   mountWorkspace: '挂载 Workspace',
   wsLayout: '布局',
   wsLayoutSingle: '单个',
@@ -671,13 +662,6 @@ const zh: Dict = {
   factWorkspaces: '{n} 个工作区',
 
   // 工作区页签：空状态步骤、列表卡片（设计调整）
-  mountSteps: '使用步骤',
-  mountStepSandbox: '选择 Sandbox',
-  mountStepSandboxSub: '在哪里运行',
-  mountStepFork: '分叉一个分支',
-  mountStepForkSub: '一份可以改的副本',
-  mountStepType: '输入命令',
-  mountStepTypeSub: '你和智能体共用一个终端',
   mountsEarlierOne: '这个对话之前用过 1 个工作区（见轨迹）',
   mountsEarlier: '这个对话之前用过 {n} 个工作区（见轨迹）',
   wsStateRunning: '运行中',

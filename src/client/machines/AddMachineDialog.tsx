@@ -19,7 +19,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Checkbox, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { CopyLine, Field, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
@@ -56,7 +56,7 @@ export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: A
       onLeave={() => { if (!busy) onClose() }} onBusy={setBusy} onMade={(name) => { setBusy(false); onMade(name); onClose() }} />
   )
   return (
-    <DialogFrame wide onClose={() => { if (!busy) onClose() }} title={t('addTitle')} purpose={t('addPurpose')} icon={<IconPlusOutlineRegular size={16} />} busy={busy} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
+    <DialogFrame wide onClose={() => { if (!busy) onClose() }} title={t('addTitle')} busy={busy} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
       {platforms.length === 0
         ? <p className={css.muted}>{t('addNone')}</p>
         : here.length === 0

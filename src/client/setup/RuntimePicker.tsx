@@ -59,7 +59,6 @@ function OtherBuild({ t, current, busy, onSave }: { t: SetupModalT, current: Par
       <Field label={t('fieldCli')} error={bad(cli) ? t('errAbsolute') : null}>
         <Input value={cli} onChange={(e) => setCli(e.target.value)} placeholder="/path/to/build/bin/layerfs" spellCheck={false} disabled={busy} />
       </Field>
-      <p className={css.note}>{t('besideCli')}</p>
       <Field label={t('fieldImages')} error={bad(cache) ? t('errAbsolute') : null}>
         <Input value={cache} onChange={(e) => setCache(e.target.value)} placeholder={current?.cacheHome ?? '/path/to/cache'} spellCheck={false} disabled={busy} />
       </Field>

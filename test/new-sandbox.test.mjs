@@ -216,7 +216,6 @@ test('Continue in a new Sandbox: no Project or Branch field, the project\'s fixe
   const selects = M.elements(tree).filter((el) => el.type === M.MenuSelect)
   assert.equal(selects.some((s) => s.props.label === '项目' || s.props.label === '分支'), false, 'no Project or Branch field')
   assert.match(fullText, /剩余 52.6 GB/)
-  assert.match(fullText, /SQLite 项目的 Sandbox 运行在所属 Store 所在的机器上。/)
 
   const nameInput = M.elements(tree).find((el) => el.type === 'Input' && el.props.maxLength === 63)
   assert.equal(nameInput.props.value, 'abc-3')
@@ -244,7 +243,6 @@ test('New Sandbox names no project: machine, image, name and an optional Workspa
   assert.equal(selects.some((s) => s.props.label === 'Project' || s.props.label === 'Branch'), false, 'no Project or Branch field')
   const machineSelect = selects.find((s) => s.props.label === 'Machine')
   assert.deepEqual(machineSelect.props.options.map((o) => o.value), ['native', 'docker'], 'any machine that runs Sandboxes')
-  assert.match(M.text(tree), /Workspaces from any project can be mounted into it later\./)
   const nameInput = M.elements(tree).find((el) => el.type === 'Input' && el.props.maxLength === 63)
   assert.equal(nameInput.props.value, 'sandbox-2', 'a free name with no project to name it after')
 
@@ -423,7 +421,7 @@ test('NewSandboxDialog locale keys match EN/ZH placeholders and contain no forbi
   const keys = [
     'newTitle', 'newName', 'newProject', 'newBranch', 'newBranchNone', 'branchesLoading',
     'branchesNone', 'branchesFailed', 'newSbMachine', 'chooseMachine', 'mFree',
-    'newMachineFixed', 'newContinue', 'newCreate', 'actContinue', 'actNewHere',
+    'newContinue', 'newCreate', 'actContinue', 'actNewHere',
     'doingCreating', 'stCreating',
   ]
   const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
@@ -627,8 +625,11 @@ test('switching machine drops the last machine\'s image answer: no host-machine 
   globalThis.__newSandbox = { ctx }
   const rootEl = M.mount(M.NewSandboxDialog, { taken: [], prefer: 'native', onClose: () => {} })
   await rootEl.settle()
-  assert.match(M.text(expand(rootEl.tree)), /use its own system/, 'the host machine says so')
+  // the host machine runs no images: nothing waits on them (design spec 2026-12-11: no line saying so)
+  // the field labels read in order: Machine, Image (only where images run), Name
+  const imageField = () => M.text(expand(rootEl.tree)).includes(`${M.locales.en.image}${M.locales.en.newName}`)
+  assert.equal(imageField(), false, 'the host machine has no Image field')
   M.elements(expand(rootEl.tree)).filter((el) => el.type === M.MenuSelect).find((s) => s.props.label === 'Machine').props.onChange('docker')
   rootEl.render(); await rootEl.settle()
-  assert.doesNotMatch(M.text(expand(rootEl.tree)), /use its own system/, 'docker is not described by native\'s answer')
+  assert.equal(imageField(), true, 'docker is not described by native\'s answer: its Image field shows')
 })

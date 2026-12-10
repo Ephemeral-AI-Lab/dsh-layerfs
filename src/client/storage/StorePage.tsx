@@ -19,7 +19,7 @@ import { StableLabel } from '../ui/StableLabel.tsx'
 import { useHostEvents } from './hooks.ts'
 import { JobPanel, OpPanel } from './JobProgress.tsx'
 import type { StorageT } from './locale.ts'
-import { brokenBlock, canAddProject, canMove, canUpgrade, formatChip, formatTip, stoppedBlock, storeFix, storeNoticeTone, storeStateWords, storeTone, storeWaitsFor, tipLine } from './model.ts'
+import { brokenBlock, canAddProject, canUpgrade, formatChip, formatTip, stoppedBlock, storeFix, storeNoticeTone, storeStateWords, storeTone, storeWaitsFor, tipLine } from './model.ts'
 import { Signal } from './Signal.tsx'
 import { StoreGlyph } from './parts.tsx'
 import { Location, MachineStartAction, StoreAction, StoreMenu, storePageNotice, useStoreTip, type StoreActions } from './StoreCard.tsx'
@@ -112,7 +112,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const startDoctor = useStartDoctor(api)
   const offered: StoreTab[] = ['projects', 'machines', 'activity']
   const [tab, setTab] = useDetailTab<StoreTab>('store', name, offered, 'projects')
-  if (!s || !on) return <><PageHead title={name} /><Empty title={t('storeMissing', { name })}>{t('storeMissingBody')}</Empty></>
+  if (!s || !on) return <><PageHead title={name} /><Empty title={t('storeMissing', { name })} /></>
   const pg = s.kind === 'postgresql'
   const machineState = view.machines.find((m) => m.name === s.machine)?.state
   const notice = storePageNotice(s, machineState, t)
@@ -152,7 +152,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
           }} />
         </Button>
       ) : null}
-      <StoreMenu store={s} on={on} t={t} runningJob={runningJob} />
+      <StoreMenu store={s} on={on} t={t} runningJob={runningJob} withMove />
     </>
   )
   // every Workspace mounting one of its projects now (the status line, the table's Open in, the Machine column)
@@ -170,7 +170,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const shown = tabs.some((x) => x.key === tab) ? tab : 'projects'
   return (
     <section className={css.stPage} data-store-page={s.name}>
-      {/* the machine page's shape (Store page, 2026-12-11): a compact head (tile, name and state, one line of where, one line of facts; Add project · Move to… · ⋯), alerts, counted tabs, one panel */}
+      {/* the machine page's shape (Store page, 2026-12-11): a compact head (tile, name and state, one line of where, one line of facts; Add project · ⋯), alerts, counted tabs, one panel */}
       <header className={css.stHead} data-store-head="">
         <span className={css.stTile} data-tone={s.state === 'broken' ? 'danger' : 'accent'} aria-hidden="true"><StoreGlyph kind={s.kind} size={24} /></span>
         <span className={css.stIdent}>
@@ -187,8 +187,8 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
         <span className={css.stActions} data-store-controls={s.name}>
           <ExplainedButton variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} disabled={!canAddProject(s) || runningJob || !!addDisabledReason}
             disabledReason={addDisabledReason ?? undefined} onClick={on.addProject} data-store-add-project>{t('addProject')}</ExplainedButton>
-          {!pg ? <ExplainedButton variant="outline" size="sm" disabled={!canMove(s) || runningJob} disabledReason={storeWaitsFor(s, t, runningJob) ?? undefined} onClick={on.move} data-store-move>{t('ssMoveTo')}</ExplainedButton> : null}
-          {pg ? actions : <StoreMenu store={s} on={on} t={t} runningJob={runningJob} />}
+          {/* Move to… is in ⋯ (design spec 2026-12-11: one primary action in the head) */}
+          {pg ? actions : <StoreMenu store={s} on={on} t={t} runningJob={runningJob} withMove />}
         </span>
         <StoreMetrics s={s} stats={stats.data} unread={!stats.data && !!stats.error} projects={projects.data?.projects} t={t} free={free}
           onCheck={() => { void startDoctor('store.integrity', s.name) }} />

@@ -2,8 +2,7 @@ import clsx from 'clsx'
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
 import { SkeletonTable } from '../ui/Skeleton.tsx'
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { LogsPanelIcon } from '../logs/index.tsx'
+import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
@@ -13,14 +12,14 @@ import { canAddMachine, confirmsStart, downReason, machineOrder, machineState, o
 import { StartWithBuildDialog, useMachineRun } from '../machines/parts.tsx'
 import { homeTabsSummary } from '../machines/HomeSandboxes.tsx'
 import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
-import { storeTabWarnings, TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
+import { storeTabWarnings, tabWithWarnings } from '../machines/TabWarnings.tsx'
 import { machineBlock, stepReasons } from '../machines/needs.ts'
 import type { SetupModalT } from '../setup/locale.ts'
 import { SetupCard, unset } from '../setup/SetupCard.tsx'
 import { missingWords } from '../setup/SetupDialog.tsx'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { EmptyState } from '../files/States.tsx'
-import { Card, Contained, FixContext, LoadError, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
+import { Contained, FixContext, LoadError, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
 import { isOverviewTab, type OverviewTab, type TabId } from './tabs.ts'
 import { StoreRows } from './StoreRows.tsx'
 import { ProjectTable } from './ProjectTable.tsx'
@@ -28,7 +27,6 @@ import { ProjectFinderBar, useProjectFinder } from './ProjectFinder.tsx'
 import { projectMatches } from './project-list.ts'
 import { Board } from '../machines/Board.tsx'
 import { DoctorAction } from '../doctor/Doctor.tsx'
-import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
@@ -37,7 +35,7 @@ import { buildsText, storeTrouble } from './HomeCards.tsx'
 import { Signal } from './Signal.tsx'
 import type { StorageT } from './locale.ts'
 import { brokenWords, endedWords, failedAt, holderTab, inUseLine, jobEnd, movePushFailed, needsLogin, orderStores, storeTip, tipLine } from './model.ts'
-import { refusalLabels, StoreGlyph } from './parts.tsx'
+import { refusalLabels } from './parts.tsx'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import type { DoctorCount } from '../../shared/doctor.ts'
 import { usePeekOwner } from '../ui/peek-memory.ts'
@@ -51,6 +49,7 @@ export interface HomeOverviewProps {
   /** The setup modal's copy (the setup cards Center shows). */
   setup: SetupModalT
   now: number
+  /** Doctor's count (Refresh, in the nav bar's ⋯, runs the checks again). */
   doctor: Query<DoctorCount>
   jobs: readonly StorageJob[]
   dismissed: ReadonlySet<string>
@@ -99,7 +98,7 @@ interface Need {
 const EMPTY_CREATIONS: Readonly<Record<string, Creation>> = {}
 
 export function HomeOverview(props: HomeOverviewProps): ReactNode {
-  const { view, error, t, now, doctor, onRefresh } = props
+  const { view, error, t, now, onRefresh } = props
   const fixes = useContext(FixContext)
   const mc = useMachinesContext()
   const fleetRead = mc.useMachines((s) => s)
@@ -137,7 +136,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
           ? <SetupCard s={setup} t={props.setup} first />
           : error
           ? <LoadError title={t('storageFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={onRefresh} />
-          : <Card className={css.skeletonCard}><SkeletonTable rows={6} columns={5} label={t('readingStores')} /></Card>}
+          : <div className={css.skeletonCard}><SkeletonTable rows={6} columns={5} label={t('readingStores')} /></div>}
       </div>
     )
   }
@@ -302,7 +301,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: [...summary.machineWarnings, ...summary.sandboxWarnings], t: mc.t, unit: 'machines' })
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
-  const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
   const newProject = () => projectDialog.open({ mode: 'new' })
   // The selected tab's actions, at the right end of the tab bar (an empty tab carries its own call to action instead).
   const plus = <IconPlusOutlineRegular size={12} />
@@ -319,7 +317,6 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     const s = stores.find((x) => x.name === name)
     return s ? <StoreMenu store={s} on={props.actionsFor(s)} t={t} machine={s.kind === 'postgresql' ? machine : undefined} /> : null
   }
-  const checked = doctor.data?.at ? t('ovChecked', { ago: ago(doctor.data.at, now, t as Translate) }) : null
   const rt = setup?.runtime
   const runtimeWarning = rt && !rt.ok ? (
     <button type="button" className={heroCss.runtime}
@@ -333,65 +330,42 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   return (
     <div className={css.page}>
       {startBuildDialog}
-      <TabWarnings
-        warnings={{ projects: projectWarnings, stores: storeWarnings, machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
-        totals={{
-          projects: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount === 1 ? t('ovProjectCount') : t('ovProjectsCount', { n: projectCount }),
-          stores: stores.length === 1 ? t('ovStoreCount') : t('ovStoresCount', { n: stores.length }),
-          machines: fleet ? tipMachinesLabel(machines.length, mc.t) : '',
-          sandboxes: typeof summary.sandboxTotal === 'number' ? tipSandboxesLabel(summary.sandboxTotal, mc.t) : '',
-        }}
-        t={mc.t}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
-          <HomeHero
-            title={t('overview')}
-            identity={runtimeWarning}
-            tone={top?.tone}
-            signal={top
-              ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
-              : null}
-            headlineTip={top ? [top.words, top.reason].filter(Boolean).join('\n') || undefined : undefined}
-            reason={top?.reason ?? undefined}
-            headline={top ? top.title : dockerBlock ? null : <>{t('ovHealthAllGood')}{checked ? <span className={heroCss.when}>{' · '}{checked}</span> : null}</>}
-            actions={top ? (
-              <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
-                more={rest.length ? <Button variant="ghost" size="sm" aria-controls="ov-more-needs" aria-expanded={showNeeds} onClick={() => setShowNeeds(!showNeeds)}>{t('ovMoreProjects', { n: rest.length })}</Button> : null} />
-            ) : null}
-            toolsLabel={t('ovToolsLabel')}
-            tools={(
-              <>
-                <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<LogsPanelIcon size={15} />} onClick={() => props.onOpen('logs')} aria-label={t('navLogs')} title={t('navLogs')}>
-                  <span className={heroCss.toolText}>{t('navLogs')}</span>
-                </Button>
-                <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<IconSettingsOutlineRegular size={15} />} onClick={() => setupDialog.open()} aria-label={t('navSettings')} title={t('navSettings')}>
-                  <span className={heroCss.toolText}>{t('navSettings')}</span>
-                </Button>
-                <span className={heroCss.toolSep} aria-hidden="true" />
-                <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={doctor.loading ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={15} />}
-                  disabled={doctor.loading} onClick={refreshAll} aria-label={t('refresh')} title={[t(doctor.loading ? 'ovChecksRunning' : 'ovRefreshTitle'), checked].filter(Boolean).join(' · ')} />
-              </>
-            )}
-            tabs={[
-              projectsTab,
-              storesTab,
-              machinesTab,
-            ]}
-        titleAside={dockerBlock && (
+      {/* the tabs, then one unframed line when something needs you (design spec 2026-12-11: no hero card; Logs, Settings and Refresh are in the nav bar's ⋯) */}
+      <div className={css.head}>
+        <HomeHero
+          title={t('overview')}
+          identity={runtimeWarning}
+          tone={top?.tone}
+          signal={top
+            ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
+            : null}
+          headlineTip={top ? [top.words, top.reason].filter(Boolean).join('\n') || undefined : undefined}
+          reason={top?.reason ?? undefined}
+          headline={top ? top.title : null}
+          actions={top ? (
+            <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
+              more={rest.length ? <Button variant="ghost" size="sm" aria-controls="ov-more-needs" aria-expanded={showNeeds} onClick={() => setShowNeeds(!showNeeds)}>{t('ovMoreProjects', { n: rest.length })}</Button> : null} />
+          ) : null}
+          tabs={[
+            projectsTab,
+            storesTab,
+            machinesTab,
+          ]}
+          titleAside={dockerBlock && (
           <button type="button" className={heroCss.dockerNotice} aria-expanded={dockerExpanded}
             aria-controls={dockerDetailsId} onClick={() => setDockerExpanded(open => !open)}>
             {t('ovDockerUnavailable')}
           </button>
-        )}
-        titleDetail={dockerBlock && (
+          )}
+          titleDetail={dockerBlock && (
           <div id={dockerDetailsId} hidden={!dockerExpanded} className={heroCss.dockerDetail}>
             <div>{stepReasons(dockerBlock, mc.tw) || t('addNoMachinePlatform')}</div>
             {dockerMachines.length > 0 && <div className={heroCss.dockerMachines}>
               {dockerMachines.map(m => <Link key={m.name} onClick={() => props.onOpen(`machine:${m.name}`)}>{place(m.name)}</Link>)}
             </div>}
           </div>
-        )}
-        notices={<>
+          )}
+          notices={<>
           {showNeeds && rest.length > 0 && (
           <ul id="ov-more-needs" className={heroCss.notices}>
             {rest.map(n => (
@@ -402,25 +376,18 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
               </li>
             ))}
           </ul>
-        )}</>}
-        active={tab}
-        onSelect={setTab}
-        tabsLabel={t('ovTabs')} tabActions={tabActions} />
-        </div>
-      </TabWarnings>
+          )}</>}
+          active={tab}
+          onSelect={setTab}
+          tabsLabel={t('ovTabs')} tabActions={tabActions} />
+      </div>
 
       {/* ---------- 1. projects, each with its Store and machines ---------- */}
       {kept('projects') ? (
         <section id={panelId('projects')} role="tabpanel" hidden={tab !== 'projects' || undefined} className={css.section} aria-label={t('ovProjects')}>
           {projectCount === 0 ? (
-            <Card>
-              <EmptyState title={t('ovNoProjects')} icon={<LayerfsGlyph size={20} />}
-                action={(
-                  <>
-                    <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={newProject}>{t('newProject')}</Button>
-                  </>
-                )} />
-            </Card>
+            <EmptyState title={t('ovNoProjects')}
+              action={<Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={newProject}>{t('newProject')}</Button>} />
           ) : (
             <>
               {tab === 'projects' && <ProjectFinderBar finder={finder} t={t} />}
@@ -437,15 +404,13 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         <section id={panelId('stores')} role="tabpanel" hidden={tab !== 'stores' || undefined} className={clsx(css.section, css.storesSection)} aria-label={t('ovStores')}>
           {stores.length === 0 ? (
             <div className={css.storesBody}>
-              <Card>
-                <EmptyState title={t('noStores')} icon={<StoreGlyph kind="sqlite" size={20} />}
-                  action={(
-                    <>
-                      <Button variant="primary" size="sm" icon={plus} onClick={props.onNewStore}>{t('newStore')}</Button>
-                      <Button variant="outline" size="sm" onClick={props.onConnect}>{t('connectDatabase')}</Button>
-                    </>
-                  )} />
-              </Card>
+              <EmptyState title={t('noStores')}
+                action={(
+                  <>
+                    <Button variant="primary" size="sm" icon={plus} onClick={props.onNewStore}>{t('newStore')}</Button>
+                    <Button variant="outline" size="sm" onClick={props.onConnect}>{t('connectDatabase')}</Button>
+                  </>
+                )} />
             </div>
           ) : (
             <StoreRows actionHost={storeActionsHost} api={mc.api} stores={stores} view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} actionsFor={props.actionsFor} sandboxes={props.sandboxes}

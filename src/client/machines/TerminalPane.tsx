@@ -526,7 +526,6 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
           <span className={css.spacer} />
           {copied ? <span className={css.copied} role="status" data-copied><IconCheckOutlineRegular size={12} />{t('termPathCopied')}</span> : null}
           <span className={css.statusPath} title={ws.path}>{label}</span>
-          <span className={css.statusHint}>{t('termCdHint')}</span>
         </div>
       ) : null}
     </>
@@ -554,7 +553,8 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
               <span className={css.committed} role="status" data-ws-committed>{committedText}</span>
             ) : (
               <Tooltip label={!canRun ? t('termCommitWhyOffline') : changedN > 0 ? t('termCommitTip', { n: String(changedN) }) : changedKnown ? t('termCommitNothingTip') : t('termCommitUnknownTip')} portal>
-                <span className={css.btnWrap}>
+                <span className={css.btnWrap} data-idle={changedKnown && changedN === 0 && !ws.pendingMerge ? '' : undefined}>
+                  {/* a clean Workspace has nothing to commit: Commit keeps its place but shows only once there are changes (design spec §4, 2026-12-11) */}
                   <Button size="sm" variant={changedN > 0 ? 'primary' : 'outline'} className={css.press} icon={<IconCheckOutlineRegular size={13} />}
                     disabled={!canRun || (changedKnown && changedN === 0)}
                     aria-label={t('termCommit')} data-ws-commit={changedN > 0 ? 'changes' : 'clean'}

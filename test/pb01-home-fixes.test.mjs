@@ -267,14 +267,19 @@ test('P0-2 (Option A) & P1-2: Home omits runtime build metadata; the empty Store
     assert.equal(connectCalls, 1, `clicking Connect a database must invoke onConnect (${lang})`)
 
     assert.doesNotMatch(homeHtml, /LayerFS 2\.0\.0|ed911896/, `unexpected runtime metadata (${lang})`)
-    assert.ok(homeHtml.includes(t('navSettings')), `settings must remain accessible (${lang})`)
+    // Home has no Logs/Settings of its own (design spec 2026-12-11): the nav bar's ⋯ holds them on every page, Home included
+    assert.ok(!homeHtml.includes(t('navSettings')), `Home draws no Settings button of its own (${lang})`)
   }
+  const nav = src('src/client/storage/Nav.tsx')
+  assert.match(nav, /<NavMore t=\{t\} always /, 'the nav bar\'s ⋯ shows on every page, Home included')
+  assert.match(nav, /onSelect=\{\(\) => \{ setOpen\(false\); setupDialog\.open\(\) \}\}>\{t\('navSettings'\)\}/, 'settings stay one press away in the nav bar')
 
   const heroTsx = src('src/client/storage/HomeHero.tsx')
-  // the LayerFS × DSH lockup is the h1's visible face; the page's name stays for assistive technology
-  assert.match(heroTsx, /<h1 className=\{css\.title\}><span className=\{css\.srOnly\}>\{title\}<\/span><BrandLockup \/><\/h1>\s*\{identity\}/)
+  // no hero card or lockup: the page's name stays for assistive technology, the problem line sits under the tabs
+  assert.match(heroTsx, /<h1 className=\{css\.srOnly\}>\{title\}<\/h1>/)
+  assert.doesNotMatch(heroTsx, /BrandLockup|css\.hero\b/)
   const heroCss = src('src/client/storage/HomeHero.module.css')
-  assert.match(heroCss, /\.heading\s*\{[^}]*align-items:\s*center;/)
+  assert.doesNotMatch(heroCss, /gradient/)
   assert.match(heroCss, /\.runtime\s*\{[^}]*white-space:\s*nowrap;/)
 })
 

@@ -226,7 +226,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
           )
           : (
             <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('termNoWorkspaces')}
-              action={canAdd ? <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={() => setAdding(true)}>{t('termNewWorkspace')}</Button> : undefined} />
+              action={canAdd ? <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={() => setAdding(true)}>{t('termNewWorkspace')}</Button> : undefined} />
           )}
       </div>
     </div>
@@ -301,7 +301,7 @@ const NO_PG: readonly PgAttachment[] = []
 export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info: SandboxInfo, taken: string[], onClose: () => void, onMounted: (ws: string) => void }): ReactNode {
   const { t } = useMachinesContext()
   return (
-    <DialogFrame onClose={onClose} title={t('sbWorkspaceMount')} purpose={t('mountPurposeIn', { sandbox: info.name })} icon={<LayerfsGlyph size={16} />} closeLabel={t('close')} className={mcss.dialog} bodyClassName={mcss.dialogContent}>
+    <DialogFrame onClose={onClose} title={t('wsMountIn', { sandbox: info.name })} closeLabel={t('close')} className={mcss.dialog} bodyClassName={mcss.dialogContent}>
       <NewWorkspace info={info} taken={taken} hideTitle onCancel={onClose} onMounted={onMounted} />
     </DialogFrame>
   )
