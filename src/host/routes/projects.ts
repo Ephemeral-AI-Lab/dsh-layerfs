@@ -41,6 +41,7 @@ import { Answer, PAGE, cliFeatures, fixOf, invalidateSandbox, keyOf, pages, proj
 import { processOf, usageOf, type Usage } from './observed.ts'
 import { SandboxCreates, type Report } from './sandbox-creates.ts'
 import { HOST_ENVIRONMENT, legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
+import { namedOtherBuild } from '../layerfs/worker-build.ts'
 
 export { legacySandbox, workspaceProjects, workspaceRecords }
 
@@ -877,12 +878,18 @@ export class Projects {
       // the CLI's create phases (inspect, lock, export, send, unpack, start) as the job's, bytes while a phase reports them
       const progress = features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}
       let made: any
-      if (features.sandboxEnvironments) {
-        // the host machine is LayerFS's default: named only when it is another
-        const on = machine && !isHostName(machine) ? { machine } : {}
-        made = await this.lfs.sandbox.create(name, { ...on, ...(picked ? { image: picked } : {}), ...(workspaces ? { workspaces } : {}), ...progress })
-      } else {
-        made = await this.lfs.sandbox.create(project, name, { ...(legacyMachine ? { machine: legacyMachine } : {}), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...progress })
+      try {
+        // the long form: a refusal keeps its `detail`, so a worker of another build is told apart (#92)
+        if (features.sandboxEnvironments) {
+          // the host machine is LayerFS's default: named only when it is another
+          const on = machine && !isHostName(machine) ? { machine } : {}
+          made = await this.lfs.sandbox.create(name, { ...on, ...(picked ? { image: picked } : {}), ...(workspaces ? { workspaces } : {}), ...progress, detail: true })
+        } else {
+          made = await this.lfs.sandbox.create(project, name, { ...(legacyMachine ? { machine: legacyMachine } : {}), ...(picked ? { image: picked } : {}), ...(mount ? { mount } : {}), ...progress, detail: true })
+        }
+      } catch (error: any) {
+        // a machine whose worker is of another build: both builds and the person's Start with this build, not LayerFS's bare refusal
+        throw await namedOtherBuild(error, this.lfs, legacyMachine ?? target)
       }
       this.sandboxCreates.created(name)
       this.sandboxMade(name)

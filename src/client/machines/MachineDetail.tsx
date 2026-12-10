@@ -29,7 +29,7 @@ import { LogPane } from './LogPane.tsx'
 import type { View } from './context.tsx'
 import { storeLines } from './Inventory.tsx'
 import {
-  BUILT_IN, clearingCall, confirmsStart, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, recordOutdated,
+  BUILT_IN, clearingCall, confirmsStart, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, otherBuildOf, otherBuildWords, recordOutdated,
   HOST_ENVIRONMENT, runsFix, runtimeOf, sandboxesOn, heldStores, supports, startsReadyWithBuild, unreadableRecord, vmGone, workerDown,
   type AvailableView, type MachineInfo,
 } from './model.ts'
@@ -126,6 +126,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const live = view.live[m.name]
   const state = machineState(m, live)
   const reason = startup?.status === 'running' ? null : downReason(m, live)
+  // a worker of another LayerFS build (#92): both builds under the state's word
+  const other = startup?.status === 'running' ? null : otherBuildOf(m, live, view.build)
   const attention = startup?.status === 'running' ? null : attentionOf(m, view)
   const block = startup?.status === 'running' ? null : blockedOf(m, view)
   // only the Docker Engine is not running: Start launches it, then the machine (needs.ts engineStart)
@@ -212,6 +214,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
               <span title={reason}>{stateWord(state)}</span>
             </p>
           ))}
+          {other && <p data-other-build={m.name}>{tw(otherBuildWords(other))}. {t('otherBuildFix')}</p>}
           {state.state === 'unresolved' && <p><code>{t('clearingCall', { status: calls.status, clear: calls.clear })}</code></p>}
           {/* an outdated record no call repairs: its Stores wait for the remove, not for a worker to answer (UI pass 3 R FAIL 2) */}
           {heldStores(m) > 0 && attention === 'danger' && <p>{t(recordOutdated(m) || vmGone(m) ? (heldStores(m) === 1 ? 'storeBlockedRecordOne' : 'storesBlockedRecord') : heldStores(m) === 1 ? 'storeBlockedOne' : 'storesBlocked', { n: String(heldStores(m)) })}</p>}

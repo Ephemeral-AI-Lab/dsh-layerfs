@@ -121,3 +121,25 @@ export function daemonStamp(path: string | null | undefined): BuildStamp | null 
   stamps.set(path, { key, stamp })
   return stamp
 }
+
+const hashes = new Map<string, { key: string, hash: string | null }>()
+
+/**
+ * The sealed hash a Linux bundle's bundle.json names (`hash`): what LayerFS's
+ * worker hello calls the bundle a worker runs from, and what this CLI
+ * deploys (the `expected.bundle` of its other-build refusal). Kept by path,
+ * size and modification time; null when there is no readable bundle.json.
+ */
+export function sealedHash(dir: string | null | undefined): string | null {
+  if (!dir) return null
+  const file = join(dir, 'bundle.json')
+  let st
+  try { st = statSync(file) } catch { return null }
+  const key = `${st.size}:${st.mtimeMs}`
+  const kept = hashes.get(file)
+  if (kept?.key === key) return kept.hash
+  let hash: string | null = null
+  try { const b = JSON.parse(readFileSync(file, 'utf8')); hash = typeof b?.hash === 'string' && b.hash ? b.hash : null } catch { /* unreadable: unknown */ }
+  hashes.set(file, { key, hash })
+  return hash
+}

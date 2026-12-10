@@ -42,6 +42,8 @@ import { createPhase, legacySandbox, workspaceProjects } from './projects.ts'
 import { attachedOf, companionsOf, HOST_MACHINE, isHostName, machineOf, opOf, unreadableRecord, probedRecord } from '../layerfs/machine-records.ts'
 import { HOST_ENVIRONMENT } from '../layerfs/sandbox-records.ts'
 import { PROBE_TIMEOUT_MS } from '../layerfs/cli.ts'
+import { sealedHash } from '../layerfs/build.ts'
+import { outdatedRefusal, recordOfOtherBuild, workerOfOtherBuild } from '../layerfs/worker-build.ts'
 
 export { machineOf, opOf, STATES } from '../layerfs/machine-records.ts'
 import { engineSocket, realEngineDeps, startEngine, type EngineDeps } from './docker-engine.ts'
@@ -151,23 +153,13 @@ const isoOf = (value: unknown): string | null => {
 }
 
 /**
- * Whether a LayerFS refusal says the machine's worker is of another build:
- * what LayerFS's other-build refusal carries (`route::guest::hello`
- * `Hello::mismatch`, kept by `other_build`): `Unavailable`, no `fix`, and
- * in the long form (`--detail`, as machine.images is called) a `detail`
- * naming both sides of the worker hello, `worker` and `expected`, each
- * `{ protocol, bundle }` (the bundle hash, null for a worker run from no
- * sealed bundle). The message reads "M runs build OLD; `layerfs machine start
- * M` with the CLI you mean to use replaces the worker and closes M's
- * Sandboxes". The host worker's hello mismatch (`expected` has `home_id` and
- * `build`, no `bundle`) is not this. Never keyed on words or `fix`.
+ * Whether a LayerFS refusal says the machine's worker is of another build
+ * (layerfs/worker-build.ts): `Unavailable`, no `fix`, and in the long form
+ * (`--detail`, as machine.images is called) a `detail` naming both sides of
+ * the worker hello, `worker` and `expected`, each `{ protocol, bundle }`.
+ * Never keyed on words or `fix`.
  */
-export function workerOfOtherBuild(error: any): boolean {
-  if (error?.code !== 'Unavailable') return false
-  const side = (v: any): boolean => !!v && typeof v === 'object' && !Array.isArray(v) && 'protocol' in v && 'bundle' in v
-  const d = error?.detail
-  return !!d && typeof d === 'object' && side(d.worker) && side(d.expected)
-}
+export { workerOfOtherBuild }
 
 /**
  * Why a machine.images read failed, as the answer's `stale` (§4.1): the
@@ -414,12 +406,23 @@ export class Machines {
 
   get lfs() { return this.host.lfs() }
 
-  /** The pinned CLI's version and the optional features its call table has. */
-  private async identity(): Promise<{ version: string | null, features: CliFeatures }> {
+  /** The pinned CLI's version, commit and the optional features its call table has. */
+  private async identity(): Promise<{ version: string | null, commit: string | null, features: CliFeatures }> {
     try {
       const d = await this.host.discover()
-      return { version: d.identity?.version ?? null, features: featuresOf(d) }
-    } catch { return { version: null, features: featuresOf(null) } }
+      return { version: d.identity?.version ?? null, commit: d.identity?.commit ?? null, features: featuresOf(d) }
+    } catch { return { version: null, commit: null, features: featuresOf(null) } }
+  }
+
+  /**
+   * The build dsh's CLI starts a worker from (the view's `build`): its commit
+   * and the sealed hash of the Linux bundle beside it (bundle.json `hash`,
+   * read from the file, kept by its size and time), which LayerFS's worker
+   * hello names as `bundle`. A machine whose worker is of another build
+   * shows both builds; Start with this build's confirm names this one.
+   */
+  private cliBuild(commit: string | null): { commit: string | null, bundle: string | null } {
+    return { commit, bundle: sealedHash(this.host.bundle?.() ?? null) }
   }
 
   /** A write somewhere (the router calls this on every non-GET): the next view() reads anew. */
@@ -445,10 +448,13 @@ export class Machines {
     if (running && !fresh) return running
     // `fresh` (Check again, Refresh) never joins a probe that started earlier, and
     // its own budget skips the SDK client's kept `machine.get` answer (cli.ts).
-    const ask = () => this.lfs.machine.get(name, { detail: true, with: ['live'], ...(fresh ? { timeout_ms: PROBE_TIMEOUT_MS } : {}) })
+    let asked = Date.now()
+    const ask = () => { asked = Date.now(); return this.lfs.machine.get(name, { detail: true, with: ['live'], ...(fresh ? { timeout_ms: PROBE_TIMEOUT_MS } : {}) }) }
+    // a probe asked before this host's last start or stop of the machine says nothing now (forgetProbe)
+    const stale = () => (this.wrote.get(name) ?? -Infinity) >= asked
     const run: Promise<void> = (running ? running.then(ask) : ask()).then(
-      (got: any) => this.probed(name, { at: Date.now(), got }),
-      (error: any) => this.probed(name, { at: Date.now(), error }),
+      (got: any) => { if (!stale()) this.probed(name, { at: Date.now(), got }) },
+      (error: any) => { if (!stale()) this.probed(name, { at: Date.now(), error }) },
     ).finally(() => { if (this.probing.get(name) === run) this.probing.delete(name) })
     this.probing.set(name, run)
     return run
@@ -521,7 +527,7 @@ export class Machines {
     const readErrors: Record<string, unknown> = {}
     const failed = (name: string) => (e: any) => { readErrors[name] = { error: { code: e?.code ?? 'Unknown', message: e?.message ?? String(e), ...fixOf(e) }, at: Date.now() }; return [] as any[] }
     let host: string | null = null
-    const { version, features } = await this.identity()
+    const { version, commit, features } = await this.identity()
     const readable = (m: any) => !unreadableRecord({ state: m?.state, reason: m?.reason, platform: m?.platform })
     // A fresh read (the page's Refresh / Check again) asks each readable machine now. A plain read
     // never waits on the probe: the sampler's last answer is the liveness it reports (with its timestamp).
@@ -567,8 +573,9 @@ export class Machines {
     }))
     const stores = listedStores.map(storeOf).filter(Boolean)
     const postgresql = listedStores.map(pgStoreOf).filter(Boolean)
-    // features: what the pinned CLI can do (force stop, the image stage and its parts); the page offers only those
-    const answer: any = { available: true, readErrors, layerfs: version, features, computer: computer(host), machines, platforms, stores, postgresql, sandboxes, live }
+    // features: what the pinned CLI can do (force stop, the image stage and its parts); the page offers only those;
+    // build: what its Start with this build runs (a worker of another build shows `live[m].worker` beside it)
+    const answer: any = { available: true, readErrors, layerfs: version, build: this.cliBuild(commit), features, computer: computer(host), machines, platforms, stores, postgresql, sandboxes, live }
     for (const [part, fields] of Object.entries({ stores: ['stores', 'postgresql'], sandboxes: ['sandboxes'], platforms: ['platforms'] })) {
       if (readErrors[part] && this.lastView) for (const field of fields) answer[field] = this.lastView[field]
     }
@@ -992,8 +999,26 @@ export class Machines {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to start')
     const report = this.progress(name, 'start')
     await this.engineFirst(name, report)
-    try { return await this.lfs.machine.start(name, { on_progress: report, detail: true }) } finally { this.platformsChanged(); this.metrics.relist() }
+    try { return await this.lfs.machine.start(name, { on_progress: report, detail: true }) } finally { this.platformsChanged(); this.metrics.relist(); this.forgetProbe(name) }
   }
+
+  /**
+   * A start or stop of `name` ended: its last live probe no longer says what
+   * runs (a start replaces a worker of another build, so a kept `outdated`
+   * probe would show "LayerFS out of date" over the record the start wrote:
+   * LayerFS's start leaves the record's `observed_at` as it was, so the probe
+   * does not read older). The view shows the record until the sampler's next
+   * probe (asked at once by the relist's state change); a probe asked before
+   * this moment that answers later is not kept either.
+   */
+  private forgetProbe(name: string): void {
+    this.lastProbe.delete(name)
+    this.wrote.set(name, Date.now())
+    this.changed()
+  }
+
+  /** When this host last started or stopped each machine: a live probe asked before that is not kept ({@link forgetProbe}). */
+  private readonly wrote = new Map<string, number>()
 
   /**
    * A placement's start (a Sandbox create with `start: true`, the "Start and
@@ -1002,10 +1027,13 @@ export class Machines {
    * (a broken or busy one) is refused `Unavailable` with LayerFS's own reason
    * (and fix, only when LayerFS gives one): starting it would replace its worker and
    * close every Sandbox on it (other sessions' and the lab's), so a person does
-   * that from the Machines page. Never `--force`. A ready machine whose worker
-   * is of another build is not told apart here (its record reads `ready`): the
-   * Sandbox call after it is refused `Unavailable` by LayerFS with no runnable
-   * fix, and that message is the answer (nothing here runs a start for it).
+   * that from the Machines page. Never `--force`. A machine whose worker is of
+   * another build (#92) is refused naming both builds and the person's Start
+   * with this build: one whose record a live probe of this build marked
+   * `broken` `outdated` here ({@link outdatedRefusal}); one whose record still
+   * reads `ready` (no probe of this build since) by the Sandbox call after it,
+   * whose LayerFS refusal the create rewords (projects.ts). Nothing here runs a
+   * start for it.
    * The read and the start are two calls (LayerFS has no "start only if
    * stopped"): a machine another CLI starts between them, with another build,
    * is replaced by this start, closing the Sandboxes just made on it; a start
@@ -1017,6 +1045,7 @@ export class Machines {
     const state = text(m?.state) ?? 'ready'
     if (state === 'stopped' && !m?.op) return this.start(name)
     if (state === 'ready' && !m?.op) return { unchanged: true }
+    if (!m?.op && recordOfOtherBuild(m)) throw await outdatedRefusal(this.lfs, name, m, sealedHash(this.host.bundle?.() ?? null))
     const reason = text(m?.reason) ?? text(m?.message)
     // only LayerFS's own fix, never one made up here: a start that closes Sandboxes is a person's press
     const fix = text(m?.fix)
@@ -1092,7 +1121,7 @@ export class Machines {
   async stop(name: string, { force = false } = {}) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to stop')
     if (force && !(await cliFeatures(this.host)).forceStop) throw refuse(501, 'Unsupported', 'The pinned LayerFS CLI has no forced stop (machine.stop takes no force option). Stop the machine normally, or pin a CLI that has it.')
-    const result = await this.lfs.machine.stop(name, { ...(force ? { force: true } : {}), on_progress: this.progress(name, 'stop'), detail: true }).finally(() => this.platformsChanged())
+    const result = await this.lfs.machine.stop(name, { ...(force ? { force: true } : {}), on_progress: this.progress(name, 'stop'), detail: true }).finally(() => { this.platformsChanged(); this.forgetProbe(name) })
     this.metrics.relist()
     await this.host.machinesStopped?.([name])
     return result

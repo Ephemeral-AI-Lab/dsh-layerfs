@@ -6,6 +6,7 @@
  */
 import type { MachinesKey } from './locale.ts'
 import { bytes, projectRef, sandboxCreating, sandboxProjects, type Creation, type DockerImage, type ImageLoad, type ImageReason, type MachineSandbox, type ReadyImage, type SandboxImagesView, type Words } from './model.ts'
+import { buildWord, otherBuildSides } from '../../shared/worker-build.ts'
 
 const words = (key: MachinesKey, values?: Record<string, string>): Words => (values ? { key, values } : { key })
 
@@ -264,8 +265,13 @@ export function failureWords(error: Creation['error'] | null | undefined, machin
       if (typeof d.architecture === 'string') return words('imageWrongArch', { arch: d.architecture })
       if (typeof d.os === 'string') return /^(macos|darwin)$/i.test(d.os) ? words('imageHostOnly') : words('imageWrongOs', { os: d.os })
       break
-    case 'Unavailable':
-      return d.what === 'docker' ? words('dockerNotRunning') : words('machineStopped', { machine })
+    case 'Unavailable': {
+      if (d.what === 'docker') return words('dockerNotRunning')
+      // a worker of another LayerFS build (#92): both builds and the person's Start with this build, never "stopped"
+      const sides = otherBuildSides(d)
+      if (sides) return words('createOtherBuild', { machine: typeof d.machine === 'string' && d.machine ? d.machine : machine, worker: buildWord(sides.worker) ?? '?', cli: buildWord(sides.expected) ?? '?' })
+      return words('machineStopped', { machine })
+    }
     case 'InvalidInput':
       if (/image/i.test(message)) return words('imageUnknown')
       break

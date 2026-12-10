@@ -33,6 +33,8 @@ import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { HOST_MACHINE, isHostName, machineRows } from '../layerfs/machine-records.ts'
 import { legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
 import { featuresOf } from '../routes/util.ts'
+import { namedOtherBuild, outdatedRefusal, recordOfOtherBuild } from '../layerfs/worker-build.ts'
+import { sealedHash } from '../layerfs/build.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
 const SCRATCH_README = `# Scratch
@@ -765,8 +767,20 @@ export class LayerfsSessions extends Service {
       .catch(() => this.tracedCall(sessionId, project, 'workspace.unmount', () => this.lfs.workspace.unmount(handle, { force: true, discard: true })))
   }
 
-  /** {@link mount}. */
+  /**
+   * {@link mount}. A call refused because the session's machine runs a worker
+   * of another LayerFS build (its record not yet marked so) is answered naming
+   * both builds and the person's Start with this build (#92); nothing here
+   * starts the machine.
+   */
   private async mountNow(binding: Binding): Promise<string | undefined> {
+    try { return await this.mountOnMachine(binding) } catch (error: any) {
+      throw await namedOtherBuild(error, this.lfs, binding.machine ?? HOST_MACHINE)
+    }
+  }
+
+  /** {@link mountNow}. */
+  private async mountOnMachine(binding: Binding): Promise<string | undefined> {
     const { project, sandbox, branch, sessionId } = binding as Required<Binding>
     const handle = `${sandbox}:${WS_NAME}`
     const onHost = isHostName(binding.machine ?? HOST_MACHINE)
@@ -789,8 +803,9 @@ export class LayerfsSessions extends Service {
       // records layout 4: an environment bound to no project, on the session's machine (LayerFS's
       // default is this host's); the mount below starts the project's Store daemon in it.
       // Before it, `--machine` defaulted to the Store's machine (a PostgreSQL project's: this computer).
-      if (environments) await this.lfs.sandbox.create(sandbox, on)
-      else await this.lfs.sandbox.create(project, sandbox, on)
+      // the long form: a refusal keeps its `detail` (a worker of another build is told apart, #92)
+      if (environments) await this.lfs.sandbox.create(sandbox, { ...on, detail: true })
+      else await this.lfs.sandbox.create(project, sandbox, { ...on, detail: true })
       observed = { workspaces: [] }
     }
     // Workspaces are cheap: a leftover Workspace of this session (any Branch, still mounted after an
@@ -895,7 +910,8 @@ export class LayerfsSessions extends Service {
         if (place.kind === 'project') {
           this.save({
             ...(previous ?? { sessionId, kind: 'project', anchor: place.anchor, scratch: join(this.scratchAnchor, sessionId), createdAt: Date.now(), updatedAt: Date.now() }),
-            project: place.project, executionState: 'interrupted', state: 'failed', error: String(error?.message ?? error),
+            // a classified failure (a machine of another build, #92) travels with the words, so the row names it without parsing text
+            project: place.project, executionState: 'interrupted', state: 'failed', error: String(error?.message ?? error), failure: error?.failure,
           } as Binding)
         }
         if (strict) throw error
@@ -1464,6 +1480,8 @@ export class LayerfsSessions extends Service {
     const { machine, store: storeName } = this.readyTargets(row, placed)
     // records only (the 2.0 six states): `ready` with no op is ready; anything else is named with its fix
     const status = await this.lfs.machine.get(machine, { detail: true })
+    // a worker of another build (a live probe of this build marked it): both builds and the person's Start with this build (#92)
+    if (!status?.op && recordOfOtherBuild(status)) throw await outdatedRefusal(this.lfs, machine, status, sealedHash(this.ctx.layerfs.bundle ?? null))
     if ((status?.state ?? 'ready') !== 'ready' || status?.op) {
       throw new CliError('Unavailable', `Machine ${machine} is not ready (${status?.state ?? 'unknown'}${status?.reason ? `: ${status.reason}` : ''}). Start or repair it, then send the message again.`, null, 'refusal', typeof status?.fix === 'string' ? status.fix : null)
     }
