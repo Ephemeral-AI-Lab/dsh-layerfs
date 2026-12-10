@@ -91,9 +91,11 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withMove }: {
         ) : (
           <>
             {open}
-            {withMove && inHome(s) ? <MenuItemButton disabled={!canMove(s) || !!runningJob} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)} data-store-move>{t('ssMoveTo')}</MenuItemButton> : null}
+            {/* on this computer: Move to… on the Store page, Push to elsewhere; the same move, offered once */}
             {inHome(s)
-              ? <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.push)}>{t('pushTo')}</MenuItemButton>
+              ? withMove
+                ? <MenuItemButton disabled={!canMove(s) || !!runningJob} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)} data-store-move>{t('ssMoveTo')}</MenuItemButton>
+                : <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.push)}>{t('pushTo')}</MenuItemButton>
               : (
                 <>
                   <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.pull)}>{t('pullHome')}</MenuItemButton>
