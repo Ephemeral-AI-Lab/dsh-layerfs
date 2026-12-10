@@ -512,7 +512,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
     // an entry of a mounted Workspace as it is now: its mark (A, M, D struck through), a folder's changes below it
     if (kind === 'machine' && liveOf(entry.path)) {
       const folder = act === 'open'
-      const inside = entry.inside ? <span className={css.hint} title={t('wfInside', { n: String(entry.inside) })}>{entry.inside}</span> : null
+      const inside = entry.inside ? <span className={css.hint} title={t(entry.inside === 1 ? 'wfInsideOne' : 'wfInside', { n: String(entry.inside) })}>{entry.inside}</span> : null
       const mark = entry.change ? <span className={css.wsMark} data-op={entry.change} data-files-change={entry.change}>{MARK[entry.change]}</span> : null
       return {
         expandable: folder && !narrow, tone: entry.change === 'removed' ? 'removed' : undefined,

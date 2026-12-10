@@ -485,7 +485,7 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
             <section>
               <h3 className={css.removeHeldTitle}>{t('removeHeldStores', { n: String(held.stores.length) })}</h3>
               <ul className={css.removeHeldList}>{held.stores.map((s) => (
-                <li key={s.name}><code>{s.name}</code><span className={css.muted}> · {s.names?.length ? s.names.join(', ') : t('removeHeldProjects', { n: String(s.projects) })}</span></li>
+                <li key={s.name}><code>{s.name}</code><span className={css.muted}> · {s.names?.length ? s.names.join(', ') : t(s.projects === 1 ? 'removeHeldProjectsOne' : 'removeHeldProjects', { n: String(s.projects) })}</span></li>
               ))}</ul>
               <p className={css.muted}>{t('removeHeldStoresNote')}</p>
             </section>
