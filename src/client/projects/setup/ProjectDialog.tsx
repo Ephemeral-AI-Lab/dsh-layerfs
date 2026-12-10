@@ -8,14 +8,15 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Tooltip, Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip, Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../../ui/StatusDot.tsx'
 import type { LayerfsApi } from '../../api.ts'
 import { useQuery } from '../../files/use-query.ts'
 import { MachineGlyph, StoreKindGlyph } from '../../machines/icons.tsx'
 import { LayerfsGlyph } from '../../overview/glyph.tsx'
 import { messageOf, NAME, type ProjectInitJob, type ProjectRow } from '../../picker/NewProjectForm.tsx'
-import { slugify } from '../../picker/location.ts'
+import { lastStore, rememberStore, slugify } from '../../picker/location.ts'
+import { pickFolderHere } from '../../picker/host-picker.ts'
 import { useHostEvents } from '../../storage/hooks.ts'
 import { hasPgUrlLogin, isLinuxLocalhostUrl, PgLocalhostNotice, replaceLocalhostWithIpv4 } from '../../storage/pg-fields.tsx'
 import { Signal } from '../../storage/Signal.tsx'
@@ -30,7 +31,7 @@ import { sidebarHidden } from '../recent.ts'
 import { formatSessionFailure, pgStoreFailure } from '../session-failure.ts'
 import { setupStateWord, type SetupT } from './locale.ts'
 import type { MachinePlatformInfo } from '../../machines/model.ts'
-import { createSteps, defaultMachine, machinesFor, needsStart, pgLoginProblem, pickable, resolveNewStoreName, stoppedOf, tileBlocks, lastUsedStore, defaultStoreChoice, type StoreChoice, type CreatePlan, type PgLogin, type PgLoginProblem, type Step, type StoreKind, isRunning, type Machine, type TileBlock } from './model.ts'
+import { createSteps, defaultMachine, machinesFor, needsStart, pgLoginProblem, pickable, resolveNewStoreName, stoppedOf, tileBlocks, lastUsedStore, defaultStoreChoice, machineAfterChoice, type StoreChoice, type CreatePlan, type PgLogin, type PgLoginProblem, type Step, type StoreKind, isRunning, type Machine, type TileBlock } from './model.ts'
 import { pgDefaultMachine, pgPlaceable } from '../../storage/model.ts'
 import { machineNote, StartFirst, type LocationWords } from './MachineTiles.tsx'
 import { capChecked, capWith, CheckGrid, ChoiceList, ChoiceTile, ListFoot, MachineGrid, machineOrder, machineTileParts, TILE_CAP, TileActions, TileGrid, type ListGroup } from './Tiles.tsx'
@@ -75,7 +76,7 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
     ? <Configure api={api} t={t} tl={tl} project={request.project} back={back} returned={request.returned} onBusy={setBusy} />
     : request.mode === 'pick'
       ? <Pick api={api} t={t} tl={tl} />
-      : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} returned={request.returned} onBusy={setBusy} />
+      : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} returned={request.returned} session={request.session} onBusy={setBusy} />
   const title = request.mode === 'configure' ? request.project.name ?? request.project.key.split('/')[1] ?? request.project.key
     : request.mode === 'pick' ? t('pickTitle') : request.mode === 'import' ? t('importTitle') : t('newTitle')
   return <Modal open headless onClose={close} title={title} className={clsx(css.dialog, request.mode !== 'pick' && css.narrow)}>
@@ -83,8 +84,8 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
   </Modal>
 }
 
-/** The dialog's head: Back (when opened from the picker), the LayerFS mark (or Back to the form, in a list view), the title, a line under it, and Close. */
-function Head({ title, sub, t, back, onBack, subTitle, className }: { title: string, sub?: ReactNode, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, subTitle?: string | undefined, className?: string | undefined }): ReactNode {
+/** The dialog's head: Back (when opened from the picker), Back to the form (in a list view), the title alone (18/600) and Close. */
+function Head({ title, t, back, onBack, className }: { title: string, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, className?: string | undefined }): ReactNode {
   return <header className={clsx(css.head, className)}>
     {back && !onBack
       ? <button type="button" className={css.back} onClick={() => projectDialog.open(back)}>
@@ -94,11 +95,9 @@ function Head({ title, sub, t, back, onBack, subTitle, className }: { title: str
     <div className={css.headRow}>
       {onBack
         ? <Button type="button" variant="ghost" size="sm" className={css.headBack} icon={<IconChevronLeftOutlineRegular size={16} />} aria-label={t('back')} title={t('back')} onClick={onBack} />
-        : <span className={css.headTile} aria-hidden="true"><LayerfsGlyph size={18} /></span>}
-      <span className={css.headText}>
-        <h2 className={css.title}>{title}</h2>
-        {sub && <span className={css.sub} title={subTitle}>{sub}</span>}
-      </span>
+        : null}
+      {/* one line: a long project name is cut, and whole in its tip */}
+      <h2 className={css.title} title={title}>{title}</h2>
       <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')}
         onClick={() => projectDialog.close()} />
     </div>
@@ -108,19 +107,6 @@ function Head({ title, sub, t, back, onBack, subTitle, className }: { title: str
 /** A quiet line under a section: an icon and the words (`warn`: something to act on first). */
 function SectionNote({ children, tone }: { children: ReactNode, tone?: 'warn' | undefined }): ReactNode {
   return <p className={css.sectionNote} data-tone={tone}><IconInfoOutlineRegular size={13} /><span>{children}</span></p>
-}
-
-/** "2 h ago" in the dialog's words. */
-function agoWords(at: number, t: SetupT): string {
-  const r = relativeTime(at < 1e12 ? at * 1000 : at, Date.now())
-  switch (r.unit) {
-    case 'minutes': return t('agoMinutes', { n: r.n })
-    case 'hours': return t('agoHours', { n: r.n })
-    case 'days': return t('agoDays', { n: r.n })
-    case 'months': return t('agoMonths', { n: r.n })
-    case 'years': return t('agoYears', { n: r.n })
-    default: return t('agoNow')
-  }
 }
 
 function Loading({ read, t }: { read: { error: unknown, reload: () => void }, t: SetupT }): ReactNode {
@@ -319,7 +305,7 @@ const hostWordKey = (os?: string): 'hostMac' | 'hostPc' | 'hostLinux' => (os ===
  * Create runs the steps and opens a session. `startFromFolder` opens it on a
  * folder (Import a folder).
  */
-function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: LayerfsApi, t: SetupT, startFromFolder: boolean, back?: DialogRequest | undefined, returned?: Returned | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+function Create({ api, t, startFromFolder, back, returned, session, onBusy }: { api: LayerfsApi, t: SetupT, startFromFolder: boolean, back?: DialogRequest | undefined, returned?: Returned | undefined, session?: string | undefined, onBusy: (busy: boolean) => void }): ReactNode {
   // back from New machine: the entries as they were, the new machine chosen for the Store kind it was picked for
   const draft = returned?.restore as CreateDraft | undefined
   const made = returned?.machine ?? null
@@ -338,6 +324,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   const [from, setFrom] = useState<StartFrom>(draft?.from ?? (startFromFolder ? 'folder' : 'empty'))
   const importing = from === 'folder'
   const [source, setSource] = useState(draft?.source ?? '')
+  // the field as it is now, for a native pick that answers later (host-picker.ts)
+  const sourceNow = useRef(source)
+  sourceNow.current = source
   const [initJob, setInitJob] = useState<ProjectInitJob | null>(null)
   const [directory, setDirectory] = useState<Awaited<ReturnType<LayerfsApi['listDirectory']>> | null>(null)
   const [readingFolder, setReadingFolder] = useState(false)
@@ -371,12 +360,12 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   // otherwise show it as a tile, call its name taken and rename the new Store under the running steps
   const making = steps !== null && !error && !failure ? shown?.newStore?.name : undefined
   const stores = (data?.stores ?? []).filter((s) => s.name !== making)
-  const last = lastUsedStore(recent.data?.projects ?? [], stores)
+  const last = lastUsedStore(lastStore(), stores)
   const auto = defaultStoreChoice(last, storeUsable)
   const picked = choice ?? auto.choice
   const existing = picked.kind === 'existing' ? stores.find((s) => s.name === picked.store) ?? null : null
   const kind: StoreKind = existing ? (existing.kind === 'postgresql' ? 'postgresql' : 'sqlite') : picked.kind === 'pg' ? 'postgresql' : 'sqlite'
-  leaving = () => ({ request: { mode: startFromFolder ? 'import' : 'new', back },
+  leaving = () => ({ request: { mode: startFromFolder ? 'import' : 'new', back, session },
     restore: { name, nameTyped, from, source, choice, storeName, url, pgUser, pgPassword, sqliteMachine, pgChoice, pgAdds, machineFor: kind } satisfies CreateDraft })
   const creatingStore = !existing
   const machines = machinesFor(data, kind)
@@ -426,7 +415,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       } catch (error) {
         if (request.signal.aborted) return
         if ((error as { code?: string })?.code !== 'native-picker') throw error
-        const selected = await api.pickDirectory()
+        // the host's own dialog: only for a person on that computer, and only their pick fills the field
+        const selected = await pickFolderHere(api, () => sourceNow.current)
+        if (selected === 'elsewhere') { if (!request.signal.aborted) setBrowseError(t('browseElsewhere')); return }
         if (selected && !request.signal.aborted) pickSource(selected)
       }
     } catch (error) {
@@ -484,10 +475,11 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     ...(importing && source.trim() ? { source: source.trim() } : {}),
   })
 
-  const create = async () => {
+  // `open`: open a session at the end (Create and open); without it the project page opens, and no session is made
+  const create = async (open = true) => {
     if (!valid || running) return
     const p = plan()
-    const list = createSteps(p, data).map((step) => ({ step, state: 'pending' as const }))
+    const list = createSteps(p, data).filter((step) => open || step.id !== 'open').map((step) => ({ step, state: 'pending' as const }))
     setShown(p); setError(null); setFailure(null); setSteps(list); setInitJob(null)
     pane.current?.scrollTo({ top: 0 })
     const mark = (i: number, state: StepState['state']) => setSteps((had) => had?.map((s, j) => (j === i ? { ...s, state } : s)) ?? null)
@@ -496,9 +488,11 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       const step = list[i]!.step
       mark(i, 'running')
       try {
-        if (step.id === 'open') await api.openProjectSession(key, undefined, undefined, step.machine)
+        if (step.id === 'open') await api.openProjectSession(key, undefined, undefined, step.machine, session)
         else await runStep(api, p, step, setInitJob)
         mark(i, 'done')
+        // the Store is this person's last used once the project is in it
+        if (step.id === 'init') rememberStore(p.store?.name ?? p.newStore!.name)
       } catch (e) {
         mark(i, 'failed')
         setFailure({ step, error: e })
@@ -508,10 +502,11 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     }
     onBusy(false)
     projectDialog.close()
+    if (!open) openStorage(api, `project:${key}`)
   }
 
   const choose = (next: StoreChoice) => {
-    setChoice(next); setStoreName(null); setPgChoice(null); setPgAdds([]); setSqliteMachine(null)
+    setChoice(next); setStoreName(null); setPgChoice(null); setPgAdds([]); setSqliteMachine(machineAfterChoice(next, kind, chosenSqlite))
     // a new Store's panel opens under the tiles: bring it into view
     if (next.kind !== 'existing') requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
@@ -520,9 +515,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     if (part === 0) { (importing && !source.trim() ? folderInput : nameInput).current?.focus(); return }
     requestAnimationFrame(() => (part === 1 ? details.current ?? storeSection.current : machineSection.current)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
-  const storeKey = existing?.name ?? chosenStoreName
-  const keyLine = slug ? <span className={css.mono}>{storeKey ? `${storeKey}/${slug}` : slug}</span> : null
-  const head = <Head title={importing ? t('importTitle') : t('newTitle')} sub={keyLine} t={t} back={running ? undefined : back} />
+  const head = <Head title={importing ? t('importTitle') : t('newTitle')} t={t} back={running ? undefined : back} />
   // the form mounts after its reads land, past the Modal's own first focus (on a fresh load the first open
   // left focus on <body>; 2026-12-11): once it shows, the name (or the folder to import) takes focus unless
   // the person already moved it into a field
@@ -562,7 +555,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   const countWords = (s: StoreRow) => { const n = s.projectsCount ?? s.projects.length; return n === 1 ? t('oneProject') : t('projects', { n }) }
   const storeNote = (s: StoreRow) => storeKindOf(s) === 'postgresql'
     ? `${s.postgresql?.target ?? ''}${s.name === last?.name ? ` · ${t('lastUsedNote')}` : ''}`
-    : [machineWord(s.machine ?? ''), s.name === last?.name ? t('lastUsedNote') : (s.projectsCount ?? s.projects.length) ? countWords(s) : null].filter(Boolean).join(' · ')
+    : [machineWord(s.machine ?? ''), countWords(s), s.name === last?.name ? t('lastUsedNote') : null].filter(Boolean).join(' · ')
   const mlist = kind === 'sqlite' ? machines : offered
   const mcurrent = existing?.machine ?? null
   const mfallback = !existing ? fallback : null
@@ -572,8 +565,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   // All N Stores / All N machines: the whole list in place of the form; picking one goes back
   const parentFolder = directory?.crumbs.at(-2)
   if (directory && !running) return <>
-    <Head t={t} title={t('chooseFolder')} sub={directory.path} onBack={endBrowse} />
+    <Head t={t} title={t('chooseFolder')} onBack={endBrowse} />
     <div className={css.listBody} aria-busy={readingFolder}>
+      <p className={css.folderPath}>{directory.path}</p>
       {parentFolder && <Button variant="ghost" onClick={() => void browse(parentFolder.path)}>{t('parentFolder')}</Button>}
       {directory.entries.map(entry => <button key={entry.path} type="button" className={css.listRowBtn} onClick={() => void browse(entry.path)}>
         <IconFolderOpenOutlineRegular size={16} /><span className={css.folderEntry}>{entry.name}</span>
@@ -607,23 +601,24 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
         groups.set(label, g)
       }
       return <>
-        <Head title={t('chooseStore')} sub={t('forProject', { name: slug || t('notNamed') })} t={t} onBack={back} />
+        <Head title={t('chooseStore')} t={t} onBack={back} />
         <ChoiceList groups={[...groups.values()]} label={t('chooseStore')} placeholder={t('filterStoresList')} empty={t('noStoreMatch')} />
         <ListFoot addLabel={kind === 'postgresql' ? t('connectPg') : t('newSqlite')} onAdd={() => { choose({ kind: kind === 'postgresql' ? 'pg' : 'sqlite' }); back() }} backLabel={t('back')} onBack={back} />
       </>
     }
-    if (kind === 'postgresql') return <PgListView t={t} api={api} tiles={pgTileList} sub={t('forProject', { name: slug || t('notNamed') })} onToggle={toggleAdd} onBack={back} />
+    if (kind === 'postgresql') return <PgListView t={t} api={api} tiles={pgTileList} onToggle={toggleAdd} onBack={back} />
     return <MachineListView t={t} api={api} machines={mlist} value={chosenSqlite} current={mcurrent} fallback={mfallback} blocks={blocks} words={words}
-      sub={t('forProject', { name: slug || t('notNamed') })} onPick={(m) => { setSqliteMachine(m); back() }} onBack={back} />
+      onPick={(m) => { setSqliteMachine(m); back() }} onBack={back} />
   }
 
+  // Create (and open): a submit with something missing goes to it
+  const submit = (open: boolean) => {
+    setAttempted(true)
+    const missing = ([0, 1, 2] as const).find((i) => !ok[i])
+    if (missing !== undefined) edit(missing); else void create(open)
+  }
   return <form className={css.form} aria-busy={running}
-    onSubmit={(e) => {
-      e.preventDefault()
-      setAttempted(true)
-      const missing = ([0, 1, 2] as const).find((i) => !ok[i])
-      if (missing !== undefined) edit(missing); else void create()
-    }}>
+    onSubmit={(e) => { e.preventDefault(); submit(true) }}>
     {head}
     {/* the div scrolls: a fieldset does not clip its overflow when its height comes from flex */}
     <div ref={pane} className={css.wizard}>
@@ -637,7 +632,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
             </>}>
             <Input id={`${id}-folder`} ref={folderInput} value={source} className={css.mono} placeholder="/Users/me/code/shop" autoComplete="off" spellCheck={false} onChange={(e) => typeSource(e.target.value)} />
           </Field> : null}
-          <Field label={t('name')} hideLabel={!importing} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : importing && !nameTyped && source.trim() ? t('nameFollows') : null} id={`${id}-name`}
+          <Field label={t('name')} hideLabel={!importing} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : null} id={`${id}-name`}
             after={importing ? undefined : <Button type="button" variant="outline" size="sm" className={css.folderButton} icon={<IconFolderOpenOutlineRegular size={14} />} aria-label={t('fromFolderBtn')} title={t('fromFolderBtn')} onClick={() => chooseFrom('folder')} />}>
             <Input id={`${id}-name`} ref={nameInput} value={name} placeholder={importing ? t('namePlaceholder') : t('projectNamePlaceholder')} autoComplete="off" spellCheck={false} data-modal-autofocus="" onChange={(e) => { setName(e.target.value); setNameTyped(e.target.value.trim() !== '') }} />
           </Field>
@@ -714,6 +709,8 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       <span />
       <div className={css.footActions}>
         <Button type="button" variant="outline" disabled={running} onClick={() => projectDialog.close()}>{t('cancel')}</Button>
+        {/* the project alone: no session is opened (Import and open's session starts as a draft) */}
+        {moving ? null : <Button type="button" variant="outline" disabled={running || !data} data-create-only="" onClick={() => submit(false)}>{t(importing ? 'importOnly' : 'createOnly')}</Button>}
         <Button type="submit" variant="primary" disabled={running || !data} aria-busy={running} icon={running ? <StatusDot state="ongoing" size={13} /> : undefined}>
           {running ? t('creating')
             : moving ? t(importing ? 'transferAndImport' : 'transferAndCreate')
@@ -725,9 +722,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
 }
 
 /** All N machines: every machine the section offers, grouped Running, Stopped and Can't run here; picking one goes back. */
-function MachineListView({ t, api, machines, value, current, fallback, blocks, words, sub, onPick, onBack }: {
+function MachineListView({ t, api, machines, value, current, fallback, blocks, words, onPick, onBack }: {
   t: SetupT, api: LayerfsApi, machines: readonly Machine[], value: string, current: string | null, fallback: string | null | undefined
-  blocks: ReadonlyMap<string, TileBlock>, words: LocationWords, sub: string, onPick: (machine: string) => void, onBack: () => void
+  blocks: ReadonlyMap<string, TileBlock>, words: LocationWords, onPick: (machine: string) => void, onBack: () => void
 }): ReactNode {
   const groups: ListGroup[] = [{ label: t('grpRunning'), items: [] }, { label: t('grpStopped'), items: [] }, { label: t('grpCantRun'), items: [] }]
   for (const m of machineOrder(machines, current ?? fallback, blocks)) {
@@ -737,7 +734,7 @@ function MachineListView({ t, api, machines, value, current, fallback, blocks, w
     groups[g]!.items.push({ key: m.name, mark: p.mark, name: m.name, note: p.note, tone: p.tone, selected: value === m.name, disabled: p.disabled, search: m.platform ?? '', onPick: () => onPick(m.name) })
   }
   return <>
-    <Head title={t('chooseMachine')} sub={sub} t={t} onBack={onBack} />
+    <Head title={t('chooseMachine')} t={t} onBack={onBack} />
     <ChoiceList groups={groups} label={t('chooseMachine')} placeholder={t('filterMachines')} empty={t('noMachineMatch')} />
     <ListFoot addLabel={t('newMachine')} onAdd={newMachine(api)} backLabel={t('back')} onBack={onBack} />
   </>
@@ -807,14 +804,14 @@ function PgGrid({ t, api, tiles, onToggle, onAll, disabled, tagOf }: {
 }
 
 /** All N machines for a PostgreSQL Store: checkboxes grouped Attached, Can attach and Can't attach now; the list stays open. */
-function PgListView({ t, api, tiles, sub, onToggle, onBack }: { t: SetupT, api: LayerfsApi, tiles: PgTile[], sub: string, onToggle: (machine: string) => void, onBack: () => void }): ReactNode {
+function PgListView({ t, api, tiles, onToggle, onBack }: { t: SetupT, api: LayerfsApi, tiles: PgTile[], onToggle: (machine: string) => void, onBack: () => void }): ReactNode {
   const groups: ListGroup[] = [{ label: t('grpAttached'), items: [] }, { label: t('grpCanAttach'), items: [] }, { label: t('grpCantAttach'), items: [] }]
   for (const x of tiles) {
     groups[x.group]!.items.push({ key: x.m.name, mark: x.mark, name: x.m.name, note: x.note, tone: x.tone,
       selected: x.checked, disabled: x.disabled, locked: x.locked, search: x.m.platform ?? '', onPick: () => onToggle(x.m.name) })
   }
   return <>
-    <Head title={t('chooseMachines')} sub={sub} t={t} onBack={onBack} />
+    <Head title={t('chooseMachines')} t={t} onBack={onBack} />
     <ChoiceList multi groups={groups.filter((g) => g.items.length)} label={t('attachedMachines')} placeholder={t('filterMachines')} empty={t('noMachineMatch')} />
     <ListFoot addLabel={t('newMachine')} onAdd={newMachine(api)} backLabel={t('done')} onBack={onBack} />
   </>
@@ -851,14 +848,10 @@ function Configure({ api, t, tl, project, back, returned, onBusy }: { api: Layer
     setBusy(label); setError(null)
     try { await work(); setTarget(null); setPgAdds([]); setPgRemoves([]) } catch (e) { setError(messageOf(e)) } finally { setBusy(null); view.reload() }
   }
-  // the head's line: its sessions and when the last one ran (the key, until there is one)
+  // its sessions: Delete conversations offers itself only when there are some
   const mine = (recent.data?.projects ?? []).filter((r) => (project.projectId && r.projectId === project.projectId) || r.project === project.key)
   const sessions = mine.reduce((n, r) => n + r.sessionIds.length, 0)
-  const lastAt = mine.reduce((at, r) => Math.max(at, r.lastActivity), 0)
-  const headLine = sessions && lastAt
-    ? t('sessionsLast', { sessions: sessions === 1 ? t('oneSession') : t('sessions', { n: sessions }), ago: agoWords(lastAt, t) })
-    : <span className={css.mono}>{project.key}</span>
-  const head = <Head title={name} sub={headLine} subTitle={project.key} t={t} back={busy ? undefined : back} />
+  const head = <Head title={name} t={t} back={busy ? undefined : back} />
   // Delete conversations (projects.removeConversations, matched by projectId when there is one): the project and its files stay
   const gone = view.data && !view.data.stores.some((s) => s.name === storeName)
   const deleteBody = gone ? (sessions === 1 ? tl('removeBodyOne') : tl('removeBodyMany', { n: sessions }))
@@ -916,7 +909,7 @@ function Configure({ api, t, tl, project, back, returned, onBusy }: { api: Layer
     const chosen = target ?? current
     if (sub && !busy) {
       return <MachineListView t={t} api={api} machines={machines} value={chosen} current={current} fallback={null} blocks={blocks} words={words}
-        sub={name} onPick={(m) => { setTarget(m === current ? null : m); setSub(false) }} onBack={() => setSub(false)} />
+        onPick={(m) => { setTarget(m === current ? null : m); setSub(false) }} onBack={() => setSub(false)} />
     }
     return <>{head}
       <div className={css.body}><div className={css.fields}>
@@ -964,7 +957,7 @@ function Configure({ api, t, tl, project, back, returned, onBusy }: { api: Layer
     await attachMachines(api, store.name, adds)
     for (const m of removes) await detachMachine(api, store.name, m)
   })
-  if (sub && !busy) return <PgListView t={t} api={api} tiles={tiles} sub={name} onToggle={toggle} onBack={() => setSub(false)} />
+  if (sub && !busy) return <PgListView t={t} api={api} tiles={tiles} onToggle={toggle} onBack={() => setSub(false)} />
   return <>{head}
     <div className={css.body}><div className={css.fields}>
       {storeCard}

@@ -12,7 +12,7 @@ import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, StatusDo
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { useMachinesContext } from './context.tsx'
 import type { NewSandbox } from './controller.ts'
-import { MachineGlyph, SandboxGlyph } from './icons.tsx'
+import { MachineGlyph } from './icons.tsx'
 import { DialogFrame } from '../ui/DialogFrame.tsx'
 import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from './ImageMenu.tsx'
 import { FreeSpaceDialog } from './MachineImages.tsx'
@@ -282,6 +282,8 @@ export interface NewSandboxDialogProps {
    * machine, a SQLite Store's machine). Not given, the machine the last New Sandbox used.
    */
   prefer?: string | null | undefined
+  /** Only these machines are offered (Mount a Workspace of a PostgreSQL project: the machines attached to its Store). */
+  within?: readonly string[] | null | undefined
   /** After a create starts (the dialog closes): the page can show where its progress is. */
   onCreated?: ((input: NewSandbox) => void) | undefined
   onClose: () => void
@@ -347,6 +349,7 @@ export function NewSandboxDialog({
   branch: initialBranch,
   from,
   prefer,
+  within,
   onCreated,
   onClose,
 }: NewSandboxDialogProps): ReactNode {
@@ -386,8 +389,9 @@ export function NewSandboxDialog({
     if (lockedMachine) return [lockedMachine]
     if (continued?.kind === 'sqlite') return usableMachines.filter((m) => m.name === continued.machine)
     if (continued?.kind === 'postgresql') return pgMachines
+    if (within) return usableMachines.filter((m) => within.includes(m.name))
     return usableMachines
-  }, [lockedMachine, continued, usableMachines, pgMachines])
+  }, [lockedMachine, continued, usableMachines, pgMachines, within])
   const targetMachine = useMemo<MachineInfo | null>(() => {
     if (lockedMachine) return lockedMachine
     return choices.find((m) => m.name === machineName)
@@ -442,7 +446,6 @@ export function NewSandboxDialog({
       onCreated?.(input)
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
-  const machineHint = continued?.kind === 'sqlite' ? t('newMachineFixed') : continuing ? undefined : t('newMachineAny')
   const fixedMachine = (m: MachineInfo) => (
     <span className={css.fixedMachine} data-new-machine-fixed>
       <MachineGlyph platform={m.platform} os={machineOs(m)} size={14} />
@@ -461,7 +464,7 @@ export function NewSandboxDialog({
     </span>
   )
   return (
-    <DialogFrame onClose={() => { if (!busy) onClose() }} title={t('newTitle')} purpose={t('newPurpose')} icon={<SandboxGlyph size={16} />} busy={busy} closeLabel={t('close')} className={css.dialog} bodyClassName={css.dialogContent}
+    <DialogFrame onClose={() => { if (!busy) onClose() }} title={t('newTitle')} busy={busy} closeLabel={t('close')} className={css.dialog} bodyClassName={css.dialogContent}
       footer={(
         <>
           {/* why Create waits, beside it */}
@@ -482,35 +485,33 @@ export function NewSandboxDialog({
         {!targetMachine
           ? <p role="status" className={css.muted}>{projects.loading ? t('projectsLoading') : t('noMachineForSandbox')}</p>
           : choices.length > 1 ? (
-            <Field label={t('newSbMachine')} hint={machineHint}>
+            <Field label={t('newSbMachine')}>
               <MenuSelect label={t('newSbMachine')} value={targetMachine.name} placeholder={t('chooseMachine')} disabled={busy || uncertain}
                 options={choices.map((m) => ({ value: m.name, label: m.name }))}
                 onChange={(next) => { setMachineName(next); setChosen(undefined) }} />
             </Field>
           ) : (
-            <Field label={t('newSbMachine')} hint={machineHint} group>
+            <Field label={t('newSbMachine')} group>
               {fixedMachine(targetMachine)}
             </Field>
           )}
-        {targetMachine && (host
-          ? <p className={css.muted}>{t('hostOwnSystem')}</p>
-          : (
-            <Field label={t('image')} hint={plan.note && !imagesFailed ? tw(plan.note) : undefined}>
-              <ImageMenu machine={targetMachine} images={images} value={pick?.id ?? null} disabled={busy || uncertain}
-                onChange={(next) => setChosen(next?.id ?? null)} />
-            </Field>
-          ))}
+        {targetMachine && !host && (
+          <Field label={t('image')} hint={plan.note && !imagesFailed ? tw(plan.note) : undefined}>
+            <ImageMenu machine={targetMachine} images={images} value={pick?.id ?? null} disabled={busy || uncertain}
+              onChange={(next) => setChosen(next?.id ?? null)} />
+          </Field>
+        )}
         {imagesFailed && (
           <>
             <Refusal error={images.error} labels={refusal} compact className={css.errorText} />
             <div><Button type="button" size="sm" variant="ghost" onClick={images.reload}>{t('imagesRetry')}</Button></div>
           </>
         )}
-        <Field label={t('newName')} hint={t('sandboxNameHint')} error={name && !valid ? t('errSandboxName') : null}>
+        <Field label={t('newName')} error={name && !valid ? t('errSandboxName') : null}>
           <Input className={clsx(touchField, css.monoInput)} value={name} onChange={(e) => setName(e.target.value)} disabled={busy || uncertain} spellCheck={false} maxLength={63} />
         </Field>
-        <Field label={t('newWorkspaces')} hint={t('newWorkspacesHint')} error={!kValid ? t('errWorkspaces') : null}>
-          <Input className={clsx(touchField, css.monoInput, tcss.quietPlaceholder)} value={k} inputMode="numeric" placeholder="16" onChange={(e) => setK(e.target.value)} disabled={busy || uncertain} maxLength={3} data-new-workspaces />
+        <Field label={t('newWorkspaces')} error={!kValid ? t('errWorkspaces') : null}>
+          <Input className={clsx(touchField, css.monoInput, tcss.quietPlaceholder)} value={k} inputMode="numeric" placeholder={t('newWorkspacesPlaceholder')} onChange={(e) => setK(e.target.value)} disabled={busy || uncertain} maxLength={3} data-new-workspaces />
         </Field>
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}
         {uncertain && (

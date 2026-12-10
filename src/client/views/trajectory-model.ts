@@ -587,3 +587,17 @@ export function selectionTurn(answer: TrajectoryAnswer, key: Selection): number 
   }
   return null
 }
+
+/** What a checkpoint offers: Fork from here (a finished turn) and Restore to here (any saved checkpoint). */
+export function checkpointActions(checkpoint: Pick<TraceCheckpoint, 'commit' | 'error' | 'kind' | 'ended'>, turn: number): { fork: boolean, restore: boolean } {
+  const saved = !!checkpoint.commit && !checkpoint.error
+  return { fork: saved && checkpoint.kind !== 'base' && checkpoint.ended === true && turn > 0, restore: saved }
+}
+
+/** A session Branch (`dsh.<id>[.r<n>]`) by its short session id, as History names it; any other Branch as is. */
+export function shortBranch(name: string, t: (key: string, params?: Record<string, string | number>) => string): string {
+  const m = /^dsh\.([a-z0-9]{7,})(?:\.r(\d+))?$/.exec(name)
+  if (!m || m[1] === 'project' || m[1] === 'session') return name
+  const session = t('trajSessionBranch', { id: m[1].slice(0, 7) })
+  return m[2] ? t('trajSessionRestore', { label: session, n: m[2] }) : session
+}

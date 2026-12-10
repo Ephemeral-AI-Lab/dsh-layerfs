@@ -62,6 +62,18 @@ export interface TrajectoryInput {
 }
 
 /**
+ * A fork's inherited LayerFS calls: its source's receipts for the tool calls the
+ * fork's log copied (a fork keeps its source's tool call ids; its own calls get
+ * new ones). Host work without a tool call stays with the source.
+ */
+export function inheritedReceipts(events: readonly any[], source: readonly any[] | undefined): any[] {
+  if (!Array.isArray(source) || !source.length) return []
+  const calls = new Set<string>()
+  for (const event of events) if (event?.type === 'tool/call' && typeof event.data?.callId === 'string') calls.add(event.data.callId)
+  return calls.size ? source.filter((receipt) => typeof receipt?.toolCallId === 'string' && calls.has(receipt.toolCallId)) : []
+}
+
+/**
  * The counter an input carries: explicit, or attached (non-enumerably) to the
  * receipts array by persistence. `sessions/index.ts` hands the trajectory only
  * the array, so both channels are read; prefer the explicit field when a caller
@@ -881,6 +893,8 @@ export function buildTrajectory(input: TrajectoryInput, scope: TrajectoryBuildSc
       kind: c.kind, commit: text(c.commit) ?? null, branch: text(c.branch) ?? null, changed: Number(c.changed) || 0,
       message: String(c.message ?? ''), at: Number(c.at) || 0,
       ...(c.error && text(c.error.code) ? { error: { code: c.error.code, message: String(c.error.message ?? '') } } : {}),
+      ...(text(c.inherited) ? { inherited: c.inherited } : {}),
+      ...(Number.isInteger(c.endSeq) ? { ended: true } : {}),
     }
     turn(c.turn).checkpoints.push(checkpoint)
     allCheckpointModels.push({ checkpoint, turn: c.turn })
@@ -889,6 +903,8 @@ export function buildTrajectory(input: TrajectoryInput, scope: TrajectoryBuildSc
     allCheckpoints.push({
       turn: c.turn, kind: checkpoint.kind, commit: checkpoint.commit, branch: checkpoint.branch,
       changed: checkpoint.changed, message: checkpoint.message, at: checkpoint.at,
+      ...(checkpoint.inherited ? { inherited: checkpoint.inherited } : {}),
+      ...(checkpoint.ended ? { ended: true } : {}),
     })
     if (text(c.receipt)) byReceipt.set(c.receipt, checkpoint)
   }

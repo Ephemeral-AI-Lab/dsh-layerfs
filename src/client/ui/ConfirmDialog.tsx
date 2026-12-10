@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Checkbox, IconTrashOutlineRegular, IconWarningOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Contained, DangerButton, Field, Refusal, StatusDot, type RefusalLabels } from './index.tsx'
 import { DialogFrame } from './DialogFrame.tsx'
 import css from './ui.module.css'
@@ -28,8 +28,6 @@ export interface ConfirmDialogProps {
   plain?: boolean | undefined
   steps?: readonly string[] | undefined
   actionFid?: string | undefined
-  /** The head's icon tile; the default is a bin (red) or, for a plain confirm, a caution mark. */
-  icon?: ReactNode
   labels: ConfirmLabels
   run: (force: boolean) => Promise<unknown>
   children?: ReactNode
@@ -37,7 +35,7 @@ export interface ConfirmDialogProps {
 
 /** Shared confirmation dialog in its three forms: typed-name, plain, or red without a name. */
 export function ConfirmDialog({
-  open = true, onClose, title, body, action, name, force, plain, steps, actionFid, icon, labels, run, children,
+  open = true, onClose, title, body, action, name, force, plain, steps, actionFid, labels, run, children,
 }: ConfirmDialogProps): ReactNode {
   const [typed, setTyped] = useState('')
   const [forced, setForced] = useState(false)
@@ -45,7 +43,7 @@ export function ConfirmDialog({
   const [error, setError] = useState<unknown>(undefined)
   const on = !!force && forced
   const valid = !name || typed === name
-  const hasBody = !!(steps?.length || name || force || children || error !== undefined)
+  const hasBody = !!(body || steps?.length || name || force || children || error !== undefined)
 
   const go = async () => {
     if (!valid || busy) return
@@ -67,9 +65,6 @@ export function ConfirmDialog({
         open={open}
         onClose={() => { if (!busy) onClose() }}
         title={title}
-        purpose={body}
-        icon={icon ?? (plain ? <IconWarningOutlineRegular size={16} /> : <IconTrashOutlineRegular size={16} />)}
-        tone={plain ? 'warning' : 'danger'}
         closeLabel={labels.close}
         busy={busy}
         className={clsx(css.confirmModal, busy && css.confirmModalBusy)}
@@ -104,6 +99,7 @@ export function ConfirmDialog({
       >
         {hasBody ? (
           <form className={css.confirmForm} onSubmit={(e) => { e.preventDefault(); void go() }}>
+            {body ? <p className={css.confirmBody}>{body}</p> : null}
             {steps?.length ? (
               <ol className={css.confirmSteps} data-steps={steps.length}>
                 {steps.map((step, i) => <li key={i}>{step}</li>)}

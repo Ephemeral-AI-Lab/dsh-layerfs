@@ -1,19 +1,16 @@
 /* The shared project table (ProjectTable.tsx): Home › Projects and a
-   Store's Projects tab. A row per project (two lines: name over its newest
-   Commit), open to its sessions or its Sandboxes. The head row and the 20px
-   chevron match the Machines table's.
-   Hover affordances sit under @media (hover: hover). */
+   Store's Projects tab. A row per project (the name over its newest Commit;
+   every other cell one line), open to its sessions or its Sandboxes.
+   Unframed (design spec 2026-12-11): no card around it, one hairline under the
+   head and none between rows. Hover affordances sit under @media (hover: hover). */
 
-/* On the shared Card (ui.module.css), like the Machines table. */
 .frame {
   min-width: 0;
   container-type: inline-size;
 }
 
 .card {
-  /* clip, not hidden: the corners still clip, and the head row can stick */
-  overflow: clip;
-  padding: 0;
+  min-width: 0;
 }
 
 /* The row-menu track: 40px with a mouse, at least the tap size on touch
@@ -31,46 +28,12 @@
 /* Home adds Where: the Store over the machine it runs on. */
 .table[data-store-column] {
   grid-template-columns:
-    minmax(190px, 1.6fr) minmax(140px, 1.2fr) repeat(3, minmax(92px, 0.75fr)) minmax(68px, 0.55fr) var(--pt-menu);
-}
-
-/* A two-line cell: the value, and a smaller detail under it. */
-.stack {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  min-width: 0;
-}
-
-.num.stack {
-  align-items: flex-end;
+    minmax(190px, 1.6fr) minmax(140px, 1fr) minmax(92px, 0.75fr) minmax(92px, 0.75fr) minmax(92px, 0.95fr) minmax(68px, 0.55fr) var(--pt-menu);
 }
 
 .colWhere {
-  align-items: flex-start;
-}
-
-.sub {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.sub .store {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.moreMachines {
-  flex: none;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
 }
 
 /* A value still being read: a quiet bar, not a dash that reads as "none". */
@@ -97,19 +60,15 @@
   grid-template-columns: subgrid;
 }
 
-.group + .group,
-.head + .group {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
 .row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 60px;
-  padding: 8px var(--lfs-list-inset);
-  font-size: 13px;
+  min-height: var(--lfs-list-row-height);
+  padding: 12px var(--lfs-list-inset);
+  border-radius: var(--lf-radius-field);
+  font-size: 14px;
   line-height: 20px;
   cursor: pointer;
   transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -125,13 +84,44 @@
   top: 0;
   z-index: 2;
   min-height: 0;
-  padding-block: 8px;
-  background: var(--dsw-alias-settings-card-fill);
+  padding-block: 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 0;
+  background: var(--dsw-alias-bg-base);
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;
   color: var(--dsw-alias-label-secondary);
   cursor: default;
+}
+
+/* The head's hairline is the only rule: a gap before the first row. */
+.head + .group {
+  margin-top: 8px;
+}
+
+/* The row's menu shows on hover or focus (always on touch), and while it is open. */
+.more {
+  opacity: 0;
+  transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.row:focus-within .more,
+.group[data-peeked] .more,
+.more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .row:hover .more {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
 }
 
 @media (hover: hover) {
@@ -174,21 +164,21 @@
 .main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
 .nameLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .commitLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 12px;
   line-height: 16px;
@@ -205,7 +195,7 @@
 .unread {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -221,31 +211,6 @@
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.runningPill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  padding: 4px;
-  border: 0.5px solid var(--lf-tone-success-border);
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--lf-tone-success-bg);
-  font-size: 12px;
-  line-height: 17px;
-  font-variant-numeric: tabular-nums;
-  color: var(--lf-tone-success-fg);
-  white-space: nowrap;
-}
-
-.runningPill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: currentColor;
 }
 
 /* A sortable heading (a Store's page): the column's name as a quiet button. */
@@ -277,7 +242,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
+  gap: 4px;
 }
 
 .share {
@@ -286,7 +251,7 @@
   max-width: 88px;
   height: 3px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -294,7 +259,7 @@
   display: block;
   height: 100%;
   margin-inline-start: auto;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-label-tertiary);
 }
 
@@ -342,14 +307,14 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
   text-align: start;
   cursor: pointer;
@@ -406,7 +371,7 @@
 
 .job {
   grid-column: 1 / -1;
-  padding: 0 12px 10px 46px;
+  padding: 0 12px 12px 48px;
   font-size: 12px;
 }
 
@@ -414,7 +379,7 @@
 
 .error {
   margin: 0 0 4px;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--lf-tone-danger-fg);
 }
@@ -427,21 +392,22 @@
   gap: 12px;
   max-width: 65ch;
   padding: 24px 4px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 
-/* Overview uses compact two-line density with breathing room above the 720px fold. */
+/* Home: the same 72px rows. */
 .table[data-store-column] .group > .row {
   box-sizing: border-box;
   min-height: var(--lfs-list-row-height);
-  padding-block: 7px;
+  padding-block: 12px;
 }
 .table[data-store-column] .identity { gap: var(--lfs-list-name-gap); }
-.table[data-store-column] .name { font-size: 13.5px; }
+.table[data-store-column] .name { font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .row {
+  .row,
+  .more {
     transition: none;
   }
 }
@@ -450,12 +416,12 @@
 @container (max-width: 1080px) {
   .table {
     grid-template-columns: minmax(156px, 1.4fr) repeat(3, minmax(84px, 1fr)) minmax(64px, 0.8fr) var(--pt-menu);
-    column-gap: 14px;
+    column-gap: 16px;
   }
 
   .table[data-store-column] {
     grid-template-columns: minmax(150px, 1.5fr) minmax(112px, 1.1fr) repeat(3, minmax(84px, 0.75fr)) minmax(60px, 0.55fr) var(--pt-menu);
-    column-gap: 14px;
+    column-gap: 16px;
   }
 }
 
@@ -464,7 +430,6 @@
     text-align: start;
   }
 
-  .table .num.stack,
   .table .colSize {
     align-items: flex-start;
   }
@@ -515,10 +480,6 @@
     min-width: var(--lfs-tap, 44px);
     min-height: var(--lfs-tap, 44px);
   }
-
-  .runningPill {
-    font-size: 12px;
-  }
 }
 
 /* A phone: the table is a stack of cards. One line carries the name and its
@@ -542,7 +503,7 @@
   .table,
   .table[data-store-column] {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
+    row-gap: 12px;
   }
 
   .row {
@@ -595,7 +556,7 @@
   }
 
   .nameLine {
-    gap: 6px;
+    gap: 8px;
   }
 
   .name,
@@ -607,7 +568,7 @@
   .phoneWhen {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
     font-size: 12px;
     line-height: 16px;
@@ -645,7 +606,7 @@
   }
 
   .job {
-    padding: 0 10px 10px 6px;
+    padding: 0 12px 12px 8px;
   }
 }
 
@@ -656,12 +617,9 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  min-height: 60px;
-  padding: 16px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-module-platform);
+  gap: 4px 12px;
+  min-height: var(--lfs-list-row-height);
+  padding: 12px var(--lfs-list-inset);
 }
 
 .earlySep {
@@ -671,7 +629,7 @@
 .earlyFacts {
   margin-left: auto;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
   text-overflow: ellipsis;
@@ -685,3 +643,11 @@
     margin-left: 0;
   }
 }
+
+/* The Peek's live chips (Workspaces running, agents active), side by side. */
+.liveChips {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+

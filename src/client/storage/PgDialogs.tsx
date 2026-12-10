@@ -23,7 +23,7 @@
  * goes to LayerFS on stdin.
  */
 import { useState, type ReactNode } from 'react'
-import { Button, Checkbox, IconLinkOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DialogSection } from '../ui/DialogFrame.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useMachinesMaybe } from '../machines/context.tsx'
@@ -71,7 +71,7 @@ export function ConnectDialog({ api, t, view, onClose, done, onConnected }: {
   const missing = [!name ? t('pgName') : null, !url.trim() ? t('pgAddress') : null, !user.trim() ? t('pgUser') : null, !password ? t('pgPasswordValue') : null].filter(Boolean)
   const hint = missing.length ? t('stillNeeded', { what: missing.join(', ') }) : undefined
   return (
-    <FormModal open onClose={onClose} t={t} title={t('connectDatabase')} description={t('dlgConnectPurpose')} icon={<StoreGlyph kind="postgresql" size={16} mono />}
+    <FormModal open onClose={onClose} t={t} title={t('connectDatabase')}
       action={t('pgConnect')} busyAction={t('busyConnecting')} valid={valid} hint={hint} busyHint={t('pgConnecting')}
       renderError={(e) => connectError(e, t, name, taken)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, name, taken))}
       submit={() => api.call('POST', '/api/stores/postgresql', { name, url: url.trim(), user: user.trim(), passwordValue: password }).then(() => { done(); onConnected?.(name) })}>
@@ -89,7 +89,7 @@ export function ConnectDialog({ api, t, view, onClose, done, onConnected }: {
 function AddressField({ t, url, onChange, login, refused }: { t: StorageT, url: string, onChange: (v: string) => void, login: boolean, refused: boolean }): ReactNode {
   return (
     <TextField label={t('pgAddress')} value={url} onChange={onChange} mono placeholder="postgres://host:5432/database"
-      hint={t('pgAddressHint')} error={login ? t('pgAddressLogin') : null} invalid={refused} />
+      error={login ? t('pgAddressLogin') : null} invalid={refused} />
   )
 }
 
@@ -200,7 +200,7 @@ export function EditConnectionDialog({ api, t, view, store, onClose, done }: {
   ]
   const hint = lost.length ? t('pgTestLoses', { machines: listWords(lost) }) : test && !current ? t('pgTestStale') : recheckLine(s, t)
   return (
-    <FormModal open onClose={onClose} t={t} title={t('pgEditTitle')} description={t('dlgEditPurpose', { store })} icon={<IconSettingsOutlineRegular size={16} />} action={t('pgSaveAndCheck')} busyAction={t('busySaving')} valid={any && !login && !!url.trim() && !testing && !lost.length && !hereFailed}
+    <FormModal open onClose={onClose} t={t} title={`${t('pgEditTitle')} · ${store}`} action={t('pgSaveAndCheck')} busyAction={t('busySaving')} valid={any && !login && !!url.trim() && !testing && !lost.length && !hereFailed}
       hint={hint} busyHint={t('pgChecking')}
       renderError={(e) => connectError(e, t, store)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, store))}
       submit={() => api.call('POST', `/api/stores/${enc(store)}/connection`, body).then(done)}>
@@ -366,7 +366,7 @@ export function AttachPicker({ api, t, view, store, machine, onClose, done }: {
     ) : <p className={css.empty}>{query ? t('pickNoMatch') : t('pickNoStores')}</p>
   }
   return (
-    <FormModal open onClose={onClose} t={t} title={s ? t('pickTitleStore') : t('pickTitleMachine')} description={s ? s.name : machine} icon={<IconLinkOutlineRegular size={16} />} wide action={t('pickAttach')} valid={chosen.size > 0 && !busy.size} keepOpen
+    <FormModal open onClose={onClose} t={t} title={`${s ? t('pickTitleStore') : t('pickTitleMachine')} · ${s ? s.name : machine}`} wide action={t('pickAttach')} valid={chosen.size > 0 && !busy.size} keepOpen
       hint={chosen.size ? t('pickSelected', { n: chosen.size }) : t('pickTestHint')} busyHint={t('pgChecking')} submit={run}>
       {notice}
       {count >= SEARCH_FROM ? (

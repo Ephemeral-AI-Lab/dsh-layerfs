@@ -4,7 +4,8 @@
  * Store, `projects`, when there is none). Shared by the add-workspace picker and the New
  * Session project control; the caller decides whether to wait for the Init job.
  */
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { pickFolderHere, pickHereAllowed } from './host-picker.ts'
 import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import type { HostCallOptions, LayerfsApi } from '../api.ts'
@@ -85,6 +86,8 @@ export function NewProjectForm({ api, t, withSource, optionalSource = false, ini
   const [name, setName] = useState(() => (initialSource ? slugify(basename(initialSource)) : ''))
   const [named, setNamed] = useState(false)
   const [source, setSource] = useState(initialSource ?? '')
+  const sourceNow = useRef(source)
+  sourceNow.current = source
   const [pickerMissing, setPickerMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -116,8 +119,10 @@ export function NewProjectForm({ api, t, withSource, optionalSource = false, ini
   const browse = async () => {
     setError(null)
     try {
-      const picked = await api.pickDirectory()
-      if (picked) changeSource(picked)
+      // the host's own dialog: only for a person on that computer, and only their pick fills the field (host-picker.ts)
+      const picked = await pickFolderHere(api, () => sourceNow.current)
+      if (picked === 'elsewhere') setPickerMissing(true)
+      else if (picked) changeSource(picked)
     } catch (e) {
       // Hosts without a native directory dialog keep the typed path only.
       if ((e as { code?: string })?.code === 'no-picker') setPickerMissing(true)
@@ -145,7 +150,7 @@ export function NewProjectForm({ api, t, withSource, optionalSource = false, ini
       <span className={css.sourceRow}>
         <Input value={source} autoComplete="off" spellCheck={false} className={css.mono} data-modal-autofocus={withSource && !initialSource ? '' : undefined}
           onChange={(e) => changeSource(e.target.value)} />
-        {pickerMissing ? null : <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => void browse()}>{t('browse')}</Button>}
+        {pickerMissing || !pickHereAllowed() ? null : <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => void browse()}>{t('browse')}</Button>}
       </span>
     </Field>
   )

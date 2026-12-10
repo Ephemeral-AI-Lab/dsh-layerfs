@@ -304,14 +304,3 @@ export function PeekNote({ tone, children }: { tone: 'danger' | 'warning' | 'neu
   return <div className={css.note} data-tone={tone}>{children}</div>
 }
 
-/** A chip: a state with its dot, or a short fact or name with its small glyph (a branch, a project, "6 uncommitted"). */
-export function PeekChip({ tone, label, dot, icon, mono, title }: {
-  tone: PeekTone, label: string, dot?: boolean, icon?: ReactNode, mono?: boolean | undefined, title?: string | undefined
-}): ReactNode {
-  return (
-    <span className={css.chip} data-tone={tone} data-mono={mono || undefined} title={title}>
-      {icon ? <span className={css.chipIcon} aria-hidden="true">{icon}</span> : null}
-      {label}
-    </span>
-  )
-}

@@ -10,14 +10,14 @@ import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { bytes } from '../files/format.ts'
 import { useQuery } from '../files/use-query.ts'
-import { ConfirmDialog as SharedConfirmDialog, Contained, Field, Notice, Refusal } from '../ui/index.tsx'
+import { ConfirmDialog as SharedConfirmDialog, Contained, Field, Notice, Refusal, StateChip } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
 import { canMove, diskFit, storeStateWords, storeWaitsFor } from './model.ts'
 import { LocationPicker, StartFirst } from '../projects/setup/MachineTiles.tsx'
 import { defaultMachine, machinesFor, stoppedOf } from '../projects/setup/model.ts'
 import { placeStore, startMachine } from '../projects/setup/run.ts'
 import { FormModal, locationWords, refusalLabels, StoreGlyph, TextField, TileChoice } from './parts.tsx'
-import { Button, IconCheckOutlineRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import type { MachinesView, ProjectInitJob, StorageView, StoreRow } from './types.ts'
 import { AttachPicker, ConnectDialog, EditConnectionDialog } from './PgDialogs.tsx'
@@ -134,7 +134,7 @@ function NewStoreDialog({ api, t, view, opened, onClose, done, onDialog, onMade 
   // The name's rule shows only once a typed name breaks it.
   const nameError = taken ? t('nameTaken') : name.trim() && !NAME.test(name.trim()) ? t('storeNameHint') : null
   return (
-    <FormModal open onClose={onClose} t={t} title={t('newStore')} description={t('dlgNewStorePurpose')} icon={<StoreGlyph kind="sqlite" size={16} mono />}
+    <FormModal open onClose={onClose} t={t} title={t('newStore')}
       action={moveOnly ? t('nsMoveTo', { machine: where }) : t('createStore')} busyAction={startedAsMove ? t('busyMoving') : t('busyCreating')}
       valid={!missing.length && nameOk && stopped.length === 0} hint={missing.length ? t('stillNeeded', { what: missing.join(', ') }) : undefined}
       busyHint={stage}
@@ -181,7 +181,7 @@ function NewProjectDialog({ api, t, store, onClose, done }: { api: LayerfsApi, t
   }
   const running = job && !job.ended
   return (
-    <FormModal open onClose={onClose} t={t} title={t('addProjectTitle', { store })} description={t('dlgAddProjectPurpose')} icon={<IconFolderOpenOutlineRegular size={16} />}
+    <FormModal open onClose={onClose} t={t} title={t('addProjectTitle', { store })}
       action={running ? t('checkCreation') : t('createProject')} busyAction={t('busyCreating')} valid={!!running || (NAME.test(name.trim()) && !sourceError)} submit={submit}
       hint={running ? undefined : !name.trim() ? t('stillNeeded', { what: t('projectName') }) : !NAME.test(name.trim()) ? t('projectNameHint') : sourceError ?? undefined}>
       {/* the name's rule turns into the error once a typed name breaks it, as New Store's does */}
@@ -252,7 +252,6 @@ function PlaceDialog({ api, t, kind, store: s, onClose, done }: { api: LayerfsAp
         : targetNotReady ? t('pushHintMachineNotReady', { machine: chosen.name, state: storeStateWords(chosen.state, t) })
           : tooLarge ? t('pushHintNoSpace', { machine: chosen.name })
             : undefined
-  const from = s.machine && !isHostName(s.machine) ? s.machine : t('mvThisMac')
   const step = (n: number, done: boolean, title: string, chip: ReactNode, body: ReactNode, dim = false) => (
     <section className={css.mvStep} data-step={n} data-dim={dim || undefined} aria-disabled={dim || undefined}>
       <span className={css.mvNum} data-done={done || undefined} aria-hidden="true">{done ? <IconCheckOutlineRegular size={12} /> : n}</span>
@@ -265,13 +264,12 @@ function PlaceDialog({ api, t, kind, store: s, onClose, done }: { api: LayerfsAp
   const mountsOf = (b: (typeof holders)[number]) => ((b as { mounts?: SandboxMount[] | null }).mounts ?? []).filter((m) => m.project?.startsWith(`${s.name}/`) || (m.project && s.projects.includes(m.project)))
   return (
     <>
-      <FormModal open onClose={onClose} t={t} title={push ? t('pushTitle', { store: s.name }) : t('moveTitle', { store: s.name })}
-        description={[push ? t('mvSubPush') : t('mvSubMove', { from }), size != null ? bytes(size) : null].filter(Boolean).join(' · ')}
+      <FormModal open onClose={onClose} t={t} title={[push ? t('pushTitle', { store: s.name }) : t('moveTitle', { store: s.name }), size != null ? bytes(size) : null].filter(Boolean).join(' · ')}
         action={chosen ? t(push ? 'mvPushTo' : 'mvMoveTo', { machine: chosen.name }) : push ? t('push') : t('move')} busyAction={push ? t('busyPushing') : t('busyMoving')} valid={valid} hint={hint} wide
         submit={() => api.call('POST', `/api/stores/${enc(s.name)}/${kind}`, { machine: target }).then(done)}>
         <div className={css.mvSteps}>
           {step(1, !held, t('mvFreeTitle'),
-            view ? <span className={css.mvChip} data-tone={held ? 'warning' : 'success'}>{held ? t('mvToClose', { n: String(holders.length) }) : t('mvFree')}</span> : null,
+            view ? <StateChip tone={held ? 'warning' : 'success'} dot label={held ? t('mvToClose', { n: String(holders.length) }) : t('mvFree')} /> : null,
             held ? (
               <>
                 <p className={css.mvText}>{t('mvFreeBody')}</p>
@@ -387,8 +385,8 @@ function ToMachineDialog({ api, t, view, machine, onClose, done, onDialog }: {
           : noSqlite ?? undefined
   const swap = (next: StorageDialog) => { onClose(); onDialog?.(next) }
   return (
-    <FormModal open onClose={onClose} t={t} title={t('addStoreTitle', { machine: placeName(machine) })} icon={<IconPlusOutlineRegular size={16} />}
-      description={t('addSqliteBody')} action={t('moveHere')} busyAction={t('busyMoving')} valid={valid} hint={hint}
+    <FormModal open onClose={onClose} t={t} title={t('addStoreTitle', { machine: placeName(machine) })}
+      action={t('moveHere')} busyAction={t('busyMoving')} valid={valid} hint={hint}
       busyHint={pick ? t('movingFrom', { store: pick.s.name, from: placeName(pick.s.machine) }) : undefined}
       submit={async () => {
         if (!pick) return

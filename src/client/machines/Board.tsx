@@ -13,11 +13,11 @@ import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'reac
 import clsx from 'clsx'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction } from '../doctor/Doctor.tsx'
-import { Card, Empty, LoadError, Loading, Meter, Notice, Peek, PeekFacts, PeekSection, PeekStats, Refusal, refusalOf, type PeekTone } from '../ui/index.tsx'
+import { Empty, LoadError, Loading, Meter, Notice, Peek, PeekFacts, PeekSection, PeekStats, Refusal, refusalOf, type PeekTone } from '../ui/index.tsx'
 import { supports } from './model.ts'
 import type { MachinesKey } from './locale.ts'
 import { useMachinesContext } from './context.tsx'
-import { MachineGlyph, MachinesGlyph } from './icons.tsx'
+import { MachineGlyph } from './icons.tsx'
 import type { View } from './context.tsx'
 import { Inventory, creatingOn, storeLines, type StoreMenuOf } from './Inventory.tsx'
 import {
@@ -96,7 +96,7 @@ export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
           ? <LoadError title={t('readMachinesFailed')} error={read.error} labels={refusal} retryLabel={t('retry')} onRetry={reload} />
           : <Loading label={t('readingMachines')} />
         : !available
-          ? <Empty icon={<MachinesGlyph size={20} />} title={t('noMachinesTitle')}>{t('noMachinesBody', { version: view.layerfs ?? '1.x' })}</Empty>
+          ? <Empty title={t('noMachinesTitle')} />
           : (
             <>
               {Object.entries(available.readErrors ?? {}).map(([part, e]) => (
@@ -105,7 +105,7 @@ export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
                 </Notice>
               ))}
               {machines.length === 0 && empty ? empty : (
-              <Card className={css.fleet}>
+              <div className={css.fleet}>
                 <div ref={table} className={css.fleetTable} role="table" aria-label={t('panel')}>
                   <FleetHead />
                   {machines.map((m) => (
@@ -113,7 +113,7 @@ export function Board({ go, onAddStore, storeMenu, only, empty, peekId }: {
                       onOpen={() => go({ kind: 'machine', name: m.name })} onRemoving={() => flip.expectGone(m.name)} />
                   ))}
                 </div>
-              </Card>
+              </div>
               )}
               {peeked && available ? (
                 <MachinePeek key={peeked.name} m={peeked} view={available} onClose={() => setPeek(null)} onMove={machines.length > 1 ? move : undefined}
@@ -344,7 +344,7 @@ function MachinePeek({ m, view, onClose, onMove, onOpen, onAddStore, storeMenu }
   const platform = view.platforms.find((x) => x.platform === m.platform)
   return (
     <Peek label={name} title={name} icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />} iconDot={MACHINE_DOT[machineState(m, live).key]} sub={sub}
-      state={<MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} />}
+      state={<MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} dot />}
       closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={name} data={{ 'data-machine-peek': name }} className={css.machinePeek}
       actions={(
         <>

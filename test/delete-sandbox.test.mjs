@@ -119,7 +119,7 @@ function expandConfirm(node) {
 test('Delete Sandbox and Stop Machine locale keys exist in EN and ZH with identical placeholders and no "worker"', () => {
   const keys = [
     'delTitle', 'delLose', 'delKeep', 'delLoseChanges', 'delLoseChangesOne',
-    'delLoseChangesNoSize', 'delLoseChangesNoSizeOne', 'delLoseChangesUnknown',
+    'delLoseChanges', 'delLoseChangesOne', 'delLoseChangesUnknown',
     'delLoseChangesBranchUnknown', 'delLoseRunning', 'delLoseNothing',
     'delKeepCommitted', 'delKeepCommittedMany', 'delKeepCommittedAny',
     'delKeepFree', 'delForce', 'delAction', 'typeName', 'delReadingChanges',
@@ -141,7 +141,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   const sbRunning = { name: 'box-1', state: 'ready', live: true, workspaces: 1, branches: ['exp'] }
   const mReady = { name: 'docker', state: 'ready' }
 
-  // 1. Uncommitted changes + running command (uses per-workspace overlayBytes from info)
+  // 1. Uncommitted changes + running command: the count, never LayerFS's overlay size (the same 76 KB folder entry for every Workspace, #11)
   const dirty = M.deleteSandboxPlan({
     sandbox: sbRunning,
     machine: mReady,
@@ -163,7 +163,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.equal(dirty.requireName, true)
   assert.equal(dirty.hasRunning, true)
   assert.deepEqual(dirty.lose, [
-    { words: { key: 'delLoseChanges', values: { branch: 'exp', n: '12', size: '164 KB' } } },
+    { words: { key: 'delLoseChanges', values: { branch: 'exp', n: '12' } } },
     { words: { key: 'delLoseRunning', values: { cmd: 'npm test' } } },
   ])
   assert.deepEqual(dirty.keep, [
@@ -230,7 +230,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.deepEqual(emptyWs.keep, [{ key: 'delKeepCommittedAny' }])
   assert.equal(emptyWs.free, null)
 
-  // 6. Dirty workspaces without per-workspace overlayBytes: NEVER substitutes sandbox total overlays; shows size-unknown wording; singular 1 file uses *One key
+  // 6. Dirty workspaces: the counts, NEVER the sandbox total overlays; singular 1 file uses *One key
   const noWsBytes = M.deleteSandboxPlan({
     sandbox: { name: 'box-2', state: 'ready', live: true, workspaces: 2, branches: ['a', 'b'] },
     machine: mReady,
@@ -246,11 +246,11 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   })
   assert.equal(noWsBytes.requireName, true)
   assert.deepEqual(noWsBytes.lose, [
-    { words: { key: 'delLoseChangesNoSizeOne', values: { branch: 'a', n: '1' } } },
-    { words: { key: 'delLoseChangesNoSize', values: { branch: 'b', n: '4' } } },
+    { words: { key: 'delLoseChangesOne', values: { branch: 'a', n: '1' } } },
+    { words: { key: 'delLoseChanges', values: { branch: 'b', n: '4' } } },
   ])
 
-  // 7. Single dirty workspace without overlayBytes also refuses to fake total overlays; stale space omits delKeepFree
+  // 7. Single dirty workspace also never says a size; stale space omits delKeepFree
   const singleNoBytesStale = M.deleteSandboxPlan({
     sandbox: sbRunning,
     machine: mReady,
@@ -262,7 +262,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
     },
   })
   assert.deepEqual(singleNoBytesStale.lose, [
-    { words: { key: 'delLoseChangesNoSizeOne', values: { branch: 'exp', n: '1' } } },
+    { words: { key: 'delLoseChangesOne', values: { branch: 'exp', n: '1' } } },
   ])
   assert.deepEqual(singleNoBytesStale.keep, [
     { key: 'delKeepCommitted', values: { branch: 'exp' } },
@@ -270,7 +270,7 @@ test('deleteSandboxPlan: uncommitted changes require typing name; clean workspac
   assert.equal(singleNoBytesStale.free, null)
 })
 
-test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive refusal in dialog until user checks force, and avoids stale disk bytes', async (t) => {
+test('DeleteSandboxDialog says change counts without a size, keeps MountsActive refusal in dialog until user checks force, and avoids stale disk bytes', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const closedCalls = []
   const ctx = makeCtx('zh', {
@@ -281,7 +281,7 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
     },
   })
 
-  // Case A: dirty + running + per-workspace overlayBytes -> typed name + force checkbox; unforced refusal stays in dialog; forced succeeds
+  // Case A: dirty + running -> typed name + force checkbox; unforced refusal stays in dialog; forced succeeds
   globalThis.__deleteSandbox = { ctx }
   let closed = 0
   let deleted = 0
@@ -311,7 +311,9 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   assert.equal(dirtyConfirm.props.plain, undefined)
   assert.equal(dirtyConfirm.props.force?.label, M.locales.zh.delForce)
   const dirtyContent = M.text(dirtyConfirm.props.children)
-  assert.match(dirtyContent, /Workspace exp 里未提交的改动：12 个文件（164 KB）/)
+  assert.match(dirtyContent, /Workspace exp 里未提交的改动：12 个文件/)
+  assert.doesNotMatch(dirtyContent, /164 KB|KB）/, 'no overlay size (#11)')
+  assert.match(dirtyContent, /将会丢失/)
   assert.match(dirtyContent, /正在执行的命令 npm test（会被中断）/)
   assert.match(dirtyContent, /已提交的内容，还在分支 exp 上/)
   assert.match(dirtyContent, /释放 31.5 MB 磁盘空间/)
@@ -352,13 +354,17 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   assert.equal(cleanConfirm0.props.name, undefined)
   assert.equal(cleanConfirm0.props.force, undefined)
   assert.match(M.text(cleanConfirm0.props.children), /没有未提交的改动，不会丢失数据/)
+  // nothing lost: the plain statement alone, no "Will be lost" heading over a red list (#37)
+  assert.doesNotMatch(M.text(cleanConfirm0.props.children), /将会丢失/)
+  assert.equal(M.elements(cleanConfirm0.props.children).some((el) => el.props?.['data-tone'] === 'danger'), false)
+  assert.ok(M.elements(cleanConfirm0.props.children).some((el) => el.type === 'p' && el.props?.['data-del-nothing'] !== undefined))
   // every mounted Workspace is clean and nothing runs: the one Delete unmounts them (force), never an
   // InUse refusal and a second press with the checkbox (verification pass 2026-12-11)
   await cleanConfirm0.props.run(false)
   assert.equal(cleanDeleted, 1)
   assert.deepEqual(cleanCalls, [{ name: 'box-clean', force: true }])
 
-  // Case C: opened without info prop -> loads per-workspace overlayBytes via readSandbox
+  // Case C: opened without info prop -> reads the Sandbox via readSandbox
   const menuCalls = []
   globalThis.__deleteSandbox = {
     ctx: makeCtx('en', {
@@ -406,8 +412,8 @@ test('DeleteSandboxDialog reads per-workspace overlayBytes, keeps MountsActive r
   const menuConfirm = M.elements(menuTree.tree).find((e) => e.type === M.ConfirmDialog)
   const menuText = M.text(menuConfirm.props.children)
   assert.deepEqual(menuCalls, ['box-menu'])
-  assert.match(menuText, /Uncommitted changes in Workspace alpha: 1 file \(1.0 KB\)/)
-  assert.match(menuText, /Uncommitted changes in Workspace beta: 3 files \(2.0 KB\)/)
+  assert.match(menuText, /Uncommitted changes in Workspace alpha: 1 file(?! \()/)
+  assert.match(menuText, /Uncommitted changes in Workspace beta: 3 files(?! \()/)
 
   // Case D: unreadable (stopped) -> requires typed name and shows unreadable message
   globalThis.__deleteSandbox = { ctx }

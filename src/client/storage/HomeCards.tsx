@@ -12,9 +12,6 @@ import css from './HomeCards.module.css'
 
 export type Place = (machine: string | null | undefined) => string
 
-/** How often a project card asks again while its first size count runs. */
-export const SIZE_POLL_MS = 3000
-
 /** A Store's trouble, short; `detail` is LayerFS's full words, `restart` the machine whose worker would fix it, `store` the broken Store whose fix is the one action. */
 /** `other`: the machine's worker is of another LayerFS build (#92), so `restart` is a person's Start with this build behind its confirm. */
 export type Trouble = RowSignal & { detail?: string, restart?: MachineInfo, other?: boolean, store?: StoreRow, repair?: { machine: string, record: MachineInfo | null } }

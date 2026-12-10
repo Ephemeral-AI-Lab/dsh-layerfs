@@ -132,7 +132,8 @@ export function FilesView(props: ViewProps): ReactNode {
         <div className={css.frame}>
           <SessionLine view={view} t={t} />
           <div className={css.fill}>
-            <ProjectFiles key={`${project}:${n}`} api={api} project={project} t={t} tick={state.contentTick}
+            {/* keyed by the session Branch too: a restore moves the session to a new Branch, and the view follows it */}
+            <ProjectFiles key={`${project}:${n}:${view.binding.branch ?? ''}`} api={api} project={project} t={t} tick={state.contentTick}
               initialBranch={focus?.branch ?? view.binding.branch} initialPin={focus?.commit} initialPath={focus?.path} />
           </div>
         </div>
@@ -156,7 +157,7 @@ export function HistoryView(props: ViewProps): ReactNode {
         <div className={css.frame}>
           <ViewCrumb label={t('tabHistory')} t={t} />
           <div className={css.fill}>
-            <ProjectHistory key={`${project}:${n}`} api={api} project={project} t={t} tick={state.contentTick}
+            <ProjectHistory key={`${project}:${n}:${view.binding.branch ?? ''}`} api={api} project={project} t={t} tick={state.contentTick}
               initialBranch={focus?.branch ?? view.binding.branch} initialCommit={focus?.commit}
               onOpenFile={openView ? (branch, path, pin) => openView(FILES_VIEW, JSON.stringify({ branch, path, commit: pin })) : undefined} />
           </div>

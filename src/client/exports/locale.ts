@@ -2,7 +2,6 @@
 export const exportEn = {
   export_menu: 'Export',
   export_title: 'Export {name}',
-  export_purpose: 'Copy one saved version of this project to a folder on this computer.',
   export_version: 'Version',
   export_chooseVersion: 'Choose version',
   export_pickTitle: 'Choose the version to export',
@@ -27,7 +26,8 @@ export const exportEn = {
   export_of: '{branch} @ {commit}',
   export_inspectorHead: 'Export latest {branch}',
   export_inspectorCommit: 'Export this version',
-  export_queued: 'Waiting for another export',
+  // the host reads the version's size and Commit before LayerFS copies (project-exports.ts): no other export is waited for
+  export_queued: 'Reading the version',
   export_prepare: 'Preparing',
   export_copy: 'Copying files',
   export_finalize: 'Finishing',
@@ -58,7 +58,6 @@ export const exportEn = {
 export const exportZh: typeof exportEn = {
   export_menu: '导出',
   export_title: '导出 {name}',
-  export_purpose: '把这个项目的某个已保存版本复制到这台电脑上的一个文件夹。',
   export_version: '版本',
   export_chooseVersion: '选择版本',
   export_pickTitle: '选择要导出的版本',
@@ -83,7 +82,7 @@ export const exportZh: typeof exportEn = {
   export_of: '{branch} @ {commit}',
   export_inspectorHead: '导出 {branch} 最新',
   export_inspectorCommit: '导出此版本',
-  export_queued: '排队中 · 等待另一个导出',
+  export_queued: '正在读取版本',
   export_prepare: '准备中',
   export_copy: '复制文件',
   export_finalize: '完成中',

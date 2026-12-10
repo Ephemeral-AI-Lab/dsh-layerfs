@@ -57,7 +57,7 @@ export function ProjectFiles(props: ProjectFilesProps): ReactNode {
   // Progressive: with a Branch to open, its folder tree loads at once (at its tip) while the
   // Branch list is still on its way; the list fills the picker when it arrives.
   if (!query.data && !props.initialBranch) return <Loading label={t('files_readingFiles')} className={css.pad} />
-  const shown = query.data ? branches : [provisional(props.initialBranch!)]
+  const shown = branchesShown(query.data ? branches : null, props.initialBranch)
   if (!shown.length) return <EmptyState title={t('files_noBranches')} />
   return (
     <FilesFrame key={project} {...props} branches={shown}
@@ -67,6 +67,18 @@ export function ProjectFiles(props: ProjectFilesProps): ReactNode {
 
 /** A Branch known only by name until the Branch list arrives (read at its tip). */
 const provisional = (name: string): BranchInfo => ({ name, head: null, parent: null, forkedFrom: null, state: 'open', commits: null })
+
+/**
+ * The Branches the picker offers: the list read so far (null: none yet), with the
+ * Branch the view opens on added by name while the list lacks it (before it
+ * arrives, or a session Branch a restore just made that a kept list predates),
+ * so the view opens there instead of falling back to main.
+ */
+export function branchesShown(listed: readonly BranchInfo[] | null, initialBranch: string | undefined): BranchInfo[] {
+  if (!listed) return initialBranch ? [provisional(initialBranch)] : []
+  if (!initialBranch || !listed.length || listed.some((b) => b.name === initialBranch)) return [...listed]
+  return [...listed, provisional(initialBranch)]
+}
 
 /** Browse one exact saved version without exposing internal branch controls. */
 export function SavedProjectFiles(props: Pick<ProjectFilesProps, 'api' | 'project' | 't'> & { version: string }): ReactNode {
@@ -241,7 +253,7 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
         <div className={css.viewer}>
           {active
             ? <FileViewer key={`${ref}:${active}:${at}`} api={api} project={project} branch={ref} path={active} pin={at} t={t} mode={mode} onModeChange={setMode} />
-            : <EmptyState title={t('files_openFromTree')} icon={<FileTypeIcon kind="other" size={20} />}
+            : <EmptyState title={t('files_openFromTree')}
               actionClassName={css.treeShow}
               action={<Button variant="outline" size="sm" icon={<IconFlatListOutlineRegular size={14} />}
                 aria-controls={treeId} onClick={() => setTreeOpen(true)}>{t('files_showTree')}</Button>} />}

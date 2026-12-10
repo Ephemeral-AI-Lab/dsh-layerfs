@@ -258,10 +258,20 @@ export interface ProjectStorageView {
   project: string
   /** Null while no save is counted yet; partial (see `partial`) during a first read. */
   totals: {
+    /** Every Commit of the project: `saves`, `publications` and `init`. */
+    commits: number
+    /** Commits on side Branches (LayerFS counts their packed bytes). */
     saves: number
     merges: number
+    /** Every Branch LayerFS lists for the project, main included. */
     branches: number
+    /** Branches with a save of their own. */
+    savedBranches: number
+    /** Layers on main after the Init. */
     publications: number
+    /** main's Init Layers (the import, or the empty start) and their trees' raw bytes. */
+    init: number
+    initLogical: number
     commitLogical: number
     publicationLogical: number
     canonical: number
@@ -280,6 +290,7 @@ export interface ProjectStorageView {
   building: { branches: number, branchesTotal: number, saves: number } | null
   /** Why the last refresh failed. */
   error: { code: string, message: string, detail: unknown } | null
-  store: { name: string, projects: number | null, historyLogical?: number | null, canonical?: number | null, stored?: number | null, metadata?: number | null, file?: number | null, refusal?: unknown }
+  /** `size`: the Store's size (its file with the write-ahead log; a PostgreSQL Store's schema), the Store's one Size everywhere. */
+  store: { name: string, projects: number | null, historyLogical?: number | null, canonical?: number | null, stored?: number | null, metadata?: number | null, file?: number | null, size?: number | null, refusal?: unknown }
   main: { logical: number | null, files: number | null, directories: number | null, complete: boolean } | null
 }

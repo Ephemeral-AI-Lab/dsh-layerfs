@@ -47,15 +47,51 @@ export async function workspaceProjects(lfs: any, sandbox?: string): Promise<Map
   return out
 }
 
-/** Every Workspace record `workspace list --detail` answers, with its project (null: an earlier build's, or none named); empty when it cannot be read. */
-export async function workspaceRecords(lfs: any, sandbox?: string): Promise<Map<string, string | null>> {
+/**
+ * Every Workspace record `workspace list --detail` answers, with its project (null: an earlier build's, or none named); empty when it cannot be read.
+ * `callers`, when given, gets each mount's caller (`sandbox get` names none; the Workspaces lists choose the person's own by it).
+ */
+export async function workspaceRecords(lfs: any, sandbox?: string, callers?: Map<string, string>, records?: Map<string, WorkspaceRecord>): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>()
   try {
     const rows = await pages((p) => lfs.workspace.list({ ...p, detail: true, ...(sandbox ? { sandbox } : {}) }))
-    for (const r of rows) if (typeof r?.workspace === 'string') out.set(r.workspace, typeof r?.project === 'string' && r.project ? r.project : null)
+    for (const r of rows) {
+      if (typeof r?.workspace !== 'string') continue
+      out.set(r.workspace, typeof r?.project === 'string' && r.project ? r.project : null)
+      if (callers && typeof r?.caller === 'string' && r.caller) callers.set(r.workspace, r.caller)
+      if (records) records.set(r.workspace, recordOf(r))
+    }
   } catch { /* none read */ }
   return out
 }
+
+/** A Workspace as `workspace list --detail` records it (the Sandbox's own read may not hold it). */
+export interface WorkspaceRecord { ws: string, name: string, branch: string | null, project: string | null, mountedAt: number | null, caller: string | null }
+
+function recordOf(r: any): WorkspaceRecord {
+  const ws = String(r.workspace)
+  const at = typeof r?.mounted_at === 'string' ? Date.parse(r.mounted_at) : NaN
+  return {
+    ws, name: ws.slice(ws.indexOf(':') + 1),
+    branch: typeof r?.branch === 'string' && r.branch ? r.branch : null,
+    project: typeof r?.project === 'string' && r.project ? r.project : null,
+    mountedAt: Number.isFinite(at) ? at : null,
+    caller: typeof r?.caller === 'string' && r.caller ? r.caller : null,
+  }
+}
+
+/**
+ * The Workspaces LayerFS's records list in Sandbox `sandbox` that its read (`held`, `sandbox get`) does not hold:
+ * the process serving their Store there has ended (a daemon stopped or killed). They are still mounted as far as
+ * LayerFS's records go, so a page lists them (the machine page dropped them: "it lost its Workspaces", 2026-12-11).
+ */
+export function unheldWorkspaces(records: ReadonlyMap<string, WorkspaceRecord>, sandbox: string, held: Iterable<string>, now = Date.now(), graceMs = UNHELD_GRACE_MS): WorkspaceRecord[] {
+  const have = new Set(held)
+  // a mount newer than the Sandbox read's kept answer may simply not be in it yet
+  return [...records.values()].filter((r) => r.ws.startsWith(`${sandbox}:`) && !have.has(r.ws) && (r.mountedAt == null || now - r.mountedAt > graceMs))
+}
+/** How long a new mount may be missing from a Sandbox read (its kept answer lives 10 s, routes/util.ts SANDBOX_KEEP_MS). */
+export const UNHELD_GRACE_MS = 30_000
 
 /** One mounted Workspace of a machine, as the Mount card's Recent offers it again. */
 export interface MountedOnMachine { workspace: string, sandbox: string, project: string, branch: string, mountedAt: number | null }

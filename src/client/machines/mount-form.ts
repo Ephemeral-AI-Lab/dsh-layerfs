@@ -5,29 +5,50 @@
  * session tail folded); a new Branch's suggested name; and the last picks,
  * remembered per machine in this browser.
  */
-import type { MachineSandbox, ProjectSummary } from './model.ts'
+import type { Creation, MachineSandbox, ProjectSummary } from './model.ts'
 
 /** A Store on the machine and its projects, in name order. */
 export interface StoreGroup { store: string, kind: string | null, projects: ProjectSummary[] }
 
+/** A PostgreSQL Store and the machines attached to it (`GET /api/machines` `postgresql`). */
+export interface PgAttachment { name: string, attached?: readonly { machine: string }[] | null }
+
+/** The machines a PostgreSQL Store `store` is attached to, in LayerFS's order (none when it is not listed). */
+export function attachedTo(pg: readonly PgAttachment[], store: string): string[] {
+  return (pg.find((s) => s.name === store)?.attached ?? []).map((a) => a.machine)
+}
+
 /**
- * The projects a Workspace on `machine` can come from: only those whose Store
- * is on that machine (`ProjectSummary.machine`, the Store's machine). A
- * PostgreSQL Store, or one on another machine, is counted in `elsewhere`, by
- * Store. No machine: none.
+ * The projects a Workspace on `machine` can come from: a SQLite project whose
+ * Store is on that machine (`ProjectSummary.machine`), and a PostgreSQL
+ * project whose Store is attached to it (`pg`: a PostgreSQL Store is on no
+ * machine; every attached machine mounts it). The rest is counted in
+ * `elsewhere`, by Store. No machine: none.
  */
-export function mountableProjects(list: readonly ProjectSummary[], machine: string | null | undefined): { groups: StoreGroup[], elsewhere: number } {
+export function mountableProjects(list: readonly ProjectSummary[], machine: string | null | undefined, pg: readonly PgAttachment[] = []): { groups: StoreGroup[], elsewhere: number } {
   const groups = new Map<string, StoreGroup>()
   const away = new Set<string>()
   for (const p of list) {
     const store = storeOf(p.key)
-    if (!machine || p.machine !== machine) { away.add(store); continue }
+    const here = !!machine && (p.kind === 'postgresql' ? attachedTo(pg, store).includes(machine) : p.machine === machine)
+    if (!here) { away.add(store); continue }
     const g = groups.get(store) ?? { store, kind: p.kind, projects: [] }
     g.projects.push(p)
     groups.set(store, g)
   }
   for (const g of groups.values()) { away.delete(g.store); g.projects.sort((a, b) => a.key.localeCompare(b.key)) }
   return { groups: [...groups.values()].sort((a, b) => a.store.localeCompare(b.store)), elsewhere: away.size }
+}
+
+/**
+ * The machines a project's Workspaces can run on: a SQLite project's Store
+ * machine, a PostgreSQL project's attached machines; null when not known (any
+ * machine is offered and LayerFS refuses what it cannot mount).
+ */
+export function projectMachines(project: Pick<ProjectSummary, 'key' | 'kind' | 'machine'> | null | undefined, pg: readonly PgAttachment[] | null): string[] | null {
+  if (!project) return null
+  if (project.kind === 'postgresql') return pg ? attachedTo(pg, storeOf(project.key)) : null
+  return project.machine ? [project.machine] : null
 }
 
 const storeOf = (key: string): string => key.slice(0, Math.max(0, key.indexOf('/'))) || key
@@ -94,26 +115,21 @@ export const shortCommit = (id: string): string => id.slice(0, 7)
 /** What `at` accepts: a Commit id (or its prefix), 4 to 128 hex characters (LayerFS ids are 66). */
 export const COMMIT_ID = /^[0-9a-f]{4,128}$/i
 
-/** A Workspace mounted on the machine now (`GET /api/workspaces?machine=`), newest first. */
-export interface MountedPick { workspace: string, sandbox: string, project: string, branch: string, mountedAt: number | null }
-
-/** A Recent chip: a remembered pick, or a Branch mounted on this machine now (`mounted` names where). */
-export type RecentPick = MountRecent & { mounted?: string }
+/** A Recent chip: one of this browser's own remembered picks. */
+export type RecentPick = MountRecent
 
 /**
- * The Recent chips: the remembered picks first, then the Branches mounted on
- * the machine now (newest first; a session's own `dsh.` Branch is left out),
- * each project/Branch once, only projects the card offers (`keys`), at most `max`.
+ * The Recent chips: this browser's own last mounts on the machine (newest
+ * first), each once, only projects the card offers (`keys`), at most `max`.
+ * What others mounted on the machine (another agent's Workspace) is never a
+ * Recent: it preselected someone else's Branch (2026-12-11).
  */
-export function recentPicks(remembered: readonly MountRecent[], mounted: readonly MountedPick[], keys: ReadonlySet<string>, max = 4): RecentPick[] {
+export function recentPicks(remembered: readonly MountRecent[], keys: ReadonlySet<string>, max = 4): RecentPick[] {
   const out: RecentPick[] = []
   const seen = new Set<string>()
-  const add = (r: RecentPick, key: string) => { if (out.length < max && keys.has(r.project) && !seen.has(key)) { seen.add(key); out.push(r) } }
-  for (const r of remembered) add(r, `${r.project}\u0000${r.branch}\u0000${r.fork}\u0000${r.at ?? ''}`)
-  for (const m of mounted) {
-    if (m.branch === 'main' || m.branch.startsWith('dsh.')) continue
-    if (remembered.some((r) => !r.fork && r.project === m.project && r.branch === m.branch)) continue
-    add({ project: m.project, branch: m.branch, fork: false, at: null, mounted: m.workspace }, `${m.project}\u0000${m.branch}\u0000false\u0000`)
+  for (const r of remembered) {
+    const key = `${r.project}\u0000${r.branch}\u0000${r.fork}\u0000${r.at ?? ''}`
+    if (out.length < max && keys.has(r.project) && !seen.has(key)) { seen.add(key); out.push(r) }
   }
   return out
 }
@@ -125,13 +141,13 @@ export function recentPicks(remembered: readonly MountRecent[], mounted: readonl
 export const isSessionSandbox = (name: string): boolean => name.startsWith('dsh-')
 
 /**
- * Where a conversation's Mount a Workspace can put one of its project's
- * Workspaces: the Sandboxes on `machine` (the machine of the project's Store;
- * any machine's when it has none), never a session's own Sandbox nor an
- * earlier build's, in name order.
+ * Where Mount a Workspace can put a Workspace: the Sandboxes on `machines`
+ * (a SQLite project's Store machine, a PostgreSQL project's attached machines,
+ * the machine page's own; null: any machine), never a session's own Sandbox
+ * nor an earlier build's, in name order.
  */
-export function mountTargets(sandboxes: readonly MachineSandbox[], machine: string | null | undefined): MachineSandbox[] {
-  return sandboxes.filter((b) => !isSessionSandbox(b.name) && !b.legacy && (!machine || b.machine === machine))
+export function mountTargets(sandboxes: readonly MachineSandbox[], machines: readonly string[] | null | undefined): MachineSandbox[] {
+  return sandboxes.filter((b) => !isSessionSandbox(b.name) && !b.legacy && (!machines || (!!b.machine && machines.includes(b.machine))))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -142,4 +158,12 @@ export function mountTargets(sandboxes: readonly MachineSandbox[], machine: stri
  */
 export function firstTarget(targets: readonly MachineSandbox[], last: string | null | undefined): string | null {
   return (targets.find((b) => b.name === last) ?? (targets.length === 1 && targets[0]!.name === 'host' ? targets[0] : undefined))?.name ?? null
+}
+
+/**
+ * The failed create of Sandbox `name` (the newest), if its create failed: Mount a Workspace says why it did
+ * not start rather than "<name> is gone" (its read answers NotFound, as the Sandbox never existed).
+ */
+export function failedCreate(creations: Readonly<Record<string, Pick<Creation, 'id' | 'phase' | 'input' | 'startedAt' | 'error'>>>, name: string): Pick<Creation, 'id' | 'phase' | 'input' | 'startedAt' | 'error'> | null {
+  return Object.values(creations).filter((c) => c.input.name === name && c.phase === 'failed').sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
 }

@@ -15,10 +15,9 @@
   --ov-warning: var(--lf-tone-warning-dot);
   --ov-danger: var(--lf-tone-danger-dot);
   --ov-radius-lg: 8px;
-  --ov-radius-sm: 6px;
-  --ov-panel-inset: 26px;
+  --ov-radius-sm: 8px;
+  --ov-panel-inset: 24px;
   --ov-tab-gap: 12px;
-  --ov-shadow: var(--dsw-elevation-soft);
   --ov-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   display: flex;
@@ -27,7 +26,7 @@
   min-width: 0;
   padding-top: var(--lfs-page-tabs-inset);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--ov-ink-primary);
 }

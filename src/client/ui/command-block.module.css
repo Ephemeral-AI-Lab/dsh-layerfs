@@ -1,11 +1,13 @@
-/* A command block (CommandBlock.tsx): a quiet meta line over DSH's terminal
- * block, which keeps DSH's code-block card and code font. Actions show on
- * hover and focus (always on touch). */
+/* A command (CommandBlock.tsx): a quiet meta line, the command typed, and
+ * its output in a light grey area. No card: DSH's terminal block is drawn
+ * flat here (no frame, no header rule), and the space between commands
+ * separates them. Actions and Copy show on hover and focus (always on
+ * touch). */
 
 .block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -15,7 +17,6 @@
   gap: 8px;
   min-width: 0;
   min-height: 24px;
-  padding: 0 2px;
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -45,14 +46,14 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--dsw-alias-state-business-primary);
 }
 
 /* the result: ok / exit N / cancelled */
 .result {
   flex: none;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
@@ -78,7 +79,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 @media (hover: hover) {
@@ -92,20 +93,55 @@
   }
 }
 
-.terminal {
+/* DSH's terminal block, unframed: the command line on the page, the output in a grey area.
+   Its parts are matched by structure ([data-terminal] > header div, then the output div), not DSH's hashed classes. */
+.terminal,
+.terminal[data-terminal] {
   --dsl-terminal-command-whitespace: pre-wrap;
   /* the state is the meta line's chip: no run-state dot, so no gutter for it */
-  --dsl-terminal-gutter: 14px;
+  --dsl-terminal-gutter: 0px;
   margin: 0;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.terminal[data-terminal] > div:first-child {
+  margin-left: 0;
+  padding: 0;
+  border-bottom: 0;
+  border-radius: 0;
+}
+/* the output: a light grey area, not a frame */
+.terminal[data-terminal] > div + div {
+  padding: 12px 16px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-markdown-code-block);
+}
+/* no output: the quiet words alone, no area */
+.terminal[data-terminal] > div + div:not(:has(> div, > button)) {
+  padding: 0;
+  background: transparent;
+}
+/* Copy: shown with the command's other actions, on hover and focus (always on touch) */
+.terminal[data-terminal] > div:first-child > button {
+  background-color: transparent;
+}
+@media (hover: hover) {
+  .terminal[data-terminal] > div:first-child > button {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .block:hover .terminal[data-terminal] > div:first-child > button,
+  .block:focus-within .terminal[data-terminal] > div:first-child > button {
+    opacity: 1;
+  }
 }
 
 /* a block that just appeared (run here, or ended while shown): fades and rises in, with a brief highlight */
 .block[data-fresh] {
   animation: cbIn 160ms ease-out both;
-}
-.block[data-fresh] .terminal {
-  animation: cbGlow 1200ms ease-out both;
 }
 .block[data-fresh] .result,
 .block[data-fresh] .runningChip {
@@ -114,27 +150,22 @@
 @keyframes cbIn {
   from { opacity: 0; transform: translateY(4px); }
 }
-@keyframes cbGlow {
-  from { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent); }
-  to { box-shadow: 0 0 0 1px transparent; }
-}
 @keyframes cbChip {
   from { opacity: 0; transform: scale(0.92); }
 }
 @media (prefers-reduced-motion: reduce) {
   .block[data-fresh],
-  .block[data-fresh] .terminal,
   .block[data-fresh] .result,
   .block[data-fresh] .runningChip {
     animation: none;
   }
-  .block .actions {
+  .block .actions,
+  .terminal[data-terminal] > div:first-child > button {
     transition: none;
   }
 }
 
 .note {
-  padding: 0 2px;
   font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
@@ -146,7 +177,7 @@
   display: inline-flex;
   align-items: center;
   margin: 4px 0;
-  padding: 2px 10px;
+  padding: 4px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.35));
   border-radius: var(--lf-radius-pill);
   corner-shape: round;

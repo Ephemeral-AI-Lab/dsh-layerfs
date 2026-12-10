@@ -83,14 +83,10 @@ export function deleteSandboxPlan({
           lose.push({ words: { key: 'delLoseChangesBranchUnknown', values: { branch } } })
         } else if (w.changes.files > 0) {
           hasChanges = true
-          const match = infoWorkspaces?.find((x) => (x.ws && w.ws && x.ws === w.ws) || (x.branch && x.branch === w.branch))
-          const wsBytes = typeof match?.overlayBytes === 'number' ? match.overlayBytes : null
+          // the count only: LayerFS's overlay size is the overlay file's folder entry, the same for every
+          // Workspace whatever it changed (2026-12-11), so no size is said
           const n = w.changes.files
-          if (wsBytes !== null) {
-            lose.push({ words: { key: n === 1 ? 'delLoseChangesOne' : 'delLoseChanges', values: { branch, n: String(n), size: spaceSize(wsBytes) } } })
-          } else {
-            lose.push({ words: { key: n === 1 ? 'delLoseChangesNoSizeOne' : 'delLoseChangesNoSize', values: { branch, n: String(n) } } })
-          }
+          lose.push({ words: { key: n === 1 ? 'delLoseChangesOne' : 'delLoseChanges', values: { branch, n: String(n) } } })
         }
       }
     } else {
@@ -221,12 +217,17 @@ export function DeleteSandboxDialog({
       }}
     >
       <div className={css.consequences}>
-        <h3>{t('delLose')}</h3>
-        <ul data-tone="danger">
-          {plan.lose.map((item, i) => (
-            <li key={i} data-none={item.none ? '' : undefined}>{tw(item.words)}</li>
-          ))}
-        </ul>
+        {/* nothing lost: the plain statement alone, not a red "Will be lost" list (2026-12-11) */}
+        {plan.lose.every((item) => item.none) ? (
+          plan.lose.map((item, i) => <p key={i} data-del-nothing>{tw(item.words)}</p>)
+        ) : (
+          <>
+            <h3>{t('delLose')}</h3>
+            <ul data-tone="danger">
+              {plan.lose.map((item, i) => <li key={i}>{tw(item.words)}</li>)}
+            </ul>
+          </>
+        )}
         <h3>{t('delKeep')}</h3>
         <ul data-tone="success">
           {plan.keep.map((words, i) => (

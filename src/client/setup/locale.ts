@@ -3,13 +3,11 @@ export const NS = 'layerfsSetupModal'
 
 const en = {
   title: 'Set up LayerFS',
-  purpose: 'Where LayerFS keeps its data, and the machines it can run.',
   checkingNow: 'Checking…', checkedJustNow: 'Checked just now', checkedMinutes: 'Checked {n} min ago',
   close: 'Close', later: 'Later', done: 'Done', checkAgain: 'Check again', checking: 'Checking',
   readFailed: 'Could not check the setup: {message}',
   // rail
   railMachines: 'Machine types',
-  machineTypesNote: 'The kinds of machine LayerFS can run on this computer, not machines you have. Your machines are on the Machines page.',
   sumNoRuntime: 'None chosen yet', sumMixed: 'From mixed builds', sumRuntimeFailed: 'Can’t be used',
   sumFolderCreated: 'Created just now', sumFolderOld: 'Made by an older LayerFS',
   sumFolderMissing: 'Not created yet', sumFolderUnknown: 'Can’t be read',
@@ -45,7 +43,7 @@ const en = {
   folderSetByEnv: 'Set by DSH_LAYERFS_FOLDER.', folderSetByConfig: 'Set by the plugin config.',
   folderDshTaken: '{taken} belongs to another DeepSeek Harness, so this one keeps its own folder.',
   folderNext: 'Uses {next} after DeepSeek Harness restarts.',
-  folderChangeHint: 'Another LayerFS folder, used from the next start. Nothing is moved.', folderUse: 'Use',
+  folderUse: 'Use',
   buildMixedOne: '{piece} from {theirs}', buildMixedBoth: 'Daemon and bundle from other builds', buildNoBundle: 'No Linux bundle', buildNoDaemon: 'No host daemon',
   buildIncomplete: 'Incomplete', buildFailed: 'This runtime can’t be used: {message}',
   stateAvailable: 'Available', stateNotInstalled: 'Not installed', stateNotRunning: 'Not running', stateNeedsSetup: 'Needs setup', stateNeedsBundle: 'Needs the Linux bundle',
@@ -59,7 +57,7 @@ const en = {
   rowBundleOther: 'Linux bundle from another build', rowBundleMissing: 'No Linux bundle',
   rowDaemonOther: 'Daemon from another build', rowDaemonMissing: 'No host daemon', rowBroken: 'Can’t be used: {message}',
   otherTitle: 'Another build',
-  fieldCli: 'CLI or build folder', besideCli: 'The host daemon and the Linux bundle are the ones beside this CLI (bin/layerfs-daemon, bundle/linux-<arch>/).', fieldImages: 'Machine image cache (optional)',
+  fieldCli: 'CLI or build folder', fieldImages: 'Machine image cache (optional)',
   errAbsolute: 'Use an absolute path.', save: 'Use this build', saving: 'Saving',
   // cards
   cardSetupTitle: 'LayerFS isn’t set up yet', cardSetupBody: 'Choose a runtime and check the LayerFS folder to start using projects and machines.',
@@ -73,12 +71,10 @@ const en = {
 
 const zh: typeof en = {
   title: '设置 LayerFS',
-  purpose: 'LayerFS 的数据存放位置，以及它能运行的机器。',
   checkingNow: '正在检查…', checkedJustNow: '刚刚已检查', checkedMinutes: '{n} 分钟前已检查',
   close: '关闭', later: '稍后', done: '完成', checkAgain: '重新检查', checking: '正在检查',
   readFailed: '无法检查设置：{message}',
   railMachines: '机器类型',
-  machineTypesNote: '这些是 LayerFS 能在这台电脑上运行的机器类型，而不是你已有的机器。你的机器在“机器”页面。',
   sumNoRuntime: '尚未选择', sumMixed: '来自不同构建', sumRuntimeFailed: '无法使用',
   sumFolderCreated: '刚刚创建', sumFolderOld: '由旧版 LayerFS 创建',
   sumFolderMissing: '尚未创建', sumFolderUnknown: '无法读取',
@@ -110,7 +106,7 @@ const zh: typeof en = {
   folderSetByEnv: '由 DSH_LAYERFS_FOLDER 设置。', folderSetByConfig: '由插件配置设置。',
   folderDshTaken: '{taken} 属于另一个 DeepSeek Harness，因此本实例使用自己的文件夹。',
   folderNext: 'DeepSeek Harness 重启后使用 {next}。',
-  folderChangeHint: '另一个 LayerFS 文件夹，下次启动时生效。不会移动任何内容。', folderUse: '使用',
+  folderUse: '使用',
   buildMixedOne: '{piece} 来自 {theirs}', buildMixedBoth: '守护进程和 Linux 包来自其他构建', buildNoBundle: '没有 Linux 包', buildNoDaemon: '没有主机守护进程',
   buildIncomplete: '不完整', buildFailed: '此运行时无法使用：{message}',
   stateAvailable: '可用', stateNotInstalled: '未安装', stateNotRunning: '未运行', stateNeedsSetup: '需要设置', stateNeedsBundle: '需要 Linux 包',
@@ -122,7 +118,7 @@ const zh: typeof en = {
   rowBundleOther: 'Linux 包来自其他构建', rowBundleMissing: '没有 Linux 包',
   rowDaemonOther: '守护进程来自其他构建', rowDaemonMissing: '没有主机守护进程', rowBroken: '无法使用：{message}',
   otherTitle: '其他构建',
-  fieldCli: 'CLI 或构建文件夹', besideCli: '主机守护进程和 Linux 包使用此 CLI 旁边的那份（bin/layerfs-daemon、bundle/linux-<arch>/）。', fieldImages: '机器镜像缓存（可选）',
+  fieldCli: 'CLI 或构建文件夹', fieldImages: '机器镜像缓存（可选）',
   errAbsolute: '请使用绝对路径。', save: '使用此构建', saving: '正在保存',
   cardSetupTitle: 'LayerFS 尚未设置', cardSetupBody: '选择运行时并检查 LayerFS 文件夹，即可开始使用项目和机器。',
   cardFinishTitle: '完成 LayerFS 设置', cardFinishBody: '{what}', openSetup: '设置 LayerFS',

@@ -46,11 +46,14 @@ export interface MachineEmptyProps {
   [key: `data-${string}`]: string | boolean | undefined
 }
 
-/** Centered dashed-border empty state: icon, title, one sentence, optional action. */
-export function MachineEmpty({ icon, title, body, action, compact, className, role, ...rest }: MachineEmptyProps): ReactNode {
+/**
+ * Centered empty state on the page (design spec, 2026-12-11): the title and
+ * its action, no frame and no icon (`icon` is accepted and not drawn); `body`
+ * only for a fact the reader needs (why it is unavailable), never to explain.
+ */
+export function MachineEmpty({ title, body, action, compact, className, role, ...rest }: MachineEmptyProps): ReactNode {
   return (
     <div {...rest} className={clsx(css.stateBox, compact && css.stateBoxCompact, className)} role={role}>
-      {icon && <span className={css.stateIcon} aria-hidden="true">{icon}</span>}
       <p className={css.stateTitle}>{title}</p>
       {body != null && <p className={css.stateBody}>{body}</p>}
       {action && <div className={css.stateAction}>{action}</div>}
@@ -119,7 +122,7 @@ export function renderMachineError({
 }
 
 /**
- * Dashed-border error box: localized human-readable message by error code,
+ * Error state on the page: localized human-readable message by error code,
  * raw error preserved inside a collapsed `<details>` fold, and Retry.
  */
 export function MachineError(props: MachineErrorProps): ReactNode {

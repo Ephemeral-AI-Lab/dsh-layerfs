@@ -12,7 +12,7 @@ import { dshCaller, LOGS_EVENT, parseDshCaller, type LabeledLine, type LogsListA
 import { enc } from '../api.ts'
 import { ErrorState, Loading } from '../files/States.tsx'
 import { ago } from '../files/format.ts'
-import { MachineGlyph, MountGlyph, SandboxGlyph } from '../machines/icons.tsx'
+import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
 import { MachinesProvider, useMachinesMaybe, type MachinesPageProps } from '../machines/context.tsx'
 import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { PaneShareContext, WorkspacePane } from '../machines/WorkspacePane.tsx'
@@ -26,6 +26,7 @@ import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
 import { sessionBranchName } from './branch-label.ts'
 import { laneColor } from './lanes.ts'
+import { ADMIN_CALLER, drawSplit, emptyPaneKind, nextOwn, ownMount, splitAfterUnmount, splitPanes } from './mount-choice.ts'
 import type { Translate } from './locale.ts'
 import {
   agentTree, buildSandboxMap, isQuietCall, isSessionWorkspace, mergeCalls, mountPlaces, stateWords,
@@ -319,6 +320,7 @@ export interface MountsViewProps {
   /** What a Sandbox with no Workspace shows under its heading (kept by `keepEmpty`). */
   placeEmpty?: (sandbox: string) => ReactNode
   /** The pane while no Workspace is chosen (every Sandbox listed is empty). */
+  /** The pane when no Workspace is mounted at all. */
   emptyPane?: ReactNode
   /** A Sandbox's name in words when the page knows a better one (a session's title); the raw name is its tooltip. */
   placeName?: (sandbox: string) => string | undefined
@@ -328,6 +330,8 @@ export interface MountsViewProps {
   onMount?: (() => void) | undefined
   /** A Workspace to choose when it shows up (one just mounted). */
   focus?: string | null | undefined
+  /** A Sandbox a link asked for (Jump to, Open on Sandbox page): its heading is marked and focused; a new `n` asks again. */
+  focusPlace?: { name: string, n: number } | null | undefined
   /** Offer Single / Split (up to 4 Workspaces side by side), remembered in this browser under this key. Absent: one pane. */
   layoutKey?: string | undefined
   /** The list head's add control in place of the + (a machine page's menu: Mount a Workspace, New Sandbox). */
@@ -354,6 +358,10 @@ function writeLayout(key: string, layout: 'single' | 'split'): void {
   try { globalThis.localStorage?.setItem(layoutStore(key), layout) } catch { /* private mode: not remembered */ }
 }
 
+/** Every dsh call made for no agent session (the UI's mounts among them; host layerfs/caller.ts). */
+/** The pick that chooses no Workspace. */
+const NONE = '\u0000none'
+
 /** A Sandbox state's dot tone: running, a problem, or on its way. */
 const placeTone = (state: string): 'ok' | 'bad' | 'wait' => ['ready', 'running', 'active'].includes(state) ? 'ok' : ['broken', 'lost', 'gone', 'blocked'].includes(state) ? 'bad' : 'wait'
 
@@ -365,7 +373,7 @@ const placeTone = (state: string): 'ok' | 'bad' | 'wait' => ['ready', 'running',
  * chat's title), the uncommitted count when a Sandbox read already has it, and
  * when its last command ran.
  */
-export function MountsView({ api, t, project, mounts, events, agentName, mine, binding, placeState, placeActions, placeName, renderPane, onMount, focus, note, crumbs, branchName, keepEmpty, emptyPane, placeEmpty, layoutKey, sideAdd, flush, placeGlyph = 'machine' }: MountsViewProps): ReactNode {
+export function MountsView({ api, t, project, mounts, events, agentName, mine, binding, placeState, placeActions, placeName, renderPane, onMount, focus, focusPlace, note, crumbs, branchName, keepEmpty, emptyPane, placeEmpty, layoutKey, sideAdd, flush, placeGlyph = 'machine' }: MountsViewProps): ReactNode {
   const { error, reload } = mounts
   // dsh's own Workspace of a project session (`dsh-<id>:main`) only records the session's checkpoints and
   // runs no commands: it is left out, and a session Sandbox with nothing else in it with it
@@ -383,8 +391,16 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
     || sinceMount(index.byWs.get(ws.id), ws).some((e) => mine.has(e.agent))
     || ws.running.some((r) => { const id = parseDshCaller(r.caller)?.sessionId; return !!id && mine.has(id) })), [mine, binding, index])
   const all = useMemo(() => places?.flatMap((p) => p.workspaces.map((ws) => ({ ws, place: p }))) ?? [], [places])
+  // `NONE`: nothing chosen on purpose (the Workspace just unmounted had no neighbour of the person's own)
   const [pick, setPick] = useState<string | null>(null)
   useEffect(() => { if (focus) setPick(focus) }, [focus])
+  // a Sandbox a link asked for: its heading marked and focused
+  const [placeOn, setPlaceOn] = useState<string | null>(null)
+  useEffect(() => {
+    if (!focusPlace) return
+    setPlaceOn(focusPlace.name)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-place="${CSS.escape(focusPlace.name)}"] [data-place-head]`)?.focus({ preventScroll: true }))
+  }, [focusPlace?.name, focusPlace?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   // the Workspace just mounted takes the keyboard focus once its row shows
   const focused = useRef<string | null>(null)
   useEffect(() => {
@@ -392,7 +408,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
     const row = document.querySelector<HTMLElement>(`[data-ws-item="${CSS.escape(focus)}"]`)
     if (row) { focused.current = focus; row.focus({ preventScroll: false }) }
   }, [focus, all])
-  const current = all.find((x) => x.ws.id === pick)
+  const current = pick === NONE ? undefined : all.find((x) => x.ws.id === pick)
     ?? all.find((x) => ours(x.ws)) ?? all[0]
   // Single or Split: the split's panes are views only (removing one leaves the Workspace mounted)
   const [layout, setLayoutNow] = useState<'single' | 'split'>(() => (layoutKey ? readLayout(layoutKey) : 'single'))
@@ -412,17 +428,23 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
     setPanes((now) => now.filter((x) => x !== id))
     if (current && id === current.ws.id) { const next = shown.find((y) => y.ws.id !== id); if (next) setPick(next.ws.id) }
   }
-  const shown = split ? (() => {
-    const ids = panes.filter((id) => all.some((x) => x.ws.id === id))
-    if (current && !ids.includes(current.ws.id)) ids.push(current.ws.id)
-    return ids.slice(-SPLIT_MAX).map((id) => all.find((x) => x.ws.id === id)!)
-  })() : []
+  // a Workspace was unmounted here: the nearest one the person mounted is chosen, never someone else's
+  // (the next × landed on another agent's Workspace, 2026-12-11), else none
+  // in a split, the other panes stay open
+  const unmounted = useCallback((id: string) => {
+    setPanes((now) => splitAfterUnmount(now, id))
+    const next = nextOwn(all.map((x) => x.ws), id, (ws) => ownMount(ws, mine))
+    setPick(next ?? NONE)
+  }, [all, mine])
+  const shown = split
+    ? splitPanes(panes, new Set(all.map((x) => x.ws.id)), current?.ws.id, SPLIT_MAX).map((id) => all.find((x) => x.ws.id === id)!)
+    : []
   // the Sandbox reads the pane already made (and any kept answer): each Workspace's uncommitted count, with no read of its own
   const [reports, setReports] = useState<Readonly<Record<string, readonly WorkspaceInfo[]>>>({})
   const report = useCallback((sandbox: string, workspaces: readonly WorkspaceInfo[]) => setReports((r) => (r[sandbox] === workspaces ? r : { ...r, [sandbox]: workspaces })), [])
   const [counts, setCounts] = useState<Readonly<Record<string, number>>>({})
   const reportCount = useCallback((ws: string, n: number) => setCounts((c) => (c[ws] === n ? c : { ...c, [ws]: n })), [])
-  const share = useMemo(() => ({ branchName, report, reportCount }), [branchName, report, reportCount])
+  const share = useMemo(() => ({ branchName, report, reportCount, unmounted, mine }), [branchName, report, reportCount, unmounted, mine])
   const infoOf = (p: MountPlace, ws: MountedWorkspace): WorkspaceInfo | undefined =>
     (reports[p.sandbox] ?? cachedAnswer<{ workspaces?: WorkspaceInfo[] }>(`sandbox:${p.sandbox}`)?.workspaces)?.find((w) => w.ws === ws.id)
   const where = (p: MountPlace) => p.host ? t('platformHost') : p.sandbox
@@ -447,17 +469,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
       {note ? <p className={css.note}>{note}</p> : null}
       {all.length === 0 && !(keepEmpty && places.length) ? (
         <div className={css.empty} data-mounts-empty>
-          <span className={css.emptyGlyph}><MountGlyph size={18} /></span>
+          {/* the design spec's empty state: its title and one button, on the page (no card, no paragraph, no steps) */}
           <p className={css.emptyTitle}>{t('mountsNone', { project: project.slice(project.indexOf('/') + 1) })}</p>
-          <p className={css.muted}>{t('mountsNoneBody')}</p>
-          <ol className={css.steps} aria-label={t('mountSteps')}>
-            {(['mountStepSandbox', 'mountStepFork', 'mountStepType'] as const).map((key, i) => (
-              <li key={key} className={css.step}>
-                <span className={css.stepNum} aria-hidden="true">{i + 1}</span>
-                <span className={css.stepText}><span className={css.stepTitle}>{t(key)}</span><span className={css.stepSub}>{t(`${key}Sub`)}</span></span>
-              </li>
-            ))}
-          </ol>
           {onMount ? <Button variant="primary" size="sm" className={css.press} icon={<IconPlusOutlineRegular size={14} />} onClick={onMount} data-mount-open>{t('mountWorkspace')}</Button> : null}
           {earlier > 0 ? <p className={css.earlier} data-mounts-earlier>{t(earlier === 1 ? 'mountsEarlierOne' : 'mountsEarlier', { n: earlier })}</p> : null}
         </div>
@@ -485,8 +498,9 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                 const state = known !== undefined ? known : { text: stateWords(p.state, t), bad: p.state === 'broken' }
                 const actions = placeActions?.(p.sandbox)
                 return (
-                  <section key={p.sandbox} className={css.place} data-place={p.sandbox}>
-                    <div className={css.placeHead} title={[p.host ? where(p) : p.sandbox, machineWords(p)].filter(Boolean).join('\n')}>
+                  <section key={p.sandbox} className={css.place} data-place={p.sandbox} data-place-on={placeOn === p.sandbox ? '' : undefined}>
+                    <div className={css.placeHead} data-place-head tabIndex={placeOn === p.sandbox ? -1 : undefined} onBlur={() => setPlaceOn((on) => (on === p.sandbox ? null : on))}
+                      title={[p.host ? where(p) : p.sandbox, machineWords(p)].filter(Boolean).join('\n')}>
                       {placeGlyph === 'sandbox'
                         ? <span className={clsx(css.machineMark, css.placeGlyph)} aria-hidden="true"><SandboxGlyph size={13} /></span>
                         : <MachineMark kind={p.host ? { platform: 'host', ...(isHostName(p.machine) && p.machine === 'linux-host' ? { os: 'linux' as const } : {}) } : kindOf(p.machine)} label={p.machine ?? where(p)} />}
@@ -520,12 +534,13 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                           {ours(ws) ? <span className={css.tag}>{t('thisChat')}</span> : null}
                           <span className={css.itemFacts}>
                             {branch ? <span className={css.itemBranch} title={branch}><IconBranchOutlineRegular size={11} /><span className={css.itemBranchText}>{branchWords(branch)}</span></span> : null}
+                            {ws.unheld ? <span className={clsx(css.itemChanged, css.itemUnheld)} data-ws-unheld>{t('wsNotHeldShort')}</span> : null}
                             {changed ? <span className={css.itemChanged} title={changed === '!' ? t('wsMergeWaiting') : t('wsChangedTip', { n: changed })} data-ws-changed={changed}>{changed === '!' ? '!' : t('wsChangedShort', { n: changed })}</span> : null}
                             {last != null && !run ? <span className={css.itemWhen} title={dateTime(last, { dateStyle: 'full', timeStyle: 'medium' })}>{ago(last, now, t)}</span> : null}
                           </span>
                           {run ? (
                             <span className={css.itemUse} style={runner ? { ['--lane' as string]: laneOf(runner) } : undefined}>
-                              {runner ? agentName(runner) : t('wsOtherClient')} · <span className={css.mono}>{run.program ?? t('wsRunningNow')}</span>
+                              {runner ? agentName(runner) : run.caller === ADMIN_CALLER ? t('hostAgent') : t('wsOtherClient')} · <span className={css.mono}>{run.program ?? t('wsRunningNow')}</span>
                             </span>
                           ) : null}
                         </button>
@@ -536,10 +551,10 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
               })}
             </div>
           </nav>
-          {current && split && shown.length > 1 ? (
+          {split && drawSplit(shown.length, !!current) ? (
             <section className={clsx(css.pane, css.split)} data-split={shown.length} aria-label={t('wsLayoutSplit')}>
               {shown.map((x) => (
-                <div key={x.ws.id} className={css.splitPane} data-ws-pane={x.ws.id} data-on={x.ws.id === current.ws.id ? '' : undefined} onFocusCapture={() => setPick(x.ws.id)}>
+                <div key={x.ws.id} className={css.splitPane} data-ws-pane={x.ws.id} data-on={x.ws.id === current?.ws.id ? '' : undefined} onFocusCapture={() => setPick(x.ws.id)}>
                   <PaneShareContext.Provider value={{ ...share, hide: () => hide(x.ws.id) }}>
                     <div className={css.paneFill}>{renderPane(x)}</div>
                   </PaneShareContext.Provider>
@@ -550,7 +565,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
             <section className={css.pane} role="tabpanel" aria-label={current.ws.name} data-ws-pane={current.ws.id}>
               <div className={css.paneFill}>{renderPane(current)}</div>
             </section>
-          ) : emptyPane ? <section className={css.pane} data-ws-pane-empty>{emptyPane}</section> : null}
+          ) : <section className={css.pane} data-ws-pane-empty>{/* `emptyPane` says there is none; with Workspaces listed and none chosen (after an unmount), the person picks one */}{(emptyPaneKind(all.length) === 'none' ? emptyPane : null) ?? <p className={css.paneEmpty}>{t('wsPickOne')}</p>}</section>}
         </div>
       )}
     </div>

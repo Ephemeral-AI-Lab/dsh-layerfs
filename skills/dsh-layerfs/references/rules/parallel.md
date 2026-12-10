@@ -125,7 +125,8 @@ Before your turn ends, and before you report:
   unmounts nothing for you);
 - `layerfs sandbox get "$SB"` lists none, except those another agent said it is keeping
   on purpose;
-- a Sandbox you created and need no more is removed (`sandbox remove`).
+- an extra Sandbox you created for this work and need no more is removed
+  (`sandbox remove`); the session Sandbox `$SB` stays for the next turn.
 
 To clear a subagent's leftover Workspace: check `sandbox get "$SB" --detail` and
 `workspace status "$ws" --detail`. Unmount it only when its `state` is `ready`,

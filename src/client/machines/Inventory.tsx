@@ -217,7 +217,7 @@ function StoreRows({ rows, menu, projects: named = true }: { rows: StoreLine[], 
               <span className={css.lineName}>{s.name}</span>
               <span className={css.lineMeta}>{projects && <span className={css.tag} title={projects}>{projects}</span>}</span>
               {busy
-                ? <StateChip tone={look.tone} live={look.live} dashed={look.dashed} label={stateWord(look)} op={chipOpWords({ ...look, op: s.op ?? null, state: s.state ?? '' })} />
+                ? <StateChip tone={look.tone} live={look.live} dashed={look.dashed} dot label={stateWord(look)} op={chipOpWords({ ...look, op: s.op ?? null, state: s.state ?? '' })} />
                 : <span className={css.lineSize}>{s.family === 'postgresql' ? t('pgChip') : s.size != null ? bytes(s.size) : null}</span>}
             </button>
             {menu && <span className={css.lineMenu}>{actions}</span>}

@@ -1,8 +1,16 @@
 /**
  * A Store page's parts, in the machine page's shape (Store page, 2026-12-11):
  * the head row's facts (Size, History, Health), then the tabs' panels:
- * Projects (where each is open, its last change, its size) and Activity (the
- * calls that wrote it, All in Logs); Machines is StoreMachines.tsx.
+ * Projects (where each is open, its last change, its size), Usage (what fills
+ * the Store and what each project's saves packed) and Activity (the calls
+ * that wrote it, All in Logs); Machines is StoreMachines.tsx.
+ *
+ * One meaning per figure, the same source on every page:
+ * - a Store's Size is LayerFS's `size`: the file with its write-ahead log (a
+ *   PostgreSQL Store's schema), as the Store list, the Move dialog and Stats show it;
+ * - its packed data (`stored_bytes`) and the rest of the file show only in Usage, labelled;
+ * - a project's Size is the raw size of main's files (projectRowSize), its
+ *   Commits every Commit (Init and publications too), its Branches every Branch.
  */
 import { useMemo, type ReactNode } from 'react'
 import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -13,13 +21,13 @@ import { operationWords } from '../logs/format.ts'
 import type { MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
-import ptCss from './ProjectTable.module.css'
+import { StateChip } from '../ui/index.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import type { LogsListAnswer } from '../../shared/logs.ts'
 import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
 import { formatWords } from './model.ts'
-import { commitTotal, fileParts, type StoreProject, type StoreStats } from './store-page.ts'
+import { commitTotal, fileParts, projectRowSize, storeUsage, type StoreProject, type StoreStats } from './store-page.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import css from './Storage.module.css'
@@ -47,16 +55,16 @@ export function storeMounts(s: StoreRow, stores: readonly StoreRow[], sandboxes:
 export const dotOf = (tone: string): 'done' | 'error' | 'warning' | 'ongoing' | 'idle' =>
   tone === 'success' ? 'done' : tone === 'danger' ? 'error' : tone === 'warning' ? 'warning' : tone === 'info' ? 'ongoing' : 'idle'
 
-const PART = { stored: 'ssPartData', metadata: 'spPartMetadata', free: 'spPartFree' } as const
+const PART = { stored: 'suPartContent', metadata: 'spPartMetadata', free: 'spPartFree', wal: 'suPartWal' } as const
 
 /**
  * The head row's facts, as the machine page shows CPU, memory and disk:
- * Size (with what fills it), History, Health (the format and Check integrity).
+ * Size (the Store's `size`, with what fills its file), History, Health (the format and Check integrity).
  */
 export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
   s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT, free: number | null, onCheck: () => void
 }): ReactNode {
-  const stored = typeof stats?.stored_bytes === 'number' ? stats.stored_bytes : null
+  const size = typeof stats?.size === 'number' ? stats.size : null
   const parts = fileParts(stats)?.filter((p) => p.bytes > 0) ?? []
   const commits = projects ? commitTotal(projects).commits : null
   const branches = projects?.reduce((a, p) => a + (p.totals?.branches ?? 0), 0) ?? null
@@ -67,7 +75,7 @@ export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
       <span className={css.stMetric} data-ss="size" title={parts.map((p) => `${t(PART[p.key])} ${bytes(p.bytes)}`).join(' · ') || undefined}>
         <span className={css.stLabel}>{t('ssSize')}</span>
         {parts.length ? <span className={css.ssBar} aria-hidden="true">{parts.map((p) => <i key={p.key} data-part={p.key} style={{ flexGrow: Math.max(p.share, 0.02) }} />)}</span> : null}
-        <span>{stored != null ? bytes(stored) : unread ? t('ssNotRead') : '—'}</span>
+        <span data-store-size>{size != null ? bytes(size) : unread ? t('ssNotRead') : '—'}</span>
       </span>
       {free != null ? (
         <span className={css.stMetric} data-ss="free"><span className={css.stLabel}>{t('ssDisk')}</span><span>{t('ssFree', { size: bytes(free) })}</span></span>
@@ -86,6 +94,41 @@ export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
         <button type="button" className={css.stCheck} onClick={onCheck} data-store-check>{t('ssCheckIntegrity')}</button>
       </span>
     </span>
+  )
+}
+
+/**
+ * The Usage tab: the Store's Size and what fills it (packed data, metadata,
+ * free pages, the write-ahead log), then the packed data by what wrote it:
+ * each project's saves (their Commits' own counters), and the rest that
+ * LayerFS counts for the Store only (Init imports and publications to main).
+ */
+export function StoreUsage({ s, stats, unread, projects, t }: { s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT }): ReactNode {
+  if (!stats) return <p className={css.stEmpty}>{unread ? t('ssNotRead') : '…'}</p>
+  const u = storeUsage(stats, projects ?? null)
+  return (
+    <div className={css.suPanel} data-store-usage={s.name}>
+      <section className={css.suSection} aria-label={t('ssSize')}>
+        <div className={css.suHead}><h3>{t('ssSize')}</h3><strong>{u.size != null ? bytes(u.size) : '—'}</strong></div>
+        {u.parts.length ? (
+          <>
+            <span className={css.suBar} aria-hidden="true">{u.parts.map((p) => <i key={p.key} data-part={p.key} style={{ flexGrow: Math.max(p.share, 0.01) }} />)}</span>
+            <ul className={css.suLegend}>
+              {u.parts.map((p) => <li key={p.key} data-part={p.key}><i aria-hidden="true" /><span>{t(PART[p.key])}</span><b>{bytes(p.bytes)}</b></li>)}
+            </ul>
+          </>
+        ) : null}
+      </section>
+      {u.packed != null ? (
+        <section className={css.suSection} aria-label={t('suPacked')}>
+          <div className={css.suHead}><h3>{t('suPacked')}</h3><strong>{bytes(u.packed)}</strong></div>
+          <ul className={css.suRows}>
+            {u.projects.map((p) => <li key={p.name}><span>{t('suSavesOf', { name: p.name })}</span><b>{p.bytes != null ? bytes(p.bytes) : '…'}</b></li>)}
+            {u.rest != null ? <li data-usage-rest><span>{t('suRest')}</span><b>{bytes(u.rest)}</b></li> : null}
+          </ul>
+        </section>
+      ) : null}
+    </div>
   )
 }
 
@@ -112,19 +155,18 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
             <span role="cell" className={css.spIdent}>
               <span className={css.spMark} aria-hidden="true"><LayerfsGlyph size={20} /></span>
               <span className={css.spName}>
-                <button type="button" className={css.ssLink} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
-                {branches != null ? <span className={css.ssSub}>{t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) })}</span> : null}
+                {/* one line (design spec 2026-12-11): its Branches are the name's tip */}
+                <button type="button" className={css.ssLink} title={branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) }) : undefined} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
               </span>
             </span>
-            {anyOpen ? <span role="cell">
+            {anyOpen ? <span role="cell" className={css.spOpen}>
               {first ? (
-                <button type="button" className={ptCss.runningPill} onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}>
-                  <i aria-hidden="true" />{t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}{open.length > 1 ? ` +${open.length - 1}` : ''}
-                </button>
+                <StateChip tone="success" fill dot onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}
+                  label={`${t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}${open.length > 1 ? ` +${open.length - 1}` : ''}`} />
               ) : null}
             </span> : null}
-            <span role="cell" className={css.ssSub}>{last}</span>
-            <span role="cell" className={css.spNum}>{p?.totals ? bytes(p.totals.stored) : '—'}</span>
+            <span role="cell" className={`${css.ssSub} ${css.spLast}`}>{last}</span>
+            <span role="cell" className={css.spNum} title={t('ovSizeFilesTitle')}>{((z) => (z ? `${bytes(z.bytes)}${z.complete ? '' : '+'}` : '—'))(p ? projectRowSize(p) : null)}</span>
             <button type="button" className={css.spGo} aria-label={t('ssOpenProject', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>
               <IconChevronRightOutlineRegular size={14} />
             </button>

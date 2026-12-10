@@ -77,7 +77,8 @@ export interface LayerfsApi {
   sessionUnlisted?(sessionId: string): boolean
   /** Runs `listener` when DSH's workspace list changes. */
   onWorkspaces?(listener: () => void): () => void
-  openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string): Promise<{ sessionId: string, workspaceId: string }>
+  /** `blank`: the New Session row's own blank to place (New project / Import from its menu); one that has started opens a new session instead. */
+  openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string, blank?: string): Promise<{ sessionId: string, workspaceId: string }>
   /** The conversation a `sessions.open` is resolving now, if any. */
   openingSession(): OpeningSession | undefined
   /** Observe pending opens (start and settle). Returns an unsubscribe. */
@@ -635,10 +636,17 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
       return snap?.phase === 'ready' && !(snap.items ?? []).some((item: any) => item.sessionIds?.includes?.(sessionId))
     },
     onWorkspaces: (listener) => workspace()?.workspaces?.list?.subscribe?.(listener) ?? (() => {}),
-    async openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string) {
+    async openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string, blank?: string) {
       // Refuse before anything is made: identity, project, machine and Store are
       // checked read-only, so a refusal leaves no blank session behind.
       await op('sessions.checkPlacement', { project, projectId, ...(machine ? { machine } : {}) })
+      // The row's own blank takes the project: a second blank beside it would leave
+      // this one placed in its earlier project, and DSH reuses a workspace's blank
+      // for its next New Session. `sessions.choose` refuses one that has started.
+      if (blank && await op('sessions.choose', { sessionId: blank, project, projectId, ...(machine ? { machine } : {}) }).then(() => true, () => false)) {
+        nav.openSession(blank)
+        return { sessionId: blank, workspaceId: selectedWorkspaceId() ?? '' }
+      }
       // Project sessions start in the Scratch folder and get a scratch folder of their own
       // (docs/specs/layerfs-folder.md §4); the folder selected in DSH is not used.
       const target = workspaceId

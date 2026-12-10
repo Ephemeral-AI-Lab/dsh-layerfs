@@ -35,19 +35,49 @@
   flex: none;
   box-sizing: border-box;
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   gap: 8px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   white-space: nowrap;
   cursor: pointer;
 }
 
+/* The background reads as one count that toggles them: "54 hidden", pressed "54 background". */
+.bgToggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bgToggle[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+.bgToggle:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
 @media (hover: hover) {
-  .writesOnly:hover {
+  .writesOnly:hover,
+  .bgToggle:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
@@ -106,12 +136,12 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }
 
 .table th {
-  padding: 8px 12px 7.5px;
+  padding: 8px 12px 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
   line-height: 16px;
@@ -122,12 +152,12 @@
 }
 
 /* Fixed content widths (plus 24px padding); the command takes the rest. */
-.wTime { width: 72px; }
+.wTime { width: 88px; }
 .wClient { width: 60px; }
-.wOutcome { width: 88px; }
+.wOutcome { width: 120px; }
 .wMs { width: 64px; }
 .wSaved { width: 132px; }
-.wCaller { width: 180px; }
+.wCaller { width: 160px; }
 
 /* A narrow table keeps the command readable: Client and Saved go first.
    Fixed columns plus their padding take ~750px, so below ~1000px the
@@ -146,10 +176,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.table tbody tr + tr td {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .row {
@@ -209,10 +235,9 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.ok {
+/* OK is a StateChip (dot and word) at the table's 12px */
+td .ok {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--lf-tone-success-fg);
 }
 
 /* A refusal code or exit code as a pill: the Tag palette in code type. */
@@ -232,7 +257,7 @@
 }
 
 .saved > * + * {
-  margin-inline-start: 6px;
+  margin-inline-start: 8px;
 }
 
 .kind {
@@ -271,7 +296,7 @@
       'command command command command'
       'saved saved session session';
     align-items: center;
-    gap: 6px 10px;
+    gap: 8px 12px;
     box-sizing: border-box;
     min-height: var(--lfs-tap, 44px);
     padding: 12px;
@@ -319,7 +344,7 @@
   /* code keeps its line: swipe it, don't hyphenate it into a column of stubs */
   .command {
     overflow-x: auto;
-    padding-bottom: 2px;
+    padding-bottom: 4px;
     text-overflow: clip;
     white-space: nowrap;
     -webkit-overflow-scrolling: touch;
@@ -345,8 +370,7 @@
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-float);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  background: var(--dsw-alias-bg-base);
   cursor: auto;
 }
 
@@ -366,7 +390,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -386,14 +410,13 @@ div.detailModal {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 14px 14px 24px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 24px 16px 0 24px;
 }
 
 .detailTitle {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -403,7 +426,7 @@ div.detailModal {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 15px;
+  font-size: 18px;
   line-height: 24px;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
@@ -418,7 +441,7 @@ div.detailModal {
 }
 
 .detailNav > .muted {
-  margin-inline-end: 6px;
+  margin-inline-end: 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -456,7 +479,7 @@ div.detailModal {
 
 .sectionTitle {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
@@ -473,7 +496,6 @@ div.detailModal {
   margin: 0;
   overflow: auto;
   padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   font-family: var(--dsw-font-s-14-font-family, inherit);
@@ -495,11 +517,39 @@ div.detailModal {
   outline-offset: 2px;
 }
 
+/* The call's facts: label and value pairs on a grid, no card and no rules. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 32px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.fact {
+  display: contents;
+}
+
+.fact > dt {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.fact > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+}
+
 .factValue {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 4px 8px;
   max-width: 100%;
 }
@@ -514,7 +564,6 @@ div.detailModal {
 .sessionFact {
   display: inline-flex;
   flex-direction: column;
-  align-items: flex-end;
 }
 
 .detailActions {
@@ -522,7 +571,7 @@ div.detailModal {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .outputStack {
@@ -544,7 +593,7 @@ div.detailModal {
 .metaItem {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .refusalNotice {
@@ -569,13 +618,13 @@ div.detailModal {
 }
 
 .disclosure > .codeBlock {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .stream {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -589,17 +638,8 @@ div.detailModal {
 }
 
 .outputMissing {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  border: 0.5px dashed var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-control);
-}
-
-.outputMissingTitle {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -620,7 +660,7 @@ div.detailModal {
   }
 
   .detailHead {
-    padding: 12px 8px 10px 16px;
+    padding: 12px 8px 12px 16px;
   }
 
   .detailBody {
@@ -701,9 +741,9 @@ div.detailModal {
   }
 }
 
-/* The caller cell: one line, cut at the end (the prefix names who: claude_code_, codex_, dsh_, user_), the full name in its tooltip. */
+/* The caller cell: the short id on one line (shortCaller), the full name in its tooltip. */
 .callerCell {
-  max-width: 180px;
+  max-width: 160px;
 }
 
 .caller {
@@ -726,29 +766,29 @@ div.detailModal {
 .families {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .familyChip,
 .opChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   cursor: pointer;
 }
@@ -780,7 +820,7 @@ div.detailModal {
 }
 
 .chipCount {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -809,7 +849,7 @@ div.detailModal {
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   max-height: calc(100vh - 160px);
   overflow-y: auto;
 }
@@ -817,14 +857,14 @@ div.detailModal {
 .railGroup {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   margin-top: 8px;
 }
 
 .railHeading {
   margin: 0;
-  padding: 0 8px 2px;
-  font-size: 11px;
+  padding: 0 8px 4px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 400;
   color: var(--dsw-alias-label-tertiary);
@@ -834,16 +874,16 @@ div.detailModal {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: 0px;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   text-align: left;
   cursor: pointer;
@@ -868,7 +908,7 @@ div.detailModal {
 }
 
 .railCount {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -912,10 +952,10 @@ div.detailModal {
     position: static;
     flex-direction: row;
     align-items: stretch;
-    gap: 6px;
+    gap: 8px;
     max-height: none;
     overflow-x: auto;
-    padding-bottom: 2px;
+    padding-bottom: 4px;
   }
 
   .railGroup {
@@ -949,7 +989,7 @@ div.detailModal {
 }
 
 .repeatCount {
-  margin-left: 6px;
+  margin-left: 8px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
@@ -968,6 +1008,6 @@ div.detailModal {
 
 .causeUnknown {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }

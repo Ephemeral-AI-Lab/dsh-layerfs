@@ -79,8 +79,8 @@ export function ImagesTab({ m, taken = [], canCreate = false }: { m: MachineInfo
 function DockerDialog({ m, images, onClose }: { m: MachineInfo, images: Query<SandboxImagesView>, onClose: () => void }): ReactNode {
   const { t } = useMachinesContext()
   return (
-    <DialogFrame wide onClose={onClose} closeLabel={t('close')} title={t('imgAddTitle', { machine: m.name })} purpose={t('imgAddPurpose')}
-      icon={<IconDownloadOutlineRegular size={16} />} bodyClassName={css.imgAddBody}
+    <DialogFrame wide onClose={onClose} closeLabel={t('close')} title={t('imgAddTitle', { machine: m.name })}
+      bodyClassName={css.imgAddBody}
       footer={<Button variant="outline" onClick={onClose}>{t('close')}</Button>}>
       <DockerSection m={m} images={images} bare />
     </DialogFrame>
@@ -351,10 +351,10 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
             : answer.stale
               ? <MachineError error={answer.stale} title={t('imagesErrorTitle', { machine: machineTitle })} onRetry={images.reload} />
               : <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('imagesEmptyTitle', { machine: machineTitle })}
-                  action={onAdd ? <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAdd}>{t('imgAddFromDocker')}</Button>
+                  action={onAdd ? <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={onAdd}>{t('imgAddFromDocker')}</Button>
                     : <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => images.reload()}>{t('imgRefresh')}</Button>} />
           : (
-            <Card className={css.imgTable}>
+            <div className={css.imgTable}>
               <div className={clsx(css.imgTr, css.imgTh)} aria-hidden="true">
                 <span />
                 <span>{t('imgColImage')}</span>
@@ -372,16 +372,16 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
                   const canRemove = !stopped && removable(r) && inUse <= 0 && r.state !== 'busy'
                   const whyNot = !removable(r) ? t('imgRemoveBundled') : inUse > 0 ? t('inUseBy', { n: String(inUse) }) : stopped ? t('imagesStoppedNote', { machine: machineTitle }) : r.state === 'busy' ? t('imgStateBusy') : undefined
                   const origin = old ? t('imgEarlierBuild') : t(bundle ? (answer.default === r.id ? 'imgThisBuild' : 'imgBundled') : r.source === 'machine' ? 'imgFromMachine' : 'imgCopiedFromDocker')
+                  const usedBy = inUse > 0 ? t(inUse === 1 ? 'imgUsedByOne' : 'imgUsedBy', { n: String(inUse) }) : t('imgUnused')
                   return (
-                    <li key={r.id} className={css.imgTr} data-stored-image={names.get(r.id)} data-earlier={old || undefined} title={[...r.refs, r.id].join('\n')}>
+                    // where it came from and who uses it are the row's tooltip; only "unused" shows, as a quiet badge (design spec, 2026-12-11)
+                    <li key={r.id} className={css.imgTr} data-stored-image={names.get(r.id)} data-earlier={old || undefined} title={[`${origin} · ${usedBy}`, ...r.refs, r.id].join('\n')}>
                       <ImageBadge repo={label.repo} bundle={bundle} off={old} />
                       <span className={css.imgRowMain}>
                         <span className={css.imgStoredName}>
                           <ImageTitle label={label} />
                           {answer.default === r.id && <span className={css.imgDefault}>{t('imgDefault')}</span>}
-                        </span>
-                        <span className={css.imgRowSub}>
-                          {origin} · {inUse > 0 ? t(inUse === 1 ? 'imgUsedByOne' : 'imgUsedBy', { n: String(inUse) }) : t('imgUnused')}
+                          {inUse <= 0 && <span className={css.imgUnused} data-image-unused>{t('imgUnused')}</span>}
                         </span>
                         {r.state && (
                           <span className={clsx(css.imgRowSub, css.imgWarn)} data-image-state={r.state}
@@ -413,9 +413,9 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
                   )
                 })}
               </ul>
-            </Card>
+            </div>
           )}
-      {answer && (
+      {answer && (status === 'outdated' || footing) && (
         <div className={css.imgStoredFoot}>
           {status === 'outdated'
             ? (
@@ -426,7 +426,7 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
                 </Button>
               </div>
             )
-            : <p>{status === 'stopped' ? t('imagesStoppedNote', { machine: machineTitle }) : footing ? tw(footing) : t('imagesNote')}</p>}
+            : footing ? <p>{tw(footing)}</p> : null}
         </div>
       )}
       {restarting.confirm}

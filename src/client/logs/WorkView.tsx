@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import type { LogsKey, LogsT } from './locale.ts'
-import { rootFilter, WHO_ORDER, type CallerEntry, type FamilyCount, type Who } from './view.ts'
+import { rootFilter, shortCaller, WHO_ORDER, type CallerEntry, type FamilyCount, type Who } from './view.ts'
 import css from './logs.module.css'
 
 const WHO_KEY: Record<Who, LogsKey> = { agent: 'whoAgent', session: 'whoSession', person: 'whoPerson', other: 'whoOther', background: 'whoBackground' }
@@ -21,11 +21,12 @@ export function familyWords(family: string, t: LogsT): string {
 }
 
 /**
- * A caller as LayerFS records it (`LAYERFS_CALLER`): the same id in the rail,
- * the table and the filter. A DSH session's title is in the tooltip.
+ * A caller as its short id (`shortCaller`), the same in the rail and the table;
+ * the full id as LayerFS records it (`LAYERFS_CALLER`) and a DSH session's title
+ * are in the tooltip.
  */
 export function CallerId({ id, title }: { id: string, title?: string | undefined }): ReactNode {
-  return <span className={css.callerId} title={title ? `${id} · ${title}` : id}>{id}</span>
+  return <span className={css.callerId} title={title ? `${id} · ${title}` : id}>{shortCaller(id)}</span>
 }
 
 /**

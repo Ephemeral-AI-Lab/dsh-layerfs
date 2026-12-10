@@ -285,3 +285,20 @@ test('ui/204 StoreMenu and StoreProjects wire disabledReason in EN and ZH', () =
     assert.equal(projCalls.addProject, 1)
   }
 })
+
+test('the Store page\'s ⋯ offers Move to… once for a Store on this computer, not Move to… and Push to (review 2026-12-11)', () => {
+  for (const lang of ['en', 'zh']) {
+    const t = makeT(lang)
+    const s = makeStore('s-here', { machine: 'macos-host', state: 'ready' })
+    resetCaptured()
+    renderToStaticMarkup(createElement(M.StoreMenu, { store: s, on: noopActions(), t, withMove: true }))
+    const page = globalThis.__u204Captured.menuItems.map((x) => x.label)
+    assert.equal(page.filter((l) => l === t('ssMoveTo')).length, 1, `Move to… on the page (${lang})`)
+    assert.ok(!page.includes(t('pushTo')), `no second item doing the same move (${lang}): ${page.join(' | ')}`)
+    // Home's Stores rows keep Push to
+    resetCaptured()
+    renderToStaticMarkup(createElement(M.StoreMenu, { store: s, on: noopActions(), t }))
+    const row = globalThis.__u204Captured.menuItems.map((x) => x.label)
+    assert.ok(row.includes(t('pushTo')) && !row.includes(t('ssMoveTo')), `Home's row: Push to only (${lang})`)
+  }
+})

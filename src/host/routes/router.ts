@@ -15,6 +15,7 @@ import { Storage } from './storage.ts'
 import { Answer, backupsOff, fixOf, invalidateSandbox, wire, type RouteHost } from './util.ts'
 import type { SandboxCreates } from './sandbox-creates.ts'
 import { machineWorkspaces } from '../layerfs/sandbox-records.ts'
+import { BackgroundExecs } from './background-execs.ts'
 
 /** LayerFS refusal codes and the HTTP status each answers. Anything else is 500. */
 export const STATUS: Record<string, number> = {
@@ -136,6 +137,8 @@ export function createGroups(host: RouteHost, runtime: () => Promise<unknown>): 
   projects.sandboxClosedHook = (name) => commands.closed(name)
   // sandbox.get's running commands: the ones a Sandbox page of this host started are its own
   projects.ownExec = (ws, id) => commands.started(ws, id)
+  // the plugin's own background reads in a Workspace (the Changes panel's): never listed as running
+  projects.background = new BackgroundExecs()
   // "Start and create" starts the machine as the Machines page does (machine-progress events)
   // a placement starts only a stopped machine (never one that runs another build: that closes its Sandboxes)
   projects.startMachine = (name) => machines.startStopped(name)
@@ -338,7 +341,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
   if (group === 'workspaces' && id && sub === 'files' && method === 'GET') return workspaceFolder(g.host, projects.lfs, id, query)
   // one change of it, both sides (the Changes panel): {path, change, project, branch, at (the Commit it was mounted at)}; a POST, since it runs a read in the Workspace
   if (group === 'workspaces' && id && sub === 'change' && method === 'POST') {
-    return workspaceChange({ file: (p, b, path, at, line) => projects.file(p, b, path, at, line), exec: (ws, command, o) => projects.lfs.workspace.exec(ws, command, o) }, id, body ?? {})
+    return workspaceChange({ file: (p, b, path, at, line) => projects.file(p, b, path, at, line), exec: (ws, command, o) => projects.background!.run(ws, o, (opts) => projects.lfs.workspace.exec(ws, command, opts)) }, id, body ?? {})
   }
   // workspace.unmount: ?discard=1&force=1; without force, 409 CommandRunning while this host runs a command there.
   // LayerFS's refusals (Dirty with detail.changes, Busy with detail.running, Unknown) pass through; once unmounted, its command log goes.
