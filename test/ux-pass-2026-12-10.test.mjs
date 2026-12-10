@@ -5,6 +5,7 @@
 //   node --test test/ux-pass-2026-12-10.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { axisSteps } from '../src/client/files/graph-model.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -112,7 +113,9 @@ test('D: a short history sits in the middle of the canvas, with no lone "#0" ste
   const graph = src('src/client/files/HistoryGraph.tsx')
   assert.match(graph, /const pad = k \? Math\.max\(0, \(size\.width - \(LEFT \+ count \* k \+ TAG_ROOM\)\) \/ 2\) : 0/)
   assert.match(graph, /const left = cam\.left - pad/)
-  assert.match(graph, /if \(count > tick\) for \(let n = /)
+  // the axis labels round steps only past one tick, plus the newest step: never a lone "#0"
+  assert.deepEqual(axisSteps(0, 3, 4, 40), [3])
+  assert.ok(!axisSteps(0, 1, 2, 40).includes(0))
 })
 
 test('E: a Workspace Commit (via workspace) is a Commit; a file call\'s save stays a checkpoint', () => {
