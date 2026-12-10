@@ -97,8 +97,6 @@ await build({
       export { locales as doctorLocales } from './src/client/doctor/locale.ts'
       export { wordsOf as doctorWords } from './src/client/doctor/Row.tsx'
       export { OpPanel, JobPanel } from './src/client/storage/JobProgress.tsx'
-      export { BucketPage } from './src/client/storage/BucketPage.tsx'
-      export { StoreOverview } from './src/client/storage/StoreOverview.tsx'
       export { ProjectGrid } from './src/client/storage/ProjectTable.tsx'
       export { Inventory } from './src/client/machines/Inventory.tsx'
       export { NavBar } from './src/client/storage/Nav.tsx'
@@ -164,8 +162,6 @@ test('#2: doctor zh locale eliminates machine-translated 医生 and unifies term
 test('#3: contrast fixes use DSH token color-mix for green labels and secondary ink for placeholders/nav/tab counts without literal colors', () => {
   const uiCss = readSrc('src/client/ui/ui.module.css')
   const ptCss = readSrc('src/client/storage/ProjectTable.module.css')
-  const spCss = readSrc('src/client/storage/StorePage.module.css')
-  const msCss = readSrc('src/client/storage/MachineStores.module.css')
   const hcCss = readSrc('src/client/storage/HomeCards.module.css')
   const navCss = readSrc('src/client/storage/Nav.module.css')
   const tbCss = readSrc('src/client/ui/TabBar.module.css')
@@ -173,8 +169,6 @@ test('#3: contrast fixes use DSH token color-mix for green labels and secondary 
   const greenFg = /color:\s*var\(--lf-tone-success-fg\)/
   assert.match(uiCss, new RegExp(`\\.chip\\[data-tone='success'\\][^}]*${greenFg.source}`))
   assert.match(ptCss, new RegExp(`\\.runningPill\\s*\\{[^}]*${greenFg.source}`))
-  assert.match(spCss, new RegExp(`\\.statePill\\[data-tone='ok'\\][^}]*${greenFg.source}`))
-  assert.match(msCss, new RegExp(`\\.pill\\[data-tone='success'\\][^}]*${greenFg.source}`))
   assert.match(hcCss, /\.finderSearch\s+input::placeholder\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpField\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpKeys\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
@@ -234,92 +228,12 @@ test('#7: a ProjectGrid row opens its Peek (no expand button) and unifies branch
   assert.doesNotMatch(html, /aria-expanded=/)
 })
 
-test('#9: toolbar diagnose button and the Store kind switcher share unified heights; Buckets has no provider switch', () => {
+test('#9: toolbar diagnose button and the Store kind switcher share unified heights', () => {
   const homeTsx = readSrc('src/client/storage/HomeOverview.tsx')
   const rowsCss = readSrc('src/client/storage/StoreRows.module.css')
-  const bcCss = readSrc('src/client/storage/BucketCards.module.css')
 
   assert.match(homeTsx, /<DoctorAction api=\{mc\.api\} t=\{mc\.doctorT\} target="host" label=\{mc\.doctorT\('diagnoseHost'\)\} className=\{heroCss\.actionButton\} \/>/)
   assert.match(rowsCss, /\.tile\s*\{[^}]*height:\s*28px;/)
-  // every provider sits in one bucket table: no provider tabs above it
-  assert.doesNotMatch(bcCss, /\.seg\b/)
-  assert.doesNotMatch(readSrc('src/client/storage/BucketCards.tsx'), /role="tablist"/)
-})
-
-test('#10: BucketPage deduplicates empty copy (Stores not Projects) and disables Back up now with reason on stopped/broken Stores', () => {
-  const emptyView = {
-    stores: [], machines: [], jobs: [], at: 1000,
-    buckets: [{ name: 'b-empty', provider: 'r2', state: 'ready', listed: 900, files: [] }],
-  }
-  const commonProps = {
-    api: noopApi, now: 1000, listing: false,
-    onList: () => {}, onRestore: () => {}, onBackup: () => {}, onDisconnect: () => {},
-    onReconnect: () => {}, onOpenStore: () => {}, onOpenFile: () => {},
-  }
-  const zhEmpty = renderToStaticMarkup(createElement(M.BucketPage, { ...commonProps, name: 'b-empty', view: emptyView, t: makeStorageT('zh'), doctorT: makeDoctorT('zh') }))
-  assert.equal((zhEmpty.match(/这里还没有 Store 文件/g) ?? []).length, 1, 'empty title must not repeat in body')
-  assert.ok(zhEmpty.includes('“Store”页签'), 'zh empty copy must point to Stores tab')
-  assert.ok(!zhEmpty.includes('“项目”中'), 'zh empty copy must not point to Projects')
-
-  const enEmpty = renderToStaticMarkup(createElement(M.BucketPage, { ...commonProps, name: 'b-empty', view: emptyView, t: makeStorageT('en'), doctorT: makeDoctorT('en') }))
-  assert.equal((enEmpty.match(/No Store files here/g) ?? []).length, 1, 'en empty title must not repeat in body')
-  assert.ok(enEmpty.includes('Stores tab'), 'en empty copy must point to Stores tab')
-  assert.ok(!enEmpty.includes('on Projects'), 'en empty copy must not point to Projects')
-
-  const mixedView = {
-    stores: [
-      { name: 'ready-s', kind: 'sqlite', machine: 'macos-host', state: 'ready', projects: [], links: [], ownConnections: [] },
-      { name: 'stopped-s', kind: 'sqlite', machine: 'docker', state: 'blocked', blockedBy: { machine: 'docker', reason: 'stopped' }, projects: [], links: [], ownConnections: [] },
-      { name: 'broken-s', kind: 'sqlite', machine: 'macos-host', state: 'broken', reason: 'corrupt', projects: [], links: [], ownConnections: [] },
-    ],
-    machines: [], jobs: [], at: 1000,
-    buckets: [{
-      name: 'b-main', provider: 'minio', state: 'ready', listed: 900,
-      files: [
-        { file: 'ready.db', store: 'ready-s', bytes: 100, modified: 800, behind: true, changed: false, missing: false, message: null },
-        { file: 'stopped.db', store: 'stopped-s', bytes: 100, modified: 800, behind: true, changed: false, missing: false, message: null },
-        { file: 'broken.db', store: 'broken-s', bytes: 100, modified: 800, behind: true, changed: false, missing: false, message: null },
-      ],
-    }],
-  }
-  const tableHtml = renderToStaticMarkup(createElement(M.BucketPage, { ...commonProps, name: 'b-main', view: mixedView, t: makeStorageT('zh'), doctorT: makeDoctorT('zh') }))
-  const rowOf = (file) => {
-    const start = tableHtml.indexOf(file)
-    assert.ok(start > 0, `row for ${file} missing`)
-    return tableHtml.slice(start, tableHtml.indexOf('</tr>', start))
-  }
-  assert.doesNotMatch(rowOf('ready.db'), /aria-disabled="true"/, 'ready store Back up now stays enabled')
-  assert.match(rowOf('stopped.db'), /data-tooltip-disabled="false"[^>]*data-tooltip-label="[^"]+docker[^"]*"[\s\S]*?aria-disabled="true"[^>]*>立即备份</)
-  assert.match(rowOf('broken.db'), /data-tooltip-disabled="false"[^>]*data-tooltip-label="[^"]+"[\s\S]*?aria-disabled="true"[^>]*>立即备份</)
-})
-
-test('#11: StoreOverview avoids nested <dl> in its chips and follows DSH hairline/focus/code-font/non-link-blue rules', () => {
-  const store = {
-    name: 'ready-store', kind: 'sqlite', machine: 'macos-host', state: 'ready',
-    projects: ['api'], projectsCount: 1, size: { bytes: 512000 },
-    links: [{ bucket: 'b-main', file: 'ready.db', last: { op: 'backup', at: 900, bytes: 512000 } }],
-    ownConnections: [], created: 500,
-  }
-  const view = { stores: [store], machines: [{ name: 'macos-host', platform: 'host', state: 'ready', stores: ['ready-store'], sandboxes: [] }], buckets: [], jobs: [], at: 1000 }
-  const html = renderToStaticMarkup(createElement(M.StoreOverview, {
-    store, view, t: makeStorageT('zh'), api: noopApi, now: 1000,
-    stats: { file_bytes: 512000, stored_bytes: 300000, metadata_bytes: 100000, reusable_bytes: 112000, canonical_bytes: 700000 },
-    statsError: undefined, projects: [], running: ['host', 'box'], runningOn: { host: 'macos-host', box: 'macos-host' }, machineState: 'ready',
-    onTab: () => {}, onRemove: () => {},
-  }))
-  const chipsStart = html.indexOf('data-store-health')
-  assert.ok(chipsStart > 0 && chipsStart < html.indexOf('data-store-file'), 'StoreOverview opens with its chip row, before the storage card')
-  const chipsSlice = html.slice(chipsStart, html.indexOf('data-store-file'))
-  assert.ok(!chipsSlice.includes('<dl'), 'StoreOverview chips must not render <dl>')
-  assert.ok(!chipsSlice.includes('<dt'), 'StoreOverview chips must not render <dt>')
-  assert.ok(html.includes('data-store-details'), 'the Store details are a card, not folded away')
-
-  const spCss = readSrc('src/client/storage/StorePage.module.css')
-  assert.doesNotMatch(spCss, /--dsw-alias-font-mono/)
-  assert.match(spCss, /@media \(hover: hover\)\s*\{\s*\.chipButton:hover/)
-  assert.match(spCss, /\.chipButton:focus-visible/)
-  assert.match(spCss, /\.shareBlock \+ \.shareBlock\s*\{\s*border-top:\s*0\.5px/)
-  assert.match(spCss, /\.ratioLine strong\s*\{[^}]*color:\s*var\(--dsw-alias-label-primary\)/)
 })
 
 test('#12: Inventory/ProjectGrid use h2 (no skipped h3)', () => {

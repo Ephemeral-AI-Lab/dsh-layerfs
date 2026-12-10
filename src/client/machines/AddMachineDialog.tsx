@@ -18,13 +18,15 @@
  * Linux bundle is fixed in the Set up LayerFS modal ("Fix in setup").
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Checkbox, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import clsx from 'clsx'
+import { Button, Checkbox, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { CopyLine, Field, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { MachineGlyph } from './icons.tsx'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import {
-  blurbKey, declares, emptyVm, freeMachineName, gib, parseSize, roomOf, vmErrors, VM_KINDS,
+  blurbKey, declares, emptyVm, freeMachineName, gib, diskSize, parseSize, roomOf, vmErrors, VM_KINDS,
   type AvailableView, type FormErrors, type MachinePlatformInfo, type VmForm,
 } from './model.ts'
 import { useMachineStats } from './MachineStats.tsx'
@@ -34,6 +36,7 @@ import { MachineProgress, MachineStateChip, useInspect } from './parts.tsx'
 import css from './machines.module.css'
 import { hostNameFor, hostOf } from '../../shared/host-machine.ts'
 
+/** `onMade` runs before `onClose` when a machine is made, so a caller can tell the two apart. */
 export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: AvailableView, platforms: MachinePlatformInfo[], onClose: () => void, onMade: (name: string) => void }): ReactNode {
   const { t, tw, api } = useMachinesContext()
   const [form, setForm] = useState<string | null>(null)
@@ -50,10 +53,10 @@ export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: A
     <PlatformRow key={p.platform} p={p} r={r} os={os} view={view} busy={busy}
       form={form === p.platform} onForm={(open) => setForm(open ? p.platform : null)}
       help={help === p.platform} onHelp={(open) => setHelp(open ? p.platform : null)}
-      onLeave={() => { if (!busy) onClose() }} onBusy={setBusy} onMade={(name) => { setBusy(false); onClose(); onMade(name) }} />
+      onLeave={() => { if (!busy) onClose() }} onBusy={setBusy} onMade={(name) => { setBusy(false); onMade(name); onClose() }} />
   )
   return (
-    <Modal open onClose={() => { if (!busy) onClose() }} title={t('addTitle')} closeLabel={t('close')} className={css.wideDialog} contentClassName={css.dialogContent}>
+    <DialogFrame wide onClose={() => { if (!busy) onClose() }} title={t('addTitle')} purpose={t('addPurpose')} icon={<IconPlusOutlineRegular size={16} />} busy={busy} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
       {platforms.length === 0
         ? <p className={css.muted}>{t('addNone')}</p>
         : here.length === 0
@@ -80,7 +83,7 @@ export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: A
           )}
         </div>
       )}
-    </Modal>
+    </DialogFrame>
   )
 }
 
@@ -238,7 +241,6 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
         )}
       </fieldset>
       {submitted && <MachineProgress name={submitted} />}
-      {busy && <p className={css.muted}>{t('keepOpen')}</p>}
       {error !== null && (
         <div className={css.formActions}>
           <Button type="button" size="sm" variant="outline" onClick={() => void inspect()}>{t('inspectState')}</Button>
@@ -248,9 +250,11 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
           {inspection && <p role="status" className={css.muted}>{inspection}</p>}
         </div>
       )}
-      <div className={css.formActions}>
+      {/* stays in view at the bottom of the dialog's scroll; while it creates, says why the dialog can't close (verification pass 2026-12-11) */}
+      <div className={clsx(css.formActions, css.vmActions)}>
         <Button type="submit" size="sm" variant="primary" disabled={busy}>{busy ? t('creating') : t('create')}</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>{t('cancel')}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} title={busy ? t('keepOpen') : undefined} onClick={onCancel}>{t('cancel')}</Button>
+        {busy && <span className={css.muted}>{t('keepOpen')}</span>}
         {tried && Object.keys(errors).length > 0 && error === null && <span className={css.errorText}>{t('checkFields')}</span>}
       </div>
       {error !== null && <Refusal error={error} labels={refusal} className={css.errorText} />}
@@ -280,7 +284,7 @@ function RoomLine({ view, os, form }: { view: AvailableView, os: HostOs, form: V
     r.cpus != null && r.memoryTotal != null ? t('roomHost', { host, cpus: count(r.cpus), memory: gib(r.memoryTotal) })
       : r.cpus != null ? t('roomHostCpus', { host, cpus: count(r.cpus) })
         : r.memoryTotal != null ? t('roomHostMemory', { host, memory: gib(r.memoryTotal) }) : null,
-    r.diskFree != null ? t('roomDisk', { free: gib(r.diskFree) }) : null,
+    r.diskFree != null ? t('roomDisk', { free: diskSize(r.diskFree) }) : null,
   ].filter(Boolean).join(t('roomSep'))
   const others = room.others.count > 0 ? t('roomOthers', { cpus: count(room.others.cpus), memory: gib(room.others.memory) }) : null
   const over = room.over.map((x) => t(x === 'cpus' ? 'roomOverCpus' : x === 'memory' ? 'roomOverMemory' : 'roomOverDisk'))

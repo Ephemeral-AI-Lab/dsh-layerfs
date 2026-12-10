@@ -17,8 +17,8 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import {
-  LOGS_EVENT, operationOf, parseTag,
-  type CallLabel, type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
+  LOGS_EVENT, receiptOfTag,
+  type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
 } from '../../shared/logs.ts'
 import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
@@ -29,11 +29,19 @@ import { clockTime, dateTime } from '../ui/locale-sync.ts'
 import { absoluteTime, commandParts, duration, kindWords } from './format.ts'
 import type { LogsT } from './locale.ts'
 import { openLogs, onLogsRequest, peekLogsRequest, takeLogsRequest, type LogsRequest } from './request.ts'
-import { sessionParts } from './session-words.ts'
+import { familiesOf, isBackground, railOf, rootOfFilter, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
+import { CallerId, CallerRail, FamilyChips } from './WorkView.tsx'
+import { parseDshCaller } from '../../shared/logs.ts'
+import { compactSessionId } from '../../shared/session-branch.ts'
+import { useQuery } from '../ui/use-query.ts'
+import { useLocaleRevision } from '../ui/locale-sync.ts'
+import { useHostEvents } from '../storage/hooks.ts'
+import type { StorageView } from '../storage/types.ts'
+import { failureCause, failureKey, recentFailures, storageT, type FailureCause } from './cause.ts'
 import css from './logs.module.css'
 
 /** A pre-filtered open shows exactly the tagged calls: every other filter is cleared. */
-const fromRequest = (request: LogsRequest): Filters => ({ ...DEFAULT_FILTERS, writes: false, tag: request.tag })
+const fromRequest = (request: LogsRequest): Filters => ({ ...DEFAULT_FILTERS, writes: false, tag: request.tag, by: request.by })
 
 interface Loaded {
   lines: LabeledLine[]
@@ -45,6 +53,13 @@ interface Loaded {
   source: LogsListAnswer['source']
   /** Pages appended through More; a background reload keeps them. */
   pages: number
+  /**
+   * The `logs.list` arguments (`argsOf`, as JSON) these lines were read for. A refresh or More
+   * merges only into lines read for the same filters: a refresh queued behind a filter change
+   * runs before the page redraws, and merging into the old view brought back other callers'
+   * rows (dsh-admin under a session caller).
+   */
+  key: string
 }
 
 const lineKey = (line: LabeledLine) => `${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`
@@ -70,7 +85,8 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const [loading, setLoading] = useState(true)
   usePageReading(loading)
   const [more, setMore] = useState(false)
-  const [ops, setOps] = useState<ReadonlySet<string>>(() => new Set())
+  /** Background reads (`view.ts`) are hidden unless shown, then greyed. */
+  const [showBackground, setShowBackground] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [removed, setRemoved] = useState<number>()
   const [now, setNow] = useState(() => Date.now())
@@ -115,12 +131,14 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
     if (mode === 'replace') queued.current = false
     inFlight.current = true
     const mine = ++generation.current
-    const { filters: f, data: before } = current.current
+    const { filters: f, data: shownData } = current.current
     const version = versionRef.current
     setLoading(true)
     try {
       const args = argsOf(f)
       const argsKey = JSON.stringify(args)
+      // Only lines read for these same filters are kept or merged into (see `Loaded.key`).
+      const before = shownData?.key === argsKey ? shownData : undefined
       let since: number | undefined
       let seen: typeof scanned.current = null
       if (scansLog(f)) {
@@ -160,6 +178,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           skipped: answer.skipped,
           source: answer.source,
           pages: keep ? before.pages : 1,
+          key: argsKey,
         })
       }
       if (seen) scanned.current = seen
@@ -196,13 +215,15 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const loadMore = async () => {
     const before = current.current.data
     if (!before?.next || more) return
+    // Lines of other filters (a filter change still loading) have no "next" for these.
+    if (before.key !== JSON.stringify(argsOf(current.current.filters))) return
     const mine = generation.current
     setMore(true)
     try {
       const answer = await api.op<LogsListAnswer>('logs.list', { ...argsOf(current.current.filters), cursor: before.next })
       // A reload or filter change since makes this page stale.
       if (mine !== generation.current) return
-      setData({ lines: merge(before.lines, answer.lines), next: answer.next, hasMore: answer.has_more, partial: answer.partial === true, skipped: before.skipped + answer.skipped, source: answer.source, pages: before.pages + 1 })
+      setData({ lines: merge(before.lines, answer.lines), next: answer.next, hasMore: answer.has_more, partial: answer.partial === true, skipped: before.skipped + answer.skipped, source: answer.source, pages: before.pages + 1, key: before.key })
     } catch (e) {
       if (mine === generation.current) setError(e)
     } finally { setMore(false) }
@@ -239,18 +260,42 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       clearInterval(tick)
     }
   }, [api, requestRefresh])
-  // Op choices come from what has been seen, so they stay while an op is chosen.
-  useEffect(() => {
-    if (!data) return
-    setOps((seen) => {
-      const next = new Set(seen)
-      for (const line of data.lines) { next.add(line.argv[0] ?? ''); next.add(operationOf(line.argv)) }
-      next.delete('')
-      return next.size === seen.size ? seen : next
-    })
-  }, [data])
-
-  const shown = useMemo(() => (data?.lines ?? []).filter((line) => filters.outcome !== 'refused' || line.outcome !== 'ok'), [data, filters.outcome])
+  const base = useMemo(() => (data?.lines ?? []).filter((line) => filters.outcome !== 'refused' || line.outcome !== 'ok'), [data, filters.outcome])
+  /**
+   * The rail and the family chips count the loaded calls. While a caller or an
+   * operation is chosen the log is read filtered, so they keep the counts from
+   * the last read without that choice (else every other caller would read 0).
+   */
+  const overview = useRef<{ rail: CallerEntry[], families: FamilyCount[] }>({ rail: [], families: [] })
+  const counted = useMemo(() => showBackground ? base : base.filter((line) => !isBackground(line)), [base, showBackground])
+  if (data && !filters.by && filters.op === 'all') overview.current = { ...overview.current, rail: railOf(base) }
+  if (data && filters.op === 'all') overview.current = { ...overview.current, families: familiesOf(counted) }
+  /** The call rows on screen, one per call, newest first (detail ↑/↓ walks these). */
+  const shown = counted
+  const hidden = base.length - counted.length
+  /**
+   * A refused call's likely cause: LayerFS's log records only the outcome code, so it is
+   * read from the Stores' state now (`cause.ts`). The Storage view is read only while a
+   * refused call is loaded, shared with Storage's own read, and again on its events.
+   */
+  const anyRefused = useMemo(() => base.some((line) => line.outcome !== 'ok'), [base])
+  const storage = useQuery(() => api.call<StorageView>('GET', '/api/storage', undefined, { share: true }), [api], { cache: 'GET /api/storage', enabled: anyRefused })
+  useHostEvents(api, ['storage', 'storage-changed', 'machine-progress', 'layerfs-availability', 'connection'], storage.reload, { coalesceMs: 1_000 })
+  const localeRevision = useLocaleRevision()
+  const causeOf = useMemo(() => {
+    const st = storageT()
+    const stores = storage.data?.stores
+    const kept = new Map<string, FailureCause | undefined>()
+    return (line: LabeledLine): FailureCause | undefined => {
+      if (line.outcome === 'ok') return undefined
+      const key = line.argv.join('\u0000')
+      if (!kept.has(key)) kept.set(key, failureCause(line, stores, st))
+      return kept.get(key)
+    }
+    // `localeRevision`: Storage's words follow a language switch.
+  }, [storage.data, localeRevision])
+  /** Identical refused calls in the last 10 minutes ("4 failures like this"). */
+  const repeats = useMemo(() => recentFailures(base, now), [base, now])
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailIndex = detail === undefined ? -1 : shown.findIndex((line) => lineKey(line) === detail)
   const detailLine = detailIndex >= 0 ? shown[detailIndex] : undefined
@@ -281,7 +326,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
     const args = argsOf(filters)
     const unfiltered = Object.keys(args).every((k) => k === 'limit') && filters.outcome === 'all'
     const stale = logEmpty.version !== logVersion
-    const action = emptyAction({ lines: data.lines.length, hasMore: data.hasMore, unfiltered, tag: !!filters.tag, known: logEmpty.value, stale })
+    const action = emptyAction({ lines: data.lines.length, hasMore: data.hasMore, unfiltered, tag: !!filters.tag || !!filters.by, known: logEmpty.value, stale })
     if (action === 'nonempty' || action === 'empty') {
       const value = action === 'empty'
       if (stale || logEmpty.value !== value) learnEmpty(logVersion, value)
@@ -303,10 +348,9 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
     await load('replace')
   }
 
-  const opOptions = useMemo(() => [
-    { value: 'all', label: t('opAll') },
-    ...[...ops].sort().map((op) => ({ value: op, label: op })),
-  ], [ops, t])
+  const clientOptions = useMemo(() => [
+    { value: 'all', label: t('clientAll') }, { value: 'cli', label: 'Cli' }, { value: 'node', label: 'Node' }, { value: 'python', label: 'Python' }, { value: 'rust', label: 'Rust' },
+  ], [t])
 
   return (
     <Page label={t('title')}>
@@ -324,19 +368,27 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           <Input className={css.search} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('searchProject')} aria-label={t('searchProject')}
             value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch('') } }} />
         </PageSearch>
-        <MenuSelect value={filters.op} label={t('op')} options={opOptions} onChange={(op) => set({ op })} className={css.opSelect} />
-        <SegmentedControl<ClientChoice> id="lfs-logs-client" value={filters.client} label={t('client')} onChange={(client) => set({ client })}
-          options={[{ value: 'all', label: t('clientAll') }, { value: 'cli', label: 'Cli' }, { value: 'node', label: 'Node' }, { value: 'python', label: 'Python' }, { value: 'rust', label: 'Rust' }]} />
+        <MenuSelect value={filters.client} label={t('client')} options={clientOptions} onChange={(client) => set({ client: client as ClientChoice })} className={css.clientSelect} />
         <SegmentedControl<OutcomeChoice> id="lfs-logs-outcome" value={filters.outcome} label={t('outcome')} onChange={(outcome) => set({ outcome })}
           options={[{ value: 'all', label: t('outcomeAll') }, { value: 'ok', label: t('outcomeOk') }, { value: 'refused', label: t('outcomeRefused') }]} />
         <Checkbox className={css.writesOnly} checked={filters.writes} onChange={(writes) => set({ writes })} label={t('writesOnly')} />
+        <span title={t('showBackgroundTip')}><Checkbox className={css.writesOnly} checked={showBackground} onChange={setShowBackground} label={t('showBackground')} /></span>
         {filters.tag && <TagChip t={t} tag={filters.tag} onClear={() => set({ tag: undefined })} />}
+        {filters.by && <TagChip t={t} tag={filters.by} onClear={() => set({ by: undefined })} />}
       </div>
+      <FamilyChips families={overview.current.families} op={filters.op} label={t('op')} t={t} onChange={(op) => set({ op })} />
 
+      <div className={css.workArea}>
+      <div className={css.workLayout}>
+      <CallerRail entries={overview.current.rail} selected={rootOfFilter(filters.by)} t={t} onSelect={(by) => set({ by, tag: undefined })} />
+      <div className={css.workMain}>
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
       {!data && loading && error === undefined && <Loading label={t('loading')} />}
-      {data && (shown.length === 0 && !data.hasMore ? (
+      {data && hidden > 0 && (
+        <p className={css.note} role="status">{hidden === 1 ? t('hiddenBackgroundOne') : t('hiddenBackground', { n: hidden })} <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton></p>
+      )}
+      {data && (shown.length === 0 && hidden === 0 && !data.hasMore ? (
         filters.tag ? <Empty title={t('emptyTag')} />
           : filtered ? <Empty title={t('emptyFiltered')} />
             : filters.writes && logEmpty.value !== true ? (
@@ -355,14 +407,15 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
                 <th role="columnheader" className={css.wOutcome}>{t('colOutcome')}</th>
                 <th role="columnheader" className={clsx(css.wMs, css.num)}>{t('colMs')}</th>
                 <th role="columnheader" className={css.wSaved}>{t('colSaved')}</th>
-                <th role="columnheader" className={css.wSession}>{t('colSession')}</th>
+                <th role="columnheader" className={css.wCaller}>{t('colCaller')}</th>
               </tr>
             </thead>
             <tbody role="rowgroup" ref={tbody}>
               {shown.map((line) => {
                 const key = lineKey(line)
-                return <Row key={key} rowKey={key} api={api} t={t} line={line} now={now} detailOpen={detail !== undefined}
-                  onOpen={() => setDetail(key)} onKeyDown={(e) => onRowKey(e, key)} />
+                return <Row key={key} rowKey={key} api={api} t={t} line={line} now={now} detailOpen={detail !== undefined} background={showBackground && isBackground(line)}
+                  cause={causeOf(line)} repeats={line.outcome === 'ok' ? 0 : repeats.get(failureKey(line)) ?? 0}
+                  onOpen={() => setDetail(key)} onKeyDown={(e) => onRowKey(e, key)} onCaller={(by) => set({ by, tag: undefined })} />
               })}
             </tbody>
           </table>
@@ -375,9 +428,13 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           </div>
         </Card>
       ))}
+      </div>
+      </div>
+      </div>
 
       <CallDetail api={api} t={t} line={detailLine} labels={labels} onClose={closeDetail}
-        onCalls={(tag) => { setDetail(undefined); openLogs(api, { tag }) }}
+        cause={detailLine ? causeOf(detailLine) : undefined} repeats={detailLine && detailLine.outcome !== 'ok' ? repeats.get(failureKey(detailLine)) ?? 0 : 0}
+        onCalls={(filter) => { setDetail(undefined); openLogs(api, filter) }}
         nav={{
           index: detailIndex,
           total: shown.length,
@@ -400,11 +457,15 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
 }
 
 /** The outside filter, removable. */
-/** What a tag filter holds, in words: one call, a session (its id without DSH's `session-` prefix), else the tag. */
+/** What a tag or caller filter holds, in words: a caller as the table shows it (its id, without the `_` that takes in its forks and subagents), one call, else the filter. */
 export function tagWords(tag: string, t: LogsT): string {
-  const parsed = parseTag(tag)
-  return parsed ? t('tagCall', { id: parsed.receiptId.slice(0, 8) })
-    : tag.startsWith('dsh:') && tag.endsWith(':') ? t('tagSession', { id: tag.slice(4, -1).replace(/^session-/, '').slice(0, 12) }) : tag
+  const root = rootOfFilter(tag)
+  // A DSH session reads as its short id, without DSH's `session-` prefix (docs/guide/logs.md, Tag chip).
+  const session = root ? parseDshCaller(root) : undefined
+  if (session) return t('tagSession', { id: compactSessionId(session.root).slice(0, 12) || session.root })
+  if (root && whoOf(root) !== 'other') return root
+  const receipt = receiptOfTag(tag)
+  return receipt ? t('tagCall', { id: receipt.slice(0, 8) }) : tag
 }
 
 function TagChip({ t, tag, onClear }: { t: LogsT, tag: string, onClear: () => void }): ReactNode {
@@ -436,7 +497,11 @@ function opensDetail(e: MouseEvent<HTMLTableRowElement>): boolean {
   return !(selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode))
 }
 
-function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown }: {
+function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen, onKeyDown, onCaller, cause, repeats = 0 }: {
+  /** A refused call's likely cause (`failureCause`): a short line under the command, the tip on the outcome. */
+  cause?: FailureCause | undefined
+  /** Identical refused calls in the last 10 minutes (shown from 2). */
+  repeats?: number
   api: LayerfsApi
   t: LogsT
   line: LabeledLine
@@ -445,14 +510,24 @@ function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown }: {
   detailOpen: boolean
   onOpen: () => void
   onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => void
+  /** Filters the log to this line's caller. */
+  onCaller: (caller: string) => void
+  /** A background read (greyed). */
+  background?: boolean
 }): ReactNode {
   const parts = commandParts(line.argv)
   const ok = line.outcome === 'ok'
   const version = line.commit ?? line.layer
   const [focused, setFocused] = useState(false)
   const popoverId = useId()
+  const claim = cause?.claim
+  const outcomeTip = ok ? undefined : [
+    line.outcome,
+    claim && cause?.store ? t('causeTip', { store: cause.store, state: claim.state }) : t('causeUnknownTip'),
+    repeats > 1 ? t('repeats', { n: repeats }) : undefined,
+  ].filter(Boolean).join(' · ')
   return (
-    <tr role="row" className={css.row} tabIndex={0} data-key={rowKey} aria-describedby={focused ? popoverId : undefined}
+    <tr role="row" className={clsx(css.row, background && css.backgroundRow)} tabIndex={0} data-key={rowKey} data-background={background || undefined} aria-describedby={focused ? popoverId : undefined}
       onClick={(e) => { if (opensDetail(e)) onOpen() }} onKeyDown={onKeyDown}
       onFocus={(e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) setFocused(true) }}
       onBlur={(e) => { if (e.target === e.currentTarget) setFocused(false) }}>
@@ -462,25 +537,30 @@ function Row({ api, t, line, now, rowKey, detailOpen, onOpen, onKeyDown }: {
         </Tooltip>
       </td>
       <td role="cell" className={clsx(css.muted, css.wClient)}>{line.client}</td>
-      <td role="cell" className={css.commandCell}><CommandCell parts={parts} focusOpen={focused} popoverId={popoverId} disabled={detailOpen} /></td>
-      <td role="cell" title={ok ? undefined : line.outcome}>{ok ? <span className={css.ok}>{t('outcomeOk')}</span> : <Tag tone="danger" className={clsx(css.tag, css.codeTag)}>{line.outcome}</Tag>}</td>
+      <td role="cell" className={css.commandCell}>
+        <CommandCell parts={parts} focusOpen={focused} popoverId={popoverId} disabled={detailOpen} />
+        {claim && cause?.store && (() => {
+          const text = t('causeShort', { store: cause.store, state: claim.why ? `${claim.state} — ${claim.why}` : claim.state })
+          return <span className={css.causeLine} data-cause="" title={text}>{text}</span>
+        })()}
+      </td>
+      <td role="cell" title={outcomeTip}>
+        {ok ? <span className={css.ok}>{t('outcomeOk')}</span> : <Tag tone="danger" className={clsx(css.tag, css.codeTag)}>{line.outcome}</Tag>}
+        {repeats > 1 && <span className={css.repeatCount} title={t('repeats', { n: repeats })}>{t('repeatsShort', { n: repeats })}</span>}
+      </td>
       <td role="cell" className={clsx(css.num, css.duration)}>{duration(line.ms, t)}</td>
       <td role="cell" className={clsx(css.saved, css.wSaved)} data-empty={version ? undefined : ''}>
         {version ? <>{line.kind && <span className={css.kind} title={line.kind}>{kindWords(line.kind, t)}</span>}<code className={css.hex} title={version}>{shortHex(version)}</code></> : <span className={css.muted}>—</span>}
       </td>
-      <td role="cell" data-empty={line.dsh ? undefined : ''}>{line.dsh ? <SessionLabel api={api} t={t} label={line.dsh} /> : <span className={css.muted}>—</span>}</td>
+      {/* Who made the call, as LayerFS records it (`LAYERFS_CALLER`), the same id as the rail and
+          group rows; a press filters the log to it. A DSH session's title is in the tooltip, and the
+          call's detail opens the session. Lines from before caller recording have none. */}
+      <td role="cell" className={css.callerCell} data-empty={line.caller ? undefined : ''}>
+        {line.caller
+          ? <LinkButton className={css.caller} title={t('callerFilter', { caller: line.dsh?.title ? `${line.caller} · ${line.dsh.title}` : line.caller })} onClick={() => onCaller(line.caller!)}>{line.caller}</LinkButton>
+          : <span className={css.muted}>—</span>}
+      </td>
     </tr>
   )
 }
 
-/** Which session, turn and checkpoint a line belongs to; the name opens the session. */
-function SessionLabel({ api, t, label }: { api: LayerfsApi, t: LogsT, label: CallLabel }): ReactNode {
-  const name = label.title?.trim() || label.sessionId.slice(0, 8)
-  const parts = sessionParts(label, t)
-  return (
-    <span className={css.sessionLabel}>
-      <LinkButton className={css.sessionName} title={t('openSession', { name: label.title?.trim() || label.sessionId })} onClick={() => api.openSession(label.sessionId)}>{name}</LinkButton>
-      {parts.length > 0 && <span className={css.muted}>{parts.join(' · ')}</span>}
-    </span>
-  )
-}

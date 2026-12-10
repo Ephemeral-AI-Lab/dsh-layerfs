@@ -19,31 +19,33 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { mkdirSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
-import { HOST_SESSION, isDshTag, LOGS_EVENT, parseTag, sessionTag, TAG_PREFIX, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
+import { callerMatches, LOGS_EVENT, parseDshCaller, receiptOfTag, stepOfTag, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
 import { compactRaw, hasOutput, RAW_DIR, RAW_SETTLE_MS, readOutput, validOutputTag } from '../layerfs/call-output.ts'
 
 /** Finished raw outputs are compacted into records at most this often. */
 const COMPACT_MS = 10_000
 import type { Checkpoint } from '../sessions/state.ts'
-import { callsSince, listArgs, matches, projectCalls, readCalls, resetCalls, type CallPage, type ProjectPlaces } from './source.ts'
-import { foldWorkspaces, type BindingEvent } from '../../shared/bindings.ts'
+import { listArgs, matches, projectCalls, readCalls, resetCalls, type CallPage, type ProjectPlaces } from './source.ts'
 import { SessionRecords } from '../sessions/records.ts'
+import { pages } from '../layerfs/cli.ts'
 
 /**
- * Where a project's sessions on this host worked, from their binding events:
- * their own Sandboxes and every Workspace handle with its mount window.
- * Sessions without events add nothing (the `sandbox create` scan covers them).
+ * Where the project is mounted now, from LayerFS's own Workspace records:
+ * each Workspace handle with the time its current mount began, and its Sandbox.
+ * Ended mounts come from `projectCalls`' own mount/unmount scan.
  */
 async function projectPlaces(ctx: Context, project: string): Promise<ProjectPlaces> {
-  const records = new SessionRecords(ctx)
-  if (!records.supports('readBindingEvents')) return {}
-  const bindings = (ctx.get('layerfsSessions' as never) as any)?.state?.read?.().sessions ?? {}
-  const ids = Object.values(bindings as Record<string, any>).filter((b) => b?.project === project).map((b) => String(b.sessionId))
-  const events: BindingEvent[] = (await Promise.all(ids.map((id) => records.readBindingEvents(id).catch(() => [])))).flat()
-  if (!events.length) return {}
+  const rows = await pages((paging) => ctx.layerfs.lfs.workspace.list({ project, detail: true, ...paging })).catch(() => [] as any[])
   const sandboxes = new Set<string>()
-  for (const e of events) if (e.own && e.place?.kind === 'sandbox' && e.place.sandbox) sandboxes.add(e.place.sandbox)
-  const handles = foldWorkspaces(events).map((ws) => ({ handle: ws.handle, from: ws.mountedAt, ...(ws.unmountedAt !== undefined ? { to: ws.unmountedAt } : {}) }))
+  const handles: { handle: string, from: number, to?: number }[] = []
+  for (const row of rows) {
+    const handle = typeof row?.workspace === 'string' ? row.workspace : ''
+    if (!handle.includes(':')) continue
+    const sandbox = typeof row.sandbox === 'string' && row.sandbox ? row.sandbox : handle.slice(0, handle.indexOf(':'))
+    if (sandbox) sandboxes.add(sandbox)
+    const at = typeof row.mounted_at === 'string' ? Date.parse(row.mounted_at) : NaN
+    handles.push({ handle, from: Number.isFinite(at) ? at : 0 })
+  }
   return { sandboxes: [...sandboxes], handles }
 }
 
@@ -75,56 +77,34 @@ const checkpointLabel = (c: Checkpoint, saved: boolean): NonNullable<CallLabel['
   ({ kind: c.kind, turn: c.turn, changed: c.changed, saved })
 
 /**
- * The §5 join. A `dsh:` tag names the session and receipt: the sidecar receipt
- * gives origin, turn and tool call; the checkpoint whose `receipt` matches is
- * this call's (`saved` only when its save created a version). A line without a
- * `dsh:` tag but naming a version is matched against local checkpoints by that
- * version and never shown as having saved it.
+ * The §5 join. The line's `caller` names the session (a subagent's compound
+ * caller names the subagent); the tag's last part names the sidecar receipt.
+ * That receipt gives origin, turn and tool call; the checkpoint whose
+ * `receipt` matches is this call's (`saved` only when its save created a
+ * version).
  */
 export async function label(ctx: Context, lines: readonly CallLine[], outputs?: string): Promise<LabeledLine[]> {
   const cache = new Map<string, Promise<SessionFacts>>()
   const of = (id: string) => { let f = cache.get(id); if (!f) cache.set(id, f = facts(ctx, id)); return f }
-  let byVersion: Map<string, { sessionId: string, checkpoint: Checkpoint }> | undefined
-  const versions = () => {
-    if (byVersion) return byVersion
-    byVersion = new Map()
-    const all = (ctx.get('layerfsSessions' as never) as any)?.state?.read?.().checkpoints ?? {}
-    for (const [sessionId, list] of Object.entries(all as Record<string, Checkpoint[]>)) {
-      for (const checkpoint of list ?? []) {
-        if (!checkpoint?.commit) continue
-        const known = byVersion.get(checkpoint.commit)
-        // Prefer the checkpoint that created the version over later references to it.
-        if (!known || (known.checkpoint.changed <= 0 && checkpoint.changed > 0)) byVersion.set(checkpoint.commit, { sessionId, checkpoint })
-      }
-    }
-    return byVersion
-  }
   const out: LabeledLine[] = []
-  const stored = (line: CallLine): { output?: true } => outputs && isDshTag(line.tag) && hasOutput(outputs, line.tag) ? { output: true } : {}
+  const stored = (line: CallLine): { output?: true } => outputs && line.tag && hasOutput(outputs, line.tag) ? { output: true } : {}
   for (const line of lines) {
-    const tag = parseTag(line.tag)
-    if (tag) {
-      const f = await of(tag.sessionId)
-      const receipt = f.invocations.find((i) => i?.id === tag.receiptId)
-      const checkpoint = f.checkpoints.find((c) => c.receipt === tag.receiptId)
+    const owner = parseDshCaller(line.caller)
+    const receiptId = receiptOfTag(line.tag)
+    if (owner && receiptId) {
+      const f = await of(owner.sessionId)
+      const receipt = f.invocations.find((i) => i?.id === receiptId)
+      const checkpoint = f.checkpoints.find((c) => c.receipt === receiptId)
       const turn = Number.isInteger(receipt?.turn) ? receipt.turn : checkpoint?.turn
       const dsh: CallLabel = {
-        sessionId: tag.sessionId, match: 'tag',
+        sessionId: owner.sessionId, match: 'tag',
         ...(f.title ? { title: f.title } : {}),
         ...(receipt?.origin === 'tool' || receipt?.origin === 'host' ? { origin: receipt.origin } : checkpoint ? { origin: 'host' as const } : {}),
         ...(Number.isInteger(turn) ? { turn } : {}),
-        ...(typeof receipt?.toolCallId === 'string' ? { toolCallId: receipt.toolCallId } : {}),
+        ...(typeof receipt?.toolCallId === 'string' ? { toolCallId: receipt.toolCallId } : stepOfTag(line.tag) && !stepOfTag(line.tag)!.startsWith('host.') ? { toolCallId: stepOfTag(line.tag)! } : {}),
         ...(checkpoint ? { checkpoint: checkpointLabel(checkpoint, !!checkpoint.commit && checkpoint.changed > 0) } : {}),
-        ...(receipt?.target && typeof receipt.target === 'object' ? { target: receipt.target } : {}),
       }
       out.push({ ...line, dsh, ...stored(line) })
-      continue
-    }
-    const version = line.commit ?? line.layer
-    const hit = version ? versions().get(version) : undefined
-    if (hit) {
-      const f = await of(hit.sessionId)
-      out.push({ ...line, dsh: { sessionId: hit.sessionId, match: 'commit', ...(f.title ? { title: f.title } : {}), turn: hit.checkpoint.turn, checkpoint: checkpointLabel(hit.checkpoint, false) }, ...stored(line) })
       continue
     }
     out.push({ ...line, ...stored(line) })
@@ -132,13 +112,11 @@ export async function label(ctx: Context, lines: readonly CallLine[], outputs?: 
   return out
 }
 
-/** The session a `dsh:<sessionId>:` prefix or exact `dsh:<sessionId>:<receipt>` tag names. */
-export function sessionOfTag(tag: string | undefined): string | undefined {
-  if (tag?.startsWith(TAG_PREFIX) && tag.endsWith(':')) {
-    const id = tag.slice(TAG_PREFIX.length, -1)
-    return id && id !== HOST_SESSION && !id.includes(':') ? id : undefined
-  }
-  return parseTag(tag)?.sessionId
+/** The session a caller filter names exactly (`dsh_<root>` or a subagent caller; a tree prefix names its root). */
+export function sessionOfBy(by: string | undefined): string | undefined {
+  const first = by?.split(',')[0]?.trim()
+  if (!first) return undefined
+  return parseDshCaller(first.endsWith('_') ? first.slice(0, -1) : first)?.sessionId
 }
 
 /**
@@ -158,7 +136,8 @@ export function receiptLine(receipt: any): CallLine | undefined {
     v: 1, at: receipt.at, ms: Number.isFinite(receipt.ms) ? Math.max(0, receipt.ms) : 0, client: 'cli', argv, outcome,
     ...(typeof receipt.kind === 'string' ? { kind: receipt.kind } : {}),
     ...(version?.kind === 'Commit' ? { commit: version.id } : version?.kind === 'Layer' ? { layer: version.id } : {}),
-    tag: typeof receipt.tag === 'string' && receipt.tag ? receipt.tag : sessionTag(receipt.sessionId, receipt.id),
+    ...(typeof receipt.caller === 'string' && receipt.caller ? { caller: receipt.caller } : {}),
+    ...(typeof receipt.tag === 'string' && receipt.tag ? { tag: receipt.tag } : {}),
   }
 }
 
@@ -173,20 +152,33 @@ async function importedLines(ctx: Context, sessionId: string, args: LogsListArgs
   const sidecar = await new SessionRecords(ctx).readSidecar(sessionId).catch(() => undefined)
   const rows = (Array.isArray(sidecar?.invocations) ? sidecar.invocations : []).filter((r: any) => r?.imported === true && r.sessionId === sessionId)
   if (!rows.length) return []
-  const { cursor: _cursor, limit: _limit, ...filters } = args
-  const lines = rows.map(receiptLine).filter((line: CallLine | undefined): line is CallLine => !!line && matches(line, filters))
+  // The caller filter chose this session's sidecar; its receipts are matched on the other filters.
+  // A receipt that recorded another caller (`dsh-admin`) is not this session's call: a session
+  // caller filter never shows it (receipts from before caller recording have none and stay).
+  const { cursor: _cursor, limit: _limit, by, ...filters } = args
+  const lines = rows.map(receiptLine).filter((line: CallLine | undefined): line is CallLine => !!line && matches(line, filters) && (!by || !line.caller || callerMatches(line.caller, by)))
   if (!lines.length) return []
-  const local = new Set((await callsSince(ctx.layerfs, `${TAG_PREFIX}${sessionId}:`, 0).catch(() => [])).map((line) => line.tag))
-  return lines.filter((line: CallLine) => !local.has(line.tag)).sort((a: CallLine, b: CallLine) => b.at - a.at)
+  const local = new Set<string>()
+  if (by) {
+    let cursor: string | undefined
+    for (let round = 0; round < 20; round++) {
+      const page = await readCalls(ctx.layerfs, { by, limit: 1000, ...(cursor ? { cursor } : {}) }).catch(() => undefined)
+      if (!page) break
+      for (const line of page.lines) if (line.tag) local.add(line.tag)
+      if (!page.has_more || !page.next) break
+      cursor = page.next
+    }
+  }
+  return lines.filter((line: CallLine) => !line.tag || !local.has(line.tag)).sort((a: CallLine, b: CallLine) => b.at - a.at)
 }
 
 /**
- * `logs.list`: one page of LayerFS's call log; for a session tag, once that
+ * `logs.list`: one page of LayerFS's call log; for a session caller (`by`), once that
  * log has no more lines, the session's imported receipts follow
  * (`source: 'receipt'`, paged by a `receipt:<offset>` cursor).
  */
 export async function listPage(ctx: Context, args: LogsListArgs): Promise<{ page: CallPage, receipts: number }> {
-  const sessionId = sessionOfTag(args.tag)
+  const sessionId = sessionOfBy(args.by)
   const limit = args.limit ?? 100
   if (args.cursor?.startsWith(RECEIPT_CURSOR)) {
     const from = Number(args.cursor.slice(RECEIPT_CURSOR.length))
@@ -262,7 +254,7 @@ export function apply(ctx: Context): void {
     },
     'logs.output': async (args: any): Promise<LogsOutputAnswer> => {
       const tag = args?.tag
-      if (!validOutputTag(tag)) throw Object.assign(new Error('logs.output needs the dsh: tag of a call made through DSH'), { code: 'InvalidInput' })
+      if (!validOutputTag(tag)) throw Object.assign(new Error('logs.output needs the tag of a call made through DSH'), { code: 'InvalidInput' })
       return readOutput(ctx.layerfs.outputs, tag)
     },
     'logs.reset': async () => {

@@ -1000,18 +1000,13 @@
 /* ---------- shared confirm dialog ---------- */
 
 .confirmModal {
-  width: min(560px, calc(100vw - 32px));
-  /* The footer carries the bottom inset; the dialog keeps the same outer
-     height, so the actions stop sitting on the content edge. */
-  padding-bottom: calc(24px - var(--lfs-inset-control, 12px));
+  /* the shared dialog frame (DialogFrame.tsx) sizes the card and draws the foot */
+  min-width: 0;
 }
 
-/* While busy the close (the dialog's one labelled button outside our body and
-   footer) reads as unavailable; onClose ignores it anyway. */
-.confirmModalBusy :global(button[aria-label]):not(.confirmForm *, .confirmFooter *) {
-  opacity: 0.4;
-  pointer-events: none;
-  cursor: default;
+/* While busy the frame's close is disabled (DialogFrame `busy`); onClose ignores it anyway. */
+.confirmModalBusy {
+  cursor: progress;
 }
 
 .confirmForm {
@@ -1043,7 +1038,25 @@
   justify-content: flex-end;
   gap: 8px;
   width: 100%;
-  padding-bottom: var(--lfs-inset-control, 12px);
+}
+
+/* A button's words that keep its width while it runs (ConfirmDialog ActionLabel). */
+.busyLabel {
+  display: inline-grid;
+}
+
+.busyLabel > span {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.busyLabel > span[data-shown] {
+  visibility: visible;
 }
 
 .dangerPrimary,
@@ -1144,28 +1157,7 @@
     max-width: none;
     max-height: 100%;
     margin: 0;
-    padding: 0;
-    gap: 0;
-    overflow: hidden;
     border-radius: var(--lf-radius-card) var(--lf-radius-card) 0 0;
-  }
-
-  .confirmContent {
-    padding-bottom: 12px;
-  }
-
-  /* The hairline spans the sheet: drawn past our row and clipped by the card. */
-  .confirmFooter {
-    position: relative;
-    flex: none;
-    padding: 12px var(--lfs-safe-right, 0px) calc(12px + var(--lfs-safe-bottom, 0px)) var(--lfs-safe-left, 0px);
-  }
-
-  .confirmFooter::before {
-    content: '';
-    position: absolute;
-    inset: 0 -100vw auto;
-    border-top: 0.5px solid var(--dsw-alias-border-l2);
   }
 
   .confirmFooter > button {
@@ -1178,26 +1170,12 @@
    scrolls; its close, inputs and actions are thumb targets, and a typed name
    is 16px so iOS does not zoom the page on focus. */
 @media (pointer: coarse), (max-width: 834px) {
-  .confirmModal {
-    max-height: 100%;
-    padding-bottom: calc(24px + var(--lfs-safe-bottom, 0px) - var(--lfs-inset-control, 16px));
-  }
-
   .confirmContent {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
 
   .confirmModal :global(button) {
     min-height: var(--lfs-tap, 44px);
-  }
-
-  /* the close: DSH labels it with our closeLabel */
-  .confirmModal :global(button[aria-label]) {
-    min-width: var(--lfs-tap, 44px);
   }
 
   .confirmMono {

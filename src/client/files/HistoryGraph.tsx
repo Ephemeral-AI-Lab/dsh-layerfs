@@ -9,11 +9,12 @@ import clsx from 'clsx'
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { shortId, toMs } from './format.ts'
-import { branchLabel } from './labels.ts'
+import { branchLabel, savedKindWord } from './labels.ts'
 import type { TreeBranch, TreeLayout, TreeRow } from './tree-model.ts'
 import type { Translate } from './types.ts'
 import css from './History.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
+import { useAuthorWords } from './authors.tsx'
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
@@ -140,10 +141,10 @@ const GAP_TOUCH = 48
 
 /** The touch layout: the media condition the plugin's touch tokens use (src/client/ui/responsive.css). */
 /** Who made a Branch's Commits, newest first, each named once (empty: none recorded). */
-export function branchAuthors(rows: readonly { commit?: { author?: string | null } | null | undefined }[] | undefined): string[] {
+export function branchAuthors(rows: readonly { commit?: { caller?: string | null } | null | undefined }[] | undefined): string[] {
   const out: string[] = []
   for (const r of [...(rows ?? [])].reverse()) {
-    const author = r.commit?.author
+    const author = r.commit?.caller
     if (author && !out.includes(author)) out.push(author)
   }
   return out
@@ -315,7 +316,11 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
     apply(fitK(), 0, 0)
   }, [reset, apply, fitK])
 
-  const { k, left, top } = cam
+  const { k, top } = cam
+  // A run narrower than the pane even at the widest step (a short history) sits in the middle,
+  // not against the left edge: the view starts that far before the run.
+  const pad = k ? Math.max(0, (size.width - (LEFT + count * k + TAG_ROOM)) / 2) : 0
+  const left = cam.left - pad
   const X = (slot: number) => LEFT + slot * k
   const cy = AXIS + (size.height - AXIS) / 2 - top
   const laneOf = useCallback((name: string) => layout.byName.get(name)?.lane ?? 0, [layout])
@@ -495,7 +500,8 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   const last = Math.min(count - 1, Math.ceil((left + size.width - LEFT) / (k || 1)))
   const tick = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].find((n) => n * k >= 104) ?? 25000
   const ticks: number[] = []
-  for (let n = Math.ceil(first / tick) * tick; n <= last; n += tick) ticks.push(n)
+  // The step axis (#n · time) only once the run is longer than one tick: a short history would show a lone "#0"
+  if (count > tick) for (let n = Math.ceil(first / tick) * tick; n <= last; n += tick) ticks.push(n)
   const clock = (row: TreeRow | undefined) => {
     const at = toMs(row?.commit?.at ?? row?.commit?.sourceTime)
     return at == null ? '' : clockTime(at, { hour: '2-digit', minute: '2-digit' })
@@ -507,6 +513,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   const inView = Math.min(count, Math.round(size.width / (k || 1)))
   const tipBranch = hover ? layout.byName.get(hover.branch) : undefined
   const tipAuthors = branchAuthors(tipBranch?.rows)
+  const author = useAuthorWords(t)
 
   const controls = (
     <div className={css.mapControls} role="group" aria-label={t('files_zoomHistory')}>
@@ -529,8 +536,8 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
           if (e.key === '+' || e.key === '=') zoomTo(k * 1.5)
           else if (e.key === '-') zoomTo(k / 1.5)
           else if (e.key === '0') apply(fitK(), 0, 0)
-          else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (!step(e.key === 'ArrowRight' ? 1 : -1)) apply(k, left + (e.key === 'ArrowRight' ? 120 : -120)) }
-          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') apply(k, left, top + (e.key === 'ArrowDown' ? 60 : -60))
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (!step(e.key === 'ArrowRight' ? 1 : -1)) apply(k, cam.left + (e.key === 'ArrowRight' ? 120 : -120)) }
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') apply(k, cam.left, top + (e.key === 'ArrowDown' ? 60 : -60))
           else return
           e.preventDefault()
         }}>
@@ -604,13 +611,13 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
               : hover.row ? (
                 <>
                   <b>{branchLabel(hover.row.branch, t)}</b> <span>#{hover.row.slot.toLocaleString()}{clock(hover.row) ? ` · ${clock(hover.row)}` : ''} · {shortId(hover.row.id)}</span>
-                  <div>{hover.row.commit?.message || t(hover.row.kind === 'layer' ? 'files_layerOnMain' : hover.row.kind === 'merge' ? 'files_merge' : 'files_checkpoint')}</div>
-                  {hover.row.commit?.author ? <div data-author={hover.row.commit.author}>{t('files_authorBy', { author: hover.row.commit.author })}</div> : null}
+                  <div>{hover.row.commit?.message || savedKindWord(hover.row.kind, hover.row.commit?.kind, t)}</div>
+                  {hover.row.commit?.caller ? <div data-author={hover.row.commit.caller}>{t('files_authorBy', { author: author(hover.row.commit.caller) })}</div> : null}
                 </>
               ) : (
                 <>
                   <b>{branchLabel(hover.branch, t)}</b> <span>{t('files_checkpointCount', { count: tipBranch?.rows.length ?? 0 })}</span>
-                  {tipAuthors.length ? <div data-authors="">{t('files_authors', { authors: tipAuthors.join(', ') })}</div> : null}
+                  {tipAuthors.length ? <div data-authors="">{t('files_authors', { authors: tipAuthors.map(author).join(', ') })}</div> : null}
                   {tipBranch && !tipBranch.live ? <div>{t('files_neverReachedMain')}</div> : tipBranch?.partial ? <div>{t('files_earlierUnread')}</div> : null}
                 </>
               )}

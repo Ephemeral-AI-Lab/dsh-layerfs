@@ -4,19 +4,18 @@
 
 Every button in the UI calls one of these host routes (through the `http` operation), and the route runs the pinned `layerfs` CLI. The per-interaction view is [cli-map.md](cli-map.md); this table is the full list, generated from `src/host/routes/`.
 
-Storage writes marked ↻ then read the Storage view again (`home get`, `project list`, `store get`, `store list`).
+Storage writes marked ↻ then read the Storage view again (`project list`, `store get`, `store list`).
 
 | Route | Handler | LayerFS calls | Router note |
 |---|---|---|---|
 | `GET /api/doctor/:id` | `routes/doctor.ts` | `<family> doctor, fix steps` | the Doctor page: /api/doctor/tree, /results, /runs, /runs/:id/stop, /fixes |
-| `GET /api/storage` | `storage.view` | `home get`, `project list`, `store get`, `store list` | Stores, buckets and the moves, backups and restores this host started |
-| `POST /api/storage/check` | `storage.check` | `backup list`, `home get`, `project list`, `store get`, `store list` | lists the buckets' files again (backup.list, one call per bucket): { bucket? }, empty for all |
+| `GET /api/storage` | `storage.view` | `project list`, `store get`, `store list` | Stores and the moves, compactions and upgrades this host started |
 | `POST /api/stores` | `storage.createStore` | `store create` ↻ |  |
 | `POST /api/stores/postgresql` | `storage.connectPostgresql` | `store connect` ↻ | a PostgreSQL database: { name, url (an address alone), user, passwordValue, synchronousCommit? } |
 | `GET /api/stores/:id/stats` | `projects.storeStats` | `store get` |  |
 | `GET /api/stores/:id/observations` | `projects.storeObservations` | host only |  |
 | `GET /api/stores/:id/projects` | `projects.storeProjects` | `branch get`, `project list`, `project stats` |  |
-| `DELETE /api/stores/:id` | `storage.removeStore` | `backup list`, `store remove` ↻ |  |
+| `DELETE /api/stores/:id` | `storage.removeStore` | `store remove` ↻ |  |
 | `POST /api/stores/:id/disconnect` | `storage.disconnectStore` | `store disconnect` ↻ |  |
 | `POST /api/stores/:id/connection` | `storage.updateConnection` | `store connect`, `store doctor` ↻ | a PostgreSQL Store's connection, only what changed: { url?, user?, passwordValue?, synchronousCommit? }; then checked again |
 | `POST /api/stores/:id/attach` | `storage.attach` | `store attach` | machines a PostgreSQL Store's Sandboxes may run on: { machines: [...] }, each attached (and checked from there) in turn |
@@ -24,19 +23,14 @@ Storage writes marked ↻ then read the Storage view again (`home get`, `project
 | `POST /api/stores/:id/connection-test` | `storage.testConnection` | `store connect` ↻ | the connection as it would be saved, tested from this computer and every attached machine (store connect --dry-run): { url?, user?, passwordValue? } |
 | `POST /api/stores/:id/detach` | `storage.detach` | `store detach` ↻ | one machine detached from a PostgreSQL Store: { machine }; refused InUse while its Sandboxes run there |
 | `GET /api/stores/:id/check` | `storage.checkStore` | `store doctor` ↻ | the connection check (store doctor): this computer, then attached machines; ?machine=<name>: that attached machine alone |
-| `POST /api/stores/:id/push` | `storage.push` | `backup list`, `store move` | a sqlite Store on the host machine to a machine (store move): { machine } |
-| `POST /api/stores/:id/pull` | `storage.pull` | `backup list`, `store move` ↻ | a sqlite Store on a machine back to the host machine (store move <s> macos-host\|linux-host) |
-| `POST /api/stores/:id/move` | `storage.move` | `backup list`, `store move` ↻ | between two machines, two moves through the host machine in one job: { machine } |
-| `POST /api/stores/:id/backup` | `storage.backup` | `backup create`, `backup list` | { bucket, file? } |
-| `POST /api/stores/:id/compact` | `storage.compact` | `backup list`, `store compact` ↻ | reclaim the Store's dead bytes (store.compact), as a job |
-| `POST /api/stores/:id/upgrade` | `storage.upgrade` | `backup list`, `store upgrade` ↻ | an older-format Store to the latest format in place (store.upgrade, #804), as a job |
-| `POST /api/buckets` | `storage.connectBucket` | `backup connect`, `backup list` ↻ | { name, url \| parts, accessKey, secretKey }: the secret goes to LayerFS on stdin |
-| `DELETE /api/buckets/:id` | `storage.disconnectBucket` | `backup disconnect` ↻ |  |
-| `GET /api/buckets/:id/files` | `storage.listBucket` | `backup list` |  |
-| `POST /api/buckets/:id/restore` | `storage.restore` | `backup list`, `backup restore` | { store (the new Store's name), file? }: installs on the host machine |
+| `POST /api/stores/:id/push` | `storage.push` | `store move` | a sqlite Store on the host machine to a machine (store move): { machine } |
+| `POST /api/stores/:id/pull` | `storage.pull` | `store move` ↻ | a sqlite Store on a machine back to the host machine (store move <s> macos-host\|linux-host) |
+| `POST /api/stores/:id/move` | `storage.move` | `store move` ↻ | between two machines, two moves through the host machine in one job: { machine } |
+| `POST /api/stores/:id/compact` | `storage.compact` | `store compact` ↻ | reclaim the Store's dead bytes (store.compact), as a job |
+| `POST /api/stores/:id/upgrade` | `storage.upgrade` | `store upgrade` ↻ | an older-format Store to the latest format in place (store.upgrade, #804), as a job |
 | `GET /api/storage-jobs/:id` | `storage.job` | host only |  |
 | `POST /api/storage-jobs/:id/inspect` | `storage.inspect` | host only |  |
-| `POST /api/storage-jobs/:id/retry` | `storage.retry` | `backup list`, `store move` ↻ |  |
+| `POST /api/storage-jobs/:id/retry` | `storage.retry` | `store move` ↻ |  |
 | `POST /api/storage-jobs/:id/stop` | `storage.stop` | host only | Cancel of a running upgrade: SIGTERM to its CLI, whose reply decides; refused at commit |
 | `GET /api/platforms` | `machines.platforms` | `home get` | Compute's machines. Power is manual (#535 D11): start and stop are their own calls, and no read starts one |
 | `GET /api/metrics` | `metrics.view` | host only | machine and Sandbox metrics: ?machines=a,b&since=<seq>, answered from the sampler's memory (no LayerFS call, layerfs-project#182 D2) |

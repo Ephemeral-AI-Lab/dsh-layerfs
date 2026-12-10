@@ -250,7 +250,7 @@ export default [
     file: 'project-sandboxes',
     run: async (page, h) => {
       await h.jump('handbook')
-      await projectTabs(page).getByRole('tab', { name: 'Sandboxes', exact: true }).click()
+      await projectTabs(page).getByRole('tab', { name: 'Workspaces', exact: true }).click()
       await h.see(/The newest \d+ calls on this project/, 30000)
       await h.wait(2500)
     },

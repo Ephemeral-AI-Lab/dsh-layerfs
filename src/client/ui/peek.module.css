@@ -59,7 +59,7 @@
   background: var(--dsw-alias-border-l4);
   opacity: 0;
   transform: translateY(-50%);
-  transition: background 120ms ease, opacity 120ms ease, height 120ms ease;
+  transition: background var(--lfs-dur-quick) var(--lfs-ease-out), opacity var(--lfs-dur-quick) var(--lfs-ease-out), height var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .edge[data-dragging]::after,

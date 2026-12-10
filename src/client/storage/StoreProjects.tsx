@@ -17,12 +17,14 @@ import type { StorageT } from './locale.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import { mountsOfProject } from './HomeCards.tsx'
-import { ProjectGrid, placeholderProject, useSessionLists, useSessionOrder } from './ProjectTable.tsx'
+import { ProjectGrid, placeholderProject, type OpenWorkspace, useSessionLists, useSessionOrder } from './ProjectTable.tsx'
 import { commitTotal, commitTotalWords, orderProjects, type ProjectOrder, type StoreProject } from './store-page.ts'
 import css from './StorePage.module.css'
 
 export interface StoreProjectsProps {
   api: LayerfsApi
+  /** A row's Workspace chip opens that Workspace (StoragePage passes it). */
+  onOpenWorkspace?: OpenWorkspace | undefined
   store: { name: string, kind: string, state?: string | null }
   /** The Store's project names (store.get), drawn while the ledgers are read. */
   names: readonly string[]
@@ -44,7 +46,7 @@ export interface StoreProjectsProps {
   onOpen: (id: TabId) => void
 }
 
-export function StoreProjects({ api, store, names, projects, stored, unread = false, stores, fleet, t, now, tick, canAdd, addDisabledReason, onAdd, onOpen }: StoreProjectsProps): ReactNode {
+export function StoreProjects({ api, store, names, projects, stored, unread = false, stores, fleet, t, now, tick, canAdd, addDisabledReason, onAdd, onOpen, onOpenWorkspace }: StoreProjectsProps): ReactNode {
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState<ProjectOrder>('session')
   // Until the host answers, a row per name with no figures.
@@ -82,12 +84,15 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
       </div>
       {shown.length ? (
         <ProjectGrid api={api} t={t} now={now} label={t('tabProjects')} showStore={false} order={order} onOrder={setOrder} fleet={fleet} place={place} tick={tick} onOpen={onOpen}
+          onOpenWorkspace={onOpenWorkspace}
           rows={shown.map((p) => ({
             key: `${store.name}/${p.name}`,
             store,
             p,
             mounts: mountsOf(p.name),
             share: stored && p.totals ? Math.min(1, p.totals.stored / stored) : null,
+            // the same size answer as Home's row, so the two pages never disagree (verification pass 2026-12-11: "—" here, 257 B on Home)
+            sizeRoute: { alone: rows.length === 1 },
             sessions: sessions.lists.get(`${store.name}/${p.name}`) ?? null,
           }))} />
       ) : <Card className={css.panel}><p className={css.muted}>{query ? t('noMatchingProjects') : t('noProjects')}</p></Card>}

@@ -7,7 +7,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 - **路由**（Routes）是 dsh-layerfs 的主机路由（`GET /api/…`），通过 `http` 操作提供。**op** 是有名字的主机操作
   （`session.place`、`sessions.choose`、…）。
 - **LayerFS 调用**即 `layerfs <family> <call>`。“(读取)”标记视图为了绘制自己所做的读取。↻ 表示之后会重新读取
-  存储视图（`home get`、`project list`、每个 PostgreSQL Store 的 `store get`、`store list`）。`—` 表示没有 LayerFS 调用：结果来自主机内存、
+  存储视图（`project list`、每个 PostgreSQL Store 的 `store get`、`store list`）。`—` 表示没有 LayerFS 调用：结果来自主机内存、
   主机自己的日志，或当前这个浏览器。
 - 一格里的多个调用按顺序运行。第一个被拒绝时，后面的都不会运行。
 - 想看某次点击实际运行了哪些调用，打开[日志](logs.md)：那里每一行是一次调用，并标注了发起它的会话。
@@ -19,7 +19,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
-| 主页绘制 | `LayerFS › 主页` | `GET /api/storage`, `GET /api/projects` | `home get`, `project list`, `store list`, 每个 PostgreSQL Store 的 `store get` (读取) |
+| 主页绘制 | `LayerFS › 主页` | `GET /api/storage`, `GET /api/projects` | `project list`, `store list`, 每个 PostgreSQL Store 的 `store get` (读取) |
 | 诊断计数、主目录检查 | Center 导航栏 › 诊断（计数）、主页 › 概览头部 › 刷新（重新检查） | `GET /api/doctor/results`, `POST /api/doctor/runs` `{kind: home}` | 主机内存；`home doctor` |
 | 概览头部 **刷新**（Refresh） | 主页 › 概览头部 | 存储视图、项目和一次诊断运行 | 上面那些读取，然后 `home doctor` |
 | 运行时、设置 | 主页 › 概览头部 › 运行时、Center 导航栏 › 设置 | op `setup.status`, `runtime.status` | `home get`（缺失时再 `home init`）；`--version --json` |
@@ -27,7 +27,6 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **添加 › 新建 Store**（Add › New Store） | 导航栏 | `POST /api/stores` | `store create` |
 | **添加 › 连接数据库**（Add › Connect a database） | 导航栏 | `POST /api/stores/postgresql` | `store connect`（密码经标准输入） |
 | **添加 › 新建机器**（Add › New machine） | 导航栏 | `POST /api/machines` | `home get`, `machine create` |
-| **添加 › 添加存储桶**（Add › Add bucket） | 导航栏 | `POST /api/buckets` | `backup connect` |
 | 项目行（提交行、计数、大小） | `主页 › 项目` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats`；`project get`, `store get` (读取) |
 | 一行下的会话 | `主页 › 项目` | op `sessions.list` | — |
 | 打开一条会话 | `主页 › 项目`；侧边栏的 LayerFS 视图 | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
@@ -62,23 +61,22 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 设置 LayerFS：**检查**（Check）/ **重新检查**（Check again） | 设置 LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`；`machine get`, `machine list` (读取) |
 | 运行时：**使用**（Use）/ **其他构建…**（Other build…） | 设置 LayerFS › **更改…**（Change…） | op `runtime.save`（只保存 CLI 路径） | `--version --json`, `help --json` |
 
-## Store 和存储桶
+## Store
 
-页面：[Store](store.md) · [存储桶](bucket.md)
+页面：[Store](store.md)
 
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
-| 打开 Store 页面 | `LayerFS › 主页 › Store › <store>` | `GET /api/storage` | `home get`, `project list`, `store list`, 每个 PostgreSQL Store 的 `store get` (读取) |
+| 打开 Store 页面 | `LayerFS › 主页 › Store › <store>` | `GET /api/storage` | `project list`, `store list`, 每个 PostgreSQL Store 的 `store get` (读取) |
 | 概览的文件卡片和磁贴 | `… › <store> › 概览` | `GET /api/stores/:id/stats` | `store get --with stats` (读取) |
 | Store 的增长（How the Store grew） | `… › <store> › 概览` | `GET /api/stores/:id/observations` | — （主机记录的历次读取） |
 | 项目磁贴、项目标签页、卡片行 | `… › <store> › 项目` | `GET /api/stores/:id/projects` | `project list`, `project stats`, `branch get` (读取) |
 | 正在运行磁贴、项目的 Sandbox | `… › <store>` | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
 | 项目会话列 | `… › <store> › 项目` | op `sessions.list` | — （当前这个 DSH） |
 | **检查完整性**（Check integrity）/ **测试连接**（Test connection） | `… › <store>` 头部 | `POST /api/doctor/runs` `{kind: store}` | `store doctor` |
-| **⋯ › 推送到…**（⋯ › Push to…）→ **推送**（Push） | `… › <store> ⋯` | `POST /api/stores/:id/push` | `store move <s> <m>`（一个任务）, `backup list` |
+| **⋯ › 推送到…**（⋯ › Push to…）→ **推送**（Push） | `… › <store> ⋯` | `POST /api/stores/:id/push` | `store move <s> <m>`（一个任务） |
 | **⋯ › 拉回 Home**（⋯ › Pull to this computer）/ 卡片 **拉取**（Pull） | `… › <store> ⋯` | `POST /api/stores/:id/pull` | `store get`, `store move <s> macos-host` |
 | **⋯ › 迁移到其他机器…**（⋯ › Move to another machine…）→ **迁移**（Move） | `… › <store> ⋯` | `POST /api/stores/:id/move` | `store get`，经主机两次 `store move` |
-| **⋯ › 备份到…**（⋯ › Back up to…）→ **备份**（Back up）/ **立即备份**（Back up now） | `… › <store> ⋯`、备份标签页 | `POST /api/stores/:id/backup` | `backup create`，然后 `backup list` |
 | **⋯ › 压缩…**（⋯ › Compact…）→ **压缩**（Compact） | `… › <store> ⋯` | `POST /api/stores/:id/compact` | `store get`, `store compact` |
 | **⋯ › 升级…**（⋯ › Upgrade…）→ **升级**（Upgrade） | `… › <store> ⋯`、“格式过旧”提示 | `POST /api/stores/:id/upgrade` | `store get`, `store upgrade` |
 | 升级卡片的 **取消**（Cancel） | Store 页、它所在机器的 Store 标签页 | `POST /api/storage-jobs/:id/stop` | 无（向正在运行的 `store upgrade` 发送 SIGTERM） |
@@ -94,26 +92,13 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 修复行的 **编辑连接…**（Edit connection…） | `… › <store>`、项目或会话的拒绝 | —（打开编辑连接） | — |
 | 失败时的 **启动** / **更新…**（Start / Update…） | 运行于的行、挂接选择器 | `POST /api/machines/:id/start`；机器页 | `machine start` |
 | **添加项目**（Add project）→ **创建项目**（Create project） | `… › <store> › 项目` | `POST /api/projects`, `GET /api/project-inits/:id` | `project init` |
-| 备份标签页 › **恢复…**（Restore…）→ **恢复 Store**（Restore Store） | `… › <store> › 备份` | `POST /api/buckets/:id/restore` | `backup restore`，然后 `backup list` |
-| 备份徽标 → <store> 的备份 | Store 卡片 | `GET /api/buckets/:id/files`（每个关联的存储桶） | `backup list` (读取) |
-| 备份对话框 › **更新**（Update）/ **立即备份**（Back up now） | 备份对话框 | `POST /api/stores/:id/backup` | `backup create`, `backup list` |
 | **添加 › 新建 Store**（Add › New Store）→ **创建 Store**（Create Store） | 导航栏“添加”、主页 › Store、macos-host › Store | `POST /api/stores`（再加 `POST /api/machines/:m/stores`） | `store create` ↻（然后用 `store get`, `store move` 把它放到位） |
-| 新建 Store › 从备份恢复 → **恢复 Store**（Restore Store） | 新建 Store 对话框 | `POST /api/buckets/:id/restore`（再加 `POST /api/machines/:m/stores`） | `backup restore`, `backup list`（然后 `store move`） |
-| 新建 Store › **列出存储桶**（List the bucket） | 新建 Store 对话框 | `GET /api/buckets/:id/files` | `backup list` (读取) |
 | 新建 Store 或推送对话框里的 **启动 <machine>**（Start <machine>） | 对话框 | `POST /api/machines/:id/start` | `machine start` |
 | **添加 › 连接数据库**（Add › Connect a database）→ **连接**（Connect） | 导航栏“添加”、主页 › Store › PostgreSQL | `POST /api/stores/postgresql` | `store connect` ↻（从这台电脑的检查就是连接本身） |
 | 把 Store 推送到这里 / **添加 Store**（Add Store）→ **移动到这里**（Move here） | `机器 › <m> › Store` | `POST /api/machines/:id/stores` | `store get`, `store move`（推送、拉取，或先拉取再推送） |
 | 任务 **重试**（Retry） | 任务卡片 | 再次调用该任务的路由 | 该任务自己的调用 |
 | 任务 **关闭**（Dismiss） | 任务卡片 | — | — （当前浏览器） |
 | 待处理提示 **启动 <machine>**（Start <machine>） | Store 页面提示、卡片状态 | `POST /api/machines/:id/start` | `machine start` |
-| **添加 › 添加存储桶**（Add › Add bucket）→ **连接存储桶**（Connect bucket） | 导航栏“添加”、备份对话框、主页 › 存储桶 | `POST /api/buckets` | `backup connect`（密钥经 stdin 传入） ↻ |
-| **重新连接…**（Connect again…）→ **重新连接**（Connect again） | 存储桶页面、存储桶预览 | `POST /api/buckets`, `GET /api/buckets/:id/files` | `backup connect`, `backup list` |
-| 打开存储桶页面、**列出**（List）/ **重新列出**（List again）、卡片 **⋯ › 列出文件**（⋯ › List files） | `LayerFS › … › <bucket>` | `GET /api/buckets/:id/files` | `backup list` (读取) |
-| **列出存储桶文件**（List bucket files） | `主页 › 存储桶` | `POST /api/storage/check` | 每个存储桶一次 `backup list`，然后是存储视图的读取 |
-| 存储桶 **测试连接**（Test connection） | `… › <bucket>` | `POST /api/doctor/runs` `{kind: bucket}` | `backup doctor` |
-| 存储桶 **⋯ › 断开连接**（⋯ › Disconnect）→ **断开连接**（Disconnect） | `… › <bucket>` | `DELETE /api/buckets/:id` | `backup disconnect` ↻ |
-| 存储桶行或文件行的 **立即备份**（Back up now） | `… › <bucket>`, `… › <bucket> › <file>` | `POST /api/stores/:s/backup` `{bucket, file}` | `backup create`, `backup list` |
-| **恢复…**（Restore…）/ **恢复为新 Store…**（Restore as a new Store…）→ **恢复 Store**（Restore Store） | 存储桶页面、文件页面、存储桶预览 | `POST /api/buckets/:id/restore` | `backup restore`, `backup list` |
 
 ## 项目
 
@@ -218,11 +203,11 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 播放、暂停、重播、速度、**实时**（Live）、拖动进度、此对话 | 项目会话 › Sandbox | — | — |
 | 活动的调用详情 | 项目会话 › Sandbox | op `logs.output`, `session.trajectory.record` | — （保留的输出） |
 | 诊断页面绘制 | `LayerFS › 诊断` | `GET /api/doctor/tree`, `GET /api/doctor/results` | `home get --with tree --detail` (读取)；结果：— |
-| **检查**（Check） | 诊断中的一行 | `POST /api/doctor/runs` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `project doctor <s/p>` / `sandbox doctor <b>` / `backup doctor <b>` |
-| **完整检查**（Full check） | 诊断中的项目行或存储桶行 | `POST /api/doctor/runs` `{full}` | `project doctor --full`, `backup doctor --full` |
+| **检查**（Check） | 诊断中的一行 | `POST /api/doctor/runs` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `project doctor <s/p>` / `sandbox doctor <b>` |
+| **完整检查**（Full check） | 诊断中的项目行 | `POST /api/doctor/runs` `{full}` | `project doctor --full` |
 | **全部检查**（Check all） | 诊断头部 | `POST /api/doctor/runs`（一组） | `home doctor`, `store doctor` ×n, `sandbox doctor` ×n |
 | **停止**（Stop） | 诊断中的一行 | `POST /api/doctor/runs/:id/stop` | — （停止正在运行的 CLI 进程） |
-| **启动**（Start）/ **重启工作进程**（Restart worker）/ **立即备份**（Back up now） | 诊断行的修复 | `POST /api/doctor/fixes` | `machine start` / `machine stop` + `machine start` / `backup create <s> <b>`；然后再次运行该对象的诊断 |
+| **启动**（Start）/ **重启工作进程**（Restart worker） | 诊断行的修复 | `POST /api/doctor/fixes` | `machine start` / `machine stop` + `machine start`；然后再次运行该对象的诊断 |
 | **删除项目**（Delete project）→ 确认 | 诊断中的项目行 | `POST /api/doctor/fixes` | `project delete <s/p>`，然后是该 Store 的诊断 |
 | **复制**（Copy）（调用、修复） | 诊断行详情 | — | — |
 | 日志表格、筛选、**刷新**（Refresh）、**加载更早的调用**（Load older calls）、标签 chip、**显示全部调用**（Show all calls） | `LayerFS › 日志` | op `logs.list` | `home log --detail` 加 `--call` / `--client` / `--tag` / `--outcome` / `--cursor` (读取)；CLI 没有 `home log` 时读替代文件 |

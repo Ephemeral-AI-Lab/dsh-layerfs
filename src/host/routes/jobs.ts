@@ -13,6 +13,7 @@ import { stringify } from './util.ts'
 /** One storage job (Connect's StorageJob). */
 export interface StorageJob {
   id: string
+  /** `backup` and `restore` only in records kept from before backups were turned off ({@link backupJob}). */
   kind: 'push' | 'pull' | 'move' | 'backup' | 'restore' | 'compact' | 'upgrade'
   store: string
   target: string
@@ -41,6 +42,13 @@ export interface StorageJob {
   made?: boolean
   recovery?: unknown
 }
+
+/**
+ * A backup or restore job: backups to buckets are turned off in dsh-layerfs,
+ * so this host starts none. Records kept from before stay in the job table
+ * as they are (never shown, inspected, marked, trimmed or counted as running).
+ */
+export const backupJob = (job: Pick<StorageJob, 'kind'>): boolean => job.kind === 'backup' || job.kind === 'restore'
 
 /** Transfer failures retain the CLI's declared authority. Never infer rollback. */
 /** The phases store.compact reports, by Store family (LayerFS `on_progress`, GC decision A13). */
@@ -84,8 +92,7 @@ export function transferSummary(job: StorageJob): string | null {
 
 /**
  * Fresh observations gate explicit recovery. They never turn a missing reply
- * into success. A Store's is `store get --with live` (it settles a backup or
- * restore whose owner is gone); a transfer may be retried when the Store is
+ * into success. A Store's is `store get --with live`; a transfer may be retried when the Store is
  * ready again after a certain failure, and resolved (the same `store move`,
  * LayerFS's own `fix`) when it is broken `unresolved` and the machine is ready.
  */
@@ -96,8 +103,6 @@ export const UNKNOWN_FORMAT = { version: null, latest: null, status: 'unknown', 
 export async function inspectJob(lfs: Lfs, job: StorageJob, storeFormat = false) {
   const at = Date.now()
   const live = () => lfs.store.get(job.store, { detail: true, with: ['live'] })
-  if (job.kind === 'backup') return { at, kind: 'backup', value: await lfs.backup.list({ bucket: job.target, detail: true }), action: null }
-  if (job.kind === 'restore') return { at, kind: 'restore', value: await live(), action: null }
   // a compaction is never resolved from here: the next store.compact adopts and settles what a run left
   if (job.kind === 'compact') return { at, kind: 'compact', value: await live(), action: null }
   // an upgrade's Check: the Store's format alone (`--with format` reads only the version, works on an old Store);
@@ -133,7 +138,7 @@ export class JobStore {
     }
     if (!Array.isArray(records)) throw new Error('Storage job records are malformed')
     for (const record of records as StorageJob[]) {
-      if (!record.ended) Object.assign(record, { ended: Date.now(), outcome: 'interrupted', error: { code: 'Interrupted', message: 'Host restarted; final result unavailable. Remote work may still finish.', phase: record.phase, detail: null }, recovery: null })
+      if (!record.ended && !backupJob(record)) Object.assign(record, { ended: Date.now(), outcome: 'interrupted', error: { code: 'Interrupted', message: 'Host restarted; final result unavailable. Remote work may still finish.', phase: record.phase, detail: null }, recovery: null })
       this.jobs.set(record.id, record)
     }
     this.save()
@@ -142,8 +147,8 @@ export class JobStore {
   save(): void {
     if (!this.file) return
     const records = [...this.jobs.values()]
-    while (records.length > 30) {
-      const at = records.findIndex((j) => j.ended)
+    while (records.filter((j) => !backupJob(j)).length > 30) {
+      const at = records.findIndex((j) => j.ended && !backupJob(j))
       if (at < 0) break
       this.jobs.delete(records[at].id)
       records.splice(at, 1)

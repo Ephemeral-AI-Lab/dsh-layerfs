@@ -47,10 +47,6 @@
         "spawns": 0,
         "byCall": {}
       },
-      "resources.backups": {
-        "spawns": 0,
-        "byCall": {}
-      },
       "store": {
         "spawns": 0,
         "byCall": {}

@@ -9,13 +9,13 @@ function selection(api: LayerfsApi) {
   return value
 }
 
-/** The Storage page: Stores, machines, Sandboxes and backups, one page at a time under its navigation bar. */
+/** The Storage page: Stores, machines and Sandboxes, one page at a time under its navigation bar. */
 export const STORAGE_PANEL_ID = 'layerfs-storage'
 
 /**
  * Open the Storage page, and in it the page `tab` when given
  * (`machines`, `machines:new` (the board with Add machine open), `machine:<name>`, `sandbox:<machine>/<name>`, `store:<name>`,
- * `project:<store>/<name>`, `bucket:<name>`). The page takes the request once.
+ * `project:<store>/<name>`). The page takes the request once.
  */
 export function openStorage(api: LayerfsApi, tab?: string | null): void {
   const value = selection(api)

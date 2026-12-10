@@ -59,7 +59,10 @@ export function useSandboxImages(machine: Pick<MachineInfo, 'name' | 'state'> | 
     [name],
     { cache: name ? `machines:images:${name}` : undefined, refresh: [tick, machine?.state] },
   )
-  return name ? query : { data: undefined, error: null, loading: false, reload: () => {} }
+  if (!name) return { data: undefined, error: null, loading: false, reload: () => {} }
+  // useQuery keeps the last machine's answer while this one's is read: never show it as this machine's
+  // (its `mode` would tell the dialog this is the host machine, say)
+  return query.data && query.data.machine !== name ? { ...query, data: undefined, loading: true } : query
 }
 
 /** The Docker group's heading: "…on this Mac" on macOS, else "…on this computer". */

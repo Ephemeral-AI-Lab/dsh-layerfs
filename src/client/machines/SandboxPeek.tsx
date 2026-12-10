@@ -17,11 +17,10 @@ import { openWorkspaceAt } from './SandboxTerminals.tsx'
 import type { WorkspaceView } from './TerminalPane.tsx'
 import type { MachinesKey } from './locale.ts'
 import type { Translate } from './context.tsx'
-import { SandboxGlyph } from './icons.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
-import { SandboxState } from './SandboxState.tsx'
+import { HostModeTag, SandboxKindGlyph, SandboxState } from './SandboxState.tsx'
 import { spaceSize } from './space.ts'
-import { builtinSandbox, projectRef, shortImage, type WorkspaceActivity } from './model.ts'
+import { builtinSandbox, projectRef, sandboxBackend, shortImage, type WorkspaceActivity } from './model.ts'
 import { shortCommit } from './mount-form.ts'
 import type { ResolvedSandboxRow, SandboxListTab } from './SandboxList.tsx'
 import css from './sandbox-list.module.css'
@@ -238,9 +237,11 @@ export function SandboxPeek({
   const workspacesKnown = r.branches !== null && !r.activity?.error
   const emptyWorkspaces = workspacesKnown ? 'sbHoldsNothing' : st === 'running' && !r.activity ? 'stateLoading' : 'branchesUnreadable'
   const image = !s.image || s.image === 'local' ? null : shortImage(s.image)
-  const runsAs = s.backend ? (RUNS_AS[s.backend] ? t(RUNS_AS[s.backend]!) : s.backend) : null
+  const backend = sandboxBackend(s, r.row.machine)
+  const runsAs = backend ? (RUNS_AS[backend] ? t(RUNS_AS[backend]!) : backend) : null
   return (
-    <Peek label={s.name} title={s.name} icon={<SandboxGlyph size={20} />} iconTone={SANDBOX_TILE[st]} state={<SandboxState state={st} t={t} />}
+    <Peek label={s.name} title={s.name} icon={<SandboxKindGlyph host={builtinSandbox(s.name)} size={20} />} iconTone={SANDBOX_TILE[st]}
+      state={builtinSandbox(s.name) ? <><SandboxState state={st} t={t} /><HostModeTag t={t} /></> : <SandboxState state={st} t={t} />}
       sub={s.machine && onOpenMachine
         ? <button type="button" className={css.link} onClick={() => onOpenMachine(s.machine!)}>{machineLabel}</button>
         : machineLabel}
@@ -281,7 +282,7 @@ export function SandboxPeek({
         <PeekSection title={t('details')} data={{ 'data-peek-list': 'details' }}>
           <PeekFacts items={[
             s.machine ? { label: t('pkMachine'), value: machineLabel } : null,
-            runsAs ? { label: t('ovSandboxesRun'), value: runsAs } : null,
+            runsAs ? { label: t('ovSandboxesRun'), value: runsAs, title: backend === 'process' ? t('sbNotIsolatedTitle') : undefined } : null,
             image ? { label: t('image'), value: image, title: s.image ?? undefined, mono: true } : null,
           ]} />
         </PeekSection>

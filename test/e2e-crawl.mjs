@@ -370,8 +370,8 @@ view('resources', 'overview', async () => { await home(); await editor().getByRo
 for (const tab of ['Projects', 'Stores', 'Machines']) {
   view('resources', `overview tab ${tab}`, () => overviewTab(tab))
 }
-// Stores: SQLite's two views (Stores, Buckets); PostgreSQL has one (its databases under their server)
-for (const name of ['Stores', 'Buckets']) {
+// Stores: SQLite's view (Stores); PostgreSQL has one (its databases under their server)
+for (const name of ['Stores']) {
   view('resources', `overview stores sqlite ${name}`, async () => {
     await overviewTab('Stores')
     await editor().locator('[data-store-kind=sqlite]').first().click()
@@ -393,7 +393,6 @@ view('resources', 'overview doctor findings', async () => {
 view('resources', 'dialog New Store', () => addMenu('New Store'))
 view('resources', 'dialog New machine', () => addMenu('New machine'))
 view('resources', 'dialog Connect a database', () => addMenu('Connect a database'))
-view('resources', 'dialog Add bucket', () => addMenu('Add bucket'))
 view('resources', 'machines board', async () => {
   await overviewTab('Machines')
   await editor().locator('[data-machine]').first().waitFor()
@@ -448,7 +447,7 @@ for (const project of projects) {
     if (tab) await views.getByRole('tab', { name: tab, exact: true }).click()
     await sleep(300)
   }
-  for (const tab of ['Files', 'History', 'Sandboxes', 'Sessions', 'Stats']) view('project', `project ${project} ${tab}`, () => open(tab))
+  for (const tab of ['Files', 'History', 'Workspaces', 'Sessions', 'Stats']) view('project', `project ${project} ${tab}`, () => open(tab))
   view('project', `project ${project} Files folder`, async () => {
     await open('Files')
     const files = page.getByRole('tree', { name: 'Files' })

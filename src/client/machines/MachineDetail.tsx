@@ -55,8 +55,8 @@ import { TabWarnings, sandboxTabWarnings, tabWithWarnings, tipSandboxesLabel } f
 import css from './machines.module.css'
 import logCss from './log.module.css'
 
-/** `onAddStore`: the page's Add Store for this machine (Storage's dialog); without it the Stores column has no action. `storesTab`: the Stores tab Storage draws (its Store cards and dialogs), else the plain list. */
-export function MachineDetail({ name, go, onAddStore, storesTab }: { name: string, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined }): ReactNode {
+/** `onAddStore`: the page's Add Store for this machine (Storage's dialog); without it the Stores column has no action. `storesTab`: the Stores tab Storage draws (its Store cards and dialogs), else the plain list. `sandboxesTab`: the Workspaces IDE Storage draws in place of the Sandbox list. */
+export function MachineDetail({ name, go, onAddStore, storesTab, sandboxesTab }: { name: string, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined, sandboxesTab?: ((m: MachineInfo, view: AvailableView, can: { canCreate: boolean, onCreate: () => void }) => ReactNode) | undefined }): ReactNode {
   const { t, useMachines, reload } = useMachinesContext()
   const read = useMachines((s) => s)
   const view = read.data?.available ? read.data : null
@@ -97,7 +97,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
       </Page>
     )
   }
-  return <MachineView key={m.name} view={view} m={m} go={go} onAddStore={onAddStore} storesTab={storesTab} />
+  return <MachineView key={m.name} view={view} m={m} go={go} onAddStore={onAddStore} storesTab={storesTab} sandboxesTab={sandboxesTab} />
 }
 
 /** CPU and memory in words when nothing was observed: the size the record was created with, labelled "allocated" (keyed on what is there, never on the platform). */
@@ -107,7 +107,7 @@ function resourcesOf(m: MachineInfo, t: ReturnType<typeof useMachinesContext>['t
   return t('mxAllocated', { size: `${cpu} · ${m.memory != null ? gib(m.memory) : t('notReported')}` })
 }
 
-function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableView, m: MachineInfo, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined }): ReactNode {
+function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { view: AvailableView, m: MachineInfo, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined, sandboxesTab?: ((m: MachineInfo, view: AvailableView, can: { canCreate: boolean, onCreate: () => void }) => ReactNode) | undefined }): ReactNode {
   const { t, tw, kind, api, doctorT, useStartups, refusal, stateWord } = useMachinesContext()
   const startDoctor = useStartDoctor(api)
   const startup = useStartups((all) => all[m.name])
@@ -159,7 +159,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const hostTitle = t(hostNameKey(osOfView(view)))
   const [newMachine, setNewMachine] = useState(false)
   const labels: Record<MachineTab, string> = {
-    overview: t('mTabOverview'), terminals: t('mTabWorkspaces'), sandboxes: t('mTabSandboxes'), images: t('mTabImages'),
+    overview: t('mTabOverview'), terminals: t('mTabWorkspaces'), sandboxes: t(sandboxesTab ? 'mTabWorkspaces' : 'mTabSandboxes'), images: t('mTabImages'),
     files: t('mTabFiles'), log: t(host ? 'mTabLogs' : 'mTabLog'), stores: t('mTabStores'), machines: t('mTabMachines'),
   }
   const tabs = (host
@@ -435,7 +435,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       ) : tab !== 'overview' ? (
         <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
           {notices}
-          {tab === 'sandboxes' ? <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />
+          {tab === 'sandboxes' ? (sandboxesTab ? sandboxesTab(m, view, { canCreate: canSandbox, onCreate: () => setCreating(true) }) : <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />)
             : tab === 'stores' ? (storesTab ? storesTab(m.name) : <StoresTab m={m} view={view} onAddStore={onAddStore} />)
             : <ImagesTab m={m} taken={view.sandboxes.map((b) => b.name)} canCreate={canSandbox} />}
         </div>

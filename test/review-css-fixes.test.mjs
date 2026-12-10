@@ -11,12 +11,12 @@
 //     focus moves into it on open and back to its toggle on close, and with no file
 //     open the empty view offers the tree;
 //  4. the Logs card layout keeps which client made each call;
-//  5. the guide's CLI map names Buckets as Home's own tab.
+//  5. the guide's CLI map names no bucket page (backups are turned off).
 // Each test fails on 9a0306b and passes after the fix.
 //   node --test test/review-css-fixes.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
@@ -72,11 +72,12 @@ test('the hero leaves DSH\'s title and menu rows alone', () => {
 
 test('DSH modals: our scroll region rides contentClassName, our fields ride Input className', () => {
   const confirm = read('src/client/ui/ConfirmDialog.tsx')
-  assert.match(confirm, /contentClassName=\{css\.confirmContent\}/)
-  for (const [file, cls] of [['src/client/storage/parts.tsx', 'css'], ['src/client/storage/BackupDialogs.tsx', 'scss']]) {
-    assert.match(read(file), new RegExp(`className=\\{${cls}\\.modal\\} contentClassName=\\{${cls}\\.modalContent\\}`), `${file} scrolls through contentClassName`)
-  }
-  assert.match(read('src/client/machines/Sandboxes.tsx'), /className=\{css\.dialog\} contentClassName=\{css\.dialogContent\}/, 'Sandboxes.tsx scrolls through contentClassName')
+  // our dialogs draw on ui/DialogFrame.tsx (DSH Modal headless): the body scrolls, the foot stays
+  assert.match(confirm, /bodyClassName="?\{?css\.confirmContent/)
+  assert.match(read('src/client/storage/parts.tsx'), /className=\{css\.modal\} bodyClassName=\{css\.modalContent\}/, 'parts.tsx scrolls through DialogFrame\'s body')
+  assert.match(read('src/client/ui/DialogFrame.tsx'), /<Modal [^>]*headless/)
+  assert.match(read('src/client/ui/dialog.module.css'), /\.body \{[^}]*overflow-y: auto/)
+  assert.match(read('src/client/machines/Sandboxes.tsx'), /className=\{css\.dialog\} bodyClassName=\{css\.dialogContent\}/, 'Sandboxes.tsx scrolls through DialogFrame\'s body')
   const storage = read('src/client/storage/Storage.module.css')
   assert.match(storage, /\.modalContent \{[^}]*overflow-y: auto/)
   assert.match(read('src/client/storage/parts.tsx'), /<Input className=\{clsx\(css\.fieldInput, mono && css\.monoInput\)\}/)
@@ -266,13 +267,9 @@ test('Logs: the card layout keeps the client as a label in its meta line', () =>
 
 // ---------------------------------------------------------------- 5. guide
 
-test('guide: Buckets is Home\'s own tab in the CLI map and the bucket page', () => {
-  for (const p of ['docs/guide/cli-map.md', 'docs/guide/bucket.md']) {
-    assert.doesNotMatch(read(p), /Home › Stores › (SQLite › )?Buckets/, p)
-  }
-  for (const p of ['docs/guide/zh/cli-map.md', 'docs/guide/zh/bucket.md']) {
-    assert.doesNotMatch(read(p), /主页 › Store › (SQLite › )?存储桶/, p)
-  }
-  assert.match(read('docs/guide/cli-map.md'), /Back up dialog, Home › Buckets \|/)
-  assert.match(read('docs/guide/zh/cli-map.md'), /`主页 › 存储桶`/)
+test('guide: backups are turned off, so the CLI map names no bucket page, Buckets tab or Back up dialog', () => {
+  assert.equal(existsSync(join(root, 'docs/guide/bucket.md')), false)
+  assert.equal(existsSync(join(root, 'docs/guide/zh/bucket.md')), false)
+  assert.doesNotMatch(read('docs/guide/cli-map.md'), /Home › Buckets|Back up dialog|bucket\.md/)
+  assert.doesNotMatch(read('docs/guide/zh/cli-map.md'), /主页 › 存储桶|bucket\.md/)
 })

@@ -4,7 +4,6 @@
  * binding and the agents' call log lines. No React, no host calls.
  */
 import { isWrite, type CallLine, type CallLabel } from '../../shared/logs.ts'
-import { foldWorkspaces, type BindingEvent, type BindingPlace } from '../../shared/bindings.ts'
 
 /** The bits of a DSH session summary the views read (`ctx.sessions.list`'s `byId` rows). */
 export interface SessionRow {
@@ -141,7 +140,7 @@ export interface MapWorkspace {
   name: string
   branch?: string
   /** Where its latest recorded mount put it (binding events; absent for a session without them). */
-  place?: BindingPlace
+  place?: 'host' | 'sandbox'
   /** LayerFS's own Workspace id, when the mount answer gave one. */
   wsId?: string
 }
@@ -154,7 +153,7 @@ export interface MapMount {
   /** The handle, `<sandbox>:<name>` (`host:<name>` on this computer). */
   id: string
   wsId?: string
-  place?: BindingPlace
+  place?: 'host' | 'sandbox'
   branch?: string
   sessionId: string
   own?: true
@@ -180,7 +179,7 @@ export interface MapSandbox {
   /** Those Workspaces themselves: listed on the card as the machine page and `sandbox get` list them (B2 #2), off the flow. */
   own?: MapWorkspace[]
   /** What kind of place this is, when binding events say: this computer (`host`), a machine, or a Sandbox. */
-  place?: BindingPlace['kind']
+  place?: 'host' | 'sandbox'
 }
 
 /**
@@ -213,7 +212,9 @@ export interface MapEvent {
   execWs?: string
   /** The call as CLI words (redacted), for the inspector. */
   argv: string[]
-  /** The call's `dsh:` tag, when `logs.output` may hold what it printed. */
+  /** The caller LayerFS recorded. */
+  caller?: string
+  /** The call's log tag, when `logs.output` may hold what it printed. */
   tag?: string
   output?: boolean
 }
@@ -479,13 +480,8 @@ export function mergeCalls<L extends CallLine>(kept: readonly L[], fresh: readon
  * @param live - the Sandboxes open now, when known: they and their workspaces
  *   are always shown (unless `seed` is false), and a Sandbox the calls name
  *   that is not among them is closed, unless a call on it is newer than the list.
- * @param bindings - the session tree's binding events (`session.state`
- *   `bindings`), when it has any: they say which place (this computer, a
- *   machine or a Sandbox) each Workspace sits under and keep a Workspace still
- *   mounted on the map; a call whose receipt recorded a `target` attaches to
- *   that Workspace. Without them the map reads the call words as before.
  */
-export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly (CallLine & { dsh?: { turn?: number, target?: CallLabel['target'] } })[]>>, live?: LiveSandboxes, bindings?: readonly BindingEvent[]): SandboxMapModel {
+export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly (CallLine & { dsh?: { turn?: number } })[]>>, live?: LiveSandboxes): SandboxMapModel {
   const branches = new Set<string>()
   const sandboxes = new Map<string, MapSandbox>()
   const sandbox = (name: string) => {
@@ -518,20 +514,6 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
     if (open.machine) box.machine = open.machine
     for (const ws of open.workspaces) { if (isSessionWorkspace(ws.id)) reserve(ws.id, ws.branch); else workspace(ws.id, ws.branch) }
   }
-  // Binding events: each Workspace's place (and its machine) from its latest mount. A Workspace
-  // still mounted is drawn even before a call names it; an ended one only gets its place.
-  const folded = bindings?.length ? foldWorkspaces(bindings) : []
-  const placeOf = new Map<string, { place?: BindingPlace, wsId?: string }>()
-  for (const f of folded) {
-    placeOf.set(f.handle, { ...(f.place ? { place: f.place } : {}), ...(f.id ? { wsId: f.id } : {}) })
-    const box = sandbox(f.place?.sandbox ?? f.handle.split(':')[0]!)
-    if (f.place?.machine && !box.machine) box.machine = f.place.machine
-    if (f.place) box.place = f.place.kind
-    if (f.unmountedAt !== undefined) continue
-    if (f.own || isSessionWorkspace(f.handle)) reserve(f.handle, f.branch)
-    else workspace(f.handle, f.branch)
-  }
-
   // Each agent's lines come newest first (as the page keeps them); read oldest first so calls dated
   // to the same second keep log order (the order they finished) through the stable sort.
   const flat = agents.flatMap((agent) => [...(calls[agent.id] ?? [])].reverse()
@@ -545,7 +527,7 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
   flat.forEach(({ agent, line }, index) => {
     const method = methodOf(line.argv)
     const target = targetsOf(line.argv)
-    const execWs = method === 'workspace.exec' ? target.ws ?? line.dsh?.target?.workspace : undefined
+    const execWs = method === 'workspace.exec' ? target.ws ?? line.workspace : undefined
     // dsh's own Workspace stays off the map: its calls (checkpoint Commits) land on its Sandbox and the session Branch.
     if (isSessionWorkspace(target.ws)) {
       if (!target.branch && binding && binding.ws === target.ws && binding.branch) target.branch = binding.branch
@@ -562,14 +544,8 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
       if (target.sandbox && !sandboxes.has(target.sandbox)) delete target.sandbox
       if (target.branch && !branches.has(target.branch)) delete target.branch
     }
-    // The receipt's target (when recorded) names the Workspace the call ran on, and the Branch
-    // mounted there at that moment: it fills what the words leave out (a handle is reused across mounts).
-    const recorded = line.dsh?.target
-    if (recorded?.workspace && !isSessionWorkspace(recorded.workspace)) {
-      if (!target.ws && line.outcome === 'ok') { target.ws = recorded.workspace; target.sandbox ??= recorded.workspace.split(':')[0]; workspace(recorded.workspace) }
-      if (target.ws === recorded.workspace && !target.branch && recorded.branch && branches.has(recorded.branch)) target.branch = recorded.branch
-    }
-    if (!target.sandbox && recorded?.place?.sandbox && sandboxes.has(recorded.place.sandbox)) target.sandbox = recorded.place.sandbox
+    if (!target.ws && line.workspace && !isSessionWorkspace(line.workspace) && line.outcome === 'ok') { target.ws = line.workspace; workspace(line.workspace) }
+    if (!target.sandbox && line.sandbox && sandboxes.has(line.sandbox)) target.sandbox = line.sandbox
     if (target.ws && !target.branch) {
       const ws = sandboxes.get(target.ws.split(':')[0])?.workspaces.find((w) => w.id === target.ws)
       if (ws?.branch) target.branch = ws.branch
@@ -581,37 +557,27 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
       ...(run ? { folded: { id: idOf(run.first), n: run.n } } : {}),
       ...(target.branch ? { branch: target.branch } : {}), ...(target.ws ? { ws: target.ws } : {}), ...(execWs ? { execWs } : {}),
       ...(target.sandbox ? { sandbox: target.sandbox } : {}), ...(typeof line.dsh?.turn === 'number' ? { turn: line.dsh.turn } : {}),
-      ...(line.tag ? { tag: line.tag } : {}), ...((line as { output?: boolean }).output ? { output: true } : {}),
+      ...(line.caller ? { caller: line.caller } : {}), ...(line.tag ? { tag: line.tag } : {}), ...((line as { output?: boolean }).output ? { output: true } : {}),
     })
   })
   // A folded read lands in its run's step, ahead of calls that started before it: keep `events` in start order (stable).
   events.sort((a, b) => a.start - b.start)
   // The binding's workspace may have been mounted before the calls shown.
   for (const box of sandboxes.values()) for (const ws of box.workspaces) if (!ws.branch && ws.id === binding?.ws && binding.branch) ws.branch = binding.branch
-  for (const box of sandboxes.values()) for (const ws of [...box.workspaces, ...(box.own ?? [])]) {
-    const known = placeOf.get(ws.id)
-    if (known?.place) ws.place = known.place
-    if (known?.wsId) ws.wsId = known.wsId
-  }
   if (live) {
     const open = new Set(live.sandboxes.map((b) => b.name))
     const newest = new Map<string, number>()
     for (const e of events) if (e.sandbox) newest.set(e.sandbox, Math.max(newest.get(e.sandbox) ?? 0, e.at))
     for (const box of sandboxes.values()) if (!open.has(box.name) && (newest.get(box.name) ?? 0) < live.at) box.closed = true
   }
-  const mounts: MapMount[] = folded.map((f) => ({
-    id: f.handle, sessionId: f.sessionId, from: f.mountedAt,
-    ...(f.id ? { wsId: f.id } : {}), ...(f.place ? { place: f.place } : {}), ...(f.branch ? { branch: f.branch } : {}),
-    ...(f.own ? { own: true as const } : {}), ...(f.unmountedAt !== undefined ? { to: f.unmountedAt } : {}),
-  }))
-  return { agents, branches: [...branches], sandboxes: [...sandboxes.values()], events, steps, duration: events.length ? steps.length * STEP_S + TAIL_S : 0, ...(folded.length ? { mounts } : {}) }
+  return { agents, branches: [...branches], sandboxes: [...sandboxes.values()], events, steps, duration: events.length ? steps.length * STEP_S + TAIL_S : 0 }
 }
 
 /** A Workspace as the binding events place it at one moment. */
 export interface PlacedWorkspace {
   id: string
   wsId?: string
-  place?: BindingPlace
+  place?: 'host' | 'sandbox'
   branch?: string
   own?: true
   /** Mounted at that moment; false once its unmount (or its Sandbox's end) has passed: drawn dashed. */
@@ -877,6 +843,27 @@ function topLevelAnd(line: string): string[] {
 }
 
 /** The command words of a logged `workspace exec`, or null when the log redacted them. */
+/**
+ * A shell tool's result as DSH's bash tool words it: what it printed, a
+ * `[stderr]` line before the error stream, `[sandbox: …]` lines (the first
+ * says what the sandbox refused; the rest tell the model how to retry) and
+ * `[exit code: N]`. Text with none of these is all output.
+ */
+export function toolResult(text: string): { stdout: string, stderr: string, exit: number | undefined, sandbox: string | null } {
+  const out: string[] = [], err: string[] = []
+  let exit: number | undefined, sandbox: string | null = null, inErr = false
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (trimmed === '[stderr]') { inErr = true; continue }
+    const code = /^\[exit code: (-?\d+)\]$/.exec(trimmed)
+    if (code) { exit = Number(code[1]); continue }
+    const hint = /^\[sandbox: (.*)\]$/.exec(trimmed)
+    if (hint) { sandbox ??= hint[1]!; continue }
+    ;(inErr ? err : out).push(line)
+  }
+  return { stdout: out.join('\n').trim(), stderr: err.join('\n').trim(), exit, sandbox }
+}
+
 export function execWords(argv: readonly string[]): string | null {
   const words = argv.slice(3).filter((w) => w !== '--' && w !== '--stream')
   return words.length && !words.some((w) => w.startsWith('<')) ? words.join(' ') : null
@@ -918,7 +905,8 @@ export interface MountWorkspaceRow {
   /** The project it was mounted from; null or absent when LayerFS did not name it. */
   project?: string | null
   mountedAt?: number | null
-  running?: readonly { execId: string, started: number, tag?: string | null, program?: string | null }[] | null
+  caller?: string | null
+  running?: readonly { execId: string, started: number, tag?: string | null, caller?: string | null, program?: string | null }[] | null
 }
 /** A Sandbox row of the same answers. */
 export interface MountSandboxRow {
@@ -930,7 +918,7 @@ export interface MountSandboxRow {
   workspaces: readonly MountWorkspaceRow[]
 }
 /** A command LayerFS says is running in a Workspace now. */
-export interface MountRunning { execId: string, started: number, tag?: string, program?: string }
+export interface MountRunning { execId: string, started: number, tag?: string, caller?: string, program?: string }
 /** One Workspace that mounts the project now. */
 export interface MountedWorkspace {
   /** The handle, `<sandbox>:<name>`. */
@@ -941,6 +929,7 @@ export interface MountedWorkspace {
   session: boolean
   mountedAt?: number
   running: MountRunning[]
+  caller?: string
 }
 /** Where the project is mounted: this computer (the built-in `host` environment) or a Sandbox. */
 export interface MountPlace {
@@ -973,7 +962,8 @@ export function mountPlaces(boxes: readonly MountSandboxRow[], details: Readonly
       ...(w.branch ? { branch: w.branch } : {}),
       session: isSessionWorkspace(w.ws),
       ...(w.mountedAt != null ? { mountedAt: w.mountedAt } : {}),
-      running: (w.running ?? []).map((r) => ({ execId: r.execId, started: r.started, ...(r.tag ? { tag: r.tag } : {}), ...(r.program ? { program: r.program } : {}) })),
+      ...(w.caller ? { caller: w.caller } : {}),
+      running: (w.running ?? []).map((r) => ({ execId: r.execId, started: r.started, ...(r.tag ? { tag: r.tag } : {}), ...(r.caller ? { caller: r.caller } : {}), ...(r.program ? { program: r.program } : {}) })),
     })).sort((a, b) => Number(a.session) - Number(b.session) || (b.mountedAt ?? 0) - (a.mountedAt ?? 0) || a.name.localeCompare(b.name))
     if (!workspaces.length) continue
     out.push({ sandbox: box.name, ...(box.machine ? { machine: box.machine } : {}), host: box.name === HOST_SANDBOX, state: box.state, workspaces })

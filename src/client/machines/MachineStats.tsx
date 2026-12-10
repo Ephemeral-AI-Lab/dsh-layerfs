@@ -15,7 +15,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { Meter } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { sinceStart, statsReadOf, type MetricsSnapshot } from './metrics.ts'
-import { gib, type MachineInfo } from './model.ts'
+import { diskSize, gib, type MachineInfo } from './model.ts'
 import { diskScopeWords, notObserved, reasonList, resourceScopeWords, staleWords, statsAskable, type MachineStats, type StatsRead } from './stats.ts'
 import css from './machines.module.css'
 import { clockTime, dateTime } from '../ui/locale-sync.ts'
@@ -80,7 +80,7 @@ export function ObservedDisk({ m, read }: { m: MachineInfo, read: StatsRead | un
   return (
     <span className={css.diskLine} data-disk="observed" data-disk-scope={read.stats.dataDisk.scope ?? ''}>
       <Meter share={share} label={t('diskUse')} className={css.diskMeter} />
-      <span>{r.diskFree != null ? t('diskObserved', { used: gib(r.diskUsed), total: gib(r.diskTotal), free: gib(r.diskFree) }) : t('diskObservedNoFree', { used: gib(r.diskUsed), total: gib(r.diskTotal) })}</span>
+      <span>{r.diskFree != null ? t('diskObserved', { used: diskSize(r.diskUsed), total: diskSize(r.diskTotal), free: diskSize(r.diskFree) }) : t('diskObservedNoFree', { used: diskSize(r.diskUsed), total: diskSize(r.diskTotal) })}</span>
       {scope && <span className={css.muted} data-disk-scope-words>{tw(scope)}</span>}
       <StaleMark read={read} />
     </span>

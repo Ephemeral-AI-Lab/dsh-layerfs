@@ -23,15 +23,14 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { currentTrace, traceInvocation } from './tracing.ts'
-import { authorFor } from './author.ts'
+import { callerFor } from './caller.ts'
 import { loggable, renderCall } from './call-words.ts'
 import { outputRecord, outputSink, saveOutput, type OutputSink } from './call-output.ts'
-import { hostTag, OUTPUT_MAX } from '../../shared/logs.ts'
+import { OUTPUT_MAX } from '../../shared/logs.ts'
 import { rootOf } from '../folder.ts'
 
 /** How a call failed: `refusal` = LayerFS answered a refusal; others are transport outcomes. */
@@ -100,6 +99,12 @@ export interface CliSpec {
   readonly scope?: { readonly project: string, readonly folder: string, readonly branch?: string }
   /** `false`: every read asks the CLI (no `KEPT_READS` answers), e.g. to count spawns per repetition. */
   readonly keepReads?: boolean
+  /**
+   * Whether LayerFS's call log is being followed now (changes.ts), so that a
+   * change made by any client clears the kept answers within a second: page
+   * reads ({@link pageRead}) may then keep theirs for {@link PAGE_KEEP_MS}.
+   */
+  readonly followed?: () => boolean
   /**
    * The XDG cache home LayerFS reads prepared machine OS images from
    * (`<cacheHome>/layerfs/machine-images`), passed as XDG_CACHE_HOME. Unset:
@@ -370,6 +375,36 @@ export const KEPT_READS = new Map<string, number>([
   // records layout 4: the project of each Workspace (pages read every Sandbox's at once)
   ['workspace.list', 5000],
 ])
+/**
+ * How long a page's records read is answered from a kept answer while the call
+ * log is followed ({@link CliSpec.followed}): every write, by this host or any
+ * other client of the home, clears the kept answers first (`forget`, changes.ts),
+ * so what keeps an answer this long is that nothing changed. Many pages and tabs
+ * read the same rows (a Store's projects, each project's main) on their own
+ * timers and on every host event; they share one process per change, not one per
+ * tick. This bound is for what LayerFS's call log does not show: another computer
+ * writing to a shared PostgreSQL Store, a long call still running (its line is
+ * written when it ends), a record a read refreshes (a Store's last reach).
+ */
+export const PAGE_KEEP_MS = 10 * 60_000
+/**
+ * The records reads a page read keeps for {@link PAGE_KEEP_MS}. Never a live
+ * section (`--with live`: a machine's or a Store server's state now), nor what
+ * changes without a call (a Workspace's files: `workspace.status`; a Sandbox's
+ * daemon: `sandbox.get`).
+ */
+export const PAGE_KEPT_READS = new Set([
+  'store.get', 'store.list', 'project.get', 'project.list', 'project.stats', 'branch.get', 'branch.list',
+  'commit.get', 'commit.list', 'machine.get', 'machine.list', 'machine.images', 'home.get', 'sandbox.list', 'workspace.list',
+])
+const pageReads = new AsyncLocalStorage<true>()
+/**
+ * Run `read` as a page's read: what it asks may be answered from a kept answer
+ * for {@link PAGE_KEEP_MS} ({@link PAGE_KEPT_READS}). Session work (binding,
+ * checkpoints, an agent's step) never runs in it: it reads what it needs fresh.
+ */
+export function pageRead<T>(read: () => T): T { return pageReads.run(true, read) }
+
 /** Non-inspect reads whose callers may cancel a queued or running invocation via `signal`. */
 const ABORTABLE_READS = new Set(['sandbox.get', 'workspace.status'])
 
@@ -457,13 +492,13 @@ export function execute(spec: CliSpec, argv: readonly string[], options: Execute
 }
 
 /**
- * Run a call with a `dsh:` tag (the session receipt's, else a host tag) and
- * keep its output in `trace/outputs/` before answering. Keeping it never
- * changes the call's outcome.
+ * Run a tagged call and keep its output in `trace/outputs/` before answering.
+ * Calls outside a session's trace context (UI, routes, setup, Doctor) carry no
+ * tag and keep no output. Keeping output never changes the call's outcome.
  */
 async function logged(spec: CliSpec, argv: readonly string[], options: ExecuteOptions): Promise<any> {
-  if (!spec.outputs || !loggable(argv)) return executeRaw(spec, argv, options)
-  const tag = options.tag ?? hostTag(randomUUID().replaceAll('-', ''))
+  if (!spec.outputs || !loggable(argv) || !options.tag) return executeRaw(spec, argv, options)
+  const tag = options.tag
   const capture: Capture = { stdout: outputSink(OUTPUT_MAX, 'head'), stderr: outputSink(OUTPUT_MAX, 'tail') }
   const at = Date.now(), started = performance.now()
   let error: any, spawned = false
@@ -627,19 +662,20 @@ export function jsonWords(argv: readonly string[]): string[] {
  * The child's environment: inherited, without an inherited log tag or build
  * override (`LAYERFS_BUNDLE`, `LAYERFS_BUILD`, `LAYERFS_DAEMON`: the CLI runs
  * the daemon and the bundle beside itself), plus the
- * call's own tag and its author (`LAYERFS_AUTHOR`, {@link authorFor}): the
- * session's in an agent session's trace context, else `dsh-admin`. The author
- * is always set, so a value inherited from the shell that started the server
- * never names a call.
+ * call's own tag and its caller (`LAYERFS_CALLER`, {@link callerFor}): the
+ * session's in an agent session's trace context, else `dsh-admin`. The caller
+ * is always set, and an inherited `LAYERFS_AUTHOR` is removed, so a value
+ * inherited from the shell that started the server never names a call.
  */
 export const BUILD_OVERRIDES = ['LAYERFS_BUNDLE', 'LAYERFS_BUILD', 'LAYERFS_DAEMON'] as const
 function tagged(options: ExecuteOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env }
+  delete env.LAYERFS_AUTHOR
   delete env.LAYERFS_LOGS_TAG
   for (const k of BUILD_OVERRIDES) delete env[k]
   Object.assign(env, options.env)
   if (options.tag) env.LAYERFS_LOGS_TAG = options.tag
-  env.LAYERFS_AUTHOR = authorFor(currentTrace())
+  env.LAYERFS_CALLER = callerFor(currentTrace())
   return env
 }
 
@@ -719,8 +755,15 @@ export const storeRace = (error: unknown): boolean => error instanceof CliError 
   && error.code === 'Failed' && /\bNotFound\b/.test(error.message)
 
 
-/** `lfs.family.call(...)`; every call answers a Promise. */
-export type Lfs = { readonly spec: CliSpec } & Record<string, Record<string, (...args: any[]) => Promise<any>>>
+/**
+ * `lfs.family.call(...)`; every call answers a Promise. `forget()` drops the
+ * kept read answers, as a write through the client does: LayerFS changed
+ * through another client (its call log says so, changes.ts). `generation`
+ * goes up with each write through the client (its start and its end) and each
+ * `forget()`: an answer built from reads (a page's view) made under one
+ * generation is current while the generation stays.
+ */
+export type Lfs = { readonly spec: CliSpec, readonly forget: () => void, readonly generation: number } & Record<string, Record<string, (...args: any[]) => Promise<any>>>
 
 /**
  * Build the SDK-shaped client for one spec. Identical concurrent reads share one process.
@@ -731,13 +774,16 @@ export function client(spec: CliSpec): Lfs {
   // Answers of polling reads, kept briefly: pages, tabs and every agent step ask these many
   // times a second during a team run, each a CLI process in the Store's queue. Any write
   // through this client clears them, so what it changed is read fresh.
-  const recent = new Map<string, { until: number, value: unknown }>()
+  const recent = new Map<string, { at: number, value: unknown }>()
   // Writes through this client, counted at their start and their end: a read keeps its
   // answer (and is shared) only within the count it started under, so a read that was
   // already running when a write began or ended never serves what that write changed.
   let writes = 0
   const families = new Map<string, Record<string, (...a: any[]) => Promise<any>>>()
-  return new Proxy({ spec } as Lfs, {
+  // a change made elsewhere: like a write here, reads already running keep no answer
+  const forget = () => { writes++; recent.clear() }
+  const face = { spec, forget, get generation() { return writes } }
+  return new Proxy(face as unknown as Lfs, {
     get(target, family: string | symbol) {
       if (family in target) return (target as any)[family]
       if (typeof family !== 'string' || family === 'then') return undefined
@@ -834,16 +880,23 @@ export function client(spec: CliSpec): Lfs {
             const key = JSON.stringify([words, input ?? null])
             const started = writes
             // A call with its own budget is a deliberate probe: it always asks.
-            const keep = opts.timeout_ms === undefined && spec.keepReads !== false ? KEPT_READS.get(`${family}.${call}`) : undefined
+            const asks = opts.timeout_ms !== undefined || spec.keepReads === false
+            const ownKeep = asks ? undefined : KEPT_READS.get(`${family}.${call}`)
+            // a page's records read (no live section) keeps longer while every change clears it (PAGE_KEEP_MS)
+            const paged = !asks && pageReads.getStore() === true && PAGE_KEPT_READS.has(`${family}.${call}`) && !withList.includes('live') && spec.followed?.() === true
+            const keep = paged ? Math.max(ownKeep ?? 0, PAGE_KEEP_MS) : ownKeep ?? 0
             const kept = keep ? recent.get(key) : undefined
-            if (kept && kept.until > Date.now()) return Promise.resolve(kept.value)
+            if (kept && Date.now() - kept.at < keep) return Promise.resolve(kept.value)
+            // what is kept serves each reader for its own time (KEPT_READS, or PAGE_KEEP_MS for a page)
+            const keeps = ownKeep !== undefined || paged
+            const remember = (value: unknown) => {
+              if (!keeps || writes !== started) return
+              if (recent.size > 2000) recent.clear()
+              recent.set(key, { at: Date.now(), value })
+            }
             if (abortSignal) {
               const pending = invoke()
-              pending.then((value) => {
-                if (!keep || writes !== started) return
-                if (recent.size > 500) recent.clear()
-                recent.set(key, { until: Date.now() + keep, value })
-              }, () => {})
+              pending.then(remember, () => {})
               return pending
             }
             // shared only with an identical read started under the same write count
@@ -852,11 +905,7 @@ export function client(spec: CliSpec): Lfs {
               // one attempt: a refusal (a Store race included) passes through as it came
               const pending = invoke()
               flying.set(share, pending)
-              pending.then((value) => {
-                if (!keep || writes !== started) return
-                if (recent.size > 500) recent.clear()
-                recent.set(key, { until: Date.now() + keep, value })
-              }, () => {}).finally(() => flying.delete(share)).catch(() => {})
+              pending.then(remember, () => {}).finally(() => flying.delete(share)).catch(() => {})
             }
             return flying.get(share)
           }

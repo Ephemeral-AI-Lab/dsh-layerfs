@@ -31,8 +31,8 @@ async function terminals(page, h) {
   await workspaces(page, h)
   const ran = page.getByText('head -n 6 README.md').first()
   if (!(await ran.isVisible().catch(() => false))) {
-    await page.locator('input[data-term-input]').fill('head -n 6 README.md')
-    await page.locator('input[data-term-input]').press('Enter')
+    await page.locator('textarea[data-term-input]').fill('head -n 6 README.md')
+    await page.locator('textarea[data-term-input]').press('Enter')
   }
   await ran.waitFor()
   await page.getByText('A small library index').first().waitFor({ timeout: 20000 }).catch(() => {})
@@ -88,7 +88,7 @@ export default [
     run: async (page, h) => {
       await terminals(page, h)
     },
-    clip: (p) => p.locator('input[data-term-input]').locator('xpath=ancestor::section[1]'), pad: 12 },
+    clip: (p) => p.locator('textarea[data-term-input]').locator('xpath=ancestor::section[1]'), pad: 12 },
   { file: 'sandbox-commit',
     run: async (page, h) => {
       await workspaces(page, h)

@@ -1,6 +1,7 @@
 // Shots for docs/guide/conversation.md: the guide fixture's project conversation and its LayerFS tabs.
 // Read only: nothing here sends a message, restores or saves.
-const SESSION = 'session-bf3466b3-6f90-49de-8539-a63b3964ed88'
+// GUIDE_SESSION: another project session to shoot from (the default one lives on the dev server the guide was first shot on)
+const SESSION = process.env.GUIDE_SESSION ?? 'session-bf3466b3-6f90-49de-8539-a63b3964ed88'
 
 /** Open the fixture conversation on one of its tabs. */
 async function open(page, h, tab, ready) {
@@ -97,8 +98,10 @@ export default [
       (p) => p.locator('[class*=sandbox_sideHead]').first(),
       (p) => p.locator('[data-place]').first(),
       (p) => p.locator('[data-ws-item]').first(),
-      (p) => p.locator('[class*=sandbox_paneHead]').first(),
+      // the chosen Workspace is the Sandbox page's pane (TerminalPane): its strip, then its terminal
+      (p) => p.locator('[data-mounts] [data-ws-strip]').first(),
       (p) => p.locator('[data-mounts] [role=log]').first(),
+      (p) => p.locator('[data-mounts] [data-mount-open]').first(),
     ],
   },
   {

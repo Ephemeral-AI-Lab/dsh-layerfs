@@ -129,6 +129,8 @@ function fakeLayerfs() {
     workspace: {
       status: async () => ({ dirty: false }),
       changes: async () => ({ items: [], next_cursor: null }),
+      // `workspace list --project --detail`: what mounts a project now (the Workspaces tab)
+      list: async () => ({ items: [{ workspace: 'box1:w', sandbox: 'box1', project: 's1/p', branch: 'feat', path: '/tmp/w', caller: 'dsh-admin' }] }),
       mount: async (sandbox) => ({ workspace: `${sandbox}:w2` }),
       unmount: async () => ({ ok: true }),
       commit: async () => ({ commit: C2 }),
@@ -476,7 +478,6 @@ const GETS = [
   ['stores/:id/observations', '/api/stores/s1/observations'],
   ['stores/:id/projects', '/api/stores/s1/projects'],
   ['stores/:id/check', '/api/stores/s1/check?machine=macos-host'],
-  ['buckets/:id/files', '/api/buckets/b1/files'],
   ['storage-jobs/:id', '/api/storage-jobs/job-x'],
   ['platforms', '/api/platforms'],
   ['machines', '/api/machines'],

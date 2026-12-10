@@ -478,7 +478,7 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   assert.ok(runText.includes('Diagnose') || runText.includes('Run diagnostics'))
   // Low space warning banner + Images button
   assert.match(runHtml, /data-tone="warning"/)
-  assert.ok(runText.includes('has only 5 GiB free'))
+  assert.ok(runText.includes('has only 5.4 GB free'))
   // Tabs in order: Overview · Sandboxes · Images · Files · Log · Stores
   const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
   assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])

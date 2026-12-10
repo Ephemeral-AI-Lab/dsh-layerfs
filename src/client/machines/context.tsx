@@ -55,6 +55,8 @@ export interface MachinesPageProps extends Omit<MachinesFace, 'hooks'> {
   useCreations: Hook<Readonly<Record<string, Creation>>>
   /** Open a Storage page in place (set by the Storage page); elsewhere a link opens the Storage page. */
   openTab?: ((id: string) => void) | undefined
+  /** A short notice after an action that leaves the page (a removed machine), as the Storage page's toast; absent elsewhere. */
+  notify?: ((text: string) => void) | undefined
 }
 
 export interface MachinesContext extends MachinesPageProps {

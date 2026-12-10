@@ -3,6 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { FishLogo, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { tabName } from '../ui/TabBar.tsx'
+import { useModalQuiet } from '../ui/modal-quiet.ts'
 import css from './HomeHero.module.css'
 
 /** The LayerFS × DSH lockup: each mark beside its name (brand names, not copy). */
@@ -28,7 +29,7 @@ export interface HeroTab {
 /** The id of a tab's panel, for `aria-controls`. */
 export const panelId = (key: string) => `ov-panel-${key}`
 
-export function HomeHero({ title, identity, titleAside, titleDetail, tone, signal, headline, actions, tools, toolsLabel, tabs, active, onSelect, tabsLabel, tabActions, notices }: {
+export function HomeHero({ title, identity, titleAside, titleDetail, tone, signal, headline, headlineTip, reason, actions, tools, toolsLabel, tabs, active, onSelect, tabsLabel, tabActions, notices }: {
   title: string
   /** Optional runtime recovery action. */
   identity?: ReactNode
@@ -42,6 +43,10 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
   signal?: ReactNode
   /** What needs you most, or that all is well. */
   headline?: ReactNode
+  /** The headline (and its reason) in full, as the pill's tip: a cut pill still reads whole (finding G). */
+  headlineTip?: string | undefined
+  /** Why, in one plain line beside the pill: the same line the page shows (finding P). */
+  reason?: string | undefined
   /** The verb that fixes the headline, and how many more need you. */
   actions?: ReactNode
   /** The home's pages (Doctor, Logs, Settings) and Refresh, in the card's top right. */
@@ -56,6 +61,7 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
   /** Remaining notices, immediately after the disclosure button. */
   notices?: ReactNode
 }): ReactNode {
+  const quiet = useModalQuiet()
   const tabList = useRef<HTMLDivElement>(null)
   // A phone's tab strip scrolls sideways: bring the tab just chosen fully into sight.
   useEffect(() => {
@@ -90,7 +96,7 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
           {tabs.map((tab, i) => {
             const selected = tab.key === active
             return (
-              <Tooltip key={tab.key} label={tabName(tab)} disabled={tab.count == null} side="bottom" delayMs={160} portal>
+              <Tooltip key={tab.key} label={tabName(tab)} disabled={tab.count == null || quiet} side="bottom" delayMs={160} portal>
                 <button
                   id={`ov-tab-${tab.key}`}
                   data-key={tab.key}
@@ -129,10 +135,13 @@ export function HomeHero({ title, identity, titleAside, titleDetail, tone, signa
           {/* one line, always there: the card keeps its height whether or not something needs you */}
           <div className={css.status} data-alert={alert}>
             {alert && (signal || headline) ? (
-              <span className={css.alert} data-tone={alert}>
-                {signal ? <span className={css.signalWrap}>{signal}</span> : null}
-                {headline ? <span className={css.headline} title={typeof headline === 'string' ? headline : undefined}>{headline}</span> : null}
-              </span>
+              <>
+                <span className={css.alert} data-tone={alert} title={headlineTip ?? (typeof headline === 'string' ? headline : undefined)}>
+                  {signal ? <span className={css.signalWrap}>{signal}</span> : null}
+                  {headline ? <span className={css.headline}>{headline}</span> : null}
+                </span>
+                {reason ? <span className={css.reason} title={reason}>{reason}</span> : null}
+              </>
             ) : (
               <>
                 {signal ? <span className={css.signalWrap}>{signal}</span> : null}

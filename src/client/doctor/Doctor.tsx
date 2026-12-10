@@ -1,6 +1,6 @@
 /**
  * The Diagnose buttons of the Machines and Storage pages. LayerFS 2.0 has one
- * doctor per kind of thing (`home|machine|store|sandbox|backup doctor`): a
+ * doctor per kind of thing (`home|machine|store|sandbox doctor`): a
  * button starts that thing's doctor (`POST /api/doctor/runs`, one attempt) and
  * stays on its page. The Doctor page is hidden; the run's outcome shows in
  * Center's doctor bar ({@link DoctorOutcomeBar}), followed through its
@@ -14,11 +14,11 @@ import { openFindings, type DoctorFinding, type DoctorRun, type Kind } from '../
 import type { DoctorKey, DoctorT } from './locale.ts'
 import css from './Doctor.module.css'
 
-/** What a Diagnose button checks: the home, or one machine, Sandbox, Store or bucket. */
-export type DoctorTarget = 'host' | 'machine' | 'sandbox' | 'store.integrity' | 'store.connection' | 'backup.connection'
+/** What a Diagnose button checks: the home, or one machine, Sandbox or Store. */
+export type DoctorTarget = 'host' | 'machine' | 'sandbox' | 'store.integrity' | 'store.connection'
 
 const KIND: Record<DoctorTarget, Kind> = {
-  host: 'home', machine: 'machine', sandbox: 'sandbox', 'store.integrity': 'store', 'store.connection': 'store', 'backup.connection': 'bucket',
+  host: 'home', machine: 'machine', sandbox: 'sandbox', 'store.integrity': 'store', 'store.connection': 'store',
 }
 
 const newId = (): string => {

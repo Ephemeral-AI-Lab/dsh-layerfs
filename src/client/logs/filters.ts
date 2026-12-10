@@ -11,6 +11,8 @@ export interface Filters {
   outcome: OutcomeChoice
   writes: boolean
   tag?: string | undefined
+  /** D0 caller filter (`by` in `logs.list`). */
+  by?: string | undefined
 }
 
 /**
@@ -21,8 +23,12 @@ export interface Filters {
  */
 export const DEFAULT_FILTERS: Filters = { project: '', op: 'all', client: 'all', outcome: 'all', writes: false }
 
-/** Lines one page asks for; also the page's "More" step. */
-export const PAGE = 100
+/**
+ * Lines one page asks for; also the page's "More" step. Most calls are
+ * background reads folded by the minute (`view.ts`), so a page is large enough
+ * to hold some work: ~90% of an idle log is DSH refreshing itself.
+ */
+export const PAGE = 400
 
 /**
  * Whether these filters make the host scan the native log page by page (a
@@ -60,6 +66,7 @@ export function argsOf(f: Filters): LogsListArgs {
     // `refused` is every outcome but `ok`; the contract filters one code, so it is narrowed here.
     ...(f.outcome === 'ok' ? { outcome: 'ok' } : {}),
     ...(f.tag ? { tag: f.tag } : {}),
+    ...(f.by ? { by: f.by } as LogsListArgs & { by: string } : {}),
     ...(f.writes ? { writes: true } : {}),
   }
 }

@@ -184,7 +184,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
   ])
   assert.deepEqual(zh.machineWarnings.map((w) => [w.kind, w.n, w.line]), [
     ['machineStopped', 1, '1 台已停止：lima-build'],
-    ['lowSpace', 1, '1 台空间快满了：docker（剩余 3.2 GiB）'],
+    ['lowSpace', 1, '1 台空间快满了：docker（剩余 3.4 GB）'],
   ])
 
   const en = M.homeTabsSummary(fleet, creations, enMT)
@@ -194,7 +194,7 @@ test('homeTabsSummary computes fleet counts, warnings, and disk lowSpace from fl
   )
   assert.equal(
     M.tabWarningHint(en.machineItems.length, en.machineWarnings, enMT, 'machines'),
-    '3 in all; 1 stopped: lima-build; 1 almost full: docker (3.2 GiB free)',
+    '3 in all; 1 stopped: lima-build; 1 almost full: docker (3.4 GB free)',
   )
 
   // Stopped and busy machines keep live freeDisk and disk total for MachineStrip/meter,
@@ -266,10 +266,10 @@ test('MachineStrip toggles aria-pressed and displays Sandbox counts, free space,
   assert.equal(btns[0].props['aria-pressed'], false)
   assert.equal(btns[1].props['aria-pressed'], false)
   assert.equal(btns[2].props['aria-pressed'], true)
-  assert.match(M.text(btns[1]), /1 Sandbox · 49 GiB free/)
+  assert.match(M.text(btns[1]), /1 Sandbox · 52\.6 GB free/)
   assert.match(M.text(btns[2]), /Almost full/)
   assert.match(M.text(btns[3]), /Stopped/)
-  assert.match(M.text(btns[3]), /0 Sandboxes · 31 GiB free/)
+  assert.match(M.text(btns[3]), /0 Sandboxes · 33\.3 GB free/)
   assert.match(M.text(btns[4]), /Not answering/)
   assert.equal(btns[4].props['data-stale'], true)
   assert.match(String(btns[4].props.title), /stale-box is not answering; its Sandboxes show the last read\./)
@@ -424,7 +424,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   assert.equal(M.isOverviewTab('sandboxes'), true)
   const { ctx } = makeCtx('zh')
   globalThis.__homeSandboxes = { ctx }
-  const view = { stores: [], machines: [], buckets: [], jobs: [], at: 0 }
+  const view = { stores: [], machines: [], jobs: [], at: 0 }
   const baseProps = {
     view,
     error: null,
@@ -439,25 +439,17 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
     onCheckAgain: () => {},
     onNewStore: () => {},
     onConnect: () => {},
-    onBackups: () => {},
     onNewMachine: () => {},
     onNewSandbox: () => {},
     onAddStore: () => {},
     onRemoveProject: () => {},
     onRetry: () => {},
     onDismiss: () => {},
-    onBackup: () => {},
     actionsFor: () => ({}),
     loginActions: () => ({}),
-    onAddBucket: () => {},
-    onListBucket: () => {},
-    onReconnect: () => {},
-    onRestore: () => {},
     refreshKey: 0,
     tab: 'sandboxes',
     onTab: () => {},
-    onListAll: () => {},
-    listingAll: false,
   }
 
   let metricsWatched = 0
@@ -475,16 +467,9 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   assert.ok(heroEl, 'expected HomeHero')
   const heroTree = expand(M.mount(M.HomeHero, heroEl.props).tree)
   const tabEls = M.elements(heroTree).filter((el) => el.type === 'button' && el.props.role === 'tab')
-  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-buckets', 'ov-tab-machines', 'ov-tab-sandboxes'])
-
-  // Non-empty Sandboxes tab shows New Sandbox in tabActions
-  const actionBtns = M.elements(heroTree).filter((el) => el.type === 'Button' && M.text(el) === '新建 Sandbox')
-  assert.equal(actionBtns.length, 1)
-
-  // Empty Sandboxes tab omits New Sandbox from tab bar
-  globalThis.__homeSandboxes = makeCtx('zh', { fleet: makeFleet({ sandboxes: [] }) })
-  const emptyHero = M.elements(M.mount(M.HomeOverview, baseProps).tree).find((el) => el.type === M.HomeHero)
-  assert.equal(emptyHero.props.tabActions, null)
+  // no Home Sandboxes tab: a Sandbox lives under its machine; a saved 'sandboxes' tab opens Machines (page simplification, 2026-12-11)
+  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines'], 'no Buckets or Sandboxes tab')
+  assert.equal(heroEl.props.tabs.find((x) => x.key === 'machines') !== undefined, true)
 
   // StoragePage breadcrumb routes sandbox:<machine>/<name> back to sectionCrumb('sandboxes', ...)
   const storageSrc = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')

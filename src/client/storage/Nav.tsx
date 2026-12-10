@@ -10,7 +10,7 @@
  * menu of the pages beside it (the other Stores, machines, projects in the
  * Store…), and an ancestor's chevron does the same for its level, so you move
  * sideways without going back. Jump to lists every machine, Store, project,
- * Sandbox, bucket and available session with where it lives, filtered as you type.
+ * Sandbox and available session with where it lives, filtered as you type.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'

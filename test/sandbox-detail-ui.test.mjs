@@ -366,7 +366,7 @@ test('SandboxOverview (running) is the Machine page shape: Usage, Store daemons 
   assert.match(html, /npm test/)
   assert.match(html, /in ws-1/)
   assert.match(html, /data-sandbox-disk="dev-box"/)
-  assert.match(html, /512 MiB/)
+  assert.match(html, /537 MB/)
   for (const part of ['changes', 'files', 'runtime']) assert.match(html, new RegExp(`data-part="${part}"`))
   assert.match(html, /Changes &amp; write layer/)
   assert.match(html, /data-sandbox-perf/)

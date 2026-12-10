@@ -18,7 +18,7 @@ import { LinkButton } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { percent } from './metrics.ts'
-import { gib, sandboxGone, shortSandbox, type MachineInfo } from './model.ts'
+import { diskSize, gib, sandboxGone, shortSandbox, type MachineInfo } from './model.ts'
 import {
   diskSpans, outsideCommand, outsideWords, sandboxSpaceReason, sandboxesBySize, spaceRows, spaceSize as size,
   type MachineSpace, type SpaceRow,
@@ -132,8 +132,8 @@ function SpaceBody({ m, space, onTab }: { m: MachineInfo, space: MachineSpace, o
   return (
     <>
       <div className={css.sdHead}>
-        <span className={css.ovValue}>{t('spaceFree', { free: gib(free) })}</span>
-        {total != null && <span className={css.muted}>{t('spaceOfUsed', { total: gib(total), share: usedBytes != null && total > 0 ? percent(usedBytes / total) : '—' })}</span>}
+        <span className={css.ovValue}>{t('spaceFree', { free: diskSize(free) })}</span>
+        {total != null && <span className={css.muted}>{t('spaceOfUsed', { total: diskSize(total), share: usedBytes != null && total > 0 ? percent(usedBytes / total) : '—' })}</span>}
       </div>
       <PartBar space={space} rows={rows} />
       <div className={css.ovKeys} data-space-legend>

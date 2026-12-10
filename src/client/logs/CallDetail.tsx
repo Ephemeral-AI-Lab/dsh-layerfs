@@ -12,12 +12,14 @@ import {
   Modal, Tag, fileSizeText, useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
-import { OUTPUT_MAX, type CallLabel, type CallOutput, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
+import { dshCallerTree, OUTPUT_MAX, parseDshCaller, type CallLabel, type CallOutput, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
 import { Card, Fact, Facts, LinkButton, Notice, Refusal, toneScope, type RefusalLabels } from '../ui/index.tsx'
 import { absoluteTime, commandParts, duration, jsonText, operationWords, readable } from './format.ts'
 import { CommandWords } from './Command.tsx'
 import type { LogsT } from './locale.ts'
 import { checkpointWords, sessionParts } from './session-words.ts'
+import type { FailureCause } from './cause.ts'
+import { openStorage } from '../projects/navigation.ts'
 import css from './logs.module.css'
 
 /** A Copy button with a one-second "Copied". */
@@ -60,14 +62,18 @@ export interface DetailNav {
  * @param props.line - the call; undefined closes the dialog.
  * @param props.onCalls - apply a tag filter to the page (a checkpoint's or session's calls).
  */
-export function CallDetail({ api, t, line, nav, labels, onClose, onCalls }: {
+export function CallDetail({ api, t, line, nav, labels, onClose, onCalls, cause, repeats = 0 }: {
   api: LayerfsApi
   t: LogsT
   line: LabeledLine | undefined
   nav: DetailNav
   labels: RefusalLabels
   onClose: () => void
-  onCalls: (tag: string) => void
+  onCalls: (filter: { tag?: string, by?: string }) => void
+  /** A refused call's likely cause from the Stores' state now (`failureCause`). */
+  cause?: FailureCause | undefined
+  /** Identical refused calls in the last 10 minutes, this one included. */
+  repeats?: number
 }): ReactNode {
   const op = line ? operationWords(line.argv) : ''
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -99,14 +105,18 @@ export function CallDetail({ api, t, line, nav, labels, onClose, onCalls }: {
                 icon={<IconCloseOutlineRegular size={14} />} onClick={onClose} />
             </div>
           </header>
-          <DetailBody key={`${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`} api={api} t={t} line={line} labels={labels} onCalls={onCalls} />
+          <DetailBody key={`${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`} api={api} t={t} line={line} labels={labels} onCalls={onCalls}
+            cause={cause} repeats={repeats} onClose={onClose} />
         </>
       )}
     </Modal>
   )
 }
 
-function DetailBody({ api, t, line, labels, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, labels: RefusalLabels, onCalls: (tag: string) => void }): ReactNode {
+function DetailBody({ api, t, line, labels, onCalls, cause, repeats = 0, onClose }: {
+  api: LayerfsApi, t: LogsT, line: LabeledLine, labels: RefusalLabels, onCalls: (filter: { tag?: string, by?: string }) => void
+  cause?: FailureCause | undefined, repeats?: number, onClose: () => void
+}): ReactNode {
   const parts = commandParts(line.argv)
   const version = line.commit ?? line.layer
   return (
@@ -119,6 +129,14 @@ function DetailBody({ api, t, line, labels, onCalls }: { api: LayerfsApi, t: Log
         <pre className={clsx(css.codeBlock, css.commandBlock)} data-testid="logs-detail-command"><code><CommandWords parts={parts} /></code></pre>
       </section>
 
+      {/* a failed call opens on why: the reason before the facts (UI pass 2026-12-10) */}
+      {line.outcome !== 'ok' && (
+        <section className={css.detailSection} aria-label={t('secCause')} data-testid="logs-detail-cause">
+          <h3 className={css.sectionTitle}>{t('secCause')}</h3>
+          <CauseView t={t} line={line} cause={cause} repeats={repeats} onOpen={(tab) => { onClose(); openStorage(api, tab) }} />
+        </section>
+      )}
+
       <section className={css.detailSection} aria-label={t('secFacts')}>
         <h3 className={css.sectionTitle}>{t('secFacts')}</h3>
         <Card>
@@ -126,6 +144,7 @@ function DetailBody({ api, t, line, labels, onCalls }: { api: LayerfsApi, t: Log
             <Fact label={t('factStarted')}>{absoluteTime(line.at)}</Fact>
             <Fact label={t('factDuration')}>{line.ms >= 1000 ? `${duration(line.ms, t)} (${t('durMs', { n: line.ms })})` : duration(line.ms, t)}</Fact>
             <Fact label={t('factClient')} mono>{line.client}</Fact>
+            <Fact label={t('factCaller')} mono>{line.caller}</Fact>
             <Fact label={t('factOutcome')}><OutcomeBadge outcome={line.outcome} t={t} /></Fact>
             <Fact label={t('factKind')} mono>{line.kind}</Fact>
             <Fact label={t('factVersion')}>
@@ -170,15 +189,50 @@ function SessionFact({ t, label }: { t: LogsT, label: CallLabel }): ReactNode {
   )
 }
 
-function SessionActions({ api, t, line, label, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, label: CallLabel, onCalls: (tag: string) => void }): ReactNode {
+function SessionActions({ api, t, line, label, onCalls }: { api: LayerfsApi, t: LogsT, line: LabeledLine, label: CallLabel, onCalls: (filter: { tag?: string, by?: string }) => void }): ReactNode {
   const checkpoint = checkpointWords(label, t)
   return (
     <div className={css.detailActions}>
       <Button variant="outline" size="sm" onClick={() => api.openSession(label.sessionId)}>{t('openSessionAction')}</Button>
       {label.match === 'tag' && line.tag && (
-        <LinkButton onClick={() => onCalls(line.tag!)}>{checkpoint ? t('callsCheckpoint') : t('callsReceipt')}</LinkButton>
+        <LinkButton onClick={() => onCalls({ tag: line.tag! })}>{checkpoint ? t('callsCheckpoint') : t('callsReceipt')}</LinkButton>
       )}
-      <LinkButton onClick={() => onCalls(`dsh:${label.sessionId}:`)}>{t('callsSession')}</LinkButton>
+      <LinkButton onClick={() => { const root = parseDshCaller(line.caller)?.root ?? label.sessionId; onCalls({ by: dshCallerTree(root) }) }}>{t('callsSession')}</LinkButton>
+    </div>
+  )
+}
+
+/**
+ * Why a refused call failed. LayerFS's log records only the outcome code, so a
+ * cause is claimed only from a Store that is not ready now (`failureCause`);
+ * otherwise the section says so plainly. Either way it opens the Store's page
+ * (its last check, Edit connection) or the project's.
+ */
+function CauseView({ t, line, cause, repeats, onOpen }: { t: LogsT, line: LabeledLine, cause: FailureCause | undefined, repeats: number, onOpen: (tab: string) => void }): ReactNode {
+  const claim = cause?.claim
+  const store = cause?.store
+  const project = cause?.project && store && cause.project.startsWith(`${store}/`) ? cause.project : undefined
+  return (
+    <div className={css.causeStack}>
+      {claim && store ? (
+        <Notice tone="danger" className={css.refusalNotice}>
+          <span className={css.causeHead}>{t('causeLikely', { store, state: claim.state })}</span>
+          {claim.why && <span>{claim.why}</span>}
+          {claim.fix && <span className={css.muted}>{t('refusalFix')} <code>{claim.fix}</code></span>}
+          <span className={css.muted}>{t('causeFrom', { outcome: line.outcome })}</span>
+        </Notice>
+      ) : (
+        <p className={css.causeUnknown}>
+          {t('causeUnknown')}{line.output ? ` ${t('causeOutputBelow')}` : ''}
+        </p>
+      )}
+      {repeats > 1 && <p className={css.note} role="note">{t('repeats', { n: repeats })}</p>}
+      {(store || project) && (
+        <div className={css.detailActions}>
+          {store && <Button variant="outline" size="sm" title={t('causeOpenStoreTip')} onClick={() => onOpen(`store:${store}`)}>{t('causeOpenStore', { store })}</Button>}
+          {project && <LinkButton onClick={() => onOpen(`project:${project}`)}>{t('causeOpenProject', { project })}</LinkButton>}
+        </div>
+      )}
     </div>
   )
 }

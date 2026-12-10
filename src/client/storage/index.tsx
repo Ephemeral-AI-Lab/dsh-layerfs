@@ -1,7 +1,7 @@
 /**
  * Center area of dsh-layerfs: the sidebar's one LayerFS row and the Center
  * page it opens in the main column. The Overview is home; a machine, Sandbox,
- * Store, project, bucket, or the Health and Logs pages open in its
+ * Store, project, or the Health and Logs pages open in its
  * place under the page's navigation bar (Back/Forward, breadcrumb with
  * switchers, Jump to, transfers, Health/Logs/Settings, Refresh, Add).
  */

@@ -29,7 +29,7 @@ export function classifyPgFailure(code: string | undefined, message: string | un
   if (/the server refused the session|PostgreSQL server refused the connection/i.test(text)) return null
   if (code === 'Unavailable') return 'server'
   if (code === 'Unknown' && /did not answer in time|timed out/i.test(text)) return 'server'
-  if (/cannot reach PostgreSQL Store|PostgreSQL server unreachable|did not answer|timed out|connection refused|no connection to the server|ECONNREFUSED|ETIMEDOUT/i.test(text)) return 'server'
+  if (/cannot reach PostgreSQL Store|PostgreSQL server unreachable|cannot reach the server at|PostgreSQL connection not established|did not answer|timed out|connection refused|no connection to the server|ECONNREFUSED|ETIMEDOUT/i.test(text)) return 'server'
   return null
 }
 

@@ -14,7 +14,6 @@
  * meaningful (`readReceipts`); `supports` says which records are kept.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { BindingEvent } from '../../shared/bindings.ts'
 import { CliError } from '../layerfs/cli.ts'
 import type { Invocation } from '../layerfs/tracing.ts'
 import type { ReceiptPage, SessionSidecar } from './record-store.ts'
@@ -30,7 +29,7 @@ export class SessionRecords {
    * Whether the backing store keeps this kind of record. Callers that must
    * refuse, or skip work, when it does not ask before calling.
    */
-  supports(op: 'recordInvocation' | 'recordBindingEvent' | 'readBindingEvents' | 'ownedSessionIds' | 'assertSessionIdentity'): boolean {
+  supports(op: 'recordInvocation' | 'ownedSessionIds' | 'assertSessionIdentity'): boolean {
     return typeof this.row?.[op] === 'function'
   }
 
@@ -92,15 +91,6 @@ export class SessionRecords {
   async recordInvocation(invocation: Invocation): Promise<void> { await this.row?.recordInvocation?.(invocation) }
   /** Fold a successful read into the session's read counter. */
   async aggregateInvocation(invocation: Invocation): Promise<void> { await this.row?.aggregateInvocation?.(invocation) }
-
-  // ----------------------------------------------------------- binding events
-
-  /** Append a binding event; answers whether it was written (false for a repeat id). */
-  async recordBindingEvent(event: BindingEvent): Promise<boolean> { return !!(await this.row?.recordBindingEvent?.(event)) }
-  /** A session's binding events, oldest first. */
-  async readBindingEvents(id: string): Promise<BindingEvent[]> { return (await this.row?.readBindingEvents?.(id)) ?? [] }
-  /** Merge imported events by id. @returns how many were added. */
-  async mergeBindingEvents(id: string, events: readonly unknown[]): Promise<number> { return (await this.row?.mergeBindingEvents?.(id, events)) ?? 0 }
 }
 
 /**

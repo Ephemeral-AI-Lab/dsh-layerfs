@@ -24,7 +24,7 @@ test('each runnable fix line makes the host call of the page\'s own button', asy
   for (const line of [
     'layerfs machine start dev', 'layerfs machine stop dev', 'layerfs machine stop dev && layerfs machine start dev',
     'layerfs machine prune dev --unused', 'layerfs store compact shop', 'layerfs project delete shop/web',
-    'layerfs backup create shop r2', 'layerfs home init', 'layerfs machine remove old',
+    'layerfs home init', 'layerfs machine remove old',
     'layerfs store remove nokind', 'layerfs sandbox remove lfs-1a2b3c4d-box',
   ]) await M.fixCall(api, M.runnableFix(line))
   assert.deepEqual(sent, [
@@ -34,12 +34,13 @@ test('each runnable fix line makes the host call of the page\'s own button', asy
     ['POST', '/api/machines/dev/prune-images', { unused: true }],
     ['POST', '/api/stores/shop/compact', {}],
     ['DELETE', '/api/projects/shop%2Fweb'],
-    ['POST', '/api/stores/shop/backup', { bucket: 'r2' }],
     ['op', 'setup.init'],
     ['DELETE', '/api/machines/old'],
     ['DELETE', '/api/stores/nokind?confirm=nokind'],
     ['DELETE', '/api/sandboxes/lfs-1a2b3c4d-box'],
   ])
+  // backups are turned off: a backup line stays a tip to copy, never a button
+  for (const line of ['layerfs backup create shop r2', 'layerfs backup connect bk https://h/b --access-key K --key-stdin']) assert.equal(M.runnableFix(line), null, line)
 })
 
 // CUT (LayerFS 2.0, 2026-11-19): the fixes of old state the page offers as its one action;

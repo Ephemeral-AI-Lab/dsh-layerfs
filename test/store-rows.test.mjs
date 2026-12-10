@@ -23,7 +23,7 @@ test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const reach = (ok, error = null) => ({ at: 1, ok, latencyMs: ok ? 2 : null, version: ok ? '17.6' : null, error })
 const pg = (name, more = {}) => ({
-  name, kind: 'postgresql', machine: null, projects: ['a', 'b'], projectsCount: 2, size: null, state: 'ready', links: [], job: null,
+  name, kind: 'postgresql', machine: null, projects: ['a', 'b'], projectsCount: 2, size: null, state: 'ready', job: null,
   postgresql: { url: 'postgresql://db.lan:5432/team', target: 'db.lan:5432/team', server: 'db.lan:5432', database: 'team', user: 'app', passwordSaved: true, passwordChangedAt: null, synchronousCommit: null, host: reach(true) },
   attached: [], ...more,
 })
@@ -54,6 +54,8 @@ test('status labels: one shared set, each failure with its one action; LayerFS\'
   assert.deepEqual(['ready', 'busy', 'stopped', 'attention'].map(R.sqliteTone), ['ok', 'ongoing', 'warning', 'danger'], 'a stopped machine is a warning everywhere')
   assert.deepEqual(s(reach(false, 'database "team" does not exist (SQLSTATE 3D000)')), ['database', 'danger', 'edit'])
   assert.deepEqual(s(reach(false, 'this database holds another Store than pg')), ['notThisStore', 'danger', 'edit'])
+  // LayerFS 2.0's own words for a server that did not answer (rpg-m5 on 3080, UI pass 2026-12-10)
+  assert.deepEqual(s(reach(false, 'this computer cannot reach the server at 192.168.2.129:55896: PostgreSQL connection not established; SQLSTATE unavailable; credentials and driver error text omitted')), ['address', 'danger', 'edit'])
   assert.deepEqual(s(reach(false, 'some opaque backend error')), ['failed', 'danger', 'edit'], 'never guessed')
   assert.deepEqual(s(reach(true), { machine: { state: 'stopped' } }), ['machineStopped', 'warning', 'start'], 'the machine\'s own state first')
   assert.deepEqual(s(null, { machine: { state: 'broken', reason: 'outdated' } }), ['machineUpdate', 'warning', 'update'])
@@ -86,8 +88,8 @@ test('a PostgreSQL row\'s summary: projects, the host, every machine with its st
   assert.deepEqual(R.providerGroups([{ name: 'b', provider: 'docker', tone: 'ok', words: '' }, { name: 'a', provider: 'docker', tone: 'danger', words: '' }])
     .map((g) => [g.members.map((m) => m.name), g.tone]), [[['a', 'b'], 'danger']], 'several of one provider: one icon, its worst dot, members by name')
   assert.equal(R.worstTone([]), 'ok')
-  for (const lang of ['en', 'zh']) for (const key of ['pgRowFailed', 'pgRowStopped', 'rowBackupsFailed']) assert.ok(R.locales[lang][key], `${lang} ${key}`)
-  assert.deepEqual([R.locales.zh.pgRowFailed, R.locales.zh.rowBackupsFailed], ['{n} 台未通过', '{n} 个失败'])
+  for (const lang of ['en', 'zh']) for (const key of ['pgRowFailed', 'pgRowStopped']) assert.ok(R.locales[lang][key], `${lang} ${key}`)
+  assert.equal(R.locales.zh.pgRowFailed, '{n} 台未通过')
   assert.equal(R.pgSummary(pg('c', { attached }), { machines }, new Set(['docker'])).machines[1].status.key, 'checking')
   assert.equal(R.pgAddress(pg('a')), 'app@db.lan:5432/team', 'never a password')
 })
@@ -108,10 +110,6 @@ test('a SQLite row\'s state: busy, its machine stopped (neutral), needs attentio
   assert.equal(R.sqliteState({ state: 'ready' }, 'stopped', null), 'stopped')
   assert.equal(R.sqliteState({ state: 'broken' }, 'ready', null), 'attention')
   assert.equal(R.sqliteState({ state: 'blocked', blockedBy: { machine: 'vm2', reason: 'broken' } }, 'broken', null), 'attention')
-  // a backup that failed after the last success counts, one that failed before it does not
-  assert.equal(R.linkFailed({ bucket: 'b', last: { at: 5 }, attempt: { at: 9, error: 'refused' } }), true)
-  assert.equal(R.linkFailed({ bucket: 'b', last: { at: 9 }, attempt: { at: 5, error: 'refused' } }), false)
-  assert.equal(R.linkFailed({ bucket: 'b', last: null, attempt: { at: 5, error: 'refused' } }), true)
 })
 
 test('the attach picker: machines not attached, by provider; one that cannot attach is greyed with why', () => {
@@ -152,6 +150,7 @@ test('a refused connect is one mapped line about one field, from its step, never
   assert.deepEqual(R.connectFailure('Conflict', 'identity'), { key: 'pgErrNotThisStore', field: 'address' }, 'another Store is its step, though its code is Conflict')
   assert.deepEqual(R.connectFailure('Conflict', null), { key: 'pgTestLoses', field: null }, 'a changed connection an attached machine would lose')
   assert.deepEqual(R.connectFailure('Exists', null), { key: 'cdNameTaken', field: 'name' })
+  assert.deepEqual(R.connectFailure('Exists', null, false), { key: 'cdSameDatabase', field: 'address' }, 'a free name refused Exists: another Store connects the same database')
   assert.deepEqual(R.connectFailure('Failed', null), { key: 'pgErrFailed', field: null })
   assert.deepEqual(['pgErrPassword', 'pgErrAddress', 'pgErrDatabase', 'pgErrNotThisStore'].map((k) => R.locales.en[k]), [
     'The server refused the login. Check the user, password and database name.', 'Nothing answered at this address.', 'The database doesn\'t exist on this server.', 'This database holds another Store.',

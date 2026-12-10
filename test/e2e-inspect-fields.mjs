@@ -19,7 +19,7 @@ const paneOf = (page, name) => editor(page).locator('section').filter({ has: pag
 async function terminals(page, sb) {
   await jump(page, sb.title)
   await editor(page).getByRole('tab', { name: 'Workspaces', exact: true }).click().catch(() => {})
-  await editor(page).locator('input[data-term-input]').first().waitFor({ timeout: 20000 })
+  await editor(page).locator('textarea[data-term-input]').first().waitFor({ timeout: 20000 })
 }
 const until = async (test, timeout, every = 300) => { for (const end = Date.now() + timeout; ;) { const v = await test(); if (v) return v; if (Date.now() > end) return null; await sleep(every) } }
 /** Press the page's own Refresh so the next `sandbox.get` is read now. */
@@ -65,13 +65,13 @@ await main('e2e-inspect-fields', async ({ run, page }) => {
     if (!info.workspaces.some((w) => 'running' in w)) throw new NotRun('this CLI\'s sandbox.get has no running (a build before the fields)')
     // a Workspace whose pane is on the first page of Terminals (sandbox.get's order is not the page's: the second, else any shown)
     let ws = null
-    for (const w of [info.workspaces[1], ...info.workspaces].filter(Boolean)) { if (await paneOf(page, w.name).locator('input[data-term-input]').count()) { ws = w; break } }
+    for (const w of [info.workspaces[1], ...info.workspaces].filter(Boolean)) { if (await paneOf(page, w.name).locator('textarea[data-term-input]').count()) { ws = w; break } }
     if (!ws) throw new Error(`no Workspace of ${sb.name} has a pane on the Workspaces tab (${info.workspaces.map((w) => w.name).join(', ')})`)
     const pane = paneOf(page, ws.name)
     const also = pane.locator('[data-also-running]')
     t.check((await also.count()) === 0, `${ws.name}: no "also running" line before`)
     // the pane's own command is not "also running"
-    const input = pane.locator('input[data-term-input]')
+    const input = pane.locator('textarea[data-term-input]')
     await input.fill('sleep 4')
     await input.press('Enter')
     const own = await until(async () => { const now = await get(page, sb.name); const r = now.workspaces.find((w) => w.ws === ws.ws)?.running ?? []; return r.length ? r : null }, 6000, 500)
@@ -111,7 +111,7 @@ await main('e2e-inspect-fields', async ({ run, page }) => {
     const info = await get(page, sb.name)
     if (!info.workspaces.some((w) => 'running' in w)) throw new NotRun('this CLI\'s sandbox.get has no running (a build before the fields)')
     if (info.workspaces.length < 5) throw new NotRun(`Sandbox ${sb.name} has ${info.workspaces.length} Workspaces: page 2 needs five`)
-    const names = await editor(page).locator('input[data-term-input]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+    const names = await editor(page).locator('textarea[data-term-input]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
     const far = info.workspaces.find((w) => !names.includes(`Command for ${w.name}`))
     if (!t.check(!!far, `a Workspace is past the page shown (${names.length} panes of ${info.workspaces.length})`)) return
     const child = secondClient(far.ws, 'sleep 25', { tag: null })
@@ -122,7 +122,7 @@ await main('e2e-inspect-fields', async ({ run, page }) => {
       t.check((await summary.evaluate((e) => e.tagName)) === 'BUTTON' && new RegExp(`Show ${far.name}`).test((await summary.getAttribute('aria-label')) ?? (await summary.getAttribute('title')) ?? ''), `it is a button that says where it goes ("${(await summary.getAttribute('aria-label')) ?? (await summary.getAttribute('title'))}")`)
       await summary.click()
       const pane = paneOf(page, far.name)
-      await pane.locator('input[data-term-input]').waitFor({ timeout: 8000 }).catch(() => t.check(false, `the summary does not show ${far.name}'s pane`))
+      await pane.locator('textarea[data-term-input]').waitFor({ timeout: 8000 }).catch(() => t.check(false, `the summary does not show ${far.name}'s pane`))
       const line = await until(async () => ((await pane.locator('[data-also-running]').count()) ? pane.locator('[data-also-running]').textContent() : null), 8000)
       t.check(/^Also running: sleep · /.test(line ?? '') && /another client/.test(line ?? ''), `its pane, now on the page, has the line: "${line}"`)
       await shot(page, 'inspect-fields-p3')

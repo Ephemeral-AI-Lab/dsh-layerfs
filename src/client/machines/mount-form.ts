@@ -5,7 +5,7 @@
  * session tail folded); a new Branch's suggested name; and the last picks,
  * remembered per machine in this browser.
  */
-import type { ProjectSummary } from './model.ts'
+import type { MachineSandbox, ProjectSummary } from './model.ts'
 
 /** A Store on the machine and its projects, in name order. */
 export interface StoreGroup { store: string, kind: string | null, projects: ProjectSummary[] }
@@ -116,4 +116,30 @@ export function recentPicks(remembered: readonly MountRecent[], mounted: readonl
     add({ project: m.project, branch: m.branch, fork: false, at: null, mounted: m.workspace }, `${m.project}\u0000${m.branch}\u0000false\u0000`)
   }
   return out
+}
+
+/**
+ * A project session's own Sandbox: `dsh-` names are reserved for them (layerfs/broker.ts), as the host's
+ * session sweep reads them. It closes with its conversation, so nothing else is mounted in it.
+ */
+export const isSessionSandbox = (name: string): boolean => name.startsWith('dsh-')
+
+/**
+ * Where a conversation's Mount a Workspace can put one of its project's
+ * Workspaces: the Sandboxes on `machine` (the machine of the project's Store;
+ * any machine's when it has none), never a session's own Sandbox nor an
+ * earlier build's, in name order.
+ */
+export function mountTargets(sandboxes: readonly MachineSandbox[], machine: string | null | undefined): MachineSandbox[] {
+  return sandboxes.filter((b) => !isSessionSandbox(b.name) && !b.legacy && (!machine || b.machine === machine))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * The target chosen at first: the one chosen last for the project while it is offered, else this
+ * computer's own (`host`) when it is the only one, else none. A lone Sandbox someone else made is
+ * never chosen for the person: "Fork and mount" was one click from mounting into it (2026-12-11).
+ */
+export function firstTarget(targets: readonly MachineSandbox[], last: string | null | undefined): string | null {
+  return (targets.find((b) => b.name === last) ?? (targets.length === 1 && targets[0]!.name === 'host' ? targets[0] : undefined))?.name ?? null
 }

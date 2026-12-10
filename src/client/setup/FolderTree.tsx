@@ -24,7 +24,7 @@ import css from './setup.module.css'
 type Home = 'home' | 'dsh'
 
 const PART_KEY: Record<FolderPart, SetupKey> = {
-  store: 'partStore', machine: 'partMachine', sandbox: 'partSandbox', runtime: 'partRuntime', backup: 'partBackup',
+  store: 'partStore', machine: 'partMachine', sandbox: 'partSandbox', runtime: 'partRuntime',
   log: 'partLog', trace: 'partTrace', sessions: 'partSessions', scratch: 'partScratch',
 }
 
@@ -99,7 +99,7 @@ function TreeLine({ name, icon, line, meta, warn, path, chevron, onActivate, onO
   onActivate: () => void, onOpen: () => void, onKey: (e: KeyboardEvent) => void, t: SetupModalT
 }): ReactNode {
   const [copied, setCopied] = useState(false)
-  const copy = () => { void copyText(path).then((r) => { if (r === 'copied') { setCopied(true); setTimeout(() => setCopied(false), 1000) } }) }
+  const copy = () => { void copyText(path).then((r) => { if (r === 'copied') { setCopied(true); setTimeout(() => setCopied(false), 1200) } }) }
   return (
     <div className={css.treeLine} data-level={chevron === 'leaf' ? 'part' : 'home'} tabIndex={0} title={path}
       onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) onActivate() }}

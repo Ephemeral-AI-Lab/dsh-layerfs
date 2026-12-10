@@ -44,7 +44,7 @@ export interface CommitInfo {
   branch: string
   message: string
   /** Who made it (LayerFS's `author`, e.g. `dsh_<session>`, `dsh-admin`): null for a Commit made before authors were recorded, and for main's Layers. */
-  author?: string | null
+  caller?: string | null
   at: number | null
   parent: string | null
   merged?: string | null
@@ -73,7 +73,7 @@ export interface CommitDetail { item: CommitInfo, changes: { path: string, kind:
 /** A saved Commit or Layer as the file queries name it; `branch` is where it was saved (unknown stays null). */
 export interface SavedRef { id: string, kind?: 'Commit' | 'Layer' | string, branch?: string | null }
 /** The saved version that last wrote a line (`file.blame`, `commit.diff` with patch). */
-export interface LineOwner { ref: SavedRef, message?: string | null, author?: string | null }
+export interface LineOwner { ref: SavedRef, message?: string | null, caller?: string | null }
 /** How much of a query LayerFS could answer exactly. */
 export interface QueryCoverage { status?: 'complete' | 'partial' | 'unavailable' | string, comparison?: string, reasons?: string[] }
 
@@ -117,7 +117,7 @@ export interface FileRevision {
   kind: 'Added' | 'Modified' | 'Removed' | string
   message?: string | null
   /** Who made the version (its Commit's author), when LayerFS recorded one. */
-  author?: string | null
+  caller?: string | null
   recorded_at?: number | null
   before?: { size?: number } | null
   after?: { size?: number } | null

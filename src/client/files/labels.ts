@@ -18,6 +18,18 @@ export function codeLabels(t: Translate): ReadBlockLabels & DiffBlockLabels {
   }
 }
 
+/**
+ * What a saved version is called: a Layer on main, a merge, a Commit when it
+ * was made with `workspace commit` (LayerFS `via: workspace`: a Workspace's
+ * Commit button, or an agent's commit), else a checkpoint (a file call's own
+ * save, `via: file`, which a session makes after each change).
+ */
+export function savedKindWord(kind: 'layer' | 'checkpoint' | 'merge', via: string | null | undefined, t: Translate): string {
+  if (kind === 'layer') return t('files_layerOnMain')
+  if (kind === 'merge' || via === 'merge') return t('files_merge')
+  return via === 'workspace' ? t('files_commitKind') : t('files_checkpoint')
+}
+
 /** A saved version's title: its message, else what kind of version it is. */
 export function versionTitle(ref: SavedRef | undefined | null, message: string | null | undefined, t: Translate): string {
   if (message) return message

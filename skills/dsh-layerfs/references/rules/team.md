@@ -4,22 +4,22 @@ Part of the `dsh-layerfs` skill. For a main agent with 4 or more subagents build
 once. Read [parallel work](parallel.md) first. Command examples start with the skill's
 line; SDK examples run in a script that imported `layerfs` from `$DSH_LAYERFS_SDK`.
 
-## Slots: 16 Workspaces, the session's own included
+## Slots: 16 Workspaces per Sandbox
 
-Every Sandbox holds 16 Workspaces. The session Sandbox `$SB` is laid out like this;
-for more workers at once, create one Sandbox per lane ([sandbox create](../methods/sandbox.md#sandbox-create)),
-where every slot is for that lane's workers, and remove those Sandboxes when the run
-ends. If `sandbox create` is refused `Failed` or `Unavailable` (host policy), this
-host doesn't allow it: use `$SB` for every lane. `$SB`'s slots:
+Every Sandbox holds 16 Workspaces. The main agent creates the run's Sandbox `$SB`
+([your Sandbox](../../SKILL.md#your-sandbox)) and lays it out like this; for more workers
+at once, create one Sandbox per lane ([sandbox create](../methods/sandbox.md#sandbox-create)),
+where every slot is for that lane's workers. Remove every Sandbox you created when the
+run ends: dsh removes none. If `sandbox create` is refused `Failed` or `Unavailable`
+(host policy), this host doesn't allow it: tell the user. `$SB`'s slots:
 
 | Slots | Holder | Workspace name |
 | --- | --- | --- |
-| 1 | dsh's Workspace `$DSH_LAYERFS_WS` | `main` (never touch) |
 | 1 | main agent: integration and checks | `int` |
 | 1 | spare: a re-mount, a leftover, a fresh verify | — |
-| ≤ 13 | one per building worker | `w-<id>`, such as `w-p1`, `w-x2` |
+| ≤ 14 | one per building worker | `w-<id>`, such as `w-p1`, `w-x2` |
 
-- At most 13 workers hold a Workspace in `$SB` at once. Beyond that, put lanes in
+- At most 14 workers hold a Workspace in `$SB` at once. Beyond that, put lanes in
   Sandboxes of their own, or give further workers work that needs no build (docs, the
   test corpus, review), done with `file` calls.
 - A worker holds at most one Workspace at a time, always named `w-<id>`. As everywhere,
@@ -41,21 +41,20 @@ Keep it in the local working directory (`./team.md`) and update it on every repo
 | --- | --- | --- | --- | --- | --- | --- |
 | p1 | `w-p1-r2` | `w-p1` | `crates/quarry-parser/**` | `12ab…` | building | — |
 
-- Briefs carry exact Branch and Workspace names, created by you before the brief
-  (`branch fork`). Workers never guess names.
+- Briefs carry exact Sandbox, Branch and Workspace names, created by you before the
+  brief (`sandbox create`, `branch fork`). Workers never guess names.
 - One `sandbox get` before each integration and before you report: any Workspace not
   in the ledger is a leftover.
 
 ## The worker's line
 
-A worker never touches dsh's Workspace and never writes `$B`: those belong to the
-session. Keep `$B` quiet during the team run so dsh's checkpoints never conflict with
+A worker never writes `$B`: it belongs to the session. Keep `$B` quiet during the team run so dsh's checkpoints never conflict with
 other `$B` writes. A worker starts every bash call with this line in place of the
 skill's, using the names from its brief:
 
 ```bash
-layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=$DSH_LAYERFS_PROJECT SB=${DSH_LAYERFS_WS%%:*} ME=w-p1 BR=w-p1-r2; ws=$SB:$ME
-layerfs workspace status "$ws" >/dev/null 2>&1 || layerfs workspace mount "$SB" "$BR" --name "$ME" >/dev/null || exit 1
+layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=$DSH_LAYERFS_PROJECT SB=team-quarry ME=w-p1 BR=w-p1-r2; ws=$SB:$ME
+layerfs workspace status "$ws" >/dev/null 2>&1 || layerfs workspace mount "$P" "$BR" --sandbox "$SB" --name "$ME" >/dev/null || exit 1
 trap 'layerfs workspace unmount "$ws" >/dev/null' EXIT          # commit before the call ends
 ```
 
@@ -65,7 +64,7 @@ const st = await layerfs.workspace.status(ws, { detail: true }).catch((e) => {
   if (e.error === "NotFound") return null;
   throw e;
 });
-if (!st) await layerfs.workspace.mount(SB, BR, { name: ME });
+if (!st) await layerfs.workspace.mount(P, BR, { sandbox: SB, name: ME });
 else if (st.branch !== BR) throw new Error(`${ws} is on ${st.branch}, not ${BR}: report it`);
 ```
 

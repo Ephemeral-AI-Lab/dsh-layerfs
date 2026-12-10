@@ -89,9 +89,10 @@ test('a read-only host call adds no receipt and increments the aggregate', async
 test('a tool-origin read adds one receipt; a host poll inside the same tool context does not', async () => {
   // The agent's own command: a receipt built from its tagged call-log line (origin tool).
   const callId = 'call-bash-read'
-  const identity = { origin: 'tool', sessionId: 'commanded', project: 'store/project', turn: 2, toolCallId: callId, scope: P.toolScope('commanded', callId) }
-  const line = { v: 1, at: 1_700_000_000_500, ms: 9, client: 'cli', argv: ['file', 'read', 'store/project', 'dsh.s', '/README.md'], outcome: 'ok', tag: `dsh:commanded:${identity.scope}.0` }
-  const commandRead = P.receiptFromLine(line, identity, `${identity.scope}.0`)
+  const identity = { origin: 'tool', sessionId: 'commanded', project: 'store/project', turn: 2, toolCallId: callId, caller: 'dsh_commanded' }
+  const line = { v: 1, at: 1_700_000_000_500, ms: 9, client: 'cli', argv: ['file', 'read', 'store/project', 'dsh.s', '/README.md'], outcome: 'ok', tag: `${callId}:r0`, caller: 'dsh_commanded' }
+  const commandRead = P.receiptFromLine(line, identity, 'r0')
+  assert.equal(commandRead.caller, 'dsh_commanded')
   assert.equal(commandRead.origin, 'tool')
   assert.equal(P.receiptDisposition(commandRead, 'tool'), 'keep', 'an agent command is history whatever it reads')
   assert.equal(P.receiptDisposition(commandRead, 'host'), 'aggregate', 'the same call made by the host would be a poll')

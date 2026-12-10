@@ -1,6 +1,6 @@
 /* The sidebar's LayerFS project list (docs/specs/layerfs-workspaces.md §4).
    Geometry follows DSH's own Workspaces list (ui-workspace Rows.module.css) so
-   switching views moves nothing: 32px rows, 14px titles, one 16px leading slot,
+   switching views moves nothing: 34px rows, 14px titles, one 16px leading slot,
    session titles aligned under project titles, fills inset by the paint inset. */
 .tree {
   color: var(--dsw-alias-label-primary);
@@ -22,7 +22,7 @@
 .projectRow {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: 34px;
   min-width: 0;
   padding-inline-end: 8px;
   border-inline: var(--dsh-sidebar-paint-inset, 3px) solid transparent;
@@ -100,8 +100,12 @@
   .fold { display: inline-flex; }
 }
 
+.projectRow[data-active] .mark {
+  color: var(--dsw-alias-link);
+}
+
 .arrow {
-  transition: transform 150ms var(--ds-ease-in-out);
+  transition: transform var(--lfs-dur-short) var(--lfs-ease-out);
 }
 
 .arrowOpen {
@@ -144,7 +148,7 @@
    accessibility tree; hover or keyboard focus shows them and gives them room.
    Start, when a machine is stopped, always shows. */
 .projectRow {
-  --hidden: 50px;
+  --hidden: 53px;
 }
 
 .projectRow[data-actions='1'] {
@@ -152,7 +156,7 @@
 }
 
 .projectRow[data-actions='3'] {
-  --hidden: 76px;
+  --hidden: 82px;
 }
 
 .rowActions {
@@ -161,7 +165,8 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  /* DSH: 24px buttons, -4px margins, 13px gap, so 5px between the boxes */
+  gap: 5px;
   margin-inline-start: calc(-1 * var(--hidden));
 }
 
@@ -234,7 +239,8 @@
   margin-top: 2px;
 }
 
-/* a session row and its Archive action, shown on hover or keyboard focus */
+/* A session row's hover controls (Unpin when pinned, then More): the time or
+   state word gives them the row's end, as DSH's session rows do. */
 .sessionItem {
   display: flex;
   align-items: center;
@@ -242,19 +248,79 @@
   padding-inline-end: 6px;
 }
 
-.sessionAction {
+.sessionActions {
   flex: none;
-  opacity: 0;
+  display: none;
+  align-items: center;
+  gap: 5px;
 }
 
-.sessionItem:hover .sessionAction,
-.sessionItem:focus-within .sessionAction {
-  opacity: 1;
+.sessionItem:hover .sessionActions,
+.sessionItem:focus-within .sessionActions,
+.sessionItem[data-menu-open] .sessionActions {
+  display: inline-flex;
+}
+
+.sessionMeta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sessionItem:hover .sessionMeta,
+.sessionItem:focus-within .sessionMeta,
+.sessionItem[data-menu-open] .sessionMeta {
+  display: none;
+}
+
+.sessionTime {
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.runningDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-link);
+}
+
+.pinMark {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sessionMore {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--lf-radius-control);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sessionMenu {
+  color: var(--dsw-alias-label-primary);
+}
+
+.renameDialog {
+  max-width: 420px;
+}
+
+.rowNotice {
+  margin-top: 8px;
+  color: var(--lf-tone-danger-fg);
+  font-size: 12px;
+  line-height: 17px;
 }
 
 .session {
   width: 100%;
-  height: 32px;
+  height: 34px;
   padding-inline-end: 8px;
   border-inline: var(--dsh-sidebar-paint-inset, 3px) solid transparent;
   background-clip: padding-box;
@@ -434,16 +500,17 @@
     height: var(--lfs-tap, 44px);
   }
 
+  .sessionMore,
   .sessionAction {
     height: var(--lfs-tap, 44px);
     min-width: var(--lfs-tap, 44px);
   }
 }
 
-/* A touch screen must not rely on hover to reveal Archive. */
+/* A touch screen must not rely on hover to reach the row menu. */
 @media (hover: none), (max-width: 640px) {
-  .sessionAction {
-    opacity: 1;
+  .sessionActions {
+    display: inline-flex;
   }
 }
 
@@ -467,7 +534,7 @@
 }
 
 .foldRow:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 @media (hover: hover) {
@@ -477,57 +544,12 @@
   }
 }
 
-/* Borrowed from Home's project table: the row's Store kind and machine marks
-   and when its newest session ran, at rest. Hover or keyboard focus swaps them
-   for the row's actions (⚙, ⋯, +). Touch shows the actions, not the marks. */
-.meta {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.marks {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.moreMachines {
-  font-size: 11px;
-  line-height: 16px;
-  margin-inline-start: -1px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.when {
-  min-width: 22px;
-  text-align: end;
-  font-size: 11px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.projectRow:has(:focus-visible) .meta { display: none; }
-
-@media (hover: hover) {
-  .projectRow:hover .meta { display: none; }
-}
-
-@media (hover: none) {
-  .meta { display: none; }
-}
-
-/* A project LayerFS no longer has: dimmed, with a small Removed tag. */
+/* A project LayerFS no longer has: the row is dimmed and says Removed, no pill. */
 .tag {
   flex: none;
-  padding: 4px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
-  font-size: 11px;
-  line-height: 18px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -538,4 +560,30 @@
 
 .projectRow:has(.tag) .mark {
   opacity: 0.55;
+}
+
+/* Search results: the project (or Archived) where a row shows its time; an
+   archived result is greyed, like DSH's archived rows, and keeps Unarchive. */
+.searchMeta {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.searchItem[data-archived] .title {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.searchItem[data-archived] .session {
+  cursor: default;
+}
+
+.searchAction {
+  flex: none;
+  align-self: center;
 }

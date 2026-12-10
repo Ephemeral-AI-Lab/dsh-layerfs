@@ -138,3 +138,31 @@
 :where(.lfTone) :where(code, pre, kbd, samp) {
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
+
+/* Buttons inside our surfaces (pages, Peeks, dialogs, menus): hover and press
+   ease in 120 ms, a press gives a slight 0.98 scale for 80 ms, and every
+   interactive element shows a focus ring on keyboard focus. All in :where(),
+   so any component's own transition, transform or outline still wins; the
+   tokens are 0 ms under reduced motion (ui/motion.css). */
+:where(.lfTone) :where(button) {
+  transition:
+    background-color var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out),
+    border-color var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out),
+    color var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out),
+    box-shadow var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out),
+    transform 80ms var(--lfs-ease-out, ease-out);
+}
+
+:where(.lfTone) :where(button:not(:disabled):not([aria-disabled='true']):not([role='tab']):not([role='menuitem'])):active {
+  transform: scale(0.98);
+}
+
+:where(.lfTone) :where(button, a[href], [role='button'], [role='tab'], [role='row'][tabindex], summary, [tabindex='0']):focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.lfTone) :where(button) { transition: none; }
+  :where(.lfTone) :where(button):active { transform: none; }
+}

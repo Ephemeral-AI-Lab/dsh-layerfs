@@ -77,18 +77,23 @@ export function savedFields(argv: readonly string[], result: any): { kind?: stri
 }
 
 /**
- * One receipt id and its tag `dsh:<sessionId>:<receiptId>`. The id is
- * `<scope>.<random>` inside a tool call (scope names the call) and `<random>`
- * otherwise. The random part shrinks to keep the tag within 128 bytes; a tag
- * that still does not fit, or holds control characters, is left out.
+ * One receipt id and its tag `<step>:<receiptId>`, where `step` is the DSH
+ * tool call id or `host.<kind>`. The random part shrinks to keep the tag
+ * within 128 bytes; a tag that still does not fit, or holds control
+ * characters, is left out.
  */
-export function makeReceipt(sessionId: string, scope: string | undefined, random: string): { id: string, tag?: string } {
-  const prefix = `dsh:${sessionId}:${scope ? `${scope}.` : ''}`
+export function makeReceipt(step: string | undefined, random: string): { id: string, tag?: string } {
+  const fallback = random.slice(0, 32) || '0'
+  if (!step) return { id: fallback }
+  const prefix = `${step}:`
   const room = 128 - Buffer.byteLength(prefix, 'utf8')
-  const id = `${scope ? `${scope}.` : ''}${random.slice(0, Math.max(8, Math.min(random.length, room)))}`
-  const tag = `dsh:${sessionId}:${id}`
+  // A receipt id shorter than eight hex characters is not unique enough to be
+  // useful; a step leaving no room for one makes the call untagged.
+  if (room < 8) return { id: fallback }
+  const id = random.slice(0, Math.max(0, Math.min(random.length, room))) || fallback
+  const tag = `${prefix}${id}`
   // eslint-disable-next-line no-control-regex
-  return Buffer.byteLength(tag, 'utf8') <= 128 && !/[\u0000-\u001f\u007f]/.test(tag) ? { id, tag } : { id }
+  return Buffer.byteLength(tag, 'utf8') <= 128 && !/[\u0000-\u001f\u007f]/.test(tag) ? { id, tag } : { id: fallback }
 }
 
 /**

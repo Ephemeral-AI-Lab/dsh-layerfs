@@ -27,6 +27,9 @@ await build({
   jsx: 'automatic', loader: { '.module.css': 'local-css', '.css': 'css' }, plugins: [miniReact],
 })
 const M = await import(pathToFileURL(join(out, 'suspend-guard.mjs')).href)
+
+/** The Machines share registerViews hands the Workspaces tab (its pane and Mount form read it). */
+const MACHINES = { face: { hooks: {} }, t: (key) => key }
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const STOCK = '@deepseek-ai/dsh-client-ui-trajectory'
@@ -59,7 +62,7 @@ async function viewsOf(entries) {
   M.registerViews(harness.ctx, {
     op: async (op) => (op === 'sessions.places' ? { places: { 'session-1': { project: 'proj' } } } : {}),
     onEvent: () => () => {},
-  })
+  }, MACHINES)
   const header = harness.registrations.find((r) => r.options.name === 'conversation.session.header.actions')
   header.options.inject('session-1').report('session-1')
   await wait(800)

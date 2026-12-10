@@ -2,20 +2,24 @@
  * One Workspace as a terminal: a head (name, branch, mount path, maximize,
  * ⋯ and ×), the transcript of the commands this host ran there, and a prompt
  * line. Enter sends exactly the typed line to `workspace.exec` through
- * POST /api/workspaces/<ws>/commands; output appears when the command ends.
+ * POST /api/workspaces/<ws>/commands; output appears when the command ends
+ * (LayerFS 2.0 answers it then, never live), which a running row says.
  * × closes at once, with no confirmation: it unmounts with discard and force,
  * so uncommitted changes are dropped and running commands are cancelled
  * (docs/specs/sandbox-terminals.md).
  *
  * `layout="ide"` (the Workspaces tab's editor side): the head becomes the
- * Workspace's strip, its name, Branch and path with icon buttons (Commit,
- * Files, Copy path, Close), over a row of figure chips (running, changes,
- * write layer, CPU, memory); the pane fills its column.
+ * Workspace's strip, its name and Branch with Commit, ⋯ (Files, Copy path)
+ * and Close, over its tabs; under the command box a status bar holds the
+ * figures (running, write layer, CPU, memory) and the mount path. Each
+ * command is a block (ui/CommandBlock.tsx); the box takes several lines
+ * (Shift+Enter), earlier lines (↑, Ctrl+R) and path completion (Tab).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCheckOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconFolderCloseRegular, IconFullscreenOutlineRegular, Input, MenuItemButton, Modal, Tooltip,
+  Button, IconBranchOutlineRegular, IconCheckOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconFolderCloseRegular, IconFullscreenOutlineRegular, IconQuestionOutlineRegular,
+  IconRefreshOutlineRegular, Input, MenuItemButton, Modal, Tooltip, useDismissOnOutsidePointer,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc } from '../api.ts'
@@ -23,11 +27,20 @@ import { bytes, shortId } from '../files/format.ts'
 import { MoreMenu, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { sessionParts } from '../logs/session-words.ts'
-import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceMemory, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo } from './model.ts'
-import { duration, historyStep, mountLabel, paneStore, transcript, type Row } from './terminal.ts'
+import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceMemory, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo, type WorkspaceStatus } from './model.ts'
+import { completions, completionTarget, duration, historyMatches, historyStep, mountLabel, onFirstLine, onLastLine, paneStore, sharedStart, transcript, type Row } from './terminal.ts'
+import { CommandBlock, joinStreams } from '../ui/CommandBlock.tsx'
+import { useQuery } from '../ui/use-query.ts'
+import { OTHER_AGENT, useAgentCommands, type AgentCommand } from '../views/command-items.ts'
+import { isSessionWorkspace } from '../views/model.ts'
+import { AgentCommandBlock } from '../views/AgentCommandBlock.tsx'
+import { useWorkspaceCalls } from './workspace-calls.ts'
 import { cpuWords, latestRate, type UsageTrack } from './workspace-usage.ts'
 import { WorkspaceChanges } from './WorkspaceChanges.tsx'
 import { WorkspaceFiles } from './WorkspaceFiles.tsx'
+import { busyLabel } from './BusyLabel.tsx'
+import { laneColor } from '../views/lanes.ts'
+import { branchLabel as branchWords } from '../files/labels.ts'
 
 /** The tabs of a Workspace in the IDE: its terminal, what is uncommitted, its files. */
 const WORKSPACE_VIEWS = ['terminal', 'changes', 'files'] as const
@@ -47,6 +60,25 @@ function askedWorkspaceView(sandbox: string, ws: string): WorkspaceView | null {
 import css from './terminal.module.css'
 
 const POLL_MS = 1500
+/** Lines an empty terminal offers to run. */
+const STARTERS = ['ls -la', 'pwd', 'df -h .'] as const
+/** The tallest the command box grows, in lines. */
+const INPUT_LINES = 6
+/** The keys the ? panel lists: the keys, then the dictionary key of what they do. */
+const SHORTCUTS = [
+  ['↵', 'termKeyRun'], ['⇧ ↵', 'termKeyNewline'], ['↑ ↓', 'termKeyHistory'], ['⌃ R', 'termKeySearch'],
+  ['⇥', 'termKeyComplete'], ['⌃ C', 'termKeyCancel'], ['⌃ L', 'termKeyClear'],
+] as const
+
+/** How long a button's success word stays (Committed, Copied). */
+const DONE_MS = 1200
+/** Whose commands the transcript shows. */
+const FILTERS = ['all', 'agents', 'mine'] as const
+type Filter = typeof FILTERS[number]
+const FILTER_LABEL = { all: 'termShowAll', agents: 'termShowAgents', mine: 'termShowMine' } as const
+
+/** What the list over the command box offers: earlier lines (Ctrl+R) or the paths Tab can complete. */
+type Suggest = { kind: 'history', index: number } | { kind: 'paths', index: number, items: { label: string, value: string }[] }
 /** How close to the bottom (px) still counts as following the output. */
 const STICK_PX = 24
 
@@ -69,6 +101,43 @@ export interface TerminalPaneProps {
   onOpenFiles?: (() => void) | undefined
   /** ide: the Workspace's CPU track, for the CPU chip. */
   track?: UsageTrack | undefined
+  /** When it was mounted (the project page knows): the agents' commands start there. */
+  mountedAt?: number | null | undefined
+  /** An agent's name when the page knows a better one than the log's (a subagent's label). */
+  agentName?: ((id: string) => string | undefined) | undefined
+  /** ide: more entries for the ⋯ menu (the project page's Open on machine page). */
+  moreItems?: ((dismiss: () => void) => ReactNode) | undefined
+  /** A session Branch (`dsh.<hex>`) by its chat's title (views/branch-label.ts). */
+  branchName?: ((branch: string) => string | undefined) | undefined
+  /** ide: the uncommitted count once known (the Workspaces list shows it on the Workspace's card). */
+  onCount?: ((n: number) => void) | undefined
+}
+
+/**
+ * Which keys just appeared: those seen in the first reads (`SETTLE_MS` after
+ * mount) are old; any later one is fresh (its block fades in, with a brief
+ * highlight) and stays so.
+ */
+function useFresh(keys: readonly string[]): (key: string) => boolean {
+  const born = useRef(Date.now())
+  const known = useRef(new Set<string>())
+  const fresh = useRef(new Set<string>())
+  const settled = Date.now() - born.current > SETTLE_MS
+  for (const k of keys) {
+    if (known.current.has(k)) continue
+    known.current.add(k)
+    if (settled) fresh.current.add(k)
+  }
+  return (k) => fresh.current.has(k)
+}
+const SETTLE_MS = 2500
+
+/** A word that shows for `DONE_MS` after `flash()` (a button's Committed, Copied). */
+function useFlash(): [boolean, () => void] {
+  const [on, setOn] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return [on, () => { setOn(true); clearTimeout(timer.current); timer.current = setTimeout(() => setOn(false), DONE_MS) }]
 }
 
 /** One Workspace's commands, newest first, polled while one runs and read again on its events. */
@@ -101,7 +170,7 @@ function useTick(on: boolean): number {
   return on ? now : Date.now()
 }
 
-export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track }: TerminalPaneProps): ReactNode {
+export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount }: TerminalPaneProps): ReactNode {
   const { t, tw, api, refusal, logsT } = useMachinesContext()
   const log = useWorkspaceLog(ws.ws)
   const pane = useSyncExternalStore(paneStore.subscribe, () => paneStore.get(ws.ws))
@@ -109,6 +178,9 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   const [notice, setNotice] = useState<{ text: string, tone?: 'error' } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [committing, setCommitting] = useState(false)
+  const [committed, flashCommitted] = useFlash()
+  const [copied, flashCopied] = useFlash()
+  const [cancelling, setCancelling] = useState(false)
   // the Workspace's tabs (ide layout): its terminal, what is uncommitted, its files; the terminal unless another page asked for one
   const [view, setView] = useState<WorkspaceView>(() => (layout === 'ide' ? askedWorkspaceView(sandbox, ws.ws) ?? 'terminal' : 'terminal'))
   // the ask is answered once: the next visit shows the terminal again
@@ -124,11 +196,18 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     setView(WORKSPACE_VIEWS[next]!)
     document.getElementById(`lfs-ws-tab-${ws.ws}-${WORKSPACE_VIEWS[next]}`)?.focus()
   }
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const [suggest, setSuggest] = useState<Suggest | null>(null)
+  const [keysOpen, setKeysOpen] = useState(false)
+  const keysRoot = useRef<HTMLDivElement>(null)
+  useDismissOnOutsidePointer(keysRoot, keysOpen, setKeysOpen)
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [behind, setBehind] = useState(false)
-  const entries = log.items ?? []
+  // a log older than this mount belongs to an earlier Workspace of the same name (a Sandbox removed and made
+  // again outside this host keeps its old log): never shown as this one's
+  const since = mountedAt ?? ws.mountedAt ?? null
+  const entries = since == null ? log.items ?? [] : (log.items ?? []).filter((e) => e.startedAt >= since - 1000)
   const running = entries.find((e) => e.state === 'running') ?? null
   const busy = starting || !!running
   // commands LayerFS says run here that this pane did not start: by the exact exec ids of its own log, never by an id's prefix
@@ -153,7 +232,34 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   const changesTick = `${entries.filter((e) => e.state !== 'running').length}:${ws.dirty?.entries ?? ''}:${ws.dirty?.inodes ?? ''}:${notice?.text ?? ''}`
   const name = workspaceName(ws)
   const label = mountLabel(ws.path)
-  const prompt = ws.name ? `${ws.name}:${label}` : label
+  // the prompt's folder: each line starts in the Workspace's own folder
+  const folder = `~/${ws.path.replace(/\/+$/, '').split('/').pop() || name}`
+  const branchText = ws.branch ? branchName?.(ws.branch) ?? branchWords(ws.branch, t as unknown as Parameters<typeof branchWords>[1]) : ''
+  // the uncommitted count: the Sandbox read's, else (a LayerFS that does not report it there) `workspace status`,
+  // read once and again only when something moved (a command ended, a commit): no polling
+  const statusRead = useQuery(() => api.call<WorkspaceStatus>('GET', `/api/workspaces/${enc(ws.ws)}/status`), [api, ws.ws],
+    { refresh: [changesTick], cache: `ws-status:${ws.ws}`, enabled: layout === 'ide' && ws.dirty == null && !isSessionWorkspace(ws.ws) && canRun })
+  const changedN = ws.dirty != null ? (overlayDirty(ws.dirty) ? overlayCount(ws.dirty) : 0)
+    : statusRead.data ? statusRead.data.changes_count ?? statusRead.data.changes.length : 0
+  const changedKnown = ws.dirty != null || !!statusRead.data
+  useEffect(() => { if (changedKnown) onCount?.(changedN) }, [changedKnown, changedN, onCount])
+  // dsh's own Workspace of a project session records checkpoints: it is shown, nobody types in it
+  const own = isSessionWorkspace(ws.ws)
+
+  // what the agents ran here, with the commands typed in this terminal, one timeline
+  const calls = useWorkspaceCalls(api, sandbox, ws.ws, mountedAt)
+  const agentItems = useAgentCommands(api, calls.events, ws.name ?? name).filter((i) => i.at > pane.clearedAt)
+  const [filter, setFilter] = useState<Filter>('all')
+  const whoOf = (agent: string) => agentName?.(agent) ?? calls.titles.get(agent)
+    ?? (agent === OTHER_AGENT ? t('alsoByOther') : t('alsoBySession', { name: agent.replace(/^session-/, '').slice(0, 8) }))
+  // one stable hue per agent name, the same as the Workspaces list draws it
+  const laneOf = (agent: string) => laneColor(whoOf(agent))
+  // blocks that appear while the pane is shown fade in; a command that ends while shown is fresh again (its result chip lands)
+  const isFresh = useFresh([...rows.map((r) => `${r.id}:${r.state}`), ...agentItems.map((i) => i.key)])
+  const timeline: ({ kind: 'mine', at: number, row: Row } | { kind: 'agent', at: number, item: AgentCommand })[] = [
+    ...(filter === 'agents' ? [] : rows.map((row) => ({ kind: 'mine' as const, at: row.at, row }))),
+    ...(filter === 'mine' ? [] : agentItems.map((item) => ({ kind: 'agent' as const, at: item.at, item }))),
+  ].sort((a, b) => a.at - b.at)
 
   // a command that ended: tell the page (the Workspace may have changed) and screen readers
   const seen = useRef<Map<string, string> | null>(null)
@@ -177,7 +283,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     const el = scroller.current
     if (!el) return
     if (stick.current) { el.scrollTop = el.scrollHeight; setBehind(false) } else setBehind(true)
-  }, [rows.length, running?.stdoutBytes, running?.stderrBytes, entries[0]?.state])
+  }, [timeline.length, running?.stdoutBytes, running?.stderrBytes, entries[0]?.state, agentItems.filter((i) => !i.loading).length])
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
@@ -192,15 +298,31 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   }
 
   useEffect(() => { if (active) input.current?.focus({ preventScroll: true }) }, [active])
+  // "/" focuses the command line while this terminal shows and nothing else takes typing (DSH keeps ⌘K for its search)
+  useEffect(() => {
+    const onSlash = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      const box = input.current
+      if (!box || !box.offsetParent) return
+      const at = e.target as HTMLElement | null
+      if (at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      e.preventDefault()
+      box.focus({ preventScroll: true })
+    }
+    document.addEventListener('keydown', onSlash)
+    return () => document.removeEventListener('keydown', onSlash)
+  }, [])
 
-  const run = async () => {
-    const line = pane.draft
+  /** Run the typed line, or `again` (Run again, a starter) leaving the draft alone. */
+  const run = async (again?: string) => {
+    const line = again ?? pane.draft
     if (!line.trim() || busy || !canRun) return
     setStarting(true); setError(null); setNotice(null)
     stick.current = true
     try {
       await api.call('POST', `/api/workspaces/${enc(ws.ws)}/commands`, { command: line })
-      paneStore.patch(ws.ws, { draft: '', cursor: -1 })
+      if (again === undefined) paneStore.patch(ws.ws, { draft: '', cursor: -1 })
       log.reload()
     } catch (e) {
       setError(e)
@@ -208,19 +330,65 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     } finally { setStarting(false) }
   }
   const cancel = () => {
-    if (!running) return
-    api.call('POST', `/api/workspaces/${enc(ws.ws)}/cancel`, { id: running.id }).then(log.reload, setError)
+    if (!running || cancelling) return
+    setCancelling(true)
+    api.call('POST', `/api/workspaces/${enc(ws.ws)}/cancel`, { id: running.id }).then(log.reload, setError).finally(() => setCancelling(false))
   }
   const history = entries.map((e) => e.command)
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+  const matches = suggest?.kind === 'history' ? historyMatches(history, pane.draft) : []
+  const options = suggest?.kind === 'paths' ? suggest.items : matches.map((c) => ({ label: c, value: c }))
+  const accept = (value: string | undefined) => {
+    setSuggest(null)
+    if (value !== undefined) paneStore.patch(ws.ws, { draft: value, cursor: -1 })
+  }
+
+  // Tab: the folders and files the last word can name, read once per folder until the Workspace changes
+  const listings = useRef(new Map<string, Promise<{ name: string, type: string, change?: string | null }[]>>())
+  const listed = useRef('')
+  const complete = async () => {
+    const draft = pane.draft
+    const target = completionTarget(draft)
+    if (!target || !ws.project) return
+    const fresh = `${ws.ws}:${entries.filter((x) => x.state !== 'running').length}:${ws.dirty?.entries ?? ''}`
+    if (listed.current !== fresh) { listed.current = fresh; listings.current.clear() }
+    let listing = listings.current.get(target.dir)
+    if (!listing) {
+      listing = api.call<{ items?: { name: string, type: string, change?: string | null }[] }>('GET', `/api/workspaces/${enc(ws.ws)}/files?path=${enc(target.dir)}&project=${enc(ws.project)}&branch=${enc(ws.branch)}${ws.base ? `&at=${enc(ws.base)}` : ''}`)
+        .then((r) => r.items ?? [], () => [])
+      listings.current.set(target.dir, listing)
+    }
+    const words = completions(target, await listing)
+    if (!words.length || paneStore.get(ws.ws).draft !== draft) return
+    if (words.length === 1) { paneStore.patch(ws.ws, { draft: `${target.head}${words[0]}${words[0]!.endsWith('/') ? '' : ' '}`, cursor: -1 }); return }
+    const shared = sharedStart(words)
+    if (shared.length > target.base.length + target.prefix.length) paneStore.patch(ws.ws, { draft: target.head + shared, cursor: -1 })
+    setSuggest({ kind: 'paths', index: 0, items: words.map((w) => ({ label: w.slice(target.base.length), value: target.head + w })) })
+  }
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const box = e.currentTarget
+    if (suggest) {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        const n = options.length
+        if (n) setSuggest({ ...suggest, index: (suggest.index + (e.key === 'ArrowUp' ? 1 : -1) + n) % n })
+        return
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) { e.preventDefault(); accept(options[suggest.index]?.value); return }
+      if (e.key === 'Escape') { e.preventDefault(); setSuggest(null); return }
+      if (e.ctrlKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); if (options.length) setSuggest({ ...suggest, index: (suggest.index + 1) % options.length }); return }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) { e.preventDefault(); void run(); return }
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey) {
+    const caret = box.selectionStart ?? 0
+    if (!e.altKey && ((e.key === 'ArrowUp' && onFirstLine(pane.draft, caret)) || (e.key === 'ArrowDown' && onLastLine(pane.draft, caret)))) {
       e.preventDefault()
       const saved = pane.cursor < 0 ? pane.draft : pane.saved
       const step = historyStep(history, pane.cursor, e.key === 'ArrowUp' ? -1 : 1, saved)
       paneStore.patch(ws.ws, { cursor: step.cursor, draft: step.text, saved })
       return
     }
+    if (e.ctrlKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); setSuggest({ kind: 'history', index: 0 }); return }
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && caret === pane.draft.length && completionTarget(pane.draft)) { e.preventDefault(); void complete(); return }
     if (e.ctrlKey && (e.key === 'c' || e.key === 'C')) {
       const target = e.currentTarget
       const selected = target.selectionStart !== target.selectionEnd || !!window.getSelection()?.toString()
@@ -228,7 +396,9 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
       return
     }
     if (e.ctrlKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); paneStore.patch(ws.ws, { clearedAt: Date.now() }); setNotice(null); return }
-    if (e.key === 'Escape' && maximized) { e.preventDefault(); onMaximize() }
+    if (e.key === 'Escape' && maximized) { e.preventDefault(); onMaximize(); return }
+    // Esc clears the command line (its text stays in ↑ only if it was run)
+    if (e.key === 'Escape' && pane.draft) { e.preventDefault(); paneStore.patch(ws.ws, { draft: '', cursor: -1 }) }
   }
 
   /** × : unmount now, dropping uncommitted changes and cancelling commands (no confirmation). */
@@ -249,6 +419,25 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   // the terminal: what else runs here, the transcript, and the prompt (beside the Changes panel when it is open)
   const terminal = (
     <>
+      <div ref={scroller} className={css.scroll} onScroll={onScroll} role="log" aria-live="off" tabIndex={0}>
+        {rows.length === 0 && agentItems.length === 0 && !notice && log.items && canRun && !own ? (
+          <div className={css.starter} data-term-starter>
+            <p className={css.starterText}>{t('termEmptyHint')}</p>
+            <div className={css.starterChips}>
+              {STARTERS.map((c) => <button key={c} type="button" className={css.starterChip} onMouseUp={(e) => e.stopPropagation()} onClick={() => void run(c)}>{c}</button>)}
+            </div>
+          </div>
+        ) : null}
+        {timeline.map((x) => x.kind === 'mine'
+          ? <TranscriptRow key={x.row.id} row={x.row} who={agentItems.length ? t('termYou') : undefined} canRerun={canRun && !busy && !own} onRerun={() => void run(x.row.command)} onCancel={cancel} cancelling={cancelling} fresh={isFresh(`${x.row.id}:${x.row.state}`)} />
+          : <AgentCommandBlock key={x.item.key} item={x.item} t={t} who={whoOf(x.item.agent)} lane={laneOf(x.item.agent)} notKept={t('termCommandNotKept')} loading={t('termLoadingOutput')} fresh={isFresh(x.item.key)}
+              actions={x.item.typed && !own ? <RerunButton disabled={!canRun || busy} onRerun={() => void run(x.item.typed!)} /> : undefined} />)}
+        {notice && <div key={notice.text} className={clsx(css.line, css.notice, notice.tone === 'error' ? css.err : css.meta)} data-tone={notice.tone ?? 'ok'}>{notice.tone !== 'error' && <IconCheckOutlineRegular size={12} />}{notice.text}</div>}
+        {log.error != null && !log.items && <Refusal error={log.error} labels={refusal} compact />}
+      </div>
+      {behind && <button type="button" className={css.jump} onClick={toBottom}>↓ {t('termJump')}</button>}
+
+      {error != null && <div className={css.errorRow}><Refusal error={error} labels={refusal} compact /></div>}
       {others.length > 0 && (
         // view-only (layerfs-project#178 D3): this page cancels only the commands it started
         <div className={css.also} data-also-running={others.length} title={[t('alsoViewOnly'), ...(others.length > 1 ? others.map(alsoLine) : [])].join('\n')}>
@@ -257,25 +446,65 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
           {others.length > 1 && <span className={css.alsoMore}>{t('alsoRunningMore', { n: String(others.length - 1) })}</span>}
         </div>
       )}
-
-      <div ref={scroller} className={css.scroll} onScroll={onScroll} role="log" aria-live="off" tabIndex={0}>
-        {rows.map((row) => <TranscriptRow key={row.id} row={row} prompt={prompt} />)}
-        {notice && <div className={clsx(css.line, notice.tone === 'error' ? css.err : css.meta)}>{notice.text}</div>}
-        {log.error != null && !log.items && <Refusal error={log.error} labels={refusal} compact />}
-      </div>
-      {behind && <button type="button" className={css.jump} onClick={toBottom}>↓ {t('termJump')}</button>}
-
-      {error != null && <div className={css.errorRow}><Refusal error={error} labels={refusal} compact /></div>}
-      {canRun
+      {own ? <div className={clsx(css.promptRow, css.offline)} data-term-own>{t('termOwnWorkspace')}</div>
+        : canRun
         ? (
-          <label className={css.promptRow}>
-            <span className={css.prompt}>{prompt} <span className={css.dollar}>$</span></span>
-            <input ref={input} data-term-input className={css.input} value={pane.draft} spellCheck={false} autoComplete="off" autoCapitalize="off"
-              aria-label={t('termInputLabel', { name })} onKeyDown={onKey}
-              onChange={(e) => paneStore.patch(ws.ws, { draft: e.target.value, cursor: -1 })} />
-          </label>
+          <div className={css.promptRow}>
+            {suggest ? (
+              <div className={css.suggest} role="listbox" id={`lfs-term-suggest-${ws.ws}`} aria-label={suggest.kind === 'history' ? t('termSearchLabel') : t('termCompleteLabel')}
+                onMouseUp={(e) => e.stopPropagation()}>
+                <div className={css.suggestHead}>{suggest.kind === 'history' ? t('termSearchLabel') : t('termCompleteLabel')}</div>
+                {options.length === 0 ? <div className={css.suggestEmpty}>{t('termSearchNone')}</div> : [...options].reverse().map((o) => {
+                  const i = options.indexOf(o)
+                  return (
+                    <div key={o.value} role="option" id={`lfs-term-opt-${ws.ws}-${i}`} aria-selected={i === suggest.index} className={css.suggestItem}
+                      onMouseDown={(e) => { e.preventDefault(); accept(o.value) }}>{o.label}</div>
+                  )
+                })}
+              </div>
+            ) : null}
+            <span className={css.cwd} aria-hidden="true" title={ws.path}>{folder}</span>
+            <span className={css.dollar} aria-hidden="true">$</span>
+            <textarea ref={input} data-term-input className={css.input} value={pane.draft} rows={Math.min(INPUT_LINES, pane.draft.split('\n').length)}
+              spellCheck={false} autoComplete="off" autoCapitalize="off" aria-label={t('termInputLabel', { name })} placeholder={t('termPlaceholder')}
+              aria-autocomplete="list" aria-expanded={!!suggest} aria-controls={suggest ? `lfs-term-suggest-${ws.ws}` : undefined}
+              aria-activedescendant={suggest && options.length ? `lfs-term-opt-${ws.ws}-${suggest.index}` : undefined}
+              onKeyDown={onKey} onBlur={() => setSuggest(null)}
+              onChange={(e) => { if (suggest?.kind === 'paths') setSuggest(null); else if (suggest) setSuggest({ ...suggest, index: 0 }); paneStore.patch(ws.ws, { draft: e.target.value, cursor: -1 }) }} />
+            <div className={css.keys} ref={keysRoot} onMouseUp={(e) => e.stopPropagation()}>
+              <Tooltip label={t('termKeys')} disabled={keysOpen}>
+                <Button size="sm" className={css.iconButton} aria-label={t('termKeys')} aria-expanded={keysOpen} icon={<IconQuestionOutlineRegular size={14} />}
+                  onClick={() => setKeysOpen((v) => !v)} />
+              </Tooltip>
+              {keysOpen ? (
+                <div className={css.keysPanel} role="dialog" aria-label={t('termKeys')}>
+                  <dl className={css.keysList}>
+                    {SHORTCUTS.map(([keys, what]) => (
+                      <div key={what} className={css.keysRow}><dt>{keys.split(' ').map((k) => <kbd key={k} className={css.kbd}>{k}</kbd>)}</dt><dd>{t(what)}</dd></div>
+                    ))}
+                  </dl>
+                </div>
+              ) : null}
+            </div>
+          </div>
         )
         : <div className={clsx(css.promptRow, css.offline)}>{t('termOffline')}</div>}
+      {layout === 'ide' ? (
+        <div className={css.statusBar} data-term-status>
+          {busy
+            ? <span className={css.status} data-tone="active" data-chip="running"><StatusDot state="ongoing" size={7} /><span className={css.statusText}>{running ? running.command : t('wsCardIdle')}</span></span>
+            // a command another client started (an agent's CLI call): named, with who started it, never "Idle"
+            : others.length > 0
+              ? <span className={css.status} data-tone="active" data-chip="running-other" title={[t('alsoViewOnly'), ...others.map(alsoLine)].join('\n')}><StatusDot state="ongoing" size={7} /><span className={css.statusText}>{otherChip(others[0]!)}{others.length > 1 ? ` ${t('alsoRunningMore', { n: String(others.length - 1) })}` : ''}</span></span>
+              : <span className={css.status} data-chip="idle">{t('wsCardIdle')}</span>}
+          {cpuWords(latestRate(track)) != null && <span className={css.status} data-chip="cpu"><span className={css.statusKey}>{t('wsCardCpu')}</span>{t('wsCardCpuValue', { n: cpuWords(latestRate(track))! })}</span>}
+          {memory && <span className={css.status} data-chip="memory" title={memory.cache != null ? t('wsCardMemoryTip', { programs: bytes(memory.programs), cache: bytes(memory.cache) }) : undefined}><span className={css.statusKey}>{t('wsCardMemory')}</span>{bytes(memory.programs)}</span>}
+          <span className={css.spacer} />
+          {copied ? <span className={css.copied} role="status" data-copied><IconCheckOutlineRegular size={12} />{t('termPathCopied')}</span> : null}
+          <span className={css.statusPath} title={ws.path}>{label}</span>
+          <span className={css.statusHint}>{t('termCdHint')}</span>
+        </div>
+      ) : null}
     </>
   )
 
@@ -286,32 +515,48 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
         <header className={css.ideHead} data-ws-strip={ws.ws}>
           <div className={css.ideTitle}>
             <span className={css.ideName} title={ws.ws}>{name}</span>
-            {ws.branch && <span className={css.ideBranch} title={ws.branch}>{ws.branch}</span>}
-            <span className={css.path} title={ws.path}>{label}</span>
+            {ws.branch && (
+              <span className={css.ideBranch} title={t('wsBranchChipTip', { branch: ws.branch })} data-ws-branch={ws.branch}>
+                <IconBranchOutlineRegular size={12} /><span className={css.ideBranchText}>{branchText}</span>
+              </span>
+            )}
             <span className={css.spacer} />
-            <Button size="sm" variant="outline" icon={<IconCheckOutlineRegular size={13} />} disabled={!canRun} aria-label={t('termCommit')} data-ws-commit
-              onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{t('termCommit')}</span></Button>
-            {onOpenFiles && (
-              <Tooltip label={t('wsCardFiles')}>
-                <Button size="sm" className={css.iconButton} aria-label={t('wsCardFiles')} icon={<IconFolderCloseRegular size={14} />}
-                  onClick={(e) => { e.stopPropagation(); onOpenFiles() }} />
+            {typeof ws.overlayBytes === 'number' && <span className={css.ideStat} data-chip="overlay" title={overlayTip}><span className={css.statusKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
+            {!own && (ws.pendingMerge || changedN > 0) && (
+              <button type="button" className={css.ideChanged} data-ws-changed={ws.pendingMerge ? '!' : changedN} title={changes ? tw(changes) : undefined}
+                onClick={(e) => { e.stopPropagation(); setView('changes') }}>{ws.pendingMerge ? t('wsMergeWaitingShort') : t('wsChangedCount', { n: String(changedN) })}</button>
+            )}
+            {!own && (
+              <Tooltip label={!canRun ? t('termCommitWhyOffline') : committed ? t('termCommittedShort') : changedN > 0 ? t('termCommitTip', { n: String(changedN) }) : changedKnown ? t('termCommitNothingTip') : t('termCommitUnknownTip')} portal>
+                <span className={css.btnWrap}>
+                  {/* a clean Workspace has nothing to commit: the press only said "Committed" and dropped the message (2026-12-11) */}
+                  <Button size="sm" variant={changedN > 0 && !committed ? 'primary' : 'outline'} className={clsx(css.press, committed && css.done)} icon={<IconCheckOutlineRegular size={13} />} disabled={!canRun || (changedKnown && changedN === 0 && !committed)} aria-label={committed ? t('termCommittedShort') : t('termCommit')} data-ws-commit={committed ? 'done' : changedN > 0 ? 'changes' : 'clean'}
+                    onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{committed ? t('termCommittedShort') : t('termCommit')}</span></Button>
+                </span>
               </Tooltip>
             )}
-            <Tooltip label={t('termCopyPath')}>
-              <Button size="sm" className={css.iconButton} aria-label={t('termCopyPath')} icon={<IconCopyOutlineRegular size={14} />}
-                onClick={(e) => { e.stopPropagation(); void navigator.clipboard?.writeText(ws.path) }} />
-            </Tooltip>
-            <Tooltip label={t('termClose', { name })}>
-              <Button size="sm" className={css.iconButton} aria-label={t('termClose', { name })} disabled={!canRun}
-                icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
-            </Tooltip>
+            <MoreMenu label={t('termMore', { name })} className={css.iconButton}>
+              {(dismiss) => (
+                <>
+                  {onOpenFiles && <MenuItemButton icon={<IconFolderCloseRegular size={14} />} onSelect={() => { dismiss(); onOpenFiles() }}>{t('wsCardFiles')}</MenuItemButton>}
+                  <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { dismiss(); void navigator.clipboard?.writeText(ws.path).then(() => { flashCopied(); onAnnounce(t('termPathCopied')) }) }}>{t('termCopyPath')}</MenuItemButton>
+                  {moreItems?.(dismiss)}
+                </>
+              )}
+            </MoreMenu>
+            {!own && (
+              <Tooltip label={t('termClose', { name })}>
+                <Button size="sm" className={css.iconButton} aria-label={t('termClose', { name })} disabled={!canRun}
+                  icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); void close() }} />
+              </Tooltip>
+            )}
           </div>
           <div className={css.ideBar}>
           <div className={css.ideTabs} role="tablist" aria-label={t('wsViews', { name })}>
             {WORKSPACE_VIEWS.map((key) => {
               const on = view === key
               // the Changes tab's count: the overlay's, a ! while a merge is pending, none when LayerFS does not report it (the host's)
-              const count = key === 'changes' ? (ws.pendingMerge ? '!' : ws.dirty != null && overlayDirty(ws.dirty) ? String(overlayCount(ws.dirty)) : null) : null
+              const count = key === 'changes' ? (ws.pendingMerge ? '!' : changedN > 0 ? String(changedN) : null) : null
               const tip = key === 'changes' ? [t(VIEW_LABEL[key]), count, changes && tw(changes)].filter(Boolean).join(' · ') : ''
               return (
                 <Tooltip key={key} label={tip} disabled={!count && !changes || key !== 'changes'} side="bottom" delayMs={160} portal>
@@ -319,22 +564,20 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
                     className={css.ideTab} data-ws-tab={key} aria-label={tip || undefined}
                     onClick={(e) => { e.stopPropagation(); setView(key) }} onKeyDown={tabKeys}>
                     {t(VIEW_LABEL[key])}
+                    {count ? <span className={css.ideTabCount} data-tone={count === '!' ? 'warning' : undefined}>{count}</span> : null}
                   </button>
                 </Tooltip>
               )
             })}
           </div>
-          <div className={css.ideChips}>
-            {busy
-              ? <span className={css.chip} data-tone="active" data-chip="running"><StatusDot state="ongoing" size={7} />{running ? running.command : t('wsCardIdle')}</span>
-              // a command another client started (an agent's CLI call): named, with who started it, never "Idle"
-              : others.length > 0
-                ? <span className={css.chip} data-tone="active" data-chip="running-other" title={[t('alsoViewOnly'), ...others.map(alsoLine)].join('\n')}><StatusDot state="ongoing" size={7} />{otherChip(others[0]!)}{others.length > 1 ? ` ${t('alsoRunningMore', { n: String(others.length - 1) })}` : ''}</span>
-                : <span className={css.chip} data-chip="idle">{t('wsCardIdle')}</span>}
-            {typeof ws.overlayBytes === 'number' && <span className={css.chip} data-chip="overlay" title={overlayTip}><span className={css.chipKey}>{t('wsCardOverlay')}</span>{bytes(ws.overlayBytes)}</span>}
-            {cpuWords(latestRate(track)) != null && <span className={css.chip} data-chip="cpu"><span className={css.chipKey}>{t('wsCardCpu')}</span>{t('wsCardCpuValue', { n: cpuWords(latestRate(track))! })}</span>}
-            {memory && <span className={css.chip} data-chip="memory" title={memory.cache != null ? t('wsCardMemoryTip', { programs: bytes(memory.programs), cache: bytes(memory.cache) }) : undefined}><span className={css.chipKey}>{t('wsCardMemory')}</span>{bytes(memory.programs)}</span>}
-          </div>
+          {agentItems.length > 0 && view === 'terminal' ? (
+            <div className={css.filters} role="group" aria-label={t('termShowLabel')}>
+              {FILTERS.map((f) => (
+                <button key={f} type="button" className={css.filter} aria-pressed={filter === f} data-term-filter={f}
+                  onClick={(e) => { e.stopPropagation(); setFilter(f) }}>{t(FILTER_LABEL[f])}</button>
+              ))}
+            </div>
+          ) : null}
           </div>
         </header>
       ) : (
@@ -352,7 +595,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
         <MoreMenu label={t('termMore', { name })} className={css.iconButton}>
           {(dismiss) => (
             <>
-              <MenuItemButton disabled={!canRun} onSelect={() => { dismiss(); setError(null); setCommitting(true) }}>{t('termCommit')}</MenuItemButton>
+              <MenuItemButton disabled={!canRun || (changedKnown && changedN === 0)} onSelect={() => { dismiss(); setError(null); setCommitting(true) }}>{t('termCommit')}</MenuItemButton>
               <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { dismiss(); void navigator.clipboard?.writeText(ws.path) }}>{t('termCopyPath')}</MenuItemButton>
             </>
           )}
@@ -375,7 +618,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
 
       {committing && (
         <CommitDialog ws={ws} name={name} onClose={() => setCommitting(false)}
-          onDone={(text) => { setCommitting(false); setNotice({ text }); onChanged() }} />
+          onDone={(text, unchanged) => { setCommitting(false); setNotice({ text }); if (!unchanged) flashCommitted(); onChanged() }} />
       )}
     </section>
   )
@@ -383,7 +626,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
 }
 
 /** Commit the Workspace (workspace.commit). */
-function CommitDialog({ ws, name, onClose, onDone }: { ws: WorkspaceInfo, name: string, onClose: () => void, onDone: (text: string) => void }): ReactNode {
+function CommitDialog({ ws, name, onClose, onDone }: { ws: WorkspaceInfo, name: string, onClose: () => void, onDone: (text: string, unchanged: boolean) => void }): ReactNode {
   const { t, api, refusal } = useMachinesContext()
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
@@ -392,7 +635,8 @@ function CommitDialog({ ws, name, onClose, onDone }: { ws: WorkspaceInfo, name: 
     setSaving(true); setFailed(null)
     try {
       const result = await api.call<any>('POST', `/api/workspaces/${enc(ws.ws)}/commit`, message.trim() ? { message: message.trim() } : {})
-      onDone(result?.unchanged === true ? t('termUpToDate') : t('termCommitted', { commit: shortId(typeof result?.commit === 'string' ? result.commit : null) }))
+      const unchanged = result?.unchanged === true
+      onDone(unchanged ? t('termUpToDate') : t('termCommitted', { commit: shortId(typeof result?.commit === 'string' ? result.commit : null) }), unchanged)
     } catch (e) { setFailed(e) } finally { setSaving(false) }
   }
   return (
@@ -400,7 +644,9 @@ function CommitDialog({ ws, name, onClose, onDone }: { ws: WorkspaceInfo, name: 
       footer={(
         <>
           <Button variant="outline" disabled={saving} onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={saving} onClick={() => void submit()}>{saving ? t('termCommitting') : t('termCommitAction')}</Button>
+          <Button variant="primary" className={css.press} disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>
+            {busyLabel(saving, t('termCommitAction'), t('termCommitting'))}
+          </Button>
         </>
       )}>
       <Input className={touchField} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('termCommitMessage')} aria-label={t('termCommitMessage')}
@@ -410,26 +656,35 @@ function CommitDialog({ ws, name, onClose, onDone }: { ws: WorkspaceInfo, name: 
   )
 }
 
-function TranscriptRow({ row, prompt }: { row: Row, prompt: string }): ReactNode {
+/** Run again: the command once more in this Workspace. */
+function RerunButton({ disabled, onRerun }: { disabled: boolean, onRerun: () => void }): ReactNode {
   const { t } = useMachinesContext()
-  const failed = row.state === 'exited' && row.exitCode !== 0
   return (
-    <div className={css.entry}>
-      <div className={css.line}><span className={css.prompt}>{prompt} <span className={css.dollar}>$</span></span> <span className={css.command}>{row.command}</span></div>
-      {row.stdoutOmitted > 0 && <div className={clsx(css.line, css.meta)}>{t('termOmitted', { total: bytes(row.stdoutBytes) })}</div>}
-      {row.stdout && <pre className={css.out}>{row.stdout}</pre>}
-      {row.stdoutBinary && <div className={clsx(css.line, css.meta)}>{t('termBinary', { size: bytes(row.stdoutBytes) })}</div>}
-      {row.stderrOmitted > 0 && <div className={clsx(css.line, css.meta)}>{t('termOmitted', { total: bytes(row.stderrBytes) })}</div>}
-      {row.stderr && <pre className={clsx(css.out, css.stderr)}>{row.stderr}</pre>}
-      {row.stderrBinary && <div className={clsx(css.line, css.meta)}>{t('termBinary', { size: bytes(row.stderrBytes) })}</div>}
-      {row.state === 'running' && <div className={clsx(css.line, css.running)} role="status">⠿ {t('termRunning', { time: duration(row.ms) })}</div>}
-      {(row.state === 'exited' || row.state === 'cancelled') && (
-        <div className={clsx(css.line, css.meta)} data-fail={failed || row.state === 'cancelled' || undefined}>
-          [{row.state === 'cancelled' ? t('termCancelled') : t('termExit', { code: String(row.exitCode ?? '—') })}{row.ms != null ? ` · ${duration(row.ms)}` : ''}]
-        </div>
-      )}
-      {row.state === 'unknown' && <div className={clsx(css.line, css.meta)}>[{t('termUnknown')}]</div>}
-      {row.state === 'failed' && <div className={clsx(css.line, css.err)}>[{t('termFailed', { message: row.error ?? '' })}]</div>}
-    </div>
+    <Tooltip label={t('cb_rerun')}>
+      <Button size="sm" className={css.iconButton} aria-label={t('cb_rerun')} disabled={disabled} icon={<IconRefreshOutlineRegular size={13} />} onClick={onRerun} />
+    </Tooltip>
+  )
+}
+
+function TranscriptRow({ row, who, canRerun, onRerun, onCancel, cancelling, fresh }: { row: Row, who?: string | undefined, canRerun: boolean, onRerun: () => void, onCancel: () => void, cancelling: boolean, fresh: boolean }): ReactNode {
+  const { t } = useMachinesContext()
+  const running = row.state === 'running'
+  const failed = row.state !== 'exited' || row.exitCode !== 0
+  const notes = [
+    row.stdoutOmitted > 0 ? t('termOmitted', { total: bytes(row.stdoutBytes) }) : null,
+    row.stdoutBinary ? t('termBinary', { size: bytes(row.stdoutBytes) }) : null,
+    row.stderrOmitted > 0 ? t('termOmitted', { total: bytes(row.stderrBytes) }) : null,
+    row.stderrBinary ? t('termBinary', { size: bytes(row.stderrBytes) }) : null,
+    row.state === 'unknown' ? t('termUnknown') : null,
+    // LayerFS answers an exec's output only when it ends (or is cancelled): say so while it runs
+    running && !row.stdout && !row.stderr ? t('termOutputAtEnd') : null,
+  ].filter(Boolean)
+  return (
+    <CommandBlock t={t} data-term-row={row.id} command={row.command} running={running} who={who}
+      output={row.state === 'failed' ? row.error ?? '' : joinStreams(row.stdout, row.stderr, !running && failed)}
+      exitCode={row.state === 'exited' ? row.exitCode : row.state === 'unknown' ? null : undefined}
+      signal={row.state === 'cancelled' ? t('termCancelled') : row.state === 'failed' ? t('cb_failed') : undefined}
+      at={row.at} duration={duration(row.ms)} note={notes.length ? notes.join(' · ') : undefined} fresh={fresh}
+      actions={running ? <Button size="sm" variant="ghost" className={css.press} disabled={cancelling} aria-busy={cancelling || undefined} onClick={onCancel}>{cancelling ? `${t('termCancelling')}…` : t('cb_cancel')}</Button> : <RerunButton disabled={!canRerun} onRerun={onRerun} />} />
   )
 }

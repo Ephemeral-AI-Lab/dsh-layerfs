@@ -11,7 +11,8 @@
  * A refresh lists the Branches, walks each moved Branch newest first until a
  * Commit the ledger has, taking the counters from the listing itself
  * (`commit list --detail`, one call per page instead of one per
- * Commit), and counts main's publications. Reads of one Store run one at a
+ * Commit), and counts main's publications. A Branch that is gone (removed,
+ * renamed) takes its heads and Commits out of the ledger. Reads of one Store run one at a
  * time, so the walk is sequential: page reads of the same Store take their
  * turn between its pages. The first read of a long history runs in the
  * background; the route answers at once with what the ledger holds so far
@@ -33,6 +34,8 @@ const RECENT = 30
 const GROWTH_POINTS = 40
 /** A finished refresh is reused this long before the next one starts. */
 const FRESH_MS = 15_000
+/** After a failed read (a Store down, a machine stopped) the next waits this long, unless forced: views ask often. */
+const FAILED_MS = 60_000
 /** Messages are kept this long. */
 const MESSAGE = 120
 
@@ -61,6 +64,22 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const num = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? value : 0
 /** A side Branch's own Commit (a publication on main has `source_branch`). */
 const isCommit = (c: any) => !c?.source_branch
+
+/**
+ * Drops the heads and Commits of Branches the listing no longer has (removed,
+ * or renamed: the new name is walked again from its head), so the totals and
+ * the row's newest save are a live Branch's. A side Branch lists only its own
+ * Commits, each kept under the Branch that walked it. A listing without main
+ * is not trusted to say what is gone. Answers whether anything was dropped.
+ */
+export function forgetRemoved(ledger: Pick<Ledger, 'heads' | 'commits'>, branches: readonly { branch?: unknown }[]): boolean {
+  const live = new Set(branches.map((b) => String(b?.branch ?? '')))
+  if (!live.has('main')) return false
+  let dropped = false
+  for (const branch of Object.keys(ledger.heads)) if (!live.has(branch)) { delete ledger.heads[branch]; dropped = true }
+  for (const [id, row] of Object.entries(ledger.commits)) if (!live.has(row[6])) { delete ledger.commits[id]; dropped = true }
+  return dropped
+}
 
 export class ProjectStorageLedgers {
   readonly directory: string
@@ -100,7 +119,7 @@ export class ProjectStorageLedgers {
     const key = this.path(project, created)
     const running = this.jobs.get(key)
     if (running) return running
-    if (!force && this.now() - (this.finished.get(key) ?? 0) < FRESH_MS) return null
+    if (!force && this.now() - (this.finished.get(key) ?? 0) < (this.errors.has(key) ? FAILED_MS : FRESH_MS)) return null
     const job: Job = { promise: Promise.resolve(), progress: { branches: 0, branchesTotal: 0, saves: 0 }, ledger: null }
     job.promise = this.build(project, created, job)
       .then(() => { this.errors.delete(key) }, (error: any) => {
@@ -155,7 +174,7 @@ export class ProjectStorageLedgers {
     // a Branch with no Commit of its own answers the Commit it was forked at
     const side = branches.filter((b) => b.branch !== 'main' && b.commit && b.commit !== b.forked_from)
     progress.branchesTotal = side.length
-    let dirty = false, lastWrite = this.now()
+    let dirty = forgetRemoved(ledger, branches), lastWrite = this.now()
     // keep progress across a restart of a long first read
     const save = async () => { if (dirty && this.now() - lastWrite > SAVE_MS) { await this.write(ledger); dirty = false; lastWrite = this.now() } }
     for (const b of side) {
@@ -198,8 +217,9 @@ export class ProjectStorageLedgers {
    * packed bytes, and the running refresh. While a refresh runs the view reads
    * the ledger it fills, so the totals grow as the saves are counted.
    */
-  async view(project: string, created: number | null, options: { refresh?: boolean } = {}) {
-    const job = this.refresh(project, created, options.refresh === true)
+  async view(project: string, created: number | null, options: { refresh?: boolean, quiet?: boolean } = {}) {
+    // quiet: the ledger as last counted, no read started (its Store can't be reached)
+    const job = options.quiet ? null : this.refresh(project, created, options.refresh === true)
     const key = this.path(project, created)
     const ledger = job?.ledger ?? await this.read(project, created)
     const rows = Object.entries(ledger.commits).sort((a, b) => (a[1][0] ?? 0) - (b[1][0] ?? 0))

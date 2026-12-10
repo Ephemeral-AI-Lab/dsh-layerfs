@@ -18,10 +18,11 @@ export interface BranchPickerProps {
 export function BranchPicker({ branches, value, onChange, t, className }: BranchPickerProps): ReactNode {
   const [open, setOpen] = useState(false)
   const main = branches.find((b) => b.name === 'main')
-  const others = branches.filter((b) => b.name !== 'main')
+  // the open Branch, when the loaded page of Branches does not hold it yet
+  const others = [...branches.filter((b) => b.name !== 'main'), ...(value !== 'main' && !branches.some((b) => b.name === value) ? [{ name: value, head: null }] : [])]
   const row = (b: { name: string, head: string | null }): MenuEntry => ({
     id: b.name,
-    label: <span className={css.branchItem} title={b.name}><span className={css.branchItemName}>{branchLabel(b.name, t)}</span><span className={css.branchItemHead} title={b.head ?? undefined}>{shortId(b.head)}</span></span>,
+    label: <span className={css.branchItem} title={b.name}><span className={css.branchItemName}>{branchLabel(b.name, t)}</span>{b.head ? <span className={css.branchItemHead} title={b.head}>{shortId(b.head)}</span> : null}</span>,
   })
   const items: MenuEntry[] = [
     ...(main ? [{ type: 'label' as const, id: 'published', text: t('files_published') }, row(main)] : []),

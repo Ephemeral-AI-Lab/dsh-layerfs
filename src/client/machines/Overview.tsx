@@ -30,7 +30,7 @@ import { cpuShare, sandboxMemory } from './machine-tabs.ts'
 import { latest, machineCpu, percent, sandboxTable, upTime, unitsOf } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
 import { HostEnvRead, RunningHereCard, hostFigures, type HostEnv } from './HostOverview.tsx'
-import { gib, sandboxesOn, sandboxState, workspaceUse, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
+import { diskSize, gib, sandboxesOn, sandboxState, workspaceUse, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { spaceSize } from './space.ts'
 import { SpaceBar, isLowSpace, useMachineSpace } from './SpaceViews.tsx'
 import { DangerZone, MachineDetailsCard } from './Spec.tsx'
@@ -192,7 +192,7 @@ function UsageCard({ m, onDisk, space, extra }: { m: MachineInfo, onDisk: (() =>
           bar={r.memoryTotal != null && r.memoryUsed != null ? <Meter share={memShare} label={t('memoryUse')} tone="neutral" className={css.muMeter} /> : null}
           context={r.memoryTotal != null && r.memoryUsed != null ? [t('ovUsedShare', { share: percent(memShare) }), sandboxes != null ? t('ovSandboxesUse', { size: gib(sandboxes) }) : null].filter(Boolean).join(' · ') : null} />
         <Row label={t('ovDataDisk')} aside={[disk?.disk.fs, diskScope ? tw(diskScope) : null, d.inodesFree != null ? t('mxInodesFree', { n: d.inodesFree.toLocaleString() }) : null].filter(Boolean).join(' · ') || null} data-ov-tile="disk"
-          value={diskTotal != null && diskFree != null ? <>{gib(diskFree)}<span className={css.muOf}>{t('ovFreeOf', { total: gib(diskTotal) })}</span></> : <NotRead why={notRead} />}
+          value={diskTotal != null && diskFree != null ? <>{diskSize(diskFree)}<span className={css.muOf}>{t('ovFreeOf', { total: diskSize(diskTotal) })}</span></> : <NotRead why={notRead} />}
           bar={diskTotal != null && diskFree != null ? (disk ? <SpaceBar space={disk} className={css.muMeter} />
             : <span className={css.ovDiskMeter} data-ov-disk-meter><span style={{ width: `${Math.max(0, Math.min(100, (1 - diskFree / diskTotal) * 100))}%` }} /></span>) : null}
           below={diskTotal != null && diskFree != null && disk ? (

@@ -58,8 +58,7 @@ Why:
     ├── index.json                    { sessions: { <id>: { project } }, deleted: { <id>: { project, at } } }
     └── <session-id>/
         ├── binding.json              as before: project, Branch, title, checkpoints, archive
-        ├── calls.jsonl               as before: one receipt per line, same budget and compaction
-        └── bindings.jsonl            as before: binding events (workspace-bindings.md)
+        └── calls.jsonl               as before: one receipt per line, same budget and compaction
 ```
 
 - `index.json` replaces `owners.json` and `deleted.json` (`layerfs-folder.md`
@@ -67,12 +66,12 @@ Why:
   while the row routes storage by `owners.json`, a second ownership record
   would only drift. Entries keep the project address and UUID identity
   `owners.json` holds today; it does not route storage.
-- `binding.json` and `calls.jsonl` keep their formats. Only their folder
+- `binding.json` (including the one checkpoint list, layout 4) and `calls.jsonl` keep their formats. Only their folder
   changes: named by session id, not by the log's location, so no lookup goes
   through DSH's storage layout.
 - After migration `sessions/store/`, `owners.json` and `deleted.json` stay in
   place, unread, so a rollback to a layout-2 build still finds them (§7). The
-  owner removes them once layout 3 has held.
+  layout 4 removes them after checking that DSH's own store holds each log; unmatched logs stay and are reported.
 - DSH's store compresses logs (`session.v4.jsonl.zstd`); the layout-2 store kept
   them plain. A cold Trajectory first page of a long session therefore parses
   the whole log instead of reading its tail (`trajectory-tail.ts` answers
@@ -192,3 +191,8 @@ session.
 4. 3080 and the owner's `~/.layerfs`: waits for the owner.
 
 (The first plan's step 2, per-project scratch workspaces, was dropped: §4.)
+
+
+## 8. Layout 4
+
+Layout 4 deletes each session's `bindings.jsonl`, drops archive mirror `streams.bindings`, moves any `state.json` checkpoint list into that session's `binding.json` (the one durable copy), and removes layout-2 rollback files only after the per-session DSH-log check. `src/host/sessions/layout4.ts` runs at startup under the session-index lock and writes `dsh.json` `layout: 4` last. Receipts and checkpoints are unchanged.

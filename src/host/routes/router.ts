@@ -12,7 +12,7 @@ import { Machines } from './machines.ts'
 import { Projects } from './projects.ts'
 import { ProjectExports } from './project-exports.ts'
 import { Storage } from './storage.ts'
-import { Answer, fixOf, invalidateSandbox, wire, type RouteHost } from './util.ts'
+import { Answer, backupsOff, fixOf, invalidateSandbox, wire, type RouteHost } from './util.ts'
 import type { SandboxCreates } from './sandbox-creates.ts'
 import { machineWorkspaces } from '../layerfs/sandbox-records.ts'
 
@@ -167,10 +167,10 @@ export async function route(g: Groups, method: string, parts: string[], query: U
   // the Doctor page: /api/doctor/tree[/:kind/:name], /results, /runs[/:id/stop], /remedies, /verifies[/:id/stop]
   if (api === 'api' && group === 'doctor' && id) return g.checks.route(method, parts.slice(2), body)
   if (api !== 'api' || rest.length) return undefined
-  // Stores, buckets and the moves, backups and restores this host started
+  // Stores and the moves, compactions and upgrades this host started
   if (group === 'storage' && !id && method === 'GET') return storage.view(query.get('fresh') === '1')
-  // lists the buckets' files again (backup.list, one call per bucket): { bucket? }, empty for all
-  if (group === 'storage' && id === 'check' && !sub && method === 'POST') return storage.check(body ?? {})
+  // backups to buckets are turned off: their routes answer that, not a missing route (a client that still asks is told why)
+  if (group === 'storage' && id === 'check' && !sub && method === 'POST') throw backupsOff()
   if (group === 'stores') {
     if (!id && method === 'POST') return storage.createStore(body ?? {})
     // a PostgreSQL database: { name, url (an address alone), user, passwordValue, synchronousCommit? }
@@ -198,23 +198,15 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     if (id && sub === 'pull' && method === 'POST') return storage.pull(id)
     // between two machines, two moves through the host machine in one job: { machine }
     if (id && sub === 'move' && method === 'POST') return storage.move(id, body?.machine)
-    // { bucket, file? }
-    if (id && sub === 'backup' && method === 'POST') return storage.backup(id, body ?? {})
+    if (id && sub === 'backup' && method === 'POST') throw backupsOff()
     // reclaim the Store's dead bytes (store.compact), as a job
     if (id && sub === 'compact' && method === 'POST') return storage.compact(id)
     // an older-format Store to the latest format in place (store.upgrade, #804), as a job
     if (id && sub === 'upgrade' && method === 'POST') return storage.upgrade(id)
     return undefined
   }
-  if (group === 'buckets') {
-    // { name, url | parts, accessKey, secretKey }: the secret goes to LayerFS on stdin
-    if (!id && method === 'POST') return storage.connectBucket(body ?? {})
-    if (id && !sub && method === 'DELETE') return storage.disconnectBucket(id)
-    if (id && sub === 'files' && method === 'GET') return storage.listBucket(id)
-    // { store (the new Store's name), file? }: installs on the host machine
-    if (id && sub === 'restore' && method === 'POST') return storage.restore({ ...(body ?? {}), bucket: id })
-    return undefined
-  }
+  // connect, disconnect, list and restore: every bucket route
+  if (group === 'buckets') throw backupsOff()
   if (group === 'storage-jobs' && id && !sub && method === 'GET') return storage.job(id)
   if (group === 'storage-jobs' && id && sub === 'inspect' && method === 'POST') return storage.inspect(id)
   if (group === 'storage-jobs' && id && sub === 'retry' && method === 'POST') return storage.retry(id)
@@ -299,7 +291,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
     // several Branches' Commits in one call: ?branch=a&branch=b
     if (sub === 'branch-commits') return projects.branchCommits(id, query.getAll('branch'))
     // the Sandboxes (records; Workspaces on demand)
-    if (sub === 'sandboxes') return projects.sandboxes(id)
+    if (sub === 'sandboxes') return projects.sandboxes(id, query)
     if (sub === 'fs') return projects.listDir(id, branch, query.get('path') ?? '/', query.get('pin'), query.get('pos') ?? 0)
     if (sub === 'file') return projects.file(id, branch, query.get('path'), query.get('pin'), query.get('line') ?? 1)
     return undefined

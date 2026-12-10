@@ -133,23 +133,25 @@ tab carries no warning for it, because the machine's own notice already says so.
 
 **New Sandbox**: one dialog wherever it opens (this tab, the Machines board, an image card,
 Home's Sandboxes tab, **Add › New Sandbox**, **Continue in a new Sandbox** on a stopped
-Sandbox). It can open with the project, the Branch and the machine already chosen. Only
-projects that can run on some machine are offered: SQLite projects run on the machine that
-holds their Store, PostgreSQL projects on a machine that supports them.
+Sandbox). A Sandbox belongs to no project: it asks only where it runs, and the project is
+chosen later, when a Workspace is mounted in it. **Continue in a new Sandbox** is the
+exception: it carries a project and a Branch over and mounts that Branch once the Sandbox runs.
+
+Which machine it starts on: the machine of the page it opened from (this machine; a
+Sandbox's machine; the machine of a SQLite Store, from its Store or project page), else the
+machine the last New Sandbox used in this browser, else the host machine.
 
 | Component | Interaction → result | LayerFS call | States |
 |---|---|---|---|
-| **Project** | Pick → suggests a free name (*project*-1) and reads its Branches | `project list` (read) | **Choose a project** until one is picked; **No eligible projects…** with **Open Storage** |
-| **Branch** | **None**, or a side Branch of the project to mount as the first Workspace when the Sandbox is made (`main` is never offered) | `branch list` (read) | **Loading branches…**, **No branches available to mount yet**, **Couldn’t load branches** |
-| **Machine** | The machine it runs on, with ***size* free**: fixed for a SQLite project (**A SQLite project’s Sandbox runs on the machine that holds its Store.**), a choice for a PostgreSQL project | — (the machines view) | **Starts when you create the Sandbox** for a stopped machine; **Almost full · *size* free** |
-| **Image** | The images a Sandbox here starts from at once, and this computer's Docker images LayerFS can copy (**From Docker on this Mac**); greyed rows say why | `machine get`, `machine images --with docker`, `sandbox list` (read) | On the macOS host machine (host processes, `backend: process`): **Sandboxes on this Mac use its own system.** instead; the Linux host machine uses images |
-| **Name** | 1–63 lowercase letters, digits, dots, underscores or hyphens | — | A taken name is refused |
-| **Create** / **Start and create** / **Free space** | Creates in the background: the dialog closes and the list shows a creating row | `sandbox create [--mount <branch>]` (`machine start` first for **Start and create**) | **Free space** when the chosen Docker image does not fit: opens [Free space](#free-space-dialog) over the dialog |
+| **Machine** | The machine it runs on, with ***size* free**: fixed when opened from a machine page or an image card, else a choice of the machines that run Sandboxes. **Workspaces from any project can be mounted into it later.** | — (the machines view) | **Starts when you create the Sandbox** for a stopped machine; **Almost full · *size* free**. Continuing a SQLite project: fixed to its Store's machine (**A SQLite project’s Sandbox runs on the machine that holds its Store.**) |
+| **Image** | The images a Sandbox here starts from at once, and this computer's Docker images LayerFS can copy (**From Docker on this Mac**); greyed rows say why | `machine get`, `machine images --with docker`, `sandbox list` (read) | **Loading images from *machine*** while the chosen machine's are read (another machine's answer is never shown for it). On the macOS host machine (host processes, `backend: process`): **Sandboxes on this Mac use its own system.** instead; the Linux host machine uses images |
+| **Name** | 1–63 lowercase letters, digits, dots, underscores or hyphens; a free *sandbox-n* (or *project-n* when continuing) is suggested | — | A taken name is refused |
+| **Workspaces per Store** | Optional, 1–256: how many Workspaces of one Store this Sandbox can hold at once | — | Empty uses the machine's setting, else 16 |
+| **Create** / **Start and create** / **Free space** | Creates in the background: the dialog closes and the create shows as a row at the top of Home's Sandboxes list. Opened from **Add** on any other page, Center opens that list (a machine page shows the row in its own list) | `sandbox create [--mount <branch>]` (`machine start` first for **Start and create**) | **Free space** when the chosen Docker image does not fit: opens [Free space](#free-space-dialog) over the dialog |
 | **Read Sandbox** | After an uncertain create: reads the Sandbox before creating another | `sandbox get` (read) | |
 | **Cancel** | Closes | — | |
 
-Opened from a stopped Sandbox, it carries the project and Branches over and says
-**Uncommitted changes in *old* won’t carry over.**
+Opened from a stopped Sandbox, it says **Uncommitted changes in *old* won’t carry over.**
 
 ## Stores
 

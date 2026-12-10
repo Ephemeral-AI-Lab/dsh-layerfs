@@ -355,7 +355,8 @@ test('SandboxList locale keys match between en and zh with identical placeholder
     'sbListSearch', 'sbListFilterLabel', 'sbListFilterAll', 'sbListFilterRunning', 'sbListFilterAttention',
     'sbListSortLabel', 'sbListSortRecent', 'sbListSortName',
     'sbListGroupAttention', 'sbListGroupRest',
-    'sbListColSandbox', 'sbListColDoing', 'sbListColChanges',
+    'sbListColSandbox', 'sbListColDoing', 'sbListColChanges', 'sbListColProjects',
+    'sbProjectsNone', 'sbProjectsMore', 'sbHostMode', 'sbHostModeTitle', 'sbNotIsolated', 'sbNotIsolatedTitle', 'sbHostModeOnMac', 'sbHostModeOnPc', 'sbHostModeOnComputer', 'sbProjectsUnlisted', 'sbProjectsUnlistedTitle', 'sbProjectsUnlistedNoStores',
     'doingBusy', 'doingBusyNoTime', 'doingIdle', 'doingStopped', 'doingMachineDown', 'doingCreating',
     'changesOne', 'changesN', 'changesNone', 'changesLeftOne', 'changesLeft', 'changesSize', 'changesLeftSize',
     'onBranch', 'branchesUnreadable',
@@ -372,6 +373,63 @@ test('SandboxList locale keys match between en and zh with identical placeholder
       assert.doesNotMatch(M.locales[lang][k], /\b(?:worker|daemon|native|unavailable)\b/i, `${lang}.${k} contains forbidden word`)
     }
   }
+})
+
+test('Projects column: the mounted projects (most Workspaces first, +n, all on hover), None mounted, Not listed with its Stores', () => {
+  const rows = [
+    { ...makeRow('box', { workspaces: 3 }), sandbox: { ...makeRow('box').sandbox, workspaces: 3, mounts: [
+      { ws: 'box:a', name: 'a', branch: 'a', project: 'wsdemo/shop' },
+      { ws: 'box:b', name: 'b', branch: 'b', project: 'wsdemo/shop' },
+      { ws: 'box:c', name: 'c', branch: 'c', project: 'lab/layerfs' },
+    ] } },
+    { ...makeRow('empty'), sandbox: { ...makeRow('empty').sandbox, project: null, workspaces: 0, mounts: [], branches: [] } },
+    { ...makeRow('work'), sandbox: { ...makeRow('work').sandbox, project: null, stores: ['lab', 'build'], workspaces: null, mounts: null, branches: null } },
+  ]
+  const tree = M.mount(M.SandboxList, { rows, onOpen: () => {}, onDelete: () => {}, t: enT, disableReads: true })
+  const ths = M.elements(tree.tree).filter((el) => el.type === 'th' && el.props.scope === 'col').map((el) => M.text(el))
+  assert.deepEqual(ths.slice(0, 4), [enT('sbListColSandbox'), enT('colMachine'), enT('sbListColProjects'), enT('sbListColDoing')])
+  const cell = (name) => M.elements(tree.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === name)
+  const projectsOf = (name) => M.elements(cell(name)).find((el) => el.type === 'td' && el.props['data-col'] === 'projects')
+  assert.equal(M.text(projectsOf('box')), 'wsdemo/shop+1')
+  assert.equal(projectsOf('box').props.title, 'wsdemo/shop · 2 Workspaces\nlab/layerfs · 1 Workspace')
+  assert.equal(M.text(projectsOf('empty')), enT('sbProjectsNone'))
+  assert.equal(M.text(projectsOf('work')), enT('sbProjectsUnlisted'))
+  assert.match(projectsOf('work').props.title, /build, lab/)
+  // its projects are searchable
+  assert.deepEqual(M.arrangeRows(resolveAll(rows), 'lab/layerfs').map((r) => r.row.sandbox.name), ['box'])
+})
+
+test('host mode: the built-in host row has the Host mode tag, a computer icon and says where its Workspaces are; a Sandbox has none', () => {
+  const rows = [
+    { ...makeRow('host', { machine: 'macos-host', platform: 'host', branches: [] }), machineOs: 'mac' },
+    makeRow('box', { machine: 'macos-host', platform: 'host' }),
+  ]
+  const tree = M.mount(M.SandboxList, { rows, onOpen: () => {}, onDelete: () => {}, t: enT, disableReads: true })
+  const tr = (name) => M.elements(tree.tree).find((el) => el.type === 'tr' && el.props['data-sandbox-row'] === name)
+  const tagged = (name) => M.elements(tr(name)).filter((el) => el.type?.name === 'HostModeTag').length
+  const glyph = (name) => M.elements(tr(name)).find((el) => el.type?.name === 'SandboxKindGlyph')?.props.host
+  assert.deepEqual([tagged('host'), glyph('host'), tagged('box'), glyph('box')], [1, true, 0, false])
+  assert.match(M.text(tr('host')), new RegExp(enT('sbHostModeOnMac')))
+  assert.doesNotMatch(M.text(tr('box')), new RegExp(enT('sbHostModeOnMac')))
+  assert.equal(M.elements(tr('host')).filter((el) => el.props?.['data-host-where'] !== undefined).length, 1)
+})
+
+test('not isolated: a process Sandbox (its machine\'s backend) and the host mode environment say so; a Linux one does not', () => {
+  const mac = { name: 'macos-host', platform: 'host', backend: 'process', state: 'ready' }
+  const rows = [
+    { ...makeRow('host', { machine: 'macos-host', branches: [] }), machine: mac, machineOs: 'mac' },
+    { ...makeRow('box', { machine: 'macos-host' }), machine: mac },
+    { ...makeRow('work', { machine: 'docker' }), machine: { name: 'docker', platform: 'docker', backend: 'namespaces', state: 'ready' } },
+    // on a Linux host machine only its host mode environment is a process Sandbox
+    { ...makeRow('host', { machine: 'linux-host' }), sandbox: { ...makeRow('host').sandbox, name: 'host' }, machine: { name: 'linux-host', platform: 'host', backend: 'namespaces', state: 'ready' } },
+  ]
+  const marked = (row) => {
+    const tree = M.mount(M.SandboxList, { rows: [row], onOpen: () => {}, onDelete: () => {}, t: enT, disableReads: true })
+    const marks = M.elements(tree.tree).filter((el) => el.props?.['data-not-isolated'] !== undefined)
+    if (marks.length) assert.equal(marks[0].props.title, enT('sbNotIsolatedTitle'))
+    return marks.length
+  }
+  assert.deepEqual(rows.map(marked), [1, 1, 0, 1])
 })
 
 test('externalFilter suppresses group headings and stale space marks the Uncommitted cell (no Space column)', () => {
@@ -719,7 +777,7 @@ test('SandboxPeek: Peek Delete opens DeleteSandboxDialog, ArrowDown follows acti
     t: enT,
   })
   const staleDirtyLi = M.elements(expand(staleDirtyPeek.tree)).filter((el) => el.type === 'li')
-  assert.match(M.text(staleDirtyLi[0]), /4 KiB changed/)
+  assert.match(M.text(staleDirtyLi[0]), /4\.1 KB changed/)
   assert.match(M.text(staleDirtyLi[0]), /as of .*Busy/)
 
   // 3. Peek Delete… inside MachinesProvider opens DeleteSandboxDialog without calling closeSandbox early

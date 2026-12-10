@@ -16,7 +16,7 @@ const root = mkdtempSync(join(tmpdir(), 'dsh-cli-lanes-'))
 process.on('exit', () => rmSync(root, { recursive: true, force: true }))
 await build({
   stdin: {
-    contents: "export * from './src/host/layerfs/cli.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
+    contents: "export * from './src/host/layerfs/cli.ts'\nexport { withTraceContext } from './src/host/layerfs/tracing.ts'\nexport { LayerfsService } from './src/host/service.ts'\nexport { Context } from '@deepseek-ai/cordis'\n",
     resolveDir: process.cwd(), loader: 'ts',
   },
   outfile: join(root, 'cli.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24',
@@ -394,8 +394,8 @@ test('monitoring reads are untagged and keep no output', { timeout: 20000 }, asy
   await lfs.sandbox.files('sb')
   await lfs.machine.files('vm', '/layerfs')
   assert.equal(existsSync(outputs), false, 'no output kept')
-  // the same client does keep an ordinary call's output
-  await lfs.machine.get('vm')
+  // the same client does keep an ordinary call's output (a session's host work is tagged)
+  await C.withTraceContext({ origin: 'host', sessionId: 's', project: 'st/p', caller: 'dsh_s', hostKind: 'view', record: async () => {} }, () => lfs.machine.get('vm'))
   assert.equal(existsSync(outputs), true)
 })
 

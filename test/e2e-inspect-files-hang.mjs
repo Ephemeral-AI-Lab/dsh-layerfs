@@ -86,7 +86,7 @@ await main('e2e-inspect-files-hang', async ({ run, page, browser }) => {
     await shot(page, 'inspect-files-f7-files')
     // the rest of the Files tab answers nothing new while the lane's reads hang, but the page works: its tabs switch
     await editor(page).getByRole('tab', { name: 'Workspaces', exact: true }).click()
-    await editor(page).locator('input[data-term-input]').first().waitFor({ timeout: 10000 }).catch(() => t.check(false, 'page A: the Workspaces tab does not render during the hang'))
+    await editor(page).locator('textarea[data-term-input]').first().waitFor({ timeout: 10000 }).catch(() => t.check(false, 'page A: the Workspaces tab does not render during the hang'))
     await editor(page).getByRole('tab', { name: 'Files', exact: true }).click()
     await files(page).waitFor()
 

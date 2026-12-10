@@ -37,7 +37,7 @@ export function client(options = {}) {
   const { root } = options;
   const made = {};
   for (const spec of table) (made[spec.family] ??= {})[spec.call] = async (...given) => {
-    seen.push({ call: spec.family + '.' + spec.call, given, root, env: { root: process.env.LAYERFS_ROOT, home: process.env.LAYERFS_HOME ?? null, addon: process.env.LAYERFS_NATIVE, author: process.env.LAYERFS_AUTHOR ?? null, build: process.env.LAYERFS_BUILD ?? null, bundle: process.env.LAYERFS_BUNDLE ?? null } });
+    seen.push({ call: spec.family + '.' + spec.call, given, root, env: { root: process.env.LAYERFS_ROOT, home: process.env.LAYERFS_HOME ?? null, addon: process.env.LAYERFS_NATIVE, caller: process.env.LAYERFS_CALLER ?? null, author: process.env.LAYERFS_AUTHOR ?? null, build: process.env.LAYERFS_BUILD ?? null, bundle: process.env.LAYERFS_BUNDLE ?? null } });
     const options = given.at(-1) && typeof given.at(-1) === 'object' ? given.at(-1) : {};
     for (const key of Object.keys(options)) if (!['start_line', 'message', 'stream', 'stdout', 'log_tag'].includes(key)) throw new LayerFSError('InvalidInput', spec.family + '.' + spec.call + ': unknown option "' + key + '"', null);
     if (given[2] === '/missing') throw new LayerFSError('NoSuchPath', '/missing does not exist', { path: '/missing' });
@@ -125,9 +125,9 @@ test('each traced call passes its receipt tag as log_tag and keeps its output re
     await l.workspace.exec('sb:w', 'npm test --token=abc', { stream: false });
     await l.file.read('s/p', 'work', '/a.js', { start_line: 2 });
     try { await l.file.read('s/p', 'work', '/missing') } catch (e) { if (e.code !== 'NoSuchPath' || e.name !== 'LayerFSError') throw e }
-    console.log(JSON.stringify(globalThis.__seen.map((s) => s.given)))`, { DSH_LAYERFS_TRACE_CONTEXT: trace() })
+    console.log(JSON.stringify(globalThis.__seen.map((s) => s.given)))`, { DSH_LAYERFS_CALLER: 'dsh_session-1', DSH_LAYERFS_TAG: 'call-1' })
   const tags = out.map((given) => given.at(-1).log_tag)
-  for (const tag of tags) assert.match(tag, /^dsh:session-1:ab12\./)
+  for (const tag of tags) assert.match(tag, /^call-1:[0-9a-f]{8,32}$/)
   assert.equal(new Set(tags).size, 4)
   assert.equal(out[0].at(-1).message, 'secret words'); assert.equal(out[2].at(-1).start_line, 2, 'the caller\'s options stay')
   const got = records(base)
@@ -146,20 +146,20 @@ test('no trace context: no log_tag and no output record', () => {
   assert.deepEqual(records(base), [])
 })
 
-test('LAYERFS_AUTHOR: the session\'s from the trace context, else dsh-admin, an inherited one overridden', () => {
+test('LAYERFS_CALLER: the session caller, else dsh-admin; inherited author and caller are overridden', () => {
   const dir = install(mkdtempSync(join(root, 'author-'))), base = mkdtempSync(join(root, 'r-'))
   const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
-  assert.match(readFileSync(file, 'utf8'), /process\.env\.LAYERFS_AUTHOR = authorFor\(identity\);\nconst sdk = await import/, 'set before the library loads')
-  const authors = (env) => run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen.map((s) => s.env.author)))`, env)
-  assert.deepEqual(authors({ DSH_LAYERFS_TRACE_CONTEXT: trace('3f2a-uuid'), LAYERFS_AUTHOR: 'inherited' }), ['dsh_3f2a-uuid'])
-  assert.deepEqual(authors({ LAYERFS_AUTHOR: 'inherited' }), ['dsh-admin'])
-  assert.deepEqual(authors({ DSH_LAYERFS_TRACE_CONTEXT: 'not json' }), ['dsh-admin'])
+  assert.match(readFileSync(file, 'utf8'), /process\.env\.LAYERFS_CALLER = caller;\nconst sdk = await import/, 'set before the library loads')
+  const authors = (env) => run(file, `await m.default.file.read('s/p', 'work', '/a.js'); console.log(JSON.stringify(globalThis.__seen.map((s) => [s.env.caller, s.env.author])))`, env)
+  assert.deepEqual(authors({ DSH_LAYERFS_CALLER: 'dsh_root_agent_sub', LAYERFS_AUTHOR: 'inherited', LAYERFS_CALLER: 'inherited' }), [['dsh_root_agent_sub', null]])
+  assert.deepEqual(authors({ LAYERFS_AUTHOR: 'inherited' }), [['dsh-admin', null]])
+  assert.deepEqual(authors({ DSH_LAYERFS_CALLER: 'bad\n' }), [['dsh-admin', null]])
 })
 
 test('arguments the SDK refuses before calling keep no output', () => {
   const dir = install(mkdtempSync(join(root, 'bad-'))), base = mkdtempSync(join(root, 'r-'))
   const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
-  run(file, `try { await m.default.file.read('s/p', 'work', '/a.js', { nope: 1 }) } catch (e) { if (e.code !== 'InvalidInput') throw e } console.log('null')`, { DSH_LAYERFS_TRACE_CONTEXT: trace() })
+  run(file, `try { await m.default.file.read('s/p', 'work', '/a.js', { nope: 1 }) } catch (e) { if (e.code !== 'InvalidInput') throw e } console.log('null')`, { DSH_LAYERFS_CALLER: 'dsh_session-1', DSH_LAYERFS_TAG: 'call-1' })
   assert.deepEqual(records(base), [])
 })
 
@@ -174,7 +174,7 @@ test('the Stores close when the script ends', () => {
 test('a workspace exec output record is its one result JSON, exiting with the command\'s code (2.0)', () => {
   const dir = install(mkdtempSync(join(root, 'exec-'))), base = mkdtempSync(join(root, 'r-'))
   const file = S.managedSdk({ root: base, sdk: S.findSdk(dir, commit, false), home: '/h', outputs: join(base, 'trace', 'outputs') })
-  run(file, `await m.default.workspace.exec('sb:w', 'false'); console.log('null')`, { DSH_LAYERFS_TRACE_CONTEXT: trace() })
+  run(file, `await m.default.workspace.exec('sb:w', 'false'); console.log('null')`, { DSH_LAYERFS_CALLER: 'dsh_session-1', DSH_LAYERFS_TAG: 'call-1' })
   const [name] = readdirSync(join(base, 'trace', 'outputs')).filter((f) => f.endsWith('.json'))
   const record = JSON.parse(readFileSync(join(base, 'trace', 'outputs', name), 'utf8'))
   assert.equal(record.exit, 3)

@@ -1,7 +1,7 @@
 /**
  * The Storage page: one page at a time under a navigation bar (`Nav.tsx`).
- * The Overview is home; every machine, Sandbox, Store, project, bucket or
- * backup file it links to opens in its place, Back and Forward walk the pages
+ * The Overview is home; every machine, Sandbox, Store or project it links to
+ * opens in its place, Back and Forward walk the pages
  * visited, the breadcrumb leads back up (and sideways through its switchers),
  * and Jump to opens anything by name. There is no sidebar: what the tree did
  * lives on the pages (Store menus push, pull and move; machine cards power and
@@ -12,9 +12,11 @@
  * Sandboxes come from the Machines controller, polled while the page shows.
  * A link from another page (`openStorage`) opens its page here.
  */
+import { SkeletonRows, SkeletonTable } from '../ui/Skeleton.tsx'
 import { PageSearchTarget } from '../ui/PageSearch.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { bytes } from '../files/format.ts'
 import { enc, type LayerfsApi } from '../api.ts'
 import type { DoctorT } from '../doctor/locale.ts'
 import { DoctorOutcomeBar, useStartDoctor } from '../doctor/Doctor.tsx'
@@ -23,22 +25,23 @@ import { LogsPage, type LogsT } from '../logs/index.tsx'
 import { AddMachineDialog } from '../machines/AddMachineDialog.tsx'
 import { MachinesProvider, useMachinesContext, type MachinesPageProps, type Translate as MachinesT } from '../machines/context.tsx'
 import { MachineDetail } from '../machines/MachineDetail.tsx'
+import { MachineWorkspaces } from './MachineWorkspaces.tsx'
 import { NewSandboxDialog, machineSupportsNewSandbox, projectSupportsMachine } from '../machines/Sandboxes.tsx'
 import { canAddMachine, sandboxPlace, sandboxStores, shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { SandboxDetail } from '../machines/SandboxDetail.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { takeStorageRequest, useStorageRequest } from '../projects/navigation.ts'
 import type { SetupModalT } from '../setup/locale.ts'
-import { FixContext, Loading, Page, Refusal, type FixRunner } from '../ui/index.tsx'
+import { Card, FixContext, Loading, Page, Refusal, type FixRunner } from '../ui/index.tsx'
 import { fleetFix, type RunnableFix } from '../../shared/doctor.ts'
 import { fixCall } from './fix-call.ts'
-import { BackupFilePage, BucketPage, providerWords } from './BucketPage.tsx'
 import { StorageDialogs, type StorageDialog } from './dialogs.tsx'
 import { HomeOverview } from './HomeOverview.tsx'
+import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
 import { useHostEvents, useNow, useStorageJobs } from './hooks.ts'
 import type { StorageT } from './locale.ts'
 import { MachineStores } from './MachineStores.tsx'
-import { bucketFiles, cardJob, inHome, movePushFailed, orderStores, upgradeLine, type Reconnect } from './model.ts'
+import { cardJob, inHome, movePushFailed, orderStores, upgradeLine } from './model.ts'
 import { NavBar, useNavHistory, type AddItem, type Crumb, type JumpItem, type NavHistory, type NavPage, type Sibling } from './Nav.tsx'
 import { arrivePage, leavePage } from './page-motion.ts'
 import { refusalLabels } from './parts.tsx'
@@ -81,19 +84,20 @@ export function StoragePage(props: StorageMainProps): ReactNode {
   const { t, tm, api, doctorT, map, more, ...rest } = props
   // Machine pages open their links here; the ref reaches the page's latest `open`.
   const openRef = useRef<(id: TabId) => void>(() => {})
+  // the page's toast, for a machine action that leaves its page (StorageIde sets it)
+  const sayRef = useRef<(text: string) => void>(() => {})
   const machines = useMemo<MachinesPageProps>(() => ({
     ...rest, api, doctorT, logsT: more.logs, t: tm, openTab: (id: string) => { if (isTabId(id)) openRef.current(id) },
+    notify: (text: string) => sayRef.current(text),
   }), [props])
   // The connection fix opens the page's own Edit connection dialog; the ref reaches the page's latest `setDialog`.
   const loginRef = useRef<(store: string) => void>(() => {})
-  // The connect-again fix (a bucket whose key was refused) opens the Connect dialog the same way.
-  const reconnectRef = useRef<(again: Reconnect) => void>(() => {})
   // a fix chain that removes data asks the Store Remove's typed-name confirm (review FAIL-1); StorageIde owns the dialog
   const confirmRef = useRef<(dialog: StorageDialog) => void>(() => {})
   return (
     <MachinesProvider props={machines}>
-      <CenterFixes api={api} t={t} loginRef={loginRef} reconnectRef={reconnectRef} confirmRef={confirmRef}>
-        <StorageIde api={api} doctorT={doctorT} t={t} openRef={openRef} loginRef={loginRef} reconnectRef={reconnectRef} confirmRef={confirmRef} map={map} more={more} />
+      <CenterFixes api={api} t={t} loginRef={loginRef} confirmRef={confirmRef}>
+        <StorageIde api={api} doctorT={doctorT} t={t} openRef={openRef} sayRef={sayRef} loginRef={loginRef} confirmRef={confirmRef} map={map} more={more} />
       </CenterFixes>
     </MachinesProvider>
   )
@@ -113,14 +117,14 @@ export function chainSteps(fix: Extract<RunnableFix, { kind: 'chain' }>, label: 
  * in the doctor bar; the Doctor page is hidden); a PostgreSQL Store's connection fix opens Edit connection for
  * that Store (the person gives the user and password there).
  */
-function CenterFixes({ api, t, loginRef, reconnectRef, confirmRef, children }: { api: LayerfsApi, t: StorageT, loginRef: { current: (store: string) => void }, reconnectRef: { current: (again: Reconnect) => void }, confirmRef: { current: (dialog: StorageDialog) => void }, children: ReactNode }): ReactNode {
+function CenterFixes({ api, t, loginRef, confirmRef, children }: { api: LayerfsApi, t: StorageT, loginRef: { current: (store: string) => void }, confirmRef: { current: (dialog: StorageDialog) => void }, children: ReactNode }): ReactNode {
   const { recheck, useMachines } = useMachinesContext()
   const fleet = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data.machines : null))
   const startDoctor = useStartDoctor(api)
   const doctorRef = useRef(startDoctor)
   doctorRef.current = startDoctor
   const runner = useMemo<FixRunner>(() => {
-    const name = (fix: RunnableFix) => ('machine' in fix ? fix.machine : 'store' in fix ? fix.store : 'project' in fix ? fix.project : 'sandbox' in fix ? fix.sandbox : 'bucket' in fix ? fix.bucket : '')
+    const name = (fix: RunnableFix) => ('machine' in fix ? fix.machine : 'store' in fix ? fix.store : 'project' in fix ? fix.project : 'sandbox' in fix ? fix.sandbox : '')
     const label = (fix: RunnableFix): string => {
       switch (fix.kind) {
         case 'chain': return t('fixRunChain', { n: fix.steps.length, first: label(fix.steps[0]!) })
@@ -135,17 +139,14 @@ function CenterFixes({ api, t, loginRef, reconnectRef, confirmRef, children }: {
         case 'removeStore': return t('fixRunRemoveRecord', { name: fix.store })
         case 'removeSandbox': return t('fixRunCloseSandbox', { name: fix.sandbox })
         case 'delete': return t('fixRunDelete', { name: fix.project })
-        case 'backup': return t('fixRunBackup', { bucket: fix.bucket })
         case 'homeInit': return t('fixRunHomeInit')
         case 'connection': return t('pgEditConnectionShort')
         case 'attach': return t('fixRunAttach', { machine: fix.machine })
-        case 'connectBucket': return t('fixRunConnectBucket')
       }
     }
     return {
       run: async (fix) => {
         if (fix.kind === 'connection') { loginRef.current(fix.store); return }
-        if (fix.kind === 'connectBucket') { reconnectRef.current({ bucket: fix.bucket, provider: null, url: fix.url }); return }
         if (fix.kind === 'doctor') return doctorRef.current('machine', fix.machine)
         try { return await fixCall(api, fix) } finally { if ('machine' in fix || (fix.kind === 'chain' && fix.steps.some((s) => 'machine' in s))) void recheck() }
       },
@@ -170,11 +171,11 @@ function CenterFixes({ api, t, loginRef, reconnectRef, confirmRef, children }: {
       // a refusal that says to start, stop or restart a machine whose own record is broken: that machine's fix instead, else none
       resolve: (line) => fleetFix(line, fleet),
     }
-  }, [api, t, recheck, loginRef, reconnectRef, confirmRef, fleet])
+  }, [api, t, recheck, loginRef, confirmRef, fleet])
   return <FixContext.Provider value={runner}>{children}</FixContext.Provider>
 }
 
-function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmRef, map, more }: { api: LayerfsApi, doctorT: DoctorT, t: StorageT, openRef: { current: (id: TabId) => void }, loginRef: { current: (store: string) => void }, reconnectRef: { current: (again: Reconnect) => void }, confirmRef: { current: (dialog: StorageDialog) => void }, map: ProjectMapShare, more: MoreT }): ReactNode {
+function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, map, more }: { api: LayerfsApi, doctorT: DoctorT, t: StorageT, openRef: { current: (id: TabId) => void }, sayRef: { current: (text: string) => void }, loginRef: { current: (store: string) => void }, confirmRef: { current: (dialog: StorageDialog) => void }, map: ProjectMapShare, more: MoreT }): ReactNode {
   const mc = useMachinesContext()
 
   const fleetRead = mc.useMachines((s) => s)
@@ -198,13 +199,13 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const { jobs, dismissed, dismiss, take } = useStorageJobs(api, storage.data?.jobs)
   const now = useNow(10_000)
   const [dialog, setDialog] = useState<StorageDialog | null>(null)
+  // a finished action that otherwise leaves silently (a Store made, removed or disconnected): one short toast
+  const [toast, setToast] = useState<{ seq: number, text: string } | null>(null)
+  const say = (text: string) => setToast((x) => ({ seq: (x?.seq ?? 0) + 1, text }))
   loginRef.current = (store) => setDialog({ kind: 'pg-edit', store })
+  sayRef.current = say
   confirmRef.current = setDialog
-  const reconnect = (again: Reconnect) => setDialog({ kind: 'bucket', again })
-  reconnectRef.current = reconnect
   const [failed, setFailed] = useState<unknown>(undefined)
-  const [listing, setListing] = useState<ReadonlySet<string>>(() => new Set())
-  const [listingAll, setListingAll] = useState(false)
   const [sandbox, setSandbox] = useState(false)
   const [newMachine, setNewMachine] = useState(false)
 
@@ -227,7 +228,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
 
   const reload = storage.reload
   const reloadCatalog = catalogRead.reload
-  const inventoryPage = active === 'overview' || /^(store|project|bucket|backup|machine):/.test(active)
+  const inventoryPage = active === 'overview' || /^(store|project|machine):/.test(active)
   const fleetPage = active === 'overview' || active === 'machines' || /^(machine|sandbox):/.test(active)
   useEffect(() => { if (fleetPage) return mc.activate() }, [mc.activate, fleetPage])
   useEffect(() => { if (!fleetPage && !fleetRead.data && fleetRead.status === 'idle') mc.reload() }, [fleetPage, fleetRead.data, fleetRead.status, mc.reload])
@@ -274,7 +275,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     else if (isTabId(request)) open(request)
     takeStorageRequest(api)
   }, [request])
-  // A page that went away (a removed Store, bucket or project) leaves the history; the one before it shows.
+  // A page that went away (a removed Store or project) leaves the history; the one before it shows.
   const { forget } = history
   const close = (id: TabId) => forget((page) => underPage(page, id))
   const closeStore = (name: string) => close(`store:${name}`)
@@ -286,11 +287,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
       for (const id of previous.current.get(kind) ?? []) if (!next.has(id)) removed.push(id)
       previous.current.set(kind, next)
     }
-    if (view) {
-      compare('stores', view.stores.map<TabId>((s) => `store:${s.name}`))
-      if (view.bucketInventoryComplete) compare('buckets', view.buckets.map<TabId>((b) => `bucket:${b.name}`))
-      for (const b of view.buckets) if (b.files && !b.error) compare(`files:${b.name}`, b.files.map<TabId>((f) => `backup:${b.name}/${f.file}`))
-    }
+    if (view) compare('stores', view.stores.map<TabId>((s) => `store:${s.name}`))
     if (catalogRead.data && !catalogRead.error) compare('projects', catalogRead.data.map<TabId>((p) => `project:${p.key}`))
     if (fleet && !fleetRead.error) {
       compare('machines', fleet.machines.map<TabId>((m) => `machine:${m.name}`))
@@ -308,23 +305,22 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     if (j.kind === 'push' || movePushFailed(j)) return api.call('POST', `/api/stores/${enc(j.store)}/push`, { machine: j.target })
     if (j.kind === 'pull') return api.call('POST', `/api/stores/${enc(j.store)}/pull`)
     if (j.kind === 'move') return api.call('POST', `/api/stores/${enc(j.store)}/move`, { machine: j.target })
-    if (j.kind === 'backup') return api.call('POST', `/api/stores/${enc(j.store)}/backup`, { bucket: j.target, ...(j.file ? { file: j.file } : {}) })
     // a new run: it settles what the failed one left before it marks again
     if (j.kind === 'compact') return api.call('POST', `/api/stores/${enc(j.store)}/compact`)
-    if (j.kind === 'upgrade') return api.call('POST', `/api/stores/${enc(j.store)}/upgrade`)
-    return api.call('POST', `/api/buckets/${enc(j.target)}/restore`, { store: j.store, ...(j.file ? { file: j.file } : {}) })
+    return api.call('POST', `/api/stores/${enc(j.store)}/upgrade`)
   }
   const openMachine = (name: string) => open(`machine:${name}`)
   const storeNamed = (name: string) => view?.stores.find((x) => x.name === name)
   const actionsFor = (s: StoreRow): StoreActions => ({
     push: () => setDialog({ kind: 'push', store: s }),
-    pull: () => act(() => api.call('POST', `/api/stores/${enc(s.name)}/pull`)),
+    // a whole Store moves: say from where, to where and how much first (verification pass 2026-12-11: it ran on one menu click)
+    pull: () => setDialog({
+      kind: 'confirm', title: t('confirmTitlePull', { name: s.name }),
+      body: t(s.projects.length === 1 ? 'confirmPullBodyOne' : 'confirmPullBody', { name: s.name, machine: s.machine ?? '?', size: s.size ? bytes(s.size.bytes) : t('sizeUnknown'), n: s.projects.length }),
+      action: t('pullAction'), plain: true,
+      run: () => api.call('POST', `/api/stores/${enc(s.name)}/pull`).then((v) => { if (v && typeof v === 'object' && 'id' in v && 'kind' in v && 'store' in v) take([v as StorageJob]); reload() }),
+    }),
     move: () => setDialog({ kind: 'move', store: s }),
-    // With no bucket yet there is nowhere to back up to: add one first.
-    backup: () => setDialog(view && view.buckets.length === 0 ? { kind: 'bucket', then: { kind: 'backup', store: s, known: [] } } : { kind: 'backup', store: s }),
-    backupPick: (bucket) => setDialog({ kind: 'backup', store: s, pick: bucket }),
-    backupTo: (l) => act(() => api.call('POST', `/api/stores/${enc(s.name)}/backup`, { bucket: l.bucket, file: l.file })),
-    restore: (bucket, file) => setDialog({ kind: 'restore', bucket, file, store: s.name }),
     compact: () => setDialog({
       kind: 'confirm', title: t('confirmTitleCompact', { name: s.name }), body: t('confirmCompactBody'), action: t('compactAction'), plain: true,
       run: () => api.call('POST', `/api/stores/${enc(s.name)}/compact`).then((job) => { if (job && typeof job === 'object' && 'id' in job && 'kind' in job) take([job as StorageJob]) }),
@@ -345,16 +341,15 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     checkJob: (j) => api.call<StorageJob>('POST', `/api/storage-jobs/${enc(j.id)}/inspect`).then((job) => { if (job && typeof job === 'object' && 'id' in job) take([job]); reload() }, (e: unknown) => setFailed(e)),
     remove: () => setDialog({
       kind: 'confirm', title: t('confirmTitleRemove', { name: s.name }), body: t('confirmRemoveBody', { n: s.projects.length }), action: t('removeAction'), name: s.name,
-      run: () => api.call('DELETE', `/api/stores/${enc(s.name)}?confirm=${enc(s.name)}`).then(() => closeStore(s.name)),
+      run: () => api.call('DELETE', `/api/stores/${enc(s.name)}?confirm=${enc(s.name)}`).then(() => { closeStore(s.name); say(t('toastStoreRemoved', { name: s.name })) }),
     }),
     disconnect: () => setDialog({
       kind: 'confirm', title: t('confirmTitlePg', { name: s.name }), body: t('pgDisconnectBody', { n: s.projectsCount ?? s.projects.length }), action: t('disconnectAction'),
-      run: () => api.call('POST', `/api/stores/${enc(s.name)}/disconnect`).then(() => closeStore(s.name)),
+      run: () => api.call('POST', `/api/stores/${enc(s.name)}/disconnect`).then(() => { closeStore(s.name); say(t('toastStoreDisconnected', { name: s.name })) }),
     }),
     start: () => act(() => api.call('POST', `/api/machines/${enc(s.machine ?? '')}/start`)),
     addProject: () => setDialog({ kind: 'add-project', store: s.name }),
     startMachine: (machine) => act(() => api.call('POST', `/api/machines/${enc(machine)}/start`)),
-    backups: () => setDialog({ kind: 'backups', store: s.name }),
     editConnection: () => setDialog({ kind: 'pg-edit', store: s.name }),
     // the host, then the attached machines; LayerFS records each reach, the view is read again; a refusal shows on the page
     check: () => {
@@ -368,18 +363,6 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     dismiss: (j) => dismiss(j.id),
     openMachine,
   })
-  const listBucket = (name: string) => {
-    setListing((prev) => new Set(prev).add(name))
-    return api.call('GET', `/api/buckets/${enc(name)}/files`).catch(setFailed).finally(() => {
-      setListing((prev) => { if (!prev.has(name)) return prev; const next = new Set(prev); next.delete(name); return next })
-      reload()
-    })
-  }
-  const runningStores = useMemo(() => new Set(jobs.filter((j) => !j.ended).map((j) => j.store)), [jobs])
-  const listAll = () => {
-    setListingAll(true)
-    api.call('POST', '/api/storage/check', {}).catch(setFailed).finally(() => { setListingAll(false); reload() })
-  }
 
   // ---------- what the bar shows: crumbs, Jump to, Add ----------
 
@@ -403,11 +386,8 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
 
   const root: Crumb = { key: 'root', label: t('title'), go: () => open('overview') }
   const sectionCrumb = (key: OverviewTab, label: string): Crumb => ({ key: `section:${key}`, label, go: () => { setSection(key); history.open('overview') } })
-  // a bucket's way back: Home › Buckets
-  const bucketsCrumb = sectionCrumb('buckets', t('ovBuckets'))
   const machineSiblings: Sibling[] = places.map((p) => ({ id: `machine:${p.name}`, label: machineWord(p.name), meta: mc.kind(p.platform) }))
   const storeSiblings: Sibling[] = stores.map((s) => ({ id: `store:${s.name}`, label: s.name, meta: `${kindWord(s)} · ${storeWhere(s)}`, group: s.kind }))
-  const bucketSiblings: Sibling[] = (view?.buckets ?? []).map((b) => ({ id: `bucket:${b.name}`, label: b.name, meta: providerWords(b.provider, t) }))
   // Logs: a page under Home, opened from the navigation bar (and Jump to); Settings is the Set up LayerFS modal. The Doctor page is hidden.
   const pages: NavPage[] = [
     { id: 'logs', label: t('navLogs') },
@@ -439,14 +419,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
       const beside: Sibling[] = (storeNamed(storeName)?.projects ?? []).map((p) => ({ id: `project:${storeName}/${p}`, label: p, meta: storeName }))
       return [root, sectionCrumb('stores', t('ovStores')), { ...storeCrumb, go: () => open(`store:${storeName}`) }, { key: id, label: project, id, siblings: beside }]
     }
-    const bucket = id.startsWith('backup:') ? body.slice(0, body.indexOf('/')) : body
-    const bucketCrumb: Crumb = { key: `bucket:${bucket}`, label: bucket, id: `bucket:${bucket}`, siblings: bucketSiblings }
-    if (id.startsWith('bucket:')) return [root, bucketsCrumb, bucketCrumb]
-    const file = body.slice(body.indexOf('/') + 1)
-    const b = view?.buckets.find((x) => x.name === bucket)
-    const files = b ? [...new Set(bucketFiles(b, view?.stores ?? []).map((r) => r.file))] : []
-    const beside: Sibling[] = files.map((f) => ({ id: `backup:${bucket}/${f}`, label: f, meta: bucket }))
-    return [root, bucketsCrumb, { ...bucketCrumb, go: () => open(`bucket:${bucket}`) }, { key: id, label: file, id, siblings: beside }]
+    return [root]
   }
 
   const jump: JumpItem[] = [
@@ -457,7 +430,6 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
       id: `sandbox:${b.machine ?? ''}/${b.name}` as TabId, group: t('jumpSandboxes'), label: b.name,
       where: [machineWord(b.machine ?? ''), sandboxPlace(b) ? t('jumpBound', { project: sandboxPlace(b) }) : null].filter(Boolean).join(' · '),
     })),
-    ...(view?.buckets ?? []).map((b) => ({ id: `bucket:${b.name}` as TabId, group: t('jumpBuckets'), label: b.name, where: providerWords(b.provider, t) })),
     ...pages.map((p) => ({ id: p.id, group: t('jumpPages'), label: p.label, where: t('title') })),
   ]
 
@@ -468,6 +440,17 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
   const candidates = useMemo(() => fleet && catalogRead.data ? sandboxMachines(fleet, catalogRead.data) : [], [fleet, catalogRead.data])
   const sandboxReason = fleetReason ?? (catalogRead.error ? t('addProjectsUnavailable') : !catalogRead.data ? t('loading')
     : !candidates.length ? t('addNoSandboxMachine') : undefined)
+  /** The machine New Sandbox starts on from this page: the machine shown, a Sandbox's machine, a SQLite Store's machine. */
+  const sandboxMachineOf = (id: TabId): string | null => {
+    if (id.startsWith('machine:')) return id.slice('machine:'.length)
+    if (id.startsWith('sandbox:')) return id.slice('sandbox:'.length, id.indexOf('/')) || null
+    if (id.startsWith('store:') || id.startsWith('project:')) {
+      const body = id.slice(id.indexOf(':') + 1)
+      const store = storeNamed(id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body)
+      return store?.kind === 'sqlite' ? store.machine : null
+    }
+    return null
+  }
   const add: AddItem[] = [
     { id: 'session', label: t('addNewSession'), run: () => projectDialog.open({ mode: 'pick' }) },
     { id: 'project', label: t('newProject'), run: () => projectDialog.open({ mode: 'new' }) },
@@ -477,17 +460,25 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
     { id: 'store', label: t('newStore'), run: () => setDialog({ kind: 'new-store', machine: active.startsWith('machine:') ? active.slice(8) : undefined }) },
     { id: 'database', label: t('connectDatabaseRow'), run: () => setDialog({ kind: 'connect' }) },
     { id: 'machine', label: t('newMachine'), disabledReason: machineReason, run: () => { if (!machineReason) setNewMachine(true) } },
-    { id: 'bucket', label: t('addBucket'), run: () => setDialog({ kind: 'bucket' }) },
   ]
 
   const dialogs = (
     <>
-      <StorageDialogs api={api} t={t} dialog={dialog} view={view} onClose={() => setDialog(null)} done={refresh} onDialog={setDialog} />
+      <StorageDialogs api={api} t={t} dialog={dialog} view={view} onClose={() => setDialog(null)} done={refresh} onDialog={setDialog}
+        onStoreMade={(store, moved) => { open(`store:${store}`); say(t(moved ? 'toastStoreMoved' : 'toastStoreMade', { name: store })) }}
+        onStoreConnected={(store) => { open(`store:${store}`); say(t('toastStoreConnected', { name: store })) }} />
+      {toast ? <Toast key={toast.seq} tone="success" text={toast.text} onDone={() => setToast((x) => (x?.seq === toast.seq ? null : x))} /> : null}
       {sandbox && (
-        <NewSandboxDialog machine={null} taken={sandboxes.map((b) => b.name)} onClose={() => setSandbox(false)} />
+        <NewSandboxDialog machine={null} taken={sandboxes.map((b) => b.name)} prefer={sandboxMachineOf(active)}
+          // the create runs in the background: Home's Sandboxes list shows it (a machine page has its own column)
+          onCreated={(input) => { if (active !== `machine:${input.machine}`) { setSection('sandboxes'); history.open('overview') } }}
+          onClose={() => setSandbox(false)} />
       )}
       {newMachine && fleet ? (
-        <AddMachineDialog view={fleet} platforms={fleet.platforms} onClose={() => setNewMachine(false)} onMade={(name) => { setNewMachine(false); open(`machine:${name}`) }} />
+        <AddMachineDialog view={fleet} platforms={fleet.platforms}
+          // opened from the New project dialog's New machine: that dialog comes back, with the machine made when there is one
+          onClose={() => { setNewMachine(false); projectDialog.resume(null) }}
+          onMade={(name) => { setNewMachine(false); if (!projectDialog.resume(name)) open(`machine:${name}`) }} />
       ) : null}
     </>
   )
@@ -504,7 +495,8 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
       return (
         <MachineDetail key={id} name={id.slice(8)} go={mc.go} onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
           // before the Stores are read the tab says so (no empty list that the cards then replace)
-          storesTab={(machine) => (!view ? <Loading label={t('readingStores')} /> : (
+          sandboxesTab={(m, mv, can) => <MachineWorkspaces api={api} map={map} m={m} view={mv} canCreate={can.canCreate} onCreate={can.onCreate} />}
+          storesTab={(machine) => (!view ? <Card><SkeletonTable rows={3} columns={4} label={t('readingStores')} /></Card> : (
             <MachineStores machine={machine} view={view} t={t} now={now} actionsFor={actionsFor} sandboxes={sandboxes}
               busy={new Set(sandboxes.filter((b) => b.machine === machine).flatMap((b) => sandboxStores(b)))}
               onPushHere={(m) => setDialog({ kind: 'to-machine', machine: m })} onAttachStore={(m) => setDialog({ kind: 'attach', machine: m })}
@@ -522,28 +514,27 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
           <HomeOverview view={view} error={storage.error} t={t} setup={more.setup} now={now} doctor={doctor} jobs={jobs} dismissed={dismissed} sandboxes={sandboxes}
             onOpen={open} onRefresh={refresh} onCheckAgain={() => setChecks((n) => n + 1)}
             onNewStore={() => setDialog({ kind: 'new-store' })} onConnect={() => setDialog({ kind: 'connect' })}
-            onBackups={(store) => setDialog({ kind: 'backups', store })} onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox(true) }} sandboxReason={sandboxReason}
+            onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox(true) }} sandboxReason={sandboxReason}
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
               kind: 'confirm', title: t('removeProjectTitle', { name: project }), body: t('removeProjectBody'), action: t('deleteAction'), name: project,
               run: () => api.call('DELETE', `/api/projects/${enc(`${store}/${project}`)}`).then(() => { refresh(); close(`project:${store}/${project}`) }),
             })}
             onRetry={(j) => { dismiss(j.id); act(() => retry(j)) }} onDismiss={(j) => dismiss(j.id)}
-            onBackup={(name) => { const s = storeNamed(name); if (s) setDialog({ kind: 'backup', store: s }) }}
-            actionsFor={actionsFor} onAddBucket={() => setDialog({ kind: 'bucket' })} onListBucket={listBucket} onReconnect={reconnect} onRestore={(bucket, file) => setDialog({ kind: 'restore', bucket, file, store: null })} refreshKey={pageRefresh}
-            tab={section} onTab={setSection} onListAll={listAll} listingAll={listingAll} listingBuckets={listing} />
+            actionsFor={actionsFor} refreshKey={pageRefresh}
+            tab={section} onTab={setSection} />
         </Page>
       )
     }
     if (id.startsWith('store:')) {
       const name = id.slice(6)
       const s = view?.stores.find((x) => x.name === name)
-      if (!view) return <Page label={t('title')}><Loading label={t('readingStores')} /></Page>
+      if (!view) return <Page label={t('title')}><Card><SkeletonRows rows={4} label={t('readingStores')} className={css.skeletonPad} /></Card></Page>
       return (
         <Page label={t('title')}>
           <StorePage refreshKey={pageRefresh} name={name} view={view} t={t} api={api} doctorT={doctorT} now={now} job={cardJob(jobs, name, dismissed, now)} jobs={jobs.filter((j) => j.store === name)}
             catalog={catalog} on={s ? actionsFor(s) : undefined} onOpenProject={(key) => open(`project:${key}`)} onOpen={open}
-            onListBucket={listBucket} listingBucket={listingAll ? '*' : listing} onReconnect={reconnect} />
+            onOpenWorkspace={(m) => { openWorkspaceAt(m.sandbox.name, m.ws); mc.go({ kind: 'sandbox', machine: m.sandbox.machine ?? '', name: m.sandbox.name, tab: 'terminals' }) }} />
         </Page>
       )
     }
@@ -557,39 +548,7 @@ function StorageIde({ api, doctorT, t, openRef, loginRef, reconnectRef, confirmR
         </Page>
       )
     }
-    if (id.startsWith('backup:')) {
-      const body = id.slice(7)
-      const bucket = body.slice(0, body.indexOf('/'))
-      const file = body.slice(body.indexOf('/') + 1)
-      if (!view) return <Page label={t('title')}><Loading label={t('readingStores')} /></Page>
-      return (
-        <Page label={t('title')}>
-          <BackupFilePage bucket={bucket} file={file} view={view} t={t} now={now} listing={listingAll || listing.has(bucket)} runningStores={runningStores}
-            onList={() => listBucket(bucket)}
-            onRestore={(f, store) => setDialog({ kind: 'restore', bucket, file: f, store })}
-            onBackup={(store, f) => act(() => api.call('POST', `/api/stores/${enc(store)}/backup`, { bucket, file: f }))}
-            onBackupNewFile={(store, b) => setDialog({ kind: 'backup', store, pick: b })}
-            onOpenStore={(store) => open(`store:${store}`)} onOpenProject={(key) => open(`project:${key}`)}
-            onOpenBucket={() => open(`bucket:${bucket}`)} onReconnect={reconnect} />
-        </Page>
-      )
-    }
-    const name = id.slice(7)
-    if (!view) return <Page label={t('title')}><Loading label={t('readingStores')} /></Page>
-    return (
-      <Page label={t('title')}>
-        <BucketPage name={name} view={view} t={t} api={api} doctorT={doctorT} now={now} listing={listingAll || listing.has(name)} runningStores={runningStores}
-          onList={() => listBucket(name)}
-          onRestore={(file, store) => setDialog({ kind: 'restore', bucket: name, file, store })}
-          onBackup={(store, file) => act(() => api.call('POST', `/api/stores/${enc(store)}/backup`, { bucket: name, file }))}
-          onBackupNewFile={(store, b) => setDialog({ kind: 'backup', store, pick: b })}
-          onDisconnect={() => setDialog({
-            kind: 'confirm', title: t('confirmTitleBucket', { name }), body: t('confirmBucketBody'), action: t('disconnectAction'),
-            run: () => api.call('DELETE', `/api/buckets/${enc(name)}`).then(() => close(`bucket:${name}`)),
-          })}
-          onOpenStore={(store) => open(`store:${store}`)} onOpenFile={(file) => open(`backup:${name}/${file}`)} onReconnect={reconnect} />
-      </Page>
-    )
+    return null
   }
 
   return (

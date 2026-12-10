@@ -28,6 +28,9 @@ await build({
   jsx: 'automatic', loader: { '.module.css': 'local-css', '.css': 'css' }, plugins: [miniReact],
 })
 const M = await import(pathToFileURL(join(out, 'composer.mjs')).href)
+
+/** The Machines share registerViews hands the Workspaces tab (its pane and Mount form read it). */
+const MACHINES = { face: { hooks: {} }, t: (key) => key }
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -56,7 +59,7 @@ async function viewsOf() {
   M.registerViews(ctx, {
     op: async (op) => (op === 'sessions.places' ? { places: { 'session-1': { project: 'proj' } } } : {}),
     onEvent: () => () => {},
-  })
+  }, MACHINES)
   // The presence header reports the conversation on screen; after the mode settles
   // `registerViews` registers its views and each view's `inject` hands out `hideComposer`.
   const header = registrations.find((r) => r.options.name === 'conversation.session.header.actions')

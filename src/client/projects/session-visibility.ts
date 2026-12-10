@@ -18,3 +18,14 @@ export function archivable(session: { local?: boolean | undefined, state?: strin
   if (session.local !== true || session.state === 'stored') return false
   return session.state !== 'bound' && session.executionState !== 'active' && session.executionState !== 'activating'
 }
+
+/**
+ * Pinned conversations first, as in DSH's own list: pinned rows lead in the
+ * order DSH's pin array gives them (newest pin first), the rest keep their order.
+ */
+export function pinnedFirst<T extends { sessionId: string }>(sessions: readonly T[], pinnedIds: readonly string[] | undefined): T[] {
+  if (!pinnedIds?.length) return [...sessions]
+  const rank = new Map(pinnedIds.map((id, i) => [id, i]))
+  const pinned = sessions.filter((s) => rank.has(s.sessionId)).sort((a, b) => rank.get(a.sessionId)! - rank.get(b.sessionId)!)
+  return [...pinned, ...sessions.filter((s) => !rank.has(s.sessionId))]
+}

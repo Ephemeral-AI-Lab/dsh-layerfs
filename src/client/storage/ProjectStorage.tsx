@@ -6,6 +6,7 @@
  * history runs on the host; the page shows its progress and polls, drawing
  * the totals counted so far (`partial`) as they grow.
  */
+import { SkeletonBar, SkeletonRows } from '../ui/Skeleton.tsx'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -56,7 +57,7 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
   const recount = () => { force.current = true; q.reload() }
 
   if (q.error && !view) return <LoadError title={t('projectStorageFailed')} error={q.error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={q.reload} />
-  if (!view) return <Loading label={t('loading')} />
+  if (!view) return <div className={css.dashboard}><div className={css.facts}>{[0, 1, 2, 3].map((i) => <div key={i} className={css.fact}><SkeletonBar width="50%" height={9} /><SkeletonBar width="70%" height={16} /></div>)}</div><section className={css.panel}><SkeletonRows rows={3} label={t('loading')} /></section></div>
   const s = view.totals
   // read at once, before any save is counted
   const mainFact = <Fact label={t('psMainLatest')} value={view.main ? exactBytes(view.main.logical) : '—'}

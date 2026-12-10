@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
-import { isDshTag, OUTPUT_MAX, TAG_MAX, type CallOutput, type LogsOutputAnswer } from '../../shared/logs.ts'
+import { OUTPUT_MAX, TAG_MAX, type CallOutput, type LogsOutputAnswer } from '../../shared/logs.ts'
 
 /** Store bounds: at most this many files and bytes, oldest pruned first. */
 export const OUTPUT_FILES = 2000
@@ -137,10 +137,10 @@ export const DEFAULT_BOUNDS: OutputBounds = { files: OUTPUT_FILES, bytes: OUTPUT
 /** `<state>/trace/outputs`: the plugin state's call outputs. */
 export const outputsDir = (state: string): string => join(state, 'trace', 'outputs')
 
-/** Whether a tag may name a stored output: a `dsh:` tag of at most 128 bytes, no control characters. */
+/** Whether a tag may name a stored output: at most 128 bytes, no control characters. */
 export function validOutputTag(tag: unknown): tag is string {
   // eslint-disable-next-line no-control-regex
-  return typeof tag === 'string' && isDshTag(tag) && Buffer.byteLength(tag, 'utf8') <= TAG_MAX && !/[\u0000-\u001f\u007f]/.test(tag)
+  return typeof tag === 'string' && !!tag && Buffer.byteLength(tag, 'utf8') <= TAG_MAX && !/[\u0000-\u001f\u007f]/.test(tag)
 }
 
 /** Store one call's output (best effort). */
@@ -218,7 +218,7 @@ export function compactRaw(dir: string, bounds: OutputBounds = DEFAULT_BOUNDS, n
   for (const entry of entries) {
     // The wrapper's named pipes (`.po`, `.pe`) outlive it only if it was killed: remove them after an hour.
     if (/\.(po|pe)$/.test(entry)) { try { const path = join(folder, entry); if (now - fs.statSync(path).mtimeMs > 3_600_000) fs.unlinkSync(path) } catch { /* raced */ } continue }
-    const match = /^(.+)\.(out|err|exit)$/.exec(entry)
+    const match = /^(.+)\.(out|err|exit|tag)$/.exec(entry)
     if (!match) continue
     try {
       const path = join(folder, entry), stat = fs.statSync(path)
@@ -232,8 +232,9 @@ export function compactRaw(dir: string, bounds: OutputBounds = DEFAULT_BOUNDS, n
   const remove = (call: { files: { path: string }[] }) => { for (const file of call.files) try { fs.unlinkSync(file.path) } catch { /* raced */ } }
   for (const [safe, call] of [...calls]) {
     if (call.exitAt === undefined || now - call.exitAt < RAW_SETTLE_MS) continue
-    // The raw name keeps a valid tag's characters (`dsh:` → `dsh_`); the record needs the tag itself.
-    const tag = rawTag(safe)
+    // The wrapper keeps the exact tag beside the raw streams: tool call ids may
+    // hold `_`, so the sanitized file name itself is not reversible.
+    const tag = rawTag(dir, safe)
     const record = tag ? readRaw(dir, tag) : undefined
     if (record && tag) { if (saveOutput(dir, record, bounds)) compacted++ }
     remove(call); calls.delete(safe)
@@ -244,16 +245,12 @@ export function compactRaw(dir: string, bounds: OutputBounds = DEFAULT_BOUNDS, n
   return compacted
 }
 
-/**
- * The tag of a raw file name: the wrapper writes `dsh:<sessionId>:<id>` with
- * each `:` as `_`; session ids (`session-<uuid>`, subagent UUIDs) and receipt
- * ids (`<scope>.<hex>`) hold no `_`, so the two `_` are the colons.
- */
-function rawTag(safe: string): string | undefined {
-  const match = /^dsh_([A-Za-z0-9.-]+)_([A-Za-z0-9.-]+)$/.exec(safe)
-  if (!match) return undefined
-  const tag = `dsh:${match[1]}:${match[2]}`
-  return validOutputTag(tag) ? tag : undefined
+/** The exact tag the wrapper wrote beside a raw call's sanitized file name. */
+function rawTag(dir: string, safe: string): string | undefined {
+  try {
+    const tag = fs.readFileSync(join(dir, RAW_DIR, `${safe}.tag`), 'utf8').trim()
+    return validOutputTag(tag) ? tag : undefined
+  } catch { return undefined }
 }
 
 /** Remove every stored output (Reset). */

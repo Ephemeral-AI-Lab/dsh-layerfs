@@ -131,26 +131,26 @@ Session checkpoints are out of scope for now. They are still made and stored
 
 ## 5. Workspaces
 
-What mounts the session's project now, and what ran there. The tab is named for
+What mounts the session's project now, and what runs there. The tab is named for
 what a session owns, its Workspaces (a Branch mounted in a Sandbox or on the
 host); since records layout 4 a Sandbox is a machine's shared environment, not
 the session's. The view id stays `layerfs-sandbox` and the code `SandboxView`.
-It has the Machine page's Workspaces shape: a list on the left, the chosen
-Workspace on the right. There is no replay (the step clock, Play/Live, the
-flow map and Activity were removed); the Trajectory tab keeps the calls over
-time.
+It has the Machine page's Workspaces shape: a list on the left, and on the right
+the chosen Workspace in the Sandbox page's own pane (`machines/WorkspacePane.tsx`,
+`TerminalPane` in its ide layout): its terminal, Changes, Files and Commit, so
+the reader types commands and commits without leaving the conversation. There
+is no replay (the Trajectory tab keeps the calls over time).
 
 ```text
-┌ Workspaces 3 ──────────────┬ ws-a  [⑂ dsh.ef12]  st/p     In Sandbox sbx · mounted 14:02  Open on Sandbox page ┐
-│  This computer  Host mount │ Main agent 14:03:10                                                              │
-│   src           This chat  │ $ cargo test                                                                     │
-│   ⑂ side                   │   ok                                                                             │
-│   Main agent               │ Docs worker 14:05:41  running                                                    │
-│ ▣ sbx           docker     │ $ make                                                                           │
-│   ws-a  ●       This chat  │   ▌                                                                              │
-│   ⑂ dsh.ef12               │                                                                                  │
-│   Docs worker · make       │                                                                                  │
-└────────────────────────────┴──────────────────────────────────────────────────────────────────────────────────┘
+┌ Workspaces 2  + ───────────┬ chat-edit  ⑂ chat-edit                       ✓ Commit  ⋯  ✕ ┐
+│  This computer  Host mount │ Terminal  Changes 2  Files            All  Agents  Mine     │
+│   src           This chat  │ Main agent 14:03:10                                         │
+│   ⑂ side                   │ $ cargo test                                                │
+│ ▣ review        docker     │   ok                                                        │
+│   chat-edit ●              │ 14:05:41                                                    │
+│   ⑂ chat-edit              │ $ python3 -B -m unittest discover -s tests                  │
+│                            │ $ ▌                                                         │
+└────────────────────────────┴─────────────────────────────────────────────────────────────┘
 ```
 
 - What mounts the project (`mountPlaces` in `model.ts`): the project's
@@ -161,9 +161,10 @@ time.
   out: it may be another project of the same Store); a Sandbox with none, or
   one that is gone, is left out. `host` is **This computer** (a direct host
   mount) and comes first; the rest by name, each with its machine mark
-  (`GET /api/machines`) and machine. Workspaces are newest mount first, dsh's
+  (`GET /api/machines`) and machine. Workspaces are newest mount first. dsh's
   own session Workspace (`dsh-<id>:main`, which records checkpoints and runs
-  no commands) last. Read again when the conversation's calls move on and
+  no commands) is left out, and its Sandbox with it when nothing else is
+  mounted there: the checkpoints are on History and the Sessions tab. Read again when the conversation's calls move on and
   every 15 s while the page is shown, since a running command is not in the
   call log until it ends.
 - A Workspace row: its name, a dot that pulses while LayerFS says a command
@@ -171,30 +172,37 @@ time.
   binding's Workspace is it or this conversation tree's agents made calls or
   run commands there, then who runs what (the running command's tag names its
   session) or who ran commands there since its mount.
-- The chosen Workspace (this chat's first, else the first): name, Branch,
-  project, **Host mount** or **In Sandbox *name***, the mount time, and
-  **Open on machine page** / **Open on Sandbox page** (that page's Workspaces
-  tab on this Workspace, with its live terminal, Changes and Files).
-- Its commands: the `workspace.exec` calls in the agents' call logs on this
-  Workspace (refused ones too, and dsh's own Workspace's; `MapEvent.execWs`) since its current mount (a name mounted again starts a new
-  transcript), oldest first, newest forty, following the newest, each under
-  who ran it and when; then what LayerFS says runs there now, **running**.
+- The chosen Workspace (this chat's first, else the first, else the one just
+  mounted): the Sandbox page's pane, read as that page reads it (its Sandbox's
+  `sandbox get`). Its terminal shows the agents' commands since the mount (each
+  agent's call log, `useWorkspaceCalls`; the command and output from
+  `session.trajectory`, `command-items.ts`) and the ones typed in any terminal
+  on that Workspace (the host's command log, `routes/commands.ts`; entries older
+  than the mount belong to an earlier Workspace of the same name and are not
+  shown). A command typed here runs while an agent's may run too: LayerFS's
+  `running` rows show what else runs there. ⋯ holds **Open on Sandbox page** /
+  **Open on machine page**; **Close** unmounts it, discarding uncommitted changes.
+- **+** (and **Mount a Workspace** on the empty state) mounts a Workspace of the
+  project (`machines/MountForProject.tsx`): **Where it runs** offers the Sandboxes
+  on the machine that holds the project's Store (any machine's when it has
+  none), never a session's own Sandbox (`dsh-` names, reserved for sessions:
+  it closes with its conversation) nor an earlier build's, and **New Sandbox…**
+  (the New Sandbox dialog, its machine preferred); a Sandbox still starting is
+  waited for. Then the Sandbox page's Mount form (`NewWorkspace`) with the
+  project fixed and the conversation's Branch (`binding.branch`) chosen and
+  forked to a new Branch by default. The Sandbox chosen is remembered per
+  project in this browser. The new Workspace is chosen once it is listed.
 
-The commands come from the call log (`logs.list` per agent, newest page first,
-older pages in the background, following `logs` events for the root session,
-coalesced 4 s; a hidden page reads nothing until shown). The exec command is
-redacted in the call log (`<N bytes>`): a call's tag (`dsh:<sessionId>:<receiptId>`)
-joins it to the agent's tool call in `session.trajectory`, whose arguments hold
-the command and whose result holds the output (`session.trajectory.record`);
-calls one tool call made share one entry. The command is shown as the agent
-meant it: the plugin's `test -n "$DSH_LAYERFS_WS" &&` guard is dropped and each
-`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" '<cmd>' --stream` part
-becomes `<cmd>`. A call with no tool call shows its logged words (or "command
-not kept" when redacted) and what `logs.output` kept.
+The pane and the Mount form read the Machines context: `registerViews` takes the
+Machines share, passes its face through the view inject (`machines`) and its
+sources as the slot's `hooks` (bound as `useMachines`, `useCreations`…), and the
+tab wraps itself in a `MachinesProvider`. The Mount dialog activates the
+machines view while it is open (outside Center nothing polls it).
 
-The project page's Sandboxes tab is the same view for the whole project: the
-commands come from `logs.project` (every conversation and the calls outside
-them), and each Sandbox carries the machine pages' state word and **Close**.
+The project page's Workspaces tab is the same view for the whole project: the
+list's commands come from `logs.project` (every conversation and the calls
+outside them), each Sandbox carries the machine pages' state word and
+**Close**, and its pane is the same `WorkspacePane`.
 
 ## 6. Stats
 

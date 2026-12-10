@@ -39,14 +39,6 @@
   display: none;
 }
 
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.selfStart {
-  align-self: flex-start;
-}
 
 /* ---------- the project view switch ---------- */
 
@@ -320,35 +312,10 @@
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
-.table .groupRow th {
-  padding: 14px 16px 6px;
-  border-bottom: 0;
-  font-weight: 500;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.table tbody + tbody .groupRow th {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-.table .groupRow + tr td {
-  border-top: 0;
-}
-
-.groupCount {
-  margin-left: 6px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
-}
 
 .num {
   text-align: right !important;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* "11 d ago" stays one line in a narrow Written column */
-.ago {
   white-space: nowrap;
 }
 
@@ -395,28 +362,6 @@
 
 .actionsCell > * + * {
   margin-left: 6px;
-}
-
-.linkList {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-
-.bucketUrl {
-  margin: 0;
-  padding: 10px 16px 0;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-  overflow-wrap: anywhere;
-}
-
-.bucketUrl + .table,
-.bucketUrl + .cardEmpty {
-  margin-top: 6px;
 }
 
 .twoCol {
@@ -547,17 +492,14 @@
 /* ---------- dialogs ---------- */
 
 .modal {
-  width: min(560px, calc(100vw - 32px));
-  /* DSH's modal root pads 24px; the card never grows past that box. Its body
-     scrolls, so a long form (Connect a database, Add bucket) stays reachable
-     on a phone and its footer sits above the home indicator. */
-  max-height: 100%;
-  padding-bottom: calc(24px + var(--lfs-safe-bottom, 0px));
+  /* the shared dialog frame (ui/dialog.module.css) sizes the card; a long
+     Store or bucket name in the title wraps there instead of widening it */
+  min-width: 0;
 }
 
-/* The dialog's content region (DSH's Modal `contentClassName`: title, line and
-   body) scrolls between the fixed footer and the card's top; a long Store or
-   bucket name in the title wraps instead of widening the card. */
+/* The dialog's body (DialogFrame's bodyClassName): it scrolls between the head
+   and the foot, which stays in view, so a long form (Connect a database) stays
+   reachable on a phone. */
 .modalContent {
   flex: 1 1 auto;
   min-height: 0;
@@ -614,24 +556,8 @@
   font-size: 13px;
 }
 
-.fieldRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.fieldNarrow {
-  min-width: 0;
-}
-
 .noShrink {
   flex: none;
-}
-
-@media (max-width: 560px) {
-  .fieldRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .formNote,
@@ -648,11 +574,6 @@
   gap: 8px;
 }
 
-.inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 /* the password row: the input beside the how-toggle, which wraps under it
    when the two do not fit */
@@ -1088,18 +1009,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.backupLine {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 6px 0;
-}
-
-.backupLine > .rowMain .paneLineName {
-  flex: none;
-}
-
 .paneJobs .row {
   padding: 8px 0;
 }
@@ -1121,101 +1030,6 @@
     border-left: 0;
     border-top: 0.5px solid var(--dsw-alias-border-l2);
   }
-}
-
-/* One backup file (BucketPage.tsx, BackupFilePage) */
-.backupFacts {
-  padding: var(--lfs-card-padding, 16px);
-  margin-bottom: 18px;
-}
-
-.backupFactList {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 10px 20px;
-  margin: 0;
-  font-size: 13px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.backupFactList dt {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.backupFactList dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.backupFactList dd p {
-  margin: 0 0 6px;
-}
-
-.backupProjects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.backupHeading {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.backupNote {
-  margin: 0;
-  font-size: 13px;
-}
-
-/* a bucket that did not list (or whose record is broken), or rotated confirmation: dot, word, detail, optional action */
-.bucketStatus {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0 0 12px;
-  padding: 8px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
-  font-size: 12.5px;
-  line-height: 18px;
-}
-.bucketStatus[data-tone='danger'] {
-  color: var(--lf-tone-danger-fg);
-}
-.bucketStatus[data-tone='ok'] {
-  align-items: flex-start;
-  margin: 0;
-  padding: 10px 12px;
-  color: var(--lf-tone-success-fg);
-}
-.bucketStatusDetail {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--dsw-alias-label-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bucketStatusStack {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.bucketStatusDetailWrap {
-  color: var(--dsw-alias-label-secondary);
-  line-height: 18px;
-}
-.bucketStatusAction {
-  flex: none;
-  margin-inline-start: auto;
 }
 
 /* a project whose Store is broken (F4): the word (LayerFS's sentence as its tip) and its fix */
@@ -1423,7 +1237,6 @@
   }
 }
 
-
 /* Touch: a dialog's close, its fields and its actions are thumb targets, and
    an input's text stays at 16px so iOS does not zoom the page on focus. */
 @media (pointer: coarse), (max-width: 834px) {
@@ -1554,20 +1367,6 @@
     overflow-wrap: anywhere;
   }
 
-  .table .groupRow,
-  .table .groupRow th {
-    display: block;
-    padding: 0;
-    border: 0;
-  }
-
-  .table .groupRow th {
-    padding: 9px 14px;
-    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-    background: var(--dsw-alias-settings-card-fill);
-    font-size: 12px;
-  }
-
   .table .wide {
     display: flex;
   }
@@ -1586,44 +1385,12 @@
     display: none;
   }
 
-  .table .linkList {
-    justify-content: flex-end;
-    text-align: end;
-  }
-
-  .backupFactList {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
-
-  .backupFactList dt {
-    margin-top: 8px;
-  }
-
-  .backupFactList dt:first-child {
-    margin-top: 0;
-  }
 }
 
 /* Touch: a bucket or backup file's rows are entered through their names, so
    each name link is a row-sized target, not a 20px line. */
 @media (pointer: coarse), (max-width: 834px) {
   .table :global(button) {
-    min-width: var(--lfs-tap, 44px);
-    min-height: var(--lfs-tap, 44px);
-  }
-
-  .table .linkList {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--lfs-tap, 44px);
-  }
-
-  .backupProjects :global(button),
-  .backupFactList :global(button) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     min-width: var(--lfs-tap, 44px);
     min-height: var(--lfs-tap, 44px);
   }
@@ -1650,3 +1417,66 @@
 :where(.shell, .modal) :where(code, pre, kbd, samp, input, textarea, select, button) {
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
+
+/* ---------- busy button label (parts.tsx BusyLabel) ---------- */
+
+.busyLabel {
+  display: inline-grid;
+}
+
+.busyLabel > span {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.busyLabel > span[data-shown] {
+  visibility: visible;
+}
+
+/* a page's placeholder card while its Stores are read */
+.skeletonPad {
+  padding: 16px;
+}
+
+/* the project's figures beside its actions (Store · size · saves), in place of a Stats tab (2026-12-11) */
+.projectMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-end: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.projectMetaStore {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.projectMetaStore:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; }
+.projectMetaStore:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-radius: var(--lf-radius-token);
+}
+
+/* A machine's Workspaces tab (MachineWorkspaces.tsx): the project IDE, filling the tab */
+.machineIde { display: flex; flex-direction: column; min-height: 520px; height: calc(100vh - 190px); }
+.machineIde > * { flex: 1; min-height: 0; }
+.machineIdeEmpty { margin: auto; color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.placeMount {
+  display: block; width: 100%; padding: 6px 12px 8px 34px; border: 0; background: none; text-align: left;
+  font: inherit; font-size: 12px; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-token);
+}
+.placeMount:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }
+.placeMount:disabled { cursor: default; opacity: .6; }
+.placeMount:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }

@@ -3,16 +3,16 @@ import type { StoreKind } from './machine-stores.ts'
 /**
  * The pages the Storage page can show, as ids: the overview, the machines
  * board, a machine, a Sandbox (`sandbox:<machine>/<name>`), a Store, a project
- * (`project:<store>/<name>`), a bucket and a backup file (`backup:<bucket>/<file>`).
- * Links from other pages (`openStorage`) name one of these.
+ * (`project:<store>/<name>`). Links from other pages (`openStorage`) name one
+ * of these.
  */
-export type TabId = 'overview' | 'machines' | 'logs' | `machine:${string}` | `sandbox:${string}` | `store:${string}` | `project:${string}` | `bucket:${string}` | `backup:${string}`
+export type TabId = 'overview' | 'machines' | 'logs' | `machine:${string}` | `sandbox:${string}` | `store:${string}` | `project:${string}`
 
 /** Whether `id` names a page the Storage page can show. */
 export function isTabId(id: string): id is TabId {
   return id === 'overview' || id === 'machines' || id === 'logs'
-    || /^(machine|store|bucket):.+$/.test(id)
-    || /^(sandbox|project|backup):[^/]+\/.+$/.test(id)
+    || /^(machine|store):.+$/.test(id)
+    || /^(sandbox|project):[^/]+\/.+$/.test(id)
 }
 
 export interface PageHistory { stack: TabId[], at: number }
@@ -38,13 +38,13 @@ export function forgetPages(history: PageHistory, gone: (id: TabId) => boolean):
 export function underPage(id: TabId, parent: TabId): boolean {
   if (id === parent) return true
   const [kind] = parent.split(':')
-  const children: Record<string, string> = { store: 'project', bucket: 'backup', machine: 'sandbox' }
+  const children: Record<string, string> = { store: 'project', machine: 'sandbox' }
   const child = children[kind ?? '']
   return !!child && id.startsWith(`${child}:${parent.slice(parent.indexOf(':') + 1)}/`)
 }
 
-export type OverviewTab = 'projects' | 'stores' | 'machines' | 'sandboxes' | 'buckets'
-export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'sandboxes' || v === 'buckets'
+export type OverviewTab = 'projects' | 'stores' | 'machines' | 'sandboxes'
+export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'sandboxes'
 
 // ---------------------------------------------------------------- a Stores view's kind (SQLite | PostgreSQL)
 
@@ -70,14 +70,14 @@ export function writeStoreKind(scope: string, kind: StoreKind): void {
 
 // ---------------------------------------------------------------- a machine's or Sandbox's own tabs
 
-/** The tabs inside a machine page (Overview, Files, Worker log), a Sandbox page (Terminals, Files, Daemon log) and a Store page (Overview, Projects, Backups or Connections). */
-export type DetailTab = 'overview' | 'terminals' | 'files' | 'log' | 'sandboxes' | 'stores' | 'images' | 'projects' | 'backups' | 'machines'
+/** The tabs inside a machine page (Overview, Files, Worker log), a Sandbox page (Terminals, Files, Daemon log) and a Store page (Overview, Projects, and Machines for PostgreSQL). */
+export type DetailTab = 'overview' | 'terminals' | 'files' | 'log' | 'sandboxes' | 'stores' | 'images' | 'projects' | 'machines'
 export type DetailKind = 'machine' | 'sandbox' | 'store'
 
 const DETAIL_KEY = 'dsh-layerfs:detail-tabs'
 /** How many machines and Sandboxes keep their last tab. */
 const DETAIL_KEEP = 100
-const DETAIL_TABS: readonly unknown[] = ['overview', 'terminals', 'files', 'log', 'sandboxes', 'stores', 'images', 'projects', 'backups', 'machines']
+const DETAIL_TABS: readonly unknown[] = ['overview', 'terminals', 'files', 'log', 'sandboxes', 'stores', 'images', 'projects', 'machines']
 const isDetailTab = (v: unknown): v is DetailTab => DETAIL_TABS.includes(v)
 
 /** dsh has no URLs: the tab a link asks for is kept here, in the app, and mirrored to localStorage as the last one per entity. */

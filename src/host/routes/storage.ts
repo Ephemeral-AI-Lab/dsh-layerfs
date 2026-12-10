@@ -1,16 +1,19 @@
 /**
  * Storage on LayerFS 2.0: the home's Stores by machine, PostgreSQL Stores and
- * the machines attached to them, buckets and their backups, and the moves,
- * backups, restores and compactions this host started. Port of Connect
- * `host/storage.js`.
+ * the machines attached to them, and the moves, compactions and upgrades this
+ * host started. Port of Connect `host/storage.js`.
+ *
+ * Backups to buckets are turned off in dsh-layerfs: the router refuses their
+ * routes ({@link backupsOff}), the view carries no buckets or backup links,
+ * and the backup and restore records kept in the job table are not shown.
+ * Nothing of theirs in the LayerFS home is touched.
  *
  *   view              StorageView: `store list --detail --with stats` (records,
  *                     and each sqlite file's size from one stat on its machine;
  *                     it starts nothing), each PostgreSQL Store's `store get
  *                     --detail` (its saved connection and attached machines
  *                     with their last reach; reads never dial), machine.list
- *                     for the groups, the buckets from `home get --with tree`
- *                     and their last listing, and the job table
+ *                     for the groups, and the job table
  *   createStore       store.create(name): a sqlite Store on the host machine
  *   removeStore       store.remove(name), `confirm` naming it
  *   connectPostgresql store.connect(name, url, { user, password,
@@ -25,16 +28,10 @@
  *                     attached machines (or the one named); the answer is the
  *                     reaches LayerFS recorded, read back with store.get
  *   disconnectStore   store.disconnect(name): a PostgreSQL Store
- *   connectBucket     backup.connect(name, url, { access_key, secret_key }):
- *                     the secret on stdin; LayerFS keeps it in the home
- *   disconnectBucket  backup.disconnect(name): every Store's link to it goes
- *   listBucket        backup.list({ bucket }): its files, `behind`, `changed`,
- *                     `missing`; a bucket that cannot be listed is `not_listed`
  *   push/pull/move    store.move as jobs: to a machine from the host machine
  *                     (`macos-host` / `linux-host`), back to it, or between two
  *                     machines through it (two moves, #537 U5)
  *   place             the one of push, pull or move that puts a Store on a machine
- *   backup/restore    backup.create / backup.restore as jobs
  *   compact           store.compact as a job, its phases from on_progress (a
  *                     remote sqlite Store is compacted by its machine's worker)
  *   upgrade / stop    store.upgrade as a job (#804 §10): an older-format Store
@@ -49,7 +46,7 @@
  * call (no read of its own); the view says what the CLI can do (`upgrade`,
  * `format`) and the formats it writes (`formats`, `--version --json`).
  *
- * Secrets (a PostgreSQL password, a bucket's secret key) go to LayerFS on
+ * Secrets (a PostgreSQL password) go to LayerFS on
  * stdin and are kept by the home (its secret folder); the host never writes,
  * keeps, logs or answers one. Storage state lives in the LayerFS home
  * (docs/specs/homes.md §5): the job table is in `host.jobs` (`<home>/job`).
@@ -60,10 +57,10 @@ import { READ_TIMEOUT_MS } from '../layerfs/cli.ts'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { COMPACT_STEPS, JobStore, UPGRADE_STEPS, failureOutcome, inspectJob, transferSummary, upgradeOutcome, type StorageJob } from './jobs.ts'
+import { COMPACT_STEPS, JobStore, UPGRADE_STEPS, backupJob, failureOutcome, inspectJob, transferSummary, upgradeOutcome, type StorageJob } from './jobs.ts'
 import { killGroup } from './project-exports.ts'
 import { computer } from './computer.ts'
-import { cliFeatures, fixOf, pages, refuse, wire, type RouteHost } from './util.ts'
+import { backupsOff, cliFeatures, fixOf, pages, refuse, wire, type RouteHost } from './util.ts'
 import { StoreSizes } from './store-sizes.ts'
 import { HOST_MACHINE, attachedOf, companionsOf, isHostName, machineRows, msAt, opOf } from '../layerfs/machine-records.ts'
 
@@ -160,21 +157,6 @@ export function pgOf(s: any) {
   }
 }
 
-/** A bucket URL from its parts: MinIO `<endpoint>/<bucket>/<prefix>`, R2 `r2://<account>/<bucket>/<prefix>[?jurisdiction=…]`. */
-export function bucketUrl({ provider, endpoint, account, jurisdiction, bucket, prefix }: any = {}): string {
-  const path = [bucket, ...(prefix ? [String(prefix).replace(/^\/+|\/+$/g, '')] : [])].filter(Boolean).join('/')
-  if (!bucket) throw refuse(400, 'InvalidInput', 'Name the bucket')
-  if (provider === 'r2') {
-    if (!/^[0-9a-f]{32}$/.test(account ?? '')) throw refuse(400, 'InvalidInput', 'A Cloudflare account id is 32 lowercase hex digits')
-    return `r2://${account}/${path}${jurisdiction ? `?jurisdiction=${jurisdiction}` : ''}`
-  }
-  if (provider === 'minio') {
-    if (!/^https?:\/\//.test(endpoint ?? '')) throw refuse(400, 'InvalidInput', 'A MinIO endpoint is http(s)://host:port')
-    return `${String(endpoint).replace(/\/+$/, '')}/${path}`
-  }
-  throw refuse(400, 'InvalidInput', 'Choose MinIO or Cloudflare R2')
-}
-
 /** A PostgreSQL URL as `user@host:port/db` (the saved user, else the URL's), never a password or parameters; null when it does not parse. */
 function pgTarget(url: string, user: string | null = null): string | null {
   try {
@@ -206,7 +188,7 @@ export function pgWhere(url: unknown): { server: string, database: string | null
 /**
  * One `store list --detail --with stats` item -> StoreRow: the six-state
  * `state` with its companions, its projects (the first 20 names and the
- * count), its size, its backup links, and (PostgreSQL) its saved connection
+ * count), its size, and (PostgreSQL) its saved connection
  * and the machines attached to it (`attached`).
  */
 export function storeRow(s: any, jobs: StorageJob[]) {
@@ -227,11 +209,6 @@ export function storeRow(s: any, jobs: StorageJob[]) {
     op: held?.op ?? opOf(s.op),
     ...companionsOf(s),
     format: formatOf(s.format),
-    links: (Array.isArray(s.backups) ? s.backups : []).filter((b: any) => typeof b?.bucket === 'string').map((b: any) => ({
-      bucket: b.bucket, file: typeof b.file === 'string' ? b.file : String(s.store),
-      last: b.last && typeof b.last === 'object' ? { op: String(b.last.call ?? ''), at: msAt(b.last.ended_at), bytes: typeof b.last.size === 'number' ? b.last.size : null } : null,
-      attempt: b.attempt && typeof b.attempt === 'object' ? { op: String(b.attempt.call ?? ''), at: msAt(b.attempt.ended_at), error: b.attempt.error ?? null } : null,
-    })),
     job: jobs.find((j) => j.store === s.store && !j.ended)?.id ?? null,
     postgresql: kind === 'postgresql' ? pgOf(s) : null,
     attached: kind === 'postgresql' ? attachedRows(s) : [],
@@ -250,22 +227,9 @@ export function formatOf(f: any): { version: number | null, latest: number | nul
   return { version: n(f.version), latest: n(f.latest), status: f.status, fix: typeof f.fix === 'string' && f.fix ? f.fix : null }
 }
 
-/** The not_listed entry for a bucket as the page shows it: its reason, LayerFS's sentence and its fix line (`backup connect`, when the key was refused or the record has none). */
-const notListedError = (n: any) => ({ code: String(n?.reason ?? 'lost'), message: String(n?.message ?? 'the bucket could not be listed'), ...(typeof n?.fix === 'string' && n.fix ? { fix: n.fix } : {}) })
-
-type Listing = { at: number | null, items: any[] | null, error: { code: string, message: string, fix?: string } | null }
-
-/** A bucket as `home get --with tree` records it: its name, provider, and its state with its companions when it is not ready. */
-type BucketRecord = { name: string, provider: string | null, url?: string, state?: string, reason?: string, fix?: string, message?: string }
-
 export class Storage {
   readonly jobStore: JobStore
   readonly jobs: Map<string, StorageJob>
-  /** bucket name -> its last backup.list */
-  readonly listings = new Map<string, Listing>()
-  private readonly listingInFlight = new Map<string, Promise<Listing>>()
-  private readonly listingPending = new Set<string>()
-  private readonly listingEpoch = new Map<string, number>()
   lastView: any = null
   /** The StorageView read in flight, shared by concurrent callers; a write (`changed`) bumps `generation` so later callers read anew. */
   private viewing: { promise: ReturnType<Storage['readView']>, generation: number } | null = null
@@ -291,7 +255,7 @@ export class Storage {
     this.jobStore = new JobStore(host.jobs)
     this.jobs = this.jobStore.jobs
     this.reconciled = Promise.resolve().then(async () => {
-      for (const job of this.jobs.values()) if (job.outcome === 'interrupted') {
+      for (const job of this.jobs.values()) if (job.outcome === 'interrupted' && !backupJob(job)) {
         // the restart's own look (`auto`): an upgrade keeps reading interrupted, with Check, until someone checks
         try { await this.inspect(job.id, true) } catch (error: any) { job.reconcileError = { code: error?.code ?? 'Failed', message: error?.message }; this.jobStore.save() }
       }
@@ -312,19 +276,6 @@ export class Storage {
     this.event({ type: 'storage' })
   }
 
-  /** The buckets connected to this LayerFS home, by any client: `home get --with tree` (records only). */
-  private async bucketRows(probe: { timeout_ms?: number }): Promise<BucketRecord[] | null> {
-    const tree = (await this.lfs.home.get({ with: ['tree'], ...probe }))?.tree
-    if (!tree) return null
-    const text = (v: unknown) => (typeof v === 'string' && v ? { value: v } : null)
-    return (Array.isArray(tree?.buckets) ? tree.buckets : []).filter((b: any) => typeof b?.bucket === 'string')
-      .map((b: any) => {
-        const out: BucketRecord = { name: b.bucket as string, provider: typeof b.provider === 'string' ? b.provider : null }
-        for (const key of ['url', 'state', 'reason', 'fix', 'message'] as const) { const v = text(b[key]); if (v && !(key === 'state' && v.value === 'ready')) out[key] = v.value }
-        return out
-      })
-  }
-
   /** StorageView: concurrent reads (the project list's join, the Storage page) share one. */
   view(fresh = false): ReturnType<Storage['readView']> {
     if (fresh) this.generation++
@@ -340,10 +291,9 @@ export class Storage {
     const probe = fresh ? { timeout_ms: READ_TIMEOUT_MS } : {}
     // what the pinned CLI can do: an upgrade, and each Store's format in the same list read (#804)
     const features = await cliFeatures(this.host)
-    const [listed, machines, bucketRecords] = await Promise.all([
+    const [listed, machines] = await Promise.all([
       this.lfs.store.list({ ...probe, detail: true, with: features.storeFormat ? ['stats', 'format'] : ['stats'] }),
       machineRows(this.lfs),
-      this.bucketRows(probe).catch((error: any) => (this.log(`[storage] home get --with tree: ${error?.message ?? error}`), null)),
     ])
     const items: any[] = listed?.items ?? []
     const jobs = this.jobList()
@@ -363,22 +313,11 @@ export class Storage {
     const sqlite = stores.filter((s) => s.kind === 'sqlite')
     const sizes = this.sizes.answer(sqlite.map((s) => ({ name: s.name, size: s.size ? { bytes: s.size.bytes } : null })))
     sqlite.forEach((s, i) => { s.size = sizes[i] ?? null })
-    const recorded = bucketRecords ?? []
-    const names = new Set([...recorded.map((b) => b.name), ...stores.flatMap((s) => s.links.map((l: { bucket: string }) => l.bucket))])
-    const buckets = [...names].sort().map((name) => {
-      const listing = this.listings.get(name)
-      const record = recorded.find((b) => b.name === name)
-      // the record's own state (a record with no access key reads broken, with the connect-again fix) beside the last listing
-      const own = record?.state ? { state: record.state, reason: record.reason ?? null, fix: record.fix ?? null, message: record.message ?? null } : {}
-      return { name, provider: record?.provider ?? null, ...(record?.url ? { url: record.url } : {}), ...own, listed: listing?.at ?? null, files: listing?.items ?? null, error: listing?.error ?? null, stores: stores.filter((s) => s.links.some((l: { bucket: string }) => l.bucket === name)).map((s) => s.name) }
-    })
     const view = {
       machines: machines.map((m) => ({ name: m.name, platform: m.platform, state: m.state, supports: m.supports, reason: m.reason ?? null })),
       // this computer (the host machine): its OS names it
       computer: computer(),
       stores,
-      buckets,
-      bucketInventoryComplete: bucketRecords !== null,
       jobs,
       upgrade: features.storeUpgrade,
       format: features.storeFormat,
@@ -407,12 +346,8 @@ export class Storage {
 
   async removeStore(name: string, { confirm }: { confirm?: string | null } = {}) {
     if (confirm !== name) throw refuse(400, 'InvalidInput', `type the Store's name (${name}) to remove it and every project in it`)
-    const affected = [...this.listings.entries()]
-      .filter(([, l]) => l.items?.some((i: any) => i?.store === name))
-      .map(([bucket]) => bucket)
     await this.lfs.store.remove(name)
     this.changed()
-    for (const bucket of affected) void this.listBucket(bucket, { force: true }).catch(() => {})
     return this.view()
   }
 
@@ -561,122 +496,28 @@ export class Storage {
     return this.view()
   }
 
-  // ---------- buckets ----------
-
-  /**
-   * An r2 or MinIO bucket. The URL is given whole ({ url }) or built from its
-   * parts: MinIO { provider: 'minio', endpoint, bucket, prefix? }, R2
-   * { provider: 'r2', account, jurisdiction?, bucket, prefix? }, with
-   * { accessKey, secretKey }. The secret goes to LayerFS on stdin
-   * (`--key-stdin`); the home keeps it. To change a key: connect again at
-   * the same URL (spec v21); the answer's `outcome` is then `rotated`.
-   */
-  async connectBucket(input: any = {}) {
-    const { name } = input
-    checkName(name, 'A bucket')
-    const url = input.url ?? bucketUrl(input)
-    if (typeof url !== 'string' || !/^(https?:\/\/|r2:\/\/)/.test(url)) throw refuse(400, 'InvalidInput', 'A bucket URL is http(s)://<host>/<bucket>/<prefix> (MinIO) or r2://<account>/<bucket>/<prefix>')
-    if (!url.startsWith('r2://')) checkUrl(url, 'The bucket URL')
-    const [access, secret] = [input.accessKey, input.secretKey].map((v) => (typeof v === 'string' ? v.trim() : ''))
-    if (!access || !secret || /\s/.test(access + secret)) throw refuse(400, 'InvalidInput', 'Give both the access key and the secret key (no spaces)')
-    // the long form says what happened: `rotated` when the name was already connected at this URL (spec v21: the key is replaced, links kept)
-    const answer: any = await this.lfs.backup.connect(name, url, { access_key: access, secret_key: secret, detail: true })
-    // a listing read with the old key is dropped; one that was running or asked for runs again with the new key
-    if (this.invalidateListing(name)) void this.listBucket(name).catch(() => {})
-    // a connect that succeeded answers a remembered refusal ("key refused"): it is no longer the bucket's word,
-    // with or without List again (RV4 NOTE 6); its last files stay until the next listing
-    const prior = this.listings.get(name)
-    if (prior?.error) this.listings.set(name, { ...prior, error: null })
-    this.changed()
-    const view = await this.view()
-    return { ...view, outcome: typeof answer?.outcome === 'string' ? answer.outcome : null }
-  }
-
-  /** Drops the bucket and its key; LayerFS drops every Store's link to it too. Answers which Stores lost theirs. */
-  async disconnectBucket(name: string) {
-    const done = await this.lfs.backup.disconnect(name, { detail: true })
-    this.invalidateListing(name)
-    this.listings.delete(name)
-    this.changed()
-    return { unlinked: done?.unlinked ?? [], view: await this.view() }
-  }
-
-  /** Drops the bucket's running listing (its answer is discarded) and any relist queued behind it; answers whether there was one. */
-  private invalidateListing(name: string): boolean {
-    this.listingEpoch.set(name, (this.listingEpoch.get(name) ?? 0) + 1)
-    const running = this.listingInFlight.delete(name)
-    const queued = this.listingPending.delete(name)
-    return running || queued
-  }
-
-  /**
-   * `backup list --bucket <name> --detail`: its files, kept as the bucket's
-   * last listing. A file: its Store link (`store`), `behind` (the Store
-   * changed since its last backup), `changed` (the bucket's copy is not the
-   * one the link last moved), `missing` (linked, not in the bucket); null
-   * with a `message` where LayerFS could not read it. A bucket that could not
-   * be listed comes back in `not_listed`: its reason and message.
-   */
-  async listBucket(name: string, { force = false }: { force?: boolean } = {}): Promise<Listing> {
-    checkName(name, 'A bucket')
-    const inflight = this.listingInFlight.get(name)
-    if (inflight) {
-      if (force) this.listingPending.add(name)
-      return inflight
-    }
-    const epoch = this.listingEpoch.get(name) ?? 0
-    const run = (async (): Promise<Listing> => {
-      let next: Listing
-      try {
-        const listed = await this.lfs.backup.list({ bucket: name, detail: true })
-        const failed = (Array.isArray(listed?.not_listed) ? listed.not_listed : []).find((n: any) => n?.bucket === name)
-        const items = (Array.isArray(listed?.items) ? listed.items : []).filter((i: any) => i?.bucket === name).map((i: any) => ({
-          file: String(i.file), store: typeof i.store === 'string' ? i.store : null, bytes: typeof i.size === 'number' ? i.size : null, modified: msAt(i.modified_at),
-          behind: typeof i.behind === 'boolean' ? i.behind : null, changed: typeof i.changed === 'boolean' ? i.changed : null, missing: i.missing === true,
-          message: typeof i.message === 'string' ? i.message : null,
-        }))
-        const prev = this.listings.get(name)
-        next = failed ? { at: prev?.at ?? null, items: prev?.items ?? null, error: notListedError(failed) } : { at: Date.now(), items, error: null }
-      } catch (error: any) {
-        const prev = this.listings.get(name)
-        next = { at: prev?.at ?? null, items: prev?.items ?? null, error: { code: error?.code ?? 'Failed', message: error?.message ?? String(error) } }
-      }
-      if ((this.listingEpoch.get(name) ?? 0) !== epoch) return this.listings.get(name) ?? next
-      this.listings.set(name, next)
-      this.changed()
-      return next
-    })().finally(() => {
-      if (this.listingInFlight.get(name) === run) {
-        this.listingInFlight.delete(name)
-        if (this.listingPending.delete(name)) void this.listBucket(name).catch(() => {})
-      }
-    })
-    this.listingInFlight.set(name, run)
-    return run
-  }
-
-  /** Lists every bucket (`bucket`: one), each on its own call. */
-  async check({ bucket }: { bucket?: string } = {}) {
-    const view = await this.view()
-    const names = bucket ? [bucket] : view.buckets.map((b) => b.name)
-    await Promise.all(names.map((n) => this.listBucket(n)))
-    return this.view()
-  }
-
   // ---------- jobs ----------
 
+  /** The jobs the page shows: every one but the backup and restore records kept from before backups were turned off. */
   jobList(): StorageJob[] {
-    return [...this.jobs.values()].reverse().map((j) => ({ ...j }))
+    return [...this.jobs.values()].reverse().filter((j) => !backupJob(j)).map((j) => ({ ...j }))
+  }
+
+  /** A job the routes act on; a kept backup or restore record is refused as backups are. */
+  private own(id: string): StorageJob | undefined {
+    const job = this.jobs.get(id)
+    if (job && backupJob(job)) throw backupsOff()
+    return job
   }
 
   job(id: string) {
-    const job = this.jobs.get(id)
+    const job = this.own(id)
     if (!job) throw refuse(404, 'NotFound', 'no such job: it ended long ago or another host started it')
     return { ...job }
   }
 
   /** Whether a job is running (for runtime admission). */
-  busy(): boolean { return [...this.jobs.values()].some((j) => !j.ended) }
+  busy(): boolean { return [...this.jobs.values()].some((j) => !j.ended && !backupJob(j)) }
 
   /**
    * Starts LayerFS work with on_progress as a job; answers the job at once.
@@ -684,11 +525,12 @@ export class Storage {
    * marks the half a move is in.
    */
   start(kind: StorageJob['kind'], store: string, target: string, file: string | null | undefined, run: (on_progress: (p: any) => void, step: (half: 'pull' | 'push', from?: string | null) => void, on_spawn: (pid: number) => void) => Promise<unknown>, from: string | null = null, steps?: readonly string[]) {
-    if ([...this.jobs.values()].some((j) => j.store === store && !j.ended)) throw refuse(409, 'ConnectBusy', `this host is already running a job on ${store}; wait for it to end`)
+    if ([...this.jobs.values()].some((j) => j.store === store && !j.ended && !backupJob(j))) throw refuse(409, 'ConnectBusy', `this host is already running a job on ${store}; wait for it to end`)
     const job: StorageJob = { id: randomUUID(), kind, store, target, from, file: file ?? null, started: Date.now(), ended: null, half: null, phase: null, phases: [], outcome: null, pid: null, observation: null, summary: null, done: null, total: null, error: null, result: null, ...(steps ? { steps } : {}) }
     this.jobs.set(job.id, job)
-    while (this.jobs.size > KEEP_JOBS) {
-      const oldest = [...this.jobs.values()].find((j) => j.ended)
+    // kept backup and restore records are never trimmed (nor counted)
+    while ([...this.jobs.values()].filter((j) => !backupJob(j)).length > KEEP_JOBS) {
+      const oldest = [...this.jobs.values()].find((j) => j.ended && !backupJob(j))
       if (!oldest) break
       this.jobs.delete(oldest.id)
     }
@@ -735,8 +577,6 @@ export class Storage {
         job.ended = Date.now()
         job.summary = transferSummary(job)
         emit()
-        // the bucket's listing changed with a backup or restore
-        if (kind === 'backup' || kind === 'restore') void this.listBucket(target, { force: true }).catch(() => {})
         this.changed()
       })
     emit()
@@ -813,35 +653,6 @@ export class Storage {
   private readonly running = new Map<string, Promise<unknown>>()
 
   /**
-   * The Doctor page's backup fix: the same Storage job as the Backups page's
-   * (its job row, `storage-job` events, one job per Store), awaited to its end.
-   */
-  async backupAndWait(store: string, bucket: string): Promise<unknown> {
-    checkName(store, 'A backup')
-    checkName(bucket, 'A backup')
-    const record: any = await this.lfs.store.get(store, { detail: true })
-    // `store get --detail` answers `backups` as a list of links ({ bucket, file, … }), as `storeRow` reads it
-    const linked = (Array.isArray(record?.backups) ? record.backups : []).find((b: any) => b?.bucket === bucket)?.file
-    const file = typeof linked === 'string' && linked ? linked : undefined
-    const job = this.backup(store, { bucket, ...(file ? { file } : {}) })
-    return await (this.running.get(job.id) ?? Promise.resolve(null))
-  }
-
-  /** backup.create(store, bucket, { file? }): a sqlite Store's snapshot to a bucket. */
-  backup(store: unknown, { bucket, file }: any = {}) {
-    checkName(store, 'A backup')
-    checkName(bucket, 'A backup')
-    return this.start('backup', store, bucket, file, (on_progress, _step, on_spawn) => this.lfs.backup.create(store, bucket, { ...(file ? { file } : {}), on_progress, on_spawn, detail: true }))
-  }
-
-  /** backup.restore(bucket, file, store): a Store on the host machine from a bucket's file (default: the file named after the Store). */
-  restore({ store, bucket, file }: any = {}) {
-    checkName(store, 'A restore')
-    checkName(bucket, 'A restore')
-    return this.start('restore', store, bucket, file, (on_progress, _step, on_spawn) => this.lfs.backup.restore(bucket, file || store, store, { on_progress, on_spawn, detail: true }))
-  }
-
-  /**
    * store.compact(store): rebuild a Store from its live history where it is
    * (a sqlite file in the home or on its machine, compacted by that
    * machine's worker; or its PostgreSQL server). LayerFS refuses a Store
@@ -882,7 +693,7 @@ export class Storage {
    * no return, and for a job that is not a running upgrade.
    */
   stop(id: string) {
-    const job = this.jobs.get(id)
+    const job = this.own(id)
     if (!job) throw refuse(404, 'NotFound', 'no such job: it ended long ago or another host started it')
     if (job.kind !== 'upgrade') throw refuse(409, 'Conflict', 'Only a Store upgrade can be cancelled')
     if (job.ended) throw refuse(409, 'Conflict', 'This upgrade has already ended')
@@ -917,7 +728,7 @@ export class Storage {
 
   /** @param auto - the host's own look at startup (marked `auto`), not a person's Check. */
   async inspect(id: string, auto = false) {
-    const job = this.jobs.get(id)
+    const job = this.own(id)
     if (!job || !job.ended) throw refuse(409, 'ConnectBusy', 'Wait for a completed job before inspecting recovery')
     job.observation = { ...await inspectJob(this.lfs, job, (await cliFeatures(this.host)).storeFormat), ...(auto ? { auto: true } : {}) }
     const value = job.observation.value
@@ -930,7 +741,7 @@ export class Storage {
   }
 
   async retry(id: string) {
-    const old = this.jobs.get(id)
+    const old = this.own(id)
     if (!old?.observation?.action) throw refuse(409, 'InspectRequired', 'Inspect the current Store before choosing recovery')
     const job = await this.inspect(id)
     if (!job.observation.action) throw refuse(409, 'RecoveryUnavailable', 'The fresh observation does not permit this recovery')

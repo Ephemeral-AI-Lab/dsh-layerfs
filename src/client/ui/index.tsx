@@ -416,7 +416,7 @@ export function FixAction({ line, fix, runner, labels }: { line: string, fix: Ru
   if (armedFor !== line) { setArmedFor(line); setStep('idle'); setFailed(null); setAt(null) }
   const removes = removesSomething(fix)
   // a fix that opens something (the Edit connection dialog, the Doctor page) is not done when it opens
-  const opens = fix.kind === 'connection' || fix.kind === 'doctor' || fix.kind === 'connectBucket'
+  const opens = fix.kind === 'connection' || fix.kind === 'doctor'
   const steps: RunnableFix[] = fix.kind === 'chain' ? fix.steps : [fix]
   // a chain that removes data asks the typed-name confirm (every step listed) instead of the second press
   const typed = typedNameOf(fix)
@@ -675,7 +675,7 @@ export function CopyLine({ text, copyLabel, copiedLabel }: { text: string, copyL
       <code className={css.copyText}>{text}</code>
       <Button variant="ghost" size="sm" className={css.iconButton} aria-label={copied ? copiedLabel : copyLabel} title={copied ? copiedLabel : copyLabel}
         icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
-        onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1000) }) }} />
+        onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200) }) }} />
     </span>
   )
 }
@@ -707,7 +707,7 @@ export function CopyId({ id, short, copyLabel, copiedLabel, failedLabel }: { id:
         void copyText(id).then((done) => {
           setOutcome(done)
           if (done === 'failed' && code) { try { window.getSelection()?.selectAllChildren(code) } catch { /* nothing to select */ } }
-          if (done === 'copied') setTimeout(() => setOutcome(null), 1000)
+          if (done === 'copied') setTimeout(() => setOutcome(null), 1200)
         })
       }}>
       <code>{short}</code>{outcome === 'copied' ? <IconCheckOutlineRegular size={11} /> : outcome === 'failed' ? <IconWarningOutlineRegular size={11} /> : <IconCopyOutlineRegular size={11} />}

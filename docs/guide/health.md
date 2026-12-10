@@ -6,8 +6,8 @@
 
 *Isolated fixture data.*
 
-The Doctor page shows the LayerFS home as places (the home, its machines, Stores, Sandboxes
-and buckets) and what LayerFS's doctors last said about each node in them. Every finding shows
+The Doctor page shows the LayerFS home as places (the home, its machines, Stores and
+Sandboxes) and what LayerFS's doctors last said about each node in them. Every finding shows
 its cause, its evidence and a safe next step. The page keeps no check list of its own: what it
 shows comes from LayerFS's `tree`, `doctor` and `verify` answers
 ([DESIGN-doctor.md](../design/DESIGN-doctor.md)). Opening the page runs no doctor.
@@ -20,7 +20,7 @@ Two panes: a rail of places on the left and the selected place on the right.
 
 | Part | What it is |
 |---|---|
-| Rail | **Home** (its folder), then **Machines**, **Stores** (PostgreSQL and sqlite together; a sqlite Store names its machine), **Sandboxes** and **Buckets**. Each place has one dot: its rollup, the worst status under it. A list LayerFS cut at 20 ends with ***n* more** |
+| Rail | **Home** (its folder), then **Machines**, **Stores** (PostgreSQL and sqlite together; a sqlite Store names its machine), and **Sandboxes**. Each place has one dot: its rollup, the worst status under it. A list LayerFS cut at 20 ends with ***n* more** |
 | Header | The place's icon and name, its tree facts (engine or platform, state, counts), the rollup in words (**2 errors**, **1 warning**, **OK**, **Not checked**), **Check**, and **Verify data** on a Store. The home's header also says when it was last checked and how long it took |
 | **This *kind*** | One row: the node's own verdict |
 | Children | By kind. Machine: **Worker**, **Sandboxes**, **Stores here**, **Reaches**. Store: **Reached from**, **Projects**. Sandbox: **Daemons**, **Workspaces**. Home: **Problems** |
@@ -66,7 +66,7 @@ worked, so nothing runs it again: check before trying again.
 
 | Control | Press → | LayerFS call | While it runs |
 |---|---|---|---|
-| **Check** | The selected place's doctor and everything under it | `<kind> doctor --detail --full --progress` (`workspace`, `project` without `--full`; a bucket's is `backup doctor`) | **Checking · *phase* · *done* of *total*** and **Stop**; dots change as each node finishes. **Stop** keeps what it reached (**Stopped: what it reached is shown.**) |
+| **Check** | The selected place's doctor and everything under it | `<kind> doctor --detail --full --progress` (`workspace`, `project` without `--full`) | **Checking · *phase* · *done* of *total*** and **Stop**; dots change as each node finishes. **Stop** keeps what it reached (**Stopped: what it reached is shown.**) |
 | **Verify data** | A Store's (header) or a project's (row, on hover or focus) data, read and checked; nothing changes | `store verify --progress`, `project verify --progress` | **Verifying · *layer* · *done* of *total*** and **Cancel**. Then each layer (**Physical**, **Structural**, **Content**), each problem with its check, object and the Branches that reach it, and how many more there are. A layer not reached is **Not checked**, never a problem |
 
 The host keeps the last result of each place, so a reopened page shows it without running
@@ -86,7 +86,7 @@ has no doctor tree** (a LayerFS without `machine tree`, `store verify` and `work
 
 ## Where next
 
-- [Machine](machine.md), [Store](store.md), [Sandbox](sandbox.md), [Bucket](bucket.md):
+- [Machine](machine.md), [Store](store.md), [Sandbox](sandbox.md):
   their **Diagnose** starts that place's doctor and opens this page on it.
 - [Logs](logs.md): the doctor, verify and remedy calls this page ran.
 

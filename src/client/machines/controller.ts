@@ -13,6 +13,7 @@
  */
 import { HostError, enc, q, type HostEvent, type HostPriority, type LayerfsApi } from '../api.ts'
 import { afterFirstPaint } from '../ui/first-paint.ts'
+import { changeTouches, LAYERFS_CHANGED } from '../changes.ts'
 import {
   mergeStage, staleView, startResult, startupFailure,
   type Creation, type MachineSandboxSpaceView, type MachineStartup, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
@@ -175,6 +176,8 @@ export class MachinesController {
     this.off.push(api.onEvent('sandbox-progress', (e) => this.creationEvent(e)))
     this.off.push(api.onEvent('runtime-changed', () => { this.reloadRuntime(); if (this.active) this.reload() }))
     this.off.push(api.onEvent('machine-progress', (e) => this.progress(e)))
+    // a machine, Sandbox or Workspace changed through any LayerFS client: a shown page reads the view again
+    this.off.push(api.onEvent(LAYERFS_CHANGED, (e) => { if (this.active && changeTouches(e, ['machine', 'sandbox', 'workspace', 'store'])) this.reload() }))
   }
 
   /** The face handed to the page; callbacks are stable for the controller's life. */
@@ -185,15 +188,7 @@ export class MachinesController {
       metrics: { getSnapshot: this.metrics.getSnapshot, subscribe: this.metrics.subscribe, watch: (name) => this.metrics.watch(name) },
       activate: () => this.activate(),
       reload: () => this.reload(),
-      recheck: async () => {
-        try {
-          const data = await api.call<MachinesView>('GET', '/api/machines?fresh=1', undefined, { fresh: true })
-          this.machines.set({ status: 'ready', data, error: null, observedAt: Date.now() })
-        } catch (error) {
-          const prev = this.machines.getSnapshot()
-          this.machines.set({ status: prev.data ? 'ready' : 'error', data: staleView(prev.data, error), error, observedAt: prev.observedAt })
-        }
-      },
+      recheck: () => this.readFresh(),
       reloadRuntime: () => this.reloadRuntime(),
       act: (action) => this.act(action),
       inspectMachine: (name) => api.call('GET', `/api/machines/${enc(name)}/inspect`),
@@ -347,7 +342,21 @@ export class MachinesController {
           break
       }
     } finally {
-      this.reload()
+      // the button keeps its Stopping…/Starting… until the machine list says what happened:
+      // a plain reload let it fall back to the old state for a beat ("Running Stop" after a
+      // stop; verification pass 2026-12-11)
+      await this.readFresh()
+    }
+  }
+
+  /** Reads the machines without the shared cache and publishes the answer; a failed read keeps the last view, marked stale. */
+  private async readFresh(): Promise<void> {
+    try {
+      const data = await this.api.call<MachinesView>('GET', '/api/machines?fresh=1', undefined, { fresh: true })
+      this.machines.set({ status: 'ready', data, error: null, observedAt: Date.now() })
+    } catch (error) {
+      const prev = this.machines.getSnapshot()
+      this.machines.set({ status: prev.data ? 'ready' : 'error', data: staleView(prev.data, error), error, observedAt: prev.observedAt })
     }
   }
 

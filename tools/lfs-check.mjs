@@ -2,7 +2,7 @@
 // LayerFS state before/after a test (docs/specs/backend-e2e-tests.md §3.4): a
 // read-only snapshot of a dev server's PRIVATE LayerFS home, and the difference
 // between two snapshots, with the calls the dev server made between them (the
-// `dsh`-tagged lines of LayerFS's own call log, `home log`).
+// `dsh`-caller lines of LayerFS's own call log, `home log`).
 //
 //   node tools/lfs-check.mjs [<dev dir>] [--save <file>] [--diff <before.json>] [--json]
 //
@@ -10,7 +10,7 @@
 // root, passed as LAYERFS_ROOT) is <dev dir>/layerfs, the one scripts/dev.mjs gives the
 // server, and the home is found in it: <dev dir>/layerfs/home (never ~/.layerfs). The
 // pinned CLI is $DSH_LAYERFS_CLI (scripts/runtime-pin.mjs); nothing else is looked for.
-// Every CLI call made here is a read (`list`, `get`, `doctor`) without a `dsh` tag, so
+// Every CLI call made here is a read (`list`, `get`, `doctor`) without a `dsh` caller, so
 // none of them counts as one of the dev server's calls.
 //
 // snapshot(devDir) → { at, root, home, machines, stores, projects, sandboxes, workspaces, branches,
@@ -22,7 +22,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runtimePin } from '../scripts/runtime-pin.mjs'
-import { isDshTag, isWrite } from '../src/shared/logs.ts'
+import { isWrite } from '../src/shared/logs.ts'
 import { lineOfItem } from '../src/host/logs/source.ts'
 import { homeIn } from '../src/host/folder.ts'
 
@@ -121,7 +121,7 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
   const root = privateRoot(devDir), home = homeIn(root)
   if (!existsSync(home)) throw new Error(`lfs-check: no LayerFS home at ${home}`)
   const errors = []
-  const env = { ...process.env, LAYERFS_ROOT: root, LAYERFS_AUTHOR: 'dsh-admin' }
+  const env = { ...process.env, LAYERFS_ROOT: root, LAYERFS_CALLER: 'dsh-admin' }
   delete env.LAYERFS_LOGS_TAG
   const run = (args) => {
     try {
@@ -171,11 +171,11 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
 
 /**
  * The dev server's calls between two snapshots, oldest first: the lines of LayerFS's own
- * call log (`home log --detail`, newest first, paged) with a `dsh` tag, logged from
+ * call log (`home log --detail`, newest first, paged) with a `dsh` caller, logged from
  * `before.calls.at` to `after.calls.at`. `home log` is quiet: reading it adds no line.
  */
 export function callsSince(before, after) {
-  const env = { ...process.env, LAYERFS_ROOT: after.root, LAYERFS_AUTHOR: 'dsh-admin' }
+  const env = { ...process.env, LAYERFS_ROOT: after.root, LAYERFS_CALLER: 'dsh-admin' }
   delete env.LAYERFS_LOGS_TAG
   const from = before.calls?.at ?? 0, to = after.calls?.at ?? Date.now()
   const out = []
@@ -188,7 +188,7 @@ export function callsSince(before, after) {
       const line = lineOfItem(item)
       if (!line) { out.push({ malformed: JSON.stringify(item).slice(0, 200) }); continue }
       if (line.at < from) { older = true; continue }
-      if (line.at <= to && isDshTag(line.tag)) out.push(line)
+      if (line.at <= to && line.caller?.startsWith('dsh')) out.push(line)
     }
     cursor = typeof answer?.next_cursor === 'string' && answer.next_cursor ? answer.next_cursor : null
     if (older || !cursor) break

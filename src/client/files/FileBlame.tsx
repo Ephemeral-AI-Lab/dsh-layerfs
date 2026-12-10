@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, Loading } from './States.tsx'
 import type { BlameResult, LineOwner, Translate } from './types.ts'
 import { errorCode, useQuery } from './use-query.ts'
 import css from './Files.module.css'
+import { useAuthorWords } from './authors.tsx'
 
 export interface FileBlameProps {
   api: LayerfsApi
@@ -29,6 +30,7 @@ export interface FileBlameProps {
 interface Group { owner: LineOwner | null, lines: BlameResult['lines'] }
 
 export function FileBlame({ api, project, branch, path, pin, t, onInspect }: FileBlameProps): ReactNode {
+  const author = useAuthorWords(t)
   const first = useQuery(() => filesApi.blame(api, project, branch, path, pin), [api, project, branch, path, pin])
   // The file's versions carry the times blame does not; a refusal only drops the times.
   const versions = useQuery(() => filesApi.revisions(api, project, branch, path, pin, 'provenance').catch(() => null), [api, project, branch, path, pin])
@@ -83,12 +85,12 @@ export function FileBlame({ api, project, branch, path, pin, t, onInspect }: Fil
               <div className={css.blameOwnerCell} role="cell">
                 {owner ? (
                   <button type="button" className={css.blameOwner} onClick={() => onInspect(owner.ref.id)}
-                    aria-label={t('files_blameInspect', { id: shortId(owner.ref.id) })} title={`${title}\n${owner.ref.id}${owner.author ? `\n${t('files_authorBy', { author: owner.author })}` : ''}${at != null ? `\n${when(at)}` : ''}`}>
+                    aria-label={t('files_blameInspect', { id: shortId(owner.ref.id) })} title={`${title}\n${owner.ref.id}${owner.caller ? `\n${t('files_authorBy', { author: owner.caller })}` : ''}${at != null ? `\n${when(at)}` : ''}`}>
                     <span className={css.blameMessage}>{title}</span>
                     <span className={css.blameMeta}>
                       <code>{shortId(owner.ref.id)}</code>
-                      {owner.author ? <span className={css.author} data-author={owner.author}>{owner.author}</span> : null}
-                      {at != null ? <span>{ago(at, now, t)}</span> : null}
+                      {owner.caller ? <span className={css.author} data-author={owner.caller} title={owner.caller}>{author(owner.caller)}</span> : null}
+                      {at != null ? <span title={when(at)}>{ago(at, now, t)}</span> : null}
                       {other ? <span title={other}>{t('files_blameFrom', { branch: branchLabel(other, t) })}</span> : null}
                     </span>
                   </button>

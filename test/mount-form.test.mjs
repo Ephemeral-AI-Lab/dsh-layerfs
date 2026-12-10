@@ -81,3 +81,24 @@ test('recentPicks: remembered picks first, then Branches mounted on the machine 
     ['big/sdk@main fork', 'hh/notes@draft-2', 'hh/todo@review (host:t)'])
   assert.equal(M.recentPicks([], mounted, keys, 1).length, 1)
 })
+
+const B = (name, machine, extra = {}) => ({ name, machine, project: null, workspaces: 0, ...extra })
+
+test('mountTargets: a conversation mounts its project only in a Sandbox on the Store\'s machine, never a session\'s own nor an earlier build\'s', () => {
+  const list = [B('review', 'docker'), B('dsh-168b042328ef45049834', 'docker'), B('old', 'docker', { legacy: true }), B('alpha', 'docker'), B('far', 'lima')]
+  assert.deepEqual(M.mountTargets(list, 'docker').map((b) => b.name), ['alpha', 'review'])
+  assert.deepEqual(M.mountTargets(list, null).map((b) => b.name), ['alpha', 'far', 'review'], 'a Store on no machine: any machine\'s')
+  assert.equal(M.isSessionSandbox('dsh-168b042328ef45049834'), true)
+  assert.equal(M.isSessionSandbox('dsh-layerfs'), true, 'every dsh- name is reserved for sessions')
+  assert.equal(M.isSessionSandbox('my-dsh-box'), false)
+  assert.equal(M.isSessionSandbox('review'), false)
+})
+
+test('firstTarget: the Sandbox chosen last for the project while offered, else this computer alone, else none', () => {
+  const two = [B('alpha', 'docker'), B('review', 'docker')]
+  assert.equal(M.firstTarget(two, 'review'), 'review')
+  assert.equal(M.firstTarget(two, 'gone'), null, 'two offered and the last one gone: the user chooses')
+  assert.equal(M.firstTarget([B('review', 'docker')], null), null, 'a lone Sandbox not chosen before is the user\'s to pick')
+  assert.equal(M.firstTarget([B('host', 'macos-host')], null), 'host', 'this computer alone is chosen')
+  assert.equal(M.firstTarget([], 'review'), null)
+})

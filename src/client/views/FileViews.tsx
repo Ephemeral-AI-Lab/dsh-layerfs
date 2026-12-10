@@ -11,11 +11,13 @@ import { ErrorState, Loading } from '../files/States.tsx'
 import { unsavedCount } from './model.ts'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory } from '../files/ProjectHistory.tsx'
-import { parseFocus, useRootState, type SessionsSource, type SessionStateView, type ViewFocus } from './hooks.ts'
+import { AuthorNames } from '../files/authors.tsx'
+import { parseFocus, useRootState, useSessionName, type SessionsSource, type SessionStateView, type ViewFocus } from './hooks.ts'
 import type { LiveStepsSource } from './live-step.ts'
 import { branchLabel } from './branch-label.ts'
 import type { Translate } from './locale.ts'
 import type { StorageT } from '../storage/locale.ts'
+import type { MachinesPageProps } from '../machines/context.tsx'
 import css from './views.module.css'
 
 export const FILES_VIEW = 'layerfs-files'
@@ -30,6 +32,10 @@ export interface ViewInjected {
   t: Translate
   /** The Storage page's copy, for the views that mount its panels (Stats). */
   storageT: StorageT
+  /** The Machines face, for the Workspaces tab's Workspace pane and Mount form (the Sandbox page's). */
+  machines: MachinesBase
+  /** Its live sources: the slot binds them as `useMachines`, `useCreations`… (DSH's inject `hooks` compartment). */
+  hooks?: unknown
   sessions: SessionsSource | undefined
   /** The running assistant step's streamed text (client-only; absent without a live session feed). */
   liveStep?: LiveStepsSource
@@ -49,7 +55,11 @@ export interface ViewOwner {
   completeViewRequest?: () => void
 }
 
-export type ViewProps = ViewInjected & ViewOwner
+/** The Machines face without its live hooks (the slot binds those). */
+export type MachinesBase = Omit<MachinesPageProps, MachineHook>
+type MachineHook = 'useMachines' | 'useStartups' | 'useRuntime' | 'useConnected' | 'useCreations'
+
+export type ViewProps = ViewInjected & ViewOwner & Partial<Pick<MachinesPageProps, MachineHook>>
 
 /** Loading, refusal and "not a project" states every view shares. */
 export function Gate({ state, t, children }: {
@@ -114,7 +124,9 @@ export function FilesView(props: ViewProps): ReactNode {
   // a DSH pane in split view keeps it, as the audit Trajectory does.
   useNoComposer(props.hideComposer, !!state.view?.binding)
   const [focus, n] = useFocus(FILES_VIEW, props)
+  const name = useSessionName(sessions)
   return (
+    <AuthorNames name={name}>
     <Gate state={state} t={t}>
       {(view, project) => (
         <div className={css.frame}>
@@ -126,6 +138,7 @@ export function FilesView(props: ViewProps): ReactNode {
         </div>
       )}
     </Gate>
+    </AuthorNames>
   )
 }
 
@@ -135,7 +148,9 @@ export function HistoryView(props: ViewProps): ReactNode {
   useNoComposer(props.hideComposer, !!state.view?.binding)
   // The Trajectory tab opens a version here: `{branch, commit}`.
   const [focus, n] = useFocus(HISTORY_VIEW, props)
+  const name = useSessionName(sessions)
   return (
+    <AuthorNames name={name}>
     <Gate state={state} t={t}>
       {(view, project) => (
         <div className={css.frame}>
@@ -148,5 +163,6 @@ export function HistoryView(props: ViewProps): ReactNode {
         </div>
       )}
     </Gate>
+    </AuthorNames>
   )
 }

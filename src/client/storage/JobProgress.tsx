@@ -2,10 +2,11 @@
 import { useContext, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { ago, bytes } from '../files/format.ts'
+import { ago, bytes, when } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import type { StorageT } from './locale.ts'
-import { doingWords, endedWords, holderTab, jobEnd, jobPercent, kindWords, movePushFailed, placeWords, stepsOf, stepWords } from './model.ts'
+import { Collapse, useLeave } from '../ui/motion-kit.tsx'
+import { doingWords, endedWords, failedAt, holderTab, inUseLine, jobEnd, jobPercent, kindWords, movePushFailed, placeWords, stepsOf, stepWords } from './model.ts'
 import type { StorageJob, StoreRow } from './types.ts'
 import { FixAction, FixContext, resolveFix } from '../ui/index.tsx'
 import { refusalLabels } from './parts.tsx'
@@ -36,8 +37,10 @@ function FleetJobPanel({ mc, ...props }: JobPanelProps & { mc: MachinesContext }
 
 const NONE: readonly Sandbox[] = []
 
-function JobPanelView({ job: j, t, compact, onRetry, onDismiss, sandboxes, onOpen }: JobPanelProps & { sandboxes: readonly Sandbox[], onOpen?: (id: string) => void }): ReactNode {
+function JobPanelView({ job: j, t, compact, onRetry, onDismiss: dismissNow, sandboxes, onOpen }: JobPanelProps & { sandboxes: readonly Sandbox[], onOpen?: (id: string) => void }): ReactNode {
   const fixes = useContext(FixContext)
+  // Dismiss folds the banner away first (ui/motion-kit.tsx), then drops it
+  const [leaving, onDismiss] = useLeave(dismissNow)
   const running = !j.ended
   const failed = !!j.ended && (!!j.error || j.outcome === 'failed' || j.outcome === 'unknown' || j.outcome === 'interrupted')
   const steps = stepsOf(j)
@@ -60,7 +63,9 @@ function JobPanelView({ job: j, t, compact, onRetry, onDismiss, sandboxes, onOpe
           </Button>
         ) : null
   const label = running ? doingWords(j, t) : endedWords(j, t, bytes)
+  const heldBy = failed ? inUseLine(j, t, failedAt(j.ended)) : null
   return (
+    <Collapse leaving={leaving}>
     <div className={css.job} data-state={running ? 'running' : failed ? 'failed' : 'done'} data-compact={compact || undefined} role="status">
       <div className={css.jobLine}>
         <StatusDot state={running ? 'ongoing' : failed ? 'error' : 'done'} size={running ? 13 : 10} />
@@ -81,7 +86,10 @@ function JobPanelView({ job: j, t, compact, onRetry, onDismiss, sandboxes, onOpe
         </div>
       ) : null}
       {running ? <span className={css.jobBar}><span className={css.jobFill} style={{ ['--lfs-fill' as string]: pct / 100 }} /></span> : null}
+      {/* no running Sandbox explains an in-use refusal: its own holders, in words (UI pass 2026-12-10) */}
+      {failed && !holder && !compact && heldBy ? <div className={css.jobCompactMeta} data-job-held-by>{heldBy}</div> : null}
     </div>
+    </Collapse>
   )
 }
 
@@ -108,7 +116,7 @@ export function JobList({ jobs, t, now }: { jobs: readonly StorageJob[], t: Stor
           <StatusDot state={!j.ended ? 'ongoing' : j.error ? 'error' : 'done'} size={!j.ended ? 13 : 10} />
           <span className={css.rowMain}>
             <span className={css.rowTitle}>{j.ended ? endedWords(j, t, bytes) : doingWords(j, t)}</span>
-            <span className={css.rowSub}>{kindWords(j.kind, t)} {j.target} · {ago(j.ended ?? j.started, now, t as Translate)}</span>
+            <span className={css.rowSub}>{kindWords(j.kind, t)} {j.target} · <span title={when(j.ended ?? j.started)}>{ago(j.ended ?? j.started, now, t as Translate)}</span></span>
           </span>
         </li>
       ))}

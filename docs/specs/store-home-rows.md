@@ -36,7 +36,7 @@
   plus that machine. `store.get` answers the saved connection (url, user,
   password_saved, password_changed_at, synchronous_commit, id), `machines` (each
   with its last reach `{at, ok, latency_ms, server_version, error}`), projects and
-  backups. Reads never dial; only doctor/connect/attach dial.
+  backups (LayerFS still answers them; dsh-layerfs does not show them). Reads never dial; only doctor/connect/attach dial.
 - **No migration, no backward compatibility, no fallback** (owner,
   2026-11-24). Code only against this contract: nothing reads or detects old
   shapes (`auth`, per-machine connections, saved logins), no call probing, no
@@ -48,13 +48,12 @@
   "change password for every Store", per-machine address rows, "Runs on"
   defaults).
 - A SQLite Store lives on exactly one machine (`store.move` moves it; one end
-  must be this computer) and backs up to linked buckets (`backup.*`).
-  PostgreSQL Stores have no bucket backups (the server keeps its own).
+  must be this computer). Backups to buckets (`backup.*`) are turned off in
+  dsh-layerfs; PostgreSQL Stores' backups are the server's own.
 
 ## Home view, Store tab
 
-Home's tabs are Projects, Stores, Machines and Buckets (the bucket cards moved
-out of Stores). Stores has a **SQLite | PostgreSQL** switch (remembered per
+Home's tabs are Projects, Stores, Machines and Sandboxes. Stores has a **SQLite | PostgreSQL** switch (remembered per
 viewer) and shows one kind at a time as a **table of rows**, one per Store,
 under column headings. Pressing a row opens the Store's **Peek** (ui/Peek.tsx,
 docs/guide/components.md#peek): a panel over the right edge of the page, one
@@ -69,7 +68,7 @@ on a glyph's corner shows state.
 
 The Peek's head names the Store, its state chip (and format chip) and where it
 lives; four tiles give its figures; then its lists, each with a count and its
-add verb (`+ Add`, `+ Add bucket`, `+ Attach`); then its action row ending in
+add verb (`+ Add`, `+ Attach`); then its action row ending in
 `Open`. List lines: glyph, name, quiet words, then the line's own state and
 action at the end.
 
@@ -110,20 +109,15 @@ bar.
 | Projects | Count (`N projects` when narrow) |
 | Machine | The one machine's glyph and name (opens it on Machines); stopped: the name muted and `Start` |
 | Size | The database file's size |
-| Backups | One glyph per bucket provider with a count and the worst result's dot, then the newest backup's age, or `N failed` (danger); none: `not backed up` (muted) |
 
-While an operation runs, its progress line takes the Machine, Size and Backups
+While an operation runs, its progress line takes the Machine and Size
 columns.
 
-Peek: tiles **Projects**, **Size**, **Lives on**, **Last backup** (or `N
-failed`); a stopped machine as a note with `Start`; **Projects**; **Backups N**
-(`+ Add bucket`; one line per linked bucket: provider glyph, name, the last
-success or "last attempt failed" (danger), `Back up`; empty: "Not backed up to
-any bucket"). Actions: `Add bucket`, `Add project`. Push/Pull/Move are in the
+Peek: tiles **Projects**, **Size**, **Lives on**; a stopped machine as a note
+with `Start`; **Projects**. Actions: `Add project`. Push/Pull/Move are in the
 ⋯ menu.
 
-⋯ menu: Open <name>, Push to… / Pull / Move to…, Back up to…, Back up now per
-bucket, Restore… (when backed up), Compact…, Remove….
+⋯ menu: Open <name>, Push to… / Pull / Move to…, Compact…, Remove….
 
 ## Dialogs and picker
 
@@ -187,7 +181,7 @@ on rows (full text in the tooltip or the Store page).
   words). Below 768 px the Peek is a full-height sheet over the page.
 - Numbers right-aligned in a fixed column; sizes formatted (B/KB/MB/GB), counts
   with `+N` caps: 4 provider icons in a cell, 5 lines in a Peek's lists.
-- Long machine, bucket and project names truncate inside their row; the
+- Long machine and project names truncate inside their row; the
   trailing status/action never gets pushed out or overlaps.
 - Both locales (en, zh): no fixed widths sized for one language; check zh and en.
 - No nested scrolling; the page grows. Dialogs stay short (no field duplicated,

@@ -2,9 +2,16 @@
 
 Status: implementation specification, based on the session-design discussion.
 
-Sessions run in a per-session Sandbox (`dsh-<session>`) with one Workspace
-named `main` on the session's branch. A project-owned Sandbox was considered
-and is not planned; see `docs/specs/refinement-decisions.md` §1.
+A project session is its Branch (`dsh.<session>`): dsh creates no Sandbox or
+Workspace for it (owner, 2026-12-10). Where its agents run commands is theirs to
+choose: they create the Sandboxes they need, mount Workspaces on the session
+Branch there and clean up what they made; dsh closes none of it. A turn's
+checkpoint records the session Branch's head when it moved (`branch get`), since
+`file` calls and Workspace Commits already saved the work there. Until then
+sessions ran in a per-session Sandbox (`dsh-<session>`) whose Workspace `main`
+was committed for each checkpoint; such a Sandbox is retired the next time its
+session binds or closes (`main` unmounted, the Sandbox removed when nothing
+else is mounted there).
 The implementation retains stock DSH formats and public plugin seams; practical
 integration details are recorded below.
 
@@ -518,14 +525,14 @@ explicit open lifts it. The confirmation states how many conversations go.
 
 Availability refreshes automatically through read-only event/polling paths.
 Opening history only prepares local metadata. A new message activates the
-execution workspace at pre-step; each tool execution revalidates ownership.
+session at pre-step (identity, readiness, its Branch); each tool execution
+revalidates ownership.
 Machine startup remains an explicit user action. Returning availability never
 replays a command or starts a sandbox automatically.
 
 Execution has separate `inactive`, `activating`, `active` and `interrupted`
-states. Explicit/idle close checkpoints project changes before releasing its
-sandbox and marks execution inactive. Failed checkpoints keep execution
-resources intact. Lost access marks an active context interrupted. Recovery of
+states. Explicit/idle close records a checkpoint (the Branch head) and marks
+execution inactive. A failed checkpoint keeps the session active. Lost access marks an active context interrupted. Recovery of
 access changes availability, while execution waits for a new message. Missing
 saved file contexts block activation rather than silently starting from main.
 

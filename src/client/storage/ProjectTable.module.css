@@ -11,7 +11,8 @@
 }
 
 .card {
-  overflow: hidden;
+  /* clip, not hidden: the corners still clip, and the head row can stick */
+  overflow: clip;
   padding: 0;
 }
 
@@ -119,9 +120,13 @@
 }
 
 .head {
+  /* stays in view while a long table scrolls under it */
+  position: sticky;
+  top: 0;
+  z-index: 2;
   min-height: 0;
   padding-block: 8px;
-  background: transparent;
+  background: var(--dsw-alias-settings-card-fill);
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;
@@ -297,6 +302,15 @@
 .colUpdated,
 .colHistory {
   white-space: nowrap;
+}
+
+/* "No commits since Init" wraps inside its column on narrow screens instead of
+   running under Size (verification pass 2026-12-11, 1024 px). */
+.colHistory > .muted {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .name {

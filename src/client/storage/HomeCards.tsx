@@ -67,7 +67,7 @@ export function RestartButton({ m, t, onRestart }: { m: MachineInfo, t: StorageT
   )
 }
 
-/** A running push, pull, move, backup or restore, with its progress. */
+/** A running push, pull, move, compaction or upgrade, with its progress. */
 export function JobLine({ job, t, label }: { job: StorageJob, t: StorageT, label?: string }): ReactNode {
   const share = jobPercent(job)
   return (

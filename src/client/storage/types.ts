@@ -10,14 +10,6 @@ export interface SdkRefusal { code: string, message: string, detail?: any, fix?:
 
 export type StoreFamily = 'sqlite' | 'postgresql'
 
-/** One Store's link to a bucket (2.0 `backups` rows): its last transfer that worked, and one that did not. */
-export interface StoreBackupLink {
-  bucket: string
-  file: string
-  last: { op: string, at: number | null, bytes: number | null } | null
-  attempt?: { op: string, at: number | null, error: unknown } | null
-}
-
 /**
  * A PostgreSQL Store's saved connection (`store get`): the host is the one
  * place its address and login are saved. Never a password.
@@ -77,7 +69,6 @@ export interface StoreRow extends StateCompanions {
   state: string
   op?: SdkOperation | null
   refusal?: SdkRefusal | null
-  links: StoreBackupLink[]
   job: string | null
   postgresql?: PgServer | null
   /** PostgreSQL: the machines attached to it, as LayerFS lists them. */
@@ -121,39 +112,9 @@ export interface PgReachTest { ok: boolean | null, latencyMs: number | null, ver
 /** `/connection-test`: the connection as it would be saved, tested from this computer, then every attached machine. */
 export interface PgConnectionTest { store: string, here: PgReachTest, machines: (PgReachTest & { machine: string })[] }
 
-/**
- * One file in a bucket (2.0 `backup list --detail`): its Store link, whether
- * the Store changed since its last backup (`behind`), whether the bucket's
- * copy is not the one the link last moved (`changed`), whether the linked
- * file is gone (`missing`); `behind`/`changed` null with `message` when
- * LayerFS could not read them.
- */
-export interface BackupFile {
-  file: string, store: string | null, bytes: number | null, modified: number | null
-  behind: boolean | null, changed: boolean | null, missing: boolean, message: string | null
-}
+export type JobKind = 'push' | 'pull' | 'move' | 'compact' | 'upgrade'
 
-export interface BucketRow {
-  name: string
-  provider: string | null
-  /** Its address when the record names one (Connect again prefills it; never a key). */
-  url?: string | null
-  /** The record's own state when it is not ready (`home get --with tree`), with its reason, fix and LayerFS's sentence. */
-  state?: string | null
-  reason?: string | null
-  fix?: string | null
-  message?: string | null
-  /** When the host last asked LayerFS to list it (a refusal is a result too). */
-  listed: number | null
-  files: BackupFile[] | null
-  /** Why the last listing gave no files: a `not_listed` reason or a refusal code, LayerFS's sentence, its fix line. */
-  error: { code: string, message: string, fix?: string | null } | null
-  stores: string[]
-}
-
-export type JobKind = 'push' | 'pull' | 'move' | 'backup' | 'restore' | 'compact' | 'upgrade'
-
-/** A push, pull, move, backup, restore or compaction the host started. */
+/** A push, pull, move, compaction or upgrade the host started. */
 export interface StorageJob {
   id: string
   kind: JobKind
@@ -195,9 +156,6 @@ export interface StorageView {
   /** This computer (the host machine). */
   computer: { os: 'macos' | 'linux' | 'windows' | 'other', name: string | null, arch: string }
   stores: StoreRow[]
-  buckets: BucketRow[]
-  /** Whether the home tree read succeeded and includes unlinked buckets. */
-  bucketInventoryComplete?: boolean
   jobs: StorageJob[]
   /** Whether the selected LayerFS runtime has store.upgrade (#804); absent or false: no Upgrade… anywhere. */
   upgrade?: boolean

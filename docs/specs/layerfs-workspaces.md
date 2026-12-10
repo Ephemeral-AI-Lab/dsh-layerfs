@@ -89,7 +89,9 @@ project goes (`website → shop`). Opened from the picker, the head has a
     Tiles show the machine's mark, name, state and a Default or Here now
     badge; PostgreSQL offers only machines that run now and run PostgreSQL
     Sandboxes, and none is guessed. **New machine** closes the dialog and
-    opens Add machine (`openStorage(api, 'machines:new')`). The panel also
+    opens Add machine (`openStorage(api, 'machines:new')`); when Add machine
+    closes, the dialog comes back with its entries, and a machine made there
+    is chosen (`projectDialog.leave` / `resume`). The panel also
     holds what needs the person: the auto-renamed new Store, the PostgreSQL
     machine that will be attached, the warning that moving an existing SQLite
     Store moves its other projects too, and a named **Start** for each stopped
@@ -141,13 +143,31 @@ project goes (`website → shop`). Opened from the picker, the head has a
 
 - Projects with at least one session on this DSH (`projects.recent`, §7),
   newest activity first; unused drafts count.
-- Rows match DSH's own Workspaces list (32px, 14px titles, one 16px leading
-  slot): the **LayerFS mark**, swapped for the fold arrow on hover or keyboard
-  focus, then the project name. **No status lights.** When it can't run, a few
-  words follow the name. Sessions keep an empty leading slot so their titles
-  line up under the project's.
-- On hover or focus: **⚙** (configure) and **+** (new session); **Start**
-  instead of `+` while its machine is stopped.
+- Rows match DSH's own Workspaces list (34px, 14px titles, one 16px leading
+  slot): the **LayerFS mark** in the row's grey, blue while it holds the
+  selected session, swapped for the fold arrow on hover or keyboard focus,
+  then the project name. Store and machine marks stay in the tooltip rather
+  than on every row. **No status lights.** When it can't run, a few words
+  follow the name. A project LayerFS no longer has is greyed; it does not wear
+  a separate pill. Sessions keep an empty leading slot so their titles line up
+  under the project's.
+- Project-row hover or focus: **⚙** (configure) and **+** (new session);
+  **Start** instead of `+` while its machine is stopped.
+- A session row shows its time at rest (a running dot while DSH says it is
+  running; words remain for Stored, Unavailable or Interrupted). Hover or
+  focus hides that trailing time/state and shows **Unpin** when pinned plus
+  **⋯**. Right-click opens the same menu. Its order follows DSH: Pin/Unpin,
+  Rename…, Fork; then Copy session ID, Reveal scratch folder where a host
+  scratch path exists, Show LayerFS calls; then Archive… and red Delete…
+  (confirmed). Double-click renames; Mod+Alt+G remains DSH's rename shortcut.
+  Copy feedback and action failures are row-local notices, never global toast.
+- Rename uses DSH's session rename. The live DSH title wins over the archive
+  mirror when local and stored rows merge; the mirror still fills a local row
+  with no title. Fork reads `session.state` and calls `checkpoints.branch` at
+  the newest finished `turn` checkpoint with an `endSeq` and a commit, so the
+  child starts with that turn's files as well as its conversation prefix. Show
+  LayerFS calls opens Logs with D0's `by` filter `dsh_<session>_`, covering
+  the root session and its subagents.
 - Header: the LayerFS switch and `+` (recent projects, Other project…, New
   project, Import a folder…). Nothing under the list: Resources is in the
   LayerFS navigation.

@@ -7,7 +7,7 @@
 
 *隔离测试数据。*
 
-诊断页把 LayerFS 主目录分成若干位置（主目录本身、它的机器、Store、Sandbox 和存储桶），
+诊断页把 LayerFS 主目录分成若干位置（主目录本身、它的机器、Store 和 Sandbox），
 并显示 LayerFS 的诊断最近一次对其中每个节点说了什么。每条发现都写明原因、证据和一个
 安全的下一步。这一页自己不保存任何检查清单：它显示的一切都来自 LayerFS 的 `tree`、
 `doctor` 和 `verify` 回答（[DESIGN-doctor.md](../../design/DESIGN-doctor.md)）。打开页面不会运行任何诊断。
@@ -20,7 +20,7 @@
 
 | 部分 | 说明 |
 |---|---|
-| 位置栏 | **主目录**（Home，它的文件夹），然后是 **机器**（Machines）、**Store**（Stores，PostgreSQL 和 sqlite 放在一起；sqlite Store 会写出它的机器）、**Sandbox**（Sandboxes）和 **存储桶**（Buckets）。每个位置一个圆点：它的汇总，即其下最糟的状态。LayerFS 截到 20 项的列表以 **还有 *n* 个**（*n* more）结尾 |
+| 位置栏 | **主目录**（Home，它的文件夹），然后是 **机器**（Machines）、**Store**（Stores，PostgreSQL 和 sqlite 放在一起；sqlite Store 会写出它的机器）和 **Sandbox**（Sandboxes）。每个位置一个圆点：它的汇总，即其下最糟的状态。LayerFS 截到 20 项的列表以 **还有 *n* 个**（*n* more）结尾 |
 | 页头 | 位置的图标和名称、它在树里的信息（引擎或平台、状态、数量）、用文字写的汇总（**2 个错误**、**1 个警告**、**正常**、**未检查**）、**检查**（Check），Store 上还有 **校验数据**（Verify data）。主目录的页头还写明上次检查的时间和用时 |
 | **此 *类型***（This *kind*） | 一行：节点自己的结论 |
 | 子项 | 按类型分组。机器：**Worker**、**Sandbox**、**此处的 Store**（Stores here）、**可达**（Reaches）。Store：**可从这些机器访问**（Reached from）、**项目**（Projects）。Sandbox：**守护进程**（Daemons）、**Workspace**。主目录：**问题**（Problems） |
@@ -62,7 +62,7 @@ LayerFS 的原话结束；回复丢失时它可能已经生效，所以不会再
 
 | 控件 | 按下 → | LayerFS 调用 | 运行期间 |
 |---|---|---|---|
-| **检查**（Check） | 所选位置及其下一切的诊断 | `<kind> doctor --detail --full --progress`（`workspace`、`project` 不带 `--full`；存储桶的是 `backup doctor`） | **正在检查 · *阶段* · *done*/*total***（Checking · *phase* · *done* of *total*）和 **停止**（Stop）；每个节点完成时圆点随之变化。**停止** 会保留已到达的部分（**已停止：显示已到达的部分。**） |
+| **检查**（Check） | 所选位置及其下一切的诊断 | `<kind> doctor --detail --full --progress`（`workspace`、`project` 不带 `--full`） | **正在检查 · *阶段* · *done*/*total***（Checking · *phase* · *done* of *total*）和 **停止**（Stop）；每个节点完成时圆点随之变化。**停止** 会保留已到达的部分（**已停止：显示已到达的部分。**） |
 | **校验数据**（Verify data） | Store（页头）或项目（行上，悬停或聚焦时）的数据，读取并检查；不做任何更改 | `store verify --progress`、`project verify --progress` | **正在校验 · *层* · *done*/*total***（Verifying · *layer* · *done* of *total*）和 **取消**（Cancel）。之后是每一层（**物理**、**结构**、**内容**）、每个问题及其检查项、对象和能到达它的分支，以及还有多少个。没有到达的层是 **未检查**，从不算作问题 |
 
 主机保存每个位置的上次结果，所以重新打开页面时不运行任何东西就能显示它们。
@@ -81,7 +81,7 @@ LayerFS 的原话结束；回复丢失时它可能已经生效，所以不会再
 
 ## 接下来
 
-- [机器](machine.md)、[Store](store.md)、[Sandbox](sandbox.md)、[存储桶](bucket.md)：它们的 **诊断**
+- [机器](machine.md)、[Store](store.md)、[Sandbox](sandbox.md)：它们的 **诊断**
   会启动该位置的诊断并在此页打开它。
 - [日志](logs.md)：此页运行过的诊断、校验和补救调用。
 

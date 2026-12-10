@@ -230,7 +230,7 @@ test('F6: a press only acts for the identity it was drawn for, after the control
   for (const lang of ['en', 'zh']) assert.ok(M.storageLocales[lang].ovStopConfirm.includes('{machine}'), lang)
   // dialogs keep their clicks: a portal's press never reaches the row or card that rendered it
   assert.match(src('src/client/storage/dialogs.tsx'), /props\.dialog \? <Contained><OpenDialog \{\.\.\.props\} \/><\/Contained> : null/)
-  assert.match(src('src/client/ui/ConfirmDialog.tsx'), /<Contained>\s*<Modal/)
+  assert.match(src('src/client/ui/ConfirmDialog.tsx'), /<Contained>\s*<DialogFrame/)
   assert.equal((src('src/client/machines/parts.tsx').match(/return <Contained><(Settings|ForceStop|Remove)Dialog/g) ?? []).length, 3)
 })
 
@@ -325,9 +325,9 @@ test('F11: a failed job\'s notice goes after a later success on its Store, or wh
   assert.equal(M.sm.failureSuperseded(failed, [failed], stores), false)
   assert.equal(M.sm.failureSuperseded(failed, [failed, { id: 'b', kind: 'compact', store: 's', ended: 20, error: null }], stores), true)
   assert.equal(M.sm.failureSuperseded(failed, [failed, { id: 'b', kind: 'compact', store: 's', ended: 5, error: null }], stores), false, 'an earlier success does not')
-  assert.equal(M.sm.failureSuperseded(failed, [failed, { id: 'b', kind: 'backup', store: 's', ended: 20, error: null }], stores), false, 'another kind does not')
+  assert.equal(M.sm.failureSuperseded(failed, [failed, { id: 'b', kind: 'upgrade', store: 's', ended: 20, error: null }], stores), false, 'another kind does not')
   assert.equal(M.sm.failureSuperseded(failed, [failed], []), true, 'its Store removed')
-  assert.match(src('src/client/storage/HomeOverview.tsx'), /visibleFailures\(props\.jobs, view\.stores, props\.dismissed, now\)/)
+  assert.match(src('src/client/storage/HomeOverview.tsx'), /visibleFailures\(props\.jobs, view\.stores, props\.dismissed\)/)
 })
 
 test('F10: an in-use compaction is a word, its holders as the tip and Open <Sandbox>; never "failed in mark" or a raw refusal', () => {
@@ -406,13 +406,10 @@ test('F14: a stats read from before the machine\'s last start is not shown as it
 
 // ---------------------------------------------------------------- U12b fix loop
 
-test('U12b FAIL-1: a failed restore as a new Store keeps its Home notice though that Store was never made', () => {
-  const restore = { id: 'r', kind: 'restore', store: 'shop-restored', ended: 10, error: { code: 'Failed', message: 'bad file' } }
+test('U12b FAIL-1: a failed job whose Store is gone ends its notice (restores, the one kind that made a Store, are turned off)', () => {
   const stores = [{ name: 'shop' }]
-  assert.equal(M.sm.failureSuperseded(restore, [restore], stores), false, 'stays visible')
-  assert.equal(M.sm.failureSuperseded(restore, [restore, { id: 'r2', kind: 'restore', store: 'shop-restored', ended: 20, error: null }], stores), true, 'a later restore that worked ends it')
   const compact = { id: 'c', kind: 'compact', store: 'gone', ended: 10, error: { code: 'MountsActive', message: 'x' } }
-  assert.equal(M.sm.failureSuperseded(compact, [compact], stores), true, 'other kinds: their Store gone still ends it')
+  assert.equal(M.sm.failureSuperseded(compact, [compact], stores), true, 'its Store gone ends it')
 })
 
 test('U12b FAIL-2: the Store page and Store cards word an in-use job like Home: holders tip, one action Open <Sandbox>', () => {
@@ -493,13 +490,8 @@ test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R
   assert.equal(M.sm.sessionsUnavailable({ state: 'ready' }), false)
   assert.equal(M.sm.sessionsUnavailable({ state: 'busy' }), false)
   assert.equal(M.sm.sessionsUnavailable(undefined), false)
-  const page = src('src/client/storage/ProjectPage.tsx')
-  const sessions = page.slice(page.indexOf('function Sessions('), page.indexOf('function Stats('))
-  assert.match(sessions, /const down = sessionsUnavailable\(store\)/)
-  assert.match(sessions, /const create = down \? undefined :/)
-  assert.match(sessions, /\{down && store \? <StoreBroken s=\{store\} t=\{t\} \/> : null\}/)
-  assert.match(sessions, /\{down \? null : <Button variant="outline" size="sm"[^]*t\('sessionsOpen'\)\}<\/Button>\}/)
-  assert.match(page, /<Sessions api=\{api\} t=\{t\} project=\{project\} tick=\{tick\} store=\{store\} \/>/)
+  // the project page has no Sessions tab now (page simplification, 2026-12-11): sessions live in the chat sidebar
+  assert.doesNotMatch(src('src/client/storage/ProjectPage.tsx'), /function Sessions\(/)
   const table = src('src/client/storage/ProjectTable.tsx')
   assert.match(table, /const blockedSession = sessionsUnavailable\(store\) \? t\('ovSessionBlocked'\) : undefined/)
   // the project's Peek: New session and every session line are off while the Store is down

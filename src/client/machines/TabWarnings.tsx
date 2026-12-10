@@ -9,7 +9,7 @@ import { StatusDot } from '../ui/index.tsx'
 import type { TabItem } from '../ui/TabBar.tsx'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { locales } from './locale.ts'
-import { gib, sandboxState, type SandboxStateInput } from './model.ts'
+import { diskSize, gib, sandboxState, type SandboxStateInput } from './model.ts'
 import { LOW_SPACE_SHARE } from './space.ts'
 import css from './machines.module.css'
 
@@ -100,7 +100,7 @@ export function machineTabWarnings(machines: readonly MachineWarningInput[], t: 
     }
     if (m.state !== 'ready' && m.state !== 'running') continue
     const isLow = m.lowSpace ?? (m.free != null && m.total != null && m.total > 0 && m.free / m.total < LOW_SPACE_SHARE)
-    if (isLow) low.push(t('tipMLowOne', { machine: label, free: gib(m.free) }))
+    if (isLow) low.push(t('tipMLowOne', { machine: label, free: diskSize(m.free) }))
   }
 
   const out: TabWarning[] = []

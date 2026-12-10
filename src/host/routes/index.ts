@@ -12,13 +12,13 @@
  *   machines.ts             /api/machines…, /api/platforms
  *   metrics.ts              the metrics sampler (one machine.stats at a time, an hour in memory) behind /api/metrics
  *   inspect.ts              monitoring reads: /api/machines/:id/log and /files, /api/sandboxes/:name/log and /files (one read per key, last good answer kept)
- *   storage.ts, jobs.ts     /api/storage…, /api/stores…, /api/buckets…, /api/storage-jobs…
+ *   storage.ts, jobs.ts     /api/storage…, /api/stores…, /api/storage-jobs… (/api/buckets… and backups refused: turned off)
  *   doctor.ts               /api/doctor/… (the Doctor page: tree, runs, fixes)
  *   projects.ts             /api/status, /api/projects…, /api/sandboxes…, /api/workspaces…, /api/project-inits…
  *   storage-observations.ts Store statistics journals
  *
  * Storage state lives in the LayerFS home, in client-neutral folders
- * (docs/specs/homes.md §5): buckets are LayerFS's records (`<home>/backup/`),
+ * (docs/specs/homes.md §5): buckets are LayerFS's records (`<home>/backup/`, kept, not shown),
  * storage-jobs.json and doctor-jobs.json are in `<home>/job`, and
  * storage-observations/ and project-storage/ in `<home>/stat`. Entered keys and passwords go to `ctx.layerfs.secrets`
  * (default `<home>/secret`). `ctx.layerfs.state` keeps tmp/sources/.
@@ -26,7 +26,7 @@
  * Events, published with `ctx.layerfs.emit(type, data)`; `data` is Connect's
  * whole HostEvent object (its `type` included), so a client handler written
  * for Connect's event stream takes `event.data` unchanged:
- *   storage-job  { type: 'storage-job', job: StorageJob }  a push/pull/move/backup/restore/compact job moved
+ *   storage-job  { type: 'storage-job', job: StorageJob }  a push/pull/move/compact/upgrade job moved
  *   storage      { type: 'storage' }                       the Storage view changed (read it again)
  *   doctor       { type: 'doctor', id, state }             a Doctor job changed
  *   doctor-run    a DoctorRun (shared/doctor.ts)           a doctor call of the Doctor page moved (progress, answer, failure)
@@ -43,6 +43,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { CallLabel, CallLine } from '../../shared/logs.ts'
 import { label } from '../logs/index.ts'
 import { createGroups, handle } from './router.ts'
+import { pageRead } from '../layerfs/cli.ts'
+import { hasCall, touches } from '../layerfs/changes.ts'
 import { sessionOfSandbox } from './projects.ts'
 import type { RouteHost } from './util.ts'
 import { SessionRecords } from '../sessions/records.ts'
@@ -83,9 +85,9 @@ export function apply(ctx: Context): void {
       await sessions.close(owner.sessionId, 'user')
       return true
     },
-    labelTags: async (tags) => {
+    labelTags: async (commands) => {
       const out: Record<string, CallLabel> = {}
-      for (const line of await label(ctx, tags.map((tag) => ({ tag }) as CallLine))) if (line.tag && line.dsh) out[line.tag] = line.dsh
+      for (const line of await label(ctx, commands.map(({ tag, caller }) => ({ tag, ...(caller ? { caller } : {}) }) as CallLine))) if (line.tag && line.dsh) out[line.tag] = line.dsh
       return out
     },
     log: (line) => logger.warn(line),
@@ -93,6 +95,14 @@ export function apply(ctx: Context): void {
   const groups = createGroups(host, () => ctx.layerfs.status())
   // the metrics sampler runs as long as dsh does, whether a page is open or not (layerfs-project#182 D1)
   groups.machines.metrics.start()
+  // LayerFS changed through any client (its call log, changes.ts): the views built from what
+  // changed are read again, and the pages hear of it with the events they already follow
+  ctx.effect(() => ctx.layerfs.changes.on((change) => {
+    if (touches(change, ['machine'])) groups.machines.metrics.relist()
+    if (touches(change, ['machine', 'sandbox', 'workspace', 'store'])) groups.machines.changed()
+    if (touches(change, ['store', 'backup', 'project', 'machine'])) groups.storage.changed()
+    if (hasCall(change, ['workspace.mount', 'workspace.unmount'])) ctx.layerfs.emit('layerfs-workspaces-changed', change.projects.length === 1 ? { project: change.projects[0] } : {})
+  }), 'dsh-layerfs: routes follow LayerFS changes')
   ctx.effect(() => () => {
     groups.machines.metrics.stop()
     groups.storage.close()
@@ -101,7 +111,8 @@ export function apply(ctx: Context): void {
     void groups.projects.close()
   }, 'dsh-layerfs: routes state')
   ctx.layerfsRemote.operate(ctx, {
-    http: (args: { method: string, path: string, body?: unknown }, signal: AbortSignal) => handle(groups, args ?? {}, signal),
+    // a page's read may be answered from what was read since the last change (cli.ts PAGE_KEEP_MS)
+    http: (args: { method: string, path: string, body?: unknown }, signal: AbortSignal) => (String(args?.method ?? 'GET').toUpperCase() === 'GET' ? pageRead(() => handle(groups, args ?? {}, signal)) : handle(groups, args ?? {}, signal)),
     // The page stopped waiting for a monitoring read it named with `?rid=` (a left tab, a collapsed folder):
     // queued, the read leaves the inspect lane without a process; running, its process is ended.
     // Not a route: a POST would mark the machines view changed and drop its shared read.

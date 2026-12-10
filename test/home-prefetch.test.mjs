@@ -52,8 +52,8 @@ function view(stores = [
   { name: 'perf2', projects: ['demo2', 'other'] },
 ]) {
   return {
-    machines: [], buckets: [], jobs: [], at: 1,
-    stores: stores.map((s) => ({ name: s.name, kind: 'sqlite', machine: 'macos-host', projects: s.projects, projectsCount: s.projects.length, size: null, state: 'ready', links: [], job: null })),
+    machines: [], jobs: [], at: 1,
+    stores: stores.map((s) => ({ name: s.name, kind: 'sqlite', machine: 'macos-host', projects: s.projects, projectsCount: s.projects.length, size: null, state: 'ready', job: null })),
   }
 }
 

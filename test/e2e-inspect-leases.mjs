@@ -88,7 +88,7 @@ await main('e2e-inspect-leases', async ({ run, page }) => {
     // the Sandbox page still shows its Workspaces
     await editor(page).getByRole('tab', { name: 'Workspaces', exact: true }).click()
     const info = (await probe(page, 'GET', `/api/sandboxes/${enc(cfg.sandbox)}`)).body
-    const panes = await editor(page).locator('input[data-term-input]').count()
+    const panes = await editor(page).locator('textarea[data-term-input]').count()
     t.check(info.workspaces.length === rec.workspaces.length && panes > 0, `the Sandbox page still shows its Workspaces (${info.workspaces.length} of ${rec.workspaces.length}; ${panes} panes on this page of Terminals)`)
     await shot(page, 'inspect-leases-k1')
   })

@@ -10,6 +10,7 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { CliError, client, discover, knownIdentity, plain, uninitialized, type Discovery, type Lfs } from './layerfs/cli.ts'
 import { managedCli } from './layerfs/tracing.ts'
+import { LayerfsChanges } from './layerfs/changes.ts'
 import { outputsDir } from './layerfs/call-output.ts'
 import { checkFolder, resolveFolder, writeJson, type FolderSource } from './folder.ts'
 import { HOST_MACHINE, isHostMachine, machineRows } from './layerfs/machine-records.ts'
@@ -236,6 +237,12 @@ export class LayerfsService extends Service {
   readonly folderSource: FolderSource
   /** The DSH x LayerFS home: this install's plugin state (`<folder>/dsh`). */
   readonly state: string
+  /**
+   * LayerFS's writes, by any client, as the home's call log records them
+   * (changes.ts). Started with the setup check; host parts follow it with `on`,
+   * and each batch is published to the pages as `layerfs-changed`.
+   */
+  readonly changes: LayerfsChanges
   /** `<folder>/dsh` when it belongs to another DSH_HOME and `state` is this install's own fallback. */
   readonly stateTaken: string | null
   /** This install's id (64 hex): Sandbox names. */
@@ -293,6 +300,8 @@ export class LayerfsService extends Service {
     this.secrets = abs(config.secrets) ?? abs(process.env.DSH_LAYERFS_SECRETS) ?? join(this.home, 'secret')
     this.jobDir = join(this.home, 'job')
     this.statDir = join(this.home, 'stat')
+    // a change seen in the call log drops the kept answers at once; pages hear of it in batches (startSetup)
+    this.changes = new LayerfsChanges(this.home, { seen: () => this.sdk?.forget() })
     this.checkpoints = config.checkpoints === 'off' ? 'off' : 'turn'
     this.idleMinutes = Number.isFinite(config.idleMinutes) ? Math.max(0, Number(config.idleMinutes)) : 30
     this.settings = new JsonFile(join(this.state, 'runtime.json'), () => ({}))
@@ -310,6 +319,14 @@ export class LayerfsService extends Service {
     const first = setTimeout(() => { void this.setup().catch(() => {}) }, 0)
     first.unref()
     this.ctx.effect(() => () => clearTimeout(first), 'dsh-layerfs: first setup check')
+    // LayerFS's changes, from its call log: the pages hear of them (`layerfs-changed`), and
+    // each operation a page calls first looks at the log, so it never reads past a change
+    this.ctx.effect(() => {
+      const off = this.changes.on((change) => this.emit('layerfs-changed', change))
+      const look = this.ctx.layerfsRemote.beforeCall(() => this.changes.sync())
+      this.changes.start()
+      return () => { off(); look(); this.changes.stop() }
+    }, 'dsh-layerfs: LayerFS changes')
   }
 
   private resolvePin(): void {
@@ -338,7 +355,7 @@ export class LayerfsService extends Service {
   /** The SDK over the pinned CLI. Throws `CliUnavailable` when nothing is pinned. */
   get lfs(): Lfs {
     if (!this.pin.cli) throw new CliError('CliUnavailable', 'No LayerFS CLI is saved: name it in Settings → Runtime (a build folder\'s bin/layerfs).', null, 'unavailable')
-    return this.sdk ??= client({ cli: this.pin.cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs, gate: (call) => this.gate(call) })
+    return this.sdk ??= client({ cli: this.pin.cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs, gate: (call) => this.gate(call), followed: () => this.changes.following })
   }
 
   /** The gate's refusal for a folder this LayerFS can't use as it is. */
@@ -558,7 +575,15 @@ export class LayerfsService extends Service {
   agentCli(): string | null {
     const cli = this.pin.cli
     if (!cli) return null
-    return managedCli({ root: this.state, cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs })
+    return managedCli({ root: this.state, cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs, broker: this.brokerDir })
+  }
+
+  /** `<state>/trace/broker`: the calls the host makes for agents (layerfs/broker.ts), inside a folder their command sandbox may write. */
+  get brokerDir(): string { return join(this.state, 'trace', 'broker') }
+
+  /** What the broker runs: the pinned CLI, the home and the image cache; null while nothing is pinned. */
+  brokerTarget(): { cli: string, home: string, cacheHome: string | null } | null {
+    return this.pin.cli ? { cli: this.pin.cli, home: this.home, cacheHome: this.pin.cacheHome } : null
   }
 
   /**

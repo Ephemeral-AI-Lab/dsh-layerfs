@@ -187,6 +187,28 @@
   color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
 }
 
+/* The pill's link (a Store or machine name) is cut with an ellipsis inside
+   the pill, never by the pill's edge; the pill's tip holds the whole line. */
+.headline > :is(button, a) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why, beside the pill (finding P): quieter, and the first to give way. */
+.reason {
+  flex: 0 100 auto;
+  min-width: 4ch;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tools,
 .actions {
   gap: 6px;

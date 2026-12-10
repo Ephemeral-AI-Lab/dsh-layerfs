@@ -1,6 +1,5 @@
 // Regression tests for ui/204 (Store disabled reasons via storeWaitsFor,
-// ExplainedButton, StoreMenu, StoreProjects, StoreLinks/StoreBackups, and
-// Store card foot actions).
+// ExplainedButton, StoreMenu, StoreProjects, and Store card foot actions).
 //   node --test test/store-disabled-reasons.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -77,7 +76,6 @@ await build({
       export { ExplainedButton } from './src/client/ui/index.tsx'
       export { StoreMenu } from './src/client/storage/StoreCard.tsx'
       export { StoreProjects } from './src/client/storage/StoreProjects.tsx'
-      export { StoreBackups } from './src/client/storage/StoreLinks.tsx'
       export { locales as storageLocales } from './src/client/storage/locale.ts'
     `,
     resolveDir: root,
@@ -107,7 +105,6 @@ const resetCaptured = () => {
 const makeStore = (name, over = {}) => ({
   name, kind: 'sqlite', machine: 'macos-host', state: 'ready',
   projects: ['app'], projectsCount: 1, size: { bytes: 4096 },
-  links: [{ bucket: 'b1', file: `${name}.db`, last: { op: 'backup', at: 1000, bytes: 4096 } }],
   ownConnections: [], ...over,
 })
 
@@ -115,10 +112,7 @@ const noopActions = (calls = {}) => ({
   push: () => { calls.push = (calls.push ?? 0) + 1 },
   pull: () => { calls.pull = (calls.pull ?? 0) + 1 },
   move: () => { calls.move = (calls.move ?? 0) + 1 },
-  backup: () => { calls.backup = (calls.backup ?? 0) + 1 },
-  backupTo: () => { calls.backupTo = (calls.backupTo ?? 0) + 1 },
   compact: () => { calls.compact = (calls.compact ?? 0) + 1 },
-  restore: () => { calls.restore = (calls.restore ?? 0) + 1 },
   remove: () => {}, disconnect: () => {}, start: () => {},
   addProject: () => { calls.addProject = (calls.addProject ?? 0) + 1 },
   retry: () => {}, dismiss: () => {}, openMachine: () => {},
@@ -199,14 +193,13 @@ test('ui/204 ExplainedButton: uses aria-disabled + Tooltip + aria-describedby + 
   assert.match(uiCss, /\.disabledButton\[aria-disabled='true'\]\[data-variant='outline'\]:hover/)
 })
 
-test('ui/204 StoreMenu, StoreProjects and StoreBackups wire disabledReason in EN and ZH', () => {
+test('ui/204 StoreMenu and StoreProjects wire disabledReason in EN and ZH', () => {
   const view = {
     stores: [],
     machines: [
       { name: 'macos-host', platform: 'host', state: 'ready', stores: [], sandboxes: [] },
       { name: 'docker', platform: 'docker', state: 'stopped', stores: [], sandboxes: [] },
     ],
-    buckets: [{ name: 'b1', provider: 'minio', files: [{ file: 's-stopped.db', store: 's-stopped', bytes: 100, modified: 1000, behind: false, changed: false, missing: false }, { file: 's-busy.db', store: 's-busy', bytes: 100, modified: 1000, behind: false, changed: false, missing: false }] }],
     jobs: [],
     auths: [],
     at: 61000,
@@ -221,21 +214,22 @@ test('ui/204 StoreMenu, StoreProjects and StoreBackups wire disabledReason in EN
     const stoppedReason = t('compactNeedsMachine', { machine: 'docker' })
     const busyReason = t('opRunning', { op: 'move · send' })
 
-    // 1. StoreMenu on stoppedStore: Pull/Move/Back up/Back up now/Compact all disabled with stoppedReason; Remove stays enabled
+    // 1. StoreMenu on stoppedStore: Pull/Move/Compact all disabled with stoppedReason; Remove stays enabled; no backup items (backups are turned off)
     resetCaptured()
     renderToStaticMarkup(createElement(M.StoreMenu, { store: stoppedStore, on: noopActions(), t }))
     const stoppedItems = globalThis.__u204Captured.menuItems
-    for (const label of [t('pullHome'), t('moveTo'), t('backupTo'), `${t('backupNow')} · b1/s-stopped.db`, t('compactStore')]) {
+    for (const label of [t('pullHome'), t('moveTo'), t('compactStore')]) {
       const item = stoppedItems.find((x) => x.label === label)
       assert.ok(item, `expected menu item ${label} (${lang})`)
       assert.equal(item.disabled, true, `${label} must be disabled (${lang})`)
       assert.equal(item.disabledReason, stoppedReason, `${label} disabledReason (${lang})`)
     }
+    assert.ok(!stoppedItems.some((x) => /back ?up|备份|restore|恢复/i.test(String(x.label))), `no backup or restore item (${lang})`)
     const removeItem = stoppedItems.find((x) => x.label === t('remove'))
     assert.equal(removeItem?.disabled, false)
     assert.equal(removeItem?.disabledReason, undefined)
 
-    // 2. StoreMenu on unresolvedStore: Back up/Push disabled with storeNeedsCompact, Compact enabled
+    // 2. StoreMenu on unresolvedStore: Push disabled with storeNeedsCompact, Compact enabled
     resetCaptured()
     renderToStaticMarkup(createElement(M.StoreMenu, { store: unresolvedStore, on: noopActions(), t }))
     const unresolvedItems = globalThis.__u204Captured.menuItems
@@ -289,26 +283,5 @@ test('ui/204 StoreMenu, StoreProjects and StoreBackups wire disabledReason in EN
     assert.equal(addBtnReady?.ariaDisabled, false)
     addBtnReady?.onClick()
     assert.equal(projCalls.addProject, 1)
-
-    // 4. StoreBackups (StoreLinks.tsx): Back up to & Back up now disabled with stoppedReason; Restore stays enabled when stopped, disabled when busy
-    resetCaptured()
-    const restoreCalls = {}
-    renderToStaticMarkup(createElement(M.StoreBackups, { store: stoppedStore, view, t, now: 61000, on: noopActions(restoreCalls) }))
-    assert.equal(globalThis.__u204Captured.buttons.find((b) => b.label === t('backupTo'))?.ariaDisabled, true)
-    assert.equal(globalThis.__u204Captured.buttons.find((b) => b.label === t('backupNow'))?.ariaDisabled, true)
-    const restoreStopped = globalThis.__u204Captured.buttons.find((b) => b.label === t('restore'))
-    assert.equal(restoreStopped?.ariaDisabled, false, `Restore must stay enabled when only machine is stopped (${lang})`)
-    restoreStopped?.onClick()
-    assert.equal(restoreCalls.restore, 1)
-    assert.equal(globalThis.__u204Captured.tooltips.filter((tp) => !tp.disabled && tp.label === stoppedReason).length, 2)
-
-    resetCaptured()
-    renderToStaticMarkup(createElement(M.StoreBackups, { store: busyStore, view, t, now: 61000, on: noopActions() }))
-    for (const label of [t('backupTo'), t('backupNow'), t('restore')]) {
-      const btn = globalThis.__u204Captured.buttons.find((b) => b.label === label)
-      assert.equal(btn?.ariaDisabled, true, `${label} must be disabled when busy (${lang})`)
-      assert.ok(btn && (btn.tabIndex === undefined || btn.tabIndex >= 0), `${label} must remain Tab-focusable when busy (${lang})`)
-    }
-    assert.equal(globalThis.__u204Captured.tooltips.filter((tp) => !tp.disabled && tp.label === busyReason).length, 3)
   }
 })

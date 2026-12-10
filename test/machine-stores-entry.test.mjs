@@ -1,7 +1,7 @@
 // Regression tests for Machine page Stores tab SQLite entry table.
 // Covers: EN/ZH copy (storesEntry, actOpenStore) in machines/locale.ts without
 // forbidden words, MachineStores SQLite entry list (note + name + project count
-// + size + Open in Stores; no SqliteCard push/pull/backups/project-bar controls),
+// + size + Open in Stores; no SqliteCard push/pull/project-bar controls),
 // clicking Open in Stores / Store name routes to that Store, empty state and
 // PostgreSQL AttachedHere + add buttons remain unchanged.
 //   node --test test/machine-stores-entry.test.mjs
@@ -113,10 +113,10 @@ function makeMachinesProps(lang, openTab) {
 }
 
 const noopActions = () => ({
-  push: () => {}, pull: () => {}, move: () => {}, backup: () => {}, backupTo: () => {},
-  compact: () => {}, restore: () => {}, remove: () => {}, disconnect: () => {}, start: () => {},
+  push: () => {}, pull: () => {}, move: () => {},
+  compact: () => {}, remove: () => {}, disconnect: () => {}, start: () => {},
   addProject: () => {}, retry: () => {}, dismiss: () => {}, openMachine: () => {},
-  startMachine: () => {}, backups: () => {}, editConnection: () => {}, check: async () => null,
+  startMachine: () => {}, editConnection: () => {}, check: async () => null,
   attach: () => {}, detach: () => {},
 })
 
@@ -133,16 +133,16 @@ const baseView = {
     {
       name: 'alpha-store', kind: 'sqlite', machine: 'linux-host', state: 'ready',
       projects: ['api-core', 'web-app'], projectsCount: 2, created: 1000,
-      size: { bytes: 270336 }, links: [], job: null,
+      size: { bytes: 270336 }, job: null,
     },
     {
       name: 'notes-db', kind: 'sqlite', machine: 'linux-host', state: 'ready',
       projects: ['handbook'], projectsCount: 1, created: 2000,
-      size: null, links: [], job: null,
+      size: null, job: null,
     },
     {
       name: 'pg-team', kind: 'postgresql', machine: null, state: 'ready',
-      projects: ['svc'], projectsCount: 1, created: 3000, size: null, links: [], job: null,
+      projects: ['svc'], projectsCount: 1, created: 3000, size: null, job: null,
       postgresql: { url: 'postgresql://db.lan:5432/team', target: 'db.lan:5432/team', server: 'db.lan:5432', database: 'team', user: 'app', passwordSaved: true, passwordChangedAt: null, synchronousCommit: null, host: { at: 1, ok: true, latencyMs: 2, version: '17.6', error: null } },
       attached: [{ machine: 'linux-host', reached: 'ok', reach: { at: 1, ok: true, latencyMs: 2, version: '17.6', error: null } }],
     },
@@ -151,7 +151,6 @@ const baseView = {
     { name: 'linux-host', platform: 'host', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] },
     { name: 'docker', platform: 'docker', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] },
   ],
-  buckets: [],
   jobs: [],
   at: 10_000,
 }
@@ -198,7 +197,7 @@ test('MachineStores SQLite panel renders StoreRows-style rows without the entry 
     assert.ok(text.includes('SQLite') && text.includes('PostgreSQL'), `${lang} keeps kind switcher`)
     // Old SqliteCard actions and per-project bars are gone
     assert.doesNotMatch(text, new RegExp(st('pushTo').replace('…', '')), `${lang} does not render Push to card foot`)
-    assert.doesNotMatch(text, new RegExp(st('msNoBackup')), `${lang} does not render Backups badge`)
+    assert.doesNotMatch(text, /No backup|无备份|Back up|备份/, `${lang} does not render a backup badge or action`)
     assert.doesNotMatch(text, /api-core|web-app|handbook/, `${lang} does not list project rows inside SQLite card`)
   }
 })
@@ -252,19 +251,18 @@ test('MachineStores stopped machine keeps SQLite rows and marks cached size visi
         name: 'remote', kind: 'sqlite', machine: 'docker', state: 'blocked',
         blockedBy: { machine: 'docker', reason: 'stopped' },
         projects: [], projectsCount: 0, created: 1000,
-        size: { bytes: 65536, stale: true, seen: 5000 }, links: [], job: null,
+        size: { bytes: 65536, stale: true, seen: 5000 }, job: null,
       },
       {
         name: 'remote-unread', kind: 'sqlite', machine: 'docker', state: 'blocked',
         blockedBy: { machine: 'docker', reason: 'stopped' },
         projects: [], projectsCount: 0, created: 2000,
-        size: null, links: [], job: null,
+        size: null, job: null,
       },
     ],
     machines: [
       { name: 'docker', platform: 'docker', state: 'stopped', supports: ['sqlite', 'postgresql_sandbox'] },
     ],
-    buckets: [],
     jobs: [],
     at: 10_000,
   }
@@ -390,13 +388,13 @@ const mt = makeT(machineLocales[lang], machineLocales.en)
 const noopActions = () => new Proxy({}, { get: () => () => {} })
 const view = {
   stores: [
-    { name: 'alpha-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['a'], projectsCount: 1, created: 1000, size: { bytes: 1024 }, links: [], job: null },
-    { name: 'beta-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['b', 'c'], projectsCount: 2, created: 2000, size: { bytes: 4096 }, links: [], job: null },
-    { name: 'gamma-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: [], projectsCount: 0, created: 3000, size: { bytes: 2048 }, links: [], job: null },
-    { name: 'unread-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['d'], projectsCount: 1, created: 4000, size: null, links: [], job: null },
+    { name: 'alpha-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['a'], projectsCount: 1, created: 1000, size: { bytes: 1024 }, job: null },
+    { name: 'beta-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['b', 'c'], projectsCount: 2, created: 2000, size: { bytes: 4096 }, job: null },
+    { name: 'gamma-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: [], projectsCount: 0, created: 3000, size: { bytes: 2048 }, job: null },
+    { name: 'unread-store', kind: 'sqlite', machine: 'linux-host', state: 'ready', projects: ['d'], projectsCount: 1, created: 4000, size: null, job: null },
   ],
   machines: [{ name: 'linux-host', platform: 'host', state: 'ready', supports: ['sqlite', 'postgresql_sandbox'] }],
-  buckets: [], jobs: [], at: 10000,
+  jobs: [], at: 10000,
 }
 const mProps = {
   t: mt, api: { call: async () => ({}), openSession: () => {} }, doctorT: (k) => k,

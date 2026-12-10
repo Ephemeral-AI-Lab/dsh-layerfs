@@ -108,20 +108,21 @@
 
 ![在 docker 上新建 Sandbox](../img/machine-new-sandbox.png)
 
-**新建 Sandbox**（New Sandbox）：不管从哪里打开都是同一个对话框（这个标签页、机器面板、镜像卡片、主页的 Sandbox 标签页、**添加 › 新建 Sandbox**、已停止 Sandbox 上的 **在新 Sandbox 中继续**）。打开时可以已经选好项目、分支和机器。只列出能在某台机器上运行的项目：SQLite 项目运行在存放它的 Store 的机器上，PostgreSQL 项目运行在支持它的机器上。
+**新建 Sandbox**（New Sandbox）：不管从哪里打开都是同一个对话框（这个标签页、机器面板、镜像卡片、主页的 Sandbox 标签页、**添加 › 新建 Sandbox**、已停止 Sandbox 上的 **在新 Sandbox 中继续**）。Sandbox 不属于任何项目：对话框只问它在哪里运行，项目在之后挂载 Workspace 时才选。**在新 Sandbox 中继续** 是例外：它带上项目和分支，Sandbox 运行后挂载那个分支。
+
+默认机器：打开它的页面所对应的机器（这台机器；某个 Sandbox 的机器；从 Store 或项目页打开时，该 SQLite Store 所在的机器），否则是这个浏览器里上一次新建 Sandbox 用的机器，否则是主机。
 
 | 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|
-| **项目**（Project） | 选择 → 建议一个可用的名称（*项目*-1），并读取它的分支 | `project list`(读取) | 选好之前显示 **选择项目**（Choose a project）；**没有符合条件的项目……**（No eligible projects…），附 **打开存储**（Open Storage） |
-| **分支**（Branch） | **不挂载**（None），或项目的一个旁支分支，创建 Sandbox 时挂载为第一个 Workspace（从不提供 `main`） | `branch list`(读取) | **正在读取分支…**（Loading branches…）、**暂无可挂载分支**（No branches available to mount yet）、**读不到分支列表**（Couldn’t load branches） |
-| **机器**（Machine） | 它运行的机器，附 **剩余 *size***（*size* free）：SQLite 项目固定不变（**SQLite 项目的 Sandbox 运行在所属 Store 所在的机器上。**，A SQLite project’s Sandbox runs on the machine that holds its Store.），PostgreSQL 项目可以选 | —（机器视图） | 已停止的机器显示 **创建时将先启动**（Starts when you create the Sandbox）；**空间快满了 · 剩余 *size***（Almost full · *size* free） |
-| **镜像**（Image） | Sandbox 在这里可以直接启动的镜像，以及 LayerFS 能从这台电脑的 Docker 复制的镜像（**来自本机 Docker**（From Docker on this Mac））；灰色的行会说明原因 | `machine get`、`machine images --with docker`、`sandbox list`(读取) | 在 macOS 主机（主机进程，`backend: process`）上改为显示 **此 Mac 上的 Sandbox 使用它自己的系统。**（Sandboxes on this Mac use its own system.）；Linux 主机使用镜像 |
-| **名称**（Name） | 1–63 个小写字母、数字、点、下划线或连字符 | — | 已占用的名称会被拒绝 |
-| **创建**（Create）/ **启动并创建**（Start and create）/ **释放空间**（Free space） | 在后台创建：对话框关闭，列表里显示一行创建中 | `sandbox create [--mount <branch>]`（**启动并创建** 会先 `machine start`） | 所选 Docker 镜像放不下时显示 **释放空间**：在对话框上方打开[释放空间](#free-space-dialog) |
+| **机器**（Machine） | 它运行的机器，附 **剩余 *size***（*size* free）：从机器页或镜像卡片打开时固定，否则可在能运行 Sandbox 的机器中选择。**之后可以挂载任何项目的 Workspace。**（Workspaces from any project can be mounted into it later.） | —（机器视图） | 已停止的机器显示 **创建时将先启动**（Starts when you create the Sandbox）；**空间快满了 · 剩余 *size***（Almost full · *size* free）。继续一个 SQLite 项目时固定为其 Store 所在的机器（**SQLite 项目的 Sandbox 运行在所属 Store 所在的机器上。**） |
+| **镜像**（Image） | Sandbox 在这里可以直接启动的镜像，以及 LayerFS 能从这台电脑的 Docker 复制的镜像（**来自本机 Docker**（From Docker on this Mac））；灰色的行会说明原因 | `machine get`、`machine images --with docker`、`sandbox list`(读取) | 读取所选机器的镜像时显示 **正在从 *machine* 加载镜像**（Loading images from *machine*）（另一台机器的结果不会当作它的显示）。在 macOS 主机（主机进程，`backend: process`）上改为显示 **此 Mac 上的 Sandbox 使用它自己的系统。**（Sandboxes on this Mac use its own system.）；Linux 主机使用镜像 |
+| **名称**（Name） | 1–63 个小写字母、数字、点、下划线或连字符；会建议一个可用的 *sandbox-n*（继续时为 *项目-n*） | — | 已占用的名称会被拒绝 |
+| **每个 Store 的 Workspace 数**（Workspaces per Store） | 可选，1–256：这个 Sandbox 同时能容纳同一个 Store 的多少个 Workspace | — | 留空则用机器的设置，否则为 16 |
+| **创建**（Create）/ **启动并创建**（Start and create）/ **释放空间**（Free space） | 在后台创建：对话框关闭，主页 Sandbox 列表顶部显示一行创建中。从其他页面的 **添加** 打开时，Center 会打开这个列表（机器页在它自己的列表里显示这一行） | `sandbox create [--mount <branch>]`（**启动并创建** 会先 `machine start`） | 所选 Docker 镜像放不下时显示 **释放空间**：在对话框上方打开[释放空间](#free-space-dialog) |
 | **读取 Sandbox**（Read Sandbox） | 创建结果不确定时：先读取这个 Sandbox，再决定是否创建另一个 | `sandbox get`(读取) | |
 | **取消**（Cancel） | 关闭 | — | |
 
-从已停止的 Sandbox 打开时，它会带上项目和分支，并提示 **{old} 中未提交的改动不会带入新 Sandbox。**
+从已停止的 Sandbox 打开时，会提示 **{old} 中未提交的改动不会带入新 Sandbox。**
 （Uncommitted changes in *old* won’t carry over.）
 
 ## Store

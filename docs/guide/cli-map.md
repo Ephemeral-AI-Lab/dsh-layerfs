@@ -7,7 +7,7 @@ the same calls in their tables; this is the whole list in one place.
 - **Routes** are dsh-layerfs host routes (`GET /api/…`), served through the `http`
   operation. **ops** are named host operations (`session.place`, `sessions.choose`, …).
 - **LayerFS calls** are `layerfs <family> <call>`. "(read)" marks reads a view makes to
-  draw itself. ↻ means the Storage view is read again afterwards (`home get`, `project list`,
+  draw itself. ↻ means the Storage view is read again afterwards (`project list`,
   `store get` per PostgreSQL Store, `store list`). `—` means no LayerFS call: the answer comes from host memory,
   the host's own logs, or this browser.
 - Several calls in a row run in that order. When the first is refused, the rest don't run.
@@ -21,7 +21,7 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 
 | Interaction | Where | Host route or op | LayerFS call(s) |
 |---|---|---|---|
-| Home draws | `LayerFS › Home` | `GET /api/storage`, `GET /api/projects` | `home get`, `project list`, `store list`, `store get` per PostgreSQL Store (read) |
+| Home draws | `LayerFS › Home` | `GET /api/storage`, `GET /api/projects` | `project list`, `store list`, `store get` per PostgreSQL Store (read) |
 | Doctor count, home checks | Home › Overview head | `GET /api/doctor/results`, `POST /api/doctor/runs` `{kind: home}` | host memory; `home doctor` |
 | Overview head Refresh | Home › Overview head | the Storage view, projects and a doctor run | the reads above, then `home doctor` |
 | Runtime, Settings | Home › Overview head | ops `setup.status`, `runtime.status` | `home get` (+ `home init` if missing); `--version --json` |
@@ -29,7 +29,6 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 | **Add › New Store** | nav bar | `POST /api/stores` | `store create` |
 | **Add › Connect a database** | nav bar | `POST /api/stores/postgresql` | `store connect` (password on stdin) |
 | **Add › New machine** | nav bar | `POST /api/machines` | `home get`, `machine create` |
-| **Add › Add bucket** | nav bar | `POST /api/buckets` | `backup connect` |
 | Project rows (commit line, counts, size) | `Home › Projects` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats`; `project get`, `store get` (read) |
 | A row's sessions | `Home › Projects` | op `sessions.list` | — |
 | Open a session line | `Home › Projects`; the sidebar's LayerFS view | op `sessions.open` | none if local; else `branch list`, `project export` |
@@ -64,23 +63,22 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 | Set up LayerFS: **Check** / **Check again** | Set up LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`; `machine get`, `machine list` (read) |
 | Runtime: **Use** / **Other build…** | Set up LayerFS › **Change…** | op `runtime.save` (saves the CLI path only) | `--version --json`, `help --json` |
 
-## Stores and buckets
+## Stores
 
-Pages: [Store](store.md) · [Bucket](bucket.md)
+Pages: [Store](store.md)
 
 | Interaction | Where | Host route or op | LayerFS call(s) |
 |---|---|---|---|
-| Open the Store page | `LayerFS › Home › Stores › <store>` | `GET /api/storage` | `home get`, `project list`, `store list`, `store get` per PostgreSQL Store (read) |
+| Open the Store page | `LayerFS › Home › Stores › <store>` | `GET /api/storage` | `project list`, `store list`, `store get` per PostgreSQL Store (read) |
 | Overview file card and tiles | `… › <store> › Overview` | `GET /api/stores/:id/stats` | `store get --with stats` (read) |
 | How the Store grew | `… › <store> › Overview` | `GET /api/stores/:id/observations` | — (host journal of earlier reads) |
 | Projects tile, Projects tab, card rows | `… › <store> › Projects` | `GET /api/stores/:id/projects` | `project list`, `project stats`, `branch get` (read) |
 | Running now tile, a project's Sandboxes | `… › <store>` | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |
 | Project sessions column | `… › <store> › Projects` | op `sessions.list` | — (this DSH) |
 | **Check integrity** / **Test connection** | `… › <store>` head | `POST /api/doctor/runs` `{kind: store}` | `store doctor` |
-| **⋯ › Push to…** → **Push** | `… › <store> ⋯` | `POST /api/stores/:id/push` | `store move <s> <m>` (a job), `backup list` |
+| **⋯ › Push to…** → **Push** | `… › <store> ⋯` | `POST /api/stores/:id/push` | `store move <s> <m>` (a job) |
 | **⋯ › Pull to this computer** / card **Pull** | `… › <store> ⋯` | `POST /api/stores/:id/pull` | `store get`, `store move <s> macos-host` |
 | **⋯ › Move to another machine…** → **Move** | `… › <store> ⋯` | `POST /api/stores/:id/move` | `store get`, `store move` ×2 through the host machine |
-| **⋯ › Back up to…** → **Back up** / **Back up now** | `… › <store> ⋯`, Backups tab | `POST /api/stores/:id/backup` | `backup create`, then `backup list` |
 | **⋯ › Compact…** → **Compact** | `… › <store> ⋯` | `POST /api/stores/:id/compact` | `store get`, `store compact` |
 | **⋯ › Upgrade…** → **Upgrade** | `… › <store> ⋯`, the Outdated tip | `POST /api/stores/:id/upgrade` | `store get`, `store upgrade` |
 | Upgrade card **Cancel** | the Store page, its machine's Stores tab | `POST /api/storage-jobs/:id/stop` | none (SIGTERM to the running `store upgrade`) |
@@ -96,26 +94,13 @@ Pages: [Store](store.md) · [Bucket](bucket.md)
 | A fix line's **Edit connection…** | `… › <store>`, a project or session refusal | — (opens Edit connection) | — |
 | A failure's **Start** / **Update…** | a Runs on row, the attach picker | `POST /api/machines/:id/start`; the machine page | `machine start` |
 | **Add project** → **Create project** | `… › <store> › Projects` | `POST /api/projects`, `GET /api/project-inits/:id` | `project init` |
-| Backups tab › **Restore…** → **Restore Store** | `… › <store> › Backups` | `POST /api/buckets/:id/restore` | `backup restore`, then `backup list` |
-| Backups badge → Backups of <store> | Store cards | `GET /api/buckets/:id/files` (each linked bucket) | `backup list` (read) |
-| Backups dialog › **Update** / **Back up now** | Backups dialog | `POST /api/stores/:id/backup` | `backup create`, `backup list` |
 | **Add › New Store** → **Create Store** | nav bar Add, Home › Stores, macos-host › Stores | `POST /api/stores` (+ `POST /api/machines/:m/stores`) | `store create` ↻ (then `store get`, `store move` to place it) |
-| New Store › Restore from a backup → **Restore Store** | New Store dialog | `POST /api/buckets/:id/restore` (+ `POST /api/machines/:m/stores`) | `backup restore`, `backup list` (then `store move`) |
-| New Store › **List the bucket** | New Store dialog | `GET /api/buckets/:id/files` | `backup list` (read) |
 | **Start <machine>** in New Store or Push | dialogs | `POST /api/machines/:id/start` | `machine start` |
 | **Add › Connect a database** → **Connect** | nav bar Add, Home › Stores › PostgreSQL | `POST /api/stores/postgresql` | `store connect` ↻ (the check from this computer is the connect itself) |
 | Push a Store here / **Add Store** → **Move here** | `Machines › <m> › Stores` | `POST /api/machines/:id/stores` | `store get`, `store move` (push, pull, or pull then push) |
 | Job **Retry** | job card | the job's route again | the job's own calls |
 | Job **Dismiss** | job card | — | — (this browser) |
 | Needs-you **Start <machine>** | Store page notice, card status | `POST /api/machines/:id/start` | `machine start` |
-| **Add › Add bucket** → **Connect bucket** | nav bar Add, Back up dialog, Home › Buckets | `POST /api/buckets` | `backup connect` (the secret on stdin) ↻ |
-| **Connect again…** → **Connect again** | bucket page, bucket Peek | `POST /api/buckets`, `GET /api/buckets/:id/files` | `backup connect`, `backup list` |
-| Open a bucket page, **List** / **List again**, card **⋯ › List files** | `LayerFS › … › <bucket>` | `GET /api/buckets/:id/files` | `backup list` (read) |
-| **List bucket files** | `Home › Buckets` | `POST /api/storage/check` | `backup list` per bucket, then the Storage view reads |
-| Bucket **Test connection** | `… › <bucket>` | `POST /api/doctor/runs` `{kind: bucket}` | `backup doctor` |
-| Bucket **⋯ › Disconnect** → **Disconnect** | `… › <bucket>` | `DELETE /api/buckets/:id` | `backup disconnect` ↻ |
-| Bucket or file row **Back up now** | `… › <bucket>`, `… › <bucket> › <file>` | `POST /api/stores/:s/backup` `{bucket, file}` | `backup create`, `backup list` |
-| **Restore…** / **Restore as a new Store…** → **Restore Store** | bucket page, file page, bucket Peek | `POST /api/buckets/:id/restore` | `backup restore`, `backup list` |
 
 ## Projects
 
@@ -220,11 +205,11 @@ Pages: [Conversation](conversation.md) · [Doctor](health.md) · [Logs](logs.md)
 | Workspaces tab machine marks | project session › Workspaces | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |
 | Activity call detail | project session › Sandbox | ops `logs.output`, `session.trajectory.record` | — (kept outputs) |
 | Doctor page draws | `LayerFS › Doctor` | `GET /api/doctor/tree`, `GET /api/doctor/results` | `home get --with tree --detail` (read); results: — |
-| **Check** | a Doctor row | `POST /api/doctor/runs` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `project doctor <s/p>` / `sandbox doctor <b>` / `backup doctor <b>` |
-| **Full check** | a Doctor project or bucket row | `POST /api/doctor/runs` `{full}` | `project doctor --full`, `backup doctor --full` |
+| **Check** | a Doctor row | `POST /api/doctor/runs` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `project doctor <s/p>` / `sandbox doctor <b>` |
+| **Full check** | a Doctor project row | `POST /api/doctor/runs` `{full}` | `project doctor --full` |
 | **Check all** | Doctor head | `POST /api/doctor/runs` (a group) | `home doctor`, `store doctor` ×n, `sandbox doctor` ×n |
 | **Stop** | a Doctor row | `POST /api/doctor/runs/:id/stop` | — (stops the running CLI process) |
-| **Start** / **Restart worker** / **Back up now** | a Doctor row's fix | `POST /api/doctor/fixes` | `machine start` / `machine stop` + `machine start` / `backup create <s> <b>`; then that thing's doctor again |
+| **Start** / **Restart worker** | a Doctor row's fix | `POST /api/doctor/fixes` | `machine start` / `machine stop` + `machine start`; then that thing's doctor again |
 | **Delete project** → confirm | a Doctor project row | `POST /api/doctor/fixes` | `project delete <s/p>`, then the Store's doctor |
 | **Copy** (call, fix) | Doctor row details | — | — |
 | Logs table, filters, **Refresh**, **Load older calls**, tag chip, **Show all calls** | `LayerFS › Logs` | op `logs.list` | `home log --detail` with `--call` / `--client` / `--tag` / `--outcome` / `--cursor` (read); the stand-in file when the CLI has no `home log` |

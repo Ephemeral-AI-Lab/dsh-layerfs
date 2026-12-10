@@ -112,35 +112,35 @@ globalThis.__u205Machines = fixtureMachines
 const fixtureStores = [
   {
     name: 'ok-store', kind: 'sqlite', machine: 'macos-host', state: 'ready',
-    projects: ['app'], projectsCount: 1, size: { bytes: 4096 }, links: [], ownConnections: [],
+    projects: ['app'], projectsCount: 1, size: { bytes: 4096 }, ownConnections: [],
   },
   {
     name: 'stopped-store', kind: 'sqlite', machine: 'docker', state: 'blocked',
     blockedBy: { machine: 'docker', reason: 'stopped' }, fix: null,
-    projects: ['app'], projectsCount: 1, size: { bytes: 4096, stale: true, seen: 1000 }, links: [], ownConnections: [],
+    projects: ['app'], projectsCount: 1, size: { bytes: 4096, stale: true, seen: 1000 }, ownConnections: [],
   },
   {
     name: 'mbroken-store', kind: 'sqlite', machine: 'vm-broken', state: 'blocked',
     blockedBy: { machine: 'vm-broken', reason: 'outdated' }, fix: 'layerfs machine repair vm-broken',
-    projects: ['worker'], projectsCount: 1, size: { bytes: 2048, stale: true, seen: 1000 }, links: [], ownConnections: [],
+    projects: ['worker'], projectsCount: 1, size: { bytes: 2048, stale: true, seen: 1000 }, ownConnections: [],
   },
   {
     name: 'broken-store', kind: 'sqlite', machine: 'macos-host', state: 'broken',
     reason: 'corrupt', message: 'Store header unreadable', fix: 'layerfs store compact broken-store',
-    projects: ['legacy'], projectsCount: 1, size: { bytes: 1024 }, links: [], ownConnections: [],
+    projects: ['legacy'], projectsCount: 1, size: { bytes: 1024 }, ownConnections: [],
   },
   {
     name: 'broken-on-stopped', kind: 'sqlite', machine: 'docker', state: 'broken',
     reason: 'corrupt', message: 'Store header unreadable', fix: 'layerfs store compact broken-on-stopped',
-    projects: ['legacy'], projectsCount: 1, size: { bytes: 1024, stale: true, seen: 1000 }, links: [], ownConnections: [],
+    projects: ['legacy'], projectsCount: 1, size: { bytes: 1024, stale: true, seen: 1000 }, ownConnections: [],
   },
 ]
 
-const fixtureView = { stores: fixtureStores, machines: fixtureMachines, buckets: [], jobs: [], auths: [], at: 61000 }
+const fixtureView = { stores: fixtureStores, machines: fixtureMachines, jobs: [], auths: [], at: 61000 }
 
 const noopActions = () => ({
-  push: () => {}, pull: () => {}, move: () => {}, backup: () => {}, backupTo: () => {},
-  compact: () => {}, restore: () => {}, remove: () => {}, disconnect: () => {}, start: () => {},
+  push: () => {}, pull: () => {}, move: () => {},
+  compact: () => {}, remove: () => {}, disconnect: () => {}, start: () => {},
   addProject: () => {}, retry: () => {}, dismiss: () => {}, openMachine: () => {},
   editConnection: () => {}, check: () => {}, connectMachine: () => {}, removeOwn: () => {}, newOnServer: () => {},
 })
@@ -178,14 +178,14 @@ test('ui/205 model: three-state grading separates ok, stopped (neutral), and bro
   assert.deepEqual(M.sm.overviewMachineHealth(brokenOnStopped, 'stopped'), { tone: 'info', key: 'spMachineStopped' })
   assert.equal(M.sm.storeNoticeTone(brokenOnStopped, 'stopped'), 'danger')
   assert.match(M.storePageNotice(brokenOnStopped, 'stopped', t), /Broken · corrupt/)
-  assert.equal(M.sm.storeSignal(brokenOnStopped, undefined, 'stopped', [], t)?.state, 'error')
+  assert.equal(M.sm.storeSignal(brokenOnStopped, undefined, 'stopped', t)?.state, 'error')
 
   // 4. Notices & signals: stopped uses cardMachineStopped / storeStoppedNotice and emits no RowSignal
   assert.equal(M.storeNotice(stopped, 'stopped', t), 'docker is stopped')
   assert.equal(M.storePageNotice(stopped, 'stopped', t), 'docker is stopped. Start it to use this Store.')
-  assert.equal(M.sm.storeSignal(stopped, undefined, 'stopped', [], t), null)
-  assert.equal(M.sm.storeSignal(mbroken, undefined, 'broken', [], t)?.state, 'error')
-  assert.equal(M.sm.storeSignal(broken, undefined, 'ready', [], t)?.state, 'error')
+  assert.equal(M.sm.storeSignal(stopped, undefined, 'stopped', t), null)
+  assert.equal(M.sm.storeSignal(mbroken, undefined, 'broken', t)?.state, 'error')
+  assert.equal(M.sm.storeSignal(broken, undefined, 'ready', t)?.state, 'error')
 })
 
 test('ui/205 StorePage: header chip, notice banner, and Health › Machine match three-state grading in EN and ZH', () => {
@@ -216,20 +216,11 @@ test('ui/205 StorePage: header chip, notice banner, and Health › Machine match
     assert.ok(!noticeMatch[0].includes('data-tone="danger"') && !noticeMatch[0].includes('data-tone="warning"'), `stopped notice must not carry danger/warning tone (${lang})`)
     assert.ok(stoppedHtml.includes(t('storeStoppedNotice', { machine: 'docker' })), `stopped StorePage notice must show storeStoppedNotice (${lang})`)
     assert.ok(stoppedHtml.includes('data-start-machine="docker"'), `stopped StorePage notice must include Start docker (${lang})`)
-    const stoppedHealthIdx = stoppedHtml.indexOf('data-store-health')
-    const stoppedHealth = stoppedHtml.slice(stoppedHealthIdx, stoppedHtml.indexOf('</ul>', stoppedHealthIdx))
-    assert.ok(stoppedHealth.includes(`data-tone="info"`), `stopped Health › Machine row must be neutral info (${lang})`)
-    assert.ok(stoppedHealth.includes(t('spMachineStopped', { machine: 'docker' })), `stopped Health › Machine text must match spMachineStopped (${lang})`)
 
     // 2. Machine broken store: red danger chip, red alert notice, red Health › Machine ("is broken" / "已损坏", never "is running")
     const mbrokenHtml = renderStore('mbroken-store')
     assert.match(mbrokenHtml, /<span[^>]*data-tone="danger"[^>]*>/, `broken machine StorePage chip must be danger (${lang})`)
     assert.match(mbrokenHtml, /<div[^>]*class="[^"]*\bStorePage_noticeRow\b[^"]*"[^>]*data-tone="danger"[^>]*role="alert"/, `broken machine StorePage notice must be danger alert with StorePage_noticeRow (${lang})`)
-    const mbHealthIdx = mbrokenHtml.indexOf('data-store-health')
-    const mbHealth = mbrokenHtml.slice(mbHealthIdx, mbrokenHtml.indexOf('</ul>', mbHealthIdx))
-    assert.ok(mbHealth.includes('data-tone="danger"'), `broken machine Health › Machine row must be danger (${lang})`)
-    assert.ok(mbHealth.includes(t('spMachineBroken', { machine: 'vm-broken' })), `broken machine Health › Machine must show spMachineBroken (${lang})`)
-    assert.ok(!mbHealth.includes(t('spMachineRunning', { machine: 'vm-broken' })), `broken machine must never say running (${lang})`)
 
     // 3. Broken store: red danger chip, red alert notice
     const brokenHtml = renderStore('broken-store')
@@ -240,20 +231,11 @@ test('ui/205 StorePage: header chip, notice banner, and Health › Machine match
     const comboHtml = renderStore('broken-on-stopped')
     assert.match(comboHtml, /<span[^>]*data-tone="danger"[^>]*>/, `broken-on-stopped chip must stay danger (${lang})`)
     assert.match(comboHtml, /<div[^>]*class="[^"]*\bStorePage_noticeRow\b[^"]*"[^>]*data-tone="danger"[^>]*role="alert"/, `broken-on-stopped banner must stay danger alert (${lang})`)
-    const comboHealthIdx = comboHtml.indexOf('data-store-health')
-    const comboHealth = comboHtml.slice(comboHealthIdx, comboHtml.indexOf('</ul>', comboHealthIdx))
-    assert.ok(comboHealth.includes('data-tone="info"'), `broken-on-stopped Health › Machine must be info (${lang})`)
-    assert.ok(comboHealth.includes(t('spMachineStopped', { machine: 'docker' })), `broken-on-stopped Health › Machine must report docker stopped (${lang})`)
-    assert.ok(!comboHealth.includes(t('spMachineUnknown', { machine: 'docker' })), `broken-on-stopped Health › Machine must never fall back to unknown (${lang})`)
 
     // 4. Ok store: no chip, no notice, green Health › Machine
     const okHtml = renderStore('ok-store')
     const okHeadAndNotice = okHtml.slice(0, okHtml.indexOf('role="tabpanel"'))
     assert.ok(!okHeadAndNotice.includes('data-tone="danger"') && !okHeadAndNotice.includes('data-tone="neutral"') && !okHeadAndNotice.includes('StorePage_noticeRow'), `ready StorePage must not show state chip or notice (${lang})`)
-    const okHealthIdx = okHtml.indexOf('data-store-health')
-    const okHealth = okHtml.slice(okHealthIdx, okHtml.indexOf('</ul>', okHealthIdx))
-    assert.ok(okHealth.includes('data-tone="ok"'), `ready Health › Machine row must be ok (${lang})`)
-    assert.ok(okHealth.includes(t('spMachineRunning', { machine: 'macos-host' })), `ready Health › Machine must say running (${lang})`)
   }
 })
 
@@ -277,7 +259,6 @@ test('ui/205 CSS & locale: compiled statusRow and notice default colors stay neu
   // Health rows are words only since c239ccf (no dot in StoreOverview's markup): no dot rule, and no tone of a
   // Health row is amber, so a stopped machine's `info` row stays neutral
   assert.doesNotMatch(spCss, /\.health li(\[data-tone='[a-z]+'\])? > i\s*\{/)
-  assert.doesNotMatch(src('src/client/storage/StoreOverview.tsx'), /<li key=\{r\.key\} data-tone=\{r\.tone\}>\s*<i /)
   assert.doesNotMatch(spCss, /\.health li\[data-tone='info'\][^{]*\{[^}]*(state-warn|tone-warning|tone-danger)/)
 
   for (const lang of ['en', 'zh']) {

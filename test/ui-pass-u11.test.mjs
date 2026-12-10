@@ -21,7 +21,6 @@ await build({
       "export { SessionLine, archiveConversation } from './src/client/projects/ProjectList.tsx'",
       "export { archivable } from './src/client/projects/session-visibility.ts'",
       "export { locales as listLocales } from './src/client/projects/list-locale.ts'",
-      "export { useListOnOpen } from './src/client/storage/BucketPage.tsx'",
       "export { StartFirst, machineNote } from './src/client/projects/setup/MachineTiles.tsx'",
       "export { locales as setupLocales, setupStateWord } from './src/client/projects/setup/locale.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
@@ -104,31 +103,6 @@ test('FAIL 2: a refused Archive reads "Not archived" with DSH\'s message as the 
   assert.equal(await M.archiveConversation({ op: async (name, args) => { sent.push([name, args]); return { archived: true } } }, 'a'), null)
   assert.deepEqual(sent, [['sessions.archive', { sessionId: 'a' }]])
   for (const lang of ['en', 'zh']) for (const k of ['archiveRefused', 'archiveAgain']) assert.ok(M.listLocales[lang][k], `${lang}.${k}`)
-})
-
-// ---------------------------------------------------------------- F2 (RV4 NOTE 12)
-
-test('F2: an open bucket page asks LayerFS to list once, never on later renders, never after a refusal', () => {
-  const calls = []
-  const Page = ({ name, b, listing }) => { M.useListOnOpen(name, b, listing, () => calls.push(name)); return null }
-  const blank = { files: null, error: null }
-  const page = M.mount(Page, { name: 'bk', b: blank, listing: false })
-  assert.equal(calls.length, 1, 'the open lists once')
-  page.render({ name: 'bk', b: blank, listing: true })
-  page.render({ name: 'bk', b: { files: null, error: { code: 'refused', message: 'bad key' } }, listing: false })
-  page.render({ name: 'bk', b: { files: null, error: { code: 'refused', message: 'bad key' } }, listing: false })
-  assert.equal(calls.length, 1, 'renders with the answer, or its refusal, ask nothing')
-  // opened again with the refusal remembered: no call
-  M.mount(Page, { name: 'bk', b: { files: null, error: { code: 'not_listed', message: 'm' } }, listing: false })
-  assert.equal(calls.length, 1)
-  // before the bucket is known: nothing; once known, the one ask
-  const late = M.mount(Page, { name: 'bk', b: undefined, listing: false })
-  assert.equal(calls.length, 1)
-  late.render({ name: 'bk', b: blank, listing: false })
-  assert.equal(calls.length, 2)
-  // a listed bucket opened again: nothing to ask
-  M.mount(Page, { name: 'bk', b: { files: [], error: null }, listing: false })
-  assert.equal(calls.length, 2)
 })
 
 // ---------------------------------------------------------------- NOTE 3 and 12: every machine start is a press that names the machine

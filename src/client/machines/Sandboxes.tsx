@@ -6,17 +6,19 @@
  */
 import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, IconTrashOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular, IconTrashOutlineRegular, Input, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc } from '../api.ts'
 import { Card, Field, MenuSelect, MoreMenu, Notice, Refusal, StateChip, StatusDot, touchField, type Choice } from '../ui/index.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { useMachinesContext } from './context.tsx'
+import type { NewSandbox } from './controller.ts'
 import { MachineGlyph, SandboxGlyph } from './icons.tsx'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import { ImageMenu, defaultPick, findPick, imagePlan, useSandboxImages } from './ImageMenu.tsx'
 import { FreeSpaceDialog } from './MachineImages.tsx'
 import { useMachineStats } from './MachineStats.tsx'
 import {
-  BUILT_IN_NAMES, SANDBOX_NAME, builtinSandbox, clearingCall, gib, opWords, projectRef, sandboxProjects, shortImage, stateLook, supports,
+  BUILT_IN_NAMES, SANDBOX_NAME, builtinSandbox, clearingCall, diskSize, gib, opWords, projectRef, sandboxProjects, shortImage, stateLook, supports,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView, type ProjectSummary, type SandboxActivity, type SandboxInfo,
 } from './model.ts'
 import { hostGlyphOs, machineBlock, osOfView } from './needs.ts'
@@ -24,6 +26,8 @@ import { statsAskable } from './stats.ts'
 import { isLowSpace, useSpaceOffered } from './SpaceViews.tsx'
 import { cachedAnswer, useQuery, type Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
+import tcss from './terminal.module.css'
+import { busyLabel } from './BusyLabel.tsx'
 
 const POLL_MS = 15_000
 const SPACE_POLL_MS = 60_000
@@ -273,8 +277,20 @@ export interface NewSandboxDialogProps {
   branch?: string | undefined
   /** Stopped Sandbox name when opened from "Continue in a new Sandbox". */
   from?: string | undefined
+  /**
+   * The machine to start on when none is fixed: the one the page shows (a machine, a Sandbox's
+   * machine, a SQLite Store's machine). Not given, the machine the last New Sandbox used.
+   */
+  prefer?: string | null | undefined
+  /** After a create starts (the dialog closes): the page can show where its progress is. */
+  onCreated?: ((input: NewSandbox) => void) | undefined
   onClose: () => void
 }
+
+/** The machine the last New Sandbox used, in this browser: the next one starts there. */
+const LAST_MACHINE_KEY = 'dsh-layerfs:new-sandbox:machine'
+const lastMachine = (): string | null => { try { return localStorage.getItem(LAST_MACHINE_KEY) } catch { return null } }
+const rememberMachine = (name: string): void => { try { localStorage.setItem(LAST_MACHINE_KEY, name) } catch { /* private mode */ } }
 
 /**
  * Shared project, deduplicated Branch list, and prefill props for every
@@ -330,6 +346,8 @@ export function NewSandboxDialog({
   project: initialProject,
   branch: initialBranch,
   from,
+  prefer,
+  onCreated,
   onClose,
 }: NewSandboxDialogProps): ReactNode {
   const { t, tw, projects: readProjects, createSandbox, readSandbox, refusal, useCreations, useMachines } = useMachinesContext()
@@ -354,7 +372,7 @@ export function NewSandboxDialog({
   }, [readProjects, continuing])
   const continued = continuing ? (projects.data ?? []).find((p) => p.key === initialProject) ?? null : null
 
-  const [machineName, setMachineName] = useState(initialMachine?.name ?? '')
+  const [machineName, setMachineName] = useState(() => initialMachine?.name ?? prefer ?? lastMachine() ?? '')
   const [name, setName] = useState(() => suggestSandboxName({ project: initialProject, from, taken }))
   const [k, setK] = useState('')
   const [busy, setBusy] = useState(false)
@@ -410,15 +428,18 @@ export function NewSandboxDialog({
     setError(null)
     try {
       // always the picked row's id; none when the images could not be read (LayerFS's default)
-      await createSandbox(continuing ? initialProject! : null, {
+      const input: NewSandbox = {
         name,
         machine: targetMachine.name,
         ...(kValue !== undefined ? { workspaces: kValue } : {}),
         ...(mount ? { mount } : {}),
         ...(pick ? { image: pick.id } : {}),
         ...(plan.label === 'start' ? { start: true } : {}),
-      })
+      }
+      await createSandbox(continuing ? initialProject! : null, input)
+      rememberMachine(targetMachine.name)
       onClose()
+      onCreated?.(input)
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
   const machineHint = continued?.kind === 'sqlite' ? t('newMachineFixed') : continuing ? undefined : t('newMachineAny')
@@ -434,18 +455,20 @@ export function NewSandboxDialog({
       )}
       {freeBytes != null && (
         <span className={lowSpace ? css.fixedWarn : css.muted} data-tone={lowSpace ? 'warning' : undefined}>
-          {lowSpace ? t('newMachineLowSpace', { free: gib(freeBytes) }) : t('mFree', { free: gib(freeBytes) })}
+          {lowSpace ? t('newMachineLowSpace', { free: diskSize(freeBytes) }) : t('mFree', { free: diskSize(freeBytes) })}
         </span>
       )}
     </span>
   )
   return (
-    <Modal open onClose={() => { if (!busy) onClose() }} title={t('newTitle')} closeLabel={t('close')} className={css.dialog} contentClassName={css.dialogContent}
+    <DialogFrame onClose={() => { if (!busy) onClose() }} title={t('newTitle')} purpose={t('newPurpose')} icon={<SandboxGlyph size={16} />} busy={busy} closeLabel={t('close')} className={css.dialog} bodyClassName={css.dialogContent}
       footer={(
         <>
-          <Button variant="outline" disabled={busy} onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} onClick={() => void make()}>
-            {busy ? t('creating') : t(plan.label === 'start' ? 'startAndCreate' : plan.label === 'free' ? 'freeSpace' : 'newCreate')}
+          {/* why Create waits, beside it */}
+          {imagesPending && !busy ? <span className={tcss.footReason} role="status" data-new-why="images">{t('newWhyImages')}</span> : null}
+          <Button variant="outline" className={tcss.press} disabled={busy} onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" className={tcss.press} disabled={!ready} aria-busy={busy || undefined} onClick={() => void make()}>
+            {busyLabel(busy, t(plan.label === 'start' ? 'startAndCreate' : plan.label === 'free' ? 'freeSpace' : 'newCreate'), t('creating'))}
           </Button>
         </>
       )}>
@@ -487,7 +510,7 @@ export function NewSandboxDialog({
           <Input className={clsx(touchField, css.monoInput)} value={name} onChange={(e) => setName(e.target.value)} disabled={busy || uncertain} spellCheck={false} maxLength={63} />
         </Field>
         <Field label={t('newWorkspaces')} hint={t('newWorkspacesHint')} error={!kValid ? t('errWorkspaces') : null}>
-          <Input className={clsx(touchField, css.monoInput)} value={k} inputMode="numeric" placeholder="16" onChange={(e) => setK(e.target.value)} disabled={busy || uncertain} maxLength={3} data-new-workspaces />
+          <Input className={clsx(touchField, css.monoInput, tcss.quietPlaceholder)} value={k} inputMode="numeric" placeholder="16" onChange={(e) => setK(e.target.value)} disabled={busy || uncertain} maxLength={3} data-new-workspaces />
         </Field>
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}
         {uncertain && (
@@ -504,6 +527,6 @@ export function NewSandboxDialog({
         )}
       </form>
       {freeing && targetMachine && <FreeSpaceDialog machine={targetMachine} need={need} onClose={(freed) => { setFreeing(false); if (freed) images.reload() }} />}
-    </Modal>
+    </DialogFrame>
   )
 }

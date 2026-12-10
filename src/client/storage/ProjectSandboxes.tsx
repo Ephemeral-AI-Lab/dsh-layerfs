@@ -1,17 +1,26 @@
 /**
- * A project's Sandboxes tab: the conversation Workspaces tab at project scope.
- * What mounts the project now (this computer's direct mounts and each
- * Sandbox's), and the commands every conversation (and its subagents) and
- * the calls made outside conversations (pages, other clients) ran in them.
+ * A project's Workspaces tab: what mounts the project now (this computer's
+ * direct mounts and each Sandbox's) as the conversation Workspaces tab lists
+ * it, and the chosen Workspace in the machine page's Workspace terminal
+ * (TerminalPane): its Terminal, Changes and Files, with the commands every
+ * conversation (and its subagents) and other clients ran there and the ones
+ * typed here in one timeline.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { LOGS_EVENT, parseTag, type LabeledLine, type LogsProjectAnswer } from '../../shared/logs.ts'
+import { useMachinesContext } from '../machines/context.tsx'
+import { MountForProjectDialog } from '../machines/MountForProject.tsx'
+import { WorkspacePane } from '../machines/WorkspacePane.tsx'
+import { openStorage } from '../projects/navigation.ts'
+import { HOST_AGENT, OTHER_AGENT } from '../views/command-items.ts'
+import { writeDetailTab } from './tabs.ts'
+import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { LOGS_EVENT, parseDshCaller, type LabeledLine, type LogsProjectAnswer } from '../../shared/logs.ts'
 import { enc, type LayerfsApi } from '../api.ts'
-import { LoadError, Loading } from '../ui/index.tsx'
+import { LoadError, Loading, MoreMenu, uiCss } from '../ui/index.tsx'
 import { useSessionRows, type SessionsSource } from '../views/hooks.ts'
 import type { Translate } from '../views/locale.ts'
-import { agentTree, buildSandboxMap, rootOf, type MapAgent } from '../views/model.ts'
+import { sessionBranchName } from '../views/branch-label.ts'
+import { agentTree, buildSandboxMap, rootOf, type MapAgent, type MountedWorkspace, type MountPlace } from '../views/model.ts'
 import { MountsView, usePoll, useProjectMounts } from '../views/SandboxView.tsx'
 import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
@@ -29,13 +38,13 @@ export interface ProjectMapShare {
 
 const LIMIT = 500
 /** Agent ids of the calls made outside conversations. */
-const HOST = '#host'
-const OTHER = '#other'
+const HOST = HOST_AGENT
+const OTHER = OTHER_AGENT
 /** Calls that change what is open: when one appears, the Sandbox list is reread. */
 const SHAPE = new Set(['sandbox.create', 'sandbox.remove', 'workspace.mount', 'workspace.unmount'])
 
 const keyOf = (line: LabeledLine) => `${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`
-const agentOf = (line: LabeledLine) => parseTag(line.tag)?.sessionId ?? (line.tag?.startsWith('dsh:') ? HOST : OTHER)
+const agentOf = (line: LabeledLine) => parseDshCaller(line.caller)?.sessionId ?? (line.caller === 'dsh-admin' ? HOST : OTHER)
 const opOf = (line: LabeledLine) => `${line.argv[0]}.${String(line.argv[1] ?? '').replaceAll('_', '-')}`
 
 /**
@@ -108,6 +117,9 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
   const [shape, setShape] = useState(0)
   const poll = usePoll(15_000)
   const mounts = useProjectMounts(api, project, [tick, closed, shape, poll])
+  // + / Mount a Workspace: the chat tab's dialog, this project fixed (UI pass)
+  const [mounting, setMounting] = useState(false)
+  const [focus, setFocus] = useState<string | null>(null)
   const names = useMemo(() => mounts.sandboxes?.map((b) => b.name), [mounts.sandboxes])
   const calls = useProjectCalls(api, project, mounts.sandboxes || mounts.error ? names ?? [] : undefined, tick)
   const shapeCount = useMemo(() => calls.lines?.filter((l) => l.outcome === 'ok' && SHAPE.has(opOf(l))).length ?? 0, [calls.lines])
@@ -156,14 +168,30 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
     return (
       <>
         <SessionTag sessionId={info.sessionId} t={ts} />
-        <Button variant="ghost" size="sm" disabled={info.state === 'gone' || info.state === 'closing'} onClick={() => onDialog({
-          kind: 'confirm', title: ts('closeSandboxConfirm', { name: box }), body: ts('closeSandboxBody'), action: ts('closeSandbox'),
-          force: { label: ts('closeSandboxForce'), action: ts('closeSandboxForceAction') },
-          run: (force) => api.call('DELETE', `/api/sandboxes/${enc(box)}${force ? '?force=1' : ''}`).then(() => setClosed((n) => n + 1)),
-        })}>{ts('closeSandbox')}</Button>
+        <MoreMenu label={ts('sandboxMore', { name: box })} disabled={info.state === 'gone' || info.state === 'closing'}>
+          {(dismiss) => (
+            <MenuItemButton onSelect={() => { dismiss(); onDialog({
+              kind: 'confirm', title: ts('closeSandboxConfirm', { name: box }), body: ts('closeSandboxBody'), action: ts('closeSandbox'),
+              force: { label: ts('closeSandboxForce'), action: ts('closeSandboxForceAction') },
+              run: (force) => api.call('DELETE', `/api/sandboxes/${enc(box)}${force ? '?force=1' : ''}`).then(() => setClosed((n) => n + 1)),
+            }) }}>{ts('closeSandbox')}</MenuItemButton>
+          )}
+        </MoreMenu>
       </>
     )
   }, [boxes, api, onDialog, ts])
+  // a session's own Sandbox by the session's title; its raw name is the tooltip
+  const placeName = useCallback((box: string) => {
+    const id = boxes?.find((b) => b.name === box)?.sessionId
+    return id ? label(id) ?? title(id) ?? undefined : undefined
+  }, [boxes, label, title])
+
+  // a session Branch by its chat's title, in the list, the pane and the Mount form
+  const branchName = useCallback((branch: string) => sessionBranchName(branch, Object.keys(byId), (id) => label(id) ?? title(id)), [byId, label, title])
+  // the + (or Mount a Workspace) that opened the dialog gets the focus back when it closes unsent
+  const opener = useRef<HTMLElement | null>(null)
+  const openMount = () => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMounting(true) }
+  const closeMount = () => { setMounting(false); const el = opener.current; requestAnimationFrame(() => { if (el?.isConnected) el.focus() }) }
 
   const unsupported = !!calls.error && /unknown-op|no dsh-layerfs operation/i.test(String((calls.error as any)?.code ?? '') + String((calls.error as any)?.message ?? ''))
   if (calls.error && !unsupported && !calls.lines && !mounts.places) return <LoadError title={ts('projectFailed')} error={calls.error} labels={refusalLabels(ts)} retryLabel={ts('retry')} onRetry={() => setShape((n) => n + 1)} />
@@ -171,7 +199,15 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
   const shown = calls.lines?.length ?? 0
   const note = unsupported ? t('projectUnsupported') : shown && calls.hasMore ? t('projectCallsOlder', { n: shown }) : undefined
   return (
-    <MountsView api={api} t={t} project={project} mounts={mounts} events={events} agentName={agentName}
-      placeState={placeState} placeActions={placeActions} note={note} />
+    <>
+      <MountsView api={api} t={t} project={project} mounts={mounts} events={events} agentName={agentName}
+        placeState={placeState} placeActions={placeActions} placeName={placeName} note={note}
+        onMount={openMount} focus={focus} branchName={branchName}
+        renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={mounts.reload} />} />
+      {mounting && (
+        <MountForProjectDialog project={project} onClose={closeMount} branchName={branchName}
+          onMounted={(ws) => { setMounting(false); setFocus(ws); mounts.reload() }} />
+      )}
+    </>
   )
 }

@@ -1,5 +1,5 @@
-// Each Commit names who made it (LayerFS's `author`: dsh_<session>, dsh-admin, claude_code_*):
-// the host passes it through (test/routes.test.mjs "pass each Commit's author through",
+// Each Commit names who made it (LayerFS's `caller`: dsh_<session>, dsh-admin, claude_code_*):
+// the host passes it through (test/routes.test.mjs "pass each Commit's caller through",
 // test/routes-features.test.mjs for file history and blame), and the views show it: the
 // History inspector, the graph's hover tips (a Commit's author, a Branch's authors), file
 // History rows and Blame owners.
@@ -20,7 +20,7 @@ await build({
   stdin: {
     contents: [
       "export { branchAuthors } from './src/client/files/HistoryGraph.tsx'",
-      "export { commitInfo, authorOf } from './src/host/routes/projects.ts'",
+      "export { commitInfo, callerOf } from './src/host/routes/projects.ts'",
       "export { filesEn, filesZh } from './src/client/files/locale.ts'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
@@ -33,16 +33,16 @@ const M = await import(pathToFileURL(join(out, 'authors.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 const src = (rel) => readFileSync(join(root, rel), 'utf8')
 
-test('commitInfo keeps the author; none recorded (or not a name) is null', () => {
+test('commitInfo keeps the caller; none recorded (or not a name) is null', () => {
   const id = 'a'.repeat(66)
-  assert.equal(M.commitInfo({ commit: id, author: 'dsh_s1' }, 'feat').author, 'dsh_s1')
-  assert.equal(M.commitInfo({ commit: id }, 'feat').author, null)
-  assert.equal(M.commitInfo({ commit: id, author: '' }, 'feat').author, null)
-  assert.equal(M.authorOf({ author: 7 }), null)
+  assert.equal(M.commitInfo({ commit: id, caller: 'dsh_s1' }, 'feat').caller, 'dsh_s1')
+  assert.equal(M.commitInfo({ commit: id }, 'feat').caller, null)
+  assert.equal(M.commitInfo({ commit: id, caller: '' }, 'feat').caller, null)
+  assert.equal(M.callerOf({ caller: 7 }), null)
 })
 
 test("a Branch's authors: newest first, each once, none recorded left out", () => {
-  const rows = [{ commit: { author: 'dsh-admin' } }, { commit: { author: null } }, { commit: { author: 'dsh_s1' } }, { commit: null }, { commit: { author: 'dsh-admin' } }]
+  const rows = [{ commit: { caller: 'dsh-admin' } }, { commit: { caller: null } }, { commit: { caller: 'dsh_s1' } }, { commit: null }, { commit: { caller: 'dsh-admin' } }]
   assert.deepEqual(M.branchAuthors(rows), ['dsh-admin', 'dsh_s1'])
   assert.deepEqual(M.branchAuthors(undefined), [])
   assert.deepEqual(M.branchAuthors([{ commit: {} }]), [])
@@ -50,14 +50,14 @@ test("a Branch's authors: newest first, each once, none recorded left out", () =
 
 test('the views show the author: inspector row, graph tips, file History rows and Blame owners', () => {
   const history = src('src/client/files/ProjectHistory.tsx')
-  assert.match(history, /const selectedAuthor = detail\.data\?\.item\.author \|\| selectedCommit\?\.author \|\| null/)
-  assert.match(history, /<dt>\{t\('files_author'\)\}<\/dt><dd data-author=\{selectedAuthor\}/)
+  assert.match(history, /const selectedCaller = detail\.data\?\.item\.caller \|\| selectedCommit\?\.caller \|\| null/)
+  assert.match(history, /<dt>\{t\('files_author'\)\}<\/dt><dd data-author=\{selectedCaller\}/)
   const graph = src('src/client/files/HistoryGraph.tsx')
-  assert.match(graph, /hover\.row\.commit\?\.author \? <div data-author=/)
+  assert.match(graph, /hover\.row\.commit\?\.caller \? <div data-author=/)
   assert.match(graph, /const tipAuthors = branchAuthors\(tipBranch\?\.rows\)/)
-  assert.match(graph, /t\('files_authors', \{ authors: tipAuthors\.join\(', '\) \}\)/)
-  assert.match(src('src/client/files/FileHistory.tsx'), /\{v\.author \? <span className=\{css\.author\} data-author=\{v\.author\}/)
-  assert.match(src('src/client/files/FileBlame.tsx'), /\{owner\.author \? <span className=\{css\.author\} data-author=\{owner\.author\}/)
+  assert.match(graph, /t\('files_authors', \{ authors: tipAuthors\.map\(author\)\.join\(', '\) \}\)/, 'authors in words (files/authors.tsx)')
+  assert.match(src('src/client/files/FileHistory.tsx'), /\{v\.caller \? <span className=\{css\.author\} data-author=\{v\.caller\}/)
+  assert.match(src('src/client/files/FileBlame.tsx'), /\{owner\.caller \? <span className=\{css\.author\} data-author=\{owner\.caller\}/)
   assert.match(src('src/client/files/Files.module.css'), /\.author \{\s*color: var\(--dsw-alias-label-secondary\);/)
 })
 

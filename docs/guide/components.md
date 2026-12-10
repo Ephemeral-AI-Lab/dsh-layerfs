@@ -38,10 +38,10 @@ The earlier multi-Store example below shows the breadcrumb switcher.
 | 1, 2 | Back · Forward | Arrows | Press → the previous or next Center page (up to 50 are kept) | — (local history) | Off at either end |
 | 3 | Breadcrumb | `Home › Stores › demo-starter › bookshelf` | Press a crumb → that page; **…** (**Show hidden path**) → the folded ancestors | — | The last crumb is the page you're on. With a mouse, ancestors that do not fit fold into **…**. On a touch-sized window every crumb is at least 44 px wide, so a short name is still easy to press; the current one keeps its natural width and never ends in an ellipsis, while the ancestors scroll aside and the list follows the current page. On a phone the crumbs become the address pill |
 | 4 | Crumb switcher | A chevron after a crumb (**Switch from {name}**), or a caret on the current crumb, when that place has siblings | Press → a menu of its siblings (every Store, every project in this Store, …) with their kind and place → open one | — (uses what Center already read) | Only when there is more than one sibling |
-| | Transfers | **{n} transfers**, with a percentage and a progress track, while moves, backups or restores run | Press → that Store's page (one job), or a menu of them (several) | — (the jobs Center already tracks) | Hidden when nothing is running |
-| 5 | **Jump to…** | A field with **⌘K** (**Ctrl+K**); on a phone the address pill | Press it or use the shortcut → **Jump to a session, project, Store, machine, Sandbox or bucket**. With an empty query it starts with **Path above** (each ancestor of this page, the nearest first, so the first hit goes up one level) and **Beside this page** (the current page's siblings), then Projects, Stores, Machines, Sandboxes, Buckets, Pages and Sessions. Session hits show the title and ID and open the conversation. **↑ ↓ to move · Enter to open · Esc to close** | — (searches what Center already read) | **Nothing matches “{q}”**. At most 60 hits. The shortcut is off while a dialog is open |
+| | Transfers | **{n} transfers**, with a percentage and a progress track, while moves, compactions or upgrades run | Press → that Store's page (one job), or a menu of them (several) | — (the jobs Center already tracks) | Hidden when nothing is running |
+| 5 | **Jump to…** | A field with **⌘K** (**Ctrl+K**); on a phone the address pill | Press it or use the shortcut → **Jump to a session, project, Store, machine or Sandbox**. With an empty query it starts with **Path above** (each ancestor of this page, the nearest first, so the first hit goes up one level) and **Beside this page** (the current page's siblings), then Projects, Stores, Machines, Sandboxes, Pages and Sessions. Session hits show the title and ID and open the conversation. **↑ ↓ to move · Enter to open · Esc to close** | — (searches what Center already read) | **Nothing matches “{q}”**. At most 60 hits. The shortcut is off while a dialog is open |
 | 6 | Refresh | A circular arrow, on every page except Home, Doctor and Logs (each has its own) | Press → the page reads its data again | The page's own reads | A dot while reading |
-| 7 | **+ Add** | **New session**, **New project**, **Import a folder**, **New Sandbox**, **New Store** (set to the machine when opened from a machine page), **Connect a database**, **New machine**, **Add bucket** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · `backup connect` · the preset's script. New project: `store create`, `project init`, `store move` | New machine and New Sandbox stay visible with the reason when unavailable |
+| 7 | **+ Add** | **New session**, **New project**, **Import a folder**, **New Sandbox**, **New Store** (set to the machine when opened from a machine page), **Connect a database**, **New machine** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · the preset's script. New project: `store create`, `project init`, `store move` | New machine and New Sandbox stay visible with the reason when unavailable |
 | | Doctor | A shield with a count badge. Title: **Doctor: {n} findings**; on a phone, in **More** | Press → `LayerFS › Doctor` ([Doctor](health.md)) | The results the host holds. When none are held, the home checks run once as Home opens: `home doctor` | Red badge for an error, amber for a warning |
 | | Logs | A list icon; on a phone, in **More** | Press → `LayerFS › Logs` ([Logs](logs.md)) | — | |
 | | Settings | A gear; on a phone, in **More** | Press → Set up LayerFS | `home get` (read) | |
@@ -75,7 +75,7 @@ you. It is one row of text, not a card: no wordmark, no box.
 | 1 | Title | **Overview**, the page's name | — | — | |
 | 2 | Runtime | `LayerFS 2.0.0 · 12345678`, the pinned build and its commit (**Show the pinned runtime**, and the LayerFS folder as the tip) | Press → opens [Set up LayerFS](entry-points.md#set-up-layerfs) on the runtime | `--version --json` (read) | **LayerFS unavailable**, **Reading LayerFS…**; a spinner while it is read, a red dot when the runtime is unusable |
 | 3 | Status line | The most urgent need, or **Nothing needs your attention** | The need's buttons (see [Needs-you notices](#needs-you-notices)) | The button's call | A dot before a need: red for a problem, amber for a warning; no dot when nothing needs you. **+{n} more** when there are several |
-| 5 | Refresh | A circular arrow. Tip: **Read the Stores, machines and buckets again, and re-run the home checks · Checked {ago}** | Press → reads Stores, machines and buckets again and re-runs the home checks | `home get`, `project list`, `store list` (read), then `home doctor` | A dot while the checks run |
+| 5 | Refresh | A circular arrow. Tip: **Read the Stores and machines again, and re-run the home checks · Checked {ago}** | Press → reads Stores and machines again and re-runs the home checks | `project list`, `store list` (read), then `home doctor` | A dot while the checks run |
 
 On a phone the status line is its own band under the heading: the words wrap to the width
 they need, and the action takes the next line at thumb size, so neither sits over the row
@@ -106,7 +106,7 @@ status line.
 | **{machine} is stopped and holds {stores}**: its projects can't open until it runs | Warning | **Open** | — | Clears when the machine runs |
 
 Hovering a notice's dot shows **Problem**, **Warning** or **Note**. Doctor findings only
-count on the Doctor button. A Store with no backup isn't listed as a need. The notices come
+count on the Doctor button. The notices come
 from what Center already reads about Stores, machines and platforms (`home get`,
 `machine get`, `machine list`, `store list`, all reads).
 
@@ -127,7 +127,6 @@ always opt into `corner-shape: round` so they render as true circles rather than
 |---|---|---|
 | The Overview head's status line | **Nothing needs your attention**, no dot | A dot before the need: red for a problem, amber for a warning |
 | A Store card's status row | Nothing at all while the Store is ready; **docker is stopped** as a word, no dot (a stopped machine is stopped, not broken) | **Broken · …** keeps its red dot |
-| The backups badge | **No backup** as a plain word, no dot; a current backup's dot is green | A red dot for a problem backup, a grey one when a backup is out of date or could not be read |
 | A Doctor row | **OK** as a word, no dot before it | The row's check marks keep their dots (plain green passed, glowing amber notice, glowing red failed, plain grey not checked) |
 | A machine row or card | **Running** / **Stopped** as words | **Needs repair**, **Docker not running**, **Unavailable** keep their state colour |
 | A Sandbox | **Running** with a green dot, **Creating** / **Deleting** | **Stopped unexpectedly** keeps a red dot; **Machine stopped** a grey one (its machine is stopped, nothing is broken) |
@@ -140,17 +139,13 @@ disabled actions keep their reason in reach: an `ExplainedButton` (and a menu it
 `disabledReason`) stays focusable, is marked `aria-disabled` rather than `disabled`, and
 shows its reason in a tooltip on hover or keyboard focus.
 
-- **Buttons:** a Store card's **Push to…** and **Pull**; a machine's Stores tab **Push a Store here** / **Add Store** and **Connect a database**; a Store page's **Add project**;
-  the Backups tab's **Back up to…**, **Back up now**, **Back up as new file…** and
-  **Restore…**; the Backups dialog's row actions and **Back up to another bucket**; a
-  bucket's **Back up now**.
+- **Buttons:** a Store card's **Push to…** and **Pull**; a machine's Stores tab **Push a Store here** / **Add Store** and **Connect a database**; a Store page's **Add project**.
 - **Menu items:** the Store menu's **Push to…**, **Pull to this computer**, **Move to another
-  machine…**, **Back up to…**, **Back up now · *bucket*/*file*** and **Compact…**; the
+  machine…** and **Compact…**; the
   PostgreSQL login group's **Remove login** (off while a Store uses the login); the
   machine menu's **Restart to update** (when its fix needs `--force`) and **Remove…**; the
   nav bar's **+ Add**.
-- **No reason, because they are always pressable:** **Disconnect** (a Store's, a machine's
-  or a bucket's) and a Store menu's **Remove…** confirm before they act instead.
+- **No reason, because they are always pressable:** **Disconnect** (a Store's or a machine's) and a Store menu's **Remove…** confirm before they act instead.
 
 A button that is simply unavailable until something else happens says which thing, as
 **Start docker first** does.
@@ -202,7 +197,8 @@ saved id starts the tree over.
 A project's whole history as one tree. main's Layers (`L1`, `L2`…) run along the middle,
 each other Branch has its own lane above or below, and each checkpoint is one leaf, in
 the order it was saved. Each Branch family has its own colour. Rings mark merges, dashed
-lines mark publishes to main, and grey lanes never reached main. The tree appears on the
+lines mark publishes to main, and a hollow Branch tag marks a Branch that never reached main
+(it keeps its colour). The tree appears on the
 [Project page's History tab](project.md#history) and as a project session's
 [History tab](conversation.md#history). Zoom, selection and folded Branches are kept per
 project while DSH stays open.
@@ -249,9 +245,8 @@ page ([Store › Machine › Stores tab](store.md#machine--stores-tab)).
 | 3 | **Stored on** chip (SQLite, on Home rows) | The machine (`macos-host` too) and its glyph | Click → the machine page | `home get` (read) | A red dot when the machine is broken; otherwise none (a stopped machine is a word on the chip's tip, not a dot) |
 | 4 | Project rows | Up to three projects (one while a status shows), each with packed bytes and a share bar | Click → the project page | `project list`, `project stats`, `branch get` (read; polled every 2 s while counting) | **Reading…**, `—` with **Not counted here**, **No commits since Init**, **No projects · Add project** (`project init`) |
 | | Status row | Shows only when something is happening: a running or just-ended [job card](#job-card), **Another client runs …**, or a word saying what needs you (**Waiting on docker**, **Broken · …**) with its one action (**Start** *m*, a [fix](#fix-buttons), or **Repair** *m*). Only a failure keeps a dot ([Status words and dots](#status-words-and-dots)) | That action | `machine start`, or the fix's call | |
-| 5 | Backups badge (SQLite) | Provider marks, **n backup(s)**, and a dot for the worst state. Tip: **x need attention, y out of date, z current, w not listed** | Click → the Backups of *store* dialog. With no backup it reads **No backup** and opens Back up | `backup list` per linked bucket (read), when the dialog opens | |
 | | **+n projects** | The Store has more projects than the card shows | Click → the Store page | — | |
-| 6 | Foot action (SQLite; in ⋯ on Home rows) | **Push to…** for a Store on the host machine, **Pull** for a Store on a machine | **Push to…** → the Push dialog. **Pull** → a pull job | `store move <s> <m>`, or `store get` then `store move <s> macos-host` | Off unless the Store is Ready. Hidden while a job runs |
+| 5 | Foot action (SQLite; in ⋯ on Home rows) | **Push to…** for a Store on the host machine, **Pull** for a Store on a machine | **Push to…** → the Push dialog. **Pull** → a pull job | `store move <s> <m>`, or `store get` then `store move <s> macos-host` | Off unless the Store is Ready. Hidden while a job runs |
 
 PostgreSQL Stores have no cards: a machine page lists the ones attached to it as rows
 (address, that machine's last check and **Detach**), and Home › Stores lists them all
@@ -268,8 +263,6 @@ The ⋯ in a Store page's head and on every Store card.
 | **Push to…** | SQLite on the host machine | The Push dialog → a job | `store move <s> <m>` | Off unless Ready |
 | **Pull to this computer** | SQLite on a machine | A job starts at once | `store get`, `store move <s> macos-host` | Off unless Ready |
 | **Move to another machine…** | SQLite on a machine | The Move dialog → a job | `store get`, then `store move` twice, through the host machine | Off unless Ready |
-| **Back up to…** | SQLite | The Back up dialog. With no bucket yet, Add bucket comes first | `backup create`, then `backup list` | Off unless Ready |
-| **Back up now · *bucket*/*file*** | SQLite, one row per linked bucket | A job starts at once | `backup create`, then `backup list` | Off unless Ready |
 | **Compact…** | Both kinds, when the runtime has `store compact` | Plain confirm → a job | `store get`, `store compact` | Off unless Ready. Tips: **Start machine** *m* **first**, **Repair machine** *m* **first**, **The Store is not ready**. Also offered on a Broken Store whose fix is a compaction |
 | **Remove…** (red) | SQLite | Confirm by typing the name | `store remove` | |
 | **Check** | PostgreSQL | Checks from this computer, then every attached machine; the labels update in place | `store doctor`, `store get` | **checking…** while it runs |
@@ -279,15 +272,14 @@ The ⋯ in a Store page's head and on every Store card.
 
 ## Job card
 
-The progress of one Store job (a push, pull, move, backup, restore or compaction). It shows
-under a Store page's head, in a Store card's status row, and compactly under a Store row on
-the [Doctor](health.md) page during and after a **Back up now** fix.
+The progress of one Store job (a push, pull, move, compaction or upgrade). It shows
+under a Store page's head, in a Store card's status row, and compactly under a Store row.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Running line | Dot, what the job is doing (**Pushing to** / **Pulling from** / **Moving to** *m*, **Creating on** *m*, **Backing up to** *b*, **Restoring from** *b/f*, **Compacting** *s*), **Step n of N** across the full step list (for moves prefixed with **1/2 Pulling to Home ·** or **2/2 Pushing ·**) with the step (checking, taking a snapshot, sending, verifying, installing, recording, cleaning up, uploading, downloading, hashing, marking, building, swapping), **done of total**, a monotonic percentage shared with the nav bar's Transfers pill and Home cards (capped at 99% until ended), and a progress bar. Compact cards on Home › Stores split the title + percentage and the step + bytes onto two rows | — | The job's own call, which streams progress (`store move`, `backup create`, `backup restore`, `store compact`). The card follows `storage-job` events | |
-| Ended line | **Pushed to** / **Pulled from** / **Moved to** / **Created on** / **Backed up to** / **Restored from** / **Compacted** … (**· nothing to reclaim**, **· freed** *n*). On failure: *Kind place* **failed while** *step*, **Push to** *place* **failed while** *step* **· Store stays on this computer** (or **Store stays on** *from* if the pull half failed; **Moved to** *place* **· old copy on this computer not removed** if cleanup failed), **… : in use**, **Outcome unknown · inspect the Store**, or **Interrupted · final result unavailable**. The refusal's code, words and fix are in the tip | — | — | Green or red dot |
-| Action (failed jobs only) | One button: the [fix](#fix-buttons) when Center can run it, otherwise **Open** *Sandbox* (the Sandbox holding the Store), otherwise **Retry** (**Retry push** when a move already pulled the Store to this computer) | **Retry** runs the same job again; **Retry push** pushes directly from this computer without pulling again. **Open** goes to the Sandbox page | Retry repeats the job's calls: push `store move`; pull `store get` + `store move`; move `store move` ×2 (or `store move` ×1 for **Retry push**); backup `backup create`; restore `backup restore`; compact `store compact` | |
+| Running line | Dot, what the job is doing (**Pushing to** / **Pulling from** / **Moving to** *m*, **Creating on** *m*, **Compacting** *s*), **Step n of N** across the full step list (for moves prefixed with **1/2 Pulling to Home ·** or **2/2 Pushing ·**) with the step (checking, taking a snapshot, sending, verifying, installing, recording, cleaning up, marking, building, swapping), **done of total**, a monotonic percentage shared with the nav bar's Transfers pill and Home cards (capped at 99% until ended), and a progress bar. Compact cards on Home › Stores split the title + percentage and the step + bytes onto two rows | — | The job's own call, which streams progress (`store move`, `store compact`). The card follows `storage-job` events | |
+| Ended line | **Pushed to** / **Pulled from** / **Moved to** / **Created on** / **Compacted** … (**· nothing to reclaim**, **· freed** *n*). On failure: *Kind place* **failed while** *step*, **Push to** *place* **failed while** *step* **· Store stays on this computer** (or **Store stays on** *from* if the pull half failed; **Moved to** *place* **· old copy on this computer not removed** if cleanup failed), **… : in use**, **Outcome unknown · inspect the Store**, or **Interrupted · final result unavailable**. The refusal's code, words and fix are in the tip | — | — | Green or red dot |
+| Action (failed jobs only) | One button: the [fix](#fix-buttons) when Center can run it, otherwise **Open** *Sandbox* (the Sandbox holding the Store), otherwise **Retry** (**Retry push** when a move already pulled the Store to this computer) | **Retry** runs the same job again; **Retry push** pushes directly from this computer without pulling again. **Open** goes to the Sandbox page | Retry repeats the job's calls: push `store move`; pull `store get` + `store move`; move `store move` ×2 (or `store move` ×1 for **Retry push**); compact `store compact` | |
 | **Dismiss** | | Hides a finished job | — (remembered in this browser) | |
 | Another client | **Another client runs** *op · phase* **on this Store** | — | `store list` (read) | No actions |
 
@@ -318,7 +310,6 @@ Used by:
 - Remove a Store (typed name, `store remove`).
 - PostgreSQL **Disconnect…** (`store disconnect`).
 - **Compact…** (plain, `store compact`).
-- Bucket **Disconnect** (`backup disconnect`).
 - Project **Delete** (typed name, `project delete`).
 - **Close Sandbox** (Project › Sandboxes; `sandbox remove`).
 - **Delete Sandbox *name*?** from the Sandbox page head's ⋯, the [Sandbox list](#sandbox-list), its Peek and a stopped Sandbox's page: **Will be lost** (each Workspace's uncommitted changes with their files and size, a running command that will be interrupted, or **No uncommitted changes; nothing will be lost**) and **Not affected** (committed work on its Branches, **Frees *size* of disk space**). The name is asked for only when something would be lost or the changes could not be read; **Also unmount Workspaces and stop running commands** shows when a command runs or after a refusal (`sandbox remove` / `sandbox remove --force`).
@@ -369,11 +360,9 @@ reads **Done**.
 | **Remove** *s***'s record** | `store remove S` | `DELETE /api/stores/:s` | `store remove` | Press twice |
 | **Close** *b* | `sandbox remove B` | `DELETE /api/sandboxes/:b` | `sandbox remove` | Press twice |
 | **Delete** *p* | `project delete S/P` | `DELETE /api/projects/:p` | `project delete` | Press twice |
-| **Back up to** *b* | `backup create S B` | `POST /api/stores/:s/backup` | `backup create`, then `backup list` | No confirm |
 | **Set up the folder** | `home init` | op `setup.init` | `home init` | No confirm |
 | **Edit connection…** | `store connect S …` | Opens Edit *store*'s connection | `store connect`, then `store doctor` | The dialog |
 | **Attach** *m* | `store attach S --machine M` | `POST /api/stores/:s/attach` | `store attach` | No confirm |
-| **Connect again…** | `backup connect …` | Opens Connect *bucket* again | `backup connect`, `backup list` | The dialog |
 | **Run the n-step fix…** | Several lines joined by `&&` | Runs each step's route in order. The first refusal stops the rest | Each step's call | Press twice. A chain that removes data opens the typed-name confirm, listing every step |
 
 Center never suggests `machine start` for a machine whose own record is broken. When a
@@ -403,7 +392,7 @@ settings…** and **Remove machine…**, with power on the head's own button (se
 ## Peek
 
 One item's summary, in a panel over the right edge of the page. Pressing a row on Home's
-Projects, Stores, Buckets, Machines or Sandboxes tab (and in a machine's Sandboxes tab) opens
+Projects, Stores, Machines or Sandboxes tab (and in a machine's Sandboxes tab) opens
 the row's Peek; the page under it keeps its width. It opens 480 px wide; drag its left edge to
 make it wider (up to all but 160 px of the page) or narrower (down to 360 px), or focus the edge
 and use **← →**; double-click the edge to go back to 480 px. The width is kept for every page
@@ -417,16 +406,16 @@ a Store's projects.
 |---|---|---|
 | Head | The item's icon tile, name and state chip, one line under it (its Store, machine or address), **×** | **×** closes |
 | Edge | A short grip on the left edge (hidden on a phone) | Drag → wider or narrower; **← →** when focused; double-click → 480 px |
-| Details | Label and value lines, different for each kind, from what the row already read (a line with nothing to say is left out): a project's **Store**, **Machine**, **Updated**, **Created**; a SQLite Store's **Machine**, **Format** (with **Upgrade…** beside an older format LayerFS can upgrade), **Backed up to**, **Sandboxes** (how many use it), **Created**; a PostgreSQL Store's **Server**, **Database**, **User**, **Password**, **Commit mode**, **Format**, **Created**; a bucket's **Provider**, **Address**, **Backs up**, **Not from this home**, **Last listed**; a machine's **Hardware**, **Sandboxes run as**, **Image**, **Tool**, **LayerFS**, **PostgreSQL Sandboxes**; a Sandbox's **Machine**, **Daemon**, **Image**, **Files reach them over**, **Stores**, **Projects**, **Branches** | Press a linked value (a Store, machine or bucket) → its page |
+| Details | Label and value lines, different for each kind, from what the row already read (a line with nothing to say is left out): a project's **Store**, **Machine**, **Updated**, **Created**; a SQLite Store's **Machine**, **Format** (with **Upgrade…** beside an older format LayerFS can upgrade), **Sandboxes** (how many use it), **Created**; a PostgreSQL Store's **Server**, **Database**, **User**, **Password**, **Commit mode**, **Format**, **Created**; a machine's **Hardware**, **Sandboxes run as**, **Image**, **Tool**, **LayerFS**, **PostgreSQL Sandboxes**; a Sandbox's **Machine**, **Daemon**, **Image**, **Files reach them over**, **Stores**, **Projects**, **Branches** | Press a linked value (a Store or machine) → its page |
 | Tiles | Four figures, two by two, in one row once the panel is 560 px wide; a thin bar under a share (disk, memory) | — |
 | Note | Why the item needs you, in its tone: a stopped machine with **Start**, a failed host check with **Edit connection…** | its one action |
-| Lists | A titled list with its count and its add verb (**+ New**, **+ Add**, **+ Add bucket**, **+ Attach**); five rows, then **+*n* more** | a row opens what it names; **+*n* more** → the item's page |
+| Lists | A titled list with its count and its add verb (**+ New**, **+ Add**, **+ Attach**); five rows, then **+*n* more** | a row opens what it names; **+*n* more** → the item's page |
 | Actions | The main action filled, the others outlined, **Open** at the end | as named; **Open** → the item's page |
 
 | Item | Tiles | Lists | Actions |
 |---|---|---|---|
 | Project | **Commits**, **Branches**, **Size**, **Updated** | **Sessions** (each opens in DSH; **+ New**), **Sandboxes** (each opens its page) | **New session**, **Export…** |
-| SQLite Store | **Projects**, **Size**, **Lives on**, **Last backup** | **Projects** (**+ Add**), **Backups** (**Back up** per bucket; **+ Add bucket**) | **Add bucket**, **Add project** |
+| SQLite Store | **Projects**, **Size**, **Lives on** | **Projects** (**+ Add**) | **Add project** |
 | PostgreSQL Store | **Projects**, **Machines** | **Projects** (**+ Add**), **Machines** (reach, its fix, **×** detach; **+ Attach**) | **Check**, **Attach machine**, copy address |
 | Machine | **Memory**, **Disk**, **Stores**, **Sandboxes** | **Stores** (**Add Store**), **Sandboxes** (**New Sandbox**), each row with its menu | **Start** / **Stop**, **New Sandbox** |
 | Sandbox | **Activity** | **Workspaces**, each with what runs in it and its project, Branch and Commit | **Terminal**, **Files**, **Delete…**, **View details** |

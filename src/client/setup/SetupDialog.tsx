@@ -25,7 +25,8 @@ import type { MachinesKey } from '../machines/locale.ts'
 import { kindKey, type AvailableView, type MachinesView, type Words } from '../machines/model.ts'
 import { hostGlyphOs, osOfView, stepReasons, type HostOs } from '../machines/needs.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
-import { CopyLine } from '../ui/index.tsx'
+import { CopyLine, StatusDot } from '../ui/index.tsx'
+import { StableLabel } from '../ui/StableLabel.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { useHostEvents } from '../storage/hooks.ts'
 import type { SetupModalT } from './locale.ts'
@@ -83,11 +84,29 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
   const toFix = !s ? 0 : (s.folder.state === 'current' ? 0 : 1) + (buildWords(s, (k) => t(k)).state === 'ready' ? 0 : 1)
   const layerfsState = !s ? '…' : toFix === 0 ? t('stateReady') : t('toFix', { n: toFix })
   const machinesState = !usable ? t(s?.runtime.ok ? 'sumMachinesWaitFolder' : 'sumMachinesWait') : !view ? t('sumMachinesReading') : t('canRunCount', { n: count.n, total: count.total })
-  // Check again says "Checking…" for its own read, not for the background rereads
-  const [manual, setManual] = useState(false)
-  const wasLoading = useRef(false)
-  useEffect(() => { if (wasLoading.current && !status.loading) setManual(false); wasLoading.current = status.loading }, [status.loading])
-  const checking = manual && status.loading
+  // Check again says "Checking…" for its own read (the background rereads keep
+  // what is on screen, so the read's own loading flag never shows), then
+  // "Checked just now" with the time as its tip (finding M)
+  const [checking, setChecking] = useState(false)
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (checkedAt === null) return
+    const id = setInterval(() => setNow(Date.now()), 15_000)
+    return () => clearInterval(id)
+  }, [checkedAt])
+  const checkAgain = () => {
+    if (checking) return
+    setChecking(true)
+    status.check()
+    const started = Date.now()
+    void Promise.allSettled([recheck(), api.op('setup.status', undefined, { share: true, fresh: true })])
+      // at least a beat of "Checking…", so a fast answer still reads as a check
+      .then(() => new Promise((r) => setTimeout(r, Math.max(0, 450 - (Date.now() - started)))))
+      .finally(() => { setChecking(false); const at = Date.now(); setCheckedAt(at); setNow(at) })
+  }
+  const checkedWords = checkedAt === null ? null
+    : now - checkedAt < 60_000 ? t('checkedJustNow') : t('checkedMinutes', { n: String(Math.round((now - checkedAt) / 60_000)) })
   const close = () => setupDialog.close()
   // Check (a machine row) and Check again: a fresh probe of the platforms, then the view rereads
   const recheck = async () => { try { if (usable) await api.call('GET', '/api/machines?fresh=1', undefined, { fresh: true }) } finally { setTick((n) => n + 1) } }
@@ -99,6 +118,7 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
             <span className={dialog.headTile} aria-hidden="true"><LayerfsGlyph size={20} /></span>
             <span className={dialog.headText}>
               <h2 className={dialog.title}>{t('title')}</h2>
+              <span className={dialog.sub}>{t('purpose')}</span>
             </span>
             <Button variant="ghost" size="sm" className={clsx(dialog.close, css.close)} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')} onClick={close} />
           </div>
@@ -124,9 +144,13 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
           </> : null}
         </div>
         <footer className={dialog.foot}>
-          <span className={dialog.footNote}>{missing}</span>
+          <span className={dialog.footNote} role="status" title={checkedAt !== null && !missing ? new Date(checkedAt).toLocaleString() : undefined}>
+            {missing ?? (checking ? t('checkingNow') : checkedWords)}
+          </span>
           <div className={dialog.footActions}>
-            <Button variant="ghost" size="sm" disabled={checking} onClick={() => { setManual(true); status.check(); void recheck() }}>{checking ? t('checking') : t('checkAgain')}</Button>
+            <Button variant="ghost" size="sm" disabled={checking} aria-busy={checking || undefined} onClick={checkAgain}>
+              <StableLabel shown={checking ? 'busy' : 'idle'} states={{ idle: t('checkAgain'), busy: <><StatusDot state="ongoing" size={12} />{t('checkingNow')}</> }} />
+            </Button>
             {missing ? <Button variant="outline" size="sm" onClick={() => setupDialog.later()}>{t('later')}</Button> : null}
             <Button variant="primary" size="sm" disabled={!s || !!missing} onClick={() => setupDialog.done()}>{t('done')}</Button>
           </div>

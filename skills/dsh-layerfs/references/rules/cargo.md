@@ -1,7 +1,7 @@
 # Rust and Cargo in a Workspace
 
 Part of the `dsh-layerfs` skill. Command examples start with the skill's line
-(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… SB=…`).
+(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… M=…`, and `SB` your Sandbox).
 
 ## Keep all mutable Cargo state inside the Workspace
 
@@ -17,7 +17,7 @@ between calls.
 
 ```bash
 ws=$SB:fetch
-layerfs workspace mount "$SB" "$B" --name fetch >/dev/null || exit 1
+layerfs workspace mount "$P" "$B" --sandbox "$SB" --name fetch >/dev/null || exit 1
 trap 'layerfs workspace unmount "$ws" >/dev/null' EXIT
 layerfs workspace exec "$ws" 'timeout 540 bash -c "set -eu
 export RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:\$PATH

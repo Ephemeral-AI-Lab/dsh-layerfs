@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, Loading } from './States.tsx'
 import type { FileRevision, RevisionPage, Translate } from './types.ts'
 import { useQuery } from './use-query.ts'
 import css from './Files.module.css'
+import { useAuthorWords } from './authors.tsx'
 
 export interface FileHistoryProps {
   api: LayerfsApi
@@ -32,6 +33,7 @@ export interface FileHistoryProps {
 const PREVIOUS = 'previous'
 
 export function FileHistory({ api, project, branch, path, pin, t, focus }: FileHistoryProps): ReactNode {
+  const author = useAuthorWords(t)
   const [others, setOthers] = useState(true)
   const traversal = others ? 'provenance' : 'branch'
   const first = useQuery(() => filesApi.revisions(api, project, branch, path, pin, traversal), [api, project, branch, path, pin, traversal])
@@ -42,7 +44,9 @@ export function FileHistory({ api, project, branch, path, pin, t, focus }: FileH
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMore([]) }, [first.data])
 
-  if (first.error && !first.data) return <ErrorState title={t('files_readFailed', { what: path })} error={first.error} retryLabel={t('files_retry')} onRetry={first.reload} />
+  // a save outside this Branch's history (LayerFS NotFound, NoSuchCommit): say so, not "Could not read"
+  const outside = !!pin && (first.error as { detail?: { code?: unknown } } | null)?.detail?.code === 'NoSuchCommit'
+  if (first.error && !first.data) return <ErrorState title={outside ? t('files_historyOutside', { branch }) : t('files_readFailed', { what: path })} error={first.error} retryLabel={t('files_retry')} onRetry={first.reload} />
   if (!first.data) return <Loading label={t('files_revisionsReading')} className={css.pad} />
   const pages = [first.data, ...more]
   const items = [...new Map(pages.flatMap((p) => p.items).map((v) => [v.ref.id, v])).values()]
@@ -90,14 +94,14 @@ export function FileHistory({ api, project, branch, path, pin, t, focus }: FileH
               : /remov|del/i.test(v.kind) ? <Tag tone="danger" className={css.changeTag}>{t('files_kindRemoved')}</Tag> : null
             return (
               <li key={v.ref.id}>
-                <button type="button" className={css.revisionRow} data-active={v.ref.id === current.ref.id || undefined} title={`${v.ref.id}${v.author ? `\n${t('files_authorBy', { author: v.author })}` : ''}${at != null ? `\n${when(at)}` : ''}`}
+                <button type="button" className={css.revisionRow} data-active={v.ref.id === current.ref.id || undefined} title={`${v.ref.id}${v.caller ? `\n${t('files_authorBy', { author: v.caller })}` : ''}${at != null ? `\n${when(at)}` : ''}`}
                   onClick={() => { setSelected(v.ref.id); setAgainst(PREVIOUS) }}>
                   <span className={css.revisionTop}><span className={css.revisionTitle}>{revisionTitle(v, t)}</span>{tag}</span>
                   <span className={css.blameMeta}>
                     <code title={v.ref.id}>{shortId(v.ref.id)}</code>
-                    {v.author ? <span className={css.author} data-author={v.author} title={t('files_authorBy', { author: v.author })}>{v.author}</span> : null}
+                    {v.caller ? <span className={css.author} data-author={v.caller} title={t('files_authorBy', { author: v.caller })}>{author(v.caller)}</span> : null}
                     {other ? <span title={other}>{branchLabel(other, t)}</span> : null}
-                    {at != null ? <span>{ago(at, now, t)}</span> : null}
+                    {at != null ? <span title={when(at)}>{ago(at, now, t)}</span> : null}
                   </span>
                 </button>
               </li>

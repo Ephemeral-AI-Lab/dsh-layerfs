@@ -168,9 +168,17 @@
 
 .nameCell {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 2px 10px;
   min-width: 0;
+}
+
+/* On narrow screens the state and Host mode chips wrap under the name rather
+   than squeezing it to "h…" (verification pass 2026-12-11, 1024 px). */
+.nameCell > .nameButton {
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .nameCell > :not(.nameButton) {
@@ -226,6 +234,11 @@
   line-height: 16px;
 }
 
+.notIsolated {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: help;
+}
+
 .machineCell {
   display: inline-flex;
   align-items: center;
@@ -234,6 +247,40 @@
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
+}
+
+/* the Projects cell: the LayerFS mark, the first project (ellipsised), then +n */
+td[data-col='projects'] {
+  max-width: 260px;
+}
+
+.projects {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.projects > svg {
+  flex: none;
+}
+
+.projectName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+}
+
+.projectMore {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .doing {
@@ -429,6 +476,11 @@
 /* The inventory's action cell takes the final two tracks for its inline buttons; the track
    before them stays empty, so the columns line up with the other Home tabs. */
 @container (min-width: 880px) {
+  /* a row grows when its name's chips wrap (narrow screens); the list height is its floor (verification pass 2026-12-11) */
+  .table[data-resource-columns] tr.row {
+    height: auto;
+    min-height: var(--lfs-list-row-height);
+  }
   .table[data-resource-columns] tr {
     display: grid;
     grid-template-columns: var(--lfs-resource-columns);
@@ -508,6 +560,7 @@
   td[data-col='name'] { order: 1; flex: 1 1 100%; min-width: 0; }
   td[data-col='actions'] { order: 3; width: auto; margin-inline-start: auto; }
   td[data-col='machine'],
+  td[data-col='projects'],
   td[data-col='doing'],
   td[data-col='changes'] {
     order: 3;

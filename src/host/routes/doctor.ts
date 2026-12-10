@@ -37,10 +37,10 @@
 import type { ChildProcess } from 'node:child_process'
 import { execute, type CliSpec, type Lane } from '../layerfs/cli.ts'
 import {
-  confirms, doctorArgv, doctorTargetOf, hasDoctorCalls, idOf, isVerifyAnswer, KINDS, nodesOf, parseId, safetyOf, treeArgv, verdictsOf, verifyArgv,
+  backupRemedy, confirms, doctorArgv, doctorTargetOf, hasDoctorCalls, idOf, isVerifyAnswer, KINDS, nodesOf, parseId, safetyOf, treeArgv, verdictsOf, verifyArgv,
   type DoctorResults, type DoctorRun, type Failure, type Kind, type Node, type Progress, type Remedy, type RemedyRun, type RemedyStep, type TreeAnswer, type VerifyKind, type VerifyRun,
 } from '../../shared/doctor.ts'
-import { Answer, refuse, wire, type RouteHost } from './util.ts'
+import { Answer, backupsOff, refuse, wire, type RouteHost } from './util.ts'
 
 type Run = (spec: CliSpec, argv: readonly string[], options: {
   read?: boolean, timeout?: number, lane?: Lane, signal?: AbortSignal, storeRead?: string
@@ -225,6 +225,8 @@ export class DoctorChecks {
       const name = r?.name == null || kind === 'home' ? null : String(r.name)
       if (typeof r?.id !== 'string' || !ID.test(r.id) || seen.has(r.id) || this.live.has(r.id)) throw invalid('Each doctor call needs its own id.')
       seen.add(r.id)
+      // a bucket's doctor (`backup doctor`) is a backup call: backups are turned off here
+      if ((kind as string) === 'bucket') throw backupsOff()
       if (!KINDS.includes(kind)) throw invalid(`${String(r?.kind)} is not a kind of node.`)
       if (name !== null && !NAME.test(name)) throw invalid('That is not a name.')
       const argv = doctorArgv(kind, name)
@@ -333,6 +335,8 @@ export class DoctorChecks {
     const offer = this.offered(node, remedyId)
     if (!offer) throw refuse(409, 'Conflict', 'No answer this host holds offers that remedy on it now. Check it again.')
     const { remedy, from, parentOf } = offer
+    // a remedy that backs up or connects a bucket is refused: backups are turned off here
+    if (backupRemedy(remedy)) throw backupsOff()
     // the worst of the remedy's and its steps' safety decides the confirmation
     const safety = safetyOf(remedy)
     if (confirms(safety) && input?.confirm !== safety) throw refuse(409, 'Conflict', `This remedy is ${safety}: confirm it first.`)

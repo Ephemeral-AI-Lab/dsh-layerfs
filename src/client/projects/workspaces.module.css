@@ -70,8 +70,8 @@
   display: none;
 }
 
+/* No fill when on (DSH's header buttons have none): the mark's own colours say which view shows. */
 .switchOn {
-  background: var(--dsw-alias-interactive-bg-active);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -138,5 +138,64 @@
     min-width: 28px;
     height: 28px;
     min-height: 28px;
+  }
+}
+
+/* The header search, as DSH's expanded field: across the header, 32 px, a hairline border. */
+.search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 2px 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--lf-radius-control);
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-caption);
+}
+
+.searchIcon {
+  flex: none;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.searchInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.clearSearch {
+  flex: none;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
+
+@media (pointer: coarse), (max-width: 834px) {
+  .searchInput {
+    font-size: 16px;
+  }
+
+  .search {
+    height: 44px;
+  }
+
+  .clearSearch {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
   }
 }

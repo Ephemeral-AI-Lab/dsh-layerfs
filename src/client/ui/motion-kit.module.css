@@ -1,0 +1,36 @@
+/* Shared small transitions (motion-kit.tsx), on ui/motion.css's tokens, which
+   are 0 ms under reduced motion; the keyframes also stop by their own rule. */
+
+.collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--lfs-dur-base, 200ms) var(--lfs-ease-out, ease-out),
+    opacity var(--lfs-dur-short, 160ms) var(--lfs-ease-out, ease-out);
+}
+
+.collapse[data-leaving] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.collapseInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.arrived {
+  animation: lfsArrive var(--lfs-dur-short, 160ms) var(--lfs-ease-out, ease-out) both;
+}
+
+@keyframes lfsArrive {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collapse { transition: none; }
+  .arrived { animation: none; }
+}

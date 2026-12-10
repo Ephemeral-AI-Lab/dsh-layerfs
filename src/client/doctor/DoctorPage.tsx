@@ -1,6 +1,6 @@
 /**
  * The Doctor page (DESIGN-doctor.md): a rail of places (Home, Machines,
- * Stores, Sandboxes, Buckets), each with one dot for its rollup, and the
+ * Stores, Sandboxes), each with one dot for its rollup, and the
  * selected place's pane: its header (tree facts, the rollup in words, Check,
  * and Verify data on a Store), "This <kind>" and its children by kind.
  *
@@ -26,7 +26,7 @@ import css from './DoctorPage.module.css'
 /** The place each host's page had selected: reopening the page keeps it. */
 const SELECTED = new WeakMap<object, string>()
 
-const LINKED: readonly Kind[] = ['machine', 'store', 'sandbox', 'bucket']
+const LINKED: readonly Kind[] = ['machine', 'store', 'sandbox']
 
 function useClock(ms: number): number {
   const [now, setNow] = useState(() => Date.now())
@@ -145,7 +145,6 @@ function railSub(item: Item): string | null {
   if (item.kind === 'store') return n.engine === 'sqlite' && s(n.machine) ? `sqlite · ${n.machine as string}` : s(n.engine)
   if (item.kind === 'machine') return s(n.platform)
   if (item.kind === 'sandbox') return s(n.machine)
-  if (item.kind === 'bucket') return s(n.provider)
   return null
 }
 

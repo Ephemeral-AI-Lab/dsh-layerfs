@@ -260,16 +260,36 @@ test('a listing reads an unclaimed project\'s Branches once per UNCLAIMED_MS; cl
   } finally { f.close() }
 })
 
-test('a listing never trusts an unclaimed read that failed', async () => {
+test('a listing never trusts an unclaimed read that failed, and reads a failing Store once per FAILING_MS', async (t) => {
   const f = fixture()
   try {
     let lists = 0, failing = true
     const lfs = f.catalog['lfs']()
     const list = lfs.branch.list
     lfs.branch.list = async (key, paging) => { lists++; if (failing) throw fail('Unavailable'); return list(key, paging) }
-    assert.equal((await f.catalog.list())[0].catalogState, 'unavailable')
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await f.catalog.list())[0].catalogState, 'unavailable')
+      // other clients' writes (projects unknown) arrive all the time: they keep the back-off
+      f.catalog.changed(null)
+    }
+    assert.equal(lists, 1, 'one branch list for three listings while the Store is down')
     failing = false
+    t.mock.timers.tick(60_000)
     assert.equal((await f.catalog.list())[0].catalogState, 'available')
-    assert.equal(lists, 2)
+    assert.equal(lists, 2, 'read again after FAILING_MS')
+  } finally { f.close() }
+})
+
+test('a project whose Store was deleted (NoSuchStore) counts as removed and is asked about once per GONE_MS', async () => {
+  const f = fixture()
+  try {
+    await f.catalog.resolve('store/app')
+    f.state.projects.clear()
+    let gets = 0
+    const lfs = f.catalog['lfs']()
+    lfs.project.get = async () => { gets++; throw fail('NoSuchStore') }
+    for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list())[0].catalogState, 'removed')
+    assert.equal(gets, 1)
   } finally { f.close() }
 })

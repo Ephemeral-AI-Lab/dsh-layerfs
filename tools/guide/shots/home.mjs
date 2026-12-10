@@ -4,11 +4,11 @@
 const bar = (p) => p.locator('header[aria-label="Home navigation"]')
 const tools = (p) => p.getByRole('group').filter({ has: p.getByRole('button', { name: 'Refresh', exact: true }) })
 const head = (p) => p.locator('header[class*=HomeHero]')
-const homeTab = (p, name) => p.getByRole('tablist', { name: 'Projects, Stores, backups, connections and machines' }).getByRole('tab', { name: new RegExp(`^${name}\\b`) })
+const homeTab = (p, name) => p.getByRole('tablist', { name: 'Projects, Stores, machines and Sandboxes' }).getByRole('tab', { name: new RegExp(`^${name}\\b`) })
 
 /** Home, on one of its tabs. */
 
-/** Home › Stores or Buckets or Projects or Machines or Sandboxes. */
+/** Home › Stores or Projects or Machines or Sandboxes. */
 async function homeOn(page, h, name) {
   await h.home()
   await homeTab(page, name).click()
@@ -35,7 +35,7 @@ export default [
     callouts: [
       (p) => bar(p),
       (p) => head(p),
-      (p) => p.getByRole('tablist', { name: 'Projects, Stores, backups, connections and machines' }),
+      (p) => p.getByRole('tablist', { name: 'Projects, Stores, machines and Sandboxes' }),
       (p) => p.getByRole('tabpanel').getByRole('search', { name: 'Search and sort projects' }),
       (p) => p.getByRole('tabpanel').getByRole('row').filter({ hasText: 'handbook' }).first(),
     ],
@@ -137,17 +137,6 @@ export default [
       (p) => p.getByRole('tablist', { name: 'Kind of Store' }),
       (p) => p.getByRole('button', { name: 'New Store' }),
       (p) => p.locator('[data-store="guide-notes"]'),
-    ],
-  },
-  {
-    file: 'home-buckets',
-    run: async (page, h) => { await homeOn(page, h, 'Buckets'); await h.see('guide-backups'); await h.wait(1000) },
-    callouts: [
-      (p) => homeTab(p, 'Buckets'),
-      (p) => p.getByRole('button', { name: 'List bucket files' }),
-      (p) => p.getByRole('button', { name: 'Add bucket', exact: true }).first(),
-      (p) => p.locator('[data-bucket="guide-backups"]'),
-      (p) => p.getByRole('button', { name: 'More actions for guide-backups' }),
     ],
   },
   {

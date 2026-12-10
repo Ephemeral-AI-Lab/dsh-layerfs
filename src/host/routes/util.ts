@@ -22,7 +22,8 @@ export interface RouteHost {
    * Storage state in the LayerFS home, in folders named for no client so any
    * client of the home can use them: `jobs` (`<home>/job`: storage-jobs.json,
    * doctor-jobs.json) and `stats` (`<home>/stat`: storage-observations/,
-   * project-storage/). Buckets are LayerFS's own records (`<home>/backup/`).
+   * project-storage/). Buckets are LayerFS's own records (`<home>/backup/`),
+   * kept but not shown: backups are turned off in dsh-layerfs.
    */
   readonly jobs: string
   readonly stats: string
@@ -59,16 +60,25 @@ export interface RouteHost {
    */
   sessionOf?(name: string): string | undefined
   /**
-   * What each session tag (`dsh:<session>:<receipt>`) means to a project
-   * session on this host: its title, turn and checkpoint, as the Logs page
-   * labels a call. A tag no session here owns is absent. Best effort.
+   * What each running command's caller/tag means to a project session on
+   * this host: its title, turn and checkpoint, as the Logs page labels a
+   * call. A caller no session here owns is absent. Best effort.
    */
-  labelTags?(tags: readonly string[]): Promise<Record<string, CallLabel>>
+  labelTags?(commands: readonly { tag: string, caller: string | null }[]): Promise<Record<string, CallLabel>>
 }
 
 /** An error the routes throw: answered as `{ code, message }` with `status` (or the code's mapped status). */
 export const refuse = (status: number | null, code: string, message: string): Error & { status?: number, code: string } =>
   Object.assign(new Error(message), status === null ? { code } : { status, code })
+
+/**
+ * The refusal every backup route answers: backups to buckets (backup.connect,
+ * create, list, restore, disconnect) are turned off in dsh-layerfs. Nothing in
+ * the LayerFS home is touched: bucket records, saved keys, backup files and
+ * old job records stay where they are, and the LayerFS CLI still reaches them.
+ */
+export const backupsOff = (): Error & { status?: number, code: string } =>
+  refuse(410, 'Unsupported', 'Backups to buckets are turned off in dsh-layerfs. Bucket records and backup files stay in the LayerFS home; the layerfs CLI (layerfs backup …) still reaches them.')
 
 /** A project key `<store>/<project>` as its parts; a bare name is refused, as 2.0 refuses it. LayerFS checks the names themselves. */
 export function projectRef(key: unknown): { store: string, name: string, key: string } {
@@ -211,6 +221,9 @@ export function invalidateSandbox(lfs: object, sandbox: string): void {
  * {@link invalidateSandbox}). With `wait` (ms) the caller gives up first,
  * refused `Timeout`; the read goes on and the next caller shares it.
  */
+/** A sandbox.get answer's state word (`state`, or the 2.0 `{ state: { state } }` shape). */
+const stateOf = (all: any): string | null => (typeof all?.state === 'string' ? all.state : typeof all?.state?.state === 'string' ? all.state.state : null)
+
 export function sandboxObservation(lfs: Lfs, sandbox: string, { wait = null as number | null } = {}): Promise<any> {
   if (!reads.has(lfs)) reads.set(lfs, { flying: new Map(), busy: new Map(), kept: new Map() })
   const { flying, busy, kept } = reads.get(lfs)!
@@ -230,7 +243,10 @@ export function sandboxObservation(lfs: Lfs, sandbox: string, { wait = null as n
         if (current()) {
           busy.delete(sandbox)
           if (kept.size >= 256) kept.delete(kept.keys().next().value!)
-          kept.set(sandbox, { at: began, value: all })
+          // an answer mid-operation (a Sandbox being made or started: `busy` with its `op`) is not kept:
+          // it changes within seconds, and the Mount dialog waited up to 10 s past ready (2026-12-11)
+          if (stateOf(all) !== 'busy' && !all?.op) kept.set(sandbox, { at: began, value: all })
+          else kept.delete(sandbox)
         }
         return all
       },

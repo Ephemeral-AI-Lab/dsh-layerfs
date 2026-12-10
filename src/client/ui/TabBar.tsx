@@ -15,6 +15,7 @@ import { StatusDot } from './StatusDot.tsx'
 import { EASE_OPEN, FADE_MS, SWAP_FROM, motionMs, reducedMotion as stillMotion } from './flip.ts'
 import clsx from 'clsx'
 
+import { useModalQuiet } from './modal-quiet.ts'
 import css from './TabBar.module.css'
 
 
@@ -115,6 +116,7 @@ export function TabBar({ tabs, active, onSelect, label, actions, className }: {
   /** The bar's own spacing on a page (its top inset). */
   className?: string | undefined
 }): ReactNode {
+  const quiet = useModalQuiet()
   const scroll = useRef<HTMLDivElement | null>(null)
   const fades = useCallback(() => {
     const bar = scroll.current
@@ -271,7 +273,7 @@ export function TabBar({ tabs, active, onSelect, label, actions, className }: {
           {tabs.map((x) => {
             const on = x.key === active
             return (
-              <Tooltip key={x.key} label={tabName(x)} disabled={x.count == null} side="bottom" delayMs={160} portal>
+              <Tooltip key={x.key} label={tabName(x)} disabled={x.count == null || quiet} side="bottom" delayMs={160} portal>
                 <button type="button" id={x.id} data-key={x.key} data-fid={x.fid} className={css.tab} data-active={on || undefined}
                   role="tab" aria-selected={on} aria-controls={x.controls} tabIndex={on ? 0 : -1} aria-label={tabName(x)} onClick={() => pick(x.key)}>
                   {x.icon ? <span className={css.icon} aria-hidden="true">{x.icon}</span> : null}

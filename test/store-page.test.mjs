@@ -19,9 +19,9 @@ const P = await import(pathToFileURL(join(out, 'page.mjs')).href)
 const project = (name, over = {}) => ({ name, created: 1000, totals: null, last: null, files: null, partial: false, building: null, error: null, ...over })
 const totals = (saves, stored) => ({ saves, merges: 0, branches: 1, stored, metadata: 0, commitLogical: 0, canonical: 0 })
 
-test('the third tab follows the Store family', () => {
-  assert.deepEqual(P.storeTabs('sqlite'), ['overview', 'projects', 'backups'])
-  assert.deepEqual(P.storeTabs('postgresql'), ['overview', 'projects', 'machines'], 'Machines, where its Sandboxes run, in place of Backups')
+test('the tabs follow the Store family: no Backups tab (backups are turned off)', () => {
+  assert.deepEqual(P.storeTabs('sqlite'), ['projects'])
+  assert.deepEqual(P.storeTabs('postgresql'), ['projects', 'machines'], 'Machines, where its Sandboxes run')
 })
 
 test('file parts are shares of what LayerFS reported (2.0 `stats` bytes); unknown parts are left out', () => {

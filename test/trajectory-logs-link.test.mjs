@@ -1,6 +1,6 @@
 // A refused (or failed) LayerFS call in the trajectory inspector links to the
-// Logs page filtered by that call's receipt tag, `dsh:<session>:<receipt>` —
-// the page the guide tells the user to check.
+// Logs page filtered by that call's receipt tag, `<toolCallId>:<receipt>`
+// (`host.<kind>:<receipt>` for host work) — the page the guide tells the user to check.
 //   node --test test/trajectory-logs-link.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -32,8 +32,8 @@ const t = (key, vars = {}) => String(key).replace(/\{(\w+)\}/g, (_, k) => String
 const op = (id, extra = {}) => ({ id, origin: 'tool', operation: 'file.read', versions: [], ...extra })
 const find = (tree) => M.elements(tree).filter((e) => e.props?.children === 'trajOpenInLogs')
 
-function mount(ops, onOpenLogs) {
-  return M.mount(M.OpsList, { ops, sessionId: 'session-1', t, onOpen() {}, onOpenLogs })
+function mount(ops, onOpenLogs, step = 'call_7') {
+  return M.mount(M.OpsList, { ops, sessionId: 'session-1', step, t, onOpen() {}, onOpenLogs })
 }
 
 test('a refusal and a non-zero exit each link to their receipt tag; a success does not', () => {
@@ -47,7 +47,11 @@ test('a refusal and a non-zero exit each link to their receipt tag; a success do
   assert.equal(links.length, 2, 'one per refused/failed call, none for the success')
   links[0].props.onClick()
   links[1].props.onClick()
-  assert.deepEqual(opened, ['dsh:session-1:r1', 'dsh:session-1:r3'])
+  assert.deepEqual(opened, ['call_7:r1', 'call_7:r3'])
+  // a checkpoint's save is host work
+  const saved = []
+  find(mount([op('c1', { outcome: 'refusal', code: 'Conflict' })], (tag) => saved.push(tag), 'host.checkpoint').tree)[0].props.onClick()
+  assert.deepEqual(saved, ['host.checkpoint:c1'])
 })
 
 test('without the Logs callback no link renders', () => {

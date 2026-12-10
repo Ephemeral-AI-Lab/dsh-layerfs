@@ -10,8 +10,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DangerButton } from '../ui/index.tsx'
 import { MachineGlyph, SandboxGlyph, StoreKindGlyph } from '../machines/icons.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
-import { BucketGlyph } from '../storage/parts.tsx'
-import { confirms, parseId, safetyOf, type Kind, type Node, type Remedy, type RemedyRun, type Status, type VerifyRun } from '../../shared/doctor.ts'
+import { backupRemedy, confirms, parseId, safetyOf, type Kind, type Node, type Remedy, type RemedyRun, type Status, type VerifyRun } from '../../shared/doctor.ts'
 import { evidenceOf, labelOf, type Item, type Problem, type View } from './model.ts'
 import type { DoctorT } from './locale.ts'
 import type { Refused } from './use-doctor.ts'
@@ -84,7 +83,7 @@ export function KindIcon({ kind, node }: { kind: Kind, node?: Node | undefined }
   if (kind === 'machine') return <MachineGlyph platform={String(node?.platform ?? '')} size={16} mono />
   if (kind === 'store') return <StoreKindGlyph kind={String(node?.engine ?? 'sqlite')} size={16} mono />
   if (kind === 'sandbox') return <SandboxGlyph size={16} />
-  return <BucketGlyph size={16} />
+  return <LayerfsGlyph size={16} mono />
 }
 
 /** A node's tree facts, muted: what the records say about it. */
@@ -104,7 +103,6 @@ export function factsOf(item: Pick<Item, 'kind' | 'node' | 'children' | 'counts'
       case 'daemon': return [s(n.store)]
       case 'workspace': return [s(n.project), s(n.branch)]
       case 'worker': return [s(n.machine)]
-      case 'bucket': return [s(n.provider), s(n.state)]
       default: return []
     }
   })()
@@ -131,7 +129,7 @@ export function NotChecked({ node, w, go }: { node: Node, w: Words, go(id: strin
     const kind = Object.keys(by).find((k) => k !== 'status')
     const name = kind ? by[kind] : null
     const id = kind && name ? `${kind}:${name}` : null
-    const place = id && ['machine', 'store', 'sandbox', 'bucket'].includes(kind!)
+    const place = id && ['machine', 'store', 'sandbox'].includes(kind!)
     return (
       <span className={css.nc}>
         {w.t('dpBlockedBy')}{' '}
@@ -232,7 +230,8 @@ export function Finding({ id, node, w, run, checking = false, refused, remedy }:
 }): ReactNode {
   const [confirming, setConfirming] = useState(false)
   const tone = node.status === 'error' ? 'error' : 'warning'
-  const fix = node.remedy && Array.isArray(node.remedy.steps) && node.remedy.steps.length ? node.remedy : null
+  // a remedy that backs up (or connects a bucket) is not offered: backups are turned off here
+  const fix = node.remedy && Array.isArray(node.remedy.steps) && node.remedy.steps.length && !backupRemedy(node.remedy) ? node.remedy : null
   // a newer answer's remedy is another remedy: an open confirmation closes
   useEffect(() => { setConfirming(false) }, [fix?.id])
   const evidence = evidenceOf(node.evidence)

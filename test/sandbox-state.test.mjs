@@ -203,11 +203,11 @@ test('sandboxTabWarnings, machineTabWarnings, hint wording, and >3 names truncat
   const mEn = M.machineTabWarnings(machines, enT)
   assert.deepEqual(mZh.map((x) => [x.kind, x.dot, x.n]), [['machineStopped', 'idle', 1], ['lowSpace', 'warning', 1]])
   assert.equal(mZh[0].line, '1 台已停止：lima-build')
-  assert.equal(mZh[1].line, '1 台空间快满了：docker（剩余 3.2 GiB）')
-  assert.equal(mEn[1].line, '1 almost full: docker (3.2 GiB free)')
+  assert.equal(mZh[1].line, '1 台空间快满了：docker（剩余 3.4 GB）')
+  assert.equal(mEn[1].line, '1 almost full: docker (3.4 GB free)')
   assert.equal(
     M.tabWarningHint(3, mZh, zhT, 'machines'),
-    '共 3 台；1 台已停止：lima-build；1 台空间快满了：docker（剩余 3.2 GiB）',
+    '共 3 台；1 台已停止：lima-build；1 台空间快满了：docker（剩余 3.4 GB）',
   )
 
   // >3 names truncation: "a、b、c 等" in zh, "a, b, c, …" in en

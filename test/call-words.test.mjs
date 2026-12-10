@@ -54,12 +54,15 @@ test('saved fields follow #659 §4.2 and only name 66-hex ids', () => {
   assert.deepEqual(at(['workspace', 'commit', 'ws'], { commit: 'abc' }), {}, 'only a 66-hex id is named')
 })
 test('receipt ids keep tags within 128 bytes', () => {
-  const a = L.makeReceipt('session-1', 'abcd1234', 'f'.repeat(32))
-  assert.equal(a.id, `abcd1234.${'f'.repeat(32)}`); assert.equal(a.tag, `dsh:session-1:${a.id}`)
-  assert.deepEqual(L.parseTag(a.tag), { sessionId: 'session-1', receiptId: a.id })
-  const long = L.makeReceipt('s'.repeat(100), undefined, 'f'.repeat(32))
+  const a = L.makeReceipt('call-1', 'f'.repeat(32))
+  assert.equal(a.id, 'f'.repeat(32)); assert.equal(a.tag, `call-1:${a.id}`)
+  assert.equal(L.receiptOfTag(a.tag), a.id); assert.equal(L.stepOfTag(a.tag), 'call-1')
+  const host = L.makeReceipt('host.checkpoint', 'f'.repeat(32))
+  assert.equal(host.tag, `host.checkpoint:${host.id}`)
+  const long = L.makeReceipt('s'.repeat(100), 'f'.repeat(32))
   assert.ok(Buffer.byteLength(long.tag) <= 128); assert.ok(long.id.length >= 8)
-  assert.equal(L.makeReceipt('s'.repeat(130), undefined, 'f'.repeat(32)).tag, undefined)
+  assert.equal(L.makeReceipt('s'.repeat(126), 'f'.repeat(32)).tag, undefined)
+  assert.equal(L.makeReceipt(undefined, 'f'.repeat(32)).tag, undefined)
 })
 test('execute() tags a call with its receipt and keeps its output under that tag', async () => {
   const dir = mkdtempSync(join(root, 'tags-')), outputs = join(dir, 'trace', 'outputs')
@@ -67,13 +70,13 @@ test('execute() tags a call with its receipt and keeps its output under that tag
   writeFileSync(cli, `#!/usr/bin/env node\nlet input='';process.stdin.on('data',c=>input+=c);process.stdin.on('end',()=>{if(process.argv.includes('bad-usage')){process.exitCode=2;return}console.log(JSON.stringify({commit:'${id}',tag:process.env.LAYERFS_LOGS_TAG}))});`, { mode: 0o700 })
   const spec = { cli, home: join(dir, 'home'), outputs }
   const receipts = []
-  const identity = { origin: 'tool', sessionId: 'sess', project: 'demo/app', turn: 1, toolCallId: 'call-1', workspace: 'sb:main', scope: L.toolScope('sess', 'call-1') }
+  const identity = { origin: 'tool', sessionId: 'sess', project: 'demo/app', turn: 1, toolCallId: 'call-1', workspace: 'sb:main', caller: 'dsh_sess' }
   let answer
   await L.withTraceContext({ ...identity, record: async row => receipts.push(row) }, async () => {
     answer = await L.execute(spec, ['file', 'write', '--message', 'm', '--', 'demo/app', 'main', '/x'], { input: 'abc' })
     await assert.rejects(L.execute(spec, ['file', 'write', '--', 'demo/app', 'main', '/x', 'bad-usage'], { input: '' }))
   })
-  const tag = L.sessionTag('sess', receipts[0].id)
+  const tag = `call-1:${receipts[0].id}`
   assert.equal(answer.tag, tag, 'the CLI got the receipt tag as LAYERFS_LOGS_TAG')
   assert.equal(receipts[0].tag, tag)
   assert.deepEqual(receipts[0].argv, ['file', 'write', 'demo/app', 'main', '/x', '<3 bytes>', '--message', '<1 bytes>'])

@@ -1,5 +1,6 @@
-// Per-call outputs (docs/specs/layerfs-logs.md "Outputs"): every plugin call is
-// tagged (session receipt or host tag), its stdout/stderr kept bounded in
+// Per-call outputs (docs/specs/layerfs-logs.md "Outputs"): every call in a
+// session's trace context is tagged (`<toolCallId>:<receipt>` or
+// `host.<kind>:<receipt>`), its stdout/stderr kept bounded in
 // `trace/outputs/`, refusals parsed, the wrapper tees without changing a byte,
 // the store is pruned and cleared by Reset, and `logs.output` / `logs.list` serve it.
 //   node --test test/call-output.test.mjs
@@ -67,33 +68,37 @@ test('records: stdout keeps its head, stderr its tail, within the cap on charact
   assert.equal(L.outputRecord({ tag: 'dsh:-:t', exit: 0, stdout: L.outputSink(1, 'head'), stderr: L.outputSink(1, 'tail'), refusal, max: 1 }).refusal, undefined)
 })
 
-test('execute(): host tags outside sessions, session tags inside, outputs stored for success and refusal', async () => {
+test('execute(): untagged outside sessions, host-step tags inside, outputs stored for success and refusal', async () => {
   const { dir, outputs } = place(), cli = fakeCli(dir)
   const spec = { cli, home: join(dir, 'home'), outputs }
-  const ok = await L.execute(spec, ['store', 'create', '--', 'demo'])
-  assert.match(ok.tag, /^dsh:-:[a-f0-9]{32}$/); assert.equal(L.parseTag(ok.tag), undefined); assert.ok(L.isDshTag(ok.tag))
-  const stored = L.readOutput(outputs, ok.tag)
-  assert.equal(stored.exit, 0); assert.equal(JSON.parse(stored.stdout).tag, ok.tag)
-  assert.match(stored.stderr, /"phase"/); assert.equal(stored.truncated, undefined); assert.equal(stored.bytes.stdout, Buffer.byteLength(stored.stdout))
-  assert.equal(statSync(outputs).mode & 0o777, 0o700)
-  assert.equal(statSync(join(outputs, files(outputs)[0])).mode & 0o777, 0o600)
-  // Refused: the output keeps the parsed refusal; no stdin content is stored.
-  await assert.rejects(L.execute(spec, ['file', 'write', '--', 'demo/app', 'main', '/x', 'fail'], { input: 'secret-content' }), e => e.code === 'Conflict')
+  // Outside a session's trace context (UI, routes, setup): no tag, nothing kept.
+  const bare = await L.execute(spec, ['store', 'create', '--', 'demo'])
+  assert.equal(bare.tag, null)
+  assert.equal(files(outputs).length, 0)
+  const receipts = []
+  await L.withTraceContext({ origin: 'host', sessionId: 'sess', project: 'demo/app', caller: 'dsh_sess', hostKind: 'checkpoint', record: async r => receipts.push(r) }, async () => {
+    const ok = await L.execute(spec, ['workspace', 'commit', '--', 'ws'])
+    assert.equal(ok.tag, `host.checkpoint:${receipts[0].id}`)
+    assert.match(ok.tag, /^host\.checkpoint:[a-f0-9]{32}$/)
+    assert.equal(receipts[0].caller, 'dsh_sess')
+    const stored = L.readOutput(outputs, ok.tag)
+    assert.equal(stored.exit, 0); assert.equal(JSON.parse(stored.stdout).tag, ok.tag)
+    assert.match(stored.stderr, /"phase"/); assert.equal(stored.truncated, undefined); assert.equal(stored.bytes.stdout, Buffer.byteLength(stored.stdout))
+    assert.equal(statSync(outputs).mode & 0o777, 0o700)
+    assert.equal(statSync(join(outputs, files(outputs)[0])).mode & 0o777, 0o600)
+    // Refused: the output keeps the parsed refusal; no stdin content is stored.
+    await assert.rejects(L.execute(spec, ['file', 'write', '--', 'demo/app', 'main', '/x', 'fail'], { input: 'secret-content' }), e => e.code === 'Conflict')
+    // Archive writes run outside the trace context: untagged.
+    const archive = await L.withoutTraceContext(() => L.execute(spec, ['file', 'apply', '--', 'st/app', 'b'], { input: '[]' }))
+    assert.equal(archive.tag, null)
+  })
   const records = files(outputs).map(f => JSON.parse(readFileSync(join(outputs, f), 'utf8')))
   const refused = records.find(r => r.exit === 125)
   assert.equal(L.readOutput(outputs, refused.tag).exit, 125)
   assert.deepEqual(refused.refusal, { code: 'Conflict', message: 'branch moved', fix: 'layerfs branch get p b', detail: { head: 'x' } })
   assert.ok(!JSON.stringify(refused).includes('secret-content'))
-  // Archive writes (no trace context) and session calls.
-  const receipts = []
-  await L.withTraceContext({ origin: 'host', sessionId: 'sess', project: 'demo/app', record: async r => receipts.push(r) }, async () => {
-    const inSession = await L.execute(spec, ['workspace', 'commit', '--', 'ws'])
-    assert.equal(inSession.tag, L.sessionTag('sess', receipts[0].id))
-    const archive = await L.withoutTraceContext(() => L.execute(spec, ['file', 'apply', '--', 'st/app', 'b'], { input: '[]' }))
-    assert.match(archive.tag, /^dsh:-:/)
-  })
-  assert.equal(receipts.length, 1, 'host-tagged archive writes record no receipt')
-  assert.ok(L.hasOutput(outputs, L.sessionTag('sess', receipts[0].id)))
+  assert.equal(receipts.length, 2, 'the archive write records no receipt')
+  assert.equal(records.length, 2, 'the archive write keeps no output')
   // Discovery is neither tagged nor stored; a spec without an outputs folder neither.
   const before = files(outputs).length
   await L.execute({ cli, home: '' }, ['help', '--json'], { discovery: true })
@@ -103,9 +108,9 @@ test('execute(): host tags outside sessions, session tags inside, outputs stored
 
 function run(command, argv, env, input = '') {
   return new Promise((resolve, reject) => {
-    // A test run inside a dsh session inherits that session's trace context; a case that
-    // means "no context" (or its own) must not be tagged by the agent's.
-    const child = spawn(command, argv, { env: { ...process.env, DSH_LAYERFS_TRACE_CONTEXT: '', LAYERFS_LOGS_TAG: '', ...env }, stdio: 'pipe' })
+    // A test run inside a dsh session inherits that session's caller and tag; a case that
+    // means "no session" (or its own) must not be tagged by the agent's.
+    const child = spawn(command, argv, { env: { ...process.env, DSH_LAYERFS_CALLER: '', DSH_LAYERFS_TAG: '', LAYERFS_LOGS_TAG: '', ...env }, stdio: 'pipe' })
     const out = [], err = []
     child.stdout.on('data', d => out.push(d)); child.stderr.on('data', d => err.push(d))
     child.on('error', reject); child.on('close', (code, signal) => resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString(), code, signal })); child.stdin.end(input)
@@ -114,17 +119,17 @@ function run(command, argv, env, input = '') {
 
 test('wrapper: tees stdout byte-identical and keeps the bounded output for its tag', async () => {
   const { dir, outputs } = place(), cli = fakeCli(dir)
-  const identity = { origin: 'tool', sessionId: 'w', project: 'p', toolCallId: 'c', scope: L.toolScope('w', 'c') }
-  const env = { DSH_LAYERFS_TRACE_CONTEXT: L.traceEnvironment(identity) }
+  const env = { DSH_LAYERFS_CALLER: 'dsh_w', DSH_LAYERFS_TAG: 'c' }
   const direct = await run(cli, ['file', 'read', 'big'], {})
   const command = L.managedCli({ root: dir, cli, home: join(dir, 'home'), outputs })
   // one root, one build: the CLI finds the bundle beside itself; the wrapper exports no build override and unsets inherited ones
   const wrapper = readFileSync(command, 'utf8')
   assert.doesNotMatch(wrapper, /export LAYERFS_(BUNDLE|BUILD|DAEMON)/)
-  assert.match(wrapper, /\nunset LAYERFS_LOGS_TAG LAYERFS_BUNDLE LAYERFS_BUILD LAYERFS_DAEMON\n/)
+  assert.match(wrapper, /\nunset LAYERFS_AUTHOR LAYERFS_LOGS_TAG LAYERFS_BUNDLE LAYERFS_BUILD LAYERFS_DAEMON\n/)
   const big = await run(command, ['file', 'read', 'big'], env)
   assert.equal(big.code, 0); assert.ok(big.stdout.equals(direct.stdout), 'stdout passes through unchanged'); assert.equal(big.stdout.length, 200 * 1024 + 1)
   await new Promise(resolve => setTimeout(resolve, 100)) // the tee processes finish after the CLI
+  assert.match(tagOf(big.stderr), /^c:[0-9a-f]{8,32}$/, 'tagged <toolCallId>:<receiptId>')
   const stored = L.readOutput(outputs, tagOf(big.stderr))
   assert.equal(Buffer.byteLength(stored.stdout), L.OUTPUT_MAX); assert.equal(stored.bytes.stdout, 200 * 1024 + 1); assert.equal(stored.truncated.stdout, true)
   const fail = await run(command, ['file', 'write', 'p', 'b', '/x', 'fail'], env, 'secret-content')
@@ -133,7 +138,7 @@ test('wrapper: tees stdout byte-identical and keeps the bounded output for its t
   const refused = L.readOutput(outputs, tagOf(fail.stderr))
   assert.equal(refused.exit, 125); assert.equal(refused.refusal.code, 'Conflict'); assert.ok(!JSON.stringify(refused).includes('secret-content'))
   assert.equal(refused.stderr, fail.stderr)
-  // Without a trace context: untagged, nothing kept.
+  // Without a tool call id: untagged, nothing kept.
   const kept = readdirSync(join(outputs, 'raw')).length
   const bare = await run(command, ['store', 'create', 'x'], {})
   assert.equal(tagOf(bare.stderr), null)
@@ -158,11 +163,12 @@ test('pruning keeps the store within its file and byte bounds, oldest first', ()
 test('ops: logs.output validates tags and answers missing; logs.list marks stored outputs; reset clears them', async () => {
   const { dir, outputs } = place(), cli = fakeCli(dir)
   const spec = { cli, home: join(dir, 'home'), outputs }
-  const ok = await L.execute(spec, ['store', 'create', '--', 'demo'])
+  const ok = await L.withTraceContext({ origin: 'host', sessionId: 'sess', project: 'demo/app', caller: 'dsh_sess', hostKind: 'bind', record: async () => {} },
+    () => L.execute(spec, ['store', 'create', '--', 'demo']))
   // LayerFS's own call log, as `home log --detail` answers it (newest first).
   const items = [
     { logged_at: new Date().toISOString(), duration_ms: 1, client: 'node', argv: ['store', 'list'], outcome: 'ok' },
-    { logged_at: new Date().toISOString(), duration_ms: 1, client: 'cli', argv: ['store', 'list'], outcome: 'ok', tag: 'dsh:-:gone' },
+    { logged_at: new Date().toISOString(), duration_ms: 1, client: 'cli', argv: ['store', 'list'], outcome: 'ok', tag: 'host.bind:gone' },
     { logged_at: new Date().toISOString(), duration_ms: 1, client: 'cli', argv: ['store', 'create', 'demo'], outcome: 'ok', tag: ok.tag },
   ]
   let cleared = 0
@@ -173,10 +179,10 @@ test('ops: logs.output validates tags and answers missing; logs.list marks store
   const page = await ops['logs.list']({})
   assert.deepEqual(page.lines.map(l => l.output ?? false), [false, false, true])
   assert.equal(page.source, 'layerfs')
-  assert.equal(page.lines[2].dsh, undefined, 'a host tag is no session label')
+  assert.equal(page.lines[2].dsh, undefined, 'a line without a dsh caller is no session label')
   assert.equal((await ops['logs.output']({ tag: ok.tag })).exit, 0)
-  assert.deepEqual(await ops['logs.output']({ tag: 'dsh:-:gone' }), { missing: true })
-  for (const tag of [undefined, '', 'other:tag', 42, `dsh:${'x'.repeat(130)}`, 'dsh:-:a\nb']) {
+  assert.deepEqual(await ops['logs.output']({ tag: 'host.bind:gone' }), { missing: true })
+  for (const tag of [undefined, '', 42, `call_${'x'.repeat(130)}`, 'call_1:a\nb']) {
     await assert.rejects(ops['logs.output']({ tag }), e => e.code === 'InvalidInput', String(tag))
   }
   // A file whose record names another tag (a hash collision or tampering) is not served.

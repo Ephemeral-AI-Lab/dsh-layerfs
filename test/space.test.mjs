@@ -140,8 +140,8 @@ test('how full a disk is: both a share and an absolute floor', () => {
   assert.equal(S.diskLevel(193097302016, 260972097536), 'ok')
   assert.equal(S.diskLevel(30 * GIB, 250 * GIB), 'low', '12 % free')
   assert.equal(S.diskLevel(10 * GIB, 250 * GIB), 'critical', '4 % free')
-  assert.equal(S.diskLevel(4 * GIB, 20 * GIB), 'low', '20 % of a small volume but under 5 GiB')
-  assert.equal(S.diskLevel(1.5 * GIB, 20 * GIB), 'critical', 'under 2 GiB')
+  assert.equal(S.diskLevel(4 * GIB, 20 * GIB), 'low', '20 % of a small volume but under 5 GB')
+  assert.equal(S.diskLevel(1.5 * GIB, 20 * GIB), 'critical', 'under 2 GB')
   assert.equal(S.diskLevel(16510681088, 20955348992), 'ok')
 })
 
@@ -188,11 +188,11 @@ test('bar spans and what is not LayerFS\'s in words', () => {
   assert.equal(S.sandboxSpaceReason(undefined), null)
 })
 
-test('sizes in the disk views: nothing is 0 KiB, never 0 MiB', () => {
-  assert.equal(S.spaceSize(0), '0 KiB')
-  assert.equal(S.spaceSize(100), '1 KiB')
-  assert.equal(S.spaceSize(155648), '152 KiB')
-  assert.equal(S.spaceSize(6553600), '6 MiB')
-  assert.equal(S.spaceSize(3348140032), '3.1 GiB')
+test('sizes in the disk views: decimal like every disk figure; nothing is 0 B (verification pass 2026-12-11)', () => {
+  assert.equal(S.spaceSize(0), '0 B')
+  assert.equal(S.spaceSize(100), '100 B')
+  assert.equal(S.spaceSize(155648), '156 KB')
+  assert.equal(S.spaceSize(6553600), '6.6 MB')
+  assert.equal(S.spaceSize(3348140032), '3.3 GB')
   assert.equal(S.spaceSize(null), '—')
 })

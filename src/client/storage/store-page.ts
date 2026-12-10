@@ -2,17 +2,18 @@
  * The Store page's tabs and the numbers its views draw, kept free of React so
  * they are unit tested (test/store-page.test.mjs).
  *
- * - Tabs (SQLite): Overview, Projects, and Backups.
+ * - Tabs: Overview and Projects (and Machines for PostgreSQL).
  * - The database file's parts (`store get --with stats`: content packs, metadata, reusable pages).
  * - The Store's growth from the host's observation journal of `store.stats` reads.
  * - Each project's share of the Store's packed bytes, from the project ledgers.
  * - The project cards: order, search and the Sandboxes running per project.
  */
-export type StoreTab = 'overview' | 'projects' | 'backups' | 'machines'
+export type StoreTab = 'projects' | 'machines'
 
-/** A Store page's tabs: a SQLite Store's backups, or the machines a PostgreSQL Store's Sandboxes run on. */
+/** A Store page's tabs: a PostgreSQL Store's add the machines its Sandboxes run on. */
 export function storeTabs(kind: string): StoreTab[] {
-  return kind === 'postgresql' ? ['overview', 'projects', 'machines'] : ['overview', 'projects', 'backups']
+  // no Overview: the Store's state, kind, place and size sit in the page's head line (page simplification, 2026-12-11)
+  return kind === 'postgresql' ? ['projects', 'machines'] : ['projects']
 }
 
 /** `GET /api/stores/<name>/stats`: the Store's engine and its `store get --with stats` section (LayerFS 2.0). */
@@ -110,7 +111,8 @@ export interface StoreProject {
   created: number | null
   totals: { saves: number, merges: number, branches: number, stored: number, metadata: number, commitLogical: number, canonical: number, publications?: number } | null
   last: { id: string, time: number | null, branch: string, message: string } | null
-  files: { files: number | null, complete: boolean } | null
+  /** main's file count and the raw size of its files (`bytes`, from project.stats), null when not read. */
+  files: { files: number | null, bytes?: number | null, complete: boolean } | null
   partial: boolean
   building: { branches: number, branchesTotal: number, saves: number } | null
   /** Why the ledger could not be read: LayerFS's refusal, with its fix line when it gave one. */
@@ -148,7 +150,7 @@ export function orderProjects(projects: readonly StoreProject[], order: ProjectO
   const shown = projects.filter((p) => p.name.toLowerCase().includes(q))
   const byName = (a: StoreProject, b: StoreProject) => a.name.localeCompare(b.name)
   if (order === 'name') return shown.sort(byName)
-  if (order === 'size') return shown.sort((a, b) => (b.totals?.stored ?? -1) - (a.totals?.stored ?? -1) || byName(a, b))
+  if (order === 'size') return shown.sort((a, b) => (projectRowSize(b)?.bytes ?? -1) - (projectRowSize(a)?.bytes ?? -1) || byName(a, b))
   if (order === 'commits') return shown.sort((a, b) => (b.totals?.saves ?? -1) - (a.totals?.saves ?? -1) || byName(a, b))
   if (order === 'branches') return shown.sort((a, b) => (b.totals?.branches ?? -1) - (a.totals?.branches ?? -1) || byName(a, b))
   const at = (p: StoreProject) => p.last?.time ?? p.created ?? -1
@@ -269,6 +271,24 @@ export function commitLine(last: NonNullable<StoreProject['last']>): { session: 
   const branch = last.branch && !last.branch.startsWith(SESSION_BRANCH) ? last.branch : null
   if (m) return { session: { id: m[1]!, range: `${m[2]}–${m[3]}` }, message: last.message, branch }
   return { session: null, message: last.message.split('\n')[0]!.trim(), branch }
+}
+
+/**
+ * A project row's Size, the larger truthful figure: the packed bytes its
+ * side-Branch Commits wrote (`totals.stored`), or the raw size of the files on
+ * main (`raw`; `complete` false when the walk stopped at its budget) when that
+ * is larger, as for a project that is only its Init or import (main's Layers
+ * carry no packed-byte counters) or one whose side Commits are tiny (D2).
+ * Null when neither is known.
+ */
+export function projectRowSize(p: Pick<StoreProject, 'totals' | 'files'>): { bytes: number, raw: boolean, complete: boolean } | null {
+  const stored = p.totals && p.totals.stored > 0 ? p.totals.stored : 0
+  const raw = p.files?.bytes
+  // the larger truthful figure (D2): a project with tiny side Commits (313 B) but
+  // ~450 KB on main reads main's raw files, not only what its side Commits packed
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > stored) return { bytes: raw, raw: true, complete: p.files!.complete }
+  if (stored > 0) return { bytes: stored, raw: false, complete: true }
+  return null
 }
 
 /** main's file count as a figure: "1,234", "10,000+" past the read budget, or null when unknown. */

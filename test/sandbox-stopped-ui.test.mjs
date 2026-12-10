@@ -278,7 +278,7 @@ test('SandboxStopped renders summary panel via sandboxSpaceCell, omits unavailab
   assert.match(zhHtml, /lima1 \(Lima\).*2 小时前意外结束了/)
   assert.match(zhHtml, /数据还在吗/)
   assert.match(zhHtml, /已提交的内容都在：在分支 feat\/api 上，和这个 Sandbox 无关/)
-  assert.match(zhHtml, /184 MiB/)
+  assert.match(zhHtml, /193 MB/)
   assert.match(zhHtml, /查看留下的文件/)
   assert.match(zhHtml, /在新 Sandbox 中继续/)
   assert.match(zhHtml, /删除/)

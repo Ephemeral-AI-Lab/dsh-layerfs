@@ -1,0 +1,169 @@
+/* A command block (CommandBlock.tsx): a quiet meta line over DSH's terminal
+ * block, which keeps DSH's code-block card and code font. Actions show on
+ * hover and focus (always on touch). */
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--lane, var(--dsw-alias-label-secondary));
+}
+
+.time,
+.duration {
+  flex: none;
+}
+
+.live {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* a running command: the spinner and its time, where the result chip lands when it ends */
+.runningChip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* the result: ok / exit N / cancelled */
+.result {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+}
+.result[data-tone='ok'] {
+  background: color-mix(in srgb, var(--lf-tone-success-dot) 14%, transparent);
+  color: var(--lf-tone-success-fg);
+}
+.result[data-tone='bad'] {
+  background: color-mix(in srgb, var(--lf-tone-danger-dot) 14%, transparent);
+  color: var(--lf-tone-danger-fg);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (hover: hover) {
+  .block:not([data-state='running']) .actions {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .block:hover .actions,
+  .block:focus-within .actions {
+    opacity: 1;
+  }
+}
+
+.terminal {
+  --dsl-terminal-command-whitespace: pre-wrap;
+  /* the state is the meta line's chip: no run-state dot, so no gutter for it */
+  --dsl-terminal-gutter: 14px;
+  margin: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* a block that just appeared (run here, or ended while shown): fades and rises in, with a brief highlight */
+.block[data-fresh] {
+  animation: cbIn 160ms ease-out both;
+}
+.block[data-fresh] .terminal {
+  animation: cbGlow 1200ms ease-out both;
+}
+.block[data-fresh] .result,
+.block[data-fresh] .runningChip {
+  animation: cbChip 150ms ease-out both;
+}
+@keyframes cbIn {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes cbGlow {
+  from { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent); }
+  to { box-shadow: 0 0 0 1px transparent; }
+}
+@keyframes cbChip {
+  from { opacity: 0; transform: scale(0.92); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .block[data-fresh],
+  .block[data-fresh] .terminal,
+  .block[data-fresh] .result,
+  .block[data-fresh] .runningChip {
+    animation: none;
+  }
+  .block .actions {
+    transition: none;
+  }
+}
+
+.note {
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* DSH's fold control ("Show N more lines" / "Show fewer"; the button in the output box (the block's last child; the header's Copy comes first), matched by structure, not DSH's hashed class) reads as plain
+   output text; give it a clickable look from our side (UI pass 2026-12-10). */
+.terminal > div:last-child > div ~ button {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 0;
+  padding: 2px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.35));
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.08));
+  color: var(--dsw-alias-state-business-primary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out);
+}
+.terminal > div:last-child > div ~ button:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.16));
+}
+.terminal > div:last-child > div ~ button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal > div:last-child > div ~ button { transition: none; }
+}

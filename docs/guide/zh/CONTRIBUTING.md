@@ -26,7 +26,7 @@ tools/guide/
 
 - 用界面自己的词，和英文 locale 里写的完全一致（`src/client/**/locale.ts`）。
   按钮和菜单项用 **粗体**，页面名和标签页名照界面上的写。
-- 位置写成路径：`LayerFS › Store › demo-starter › 备份`。菜单：`⋯ › 备份到…`。
+- 位置写成路径：`LayerFS › Store › demo-starter › 项目`。菜单：`⋯ › 推送到…`。
   DSH 没有 URL，路径就是读者找到一个地方的方式。
 - Center 的第一页在界面里叫 **主页**（Home）。指南自己的入口页是 README，永远不叫“主页”。
 - 讲用户体验，不讲代码：读者看到什么、它为什么在那里、按下去会发生什么、各种状态是什么意思、
@@ -85,7 +85,7 @@ Links to the pages this one leads to.
 - **多个调用：** 写清楚（`machine stop`，然后 `machine start`；经由主机执行 `store move` ×2）。
 - **读取：** 视图为了画出自己而做的读取，标上“(read)”（中文页写作 `(读取)`）。写入不加标记。
 - **没有调用：** 写 `—`，并说明原因（主机内存、本地视图状态、记住的标签页）。
-- **密钥：** 密码和存储桶密钥通过 stdin 交给 LayerFS；示例里永远不要出现。
+- **密钥：** 密码通过 stdin 交给 LayerFS；示例里永远不要出现。
 - 找调用的方法：顺着客户端的 `api.call(method, path)` 或 `api.op(name)` 找到主机路由
   （`src/host/routes/router.ts`、`cli-routes.md`）或操作（`src/host/**`），再从处理函数找到它的
   `lfs.<family>.<call>(` 调用。日志页会列出一次点击实际运行了哪些调用，并标出所属会话：用它来核对。
@@ -104,7 +104,7 @@ Links to the pages this one leads to.
 - 图片命名为 `<page>-<what>.png`。截图通过后，删掉 `img/_failed-*.png`。
 - 示例数据：SQLite Store `demo-starter`（项目 `bookshelf`，Docker 机器上的 Sandbox
   `guide-box`）、`macos-host` 上的 Store `guide-notes`（项目 `handbook`，以及由 `fixture-session.mjs` 生成的
-  一个项目对话），还有存储桶 `guide-backups`（一个本地 MinIO），里面有 `guide-notes` 的一份备份。
+  一个项目对话）。
 - 截图里永远不能出现密钥、token 或带认证的 URL。
 
 ## 重建示例数据
@@ -120,9 +120,7 @@ Links to the pages this one leads to.
    再建几个分支和提交，让历史图有内容可画。
 3. 通过 `tools/guide/calls.mjs`：
    - 创建 Sandbox `guide-box`（`POST /api/projects/demo-starter%2Fbookshelf/sandboxes`）；
-   - 创建 Store `guide-notes`（`POST /api/stores`）及其项目 `handbook`（带 `source` 文件夹的 `POST /api/projects`）；
-   - 把一个本地 MinIO 存储桶连接为 `guide-backups`（`POST /api/buckets`，用你自己生成的测试密钥）；
-   - 把 `guide-notes` 备份到它（`POST /api/stores/guide-notes/backup`）。
+   - 创建 Store `guide-notes`（`POST /api/stores`）及其项目 `handbook`（带 `source` 文件夹的 `POST /api/projects`）。
 4. `node tools/guide/fixture-session.mjs guide-notes/handbook` 生成项目对话。把它打印出来的会话 id
    填进用到会话 id 的截图模块（`readme.mjs`、`conversation.mjs`）。
 5. 在 Sandbox 页的 **新建 Workspace**（New workspace）表单里，在 `guide-box` 中把 Workspace `guide-ws`

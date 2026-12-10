@@ -12,7 +12,7 @@
  */
 import type { MachinesKey } from './locale.ts'
 import type { StatsStale } from './stats.ts'
-import { gib, type Words } from './model.ts'
+import { diskSize, gib, type Words } from './model.ts'
 
 /** Free-disk share below which the redesign shows low-space warnings and banners. */
 export const LOW_SPACE_SHARE = 0.08
@@ -57,16 +57,15 @@ export interface SpaceView {
 
 const GIB = 2 ** 30
 
-/** A size in the disk views: 0 KiB for nothing, KiB under a MiB, else as the page's other disk sizes (MiB, GiB). */
+/** A size in the disk views: decimal like every other disk figure (diskSize); "0 B" for nothing. */
 export function spaceSize(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—'
-  if (n < 2 ** 20) return `${n <= 0 ? 0 : Math.max(1, Math.round(n / 1024))} KiB`
-  return gib(n)
+  return diskSize(n <= 0 ? 0 : n)
 }
 
 /**
- * How full a data disk is: `low` under 15 % or 5 GiB free, `critical` under
- * 5 % or 2 GiB free; null when free or total was not observed. Both bounds,
+ * How full a data disk is: `low` under 15 % or 5 GB free, `critical` under
+ * 5 % or 2 GB free (decimal, as every disk figure is shown); null when free or total was not observed. Both bounds,
  * so a small VM volume is not called full at half use and a large disk still
  * warns before its last few GiB.
  */
@@ -74,8 +73,8 @@ export type DiskLevel = 'ok' | 'low' | 'critical'
 export function diskLevel(free: number | null | undefined, total: number | null | undefined): DiskLevel | null {
   if (free == null || total == null || total <= 0) return null
   const share = free / total
-  if (share < 0.05 || free < 2 * GIB) return 'critical'
-  if (share < 0.15 || free < 5 * GIB) return 'low'
+  if (share < 0.05 || free < 2e9) return 'critical'
+  if (share < 0.15 || free < 5e9) return 'low'
   return 'ok'
 }
 

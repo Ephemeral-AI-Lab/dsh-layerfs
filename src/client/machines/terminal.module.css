@@ -1,6 +1,6 @@
 /* The Sandbox page's terminals: light theme, DSH page tokens only. The pane
-   uses the code-block tint TerminalBlock uses (bg-layer-* are plain white in
-   light). Output is monospace and not wrapped; hover styles sit under
+   is the page's own surface; each command is DSH's TerminalBlock card
+   (ui/CommandBlock.tsx). Hover styles sit under
    @media (hover: hover). */
 
 .usageLine {
@@ -45,7 +45,14 @@
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-markdown-code-block);
+  background: var(--dsw-alias-bg-base);
+  /* the agents' hues, as the project page's Workspaces tab draws them (views/sandbox.module.css) */
+  --lane-0: var(--dsw-alias-state-business-primary);
+  --lane-1: var(--dsw-alias-state-done-primary);
+  --lane-2: color-mix(in srgb, var(--lf-tone-warning-dot) 82%, var(--lf-tone-danger-dot));
+  --lane-3: color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, var(--lf-tone-success-dot));
+  --lane-4: color-mix(in srgb, var(--dsw-alias-state-done-primary) 55%, var(--lf-tone-danger-dot));
+  --lane-5: color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, var(--dsw-alias-label-tertiary));
 }
 
 .pane[data-active] {
@@ -67,7 +74,6 @@
   padding: 0 4px 0 10px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-base);
-  font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
 }
 
@@ -109,14 +115,38 @@
 }
 
 .scroll {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 16px;
   min-height: 0;
   overflow: auto;
-  padding: 8px 12px 4px;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
+  padding: 12px 16px 16px;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-primary);
+  overscroll-behavior: contain;
+}
+
+/* the terminal's own surface: a tray a step darker than the page, its command cards on the layer above;
+   dark theme (DSH's body[data-ds-dark-theme]) sinks the tray below the page instead of lifting it */
+.paneIde {
+  --term-tray: var(--dsw-alias-markdown-code-block);
+  --term-card: var(--dsw-alias-bg-layer-1);
+}
+:global(body[data-ds-dark-theme]) .paneIde {
+  --term-tray: color-mix(in srgb, var(--dsw-alias-bg-base) 72%, #000);
+  --term-card: var(--dsw-alias-bg-layer-1);
+}
+.paneIde .ideTerm {
+  background: var(--term-tray);
+}
+.paneIde .scroll {
+  /* DSH's terminal block paints with the code-block token: its cards sit on the tray's layer */
+  --dsw-alias-markdown-code-block: var(--term-card);
+}
+.paneIde .statusBar {
+  background: var(--dsw-alias-bg-base);
 }
 
 .scroll:focus-visible {
@@ -124,9 +154,49 @@
   outline-offset: -2px;
 }
 
-/* An empty transcript says what it is for. */
-.emptyHint {
-  white-space: normal;
+/* An empty terminal: what it is for, and a few lines to start with. */
+.starter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: auto;
+  text-align: center;
+}
+
+.starterText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.starterChips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.starterChip {
+  padding: 3px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-bg-base);
+  font: 12px/18px var(--dsw-font-s-14-font-family, inherit);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .starterChip:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.starterChip:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 1px;
 }
 
 .scroll ::selection,
@@ -134,54 +204,16 @@
   background: var(--dsw-alias-bg-document-selection);
 }
 
-.entry + .entry {
-  margin-top: 6px;
-}
-
 .line {
-  white-space: pre;
-}
-
-.prompt {
-  color: var(--dsw-alias-label-tertiary);
-  white-space: pre;
-}
-
-.dollar {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.command {
-  color: var(--dsw-alias-label-primary);
-}
-
-.out {
-  margin: 0;
-  font: inherit;
-  white-space: pre;
-  color: var(--dsw-alias-label-primary);
-}
-
-.stderr {
-  padding-left: 8px;
-  border-left: 2px solid var(--lf-tone-danger-dot);
-  color: var(--lf-tone-danger-fg);
+  white-space: pre-wrap;
 }
 
 .meta {
   color: var(--dsw-alias-label-tertiary);
 }
 
-.meta[data-fail] {
-  color: var(--lf-tone-danger-fg);
-}
-
 .err {
   color: var(--lf-tone-danger-fg);
-}
-
-.running {
-  color: var(--dsw-alias-state-business-primary);
 }
 
 .jump {
@@ -205,33 +237,258 @@
 }
 
 .promptRow {
+  position: relative;
   display: flex;
   flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 12px 10px;
+  padding: 6px 4px 6px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-base);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  font-size: 12.5px;
+  line-height: 20px;
+  cursor: text;
+}
+
+.promptRow:focus-within {
+  border-color: var(--dsw-alias-border-l4);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.paneIde .promptRow {
+  background: var(--term-card);
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+/* the Committed / Nothing to commit line: rises in */
+.notice {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  padding: 6px 12px 8px;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12px;
-  line-height: 18px;
-  cursor: text;
+  animation: termIn 160ms ease-out both;
+}
+.notice[data-tone='ok'] {
+  color: var(--lf-tone-success-fg);
+}
+@keyframes termIn {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+.cwd {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  padding-top: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  user-select: none;
+}
+
+.dollar {
+  flex: none;
+  padding-top: 4px;
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 600;
+  user-select: none;
 }
 
 .input {
   flex: 1;
   min-width: 0;
-  padding: 0;
+  margin: 0;
+  padding: 4px 0;
   border: none;
   outline: none;
+  resize: none;
   background: transparent;
   font: inherit;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
   caret-color: var(--dsw-alias-label-primary);
 }
 
+.input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .offline {
+  align-items: center;
   color: var(--dsw-alias-label-tertiary);
   cursor: default;
+}
+
+/* earlier lines (Ctrl+R) or paths (Tab), over the command box; the newest sits nearest the box */
+.suggest {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-panel);
+}
+
+.suggestHead {
+  order: -1;
+  padding: 4px 8px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.suggestItem,
+.suggestEmpty {
+  padding: 4px 8px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.suggestEmpty {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.suggestItem[aria-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+@media (hover: hover) {
+  .suggestItem:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* the ? at the end of the command box and its list of keys */
+.keys {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+}
+
+.keysPanel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  width: 300px;
+  padding: 10px 12px;
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-panel);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: default;
+}
+
+.keysList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.keysRow {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+
+.keysRow dt {
+  display: flex;
+  gap: 3px;
+}
+
+.keysRow dd {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.kbd {
+  min-width: 18px;
+  padding: 0 4px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-token);
+  font: 11px/16px var(--dsw-font-s-14-font-family, inherit);
+  text-align: center;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* the status bar under the command box (ide layout): what runs, the figures, the mount path */
+.statusBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 12px 0 16px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 40%;
+}
+
+.status[data-tone='active'] {
+  flex: 0 1 auto;
+  color: var(--dsw-alias-label-primary);
+}
+
+.status[data-chip='idle'] {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.statusText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+}
+
+.statusKey {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.statusPath {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.statusHint {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 /* ---------- New workspace form ---------- */
@@ -254,12 +511,170 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* in a dialog the dialog is the box: no card inside it */
+/* in a dialog the dialog is the box: no card inside it (and no scroller of its own: the footer sticks to the dialog's) */
 .newFormBare {
+  overflow: visible;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+/* ---------- Mount a Workspace (a project's): head, Where it runs, What to mount, a footer that stays ---------- */
+
+.mountDialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.mountHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: -8px 0 16px;
+}
+.mountGlyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.mountHeadText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mountProject {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mountStore { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-tertiary); }
+.mountPurpose { font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
+
+.mountSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.mountSectionTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+.mountHint { margin: 0; font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-tertiary); }
+
+/* Where it runs: one tile per Sandbox (machine, name, state), and New Sandbox… */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-layer-2);
+  font: inherit;
+  text-align: start;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out, transform 80ms ease-out;
+}
+@media (hover: hover) {
+  .tile:hover { border-color: var(--dsw-alias-border-l4); }
+}
+.tile:active { transform: scale(0.98); }
+.tile[aria-checked='true'] {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+}
+.tile:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
+  outline-offset: 2px;
+}
+.tileNew {
+  border-style: dashed;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+.tileGlyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+}
+.tileText { display: flex; flex-direction: column; min-width: 0; }
+.tileName { min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.tileState { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }
+.tileDot { flex: none; width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--lf-tone-success-dot); transition: background-color 180ms ease-out; }
+.tileDot[data-tone='bad'] { background: var(--lf-tone-danger-dot); }
+.tileDot[data-tone='wait'] { background: var(--lf-tone-warning-dot); }
+
+/* New Sandbox: an empty field reads as empty (its placeholder never looks like a value) */
+.quietPlaceholder::placeholder,
+.quietPlaceholder input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+
+/* New Sandbox: why Create waits (Loading images…), beside it */
+.footReason {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: auto;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* the dialog's buttons stay in view: stuck to the bottom of its scroll, over a hairline */
+.stickyActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  align-items: center;
+  margin: 4px -24px 0;
+  padding: 12px 24px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile, .tileDot { transition: none; }
+  .tile:active { transform: none; }
+}
+
+/* a conversation's Mount a Workspace: Where it runs, over the Mount form (its fields' own gap) */
+.mountWhere {
+  overflow: visible;
+  margin-bottom: 10px;
 }
 
 .newIntro {
@@ -374,8 +789,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 3px 10px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 0 16px 6px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
 }
@@ -451,7 +865,7 @@
   min-width: 0;
   min-height: 0;
   border-inline-end: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsw-alias-bg-base);
 }
 
 .sideHead {
@@ -509,21 +923,23 @@
   all: unset;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* two lines, like the chat's Workspace cards: dot, name, the uncommitted badge; then its Branch */
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   grid-template-areas: 'dot name badge' '. branch branch';
+  row-gap: 2px;
   align-items: center;
   column-gap: 8px;
-  row-gap: 1px;
-  padding: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
   border-radius: var(--lf-radius-control);
   cursor: pointer;
 }
 
-.sideItem > :first-child { grid-area: dot; }
+/* the dot's cell is there whether or not a command runs, so the name never takes it */
+.sideDot { display: inline-flex; grid-area: dot; align-items: center; justify-content: center; width: 8px; }
 
 .sideItem[aria-selected='true'] {
-  background: var(--dsw-alias-settings-card-fill);
-  box-shadow: var(--dsw-elevation-soft);
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .sideItem:focus-visible {
@@ -542,8 +958,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 13px/18px var(--dsw-font-s-14-font-family, inherit);
+  font-size: 13px;
+  line-height: 18px;
   color: var(--dsw-alias-label-primary);
+}
+
+.sideItem[aria-selected='true'] .sideName {
+  font-weight: 500;
 }
 
 .sideBadge {
@@ -561,11 +982,29 @@
 
 .sideBranch {
   grid-area: branch;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 5px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-token);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sideBranch > svg {
+  flex: none;
+}
+
+.sideBranchText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 12px/16px var(--dsw-font-s-14-font-family, inherit);
-  color: var(--dsw-alias-label-tertiary);
 }
 
 .sideEmpty {
@@ -659,26 +1098,88 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 14px/20px var(--dsw-font-s-14-font-family, inherit);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
 
+/* the Workspace's Branch (a session's by its chat's title) */
 .ideBranch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-token);
-  font: 12px/18px var(--dsw-font-s-14-font-family, inherit);
+  padding: 1px 8px;
+  border-radius: var(--lf-radius-pill);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 12px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
+.ideBranch > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.ideBranchText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ideTitle .path {
-  font-family: var(--dsw-font-s-14-font-family, inherit);
+/* the write layer's size: a quiet figure */
+.ideStat {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+/* "N changed" beside Commit: opens the Changes tab */
+.ideChanged {
+  flex: none;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-pill);
+  background: var(--lf-tone-warning-bg);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-tone-warning-fg);
+  cursor: pointer;
+  transition: filter 120ms ease-out;
+}
+@media (hover: hover) {
+  .ideChanged:hover { filter: brightness(0.96); }
+}
+.ideChanged:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
+
+/* a disabled button still says why (its tooltip needs a box that takes the pointer) */
+.btnWrap { display: inline-flex; flex: none; }
+
+/* a pressed button gives a little (our class on DSH's Button: its own look is kept) */
+.press { transition: transform 80ms ease-out; }
+.press:active:not(:disabled) { transform: scale(0.97); }
+/* Commit just landed: the check and "Committed" for a moment */
+.done { color: var(--lf-tone-success-fg); }
+
+/* a busy button keeps its width: its words and the other state's (unseen) share one cell (BusyLabel.tsx) */
+.busyLabel { display: inline-grid; justify-items: center; }
+.busyText, .busyLabel::after { grid-area: 1 / 1; }
+.busyText { display: inline-flex; align-items: center; gap: 6px; }
+.busyLabel::after { content: attr(data-alt); visibility: hidden; padding-inline-start: 18px; }
+.busyLabel[data-busy]::after { padding-inline-start: 0; }
+
+/* the status bar's "Path copied", for a moment */
+.copied {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--lf-tone-success-fg);
+  animation: termIn 150ms ease-out both;
 }
 
 .ideChips {
@@ -749,7 +1250,7 @@
 
   .ideName { max-width: 60%; }
   .btnLabel { display: none; }
-  .ideTitle .path { display: none; }
+  .statusPath, .statusHint { display: none; }
 }
 
 @media (pointer: coarse), (max-width: 834px) {
@@ -847,6 +1348,41 @@ button.chip[aria-pressed='true'] {
   gap: 2px;
 }
 
+/* whose commands the transcript shows: All, Agents, Mine */
+.filters {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.filter {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .filter:hover:not([aria-pressed='true']) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.filter:focus-visible,
+.ideTab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
+  outline-offset: -1px;
+}
+
 .ideTab {
   display: inline-flex;
   align-items: center;
@@ -859,6 +1395,10 @@ button.chip[aria-pressed='true'] {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ideTab { transition: none; }
 }
 
 .ideTab[aria-selected='true'] {
@@ -894,6 +1434,20 @@ button.chip[aria-pressed='true'] {
 
 .ideTerm[hidden] {
   display: none;
+}
+
+/* switching tabs: the view shown fades in (the terminal stays mounted; showing it again restarts the fade) */
+.ideView > :not([hidden]) {
+  animation: viewIn 150ms ease-out both;
+}
+@keyframes viewIn {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ideView > :not([hidden]), .notice, .copied { animation: none; }
+  .press, .ideChanged, .paneIde .promptRow { transition: none; }
+  .press:active:not(:disabled) { transform: none; }
 }
 
 .wcHead,
@@ -1146,4 +1700,20 @@ button.chip[aria-pressed='true'] {
   button.chip {
     min-height: var(--lfs-tap, 44px);
   }
+}
+
+/* the Workspace pane's waiting and "not mounted now" states: centred in the pane, not pinned to its left edge (verification pass 2026-12-11) */
+.paneWait {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  height: 100%;
+  text-align: center;
+}
+.paneWaitActions {
+  display: inline-flex;
+  gap: 8px;
 }
