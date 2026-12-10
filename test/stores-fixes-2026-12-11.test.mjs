@@ -275,3 +275,33 @@ test('25: deleting a project lands on its Store\'s page (from the project page) 
     assert.equal(h.stack[h.at], 'store:t4')
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
+
+test('24, 26/27, 38/40: a Store\'s machine row says why it can\'t be detached, confirms Detach, shows a new Sandbox; one word per action', async () => {
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-m-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export { detachBlocked, newSandboxRows } from './src/client/storage/store-page.ts'\nexport { locales } from './src/client/storage/locale.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 'm.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'warning', packages: 'external' })
+    const L = await import(pathToFileURL(join(o, 'm.mjs')).href)
+    const en = L.locales.en
+    const words = (key, vars) => en[key].replace(/\{(\w+)\}/g, (_, k) => String(vars[k]))
+    assert.equal(L.detachBlocked(0, 'docker', words), null)
+    assert.equal(L.detachBlocked(1, 'docker', words), 'A Sandbox of this Store is on docker: delete it to detach the machine')
+    assert.match(L.detachBlocked(2, 'docker', words), /^2 Sandboxes .*delete them/, 'no "1 Sandboxes", and the verb is the menu\'s (Delete Sandbox), not "close"')
+    // a Sandbox made from the row shows at once, then with its state, and leaves once it is the Store's
+    assert.deepEqual(L.newSandboxRows([{ name: 'sandbox-1' }], [], []), [{ name: 'sandbox-1', state: null }])
+    assert.deepEqual(L.newSandboxRows([{ name: 'sandbox-1' }], [], [{ name: 'sandbox-1', state: 'ready' }]), [{ name: 'sandbox-1', state: 'ready' }])
+    assert.deepEqual(L.newSandboxRows([{ name: 'sandbox-1' }], ['sandbox-1'], [{ name: 'sandbox-1', state: 'ready' }]), [])
+    // one verb per action in the stores area
+    assert.equal(en.smRemoveSandbox, 'Delete Sandbox…')
+    assert.equal(en.moveTo, en.ssMoveTo)
+    assert.equal(en.rowAttachMachineMenu, en.rowAttachMachine)
+    assert.equal(en.msPushHere, 'Move a Store here')
+  } finally { rmSync(o, { recursive: true, force: true }) }
+  const page = src('src/client/storage/StoragePage.tsx')
+  assert.match(page, /detach: \(machine\) => setDialog\(\{\s*kind: 'confirm', title: t\('detachTitle'/, 'Detach is confirmed')
+  assert.match(page, /say\(t\('toastDetached'/)
+  const machines = src('src/client/storage/StoreMachines.tsx')
+  assert.match(machines, /data-detach-blocked=\{name\}>\{busy\}/, 'the reason is in the row')
+  assert.doesNotMatch(machines, /project=\{s\.projects\[0\]/, 'no Sandbox named after an arbitrary project')
+  assert.match(machines, /onCreated=\{\(input\) => setMade/)
+})

@@ -354,3 +354,26 @@ export function filesNumber(files: StoreProject['files']): string | null {
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * Why a machine cannot be detached from a PostgreSQL Store now: LayerFS
+ * refuses while a Sandbox of the Store is recorded on it. Null when it can.
+ * One sentence for one Sandbox and for several, naming the action that
+ * clears it (Delete Sandbox), as every place showing a Detach says it.
+ */
+export function detachBlocked(sandboxes: number, machine: string, t: (key: 'rowDetachBusyOne' | 'rowDetachBusyN', vars: { n: number, machine: string }) => string): string | null {
+  if (sandboxes <= 0) return null
+  return t(sandboxes === 1 ? 'rowDetachBusyOne' : 'rowDetachBusyN', { n: sandboxes, machine })
+}
+
+/**
+ * The Sandboxes made from a Store's machine row that are not yet the
+ * Store's (no Workspace of it): each with its listed state, or none while
+ * its create runs. One already listed as the Store's (`holders`) leaves.
+ */
+export function newSandboxRows(made: readonly { name: string }[], holders: readonly string[], listed: readonly { name: string, state?: string | null }[]): { name: string, state: string | null }[] {
+  return made.filter((m) => !holders.includes(m.name)).map((m) => {
+    const row = listed.find((b) => b.name === m.name)
+    return { name: m.name, state: row?.state && row.state !== 'gone' ? row.state : null }
+  }).filter((m, i, all) => all.findIndex((x) => x.name === m.name) === i)
+}

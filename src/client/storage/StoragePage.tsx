@@ -366,8 +366,11 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       return api.call<PgCheck>('GET', `/api/stores/${enc(s.name)}/check`).then((c) => { reload(); return c }, (e: unknown) => { setFailed(e); return null })
     },
     attach: () => setDialog({ kind: 'attach', store: s.name }),
-    // reversible (attach again), so no confirm; LayerFS refuses it while a Sandbox of the Store runs there
-    detach: (machine) => act(() => api.call('POST', `/api/stores/${enc(s.name)}/detach`, { machine })),
+    // confirmed, and said when done (tutorial issues 26/27: one click detached with no word); LayerFS refuses it while a Sandbox of the Store is there
+    detach: (machine) => setDialog({
+      kind: 'confirm', title: t('detachTitle', { machine, store: s.name }), body: t('detachBody', { machine, store: s.name }), action: t('rowDetachShort'), plain: true,
+      run: () => api.call('POST', `/api/stores/${enc(s.name)}/detach`, { machine }).then(() => { reload(); say(t('toastDetached', { machine, store: s.name })) }),
+    }),
     retry: (j) => { dismiss(j.id); act(() => retry(j)) },
     dismiss: (j) => dismiss(j.id),
     openMachine,

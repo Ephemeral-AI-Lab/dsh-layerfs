@@ -45,7 +45,7 @@ import { sandboxRuns } from '../machines/stats.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
 import { StoreGlyph } from './parts.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { projectRowSize, runningByProject, type StoreProjectsView } from './store-page.ts'
+import { detachBlocked, projectRowSize, runningByProject, type StoreProjectsView } from './store-page.ts'
 import {
   capped, dotState, LIST_ROWS, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
   REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus,
@@ -367,7 +367,7 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
           const boxes = (sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
           const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
           const beside = providerBeside(a.machine, provider)
-          const busy = boxes ? t('rowDetachBusy', { n: boxes, machine: a.machine }) : null
+          const busy = boxes ? detachBlocked(boxes, a.machine, t) : null
           return (
             <li key={a.machine} className={clsx(css.item, css.machineItem)} data-machine={a.machine}>
               <span className={css.itemMark}><MachineGlyph platform={record?.platform ?? ''} size={14} /></span>
@@ -546,7 +546,7 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
                 const status = reachStatus(a.reach, { checking: checkingSides.has(a.machine), machine: record ? { state: record.state, reason: record.reason ?? null } : null })
                 const boxes = (props.sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
                 const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
-                const busy = boxes ? t('rowDetachBusy', { n: boxes, machine: a.machine }) : null
+                const busy = boxes ? detachBlocked(boxes, a.machine, t) : null
                 return (
                   <PeekItem key={a.machine} icon={<MachineGlyph platform={record?.platform ?? ''} size={14} />} name={a.machine} meta={providerBeside(a.machine, provider)}
                     title={provider ? `${a.machine} · ${provider}` : a.machine} onClick={() => on.openMachine(a.machine)} data={{ 'data-machine': a.machine }}
