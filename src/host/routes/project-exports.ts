@@ -25,6 +25,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { fixOf, projectRef, refuse, type RouteHost } from './util.ts'
 
+/** `queued`: admitted, reading the version's size and Commit before the copy (no queue behind other exports). */
 export type ExportPhase = 'queued' | 'prepare' | 'export' | 'finalize' | 'stopping' | 'done' | 'stopped' | 'failed'
 
 /** One export: the admission answer, a list row and the event payload. */

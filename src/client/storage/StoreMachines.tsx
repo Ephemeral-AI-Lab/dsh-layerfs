@@ -3,13 +3,16 @@
  * Store runs on (a SQLite Store's one machine; a PostgreSQL Store's attached
  * machines), each with the Sandboxes using the Store there. A machine opens
  * its page; a Sandbox opens the machine's Workspaces with it chosen. New
- * Sandbox starts one on that machine with the Store's first project, and a
- * Sandbox's menu removes it (the Sandbox delete dialog, which commits or
- * discards its Workspaces' changes first). A PostgreSQL Store also attaches
- * and detaches machines here.
+ * Sandbox starts one on that machine (named for no project of the Store), and
+ * shows it under the machine at once, until a Workspace of the Store makes it
+ * one of the Store's (tutorial issue 24). A Sandbox's menu deletes it (the
+ * Sandbox delete dialog, which commits or discards its Workspaces' changes
+ * first). A PostgreSQL Store also attaches and detaches machines here:
+ * Detach is confirmed, and while Sandboxes of the Store are on the machine
+ * the row says why it cannot be detached instead of a dead button (26/27).
  */
 import { useState, type ReactNode } from 'react'
-import { IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconPlusOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronRightOutlineRegular, IconPlusOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { bytes } from '../files/format.ts'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
@@ -24,6 +27,7 @@ import { ReachWord } from './StoreRows.tsx'
 import type { StoreActions } from './StoreCard.tsx'
 import type { TabId } from './tabs.ts'
 import type { StorageView, StoreRow } from './types.ts'
+import { detachBlocked, newSandboxRows } from './store-page.ts'
 import css from './Storage.module.css'
 
 export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, onOpen }: {
@@ -32,6 +36,8 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
 }): ReactNode {
   const [creating, setCreating] = useState<string | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
+  // Sandboxes made here (by name, with their machine): shown under it before any Workspace of the Store is in them
+  const [made, setMade] = useState<readonly { name: string, machine: string }[]>([])
   const pg = s.kind === 'postgresql'
   const attached = s.attached ?? []
   const names = pg ? attached.map((a) => a.machine) : s.machine ? [s.machine] : []
@@ -54,7 +60,8 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
         const free = fleet?.live?.[name]?.freeDisk ?? null
         const boxes = holders.filter((b) => b.machine === name)
         const a = attached.find((x) => x.machine === name)
-        const busy = boxes.length ? t('rowDetachBusy', { n: boxes.length, machine: name }) : null
+        const busy = detachBlocked(boxes.length, name, t)
+        const fresh = newSandboxRows(made.filter((m) => m.machine === name), boxes.map((b) => b.name), fleet?.sandboxes ?? [])
         return (
           <section key={name} className={css.smGroup} data-store-machine={name}>
             <div className={css.smMachine}>
@@ -71,14 +78,26 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
               <button type="button" className={css.stTabLink} disabled={!live} onClick={() => setCreating(name)} data-store-new-sandbox={name}>
                 <IconPlusOutlineRegular size={10} /> {t('newSandbox')}
               </button>
-              {pg ? (
-                <button type="button" className={css.spGo} disabled={!!busy} aria-label={t('rowDetach', { machine: name })} title={busy ?? t('rowDetach', { machine: name })} onClick={() => on.detach(name)}>
-                  <IconCloseOutlineRegular size={11} />
-                </button>
-              ) : null}
+              {pg ? busy
+                // why it can't be detached, said in the row (not a dead ✕ with a tooltip)
+                ? <span className={css.ssSub} data-detach-blocked={name}>{busy}</span>
+                : <button type="button" className={css.stTabLink} aria-label={t('rowDetach', { machine: name })} onClick={() => on.detach(name)} data-store-detach={name}>{t('rowDetachShort')}</button>
+                : null}
             </div>
-            {boxes.length ? (
+            {boxes.length || fresh.length ? (
               <ul className={css.stList}>
+                {fresh.map((f) => (
+                  <li key={f.name} className={`${css.stRow} ${css.smSandbox}`} data-store-new-sandbox-row={f.name}>
+                    <span className={css.smMark} aria-hidden="true"><SandboxGlyph size={14} /></span>
+                    <span className={css.stRowMain}>
+                      <button type="button" className={css.ssLink} onClick={() => openSandbox(name, f.name)}>{f.name}</button>
+                      <span className={css.ssSub}>{[f.state ? storeStateWords(f.state, t) : t('smCreating'), t('smNoWorkspaceYet')].join(' · ')}</span>
+                    </span>
+                    <button type="button" className={css.spGo} aria-label={t('ssOpenSandbox', { name: f.name })} onClick={() => openSandbox(name, f.name)}>
+                      <IconChevronRightOutlineRegular size={14} />
+                    </button>
+                  </li>
+                ))}
                 {boxes.map((b) => {
                   const ws = wsOf.get(b.name) ?? []
                   return (
@@ -112,7 +131,8 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
       }) : <p className={css.stEmpty}>{pg ? t('rowNoMachinesBody') : '—'}</p>}
       {creating ? (
         <NewSandboxDialog machine={machineOf(creating)} taken={(fleet?.sandboxes ?? []).map((b) => b.name)}
-          project={s.projects[0] ? `${s.name}/${s.projects[0]}` : undefined} onClose={() => setCreating(null)} />
+          onCreated={(input) => setMade((had) => [...had.filter((m) => m.name !== input.name), { name: input.name, machine: input.machine || creating }])}
+          onClose={() => setCreating(null)} />
       ) : null}
       {removing ? <DeleteSandboxDialog name={removing} onClose={() => setRemoving(null)} onDeleted={() => setRemoving(null)} /> : null}
     </div>
