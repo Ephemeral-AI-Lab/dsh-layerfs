@@ -33,6 +33,8 @@ import { branchFields, type BranchFields } from '../../shared/session-branch.ts'
 import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { HOST_MACHINE, machineRows } from '../layerfs/machine-records.ts'
 import { workspaceProjects } from '../layerfs/sandbox-records.ts'
+import { outdatedRefusal, recordOfOtherBuild } from '../layerfs/worker-build.ts'
+import { sealedHash } from '../layerfs/build.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
 const SCRATCH_README = `# Scratch
@@ -856,7 +858,8 @@ export class LayerfsSessions extends Service {
         if (place.kind === 'project') {
           this.save({
             ...(previous ?? { sessionId, kind: 'project', anchor: place.anchor, scratch: join(this.scratchAnchor, sessionId), createdAt: Date.now(), updatedAt: Date.now() }),
-            project: place.project, executionState: 'interrupted', state: 'failed', error: String(error?.message ?? error),
+            // a classified failure (a machine of another build, #92) travels with the words, so the row names it without parsing text
+            project: place.project, executionState: 'interrupted', state: 'failed', error: String(error?.message ?? error), failure: error?.failure,
           } as Binding)
         }
         if (strict) throw error
@@ -1389,6 +1392,8 @@ export class LayerfsSessions extends Service {
     const { machine, store: storeName } = this.readyTargets(row, placed)
     // records only (the 2.0 six states): `ready` with no op is ready; anything else is named with its fix
     const status = await this.lfs.machine.get(machine, { detail: true })
+    // a worker of another build (a live probe of this build marked it): both builds and the person's Start with this build (#92)
+    if (!status?.op && recordOfOtherBuild(status)) throw await outdatedRefusal(this.lfs, machine, status, sealedHash(this.ctx.layerfs.bundle ?? null))
     if ((status?.state ?? 'ready') !== 'ready' || status?.op) {
       throw new CliError('Unavailable', `Machine ${machine} is not ready (${status?.state ?? 'unknown'}${status?.reason ? `: ${status.reason}` : ''}). Start or repair it, then send the message again.`, null, 'refusal', typeof status?.fix === 'string' ? status.fix : null)
     }

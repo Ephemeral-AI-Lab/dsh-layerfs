@@ -33,6 +33,14 @@ export const SESSION_FAILURE_EN = {
   sfStoreBusy: 'Store {store} is busy with another operation. Try again once it finishes.',
   sfStoreUnresolved: 'LayerFS cannot verify Store {store} right now. Check it on its Store page.',
   sfMachineBlocked: 'Machine {machine} is not available right now. Check it on the Machines page.',
+  sfShortOtherBuild: 'Other LayerFS build',
+  sfMachineOtherBuild: 'Machine {machine} runs LayerFS build {worker}; dsh’s CLI is build {expected}. Start it with this build on Machines › {machine} (Start with this build), which closes {closes}.',
+  sfMachineBlockedOutdated: 'Machine {machine} runs another LayerFS build than dsh’s CLI. Start it with this build on Machines › {machine} (Start with this build), which closes the Sandboxes on it.',
+  sfBuildUnknown: 'unknown',
+  sfClosesMany: 'the {n} Sandboxes on it',
+  sfClosesOne: 'the Sandbox on it',
+  sfClosesNone: 'any Sandbox on it (none now)',
+  sfClosesSome: 'the Sandboxes on it',
 }
 
 export const SESSION_FAILURE_ZH: typeof SESSION_FAILURE_EN = {
@@ -62,6 +70,14 @@ export const SESSION_FAILURE_ZH: typeof SESSION_FAILURE_EN = {
   sfStoreBusy: 'Store {store} 正忙于其他操作，请稍后重试。',
   sfStoreUnresolved: 'LayerFS 目前无法验证 Store {store}。请到 Store 页面检查。',
   sfMachineBlocked: '机器 {machine} 当前不可用。请到“机器”页面检查。',
+  sfShortOtherBuild: '其他 LayerFS 构建',
+  sfMachineOtherBuild: '机器 {machine} 运行的是 LayerFS 构建 {worker}；dsh 的 CLI 是构建 {expected}。请在“机器 › {machine}”中“用此构建启动”，这会关闭{closes}。',
+  sfMachineBlockedOutdated: '机器 {machine} 运行的 LayerFS 构建与 dsh 的 CLI 不同。请在“机器 › {machine}”中“用此构建启动”，这会关闭其上的 Sandbox。',
+  sfBuildUnknown: '未知',
+  sfClosesMany: '其上的 {n} 个 Sandbox',
+  sfClosesOne: '其上的 Sandbox',
+  sfClosesNone: '其上的 Sandbox（当前没有）',
+  sfClosesSome: '其上的 Sandbox',
 }
 
 export type SessionFailureKey = keyof typeof SESSION_FAILURE_EN
@@ -190,7 +206,17 @@ export function formatSessionFailure(
     case 'store_unresolved':
       return { code: f.code, store, openStore: true, openMachines: false, short: t('sfShortBroken'), message: t('sfStoreUnresolved', { store }) }
     case 'machine_blocked':
+      // a machine LayerFS marked `outdated` blocks its Stores: its worker is of another build, which a person's Start with this build replaces (#92)
+      if (f.reason === 'outdated') return { code: f.code, store, openStore: false, openMachines: true, short: t('sfShortOtherBuild'), message: t('sfMachineBlockedOutdated', { machine }) }
       return { code: f.code, store, openStore: false, openMachines: true, short: t('sfShortMachine'), message: t('sfMachineBlocked', { machine }) }
+    case 'machine_other_build': {
+      const n = f.sandboxes
+      const closes = n == null ? t('sfClosesSome') : n === 0 ? t('sfClosesNone') : n === 1 ? t('sfClosesOne') : t('sfClosesMany', { n })
+      return {
+        code: f.code, store, openStore: false, openMachines: true, short: t('sfShortOtherBuild'),
+        message: t('sfMachineOtherBuild', { machine, worker: f.worker || t('sfBuildUnknown'), expected: f.expected || t('sfBuildUnknown'), closes }),
+      }
+    }
     case 'store_unknown':
       return { code: f.code, store, openStore: true, openMachines: false, short: t('sfShortBroken'), message: t('sfStoreBroken', { store }) }
   }

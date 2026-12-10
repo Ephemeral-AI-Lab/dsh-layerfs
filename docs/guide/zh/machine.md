@@ -44,7 +44,7 @@
 | 电源按钮 | 见要点表 (1) | **停止…**（Stop…）→ **停止 *machine*？**（Stop *machine*?）（**上面运行中的 Sandbox 会一起停下，正在执行的命令会中断。未提交的改动留在磁盘上，机器再启动后还在。**，Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.）→ **停止**（Stop） | `machine stop` | 另一个电源操作运行时不可用；按钮刚变化时立即按下不起作用 |
 | | | **启动**（Start）→ 启动它，并显示启动进度 | `machine start` | |
 | | | **启动 Docker 和机器**（Start Docker and machine）→ 打开 Docker Desktop，等待其引擎就绪，然后启动 | `machine start`（主机先启动 Docker Desktop） | macOS 上 docker 的引擎未运行时 |
-| | | **用此构建启动**（Start with this build，损坏的机器：worker 属于其他构建、无响应或失败）→ **用此构建启动 *machine*？**（列出将被关闭的 Sandbox）→ **用此构建启动** | `machine start`（替换 worker，关闭其上的 Sandbox） | 修复命令 `machine stop && machine start` 只在机器上没有 Sandbox 时作为重启运行 |
+| | | **用此构建启动**（Start with this build，损坏的机器：worker 属于其他构建、无响应或失败）→ **用此构建启动 *machine*？**（列出将被关闭的 Sandbox，并写明启动的构建：**它用 dsh 的 LayerFS CLI 启动 worker：commit *c* · bundle *b*。**；worker 属于其他构建时还写 **其 worker 当前运行构建 *w***）→ **用此构建启动** | `machine start`（替换 worker，关闭其上的 Sandbox） | 修复命令 `machine stop && machine start` 只在机器上没有 Sandbox 时作为重启运行。worker 属于其他构建时，状态下方（此处、机器列表行及其预览）还显示 **worker *w*，dsh 的 CLI *b***，首页显示 **machine 运行的 LayerFS 构建与 dsh 的 CLI 不同** 和 **用此构建启动 *machine*…**（同一确认框） |
 | | | **检查**（Check，状态未知或未确定时）→ 重新读取机器 | `machine list`、`machine get`(读取) | |
 | ⋯ **机器操作**（Machine actions） | **诊断**（Diagnose）、**强制停止…**（Force stop…）、**更新设置…**（Update settings…，docker）、**移除机器…**（Remove machine…） | 见[机器菜单](#machine-menu) | | 内置机器上 **移除机器…** 不可用 |
 | 标签 | **运行良好**（Healthy，绿）、工具（**Docker 29.5.2**，只在平台有工具时显示）、**LayerFS 2.0.0 · 已运行 20 分钟**（worker 的版本和运行时长；本机显示 home 的 LayerFS） | — | 机器视图；worker 来自采样器 | 只在没有需要处理的事时显示 **运行良好** |

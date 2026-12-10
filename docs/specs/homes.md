@@ -122,11 +122,30 @@ and the home holds records only.
   never copied into the home (a per-user cache shared by every home).
 - **Machines and Sandboxes.** A session placement (`start: true` on a Sandbox
   create) runs `machine start` only on a *stopped* machine and never passes
-  `--force`. A machine whose worker is of another build answers `Unavailable`
-  with LayerFS's message (no runnable fix): dsh shows it and runs nothing. Only
-  a person's Start on the Machines page replaces such a worker; the start's
-  answer lists the Sandboxes it closed (`closed`). A host mount refused `Busy`
-  by another build's daemon is shown with the Workspaces it names.
+  `--force`. A machine whose worker is of another build (#92) is never started
+  by dsh: a Sandbox create (a session's, New Sandbox) or a session's readiness
+  check on it is refused `Unavailable` in dsh's words naming both builds (12
+  characters of the worker's and of dsh's CLI's bundle hash, `protocol N` for
+  a worker run from no sealed bundle) and the fix, Machines › *machine* ›
+  Start with this build, with the Sandboxes that closes; LayerFS's `detail`
+  (`worker`, `expected`) is kept, with `machine` and `sandboxes` beside it, and
+  a session row reads it from its `machine_other_build` failure. dsh asks
+  LayerFS in the long form (`--detail`) for this, and keys on `detail`, never
+  on LayerFS's words. Only a person's Start with this build replaces such a
+  worker; its confirm names the build it starts (dsh's CLI's commit and bundle
+  hash, the machines view's `build`), the build the worker runs now, and the
+  Sandboxes it closes; the start's answer lists the Sandboxes it closed
+  (`closed`). A host mount refused `Busy` by another build's daemon is shown
+  with the Workspaces it names.
+- **Seeing it after a bump.** The metrics sampler's live probe
+  (`machine get --with live`), which already runs once per machine when dsh
+  starts, is what finds such a worker: LayerFS records the machine `broken`
+  with reason `outdated` and names the worker's build in `live.worker`. The
+  Machines list row, the machine's Peek and page, Home's "needs you" head and a
+  project row's trouble then say "*machine* runs another LayerFS build" with
+  both builds and Start with this build (behind its confirm); no new read or
+  timer is added. A start or stop from dsh drops that machine's kept probe, so
+  the view shows the record the start wrote, not the old `outdated` probe.
 - Dev servers and tests pin through `DSH_LAYERFS_CLI` (a build folder's
   `bin/layerfs`) and write nothing into any home but their private one.
 

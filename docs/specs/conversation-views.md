@@ -108,7 +108,7 @@ restart:
 | Binding, unsaved count, execution | `session.state { observe: true }` |
 | Trajectory and its records | `session.trajectory`, `session.trajectory.record` |
 | Files, branches, commits, diffs | the shared file views (`files/`) over the `http` op |
-| Calls per session | `logs.list { tag: "dsh:<sessionId>:" }` |
+| Calls per session | `logs.list { by: "dsh_<root>_" }` (a subagent: its own caller) |
 | Live refresh | events `layerfs-session`, `layerfs-checkpoint`, `layerfs-operation`; a 10 s poll while visible. Content views follow `layerfs-checkpoint` only (plus reconnect); Trajectory 1 s on events, 3 s while running |
 
 ## 3. Files

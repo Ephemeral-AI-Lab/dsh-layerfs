@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-catalog-'))
 await build({ entryPoints: [join(root, 'src/host/sessions/catalog.ts')], outfile: join(out, 'catalog.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24' })
-const { ProjectCatalog, uuidOfBranches, identityBranch } = await import(pathToFileURL(join(out, 'catalog.mjs')))
+const { ProjectCatalog, uuidOfBranches, identityBranch, UNCLAIMED_MS } = await import(pathToFileURL(join(out, 'catalog.mjs')))
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const A = '00000000-0000-4000-8000-00000000000a'
@@ -44,7 +44,11 @@ function fixture() {
         return { commit: `32${'a'.repeat(64)}` }
       },
     },
-    store: { get: async () => (state.offline ? { state: 'blocked', blocked_by: { machine: 'macos-host', reason: 'stopped' } } : { state: 'ready' }) },
+    // a listing reads every Store's state from one `store list` (records), never one `store get` per Store
+    store: {
+      list: async () => { state.storeLists = (state.storeLists ?? 0) + 1; return { items: [...new Set([...state.projects.keys()].map((k) => k.split('/')[0]))].map((store) => ({ store, ...(state.offline ? { state: 'blocked', blocked_by: { machine: 'macos-host', reason: 'stopped' } } : { state: 'ready' }) })) } },
+      get: async () => { throw new Error('a listing reads Store states with one store list') },
+    },
   }
   return { state, dir, catalog: new ProjectCatalog(() => lfs, dir), close: () => rmSync(dir, { recursive: true, force: true }) }
 }
@@ -245,10 +249,10 @@ test('a listing reads an unclaimed project\'s Branches once per UNCLAIMED_MS; cl
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
     for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list())[0].projectId, 'unclaimed:store/app')
     assert.equal(lists, 1, 'one branch list for three listings')
-    // Another installation claims: placement reads see it at once, listings within a minute.
+    // Another computer claims: placement reads see it at once, listings within UNCLAIMED_MS.
     f.state.projects.get('store/app').branches.push(identityBranch(A))
     assert.equal((await f.catalog.assert('store/app', 'unclaimed:store/app')).projectId, A)
-    t.mock.timers.tick(60_000)
+    t.mock.timers.tick(UNCLAIMED_MS)
     assert.equal((await f.catalog.list())[0].projectId, A)
     // A project recreated under the same name (new `created`) is read again at once.
     f.state.projects.set('store/new', { info: info('store/new', 200), branches: ['main'] })
@@ -291,5 +295,31 @@ test('a project whose Store was deleted (NoSuchStore) counts as removed and is a
     lfs.project.get = async () => { gets++; throw fail('NoSuchStore') }
     for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list())[0].catalogState, 'removed')
     assert.equal(gets, 1)
+  } finally { f.close() }
+})
+
+test('a Branch written through any client (the call log) makes a listing read that project\'s Branches again', async () => {
+  const f = fixture()
+  try {
+    let lists = 0
+    const lfs = f.catalog['lfs']()
+    const list = lfs.branch.list
+    lfs.branch.list = async (key, paging) => { lists++; return list(key, paging) }
+    f.state.projects.set('store/other', { info: info('store/other', 200), branches: ['main'] })
+    await f.catalog.list()
+    assert.equal(lists, 2)
+    await f.catalog.list()
+    assert.equal(lists, 2, 'unclaimed answers are trusted')
+    // another installation on this home claims store/app: its branch.fork is in the call log
+    f.state.projects.get('store/app').branches.push(identityBranch(A))
+    f.catalog.changed(['store/app'])
+    const rows = await f.catalog.list()
+    assert.equal(lists, 3, 'only the changed project is read again')
+    assert.equal(rows.find((r) => r.key === 'store/app').projectId, A)
+    // a change the log could not name: every unclaimed project is read again
+    f.catalog.changed(null)
+    await f.catalog.list()
+    assert.equal(lists, 4, 'store/app is claimed now: only store/other is read')
+    assert.equal(f.state.storeLists, 4, 'one store list per listing')
   } finally { f.close() }
 })

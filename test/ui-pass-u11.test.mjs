@@ -46,11 +46,13 @@ const find = (tree, pred) => M.elements(tree).filter((e) => pred(e.props ?? {}, 
 // ---------------------------------------------------------------- FAIL 1
 
 test('FAIL 1: the views\' session read (mount, events, the 10 s poll) asks for the read that changes nothing', () => {
-  // the host side is test/sessions.test.mjs "an observed session.state …"; this is the one client caller
+  // the host side is test/sessions.test.mjs "an observed session.state …"; these are the client callers
+  // (the views, and a project row's Fork choosing its checkpoint, #83)
   const callers = []
   const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (/\.op(?:<[^>]*>)?\('session\.state'/.test(readFileSync(p, 'utf8'))) callers.push(relative(root, p)) } }
   walk(join(root, 'src/client'))
-  assert.deepEqual(callers, ['src/client/views/hooks.ts'])
+  assert.deepEqual(callers, ['src/client/projects/session-actions.tsx', 'src/client/views/hooks.ts'])
+  assert.match(src('src/client/projects/session-actions.tsx'), /api\.op<[^>]*>\('session\.state', \{ sessionId, observe: true \}\)/)
   assert.match(src('src/client/views/hooks.ts'), /api\.op<SessionStateView>\('session\.state', \{ sessionId: root, observe: true \}\)/)
   // `debug` (opt-in phase timing) rides along; a caller without it behaves as before.
   assert.match(src('src/host/sessions/index.ts'), /sessions\.view\(need\(args, 'sessionId'\), \{ observe: args\?\.observe === true(?:, debug: args\?\.debug === true)? \}\)/)
@@ -61,7 +63,8 @@ test('FAIL 1: the views\' session read (mount, events, the 10 s poll) asks for t
 const t = tOf(M.listLocales, 'en')
 // Archive does not depend on readiness: these rows carry the wordless `unknown`.
 const line = (session, onArchive = async () => null) => M.mount(M.SessionLine, { session, title: 'Chat', selected: false, t, readiness: { key: 'unknown' }, onOpen: () => {}, onArchive })
-const archiveButtons = (tree) => find(tree, (p) => 'data-archive-session' in p)
+// Archive is an item of the row menu (#83): the menu element carries whether it offers it.
+const archiveButtons = (tree) => find(tree, (p) => p.canArchive === true && typeof p.onArchive === 'function')
 
 test('FAIL 2: Archive shows only on conversations DSH holds that are not running; a Store-only row has none', () => {
   const stored = { sessionId: 'st', title: 'x', local: false, updatedAt: 1, state: 'stored' }
@@ -83,7 +86,7 @@ test('FAIL 2: a refused Archive reads "Not archived" with DSH\'s message as the 
   const answers = [refusal, null]
   const asked = []
   const view = line({ sessionId: 'a', title: 'x', local: true, updatedAt: 1, state: 'closed' }, async () => { asked.push('a'); return answers.shift() })
-  archiveButtons(view.tree)[0].props.onClick()
+  archiveButtons(view.tree)[0].props.onArchive()
   const refused = await view.settle()
   const notice = find(refused, (p) => p['data-archive-refused'] === 'a')
   assert.equal(notice.length, 1, 'the refusal is on screen, not dropped')
@@ -155,7 +158,8 @@ test('NOTE 3: each start a page press sends names its machine in the label or th
   // the visible text, not only the accessible name
   assert.match(src('src/client/projects/ProjectList.tsx'), /onClick=\{startGuard\(\(\) => void actions\.start\(availability\.machine!\)\)\}>\{t\('startNamed', \{ machine: availability\.machine \?\? '' \}\)\}/)
   assert.match(src('src/client/projects/setup/ProjectDialog.tsx'), /\{t\('startNamed', \{ machine: availability\.machine \?\? '' \}\)\}<\/Button>/)
-  assert.match(src('src/client/storage/HomeCards.tsx'), /t\('ovRestartWorker', \{ machine: m\.name \}\)/)
+  assert.match(src('src/client/storage/HomeCards.tsx'), /t\(other \? 'ovStartWithBuild' : 'ovRestartWorker', \{ machine: m\.name \}\)/)
+  for (const lang of ['en', 'zh']) assert.match(fill(M.storageLocales[lang].ovStartWithBuild, { machine: 'demo-build' }), /demo-build/, `${lang} Start with this build`)
 })
 
 test('NOTE 14: the Home hero\'s worker-down item has Stop <machine> again (a press), beside Open', () => {

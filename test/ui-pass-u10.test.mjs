@@ -357,7 +357,7 @@ test('B2 #2: dsh\'s own mounted Workspace is listed with what mounts the project
   ] }], {}, 's/p')
   assert.deepEqual(places[0].workspaces.map((w) => [w.id, w.session]), [['dsh-f5d2:work', false], ['dsh-f5d2:main', true]])
   // the Workspaces tabs leave it out: it only records checkpoints, and its Sandbox goes with it when nothing else is there
-  assert.match(src('src/client/views/SandboxView.tsx'), /workspaces: p\.workspaces\.filter\(\(ws\) => !ws\.session\) \}\)\)\.filter\(\(p\) => p\.workspaces\.length > 0\)/)
+  assert.match(src('src/client/views/SandboxView.tsx'), /workspaces: p\.workspaces\.filter\(\(ws\) => !ws\.session\) \}\)\)\.filter\(\(p\) => keepEmpty \|\| p\.workspaces\.length > 0\)/)
 })
 
 test('B2 #3: the Trajectory counts every version the session made, its turn checkpoints and unlinked tool commits too', () => {

@@ -198,7 +198,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 会话行、未保存计数 | 文件、历史、统计标签页 | op `session.state` | `workspace status --detail`, `project get`, `branch list --prefix dsh.project.`, `machine get`, `store get` (读取) |
 | 文件标签页 | 项目会话 › 文件 | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (读取) |
 | 统计标签页 | 项目会话 › 统计 | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
-| Sandbox 地图上的 agent、活动 | 项目会话 › Sandbox | op `logs.list` `{tag: dsh:<session>:}` | `home log --tag` (读取，每页 1000 条) |
+| Sandbox 地图上的 agent、活动 | 项目会话 › Sandbox | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (读取，每页 1000 条) |
 | Sandbox 地图上的机器标记 | 项目会话 › Sandbox | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
 | 播放、暂停、重播、速度、**实时**（Live）、拖动进度、此对话 | 项目会话 › Sandbox | — | — |
 | 活动的调用详情 | 项目会话 › Sandbox | op `logs.output`, `session.trajectory.record` | — （保留的输出） |

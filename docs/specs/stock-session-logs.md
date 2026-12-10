@@ -109,7 +109,7 @@ Unchanged in behaviour:
   branch, changed, receipt}`. `seq`/`endSeq` come from the live session.
 - Restore forks a Branch from the checkpoint commit and remounts it. Branch at
   a turn uses the public `sessionController.fork({ atSeq: endSeq })`.
-- Tagged calls (`dsh:<session>:<receipt>`) become receipts in `calls.jsonl`.
+- Tagged calls (`<toolCallId>:<receipt>` or `host.<kind>:<receipt>`, the session named by the line's `caller`) become receipts in `calls.jsonl`.
 - Archive version 3 under `/.dsh/session/` of `dsh.session.<id>`: the same
   manifest, streams, appends and checksum. The host reads the log through the
   public `open(id, 'read')` + `read(offset, length)` instead of from a path.

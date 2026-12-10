@@ -156,21 +156,39 @@ project goes (`website → shop`). Opened from the picker, the head has a
 - A session row shows its time at rest (a running dot while DSH says it is
   running; words remain for Stored, Unavailable or Interrupted). Hover or
   focus hides that trailing time/state and shows **Unpin** when pinned plus
-  **⋯**. Right-click opens the same menu. Its order follows DSH: Pin/Unpin,
-  Rename…, Fork; then Copy session ID, Reveal scratch folder where a host
-  scratch path exists, Show LayerFS calls; then Archive… and red Delete…
-  (confirmed). Double-click renames; Mod+Alt+G remains DSH's rename shortcut.
+  **⋯** (DSH's 5px between the 24px buttons, as on project rows).
+  Right-click opens the same menu. Its order follows DSH: Pin/Unpin, Rename…,
+  Fork; then Copy session ID, Reveal scratch folder where a host scratch path
+  exists, Show LayerFS calls; then Archive… and red Delete… (confirmed). Double-click renames; Mod+Alt+G remains DSH's rename shortcut.
   Copy feedback and action failures are row-local notices, never global toast.
-- Rename uses DSH's session rename. The live DSH title wins over the archive
-  mirror when local and stored rows merge; the mirror still fills a local row
-  with no title. Fork reads `session.state` and calls `checkpoints.branch` at
-  the newest finished `turn` checkpoint with an `endSeq` and a commit, so the
-  child starts with that turn's files as well as its conversation prefix. Show
-  LayerFS calls opens Logs with D0's `by` filter `dsh_<session>_`, covering
-  the root session and its subagents.
-- Header: the LayerFS switch and `+` (recent projects, Other project…, New
-  project, Import a folder…). Nothing under the list: Resources is in the
+  Pinned sessions lead their project in DSH's pin order (DSH's pin list is
+  global, so DSH's own list shows the same pins); the rest keep their order.
+  Archive lives in the menu, not inline: an archived session leaves the
+  project's list and comes back through search's Unarchive (or DSH's own
+  view, where an archived row keeps Rename, Fork and Unarchive).
+- Rename uses DSH's session rename, with DSH's rules: an unnamed session
+  starts from an empty draft, an empty draft cannot be saved, an unchanged
+  title can. The live DSH title wins over the archive mirror when local and
+  stored rows merge, so a rename survives the next archive read; the mirror
+  still fills a local row with no title. Fork reads `session.state` and calls
+  `checkpoints.branch` at the newest finished `turn` checkpoint with an
+  `endSeq` and a commit, so the child starts with that turn's files as well as
+  its conversation prefix, and opens. Show LayerFS calls opens Logs filtered to
+  the caller filter `dsh_<session>_`, which covers the session and its
+  subagents.
+- Header: search, the LayerFS switch, Projects in sidebar and `+` (recent
+  projects, Other project…, New project, Import a folder…). Like DSH's header
+  buttons the switch has no fill: the LayerFS mark is grey in DSH's view and
+  in its own colours in this one. Nothing under the list: Resources is in the
   LayerFS navigation.
+- Search, as DSH's (metadata part, no content search): the button opens a
+  field across the header; a non-blank query replaces the project tree (kept
+  mounted, so open projects stay open) with one flat list of this DSH's
+  project conversations whose title, project name or session id contains it,
+  case-insensitive, at most 20. A result shows its project; choosing it opens
+  the session and closes the search. An archived result is greyed, reads
+  Archived and offers Unarchive; pressing it explains instead of opening.
+  Escape or ✕ closes the search.
 
 ## 6. New Session project menu
 

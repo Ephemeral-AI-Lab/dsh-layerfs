@@ -471,13 +471,14 @@ test('host createSandbox (records layout 4): an environment with no project, the
     assert.equal(ok.status, 202)
     assert.deepEqual(ok.body.creation.input, { project: 's1/p', name: 'b1', machine: 'native', mount: 'draft' })
     await new Promise((r) => setTimeout(r, 20))
-    assert.deepEqual(seen, [['create', 'b1', { machine: 'native' }], ['mount', 's1/p', 'draft', { sandbox: 'b1' }]])
+    // the long form: a refusal keeps its `detail` (a worker of another build is told apart, #92)
+    assert.deepEqual(seen, [['create', 'b1', { machine: 'native', detail: true }], ['mount', 's1/p', 'draft', { sandbox: 'b1' }]])
 
     // a plain New Sandbox: no project, K passed on, the host machine left to LayerFS's default
     seen.length = 0
     const plain = await R.handle(groups, { method: 'POST', path: '/api/sandboxes', body: { name: 'b2', workspaces: 4 } })
     assert.equal(plain.status, 200, JSON.stringify(plain.body))
-    assert.deepEqual(seen, [['create', 'b2', { workspaces: 4 }]])
+    assert.deepEqual(seen, [['create', 'b2', { workspaces: 4, detail: true }]])
     const badK = await R.handle(groups, { method: 'POST', path: '/api/sandboxes', body: { name: 'b3', workspaces: 0 } })
     assert.equal(badK.status, 400)
     const noProject = await R.handle(groups, { method: 'POST', path: '/api/sandboxes', body: { name: 'b4', mount: 'draft' } })

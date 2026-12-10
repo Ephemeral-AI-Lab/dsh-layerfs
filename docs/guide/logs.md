@@ -45,7 +45,7 @@ The list answers "what did LayerFS do, for whom, and did it work". The page read
 own call log for this home (`home log`), which every client of the home writes to (DSH,
 LayerFS Connect, terminals, scripts). With a runtime that has no `home log`, it reads the
 plugin's stand-in (`trace/calls.jsonl`), which holds only DSH's calls. A row is one call;
-DSH tags each of its calls `dsh:<session>:<receipt>`, and the host labels the row with that
+DSH names each session as the call's caller (`dsh_<session>`, a subagent `dsh_<root>_agent_<sub>`) and tags each call `<tool call>:<receipt>`, and the host labels the row with that
 session's title, turn and checkpoint.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
@@ -84,7 +84,7 @@ save**), then per turn one `workspace exec` (the agent's tool call) and one `wor
 | **Details** (3) | **Started**, **Duration**, **Client**, **Outcome**, **Result** (`committed`), **Saved version** (**created** / **unchanged** / **references**, the full id), **Tag**, **Session** (title, turn and checkpoint) | **Copy** beside the version and the tag | — | |
 | **Open session** (4) | | Press → opens the conversation | — | Only for calls DSH made |
 | **Calls of this checkpoint** / **Calls with this tag** (5) | | Press → the table shows only calls with this tag | `home log --tag` (read) | |
-| **Calls of this session** (6) | | Press → the table shows only this session's calls | `home log --tag dsh:<session>:` (read) | |
+| **Calls of this session** (6) | | Press → the table shows only this session's calls | `home log --by dsh_<session>_` (read) | |
 | **Output** | **Exit code**, **stdout** and **stderr** sizes, each stream with **Copy**, JSON marked; a refusal's code, message, **Fix:** and **Refusal details** | **Retry** when the output could not be read | `logs.output` (no LayerFS call: the outputs DSH keeps for its own calls) | **Loading output…**; **The call printed nothing.**; **Truncated: …** |
 
 On a phone the call detail is a full-height sheet: it takes the pane, the head's controls

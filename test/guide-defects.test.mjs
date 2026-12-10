@@ -81,6 +81,8 @@ test('10: a session caller filter reads without DSH\'s session- prefix', () => {
   const t = tOf(M.logsLocales.en)
   assert.equal(M.tagWords('dsh_session-ef98a1b2c3d4e5f6_', t), 'session ef98a1b2c3d4')
   assert.equal(M.tagWords('dsh_abc', t), 'session abc')
+  assert.equal(M.tagWords('claude_code_24bad03c-76f2_', t), 'claude_code_24bad03c-76f2')
+  assert.equal(M.tagWords('dsh-admin', t), 'dsh-admin')
   assert.equal(M.tagWords('other', t), 'other')
 })
 

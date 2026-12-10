@@ -21,7 +21,7 @@ import { MachineGlyph, MachinesGlyph } from './icons.tsx'
 import type { View } from './context.tsx'
 import { Inventory, creatingOn, storeLines, type StoreMenuOf } from './Inventory.tsx'
 import {
-  downReason, diskSize, gib, machineState, runsFix, runtimeOf, sandboxesOn, unreadableNamed, unreadableRecord, unreportedDiskKey,
+  downReason, diskSize, gib, machineState, otherBuildOf, otherBuildWords, runsFix, runtimeOf, sandboxesOn, unreadableNamed, unreadableRecord, unreportedDiskKey,
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { engineStart, machineBlock, hostGlyphOs, osOfView, stepReasons, type Readiness } from './needs.ts'
@@ -257,6 +257,8 @@ function MachineRow({ m, view, peeked, onPeek, onOpen, onRemoving }: {
   const block = startingNow ? null : blockedOf(m, view)
   // only the Docker Engine is not running: Start launches it, then the machine
   const engine = engineStart(m, block, osOfView(view))
+  // a worker of another LayerFS build (#92): both builds where the disk shows, its Start with this build beside them
+  const other = startingNow ? null : otherBuildOf(m, live, view.build)
   const { run, pending: localPending } = useMachineRun()
   const pending = localPending ?? (startingNow ? startup.kind : null)
   const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | 'start-build' | null>(null)
@@ -278,7 +280,9 @@ function MachineRow({ m, view, peeked, onPeek, onOpen, onRemoving }: {
         <span role="cell" className={css.fleetMemory}><MemoryCell m={m} /></span>
         <span role="cell" className={css.fleetDisk}>
           {/* a blocked machine reports no disk: why it cannot run shows here */}
-          {block ? <span className={css.cellStack}><span className={css.cellText} title={stepReasons(block, tw)}>{stepReasons(block, tw)}</span></span> : <DiskCell m={m} view={view} />}
+          {block ? <span className={css.cellStack}><span className={css.cellText} title={stepReasons(block, tw)}>{stepReasons(block, tw)}</span></span>
+            : other ? <span className={css.cellStack}><span className={css.cellText} data-other-build={m.name} title={`${tw(otherBuildWords(other))}. ${t('otherBuildFix')}`}>{tw(otherBuildWords(other))}</span></span>
+              : <DiskCell m={m} view={view} />}
         </span>
         <span role="cell" className={css.fleetHolds}><HoldsCell m={m} view={view} /></span>
         <span role="cell" className={css.fleetActions}>
@@ -314,6 +318,7 @@ function MachinePeek({ m, view, onClose, onMove, onOpen, onAddStore, storeMenu }
   const live = view.live[m.name]
   const startingNow = startup?.status === 'running'
   const reason = startingNow ? null : downReason(m, live)
+  const other = startingNow ? null : otherBuildOf(m, live, view.build)
   const attention = startingNow ? null : attentionOf(m, view)
   const block = startingNow ? null : blockedOf(m, view)
   const engine = engineStart(m, block, osOfView(view))
@@ -353,6 +358,8 @@ function MachinePeek({ m, view, onClose, onMove, onOpen, onAddStore, storeMenu }
         <div className={css.blockReason}>
           {/* the state's word, LayerFS's message as its tip; the fix button is its one action, else Run diagnostics */}
           <span className={css.blockReasonText} title={reason ?? undefined}>{unreadable ? t('recordUnreadable') : reason ? stateWord(machineState(m, live)) : t('needsInspect', { state: t(machineState(m, live).label ?? 'stateUnknown') })}</span>
+          {/* a worker of another build: both builds, and what its Start with this build closes (#92) */}
+          {other && <span className={css.blockReasonText} data-other-build={m.name} title={t('otherBuildFix')}>{tw(otherBuildWords(other))}</span>}
           {attention === 'danger' && !runsFix(m) && <DoctorAction api={api} t={doctorT} target="machine" name={m.name} label={doctorT('runDiagnostics')} />}
         </div>
       )}

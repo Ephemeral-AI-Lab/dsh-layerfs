@@ -472,3 +472,42 @@ test('sandbox.get and workspace.status use KEPT_READS (cleared on writes) and dr
   await Promise.all(holders)
   assert.ok(!f.log().some((argv) => argv[0] === 'sandbox' && argv[1] === 'get' && argv.includes('sb-aborted')), 'aborted queued call never spawned CLI')
 })
+
+test('a page read keeps a records answer for PAGE_KEEP_MS while the call log is followed; a change, a live section or session work reads anew', async (t) => {
+  const f = fresh()
+  let followed = true
+  const lfs = C.client({ cli: f.cli, home: f.home, followed: () => followed })
+  const count = (fam, call) => f.log().filter((argv) => argv[0] === fam && argv[1] === call).length
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  assert.ok(C.PAGE_KEEP_MS > C.KEPT_READS.get('machine.list'))
+  assert.ok(C.PAGE_KEPT_READS.has('branch.get') && !C.PAGE_KEPT_READS.has('workspace.status') && !C.PAGE_KEPT_READS.has('sandbox.get'))
+  await C.pageRead(() => lfs.machine.list())
+  t.mock.timers.tick(C.KEPT_READS.get('machine.list') + 1)
+  await C.pageRead(() => lfs.machine.list())
+  assert.equal(count('machine', 'list'), 1, 'a page read past KEPT_READS is still answered from the kept answer')
+  // session work (no page context) keeps only KEPT_READS
+  await lfs.machine.list()
+  assert.equal(count('machine', 'list'), 2, 'a read outside a page asks again')
+  t.mock.timers.tick(C.PAGE_KEEP_MS)
+  await C.pageRead(() => lfs.machine.list())
+  assert.equal(count('machine', 'list'), 3, 'PAGE_KEEP_MS bounds it')
+  // a change seen in the call log (or any write through the client) clears it at once
+  const generation = lfs.generation
+  lfs.forget()
+  assert.ok(lfs.generation > generation, 'forget moves the generation')
+  await C.pageRead(() => lfs.machine.list())
+  assert.equal(count('machine', 'list'), 4, 'forget drops the kept answer')
+  await lfs.sandbox.create('s/p', 'sb-page')
+  await C.pageRead(() => lfs.machine.list())
+  assert.equal(count('machine', 'list'), 5, 'a write drops it')
+  // a live section is never kept past KEPT_READS
+  await C.pageRead(() => lfs.machine.get('m', { with: ['live'] }))
+  t.mock.timers.tick(C.KEPT_READS.get('machine.get') + 1)
+  await C.pageRead(() => lfs.machine.get('m', { with: ['live'] }))
+  assert.equal(count('machine', 'get'), 2, 'machine get --with live asks again')
+  // not followed (no call log): nothing tells the host of a change, so the page keep is off
+  followed = false
+  t.mock.timers.tick(C.KEPT_READS.get('machine.list') + 1)
+  await C.pageRead(() => lfs.machine.list())
+  assert.equal(count('machine', 'list'), 6, 'without the call log a page read keeps only KEPT_READS')
+})

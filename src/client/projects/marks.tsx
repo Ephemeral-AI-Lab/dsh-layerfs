@@ -1,16 +1,15 @@
 /**
  * A project's marks, borrowed from Home's project table: its Store's kind
- * (SQLite or PostgreSQL) and the machine it runs on. A PostgreSQL Store can be
- * attached to several machines: the first one's mark shows with "+N", and the
- * tip names every machine.
+ * (SQLite or PostgreSQL) and the machines it runs on. The sidebar row no
+ * longer paints them (DSH's rows carry no such marks): they are words in the
+ * row's tip, and glyphs in Manage sidebar's table.
  */
 import type { ReactNode } from 'react'
 import { relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
 import { isHostName } from '../../shared/host-machine.ts'
-import { MachineGlyph, StoreKindGlyph } from '../machines/icons.tsx'
+import { MachineGlyph } from '../machines/icons.tsx'
 import type { ProjectItem } from './ProjectList.tsx'
 import type { ListT } from './list-locale.ts'
-import css from './list.module.css'
 
 /** The host computer's OS as `/api/storage` reports it. */
 export type HostOs = 'macos' | 'linux' | 'windows' | 'other' | undefined
@@ -40,16 +39,6 @@ export function marksTip(item: ProjectItem, ctx: MarkContext): string {
   return item.runsOn.length
     ? ctx.t('marksTip', { store, kind, machines: item.runsOn.map((m) => machineLabel(m, ctx)).join(', ') })
     : ctx.t('marksTipStore', { store, kind })
-}
-
-/** The sidebar row's trailing marks: Store kind, first machine and "+N". */
-export function ProjectMarks({ item, ctx }: { item: ProjectItem, ctx: MarkContext }): ReactNode {
-  const [first, ...rest] = item.runsOn
-  return <span className={css.marks} data-project-marks="">
-    <StoreKindGlyph kind={storeKind(item)} size={13} />
-    {first ? <MachineMark machine={first} ctx={ctx} size={13} /> : null}
-    {rest.length ? <span className={css.moreMachines}>{ctx.t('moreMachines', { n: rest.length })}</span> : null}
-  </span>
 }
 
 /** "2 h ago" in the list's words. */

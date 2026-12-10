@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { downReason, sandboxProjects, workerDown, type AvailableView, type MachineInfo, type MachineSandbox, type SandboxMount } from '../machines/model.ts'
+import { downReason, otherBuildOf, sandboxProjects, workerDown, type AvailableView, type MachineInfo, type MachineSandbox, type SandboxMount } from '../machines/model.ts'
 import { machineBlock } from '../machines/needs.ts'
 import { usePressGuard } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
@@ -16,13 +16,21 @@ export type Place = (machine: string | null | undefined) => string
 export const SIZE_POLL_MS = 3000
 
 /** A Store's trouble, short; `detail` is LayerFS's full words, `restart` the machine whose worker would fix it, `store` the broken Store whose fix is the one action. */
-export type Trouble = RowSignal & { detail?: string, restart?: MachineInfo, store?: StoreRow, repair?: { machine: string, record: MachineInfo | null } }
+/** `other`: the machine's worker is of another LayerFS build (#92), so `restart` is a person's Start with this build behind its confirm. */
+export type Trouble = RowSignal & { detail?: string, restart?: MachineInfo, other?: boolean, store?: StoreRow, repair?: { machine: string, record: MachineInfo | null } }
+
+/** "Worker <x>, dsh's CLI <y>. …" for a machine whose worker is of another build. */
+export const buildsText = (b: { worker: string | null, cli: string | null }, t: StorageT): string =>
+  t('ovBuilds', { worker: b.worker ?? t('ovBuildUnknown'), cli: b.cli ?? t('ovBuildUnknown') })
 
 export function storeTrouble(s: StoreRow, view: StorageView, t: StorageT, place: Place, fleet?: AvailableView | null): Trouble | null {
   // its machine's worker does not answer: say that, and offer the fix, instead of LayerFS's long refusal
   const host = s.kind === 'sqlite' ? fleet?.machines.find((m) => m.name === s.machine) : undefined
   // its machine cannot run here at all (Docker quit, Lima removed): say so; a restart would only fail
   if (host && fleet && machineBlock(host, fleet)) return { state: 'warning', reason: t('machineUnavailable', { machine: place(host.name) }) }
+  // its machine's worker is of another LayerFS build (#92): say so with both builds, not "not answering"
+  const other = host ? otherBuildOf(host, fleet?.live[host.name], fleet?.build) : null
+  if (host && other) return { state: 'error', reason: t('ovStoreOtherBuild', { machine: place(host.name) }), detail: buildsText(other, t), restart: host, other: true }
   if (host && workerDown(host, fleet?.live[host.name])) {
     return { state: 'error', reason: t('ovStoreWorkerDown', { machine: place(host.name) }), detail: downReason(host, fleet?.live[host.name]) ?? undefined, restart: host }
   }
@@ -48,21 +56,22 @@ export function storeTrouble(s: StoreRow, view: StorageView, t: StorageT, place:
 
 /** A trouble's one action: Restart worker, else the broken Store's fix where Center runs it. */
 export function troubleAction(trouble: Trouble | null, t: StorageT, onRestart?: (m: MachineInfo) => Promise<unknown>): ReactNode {
-  if (trouble?.restart && onRestart) return <RestartButton m={trouble.restart} t={t} onRestart={onRestart} />
+  if (trouble?.restart && onRestart) return <RestartButton m={trouble.restart} t={t} onRestart={onRestart} other={trouble.other} />
   if (trouble?.repair) return <MachineRepair machine={trouble.repair.machine} record={trouble.repair.record} t={t} />
   return trouble?.store ? <StoreFixAction store={trouble.store} t={t} /> : undefined
 }
 
 /** Restart <machine>'s worker inside a signal's hover card (a press that names the machine it starts): busy while it runs, LayerFS's refusal as its tooltip. */
-export function RestartButton({ m, t, onRestart }: { m: MachineInfo, t: StorageT, onRestart: (m: MachineInfo) => Promise<unknown> }): ReactNode {
+/** `other`: a worker of another build, whose start is Start with this build (`onRestart` opens its confirm). */
+export function RestartButton({ m, t, onRestart, other }: { m: MachineInfo, t: StorageT, onRestart: (m: MachineInfo) => Promise<unknown>, other?: boolean | undefined }): ReactNode {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // click safety (UI pass 3 F6): keyed to this machine, dropped while the card has just appeared or changed under the pointer
   const guard = usePressGuard(`restart:${m.name}:${m.state}:${m.reason ?? ''}`)
   return (
-    <Button variant="outline" size="sm" disabled={busy || guard.settling} aria-disabled={guard.settling || undefined} title={failed ?? t('ovRestartWorkerTitle', { machine: m.name })} data-machine={m.name}
+    <Button variant="outline" size="sm" disabled={busy || guard.settling} aria-disabled={guard.settling || undefined} title={failed ?? t(other ? 'ovStartWithBuildTitle' : 'ovRestartWorkerTitle', { machine: m.name })} data-machine={m.name}
       onClick={guard(() => { setBusy(true); setFailed(null); void onRestart(m).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e))).finally(() => setBusy(false)) })}>
-      {busy ? t('ovRestarting') : failed ? t('ovRestartFailed') : t('ovRestartWorker', { machine: m.name })}
+      {busy ? t('ovRestarting') : failed ? t('ovRestartFailed') : t(other ? 'ovStartWithBuild' : 'ovRestartWorker', { machine: m.name })}
     </Button>
   )
 }
