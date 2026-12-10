@@ -76,7 +76,7 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
     ? <Configure api={api} t={t} tl={tl} project={request.project} back={back} returned={request.returned} onBusy={setBusy} />
     : request.mode === 'pick'
       ? <Pick api={api} t={t} tl={tl} />
-      : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} returned={request.returned} onBusy={setBusy} />
+      : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} returned={request.returned} session={request.session} onBusy={setBusy} />
   const title = request.mode === 'configure' ? request.project.name ?? request.project.key.split('/')[1] ?? request.project.key
     : request.mode === 'pick' ? t('pickTitle') : request.mode === 'import' ? t('importTitle') : t('newTitle')
   return <Modal open headless onClose={close} title={title} className={clsx(css.dialog, request.mode !== 'pick' && css.narrow)}>
@@ -304,7 +304,7 @@ const hostWordKey = (os?: string): 'hostMac' | 'hostPc' | 'hostLinux' => (os ===
  * Create runs the steps and opens a session. `startFromFolder` opens it on a
  * folder (Import a folder).
  */
-function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: LayerfsApi, t: SetupT, startFromFolder: boolean, back?: DialogRequest | undefined, returned?: Returned | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+function Create({ api, t, startFromFolder, back, returned, session, onBusy }: { api: LayerfsApi, t: SetupT, startFromFolder: boolean, back?: DialogRequest | undefined, returned?: Returned | undefined, session?: string | undefined, onBusy: (busy: boolean) => void }): ReactNode {
   // back from New machine: the entries as they were, the new machine chosen for the Store kind it was picked for
   const draft = returned?.restore as CreateDraft | undefined
   const made = returned?.machine ?? null
@@ -364,7 +364,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   const picked = choice ?? auto.choice
   const existing = picked.kind === 'existing' ? stores.find((s) => s.name === picked.store) ?? null : null
   const kind: StoreKind = existing ? (existing.kind === 'postgresql' ? 'postgresql' : 'sqlite') : picked.kind === 'pg' ? 'postgresql' : 'sqlite'
-  leaving = () => ({ request: { mode: startFromFolder ? 'import' : 'new', back },
+  leaving = () => ({ request: { mode: startFromFolder ? 'import' : 'new', back, session },
     restore: { name, nameTyped, from, source, choice, storeName, url, pgUser, pgPassword, sqliteMachine, pgChoice, pgAdds, machineFor: kind } satisfies CreateDraft })
   const creatingStore = !existing
   const machines = machinesFor(data, kind)
@@ -487,7 +487,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       const step = list[i]!.step
       mark(i, 'running')
       try {
-        if (step.id === 'open') await api.openProjectSession(key, undefined, undefined, step.machine)
+        if (step.id === 'open') await api.openProjectSession(key, undefined, undefined, step.machine, session)
         else await runStep(api, p, step, setInitJob)
         mark(i, 'done')
         // the Store is this person's last used once the project is in it

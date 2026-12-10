@@ -319,12 +319,13 @@ export function apply(ctx: Context): void {
     })
 
     // A project session runs `layerfs` and only it does: a pick from the New
-    // Session row's preset chip (or DSH re-applying its default) that puts a
-    // blank session on the wrong side of that rule is moved back (DSH offers no
-    // per-session roster filter).
+    // Session row's preset chip that puts a blank session on the wrong side of
+    // that rule is moved back (DSH offers no per-session roster filter). A placed
+    // draft that DSH reuses for a plain New Session (under its default preset)
+    // leaves its project instead (presetChanged).
     ctx.on('agent-preset/selected' as any, (sessionId: any, preset: string) => {
       const agent = (ctx.get('agents' as never) as any)?.get?.(sessionId)
-      if (agent) queueMicrotask(() => { void (preset === 'layerfs' ? sessions.enforceFolderPreset(agent) : sessions.keepProjectPreset(agent)).catch(() => {}) })
+      if (agent) queueMicrotask(() => { void (preset === 'layerfs' ? sessions.enforceFolderPreset(agent) : sessions.presetChanged(agent)).catch(() => {}) })
     })
 
     ctx.on('agent/pre-step', async (payload: any, next: () => Promise<any>) => {

@@ -233,3 +233,110 @@ test('Restore\'s words name a session Branch by its short id', () => {
   assert.equal(shortBranch('dsh.e48821909a1d46fe94a1c994ddca644a', t), 'Session e488219')
   assert.equal(shortBranch('main', t), 'main')
 })
+
+// ---- review fixes (2026-12-11, rev-host) ----
+
+test('fail safe moves only out of a scratch folder dsh made for one session: a picked folder keeps its plain forks', async () => {
+  const f = fixture()
+  // the person picked a folder of their own as p's scratch; a plain session there is forked
+  const picked = join(f.dir, 'work')
+  mkdirSync(picked, { recursive: true })
+  f.state().sessions.p.scratch = picked
+  const agent = f.forkOf('plain', 6)
+  agent.session.snapshotEvents(0, 1)[0].time = 1 // not a copy of p
+  f.cwd.set('plain', picked)
+  assert.equal(await f.s.adoptFork(agent), false)
+  assert.deepEqual(f.moved, [], 'a fork in a folder the person picked stays where DSH put it')
+  // the Scratch workspace's own folder is no session's either
+  const scratchWs = f.forkOf('ws', 6)
+  scratchWs.session.snapshotEvents(0, 1)[0].time = 1
+  f.cwd.set('ws', join(f.dir, 'scratch'))
+  assert.equal(await f.s.adoptFork(scratchWs), false)
+  assert.deepEqual(f.moved, [])
+})
+
+test('a first message sent while a fork is being matched waits for the match (adoption runs in the session lane)', async () => {
+  const f = fixture()
+  const agent = f.forkOf('c', 6)
+  let release
+  const gate = new Promise((r) => { release = r })
+  const match = f.s.forkParentOf.bind(f.s)
+  f.s.forkParentOf = async (session) => { await gate; return match(session) }
+  const bound = f.s.bindAgent(agent, 'create')
+  // pre-step settles the session's lane before it resolves the place
+  const place = f.s.settled('c').then(() => f.s.placeOf(agent.session).kind)
+  release()
+  assert.equal(await place, 'project')
+  await bound
+})
+
+test('Restore to here is refused while the conversation runs a turn; Fork from an ended turn is not', async () => {
+  const f = fixture()
+  f.s.validateExecutionIdentity = async () => {}
+  f.parentEvents.push({ type: 'turn/start', seq: 10, time: 3000, data: { turn: 3 } })
+  await assert.rejects(f.s.restore('p', hex('a')), (e) => e.code === 'Busy')
+  assert.equal(f.state().sessions.p.branch, 'dsh.p', 'the Branch did not move')
+  assert.equal(f.s.turnRunning('p'), true)
+  f.parentEvents.push({ type: 'turn/end', seq: 11, time: 3001, data: { turn: 3 } })
+  assert.equal(f.s.turnRunning('p'), false)
+})
+
+test('a placed draft that DSH reuses for a plain New Session leaves its project; a fork or a bound session keeps it', async () => {
+  const f = fixture()
+  const chosen = []
+  f.s.choose = async (id, project) => { chosen.push([id, project]) }
+  const kept = []
+  f.s.keepProjectPreset = async (agent) => { kept.push(agent.id) }
+  // a blank placed in st/app from the New Session row, never run
+  const blank = liveSession('b', [{ type: 'agent-preset/selected', seq: 0, time: 1, data: { agentPreset: 'layerfs' } }], { cwd: join(f.dir, 'scratch') })
+  f.live.set('b', blank)
+  f.state().pending.b = { project: 'st/app' }
+  await f.s.presetChanged({ id: 'b', session: blank })
+  assert.deepEqual(chosen, [['b', null]], 'DSH put its default preset on it: it is a plain session now')
+  // a Chat fork waiting for its first message keeps its placement
+  const fork = f.forkOf('c', 6)
+  await f.s.adoptFork(fork)
+  await f.s.presetChanged(fork)
+  // a bound project session keeps layerfs
+  await f.s.presetChanged({ id: 'p', session: f.live.get('p') })
+  assert.deepEqual(chosen, [['b', null]])
+  assert.deepEqual(kept, ['c', 'p'])
+})
+
+test('deleting conversations removes their Sandboxes for commands (run-<id>), never a subagent\'s parent\'s, without force', async () => {
+  const f = fixture()
+  const removed = []
+  f.ctx.layerfs.lfs = { sandbox: {
+    list: async () => ({ items: [{ sandbox: 'run-p' }, { sandbox: 'run-other' }, { sandbox: 'docs' }] }),
+    remove: async (name, options) => { removed.push([name, options ?? null]) },
+  } }
+  f.ctx.workspaceRegistry = { archiveSession: async () => {} }
+  f.state().sessions.sub = { sessionId: 'sub', kind: 'shared', parent: 'p', project: 'st/app', anchor: '', scratch: '', state: 'bound', createdAt: 0, updatedAt: 0 }
+  const recordsOf = f.ctx.get
+  f.ctx.get = (name) => name === 'layerfsRecords' ? { ...recordsOf(name), deleteSessions: async () => {} } : recordsOf(name)
+  await f.s.deleteConversation('sub')
+  assert.deepEqual(removed, [], 'a subagent shares its parent\'s Sandbox')
+  await f.s.deleteConversation('p')
+  assert.deepEqual(removed, [['run-p', null]])
+})
+
+test('removing a project closes its conversations\' Sandboxes for commands (they keep its Store daemon running), not other projects\'', async () => {
+  const f = fixture()
+  const removed = []
+  f.ctx.layerfs.lfs = {
+    sandbox: {
+      // `sandbox list --project` names every Sandbox running a daemon of the project's Store
+      list: async () => ({ items: [{ sandbox: 'run-p', stores: ['st'], workspaces: [] }, { sandbox: 'run-q', stores: ['st'], workspaces: [] }, { sandbox: 'run-mixed', stores: ['st'], workspaces: [] }, { sandbox: 'team', stores: ['st'], workspaces: [] }] }),
+      remove: async (name, options) => { removed.push([name, options?.force === true]) },
+    },
+    workspace: { list: async () => ({ items: [{ workspace: 'run-mixed:w', project: 'st/other' }] }) },
+  }
+  f.s.close = async () => {}
+  // q: a conversation of another project in the same Store; mixed: this project's conversation with another project's Workspace
+  f.state().sessions.q = { sessionId: 'q', kind: 'project', project: 'st/other', anchor: '', scratch: '', state: 'closed', createdAt: 0, updatedAt: 0 }
+  f.state().sessions.mixed = { sessionId: 'mixed', kind: 'project', project: 'st/app', anchor: '', scratch: '', state: 'closed', createdAt: 0, updatedAt: 0 }
+  const recordsOf = f.ctx.get
+  f.ctx.get = (name) => name === 'layerfsRecords' ? { ...recordsOf(name), ownedSessionIds: () => [] } : recordsOf(name)
+  await f.s.closeProject('st/app')
+  assert.deepEqual(removed, [['run-p', true]])
+})

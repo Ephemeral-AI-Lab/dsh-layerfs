@@ -19,9 +19,14 @@ export interface ProjectRef { key: string, projectId?: string | null | undefined
 export interface Returned { restore?: unknown, machine: string | null }
 
 /** `back`: the request the head's Back link returns to (the picker, when opened from it). `returned`: see {@link Returned}. */
+/**
+ * `session`: the New Session row's blank that opened New project or Import: Create and
+ * open places that blank in the new project instead of opening another one (which
+ * left the blank placed in its earlier project, for DSH to reuse later).
+ */
 export type DialogRequest =
-  | { mode: 'new', back?: DialogRequest | undefined, returned?: Returned | undefined }
-  | { mode: 'import', back?: DialogRequest | undefined, returned?: Returned | undefined }
+  | { mode: 'new', back?: DialogRequest | undefined, returned?: Returned | undefined, session?: string | undefined }
+  | { mode: 'import', back?: DialogRequest | undefined, returned?: Returned | undefined, session?: string | undefined }
   | { mode: 'pick' }
   | { mode: 'configure', project: ProjectRef, back?: DialogRequest | undefined, returned?: Returned | undefined }
 

@@ -7,11 +7,14 @@
 // Checks: GET /api/status names the installed SDK; a project session's bash has
 // $DSH_LAYERFS_SDK and a script imports it and calls LayerFS; that call is in the call
 // log as a `node` line tagged with the session; the session's skill catalog lists
-// `dsh-layerfs`, and the skill loads with its reference pages beside it.
+// `dsh-layerfs`; the conversation's Sandbox for commands ($DSH_LAYERFS_SANDBOX) is
+// created once, reused by the next turn and removed with the conversation; and the
+// skill loads with its reference pages beside it.
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { zstdDecompressSync } from 'node:zlib'
 import { openDev, runTurn } from '../tools/e2e-lib.mjs'
 
 const step = (m) => console.log(`\n== ${m}`)
@@ -29,39 +32,43 @@ const http = async (method, path, body) => {
   if (r.status < 200 || r.status >= 300) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(r.body)}`)
   return r.body
 }
-/** The server's LayerFS home: in its folder (<dev>/layerfs), the folder while it holds layerfs.json, else <folder>/home. */
-const lfsRoot = process.env.DSH_LAYERFS_FOLDER ?? join(dev, 'layerfs')
-const lfsHome = existsSync(join(lfsRoot, 'layerfs.json')) ? lfsRoot : join(lfsRoot, 'home')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const until = async (what, fn, ms = 30000) => {
   const end = Date.now() + ms
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(500) }
 }
-/** Files under `dir` (recursive) whose text contains `needle`. Symlinks (the profile links
- *  this checkout), node_modules and the LayerFS home (live mounts) are not walked. */
-const grep = (dir, needle, out = []) => {
-  let entries = []
-  try { entries = readdirSync(dir) } catch { return out }
-  for (const entry of entries) {
-    const path = join(dir, entry)
-    if (entry === 'node_modules' || path === lfsHome) continue
-    let stat; try { stat = lstatSync(path) } catch { continue }
-    if (stat.isSymbolicLink()) continue
-    if (stat.isDirectory()) grep(path, needle, out)
-    else if (stat.size < 8_000_000) { try { if (readFileSync(path, 'utf8').includes(needle)) out.push(path) } catch {} }
+/**
+ * A session's log text: DSH's own session store (stock persistence) under the dev
+ * dir's DSH_HOME, `sessions/<workspace>/<id>/session.v4.jsonl[.zstd]`, appended as
+ * one zstd frame per write (Node's zstd reads only the first: each frame is read).
+ */
+function sessionLog(sessionId) {
+  const root = join(dev, 'state', 'sessions')
+  const out = []
+  for (const folder of (() => { try { return readdirSync(root) } catch { return [] } })()) {
+    for (const name of ['session.v4.jsonl.zstd', 'session.v4.jsonl']) {
+      const path = join(root, folder, sessionId, name)
+      if (!existsSync(path)) continue
+      const bytes = readFileSync(path)
+      if (!name.endsWith('.zstd')) { out.push(bytes.toString('utf8')); continue }
+      const magic = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
+      for (let at = bytes.indexOf(magic); at >= 0;) {
+        const next = bytes.indexOf(magic, at + 4)
+        try { out.push(zstdDecompressSync(bytes.subarray(at, next < 0 ? undefined : next)).toString('utf8')) } catch { /* a magic inside a frame: read on with the next one */ }
+        at = next
+      }
+    }
   }
-  return out
+  return out.join('')
 }
 
-/** Every tool result's text in a session's native log(s) under the dev dir. */
+/** Every tool result's text in a session's log. */
 function toolOutputs(sessionId) {
   const out = []
-  for (const path of grep(dev, sessionId).filter((p) => p.endsWith('.jsonl'))) {
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      let event; try { event = JSON.parse(line) } catch { continue }
-      if (event?.type !== 'tool/result') continue
-      for (const part of event.data?.message?.content ?? []) if (part?.type === 'text') out.push(part.text)
-    }
+  for (const line of sessionLog(sessionId).split('\n')) {
+    let event; try { event = JSON.parse(line) } catch { continue }
+    if (event?.type !== 'tool/result') continue
+    for (const part of event.data?.message?.content ?? []) if (part?.type === 'text') out.push(part.text)
   }
   return out.join('\n')
 }
@@ -104,43 +111,53 @@ try {
   assert.match(text, /SDKVAR=\[file:\/\/[^\]]+bin\/sdk\.mjs\]/, 'the variable names the generated module')
   assert.match(text, /SDKOK \d+ project,branch,commit,file,sandbox,workspace/, 'the SDK answered with the six families')
 
-  step('the SDK call is a node line in the call log, tagged with the session')
+  step('the SDK call is a node line in the call log, tagged and labelled with the session')
   const listed = await until('node line', async () => {
     const page1 = await must('logs.list', { client: 'node', limit: 50 })
-    return (page1.lines ?? []).find((line) => line.argv?.[0] === 'branch' && line.argv?.[1] === 'list' && String(line.tag ?? '').includes(placed.sessionId))
+    return (page1.lines ?? []).find((line) => line.argv?.[0] === 'branch' && line.argv?.[1] === 'list' && line.dsh?.sessionId === placed.sessionId && !!line.tag)
   })
   assert.equal(listed.outcome, 'ok')
 
   step('the session catalog lists the dsh-layerfs skill')
-  const logs = grep(join(dev, 'layerfs', 'dsh', 'sessions', 'store'), placed.sessionId).filter((path) => path.endsWith('.jsonl'))
-  const catalog = logs.filter((path) => readFileSync(path, 'utf8').includes('`dsh-layerfs`:'))
-  assert.ok(catalog.length, `the session's skill catalog lists dsh-layerfs (${logs.join(', ') || 'no session log'})`)
+  // DSH's own session store keeps the log (stock persistence, docs/specs/stock-session-logs.md)
+  const context = sessionLog(placed.sessionId)
+  assert.ok(context.includes('`dsh-layerfs`:'), `the session's skill catalog lists dsh-layerfs (${context ? 'not in the log' : 'no session log'})`)
 
   step('the runtime context states the LayerFS project setting')
-  const context = logs.map((path) => readFileSync(path, 'utf8')).join('\n')
   assert.ok(context.includes('## LayerFS project session'), 'the project block is in the runtime context')
   assert.ok(context.includes(`| Project | \\"${project}\\" |`) || context.includes(`| Project | "${project}" |`), 'the Project row names the project')
   assert.ok(/Session Branch[^|]*\| \\?"dsh\./.test(context), 'the Branch row names the dsh. session Branch')
   assert.ok(context.includes('Load the `dsh-layerfs` skill'), 'it points to the skill')
 
-  step('file calls plus one Workspace per bash call: saved at once, checkpoint counts them')
+  step('file calls plus one Workspace per bash call in the conversation\'s Sandbox: saved at once, checkpoint counts them')
   const before = (await must('session.state', { sessionId: placed.sessionId })).checkpoints.filter((c) => c.kind === 'turn').length
-  const L = '"$DSH_LAYERFS_CLI"', SBX = '${DSH_LAYERFS_WS%%:*}'
+  const L = '"$DSH_LAYERFS_CLI"', P = '"$DSH_LAYERFS_PROJECT"', B = '"$DSH_LAYERFS_BRANCH"', SB = '"$DSH_LAYERFS_SANDBOX"'
+  // As the skill says: get the Sandbox, create it the first time, mount, exec, commit, unmount in one call.
+  const ensure = `${L} sandbox get ${SB} >/dev/null 2>&1 || ${L} sandbox create ${SB} --machine "$DSH_LAYERFS_MACHINE" >/dev/null || exit 1`
+  const run = (name, command, marker) => `bash: ${ensure}; ${L} workspace mount ${P} ${B} --sandbox ${SB} --name ${name} >/dev/null && ${L} workspace exec "$DSH_LAYERFS_SANDBOX:${name}" '${command}' --stream && ${L} workspace commit "$DSH_LAYERFS_SANDBOX:${name}" -m "${name}" >/dev/null && ${L} workspace unmount "$DSH_LAYERFS_SANDBOX:${name}" >/dev/null && echo ${marker} "SB=$DSH_LAYERFS_SANDBOX"`
   await runTurn(page, { message: [
     // As the skill says: a write refused by a busy Store is retried, after checking an Unknown landed nowhere.
-    `bash: for i in 1 2 3 4 5; do ${L} file read "$DSH_LAYERFS_PROJECT" "$DSH_LAYERFS_BRANCH" /policy.txt >/dev/null 2>&1 && break; printf 'policy-ok\\n' | ${L} file write "$DSH_LAYERFS_PROJECT" "$DSH_LAYERFS_BRANCH" /policy.txt -m "file write" && break; sleep $((2 + RANDOM % 4)); done`,
-    `bash: S=${SBX}; ${L} workspace mount "$S" "$DSH_LAYERFS_BRANCH" --name e2e-run >/dev/null && ${L} workspace exec "$S:e2e-run" 'mkdir -p .cache && echo c > .cache/x && cat policy.txt' --stream && ${L} workspace commit "$S:e2e-run" -m "cache" >/dev/null && ${L} workspace unmount "$S:e2e-run" >/dev/null && echo RUN-DONE`,
-  ].join('\n'), newSession: false, timeoutMs: 90000 })
+    `bash: for i in 1 2 3 4 5; do ${L} file read ${P} ${B} /policy.txt >/dev/null 2>&1 && break; printf 'policy-ok\\n' | ${L} file write ${P} ${B} /policy.txt -m "file write" && break; sleep $((2 + RANDOM % 4)); done`,
+    run('e2e-run', 'mkdir -p .cache && echo c > .cache/x && cat policy.txt', 'RUN-DONE'),
+  ].join('\n'), newSession: false, timeoutMs: 120000 })
   const outputs = toolOutputs(placed.sessionId)
   assert.match(outputs, /policy-ok\s+RUN-DONE/, 'a Workspace mounted after the file write sees it, and commits and unmounts')
+  const sandbox = /RUN-DONE SB=(run-[a-z0-9]+)/.exec(outputs)?.[1]
+  assert.ok(sandbox, 'the conversation\'s Sandbox is named run-<id>')
   const after = await until('a checkpoint for the turn', async () => {
     const turns = (await must('session.state', { sessionId: placed.sessionId })).checkpoints.filter((c) => c.kind === 'turn')
     return turns.length > before ? turns.at(-1) : null
   }, 60000)
   assert.ok(after.commit, `the checkpoint has a commit (${JSON.stringify(after.error ?? null)})`)
   assert.ok(after.changed >= 2, `the checkpoint counts the moved files (changed=${after.changed})`)
-  const sbx = await must('http', { method: 'GET', path: `/api/sandboxes/${encodeURIComponent((await must('session.state', { sessionId: placed.sessionId })).binding.sandbox)}` }).catch(() => null)
-  if (sbx?.body?.workspaces) assert.deepEqual(sbx.body.workspaces.map((w) => w.name), ['main'], 'nothing left mounted but dsh\'s Workspace')
+  const kept = await http('GET', `/api/sandboxes/${encodeURIComponent(sandbox)}`)
+  assert.deepEqual((kept.workspaces ?? []).map((w) => w.ws ?? w.workspace ?? w.name), [], 'the Sandbox stays after the turn, nothing left mounted')
+
+  step('the next turn reuses the conversation\'s Sandbox')
+  await runTurn(page, { message: run('e2e-again', 'cat .cache/x', 'AGAIN-DONE'), newSession: false, timeoutMs: 120000 })
+  assert.match(toolOutputs(placed.sessionId), new RegExp(`c\\s+AGAIN-DONE SB=${sandbox}`), 'the same Sandbox, and the committed cache is there')
+  const creates = (await must('logs.list', { limit: 1000 })).lines.filter((line) => line.argv?.[0] === 'sandbox' && line.argv?.[1] === 'create' && line.argv?.includes(sandbox))
+  assert.equal(creates.length, 1, 'created once for the conversation')
 
   step('the skill loads by name with its reference pages beside it')
   await runTurn(page, { message: 'bash: echo skill-check', newSession: false })
@@ -149,6 +166,9 @@ try {
   for (const page of ['methods/file', 'methods/workspace', 'methods/branch', 'methods/commit', 'methods/project', 'methods/sandbox', 'rules/parallel', 'rules/conflicts', 'rules/lww', 'rules/cargo']) {
     assert.ok(statSync(new URL(`../skills/dsh-layerfs/references/${page}.md`, import.meta.url)).size > 0, page)
   }
+  step('deleting the conversation removes its Sandbox')
+  await must('sessions.delete', { sessionId: placed.sessionId })
+  await until('the Sandbox is gone', async () => (await must('http', { method: 'GET', path: `/api/sandboxes/${encodeURIComponent(sandbox)}` })).status === 404, 30000)
   console.log('\nOK')
 } catch (error) {
   failed = true

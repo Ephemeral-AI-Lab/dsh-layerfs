@@ -35,6 +35,7 @@ import { HOST_MACHINE, machineRows } from '../layerfs/machine-records.ts'
 import { workspaceProjects } from '../layerfs/sandbox-records.ts'
 import { outdatedRefusal, recordOfOtherBuild } from '../layerfs/worker-build.ts'
 import { sealedHash } from '../layerfs/build.ts'
+import { sessionSandboxName } from './prompt.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
 const SCRATCH_README = `# Scratch
@@ -805,6 +806,29 @@ export class LayerfsSessions extends Service {
   }
 
   /**
+   * A preset other than `layerfs` was selected on a session (`agent-preset/selected`).
+   * On a placed draft, a blank that only a pending placement puts in a project, it
+   * means the blank is now used as a plain session: DSH's New Session reuses a
+   * workspace's blank under the default preset (the Scratch workspace's blank can be
+   * a draft placed earlier and left unused), or the person picked another preset.
+   * The draft leaves its project, so a placement nobody chose for this conversation
+   * never carries into it. Any other project session keeps `layerfs`.
+   */
+  async presetChanged(agent: any): Promise<void> {
+    if (!agent?.session) return
+    if (this.placedDraft(agent)) return await this.choose(String(agent.id), null)
+    await this.keepProjectPreset(agent)
+  }
+
+  /** A blank placed in a project and nothing more: a pending placement, no Branch or checkpoint, no history (not a fork). */
+  private placedDraft(agent: any): boolean {
+    const id = String(agent.id)
+    const pending = this.state.read().pending[id]
+    return !!pending?.project && !pending.session && !this.binding(id) && !this.checkpoints(id).length
+      && agent.session.header?.isSeeded !== true && isFresh(agent)
+  }
+
+  /**
    * The `layerfs` preset belongs to project sessions only. A blank session with
    * no project that ends up on it (picked in the New Session row, the configured
    * default, or left from a cleared project) moves to the default preset, or to
@@ -837,7 +861,8 @@ export class LayerfsSessions extends Service {
     const records = this.records
     // A DSH fork (Chat's "Branch into a new conversation", or the row's Fork) of a
     // project session becomes a project session of its own, placed like checkpoints.branch.
-    if (!strict) await this.adoptFork(agent).catch((error: any) => this.ctx.logger('layerfs').warn('session %s: fork not adopted: %s', sessionId, error?.message ?? error))
+    // In the session's lane: a first message sent while the match runs waits for it (pre-step settles the lane).
+    if (!strict) await this.lane(sessionId, () => this.adoptFork(agent)).catch((error: any) => this.ctx.logger('layerfs').warn('session %s: fork not adopted: %s', sessionId, error?.message ?? error))
     if (!this.binding(sessionId) && records.ownerOf(sessionId)) {
       const metadata = await records.readSidecar(sessionId)
       if (metadata?.bindingKind === 'shared' && metadata.sharedParent) {
@@ -971,6 +996,15 @@ export class LayerfsSessions extends Service {
       else if (current) this.save({ ...current, error: message, failure, interruption: { kind, at: Date.now() } })
       throw error
     }
+  }
+
+  /** Whether `dir` is in a scratch folder dsh made for one session other than `self` (`<state>/scratch/<session>`; the Scratch workspace's own folder is none). */
+  private privateScratchOf(dir: string, self: string): boolean {
+    const here = real(dir)
+    const anchor = real(this.scratchAnchor)
+    if (!here.startsWith(`${anchor}/`)) return false
+    const owner = here.slice(anchor.length + 1).split('/')[0]
+    return !!owner && owner !== self
   }
 
   /** `<state>/scratch/<session>`: a project session's own new scratch folder. */
@@ -1177,16 +1211,20 @@ export class LayerfsSessions extends Service {
     const last = session.snapshotEvents?.(inherited - 1, inherited)?.[0]
     if (!first || !last) return undefined
     const cwd = this.ctx.workingDirectory?.get?.(session)
-    const owners = Object.values(this.state.read().sessions).filter((b) => b.kind === 'project' && b.project && b.sessionId !== id)
+    const here = cwd ? real(cwd) : undefined
     // the source's own folder first: a fork starts in its source's working directory
-    owners.sort((a, b) => Number(!!cwd && real(b.scratch) === real(cwd)) - Number(!!cwd && real(a.scratch) === real(cwd)))
-    for (const owner of owners) {
+    // (one realpath per session, not per comparison: a home can hold thousands)
+    const owners = Object.values(this.state.read().sessions)
+      .filter((b) => b.kind === 'project' && b.project && b.sessionId !== id)
+      .map((b) => ({ b, inFolder: !!here && !!b.scratch && real(b.scratch) === here }))
+      .sort((a, b) => Number(b.inFolder) - Number(a.inFolder))
+    for (const { b: owner, inFolder } of owners) {
       const live = this.ctx.sessions.get(owner.sessionId as never) as any
       let events: readonly any[] | undefined
       if (live?.snapshotEvents) {
         if ((live.seq ?? 0) < inherited) continue
         events = [live.snapshotEvents(0, 1)[0], live.snapshotEvents(inherited - 1, inherited)[0]]
-      } else if (cwd && real(owner.scratch) === real(cwd)) {
+      } else if (inFolder) {
         const local = localPersistence(this.ctx)
         if (typeof local?.open !== 'function') continue
         const reader = await local.open(owner.sessionId, 'read').catch(() => undefined)
@@ -1217,9 +1255,11 @@ export class LayerfsSessions extends Service {
     const parent = await this.forkParentOf(session)
     const parentBinding = parent ? this.binding(parent) : undefined
     if (!parent || !parentBinding?.project) {
+      // Only a scratch folder dsh made for one session (`<state>/scratch/<session>`) is
+      // that session's alone. A folder the person picked as scratch is a folder like
+      // any other, possibly a workspace of plain sessions: their forks stay in it.
       const cwd = this.ctx.workingDirectory?.get?.(session)
-      const scratchOf = cwd ? Object.values(this.state.read().sessions).find((b) => b.sessionId !== id && b.scratch && real(b.scratch) === real(cwd)) : undefined
-      if (scratchOf) await this.moveTo(agent, this.scratchFor(id))
+      if (cwd && this.privateScratchOf(cwd, id)) await this.moveTo(agent, this.scratchFor(id))
       return false
     }
     const project = parentBinding.project
@@ -1310,6 +1350,9 @@ export class LayerfsSessions extends Service {
         return { sessionId, kind: 'project', project: pending.project, anchor: this.anchorOf(pending.project), scratch: '', state: 'closed', createdAt: Date.now(), updatedAt: Date.now() } as Binding
       }
       if (!binding || binding.kind !== 'project' || !binding.project || !binding.branch) throw new CliError('InvalidInput', 'This session has no LayerFS Branch')
+      // A running turn keeps writing (its Workspaces commit to the old Branch, its next
+      // calls to the new one) and ends with a checkpoint of whatever that mixes.
+      if (this.turnRunning(sessionId)) throw new CliError('Busy', 'This conversation is running a turn. Stop it, then restore.')
       await this.validateExecutionIdentity(sessionId)
       const target = this.checkpoints(sessionId).find((c) => c.commit === commit)
       if (!target) throw new CliError('NotFound', 'No such checkpoint in this session')
@@ -1361,6 +1404,21 @@ export class LayerfsSessions extends Service {
       if (from === 'main' || exists(error)) throw error
       return { from: 'main', answer: await this.lfs.branch.fork(project, branch, 'main', { at: commit }) }
     }
+  }
+
+  /** Whether the session's live log has a turn open (started, not ended). */
+  turnRunning(sessionId: string): boolean {
+    const session = this.ctx.sessions.get(sessionId as never) as any
+    if (!session) return false
+    const agents = this.ctx.get?.('agents' as never) as any
+    const boundary = typeof agents?.turnBoundaryOf === 'function' ? agents.turnBoundaryOf(session) : undefined
+    if (boundary && 'openTurnStartSeq' in boundary) return boundary.openTurnStartSeq !== null && boundary.openTurnStartSeq !== undefined
+    let open = false
+    for (const e of session.snapshotEvents?.(0) ?? []) {
+      if (e?.type === 'turn/start') open = true
+      else if (e?.type === 'turn/end') open = false
+    }
+    return open
   }
 
   private lastTurn(sessionId: string): number {
@@ -1605,13 +1663,22 @@ export class LayerfsSessions extends Service {
     // Records layout 4: `--project` lists every Sandbox running a daemon of the project's Store,
     // other projects' sessions included, so only a Sandbox whose Workspaces all come from this
     // project (`workspace list --detail` names each one's) is removed.
+    // The Sandboxes for commands of this project's conversations (`run-<id>`, $DSH_LAYERFS_SANDBOX)
+    // keep the Store's daemon running after their Workspaces are unmounted, and LayerFS
+    // refuses the removal while one runs (`Busy`): they go too, empty or holding only this
+    // project's Workspaces.
+    const conversations = new Set<string>()
+    for (const b of Object.values(this.state.read().sessions)) if (b.project === project && b.kind === 'project') conversations.add(sessionSandboxName(b.sessionId))
+    for (const id of this.records.ownedSessionIds(project)) conversations.add(sessionSandboxName(id))
     const listed = await pages((paging) => this.lfs.sandbox.list({ project, ...paging })).catch(() => [] as any[])
-    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && s.sandbox.startsWith('dsh-'))
+    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && (s.sandbox.startsWith('dsh-') || conversations.has(s.sandbox)))
     if (!sessionBoxes.length) return
     const named = await workspaceProjects(this.lfs)
     for (const s of sessionBoxes) {
       const own = [...named].filter(([ws]) => ws.startsWith(`${s.sandbox}:`))
-      const ours = typeof s.project === 'string' ? s.project === project : own.length > 0 && own.every(([, p]) => p === project)
+      const ours = typeof s.project === 'string' ? s.project === project
+        : conversations.has(s.sandbox) ? own.every(([, p]) => p === project)
+          : own.length > 0 && own.every(([, p]) => p === project)
       if (ours) await this.lfs.sandbox.remove(s.sandbox, { force: true }).catch(() => {})
     }
   }
@@ -1814,6 +1881,7 @@ export class LayerfsSessions extends Service {
       if (binding?.kind === 'project' && binding.sandbox) await this.lfs.sandbox.remove(binding.sandbox, { force: true }).catch(() => {})
       this.store?.forget(id)
     }
+    await this.removeConversationSandboxes(ids.filter((id) => this.binding(id)?.kind !== 'shared'))
     const records = this.records
     await records.deleteSessions(ids)
     this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id]; this.checkpointCache.delete(id) } })
@@ -1821,6 +1889,23 @@ export class LayerfsSessions extends Service {
     for (const id of ids) this.ctx.layerfs.emit('layerfs-session', { sessionId: id, deleted: true })
     for (const project of new Set(targets.map((t) => t.project))) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
     return ids
+  }
+
+  /**
+   * The Sandboxes for commands (`$DSH_LAYERFS_SANDBOX`, {@link sessionSandboxName}) of
+   * deleted conversations: kept for a conversation's whole life, so they go with it.
+   * One listing finds which exist; each goes without `force`, so a Workspace still
+   * mounted there (uncommitted work) keeps its Sandbox. A refusal or a failed read
+   * leaves them (the Sandboxes page still lists them).
+   */
+  private async removeConversationSandboxes(ids: readonly string[]): Promise<void> {
+    if (!ids.length) return
+    const wanted = new Set(ids.map(sessionSandboxName))
+    const listed = await pages((paging) => this.lfs.sandbox.list(paging)).catch(() => [] as any[])
+    for (const row of listed) {
+      const name = typeof row?.sandbox === 'string' ? row.sandbox : undefined
+      if (name && wanted.has(name)) await this.lfs.sandbox.remove(name).catch((error: any) => this.ctx.logger('layerfs').warn('delete: Sandbox %s kept: %s', name, error?.message ?? error))
+    }
   }
 
   /** Removal invalidates execution, not conversation ownership or checkpoints. */

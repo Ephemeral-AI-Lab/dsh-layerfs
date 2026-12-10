@@ -33,3 +33,13 @@ test('a bound session writes only its own Store, Sandbox and machine in the Laye
       assert.ok(statSync(root).isDirectory(), `only directories are granted (DSH refuses file roots): ${root}`)
   } finally { rmSync(home, { recursive: true, force: true }) }
 })
+
+test('a home where no Sandbox was ever made still grants the Sandbox records folder to a session that creates one (first exec was refused EPERM)', () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-policy-fresh-'))
+  try {
+    for (const dir of ['store/mine', `machine/${HOST}`]) mkdirSync(join(home, dir), { recursive: true })
+    assert.deepEqual(sessionHomeRoots(home, { project: 'mine/app', machine: HOST }, { createSandboxes: true }),
+      [join(home, 'store/mine'), join(home, 'sandbox'), join(home, `machine/${HOST}`)])
+    assert.ok(statSync(join(home, 'sandbox')).isDirectory())
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
