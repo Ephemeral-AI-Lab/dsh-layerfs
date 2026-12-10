@@ -391,9 +391,16 @@ function Pending({ t, width = 56 }: { t: StorageT, width?: number }): ReactNode 
   return <span className={css.pending} style={{ width }} role="img" aria-label={t('ptReadingCell')} />
 }
 
-/** The row's and Peek's chip: how many of its Workspaces are in running Sandboxes, named as Workspaces (not agent sessions). */
-function workspacesRunning(n: number, t: StorageT): string {
-  return n === 1 ? t('ptWorkspacesRunningOne') : t('ptWorkspacesRunningN', { n: String(n) })
+/** The row's and Peek's live chips, green and short: its Workspaces in running Sandboxes, and its agent sessions active now; each tip says which. */
+function LiveChips({ running, active, t }: { running: number, active: number, t: StorageT }): ReactNode {
+  return (
+    <>
+      {running ? <StateChip tone="success" fill label={running === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: running })}
+        title={running === 1 ? t('ptWorkspacesRunningOne') : t('ptWorkspacesRunningN', { n: String(running) })} data-live="workspaces" /> : null}
+      {active ? <StateChip tone="success" fill label={active === 1 ? t('ptAgentsOne') : t('ptAgentsN', { n: String(active) })}
+        title={active === 1 ? t('ptAgentsActiveOne') : t('ptAgentsActiveN', { n: String(active) })} data-live="agents" /> : null}
+    </>
+  )
 }
 
 /** The Workspace a row's chip opens: its only one, else its only running one; several: none (the Peek lists them). */
@@ -460,7 +467,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
           <span className={css.main}>
             <span className={css.nameLine}>
               <button type="button" className={css.name} data-flip-open={`project:${key}`} onClick={openProject} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
-              {running ? <StateChip tone="success" fill label={workspacesRunning(running, t)} /> : null}
+              <LiveChips running={running} active={active} t={t} />
               {trouble ? (
                 <span data-signal>
                   <Signal dot state={trouble.state} title={trouble.reason} detail={trouble.detail}
@@ -645,6 +652,7 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
   const [failed, setFailed] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const running = mounts.filter((m) => sandboxRuns(m.sandbox)).length
+  const peekActive = sessions.filter((x) => x.local && x.executionState === 'active').length
   const lastSession = lastSessionOf(r.sessions)
   const at = p.last?.time ?? null
   const updated = lastSession !== null && (at === null || lastSession >= at) ? lastSession : at ?? p.created ?? null
@@ -671,7 +679,7 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
     <Peek label={p.name} title={p.name} icon={<LayerfsGlyph size={20} />} iconTone={trouble?.state === 'error' ? 'danger' : 'accent'} closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={key}
       data={{ 'data-project-peek': key }}
       state={trouble ? <StateChip tone={trouble.state === 'error' ? 'danger' : 'warning'} fill={trouble.state === 'error'} dot label={trouble.reason} />
-        : running ? <StateChip tone="success" fill label={workspacesRunning(running, t)} /> : null}
+        : running || peekActive ? <span className={css.liveChips}><LiveChips running={running} active={peekActive} t={t} /></span> : null}
       sub={<><StoreGlyph kind={store.kind} size={12} /><span>{store.name}</span>{machine ? <span>· {machine.label}</span> : null}</>}
       actions={(
         <>

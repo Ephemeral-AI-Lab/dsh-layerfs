@@ -643,3 +643,10 @@
     margin-left: 0;
   }
 }
+
+/* The Peek's live chips (Workspaces running, agents active), side by side. */
+.liveChips {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
