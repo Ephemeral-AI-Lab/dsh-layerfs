@@ -74,6 +74,11 @@ test('nextOwn: after an unmount, the nearest own Workspace (later first), never 
   assert.equal(C.nextOwn([], 'x', () => true), null)
 })
 
+test('emptyPaneKind: with Workspaces listed and none chosen the pane asks for a pick, not "none mounted"', () => {
+  assert.equal(C.emptyPaneKind(1), 'pick')
+  assert.equal(C.emptyPaneKind(0), 'none')
+})
+
 test('withCreating: a Sandbox being made shows at once as a Starting… place ahead of the rest, once listed it is not doubled', () => {
   const places = [{ sandbox: 'old', machine: 'docker', host: false, state: 'ready', workspaces: [] }]
   const shown = C.withCreating(places, ['fresh', 'old'], 'docker')

@@ -26,7 +26,7 @@ import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
 import { sessionBranchName } from './branch-label.ts'
 import { laneColor } from './lanes.ts'
-import { ADMIN_CALLER, nextOwn, ownMount } from './mount-choice.ts'
+import { ADMIN_CALLER, emptyPaneKind, nextOwn, ownMount } from './mount-choice.ts'
 import type { Translate } from './locale.ts'
 import {
   agentTree, buildSandboxMap, isQuietCall, isSessionWorkspace, mergeCalls, mountPlaces, stateWords,
@@ -320,6 +320,7 @@ export interface MountsViewProps {
   /** What a Sandbox with no Workspace shows under its heading (kept by `keepEmpty`). */
   placeEmpty?: (sandbox: string) => ReactNode
   /** The pane while no Workspace is chosen (every Sandbox listed is empty). */
+  /** The pane when no Workspace is mounted at all. */
   emptyPane?: ReactNode
   /** A Sandbox's name in words when the page knows a better one (a session's title); the raw name is its tooltip. */
   placeName?: (sandbox: string) => string | undefined
@@ -564,7 +565,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
             <section className={css.pane} role="tabpanel" aria-label={current.ws.name} data-ws-pane={current.ws.id}>
               <div className={css.paneFill}>{renderPane(current)}</div>
             </section>
-          ) : <section className={css.pane} data-ws-pane-empty>{emptyPane ?? <p className={css.paneEmpty}>{t('wsPickOne')}</p>}</section>}
+          ) : <section className={css.pane} data-ws-pane-empty>{/* `emptyPane` says there is none; with Workspaces listed and none chosen (after an unmount), the person picks one */}{(emptyPaneKind(all.length) === 'none' ? emptyPane : null) ?? <p className={css.paneEmpty}>{t('wsPickOne')}</p>}</section>}
         </div>
       )}
     </div>

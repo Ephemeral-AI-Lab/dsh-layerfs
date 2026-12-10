@@ -43,3 +43,11 @@ export function withCreating(places: readonly MountPlace[], creating: readonly s
   const here = new Set(places.map((p) => p.sandbox))
   return [...creating.filter((name) => !here.has(name)).map((name): MountPlace => ({ sandbox: name, machine, host: false, state: 'busy', workspaces: [] })), ...places]
 }
+
+/**
+ * What an empty pane says: `none` (nothing mounted: the list's own empty words) or `pick` (Workspaces listed, none
+ * chosen, as after unmounting the person's last own one; it said "No Workspaces mounted yet" beside another's, 2026-12-11).
+ */
+export function emptyPaneKind(listed: number): 'none' | 'pick' {
+  return listed > 0 ? 'pick' : 'none'
+}
