@@ -15,7 +15,7 @@ import { useQuery } from '../../files/use-query.ts'
 import { MachineGlyph, StoreKindGlyph } from '../../machines/icons.tsx'
 import { LayerfsGlyph } from '../../overview/glyph.tsx'
 import { messageOf, NAME, type ProjectInitJob, type ProjectRow } from '../../picker/NewProjectForm.tsx'
-import { slugify } from '../../picker/location.ts'
+import { lastStore, rememberStore, slugify } from '../../picker/location.ts'
 import { pickFolderHere } from '../../picker/host-picker.ts'
 import { useHostEvents } from '../../storage/hooks.ts'
 import { hasPgUrlLogin, isLinuxLocalhostUrl, PgLocalhostNotice, replaceLocalhostWithIpv4 } from '../../storage/pg-fields.tsx'
@@ -31,7 +31,7 @@ import { sidebarHidden } from '../recent.ts'
 import { formatSessionFailure, pgStoreFailure } from '../session-failure.ts'
 import { setupStateWord, type SetupT } from './locale.ts'
 import type { MachinePlatformInfo } from '../../machines/model.ts'
-import { createSteps, defaultMachine, machinesFor, needsStart, pgLoginProblem, pickable, resolveNewStoreName, stoppedOf, tileBlocks, lastUsedStore, defaultStoreChoice, type StoreChoice, type CreatePlan, type PgLogin, type PgLoginProblem, type Step, type StoreKind, isRunning, type Machine, type TileBlock } from './model.ts'
+import { createSteps, defaultMachine, machinesFor, needsStart, pgLoginProblem, pickable, resolveNewStoreName, stoppedOf, tileBlocks, lastUsedStore, defaultStoreChoice, machineAfterChoice, type StoreChoice, type CreatePlan, type PgLogin, type PgLoginProblem, type Step, type StoreKind, isRunning, type Machine, type TileBlock } from './model.ts'
 import { pgDefaultMachine, pgPlaceable } from '../../storage/model.ts'
 import { machineNote, StartFirst, type LocationWords } from './MachineTiles.tsx'
 import { capChecked, capWith, CheckGrid, ChoiceList, ChoiceTile, ListFoot, MachineGrid, machineOrder, machineTileParts, TILE_CAP, TileActions, TileGrid, type ListGroup } from './Tiles.tsx'
@@ -375,7 +375,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   // otherwise show it as a tile, call its name taken and rename the new Store under the running steps
   const making = steps !== null && !error && !failure ? shown?.newStore?.name : undefined
   const stores = (data?.stores ?? []).filter((s) => s.name !== making)
-  const last = lastUsedStore(recent.data?.projects ?? [], stores)
+  const last = lastUsedStore(lastStore(), stores)
   const auto = defaultStoreChoice(last, storeUsable)
   const picked = choice ?? auto.choice
   const existing = picked.kind === 'existing' ? stores.find((s) => s.name === picked.store) ?? null : null
@@ -490,10 +490,11 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     ...(importing && source.trim() ? { source: source.trim() } : {}),
   })
 
-  const create = async () => {
+  // `open`: open a session at the end (Create and open); without it the project page opens, and no session is made
+  const create = async (open = true) => {
     if (!valid || running) return
     const p = plan()
-    const list = createSteps(p, data).map((step) => ({ step, state: 'pending' as const }))
+    const list = createSteps(p, data).filter((step) => open || step.id !== 'open').map((step) => ({ step, state: 'pending' as const }))
     setShown(p); setError(null); setFailure(null); setSteps(list); setInitJob(null)
     pane.current?.scrollTo({ top: 0 })
     const mark = (i: number, state: StepState['state']) => setSteps((had) => had?.map((s, j) => (j === i ? { ...s, state } : s)) ?? null)
@@ -505,6 +506,8 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
         if (step.id === 'open') await api.openProjectSession(key, undefined, undefined, step.machine)
         else await runStep(api, p, step, setInitJob)
         mark(i, 'done')
+        // the Store is this person's last used once the project is in it
+        if (step.id === 'init') rememberStore(p.store?.name ?? p.newStore!.name)
       } catch (e) {
         mark(i, 'failed')
         setFailure({ step, error: e })
@@ -514,10 +517,11 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     }
     onBusy(false)
     projectDialog.close()
+    if (!open) openStorage(api, `project:${key}`)
   }
 
   const choose = (next: StoreChoice) => {
-    setChoice(next); setStoreName(null); setPgChoice(null); setPgAdds([]); setSqliteMachine(null)
+    setChoice(next); setStoreName(null); setPgChoice(null); setPgAdds([]); setSqliteMachine(machineAfterChoice(next, kind, chosenSqlite))
     // a new Store's panel opens under the tiles: bring it into view
     if (next.kind !== 'existing') requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
@@ -568,7 +572,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   const countWords = (s: StoreRow) => { const n = s.projectsCount ?? s.projects.length; return n === 1 ? t('oneProject') : t('projects', { n }) }
   const storeNote = (s: StoreRow) => storeKindOf(s) === 'postgresql'
     ? `${s.postgresql?.target ?? ''}${s.name === last?.name ? ` · ${t('lastUsedNote')}` : ''}`
-    : [machineWord(s.machine ?? ''), s.name === last?.name ? t('lastUsedNote') : (s.projectsCount ?? s.projects.length) ? countWords(s) : null].filter(Boolean).join(' · ')
+    : [machineWord(s.machine ?? ''), countWords(s), s.name === last?.name ? t('lastUsedNote') : null].filter(Boolean).join(' · ')
   const mlist = kind === 'sqlite' ? machines : offered
   const mcurrent = existing?.machine ?? null
   const mfallback = !existing ? fallback : null
@@ -623,13 +627,14 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       sub={t('forProject', { name: slug || t('notNamed') })} onPick={(m) => { setSqliteMachine(m); back() }} onBack={back} />
   }
 
+  // Create (and open): a submit with something missing goes to it
+  const submit = (open: boolean) => {
+    setAttempted(true)
+    const missing = ([0, 1, 2] as const).find((i) => !ok[i])
+    if (missing !== undefined) edit(missing); else void create(open)
+  }
   return <form className={css.form} aria-busy={running}
-    onSubmit={(e) => {
-      e.preventDefault()
-      setAttempted(true)
-      const missing = ([0, 1, 2] as const).find((i) => !ok[i])
-      if (missing !== undefined) edit(missing); else void create()
-    }}>
+    onSubmit={(e) => { e.preventDefault(); submit(true) }}>
     {head}
     {/* the div scrolls: a fieldset does not clip its overflow when its height comes from flex */}
     <div ref={pane} className={css.wizard}>
@@ -720,6 +725,8 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       <span />
       <div className={css.footActions}>
         <Button type="button" variant="outline" disabled={running} onClick={() => projectDialog.close()}>{t('cancel')}</Button>
+        {/* the project alone: no session is opened (Import and open's session starts as a draft) */}
+        {moving ? null : <Button type="button" variant="outline" disabled={running || !data} data-create-only="" onClick={() => submit(false)}>{t(importing ? 'importOnly' : 'createOnly')}</Button>}
         <Button type="submit" variant="primary" disabled={running || !data} aria-busy={running} icon={running ? <StatusDot state="ongoing" size={13} /> : undefined}>
           {running ? t('creating')
             : moving ? t(importing ? 'transferAndImport' : 'transferAndCreate')

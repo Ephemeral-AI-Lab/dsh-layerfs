@@ -21,6 +21,15 @@ export const PROJECT_SORTS: readonly ProjectSort[] = ['session', 'default', 'siz
 export const DEFAULT_SORT: ProjectSort = 'session'
 
 /** `GET /api/projects/<key>/size`: the raw size of main's files (null: not read), `complete` false past the walk's budget. */
+/**
+ * The sessions a row counts: not a draft (`pending`: opened, e.g. by Import
+ * and open, with nothing sent yet), which is no session of the person's yet
+ * (tutorial issue 21).
+ */
+export function countedSessions<S extends { state?: string }>(sessions: readonly S[]): S[] {
+  return sessions.filter((s) => s.state !== 'pending')
+}
+
 export interface ProjectSize { project: string, bytes: number | null, complete: boolean }
 
 /** The `useQuery` cache key a project card keeps its size under (`store/project`). */

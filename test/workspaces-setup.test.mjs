@@ -142,11 +142,11 @@ test('create steps: a folder is checked before anything is made', () => {
   assert.equal(createSteps({ name: 'app', kind: 'sqlite', store: null, newStore: { name: 'app' }, machines: ['macos-host'] }, view)[0].id, 'store', 'an empty project has no check')
 })
 
-test('the last-used Store: the newest recent project whose Store still exists', () => {
+test('the last-used Store: the one this browser last made a project in, while it exists (not the newest session\'s on this DSH: tutorial issue 20)', () => {
   const stores = [{ name: 'shop' }, { name: 'notes' }]
-  assert.equal(lastUsedStore([{ project: 'gone/x' }, { project: 'notes/daily' }, { project: 'shop/cart' }], stores)?.name, 'notes', 'a removed Store is skipped')
-  assert.equal(lastUsedStore([], stores), null, 'no recent project: none')
-  assert.equal(lastUsedStore([{ project: 'gone/x' }], stores), null)
+  assert.equal(lastUsedStore('notes', stores)?.name, 'notes')
+  assert.equal(lastUsedStore(null, stores), null, 'nothing made here yet: none')
+  assert.equal(lastUsedStore('gone', stores), null, 'a removed Store: none')
 })
 
 test('the default Store: the last-used one when usable, else a new SQLite Store (and it says it fell back)', () => {

@@ -234,3 +234,25 @@ test('12: Browse opens the host\'s folder dialog only for a person on that compu
     }
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
+
+test('20, 21, 36: Create keeps the person\'s machine and their own last Store; drafts are not counted; a project can be made without a session', async () => {
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-s-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export { machineAfterChoice, lastUsedStore } from './src/client/projects/setup/model.ts'\nexport { countedSessions } from './src/client/storage/project-list.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 's.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'warning', packages: 'external' })
+    const S = await import(pathToFileURL(join(o, 's.mjs')).href)
+    // existing `tutorial` on docker shown, then New SQLite Store: the Machine stays docker (it moved to macos-host)
+    assert.equal(S.machineAfterChoice({ kind: 'sqlite' }, 'sqlite', 'docker'), 'docker')
+    assert.equal(S.machineAfterChoice({ kind: 'existing', store: 'notes' }, 'sqlite', 'docker'), null, 'an existing Store shows its own machine')
+    assert.equal(S.machineAfterChoice({ kind: 'sqlite' }, 'postgresql', 'docker'), null, 'from PostgreSQL: the default machine')
+    // Import and open's draft is not "1 session"
+    assert.deepEqual(S.countedSessions([{ sessionId: 'a', state: 'pending' }, { sessionId: 'b', state: 'bound' }, { sessionId: 'c', state: 'local' }]).map((s) => s.sessionId), ['b', 'c'])
+    const dialog = src('src/client/projects/setup/ProjectDialog.tsx')
+    assert.match(dialog, /lastUsedStore\(lastStore\(\), stores\)/, 'the last-used Store is this browser\'s')
+    assert.match(dialog, /if \(step\.id === 'init'\) rememberStore\(/)
+    assert.match(dialog, /filter\(\(step\) => open \|\| step\.id !== 'open'\)/, 'Create / Import alone runs no open step')
+    // 36: a tile says its machine and count, and last used beside them (not instead of the count)
+    assert.match(dialog, /\[machineWord\(s\.machine \?\? ''\), countWords\(s\), s\.name === last\?\.name \? t\('lastUsedNote'\) : null\]/)
+    assert.match(src('src/client/storage/ProjectTable.tsx'), /const local = r\.sessions \? countedSessions\(r\.sessions\) : null/)
+  } finally { rmSync(o, { recursive: true, force: true }) }
+})

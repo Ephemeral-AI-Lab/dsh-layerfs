@@ -52,7 +52,7 @@ import { doingWords, sessionsUnavailable } from './model.ts'
 import { keepSessionList, knownSessionList } from './session-cache.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
 import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
-import { projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
+import { countedSessions, projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
 import { commitLine, commitsOf, filesNumber, projectRowSize, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './ProjectTable.module.css'
@@ -429,7 +429,8 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
   const [sessionError, setSessionError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const blockedSession = sessionsUnavailable(store) ? t('ovSessionBlocked') : undefined
-  const local = r.sessions
+  // drafts (an opened session with nothing sent) are not counted
+  const local = r.sessions ? countedSessions(r.sessions) : null
   const lastSession = lastSessionOf(local)
   const active = local?.filter((x) => x.executionState === 'active').length ?? 0
   const running = mounts.filter((m) => sandboxRuns(m.sandbox)).length
