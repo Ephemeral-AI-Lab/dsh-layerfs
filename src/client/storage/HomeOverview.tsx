@@ -2,7 +2,8 @@ import clsx from 'clsx'
 /** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
 import { SkeletonTable } from '../ui/Skeleton.tsx'
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { LogsPanelIcon } from '../logs/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
@@ -49,7 +50,6 @@ export interface HomeOverviewProps {
   /** The setup modal's copy (the setup cards Center shows). */
   setup: SetupModalT
   now: number
-  /** Doctor's count (Refresh, in the nav bar's ⋯, runs the checks again). */
   doctor: Query<DoctorCount>
   jobs: readonly StorageJob[]
   dismissed: ReadonlySet<string>
@@ -98,7 +98,7 @@ interface Need {
 const EMPTY_CREATIONS: Readonly<Record<string, Creation>> = {}
 
 export function HomeOverview(props: HomeOverviewProps): ReactNode {
-  const { view, error, t, now, onRefresh } = props
+  const { view, error, t, now, doctor, onRefresh } = props
   const fixes = useContext(FixContext)
   const mc = useMachinesContext()
   const fleetRead = mc.useMachines((s) => s)
@@ -301,6 +301,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: [...summary.machineWarnings, ...summary.sandboxWarnings], t: mc.t, unit: 'machines' })
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
+  const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
   const newProject = () => projectDialog.open({ mode: 'new' })
   // The selected tab's actions, at the right end of the tab bar (an empty tab carries its own call to action instead).
   const plus = <IconPlusOutlineRegular size={12} />
@@ -317,6 +318,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     const s = stores.find((x) => x.name === name)
     return s ? <StoreMenu store={s} on={props.actionsFor(s)} t={t} machine={s.kind === 'postgresql' ? machine : undefined} /> : null
   }
+  const checked = doctor.data?.at ? t('ovChecked', { ago: ago(doctor.data.at, now, t as Translate) }) : null
   const rt = setup?.runtime
   const runtimeWarning = rt && !rt.ok ? (
     <button type="button" className={heroCss.runtime}
@@ -330,8 +332,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   return (
     <div className={css.page}>
       {startBuildDialog}
-      {/* the tabs, then one unframed line when something needs you (design spec 2026-12-11: no hero card; Logs, Settings and Refresh are in the nav bar's ⋯) */}
-      <div className={css.head}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
         <HomeHero
           title={t('overview')}
           identity={runtimeWarning}
@@ -341,11 +342,25 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             : null}
           headlineTip={top ? [top.words, top.reason].filter(Boolean).join('\n') || undefined : undefined}
           reason={top?.reason ?? undefined}
-          headline={top ? top.title : null}
+          headline={top ? top.title : dockerBlock ? null : <>{t('ovHealthAllGood')}{checked ? <span className={heroCss.when}>{' · '}{checked}</span> : null}</>}
           actions={top ? (
             <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
               more={rest.length ? <Button variant="ghost" size="sm" aria-controls="ov-more-needs" aria-expanded={showNeeds} onClick={() => setShowNeeds(!showNeeds)}>{t('ovMoreProjects', { n: rest.length })}</Button> : null} />
           ) : null}
+          toolsLabel={t('ovToolsLabel')}
+          tools={(
+            <>
+              <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<LogsPanelIcon size={15} />} onClick={() => props.onOpen('logs')} aria-label={t('navLogs')} title={t('navLogs')}>
+                <span className={heroCss.toolText}>{t('navLogs')}</span>
+              </Button>
+              <Button variant="ghost" size="sm" className={heroCss.toolTextButton} icon={<IconSettingsOutlineRegular size={15} />} onClick={() => setupDialog.open()} aria-label={t('navSettings')} title={t('navSettings')}>
+                <span className={heroCss.toolText}>{t('navSettings')}</span>
+              </Button>
+              <span className={heroCss.toolSep} aria-hidden="true" />
+              <Button variant="ghost" size="sm" className={heroCss.toolButton} icon={doctor.loading ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={15} />}
+                disabled={doctor.loading} onClick={refreshAll} aria-label={t('refresh')} title={[t(doctor.loading ? 'ovChecksRunning' : 'ovRefreshTitle'), checked].filter(Boolean).join(' · ')} />
+            </>
+          )}
           tabs={[
             projectsTab,
             storesTab,
