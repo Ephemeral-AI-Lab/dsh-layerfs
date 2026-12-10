@@ -48,6 +48,8 @@ export type SessionFailureCode =
   | 'store_broken'
   | 'store_busy'
   | 'store_unknown'
+  /** The machine's worker is of another LayerFS build than dsh's CLI (shared/worker-build.ts): `worker`, `expected`, `sandboxes`. */
+  | 'machine_other_build'
 
 export interface SessionFailure {
   readonly code: SessionFailureCode
@@ -57,4 +59,9 @@ export interface SessionFailure {
   readonly detail?: string
   readonly fix?: string
   readonly interrupted?: boolean
+  /** `machine_other_build`: the worker's build and dsh's CLI's (12 characters of each bundle hash, or `protocol N`). */
+  readonly worker?: string
+  readonly expected?: string
+  /** `machine_other_build`: the Sandboxes on the machine that Start with this build closes. */
+  readonly sandboxes?: number
 }

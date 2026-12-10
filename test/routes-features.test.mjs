@@ -249,9 +249,10 @@ test('create: Stage 0 takes a full digest only (501 image-refs before any call);
     assert.equal(created.length, 0)
     assert.deepEqual(pinned.logs, [], 'expected refusals log no stack')
     assert.equal((await pinned.http('POST', `/api/projects/${key}/sandboxes`, { name: 'b1', image: DIG })).status, 200)
-    assert.deepEqual(created.at(-1), ['s1/p', 'b1', { image: DIG }])
+    // the long form (`detail`): a refusal keeps its `detail`, so a worker of another build is told apart (#92)
+    assert.deepEqual(created.at(-1), ['s1/p', 'b1', { image: DIG, detail: true }])
     assert.equal((await pinned.http('POST', `/api/projects/${key}/sandboxes`, { name: 'b2' })).status, 200)
-    assert.deepEqual(created.at(-1), ['s1/p', 'b2', {}])
+    assert.deepEqual(created.at(-1), ['s1/p', 'b2', { detail: true }])
     assert.equal((await stage1.http('POST', `/api/projects/${key}/sandboxes`, { name: 'b3', image: 'postgres:17' })).status, 200)
     const [, , options] = created.at(-1)
     assert.deepEqual([created.at(-1).slice(0, 2), options.image, typeof options.on_progress, 'machine' in options], [['s1/p', 'b3'], 'postgres:17', 'function', false], 'the reference as it was picked, with progress')
@@ -902,6 +903,86 @@ test('workerOfOtherBuild: LayerFS\'s other-build refusal, from the CLI\'s exact 
   assert.equal(R.machinesModule.workerOfOtherBuild(new R.cli.CliError('Busy', 'x', OTHER_BUILD.detail)), false)
 })
 
+// #92: a Sandbox create on a machine whose worker is of another build answers both builds and the person's
+// Start with this build (with the Sandboxes it closes), LayerFS's detail kept; nothing starts the machine.
+test('#92 create: LayerFS\'s other-build refusal is answered naming both builds and Start with this build (sync and background)', async () => {
+  const calls = []
+  const lfs = {
+    project: { get: async (key) => ({ project: key, store: 's1', machine: 'lima1', engine: 'sqlite' }) },
+    store: { get: async () => ({ store: 's1', engine: 'sqlite', machine: 'lima1' }) },
+    machine: {
+      get: async (name, o) => { calls.push(['get', name, o]); return { machine: name, state: 'ready', sandboxes: ['x'] } },
+      start: async () => { calls.push(['start']); return {} },
+    },
+    sandbox: { create: async (...args) => { calls.push(['create', ...args]); throw new Refusal('Unavailable', OTHER_BUILD.message, OTHER_BUILD.detail) } },
+  }
+  const f = fixture(lfs)
+  const key = encodeURIComponent('s1/p')
+  try {
+    const sync = await f.http('POST', `/api/projects/${key}/sandboxes`, { name: 'b1', machine: 'lima1' })
+    assert.equal(sync.status, 502)
+    assert.equal(sync.body.code, 'Unavailable')
+    assert.equal(sync.body.message, 'Machine lima1 runs LayerFS build 99f9a742ab65, not the build of dsh\'s CLI (dsh\'s CLI is build c0ffee222222). Start it with this build on Machines › lima1 › Start with this build: that replaces its worker and closes the Sandbox on it. dsh does not do this on its own.')
+    assert.deepEqual(sync.body.detail, { ...OTHER_BUILD.detail, machine: 'lima1', sandboxes: 1 }, 'LayerFS\'s detail kept, machine and count beside it')
+    assert.equal(sync.body.fix, undefined, 'no runnable fix: the start is a person\'s press')
+    assert.equal(calls.find((c) => c[0] === 'create').at(-1).detail, true, 'the create asks the long form')
+    const job = (await f.http('POST', `/api/projects/${key}/sandboxes`, { name: 'b2', machine: 'lima1', background: true })).body.creation
+    await new Promise((r) => setTimeout(r, 20))
+    const failed = (await f.http('GET', '/api/sandbox-creates')).body.creations.find((c) => c.id === job.id)
+    assert.equal(failed.phase, 'failed')
+    assert.equal(failed.error.code, 'Unavailable')
+    assert.match(failed.error.message, /runs LayerFS build 99f9a742ab65[^]*Start with this build/)
+    assert.deepEqual(failed.error.detail.worker, OTHER_BUILD.detail.worker)
+    assert.equal(calls.some((c) => c[0] === 'start'), false, 'nothing started')
+    // any other refusal passes through as it came
+    lfs.sandbox.create = async () => { throw new Refusal('Unavailable', 'machine lima1 is stopped') }
+    const stopped = await f.http('POST', `/api/projects/${key}/sandboxes`, { name: 'b3', machine: 'lima1' })
+    assert.deepEqual([stopped.body.code, stopped.body.message, stopped.body.detail], ['Unavailable', 'machine lima1 is stopped', undefined])
+  } finally { f.close() }
+})
+
+test('#92 create with start: a machine recorded outdated (a live probe of this build) is refused naming both builds; never started', async () => {
+  const calls = []
+  const record = { machine: 'lima1', state: 'broken', reason: 'outdated', fix: null, op: null, sandboxes: ['a', 'b', 'c'] }
+  const lfs = {
+    project: { get: async (key) => ({ project: key, store: 's1', machine: 'lima1', engine: 'sqlite' }) },
+    store: { get: async () => ({ store: 's1', engine: 'sqlite', machine: 'lima1' }) },
+    machine: {
+      get: async (name, o) => { calls.push(['get', o?.with ?? null]); return o?.with ? { ...record, live: { worker: OTHER_BUILD.detail.worker } } : record },
+      start: async () => { calls.push(['start']); return {} },
+    },
+    sandbox: { create: async () => { calls.push(['create']); return {} } },
+  }
+  const f = fixture(lfs)
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-bundle-'))
+  writeFileSync(join(dir, 'bundle.json'), JSON.stringify({ hash: THIS_BUNDLE }))
+  f.host.bundle = () => dir
+  try {
+    const answer = await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b1', machine: 'lima1', start: true })
+    assert.equal(answer.body.code, 'Unavailable')
+    assert.match(answer.body.message, /^Machine lima1 runs LayerFS build 99f9a742ab65, not the build of dsh's CLI \(dsh's CLI is build c0ffee222222\)\. Start it with this build on Machines › lima1 › Start with this build: that replaces its worker and closes the 3 Sandboxes on it\./)
+    assert.deepEqual(answer.body.detail.worker, OTHER_BUILD.detail.worker)
+    assert.equal(answer.body.detail.expected.bundle, THIS_BUNDLE)
+    assert.deepEqual(calls.map((c) => c[0]), ['get', 'get'], 'its record, then one live probe for the worker\'s build; no start, no create')
+  } finally { f.close(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('#92 the machines view carries dsh\'s CLI build: its commit and the bundle hash beside it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-bundle-'))
+  writeFileSync(join(dir, 'bundle.json'), JSON.stringify({ hash: THIS_BUNDLE, source: { head: 'a1d43f8dbb'.padEnd(40, '0'), dirty: false } }))
+  const root = mkdtempSync(join(tmpdir(), 'dsh-routes-features-'))
+  const t = testHost({ lfs: viewLfs(), root, home: join(root, 'home'), discovery: async () => ({ identity: { version: '2.0.0-test', commit: 'a1d43f8dbb'.padEnd(40, '0'), features: [] }, calls: PINNED }) })
+  t.host.bundle = () => dir
+  const groups = R.createGroups(t.host, async () => ({}))
+  try {
+    const view = (await R.handle(groups, { method: 'GET', path: '/api/machines' })).body
+    assert.deepEqual(view.build, { commit: 'a1d43f8dbb'.padEnd(40, '0'), bundle: THIS_BUNDLE })
+    t.host.bundle = () => null
+    groups.machines.changed()
+    assert.deepEqual((await R.handle(groups, { method: 'GET', path: '/api/machines' })).body.build, { commit: 'a1d43f8dbb'.padEnd(40, '0'), bundle: null }, 'no bundle: its hash is unknown')
+  } finally { rmSync(root, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('sandbox-images Stage 1: an image is named by its :latest ref, else its first; every ref listed', async () => {
   const answer = imagesAnswer()
   answer.items[1].refs = ['alpine:3', 'alpine:latest']
@@ -1004,7 +1085,7 @@ test('create: no on_progress option when the CLI declares none (Stage 0 sends ex
   const f = fixture(lfs)
   try {
     await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b1', image: `sha256:${hex('a')}` })
-    assert.deepEqual(created, [['s1/p', 'b1', { image: `sha256:${hex('a')}` }]])
+    assert.deepEqual(created, [['s1/p', 'b1', { image: `sha256:${hex('a')}`, detail: true }]])
   } finally { f.close() }
 })
 

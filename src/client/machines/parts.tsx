@@ -13,7 +13,7 @@ import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
 import { PowerGlyph } from './icons.tsx'
 import type { MachinesKey } from './locale.ts'
-import { BUILT_IN, confirmsStart, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, powerOf, stageWords, startBuildBody, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
+import { BUILT_IN, confirmsStart, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, otherBuildOf, powerOf, stageWords, startBuildBody, startBuildWhich, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
 import { chipOpWords } from './notices.ts'
 import { socketSetting, socketSourceWords, type SocketChoice, type SocketSetting } from './socket.ts'
 import css from './machines.module.css'
@@ -276,13 +276,17 @@ export function MachineDialogs({ m, dialog, onClose, pending, run, onRemoved }: 
 
 /** Confirm Start with this build (`layerfs machine start`, POST /machines/<m>/start), naming the Sandboxes it closes: on a running machine it replaces a worker of another build (this build's is unchanged); on a broken one ({@link confirmsStart}) it replaces the worker. Also the images page's start on a `WorkerOutdated` read (ImageMenu.tsx useRestartWorker). */
 export function StartWithBuildDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => void, run: Run }): ReactNode {
-  const { t, refusal } = useMachinesContext()
+  const { t, tw, refusal, useMachines } = useMachinesContext()
   const body = startBuildBody(m)
+  // which build it starts (dsh's CLI, the machines view's `build`) and, when a probe heard it, the build the worker runs now (#92)
+  const build = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data.build ?? null : null))
+  const live = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data.live[m.name] ?? null : null))
+  const which = tw(startBuildWhich(build, otherBuildOf(m, live, build)))
   return (
     <ConfirmDialog
       onClose={onClose}
       title={t('startBuildTitle', { name: m.name })}
-      body={t(body.key, body.vars)}
+      body={`${t(body.key, body.vars)} ${which}`}
       action={t('restartWorker')}
       labels={{ cancel: t('cancel'), close: t('close'), refusal }}
       run={() => run('start', { kind: 'start', name: m.name, platform: m.platform }, { rethrow: true })}

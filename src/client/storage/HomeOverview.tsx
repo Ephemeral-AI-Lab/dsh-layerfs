@@ -9,7 +9,8 @@ import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
-import { canAddMachine, downReason, machineOrder, machineState, recordOutdated, vmGone, workerDown, type AvailableView, type Creation } from '../machines/model.ts'
+import { canAddMachine, confirmsStart, downReason, machineOrder, machineState, otherBuildOf, recordOutdated, vmGone, workerDown, type AvailableView, type Creation, type MachineInfo } from '../machines/model.ts'
+import { StartWithBuildDialog, useMachineRun } from '../machines/parts.tsx'
 import { HomeSandboxes, homeTabsSummary } from '../machines/HomeSandboxes.tsx'
 import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
 import { storeTabWarnings, TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
@@ -19,7 +20,7 @@ import { SetupCard, unset } from '../setup/SetupCard.tsx'
 import { missingWords } from '../setup/SetupDialog.tsx'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { EmptyState } from '../files/States.tsx'
-import { Card, FixContext, LoadError, Loading, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
+import { Card, Contained, FixContext, LoadError, Loading, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
 import { isOverviewTab, type OverviewTab, type TabId } from './tabs.ts'
 import { BucketCards } from './BucketCards.tsx'
 import { StoreRows } from './StoreRows.tsx'
@@ -33,7 +34,7 @@ import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
 import { compareNeeds, storeGone, visibleFailures } from './home-notices.ts'
-import { storeTrouble } from './HomeCards.tsx'
+import { buildsText, storeTrouble } from './HomeCards.tsx'
 import { Signal } from './Signal.tsx'
 import type { StorageT } from './locale.ts'
 import { brokenWords, endedWords, holderTab, jobEnd, movePushFailed, needsLogin, orderStores, type Reconnect } from './model.ts'
@@ -133,6 +134,14 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const kept = (key: string) => tab === key || peekTab === key
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
   const finder = useProjectFinder()
+  // Start with this build, asked from Home (a need, a project row's trouble): its confirm names the build and the Sandboxes it closes (#92)
+  const [startBuild, setStartBuild] = useState<MachineInfo | null>(null)
+  const startRun = useMachineRun()
+  const restart = (m: MachineInfo): Promise<unknown> => {
+    if (confirmsStart(m)) { setStartBuild(m); return Promise.resolve() }
+    return mc.act({ kind: 'start', name: m.name, platform: m.platform })
+  }
+  const startBuildDialog = startBuild ? <Contained><StartWithBuildDialog m={startBuild} run={startRun.run} onClose={() => setStartBuild(null)} /></Contained> : null
 
   if (!view || (setup && unset(setup) && !setupDialog.deferred() && !view.stores.length)) {
     return (
@@ -183,8 +192,19 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   for (const m of machines) {
     const look = machineState(m, fleet?.live[m.name])
     const block = blocked.get(m.name)
+    // its worker is of another LayerFS build (#92): both builds, and the person's Start with this build behind its confirm
+    const other = !block && fleet ? otherBuildOf(m, fleet.live[m.name], fleet.build) : null
     if (block && m.platform === 'docker') continue
-    if (block) {
+    if (other) {
+      needs.push({
+        key: `build:${m.name}`, tone: 'danger',
+        title: <Link onClick={() => props.onOpen(`machine:${m.name}`)}>{m.stores.length
+          ? t('ovOtherBuildStores', { machine: place(m.name), stores: m.stores.join(', ') })
+          : t('ovOtherBuild', { machine: place(m.name) })}</Link>,
+        detail: <span data-other-build={m.name}>{buildsText(other, t)}</span>,
+        action: { label: t('ovStartWithBuild', { machine: place(m.name) }), run: () => setStartBuild(m) },
+      })
+    } else if (block) {
       needs.push({
         key: `unavailable:${m.name}`, tone: 'warning',
         title: <Link onClick={() => props.onOpen(`machine:${m.name}`)}>{mc.t('unavailableWhy', { kind: place(m.name), reason: stepReasons(block, mc.tw) })}</Link>,
@@ -340,6 +360,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
 
   return (
     <div className={css.page}>
+      {startBuildDialog}
       <TabWarnings
         warnings={{ projects: projectWarnings, stores: storeWarnings, machines: summary.machineWarnings, sandboxes: summary.sandboxWarnings }}
         totals={{
@@ -432,7 +453,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             <>
               {tab === 'projects' && <ProjectFinderBar finder={finder} t={t} />}
               <ProjectTable api={mc.api} now={now} tick={props.refreshKey} query={finder.query} flip={finder.flip} stores={stores} view={view} fleet={fleet} t={t} jobs={runningJobs} place={place} onOpen={props.onOpen} onRemove={props.onRemoveProject}
-              onRestart={(m) => mc.act({ kind: 'start', name: m.name, platform: m.platform })}
+              onRestart={restart}
               onOpenWorkspace={(m) => { openWorkspaceAt(m.sandbox.name, m.ws); mc.go({ kind: 'sandbox', machine: m.sandbox.machine ?? '', name: m.sandbox.name, tab: 'terminals' }) }} />
             </>
           )}

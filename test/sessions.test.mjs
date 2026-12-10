@@ -722,7 +722,8 @@ test('a session recreates its force-stopped gone Sandbox on the retained branch'
   f.s.ctx.workingDirectory = { get: () => root }
   try {
     await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
-    assert.deepEqual(calls, [['remove', 'box'], ['create', 'st/p', 'box', { machine: 'vm' }], ['mount', 'box', 'saved-branch']])
+    // the long form: a refusal keeps its `detail` (a worker of another build is told apart, #92)
+    assert.deepEqual(calls, [['remove', 'box'], ['create', 'st/p', 'box', { machine: 'vm', detail: true }], ['mount', 'box', 'saved-branch']])
     assert.equal(f.state().sessions.live.state, 'bound')
     assert.equal(f.state().sessions.live.branch, 'saved-branch')
   } finally { rmSync(root, { recursive: true, force: true }) }
@@ -1890,4 +1891,89 @@ test('a choice that fails after moving the owner route moves the route back', as
   await assert.rejects(s.choose('kept', 'st/new'), /agents unavailable/)
   assert.deepEqual(persistence.ownerOf('kept'), { project: 'st/old' })
   rmSync(root, { recursive: true, force: true })
+})
+
+// #92: a session's machine whose worker is of another LayerFS build. LayerFS's refusal (Unavailable, no fix,
+// detail { worker, expected }) is answered naming both builds and the person's Start with this build, with a
+// `machine_other_build` failure on the binding; nothing starts the machine.
+const OTHER = { worker: { protocol: 3, bundle: '99f9a742ab65' + '1'.repeat(52) }, expected: { protocol: 3, bundle: 'c0ffee' + '2'.repeat(58) } }
+
+test('#92 a session whose Sandbox create reaches a worker of another build is refused naming both builds', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-other-build-'))
+  const state = S.initialState(), calls = []
+  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
+  const f = sessions({ state, layerfsRoot: root, lfs: {
+    machine: {
+      get: async (name, o) => { calls.push(['machine.get', name, o]); return { machine: name, state: 'ready', sandboxes: ['a', 'b'] } },
+      start: async () => { calls.push(['machine.start']); return {} },
+      stop: async () => { calls.push(['machine.stop']); return {} },
+    },
+    sandbox: {
+      get: async () => { throw new Refusal('NotFound') },
+      remove: async () => ({ ok: true }),
+      create: async (...args) => { calls.push(['create', ...args]); throw Object.assign(new Refusal('Unavailable', 'vm runs build 99f9a742ab65; `layerfs machine start vm` with the CLI you mean to use replaces the worker and closes vm\'s Sandboxes'), { detail: OTHER, fix: null }) },
+    },
+    workspace: { mount: async () => { calls.push(['mount']); return {} } },
+  } })
+  f.s.ctx.get = () => undefined
+  f.s.ctx.workingDirectory = { get: () => root }
+  try {
+    const error = await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }).then(() => null, (e) => e)
+    assert.equal(error?.code, 'Unavailable')
+    assert.match(error.message, /Machine vm runs LayerFS build 99f9a742ab65, not the build of dsh's CLI \(dsh's CLI is build c0ffee222222\)/)
+    assert.match(error.message, /Machines › vm › Start with this build: that replaces its worker and closes the 2 Sandboxes on it/)
+    // LayerFS's detail kept, the machine and its Sandbox count beside it
+    assert.deepEqual(error.detail, { ...OTHER, machine: 'vm', sandboxes: 2 })
+    assert.deepEqual(error.failure, { code: 'machine_other_build', machine: 'vm', worker: '99f9a742ab65', expected: 'c0ffee222222', sandboxes: 2 })
+    // the create asked the long form; nothing started, stopped or mounted
+    assert.deepEqual(calls.find((c) => c[0] === 'create'), ['create', 'st/p', 'box', { machine: 'vm', detail: true }])
+    assert.equal(calls.some((c) => c[0] === 'machine.start' || c[0] === 'machine.stop' || c[0] === 'mount'), false)
+    const saved = f.state().sessions.live
+    assert.deepEqual([saved.state, saved.executionState, saved.failure?.code], ['failed', 'interrupted', 'machine_other_build'])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('#92 a session\'s readiness check on a machine recorded outdated names both builds (the live probe\'s worker, the CLI\'s bundle)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-other-build-ready-'))
+  mkdirSync(join(root, 'bundle'))
+  writeFileSync(join(root, 'bundle', 'bundle.json'), JSON.stringify({ hash: OTHER.expected.bundle, source: { head: 'a'.repeat(40), dirty: false } }))
+  const state = S.initialState(), calls = []
+  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
+  const f = sessions({ state, layerfsRoot: root, lfs: {
+    machine: {
+      get: async (name, o) => {
+        calls.push(['machine.get', name, o?.with ?? null])
+        // a live probe of this build recorded the machine broken/outdated (no fix); its live section names the worker
+        const record = { machine: name, state: 'broken', reason: 'outdated', fix: null, sandboxes: ['box'], sandboxes_count: 1 }
+        return o?.with ? { ...record, live: { worker: OTHER.worker } } : record
+      },
+      start: async () => { calls.push(['machine.start']); return {} },
+    },
+    store: { get: async () => ({ store: 'st', engine: 'sqlite', state: 'ready' }) },
+  } })
+  f.s.ctx.layerfs.bundle = join(root, 'bundle')
+  f.s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? {
+    assertSessionIdentity: async () => ({ key: 'st/p', store: 'st', machine: 'vm', kind: 'sqlite' }),
+    projectIdOf: () => 'pid',
+    ownerOf: () => null,
+  } : undefined
+  f.s.ctx.workingDirectory = { get: () => root }
+  try {
+    const error = await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }).then(() => null, (e) => e)
+    assert.equal(error?.code, 'Unavailable')
+    assert.match(error.message, /Machine vm runs LayerFS build 99f9a742ab65, not the build of dsh's CLI \(dsh's CLI is build c0ffee222222\)/)
+    assert.match(error.message, /closes the Sandbox on it/)
+    assert.deepEqual(error.failure, { code: 'machine_other_build', machine: 'vm', worker: '99f9a742ab65', expected: 'c0ffee222222', sandboxes: 1 })
+    assert.equal(calls.some((c) => c[0] === 'machine.start'), false, 'never started')
+    assert.equal(f.state().sessions.live.failure?.code, 'machine_other_build')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('#92 an earlier build\'s record (outdated with its machine remove fix) keeps the plain not-ready refusal and its fix', async () => {
+  const f = sessions({ lfs: { machine: { get: async (name) => ({ machine: name, state: 'broken', reason: 'outdated', fix: `layerfs machine remove ${name}` }) } } })
+  const error = await f.s.assertReady({ kind: 'sqlite', machine: 'vm', store: 'st' }).then(() => null, (e) => e)
+  assert.equal(error?.code, 'Unavailable')
+  assert.match(error.message, /Machine vm is not ready \(broken: outdated\)/)
+  assert.equal(error.fix, 'layerfs machine remove vm')
+  assert.equal(error.failure, undefined)
 })

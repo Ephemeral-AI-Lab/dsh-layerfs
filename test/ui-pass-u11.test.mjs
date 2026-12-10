@@ -184,7 +184,8 @@ test('NOTE 3: each start a page press sends names its machine in the label or th
   // the visible text, not only the accessible name
   assert.match(src('src/client/projects/ProjectList.tsx'), /onClick=\{startGuard\(\(\) => void actions\.start\(availability\.machine!\)\)\}>\{t\('startNamed', \{ machine: availability\.machine \?\? '' \}\)\}/)
   assert.match(src('src/client/projects/setup/ProjectDialog.tsx'), /\{t\('startNamed', \{ machine: availability\.machine \?\? '' \}\)\}<\/Button>/)
-  assert.match(src('src/client/storage/HomeCards.tsx'), /t\('ovRestartWorker', \{ machine: m\.name \}\)/)
+  assert.match(src('src/client/storage/HomeCards.tsx'), /t\(other \? 'ovStartWithBuild' : 'ovRestartWorker', \{ machine: m\.name \}\)/)
+  for (const lang of ['en', 'zh']) assert.match(fill(M.storageLocales[lang].ovStartWithBuild, { machine: 'demo-build' }), /demo-build/, `${lang} Start with this build`)
 })
 
 test('NOTE 14: the Home hero\'s worker-down item has Stop <machine> again (a press), beside Open', () => {

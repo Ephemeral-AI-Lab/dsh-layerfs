@@ -14,6 +14,7 @@ import type { Tone } from '../ui/index.tsx'
 import { parseDshCaller, type CallLabel } from '../../shared/logs.ts'
 import { removesMachine, runnableFix } from '../../shared/doctor.ts'
 import { HOST_PLATFORM, PROCESS_BACKEND } from '../../shared/host-machine.ts'
+import { buildWord, shortCommit } from '../../shared/worker-build.ts'
 import type { MachinesKey } from './locale.ts'
 
 // ---------- host shapes ----------
@@ -232,6 +233,8 @@ export interface AvailableView {
   computer: Computer
   readErrors?: Record<string, { error: { code: string, message: string }, at: number }>
   layerfs: string | null
+  /** The build dsh's CLI starts a worker from: its commit and the sealed hash of the bundle beside it (absent from an older host). */
+  build?: CliBuild | null
   /** Absent from an older host: everything is offered and LayerFS refuses what it lacks. */
   features?: CliFeatures
   machines: MachineInfo[]
@@ -242,6 +245,9 @@ export interface AvailableView {
   /** Each machine: its live probe. */
   live: Record<string, MachineLive>
 }
+
+/** dsh's CLI's build (host `cliBuild`): its commit, and the bundle hash LayerFS's worker hello names. */
+export interface CliBuild { commit: string | null, bundle: string | null }
 
 /** GET /api/machines. */
 export type MachinesView = AvailableView | { available: false, layerfs: string | null, reason: string }
@@ -886,9 +892,10 @@ export const recordOutdated = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' 
 
 /**
  * Whether the ⋯ menu offers "Start with this build" on a running machine:
- * every ready worker machine but the host. LayerFS reads a worker of another
- * build as plain `ready` (no reason, no fix), so the page cannot tell; the
- * person's start, behind a confirm naming the Sandboxes on it, replaces a
+ * every ready worker machine but the host. A record reads a worker of another
+ * build as plain `ready` (no reason, no fix) until a live probe of this build
+ * marks it `broken` `outdated` ({@link otherBuildOf}), so the page cannot always
+ * tell; the person's start, behind a confirm naming the Sandboxes on it, replaces a
  * worker of another build (closing them) and leaves this build's worker as it
  * is (`unchanged`).
  */
@@ -907,16 +914,61 @@ export const confirmsStart = (m: Pick<MachineInfo, 'name' | 'state' | 'reason' |
   startsReadyWithBuild(m) || startsWithBuild(m) || (m.state === 'broken' && ['unreachable', 'engine_down'].includes(m.reason ?? '') && heldSandboxes(m) > 0)
 
 /**
+ * A machine whose worker is of another LayerFS build than dsh's CLI (#92):
+ * `broken` with reason `outdated`, which a live probe of this build records
+ * (dsh's metrics sampler probes every machine once at startup), and not a
+ * record no start repairs ({@link recordOutdated}). `worker` is the build the
+ * probe heard (`live.worker`), `cli` dsh's own (`view.build`): 12 characters
+ * of each bundle hash (or `protocol N`), null when unknown. Null for any other
+ * machine. Read from the machines view: no read of its own.
+ */
+export function otherBuildOf(m: Pick<MachineInfo, 'name' | 'state' | 'reason' | 'fix' | 'platform'>, live?: Pick<MachineLive, 'worker'> | null, build?: CliBuild | null): { worker: string | null, cli: string | null } | null {
+  if (!(m.state === 'broken' && m.reason === 'outdated' && startsWithBuild(m))) return null
+  return { worker: buildWord(live?.worker ?? null), cli: buildWord(build ? { bundle: build.bundle, protocol: null } : null) }
+}
+
+/** The words of {@link otherBuildOf}: "worker <x>, dsh's CLI <y>", with "another build" / "unknown" for what is not known. */
+export function otherBuildWords(b: { worker: string | null, cli: string | null }): Words {
+  return b.worker && b.cli ? w('otherBuildBoth', { worker: b.worker, cli: b.cli })
+    : b.worker ? w('otherBuildWorker', { worker: b.worker })
+      : b.cli ? w('otherBuildCli', { cli: b.cli })
+        : w('otherBuildUnknown')
+}
+
+/**
+ * The build Start with this build runs, as text: dsh's CLI's commit (10
+ * characters) and its bundle hash (12), whichever is known
+ * (`commit a1d43f8dbb · bundle d1168b555527`); null when neither is.
+ */
+export function cliBuildText(build: CliBuild | null | undefined): string | null {
+  const commit = shortCommit(build?.commit), bundle = buildWord(build?.bundle ? { bundle: build.bundle, protocol: null } : null)
+  const parts = [commit ? `commit ${commit}` : null, bundle ? `bundle ${bundle}` : null].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
+/**
  * The confirm's words for Start with this build: they name the Sandboxes the
  * start closes. On a running machine only a worker of another build is
  * replaced (this build's is left as it is); on a broken one the start
- * replaces its worker.
+ * replaces its worker. {@link startBuildWhich} adds which build it starts.
  */
 export function startBuildBody(m: Pick<MachineInfo, 'name' | 'state' | 'sandboxes'>): { key: 'startBuildBody' | 'startBuildBodyNone' | 'startBrokenBody' | 'startBrokenBodyNone', vars: Record<string, string> } {
   const broken = m.state === 'broken'
   return m.sandboxes.length
     ? { key: broken ? 'startBrokenBody' : 'startBuildBody', vars: { name: m.name, names: m.sandboxes.join(', ') } }
     : { key: broken ? 'startBrokenBodyNone' : 'startBuildBodyNone', vars: { name: m.name } }
+}
+
+/**
+ * The confirm's second sentence: which build the start runs (dsh's CLI,
+ * {@link cliBuildText}), and the build the worker runs now when a probe heard
+ * it of another build ({@link otherBuildOf}).
+ */
+export function startBuildWhich(build: CliBuild | null | undefined, other: { worker: string | null } | null): Words {
+  const cli = cliBuildText(build)
+  const worker = other?.worker ?? null
+  if (cli && worker) return w('startBuildWhichFrom', { worker, build: cli })
+  return cli ? w('startBuildWhich', { build: cli }) : w('startBuildWhichUnknown')
 }
 
 /** Start or Stop: Stop when it is ready, Start when it is stopped (the host machine too: LayerFS stops and starts it). */

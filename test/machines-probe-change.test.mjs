@@ -186,3 +186,49 @@ test('the Machines page reads the view again on a probe event while it is shown'
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(reads.length, before + 1, 'one more machines read')
 })
+
+// #92: Start with this build replaces a worker of another build, but LayerFS's start leaves the record's
+// observed_at as it was, so the sampler's kept `outdated` probe does not read older than the record and
+// would show "LayerFS out of date" over the record the start wrote. A start (or stop) drops that machine's
+// kept probe, and a probe asked before it that answers later is not kept either.
+test('#92 a start drops the kept outdated probe: the view shows the record the start wrote, not the old probe', async () => {
+  const clock = fakeClock()
+  const T0 = clock.now()
+  let recorded = 'broken', release = null
+  const outdated = { machine: 'docker', platform: 'docker', state: 'broken', reason: 'outdated', fix: null, observed_at: iso(T0),
+    message: 'the worker at 127.0.0.1:7 is of another build', live: { disk_free_bytes: 1, tool_version: 'docker 28', worker: { protocol: 3, bundle: 'a'.repeat(64) } } }
+  const f = fake({
+    'machine.list': async () => ({ items: [{ ...machineRow(recorded, iso(T0)), ...(recorded === 'broken' ? { reason: 'outdated' } : {}) }] }),
+    'machine.get': async () => { if (release) await new Promise((r) => { const go = release; release = null; go(r) }); return outdated },
+    'machine.stats': async () => { throw Object.assign(new Error('other build'), { code: 'Unavailable' }) },
+    // the start rewrites the record's state; its observed_at stays the probe's
+    'machine.start': async () => { recorded = 'ready'; return { machine: 'docker', unchanged: false } },
+    ...quiet,
+  })
+  const machines = new R.machinesModule.Machines(f.host, null, { clock })
+  try {
+    machines.metrics.start()
+    await clock.advance(0)
+    await clock.advance(0)
+    const before = await machines.view()
+    assert.deepEqual([before.machines[0].state, before.machines[0].reason], ['broken', 'outdated'])
+    assert.equal(before.live.docker.worker.bundle, 'a'.repeat(64), 'the probe\'s worker build reaches the view')
+    await machines.start('docker')
+    const after = await machines.view()
+    assert.equal(after.machines[0].state, 'ready', 'the record the start wrote, not the kept outdated probe')
+    assert.equal(after.live.docker.worker, null, 'no worker build from the dropped probe')
+    // a probe asked before a start that answers after it (what the old worker said) is not kept
+    let held
+    release = (r) => { held = r }
+    const probing = machines.view(true)
+    await settle()
+    await machines.start('docker')
+    held()
+    const raced = await probing
+    assert.equal(raced.machines[0].state, 'ready', 'the late probe of the old worker is dropped')
+    assert.equal((await machines.view()).machines[0].state, 'ready', 'and not kept for later reads')
+  } finally {
+    machines.metrics.stop()
+    f.close()
+  }
+})
