@@ -167,9 +167,9 @@ test('#3: contrast fixes use DSH token color-mix for green labels and secondary 
 
   const greenFg = /color:\s*var\(--lf-tone-success-fg\)/
   assert.match(uiCss, new RegExp(`\\.chip\\[data-tone='success'\\][^}]*${greenFg.source}`))
-  // the "1 running" pill is StateChip's filled variant: the success word on the success fill
+  // the "1 Workspace running" pill is StateChip's filled variant: the success word on the success fill
   assert.match(uiCss, /\.chip\[data-fill\]\[data-tone='success'\][^}]*background:\s*var\(--lf-tone-success-bg\)/)
-  assert.match(readSrc('src/client/storage/ProjectTable.tsx'), /<StateChip tone="success" fill label=\{t\('spRunningN'/)
+  assert.match(readSrc('src/client/storage/ProjectTable.tsx'), /<StateChip tone="success" fill label=\{workspacesRunning\(running, t\)\}/)
   assert.match(hcCss, /\.finderSearch\s+input::placeholder\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpField\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpKeys\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
