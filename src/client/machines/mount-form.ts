@@ -5,7 +5,7 @@
  * session tail folded); a new Branch's suggested name; and the last picks,
  * remembered per machine in this browser.
  */
-import type { MachineSandbox, ProjectSummary } from './model.ts'
+import type { Creation, MachineSandbox, ProjectSummary } from './model.ts'
 
 /** A Store on the machine and its projects, in name order. */
 export interface StoreGroup { store: string, kind: string | null, projects: ProjectSummary[] }
@@ -158,4 +158,12 @@ export function mountTargets(sandboxes: readonly MachineSandbox[], machines: rea
  */
 export function firstTarget(targets: readonly MachineSandbox[], last: string | null | undefined): string | null {
   return (targets.find((b) => b.name === last) ?? (targets.length === 1 && targets[0]!.name === 'host' ? targets[0] : undefined))?.name ?? null
+}
+
+/**
+ * The failed create of Sandbox `name` (the newest), if its create failed: Mount a Workspace says why it did
+ * not start rather than "<name> is gone" (its read answers NotFound, as the Sandbox never existed).
+ */
+export function failedCreate(creations: Readonly<Record<string, Pick<Creation, 'id' | 'phase' | 'input' | 'startedAt' | 'error'>>>, name: string): Pick<Creation, 'id' | 'phase' | 'input' | 'startedAt' | 'error'> | null {
+  return Object.values(creations).filter((c) => c.input.name === name && c.phase === 'failed').sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
 }

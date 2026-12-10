@@ -14,13 +14,13 @@ import { enc, type LayerfsApi } from '../api.ts'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
 import { useMachinesContext } from '../machines/context.tsx'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
-import type { AvailableView, MachineInfo, SandboxInfo } from '../machines/model.ts'
+import type { AvailableView, Creation, MachineInfo, SandboxInfo } from '../machines/model.ts'
 import { sandboxesOn } from '../machines/model.ts'
-import { creatingOn } from '../machines/images.ts'
+import { creatingOn, failureWords } from '../machines/images.ts'
 import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { SandboxesTab } from '../machines/SandboxCards.tsx'
 import { WorkspacePane } from '../machines/WorkspacePane.tsx'
-import { MoreMenu, uiCss } from '../ui/index.tsx'
+import { MoreMenu, Refusal, uiCss } from '../ui/index.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { sessionBranchName } from '../views/branch-label.ts'
 import { useSessionRows } from '../views/hooks.ts'
@@ -93,8 +93,11 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   const read = useMachineMounts(api, m.name, names, [tick, poll, view])
   // the Sandboxes being made here, at once (their heading says Starting…)
   const creations = useCreations((all) => all)
-  const creating = useMemo(() => creatingOn(creations, m.name, records).filter((c) => c.phase !== 'failed').map((c) => c.input.name), [creations, m.name, records])
-  const places = useMemo(() => (read.places ? withCreating(read.places, creating, m.name) : read.places), [read.places, creating, m.name])
+  const creates = useMemo(() => creatingOn(creations, m.name, records), [creations, m.name, records])
+  const creating = useMemo(() => creates.filter((c) => c.phase !== 'failed').map((c) => c.input.name), [creates])
+  // a create that failed keeps its place, with why, Retry and Dismiss (it vanished from this page)
+  const failed = useMemo(() => new Map(creates.filter((c) => c.phase === 'failed').map((c) => [c.input.name, c])), [creates])
+  const places = useMemo(() => (read.places ? withCreating(withCreating(read.places, creating, m.name), [...failed.keys()], m.name, 'broken') : read.places), [read.places, creating, failed, m.name])
   const mounts = { ...read, places }
   // Mount a Workspace: the + (no Sandbox chosen), or a Sandbox's own (that one chosen)
   const [mounting, setMounting] = useState<{ sandbox?: string } | null>(null)
@@ -125,8 +128,8 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
     requestAnimationFrame(() => document.querySelector(`[data-place="${CSS.escape(want)}"]`)?.scrollIntoView({ block: 'nearest' }))
   }, [mounts.places, asked])
 
-  const busy = new Set(creating)
-  const placeState = useCallback((box: string) => (busy.has(box) ? { text: tm('mountStarting') } : undefined), [creating, tm]) // eslint-disable-line react-hooks/exhaustive-deps
+  const busy = new Set([...creating, ...failed.keys()])
+  const placeState = useCallback((box: string) => (failed.has(box) ? { text: tm('createFailedState'), bad: true } : busy.has(box) ? { text: tm('mountStarting') } : undefined), [creating, failed, tm]) // eslint-disable-line react-hooks/exhaustive-deps
   const placeActions = useCallback((box: string) => (busy.has(box) ? null : (
     <MoreMenu label={tm('sbListMoreFor', { name: box })}>
       {(dismiss) => (
@@ -137,12 +140,12 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
         </>
       )}
     </MoreMenu>
-  )), [tm, mounts.infos, startDoctor, creating]) // eslint-disable-line react-hooks/exhaustive-deps
-  const placeEmpty = useCallback((box: string) => (busy.has(box) ? null : (
+  )), [tm, mounts.infos, startDoctor, creating, failed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const placeEmpty = useCallback((box: string) => (failed.has(box) ? <FailedCreate c={failed.get(box)!} /> : busy.has(box) ? null : (
     <button type="button" className={css.placeMount} onClick={() => setMounting({ sandbox: box })} disabled={!mounts.infos[box]} data-place-mount={box}>
       <span className={mcss.mountRowLabel}><IconPlusOutlineRegular size={12} aria-hidden="true" />{tm('sbWorkspaceMount')}</span>
     </button>
-  )), [tm, mounts.infos, creating]) // eslint-disable-line react-hooks/exhaustive-deps
+  )), [tm, mounts.infos, creating, failed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the list's +: Mount a Workspace, its Sandbox a field (New Sandbox… inside it)
   const sideAdd = (
@@ -169,4 +172,31 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
       )}
     </div>
   )
+}
+
+/** A create that failed, under its Sandbox's heading: why, Retry (the same input again) and Dismiss. */
+function FailedCreate({ c }: { c: Creation }): ReactNode {
+  const { t, tw, retryCreation, dismissCreation, refusal } = useMachinesContext()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const act = async (run: () => Promise<unknown>) => {
+    setBusy(true); setError(null)
+    try { await run() } catch (e) { setError(e) } finally { setBusy(false) }
+  }
+  return (
+    <div className={css.placeFailed} data-create-failed={c.input.name}>
+      <p className={css.placeFailedWhy} role="alert">{failureWhy(c, tw)}</p>
+      {error != null ? <Refusal error={error} labels={refusal} compact /> : null}
+      <span className={css.placeFailedActions}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => retryCreation(c))}>{t('retryCreate')}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => dismissCreation(c.id))}>{t('dismiss')}</Button>
+      </span>
+    </div>
+  )
+}
+
+/** Why a create failed, in words (LayerFS's message when no plain words are known). */
+function failureWhy(c: Creation, tw: ReturnType<typeof useMachinesContext>['tw']): string {
+  const words = failureWords(c.error, c.input.machine)
+  return words ? tw(words) : c.error?.message || c.error?.code || ''
 }

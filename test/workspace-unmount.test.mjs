@@ -86,6 +86,8 @@ test('withCreating: a Sandbox being made shows at once as a Starting… place ah
   assert.deepEqual(shown.map((p) => [p.sandbox, p.state]), [['fresh', 'busy'], ['old', 'ready']])
   assert.deepEqual(shown[0], { sandbox: 'fresh', machine: 'docker', host: false, state: 'busy', workspaces: [] })
   assert.deepEqual(C.withCreating(places, [], 'docker'), places)
+  // a failed create keeps its place too, as a problem (it vanished from the machine page, review 2026-12-11)
+  assert.deepEqual(C.withCreating(places, ['bad'], 'docker', 'broken')[0], { sandbox: 'bad', machine: 'docker', host: false, state: 'broken', workspaces: [] })
 })
 
 test('BackgroundExecs: the plugin\'s own background exec is left out of running while it runs and a while after; others stay', async () => {

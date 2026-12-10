@@ -38,11 +38,12 @@ export function nextOwn<T extends { id: string }>(list: readonly T[], gone: stri
 /**
  * The Sandboxes being made on the machine (`creating`) that its list does not hold yet, as empty
  * places ahead of the rest: New Sandbox closes on admission and the Sandbox shows a few seconds later
- * (2026-12-11), so its heading shows at once, Starting….
+ * (2026-12-11), so its heading shows at once, Starting…. A create that failed (`state` broken) keeps its
+ * place the same way, with why and Retry (it vanished from the machine page, review 2026-12-11).
  */
-export function withCreating(places: readonly MountPlace[], creating: readonly string[], machine: string): MountPlace[] {
+export function withCreating(places: readonly MountPlace[], creating: readonly string[], machine: string, state: 'busy' | 'broken' = 'busy'): MountPlace[] {
   const here = new Set(places.map((p) => p.sandbox))
-  return [...creating.filter((name) => !here.has(name)).map((name): MountPlace => ({ sandbox: name, machine, host: false, state: 'busy', workspaces: [] })), ...places]
+  return [...creating.filter((name) => !here.has(name)).map((name): MountPlace => ({ sandbox: name, machine, host: false, state, workspaces: [] })), ...places]
 }
 
 /**
