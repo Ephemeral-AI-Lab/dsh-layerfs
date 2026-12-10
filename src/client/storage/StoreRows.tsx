@@ -39,7 +39,7 @@ import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
 import { JobLine } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
-import { canAddProject, canUpgrade, cardJob, compactWaitsFor, formatChip, formatTip, formatWords } from './model.ts'
+import { canAddProject, canUpgrade, cardJob, compactWaitsFor, brokenWords, formatChip, formatTip, formatWords, storeTip } from './model.ts'
 import { Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, type PeekFact, type PeekTone } from '../ui/index.tsx'
 import { sandboxRuns } from '../machines/stats.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
@@ -160,6 +160,8 @@ function Head({ s, open, onToggle, icon, cells, menu, onOpen, t }: {
         <button type="button" className={clsx(css.linkPlain, css.name)} data-flip-open={`store:${s.name}`} title={t('openStore', { name: s.name })} onClick={(e) => { stop(e); onOpen() }}>{s.name}</button>
         {/* its format (`--with format`, #804): Outdated or Newer format, "Format 2 · latest 3" as the tip */}
         {chip ? <span data-store-format={s.format?.status}><StateChip tone={chip.tone} label={chip.label} dot title={formatTip(s.format, t) ?? undefined} /></span> : null}
+        {/* a Store that can't be used names its state where its name is, as a machine's row does (a ready one stays quiet) */}
+        {s.state === 'broken' ? <span data-store-state={s.state}><StateChip tone="danger" label={brokenWords(s, t)} title={storeTip(s, t)} /></span> : null}
       </span>
       <div className={css.cells}>{cells}</div>
       <span className={css.menuCell} onClick={stop}>{menu}</span>

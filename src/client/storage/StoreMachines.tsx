@@ -64,10 +64,11 @@ export function StoreMachinesPanel({ s, view, fleet, mounts, t, on, checking, on
                 <button type="button" className={css.ssLink} onClick={() => on.openMachine(name)}>{name}</button>
                 <span className={css.ssSub}>{[record?.platform ?? live?.platform, storeStateWords(record?.state ?? live?.state ?? 'unknown', t), free != null ? t('ssFree', { size: bytes(free) }) : null].filter(Boolean).join(' · ')}</span>
               </span>
-              {pg && a ? (
-                <ReachWord status={reachStatus(a.reach, { checking: checking, machine: record ? { state: record.state, reason: record.reason ?? null } : null })} t={t} machine={name}
+              {pg && a ? ((status) => status.key === 'reachable' ? null : (
+                // a reachable database says nothing: only a machine that can't reach it (or is being checked) is named
+                <ReachWord status={status} t={t} machine={name}
                   onEdit={on.editConnection} onStart={() => on.startMachine(name)} onUpdate={() => on.openMachine(name)} />
-              ) : null}
+              ))(reachStatus(a.reach, { checking: checking, machine: record ? { state: record.state, reason: record.reason ?? null } : null })) : null}
               <button type="button" className={css.stTabLink} disabled={!live} onClick={() => setCreating(name)} data-store-new-sandbox={name}>
                 <IconPlusOutlineRegular size={10} /> {t('newSandbox')}
               </button>

@@ -20,6 +20,7 @@ import type { StorageT } from './locale.ts'
 import type { ProjectStorageView, StoreRow } from './types.ts'
 import { brokenWords, storeTip } from './model.ts'
 import { StoreFixAction } from './StoreCard.tsx'
+import { StoreGlyph } from './parts.tsx'
 import css from './Storage.module.css'
 import { ProjectSandboxes, type ProjectMapShare } from './ProjectSandboxes.tsx'
 import { ProjectStorage } from './ProjectStorage.tsx'
@@ -120,7 +121,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
         actions={(
           <>
             <span className={css.projectMeta} data-project-meta>
-              <button type="button" className={css.projectMetaStore} onClick={() => onOpenStore(storeName)} title={t('openStore', { name: storeName })}>{storeName}</button>
+              <button type="button" className={css.projectMetaStore} onClick={() => onOpenStore(storeName)} title={t('openStore', { name: storeName })}>{store ? <StoreGlyph kind={store.kind} size={14} /> : null}{storeName}</button>
               {totals ? <><span aria-hidden="true">·</span><span>{bytes(totals.stored)}</span><span aria-hidden="true">·</span><span>{t(totals.saves === 1 ? 'projectSavesOne' : 'projectSaves', { n: String(totals.saves) })}</span></> : null}
             </span>
             <Tooltip label={t('refreshProject')} side="bottom" portal delayMs={500}>

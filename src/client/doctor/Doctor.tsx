@@ -7,7 +7,7 @@
  * `doctor-run` events.
  */
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, IconCloseOutlineRegular, IconInspectOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckCircleOutlineRegular, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { openFindings, type DoctorFinding, type DoctorRun, type Kind } from '../../shared/doctor.ts'
@@ -114,6 +114,6 @@ export function DoctorAction({ api, target, name, label, className }: { api: Lay
     start(target, name).catch((e) => setFailed((e as { message?: string })?.message ?? String(e))).finally(() => setBusy(false))
   }
   return (
-    <Button variant="outline" size="sm" className={className} icon={busy ? <StatusDot state="ongoing" size={11} /> : <IconInspectOutlineRegular size={13} />} disabled={busy} onClick={press} title={failed ?? undefined}>{label}</Button>
+    <Button variant="outline" size="sm" className={className} icon={busy ? <StatusDot state="ongoing" size={11} /> : <IconCheckCircleOutlineRegular size={13} />} disabled={busy} onClick={press} title={failed ?? undefined}>{label}</Button>
   )
 }

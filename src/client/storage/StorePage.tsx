@@ -7,7 +7,7 @@
  * (PostgreSQL: where its Sandboxes run).
  */
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Button, IconCheckOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
 import type { DoctorT } from '../doctor/locale.ts'
@@ -146,7 +146,7 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
         <Button variant="outline" size="sm" disabled={checking} aria-busy={checking || undefined} onClick={check}
           title={checkedAt !== null ? t('checkedAtTip', { when: new Date(checkedAt).toLocaleTimeString() }) : undefined}>
           <StableLabel shown={checking ? 'busy' : justChecked ? 'done' : 'idle'} states={{
-            idle: t('pgCheck'),
+            idle: <><IconLinkOutlineRegular size={13} />{t('pgCheckConnection')}</>,
             busy: <><StatusDot state="ongoing" size={12} />{t('stChecking')}</>,
             done: <><IconCheckOutlineRegular size={13} />{t('checkedJustNow')}</>,
           }} />

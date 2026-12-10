@@ -94,10 +94,11 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
   s: StoreRow, projects: readonly StoreProject[] | undefined, mounts: Map<string, ProjectMount[]>, t: StorageT, now: number, onOpen: (id: TabId) => void
 }): ReactNode {
   const rows = s.projects.map((name) => ({ name, p: projects?.find((x) => x.name === name) }))
+  const anyOpen = rows.some(({ name }) => (mounts.get(name)?.length ?? 0) > 0)
   return (
-    <div className={css.spTable} role="table" aria-label={t('tabProjects')} data-store-projects={s.name}>
+    <div className={css.spTable} role="table" aria-label={t('tabProjects')} data-store-projects={s.name} data-open={anyOpen ? undefined : 'none'}>
       <div className={css.spHead} role="row">
-        <span role="columnheader">{t('ssColName')}</span><span role="columnheader">{t('ssColOpenIn')}</span>
+        <span role="columnheader">{t('ssColName')}</span>{anyOpen ? <span role="columnheader">{t('ssColOpenIn')}</span> : null}
         <span role="columnheader">{t('ssColLastChange')}</span><span role="columnheader">{t('ssSize')}</span><span aria-hidden="true" />
       </div>
       {rows.map(({ name, p }) => {
@@ -115,13 +116,13 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
                 {branches != null ? <span className={css.ssSub}>{t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) })}</span> : null}
               </span>
             </span>
-            <span role="cell">
+            {anyOpen ? <span role="cell">
               {first ? (
                 <button type="button" className={ptCss.runningPill} onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}>
                   <i aria-hidden="true" />{t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}{open.length > 1 ? ` +${open.length - 1}` : ''}
                 </button>
-              ) : <span className={css.ssSub}>{t('ssNoWorkspace')}</span>}
-            </span>
+              ) : null}
+            </span> : null}
             <span role="cell" className={css.ssSub}>{last}</span>
             <span role="cell" className={css.spNum}>{p?.totals ? bytes(p.totals.stored) : '—'}</span>
             <button type="button" className={css.spGo} aria-label={t('ssOpenProject', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>

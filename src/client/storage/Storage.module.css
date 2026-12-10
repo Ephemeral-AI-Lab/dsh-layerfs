@@ -1455,6 +1455,9 @@
   white-space: nowrap;
 }
 .projectMetaStore {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 0;
   border: 0;
   background: none;
@@ -1498,6 +1501,8 @@
 .ssCount { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
 .spTable { border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-card); overflow: hidden; }
 .spHead, .spRow { display: grid; grid-template-columns: 1.4fr 2fr 1.2fr .8fr 32px; align-items: center; gap: 12px; padding: 10px 16px; }
+/* nothing of this Store is open anywhere: no Open in column (a column of blanks says nothing) */
+.spTable[data-open='none'] .spHead, .spTable[data-open='none'] .spRow { grid-template-columns: 2fr 1.2fr .8fr 32px; }
 .spHead { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 .spMark { display: inline-flex; flex: none; }
 .spIdent { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -1555,7 +1560,9 @@
 .stIdent { grid-area: ident; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .stNameLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
 .stName { margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
-.stState { font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+/* a state reads as a dot and a word, as machine and Sandbox rows do (icons/chips pass, 2026-12-11) */
+.stState { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.stState::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: currentColor; }
 .stState[data-tone='success'] { color: var(--lf-tone-success-fg); }
 .stState[data-tone='warning'] { color: var(--lf-tone-warning-fg); }
 .stState[data-tone='danger'] { color: var(--lf-tone-danger-fg); }

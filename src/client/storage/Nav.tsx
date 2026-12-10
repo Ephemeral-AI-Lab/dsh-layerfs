@@ -95,6 +95,8 @@ export interface AddItem {
   id: string
   label: string
   icon?: ReactNode
+  /** Starts a new group: a separator line above it. */
+  group?: boolean
   run: () => void
   disabledReason?: string | undefined
 }
@@ -521,7 +523,7 @@ function AddMenu({ items, t }: { items: readonly AddItem[], t: StorageT }): Reac
         <Button variant="outline" size="sm" className={css.addButton} icon={<IconPlusOutlineRegular size={13} />} aria-haspopup="menu" aria-expanded={open}
           aria-label={t('addMenu')} onClick={() => setOpen((v) => !v)}><span className={css.addText}>{t('addMenu')}</span></Button>
       )}>
-      {items.map((x) => <MenuItemButton key={x.id} icon={x.icon} disabled={!!x.disabledReason} disabledReason={x.disabledReason}
+      {items.map((x) => <MenuItemButton key={x.id} icon={x.icon} separatorBefore={!!x.group} disabled={!!x.disabledReason} disabledReason={x.disabledReason}
         onSelect={() => { setOpen(false); x.run() }}>{x.label}</MenuItemButton>)}
     </Menu>
   )
