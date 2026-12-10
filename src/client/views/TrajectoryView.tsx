@@ -777,7 +777,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
           {answer.elided ? <div className={css.more}><span className={css.note} data-traj-elided>{t('trajElided')}</span></div> : null}
         </div>
         {inspected ? (
-          <TrajectoryInspector api={api} sessionId={sessionId} inspected={inspected} tab={tab} onTab={setTab} layerfs={layerfs}
+          <TrajectoryInspector api={api} sessionId={sessionId} inspected={inspected} tab={tab} onTab={setTab} layerfs={layerfs} branch={answer?.branch ?? null}
             onClose={() => setSelected(null)} onOpen={onOpen} cache={cache} diffs={diffs} t={t}
             onOpenLogs={(tag) => openLogs(api, { tag })} />
         ) : null}

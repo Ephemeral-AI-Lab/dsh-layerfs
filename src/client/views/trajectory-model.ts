@@ -587,3 +587,9 @@ export function selectionTurn(answer: TrajectoryAnswer, key: Selection): number 
   }
   return null
 }
+
+/** What a checkpoint offers: Fork from here (a finished turn) and Restore to here (any saved checkpoint). */
+export function checkpointActions(checkpoint: Pick<TraceCheckpoint, 'commit' | 'error' | 'kind' | 'ended'>, turn: number): { fork: boolean, restore: boolean } {
+  const saved = !!checkpoint.commit && !checkpoint.error
+  return { fork: saved && checkpoint.kind !== 'base' && checkpoint.ended === true && turn > 0, restore: saved }
+}

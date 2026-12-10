@@ -1082,6 +1082,11 @@
   margin-left: auto;
 }
 
+.fieldWide { grid-column: 1 / -1; margin: 0; }
+.checkpointActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
+.checkpointActions p { flex-basis: 100%; margin: 0; }
+.confirmText { margin: 0; font-size: 14px; line-height: 20px; }
+
 .axis { grid-column: 2; display: flex; position: relative; justify-content: space-between; margin: 0; padding: 0 16px 6px 0; font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-tertiary); }
 .axis span:nth-child(2) { position: absolute; left: calc((100% - 16px) / 2); transform: translateX(-50%); }
 .track { background-image: linear-gradient(to right, var(--dsw-alias-border-l2) 0.5px, transparent 0.5px); background-size: 50% 100%; background-position: 0 0; border-right: 0.5px solid var(--dsw-alias-border-l1); }
