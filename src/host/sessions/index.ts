@@ -44,7 +44,7 @@
  *   checkpoints.restore {sessionId, commit}
  *   checkpoints.branch {sessionId, commit, turn}
  */
-import { projectContext } from './prompt.ts'
+import { projectContext, sessionSandboxName } from './prompt.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -375,6 +375,7 @@ export function apply(ctx: Context): void {
           DSH_LAYERFS_PROJECT: { description: 'The LayerFS project this session works in' },
           DSH_LAYERFS_MACHINE: { description: 'The machine the project runs on (its Store\'s, or the one the session was placed on): where a Sandbox you create for commands goes' },
           DSH_LAYERFS_BRANCH: { description: 'The session Branch (`dsh.<id>[.rN]`): this conversation\'s saved history; it changes after a restore' },
+          DSH_LAYERFS_SANDBOX: { description: 'This conversation\'s Sandbox for commands (`run-<id>`): created on first use, reused every turn, shared with subagents' },
           DSH_LAYERFS_CALLER: { description: 'The caller managed LayerFS commands record; preserve unchanged' },
           DSH_LAYERFS_TAG: { description: 'The tool call id managed LayerFS commands use as their log-tag step; preserve unchanged' },
           DSH_LAYERFS_SDK: { description: 'File URL of the LayerFS Node SDK (`@layerfs/node`) bound to this app\'s LayerFS home: `const { default: layerfs } = await import(process.env.DSH_LAYERFS_SDK)`' },
@@ -400,6 +401,7 @@ export function apply(ctx: Context): void {
             ...(b.project ? { DSH_LAYERFS_PROJECT: b.project } : {}),
             ...(b.machine ? { DSH_LAYERFS_MACHINE: b.machine } : {}),
             ...(b.branch ? { DSH_LAYERFS_BRANCH: b.branch } : {}),
+            DSH_LAYERFS_SANDBOX: sessionSandboxName(b.sessionId),
           }
         },
       })
@@ -419,7 +421,7 @@ export function apply(ctx: Context): void {
           let b = sessions.binding(String(id))
           if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
           if (!b) return ''
-          return projectContext(b, { checkpoints: ctx.layerfs.checkpoints === 'turn', subagent: String(id) !== b.sessionId })
+          return projectContext({ ...b, sandbox: sessionSandboxName(b.sessionId) }, { checkpoints: ctx.layerfs.checkpoints === 'turn', subagent: String(id) !== b.sessionId })
         },
       })
     })

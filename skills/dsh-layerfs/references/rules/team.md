@@ -7,10 +7,10 @@ line; SDK examples run in a script that imported `layerfs` from `$DSH_LAYERFS_SD
 ## Slots: 16 Workspaces per Sandbox
 
 Every Sandbox holds 16 Workspaces. The main agent creates the run's Sandbox `$SB`
-([your Sandbox](../../SKILL.md#your-sandbox)) and lays it out like this; for more workers
+([the session Sandbox](../../SKILL.md#the-session-sandbox)) and lays it out like this; for more workers
 at once, create one Sandbox per lane ([sandbox create](../methods/sandbox.md#sandbox-create)),
-where every slot is for that lane's workers. Remove every Sandbox you created when the
-run ends: dsh removes none. If `sandbox create` is refused `Failed` or `Unavailable`
+where every slot is for that lane's workers. Remove every extra Sandbox you created when the
+run ends (dsh removes none); keep the session Sandbox `$SB`. If `sandbox create` is refused `Failed` or `Unavailable`
 (host policy), this host doesn't allow it: tell the user. `$SB`'s slots:
 
 | Slots | Holder | Workspace name |
