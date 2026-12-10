@@ -518,7 +518,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
               kind: 'confirm', title: t('removeProjectTitle', { name: project }), body: t('removeProjectBody'), action: t('deleteAction'), name: project,
-              run: () => api.call('DELETE', `/api/projects/${enc(`${store}/${project}`)}`).then(() => { refresh(); close(`project:${store}/${project}`) }),
+              run: () => api.call('DELETE', `/api/projects/${enc(`${store}/${project}`)}`).then(() => { refresh(); close(`project:${store}/${project}`); say(t('toastProjectDeleted', { name: project })) }),
             })}
             onRetry={(j) => { dismiss(j.id); act(() => retry(j)) }} onDismiss={(j) => dismiss(j.id)}
             actionsFor={actionsFor} refreshKey={pageRefresh}
@@ -544,7 +544,8 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       return (
         <Page label={t('title')}>
           <ProjectPage refreshKey={pageRefresh} api={api} t={t} map={map} project={key} store={view?.stores.find((x) => x.name === store)} onDialog={setDialog} onOpenStore={(store) => open(`store:${store}`)}
-            onRemoved={() => { reload(); reloadCatalog(); close(id) }} />
+            // deleted from its own page: its Store's page shows (where it was), and a toast says so (tutorial issue 25)
+            onRemoved={() => { reload(); reloadCatalog(); close(id); open(`store:${store}`); say(t('toastProjectDeleted', { name: key.slice(key.indexOf('/') + 1) })) }} />
         </Page>
       )
     }

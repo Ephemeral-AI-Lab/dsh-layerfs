@@ -256,3 +256,22 @@ test('20, 21, 36: Create keeps the person\'s machine and their own last Store; d
     assert.match(src('src/client/storage/ProjectTable.tsx'), /const local = r\.sessions \? countedSessions\(r\.sessions\) : null/)
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
+
+test('25: deleting a project lands on its Store\'s page (from the project page) and says so', async () => {
+  const page = src('src/client/storage/StoragePage.tsx')
+  assert.match(page, /onRemoved=\{\(\) => \{ reload\(\); reloadCatalog\(\); close\(id\); open\(`store:\$\{store\}`\); say\(t\('toastProjectDeleted'/)
+  assert.match(page, /close\(`project:\$\{store\}\/\$\{project\}`\); say\(t\('toastProjectDeleted'/, 'from Home too, a toast')
+  // the page history this relies on: closing the project and visiting its Store leaves the Store current
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-t-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export * from './src/client/storage/tabs.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 't.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'warning', packages: 'external' })
+    const T = await import(pathToFileURL(join(o, 't.mjs')).href)
+    // Home, then a machine page, then the project: "returned to the previous page" was the machine page
+    let h = { stack: ['overview', 'machine:docker', 'project:t4/todo'], at: 2 }
+    h = T.forgetPages(h, (p) => T.underPage(p, 'project:t4/todo'))
+    assert.equal(h.stack[h.at], 'machine:docker')
+    h = T.visitPage(h, 'store:t4')
+    assert.equal(h.stack[h.at], 'store:t4')
+  } finally { rmSync(o, { recursive: true, force: true }) }
+})

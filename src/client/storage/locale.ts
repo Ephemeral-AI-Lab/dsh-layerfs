@@ -1066,6 +1066,7 @@ const en = {
   toastStoreConnected: "Store {name} connected",
   toastStoreRemoved: "Store {name} removed",
   toastStoreDisconnected: "Store {name} disconnected",
+  toastProjectDeleted: 'Project {name} deleted',
   toastStoreMoved: "Store {name} moved",
 }
 
@@ -2116,6 +2117,7 @@ const zh: typeof en = {
   toastStoreConnected: "已连接 Store {name}",
   toastStoreRemoved: "已移除 Store {name}",
   toastStoreDisconnected: "已断开 Store {name}",
+  toastProjectDeleted: '已删除项目 {name}',
   toastStoreMoved: "已移动 Store {name}",
 }
 
