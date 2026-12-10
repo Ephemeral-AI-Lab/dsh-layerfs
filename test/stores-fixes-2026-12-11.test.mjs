@@ -351,3 +351,13 @@ test('29: Jump to puts a Store or machine named exactly as typed above the proje
     assert.deepEqual(rankJump(rows, 't3').map((r) => r.label), ['todo', 'notes', 't3-sqlite', 't3-sqlite-old'])
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
+
+test('87: Lima\'s mark is the "L" cut out of a tile in its blue, not a bare letter; other marks fill as before', () => {
+  const icons = src('src/client/machines/icons.tsx')
+  const lima = icons.match(/const LIMA: BrandMark = \{([\s\S]*?)\n\}/)[1]
+  assert.match(lima, /viewBox: '0 0 16 16'/)
+  assert.match(lima, /evenodd: true/)
+  // two subpaths: the tile and the L, so even-odd leaves the L as a hole
+  assert.equal(lima.match(/path: '([^']+)'/)[1].match(/[Mm]/g).length, 2)
+  assert.match(icons, /fillRule=\{icon\.evenodd \? 'evenodd' : undefined\}/)
+})
