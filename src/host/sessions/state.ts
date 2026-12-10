@@ -78,6 +78,12 @@ export interface Checkpoint {
    * `host.<kind>:<receipt>` (docs/specs/layerfs-logs.md §5).
    */
   readonly receipt?: string
+  /**
+   * Set on a fork's copies of its source's checkpoints (the turns its
+   * conversation inherited): the session that made them. Their commits stay on
+   * the source's Branch.
+   */
+  readonly inherited?: string
 }
 
 /** One file of an append-only archive stream: lines `[from, to)` (the log's line 0 is its native header). */

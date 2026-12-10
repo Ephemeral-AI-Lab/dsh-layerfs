@@ -819,32 +819,34 @@ test('live: a Sandbox, a forked side Branch mounted in it, its status, unmount a
   assert.equal(gone.status, 404, JSON.stringify(gone.body))
 })
 
-test('file history: a provenance page walks the Branch\'s own line once per pinned head, then keeps it', async () => {
+test('file history: one commit list names each version\'s Branch and caller, then both are kept', async () => {
   const pin = (c) => c.repeat(66)
-  const own = [{ commit: 'c3', parent: 'c2', change: 'modified', message: 'three' }, { commit: 'c2', parent: null, change: 'modified', message: 'two' }]
-  const other = [{ commit: 'm1', parent: 'm0', change: 'added', message: 'one' }]
+  // LayerFS lists the Commits before the fork in both traversals: c3 on feat, c2 and m1 before it
+  const rows = [{ commit: 'c3', parent: 'c2', change: 'modified', message: 'three' }, { commit: 'c2', parent: 'm1', change: 'modified', message: 'two' }, { commit: 'm1', parent: null, change: 'added', message: 'one' }]
   const impl = {
     ...base,
     branch: { get: async () => ({ commit: pin('f') }) },
-    // provenance: two of feat's own Commits and one made on main before the fork
-    file: { history: async (_project, _branch, _path, o) => (o.traversal === 'branch' ? { items: own } : { items: [...own, ...other] }) },
+    file: { history: async () => ({ items: rows }) },
     commit: {
-      get: async (_project, id) => ({ m1: { branch: 'main', caller: 'dsh-admin' }, c3: { branch: 'feat' }, c2: { branch: 'feat' } })[id] ?? {},
-      list: async () => ({ items: [{ commit: 'c3', caller: 'dsh_a' }, { commit: 'c2', caller: null }] }),
+      get: async (_project, id) => ({ m1: { branch: 'main', caller: 'dsh-admin' } })[id] ?? {},
+      // the line's newest Commits, each with the Branch it was made on (`--detail`); m1 is older than the page
+      list: async () => ({ items: [{ commit: 'c3', caller: 'dsh_a', branch: 'feat' }, { commit: 'c2', caller: null, branch: 'sess' }] }),
     },
   }
   const { http, calls, root } = fakeGroups(impl)
-  const path = `/api/projects/${encodeURIComponent('s1/p')}/file-query?branch=feat&path=%2Fa.txt&kind=revisions`
+  const path = (traversal) => `/api/projects/${encodeURIComponent('s1/p')}/file-query?branch=feat&path=%2Fa.txt&kind=revisions${traversal ? `&traversal=${traversal}` : ''}`
   try {
-    const first = await http('GET', path)
+    const first = await http('GET', path())
     assert.equal(first.status, 200, JSON.stringify(first.body))
-    assert.deepEqual(first.body.items.map((r) => [r.ref.id, r.ref.branch, r.message, r.caller]), [['c3', 'feat', 'three', 'dsh_a'], ['c2', 'feat', 'two', null], ['m1', 'main', 'one', 'dsh-admin']])
+    assert.deepEqual(first.body.items.map((r) => [r.ref.id, r.ref.branch, r.message, r.caller]), [['c3', 'feat', 'three', 'dsh_a'], ['c2', 'sess', 'two', null], ['m1', 'main', 'one', 'dsh-admin']])
     assert.deepEqual([first.body.has_more, first.body.continuation], [false, null])
-    assert.deepEqual(calls, ['branch.get', 'file.history', 'file.history', 'commit.get', 'commit.list'], 'the page, its own line, the one version saved elsewhere, and the own line\'s callers')
+    assert.deepEqual(calls, ['branch.get', 'file.history', 'commit.list', 'commit.get'], 'the page, the line\'s callers and Branches, and the one version older than that list')
     calls.length = 0
-    const again = await http('GET', path)
+    const again = await http('GET', path())
     assert.deepEqual(again.body, first.body, 'the same rows in the same order')
-    assert.deepEqual(calls, ['branch.get', 'file.history'], 'the own line of this pinned head is kept, so the history is walked once')
+    assert.deepEqual(calls, ['branch.get', 'file.history'], 'Branches and callers are kept')
+    const own = await http('GET', path('branch'))
+    assert.deepEqual(own.body.items.map((r) => r.ref.id), ['c3'], 'other branches off: only the versions made on feat')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
@@ -919,7 +921,8 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
     b: [commit('b', 2), commit('b', 1)],
     // c is longer than one page (100 rows): its second page is asked by cursor
     c: Array.from({ length: 120 }, (_, i) => commit('c', 120 - i)),
-    main: [{ commit: layer(2), source_branch: 'a', size: 40 }, { commit: layer(1), source_branch: 'b', size: 30 }],
+    // main's Layers: two publications over the Init (the import), which LayerFS gives no packed counters
+    main: [{ commit: layer(3), source_branch: 'a', via: 'publish', size: 40 }, { commit: layer(2), source_branch: 'b', via: 'publish', size: 30 }, { commit: layer(1), via: 'init', size: 25 }],
   }
   const asked = []
   let openB = () => {}
@@ -930,7 +933,7 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
       get: async (key) => ({ project: key, store: 's1', engine: 'sqlite', machine: 'macos-host', created_at: new Date(7).toISOString() }),
       stats: async () => ({ size: 100, file_count: 3, dir_count: 1, symlink_count: 0 }),
     },
-    store: { ...base.store, get: async (name, o = {}) => ({ store: 's1', engine: 'sqlite', projects: ['p', 'q'], ...(o.with?.includes('stats') ? { stats: { logical_bytes: 1000, canonical_bytes: 400, stored_bytes: 100, metadata_bytes: 50, file_bytes: 4096 } } : {}) }) },
+    store: { ...base.store, get: async (name, o = {}) => ({ store: 's1', engine: 'sqlite', projects: ['p', 'q'], ...(o.with?.includes('stats') ? { stats: { size: 5120, logical_bytes: 1000, canonical_bytes: 400, stored_bytes: 100, metadata_bytes: 50, file_bytes: 4096 } } : {}) }) },
     branch: {
       // a Branch with no Commit of its own answers the one it was forked at (`d`): nothing to walk
       list: async () => ({ items: [{ branch: 'main', commit: history.main[0].commit }, ...['a', 'b', 'c'].map((b) => ({ branch: b, commit: history[b][0].commit, forked_from: layer(1) })), { branch: 'd', commit: layer(1), forked_from: layer(1) }] }),
@@ -967,10 +970,11 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
     const done = await http('GET', path)
     assert.equal(done.body.building, null)
     assert.equal(done.body.partial, false)
-    assert.deepEqual(done.body.totals, { saves: 125, merges: 1, branches: 3, publications: 2, commitLogical: 12500, publicationLogical: 70, canonical: 2500, stored: 1250, metadata: 500 })
+    // every Commit (125 saves, 2 publications, the Init) over every Branch listed (main, a, b, c, d); the Init apart from the publications
+    assert.deepEqual(done.body.totals, { commits: 128, saves: 125, merges: 1, branches: 5, savedBranches: 3, publications: 2, init: 1, initLogical: 25, commitLogical: 12500, publicationLogical: 70, canonical: 2500, stored: 1250, metadata: 500 })
     assert.equal(done.body.recent.length, 30)
     assert.equal(done.body.growth.at(-1), 1250)
-    assert.deepEqual({ name: done.body.store.name, projects: done.body.store.projects, stored: done.body.store.stored, file: done.body.store.file }, { name: 's1', projects: 2, stored: 100, file: 4096 })
+    assert.deepEqual({ name: done.body.store.name, projects: done.body.store.projects, stored: done.body.store.stored, file: done.body.store.file, size: done.body.store.size }, { name: 's1', projects: 2, stored: 100, file: 4096, size: 5120 })
     assert.deepEqual(done.body.main, { logical: 100, files: 3, directories: 1, complete: true })
     // the Store is opened once: one `store get --with stats` answers its counters and its projects
     calls.length = 0
@@ -990,6 +994,15 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
     assert.deepEqual(asked, [['b', null]], 'one listing page of b, nothing of a, c or main')
     assert.equal(again.body.totals.saves, 126)
     assert.equal(again.body.totals.stored, 1260)
+    // a Commit seen in LayerFS's call log (any client's) is counted on the very next read, not after FRESH_MS
+    history.b.unshift(commit('b', 201))
+    await http('GET', path)
+    await groups.projects.storageLedgers.settle('s1/p', 7)
+    assert.equal((await http('GET', path)).body.totals.saves, 126, 'no write seen: the fresh count is reused')
+    groups.projects.historyWritten(['s1/p'])
+    await http('GET', path)
+    await groups.projects.storageLedgers.settle('s1/p', 7)
+    assert.equal((await http('GET', path)).body.totals.saves, 127, 'the write made the next read count again')
   } finally {
     openB()
     await groups.projects.close()
@@ -997,46 +1010,33 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
   }
 })
 
-test('project size: one call a row (the Store alone, the record otherwise), counting until the first count ends', async () => {
-  const id = (n) => `12${String(n).padStart(3, '0')}${'a'.repeat(61)}`
-  const history = [2, 1].map((n) => ({ commit: id(n), created_at: new Date(1_000_000 + n).toISOString(), via: 'fs', size: 100, new_canonical_bytes: 20, new_stored_bytes: 10, new_metadata_bytes: 4 }))
-  let open = () => {}
-  const gate = new Promise((resolve) => { open = resolve })
+test('project size: main\'s files, one figure for every page (no packed bytes, no ledger), read again after a write', async () => {
+  let size = 900, statsCalls = 0, head = 'L1'
   const impl = {
     ...base,
-    project: { get: async (key) => ({ project: key, store: 's1', engine: 'sqlite', machine: 'macos-host', created_at: new Date(7).toISOString() }), stats: async () => ({ size: 900, file_count: 3, dir_count: 1, symlink_count: 0 }) },
-    store: { ...base.store, get: async (name, o = {}) => ({ store: 's1', engine: 'sqlite', projects: ['p'], ...(o.with?.includes('stats') ? { stats: { stored_bytes: 8423, metadata_bytes: 222021 } } : {}) }) },
-    branch: { list: async () => ({ items: [{ branch: 'a', commit: history[0].commit, forked_from: null }] }) },
-    commit: {
-      list: async (_project, _branch, options) => {
-        await gate
-        const start = options.cursor ? Number(options.cursor) : 0
-        return { items: history.slice(start, start + options.limit) }
-      },
-    },
+    project: { get: async (key) => ({ project: key, store: 's1', engine: 'sqlite', machine: 'macos-host', created_at: new Date(7).toISOString() }), stats: async () => { statsCalls++; return { size, file_count: 3, dir_count: 1, symlink_count: 0, ...(size > 1000 ? { partial: true } : {}) } } },
+    store: { ...base.store, get: async () => { throw new Error('the Store\'s packed bytes are no project\'s size') } },
+    branch: { ...base.branch, get: async () => ({ branch: 'main', commit: head }) },
   }
-  const { http, groups, calls, root } = fakeGroups(impl)
+  const { http, groups, root } = fakeGroups(impl)
   const path = `/api/projects/${encodeURIComponent('s1/p')}/size`
   try {
-    // alone in its Store: the Store's packed bytes, publications to main included, from ONE read
-    calls.length = 0
-    const alone = await http('GET', `${path}?alone=1`)
-    assert.equal(alone.status, 200, JSON.stringify(alone.body))
-    assert.deepEqual(alone.body, { project: 's1/p', stored: 8423, counting: false })
-    assert.deepEqual(calls, ['store.get'], 'one store get --with stats: no project record and no tree walk')
-    // a shared Store: the record names the ledger, which is read from disk, so nothing else is asked
-    calls.length = 0
     const first = await http('GET', path)
     assert.equal(first.status, 200, JSON.stringify(first.body))
-    assert.deepEqual(first.body, { project: 's1/p', stored: null, counting: true })
-    open()
-    await groups.projects.storageLedgers.settle('s1/p', 7)
-    calls.length = 0
-    const done = await http('GET', path)
-    assert.deepEqual(done.body, { project: 's1/p', stored: 20, counting: false })
-    assert.deepEqual(calls, ['project.get'], 'the ledger is fresh: one record read, and no project.stats or store.get')
+    assert.deepEqual(first.body, { project: 's1/p', bytes: 900, complete: true })
+    // kept a minute: Home asks every row's size on each refresh
+    size = 5000
+    assert.deepEqual((await http('GET', path)).body, { project: 's1/p', bytes: 900, complete: true })
+    assert.equal(statsCalls, 1)
+    // a write to the project (LayerFS's call log) drops it: the next read walks main again
+    groups.projects.historyWritten(['s1/p'])
+    assert.deepEqual((await http('GET', path)).body, { project: 's1/p', bytes: 900, complete: true }, 'main\'s head unchanged: the walk of that head is reused')
+    // a publication moved main: its files are walked again, a cut walk says so
+    head = 'L2'
+    groups.projects.historyWritten(['s1/p'])
+    assert.deepEqual((await http('GET', path)).body, { project: 's1/p', bytes: 5000, complete: false })
+    assert.equal(statsCalls, 2)
   } finally {
-    open()
     await groups.projects.close()
     rmSync(root, { recursive: true, force: true })
   }

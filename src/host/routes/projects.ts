@@ -42,6 +42,7 @@ import { processOf, usageOf, type Usage } from './observed.ts'
 import { SandboxCreates, type Report } from './sandbox-creates.ts'
 import { HOST_ENVIRONMENT, legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
 import { namedOtherBuild } from '../layerfs/worker-build.ts'
+import type { BackgroundExecs } from './background-execs.ts'
 
 export { legacySandbox, workspaceProjects, workspaceRecords }
 
@@ -65,8 +66,6 @@ const HISTORY_PAGES_KEPT = 512
 const HISTORY_WIDE_PAGE = 100
 /** Branch Commit counts kept per host (Projects.historyCounts). */
 const HISTORY_COUNTS_KEPT = 2048
-/** Own-line sets kept per pinned head (Projects.historyOwn). */
-const HISTORY_OWN_KEPT = 512
 /** Commits whose Branch is kept (`Projects.madeOn`). */
 const MADE_ON_KEPT = 20000
 /** How many of a Branch's newest Commits one `commit list` reads to name the authors of file history and blame rows. */
@@ -233,7 +232,7 @@ export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?:
         state: typeof w.state === 'string' ? w.state : 'ready', op: opOf(w.op), ...companionsOf(w),
         // `sandbox get` names no Commit for a fork that has none of its own; its Layer is the base, as `workspace status` names it
         base: w.commit ?? w.base_layer ?? null, baseLayer: w.base_layer ?? null, headMovedSinceMount: w.branch_moved ?? null, pendingMerge: w.pending_merge ?? null,
-        mountedAt: msAt(w.mounted_at),
+        mountedAt: msAt(w.mounted_at), ...(typeof w.caller === 'string' && w.caller ? { caller: w.caller as string } : {}),
         ...runningOf(w), ...overlayBytesOf(perWorkspace.get(handle), !!stats), ...workspaceUsageOf(perWorkspace.get(handle), !!stats),
       }
     }),
@@ -306,17 +305,17 @@ export interface SandboxActivity {
   error?: { code: string, message: string, detail?: unknown, fix?: string }
 }
 
-function activityRunningOf(w: any): { program: string | null, started: number }[] | null {
+function activityRunningOf(w: any, background: (exec: string) => boolean = () => false): { program: string | null, started: number }[] | null {
   if (!w || (!('commands' in w) && !('running' in w))) return null
   const source = Array.isArray(w.commands) ? w.commands : Array.isArray(w.running) ? w.running : null
   if (!source) return null
   const running: { program: string | null, started: number }[] = []
   for (const r of source) {
     if (typeof r === 'string') {
-      if (r) running.push({ program: null, started: 0 })
+      if (r && !background(r)) running.push({ program: null, started: 0 })
       continue
     }
-    if (!r || typeof r !== 'object') continue
+    if (!r || typeof r !== 'object' || (typeof r.exec === 'string' && background(r.exec))) continue
     const started = typeof r.started === 'number' && Number.isFinite(r.started) ? r.started : (msAt(r.started_at) ?? 0)
     const program = typeof r.program === 'string' && r.program ? r.program : null
     if ((typeof r.exec === 'string' && r.exec) || program !== null || started > 0) {
@@ -441,13 +440,6 @@ export class Projects {
   readonly historyCounts = new Map<string, { head: string, count: number }>()
   readonly counting = new Map<string, Promise<{ head: string | null, count: number }>>()
   /**
-   * `<project> <branch> <path> <at>` -> the Commits on the Branch's own line for
-   * that path at that pinned head, and the depth read (`covered`). Commits never
-   * move, so a provenance page read again names its own versions without walking
-   * the Branch again.
-   */
-  readonly historyOwn = new Map<string, { covered: number, own: Set<string> }>()
-  /**
    * `<project> <commit>` -> the Branch the Commit was made on (`commit get`
    * answers it; file history and blame do not). A Commit never moves, so the
    * answer is kept, the oldest dropped past {@link MADE_ON_KEPT}.
@@ -490,12 +482,11 @@ export class Projects {
    * the rest are asked once each (`commit get`, at most 4 at a time) and kept.
    * A Commit LayerFS cannot read answers null (the view names no Branch).
    */
-  private async branchesOf(project: string, ids: readonly string[], branch: string, own: ReadonlySet<string> = new Set()): Promise<Map<string, string | null>> {
+  private async branchesOf(project: string, ids: readonly string[], branch: string): Promise<Map<string, string | null>> {
     const out = new Map<string, string | null>()
     const ask: string[] = []
     for (const id of new Set(ids)) {
-      if (own.has(id)) out.set(id, branch)
-      else if (this.madeOn.has(`${project} ${id}`)) out.set(id, this.madeOn.get(`${project} ${id}`)!)
+      if (this.madeOn.has(`${project} ${id}`)) out.set(id, this.madeOn.get(`${project} ${id}`)!)
       else ask.push(id)
     }
     for (let i = 0; i < ask.length; i += 4) {
@@ -784,7 +775,11 @@ export class Projects {
         mounted_at: row.mounted_at, caller: row.caller ?? null, commands: row.commands ?? row.running ?? [], running: row.running ?? [],
       })
     }
-    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: machineOf.get(name) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null) }, workspaces, this.sessionOf, new Map()))
+    return [...grouped].map(([name, workspaces]) => {
+      const info = sandboxInfo({ sandbox: name, state: 'ready', machine: machineOf.get(name) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null) }, workspaces, this.sessionOf, new Map())
+      for (const w of info.workspaces) this.background?.strip(w)
+      return info
+    })
   }
 
   /** The projects of the Workspaces `rows` list ({@link workspaceProjects}); none read when no row lists a Workspace. */
@@ -927,7 +922,8 @@ export class Projects {
   /** One Sandbox with its Workspaces (sandbox.get). */
   async sandbox(name: string) {
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
-    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name)])
+    const callers = new Map<string, string>()
+    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name, callers)])
     const named = new Map([...records].filter((e): e is [string, string] => !!e[1]))
     // an earlier build's Sandbox: `sandbox get` asks it nothing (no daemons), its Workspace records remain
     const legacy = legacySandbox(record, [...records.keys()].filter((ws) => ws.startsWith(`${name}:`)).length)
@@ -938,6 +934,9 @@ export class Projects {
     let labels: Record<string, unknown> = {}
     if (tags.size) { try { labels = await this.host.labelTags?.([...tags].map(([tag, caller]) => ({ tag, caller }))) ?? {} } catch { /* a label is optional */ } }
     for (const w of info.workspaces) {
+      // who mounted it (workspace list names it, sandbox get does not)
+      if (!w.caller && callers.has(w.ws)) w.caller = callers.get(w.ws)!
+      this.background?.strip(w)
       for (const r of w.running ?? []) {
         r.own = this.ownExec?.(w.ws, r.execId) ?? false
         if (r.tag && labels[r.tag]) r.session = labels[r.tag]
@@ -948,6 +947,8 @@ export class Projects {
 
   /** Whether this host's Sandbox pages started command `execId` in Workspace `ws` (set by the router from commands.ts). */
   ownExec?: (ws: string, execId: string) => boolean
+  /** The plugin's own background reads in a Workspace (background-execs.ts): left out of every `running` (set by the router). */
+  background?: BackgroundExecs
 
   /**
    * Mounts a Workspace in Sandbox `name`: `{ project, branch, fork?, name? }`.
@@ -1168,6 +1169,17 @@ export class Projects {
    * read that often for a figure that only decorates the row.
    */
   private readonly mainFilesSeen = new Map<string, { at: number, files: { files: number | null, bytes: number | null, complete: boolean } | null }>()
+
+  /**
+   * LayerFS's call log showed writes to these projects (`all`: to any): their
+   * ledgers count again and main's size is read again on the next view, so a
+   * page that rereads on the change shows the new Commit (Stats, Size).
+   */
+  historyWritten(projects: readonly string[] | 'all'): void {
+    this.storageLedgers.changed(projects)
+    if (projects === 'all') this.mainFilesSeen.clear()
+    else for (const project of projects) this.mainFilesSeen.delete(project)
+  }
   private async mainFilesKept(project: string): Promise<{ files: number | null, bytes: number | null, complete: boolean } | null> {
     const seen = this.mainFilesSeen.get(project)
     if (seen && Date.now() - seen.at < 60_000) return seen.files
@@ -1198,44 +1210,25 @@ export class Projects {
     const projects = typeof storeRead.record?.projects_count === 'number' ? storeRead.record.projects_count : Array.isArray(storeRead.record?.projects) ? new Set(storeRead.record.projects).size : null
     return {
       ...view,
-      store: { name: record.store, projects, ...(storeRead.refusal ? { refusal: storeRead.refusal } : { historyLogical: store.logical_bytes ?? null, canonical: store.canonical_bytes ?? null, stored: store.stored_bytes ?? null, metadata: store.metadata_bytes ?? null, file: store.file_bytes ?? null }) },
+      store: { name: record.store, projects, ...(storeRead.refusal ? { refusal: storeRead.refusal } : { historyLogical: store.logical_bytes ?? null, canonical: store.canonical_bytes ?? null, stored: store.stored_bytes ?? null, metadata: store.metadata_bytes ?? null, file: store.file_bytes ?? null, size: store.size ?? null }) },
       main: main ? { logical: main.size ?? null, files: main.file_count ?? null, directories: main.dir_count ?? null, complete: main.partial !== true } : null,
     }
   }
 
   /**
-   * A project's size for its Overview card: the packed bytes its saves wrote
-   * first (the ledger above, refreshed in the background; `counting` until a
-   * first read finishes or while one runs). Alone in its Store (`?alone=1`,
-   * the caller knows the Store's projects) it is the Store's packed bytes,
-   * which count every write, publications to main included: one `store get`.
-   * Either way main's raw file size wins when it is larger (see below).
+   * A project's Size, the one figure every page shows for it (Home's table and
+   * Peek, the Store page's rows, the project page's head): the raw size of the
+   * files on main at its head (`project.stats` `size`, one walk per head, kept
+   * a minute), `complete` false when the walk stopped at its budget. Packed
+   * bytes are no project's size: LayerFS counts what an Init or a publication
+   * packed in its Store's totals only (main's Layers carry no `new_*_bytes`),
+   * so they are the Stats tab's and the Store's Usage, labelled as such.
    */
-  async projectSize(key: string, q: URLSearchParams) {
+  async projectSize(key: string, _q: URLSearchParams) {
     const { store: storeName, key: project } = projectRef(key)
-    // Never "0 B" for a project with files (UI pass 2026-12-10 D2): packed bytes
-    // count only side-Branch saves, so a project with none (all Init, an import)
-    // reads the raw size of main's files instead, as the Store page's table does
-    // (store-page.ts projectRowSize). Only then is main walked (one
-    // project.stats per main head, kept 60 s); the client takes the larger of
-    // this and the Store listing's figure (ProjectTable.tsx rowSize).
-    const larger = async (stored: number | null, counting: boolean) => {
-      if (counting || (stored !== null && stored > 0)) return { project, stored, counting }
-      const files = this.unreachable.has(storeName) ? null : await this.mainFilesKept(project)
-      const raw = files?.bytes ?? null
-      if (raw !== null && raw > 0 && raw > (stored ?? 0)) return { project, stored: raw, raw: true, complete: files!.complete, counting }
-      return { project, stored, counting }
-    }
-    if (q.get('alone') === '1') {
-      // Alone in its Store the Store's packed bytes are the answer: no record read.
-      const store: any = await this.lfs.store.get(storeName, { with: ['stats'] }).then((r: any) => r?.stats ?? null, () => null)
-      return larger(typeof store?.stored_bytes === 'number' ? store.stored_bytes : null, false)
-    }
-    // A shared Store counts this project's saves in its ledger; its `created_at` names which ledger.
-    const record = await this.record(key)
-    // a Store the last listing found unreachable keeps its last count: no read per row
-    const view = await this.storageLedgers.view(project, msAt(record.created_at), { quiet: this.unreachable.has(storeName) })
-    return larger(view.totals && !view.partial ? view.totals.stored : null, view.partial || view.building !== null)
+    // a Store the last listing found unreachable keeps no figure: no read per row
+    const files = this.unreachable.has(storeName) ? null : await this.mainFilesKept(project)
+    return { project, bytes: files?.bytes ?? null, complete: files?.complete ?? true }
   }
 
   async history(key: string, q: URLSearchParams) {
@@ -1328,7 +1321,11 @@ export class Projects {
    */
   async commitPage(project: string, branch: string, at: string | null, limit: number): Promise<{ items: any[], more: boolean }> {
     const page: any = await this.lfs.commit.list(project, branch, { limit, ...(at ? { at } : {}), detail: true })
-    for (const c of page?.items ?? []) this.keepCaller(project, c?.commit, c)
+    for (const c of page?.items ?? []) {
+      this.keepCaller(project, c?.commit, c)
+      // a `--detail` row names the Branch its Commit was made on: keep it for file history and blame
+      if (typeof c?.commit === 'string' && typeof c?.branch === 'string' && c.branch) keep(this.madeOn, `${project} ${c.commit}`, c.branch, MADE_ON_KEPT)
+    }
     return { items: (page?.items ?? []).map((c: any) => ({ ...c, id: c.commit })), more: !!page?.next_cursor }
   }
 
@@ -1379,8 +1376,9 @@ export class Projects {
       const messages = new Map<string, string | null>((Array.isArray(blame?.commits) ? blame.commits : []).map((c: any) => [String(c.commit), c.message ?? null]))
       const ranges: any[] = Array.isArray(blame?.ranges) ? blame.ranges : []
       const owners = ranges.map((r) => r.commit).filter(Boolean).map(String)
-      const madeOn = await this.branchesOf(project, owners, branch)
+      // callers first: their `commit list` also names the Branch of each Commit on this line
       const callers = await this.callersOf(project, owners, branch, at)
+      const madeOn = await this.branchesOf(project, owners, branch)
       const text: string = typeof window?.text === 'string' ? window.text : ''
       const rows = text === '' ? [] : text.replace(/\n$/, '').split('\n')
       const lines = rows.map((t, i) => {
@@ -1394,32 +1392,20 @@ export class Projects {
       const traversal = q.get('traversal') ?? 'provenance'
       const continuation = q.get('continuation')
       const page: any = await this.lfs.file.history(project, branch, path, { at, traversal, limit: pageSize, ...(continuation ? { cursor: continuation } : {}), detail: true })
-      const items: any[] = page?.items ?? []
-      // A provenance page also lists Commits made on the Branches the path came from: the same
-      // page on this Branch's own line says which are its own, `commit get` names the others.
-      // That own line never changes at a pinned head, so it is walked once per head and kept:
-      // reading the same page again (a remount, a page back) asks one `file.history`.
-      let own: Set<string>
-      if (traversal === 'branch') own = new Set(items.map((r) => String(r.commit)))
-      else {
-        const needed = continuation ? 1000 : pageSize
-        const ownKey = JSON.stringify([project, branch, path, at])
-        const kept = this.historyOwn.get(ownKey)
-        if (kept && kept.covered >= needed) own = kept.own
-        else if (!items.length) own = new Set()
-        else {
-          const line: any = await this.lfs.file.history(project, branch, path, { at, traversal: 'branch', limit: needed }).catch(() => null)
-          own = new Set((line?.items ?? []).map((r: any) => String(r.commit)))
-          // A refusal (null) says nothing about the own line: only a page is kept, at the depth read.
-          if (line) {
-            this.historyOwn.set(ownKey, { covered: needed, own })
-            if (this.historyOwn.size > HISTORY_OWN_KEPT) this.historyOwn.delete(this.historyOwn.keys().next().value!)
-          }
-        }
-      }
-      // a Commit's parent is on its Branch (a Branch's first Commit has none)
-      const madeOn = await this.branchesOf(project, items.map((r) => String(r.commit)), branch, own)
-      const callers = await this.callersOf(project, items.map((r) => String(r.commit)), branch, at)
+      const listed: any[] = page?.items ?? []
+      // Who made each version first: that `commit list` of the Branch (--detail) also names the
+      // Branch each of its Commits was made on, so `branchesOf` asks `commit get` only for versions
+      // from other lines (a provenance page follows a copy or move into them). Both answers are kept.
+      const callers = await this.callersOf(project, listed.map((r) => String(r.commit)), branch, at)
+      const madeOn = await this.branchesOf(project, listed.map((r) => String(r.commit)), branch)
+      // LayerFS's `branch` traversal still lists the Commits before the fork (they are this Branch's
+      // past too): "other branches" off keeps only the versions made on this Branch itself. A Commit
+      // whose Branch LayerFS could not name stays listed.
+      // That traversal walks this Branch's own line newest first, so the first version made on another
+      // Branch is the fork: everything older is before it, and there is no further page to read.
+      const elsewhere = (r: any) => { const on = madeOn.get(String(r.commit)); return on != null && on !== branch }
+      const items = traversal === 'branch' ? listed.filter((r) => !elsewhere(r)) : listed
+      const ended = traversal === 'branch' && listed.some(elsewhere)
       return {
         items: items.map((r: any) => {
           const on = madeOn.get(String(r.commit))
@@ -1429,7 +1415,7 @@ export class Projects {
             changes: { content: r.content ?? undefined, metadata: r.metadata ?? undefined, identity: r.identity ?? undefined },
           }
         }),
-        has_more: !!page?.next_cursor, continuation: page?.next_cursor ?? null,
+        has_more: !ended && !!page?.next_cursor, continuation: ended ? null : page?.next_cursor ?? null,
       }
     }
     if (kind === 'compare' || kind === 'attribution') {
@@ -1682,7 +1668,7 @@ export class Projects {
       const workspaces = await Promise.all(record.workspaces.map(async (w: any): Promise<WorkspaceActivity> => {
         const handle = typeof w?.workspace === 'string' ? w.workspace : ''
         const wsName = handle.includes(':') ? handle.slice(handle.indexOf(':') + 1) : handle
-        const running = activityRunningOf(w)
+        const running = activityRunningOf(w, (exec) => !!handle && !!this.background?.has(handle, exec))
         const project = (typeof w?.project === 'string' && w.project) || named.get(handle) || null
         const commit = [w?.commit, w?.base_layer].find((c): c is string => typeof c === 'string' && !!c) ?? null
         let changes: { files: number } | null = null

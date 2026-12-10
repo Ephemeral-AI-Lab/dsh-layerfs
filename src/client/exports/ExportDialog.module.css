@@ -147,6 +147,10 @@
 .fill {
   flex: 1;
   min-height: 0;
+  /* The version map's controls go fixed in a narrow History (History.module.css,
+     container ≤900px, the dialog's width): this makes the map their containing
+     block, so they stay in its corner and not the page's (tutorial issue 13). */
+  contain: layout;
 }
 
 .center {

@@ -3,24 +3,30 @@
  * as a project's Workspaces tab, for every Sandbox on the machine. Each
  * Sandbox is a group heading (its ⋯ holds Mount a Workspace, Diagnose,
  * Delete), its Workspaces of any project sit under it, and the chosen one's
- * terminal fills the right. A machine with no Sandbox yet shows the Sandbox
- * list's own empty state (and the ones being made).
+ * terminal fills the right. A Sandbox being made shows as its heading at once
+ * (Starting…). The list's + is Mount a Workspace, its Sandbox a field with
+ * New Sandbox… in it. A machine with no Sandbox yet shows the Sandbox list's
+ * own empty state (and the ones being made).
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconPlusOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
 import { useMachinesContext } from '../machines/context.tsx'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import type { AvailableView, MachineInfo, SandboxInfo } from '../machines/model.ts'
 import { sandboxesOn } from '../machines/model.ts'
+import { creatingOn } from '../machines/images.ts'
+import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { SandboxesTab } from '../machines/SandboxCards.tsx'
-import { MountWorkspaceDialog } from '../machines/SandboxTerminals.tsx'
 import { WorkspacePane } from '../machines/WorkspacePane.tsx'
-import { MoreMenu } from '../ui/index.tsx'
+import { MoreMenu, uiCss } from '../ui/index.tsx'
 import { useQuery } from '../ui/use-query.ts'
+import { sessionBranchName } from '../views/branch-label.ts'
+import { useSessionRows } from '../views/hooks.ts'
 import { isSessionWorkspace, type MountedWorkspace, type MountPlace, type MountWorkspaceRow } from '../views/model.ts'
 import { MountsView, usePoll, type ProjectMounts } from '../views/SandboxView.tsx'
+import { withCreating } from '../views/mount-choice.ts'
 import { pickedWorkspace } from '../machines/SandboxTerminals.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import css from './Storage.module.css'
@@ -28,7 +34,8 @@ import mcss from '../machines/machines.module.css'
 
 /** The Sandbox a link asked for (a Sandbox has no page now): the machine's Workspaces tab chooses it once it shows. */
 let picked: string | null = null
-export function pickSandbox(name: string): void { picked = name }
+const pickListeners = new Set<() => void>()
+export function pickSandbox(name: string): void { picked = name; for (const listener of pickListeners) listener() }
 
 type SandboxAnswer = Omit<SandboxInfo, 'workspaces'> & { machine?: string | null, workspaces?: MountWorkspaceRow[] }
 
@@ -65,78 +72,83 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   canCreate: boolean
   onCreate: () => void
 }): ReactNode {
-  const { t: tm } = useMachinesContext()
+  const { t: tm, useCreations } = useMachinesContext()
   const t = map.t
   const startDoctor = useStartDoctor(api)
-  const names = useMemo(() => sandboxesOn(view, m).map((b) => b.name), [view, m])
+  const records = useMemo(() => sandboxesOn(view, m), [view, m])
+  const names = useMemo(() => records.map((b) => b.name), [records])
   const [tick, setTick] = useState(0)
   const poll = usePoll(15_000)
-  const mounts = useMachineMounts(api, m.name, names, [tick, poll, view])
-  const [mounting, setMounting] = useState<string | null>(null)
+  const read = useMachineMounts(api, m.name, names, [tick, poll, view])
+  // the Sandboxes being made here, at once (their heading says Starting…)
+  const creations = useCreations((all) => all)
+  const creating = useMemo(() => creatingOn(creations, m.name, records).filter((c) => c.phase !== 'failed').map((c) => c.input.name), [creations, m.name, records])
+  const places = useMemo(() => (read.places ? withCreating(read.places, creating, m.name) : read.places), [read.places, creating, m.name])
+  const mounts = { ...read, places }
+  // Mount a Workspace: the + (no Sandbox chosen), or a Sandbox's own (that one chosen)
+  const [mounting, setMounting] = useState<{ sandbox?: string } | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [focus, setFocus] = useState<string | null>(null)
+  const [sandboxFocus, setSandboxFocus] = useState<{ name: string, n: number } | null>(null)
   const reload = useCallback(() => setTick((n) => n + 1), [])
   const agentName = useCallback((id: string) => id, [])
-  // a Sandbox link: its newest Workspace chosen, and its group scrolled into view
+  // a session Branch by its chat's title, in the list, the pane and the Mount form (it read "Session ee46ee0" here)
+  const { byId, title, label } = useSessionRows(map.sessions)
+  const branchName = useCallback((branch: string) => sessionBranchName(branch, Object.keys(byId), (id) => label(id) ?? title(id)), [byId, label, title])
+  // a Sandbox link (Jump to, Open on Sandbox page): its newest Workspace (or the one the link named) chosen, its group
+  // marked and scrolled into view; asked again while this tab already shows
+  const [asked, setAsked] = useState(0)
+  useEffect(() => { const listener = () => setAsked((n) => n + 1); pickListeners.add(listener); return () => { pickListeners.delete(listener) } }, [])
   useEffect(() => {
     const want = picked
     if (!want || !mounts.places) return
     const place = mounts.places.find((p) => p.sandbox === want)
-    picked = null
     if (!place) return
-    // the Workspace the link named (a peek's Workspace row), else the newest
+    picked = null
     const named = pickedWorkspace(want)
     const ws = place.workspaces.find((w) => w.id === named) ?? place.workspaces[0]
     if (ws) setFocus(ws.id)
+    setSandboxFocus((f) => ({ name: want, n: (f?.n ?? 0) + 1 }))
     requestAnimationFrame(() => document.querySelector(`[data-place="${CSS.escape(want)}"]`)?.scrollIntoView({ block: 'nearest' }))
-  }, [mounts.places])
+  }, [mounts.places, asked])
 
-  const placeActions = useCallback((box: string) => (
-    <MoreMenu label={tm('sbListMore')}>
+  const busy = new Set(creating)
+  const placeState = useCallback((box: string) => (busy.has(box) ? { text: tm('mountStarting') } : undefined), [creating, tm]) // eslint-disable-line react-hooks/exhaustive-deps
+  const placeActions = useCallback((box: string) => (busy.has(box) ? null : (
+    <MoreMenu label={tm('sbListMoreFor', { name: box })}>
       {(dismiss) => (
         <>
-          <MenuItemButton onSelect={() => { dismiss(); setMounting(box) }} disabled={!mounts.infos[box]}>{tm('sbWorkspaceMount')}</MenuItemButton>
+          <MenuItemButton onSelect={() => { dismiss(); setMounting({ sandbox: box }) }} disabled={!mounts.infos[box]}>{tm('sbWorkspaceMount')}</MenuItemButton>
           <MenuItemButton onSelect={() => { dismiss(); startDoctor('sandbox', box).catch(() => {}) }}>{tm('actDiagnose')}</MenuItemButton>
           <MenuItemButton onSelect={() => { dismiss(); setDeleting(box) }}>{tm('actDelete')}</MenuItemButton>
         </>
       )}
     </MoreMenu>
-  ), [tm, mounts.infos, startDoctor])
-  const placeEmpty = useCallback((box: string) => (
-    <button type="button" className={css.placeMount} onClick={() => setMounting(box)} disabled={!mounts.infos[box]} data-place-mount={box}>
+  )), [tm, mounts.infos, startDoctor, creating]) // eslint-disable-line react-hooks/exhaustive-deps
+  const placeEmpty = useCallback((box: string) => (busy.has(box) ? null : (
+    <button type="button" className={css.placeMount} onClick={() => setMounting({ sandbox: box })} disabled={!mounts.infos[box]} data-place-mount={box}>
       <span className={mcss.mountRowLabel}><IconPlusOutlineRegular size={12} aria-hidden="true" />{tm('sbWorkspaceMount')}</span>
     </button>
-  ), [tm, mounts.infos])
+  )), [tm, mounts.infos, creating]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the list's +: mount a Workspace in a Sandbox here, or make a new Sandbox (New Sandbox lives in this tab, not the page head)
-  const readable = names.filter((box) => mounts.infos[box])
+  // the list's +: Mount a Workspace, its Sandbox a field (New Sandbox… inside it)
   const sideAdd = (
-    <MoreMenu label={tm('wsAdd')} icon={<IconPlusOutlineRegular size={14} />}>
-      {(dismiss) => (
-        <>
-          {readable.slice(0, 8).map((box) => (
-            <MenuItemButton key={box} onSelect={() => { dismiss(); setMounting(box) }} data-mount-in={box}>{tm('wsMountIn', { sandbox: box })}</MenuItemButton>
-          ))}
-          <MenuItemButton separatorBefore={readable.length > 0} icon={<IconPlusOutlineRegular size={14} />} disabled={!canCreate}
-            disabledReason={canCreate ? undefined : tm('sandboxAfterPower')} onSelect={() => { dismiss(); onCreate() }} data-new-sandbox-here={m.name}>
-            {tm('wsNewSandbox')}
-          </MenuItemButton>
-        </>
-      )}
-    </MoreMenu>
+    <Tooltip label={tm('sbWorkspaceMount')}>
+      <Button variant="ghost" size="sm" className={uiCss.iconButton} aria-label={tm('sbWorkspaceMount')} icon={<IconPlusOutlineRegular size={14} />}
+        onClick={() => setMounting({})} data-mount-open={m.name} />
+    </Tooltip>
   )
 
   // no Sandbox here yet: the Sandbox list's own empty state and the ones being made
-  if (names.length === 0) return <SandboxesTab m={m} view={view} canCreate={canCreate} onCreate={onCreate} />
-  const info = mounting ? mounts.infos[mounting] : undefined
+  if (names.length === 0 && creating.length === 0) return <SandboxesTab m={m} view={view} canCreate={canCreate} onCreate={onCreate} />
   return (
     <div className={css.machineIde} data-machine-workspaces={m.name}>
       <MountsView api={api} t={t} project="" mounts={mounts} events={[]} agentName={agentName} keepEmpty layoutKey={`machine:${m.name}`} sideAdd={sideAdd} flush placeGlyph="sandbox"
-        placeActions={placeActions} placeEmpty={placeEmpty} focus={focus}
+        placeState={placeState} placeActions={placeActions} placeEmpty={placeEmpty} focus={focus} focusPlace={sandboxFocus} branchName={branchName}
         emptyPane={<p className={css.machineIdeEmpty}>{tm('sbNoWorkspacesBody')}</p>}
         renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={reload} />} />
-      {info && (
-        <MountWorkspaceDialog info={info as unknown as SandboxInfo} taken={(info.workspaces ?? []).map((w) => w.name || w.ws.slice(w.ws.indexOf(':') + 1))}
+      {mounting && (
+        <MountForProjectDialog machine={m.name} sandbox={mounting.sandbox} branchName={branchName}
           onClose={() => setMounting(null)} onMounted={(ws) => { setMounting(null); setFocus(ws); reload() }} />
       )}
       {deleting && (

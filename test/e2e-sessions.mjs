@@ -5,7 +5,10 @@
 //   node test/e2e-sessions.mjs [--keep]
 // Checks: a session placed in a project binds in its own workspace (branch,
 // sandbox, mount, scratch), per-turn checkpoints, restore files to a checkpoint,
-// branch session at a checkpoint (conversation fork + files fork), the LayerFS
+// branch session at a checkpoint (conversation fork + files fork, titled as DSH
+// titles forks, with its inherited checkpoints), DSH's own Chat fork ("Branch
+// into a new conversation") adopted as a project session with its own Branch and
+// scratch, restore and its undo from "Saved before restore", the LayerFS
 // session store and persistence row, plain folder sessions (Scratch workspace
 // and DSH's default workspace run as stock DSH), the Workspaces header switch to
 // LayerFS projects (project page, new session), the New Session project control,
@@ -17,6 +20,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 
 import { join } from 'node:path'
 import { createStore, E2E_MACHINE, openDev, runTurn } from '../tools/e2e-lib.mjs'
 import { dismiss } from '../tools/ui.mjs'
+import { dshCaller } from '../src/shared/logs.ts'
 
 const step = (m) => console.log(`\n== ${m}`)
 const { browser, page, logs } = await openDev()
@@ -102,6 +106,7 @@ const tag = Date.now().toString(36)
 const machine = E2E_MACHINE ?? 'macos-host'
 const store = `e2e${tag}`, name = 'demo', project = `${store}/${name}`
 let failed = false
+let chatChild
 try {
   step(`store + project ${project}`)
   const fixtureRoot = join(process.env.DSH_LAYERFS_DEV_DIR ?? fileURLToPath(new URL('../.dev', import.meta.url)), 'fixtures')
@@ -205,6 +210,72 @@ try {
   assert.equal(await hasSavedFile(cstate.binding, '/two.txt'), false, 'child lacks turn 2 files')
   assert.match(await savedText(cstate.binding, '/listing.txt'), /one\.txt/)
 
+  step('the row\'s Fork is titled like DSH\'s own forks, from the source\'s current title (issue 30)')
+  {
+    const rows = (await must('sessions.list', { project })).sessions
+    const parentTitle = rows.find((r) => r.sessionId === sid)?.title
+    const childTitle = rows.find((r) => r.sessionId === child)?.title
+    console.log({ parentTitle, childTitle })
+    if (parentTitle) assert.equal(childTitle, /\((\d+)\)$/.test(parentTitle) ? parentTitle.replace(/\((\d+)\)$/, (_, n) => `(${Number(n) + 1})`) : `${parentTitle} (1)`)
+    const inherited = cstate.checkpoints.filter((c) => c.inherited === sid)
+    assert.ok(inherited.some((c) => c.turn === cp1.turn), 'the fork carries the inherited turn 1 checkpoint (issue 31)')
+  }
+
+  step('DSH\'s Chat fork ("Branch into a new conversation") on turn 1 is a LayerFS session of its own (issue 1)')
+  {
+    await page.evaluate((id) => window.__dshLayerfs.openSession(id), sid)
+    const branchButton = page.locator(`[data-turn-tail="${cp1.turn}"] button[aria-label="Branch into a new conversation"]`).first()
+    await branchButton.waitFor({ state: 'attached', timeout: 20000 })
+    await branchButton.locator('xpath=..').hover().catch(() => {})
+    await branchButton.click({ force: true })
+    chatChild = await until('the Chat fork opens', async () => {
+      const id = await page.evaluate(() => window.__dshLayerfs.selectedSessionId())
+      return id && id !== sid && id !== child ? id : null
+    })
+    // Placed in the project before its first message, and listed under it at once (issue 31).
+    const placedFork = await until('the Chat fork is placed in the project', async () => {
+      const value = await must('session.place', { sessionId: chatChild })
+      return value.place?.project === project ? value : null
+    })
+    assert.equal(placedFork.place.project, project)
+    const listedFork = await until('the Chat fork is listed under the project before its first message', async () => (await must('sessions.list', { project })).sessions.find((r) => r.sessionId === chatChild))
+    console.log({ chatChild, title: listedFork.title })
+    const before = await must('session.state', { sessionId: chatChild })
+    assert.ok(before.checkpoints.some((c) => c.inherited === sid && c.turn === cp1.turn), 'inherited turn 1 checkpoint before the first message')
+    const t5 = await runTurn(page, { message: listingCommand('/chat-fork.txt'), newSession: false })
+    assert.ok(t5.ok, `Chat fork turn: ${t5.error}`)
+    assert.equal(t5.sessionId, chatChild)
+    const fstate = await until('Chat fork bound', async () => {
+      const s = await must('session.state', { sessionId: chatChild })
+      return s.binding?.state === 'bound' ? s : null
+    })
+    assert.equal(fstate.binding.from?.session, sid, 'forked from the source session')
+    assert.notEqual(fstate.binding.branch, state.binding.branch, 'a Branch of its own')
+    assert.notEqual(fstate.binding.scratch, state.binding.scratch, 'a scratch folder of its own, never its source\'s')
+    assert.match(await savedText(fstate.binding, '/one.txt'), /one/, 'Chat fork has turn 1 files')
+    assert.equal(await hasSavedFile(fstate.binding, '/two.txt'), false, 'Chat fork lacks turn 2 files')
+    // The agent's managed CLI wrote through $DSH_LAYERFS_* onto the fork's own Branch.
+    assert.match(await savedText(fstate.binding, '/chat-fork.txt'), /one\.txt/)
+    assert.equal(await hasSavedFile(state.binding, '/chat-fork.txt'), false, 'nothing landed on the source Branch')
+  }
+
+  step('Restore to here, then undo it from "Saved before restore" (issue 2)')
+  {
+    const before = await must('session.state', { sessionId: child })
+    const own = before.checkpoints.filter((c) => !c.inherited && c.commit && !c.error)
+    const listing = own.find((c) => c.kind === 'turn')
+    assert.ok(listing, 'the fork\'s own turn checkpoint')
+    const inheritedTurn = before.checkpoints.find((c) => c.inherited && c.turn === cp1.turn)
+    const back = await must('checkpoints.restore', { sessionId: child, commit: inheritedTurn.commit })
+    assert.equal(await hasSavedFile(back.binding, '/listing.txt'), false, 'restored to the inherited turn 1: the fork\'s own file is gone')
+    assert.match(await savedText(back.binding, '/one.txt'), /one/)
+    const after = await must('session.state', { sessionId: child })
+    const saved = after.checkpoints.find((c) => c.kind === 'manual' && /before restore/i.test(c.message))
+    assert.ok(saved?.commit, 'a Saved before restore checkpoint')
+    const undone = await must('checkpoints.restore', { sessionId: child, commit: saved.commit })
+    assert.match(await savedText(undone.binding, '/listing.txt'), /one\.txt/, 'restoring Saved before restore brings the later files back')
+  }
+
   step('LayerFS session store')
   await must('session.mirror', { sessionId: sid })
   const listed = await must('sessions.list', { project })
@@ -218,6 +289,13 @@ try {
   const scratchWs = await must('sessions.prepareScratch')
   assert.ok(scratchWs.workspaceId)
   await page.waitForTimeout(1500)
+  // the page left the last project session before the turn is typed (it would land there)
+  await until('the Scratch workspace is on screen', async () => !(await page.evaluate(() => window.__dshLayerfs.selectedSessionId())) || (await page.evaluate(() => window.__dshLayerfs.selectedSessionId())) !== chatChild, 15000).catch(() => {})
+  // DSH reuses a blank of the Scratch workspace, and an earlier step's project
+  // draft can still be that blank (it leaves the workspace only at its first
+  // turn): put the blank on screen back in no project, as a person would.
+  const blank = await page.evaluate(() => window.__dshLayerfs.selectedSessionId())
+  if (blank && (await must('session.place', { sessionId: blank })).place?.project) await must('sessions.choose', { sessionId: blank, project: null })
   const ts = await runTurn(page, { message: 'bash: echo s > s.txt', newSession: false })
   assert.ok(ts.ok, `scratch turn: ${ts.error}`)
   const runtime = await must('runtime.status')
@@ -333,11 +411,11 @@ try {
   await page.getByRole('tab', { name: 'Chat', exact: true }).first().click()
 
   step('dsh created no Sandbox and mounted nothing for the session')
-  const made = (await must('logs.list', { tag: `dsh:${sid}:`, limit: 1000 })).lines.filter((line) => (line.argv[0] === 'sandbox' && line.argv[1] === 'create') || (line.argv[0] === 'workspace' && line.argv[1] === 'mount'))
+  const made = (await must('logs.list', { by: dshCaller(sid), limit: 1000 })).lines.filter((line) => (line.argv[0] === 'sandbox' && line.argv[1] === 'create') || (line.argv[0] === 'workspace' && line.argv[1] === 'mount'))
   assert.deepEqual(made.map((line) => line.argv.join(' ')), [], 'no sandbox create or workspace mount in the session\'s calls')
 
   step('Logs: the agent\'s calls are labelled with its session and turn; Reset with confirm')
-  const own = await must('logs.list', { tag: `dsh:${sid}:`, writes: true, limit: 1000 })
+  const own = await must('logs.list', { by: dshCaller(sid), writes: true, limit: 1000 })
   console.log({ source: own.source, lines: own.lines.length })
   const commitLine = own.lines.find((line) => line.argv[0] === 'file' && line.argv[1] === 'write')
   assert.ok(commitLine, 'the agent\'s file write is in the call log, tagged with the session')
@@ -366,12 +444,12 @@ try {
   await resetDialog.getByText('Reset the call log?').waitFor({ timeout: 10000 })
   await resetDialog.getByRole('button', { name: 'Reset', exact: true }).click()
   await page.getByText(/ calls removed\.$/).first().waitFor({ timeout: 15000 })
-  const afterReset = await must('logs.list', { tag: `dsh:${sid}:`, limit: 1000 })
+  const afterReset = await must('logs.list', { by: dshCaller(sid), limit: 1000 })
   assert.equal(afterReset.lines.length, 0, "Reset removed the session's calls")
 
   if (!process.argv.includes('--keep')) {
     step('cleanup')
-    for (const id of [child, sid, ts.sessionId, td.sessionId, tp.sessionId, tb.sessionId]) await must('sessions.forget', { sessionId: id })
+    for (const id of [chatChild, child, sid, ts.sessionId, td.sessionId, tp.sessionId, tb.sessionId]) await must('sessions.forget', { sessionId: id })
     assert.ok(existsSync(join(scratch, 'scratch-note.txt')), 'forgetting a project session preserves user-selected scratch files')
     await http('DELETE', `/api/projects/${encodeURIComponent(`${store}/blank`)}`)
     await http('DELETE', `/api/projects/${encodeURIComponent(project)}`)

@@ -10,7 +10,8 @@ import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { shortId, toMs } from './format.ts'
 import { branchLabel, savedKindWord } from './labels.ts'
-import type { TreeBranch, TreeLayout, TreeRow } from './tree-model.ts'
+import { axisSteps, placeTags } from './graph-model.ts'
+import type { TreeLayout, TreeRow } from './tree-model.ts'
 import type { Translate } from './types.ts'
 import css from './History.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
@@ -409,26 +410,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   // The visible pill stays 16px tall; its hit band is as tall as the lane gap allows,
   // up to 44px, so it never reaches a neighbouring lane or steals its checkpoints.
   const tagHit = clamp(gap - 4, 16, 44)
-  const tags = useMemo(() => {
-    if (!k) return []
-    const spans = layout.branches.map((b) => ({ b, xs: LEFT + Math.max(b.fork, b.first - 3) * k, xe: Math.max(LEFT + b.last * k, LEFT + b.first * k + 3) }))
-    const byLane = new Map<number, typeof spans>()
-    for (const s of spans) { const list = byLane.get(s.b.lane); if (list) list.push(s); else byLane.set(s.b.lane, [s]) }
-    const taken = new Map<number, { x: number, w: number }[]>()
-    const result: { b: TreeBranch, x: number, w: number, text: string }[] = []
-    for (const s of [...spans].sort((p, q) => q.b.rows.length - p.b.rows.length)) {
-      const text = branchLabel(s.b.name, t)
-      // 12px code lettering: a little over 7px a character, plus the side inset
-      const w = text.length * 7.3 + 14
-      const x = s.xe + 8
-      const blocked = byLane.get(s.b.lane)!.some((o) => o !== s && o.xs < x + w + 4 && x < o.xe) || taken.get(s.b.lane)?.some((o) => o.x < x + w + 6 && x < o.x + o.w + 6)
-      if (blocked && s.b.name !== branch) continue
-      const list = taken.get(s.b.lane)
-      if (list) list.push({ x, w }); else taken.set(s.b.lane, [{ x, w }])
-      result.push({ b: s.b, x, w, text })
-    }
-    return result
-  }, [layout, k, t, branch, gap])
+  const tags = useMemo(() => placeTags(layout.branches, k, LEFT, (name) => branchLabel(name, t), branch), [layout, k, t, branch])
   const sideOf = useMemo(() => {
     const map = new Map<string, number>()
     for (const b of layout.branches) b.rows.forEach((r, i) => map.set(r.id, i % 2 ? 1 : -1))
@@ -501,10 +483,8 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
 
   const first = Math.max(0, Math.floor((left - LEFT) / (k || 1)))
   const last = Math.min(count - 1, Math.ceil((left + size.width - LEFT) / (k || 1)))
-  const tick = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].find((n) => n * k >= 104) ?? 25000
-  const ticks: number[] = []
-  // The step axis (#n · time) only once the run is longer than one tick: a short history would show a lone "#0"
-  if (count > tick) for (let n = Math.ceil(first / tick) * tick; n <= last; n += tick) ticks.push(n)
+  // The step axis (#n · time): round steps, and the newest step so the axis reaches the newest Commit's time.
+  const ticks = axisSteps(first, last, count, k)
   const clock = (row: TreeRow | undefined) => {
     const at = toMs(row?.commit?.at ?? row?.commit?.sourceTime)
     return at == null ? '' : clockTime(at, { hour: '2-digit', minute: '2-digit' })

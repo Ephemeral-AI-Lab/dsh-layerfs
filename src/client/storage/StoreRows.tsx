@@ -45,7 +45,7 @@ import { sandboxRuns } from '../machines/stats.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
 import { StoreGlyph } from './parts.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { runningByProject, type StoreProjectsView } from './store-page.ts'
+import { detachBlocked, projectRowSize, runningByProject, type StoreProjectsView } from './store-page.ts'
 import {
   capped, dotState, LIST_ROWS, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
   REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus,
@@ -368,7 +368,7 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
           const boxes = (sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
           const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
           const beside = providerBeside(a.machine, provider)
-          const busy = boxes ? t('rowDetachBusy', { n: boxes, machine: a.machine }) : null
+          const busy = boxes ? detachBlocked(boxes, a.machine, t) : null
           return (
             <li key={a.machine} className={clsx(css.item, css.machineItem)} data-machine={a.machine}>
               <span className={css.itemMark}><MachineGlyph platform={record?.platform ?? ''} size={14} /></span>
@@ -385,7 +385,7 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
           )
         })}
       </ul>
-      {more && onMore ? <button type="button" className={css.link} onClick={onMore}>{t('rowMoreMachines', { n: more })}</button> : null}
+      {more && onMore ? <button type="button" className={css.link} onClick={onMore}>{t(more === 1 ? 'rowMoreMachinesOne' : 'rowMoreMachines', { n: more })}</button> : null}
     </>
   )
 }
@@ -394,8 +394,8 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
 
 /**
  * A Store's projects in its Peek: the name (opens the project), the
- * Sandboxes running it, and its packed size ("no commits yet", or "No
- * commits since Init" for a project holding only its Init), largest first.
+ * Sandboxes running it, and its Size (main's files, projectRowSize: the
+ * same figure as every other page), largest first.
  * LIST_ROWS lines, then "+N more" (the Store page). `stale`: the host cannot
  * reach the database, so the list is greyed and a note says when LayerFS
  * last read the Store (`observed_at`).
@@ -408,9 +408,7 @@ function PeekProjects({ api, s, t, now, sandboxes, onOpenProject, onOpenStore, s
     { refresh: [s.projects.length, s.size?.bytes], cache: `store-projects:${s.name}` })
   const running = runningByProject(s.name, (sandboxes ?? []).flatMap((b) => sandboxProjects(b).map((project) => ({ project, state: b.state, live: b.live }))))
   const rows = (q.data?.projects ?? s.projects.map((name) => ({ name, totals: null, last: null }) as never)).map((p: StoreProjectsView['projects'][number]) => ({
-    name: p.name, bytes: p.totals ? p.totals.stored : null,
-    // no commit at all; a project with its Init publication only says so
-    empty: !!p.totals && !p.last && !p.totals.publications, initOnly: !!p.totals && !p.last && !!p.totals.publications,
+    name: p.name, bytes: projectRowSize(p)?.bytes ?? null,
     boxes: running.get(p.name) ?? 0,
   })).sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1) || a.name.localeCompare(b.name))
   const { shown, more } = capped(rows, LIST_ROWS)
@@ -427,7 +425,7 @@ function PeekProjects({ api, s, t, now, sandboxes, onOpenProject, onOpenStore, s
               end={(
                 <>
                   {r.boxes ? <span className={css.boxes} title={t(r.boxes === 1 ? 'pgSandboxOne' : 'pgSandboxes', { n: r.boxes })}><SandboxGlyph size={12} />{r.boxes}</span> : null}
-                  <span>{r.bytes === null ? (q.loading || !q.data ? '…' : '—') : r.empty ? t('rowNoCommits') : r.initOnly ? t('spNoCommits') : bytes(r.bytes)}</span>
+                  <span title={t('ovSizeFilesTitle')}>{r.bytes === null ? (q.loading || !q.data ? '…' : '—') : bytes(r.bytes)}</span>
                 </>
               )} />
           ))}
@@ -481,7 +479,7 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
     ? <Button variant="outline" size="sm" disabled={upgradeBlocked !== null} title={upgradeBlocked ?? undefined} onClick={on.upgrade} data-store-upgrade={s.name}>{t('upgradeStore')}</Button>
     : null
   const usedBy: PeekFact = {
-    label: t('ptSandboxes'), value: users.length ? t('pkUsedBy', { n: users.length }) : t('pkUsedByNone'),
+    label: t('ptSandboxes'), value: users.length ? t(users.length === 1 ? 'pkUsedByOne' : 'pkUsedBy', { n: users.length }) : t('pkUsedByNone'),
     aside: usersRunning ? t('spRunningN', { n: String(usersRunning) }) : undefined,
   }
   // Compact… (it confirms first): LayerFS compacts the Store where it lives; the button says why it waits
@@ -549,7 +547,7 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
                 const status = reachStatus(a.reach, { checking: checkingSides.has(a.machine), machine: record ? { state: record.state, reason: record.reason ?? null } : null })
                 const boxes = (props.sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
                 const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
-                const busy = boxes ? t('rowDetachBusy', { n: boxes, machine: a.machine }) : null
+                const busy = boxes ? detachBlocked(boxes, a.machine, t) : null
                 return (
                   <PeekItem key={a.machine} icon={<MachineGlyph platform={record?.platform ?? ''} size={14} />} name={a.machine} meta={providerBeside(a.machine, provider)}
                     title={provider ? `${a.machine} · ${provider}` : a.machine} onClick={() => on.openMachine(a.machine)} data={{ 'data-machine': a.machine }}

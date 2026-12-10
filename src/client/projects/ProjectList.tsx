@@ -28,7 +28,8 @@ import { sidebarStatus } from './readiness.ts'
 import { sidebarHidden, sidebarProjects, type RecentProject } from './recent.ts'
 import { formatSessionFailure, pgStoreFailure, type LocalizedFailure } from './session-failure.ts'
 import { sessionReadiness, type SessionReadiness } from './session-readiness.ts'
-import { archivable, pinnedFirst, visibleProjectSessions } from './session-visibility.ts'
+import { archivable, deletable, ownsSession, pinnedFirst, visibleProjectSessions } from './session-visibility.ts'
+import { ownershipStore, useOwnership } from '../session/ownership.ts'
 import { primaryMachine, runsOn } from './setup/model.ts'
 import { ago, marksTip, shortAgo, type MarkContext } from './marks.tsx'
 import { forkProjectSession, RenameSessionDialog, SessionRowMenu, showSessionCalls, type SessionRowServices } from './session-actions.tsx'
@@ -257,7 +258,7 @@ export function SessionLine({ session, title, ownTitle, selected, t, failure, re
           aria-label={t('unpinSession')} title={t('unpinSession')} data-unpin-session={session.sessionId}
           onClick={() => act(() => services.unpin!(session.sessionId))} /> : null}
         <SessionRowMenu sessionId={session.sessionId} title={title} pinned={pinned} t={t} open={menuOpen} setOpen={setMenuOpen}
-          canPin={!!(pinned ? services?.unpin : services?.pin)} canArchive={archivable(session)} canDelete={!!onDelete && archivable(session)} canReveal={!!revealPath && !!services?.reveal}
+          canPin={!!(pinned ? services?.unpin : services?.pin)} canArchive={archivable(session)} canDelete={!!onDelete && deletable(session, summary)} canReveal={!!revealPath && !!services?.reveal}
           onPin={() => act(() => (pinned ? services?.unpin : services?.pin)!(session.sessionId))}
           onRename={() => rename?.()}
           onFork={() => { if (onFork) act(onFork) }}
@@ -268,8 +269,10 @@ export function SessionLine({ session, title, ownTitle, selected, t, failure, re
           onDelete={() => setDeleting(true)} />
       </span>
     </li>
-    {deleting && onDelete ? <ConfirmDialog onClose={() => setDeleting(false)} title={t('deleteTitle', { session: title })} body={t('deleteBody')} action={t('deleteAction')}
-      labels={{ cancel: t('cancel'), close: t('close'), refusal: refusalLabels(t) }} run={onDelete} /> : null}
+    {deleting && onDelete ? <ConfirmDialog onClose={() => setDeleting(false)} title={t('deleteTitle', { session: title })} action={t('deleteAction')}
+      labels={{ cancel: t('cancel'), close: t('close'), refusal: refusalLabels(t) }} run={onDelete}>
+      <p className={css.confirmBody} data-delete-body="">{t('deleteBody')}</p>
+    </ConfirmDialog> : null}
     {renaming && services?.rename ? <RenameSessionDialog sessionId={session.sessionId} title={ownTitle ?? title} t={t} rename={services.rename} onClose={() => setRenaming(false)} /> : null}
     {note ? <li className={clsx(css.notice, note.kind === 'error' && css.error)} data-session-action-note={session.sessionId} role={note.kind === 'error' ? 'alert' : 'status'}>{note.message}</li> : null}
     {reason ? <li className={css.sessionReason} id={reasonId} data-session-reason={readiness.key} data-session-failure={interrupted ? failure?.code : undefined}>
@@ -320,6 +323,11 @@ function SidebarRow({ item, showStore, hideKey, lastActivity, marks, api, titles
   // its Start <machine> behind the press guard, like every power control
   const startGuard = usePressGuard(`start:${availability.machine ?? ''}:${availability.state}`)
   const selected = api.selectedSessionId()
+  // Opening one of its sessions (anywhere: Chat, a fork, a search result) unfolds the project.
+  const owner = useOwnership(api, selected ?? '')
+  useEffect(() => { if (selected) ownershipStore(api).refresh([selected]) }, [api, selected])
+  const holdsSelected = !!selected && ownsSession(project, owner)
+  useEffect(() => { if (holdsSelected) setOpen(true) }, [holdsSelected, selected])
   // DSH's pin list is one global array; pinned conversations lead their project, as in DSH's list.
   const pinSource = services?.pinSource ?? NO_PINS
   const pins = useSyncExternalStore(pinSource.subscribe.bind(pinSource), () => pinSource.getSnapshot().pinnedSessionIds)

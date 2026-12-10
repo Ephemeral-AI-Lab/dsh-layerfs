@@ -282,6 +282,8 @@ export interface NewSandboxDialogProps {
    * machine, a SQLite Store's machine). Not given, the machine the last New Sandbox used.
    */
   prefer?: string | null | undefined
+  /** Only these machines are offered (Mount a Workspace of a PostgreSQL project: the machines attached to its Store). */
+  within?: readonly string[] | null | undefined
   /** After a create starts (the dialog closes): the page can show where its progress is. */
   onCreated?: ((input: NewSandbox) => void) | undefined
   onClose: () => void
@@ -347,6 +349,7 @@ export function NewSandboxDialog({
   branch: initialBranch,
   from,
   prefer,
+  within,
   onCreated,
   onClose,
 }: NewSandboxDialogProps): ReactNode {
@@ -386,8 +389,9 @@ export function NewSandboxDialog({
     if (lockedMachine) return [lockedMachine]
     if (continued?.kind === 'sqlite') return usableMachines.filter((m) => m.name === continued.machine)
     if (continued?.kind === 'postgresql') return pgMachines
+    if (within) return usableMachines.filter((m) => within.includes(m.name))
     return usableMachines
-  }, [lockedMachine, continued, usableMachines, pgMachines])
+  }, [lockedMachine, continued, usableMachines, pgMachines, within])
   const targetMachine = useMemo<MachineInfo | null>(() => {
     if (lockedMachine) return lockedMachine
     return choices.find((m) => m.name === machineName)

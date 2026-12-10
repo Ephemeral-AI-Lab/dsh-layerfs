@@ -47,12 +47,19 @@ export async function workspaceProjects(lfs: any, sandbox?: string): Promise<Map
   return out
 }
 
-/** Every Workspace record `workspace list --detail` answers, with its project (null: an earlier build's, or none named); empty when it cannot be read. */
-export async function workspaceRecords(lfs: any, sandbox?: string): Promise<Map<string, string | null>> {
+/**
+ * Every Workspace record `workspace list --detail` answers, with its project (null: an earlier build's, or none named); empty when it cannot be read.
+ * `callers`, when given, gets each mount's caller (`sandbox get` names none; the Workspaces lists choose the person's own by it).
+ */
+export async function workspaceRecords(lfs: any, sandbox?: string, callers?: Map<string, string>): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>()
   try {
     const rows = await pages((p) => lfs.workspace.list({ ...p, detail: true, ...(sandbox ? { sandbox } : {}) }))
-    for (const r of rows) if (typeof r?.workspace === 'string') out.set(r.workspace, typeof r?.project === 'string' && r.project ? r.project : null)
+    for (const r of rows) {
+      if (typeof r?.workspace !== 'string') continue
+      out.set(r.workspace, typeof r?.project === 'string' && r.project ? r.project : null)
+      if (callers && typeof r?.caller === 'string' && r.caller) callers.set(r.workspace, r.caller)
+    }
   } catch { /* none read */ }
   return out
 }

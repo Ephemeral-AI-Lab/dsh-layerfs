@@ -9,7 +9,6 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Button, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { openStorage } from '../projects/navigation.ts'
-import { writeDetailTab } from '../storage/tabs.ts'
 import { LoadError, Loading, uiCss } from '../ui/index.tsx'
 import type { MountedWorkspace, MountPlace } from '../views/model.ts'
 import { useMachinesContext } from './context.tsx'
@@ -36,6 +35,8 @@ export interface PaneShare {
   reportCount?: ((ws: string, n: number) => void) | undefined
   /** In a split: take this Workspace's view away (it stays mounted). */
   hide?: (() => void) | undefined
+  /** The pane unmounted Workspace `ws`: the list chooses the next one (the person's own, or none). */
+  unmounted?: ((ws: string) => void) | undefined
 }
 export const PaneShareContext = createContext<PaneShare>({})
 
@@ -55,13 +56,14 @@ export function WorkspacePane({ api, ws, place, agentName, onChanged }: { api: L
   const report = share.report
   const reportCount = share.reportCount
   const onCount = useCallback((n: number) => reportCount?.(ws.id, n), [reportCount, ws.id])
+  const unmounted = share.unmounted
+  const onUnmounted = useCallback(() => unmounted?.(ws.id), [unmounted, ws.id])
   useEffect(() => { if (info && report) report(info.name, info.workspaces) }, [info, report])
-  // the Workspace on the page of where it runs: this computer's machine page, or its Sandbox's
+  // the Workspace on its machine's Workspaces tab (a Sandbox has no page of its own now): its Sandbox marked, it chosen
   const openThere = () => {
     if (!place.machine) return
     openWorkspaceAt(place.sandbox, ws.id)
-    if (place.host) { writeDetailTab('machine', place.machine, 'terminals'); openStorage(api, `machine:${place.machine}`) }
-    else { writeDetailTab('sandbox', place.sandbox, 'terminals'); openStorage(api, `sandbox:${place.machine}/${place.sandbox}`) }
+    openStorage(api, `sandbox:${place.machine}/${place.sandbox}`)
   }
   if (!info) return detail.error ? <LoadError title={t('termLoadFailed')} error={detail.error} labels={refusal} retryLabel={t('retry')} onRetry={detail.reload} /> : <div className={css.paneWait}><Loading label={t('termLoadingOutput')} /></div>
   // LayerFS's records list the Workspace, but its Sandbox's read does not hold it: the process serving its
@@ -75,7 +77,7 @@ export function WorkspacePane({ api, ws, place, agentName, onChanged }: { api: L
         action={(
           <span className={css.paneWaitActions}>
             <Button size="sm" variant="outline" onClick={detail.reload}>{t('retry')}</Button>
-            {place.machine ? <Button size="sm" variant="ghost" onClick={openThere}>{place.host ? t('termOpenOnMachine') : t('termOpenOnSandbox')}</Button> : null}
+            {place.machine ? <Button size="sm" variant="ghost" onClick={openThere}>{t('termOpenOnMachine')}</Button> : null}
           </span>
         )} />
     )
@@ -85,9 +87,9 @@ export function WorkspacePane({ api, ws, place, agentName, onChanged }: { api: L
     <>
       <TerminalPane layout="ide" sandbox={info.name} ws={found} canRun={reachable} maximized={false} active={false}
         onFocus={() => {}} onMaximize={() => {}} onChanged={changed} onAnnounce={setAnnounce} track={tracks.get(found.ws)}
-        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount} onHide={share.hide}
+        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount} onHide={share.hide} onUnmounted={onUnmounted}
         moreItems={place.machine ? (dismiss) => (
-          <MenuItemButton onSelect={() => { dismiss(); openThere() }}>{place.host ? t('termOpenOnMachine') : t('termOpenOnSandbox')}</MenuItemButton>
+          <MenuItemButton onSelect={() => { dismiss(); openThere() }}>{t('termOpenOnMachine')}</MenuItemButton>
         ) : undefined} />
       <div className={uiCss.srOnly} aria-live="polite">{announce}</div>
     </>

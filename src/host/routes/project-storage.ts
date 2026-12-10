@@ -11,7 +11,11 @@
  * A refresh lists the Branches, walks each moved Branch newest first until a
  * Commit the ledger has, taking the counters from the listing itself
  * (`commit list --detail`, one call per page instead of one per
- * Commit), and counts main's publications. A Branch that is gone (removed,
+ * Commit), and counts main's Layers: its Init (the import) apart from the
+ * publications that followed it. LayerFS's per-Commit counters exist on side
+ * Branches only: main's Layers carry none (`new_*_bytes` null), so what an
+ * Init or a publication packed is in the Store's totals but in no project's.
+ * A Branch that is gone (removed,
  * renamed) takes its heads and Commits out of the ledger. Reads of one Store run one at a
  * time, so the walk is sequential: page reads of the same Store take their
  * turn between its pages. The first read of a long history runs in the
@@ -32,7 +36,11 @@ const SAVE_MS = 5000
 const RECENT = 30
 /** Points on the growth line. */
 const GROWTH_POINTS = 40
-/** A finished refresh is reused this long before the next one starts. */
+/**
+ * A finished refresh is reused this long before the next one starts, unless
+ * LayerFS's call log showed a write to the project since that refresh began
+ * ({@link ProjectStorageLedgers.changed}): then the next read counts again.
+ */
 const FRESH_MS = 15_000
 /** After a failed read (a Store down, a machine stopped) the next waits this long, unless forced: views ask often. */
 const FAILED_MS = 60_000
@@ -43,15 +51,19 @@ const MESSAGE = 120
 type Row = [number | null, string | null, number, number, number, number, string, string]
 
 interface Ledger {
-  version: 1
+  version: 2
   project: string
   created: number | null
   /** Commit id -> its row. */
   commits: Record<string, Row>
   /** Branch -> the head whose walk finished. */
   heads: Record<string, string>
-  /** main's publication Layers: how many, their trees' raw bytes, the newest counted. */
+  /** main's publication Layers (every Layer but the Init): how many, their trees' raw bytes, the newest counted. */
   publications: { count: number, logical: number, head: string | null }
+  /** main's Init Layers (`via: init`, the import or the empty start): how many, their trees' raw bytes. */
+  init: { count: number, logical: number }
+  /** How many Branches the last refresh listed, main included; null before one. */
+  branchCount: number | null
   updatedAt: number | null
 }
 
@@ -81,13 +93,33 @@ export function forgetRemoved(ledger: Pick<Ledger, 'heads' | 'commits'>, branche
   return dropped
 }
 
+/** The families whose writes move a project's Branches or Commits. */
+const HISTORY_FAMILIES = new Set(['project', 'branch', 'commit', 'file', 'workspace'])
+
+/**
+ * The projects a batch of LayerFS's changes (layerfs/changes.ts) wrote, for
+ * {@link ProjectStorageLedgers.changed}; `all` when it may have written any:
+ * an unreadable log, or a Workspace call (its line names the Workspace,
+ * `<sandbox>:<name>`, not the project) other than a mount or unmount. Null
+ * when it wrote no project's history.
+ */
+export function ledgerWrites(change: { calls: readonly string[], projects: readonly string[], unknown: boolean }): readonly string[] | 'all' | null {
+  if (change.unknown) return 'all'
+  const history = change.calls.filter((c) => HISTORY_FAMILIES.has(c.split('.')[0] ?? ''))
+  if (!history.length) return null
+  if (history.some((c) => c.startsWith('workspace.') && c !== 'workspace.mount' && c !== 'workspace.unmount')) return 'all'
+  return change.projects.length ? change.projects : null
+}
+
 export class ProjectStorageLedgers {
   readonly directory: string
   private readonly home: string
   private readonly jobs = new Map<string, Job>()
   private readonly errors = new Map<string, any>()
+  /** Ledger key -> when its last refresh started (what it read is as new as that). */
   private readonly finished = new Map<string, number>()
-  /** CLI clients that refused `include_storage` (builds older than it); a runtime switch makes a new client. */
+  /** Project -> when LayerFS's call log last showed a write to it; `*`: a write to anything (an unreadable log). */
+  private readonly writes = new Map<string, number>()
 
   constructor(root: string, home: string, private readonly lfs: () => Lfs, private readonly log: (line: string) => void = () => {}, private readonly now: () => number = Date.now) {
     this.directory = join(root, 'project-storage')
@@ -100,11 +132,11 @@ export class ProjectStorageLedgers {
   async read(project: string, created: number | null): Promise<Ledger> {
     try {
       const value = JSON.parse(await readFile(this.path(project, created), 'utf8'))
-      if (value.version === 1 && value.project === project && value.created === created && value.commits && value.heads && value.publications) return value
+      if (value.version === 2 && value.project === project && value.created === created && value.commits && value.heads && value.publications && value.init) return value
     } catch (error: any) {
       if (error.code !== 'ENOENT') this.log(`[host] project storage ledger of ${project}: ${error?.message ?? error}`)
     }
-    return { version: 1, project, created, commits: {}, heads: {}, publications: { count: 0, logical: 0, head: null }, updatedAt: null }
+    return { version: 2, project, created, commits: {}, heads: {}, publications: { count: 0, logical: 0, head: null }, init: { count: 0, logical: 0 }, branchCount: null, updatedAt: null }
   }
 
   private async write(ledger: Ledger): Promise<void> {
@@ -114,12 +146,33 @@ export class ProjectStorageLedgers {
     await rename(temp, file)
   }
 
-  /** Starts a refresh unless one runs or one finished a moment ago; returns the running one. */
+  /**
+   * LayerFS's call log showed writes to `projects` (`all`: to anything, the
+   * log could not be read): their next view counts again, however recent the
+   * last refresh. A refresh running now started before the write: its answer
+   * is stale too, so the read after it counts again.
+   */
+  changed(projects: readonly string[] | 'all'): void {
+    const at = this.now()
+    if (projects === 'all') this.writes.set('*', at)
+    else for (const project of projects) this.writes.set(project, at)
+    while (this.writes.size > 1000) this.writes.delete(this.writes.keys().next().value!)
+  }
+
+  /** Whether a write to `project` was seen after `since`. */
+  private wroteSince(project: string, since: number): boolean {
+    return (this.writes.get(project) ?? -Infinity) >= since || (this.writes.get('*') ?? -Infinity) >= since
+  }
+
+  /** Starts a refresh unless one runs or one finished a moment ago with no write to the project since; returns the running one. */
   refresh(project: string, created: number | null, force = false): Job | null {
     const key = this.path(project, created)
     const running = this.jobs.get(key)
     if (running) return running
-    if (!force && this.now() - (this.finished.get(key) ?? 0) < (this.errors.has(key) ? FAILED_MS : FRESH_MS)) return null
+    const last = this.finished.get(key)
+    const fresh = last !== undefined && this.now() - last < (this.errors.has(key) ? FAILED_MS : FRESH_MS) && !this.wroteSince(project, last)
+    if (!force && fresh) return null
+    const started = this.now()
     const job: Job = { promise: Promise.resolve(), progress: { branches: 0, branchesTotal: 0, saves: 0 }, ledger: null }
     job.promise = this.build(project, created, job)
       .then(() => { this.errors.delete(key) }, (error: any) => {
@@ -127,7 +180,7 @@ export class ProjectStorageLedgers {
         this.errors.set(key, { code: error?.code ?? 'Failed', message: error?.message ?? String(error), detail: error?.detail ?? null, ...fixOf(error) })
         this.log(`[host] project storage of ${project}: ${error?.message ?? error}`)
       })
-      .finally(() => { this.jobs.delete(key); this.finished.set(key, this.now()) })
+      .finally(() => { this.jobs.delete(key); this.finished.set(key, started) })
     this.jobs.set(key, job)
     return job
   }
@@ -175,6 +228,7 @@ export class ProjectStorageLedgers {
     const side = branches.filter((b) => b.branch !== 'main' && b.commit && b.commit !== b.forked_from)
     progress.branchesTotal = side.length
     let dirty = forgetRemoved(ledger, branches), lastWrite = this.now()
+    if (ledger.branchCount !== branches.length) { ledger.branchCount = branches.length; dirty = true }
     // keep progress across a restart of a long first read
     const save = async () => { if (dirty && this.now() - lastWrite > SAVE_MS) { await this.write(ledger); dirty = false; lastWrite = this.now() } }
     for (const b of side) {
@@ -194,17 +248,16 @@ export class ProjectStorageLedgers {
       progress.branches++
       await save()
     }
-    // main's publications: Layers, newest first, down to the newest one counted
+    // main's Layers, newest first, down to the newest one counted: the Init apart from the publications
     const main = branches.find((b) => b.branch === 'main')
     const mainHead: string | null = main?.commit ?? null
     if (mainHead && mainHead !== ledger.publications.head) {
       const layers: any[] = []
       await this.walk(project, 'main', mainHead, (id) => id === ledger.publications.head, async (rows) => { layers.push(...rows) })
-      ledger.publications = {
-        count: ledger.publications.count + layers.length,
-        logical: ledger.publications.logical + layers.reduce((sum, c) => sum + num(c.size), 0),
-        head: mainHead,
-      }
+      const inits = layers.filter((c) => c.via === 'init'), published = layers.filter((c) => c.via !== 'init')
+      const logical = (rows: any[]) => rows.reduce((sum, c) => sum + num(c.size), 0)
+      ledger.publications = { count: ledger.publications.count + published.length, logical: ledger.publications.logical + logical(published), head: mainHead }
+      ledger.init = { count: ledger.init.count + inits.length, logical: ledger.init.logical + logical(inits) }
       dirty = true
     }
     ledger.updatedAt = this.now()
@@ -224,10 +277,16 @@ export class ProjectStorageLedgers {
     const ledger = job?.ledger ?? await this.read(project, created)
     const rows = Object.entries(ledger.commits).sort((a, b) => (a[1][0] ?? 0) - (b[1][0] ?? 0))
     const totals = ledger.updatedAt === null && !rows.length ? null : {
+      // every Commit of the project: its saves on side Branches, then main's Init and publications
+      commits: rows.length + ledger.publications.count + ledger.init.count,
       saves: rows.length,
       merges: rows.filter(([, r]) => r[1] === 'merge').length,
-      branches: Object.keys(ledger.heads).length,
+      // every Branch LayerFS lists, main included; `savedBranches`: those with a save of their own
+      branches: ledger.branchCount ?? Object.keys(ledger.heads).length,
+      savedBranches: Object.keys(ledger.heads).length,
       publications: ledger.publications.count,
+      init: ledger.init.count,
+      initLogical: ledger.init.logical,
       commitLogical: rows.reduce((sum, [, r]) => sum + r[2], 0),
       publicationLogical: ledger.publications.logical,
       canonical: rows.reduce((sum, [, r]) => sum + r[3], 0),

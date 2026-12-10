@@ -1670,5 +1670,18 @@ button.chip[aria-pressed='true'] {
   gap: 8px;
 }
 
+/* "Committed <id>" where Commit was, for a few seconds (TerminalPane) */
+.committed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-tone-success-fg);
+  white-space: nowrap;
+}
+/* Unmount's question: what goes */
+.lossList { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--dsw-alias-label-primary); }
 /* Commit waits, unseen but keeping its place, until the Workspace has changes (design spec §4, 2026-12-11) */
 .btnWrap[data-idle] { visibility: hidden; }

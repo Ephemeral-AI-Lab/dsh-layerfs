@@ -353,7 +353,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       run: () => api.call('DELETE', `/api/stores/${enc(s.name)}?confirm=${enc(s.name)}`).then(() => { closeStore(s.name); say(t('toastStoreRemoved', { name: s.name })) }),
     }),
     disconnect: () => setDialog({
-      kind: 'confirm', title: t('confirmTitlePg', { name: s.name }), body: t('pgDisconnectBody', { n: s.projectsCount ?? s.projects.length }), action: t('disconnectAction'),
+      kind: 'confirm', title: t('confirmTitlePg', { name: s.name }), body: t((s.projectsCount ?? s.projects.length) === 1 ? 'pgDisconnectBodyOne' : 'pgDisconnectBody', { n: s.projectsCount ?? s.projects.length }), action: t('disconnectAction'),
       run: () => api.call('POST', `/api/stores/${enc(s.name)}/disconnect`).then(() => { closeStore(s.name); say(t('toastStoreDisconnected', { name: s.name })) }),
     }),
     start: () => act(() => api.call('POST', `/api/machines/${enc(s.machine ?? '')}/start`)),
@@ -366,8 +366,11 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       return api.call<PgCheck>('GET', `/api/stores/${enc(s.name)}/check`).then((c) => { reload(); return c }, (e: unknown) => { setFailed(e); return null })
     },
     attach: () => setDialog({ kind: 'attach', store: s.name }),
-    // reversible (attach again), so no confirm; LayerFS refuses it while a Sandbox of the Store runs there
-    detach: (machine) => act(() => api.call('POST', `/api/stores/${enc(s.name)}/detach`, { machine })),
+    // confirmed, and said when done (tutorial issues 26/27: one click detached with no word); LayerFS refuses it while a Sandbox of the Store is there
+    detach: (machine) => setDialog({
+      kind: 'confirm', title: t('detachTitle', { machine, store: s.name }), body: t('detachBody', { machine, store: s.name }), action: t('rowDetachShort'), plain: true,
+      run: () => api.call('POST', `/api/stores/${enc(s.name)}/detach`, { machine }).then(() => { reload(); say(t('toastDetached', { machine, store: s.name })) }),
+    }),
     retry: (j) => { dismiss(j.id); act(() => retry(j)) },
     dismiss: (j) => dismiss(j.id),
     openMachine,
@@ -518,7 +521,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
               kind: 'confirm', title: t('removeProjectTitle', { name: project }), body: t('removeProjectBody'), action: t('deleteAction'), name: project,
-              run: () => api.call('DELETE', `/api/projects/${enc(`${store}/${project}`)}`).then(() => { refresh(); close(`project:${store}/${project}`) }),
+              run: () => api.call('DELETE', `/api/projects/${enc(`${store}/${project}`)}`).then(() => { refresh(); close(`project:${store}/${project}`); say(t('toastProjectDeleted', { name: project })) }),
             })}
             onRetry={(j) => { dismiss(j.id); act(() => retry(j)) }} onDismiss={(j) => dismiss(j.id)}
             actionsFor={actionsFor} refreshKey={pageRefresh}
@@ -544,7 +547,8 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       return (
         <Page label={t('title')}>
           <ProjectPage refreshKey={pageRefresh} api={api} t={t} map={map} project={key} store={view?.stores.find((x) => x.name === store)} onDialog={setDialog} onOpenStore={(store) => open(`store:${store}`)}
-            onRemoved={() => { reload(); reloadCatalog(); close(id) }} />
+            // deleted from its own page: its Store's page shows (where it was), and a toast says so (tutorial issue 25)
+            onRemoved={() => { reload(); reloadCatalog(); close(id); open(`store:${store}`); say(t('toastProjectDeleted', { name: key.slice(key.indexOf('/') + 1) })) }} />
         </Page>
       )
     }

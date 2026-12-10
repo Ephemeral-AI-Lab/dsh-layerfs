@@ -24,6 +24,7 @@ import { pgAddress, reachStatus } from './store-rows.ts'
 import { CopyAddress, ReachWord } from './StoreRows.tsx'
 import { readStoreKind, writeStoreKind } from './tabs.ts'
 import type { StorageView, StoreRow } from './types.ts'
+import { detachBlocked } from './store-page.ts'
 import rowsCss from './StoreRows.module.css'
 import css from './MachineStores.module.css'
 import { isHostName } from '../../shared/host-machine.ts'
@@ -335,7 +336,7 @@ function AttachedHere({ machine, view, t, actionsFor, sandboxes, onOpenStore, st
                 {attached ? <ReachWord status={status} t={t} machine={machine} onEdit={on.editConnection} onStart={() => on.startMachine(machine)} onUpdate={() => on.openMachine(machine)} />
                   : <span className={rowsCss.muted}>{t('rowNotAttached')}</span>}
                 {boxes ? (
-                  <span className={rowsCss.boxes} title={t('rowDetachBusy', { n: boxes, machine })}><SandboxGlyph size={12} />{boxes}</span>
+                  <span className={rowsCss.boxes} title={detachBlocked(boxes, machine, t) ?? undefined}><SandboxGlyph size={12} />{boxes}</span>
                 ) : attached ? (
                   <button type="button" className={rowsCss.link} onClick={() => on.detach(machine)}>{t('rowDetachShort')}</button>
                 ) : null}
