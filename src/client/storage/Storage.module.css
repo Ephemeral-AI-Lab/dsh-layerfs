@@ -1482,6 +1482,10 @@
 }
 .placeMount:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }
 .placeMount:disabled { cursor: default; opacity: .6; }
+/* a create that failed, under its heading: why, then Retry and Dismiss */
+.placeFailed { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px 36px; }
+.placeFailedWhy { margin: 0; font-size: 12px; line-height: 16px; color: var(--lf-tone-danger-fg); overflow-wrap: anywhere; }
+.placeFailedActions { display: inline-flex; gap: 8px; }
 .placeMount:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
 
 /* A Store page's sections (StoreSummary.tsx): facts strip, projects table, Machine and Activity */

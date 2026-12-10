@@ -26,7 +26,7 @@ import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
 import { sessionBranchName } from './branch-label.ts'
 import { laneColor } from './lanes.ts'
-import { ADMIN_CALLER, emptyPaneKind, nextOwn, ownMount } from './mount-choice.ts'
+import { ADMIN_CALLER, drawSplit, emptyPaneKind, nextOwn, ownMount, splitAfterUnmount, splitPanes } from './mount-choice.ts'
 import type { Translate } from './locale.ts'
 import {
   agentTree, buildSandboxMap, isQuietCall, isSessionWorkspace, mergeCalls, mountPlaces, stateWords,
@@ -430,22 +430,21 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
   }
   // a Workspace was unmounted here: the nearest one the person mounted is chosen, never someone else's
   // (the next × landed on another agent's Workspace, 2026-12-11), else none
+  // in a split, the other panes stay open
   const unmounted = useCallback((id: string) => {
-    setPanes((now) => now.filter((x) => x !== id))
+    setPanes((now) => splitAfterUnmount(now, id))
     const next = nextOwn(all.map((x) => x.ws), id, (ws) => ownMount(ws, mine))
     setPick(next ?? NONE)
   }, [all, mine])
-  const shown = split ? (() => {
-    const ids = panes.filter((id) => all.some((x) => x.ws.id === id))
-    if (current && !ids.includes(current.ws.id)) ids.push(current.ws.id)
-    return ids.slice(-SPLIT_MAX).map((id) => all.find((x) => x.ws.id === id)!)
-  })() : []
+  const shown = split
+    ? splitPanes(panes, new Set(all.map((x) => x.ws.id)), current?.ws.id, SPLIT_MAX).map((id) => all.find((x) => x.ws.id === id)!)
+    : []
   // the Sandbox reads the pane already made (and any kept answer): each Workspace's uncommitted count, with no read of its own
   const [reports, setReports] = useState<Readonly<Record<string, readonly WorkspaceInfo[]>>>({})
   const report = useCallback((sandbox: string, workspaces: readonly WorkspaceInfo[]) => setReports((r) => (r[sandbox] === workspaces ? r : { ...r, [sandbox]: workspaces })), [])
   const [counts, setCounts] = useState<Readonly<Record<string, number>>>({})
   const reportCount = useCallback((ws: string, n: number) => setCounts((c) => (c[ws] === n ? c : { ...c, [ws]: n })), [])
-  const share = useMemo(() => ({ branchName, report, reportCount, unmounted }), [branchName, report, reportCount, unmounted])
+  const share = useMemo(() => ({ branchName, report, reportCount, unmounted, mine }), [branchName, report, reportCount, unmounted, mine])
   const infoOf = (p: MountPlace, ws: MountedWorkspace): WorkspaceInfo | undefined =>
     (reports[p.sandbox] ?? cachedAnswer<{ workspaces?: WorkspaceInfo[] }>(`sandbox:${p.sandbox}`)?.workspaces)?.find((w) => w.ws === ws.id)
   const where = (p: MountPlace) => p.host ? t('platformHost') : p.sandbox
@@ -535,6 +534,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                           {ours(ws) ? <span className={css.tag}>{t('thisChat')}</span> : null}
                           <span className={css.itemFacts}>
                             {branch ? <span className={css.itemBranch} title={branch}><IconBranchOutlineRegular size={11} /><span className={css.itemBranchText}>{branchWords(branch)}</span></span> : null}
+                            {ws.unheld ? <span className={clsx(css.itemChanged, css.itemUnheld)} data-ws-unheld>{t('wsNotHeldShort')}</span> : null}
                             {changed ? <span className={css.itemChanged} title={changed === '!' ? t('wsMergeWaiting') : t('wsChangedTip', { n: changed })} data-ws-changed={changed}>{changed === '!' ? '!' : t('wsChangedShort', { n: changed })}</span> : null}
                             {last != null && !run ? <span className={css.itemWhen} title={dateTime(last, { dateStyle: 'full', timeStyle: 'medium' })}>{ago(last, now, t)}</span> : null}
                           </span>
@@ -551,10 +551,10 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
               })}
             </div>
           </nav>
-          {current && split && shown.length > 1 ? (
+          {split && drawSplit(shown.length, !!current) ? (
             <section className={clsx(css.pane, css.split)} data-split={shown.length} aria-label={t('wsLayoutSplit')}>
               {shown.map((x) => (
-                <div key={x.ws.id} className={css.splitPane} data-ws-pane={x.ws.id} data-on={x.ws.id === current.ws.id ? '' : undefined} onFocusCapture={() => setPick(x.ws.id)}>
+                <div key={x.ws.id} className={css.splitPane} data-ws-pane={x.ws.id} data-on={x.ws.id === current?.ws.id ? '' : undefined} onFocusCapture={() => setPick(x.ws.id)}>
                   <PaneShareContext.Provider value={{ ...share, hide: () => hide(x.ws.id) }}>
                     <div className={css.paneFill}>{renderPane(x)}</div>
                   </PaneShareContext.Provider>

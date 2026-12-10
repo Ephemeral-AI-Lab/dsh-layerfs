@@ -19,7 +19,8 @@ import { MachineGlyph } from './icons.tsx'
 import { useMachinesContext } from './context.tsx'
 import type { NewSandbox } from './controller.ts'
 import type { ProjectSummary } from './model.ts'
-import { firstTarget, mountTargets, projectMachines } from './mount-form.ts'
+import { failedCreate, firstTarget, mountTargets, projectMachines } from './mount-form.ts'
+import { failureWords } from './images.ts'
 import { NewSandboxDialog, useSandboxRead } from './Sandboxes.tsx'
 import { NewWorkspace } from './SandboxTerminals.tsx'
 import { MachineEmpty } from './states.tsx'
@@ -57,7 +58,7 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
   /** A session Branch (`dsh.<hex>`) by its chat's title, in the Branch picker. */
   branchName?: ((branch: string) => string | undefined) | undefined
 }): ReactNode {
-  const { t, projects: readProjects, activate, useMachines, refusal } = useMachinesContext()
+  const { t, projects: readProjects, activate, useMachines, useCreations, refusal } = useMachinesContext()
   // the machines view is read while the dialog is open (the Sandbox list, and New Sandbox's machines)
   useEffect(() => activate(), [activate])
   const fleet = useMachines((s) => (s.data?.available ? s.data : null))
@@ -92,6 +93,9 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
     { value: NEW, label: t('mountNewSandboxOption') },
   ]
   const created = (input: NewSandbox) => { setWhere(input.name); setMaking(false) }
+  // a Sandbox made here whose create failed: why, not "is gone"
+  const creations = useCreations((all) => all)
+  const failure = where && !boxes.some((b) => b.name === where) ? failedCreate(creations, where) : null
   const platformOf = (machineName: string | null) => fleet?.machines.find((m) => m.name === machineName)?.platform ?? 'unknown'
   const tiles = boxes.length <= TILES_MAX
   const none = !!fleet && !!summary && !boxes.length
@@ -143,7 +147,7 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
         {summary?.error != null && <Refusal error={summary.error} labels={refusal} compact />}
       </section>
       {where ? (
-        <Chosen key={where} name={where} state={boxes.find((b) => b.name === where)?.state} project={project} branch={branch} onClose={onClose} branchName={branchName}
+        <Chosen key={where} name={where} state={boxes.find((b) => b.name === where)?.state} failure={failure} project={project} branch={branch} onClose={onClose} branchName={branchName}
           onMounted={(ws) => { rememberSandbox(scope, where); onMounted(ws) }} />
       ) : (
         <div className={clsx(css.formActions, css.stickyActions)}>
@@ -160,16 +164,18 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
 }
 
 /** The chosen Sandbox: the Mount form once it runs, else a wait (a Sandbox just made starts in the background). */
-function Chosen({ name, state, project, branch, onClose, onMounted, branchName }: {
+function Chosen({ name, state, failure, project, branch, onClose, onMounted, branchName }: {
   name: string
   state: string | undefined
+  /** Its create failed (made from here): why, in place of "is gone". */
+  failure: ReturnType<typeof failedCreate>
   project: string | undefined
   branch: string | undefined
   onClose: () => void
   onMounted: (ws: string) => void
   branchName?: ((branch: string) => string | undefined) | undefined
 }): ReactNode {
-  const { t } = useMachinesContext()
+  const { t, tw } = useMachinesContext()
   const [tick, setTick] = useState(0)
   const read = useSandboxRead(name, state, null, tick)
   const info = read.data
@@ -182,10 +188,11 @@ function Chosen({ name, state, project, branch, onClose, onMounted, branchName }
   // the Sandbox broke, or is gone (its create was cut off, or it was removed): say so, never wait for ever
   // the latest read's NotFound: a failed read keeps the last answer (use-query), so `info` may still hold
   // the Sandbox as it was while it was being made (verification pass 2026-12-11)
-  const gone = (read.error as { code?: string } | null)?.code === 'NotFound'
-  const broken = !gone && !!info && (info.state === 'broken' || info.state === 'missing')
+  const gone = !failure && (read.error as { code?: string } | null)?.code === 'NotFound'
+  const broken = !!failure || (!gone && !!info && (info.state === 'broken' || info.state === 'missing'))
   if (gone || broken) {
-    const why = gone ? null : info?.message ?? info?.reason ?? null
+    const said = failure ? failureWords(failure.error, failure.input.machine) : null
+    const why = failure ? (said ? tw(said) : failure.error?.message ?? null) : gone ? null : info?.message ?? info?.reason ?? null
     return (
       <>
         <section className={css.mountSection} data-mount-wait-failed={name}>

@@ -6,6 +6,7 @@
 //   node --test test/workspace-unmount.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -21,6 +22,7 @@ const load = async (entry, name) => {
 const T = await load('src/client/machines/terminal.ts', 'terminal.mjs')
 const C = await load('src/client/views/mount-choice.ts', 'choice.mjs')
 const B = await load('src/host/routes/background-execs.ts', 'background.mjs')
+const R = await load('src/host/layerfs/sandbox-records.ts', 'records.mjs')
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 test('unmountPlan: a clean, idle Workspace unmounts plainly with no question (no discard, no force)', () => {
@@ -85,6 +87,8 @@ test('withCreating: a Sandbox being made shows at once as a Starting… place ah
   assert.deepEqual(shown.map((p) => [p.sandbox, p.state]), [['fresh', 'busy'], ['old', 'ready']])
   assert.deepEqual(shown[0], { sandbox: 'fresh', machine: 'docker', host: false, state: 'busy', workspaces: [] })
   assert.deepEqual(C.withCreating(places, [], 'docker'), places)
+  // a failed create keeps its place too, as a problem (it vanished from the machine page, review 2026-12-11)
+  assert.deepEqual(C.withCreating(places, ['bad'], 'docker', 'broken')[0], { sandbox: 'bad', machine: 'docker', host: false, state: 'broken', workspaces: [] })
 })
 
 test('BackgroundExecs: the plugin\'s own background exec is left out of running while it runs and a while after; others stay', async () => {
@@ -111,4 +115,63 @@ test('BackgroundExecs: the plugin\'s own background exec is left out of running 
   await assert.rejects(failed, /boom/)
   assert.equal(bg.has('box:w', 'e-2'), true, 'ended either way, still left out for a while')
   assert.deepEqual(bg.strip({ ws: 'box:w', running: [{ execId: 'x' }] }).running, [{ execId: 'x' }])
+})
+
+test('split after an unmount: the unmounted pane goes, the others stay drawn even with none chosen (review 2026-12-11)', () => {
+  assert.deepEqual(C.splitAfterUnmount(['a', 'b', 'c'], 'c'), ['a', 'b'])
+  const listed = new Set(['a', 'b'])
+  // the person's last own Workspace went: nothing chosen, yet the two other panes still show
+  const shown = C.splitPanes(C.splitAfterUnmount(['a', 'b', 'c'], 'c'), listed, null, 4)
+  assert.deepEqual(shown, ['a', 'b'])
+  assert.equal(C.drawSplit(shown.length, false), true, 'it showed "Choose a Workspace" over two open panes')
+  assert.equal(C.drawSplit(1, false), true, 'one pane left, none chosen: still drawn')
+  assert.equal(C.drawSplit(1, true), false, 'one pane, chosen: the single pane view')
+  assert.equal(C.drawSplit(0, false), false)
+  assert.deepEqual(C.splitPanes(['a', 'gone'], listed, 'b', 4), ['a', 'b'], 'a pane no longer listed drops; the chosen one is added')
+  assert.deepEqual(C.splitPanes(['a', 'b', 'c', 'd'], new Set(['a', 'b', 'c', 'd', 'e']), 'e', 4), ['b', 'c', 'd', 'e'])
+})
+
+test('agentWords: the machine page names who ran a command (You, other clients, a session), never "#other" or a raw id', () => {
+  const words = { host: 'You', other: 'Other clients', session: (s) => `session ${s}` }
+  const named = (id) => (id === 'abc' ? 'Fix the build' : undefined)
+  assert.equal(C.agentWords('#host', named, words), 'You')
+  assert.equal(C.agentWords('#other', named, words), 'Other clients')
+  assert.equal(C.agentWords('abc', named, words), 'Fix the build')
+  assert.equal(C.agentWords('fakesess01234567', named, words), 'session fakesess')
+})
+
+test('unheldWorkspaces: records LayerFS lists in a Sandbox that its read does not hold are listed apart; a fresh mount is not', () => {
+  const now = Date.parse('2026-12-11T00:10:00Z')
+  const rec = (ws, mountedAt) => [ws, { ws, name: ws.slice(ws.indexOf(':') + 1), branch: 'b', project: 'p/q', mountedAt, caller: 'x' }]
+  const records = new Map([
+    rec('host:alive', now - 600_000), rec('host:dead', now - 600_000), rec('host:fresh', now - 5_000), rec('host:undated', null), rec('box:dead', now - 600_000),
+  ])
+  const out = R.unheldWorkspaces(records, 'host', ['host:alive'], now)
+  assert.deepEqual(out.map((r) => r.ws), ['host:dead', 'host:undated'], 'its daemon ended: still mounted in the records (the machine page dropped it)')
+  assert.deepEqual(R.unheldWorkspaces(records, 'host', ['host:alive', 'host:dead', 'host:undated'], now), [])
+  assert.deepEqual(R.unheldWorkspaces(records, 'box', [], now).map((r) => r.ws), ['box:dead'], 'only this Sandbox\'s')
+  assert.ok(R.UNHELD_GRACE_MS >= 20_000, 'longer than a kept Sandbox answer lives (10 s)')
+})
+
+test('unmountPlan: another caller\'s Workspace is never taken away unasked, even clean and idle; the person\'s own still goes plainly', () => {
+  const other = T.unmountPlan({ changed: 0, pendingMerge: false, running: [], mountedBy: 'session 1a2b3c4d' })
+  assert.deepEqual([other.ask, other.discard, other.force], [true, false, false], 'asked, nothing discarded or forced')
+  assert.deepEqual(other.lose, [{ key: 'unmountLoseOther', who: 'session 1a2b3c4d' }])
+  assert.equal(T.unmountPlan({ changed: 0, running: [], mountedBy: null }).ask, false, 'own (mountedBy null): plain, as before')
+  const both = T.unmountPlan({ changed: 2, running: [], mountedBy: 'user_x' })
+  assert.deepEqual(both.lose.map((l) => l.key), ['unmountLoseChanges', 'unmountLoseOther'])
+  assert.deepEqual(T.refusedUnmount({ code: 'Dirty', detail: { changes: 1 } }, { changed: 0, running: [], mountedBy: 'user_x' }).mountedBy, 'user_x', 'a refusal keeps who mounted it')
+})
+
+test('phone: the Workspace pane is not squeezed under the list (the stacked page grows and scrolls instead)', () => {
+  const css = readFileSync(new URL('../src/client/views/sandbox.module.css', import.meta.url), 'utf8')
+  const flush = css.indexOf('\n.pageFlush .ide {')
+  assert.ok(flush > 0)
+  // a phone rule for both pages that comes after the machine page's fixed height (same specificity: last wins)
+  const at = css.indexOf('@container workspaces (max-width: 620px)', flush)
+  assert.ok(at > flush, 'a phone rule after .pageFlush .ide')
+  const body = css.slice(at, css.indexOf('\n}', at))
+  assert.match(body, /\.ide, \.pageFlush \.ide \{[^}]*height: auto;[^}]*\}/)
+  assert.match(body, /grid-template-rows: auto auto/)
+  assert.match(body, /\.ide > \.pane[^{]*\{[^}]*height: max\(360px/)
 })

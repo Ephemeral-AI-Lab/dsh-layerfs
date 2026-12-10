@@ -115,3 +115,11 @@ test('firstTarget: the Sandbox chosen last for the project while offered, else t
   assert.equal(M.firstTarget([B('host', 'macos-host')], null), 'host', 'this computer alone is chosen')
   assert.equal(M.firstTarget([], 'review'), null)
 })
+
+test('failedCreate: a Sandbox made from Mount a Workspace whose create failed is said as failed (the newest), not "gone"', () => {
+  const c = (id, name, phase, startedAt) => ({ id, phase, startedAt, input: { name, machine: 'docker' }, ...(phase === 'failed' ? { error: { code: 'InvalidInput', message: `no image ${id}` } } : {}) })
+  const all = { a: c('a', 'box', 'failed', 1), b: c('b', 'box', 'failed', 5), d: c('d', 'other', 'failed', 9), e: c('e', 'run', 'start', 3) }
+  assert.equal(M.failedCreate(all, 'box').id, 'b')
+  assert.equal(M.failedCreate(all, 'run'), null, 'a create still running is no failure')
+  assert.equal(M.failedCreate(all, 'none'), null)
+})

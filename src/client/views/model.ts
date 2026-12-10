@@ -930,6 +930,8 @@ export interface MountedWorkspace {
   mountedAt?: number
   running: MountRunning[]
   caller?: string
+  /** LayerFS's records list it, but its Sandbox does not hold it now (the process serving its Store there ended). */
+  unheld?: boolean
 }
 /** Where the project is mounted: this computer (the built-in `host` environment) or a Sandbox. */
 export interface MountPlace {
