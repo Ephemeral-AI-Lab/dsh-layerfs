@@ -291,6 +291,11 @@ try {
   await page.waitForTimeout(1500)
   // the page left the last project session before the turn is typed (it would land there)
   await until('the Scratch workspace is on screen', async () => !(await page.evaluate(() => window.__dshLayerfs.selectedSessionId())) || (await page.evaluate(() => window.__dshLayerfs.selectedSessionId())) !== chatChild, 15000).catch(() => {})
+  // DSH reuses a blank of the Scratch workspace, and an earlier step's project
+  // draft can still be that blank (it leaves the workspace only at its first
+  // turn): put the blank on screen back in no project, as a person would.
+  const blank = await page.evaluate(() => window.__dshLayerfs.selectedSessionId())
+  if (blank && (await must('session.place', { sessionId: blank })).place?.project) await must('sessions.choose', { sessionId: blank, project: null })
   const ts = await runTurn(page, { message: 'bash: echo s > s.txt', newSession: false })
   assert.ok(ts.ok, `scratch turn: ${ts.error}`)
   const runtime = await must('runtime.status')
