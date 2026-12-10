@@ -327,8 +327,9 @@ function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): Re
             <button type="button" className={css.link} onClick={(e) => { stop(e); on.editConnection() }}>{t('pgEditConnectionShort')}</button>
           </span>
         ) : address ? (
+          // the database's name, never a cut address: the address is its tip and the Peek's (design spec 2026-12-11)
           <span className={css.address}>
-            <span className={css.mono} title={address}>{address}</span>
+            <span className={css.dbName} title={address}>{s.postgresql?.database || address}</span>
             <CopyAddress text={s.postgresql?.url ?? address} t={t} />
           </span>
         ) : <span className={css.muted}>{t('rowNoAddress')}</span>}

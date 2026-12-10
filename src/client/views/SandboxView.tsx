@@ -12,7 +12,7 @@ import { dshCaller, LOGS_EVENT, parseDshCaller, type LabeledLine, type LogsListA
 import { enc } from '../api.ts'
 import { ErrorState, Loading } from '../files/States.tsx'
 import { ago } from '../files/format.ts'
-import { MachineGlyph, MountGlyph, SandboxGlyph } from '../machines/icons.tsx'
+import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
 import { MachinesProvider, useMachinesMaybe, type MachinesPageProps } from '../machines/context.tsx'
 import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { PaneShareContext, WorkspacePane } from '../machines/WorkspacePane.tsx'
@@ -447,17 +447,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
       {note ? <p className={css.note}>{note}</p> : null}
       {all.length === 0 && !(keepEmpty && places.length) ? (
         <div className={css.empty} data-mounts-empty>
-          <span className={css.emptyGlyph}><MountGlyph size={18} /></span>
+          {/* the design spec's empty state: its title and one button, on the page (no card, no paragraph, no steps) */}
           <p className={css.emptyTitle}>{t('mountsNone', { project: project.slice(project.indexOf('/') + 1) })}</p>
-          <p className={css.muted}>{t('mountsNoneBody')}</p>
-          <ol className={css.steps} aria-label={t('mountSteps')}>
-            {(['mountStepSandbox', 'mountStepFork', 'mountStepType'] as const).map((key, i) => (
-              <li key={key} className={css.step}>
-                <span className={css.stepNum} aria-hidden="true">{i + 1}</span>
-                <span className={css.stepText}><span className={css.stepTitle}>{t(key)}</span><span className={css.stepSub}>{t(`${key}Sub`)}</span></span>
-              </li>
-            ))}
-          </ol>
           {onMount ? <Button variant="primary" size="sm" className={css.press} icon={<IconPlusOutlineRegular size={14} />} onClick={onMount} data-mount-open>{t('mountWorkspace')}</Button> : null}
           {earlier > 0 ? <p className={css.earlier} data-mounts-earlier>{t(earlier === 1 ? 'mountsEarlierOne' : 'mountsEarlier', { n: earlier })}</p> : null}
         </div>

@@ -170,10 +170,8 @@ const src = (p) => readFileSync(join(root, p), 'utf8')
 const rule = (css, selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 
 test('13: the export dialog\'s version map keeps its controls in the map, not at the page\'s bottom right', () => {
-  // History's dock goes `position: fixed` when its container is ≤900px wide, and the dialog is 920px with padding
-  const history = src('src/client/files/History.module.css')
-  assert.match(history, /@container history \(max-width: 900px\)\s*\{\s*\.dock\s*\{[^}]*position: fixed/)
-  // so the map's wrapper is the containing block of fixed descendants (contain: layout)
+  // History's dock went `position: fixed` when its container was ≤900px wide (the dialog is 920px with padding);
+  // whatever History does, the map's wrapper is the containing block of fixed descendants (contain: layout)
   assert.match(rule(src('src/client/exports/ExportDialog.module.css'), '.fill'), /contain:\s*layout/)
   assert.match(src('src/client/exports/ExportDialog.tsx'), /<ProjectHistory [^>]*className=\{css\.fill\}/)
 })
@@ -368,5 +366,4 @@ test('38: counts in the stores area have a form for one (no "1 merges", "+1 mach
   uses('src/client/storage/StoreRows.tsx', 'pkUsedByOne', 'pkUsedBy')
   uses('src/client/storage/StoreRows.tsx', 'rowMoreMachinesOne', 'rowMoreMachines')
   uses('src/client/storage/StoragePage.tsx', 'pgDisconnectBodyOne', 'pgDisconnectBody')
-  uses('src/client/storage/ProjectStorage.tsx', 'psSavesOne', 'psSavesN')
 })

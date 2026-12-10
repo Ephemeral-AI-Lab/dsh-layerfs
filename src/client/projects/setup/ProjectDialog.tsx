@@ -8,7 +8,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Tooltip, Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip, Button, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconTrashOutlineRegular, Menu, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../../ui/StatusDot.tsx'
 import type { LayerfsApi } from '../../api.ts'
 import { useQuery } from '../../files/use-query.ts'
@@ -84,8 +84,8 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
   </Modal>
 }
 
-/** The dialog's head: Back (when opened from the picker), the LayerFS mark (or Back to the form, in a list view), the title, a line under it, and Close. */
-function Head({ title, sub, t, back, onBack, subTitle, className }: { title: string, sub?: ReactNode, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, subTitle?: string | undefined, className?: string | undefined }): ReactNode {
+/** The dialog's head: Back (when opened from the picker), Back to the form (in a list view), the title alone (18/600) and Close. */
+function Head({ title, t, back, onBack, className }: { title: string, t: SetupT, back?: DialogRequest | undefined, onBack?: (() => void) | undefined, className?: string | undefined }): ReactNode {
   return <header className={clsx(css.head, className)}>
     {back && !onBack
       ? <button type="button" className={css.back} onClick={() => projectDialog.open(back)}>
@@ -95,11 +95,8 @@ function Head({ title, sub, t, back, onBack, subTitle, className }: { title: str
     <div className={css.headRow}>
       {onBack
         ? <Button type="button" variant="ghost" size="sm" className={css.headBack} icon={<IconChevronLeftOutlineRegular size={16} />} aria-label={t('back')} title={t('back')} onClick={onBack} />
-        : <span className={css.headTile} aria-hidden="true"><LayerfsGlyph size={18} /></span>}
-      <span className={css.headText}>
-        <h2 className={css.title}>{title}</h2>
-        {sub && <span className={css.sub} title={subTitle}>{sub}</span>}
-      </span>
+        : null}
+      <h2 className={css.title}>{title}</h2>
       <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')}
         onClick={() => projectDialog.close()} />
     </div>
@@ -109,19 +106,6 @@ function Head({ title, sub, t, back, onBack, subTitle, className }: { title: str
 /** A quiet line under a section: an icon and the words (`warn`: something to act on first). */
 function SectionNote({ children, tone }: { children: ReactNode, tone?: 'warn' | undefined }): ReactNode {
   return <p className={css.sectionNote} data-tone={tone}><IconInfoOutlineRegular size={13} /><span>{children}</span></p>
-}
-
-/** "2 h ago" in the dialog's words. */
-function agoWords(at: number, t: SetupT): string {
-  const r = relativeTime(at < 1e12 ? at * 1000 : at, Date.now())
-  switch (r.unit) {
-    case 'minutes': return t('agoMinutes', { n: r.n })
-    case 'hours': return t('agoHours', { n: r.n })
-    case 'days': return t('agoDays', { n: r.n })
-    case 'months': return t('agoMonths', { n: r.n })
-    case 'years': return t('agoYears', { n: r.n })
-    default: return t('agoNow')
-  }
 }
 
 function Loading({ read, t }: { read: { error: unknown, reload: () => void }, t: SetupT }): ReactNode {
@@ -530,9 +514,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     if (part === 0) { (importing && !source.trim() ? folderInput : nameInput).current?.focus(); return }
     requestAnimationFrame(() => (part === 1 ? details.current ?? storeSection.current : machineSection.current)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
-  const storeKey = existing?.name ?? chosenStoreName
-  const keyLine = slug ? <span className={css.mono}>{storeKey ? `${storeKey}/${slug}` : slug}</span> : null
-  const head = <Head title={importing ? t('importTitle') : t('newTitle')} sub={keyLine} t={t} back={running ? undefined : back} />
+  const head = <Head title={importing ? t('importTitle') : t('newTitle')} t={t} back={running ? undefined : back} />
   // the form mounts after its reads land, past the Modal's own first focus (on a fresh load the first open
   // left focus on <body>; 2026-12-11): once it shows, the name (or the folder to import) takes focus unless
   // the person already moved it into a field
@@ -582,8 +564,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   // All N Stores / All N machines: the whole list in place of the form; picking one goes back
   const parentFolder = directory?.crumbs.at(-2)
   if (directory && !running) return <>
-    <Head t={t} title={t('chooseFolder')} sub={directory.path} onBack={endBrowse} />
+    <Head t={t} title={t('chooseFolder')} onBack={endBrowse} />
     <div className={css.listBody} aria-busy={readingFolder}>
+      <p className={css.folderPath}>{directory.path}</p>
       {parentFolder && <Button variant="ghost" onClick={() => void browse(parentFolder.path)}>{t('parentFolder')}</Button>}
       {directory.entries.map(entry => <button key={entry.path} type="button" className={css.listRowBtn} onClick={() => void browse(entry.path)}>
         <IconFolderOpenOutlineRegular size={16} /><span className={css.folderEntry}>{entry.name}</span>
@@ -617,14 +600,14 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
         groups.set(label, g)
       }
       return <>
-        <Head title={t('chooseStore')} sub={t('forProject', { name: slug || t('notNamed') })} t={t} onBack={back} />
+        <Head title={t('chooseStore')} t={t} onBack={back} />
         <ChoiceList groups={[...groups.values()]} label={t('chooseStore')} placeholder={t('filterStoresList')} empty={t('noStoreMatch')} />
         <ListFoot addLabel={kind === 'postgresql' ? t('connectPg') : t('newSqlite')} onAdd={() => { choose({ kind: kind === 'postgresql' ? 'pg' : 'sqlite' }); back() }} backLabel={t('back')} onBack={back} />
       </>
     }
-    if (kind === 'postgresql') return <PgListView t={t} api={api} tiles={pgTileList} sub={t('forProject', { name: slug || t('notNamed') })} onToggle={toggleAdd} onBack={back} />
+    if (kind === 'postgresql') return <PgListView t={t} api={api} tiles={pgTileList} onToggle={toggleAdd} onBack={back} />
     return <MachineListView t={t} api={api} machines={mlist} value={chosenSqlite} current={mcurrent} fallback={mfallback} blocks={blocks} words={words}
-      sub={t('forProject', { name: slug || t('notNamed') })} onPick={(m) => { setSqliteMachine(m); back() }} onBack={back} />
+      onPick={(m) => { setSqliteMachine(m); back() }} onBack={back} />
   }
 
   // Create (and open): a submit with something missing goes to it
@@ -648,7 +631,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
             </>}>
             <Input id={`${id}-folder`} ref={folderInput} value={source} className={css.mono} placeholder="/Users/me/code/shop" autoComplete="off" spellCheck={false} onChange={(e) => typeSource(e.target.value)} />
           </Field> : null}
-          <Field label={t('name')} hideLabel={!importing} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : importing && !nameTyped && source.trim() ? t('nameFollows') : null} id={`${id}-name`}
+          <Field label={t('name')} hideLabel={!importing} error={nameError} hint={slug && slug !== name.trim() ? t('savedAs', { slug }) : null} id={`${id}-name`}
             after={importing ? undefined : <Button type="button" variant="outline" size="sm" className={css.folderButton} icon={<IconFolderOpenOutlineRegular size={14} />} aria-label={t('fromFolderBtn')} title={t('fromFolderBtn')} onClick={() => chooseFrom('folder')} />}>
             <Input id={`${id}-name`} ref={nameInput} value={name} placeholder={importing ? t('namePlaceholder') : t('projectNamePlaceholder')} autoComplete="off" spellCheck={false} data-modal-autofocus="" onChange={(e) => { setName(e.target.value); setNameTyped(e.target.value.trim() !== '') }} />
           </Field>
@@ -738,9 +721,9 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
 }
 
 /** All N machines: every machine the section offers, grouped Running, Stopped and Can't run here; picking one goes back. */
-function MachineListView({ t, api, machines, value, current, fallback, blocks, words, sub, onPick, onBack }: {
+function MachineListView({ t, api, machines, value, current, fallback, blocks, words, onPick, onBack }: {
   t: SetupT, api: LayerfsApi, machines: readonly Machine[], value: string, current: string | null, fallback: string | null | undefined
-  blocks: ReadonlyMap<string, TileBlock>, words: LocationWords, sub: string, onPick: (machine: string) => void, onBack: () => void
+  blocks: ReadonlyMap<string, TileBlock>, words: LocationWords, onPick: (machine: string) => void, onBack: () => void
 }): ReactNode {
   const groups: ListGroup[] = [{ label: t('grpRunning'), items: [] }, { label: t('grpStopped'), items: [] }, { label: t('grpCantRun'), items: [] }]
   for (const m of machineOrder(machines, current ?? fallback, blocks)) {
@@ -750,7 +733,7 @@ function MachineListView({ t, api, machines, value, current, fallback, blocks, w
     groups[g]!.items.push({ key: m.name, mark: p.mark, name: m.name, note: p.note, tone: p.tone, selected: value === m.name, disabled: p.disabled, search: m.platform ?? '', onPick: () => onPick(m.name) })
   }
   return <>
-    <Head title={t('chooseMachine')} sub={sub} t={t} onBack={onBack} />
+    <Head title={t('chooseMachine')} t={t} onBack={onBack} />
     <ChoiceList groups={groups} label={t('chooseMachine')} placeholder={t('filterMachines')} empty={t('noMachineMatch')} />
     <ListFoot addLabel={t('newMachine')} onAdd={newMachine(api)} backLabel={t('back')} onBack={onBack} />
   </>
@@ -820,14 +803,14 @@ function PgGrid({ t, api, tiles, onToggle, onAll, disabled, tagOf }: {
 }
 
 /** All N machines for a PostgreSQL Store: checkboxes grouped Attached, Can attach and Can't attach now; the list stays open. */
-function PgListView({ t, api, tiles, sub, onToggle, onBack }: { t: SetupT, api: LayerfsApi, tiles: PgTile[], sub: string, onToggle: (machine: string) => void, onBack: () => void }): ReactNode {
+function PgListView({ t, api, tiles, onToggle, onBack }: { t: SetupT, api: LayerfsApi, tiles: PgTile[], onToggle: (machine: string) => void, onBack: () => void }): ReactNode {
   const groups: ListGroup[] = [{ label: t('grpAttached'), items: [] }, { label: t('grpCanAttach'), items: [] }, { label: t('grpCantAttach'), items: [] }]
   for (const x of tiles) {
     groups[x.group]!.items.push({ key: x.m.name, mark: x.mark, name: x.m.name, note: x.note, tone: x.tone,
       selected: x.checked, disabled: x.disabled, locked: x.locked, search: x.m.platform ?? '', onPick: () => onToggle(x.m.name) })
   }
   return <>
-    <Head title={t('chooseMachines')} sub={sub} t={t} onBack={onBack} />
+    <Head title={t('chooseMachines')} t={t} onBack={onBack} />
     <ChoiceList multi groups={groups.filter((g) => g.items.length)} label={t('attachedMachines')} placeholder={t('filterMachines')} empty={t('noMachineMatch')} />
     <ListFoot addLabel={t('newMachine')} onAdd={newMachine(api)} backLabel={t('done')} onBack={onBack} />
   </>
@@ -864,14 +847,10 @@ function Configure({ api, t, tl, project, back, returned, onBusy }: { api: Layer
     setBusy(label); setError(null)
     try { await work(); setTarget(null); setPgAdds([]); setPgRemoves([]) } catch (e) { setError(messageOf(e)) } finally { setBusy(null); view.reload() }
   }
-  // the head's line: its sessions and when the last one ran (the key, until there is one)
+  // its sessions: Delete conversations offers itself only when there are some
   const mine = (recent.data?.projects ?? []).filter((r) => (project.projectId && r.projectId === project.projectId) || r.project === project.key)
   const sessions = mine.reduce((n, r) => n + r.sessionIds.length, 0)
-  const lastAt = mine.reduce((at, r) => Math.max(at, r.lastActivity), 0)
-  const headLine = sessions && lastAt
-    ? t('sessionsLast', { sessions: sessions === 1 ? t('oneSession') : t('sessions', { n: sessions }), ago: agoWords(lastAt, t) })
-    : <span className={css.mono}>{project.key}</span>
-  const head = <Head title={name} sub={headLine} subTitle={project.key} t={t} back={busy ? undefined : back} />
+  const head = <Head title={name} t={t} back={busy ? undefined : back} />
   // Delete conversations (projects.removeConversations, matched by projectId when there is one): the project and its files stay
   const gone = view.data && !view.data.stores.some((s) => s.name === storeName)
   const deleteBody = gone ? (sessions === 1 ? tl('removeBodyOne') : tl('removeBodyMany', { n: sessions }))
@@ -929,7 +908,7 @@ function Configure({ api, t, tl, project, back, returned, onBusy }: { api: Layer
     const chosen = target ?? current
     if (sub && !busy) {
       return <MachineListView t={t} api={api} machines={machines} value={chosen} current={current} fallback={null} blocks={blocks} words={words}
-        sub={name} onPick={(m) => { setTarget(m === current ? null : m); setSub(false) }} onBack={() => setSub(false)} />
+        onPick={(m) => { setTarget(m === current ? null : m); setSub(false) }} onBack={() => setSub(false)} />
     }
     return <>{head}
       <div className={css.body}><div className={css.fields}>
@@ -977,7 +956,7 @@ function Configure({ api, t, tl, project, back, returned, onBusy }: { api: Layer
     await attachMachines(api, store.name, adds)
     for (const m of removes) await detachMachine(api, store.name, m)
   })
-  if (sub && !busy) return <PgListView t={t} api={api} tiles={tiles} sub={name} onToggle={toggle} onBack={() => setSub(false)} />
+  if (sub && !busy) return <PgListView t={t} api={api} tiles={tiles} onToggle={toggle} onBack={() => setSub(false)} />
   return <>{head}
     <div className={css.body}><div className={css.fields}>
       {storeCard}

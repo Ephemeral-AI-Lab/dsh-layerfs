@@ -201,3 +201,41 @@ These need DSH and should be raised there, not done from the plugin:
 - DSH ownership with file:line references: [appendix-dsh-ownership.md](appendix-dsh-ownership.md).
 - The raw per-screen measurement JSON and the scripts (`measure.mjs`, `census.py`) are in the session scratchpad `/private/tmp/claude-501/s/773017639400/scratchpad/audit/`. That folder is not durable.
 - Coloured area per screen (saturation > 0.25): 0.0–0.4 % on every screen except Project › Stats 3.5 %, conversation Stats 2.9 % and History 0.9 %.
+
+## Status: fixed on branch `design-spec` (2026-12-11)
+
+All ten recommended changes are in, plus every finding in §1–§5 that the plugin owns. They were checked on a private side server (3098) with its own fixture, not on 3080.
+
+The rendered measurements below cover the same 22 screens before and after (`scratchpad/audit/spec-shots.mjs`).
+
+| Measure | Before | After |
+|---|---|---|
+| Spacing values not a multiple of 4 px | 2,603 of 6,525 | 408 of 6,163. All are inside DSH primitives: Button padding 10/14, Input wrap and input, kbd keys, Tag, Menu item. Two are screen-reader-only boxes |
+| Text sizes | 12 / 12.5 / 13 / 13.5 / 11 / 11.5 px | 14 px body, 12 px meta, 18/600 titles. The 24–32 px sizes are stat figures. The 13 and 11 px that remain are DSH's Menu, kbd and Tooltip |
+| Decorative background images (gradients, dot grid) | 11 | 0 (the Home hero's two were restored afterwards at the owner's request) |
+| Radii below 8 px (besides dots and chart marks) | 4 px tags | none |
+| Pills missing `corner-shape: round` | 52 | 0. The lint now catches `--lf-radius-pill` |
+
+What changed, by area:
+- **Foundation.**
+  - The 4 px snap, the ×1.5 page tokens, the 8 px tag radius and the pill lint.
+  - One accent: success and warning are neutral words, success has the blue dot, red is kept for errors, and there are no glows.
+  - Agent lanes in the terminal are neutral.
+- **Dialogs.** A title at 18/600 only. No tiles, purpose lines or hints that don't prevent an error.
+- **Home and Store.**
+  - The LayerFS × DSH hero card stays as it was (owner, 2026-12-11: rank 1 reverted), with Logs, Settings and Refresh in it.
+  - Tables are unframed, one line per cell, 72 px rows, and row actions show on hover or focus.
+  - PostgreSQL rows show the database name. Move to… is in the Store's ⋯ menu.
+  - Stats is flat, with no frames or captions, and the accent marks Packed only.
+- **Machines and terminal.**
+  - Commands are lines of type, with no cards or rules.
+  - Empty states are a title and one button.
+  - Images has no footer. Copy, the Sandbox ⋯ and a clean Workspace's Commit show on hover.
+- **Files, History, Logs, Trajectory.**
+  - Files is one surface with plain tabs.
+  - The History graph fits its height and has one unshadowed toolbar. Main and the selected Branch are in the accent, the other Branches grey.
+  - Logs: the call detail is plain label and value pairs, "N hidden" is one toggle, callers show short ids, and the table is unframed.
+  - Trajectory kind labels are plain text.
+
+Still open:
+- Geist, Reicon, the text colours (#181818 / #6A6A6A), the Menu submenu delays and safe triangle, and DSH's Button and Modal metrics. All of these belong to DSH ([Not recommended](#not-recommended) explains why they should not be done in the plugin).

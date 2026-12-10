@@ -87,7 +87,7 @@ export function DoctorBody({ api, t, ts, refreshKey }: { api: LayerfsApi, t: Doc
   if (!state.tree) {
     const error = doctor.error as HostError | undefined
     if (doctor.loading || error === undefined) return <Loading label={w.t('dpLoading')} />
-    if (error.code === 'Unsupported') return <Empty title={w.t('dpUnsupportedTitle')}>{w.t('dpUnsupported')}</Empty>
+    if (error.code === 'Unsupported') return <Empty title={w.t('dpUnsupportedTitle')} />
     return <LoadError title={w.t('dpLoadFailed')} error={error} labels={refusalLabels(ts)} retryLabel={w.t('dpRetry')} onRetry={doctor.reload} />
   }
 

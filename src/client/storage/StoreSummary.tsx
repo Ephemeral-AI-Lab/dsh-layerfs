@@ -155,8 +155,8 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
             <span role="cell" className={css.spIdent}>
               <span className={css.spMark} aria-hidden="true"><LayerfsGlyph size={20} /></span>
               <span className={css.spName}>
-                <button type="button" className={css.ssLink} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
-                {branches != null ? <span className={css.ssSub}>{t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) })}</span> : null}
+                {/* one line (design spec 2026-12-11): its Branches are the name's tip */}
+                <button type="button" className={css.ssLink} title={branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) }) : undefined} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
               </span>
             </span>
             {anyOpen ? <span role="cell">
