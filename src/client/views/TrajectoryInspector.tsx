@@ -14,7 +14,7 @@ import { PREVIEW_MAX, TOOL_DESCRIPTION_MAX } from '../../shared/trajectory.ts'
 import type { PromptDiffAnswer, ToolsChange, TraceCheckpoint, TraceOp, TraceVersion, TrajectoryDetail, TrajectoryRecord, TrajectoryTool } from '../../shared/trajectory.ts'
 import type { Translate } from './locale.ts'
 import { clock, durationText, KindCell, opOutcome, toolsDelta, Version, type OpenVersion } from './TrajectoryParts.tsx'
-import { checkpointActions, checkpointVersion, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
+import { checkpointActions, checkpointVersion, shortBranch, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
 import css from './trajectory.module.css'
 import { dateTime } from '../ui/locale-sync.ts'
 
@@ -500,7 +500,7 @@ function CheckpointActions({ api, sessionId, checkpoint, turn, branch, t }: {
             <Button variant="outline" disabled={!!busy} onClick={() => setConfirming(false)}>{t('trajCancel')}</Button>
             <Button variant="primary" disabled={!!busy} aria-busy={busy === 'restore' || undefined} data-restore-confirm="" onClick={() => void restore()}>{t('trajRestoreAction')}</Button>
           </>}>
-          <p className={css.confirmText}>{branch ? t('trajRestoreBody', { branch }) : t('trajRestorePendingBody')}</p>
+          <p className={css.confirmText}>{branch ? t('trajRestoreBody', { branch: shortBranch(branch, t) }) : t('trajRestorePendingBody')}</p>
           {note?.kind === 'error' ? <p className={css.warnText} role="alert">{note.message}</p> : null}
         </Modal>
       ) : null}
@@ -524,7 +524,7 @@ function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs, api
         : SAVES.has(checkpoint.kind) ? <Field label={t('trajStatus')}>{checkpoint.changed > 0 ? t('trajChanged', { n: checkpoint.changed }) : t('trajUnchanged')}</Field> : null}
       {checkpoint.branch ? <Field label={t('trajBranch')}>{checkpoint.branch}</Field> : null}
       {version ? <Field label={t('trajVersion')}><ul className={css.versionList}><VersionLine version={version} t={t} onOpen={onOpen} /></ul></Field> : null}
-      {checkpoint.inherited ? <Field label={t('trajStatus')}>{t('trajInherited')}</Field> : null}
+      {checkpoint.inherited ? <Field label={t('trajOrigin')}>{t('trajInherited')}</Field> : null}
       <dd className={css.fieldWide}><CheckpointActions api={api} sessionId={sessionId} checkpoint={checkpoint} turn={turn} branch={branch} t={t} /></dd>
     </dl>
   )

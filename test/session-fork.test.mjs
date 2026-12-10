@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { checkpointActions } from '../src/client/views/trajectory-model.ts'
+import { checkpointActions, shortBranch } from '../src/client/views/trajectory-model.ts'
 import { deletable, ownsSession } from '../src/client/projects/session-visibility.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -225,4 +225,11 @@ test('sidebar: Delete is offered for an idle bound session, not while it runs (i
   assert.equal(ownsSession({ key: 'st/app', projectId: 'u1' }, { state: 'project', project: 'st/app', projectId: 'u2' }), false)
   assert.equal(ownsSession({ key: 'st/app' }, { state: 'project', project: 'st/app' }), true)
   assert.equal(ownsSession({ key: 'st/app' }, { state: 'unknown', project: 'st/app' }), false)
+})
+
+test('Restore\'s words name a session Branch by its short id', () => {
+  const t = (key, p = {}) => key === 'trajSessionBranch' ? `Session ${p.id}` : key === 'trajSessionRestore' ? `${p.label} · restore ${p.n}` : key
+  assert.equal(shortBranch('dsh.e48821909a1d46fe94a1c994ddca644a.r2', t), 'Session e488219 · restore 2')
+  assert.equal(shortBranch('dsh.e48821909a1d46fe94a1c994ddca644a', t), 'Session e488219')
+  assert.equal(shortBranch('main', t), 'main')
 })
