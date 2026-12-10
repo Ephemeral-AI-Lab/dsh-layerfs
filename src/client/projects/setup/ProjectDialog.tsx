@@ -96,7 +96,8 @@ function Head({ title, t, back, onBack, className }: { title: string, t: SetupT,
       {onBack
         ? <Button type="button" variant="ghost" size="sm" className={css.headBack} icon={<IconChevronLeftOutlineRegular size={16} />} aria-label={t('back')} title={t('back')} onClick={onBack} />
         : null}
-      <h2 className={css.title}>{title}</h2>
+      {/* one line: a long project name is cut, and whole in its tip */}
+      <h2 className={css.title} title={title}>{title}</h2>
       <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')}
         onClick={() => projectDialog.close()} />
     </div>

@@ -159,13 +159,13 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
                 <button type="button" className={css.ssLink} title={branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) }) : undefined} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
               </span>
             </span>
-            {anyOpen ? <span role="cell">
+            {anyOpen ? <span role="cell" className={css.spOpen}>
               {first ? (
                 <StateChip tone="success" fill dot onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}
                   label={`${t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}${open.length > 1 ? ` +${open.length - 1}` : ''}`} />
               ) : null}
             </span> : null}
-            <span role="cell" className={css.ssSub}>{last}</span>
+            <span role="cell" className={`${css.ssSub} ${css.spLast}`}>{last}</span>
             <span role="cell" className={css.spNum} title={t('ovSizeFilesTitle')}>{((z) => (z ? `${bytes(z.bytes)}${z.complete ? '' : '+'}` : '—'))(p ? projectRowSize(p) : null)}</span>
             <button type="button" className={css.spGo} aria-label={t('ssOpenProject', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>
               <IconChevronRightOutlineRegular size={14} />

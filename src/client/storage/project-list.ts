@@ -20,7 +20,6 @@ export const PROJECT_SORTS: readonly ProjectSort[] = ['session', 'default', 'siz
 /** The order the Projects tab starts in. */
 export const DEFAULT_SORT: ProjectSort = 'session'
 
-/** `GET /api/projects/<key>/size`: the raw size of main's files (null: not read), `complete` false past the walk's budget. */
 /**
  * The sessions a row counts: not a draft (`pending`: opened, e.g. by Import
  * and open, with nothing sent yet), which is no session of the person's yet
@@ -30,6 +29,18 @@ export function countedSessions<S extends { state?: string }>(sessions: readonly
   return sessions.filter((s) => s.state !== 'pending')
 }
 
+/**
+ * The newest `updatedAt` among a project's sessions, or null. A draft
+ * (countedSessions) is no session yet: it neither moves the project up nor
+ * dates its Updated, as it is not counted in its Activity (the row, its first
+ * paint and its Peek all agree).
+ */
+export function lastSessionOf(sessions: readonly { state?: string, updatedAt?: number | null }[] | null | undefined): number | null {
+  const counted = sessions ? countedSessions(sessions) : []
+  return counted.length ? Math.max(...counted.map((x) => x.updatedAt || 0)) || null : null
+}
+
+/** `GET /api/projects/<key>/size`: the raw size of main's files (null: not read), `complete` false past the walk's budget. */
 export interface ProjectSize { project: string, bytes: number | null, complete: boolean }
 
 /** The `useQuery` cache key a project card keeps its size under (`store/project`). */

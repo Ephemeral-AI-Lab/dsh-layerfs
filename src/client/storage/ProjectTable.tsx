@@ -19,7 +19,7 @@
  * by; each row's session count from the local session list (no Store walk),
  * reread on session events, coalesced; the full list only while its Peek shows it.
  */
-import { useContext, useEffect, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
@@ -52,7 +52,7 @@ import { doingWords, sessionsUnavailable } from './model.ts'
 import { keepSessionList, knownSessionList } from './session-cache.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
 import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
-import { countedSessions, projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
+import { countedSessions, lastSessionOf, projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
 import { commitLine, commitsOf, filesNumber, projectRowSize, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './ProjectTable.module.css'
@@ -205,10 +205,6 @@ function useStoresProjects(api: LayerfsApi, names: readonly string[], tick: numb
   return answers
 }
 
-/** The newest `updatedAt` among a project's sessions, or null. */
-export const lastSessionOf = (sessions: readonly ProjectSession[] | null | undefined): number | null =>
-  sessions?.length ? Math.max(...sessions.map((x) => x.updatedAt || 0)) || null : null
-
 /**
  * Each project's sessions in this DSH (`sessions.list`, local only: no Store
  * walk), read once per key and again after each burst of session events
@@ -349,7 +345,8 @@ export function ProjectTable({ api, tick, query, flip, stores, view, fleet, t, n
 export function EarlyCard({ r, t, now, onOpen }: { r: GridRow, t: StorageT, now: number, onOpen: (id: TabId) => void }): ReactNode {
   const { key, p, store, trouble } = r
   const mounts = r.mounts ?? []
-  const local = r.sessions
+  // drafts are not counted, as in the full row
+  const local = r.sessions ? countedSessions(r.sessions) : null
   const last = lastSessionOf(local)
   const line = p.last ? commitLine(p.last) : null
   return (
@@ -640,7 +637,10 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
   const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
   const sizeText = sizeWords(sized)
   // `seed` is the row's list the table already read: the local read is not repeated
-  const { sessions, loading, error } = useProjectSessions(api, key, true, undefined, r.sessions ?? undefined)
+  // a draft (opened, nothing sent) is not one of its sessions here either: the row and the Peek count the same
+  const read = useProjectSessions(api, key, true, undefined, r.sessions ?? undefined)
+  const { loading, error } = read
+  const sessions = useMemo(() => countedSessions(read.sessions), [read.sessions])
   const down = sessionsUnavailable(store)
   const [failed, setFailed] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
