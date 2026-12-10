@@ -11,10 +11,20 @@ This guide goes through the UI one page at a time. For each page it covers what 
 is for, what each component shows, what every interaction does, and which LayerFS CLI
 call runs behind it.
 
+## Tutorials
+
+Two short walk-throughs, done in order:
+
+1. [Your first project, built by a team of agents](tutorials/01-first-project.md): make a
+   project with a SQLite Store on Docker, and have one agent and three subagents build a
+   small program, each subagent in its own Workspace.
+2. [Review the team's work](tutorials/02-review.md): Trajectory, History, Files and Logs; an
+   edit of your own in your own Sandbox; publishing to `main`.
+
 ## How to read it
 
-- **Places are paths**, like `LayerFS › Home › Stores › demo-starter › Backups`. DSH has
-  no URLs, so a path is how you find a place. Menus look like `⋯ › Back up to…`.
+- **Places are paths**, like `LayerFS › Home › Stores › demo-starter › Projects`. DSH has
+  no URLs, so a path is how you find a place. Menus look like `⋯ › Push to…`.
 - **Screenshots are numbered.** Each number matches a row in the table under the picture.
 - **Every interaction names its LayerFS call** in a "LayerFS call" column, such as
   `store move`. "(read)" marks what a view reads to draw itself, and `—` means no call
@@ -23,7 +33,7 @@ call runs behind it.
 - **Words are the UI's own.** Buttons are in **bold**, spelled as on screen.
 - The earlier screenshots come from a demo setup: the Store `demo-starter`
   (project `bookshelf`, 235 commits), a small Store `guide-notes` (project `handbook`, with
-  one project conversation), and a bucket `guide-backups`.
+  one project conversation).
 
 ## Two modes: DSH sessions and project sessions
 
@@ -56,7 +66,6 @@ flowchart LR
   X -- mount --> W[Workspaces<br/><small>a Branch, writable</small>]
   P -- conversations --> C[Project sessions]
   C -- work in --> X
-  S -- backs up to --> K[Bucket<br/><small>S3 / R2 / MinIO</small>]
 ```
 
 | Word | Meaning |
@@ -67,7 +76,6 @@ flowchart LR
 | Branch, Commit | Every save is a Commit. `main` is the project's line, and side Branches carry work in progress. |
 | Sandbox | An isolated place on a machine where a project's commands run. It belongs to the project. |
 | Workspace | A Branch mounted writable inside a Sandbox. Commands run there, and **Commit…** saves the changes. |
-| Bucket | Object storage holding SQLite Store backups. |
 | Session | A DSH conversation. A project session's files and commands go through LayerFS. |
 
 ## The map
@@ -94,12 +102,10 @@ flowchart TD
   SB --> WS[Workspaces switch<br/><small>DSH workspaces / LayerFS projects</small>]
   NS[New Session row] --> PC[Project control]
   L --> H[Home<br/><small>Projects · Stores · Machines · Sandboxes</small>]
-  H --> ST[Store<br/><small>Overview · Projects · Backups or Connections</small>]
+  H --> ST[Store<br/><small>Overview · Projects · Machines</small>]
   H --> MA[Machine<br/><small>Overview · Sandboxes · Images · Files · Log · Stores</small>]
   H --> PR[Project<br/><small>Files · History · Sandboxes · Sessions · Stats</small>]
   ST --> PR
-  ST --> BK[Bucket]
-  BK --> BF[Backup file]
   H --> SX[Sandbox<br/><small>Overview · Workspaces · Files · Log</small>]
   MA --> SX
   PR --> SX
@@ -111,8 +117,7 @@ flowchart TD
 ```
 
 Optional tabs only show when they apply. Images, Files and the log tabs depend on the
-machine and the pinned CLI, and a Store shows Backups or Connections depending on whether
-it is SQLite or PostgreSQL. Each page reopens on the tab you last had open there, in
+machine and the pinned CLI, and a PostgreSQL Store adds Machines, where its Sandboxes run. Each page reopens on the tab you last had open there, in
 this browser.
 
 ## Pages
@@ -121,8 +126,7 @@ this browser.
 |---|---|---|
 | [Entry points](entry-points.md) | find LayerFS in the DSH window: the sidebar row, the Workspaces switch, the New Session project control, the setup and project dialogs | DSH window |
 | [Home](home.md) | see everything at once: projects, Stores, machines, Sandboxes, and what needs you | `LayerFS › Home` |
-| [Store](store.md) | look after a Store: its size, its projects, its backups or connection, moves between machines | `LayerFS › Home › Stores › <store>` |
-| [Bucket](bucket.md) | see a bucket's backup files and restore one | `LayerFS › Home › Stores › <bucket>` |
+| [Store](store.md) | look after a Store: its size, its projects, its connection, moves between machines | `LayerFS › Home › Stores › <store>` |
 | [Project](project.md) | browse a project's files and history, its Sandboxes, sessions and numbers | `LayerFS › … › <store> › <project>` |
 | [Machine](machine.md) | run a machine: power, readiness, Sandboxes, Stores, images, its files and log | `LayerFS › Home › Machines › <machine>` |
 | [Sandbox](sandbox.md) | work inside a Sandbox: Workspaces, terminals, files, its log; see what is left when it stopped | `LayerFS › Home › Sandboxes › <sandbox>` |
@@ -140,7 +144,6 @@ this browser.
 | Create a project, or import a folder as one | [Entry points › Project dialog](entry-points.md#project-dialog) | `store create`, `project init`, `store move` |
 | See what a project looks like at any Commit | [Project › Files](project.md#files) and [History](project.md#history) | `file list`, `file read`, `commit list`, `commit diff` |
 | Follow what an agent did, call by call | [Conversation › Trajectory](conversation.md#trajectory) | — (the session's own log) |
-| Back up a Store, or restore one | [Store › Backups](store.md#backups-sqlite), [Bucket](bucket.md) | `backup create`, `backup restore` |
 | Move a Store to another machine | [Store menu](components.md#store-menu) | `store move` (twice, through the host machine) |
 | Connect a PostgreSQL database | [Store › PostgreSQL Store page](store.md#postgresql-store-page) | `store connect`, `store attach`, `store doctor` |
 | Start, stop or fix a machine | [Machine](machine.md), [Machine menu](components.md#machine-menu) | `machine start`, `machine stop` |

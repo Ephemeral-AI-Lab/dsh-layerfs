@@ -341,6 +341,14 @@ test('machines view: one answer serves every tab for 5 s, a write reads anew; sa
   } finally { Date.now = realNow; f.close() }
 })
 
+test('sandbox.get: an answer mid-operation (busy, being made) is never kept: the next read asks again', async () => {
+  let gets = 0
+  const f = fixture({ 'sandbox.get': async () => { gets++; return { name: 'sb', state: 'busy', op: { name: 'create', phase: 'start' }, workspaces: [], next_page_pos: null } } })
+  await f.http('GET', '/api/sandboxes/sb')
+  await f.http('GET', '/api/sandboxes/sb')
+  assert.equal(gets, 2, 'a Sandbox being made is read again, not served from the 10 s keep')
+})
+
 test('sandbox.get: one answer serves every tab for 10 s; a write on the Sandbox or a command of this host drops it', async () => {
   let gets = 0
   const f = fixture({

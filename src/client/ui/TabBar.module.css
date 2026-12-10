@@ -61,6 +61,7 @@
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
   cursor: pointer;
+  transition: color var(--lfs-dur-short, 160ms) var(--lfs-ease-out, ease-out);
 }
 
 .tab[data-active] {

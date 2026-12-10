@@ -202,7 +202,7 @@
 .chevron {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-  transition: transform 120ms ease;
+  transition: transform var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .chevronOpen {

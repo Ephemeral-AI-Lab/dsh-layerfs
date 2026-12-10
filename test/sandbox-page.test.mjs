@@ -131,3 +131,30 @@ test('a mounted Workspace opens by the handle LayerFS answers, else by the name 
   assert.equal(M.mountedWorkspace('box', { path: '/run/box/workspaces/1' }, '', 'Feat/X'), 'box:feat-x')
   assert.equal(M.mountedWorkspace('box', {}, 'mine', 'agent'), 'box:mine')
 })
+
+test('Ctrl+R: earlier lines that contain the query, newest first, each once', () => {
+  const cmds = ['npm test', 'ls', 'npm test', 'npm run build', 'git status']
+  assert.deepEqual(M.historyMatches(cmds, 'NPM'), ['npm test', 'npm run build'])
+  assert.deepEqual(M.historyMatches(cmds, ''), ['npm test', 'ls', 'npm run build', 'git status'])
+  assert.deepEqual(M.historyMatches(cmds, '', 2), ['npm test', 'ls'])
+})
+
+test('Tab: the last word as a project path; only words that can name one', () => {
+  assert.deepEqual(M.completionTarget('cat src/ma'), { head: 'cat ', base: 'src/', dir: '/src', prefix: 'ma' })
+  assert.deepEqual(M.completionTarget('ls ./docs/a'), { head: 'ls ', base: './docs/', dir: '/docs', prefix: 'a' })
+  assert.deepEqual(M.completionTarget('RE'), { head: '', base: '', dir: '/', prefix: 'RE' })
+  for (const draft of ['ls ', '', 'cat /etc/pa', 'cd ~/x', 'echo $HO', 'grep -r', 'cat "src', 'cat ../x']) assert.equal(M.completionTarget(draft), null, draft)
+  const entries = [{ name: 'main.ts', type: 'file' }, { name: 'macros', type: 'dir' }, { name: 'gone.ts', type: 'file', change: 'removed' }, { name: '.map', type: 'file' }]
+  assert.deepEqual(M.completions({ base: 'src/', prefix: 'ma' }, entries), ['src/macros/', 'src/main.ts'])
+  assert.deepEqual(M.completions({ base: '', prefix: '' }, entries), ['macros/', 'main.ts'], 'no removed files, no dot files unless asked')
+  assert.deepEqual(M.completions({ base: '', prefix: '.' }, entries), ['.map'])
+  assert.equal(M.sharedStart(['src/macros/', 'src/main.ts']), 'src/ma')
+  assert.equal(M.sharedStart([]), '')
+})
+
+test('↑ and ↓ step history only from the first and last line of a multi-line draft', () => {
+  assert.equal(M.onFirstLine('a\nb', 1), true)
+  assert.equal(M.onFirstLine('a\nb', 3), false)
+  assert.equal(M.onLastLine('a\nb', 1), false)
+  assert.equal(M.onLastLine('a\nb', 3), true)
+})

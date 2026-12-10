@@ -171,7 +171,7 @@ the home indicator. Long notes and errors wrap instead of ending in an ellipsis.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Machines | Tiles: **docker**, **macos-host** (This Mac, unisolated, or This computer, sandboxed; **Default**), **New machine** | Choose where the Store file lives: "Where the Store file lives. Its projects’ sessions run there." · **New machine** → closes the dialog and opens Home › Machines with Add machine | `GET /api/platforms`: `home get` (read) | a tile says **Running** / **Stopped**; a stopped machine offers **Start {machine}** first (`machine start`) |
+| Machines | Tiles: **docker**, **macos-host** (This Mac, unisolated, or This computer, sandboxed; **Default**), **New machine** | Choose where the Store file lives: "Where the Store file lives. Its projects’ sessions run there." · **New machine** → closes the dialog and opens Home › Machines with Add machine; when that closes, the dialog comes back with what you entered, and a machine made there is chosen | `GET /api/platforms`: `home get` (read) | a tile says **Running** / **Stopped**; a stopped machine offers **Start {machine}** first (`machine start`) |
 
 ![PostgreSQL](img/entry-project-pg.png)
 

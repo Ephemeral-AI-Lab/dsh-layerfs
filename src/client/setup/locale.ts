@@ -3,6 +3,8 @@ export const NS = 'layerfsSetupModal'
 
 const en = {
   title: 'Set up LayerFS',
+  purpose: 'Where LayerFS keeps its data, and the machines it can run.',
+  checkingNow: 'Checking…', checkedJustNow: 'Checked just now', checkedMinutes: 'Checked {n} min ago',
   close: 'Close', later: 'Later', done: 'Done', checkAgain: 'Check again', checking: 'Checking',
   readFailed: 'Could not check the setup: {message}',
   // rail
@@ -37,7 +39,7 @@ const en = {
   folderContents: 'Contents', changeFolder: 'Change folder', changeVersion: 'Change version', copyPath: 'Copy path',
   storeOne: '1 Store', storeMany: '{n} Stores', machineOne: '1 machine', machineMany: '{n} machines',
   conversationOne: '1 conversation', conversationMany: '{n} conversations', partEmpty: 'Empty',
-  partStore: 'Stores', partMachine: 'Machines', partSandbox: 'Sandboxes', partRuntime: 'Installed runtimes', partBackup: 'Backups',
+  partStore: 'Stores', partMachine: 'Machines', partSandbox: 'Sandboxes', partRuntime: 'Installed runtimes',
   partLog: 'LayerFS logs', partTrace: 'LayerFS traces', partCallOutputs: 'Call outputs and receipts', partSessions: 'Project conversations',
   partScratch: 'Scratch folders, one per project session',
   folderSetByEnv: 'Set by DSH_LAYERFS_FOLDER.', folderSetByConfig: 'Set by the plugin config.',
@@ -71,6 +73,8 @@ const en = {
 
 const zh: typeof en = {
   title: '设置 LayerFS',
+  purpose: 'LayerFS 的数据存放位置，以及它能运行的机器。',
+  checkingNow: '正在检查…', checkedJustNow: '刚刚已检查', checkedMinutes: '{n} 分钟前已检查',
   close: '关闭', later: '稍后', done: '完成', checkAgain: '重新检查', checking: '正在检查',
   readFailed: '无法检查设置：{message}',
   railMachines: '机器类型',
@@ -100,7 +104,7 @@ const zh: typeof en = {
   folderContents: '内容', changeFolder: '更改文件夹', changeVersion: '更改版本', copyPath: '复制路径',
   storeOne: '1 个存储', storeMany: '{n} 个存储', machineOne: '1 台机器', machineMany: '{n} 台机器',
   conversationOne: '1 个对话', conversationMany: '{n} 个对话', partEmpty: '空',
-  partStore: '存储', partMachine: '机器', partSandbox: '沙盒', partRuntime: '已安装的运行时', partBackup: '备份',
+  partStore: '存储', partMachine: '机器', partSandbox: '沙盒', partRuntime: '已安装的运行时',
   partLog: 'LayerFS 日志', partTrace: 'LayerFS 跟踪', partCallOutputs: '调用输出与回执', partSessions: '项目对话',
   partScratch: '临时文件夹，每个项目会话一个',
   folderSetByEnv: '由 DSH_LAYERFS_FOLDER 设置。', folderSetByConfig: '由插件配置设置。',

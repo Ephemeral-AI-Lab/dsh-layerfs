@@ -75,7 +75,7 @@ export function mergeSessionRows(local: readonly ProjectSession[] | undefined, a
     // The local fields win above, so the archive's answer never changes a local row's time.
     let at = own.has(row.sessionId) ? row.updatedAt : order?.get(row.sessionId)
     if (at === undefined) at = row.updatedAt
-    order?.set(row.sessionId, at)
+    if (typeof at === 'number') order?.set(row.sessionId, at)
     return { row, at }
   })
   // Stable: rows added by the late answer keep their sorted place below the

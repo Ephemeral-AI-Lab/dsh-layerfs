@@ -7,7 +7,7 @@
  * shows so and cannot be picked, except a docker machine whose Docker Engine
  * its Start launches (picked by the person, who presses its named Start).
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../../ui/StatusDot.tsx'
@@ -59,9 +59,14 @@ export function machineNote(m: Machine, words: LocationWords, block?: TileBlock 
  * Start reads as a word on that line ("Not started · <m>") with LayerFS's
  * message as its tip; the line's Start is its one action (RV4 NOTE 10).
  */
-export function StartFirst({ names, words, start, onStarted, className }: {
+export function StartFirst({ names, words, start, onStarted, className, attention }: {
   names: readonly string[]
-  words: { stopped: (machine: string) => string, start: (machine: string) => string, refused: (machine: string) => string }
+  words: { stopped: (machine: string) => string, start: (machine: string) => string, refused: (machine: string) => string, needed?: (machine: string) => string }
+  /**
+   * The person pressed the action these machines block (Create): the rows say so as an
+   * alert and the first Start takes focus. The action still starts no machine.
+   */
+  attention?: boolean | undefined
   /** Starts one machine (it resolves once the machine runs). */
   start: (machine: string) => Promise<unknown>
   /** A machine started: read the machines again. */
@@ -72,6 +77,13 @@ export function StartFirst({ names, words, start, onStarted, className }: {
   const [failed, setFailed] = useState<{ machine: string, message: string } | null>(null)
   // each Start <machine> behind the press guard, like every power control
   const guard = usePressGuard(`start-first:${names.join(',')}`)
+  const firstStart = useRef<HTMLButtonElement>(null)
+  // a press of the blocked action: bring the first Start into view and focus it
+  useEffect(() => {
+    if (!attention || !names.length) return
+    firstStart.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    firstStart.current?.focus({ preventScroll: true })
+  }, [attention, names.join(',')])
   if (!names.length) return null
   const press = (m: string) => {
     setBusy(m); setFailed(null)
@@ -79,12 +91,14 @@ export function StartFirst({ names, words, start, onStarted, className }: {
   }
   return (
     <div className={clsx(css.startFirst, className)}>
-      {names.map((m) => (
+      {names.map((m, i) => (
         <p key={m} className={css.startFirstRow} data-start-first={m}>
           {failed?.machine === m
             ? <span className={clsx(css.startFirstWord, css.startFirstFailed)} role="alert" title={failed.message} data-start-refused={m}><StatusDot state="error" size={6} />{words.refused(m)}</span>
-            : <span className={css.startFirstWord}><StatusDot state="idle" size={6} />{words.stopped(m)}</span>}
-          <Button type="button" size="sm" variant="outline" disabled={busy !== null || guard.settling} aria-disabled={guard.settling || undefined} aria-label={words.start(m)}
+            : attention && busy !== m
+              ? <span className={clsx(css.startFirstWord, css.startFirstFailed)} role="alert" data-start-needed={m}><StatusDot state="error" size={6} />{(words.needed ?? words.stopped)(m)}</span>
+              : <span className={css.startFirstWord}><StatusDot state="idle" size={6} />{words.stopped(m)}</span>}
+          <Button ref={i === 0 ? firstStart : undefined} type="button" size="sm" variant="outline" disabled={busy !== null || guard.settling} aria-disabled={guard.settling || undefined} aria-label={words.start(m)}
             icon={busy === m ? <StatusDot state="ongoing" size={12} /> : undefined} onClick={guard(() => press(m))}>{words.start(m)}</Button>
         </p>
       ))}

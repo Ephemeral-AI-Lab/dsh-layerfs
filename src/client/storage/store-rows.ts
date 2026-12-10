@@ -6,7 +6,7 @@
  *   machine (`reachStatus`, `hostStatus`), each failure with its one action;
  * - a PostgreSQL row's folded summary (`pgSummary`): its address, projects,
  *   the first machines with their reach and the one status word;
- * - a SQLite row's state and its backups in a few numbers;
+ * - a SQLite row's state;
  * - the caps (3 icons in a summary, 5 rows in a list) and `+N`;
  * - the attach picker's choices, grouped by provider, with why a machine (or
  *   a Store, from a machine page) cannot attach, and the connection step a
@@ -20,8 +20,7 @@
 import { classifyPgFailure } from '../../shared/pg-failure.ts'
 import { timeLocale } from '../ui/locale-sync.ts'
 import type { StorageKey } from './locale.ts'
-import { storeBackups } from './store-backups.ts'
-import type { BucketRow, PgAttached, PgReach, StorageJob, StorageView, StoreRow } from './types.ts'
+import type { PgAttached, PgReach, StorageJob, StorageView, StoreRow } from './types.ts'
 
 /** Rows drawn in an unfolded list before `+N →`. */
 export const LIST_ROWS = 5
@@ -116,12 +115,14 @@ export function hostStatus(s: Pick<StoreRow, 'state' | 'reason' | 'message' | 'p
 /**
  * A refused connect (Connect a database, Edit connection) as one line and the
  * field it is about, from the connection step LayerFS says it stopped at,
- * never from its words (they stay the line's title). `Exists` is the name; a
+ * never from its words (they stay the line's title). `Exists` is the name when
+ * a Store has it (`nameTaken`), else another Store connects the same database
+ * (LayerFS refuses both as `Exists`; verification pass 2026-12-11); a
  * `Conflict` with no step is a changed connection an attached machine would
  * lose (`machines` in its detail).
  */
-export function connectFailure(code: string, step: string | null | undefined): { key: StorageKey, field: 'address' | 'password' | 'name' | null } {
-  if (code === 'Exists') return { key: 'cdNameTaken', field: 'name' }
+export function connectFailure(code: string, step: string | null | undefined, nameTaken = true): { key: StorageKey, field: 'address' | 'password' | 'name' | null } {
+  if (code === 'Exists') return nameTaken ? { key: 'cdNameTaken', field: 'name' } : { key: 'cdSameDatabase', field: 'address' }
   switch (testStep(step)) {
     case 'address': case 'connection': return { key: 'pgErrAddress', field: 'address' }
     case 'tls': return { key: 'pgErrTls', field: 'address' }
@@ -198,7 +199,7 @@ export function pgSummary(s: StoreRow, view: Pick<StorageView, 'machines'>, chec
   }
 }
 
-// ---------- provider groups (a row's machines and buckets as icons) ----------
+// ---------- provider groups (a row's machines as icons) ----------
 
 /** How bad a tone is: a group's dot shows its worst member. */
 const TONE_RANK: Readonly<Record<ReachStatus['tone'], number>> = { danger: 4, warning: 3, ongoing: 2, idle: 1, ok: 0 }
@@ -212,7 +213,7 @@ export interface ProviderGroupOf { provider: string, members: GroupMember[], ton
 
 /**
  * Members grouped by provider, one icon each with a count: several machines
- * (or buckets) of one kind share one icon, whose dot is the worst member's.
+ * of one kind share one icon, whose dot is the worst member's.
  * Providers in the order they first appear; members by name.
  */
 export function providerGroups(members: readonly GroupMember[]): ProviderGroupOf[] {
@@ -239,30 +240,6 @@ export function sqliteState(s: Pick<StoreRow, 'state' | 'blockedBy' | 'op'>, mac
   if (s.state === 'broken' || s.state === 'blocked' || s.state === 'unknown') return 'attention'
   return 'ready'
 }
-
-export interface BackupSummary {
-  /** Linked buckets. */
-  buckets: number
-  /** The newest backup that worked, of any bucket. */
-  last: number | null
-  /** Buckets whose last attempt failed. */
-  failed: number
-}
-
-/** A SQLite Store's backups in a few numbers: linked buckets, the last success and the failed attempts. */
-export function backupSummary(s: StoreRow, buckets: readonly BucketRow[]): BackupSummary {
-  const backups = storeBackups(s, buckets)
-  const times = s.links.map((l) => l.last?.at ?? null).filter((n): n is number => n !== null)
-  return {
-    buckets: backups.length,
-    last: times.length ? Math.max(...times) : null,
-    failed: s.links.filter((l) => linkFailed(l)).length,
-  }
-}
-
-/** Whether a link's last attempt failed after (or without) its last success. */
-export const linkFailed = (l: StoreRow['links'][number]): boolean =>
-  !!l.attempt?.error && (l.last?.at == null || (l.attempt.at ?? 0) > l.last.at)
 
 // ---------- attach picker ----------
 

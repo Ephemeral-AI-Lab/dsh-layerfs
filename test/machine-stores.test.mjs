@@ -1,6 +1,5 @@
 // A machine's Stores, as data (src/client/storage/machine-stores.ts): the two
-// kinds on a machine, the kind the tab opens on and connection URLs; a card's
-// projects split and a Store's backups by provider (src/client/storage/store-backups.ts).
+// kinds on a machine, the kind the tab opens on and connection URLs.
 //   node --test test/machine-stores.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,22 +10,22 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = mkdtempSync(join(root, 'lib', '.test-machine-stores-'))
-await build({ absWorkingDir: root, stdin: { contents: "export * from './src/client/storage/machine-stores.ts'; export * from './src/client/storage/store-backups.ts'; export { pgUsable } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' }, outfile: join(out, 'ms.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning' })
+await build({ absWorkingDir: root, stdin: { contents: "export * from './src/client/storage/machine-stores.ts'; export { pgUsable } from './src/client/machines/model.ts'", resolveDir: root, loader: 'ts' }, outfile: join(out, 'ms.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning' })
 const M = await import(pathToFileURL(join(out, 'ms.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const t = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key)
 // the host's 2.0 StoreRow: the six-state `state` with its companions
-const sqlite = (name, machine, bytes) => ({ name, kind: 'sqlite', machine, projects: [name], projectsCount: 1, size: bytes == null ? null : { bytes }, state: 'ready', links: [], job: null })
+const sqlite = (name, machine, bytes) => ({ name, kind: 'sqlite', machine, projects: [name], projectsCount: 1, size: bytes == null ? null : { bytes }, state: 'ready', job: null })
 // `on`: the machine attached to it (`store get` `machines`)
 const pg = (name, target, on, more = {}) => ({
-  name, kind: 'postgresql', machine: null, projects: ['p'], projectsCount: 1, size: null, state: 'ready', links: [], job: null,
+  name, kind: 'postgresql', machine: null, projects: ['p'], projectsCount: 1, size: null, state: 'ready', job: null,
   postgresql: { url: `postgresql://${target}`, target, server: null, database: target.split('/').at(-1), user: 'app', passwordSaved: true, passwordChangedAt: null, synchronousCommit: null },
   attached: on ? [{ machine: on, reached: 'ok', reach: null }] : [], ...more,
 })
 // 2.0 `machine list --detail`: `supports` lists what the machine takes
 const machine = (name, platform, supports = ['sqlite', 'postgresql_sandbox'], state = 'ready') => ({ name, platform, state, supports })
-const view = (stores, machines = [machine('macos-host', 'host'), machine('docker', 'docker')]) => ({ stores, machines, buckets: [], jobs: [], at: 0 })
+const view = (stores, machines = [machine('macos-host', 'host'), machine('docker', 'docker')]) => ({ stores, machines, jobs: [], at: 0 })
 
 test('a machine\'s Stores: its SQLite files with their total size, and the PostgreSQL Stores attached to it, by name', () => {
   const v = view([sqlite('b', 'docker', 300), sqlite('a', 'docker', null), sqlite('h', 'macos-host', 5), pg('z', 'u@localhost:5432/z', 'docker'), pg('y', 'u@localhost:5432/y', 'macos-host'), pg('x', 'u@localhost:5432/x', 'macos-host')])
@@ -70,32 +69,4 @@ test('connection URLs: parsed from a URL or a bare target', () => {
   assert.deepEqual(M.parsePgUrl('postgresql://app@db.internal:5432/orders'), { user: 'app', host: 'db.internal:5432', database: 'orders' })
   assert.deepEqual(M.parsePgUrl('ro_user@warehouse.lan:5432/analytics'), { user: 'ro_user', host: 'warehouse.lan:5432', database: 'analytics' })
   assert.equal(M.parsePgUrl(''), null)
-})
-
-const bucket = (name, provider, files = null) => ({ name, provider, listed: files ? 1 : null, files, error: null, stores: [] })
-const linked = (name, links) => ({ ...sqlite(name, 'docker', 10), links: links.map(([b, at]) => ({ bucket: b, file: name, last: at == null ? null : { op: 'backup', at, bytes: 10 } })) })
-// a 2.0 `backup list --detail` file as the host answers it: `behind` / `changed` / `missing` (the client derives the state)
-const STATES = { current: [false, false, false], missing: [null, null, true], store_changed: [true, false, false], both_changed: [true, true, false], bucket_changed: [false, true, false] }
-const listed = (store, state, modified = 1) => { const [behind, changed, missing] = STATES[state]; return { file: store, store, bytes: 10, modified, behind, changed, missing, message: null } }
-
-test('a Store\'s backups: most urgent first, grouped by provider with the urgent group first, and the action each state offers', () => {
-  const buckets = [bucket('m1', 'minio', [listed('s', 'current', 50)]), bucket('m2', 'minio', [listed('s', 'missing')]), bucket('r1', 'r2', [listed('s', 'store_changed', 20)]), bucket('x', null)]
-  const backups = M.storeBackups(linked('s', [['m1', 5], ['m2', 1], ['r1', 3], ['x', 99]]), buckets)
-  assert.deepEqual(backups.map((b) => [b.link.bucket, b.health]), [['m2', 'problem'], ['r1', 'stale'], ['x', 'unknown'], ['m1', 'current']])
-  assert.equal(backups.find((b) => b.link.bucket === 'm1').at, 50, 'the listing\'s time before this host\'s last run')
-  assert.deepEqual(M.backupGroups(backups).map((g) => [g.provider, g.items.map((b) => b.link.bucket)]), [['minio', ['m2', 'm1']], ['r2', ['r1']], [null, ['x']]])
-  assert.deepEqual(M.backupCounts(backups), { problem: 1, stale: 1, current: 1, unknown: 1 })
-  assert.deepEqual(['missing', 'store_changed', 'both_changed', 'current', 'bucket_changed', 'unknown', null].map(M.actionOf), ['again', 'update', 'again', 'restore', 'restore', 'now', 'now'])
-})
-
-test('Back up: every bucket by provider with the backup it would update; it starts on a bucket just added, else the copy most in need', () => {
-  const buckets = [bucket('r1', 'r2', [listed('s', 'current')]), bucket('m1', 'minio', [listed('s', 'missing')]), bucket('m0', 'minio')]
-  const groups = M.backupTargets(linked('s', [['r1', 1], ['m1', 1]]), { buckets })
-  assert.deepEqual(groups.map((g) => [g.provider, g.items.map((x) => [x.bucket.name, x.backup ? x.backup.health : null])]), [['minio', [['m0', null], ['m1', 'problem']]], ['r2', [['r1', 'current']]]])
-  assert.equal(M.firstTarget(groups, undefined), 'm1')
-  assert.equal(M.firstTarget(groups, ['r1', 'm1']), 'm0', 'Add a bucket returns on the new one')
-  assert.equal(M.firstTarget([], undefined), '')
-  assert.equal(M.freshName('s', ['s', 's-2']), 's-3', 'a missing copy goes under a name LayerFS has not seen in the bucket')
-  assert.equal(M.freshName('s', []), 's-2')
-  assert.equal(M.freshName('s-2', []), 's-3', 'counting on, never s-2-2, and never the missing name itself')
 })

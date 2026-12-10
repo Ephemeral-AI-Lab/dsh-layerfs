@@ -11,14 +11,23 @@ import { createElement, useEffect, useState, useSyncExternalStore, type ReactNod
 /** A project the dialog configures: its address, and its identity when known. */
 export interface ProjectRef { key: string, projectId?: string | null | undefined, name?: string | null | undefined, store?: string | null | undefined }
 
-/** `back`: the request the head's Back link returns to (the picker, when opened from it). */
+/**
+ * Back from Home's Add machine (New machine in the dialog): the form as it was
+ * left (`restore`, the shape its form chose) and the machine made, or null when
+ * Add machine closed without one.
+ */
+export interface Returned { restore?: unknown, machine: string | null }
+
+/** `back`: the request the head's Back link returns to (the picker, when opened from it). `returned`: see {@link Returned}. */
 export type DialogRequest =
-  | { mode: 'new', back?: DialogRequest | undefined }
-  | { mode: 'import', back?: DialogRequest | undefined }
+  | { mode: 'new', back?: DialogRequest | undefined, returned?: Returned | undefined }
+  | { mode: 'import', back?: DialogRequest | undefined, returned?: Returned | undefined }
   | { mode: 'pick' }
-  | { mode: 'configure', project: ProjectRef, back?: DialogRequest | undefined }
+  | { mode: 'configure', project: ProjectRef, back?: DialogRequest | undefined, returned?: Returned | undefined }
 
 let current: DialogRequest | null = null
+/** The request left for Home's Add machine, with its form; reopened by `resume`. */
+let away: { request: Exclude<DialogRequest, { mode: 'pick' }>, restore: unknown } | null = null
 const listeners = new Set<() => void>()
 const hosts: symbol[] = []
 let render: ((request: DialogRequest) => ReactNode) | null = null
@@ -27,8 +36,22 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 
 export const projectDialog = {
   /** Open the dialog in a mode (replaces what it shows). */
-  open(request: DialogRequest): void { current = request; notify() },
+  open(request: DialogRequest): void { away = null; current = request; notify() },
   close(): void { if (current) { current = null; notify() } },
+  /** New machine: close for Home's Add machine, keeping the request and its form for `resume`. */
+  leave(request: Exclude<DialogRequest, { mode: 'pick' }>, restore: unknown): void { away = { request, restore }; current = null; notify() },
+  /**
+   * Add machine closed: reopen what `leave` kept, with the machine it made (null: none).
+   * False when nothing was left, so the caller does what it does otherwise.
+   */
+  resume(machine: string | null): boolean {
+    if (!away) return false
+    const { request, restore } = away
+    away = null
+    current = { ...request, returned: { restore, machine } }
+    notify()
+    return true
+  },
   get: (): DialogRequest | null => current,
   subscribe,
 }

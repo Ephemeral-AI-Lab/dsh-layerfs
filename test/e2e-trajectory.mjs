@@ -104,7 +104,8 @@ try {
   const placed = await page.evaluate(async (k) => window.__dshLayerfs.openProjectSession(k), project)
   sid = placed.sessionId
   await page.waitForTimeout(1500)
-  const writeAndCommit = `"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" "echo traced > traced.txt" --stream && "$DSH_LAYERFS_CLI" workspace commit "$DSH_LAYERFS_WS" --message "trajectory e2e"`
+  // dsh mounts no Workspace for a session: the call writes the session Branch with a `file` call (one Commit)
+  const writeAndCommit = `printf 'traced\\n' | "$DSH_LAYERFS_CLI" file write "$DSH_LAYERFS_PROJECT" "$DSH_LAYERFS_BRANCH" /traced.txt -m "trajectory e2e"`
   const turn = await runTurn(page, { message: `bash: ${writeAndCommit}\nbash: echo plain`, newSession: false })
   assert.ok(turn.ok, `turn: ${turn.error}`)
   const state = await until('bound', async () => {
@@ -116,7 +117,7 @@ try {
   step('session.trajectory joins the call to its LayerFS calls and the version it created')
   const answer = await until('receipts collected', async () => {
     const a = await must('session.trajectory', { sessionId: sid })
-    return a.turns.some((x) => tools(x).some((c) => c.ops.some((o) => o.operation === 'workspace.commit'))) ? a : null
+    return a.turns.some((x) => tools(x).some((c) => c.ops.some((o) => o.operation === 'file.write'))) ? a : null
   })
   assert.equal(answer.logLoaded, true)
   assert.equal(answer.branch, branch)
@@ -124,24 +125,22 @@ try {
   assert.ok(t1, 'turn 1')
   assert.ok(t1.records.some((r) => r.kind === 'user' && /echo plain/.test(r.text)), 'the user message is a record')
   assert.ok(t1.records.some((r) => r.kind === 'assistant'), 'the model step is a record')
-  const committing = tools(t1).find((c) => c.ops.some((o) => o.operation === 'workspace.commit'))
+  const committing = tools(t1).find((c) => c.ops.some((o) => o.operation === 'file.write'))
   const plain = tools(t1).find((c) => c !== committing)
   assert.equal(committing.name, 'bash')
-  assert.match(committing.summary, /workspace commit/)
+  assert.match(committing.summary, /file write/)
   assert.ok(committing.endedAt >= committing.at, 'the call has its result time')
-  assert.deepEqual(committing.ops.map((o) => o.operation), ['workspace.exec', 'workspace.commit'], 'two LayerFS calls, in order')
-  const commitOp = committing.ops[1]
-  assert.equal(commitOp.kind, 'Committed')
+  assert.deepEqual(committing.ops.map((o) => o.operation), ['file.write'], 'one LayerFS call')
+  const commitOp = committing.ops[0]
   assert.equal(commitOp.versions.length, 1)
   const version = commitOp.versions[0]
   assert.equal(version.effect, 'created')
   assert.equal(version.branch, branch, 'opens on the session branch')
-  assert.equal(committing.ops[0].exit, 0, 'exec exit code from the stored output')
   assert.ok(plain && plain.ops.length === 0 && plain.summary === 'echo plain', 'a call without LayerFS calls')
   assert.ok(answer.counts.versionsCreated >= 1 && answer.counts.callsWithVersions >= 1, `counts ${JSON.stringify(answer.counts)}`)
   const detail = await must('session.trajectory.record', { sessionId: sid, seq: committing.seq })
   assert.equal(detail.kind, 'tool')
-  assert.match(detail.args, /workspace commit/)
+  assert.match(detail.args, /file write/)
   assert.equal(typeof detail.result, 'string')
   console.log({ branch, version: version.id.slice(0, 10) })
 
@@ -190,12 +189,12 @@ try {
 
   step('UI: a tool row opens the inspector; its LayerFS tab offers Open in History')
   // The row's main button (the user message mentions the command too: pick the TOOL row).
-  await page.locator('button[aria-pressed]').filter({ hasText: 'TOOL' }).filter({ hasText: 'workspace commit' }).first().click()
+  await page.locator('button[aria-pressed]').filter({ hasText: 'TOOL' }).filter({ hasText: 'file write' }).first().click()
   const inspector = page.getByRole('complementary', { name: 'Record details' })
   await inspector.waitFor({ timeout: 5000 })
   await inspector.getByText(committing.callId, { exact: true }).waitFor({ timeout: 5000 })
   await inspector.getByRole('tab', { name: 'Payload', exact: true }).click()
-  await inspector.getByText(/workspace commit/).first().waitFor({ timeout: 10000 })
+  await inspector.getByText(/file write/).first().waitFor({ timeout: 10000 })
   await inspector.getByRole('tab', { name: 'LayerFS', exact: true }).click()
   await inspector.getByRole('button', { name: 'Open in History', exact: true }).first().waitFor({ timeout: 5000 })
   await page.screenshot({ path: join(shots, 'e2e-trajectory-inspector.png') })
@@ -314,7 +313,7 @@ try {
     const inset = Math.min(24, Math.max(12, 0.02 * c.width))
     near(bodyWidth, viewWidth - 2 * inset, 1, `${c.width}: the trajectory body fills the frame`)
     // The inspector is inline while the body is wider than its 820px drawer breakpoint.
-    await page.locator('button[aria-pressed]').filter({ hasText: 'TOOL' }).filter({ hasText: 'workspace commit' }).first().click()
+    await page.locator('button[aria-pressed]').filter({ hasText: 'TOOL' }).filter({ hasText: 'file write' }).first().click()
     const inspector = page.getByRole('complementary', { name: 'Record details' })
     await inspector.waitFor({ timeout: 5000 })
     const inspectorPosition = await inspector.evaluate((el) => getComputedStyle(el).position)

@@ -19,12 +19,13 @@ import { branchParents, forkBaseOf, treeLayout } from './tree-model.ts'
 import { HistoryGraph } from './HistoryGraph.tsx'
 import { growInspector, shrinkInspector, swapInspector } from './history-motion.ts'
 import { lastActivated } from '../ui/flip.ts'
-import { branchLabel } from './labels.ts'
+import { branchLabel, savedKindWord } from './labels.ts'
 import { EmptyState, ErrorState, Loading } from './States.tsx'
 import { CopyId, toneScope } from '../ui/index.tsx'
 import { ExportChip, ExportInline } from '../exports/Export.tsx'
 import type { CommitDetail, CommitInfo, HistoryBranch, HistoryPage, Translate } from './types.ts'
 import css from './History.module.css'
+import { useAuthorWords } from './authors.tsx'
 
 /** Pages read past the first to reach a deep-linked Commit. */
 const DEEP_LINK_PAGES = 20
@@ -508,8 +509,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   }
 
   const eyebrow = selectedEmpty ? t('files_branchHead')
-    : selected?.kind === 'layer' ? t('files_layerOnMain')
-    : selected?.kind === 'merge' ? t('files_merge')
+    : selected ? savedKindWord(selected.kind, selected.commit?.kind, t)
     : t('files_checkpoint')
   const selectedLive = layout.byName.get(selectedBranch)?.live ?? true
   // a Branch head (or an empty Branch, shown at its fork point) exports as "latest"; LayerFS exports it on that Branch
@@ -551,6 +551,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
     else growInspector(root, card, pick.pressed?.closest(`.${css.forkBaseRow}`) ?? null)
   }, [shownSelection])
   const selectedCaller = detail.data?.item.caller || selectedCommit?.caller || null
+  const author = useAuthorWords(t)
   const inspector = selected ? (
     <aside ref={cardRef} className={css.detail} aria-label={t('files_commitDetails')}>
       <button type="button" className={css.inspectorClose} aria-label={t('files_closeDetails')} onClick={closeInspector}><IconCloseOutlineRegular size={14} /></button>
@@ -562,7 +563,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         {selectedEmpty
           ? <><dt>{t('files_forkedFrom')}</dt><dd><CopyId id={selected.id} short={shortId(selected.id)} copyLabel={t('files_copy')} copiedLabel={t('files_copied')} failedLabel={t('files_copyFailed')} /></dd></>
           : <><dt>{t('files_id')}</dt><dd><CopyId id={selected.id} short={shortId(selected.id)} copyLabel={t('files_copy')} copiedLabel={t('files_copied')} failedLabel={t('files_copyFailed')} /></dd></>}
-        {!selectedEmpty && selectedCaller ? <><dt>{t('files_author')}</dt><dd data-author={selectedCaller} title={selectedCaller}>{selectedCaller}</dd></> : null}
+        {!selectedEmpty && selectedCaller ? <><dt>{t('files_author')}</dt><dd data-author={selectedCaller} title={selectedCaller}>{author(selectedCaller)}</dd></> : null}
         {!selectedEmpty && selectedCommit?.at ? <><dt>{t('files_when')}</dt><dd>{when(selectedCommit.at)}</dd></> : null}
       </dl>
       {!selectedLive ? <p>{t('files_neverReachedMain')}</p> : null}

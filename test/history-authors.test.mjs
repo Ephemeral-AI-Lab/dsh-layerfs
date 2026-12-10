@@ -55,7 +55,7 @@ test('the views show the author: inspector row, graph tips, file History rows an
   const graph = src('src/client/files/HistoryGraph.tsx')
   assert.match(graph, /hover\.row\.commit\?\.caller \? <div data-author=/)
   assert.match(graph, /const tipAuthors = branchAuthors\(tipBranch\?\.rows\)/)
-  assert.match(graph, /t\('files_authors', \{ authors: tipAuthors\.join\(', '\) \}\)/)
+  assert.match(graph, /t\('files_authors', \{ authors: tipAuthors\.map\(author\)\.join\(', '\) \}\)/, 'authors in words (files/authors.tsx)')
   assert.match(src('src/client/files/FileHistory.tsx'), /\{v\.caller \? <span className=\{css\.author\} data-author=\{v\.caller\}/)
   assert.match(src('src/client/files/FileBlame.tsx'), /\{owner\.caller \? <span className=\{css\.author\} data-author=\{owner\.caller\}/)
   assert.match(src('src/client/files/Files.module.css'), /\.author \{\s*color: var\(--dsw-alias-label-secondary\);/)

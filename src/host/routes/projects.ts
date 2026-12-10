@@ -764,7 +764,15 @@ export class Projects {
   async sandboxes(key: string, query?: URLSearchParams) {
     const { key: project } = projectRef(key)
     const by = query?.get('by')
-    const rows = await pages((p) => this.lfs.workspace.list({ project, detail: true, ...(by ? { by } : {}), ...p }))
+    // each Sandbox's machine from sandbox.list --detail (workspace.list has none; a plain list names no machine): a PostgreSQL project's Workspaces may sit on several machines
+    const [rows, boxes] = await Promise.all([
+      pages((p) => this.lfs.workspace.list({ project, detail: true, ...(by ? { by } : {}), ...p })),
+      pages((p) => this.lfs.sandbox.list({ ...p, detail: true })).catch(() => [] as any[]),
+    ])
+    const machineOf = new Map<string, string>(boxes.flatMap((b: any) => {
+      const name = typeof b?.sandbox === 'string' && b.sandbox ? b.sandbox : typeof b?.name === 'string' ? b.name : ''
+      return name && typeof b?.machine === 'string' && b.machine ? [[name, b.machine] as [string, string]] : []
+    }))
     const grouped = new Map<string, any[]>()
     for (const row of rows as any[]) {
       const handle = typeof row?.workspace === 'string' ? row.workspace : ''
@@ -776,7 +784,7 @@ export class Projects {
         mounted_at: row.mounted_at, caller: row.caller ?? null, commands: row.commands ?? row.running ?? [], running: row.running ?? [],
       })
     }
-    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: name === HOST_ENVIRONMENT ? HOST_MACHINE : null }, workspaces, this.sessionOf, new Map()))
+    return [...grouped].map(([name, workspaces]) => sandboxInfo({ sandbox: name, state: 'ready', machine: machineOf.get(name) ?? (name === HOST_ENVIRONMENT ? HOST_MACHINE : null) }, workspaces, this.sessionOf, new Map()))
   }
 
   /** The projects of the Workspaces `rows` list ({@link workspaceProjects}); none read when no row lists a Workspace. */
@@ -1109,26 +1117,64 @@ export class Projects {
       .map(([project, record]) => ({ short: project.slice(project.indexOf('/') + 1), record }))
       .sort((a, b) => (a.short < b.short ? -1 : a.short > b.short ? 1 : 0))
     const projects = []
+    // A Store that can't be reached (a PostgreSQL server down, its machine stopped) would fail three
+    // reads per project on every listing: once a project's read has failed, one live check of the
+    // Store stands for them, and while it says broken or blocked the rows keep what was last counted.
+    let checked = this.unreachable.has(name)
+    let down = checked ? await this.storeDown(name) : null
     for (const { short, record } of rows) {
       const project = keyOf(record), created = msAt(record.created_at)
-      const view = await this.storageLedgers.view(project, created)
+      const view = await this.storageLedgers.view(project, created, { quiet: !!down })
+      if (!checked && view.error) { checked = true; down = await this.storeDown(name) }
       const last = view.recent.length ? view.recent[view.recent.length - 1] : null
-      projects.push({ name: short, created, totals: view.totals, last, files: await this.mainFiles(project), partial: view.partial, building: view.building, error: view.error })
+      projects.push({ name: short, created, totals: view.totals, last, files: down ? null : await this.mainFiles(project), partial: view.partial, building: view.building, error: down ?? view.error })
     }
     return { store: name, projects }
   }
 
-  /** main's file count, by main's head (one project.stats walk per head). */
-  private readonly filesByHead = new Map<string, { head: string, files: number | null, complete: boolean }>()
-  private async mainFiles(project: string): Promise<{ files: number | null, complete: boolean } | null> {
+  /** Stores a listing found unreachable: each listing checks them again once (`store get --with live`). */
+  private readonly unreachable = new Set<string>()
+  /** The Store's refusal while its live check says broken or blocked, else null (and it is no longer skipped). */
+  private async storeDown(name: string): Promise<any> {
+    const live: any = await this.lfs.store.get(name, { with: ['live'] }).catch(() => null)
+    const state = live?.state
+    if (state !== 'broken' && state !== 'blocked') { this.unreachable.delete(name); return null }
+    this.unreachable.add(name)
+    const why = live?.reason ?? live?.blocked_by?.reason ?? state
+    return { code: 'Unavailable', message: `${name} can’t be reached (${why}).`, detail: null }
+  }
+
+  /**
+   * main's file count and the raw size of its files (`project.stats` `size`), by
+   * main's head (one project.stats walk per head). The size stands in for the
+   * row's Size while no side-Branch Commit counted packed bytes (a project that
+   * is only its Init: main's Layers carry no `new_stored_bytes`).
+   */
+  private readonly filesByHead = new Map<string, { head: string, files: number | null, bytes: number | null, complete: boolean }>()
+  private async mainFiles(project: string): Promise<{ files: number | null, bytes: number | null, complete: boolean } | null> {
     const head = await this.lfs.branch.get(project, 'main').then((b: any) => String(b?.commit ?? ''), () => '')
     const known = this.filesByHead.get(project)
-    if (head && known?.head === head) return { files: known.files, complete: known.complete }
+    if (head && known?.head === head) return { files: known.files, bytes: known.bytes, complete: known.complete }
     const stats = await this.lfs.project.stats(project, head ? { at: head } : {}).catch(() => null)
     if (!stats) return null
-    const row = { head, files: typeof stats.file_count === 'number' ? stats.file_count : null, complete: stats.partial !== true }
+    const row = { head, files: typeof stats.file_count === 'number' ? stats.file_count : null, bytes: typeof stats.size === 'number' ? stats.size : null, complete: stats.partial !== true }
     if (head) this.filesByHead.set(project, row)
-    return { files: row.files, complete: row.complete }
+    return { files: row.files, bytes: row.bytes, complete: row.complete }
+  }
+
+  /**
+   * mainFiles for the size route, kept a minute per project: Home asks every
+   * row's size on each refresh, and main's head (a branch.get) need not be
+   * read that often for a figure that only decorates the row.
+   */
+  private readonly mainFilesSeen = new Map<string, { at: number, files: { files: number | null, bytes: number | null, complete: boolean } | null }>()
+  private async mainFilesKept(project: string): Promise<{ files: number | null, bytes: number | null, complete: boolean } | null> {
+    const seen = this.mainFilesSeen.get(project)
+    if (seen && Date.now() - seen.at < 60_000) return seen.files
+    const files = await this.mainFiles(project).catch(() => null)
+    this.mainFilesSeen.set(project, { at: Date.now(), files })
+    if (this.mainFilesSeen.size > 500) this.mainFilesSeen.delete(this.mainFilesSeen.keys().next().value!)
+    return files
   }
 
   // ---------- a project's own storage ----------
@@ -1163,19 +1209,33 @@ export class Projects {
    * first read finishes or while one runs). Alone in its Store (`?alone=1`,
    * the caller knows the Store's projects) it is the Store's packed bytes,
    * which count every write, publications to main included: one `store get`.
-   * The card shows no other figure, so this route walks no tree.
+   * Either way main's raw file size wins when it is larger (see below).
    */
   async projectSize(key: string, q: URLSearchParams) {
     const { store: storeName, key: project } = projectRef(key)
+    // Never "0 B" for a project with files (UI pass 2026-12-10 D2): packed bytes
+    // count only side-Branch saves, so a project with none (all Init, an import)
+    // reads the raw size of main's files instead, as the Store page's table does
+    // (store-page.ts projectRowSize). Only then is main walked (one
+    // project.stats per main head, kept 60 s); the client takes the larger of
+    // this and the Store listing's figure (ProjectTable.tsx rowSize).
+    const larger = async (stored: number | null, counting: boolean) => {
+      if (counting || (stored !== null && stored > 0)) return { project, stored, counting }
+      const files = this.unreachable.has(storeName) ? null : await this.mainFilesKept(project)
+      const raw = files?.bytes ?? null
+      if (raw !== null && raw > 0 && raw > (stored ?? 0)) return { project, stored: raw, raw: true, complete: files!.complete, counting }
+      return { project, stored, counting }
+    }
     if (q.get('alone') === '1') {
-      // Alone in its Store the Store's packed bytes are the answer: no record and no tree walk.
+      // Alone in its Store the Store's packed bytes are the answer: no record read.
       const store: any = await this.lfs.store.get(storeName, { with: ['stats'] }).then((r: any) => r?.stats ?? null, () => null)
-      return { project, stored: typeof store?.stored_bytes === 'number' ? store.stored_bytes : null, counting: false }
+      return larger(typeof store?.stored_bytes === 'number' ? store.stored_bytes : null, false)
     }
     // A shared Store counts this project's saves in its ledger; its `created_at` names which ledger.
     const record = await this.record(key)
-    const view = await this.storageLedgers.view(project, msAt(record.created_at))
-    return { project, stored: view.totals && !view.partial ? view.totals.stored : null, counting: view.partial || view.building !== null }
+    // a Store the last listing found unreachable keeps its last count: no read per row
+    const view = await this.storageLedgers.view(project, msAt(record.created_at), { quiet: this.unreachable.has(storeName) })
+    return larger(view.totals && !view.partial ? view.totals.stored : null, view.partial || view.building !== null)
   }
 
   async history(key: string, q: URLSearchParams) {

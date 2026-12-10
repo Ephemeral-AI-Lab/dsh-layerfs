@@ -8,21 +8,18 @@ import { ago, bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { FixAction, FixContext, LinkButton, MoreMenu, resolveFix, usePressGuard } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
-import { blockedWords, brokenBlock, brokenWords, canUpgrade, compactWaitsFor, inHome, latestBackup, stoppedBlock, storeMachineStopped, storeStateWords, storeTip, storeWaitsFor } from './model.ts'
+import { blockedWords, brokenBlock, brokenWords, canUpgrade, compactWaitsFor, inHome, stoppedBlock, storeMachineStopped, storeStateWords, storeTip, storeWaitsFor } from './model.ts'
 export { brokenBlock, stoppedBlock }
 import { useMachinesMaybe } from '../machines/context.tsx'
 import type { MachineInfo } from '../machines/model.ts'
 import { refusalLabels } from './parts.tsx'
-import type { PgCheck, StorageJob, StoreBackupLink, StoreRow } from './types.ts'
+import type { PgCheck, StorageJob, StoreRow } from './types.ts'
 import css from './Storage.module.css'
 
 export interface StoreActions {
   push: () => void
   pull: () => void
   move: () => void
-  backup: () => void
-  backupPick?: ((bucket: string) => void) | undefined
-  backupTo: (link: StoreBackupLink) => void
   /** Confirm, then compact the Store. */
   compact: () => void
   /** The Upgrade dialog (old and new formats, one Upgrade button); absent when the runtime has no store.upgrade (#804). The menu offers it only for a Store whose format names it. */
@@ -31,7 +28,6 @@ export interface StoreActions {
   stopJob?: ((job: StorageJob) => Promise<unknown>) | undefined
   /** Check an upgrade whose outcome is unknown: the Store's format, read fresh. */
   checkJob?: ((job: StorageJob) => Promise<unknown>) | undefined
-  restore: (bucket: string, file: string) => void
   remove: () => void
   disconnect: () => void
   start: () => void
@@ -41,8 +37,6 @@ export interface StoreActions {
   openMachine: (name: string) => void
   /** Starts a machine (a stopped machine attached to a PostgreSQL Store). */
   startMachine: (name: string) => void
-  /** SQLite: the Store's Backups dialog (its copies, Restore). */
-  backups: () => void
   /** PostgreSQL: edit the Store's saved connection (address, user, password). */
   editConnection: () => void
   /** PostgreSQL: check from the host, then every attached machine; LayerFS records what it saw. Null when it was refused (the page shows why). */
@@ -64,10 +58,10 @@ export function Location({ store: s, t, onMachine }: { store: StoreRow, t: Stora
  * (the host, then its attached machines), Edit connection…, Attach a
  * machine…, and Disconnect.
  */
-export function StoreMenu({ store: s, on, t, runningJob, onOpen, withRestore }: {
+export function StoreMenu({ store: s, on, t, runningJob, onOpen }: {
   store: StoreRow, on: StoreActions, t: StorageT, machine?: string | undefined, runningJob?: boolean | undefined
-  /** Home › Stores rows: Open (the Store page) first, and Restore… for a Store with backups. */
-  onOpen?: (() => void) | undefined, withRestore?: boolean | undefined
+  /** Home › Stores rows: Open (the Store page) first. */
+  onOpen?: (() => void) | undefined
 }): ReactNode {
   const pg = s.kind === 'postgresql'
   const storeBlocked = storeWaitsFor(s, t, !!runningJob)
@@ -103,13 +97,6 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withRestore }: 
                   <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)}>{t('moveTo')}</MenuItemButton>
                 </>
               )}
-            <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.backup)}>{t('backupTo')}</MenuItemButton>
-            {s.links.map((l) => (
-              <MenuItemButton key={l.bucket} disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(() => on.backupTo(l))}>
-                {`${t('backupNow')} · ${l.bucket}/${l.file}`}
-              </MenuItemButton>
-            ))}
-            {withRestore && s.links.length ? <MenuItemButton onSelect={run(on.backups)}>{t('restore')}</MenuItemButton> : null}
             {upgrade}
             {compact}
             <MenuItemButton danger separatorBefore onSelect={run(on.remove)}>{t('remove')}</MenuItemButton>
@@ -120,10 +107,9 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withRestore }: 
   )
 }
 
-/** The words under a Store's name: family · place · size · backups. */
+/** The words under a Store's name: family · place · size. */
 export function StoreSub({ store: s, t, now, onMachine }: { store: StoreRow, t: StorageT, now: number, onMachine: (name: string) => void }): ReactNode {
   const pg = s.kind === 'postgresql'
-  const latest = latestBackup(s)
   return (
     <span className={css.cardSub}>
       <span>{pg ? t('postgresql') : t('sqlite')}</span>
@@ -133,8 +119,6 @@ export function StoreSub({ store: s, t, now, onMachine }: { store: StoreRow, t: 
         <>
           <span className={css.dotSep} aria-hidden="true">·</span>
           <span>{s.size ? (s.size.stale && s.size.seen ? `${bytes(s.size.bytes)} (${t('rowLastRead', { when: ago(s.size.seen, now, t as Translate) })})` : bytes(s.size.bytes)) : t('sizeUnavailable')}</span>
-          <span className={css.dotSep} aria-hidden="true">·</span>
-          <span>{!s.links.length ? t('noBackup') : [s.links.length === 1 ? t('backupOne') : t('backups', { n: s.links.length }), latest !== null && ago(latest, now, t as Translate)].filter(Boolean).join(' · ')}</span>
         </>
       ) : null}
     </span>

@@ -19,14 +19,14 @@ Toast).
   `.tabBody` is `position:absolute; inset:0` inside `.panels`. The new page
   mounts scrolled to the top (`Page` `.page` is the scroll container; the Nav
   `.bar` is a `flex:none` header above it, not sticky).
-- **Titles and icons.** Store, machine, Sandbox and bucket pages use
+- **Titles and icons.** Store, machine and Sandbox pages use
   `PageHead` (`ui/index.tsx`) with a 48px `.headIcon` tile and a visible `<h1>`.
   Detail panes (`PaneBar`) and the project page keep their `<h1>` sr-only: the
   Nav's current crumb names the page. So "the row's name grows into the title"
   means row name → current crumb (and → the `PageHead` title where it shows),
   row icon → `.headIcon`. No compact-title-on-scroll exists today.
 - **Openers.** `ProjectTable.tsx:346-375,439`, `StoreRows.tsx:209`,
-  `MachineStores.tsx:285-331`, `BucketCards.tsx:154,212`, `StoreLinks.tsx:100`,
+  `MachineStores.tsx:285-331`,
   `HomeOverview.tsx:186-254,469`, all through `onOpen(tab)` →
   `openStorage`/history.
 - **Back/Forward.** `useNavHistory` (`Nav.tsx:45-58`) holds
@@ -46,7 +46,7 @@ Toast).
   `ui/Peek.tsx:113`) and slides in 24px from the right edge
   (`transform 180ms cubic-bezier(0.16,1,0.3,1)` + `opacity 140ms`,
   `ui/ui.module.css:29-58`), unrelated to the row that opened it. Opening rows
-  carry stable keys (`data-machine`, `data-sandbox-row`, Store/project/bucket
+  carry stable keys (`data-machine`, `data-sandbox-row`, Store/project
   names). ↑/↓ inside the Peek moves the selection (`Board.move`,
   `SandboxList.movePeek`). Esc and × close; focus returns to the source row in
   SandboxList. The phone sheet starts at 767px (not 834px) and has no

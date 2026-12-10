@@ -31,11 +31,11 @@ export interface World {
 }
 
 /** The places of the rail, in its fixed order. */
-export const RAIL: ReadonlyArray<{ group: 'machines' | 'stores' | 'sandboxes' | 'buckets', kind: Kind }> = [
-  { group: 'machines', kind: 'machine' }, { group: 'stores', kind: 'store' }, { group: 'sandboxes', kind: 'sandbox' }, { group: 'buckets', kind: 'bucket' },
+export const RAIL: ReadonlyArray<{ group: 'machines' | 'stores' | 'sandboxes', kind: Kind }> = [
+  { group: 'machines', kind: 'machine' }, { group: 'stores', kind: 'store' }, { group: 'sandboxes', kind: 'sandbox' },
 ]
 /** Kinds that are places: they have a pane of their own. */
-export const PLACE_KINDS: readonly Kind[] = ['home', 'machine', 'store', 'sandbox', 'bucket']
+export const PLACE_KINDS: readonly Kind[] = ['home', 'machine', 'store', 'sandbox']
 export const isPlace = (id: string): boolean => PLACE_KINDS.includes(parseId(id)?.kind as Kind)
 
 /** Facts a node keeps, without its lists and verdict fields (a tree node is replaced by a fresher one whole). */
@@ -353,7 +353,6 @@ export function sectionsOf(world: World, id: string): Section[] {
         { key: 'workspaces', rows: workspaces, more: cut },
       ]
     }
-    case 'bucket': return [{ key: 'self', rows: [id], more: 0 }]
     default: return [{ key: 'self', rows: [id], more: 0 }]
   }
 }

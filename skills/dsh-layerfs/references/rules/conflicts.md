@@ -1,8 +1,8 @@
 # Resolving conflicts
 
 Part of the `dsh-layerfs` skill. Command examples start with the skill's line
-(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… SB=…`); SDK examples run in a
-script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `SB`.
+(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… M=…`, and `SB` your Sandbox); SDK examples run in a
+script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `M` and `SB` (your Sandbox).
 
 ## Where conflicts happen
 
@@ -93,12 +93,11 @@ layerfs workspace commit "$ws" -m "regenerate the lockfile, rule it last-writer-
 **Give up and redo:** when the conflict is bigger than your change, unmount with
 `--discard`, mount the current head and redo your change on top of it.
 
-### A checkpoint conflict
+### A checkpoint error
 
-dsh records a checkpoint by committing its own Workspace `$DSH_LAYERFS_WS`. While
-nobody runs commands in it, it holds no changes of its own, so the checkpoint only
-takes in the Branch's head and can't conflict. If the app shows a checkpoint error,
-someone changed files there: tell the user, and don't touch that Workspace yourself.
+dsh records a checkpoint by reading the session Branch's head: it writes nothing, so it
+can't conflict. If the app shows a checkpoint error, the Branch could not be read (the
+Store is unavailable): tell the user.
 
 ## Branch-merge conflicts
 

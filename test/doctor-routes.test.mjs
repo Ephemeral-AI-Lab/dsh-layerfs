@@ -112,12 +112,33 @@ test('Check runs the doctor long and full, with progress: each finished node is 
   const held = await f.checks.route('GET', ['results'])
   assert.deepEqual(held.last.map((r) => r.id), [runId])
   assert.deepEqual(held.running, [])
-  // the other doctors' words: a Workspace and a project take no --full; a bucket's takes no --progress
+  // the other doctors' words: a Workspace and a project take no --full
   await f.doctor('workspace', 'host:shop')
   await f.doctor('project', 'local/shop')
   assert.deepEqual(f.spawns('workspace', 'doctor'), [['workspace', 'doctor', '--json', '--detail', '--progress', '--', 'host:shop']])
   assert.deepEqual(f.spawns('project', 'doctor'), [['project', 'doctor', '--json', '--detail', '--progress', '--', 'local/shop']])
-  assert.deepEqual(R.doc.doctorArgv('bucket', 'r2'), ['backup', 'doctor', '--detail', '--', 'r2'])
+  // backups are turned off: a bucket has no doctor here, and asking for one is refused as backups are
+  assert.equal(R.doc.doctorArgv('bucket', 'r2'), null)
+  const off = await refusal(f.start('bucket', 'r2'))
+  assert.equal(off.code, 'Unsupported')
+  assert.equal(off.status, 410)
+  assert.match(off.message, /turned off/)
+  assert.deepEqual(f.spawns('backup', 'doctor'), [])
+})
+
+test('a remedy that makes a backup call is refused; the page offers none', async () => {
+  assert.equal(R.doc.backupRemedy({ steps: [{ call: 'backup.create', args: {}, safety: 'safe' }] }), true)
+  assert.equal(R.doc.backupRemedy({ steps: [{ call: 'store.repair-mount-holders', args: {}, safety: 'safe' }, { call: 'backup.connect', args: {}, safety: 'safe' }] }), true)
+  assert.equal(R.doc.backupRemedy({ steps: [{ call: 'store.repair-mount-holders', args: {}, safety: 'safe' }] }), false)
+  assert.equal(R.doc.backupRemedy(null), false)
+})
+
+test('a buckets list in an answer is not read: no bucket node, finding or rollup reaches the page', () => {
+  const tree = { status: 'ok', machines: [{ machine: 'docker', status: 'ok' }], buckets: [{ bucket: 'r2', status: 'error', check: 'backup.key', message: 'key refused' }], buckets_count: 1 }
+  assert.deepEqual(R.doc.nodesOf(tree).map((n) => n.id), ['home', 'machine:docker'])
+  assert.equal(R.doc.parseId('bucket:r2'), null)
+  const run = { id: 'run-buckets-1', kind: 'home', name: null, group: null, state: 'done', started: 1, ended: 2, answer: tree }
+  assert.deepEqual(R.doc.openFindings([run]).findings, [])
 })
 
 test('a place already being checked is not started twice; its id comes back in `already`', async () => {

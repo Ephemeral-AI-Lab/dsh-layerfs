@@ -1,7 +1,7 @@
-/** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
-import { PageSearchTarget } from '../ui/PageSearch.tsx'
-import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
+/** Home inventory, ordered notices and the selected frame. Center owns navigation and Doctor results. */
+import { SkeletonTable } from '../ui/Skeleton.tsx'
+import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LogsPanelIcon } from '../logs/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -11,7 +11,7 @@ import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
 import { canAddMachine, confirmsStart, downReason, machineOrder, machineState, otherBuildOf, recordOutdated, vmGone, workerDown, type AvailableView, type Creation, type MachineInfo } from '../machines/model.ts'
 import { StartWithBuildDialog, useMachineRun } from '../machines/parts.tsx'
-import { HomeSandboxes, homeTabsSummary } from '../machines/HomeSandboxes.tsx'
+import { homeTabsSummary } from '../machines/HomeSandboxes.tsx'
 import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
 import { storeTabWarnings, TabWarnings, tabWithWarnings, tipMachinesLabel, tipSandboxesLabel } from '../machines/TabWarnings.tsx'
 import { machineBlock, stepReasons } from '../machines/needs.ts'
@@ -20,9 +20,8 @@ import { SetupCard, unset } from '../setup/SetupCard.tsx'
 import { missingWords } from '../setup/SetupDialog.tsx'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { EmptyState } from '../files/States.tsx'
-import { Card, Contained, FixContext, LoadError, Loading, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
+import { Card, Contained, FixContext, LoadError, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
 import { isOverviewTab, type OverviewTab, type TabId } from './tabs.ts'
-import { BucketCards } from './BucketCards.tsx'
 import { StoreRows } from './StoreRows.tsx'
 import { ProjectTable } from './ProjectTable.tsx'
 import { ProjectFinderBar, useProjectFinder } from './ProjectFinder.tsx'
@@ -33,11 +32,11 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { compareNeeds, storeGone, visibleFailures } from './home-notices.ts'
+import { compareNeeds, visibleFailures } from './home-notices.ts'
 import { buildsText, storeTrouble } from './HomeCards.tsx'
 import { Signal } from './Signal.tsx'
 import type { StorageT } from './locale.ts'
-import { brokenWords, endedWords, holderTab, jobEnd, movePushFailed, needsLogin, orderStores, type Reconnect } from './model.ts'
+import { brokenWords, endedWords, failedAt, holderTab, inUseLine, jobEnd, movePushFailed, needsLogin, orderStores, storeTip, tipLine } from './model.ts'
 import { refusalLabels, StoreGlyph } from './parts.tsx'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import type { DoctorCount } from '../../shared/doctor.ts'
@@ -61,8 +60,6 @@ export interface HomeOverviewProps {
   onNewStore: () => void
   /** Connect a database (a new PostgreSQL Store). */
   onConnect: () => void
-  /** Opens a SQLite Store's Backups dialog. */
-  onBackups: (store: string) => void
   onNewMachine: () => void
   onNewSandbox?: (() => void) | undefined
   sandboxReason?: string | undefined
@@ -72,29 +69,15 @@ export interface HomeOverviewProps {
   onRemoveProject: (store: string, project: string) => void
   onRetry: (job: StorageJob) => void
   onDismiss: (job: StorageJob) => void
-  onBackup: (store: string) => void
-  /** A Store's actions (the Store menu, Back up, Edit connection), through the page's dialogs. */
+  /** A Store's actions (the Store menu, Edit connection), through the page's dialogs. */
   actionsFor: (store: StoreRow) => StoreActions
   /** The Sandboxes the Machines view knows: a Runs on row counts the machine's Sandboxes of the Store. */
   sandboxes?: readonly { machine?: string | null, project?: string | null }[]
-  onAddBucket: () => void
-  /** Lists a bucket's files. */
-  onListBucket: (bucket: string) => void
-  /** Connect again… on a bucket whose key was refused. */
-  onReconnect: (again: Reconnect) => void
-  /** Restores a bucket file not from this home as a new Store. */
-  onRestore: (bucket: string, file: string) => void
   /** Bumps on Refresh and Check again: PostgreSQL sizes are read again. */
   refreshKey: number
   /** The section showing (the page owns it, so the breadcrumb can open one). */
   tab: OverviewTab
   onTab: (tab: OverviewTab) => void
-  /** Lists every bucket's files. */
-  onListAll: () => void
-  /** Every bucket is being listed. */
-  listingAll: boolean
-  /** Individual buckets currently being listed. */
-  listingBuckets?: ReadonlySet<string> | undefined
 }
 
 /** One thing that needs you: how bad, what, why, and the one verb that fixes it. */
@@ -102,6 +85,10 @@ interface Need {
   key: string
   tone: 'danger' | 'warning' | 'neutral'
   title: ReactNode
+  /** The title in plain words, for the pill's tip (a cut title reads in full there). */
+  words?: string
+  /** One plain line under the head on why, the same line its page shows (finding P). */
+  reason?: string | null
   detail?: ReactNode
   action?: { label: string, run: () => void | Promise<unknown> } | undefined
   /** A second, quieter action (e.g. Stop beside Restart worker); runs and refuses like `action`. */
@@ -127,8 +114,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const [dockerExpanded, setDockerExpanded] = useState(false)
   const [storeActionsHost, setStoreActionsHost] = useState<HTMLSpanElement | null>(null)
   const [showNeeds, setShowNeeds] = useState(false)
-  const searchTarget = useContext(PageSearchTarget)
-  const tab = props.tab
+  // a Sandbox lives under its machine's Workspaces, not as a Home list of its own (page simplification, 2026-12-11)
+  const tab: OverviewTab = props.tab === 'sandboxes' ? 'machines' : props.tab
   // the tab whose row's Peek is open: kept mounted out of sight while another tab shows, so its Peek stays (ui/peek-memory.ts)
   const peekTab = usePeekOwner('home')?.split('/')[1] ?? null
   const kept = (key: string) => tab === key || peekTab === key
@@ -150,7 +137,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
           ? <SetupCard s={setup} t={props.setup} first />
           : error
           ? <LoadError title={t('storageFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={onRefresh} />
-          : <Loading label={t('readingStores')} />}
+          : <Card className={css.skeletonCard}><SkeletonTable rows={6} columns={5} label={t('readingStores')} /></Card>}
       </div>
     )
   }
@@ -165,7 +152,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
 
   // ---------- what needs you, most pressing first ----------
   const needs: Need[] = []
-  const failures = visibleFailures(props.jobs, view.stores, props.dismissed, now)
+  const failures = visibleFailures(props.jobs, view.stores, props.dismissed)
   for (const j of failures) {
     // the card's word is how the job ended; LayerFS's own words are the tip (UI rule: no raw errors on cards);
     // its fix line, where the page runs it, is the one action, else Retry
@@ -174,10 +161,9 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
     const { holders: [holder], tip } = jobEnd(j, fleet?.sandboxes ?? [], t, fixes ? (line) => fixes.tip(line) : undefined)
     needs.push({
       key: `job:${j.id}`, tone: 'danger',
-      // a failed restore whose Store does not exist names that, and opens no page (there is none)
-      title: storeGone(j, view.stores)
-        ? <span data-store-gone={j.store}>{endedWords(j, t, bytes)} · {t('jobStoreGone', { store: j.store })}</span>
-        : <StoreLink name={j.store} onOpen={props.onOpen}>{endedWords(j, t, bytes)}</StoreLink>,
+      title: <StoreLink name={j.store} onOpen={props.onOpen}>{endedWords(j, t, bytes)}</StoreLink>,
+      words: endedWords(j, t, bytes),
+      reason: inUseLine(j, t, failedAt(j.ended)),
       detail: <>{tip}<br />{ago(j.ended, now, t as Translate)}</>,
       action: fix && fixes ? { label: fixes.label(fix), run: () => fixes.run(fix) }
         : holder ? { label: t('jobOpenSandbox', { name: holder.name }), run: () => props.onOpen(holderTab(holder)) }
@@ -271,9 +257,12 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
       // its state word with LayerFS's fix as the tip, and that fix as the one action where the page runs it
       const needsKey = s.kind !== 'postgresql' ? null : needsLogin(s) || s.reason === 'missing' ? 'ovStoreNeedsLogin' : s.reason === 'outdated' ? 'ovStoreNeedsUpdate' : null
       const fix = needsKey && fixes ? resolveFix(fixes, s.fix)?.fix ?? null : null
+      const storeReason = storeTip(s, t)
       needs.push({
         key: `${pgDown ? 'pg' : needsKey ? 'update' : 'down'}:${s.name}`, tone: 'danger',
         title: <Link onClick={() => props.onOpen(`store:${s.name}`)}>{t(pgDown ? 'ovPgUnreachable' : needsKey ?? 'ovStoreDown', { store: s.name })}</Link>,
+        words: t(pgDown ? 'ovPgUnreachable' : needsKey ?? 'ovStoreDown', { store: s.name }),
+        reason: storeReason ? tipLine(storeReason) : null,
         detail: needsKey ? <span title={s.fix ?? undefined}>{brokenWords(s, t)}</span> : s.fix ?? (pgDown ? s.postgresql?.target ?? undefined : undefined),
         action: fix && fixes ? { label: fixes.label(fix), run: () => fixes.run(fix) } : { label: t('ovOpen'), run: () => props.onOpen(`store:${s.name}`) },
       })
@@ -310,38 +299,21 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const summary = homeTabsSummary(fleet, creations, mc.t)
   const projectsTab = tabWithWarnings({ key: 'projects', label: t('ovProjects'), total: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, warnings: projectWarnings, t: mc.t, unit: 'projects' })
   const storesTab = tabWithWarnings({ key: 'stores', label: t('ovStores'), total: stores.length, warnings: storeWarnings, t: mc.t, unit: 'stores' })
-  const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: summary.machineWarnings, t: mc.t, unit: 'machines' })
-  const bucketsTab = { key: 'buckets', label: t('ovBuckets'), count: view.buckets.length }
-  const sandboxesTab = tabWithWarnings({ key: 'sandboxes', label: t('tabSandboxes'), total: summary.sandboxTotal, warnings: summary.sandboxWarnings, t: mc.t, unit: 'sandboxes' })
+  const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: [...summary.machineWarnings, ...summary.sandboxWarnings], t: mc.t, unit: 'machines' })
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
   const refreshAll = () => { if (!doctor.loading) { onRefresh(); props.onCheckAgain() } }
   const newProject = () => projectDialog.open({ mode: 'new' })
-  const bucketsShown = tab === 'buckets'
   // The selected tab's actions, at the right end of the tab bar (an empty tab carries its own call to action instead).
   const plus = <IconPlusOutlineRegular size={12} />
   const tabActions = tab === 'projects' ? (projectCount > 0 ? <Button variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={newProject}>{t('newProject')}</Button> : null)
-    : bucketsShown ? (
-      <>
-        {view.buckets.length > 0 ? (
-          <Button variant="outline" size="sm" className={heroCss.actionButton} disabled={props.listingAll} onClick={props.onListAll}
-            icon={props.listingAll ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={13} />}>{t('ovListBuckets')}</Button>
-        ) : null}
-        <Button variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={props.onAddBucket}>{t('ovAddBucket')}</Button>
-      </>
-    )
     : tab === 'machines' ? (
       <>
         <Button title={machineReason} disabled={!!machineReason} variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={props.onNewMachine}>{t('newMachine')}</Button>
         <DoctorAction api={mc.api} t={mc.doctorT} target="host" label={mc.doctorT('diagnoseHost')} className={heroCss.actionButton} />
       </>
     )
-    : tab === 'sandboxes' ? (
-      typeof summary.sandboxTotal === 'number' && summary.sandboxTotal > 0 && props.onNewSandbox ? (
-        <Button title={props.sandboxReason} disabled={!!props.sandboxReason} variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={props.onNewSandbox}>{t('newSandbox')}</Button>
-      ) : null
-    )
-     : <span className={heroCss.storeActions} ref={setStoreActionsHost} />
+     : tab === 'stores' ? <span className={heroCss.storeActions} ref={setStoreActionsHost} /> : null
   // A Store row's menu on the board: the Store card's own menu (a PostgreSQL Store's checks from this machine).
   const storeMenuOn = (machine: string) => ({ name }: { name: string }) => {
     const s = stores.find((x) => x.name === name)
@@ -379,6 +351,8 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             signal={top
               ? <Signal dot state={top.tone === 'danger' ? 'error' : top.tone === 'warning' ? 'warning' : 'idle'} title={top.tone === 'danger' ? t('ovSignalProblem') : top.tone === 'warning' ? t('ovSignalWarning') : t('ovSignalNote')} detail={top.detail} />
               : null}
+            headlineTip={top ? [top.words, top.reason].filter(Boolean).join('\n') || undefined : undefined}
+            reason={top?.reason ?? undefined}
             headline={top ? top.title : dockerBlock ? null : <>{t('ovHealthAllGood')}{checked ? <span className={heroCss.when}>{' · '}{checked}</span> : null}</>}
             actions={top ? (
               <NeedActions key={top.key} need={top} dismissLabel={t('dismiss')} labels={refusalLabels(t)} role={top.tone === 'danger' ? 'alert' : undefined}
@@ -401,9 +375,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             tabs={[
               projectsTab,
               storesTab,
-              bucketsTab,
               machinesTab,
-              sandboxesTab,
             ]}
         titleAside={dockerBlock && (
           <button type="button" className={heroCss.dockerNotice} aria-expanded={dockerExpanded}
@@ -478,36 +450,15 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
           ) : (
             <StoreRows actionHost={storeActionsHost} api={mc.api} stores={stores} view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} actionsFor={props.actionsFor} sandboxes={props.sandboxes}
               onOpenStore={(name) => props.onOpen(`store:${name}`)} onOpenProject={(key) => props.onOpen(`project:${key}`)}
-              onOpenBucket={(name) => props.onOpen(`bucket:${name}`)} onNewStore={props.onNewStore} onConnect={props.onConnect} />
+              onNewStore={props.onNewStore} onConnect={props.onConnect} />
           )}
         </section>
       ) : null}
 
-      {/* ---------- 3. Buckets: where SQLite Stores' backups go ---------- */}
-      {kept('buckets') ? (
-        <section id={panelId('buckets')} role="tabpanel" hidden={tab !== 'buckets' || undefined} className={css.section} aria-label={t('ovBuckets')}>
-          <BucketCards view={view} t={t} now={now} jobs={props.jobs} dismissed={props.dismissed} listingBuckets={props.listingBuckets} listingAll={props.listingAll} onOpen={props.onOpen}
-            onAddBucket={props.onAddBucket} onList={props.onListBucket} onReconnect={props.onReconnect} onRestore={props.onRestore} />
-        </section>
-      ) : null}
-
-      {/* ---------- 4. machines: the board, each over its Stores and Sandboxes ---------- */}
+      {/* ---------- 3. machines: the board, each over its Stores and Sandboxes ---------- */}
       {kept('machines') ? (
         <section id={panelId('machines')} role="tabpanel" hidden={tab !== 'machines' || undefined} className={css.section} aria-label={t('ovMachines')}>
           <Board go={mc.go} onAddStore={props.onAddStore} storeMenu={storeMenuOn} peekId="home/machines" />
-        </section>
-      ) : null}
-
-      {/* ---------- 5. Sandboxes: machine strip + shared SandboxList ---------- */}
-      {kept('sandboxes') ? (
-        <section id={panelId('sandboxes')} role="tabpanel" hidden={tab !== 'sandboxes' || undefined} className={css.section} aria-label={t('tabSandboxes')}>
-          <PageSearchTarget.Provider value={tab === 'sandboxes' ? searchTarget : null}>
-            <HomeSandboxes
-              onNewSandbox={props.onNewSandbox}
-              sandboxReason={props.sandboxReason}
-              onOpenMachines={() => props.onTab('machines')}
-            />
-          </PageSearchTarget.Provider>
         </section>
       ) : null}
 

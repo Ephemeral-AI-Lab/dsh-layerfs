@@ -13,7 +13,7 @@
 import clsx from 'clsx'
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import {
-  Button, IconInspectOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
+  Button, IconFlatListOutlineRegular, IconInspectOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DoctorAction, useStartDoctor } from '../doctor/Doctor.tsx'
 import { LinkButton, MoreMenu, Notice, Page, PageHead, Refusal, StateChip, refusalOf, touchLinks, usePressGuard } from '../ui/index.tsx'
@@ -23,14 +23,13 @@ import { useMachinesContext } from './context.tsx'
 import { MachineGlyph, MachinesGlyph, PowerGlyph } from './icons.tsx'
 import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
 import { useDetailTab } from './detail-tabs.ts'
-import { InspectFiles } from './InspectFiles.tsx'
-import { sandboxOfRunFolder } from './inspect-files.ts'
+import { readDetailTab, watchDetailTab } from '../storage/tabs.ts'
 import { LogPane } from './LogPane.tsx'
 import type { View } from './context.tsx'
 import { storeLines } from './Inventory.tsx'
 import {
   BUILT_IN, clearingCall, confirmsStart, downReason, fixAction, fixRemoves, forceStopOf, gib, machineState, otherBuildOf, otherBuildWords, recordOutdated,
-  HOST_ENVIRONMENT, runsFix, runtimeOf, sandboxesOn, heldStores, supports, startsReadyWithBuild, unreadableRecord, vmGone, workerDown,
+  runsFix, runtimeOf, sandboxesOn, heldStores, supports, startsReadyWithBuild, unreadableRecord, vmGone, workerDown,
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, hasSettings, startAction, useMachineRun } from './parts.tsx'
@@ -40,10 +39,11 @@ import { closeFirstKey, inUseNow } from './notices.ts'
 import { onSocketRequest, takeSocketRequest } from './socket.ts'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import { MachineOverview } from './Overview.tsx'
+import { MachineFacts } from './MachineFacts.tsx'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import { ObservedCpuMemory, useMachineStats } from './MachineStats.tsx'
 import { hostTabs, machineTabs, type MachineTab } from './machine-tabs.ts'
 import { HostLogs, HostMachines, HostWorkspaces, hostEnvironment } from './HostTabs.tsx'
-import { openWorkspaceAt } from './SandboxTerminals.tsx'
 import { AddMachineDialog } from './AddMachineDialog.tsx'
 import { StoresTab } from './MachineTabs.tsx'
 import { SpaceDialog } from './SpaceDialog.tsx'
@@ -55,8 +55,8 @@ import { TabWarnings, sandboxTabWarnings, tabWithWarnings, tipSandboxesLabel } f
 import css from './machines.module.css'
 import logCss from './log.module.css'
 
-/** `onAddStore`: the page's Add Store for this machine (Storage's dialog); without it the Stores column has no action. `storesTab`: the Stores tab Storage draws (its Store cards and dialogs), else the plain list. */
-export function MachineDetail({ name, go, onAddStore, storesTab }: { name: string, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined }): ReactNode {
+/** `onAddStore`: the page's Add Store for this machine (Storage's dialog); without it the Stores column has no action. `storesTab`: the Stores tab Storage draws (its Store cards and dialogs), else the plain list. `sandboxesTab`: the Workspaces IDE Storage draws in place of the Sandbox list. */
+export function MachineDetail({ name, go, onAddStore, storesTab, sandboxesTab }: { name: string, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined, sandboxesTab?: ((m: MachineInfo, view: AvailableView, can: { canCreate: boolean, onCreate: () => void }) => ReactNode) | undefined }): ReactNode {
   const { t, useMachines, reload } = useMachinesContext()
   const read = useMachines((s) => s)
   const view = read.data?.available ? read.data : null
@@ -97,7 +97,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab }: { name: strin
       </Page>
     )
   }
-  return <MachineView key={m.name} view={view} m={m} go={go} onAddStore={onAddStore} storesTab={storesTab} />
+  return <MachineView key={m.name} view={view} m={m} go={go} onAddStore={onAddStore} storesTab={storesTab} sandboxesTab={sandboxesTab} />
 }
 
 /** CPU and memory in words when nothing was observed: the size the record was created with, labelled "allocated" (keyed on what is there, never on the platform). */
@@ -107,7 +107,7 @@ function resourcesOf(m: MachineInfo, t: ReturnType<typeof useMachinesContext>['t
   return t('mxAllocated', { size: `${cpu} · ${m.memory != null ? gib(m.memory) : t('notReported')}` })
 }
 
-function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableView, m: MachineInfo, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined }): ReactNode {
+function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { view: AvailableView, m: MachineInfo, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined, sandboxesTab?: ((m: MachineInfo, view: AvailableView, can: { canCreate: boolean, onCreate: () => void }) => ReactNode) | undefined }): ReactNode {
   const { t, tw, kind, api, doctorT, useStartups, refusal, stateWord } = useMachinesContext()
   const startDoctor = useStartDoctor(api)
   const startup = useStartups((all) => all[m.name])
@@ -141,8 +141,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const name = m.name
   // Log: the pinned CLI has the call, and LayerFS says this machine has a log (`supports.log`)
   const hasLog = view.features?.inspect?.machineLog === true && supports(m, 'log') === true
-  // Files: the pinned CLI has machine.files (which views it has is LayerFS's answer, never a platform test here)
-  const hasFiles = view.features?.inspect?.machineFiles === true
   // observed values (machine.stats), read every 10 s while this page is on screen; without the call the facts are the record's, as before
   const observed = useMachineStats(m)
   const hasDisk = useSpaceOffered()
@@ -161,18 +159,28 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const hostTitle = t(hostNameKey(osOfView(view)))
   const [newMachine, setNewMachine] = useState(false)
   const labels: Record<MachineTab, string> = {
-    overview: t('mTabOverview'), terminals: t('mTabWorkspaces'), sandboxes: t('mTabSandboxes'), images: t('mTabImages'),
+    overview: t('mTabOverview'), terminals: t('mTabWorkspaces'), sandboxes: t(sandboxesTab ? 'mTabWorkspaces' : 'mTabSandboxes'), images: t('mTabImages'),
     files: t('mTabFiles'), log: t(host ? 'mTabLogs' : 'mTabLog'), stores: t('mTabStores'), machines: t('mTabMachines'),
   }
   const tabs = (host
-    ? hostTabs({ isolated, images: hasImages, files: hasFiles, log: view.features?.inspect?.sandboxLog === true && !!hostEnvironment(view, m) })
-    : machineTabs({ images: hasImages, files: hasFiles, log: hasLog })).map((value) => ({ value, label: labels[value] }))
+    ? hostTabs({ isolated, images: hasImages, log: view.features?.inspect?.sandboxLog === true && !!hostEnvironment(view, m) })
+    : machineTabs({ images: hasImages })).map((value) => ({ value, label: labels[value] }))
   const hasSandboxTab = tabs.some((x) => x.value === 'sandboxes')
-  const [tab, setTab] = useDetailTab<MachineTab>('machine', m.name, tabs.map((x) => x.value), 'overview')
+  const [tab, setTab] = useDetailTab<MachineTab>('machine', m.name, tabs.map((x) => x.value), host ? 'overview' : 'sandboxes')
+  // a Sandbox link asks for `sandboxes`; a Mac has no such tab (its Sandboxes are folders): its Workspaces tab lists them
+  const macSandboxes = host && !isolated && !!sandboxesTab
+  useEffect(() => {
+    if (!macSandboxes) return undefined
+    const follow = (wanted: string | null) => { if (wanted === 'sandboxes') setTab('terminals') }
+    follow(readDetailTab('machine', m.name))
+    return watchDetailTab('machine', m.name, follow)
+  }, [macSandboxes, m.name])
   const tabPanel = useRef<HTMLDivElement | null>(null)
   useTabEnter(tabPanel, tab)
   const ids = useId()
-  const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => setTab('log')}>{t('openDaemonLog')}</LinkButton> : null
+  // a machine's log is a dialog from its ⋯ (not a tab); the host keeps its Logs tab
+  const [logOpen, setLogOpen] = useState(false)
+  const logLink = hasLog && tab !== 'log' ? <LinkButton onClick={() => (host ? setTab('log') : setLogOpen(true))}>{t('openDaemonLog')}</LinkButton> : null
   const sbWarn = sandboxTabWarnings(machineSandboxes, [m], t, { includeMachineDown: false })
   const startGuard = usePressGuard(`banner-start:${m.name}:${m.state}:${pending ?? ''}`)
   const menuGuard = usePressGuard(`menu:${m.name}:${m.state}:${m.reason ?? ''}:${pending ?? ''}`)
@@ -228,13 +236,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   const platformDesc = m.platform
     ? `${kind(m.platform)} · ${tw(runtimeOf(m))}`
     : t('platformUnknown')
-  const spaceMeta = diskFree != null && diskTotal != null
-    ? t('mFreeOf', { free: spaceSize(diskFree), total: spaceSize(diskTotal) })
-    : diskFree != null
-      ? t('mFree', { free: spaceSize(diskFree) })
-      : m.disk != null
-        ? t('mxAllocatedDisk', { size: spaceSize(m.disk) })
-        : null
   const sandboxMeta = t(sandboxCount === 1 ? 'mSandboxesOne' : 'mSandboxes', { n: String(sandboxCount) })
   const headBadge = pending === 'start'
     ? <StateChip tone="warning" live label={t('starting')} />
@@ -243,31 +244,6 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       : <MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : undefined} dot />
   const hosted = host ? view.machines.filter((x) => x.name !== m.name && x.platform !== 'host').length : 0
   // the host reads as "This Mac" with its LayerFS name beside; its Sandboxes count only where it has Sandboxes
-  const machineHead = (
-    <PageHead
-      icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />}
-      title={host ? hostTitle : name}
-      intro={(
-        <span className={css.metaClip}>
-          <span className={css.mHeadMeta}>
-            {host && <span className={css.mono} data-host-name>{name}</span>}
-            {host ? (
-              <>
-                {isolated && <span>{sandboxMeta}</span>}
-                <span data-host-hosts={hosted}>{t(hosted === 1 ? 'hoHeadHostsOne' : 'hoHeadHosts', { n: String(hosted) })}</span>
-              </>
-            ) : (
-              <>
-                <span>{platformDesc}</span>
-                {spaceMeta && <span>{spaceMeta}</span>}
-                <span>{sandboxMeta}</span>
-              </>
-            )}
-          </span>
-        </span>
-      )}
-    />
-  )
   // the machine's power button and ⋯ menu: at the tab bar's right end on every tab, with its state chip
   // the host has no power button (it is this computer; a stopped host worker gets the banner's Start)
   const machineActions = (
@@ -279,6 +255,11 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
             <MenuItemButton icon={<IconInspectOutlineRegular size={14} />} onSelect={() => { close(); startDoctor('machine', m.name).catch(() => {}) }}>
               {t('actDiagnose')}
             </MenuItemButton>
+            {!host && hasLog && (
+              <MenuItemButton icon={<IconFlatListOutlineRegular size={14} />} onSelect={() => { close(); setLogOpen(true) }} data-view-log={m.name}>
+                {t('viewMachineLog')}
+              </MenuItemButton>
+            )}
             {down && (
               <>
                 <MenuItemButton icon={<PowerGlyph size={14} />} disabled={pending !== null || menuGuard.settling} data-start-build={fix?.kind !== 'restart' && confirmsStart(m) ? m.name : undefined}
@@ -324,6 +305,33 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       </MoreMenu>
     </span>
   )
+  const machineHead = (
+    <PageHead
+      icon={<MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={22} />}
+      title={host ? hostTitle : name}
+      badge={host ? undefined : headBadge}
+      actions={host ? undefined : machineActions}
+      intro={(
+        <span className={css.metaClip}>
+          <span className={css.mHeadMeta}>
+            {host && <span className={css.mono} data-host-name>{name}</span>}
+            {host ? (
+              <>
+                {isolated && <span>{sandboxMeta}</span>}
+                <span data-host-hosts={hosted}>{t(hosted === 1 ? 'hoHeadHostsOne' : 'hoHeadHosts', { n: String(hosted) })}</span>
+              </>
+            ) : (
+              <>
+                <span>{platformDesc}</span>
+                <span>{sandboxMeta}</span>
+              </>
+            )}
+          </span>
+        </span>
+      )}
+      facts={host ? undefined : <MachineFacts m={m} read={observed.read} diskFree={diskFree} diskTotal={diskTotal} onDisk={hasDisk ? () => setSpaceOpen(true) : null} />}
+    />
+  )
   const lowSpaceTab: MachineTab = tabs.some((x) => x.value === 'images') ? 'images' : hasSandboxTab ? 'sandboxes' : 'stores'
   const showStoppedBanner = m.state === 'stopped' && (!block || engine)
   const banners = (showStoppedBanner || lowSpace) ? (
@@ -350,8 +358,14 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
   ) : null
   return (
     <Page label={name}>
-      {/* the head (name, kind, free disk, count) is the Overview's; every other tab keeps the whole page */}
-      {tab !== 'overview' && <h1 className={css.srOnly}>{host ? hostTitle : name}</h1>}
+      {/* a machine's head line (name, kind, CPU and memory, disk, Sandboxes) tops every tab; the host's is its Overview's */}
+      {!host ? (
+        <div className={css.ovHead} data-machine-head={m.name}>
+          {/* name, state and controls; under it the kind and count, then CPU, memory and disk on one quiet line (every tab) */}
+          {machineHead}
+        </div>
+      )
+        : tab !== 'overview' && <h1 className={css.srOnly}>{hostTitle}</h1>}
       <TabWarnings warnings={{ sandboxes: sbWarn }} totals={{ sandboxes: tipSandboxesLabel(sandboxCount, t) }} t={t}>
         <TabBar label={t('machineTabs', { name })} active={tab} onSelect={(key) => setTab(key as MachineTab)}
           actions={(
@@ -364,7 +378,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
                   <span className={css.tabControlsRule} aria-hidden="true" />
                 </>
               ) : null}
-              {tab === 'sandboxes' && sandboxCount > 0 ? (
+              {tab === 'sandboxes' && sandboxCount > 0 && !sandboxesTab ? (
                 <>
                   <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={!canSandbox}
                     title={canSandbox ? undefined : t('sandboxAfterPower')} onClick={() => setCreating(true)}>
@@ -373,8 +387,8 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
                   <span className={css.tabControlsRule} aria-hidden="true" />
                 </>
               ) : null}
-              {headBadge}
-              {machineActions}
+              {host ? headBadge : null}
+              {host ? machineActions : null}
             </span>
           )}
           tabs={tabs.map((x) => x.value === 'sandboxes'
@@ -398,25 +412,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       </TabWarnings>
       {banners}
 
-      {tab === 'files' ? (
-        <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-files-panel`} aria-labelledby={`${ids}-files`}>
-          {notices}
-          <InspectFiles kind="machine" name={m.name} label={t('filesOf', { name })} onOpenLog={hasLog ? () => setTab('log') : undefined} logTab={hasLog ? t('mTabLog') : undefined}
-            onOpenSandboxLog={view.features?.inspect?.sandboxLog === true ? (folder) => {
-              // a daemon.log in a run folder: the Daemon log tab of the Sandbox that folder is of, when this machine has it
-              const sandbox = sandboxOfRunFolder(folder)
-              return sandbox && sandboxesOn(view, m).some((sb) => sb.name === sandbox) ? () => go({ kind: 'sandbox', machine: m.name, name: sandbox, tab: 'log' }) : null
-            } : undefined}
-            stopped={state.state === 'stopped' || engine}
-            sandboxes={[...(hostEnvironment(view, m) ? [HOST_ENVIRONMENT] : []), ...machineSandboxes.map((sb) => sb.name).filter((sb) => sb !== HOST_ENVIRONMENT)]}
-            onOpenWorkspace={(sandbox, ws) => {
-              // the Workspace on its Files tab: the host's on this page's Workspaces tab, a Sandbox's on its page
-              openWorkspaceAt(sandbox, ws, 'files')
-              if (sandbox === HOST_ENVIRONMENT) setTab('terminals')
-              else go({ kind: 'sandbox', machine: m.name, name: sandbox, tab: 'terminals' })
-            }} />
-        </div>
-      ) : tab === 'log' ? (
+      {tab === 'log' ? (
         <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-log-panel`} aria-labelledby={`${ids}-log`}>
           {notices}
           {host ? <HostLogs m={m} /> : (
@@ -427,7 +423,10 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       ) : tab === 'terminals' ? (
         <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-terminals-panel`} aria-labelledby={`${ids}-terminals`}>
           {notices}
-          <HostWorkspaces m={m} view={view} host={hostTitle} onOpenFiles={hasFiles ? () => setTab('files') : undefined} />
+          {/* every Sandbox on the Mac (the built-in `host` environment among them) with its Workspaces, as a machine's Workspaces tab has them */}
+          {macSandboxes && sandboxCount > 0 && sandboxesTab
+            ? sandboxesTab(m, view, { canCreate: canSandbox, onCreate: () => setCreating(true) })
+            : <HostWorkspaces m={m} view={view} host={hostTitle} onOpenFiles={undefined} />}
         </div>
       ) : tab === 'machines' ? (
         <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-machines-panel`} aria-labelledby={`${ids}-machines`}>
@@ -438,7 +437,7 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       ) : tab !== 'overview' ? (
         <div ref={tabPanel} className={clsx(logCss.tabPanel, touchLinks)} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`}>
           {notices}
-          {tab === 'sandboxes' ? <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />
+          {tab === 'sandboxes' ? (sandboxesTab ? sandboxesTab(m, view, { canCreate: canSandbox, onCreate: () => setCreating(true) }) : <SandboxesTab m={m} view={view} canCreate={canSandbox} onCreate={() => setCreating(true)} />)
             : tab === 'stores' ? (storesTab ? storesTab(m.name) : <StoresTab m={m} view={view} onAddStore={onAddStore} />)
             : <ImagesTab m={m} taken={view.sandboxes.map((b) => b.name)} canCreate={canSandbox} />}
         </div>
@@ -468,6 +467,13 @@ function MachineView({ view, m, go, onAddStore, storesTab }: { view: AvailableVi
       </div>
       )}
 
+      {logOpen && (
+        <DialogFrame wide onClose={() => setLogOpen(false)} closeLabel={t('close')} title={t('workerLogOf', { name })} icon={<IconFlatListOutlineRegular size={16} />} tone="neutral"
+          bodyClassName={css.logDialogBody} footer={<Button variant="outline" onClick={() => setLogOpen(false)}>{t('close')}</Button>}>
+          <LogPane kind="machine" name={m.name} label={t('workerLogOf', { name })}
+            unavailable={state.state === 'stopped' ? { message: t('logMachineStopped') } : null} />
+        </DialogFrame>
+      )}
       {spaceOpen && <SpaceDialog m={m} onClose={() => setSpaceOpen(false)} onTab={(x) => { setSpaceOpen(false); setTab(x) }} />}
       {newMachine && <AddMachineDialog view={view} platforms={view.platforms} onClose={() => setNewMachine(false)} onMade={(made) => { setNewMachine(false); go({ kind: 'machine', name: made }) }} />}
       {creating && <NewSandboxDialog machine={m} taken={view.sandboxes.map((b) => b.name)} onClose={() => setCreating(false)} />}

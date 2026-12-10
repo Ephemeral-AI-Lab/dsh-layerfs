@@ -10,13 +10,14 @@ import type { SandboxSpace } from './space.ts'
 export type MachineTab = 'overview' | 'terminals' | 'sandboxes' | 'stores' | 'machines' | 'images' | 'files' | 'log'
 
 /**
- * The tabs a machine page has, in order:
- * Overview, Sandboxes (2nd, most visited), Images (Stage 1, not macOS host),
- * Files (machine.files), Log (machine.log and machine supports log), Stores.
+ * The tabs a machine page has, in order (machine page redesign, 2026-12-11):
+ * Workspaces (`sandboxes`: every Sandbox's Workspaces, first and default),
+ * Stores, then Images (Stage 1, not macOS host). The machine's log is a
+ * dialog from its ⋯ menu, not a tab; no Overview (its facts are the head and
+ * the resources strip) and no Files.
  */
-export function machineTabs(has: { images: boolean, files: boolean, log: boolean }): MachineTab[] {
-  return ['overview', 'sandboxes', ...(has.images ? ['images' as const] : []),
-    ...(has.files ? ['files' as const] : []), ...(has.log ? ['log' as const] : []), 'stores']
+export function machineTabs(has: { images: boolean }): MachineTab[] {
+  return ['sandboxes', 'stores', ...(has.images ? ['images' as const] : [])]
 }
 
 /**
@@ -24,12 +25,12 @@ export function machineTabs(has: { images: boolean, files: boolean, log: boolean
  * (`terminals`: the built-in `host` environment's Workspaces, host mode),
  * then Sandboxes and Images only where its Sandboxes are isolated
  * (`namespaces`: Linux; a Mac's are folders only, so it offers none), then
- * Stores, Machines (the VMs and containers this computer runs), Files and
+ * Stores, Machines (the VMs and containers this computer runs) and
  * Logs (`log`: the host daemons' log, while the `host` environment exists).
  */
-export function hostTabs(has: { isolated: boolean, images: boolean, files: boolean, log: boolean }): MachineTab[] {
+export function hostTabs(has: { isolated: boolean, images: boolean, log: boolean }): MachineTab[] {
   return ['overview', 'terminals', ...(has.isolated ? ['sandboxes' as const] : []), ...(has.isolated && has.images ? ['images' as const] : []),
-    'stores', 'machines', ...(has.files ? ['files' as const] : []), ...(has.log ? ['log' as const] : [])]
+    'stores', 'machines', ...(has.log ? ['log' as const] : [])]
 }
 
 /** What the Sandboxes tab needs of one sampler row (metrics.ts `sandboxTable`): its memory now, null when not read. */

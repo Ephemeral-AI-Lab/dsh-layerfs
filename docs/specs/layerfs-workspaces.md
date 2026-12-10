@@ -89,7 +89,9 @@ project goes (`website → shop`). Opened from the picker, the head has a
     Tiles show the machine's mark, name, state and a Default or Here now
     badge; PostgreSQL offers only machines that run now and run PostgreSQL
     Sandboxes, and none is guessed. **New machine** closes the dialog and
-    opens Add machine (`openStorage(api, 'machines:new')`). The panel also
+    opens Add machine (`openStorage(api, 'machines:new')`); when Add machine
+    closes, the dialog comes back with its entries, and a machine made there
+    is chosen (`projectDialog.leave` / `resume`). The panel also
     holds what needs the person: the auto-renamed new Store, the PostgreSQL
     machine that will be attached, the warning that moving an existing SQLite
     Store moves its other projects too, and a named **Start** for each stopped

@@ -8,7 +8,6 @@
 import { PageSearch } from '../ui/PageSearch.tsx'
 import { useState, type ReactNode } from 'react'
 import { IconPlusOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import { bytes } from '../files/format.ts'
 import type { AvailableView, MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import type { LayerfsApi } from '../api.ts'
@@ -17,12 +16,14 @@ import type { StorageT } from './locale.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import { mountsOfProject } from './HomeCards.tsx'
-import { ProjectGrid, placeholderProject, useSessionLists, useSessionOrder } from './ProjectTable.tsx'
-import { commitTotal, commitTotalWords, orderProjects, type ProjectOrder, type StoreProject } from './store-page.ts'
+import { ProjectGrid, placeholderProject, type OpenWorkspace, useSessionLists, useSessionOrder } from './ProjectTable.tsx'
+import { orderProjects, type ProjectOrder, type StoreProject } from './store-page.ts'
 import css from './StorePage.module.css'
 
 export interface StoreProjectsProps {
   api: LayerfsApi
+  /** A row's Workspace chip opens that Workspace (StoragePage passes it). */
+  onOpenWorkspace?: OpenWorkspace | undefined
   store: { name: string, kind: string, state?: string | null }
   /** The Store's project names (store.get), drawn while the ledgers are read. */
   names: readonly string[]
@@ -44,7 +45,7 @@ export interface StoreProjectsProps {
   onOpen: (id: TabId) => void
 }
 
-export function StoreProjects({ api, store, names, projects, stored, unread = false, stores, fleet, t, now, tick, canAdd, addDisabledReason, onAdd, onOpen }: StoreProjectsProps): ReactNode {
+export function StoreProjects({ api, store, names, projects, stored, unread = false, stores, fleet, t, now, tick, canAdd, addDisabledReason, onAdd, onOpen, onOpenWorkspace }: StoreProjectsProps): ReactNode {
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState<ProjectOrder>('session')
   // Until the host answers, a row per name with no figures.
@@ -58,19 +59,11 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
     : orderProjects(rows, order, query)
   const sandboxes: readonly MachineSandbox[] = fleet?.sandboxes ?? []
   const mountsOf = (name: string) => mountsOfProject(sandboxes, stores, store.name, name, sandboxRuns)
-  const runningAll = names.reduce((a, n) => a + mountsOf(n).filter((m) => sandboxRuns(m.sandbox)).length, 0)
-  const commits = commitTotal(rows)
-  const summary = [
-    unread && !commits.commits ? t('spCommitsUnread')
-      : projects ? t(commitTotalWords(commits).key, { n: commitTotalWords(commits).n }) : null,
-    stored && stored > 0 ? bytes(stored) : null,
-    runningAll ? t('spRunningN', { n: String(runningAll) }) : null,
-  ].filter(Boolean).join(' · ')
   const place = (machine: string | null | undefined) => machine ?? '?'
   return (
     <div className={css.stack}>
       <div className={css.toolbar}>
-        <span className={css.muted}>{summary}</span>
+        <h2 className={css.ssTableTitle}>{t('tabProjects')}</h2>
         <span className={css.spacer} />
         {rows.length > 4 ? (
           <PageSearch>
@@ -82,12 +75,15 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
       </div>
       {shown.length ? (
         <ProjectGrid api={api} t={t} now={now} label={t('tabProjects')} showStore={false} order={order} onOrder={setOrder} fleet={fleet} place={place} tick={tick} onOpen={onOpen}
+          onOpenWorkspace={onOpenWorkspace}
           rows={shown.map((p) => ({
             key: `${store.name}/${p.name}`,
             store,
             p,
             mounts: mountsOf(p.name),
             share: stored && p.totals ? Math.min(1, p.totals.stored / stored) : null,
+            // the same size answer as Home's row, so the two pages never disagree (verification pass 2026-12-11: "—" here, 257 B on Home)
+            sizeRoute: { alone: rows.length === 1 },
             sessions: sessions.lists.get(`${store.name}/${p.name}`) ?? null,
           }))} />
       ) : <Card className={css.panel}><p className={css.muted}>{query ? t('noMatchingProjects') : t('noProjects')}</p></Card>}

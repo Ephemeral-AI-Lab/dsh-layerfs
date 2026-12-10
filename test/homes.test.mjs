@@ -146,21 +146,24 @@ test('the setup modal\'s folder tree: each home\'s listed folders with counts an
     for (const m of ['lima1', 'docker', 'macos-host']) mkdirSync(join(folder, 'home', 'machine', m), { recursive: true })
     for (let i = 0; i < 8; i++) mkdirSync(join(folder, 'home', 'store', `s${i}`), { recursive: true })
     mkdirSync(join(folder, 'home', 'secret'), { recursive: true })
+    // bucket records: backups are turned off, so the folder is neither listed nor opened (it stays as it is)
+    mkdirSync(join(folder, 'home', 'backup', 'r2'), { recursive: true })
     writeFileSync(join(folder, 'home', 'store', '.hidden'), '')
     mkdirSync(join(folder, 'dsh', 'scratch', 'a'), { recursive: true })
     const s = new H.LayerfsService(new H.Context(), {})
     const c = s.folderContents()
-    // only listed folders that are there, in the list's order; dotfiles and secret/ left out; six names at most
+    // only listed folders that are there, in the list's order; dotfiles, secret/ and backup/ left out; six names at most
     assert.deepEqual(c.home.map((e) => e.name), ['store', 'machine'])
     assert.deepEqual(c.home[0], { name: 'store', count: 8, names: ['s0', 's1', 's2', 's3', 's4', 's5'] })
     assert.deepEqual(c.home[1], { name: 'machine', count: 3, names: ['docker', 'lima1', 'macos-host'] })
     assert.deepEqual(c.dsh.map((e) => e.name), ['scratch'])
     // a name outside the list, or a path, is refused before anything runs
-    for (const [which, part] of [['home', 'secret'], ['home', '../dsh'], ['dsh', 'store'], ['folder', 'store'], ['home', '/etc']]) {
+    for (const [which, part] of [['home', 'secret'], ['home', 'backup'], ['home', '../dsh'], ['dsh', 'store'], ['folder', 'store'], ['home', '/etc']]) {
       assert.throws(() => s.openFolder(which, part), (e) => e.code === 'InvalidInput', `${which}/${part}`)
     }
     // a listed folder that is not there yet
-    assert.throws(() => s.openFolder('home', 'backup'), (e) => e.code === 'NotFound')
+    assert.throws(() => s.openFolder('home', 'log'), (e) => e.code === 'NotFound')
+    assert.ok(existsSync(join(folder, 'home', 'backup', 'r2')), 'the bucket records stay')
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
     f.done()

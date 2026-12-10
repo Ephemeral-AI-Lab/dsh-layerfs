@@ -575,7 +575,15 @@ export class LayerfsService extends Service {
   agentCli(): string | null {
     const cli = this.pin.cli
     if (!cli) return null
-    return managedCli({ root: this.state, cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs })
+    return managedCli({ root: this.state, cli, home: this.home, cacheHome: this.pin.cacheHome, outputs: this.outputs, broker: this.brokerDir })
+  }
+
+  /** `<state>/trace/broker`: the calls the host makes for agents (layerfs/broker.ts), inside a folder their command sandbox may write. */
+  get brokerDir(): string { return join(this.state, 'trace', 'broker') }
+
+  /** What the broker runs: the pinned CLI, the home and the image cache; null while nothing is pinned. */
+  brokerTarget(): { cli: string, home: string, cacheHome: string | null } | null {
+    return this.pin.cli ? { cli: this.pin.cli, home: this.home, cacheHome: this.pin.cacheHome } : null
   }
 
   /**

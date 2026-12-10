@@ -1,8 +1,8 @@
 # Parallel work: subagents and side Branches
 
 Part of the `dsh-layerfs` skill. Command examples start with the skill's line
-(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… SB=…`); SDK examples run in a
-script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `SB`.
+(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… M=…`, and `SB` your Sandbox); SDK examples run in a
+script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `M` and `SB` (your Sandbox).
 
 ## Ways to split work
 
@@ -12,9 +12,10 @@ script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `SB`.
 | **Workspaces on `$B`**, one per bash call | A few subagents running commands at the same time | At each Workspace Commit |
 | **A Branch each** | Experiments, alternatives, and 4 or more workers building at once ([team runs](team.md)) | Only when you bring it in (below) |
 
-Subagents you start get the same variables: the same `$P`, `$B` and `$SB`, and they
-share the Sandbox's 16 Workspace slots, dsh's own included. Tell each one which files
-are its own, which Branch and Workspace names to use, and to report what it committed.
+Subagents you start get the same variables: the same `$P`, `$B` and `$M`. Tell each one
+which Sandbox to run commands in (yours, `$SB`: its 16 Workspace slots are shared),
+which files are its own, which Branch and Workspace names to use, and to report what it
+committed.
 
 ## A few subagents at the same time on `$B`
 
@@ -24,7 +25,7 @@ commit, unmount within the bash call. A Commit merges with what others committed
 first; generated files merge by [`/.lww`](lww.md).
 
 ```js
-const { workspace } = await layerfs.workspace.mount(SB, B, { name: "w-api" });   // a name per subagent
+const { workspace } = await layerfs.workspace.mount(P, B, { sandbox: SB, name: "w-api" });   // a name per subagent
 try {
   const run = await layerfs.workspace.exec(workspace, "timeout 110 npm test -- api 2>&1");
   const saved = await layerfs.workspace.commit(workspace, { message: `api: tests (exit ${run.exit_code})` });
@@ -120,11 +121,11 @@ console.log("copy in a Workspace:", skipped);
 
 Before your turn ends, and before you report:
 
-- every Workspace you or your subagents mounted is committed and unmounted (when the
-  session closes or idles out, dsh stops `$SB` and a Workspace still mounted there
-  loses its uncommitted changes);
-- `layerfs sandbox get "$SB"` lists only dsh's Workspace (`main`), and those another
-  agent said it is keeping on purpose.
+- every Workspace you or your subagents mounted is committed and unmounted (dsh
+  unmounts nothing for you);
+- `layerfs sandbox get "$SB"` lists none, except those another agent said it is keeping
+  on purpose;
+- a Sandbox you created and need no more is removed (`sandbox remove`).
 
 To clear a subagent's leftover Workspace: check `sandbox get "$SB" --detail` and
 `workspace status "$ws" --detail`. Unmount it only when its `state` is `ready`,

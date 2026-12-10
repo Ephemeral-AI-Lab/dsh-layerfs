@@ -3,6 +3,8 @@
   flex: none;
   place-items: center;
   vertical-align: middle;
+  /* a state change eases its colour (ui/motion.css: 0 ms under reduced motion) */
+  transition: color var(--lfs-dur-short, 160ms) var(--lfs-ease-out, ease-out);
 }
 
 .dot::after {
@@ -13,6 +15,11 @@
   corner-shape: round;
   background: currentColor;
   box-shadow: var(--halo, none);
+  transition: box-shadow var(--lfs-dur-short, 160ms) var(--lfs-ease-out, ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot, .dot::after { transition: none; }
 }
 
 .dot[data-state='done'] { color: var(--lf-tone-success-dot); --halo: var(--lf-tone-success-halo); }

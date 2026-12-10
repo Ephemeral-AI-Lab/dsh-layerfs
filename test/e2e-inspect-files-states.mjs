@@ -164,7 +164,7 @@ await main('e2e-inspect-files-states', async ({ run, page }) => {
       } else t.note(`a stopped Sandbox's roots offer no / here: no Whole filesystem view to refuse (${JSON.stringify(s.views)})`)
       await editor(page).getByRole('tab', { name: 'Workspaces', exact: true }).click()
       await editor(page).getByRole('button', { name: 'New workspace', exact: true }).first().waitFor({ timeout: 15000 }).catch(() => t.check(false, 'the Workspaces tab does not render'))
-      t.check((await editor(page).locator('input[data-term-input]').count()) > 0, 'the Workspaces tab shows its panes')
+      t.check((await editor(page).locator('textarea[data-term-input]').count()) > 0, 'the Workspaces tab shows its panes')
       s = null
     } finally { filesDriver.start(w) }
     await showFiles(page)

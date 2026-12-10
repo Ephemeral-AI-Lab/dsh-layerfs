@@ -6,6 +6,7 @@
  * Start while its machine is stopped). Also the project data the dialog's
  * picker reads (`useProjectData`, `useRecent`).
  */
+import { SkeletonRows } from '../ui/Skeleton.tsx'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTriangleRightFillRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -210,7 +211,7 @@ export function SessionLine({ session, title, ownTitle, selected, t, failure, re
   }
   const copyId = () => void copyText(session.sessionId).then((done) => {
     setNote(done === 'copied' ? { kind: 'ok', message: t('copiedSessionId') } : { kind: 'error', message: t('copySessionIdFailed') })
-    if (done === 'copied') setTimeout(() => setNote((n) => n?.kind === 'ok' ? null : n), 1000)
+    if (done === 'copied') setTimeout(() => setNote((n) => n?.kind === 'ok' ? null : n), 1200)
   })
   const open = () => {
     if (opening || unavailable) return
@@ -457,7 +458,7 @@ export function SidebarProjects({ api, t, data, services }: { api: LayerfsApi, t
   const listed = items && folding && !all ? items.slice(0, SIDEBAR_FOLD) : items
   return <div className={css.tree}>
     {data.error ? <div className={css.notice} role="alert">{t('failed', { message: errorMessage(data.error, t) })}<Button variant="ghost" size="sm" onClick={data.reload}>{t('retry')}</Button></div> : null}
-    {!items && !data.error && <div className={css.notice}>{t('loading')}</div>}
+    {!items && !data.error && <SkeletonRows rows={3} label={t('loading')} className={css.notice} />}
     {items && (!items.length ? <div className={css.empty}>
       <div className={css.notice}>{t('emptyRecent')}</div>
       <div className={css.emptyActions}>

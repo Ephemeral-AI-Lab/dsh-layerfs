@@ -38,6 +38,54 @@ export function historyStep(commands: readonly string[], cursor: number, dir: -1
   return { cursor: next, text: next < 0 ? draft : list[next]! }
 }
 
+/** Earlier lines that contain `query` (any case), newest first, each once (Ctrl+R). */
+export function historyMatches(commands: readonly string[], query: string, limit = 8): string[] {
+  const q = query.trim().toLowerCase()
+  const out: string[] = []
+  for (const c of commands) {
+    if (out.length >= limit) break
+    if (!out.includes(c) && (!q || c.toLowerCase().includes(q))) out.push(c)
+  }
+  return out
+}
+
+/**
+ * The word Tab completes: the draft's last word, as a path from the Workspace
+ * directory (where every line starts). `head` is the draft before the word,
+ * `base` the word up to its last `/`, `dir` that folder as a project path and
+ * `prefix` the rest. Null for a word that is no project path (absolute, `~`,
+ * a variable, a quoted word, an option) or a draft that ends in a space.
+ */
+export function completionTarget(draft: string): { head: string, base: string, dir: string, prefix: string } | null {
+  const word = /(\S*)$/.exec(draft)?.[1] ?? ''
+  if (!word || /^[-/~$'"]/.test(word) || word.includes('..')) return null
+  const head = draft.slice(0, draft.length - word.length)
+  const cut = word.lastIndexOf('/') + 1
+  const base = word.slice(0, cut)
+  const dir = `/${base.replace(/^(\.\/)+/, '').replace(/\/+$/, '')}`
+  return { head, base, dir: dir === '/' ? '/' : dir.replace(/\/+/g, '/'), prefix: word.slice(cut) }
+}
+
+/** A folder's entries whose names start with `prefix`: each as the word it completes to (a folder ends in `/`), sorted. */
+export function completions(target: { base: string, prefix: string }, entries: readonly { name: string, type: string, change?: string | null }[]): string[] {
+  return entries
+    .filter((e) => e.change !== 'removed' && e.name.startsWith(target.prefix) && (target.prefix.startsWith('.') || !e.name.startsWith('.')))
+    .map((e) => `${target.base}${e.name}${e.type === 'dir' ? '/' : ''}`)
+    .sort(collator.compare)
+}
+
+/** The longest start every word shares. */
+export function sharedStart(words: readonly string[]): string {
+  if (!words.length) return ''
+  let end = words[0]!.length
+  for (const w of words) { let i = 0; while (i < end && i < w.length && w[i] === words[0]![i]) i++; end = i }
+  return words[0]!.slice(0, end)
+}
+
+/** ↑ and ↓ step history only from the draft's first and last line; elsewhere they move the caret. */
+export const onFirstLine = (text: string, caret: number): boolean => !text.slice(0, caret).includes('\n')
+export const onLastLine = (text: string, caret: number): boolean => !text.slice(caret).includes('\n')
+
 /** One command as a pane draws it. */
 export interface Row {
   id: string
@@ -56,6 +104,8 @@ export interface Row {
   /** Run time in ms; from the start to now while it runs. */
   ms: number | null
   error: string | null
+  /** When it started, epoch ms. */
+  at: number
 }
 
 const omitted = (text: string, total: number): number => Math.max(0, total - new TextEncoder().encode(text).length)
@@ -80,6 +130,7 @@ export function transcript(entries: readonly SandboxCommand[], clearedAt: number
       exitCode: e.exitCode,
       ms: e.finishedAt ? e.finishedAt - e.startedAt : e.state === 'running' ? now - e.startedAt : null,
       error: e.error?.message ?? null,
+      at: e.startedAt,
     }))
 }
 

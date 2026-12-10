@@ -62,7 +62,8 @@
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-settings-card-fill);
-  overflow: hidden;
+  /* clip, not hidden: the corners still clip, and the column headings can stick */
+  overflow: clip;
 }
 .row + .row {
   border-top: 0.5px solid var(--dsw-alias-border-l2);
@@ -155,7 +156,7 @@
   grid-area: chevron;
   display: inline-flex;
   color: var(--dsw-alias-label-tertiary);
-  transition: transform 120ms ease;
+  transition: transform var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 .head[data-open] .chevron {
   transform: rotate(180deg);
@@ -170,19 +171,6 @@
 }
 .muted {
   color: var(--dsw-alias-label-tertiary);
-}
-.word {
-  font-weight: 500;
-}
-.word[data-tone='danger'] {
-  color: var(--lf-tone-danger-fg);
-}
-.word[data-tone='warning'] {
-  color: var(--lf-tone-warning-fg);
-}
-.word[data-tone='muted'] {
-  color: var(--dsw-alias-label-tertiary);
-  font-weight: 400;
 }
 .icons {
   display: inline-flex;
@@ -218,11 +206,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.backups {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 .job {
   display: inline-flex;
@@ -569,10 +552,13 @@
   grid-template-columns: var(--lfs-resource-columns);
 }
 .cols {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   box-sizing: border-box;
   height: 32px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  background: transparent;
+  background: var(--dsw-alias-settings-card-fill);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
@@ -686,15 +672,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.backups {
-  gap: 8px;
-  min-width: 0;
-}
-.when {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .address {
   display: inline-flex;
   align-items: center;
@@ -709,9 +686,25 @@
 }
 .hostFailed {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   min-width: 0;
+  max-width: 100%;
+}
+/* the failure word keeps a readable width: on a narrow column Edit connection
+   wraps under it, and only a very narrow one ellipsizes it (full text in the tip;
+   verification pass 2026-12-11, 1024 px) */
+.hostFailed > :first-child {
+  flex: 1 1 9em;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hostFailed > button {
+  flex: none;
 }
 .cell .machine {
   min-width: 0;
@@ -781,16 +774,6 @@
 }
 .lineGlyph > .iconDot[data-state] {
   --halo: 0 0 0 1.5px var(--dsw-alias-settings-card-fill);
-}
-
-.lineState {
-  color: var(--dsw-alias-label-secondary);
-}
-.lineState[data-tone='danger'] {
-  color: var(--lf-tone-danger-fg);
-}
-.lineState[data-tone='warning'] {
-  color: var(--lf-tone-warning-fg);
 }
 
 /* narrow: the panel's columns stack */

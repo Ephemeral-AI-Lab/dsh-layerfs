@@ -4,9 +4,11 @@
  * `t` that area's slot registration receives.
  */
 import { exportEn, exportZh } from '../exports/locale.ts'
+import { commandEn, commandZh } from '../ui/command-locale.ts'
 
 export const filesEn = {
   ...exportEn,
+  ...commandEn,
   files_loading: 'Loading',
   files_retry: 'Retry',
   files_readingFiles: 'Reading project files',
@@ -19,6 +21,7 @@ export const filesEn = {
   files_published: 'Published',
   files_branches: 'Branches',
   files_saved: 'Saved {id}',
+  files_savedTip: 'Latest saved version',
   files_latest: 'Show latest',
   files_tree: 'Files',
   files_findPlaceholder: 'Find in opened folders',
@@ -39,6 +42,7 @@ export const filesEn = {
   files_windowNote: 'Showing lines 1–{shown}.',
   files_lineClipped: 'A long line was clipped.',
   files_readFailed: 'Could not read {what}',
+  files_historyOutside: 'This save is not in the history of Branch {branch}: choose the Branch it was saved on, or Show latest',
   files_noSavedLogin: 'Broken · connection needs changing',
   files_blockedMachine: 'Blocked · {machine} broken',
   files_blocked: 'Blocked',
@@ -50,6 +54,7 @@ export const filesEn = {
   files_historyEmptyBody: 'Commits appear here once the branch saves changes.',
   files_earlier: 'Load earlier commits',
   files_checkpoint: 'Checkpoint',
+  files_commitKind: 'Commit',
   files_merge: 'Merge',
   files_layer: 'Layer',
   files_noMessage: 'No message',
@@ -189,6 +194,8 @@ export const filesEn = {
   files_author: 'Author',
   files_authorBy: 'by {author}',
   files_authors: 'Authors: {authors}',
+  files_authorDsh: 'DeepSeek Harness',
+  files_authorSession: 'Session {id}',
   files_revisionsIncomplete: 'The search stopped early, so earlier versions may be missing.',
   files_revisionAdded: 'Added the file',
   files_revisionRemoved: 'Removed the file',
@@ -216,6 +223,7 @@ export const filesEn = {
 
 export const filesZh: typeof filesEn = {
   ...exportZh,
+  ...commandZh,
   files_loading: '加载中',
   files_retry: '重试',
   files_readingFiles: '正在读取项目文件',
@@ -228,6 +236,7 @@ export const filesZh: typeof filesEn = {
   files_published: '已发布',
   files_branches: '分支',
   files_saved: '已保存 {id}',
+  files_savedTip: '最新保存的版本',
   files_latest: '查看最新版本',
   files_tree: '文件',
   files_findPlaceholder: '在已展开的文件夹中查找',
@@ -248,6 +257,7 @@ export const filesZh: typeof filesEn = {
   files_windowNote: '显示第 1–{shown} 行。',
   files_lineClipped: '一行过长，已被截断。',
   files_readFailed: '无法读取 {what}',
+  files_historyOutside: '这个保存点不在分支 {branch} 的历史中：请选择它所在的分支，或点击“最新”',
   files_noSavedLogin: '已损坏 · 连接需要修改',
   files_blockedMachine: '已阻塞 · {machine} 已损坏',
   files_blocked: '已阻塞',
@@ -259,6 +269,7 @@ export const filesZh: typeof filesEn = {
   files_historyEmptyBody: '分支保存更改后，提交会显示在这里。',
   files_earlier: '加载更早的提交',
   files_checkpoint: '检查点',
+  files_commitKind: '提交',
   files_merge: '合并',
   files_layer: 'Layer',
   files_noMessage: '无说明',
@@ -398,6 +409,8 @@ export const filesZh: typeof filesEn = {
   files_author: '作者',
   files_authorBy: '作者 {author}',
   files_authors: '作者：{authors}',
+  files_authorDsh: 'DeepSeek Harness',
+  files_authorSession: '会话 {id}',
   files_revisionsIncomplete: '查询提前结束，可能缺少更早的版本。',
   files_revisionAdded: '添加了此文件',
   files_revisionRemoved: '删除了此文件',

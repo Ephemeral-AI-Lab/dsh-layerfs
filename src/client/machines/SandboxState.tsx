@@ -10,6 +10,7 @@ import { StateChip, type Tone } from '../ui/index.tsx'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { locales, type MachinesKey } from './locale.ts'
 import type { SandboxState as SandboxUiState } from './model.ts'
+import { HostGlyph, SandboxGlyph } from './icons.tsx'
 import css from './machines.module.css'
 
 const LOOK: Record<SandboxUiState, { tone: Tone, dot: StateDotState, key: MachinesKey }> = {
@@ -21,6 +22,18 @@ const LOOK: Record<SandboxUiState, { tone: Tone, dot: StateDotState, key: Machin
 }
 
 const fallbackT: Translate = (key) => locales.en[key]
+
+/** The built-in `host` environment's mark beside its state: Host mode (its Workspaces are on this computer, in no Sandbox). */
+export function HostModeTag({ t, className }: { t?: Translate | undefined, className?: string | undefined }): ReactNode {
+  const mc = useMachinesMaybe()
+  const tr = t ?? mc?.t ?? fallbackT
+  return <StateChip tone="neutral" label={tr('sbHostMode')} title={tr('sbHostModeTitle')} className={clsx(css.hostModeTag, className)} data-host-mode="" />
+}
+
+/** A Sandbox's icon: a computer screen for the host mode environment, else the Sandbox box. */
+export function SandboxKindGlyph({ host, size }: { host: boolean, size?: number | undefined }): ReactNode {
+  return host ? <HostGlyph size={size} /> : <SandboxGlyph size={size} />
+}
 
 export function SandboxState({ state, compact, t, className }: {
   state: SandboxUiState | (string & {})

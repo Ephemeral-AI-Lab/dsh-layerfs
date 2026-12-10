@@ -15,6 +15,13 @@
   --lfs-dur-move: 220ms;
   --lfs-dur-fade: 150ms;
   --lfs-stagger: 25ms;
+  /* Small state changes (UI architect pass 2026-12-10): three durations and
+     one ease-out curve. Hover and press 120, colour and fades 160, height
+     and slides 200. Every user lives under the reduced-motion rule below. */
+  --lfs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lfs-dur-quick: 120ms;
+  --lfs-dur-short: 160ms;
+  --lfs-dur-base: 200ms;
 }
 
 @media (pointer: coarse), (max-width: 834px) {
@@ -23,5 +30,22 @@
     --lfs-dur-panel: 420ms;
     --lfs-dur-tab: 420ms;
     --lfs-dur-move: 300ms;
+  }
+}
+
+/* Reduced motion: the shared durations go to zero, so every transition
+   written with them settles at once. Keyframe users also stop by their own
+   rule (each module repeats it beside its animation). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lfs-dur-quick: 0ms;
+    --lfs-dur-short: 0ms;
+    --lfs-dur-base: 0ms;
+    --lfs-dur-page: 0ms;
+    --lfs-dur-panel: 0ms;
+    --lfs-dur-tab: 0ms;
+    --lfs-dur-move: 0ms;
+    --lfs-dur-fade: 0ms;
+    --lfs-stagger: 0ms;
   }
 }

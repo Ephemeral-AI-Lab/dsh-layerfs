@@ -72,6 +72,26 @@ test('FAIL 4: a project whose history could not be read: a word, LayerFS\'s mess
   } finally { rmSync(home, { recursive: true, force: true }) }
 })
 
+test('a failed ledger read waits a minute before the next, unless forced (views ask every few seconds)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'u6-ledger-'))
+  try {
+    let lists = 0, now = 1_000_000
+    const lfs = () => ({ branch: { list: async () => { lists++; throw new M.CliError('Unavailable', 'unreachable', null, 'refusal', null) } } })
+    const ledgers = new M.ProjectStorageLedgers(home, home, lfs, () => {}, () => now)
+    const read = async (options) => { await ledgers.view('pg/web', 1, options); await ledgers.settle('pg/web', 1) }
+    await read()
+    assert.equal(lists, 1)
+    now += 20_000
+    await read()
+    assert.equal(lists, 1, 'past the 15 s a good read is kept, a failed one still waits')
+    await read({ refresh: true })
+    assert.equal(lists, 2, 'a forced refresh reads now')
+    now += 60_000
+    await read()
+    assert.equal(lists, 3, 'read again after a minute')
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
 test('FAIL 5: a stop refused InUse names the Sandboxes from its sandboxes field, else related, else the message', () => {
   const message = 'machine m runs Sandboxes [m-sb, m-sb2]; close them first'
   assert.deepEqual(N.inUseSandboxes({ code: 'InUse', message, detail: { sandboxes: ['m-sb', 'm-sb2'] } }), ['m-sb', 'm-sb2'])

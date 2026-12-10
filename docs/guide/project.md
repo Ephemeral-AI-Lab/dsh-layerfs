@@ -85,7 +85,7 @@ reached main".
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | History tree | the time axis (`#n · time`), main's Layers (`L1`, `L3`…), Branch lanes in one colour per family, leaves (checkpoints), rings (merges), dashed lines (publishes to main), grey lanes (never reached main) | hover → a tip (Branch, `#n`, time, id, message); click a leaf or Layer → selects it and opens its details; drag → pan; scroll → zoom; arrow keys walk the selected Branch, **+** **−** **0** zoom | `branch list`, then `commit list` per Branch (read, below) | a selected Branch and its ancestry stay lit, the rest dims |
+| 1 | History tree | the time axis (`#n · time`), main's Layers (`L1`, `L3`…), Branch lanes in one colour per family, leaves (checkpoints), rings (merges), dashed lines (publishes to main), a hollow Branch tag (never reached main: the Branch keeps its colour) | hover → a tip (Branch, `#n`, time, id, message); click a leaf or Layer → selects it and opens its details; drag → pan; scroll → zoom; arrow keys walk the selected Branch, **+** **−** **0** zoom | `branch list`, then `commit list` per Branch (read, below) | a selected Branch and its ancestry stay lit, the rest dims |
 | 2 | Branch name tag | the Branch's name at its newest save | click → opens that Branch: its newest save selected (an empty Branch through its fork point); while **Compare with…** waits, it completes the pick at that Branch's newest save | `commit list` if not read yet (read) | |
 | 3 | Zoom controls | **Zoom out**, `<n> in view`, **Zoom in**, **Whole run** | zoom the axis only (lanes keep their height); **Whole run** fits everything | — (view state) | |
 | 4 | **Compare** | compares two versions | → [Compare versions](#modals-opened-here) with main on the left and the selected version (or another Branch) on the right | `commit diff` (read) | disabled with no Branches |
@@ -162,7 +162,8 @@ the list on Home and machine pages.
 | Note line | **The newest `<n>` calls…; older ones are on the Logs page** when more calls than shown exist | — | — (the plugin's call log, host only) | **Restart DeepSeek Harness to see this project's calls here.** on an older host |
 | Place | **This computer** or a Sandbox: machine mark, machine, the state word of the machine pages (**Lost**, **Broken**…) when not ready | **Close** (a Sandbox only) → the [Confirm dialog](components.md#confirm-dialog) **Close Sandbox `<name>`?** (with **Force close**) → closed, list reread | list: `sandbox list --project` (read), each Sandbox's Workspaces: `sandbox get` (read, kept by the host); Close: `sandbox remove` | **Close** disabled while closing or gone |
 | Workspace row | name, Branch, who is running what now or who ran commands there | Click → its commands on the right | — | **No commands yet** |
-| Commands | the commands run in the Workspace since its mount: who, when, the command and its output; what runs there now at the bottom | **Open on Sandbox page** / **Open on machine page** → that page's Workspaces tab, on this Workspace | — (call log) | **Nothing mounts `<project>` now** |
+| Workspace pane | the Sandbox page's own pane for the chosen Workspace: **Commit**, **⋯** (Copy path, Open on Sandbox page / machine page), **✕** (unmounts at once, discarding uncommitted changes); **Terminal** (every command since the mount, by who ran it; type your own, **Cancel** a running one), **Changes**, **Files** | type a command → it runs in the Workspace folder; **Commit** → the Commit dialog | `workspace exec`, `workspace commit`, `workspace unmount` (write) | **Nothing mounts `<project>` now**, with **Mount a Workspace** |
+| **+** / **Mount a Workspace** | mount a Workspace of this project | Press → **Mount a Workspace**: **Where it runs** (a Sandbox on the machine that holds the project's Store, or **New Sandbox…**; a chat's own Sandbox is not offered), then the Mount form with the project fixed → mounted and chosen | `sandbox create` for a new Sandbox; `workspace mount` (write) | **Waiting for *name* to start…** while a new Sandbox starts |
 
 The list is read again on **Refresh project**, after a Close, every 15 seconds while the
 page is visible, and when a new call creates, removes, mounts or unmounts something. The
@@ -257,8 +258,8 @@ Dialogs](components.md#dialogs)).
 
 - **Saved `<id>` · Show latest**: you are reading an older saved version (opened from
   History); the tree and files are frozen there until you go back.
-- A dimmed lane in History: not on the selected Branch's line. A grey lane: **Never
-  reached main**. A short dashed stub before a Branch's first leaf: its earlier
+- A dimmed lane in History: not on the selected Branch's line. A hollow Branch tag:
+  **Never reached main** (the lane keeps its colour). A short dashed stub before a Branch's first leaf: its earlier
   checkpoints are still loading (**Earlier checkpoints are still loading** in its tip).
 - **Loading checkpoints…** with **Stop**: the background read of every Branch; Stop
   holds it, **Load all** resumes it.

@@ -1,5 +1,5 @@
-// UI pass 2 on 3080, package U10: the bucket page's listing loop, Connect
-// again, a broken machine's state and fix winning over a live read, blocked-by
+// UI pass 2 on 3080, package U10 (its bucket-page and Connect again parts went
+// with backups): a broken machine's state and fix winning over a live read, blocked-by
 // words, the broken PostgreSQL project panel, phone layouts, the minors, the
 // machine.start audit and the coordinator's add-ons (pass 2 part B1).
 //   node --test test/ui-pass-u10.test.mjs
@@ -48,7 +48,6 @@ await build({
       "export * as doc from './src/shared/doctor.ts'",
       "export { probedRecord } from './src/host/layerfs/machine-records.ts'",
       "export { resolveFix } from './src/client/ui/index.tsx'",
-      "export { bucketDraft, connectOutcome } from './src/client/storage/dialogs.tsx'",
       "export { brokenBlock } from './src/client/storage/StoreCard.tsx'",
       "export { tabName, keptInSight } from './src/client/ui/TabBar.tsx'",
       "export { missingKey } from './src/client/projects/ProjectList.tsx'",
@@ -84,38 +83,8 @@ const src = (path) => readFileSync(join(root, path), 'utf8')
 const fill = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
 const st = (key, vars) => fill(M.storageLocales.en[key] ?? key, vars)
 const keyed = (key, vars) => `${key}${vars ? ` ${JSON.stringify(vars)}` : ''}`
-const CONNECT = 'layerfs backup connect bk https://minio.lan:9000/backups/team --access-key AKIA1 --key-stdin'
 
 // ---------------------------------------------------------------- F2
-
-test('F2: a bucket page asks LayerFS to list once per open, and never after a refusal', () => {
-  const blank = { files: null, error: null }
-  const ask = M.sm.autoList()
-  assert.equal(ask('bk', blank, false), true, 'the open lists once')
-  assert.equal(ask('bk', blank, false), false, 'a render with the answer still out asks nothing')
-  assert.equal(ask('bk', { files: null, error: { code: 'refused', message: 'bad key' } }, false), false, 'the refusal is the result; no effect lists again')
-  assert.equal(ask('bk', { files: [], error: null }, false), false, 'an empty listing is a result too')
-  // the page opened again with the refusal remembered: no call; only List again (a press) or a change event asks
-  const again = M.sm.autoList()
-  assert.equal(again('bk', { files: null, error: { code: 'not_listed', message: 'm' } }, false), false)
-  assert.equal(again('bk', blank, true), false, 'never while a listing runs')
-  assert.equal(again('bk', undefined, false), false, 'never before the bucket is known')
-  // another bucket in the same page component: its own one ask
-  assert.equal(ask('other', blank, false), true)
-  const page = src('src/client/storage/BucketPage.tsx')
-  assert.equal(page.match(/useListOnOpen\(/g).length, 3, 'the hook and both pages (bucket, backup file)')
-  assert.match(page, /const \[ask\] = useState\(autoList\)/)
-  assert.doesNotMatch(page, /if \(!b\?\.files[^\n]*onList\(\)/, 'no "no files: list again" effect')
-})
-
-test('F2: LayerFS\'s not_listed sentence is the status tip; its fix comes back with the listing', () => {
-  const page = src('src/client/storage/BucketPage.tsx')
-  assert.match(page, /const tip = b\.error\?\.message \?\? b\.message/)
-  assert.match(page, /<Signal state="error"[^>]*detail=\{tip\}/)
-  assert.match(src('src/host/routes/storage.ts'), /const notListedError = [^\n]*fix: n\.fix/)
-  assert.equal(M.sm.listStatusWords('refused', st), 'Not listed · key refused')
-  assert.equal(M.sm.listStatusWords('Timeout', st), st('bucketStatusTimeout'))
-})
 
 test('F2 grep: the catalog reload for missing project rows asks once per missing set', () => {
   const rows = [{ row: { key: 's/a' } }, { row: { key: 's/b', catalogState: 'ok' } }, { row: { key: 's/c' } }]
@@ -124,37 +93,6 @@ test('F2 grep: the catalog reload for missing project rows asks once per missing
   assert.equal(M.missingKey(rows, [{ key: 's/a' }, { key: 's/c' }]), '', 'nothing missing: nothing to ask')
   assert.equal(M.missingKey([...rows].reverse(), null), M.missingKey(rows, null), 'order does not make a new set')
   assert.match(src('src/client/projects/ProjectList.tsx'), /asked/, 'a ref remembers the set already asked')
-})
-
-// ---------------------------------------------------------------- F5
-
-test('F5: LF4\'s connect-again fix is parsed (name and URL only) and is a Center fix, never a host call', () => {
-  assert.deepEqual(M.doc.connectBucketFix(CONNECT), { bucket: 'bk', url: 'https://minio.lan:9000/backups/team' })
-  assert.deepEqual(M.doc.runnableFix(CONNECT), { kind: 'connectBucket', bucket: 'bk', url: 'https://minio.lan:9000/backups/team' })
-  assert.deepEqual(M.doc.connectBucketFix("layerfs backup connect bk 'r2://acct/b/p' --access-key K --key-stdin"), { bucket: 'bk', url: 'r2://acct/b/p' })
-  for (const bad of ['layerfs backup connect bk ftp://x --access-key K --key-stdin', 'layerfs backup connect bk https://x --access-key K', `${CONNECT} && rm -rf /`, "layerfs backup connect bk 'https://x --access-key K --key-stdin", null]) {
-    assert.equal(M.doc.connectBucketFix(bad), null, String(bad))
-  }
-  assert.match(src('src/client/storage/fix-call.ts'), /case 'connectBucket': return Promise\.reject/)
-  assert.match(src('src/client/storage/StoragePage.tsx'), /fix\.kind === 'connectBucket'\) \{ reconnectRef\.current\(/)
-})
-
-test('F5: a refused or keyless bucket\'s one action is Connect again, prefilled with its name and URL', () => {
-  const refused = { name: 'bk', provider: 'minio', url: 'http://minio:9000/bk/layerfs', state: null, fix: null, error: { code: 'refused', message: 'key refused' } }
-  assert.deepEqual(M.sm.reconnectOf(refused), { bucket: 'bk', provider: 'minio', url: 'http://minio:9000/bk/layerfs' })
-  assert.deepEqual(M.sm.reconnectOf({ ...refused, error: { code: 'refused', message: 'm', fix: CONNECT } }).url, 'https://minio.lan:9000/backups/team', 'LayerFS\'s fix names the URL')
-  assert.deepEqual(M.sm.reconnectOf({ name: 'old', provider: 'r2', state: 'broken', fix: null, error: null }), { bucket: 'old', provider: 'r2', url: null }, 'a record with no access key')
-  assert.equal(M.sm.reconnectOf({ ...refused, error: { code: 'timeout', message: 'm' } }), null, 'a timeout is listed again, not reconnected')
-  assert.equal(M.sm.reconnectOf({ name: 'x', provider: 'r2', state: 'broken', fix: 'layerfs backup disconnect x', error: null }), null, 'another fix stays that fix')
-  const draft = M.bucketDraft({ bucket: 'bk', provider: 'minio', url: 'http://minio:9000/bk/layerfs' })
-  assert.deepEqual(draft, { provider: 'minio', values: { name: 'bk', bucket: 'bk', prefix: 'layerfs', jurisdiction: '', endpoint: 'http://minio:9000', account: '' } })
-  assert.deepEqual(M.bucketDraft({ bucket: 'r', provider: 'r2', url: 'r2://acct/b/p?jurisdiction=eu' }).values, { name: 'r', bucket: 'b', prefix: 'p', jurisdiction: 'eu', endpoint: '', account: 'acct' })
-  assert.equal(M.bucketDraft({ bucket: 'n', provider: 'r2', url: null }).values.name, 'n', 'no URL known: the name only')
-  assert.deepEqual(M.sm.bucketParts('http://h:9000/b'), { provider: 'minio', endpoint: 'http://h:9000', bucket: 'b', prefix: '' })
-  const cards = src('src/client/storage/BucketCards.tsx')
-  assert.match(cards, /data-reconnect/)
-  assert.match(cards, /t\('connectAgain'\)/)
-  for (const lang of ['en', 'zh']) for (const k of ['connectAgain', 'reconnectTitle', 'reconnectBody', 'reconnectAction', 'fixRunConnectBucket']) assert.ok(M.storageLocales[lang][k], `${lang}.${k}`)
 })
 
 // ---------------------------------------------------------------- F1
@@ -287,7 +225,7 @@ test('M9, M10, M12, M13, M14: state words capitalised, short digests, loading be
   assert.equal(M.doc.shortDigest(digest), 'sha256:ab12ab12ab12')
   assert.equal(M.doc.shortDigest('ubuntu:24.04'), 'ubuntu:24.04')
   assert.match(src('src/client/doctor/Row.tsx'), /title=/)
-  assert.match(src('src/client/storage/StoragePage.tsx'), /!view \? <Loading label=\{t\('readingStores'\)\} \/>/)
+  assert.match(src('src/client/storage/StoragePage.tsx'), /!view \? <Card><SkeletonTable rows=\{3\} columns=\{4\} label=\{t\('readingStores'\)\} \/><\/Card>/)
   // a Store row's summary wraps under its name on a narrow pane (StoreRows.module.css)
   assert.match(src('src/client/storage/StoreRows.module.css'), /@container \(max-width: 719px\) \{\s*\.head \{[^}]*grid-template-areas: 'main copy chevron' 'summary summary summary';/)
   // the Doctor keeps what it showed: a reopened page draws it at once, then reads anew
@@ -341,18 +279,6 @@ test('add-on 1, 2: New Store and New project default to the page\'s machine, els
   assert.match(dialogs, /defaultMachine\(machines, undefined, opened\)/)
   assert.match(dialogs, /swap\(\{ kind: 'new-store', machine \}\)/)
   assert.match(src('src/client/projects/setup/MachineTiles.tsx'), /m\.state === 'broken'\) && value !== m\.name/, 'a broken tile is not picked')
-})
-
-test('add-on 3: connecting again at the same URL says "Key replaced; links kept"', () => {
-  assert.equal(M.connectOutcome({ outcome: 'rotated' }), 'rotated')
-  assert.equal(M.connectOutcome({ outcome: 'connected' }), null)
-  assert.equal(M.connectOutcome(null), null)
-  assert.equal(st('keyRotated'), 'Key replaced; links kept')
-  assert.ok(M.storageLocales.zh.keyRotated && M.storageLocales.zh.keyRotatedTip)
-  const dialogs = src('src/client/storage/dialogs.tsx')
-  assert.match(dialogs, /if \(connectOutcome\(answer\) === 'rotated'\) setRotated\(true\)/)
-  assert.match(dialogs, /data-rotated role="status"/)
-  assert.match(src('src/host/routes/storage.ts'), /secret_key: secret, detail: true \}/)
 })
 
 test('add-on 4: an image LayerFS refused to remove is no longer checked or offered', () => {
@@ -430,8 +356,8 @@ test('B2 #2: dsh\'s own mounted Workspace is listed with what mounts the project
     { ws: 'dsh-f5d2:main', branch: 'dsh.f5d2', project: 's/p' }, { ws: 'dsh-f5d2:work', branch: 'side', project: 's/p' },
   ] }], {}, 's/p')
   assert.deepEqual(places[0].workspaces.map((w) => [w.id, w.session]), [['dsh-f5d2:work', false], ['dsh-f5d2:main', true]])
-  assert.match(src('src/client/views/SandboxView.tsx'), /ws\.session \? t\('sessionWorkspaceNote'\) : t\('wsNoCommands'\)/)
-  assert.ok(M.viewsLocales.zh.sessionWorkspaceNote)
+  // the Workspaces tabs leave it out: it only records checkpoints, and its Sandbox goes with it when nothing else is there
+  assert.match(src('src/client/views/SandboxView.tsx'), /workspaces: p\.workspaces\.filter\(\(ws\) => !ws\.session\) \}\)\)\.filter\(\(p\) => keepEmpty \|\| p\.workspaces\.length > 0\)/)
 })
 
 test('B2 #3: the Trajectory counts every version the session made, its turn checkpoints and unlinked tool commits too', () => {
@@ -502,7 +428,6 @@ test('B2 #7: no removed project as the composer default; what each checkpoint co
   assert.equal(M.staleDefault({ project: null }, rows), false)
   assert.ok(M.storageLocales.en.colCheckpointsTitle && M.storageLocales.zh.colCheckpointsTitle)
   assert.match(M.filesEn.files_checkpointCount, /forked/)
-  assert.match(src('src/client/storage/ProjectPage.tsx'), /title=\{t\('colCheckpointsTitle'\)\}/)
   // the row's Archive sends sessions.archive with its own id (driven in test/ui-pass-u11.test.mjs FAIL 2)
   assert.ok(M.listLocales.zh.archiveSession.includes('{session}'))
   const host = src('src/host/sessions/index.ts')

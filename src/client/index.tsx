@@ -1,7 +1,7 @@
 /**
  * dsh-layerfs, browser half: mounts the `layerfs` Remote namespace, opens the
  * host event stream, and contributes the sidebar's one LayerFS row and the
- * Center page it opens (machines, Stores, projects, backups, and the Health
+ * Center page it opens (machines, Stores, projects, and the Health
  * and Logs pages under Center's bar), the Projects views, the
  * conversation views and the New Session project control through DSH's slots.
  */
@@ -28,10 +28,13 @@ import './ui/responsive.css'
 // Motion scale: the curves and durations of continuous transitions (ui/motion.css, ui/flip.ts).
 import './ui/motion.css'
 import './ui/radius.module.css'
+import { installFocusReturn } from './ui/focus-return.ts'
 
 export const inject = ['slots', 'locale', 'remote', 'layout']
 
 export function apply(ctx: any): void {
+  // a dialog opened from a menu item gives focus back to the menu's button when it closes
+  if (typeof document !== 'undefined') installFocusReturn()
   ctx.effect(() => ctx.locale.register(NS, locales), 'dsh-layerfs: locale')
   ctx.effect(() => ctx.locale.register(DOCTOR_NS, doctorLocales), 'dsh-layerfs: doctor locale')
   // times, dates and memoized views follow the active locale (ui/locale-sync.ts)
@@ -80,5 +83,5 @@ export function apply(ctx: any): void {
   registerSession(ctx, api)
   registerPicker(ctx, api)
   registerHero(ctx, api)
-  registerViews(ctx, api)
+  registerViews(ctx, api, machines)
 }

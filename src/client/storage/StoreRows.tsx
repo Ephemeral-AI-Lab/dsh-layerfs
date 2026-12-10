@@ -8,11 +8,8 @@
  * Glyphs keep their brand colours; a state dot sits on a glyph's corner.
  *
  *   SQLite row      projects · its one machine (or the running operation) ·
- *                   size · backups (one icon per bucket provider, with a
- *                   count and the worst result's dot; the newest backup, or
- *                   failures); the machine's name opens it. Its Peek: Projects,
- *                   Size, Lives on, Last backup; Projects (Add) and Backups
- *                   (Add bucket; Back up per bucket); Back up, Add project.
+ *                   size; the machine's name opens it. Its Peek: Projects,
+ *                   Size, Lives on; Projects (Add); Add project.
  *   PostgreSQL row  projects · machines (one icon per provider, with a count
  *                   and the worst reach's dot; Attach when none) · address
  *                   (or the host's failure and Edit connection…). Its Peek:
@@ -28,6 +25,7 @@ import { sandboxProjects, sandboxStores } from '../machines/model.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconArchiveOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
+import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { ago, bytes, when } from '../files/format.ts'
@@ -39,10 +37,9 @@ import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
-import { BucketMark, providerWords } from './BucketPage.tsx'
 import { JobLine } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
-import { canAddProject, canUpgrade, cardJob, compactWaitsFor, formatChip, formatTip, formatWords, storeWaitsFor } from './model.ts'
+import { canAddProject, canUpgrade, cardJob, compactWaitsFor, brokenWords, formatChip, formatTip, formatWords, storeTip } from './model.ts'
 import { Peek, PeekChip, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, type PeekFact, type PeekTone } from '../ui/index.tsx'
 import { sandboxRuns } from '../machines/stats.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
@@ -50,7 +47,7 @@ import { StoreGlyph } from './parts.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
 import { runningByProject, type StoreProjectsView } from './store-page.ts'
 import {
-  backupSummary, capped, dotState, LIST_ROWS, linkFailed, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
+  capped, dotState, LIST_ROWS, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
   REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus,
 } from './store-rows.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
@@ -75,7 +72,6 @@ export interface StoreRowsProps {
   actionHost: HTMLSpanElement | null
   onOpenStore: (name: string) => void
   onOpenProject: (key: string) => void
-  onOpenBucket?: ((name: string) => void) | undefined
   onNewStore: () => void
   onConnect: () => void
 }
@@ -83,7 +79,7 @@ export interface StoreRowsProps {
 export function StoreRows(props: StoreRowsProps): ReactNode {
   const { t } = props
   const shown = byActivity(props.stores, s => newest(s.created, s.op?.started, s.postgresql?.passwordChangedAt,
-    s.postgresql?.host?.at, ...s.links.map(link => newest(link.last?.at, link.attempt?.at)),
+    s.postgresql?.host?.at,
     ...props.jobs.filter(job => job.store === s.name).map(job => job.ended ?? job.started),
   ), s => s.name)
   const mem = usePeekMemory('home/stores')
@@ -106,6 +102,7 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
   // rows move only after the user's add or delete (ui/user-flip.ts): the keys are every Store, so the kind tabs alone never move them
   const panel = useRef<HTMLElement>(null)
   const flip = useUserFlip(panel, props.stores.map((s) => s.name), { attr: 'data-store' })
+  const arrived = useArrived(props.stores.map((s) => s.name))
   const actionsFor = (s: StoreRow): StoreActions => {
     const a = props.actionsFor(s)
     return { ...a, remove: () => { flip.expectGone(s.name); a.remove() }, disconnect: () => { flip.expectGone(s.name); a.disconnect() } }
@@ -128,8 +125,8 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
           </div>
           <ul className={css.rows} aria-label={t('ovStores')}>
             {shown.map(s => s.kind === 'postgresql'
-              ? <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} />
-              : <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} />)}
+              ? <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} arrived={arrived.has(s.name)} />
+              : <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} arrived={arrived.has(s.name)} />)}
           </ul>
         </div>
       </section>
@@ -142,7 +139,7 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
 }
 
 /** `open`: its Peek is open; `onToggle` opens or closes it. */
-interface RowProps extends StoreRowsProps { s: StoreRow, open: boolean, onToggle: () => void }
+interface RowProps extends StoreRowsProps { s: StoreRow, open: boolean, onToggle: () => void, /** It arrived after the list first drew: it fades in. */ arrived?: boolean }
 
 /**
  * A row's head, one line, as on the Machines board: the Store's icon with its
@@ -163,6 +160,8 @@ function Head({ s, open, onToggle, icon, cells, menu, onOpen, t }: {
         <button type="button" className={clsx(css.linkPlain, css.name)} data-flip-open={`store:${s.name}`} title={t('openStore', { name: s.name })} onClick={(e) => { stop(e); onOpen() }}>{s.name}</button>
         {/* its format (`--with format`, #804): Outdated or Newer format, "Format 2 · latest 3" as the tip */}
         {chip ? <span data-store-format={s.format?.status}><StateChip tone={chip.tone} label={chip.label} dot title={formatTip(s.format, t) ?? undefined} /></span> : null}
+        {/* a Store that can't be used names its state where its name is, as a machine's row does (a ready one stays quiet) */}
+        {s.state === 'broken' ? <span data-store-state={s.state}><StateChip tone="danger" label={brokenWords(s, t)} title={storeTip(s, t)} /></span> : null}
       </span>
       <div className={css.cells}>{cells}</div>
       <span className={css.menuCell} onClick={stop}>{menu}</span>
@@ -337,7 +336,7 @@ function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): Re
     </>
   )
   return (
-    <li className={css.row} data-store={s.name} data-kind="postgresql" data-host={sum.host.key}>
+    <li className={clsx(css.row, props.arrived && arrivedClass)} data-store={s.name} data-kind="postgresql" data-host={sum.host.key}>
       <Head s={s} open={open} onToggle={onToggle} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
         icon={<StoreIcon kind="postgresql" tone={sum.host.tone} label={hostTip} flip={`store:${s.name}`} />}
         menu={<StoreMenu store={s} on={on} t={t} onOpen={() => props.onOpenStore(s.name)} />} />
@@ -442,9 +441,8 @@ const peekTone = (tone: ReachStatus['tone']): PeekTone => (tone === 'ok' ? 'succ
 const upper = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
 
 /**
- * A Store's Peek (ui/Peek.tsx). SQLite: Projects, Size, Lives on and Last
- * backup as tiles; its Projects (Add) and Backups (Add bucket; Back up per
- * bucket); Back up, Add project, Open →. PostgreSQL: Projects, Machines,
+ * A Store's Peek (ui/Peek.tsx). SQLite: Projects, Size and Lives on as
+ * tiles; its Projects (Add); Add project, Open →. PostgreSQL: Projects, Machines,
  * Address and the host's reach; its Projects (Add) and Machines (reach and
  * its fix, detach ×); Check, Attach machine, Open →.
  */
@@ -574,17 +572,13 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
   const machine = view.machines.find((m) => m.name === s.machine)
   const state = sqliteState(s, machine?.state, job)
   const stateWord = t(state === 'ready' ? 'rowSqliteReady' : state === 'busy' ? 'rowSqliteBusy' : state === 'stopped' ? 'stMachineStopped' : 'rowSqliteAttention')
-  const backups = backupSummary(s, view.buckets)
-  const moveReason = storeWaitsFor(s, t, running)
-  const buckets = [...new Set(s.links.map((l) => l.bucket))]
   return (
     <Peek {...common} icon={<StoreGlyph kind="sqlite" size={20} />} iconTone={state === 'attention' ? 'danger' : upgradable ? 'warning' : state === 'stopped' ? undefined : 'accent'}
       state={<><PeekChip tone={peekTone(sqliteTone(state))} label={upper(stateWord)} dot />{formatChipNode}</>}
       sub={<><MachineGlyph platform={machine?.platform ?? ''} size={12} /><span>{s.machine ?? '?'}</span><span>· {t('sqlite')}</span></>}
       actions={(
         <>
-          <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={on.backup}>{t('addBucket')}</Button>
-          {canAddProject(s) && !running ? <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={on.addProject}>{t('addProject')}</Button> : null}
+          {canAddProject(s) && !running ? <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={on.addProject}>{t('addProject')}</Button> : null}
           {upgradeButton}
           {compactButton}
         </>
@@ -599,9 +593,6 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
         { label: t('tabProjects'), value: projects.toLocaleString() },
         { label: t('colSize'), value: s.size ? bytes(s.size.bytes) : t('sizeUnavailable'), title: s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : t('rowStoreSizeTip') },
         { label: t('pkLivesOn'), value: s.machine ?? '—' },
-        backups.failed
-          ? { label: t('pkLastBackup'), value: t('rowBackupsFailed', { n: backups.failed }), tone: 'danger' }
-          : { label: t('pkLastBackup'), value: backups.last ? ago(backups.last, now, tt) : t('pkNever'), tone: backups.last ? undefined : 'neutral' },
       ]} />
       <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>
         <PeekFacts items={[
@@ -610,34 +601,11 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
             aside: mc?.kind(machine?.platform ?? '') ?? machine?.platform ?? undefined,
           } : null,
           formatFact,
-          {
-            label: t('pkBackedUpTo'), value: buckets[0] ?? t('pkNowhere'), title: buckets.join(', ') || undefined,
-            icon: buckets[0] ? <BucketMark provider={view.buckets.find((b) => b.name === buckets[0])?.provider ?? null} size={13} /> : undefined,
-            onClick: buckets[0] ? () => props.onOpenBucket?.(buckets[0]!) : undefined,
-            aside: buckets.length > 1 ? `+${buckets.length - 1}` : undefined,
-          },
           usedBy,
           created,
         ]} />
       </PeekSection>
       <PeekProjects {...props} action={add(canAddProject(s) && !running)} />
-      <PeekSection title={t('backupsSection')} count={s.links.length} data={{ 'data-peek-list': 'backups' }}
-        action={<PeekLink icon={plusSmall} onClick={on.backup}>{t('addBucket')}</PeekLink>} empty={t('rowNoBuckets')}>
-        {s.links.length ? (
-          <PeekItems>
-            {s.links.map((l) => {
-              const bucket = view.buckets.find((b) => b.name === l.bucket)
-              const failed = linkFailed(l)
-              const when = failed ? t('rowAttemptFailed') : l.last?.at ? ago(l.last.at, now, tt) : t('rowNeverBackedUp')
-              return (
-                <PeekItem key={`${l.bucket}/${l.file}`} icon={<BucketMark provider={bucket?.provider ?? null} size={14} />} name={l.bucket}
-                  title={`${l.bucket}/${l.file}`} meta={<span className={css.lineState} data-tone={failed ? 'danger' : undefined}>{when}</span>}
-                  trailing={<button type="button" className={css.link} disabled={!!moveReason} title={moveReason ?? undefined} onClick={() => on.backupTo(l)}>{t('rowBackUp')}</button>} />
-              )
-            })}
-          </PeekItems>
-        ) : null}
-      </PeekSection>
     </Peek>
   )
 }
@@ -652,7 +620,6 @@ function SqliteRow(props: RowProps): ReactNode {
   const running = !!job && !job.ended
   const machine = view.machines.find((m) => m.name === s.machine)
   const state = sqliteState(s, machine?.state, job)
-  const backups = backupSummary(s, view.buckets)
   const projects = s.projectsCount ?? s.projects.length
   const tt = t as Translate
   const place = s.machine ?? '?'
@@ -667,23 +634,6 @@ function SqliteRow(props: RowProps): ReactNode {
       {state === 'stopped' ? <button type="button" className={css.link} aria-label={t('startMachine', { machine: place })} onClick={(e) => { stop(e); on.start() }}>{t('rowStart')}</button> : null}
     </span>
   )
-  // each linked bucket: its provider, and whether its last backup failed, worked or never ran
-  const members: GroupMember[] = s.links.map((l) => {
-    const failed = linkFailed(l)
-    return {
-      name: l.bucket, provider: view.buckets.find((b) => b.name === l.bucket)?.provider ?? '',
-      tone: failed ? 'danger' : l.last?.at ? 'ok' : 'idle',
-      words: failed ? t('rowAttemptFailed') : l.last?.at ? ago(l.last.at, now, tt) : t('rowNeverBackedUp'),
-    }
-  })
-  const backupCell = backups.buckets ? (
-    <span className={css.backups}>
-      <ProviderIcons groups={providerGroups(members)} glyph={(p) => <BucketMark provider={p || null} size={13} />}
-        label={members.map((m) => `${m.name} (${providerWords(m.provider || null, t)}): ${m.words}`).join(', ')} />
-      {backups.failed ? <span className={css.word} data-tone="danger">{t('rowBackupsFailed', { n: backups.failed })}</span>
-        : <span className={css.when} title={backups.last ? t('rowLastBackup', { when: ago(backups.last, now, tt) }) : undefined}>{backups.last ? ago(backups.last, now, tt) : t('rowNeverBackedUp')}</span>}
-    </span>
-  ) : <span className={css.muted}>{t('rowNotBackedUp')}</span>
   const count = <CountCell n={projects} words={t(projects === 1 ? 'msProjectOne' : 'msProjectCount', { n: projects })} />
   const cells = running && job ? (
     <>
@@ -697,14 +647,14 @@ function SqliteRow(props: RowProps): ReactNode {
       <span className={clsx(css.cell, css.cellNum)} data-cell="size" title={s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : t('rowStoreSizeTip')}>
         {s.size ? bytes(s.size.bytes) : t('sizeUnavailable')}
       </span>
-      <span className={css.cell} data-cell="backups">{backupCell}</span>
+      <span className={css.cell} data-cell="details" aria-hidden="true" />
     </>
   )
   return (
-    <li className={css.row} data-store={s.name} data-kind="sqlite" data-state={state}>
+    <li className={clsx(css.row, props.arrived && arrivedClass)} data-store={s.name} data-kind="sqlite" data-state={state}>
       <Head s={s} open={open} onToggle={onToggle} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
         icon={<StoreIcon kind="sqlite" tone={tone} label={stateWord} flip={`store:${s.name}`} />}
-        menu={<StoreMenu store={s} on={on} t={t} runningJob={running} onOpen={() => props.onOpenStore(s.name)} withRestore />} />
+        menu={<StoreMenu store={s} on={on} t={t} runningJob={running} onOpen={() => props.onOpenStore(s.name)} />} />
     </li>
   )
 }

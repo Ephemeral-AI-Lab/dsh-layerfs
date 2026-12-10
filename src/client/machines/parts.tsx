@@ -5,13 +5,14 @@
  * dialogs, and the startup progress of a create or start.
  */
 import { useContext, useEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react'
-import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { ConfirmDialog, CopyLine, Field, FixAction, FixContext, MoreMenu, Refusal, StateChip, Contained, touchField, usePressGuard } from '../ui/index.tsx'
 import { runnableFix } from '../../shared/doctor.ts'
 import { useMachinesContext } from './context.tsx'
 import type { MachineAction } from './controller.ts'
 import { PowerGlyph } from './icons.tsx'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import type { MachinesKey } from './locale.ts'
 import { BUILT_IN, confirmsStart, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, otherBuildOf, powerOf, stageWords, startBuildBody, startBuildWhich, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
 import { chipOpWords } from './notices.ts'
@@ -358,7 +359,7 @@ function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose:
     } catch (e) { setError(e) }
   }
   return (
-    <Modal open onClose={() => { if (pending === null) onClose() }} title={t('settingsTitle')} closeLabel={t('close')} className={css.dialog}
+    <DialogFrame onClose={() => { if (pending === null) onClose() }} title={t('settingsTitle')} purpose={t('settingsPurpose', { name: m.name })} icon={<IconSettingsOutlineRegular size={16} />} tone="neutral" busy={pending !== null} closeLabel={t('close')} className={css.dialog}
       footer={(
         <>
           <Button variant="outline" disabled={pending !== null} onClick={onClose}>{t('cancel')}</Button>
@@ -380,7 +381,7 @@ function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose:
         )}
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}
       </form>
-    </Modal>
+    </DialogFrame>
   )
 }
 
@@ -433,7 +434,7 @@ function SocketChoices({ setting, value, onChange, disabled }: { setting: Socket
 
 /** Remove a VM and its disk; LayerFS's refusal shows in the dialog, where it was asked. */
 function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run, onRemoved?: () => void }): ReactNode {
-  const { t, refusal, useMachines, closeSandbox, removeStore } = useMachinesContext()
+  const { t, refusal, useMachines, closeSandbox, removeStore, notify } = useMachinesContext()
   const data = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data : null))
   // LayerFS's own fix `machine remove <m>` (a record with no vm_name): only the record goes, so nothing it holds is closed first
   const recordOnly = fixAction(m)?.kind === 'remove'
@@ -451,7 +452,8 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
       title={t('removeTitle', { name: m.name })}
       body={recordOnly ? (m.stores.length ? t('removeRecordHeldBody', { name: m.name, stores: m.stores.join(', ') }) : t('removeRecordBody', { name: m.name })) : occupied ? t('removeHeldBody', { name: m.name }) : t('removeBody')}
       action={step ?? (occupied ? t('removeEverything') : t('removeAction'))}
-      name={occupied ? m.name : undefined}
+      // a VM goes with its disk: typed name, as a Store's Remove asks (a record-only remove deletes nothing)
+      name={occupied || !recordOnly ? m.name : undefined}
       labels={{ cancel: t('cancel'), close: t('close'), typeToConfirm: t('removeTypeName', { name: m.name }), refusal }}
       run={async () => {
         setFailedStep(null)
@@ -460,8 +462,8 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
           // in order: the Sandboxes (forced: a dead daemon cannot close cleanly), the Stores, then the machine
           for (const box of held.sandboxes) { at = t('removeStepSandbox', { name: box.name }); setStep(at); await closeSandbox(box.name, true) }
           for (const store of held.stores) { at = t('removeStepStore', { name: store.name }); setStep(at); await removeStore(store.name) }
-          at = null; setStep(null)
-          if (await run('remove', { kind: 'remove', name: m.name }, { rethrow: true })) onRemoved?.()
+          at = null; setStep(t('removingMachine', { name: m.name }))
+          if (await run('remove', { kind: 'remove', name: m.name }, { rethrow: true })) { notify?.(t('toastMachineRemoved', { name: m.name })); onRemoved?.() }
         } catch (e) {
           if (at) setFailedStep(at)
           throw e

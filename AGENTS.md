@@ -97,6 +97,10 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 - On 3080, name everything you create with a prefix unique to you (Stores,
   projects, sessions, machines), remove only your own when done, and leave the
   LayerFS home alone.
+- Kept example (owner, 2026-12-10; never remove): Store `hostmode-demo`, project
+  `hostmode-demo/notes` mounted in host mode as `host:hostmode-demo-notes` (Branch
+  `on-host`) and in Sandbox `hostmode-demo-box` as `hostmode-demo-box:notes` (Branch
+  `in-sandbox`): one project in both modes, for the Sandbox list's Host mode tag.
 - The 3080 page needs its authenticated URL: pass it to `tools/shot.mjs <url>` /
   `openDev({ url })`; do not write the token into tracked files or chat.
 
@@ -148,6 +152,11 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
     `session/` only marks project rows (there is no LayerFS side panel).
     Add-workspace flows are stock DSH folder picking.
 - `src/shared/remote-spec.ts` Remote descriptors shared by both faces.
+- Backups to buckets are turned off: no UI for buckets, backups or restores; their routes
+  (`/api/buckets…`, `/api/stores/:id/backup`, `/api/storage/check`) and a bucket doctor answer
+  410 `Unsupported` (`backupsOff`, `routes/util.ts`); kept backup/restore job records stay on disk,
+  never shown (`backupJob`, `routes/jobs.ts`). The SDK's backup calls, CLI lanes, call words and
+  `backup connect` secret redaction stay (other LayerFS clients still back up). docs/specs/homes.md §5.
 
 ## Commands
 

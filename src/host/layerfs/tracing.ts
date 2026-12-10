@@ -491,6 +491,8 @@ export interface ManagedCliOptions {
   root: string; cli: string; home: string; cacheHome?: string | null
   /** `<state>/trace/outputs`: a tagged call's output goes to its `raw/`; without it outputs are not kept. */
   outputs?: string | null
+  /** `<state>/trace/broker`: the calls the host makes for agents (broker.ts); without it none are handed over. */
+  broker?: string | null
 }
 
 /**
@@ -515,7 +517,8 @@ export function managedCli(options: ManagedCliOptions): string {
   const outputs = options.outputs ?? null
   mkdirSync(join(options.root, 'bin'), { recursive: true })
   if (outputs) mkdirSync(outputs, { recursive: true, mode: 0o700 })
-  writeIfChanged(file, nativeWrapper({ cli: options.cli, home: options.home, cacheHome: options.cacheHome ?? null, raw: outputs ? join(outputs, RAW_DIR) : null }))
+  if (options.broker) mkdirSync(options.broker, { recursive: true, mode: 0o700 })
+  writeIfChanged(file, nativeWrapper({ cli: options.cli, home: options.home, cacheHome: options.cacheHome ?? null, raw: outputs ? join(outputs, RAW_DIR) : null, broker: options.broker ?? null }))
   chmodSync(file, 0o700)
   return file
 }
@@ -538,9 +541,12 @@ function writeIfChanged(path: string, text: string): void {
  * and the exit code goes to `.exit` when the call ends (`readRaw`,
  * `compactRaw`). stdin, the exit code and INT/TERM/HUP pass through; a call
  * killed by a signal re-raises it. Usage and help words, `logs` calls and
- * untagged shells run the CLI directly.
+ * untagged shells run the CLI directly. A tagged `sandbox create`,
+ * `sandbox remove` or `workspace mount` is handed to the host (broker.ts),
+ * which can take the home lock the command sandbox cannot; when no host
+ * claims it within 5 s the CLI runs here as before.
  */
-export function nativeWrapper(o: { cli: string, home: string, cacheHome: string | null, raw: string | null }): string {
+export function nativeWrapper(o: { cli: string, home: string, cacheHome: string | null, raw: string | null, broker?: string | null }): string {
   return [
     '#!/bin/bash',
     '# dsh-layerfs managed LayerFS CLI. Generated; do not edit.',
@@ -565,6 +571,21 @@ export function nativeWrapper(o: { cli: string, home: string, cacheHome: string 
     'room=$((128 - ${#step} - 1)); [ "$room" -gt 32 ] && room=32',
     '[ "$room" -ge 8 ] && [ ${#id} -ge 8 ] || exec "$cli" "$@"',
     'export LAYERFS_LOGS_TAG="$step:${id:0:$room}"',
+    `broker=${shellQuote(o.broker ?? '')}`,
+    'if [ -n "$broker" ] && [ -d "$broker" ] && { [ "$1 $2" = "sandbox create" ] || [ "$1 $2" = "sandbox remove" ] || [ "$1 $2" = "workspace mount" ]; }; then',
+    '  req="$broker/${LAYERFS_LOGS_TAG//[^A-Za-z0-9._-]/_}"',
+    '  if printf \'%s\\0\' "$@" > "$req.args" && printf \'%s\' "$LAYERFS_LOGS_TAG" > "$req.tag" && printf \'%s\' "$caller" > "$req.caller" && : > "$req.ready"; then',
+    '    n=0; while [ ! -e "$req.taken" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done',
+    '    if [ -e "$req.taken" ]; then',
+    '      while [ ! -e "$req.code" ]; do sleep 0.2; done',
+    '      code=$(cat "$req.code"); cat "$req.out" 2>/dev/null; cat "$req.err" >&2 2>/dev/null',
+    '      if [ -n "$raw" ] && { [ -d "$raw" ] || mkdir -p "$raw" 2>/dev/null; }; then o="$raw/${LAYERFS_LOGS_TAG//[^A-Za-z0-9._-]/_}"; { printf \'%s\\n\' "$LAYERFS_LOGS_TAG" > "$o.tag"; cp "$req.out" "$o.out"; cp "$req.err" "$o.err"; printf \'%s\\n\' "$code" > "$o.exit"; } 2>/dev/null; fi',
+    '      rm -f "$req".*',
+    '      exit "$code"',
+    '    fi',
+    '    rm -f "$req".*',
+    '  fi',
+    'fi',
     '[ -n "$raw" ] || exec "$cli" "$@"',
     '[ -d "$raw" ] || mkdir -p "$raw" 2>/dev/null || exec "$cli" "$@"',
     'out="$raw/${LAYERFS_LOGS_TAG//[^A-Za-z0-9._-]/_}"',

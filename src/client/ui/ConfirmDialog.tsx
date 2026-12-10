@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Contained, DangerButton, Field, Refusal, StatusDot, toneScope, type RefusalLabels } from './index.tsx'
+import { Button, Checkbox, IconTrashOutlineRegular, IconWarningOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Contained, DangerButton, Field, Refusal, StatusDot, type RefusalLabels } from './index.tsx'
+import { DialogFrame } from './DialogFrame.tsx'
 import css from './ui.module.css'
 
 export interface ConfirmForce {
@@ -27,6 +28,8 @@ export interface ConfirmDialogProps {
   plain?: boolean | undefined
   steps?: readonly string[] | undefined
   actionFid?: string | undefined
+  /** The head's icon tile; the default is a bin (red) or, for a plain confirm, a caution mark. */
+  icon?: ReactNode
   labels: ConfirmLabels
   run: (force: boolean) => Promise<unknown>
   children?: ReactNode
@@ -34,7 +37,7 @@ export interface ConfirmDialogProps {
 
 /** Shared confirmation dialog in its three forms: typed-name, plain, or red without a name. */
 export function ConfirmDialog({
-  open = true, onClose, title, body, action, name, force, plain, steps, actionFid, labels, run, children,
+  open = true, onClose, title, body, action, name, force, plain, steps, actionFid, icon, labels, run, children,
 }: ConfirmDialogProps): ReactNode {
   const [typed, setTyped] = useState('')
   const [forced, setForced] = useState(false)
@@ -60,14 +63,17 @@ export function ConfirmDialog({
 
   return (
     <Contained>
-      <Modal
+      <DialogFrame
         open={open}
         onClose={() => { if (!busy) onClose() }}
         title={title}
-        description={body}
+        purpose={body}
+        icon={icon ?? (plain ? <IconWarningOutlineRegular size={16} /> : <IconTrashOutlineRegular size={16} />)}
+        tone={plain ? 'warning' : 'danger'}
         closeLabel={labels.close}
-        className={clsx(toneScope, css.confirmModal, busy && css.confirmModalBusy)}
-        contentClassName={css.confirmContent}
+        busy={busy}
+        className={clsx(css.confirmModal, busy && css.confirmModalBusy)}
+        bodyClassName={css.confirmContent}
         footer={(
           <div className={css.confirmFooter}>
             <Button variant="outline" disabled={busy} data-modal-autofocus={!name ? '' : undefined} onClick={onClose}>
@@ -79,20 +85,18 @@ export function ConfirmDialog({
                 disabled={!valid || busy}
                 aria-busy={busy || undefined}
                 data-fid={actionFid}
-                icon={busy ? <StatusDot state="ongoing" size={13} /> : undefined}
                 onClick={() => { void go() }}
               >
-                {on ? force.action : action}
+                <ActionLabel busy={busy} label={on ? force.action : action} />
               </Button>
             ) : (
               <DangerButton
                 disabled={!valid || busy}
                 aria-busy={busy || undefined}
                 data-fid={actionFid}
-                icon={busy ? <StatusDot state="ongoing" size={13} /> : undefined}
                 onClick={() => { void go() }}
               >
-                {on ? force.action : action}
+                <ActionLabel busy={busy} label={on ? force.action : action} />
               </DangerButton>
             )}
           </div>
@@ -126,7 +130,17 @@ export function ConfirmDialog({
             <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
           </form>
         ) : undefined}
-      </Modal>
+      </DialogFrame>
     </Contained>
+  )
+}
+
+/** The action's words; while it runs a spinner joins them in the same box, so the button never changes width. */
+function ActionLabel({ busy, label }: { busy: boolean, label: string }): ReactNode {
+  return (
+    <span className={css.busyLabel}>
+      <span aria-hidden={busy || undefined} data-shown={!busy || undefined}>{label}</span>
+      <span aria-hidden={!busy || undefined} data-shown={busy || undefined}><StatusDot state="ongoing" size={12} />{label}</span>
+    </span>
   )
 }

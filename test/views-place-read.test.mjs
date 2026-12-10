@@ -26,6 +26,9 @@ await build({
   jsx: 'automatic', loader: { '.module.css': 'local-css', '.css': 'css' }, plugins: [miniReact],
 })
 const M = await import(pathToFileURL(join(out, 'place-read.mjs')).href)
+
+/** The Machines share registerViews hands the Workspaces tab (its pane and Mount form read it). */
+const MACHINES = { face: { hooks: {} }, t: (key) => key }
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
 /** The store's coalescing window (500 ms) plus the views' 150 ms settle. */
@@ -72,7 +75,7 @@ const viewRegs = (registrations) => registrations.filter((r) => r.options.name =
 
 test('a failed read keeps the tabs; the next event retries and a "not a project" answer drops them', async () => {
   const h = harness()
-  M.registerViews(h.ctx, h.api)
+  M.registerViews(h.ctx, h.api, MACHINES)
   const header = h.registrations.find((r) => r.options.name === 'conversation.session.header.actions')
   header.options.inject('session-1').report('session-1')
   await wait(SETTLE_MS)

@@ -315,6 +315,18 @@ export function pgStoreOf(s: any) {
  * none), `mounts` each Workspace with its Branch and project (null when not listed), and `project` only an earlier build's single project; `legacy` marks
  * that earlier build's Sandbox, which only Remove clears.
  */
+/**
+ * A machine's Sandbox names trimmed to those the home's Sandbox list holds, when its
+ * name list is complete (LayerFS cuts it at 20, with the count beside); a cut list
+ * is left as it is.
+ */
+export function reconcileSandboxes<M extends { sandboxes: string[], sandboxesCount: number | null }>(m: M, listed: ReadonlySet<string>): M {
+  const complete = m.sandboxesCount == null || m.sandboxesCount === m.sandboxes.length
+  if (!complete) return m
+  const kept = m.sandboxes.filter((b) => listed.has(b))
+  return kept.length === m.sandboxes.length ? m : { ...m, sandboxes: kept, sandboxesCount: kept.length }
+}
+
 export function sandboxOf(b: any, named?: ReadonlyMap<string, string> | null) {
   const name = String(b.sandbox ?? b.name)
   const workspaces = Array.isArray(b.workspaces) ? b.workspaces : null
@@ -571,6 +583,12 @@ export class Machines {
       const name = String(m.machine), probe = probed.get(name)
       return [name, machineLive(name, probe?.got, probe?.error)]
     }))
+    // a machine's Sandbox names from an older probe (taken before a Sandbox was deleted or made)
+    // lose to this read's Sandbox list: a deleted Sandbox stayed on Home as "Unknown · Not listed"
+    // for minutes (verification pass 2026-12-11). Only a complete name list is trimmed.
+    const listedNames = readErrors.sandboxes ? null : new Set(sandboxes.map((b: any) => String(b.name)))
+    const reconciled = listedNames ? machines.map((m: any) => reconcileSandboxes(m, listedNames)) : machines
+    machines.splice(0, machines.length, ...reconciled)
     const stores = listedStores.map(storeOf).filter(Boolean)
     const postgresql = listedStores.map(pgStoreOf).filter(Boolean)
     // features: what the pinned CLI can do (force stop, the image stage and its parts); the page offers only those;

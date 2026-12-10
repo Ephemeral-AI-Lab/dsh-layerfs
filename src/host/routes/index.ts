@@ -12,13 +12,13 @@
  *   machines.ts             /api/machines…, /api/platforms
  *   metrics.ts              the metrics sampler (one machine.stats at a time, an hour in memory) behind /api/metrics
  *   inspect.ts              monitoring reads: /api/machines/:id/log and /files, /api/sandboxes/:name/log and /files (one read per key, last good answer kept)
- *   storage.ts, jobs.ts     /api/storage…, /api/stores…, /api/buckets…, /api/storage-jobs…
+ *   storage.ts, jobs.ts     /api/storage…, /api/stores…, /api/storage-jobs… (/api/buckets… and backups refused: turned off)
  *   doctor.ts               /api/doctor/… (the Doctor page: tree, runs, fixes)
  *   projects.ts             /api/status, /api/projects…, /api/sandboxes…, /api/workspaces…, /api/project-inits…
  *   storage-observations.ts Store statistics journals
  *
  * Storage state lives in the LayerFS home, in client-neutral folders
- * (docs/specs/homes.md §5): buckets are LayerFS's records (`<home>/backup/`),
+ * (docs/specs/homes.md §5): buckets are LayerFS's records (`<home>/backup/`, kept, not shown),
  * storage-jobs.json and doctor-jobs.json are in `<home>/job`, and
  * storage-observations/ and project-storage/ in `<home>/stat`. Entered keys and passwords go to `ctx.layerfs.secrets`
  * (default `<home>/secret`). `ctx.layerfs.state` keeps tmp/sources/.
@@ -26,7 +26,7 @@
  * Events, published with `ctx.layerfs.emit(type, data)`; `data` is Connect's
  * whole HostEvent object (its `type` included), so a client handler written
  * for Connect's event stream takes `event.data` unchanged:
- *   storage-job  { type: 'storage-job', job: StorageJob }  a push/pull/move/backup/restore/compact job moved
+ *   storage-job  { type: 'storage-job', job: StorageJob }  a push/pull/move/compact/upgrade job moved
  *   storage      { type: 'storage' }                       the Storage view changed (read it again)
  *   doctor       { type: 'doctor', id, state }             a Doctor job changed
  *   doctor-run    a DoctorRun (shared/doctor.ts)           a doctor call of the Doctor page moved (progress, answer, failure)

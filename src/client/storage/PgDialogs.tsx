@@ -23,7 +23,8 @@
  * goes to LayerFS on stdin.
  */
 import { useState, type ReactNode } from 'react'
-import { Button, Checkbox, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, IconLinkOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DialogSection } from '../ui/DialogFrame.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useMachinesMaybe } from '../machines/context.tsx'
 import { MachineGlyph } from '../machines/icons.tsx'
@@ -41,7 +42,7 @@ const NAME = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/
 type ConnectError = { field: 'address' | 'password' | 'name' | null, line: string, detail: string }
 
 /** A refused connect as one line: the label its connection step maps to (never LayerFS's words, which stay the title). */
-export function connectError(error: unknown, t: StorageT, name: string): ConnectError {
+export function connectError(error: unknown, t: StorageT, name: string, taken?: ReadonlySet<string>): ConnectError {
   const e = error as { code?: unknown, message?: unknown, fix?: unknown, detail?: any } | null
   const code = typeof e?.code === 'string' ? e.code : ''
   const message = typeof e?.message === 'string' ? e.message : String(error ?? '')
@@ -49,7 +50,7 @@ export function connectError(error: unknown, t: StorageT, name: string): Connect
   const step = typeof e?.detail?.step === 'string' ? e.detail.step : null
   // a changed connection an attached machine would lose names those machines
   const lost: string[] = Array.isArray(e?.detail?.machines) ? e.detail.machines.filter((m: any) => m?.ok === false && typeof m.machine === 'string').map((m: any) => m.machine) : []
-  const f = connectFailure(code, step)
+  const f = connectFailure(code, step, !taken || taken.has(name))
   return { field: f.field, line: t(f.key, { name, machines: listWords(lost) }), detail }
 }
 
@@ -66,14 +67,20 @@ export function ConnectDialog({ api, t, view, onClose, done, onConnected }: {
   const nameError = !name ? null : !NAME.test(name) ? t('storeNameHint') : taken.has(name) ? t('cdNameTaken', { name }) : null
   const login = urlHasLogin(url)
   const valid = !!name && !!url.trim() && !!user.trim() && !!password && !nameError && !login
+  // the disabled Connect says what is still needed, as New Store does (2026-12-11)
+  const missing = [!name ? t('pgName') : null, !url.trim() ? t('pgAddress') : null, !user.trim() ? t('pgUser') : null, !password ? t('pgPasswordValue') : null].filter(Boolean)
+  const hint = missing.length ? t('stillNeeded', { what: missing.join(', ') }) : undefined
   return (
-    <FormModal open onClose={onClose} t={t} title={t('connectDatabase')} action={t('pgConnect')} valid={valid} busyHint={t('pgConnecting')}
-      renderError={(e) => connectError(e, t, name)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, name))}
+    <FormModal open onClose={onClose} t={t} title={t('connectDatabase')} description={t('dlgConnectPurpose')} icon={<StoreGlyph kind="postgresql" size={16} mono />}
+      action={t('pgConnect')} busyAction={t('busyConnecting')} valid={valid} hint={hint} busyHint={t('pgConnecting')}
+      renderError={(e) => connectError(e, t, name, taken)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, name, taken))}
       submit={() => api.call('POST', '/api/stores/postgresql', { name, url: url.trim(), user: user.trim(), passwordValue: password }).then(() => { done(); onConnected?.(name) })}>
       <TextField label={t('pgName')} value={name} onChange={setName} error={nameError} invalid={failed?.field === 'name'} autoFocus mono />
-      <AddressField t={t} url={url} onChange={setUrl} login={login} refused={failed?.field === 'address'} />
-      <TextField label={t('pgUser')} value={user} onChange={setUser} mono />
-      <PasswordField t={t} value={password} onChange={setPassword} refused={failed?.field === 'password'} />
+      <DialogSection title={t('dlgSectionConnection')}>
+        <AddressField t={t} url={url} onChange={setUrl} login={login} refused={failed?.field === 'address'} />
+        <TextField label={t('pgUser')} value={user} onChange={setUser} mono />
+        <PasswordField t={t} value={password} onChange={setPassword} refused={failed?.field === 'password'} />
+      </DialogSection>
     </FormModal>
   )
 }
@@ -193,14 +200,16 @@ export function EditConnectionDialog({ api, t, view, store, onClose, done }: {
   ]
   const hint = lost.length ? t('pgTestLoses', { machines: listWords(lost) }) : test && !current ? t('pgTestStale') : recheckLine(s, t)
   return (
-    <FormModal open onClose={onClose} t={t} title={t('pgEditTitle')} description={store} action={t('pgSaveAndCheck')} valid={any && !login && !!url.trim() && !testing && !lost.length && !hereFailed}
+    <FormModal open onClose={onClose} t={t} title={t('pgEditTitle')} description={t('dlgEditPurpose', { store })} icon={<IconSettingsOutlineRegular size={16} />} action={t('pgSaveAndCheck')} busyAction={t('busySaving')} valid={any && !login && !!url.trim() && !testing && !lost.length && !hereFailed}
       hint={hint} busyHint={t('pgChecking')}
       renderError={(e) => connectError(e, t, store)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, store))}
       submit={() => api.call('POST', `/api/stores/${enc(store)}/connection`, body).then(done)}>
-      <AddressField t={t} url={url} onChange={setUrl} login={login} refused={failed?.field === 'address'} />
-      <TextField label={t('pgUser')} value={user} onChange={setUser} mono />
-      <PasswordField t={t} value={password} onChange={setPassword} placeholder={s.postgresql?.passwordSaved === false ? undefined : t('pgPasswordKeep')}
-        refused={failed?.field === 'password'} />
+      <DialogSection title={t('dlgSectionConnection')}>
+        <AddressField t={t} url={url} onChange={setUrl} login={login} refused={failed?.field === 'address'} />
+        <TextField label={t('pgUser')} value={user} onChange={setUser} mono />
+        <PasswordField t={t} value={password} onChange={setPassword} placeholder={s.postgresql?.passwordSaved === false ? undefined : t('pgPasswordKeep')}
+          refused={failed?.field === 'password'} />
+      </DialogSection>
       <section className={css.testBox} aria-label={t('pgTestTitle')}>
         <div className={css.testHead}>
           <span className={css.testTitle}>{t('pgTestTitle')}</span>
@@ -357,7 +366,7 @@ export function AttachPicker({ api, t, view, store, machine, onClose, done }: {
     ) : <p className={css.empty}>{query ? t('pickNoMatch') : t('pickNoStores')}</p>
   }
   return (
-    <FormModal open onClose={onClose} t={t} title={s ? t('pickTitleStore') : t('pickTitleMachine')} description={s ? s.name : machine} action={t('pickAttach')} valid={chosen.size > 0 && !busy.size} keepOpen
+    <FormModal open onClose={onClose} t={t} title={s ? t('pickTitleStore') : t('pickTitleMachine')} description={s ? s.name : machine} icon={<IconLinkOutlineRegular size={16} />} wide action={t('pickAttach')} valid={chosen.size > 0 && !busy.size} keepOpen
       hint={chosen.size ? t('pickSelected', { n: chosen.size }) : t('pickTestHint')} busyHint={t('pgChecking')} submit={run}>
       {notice}
       {count >= SEARCH_FROM ? (

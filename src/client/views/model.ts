@@ -527,7 +527,7 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
   flat.forEach(({ agent, line }, index) => {
     const method = methodOf(line.argv)
     const target = targetsOf(line.argv)
-    const execWs = method === 'workspace.exec' ? target.ws : undefined
+    const execWs = method === 'workspace.exec' ? target.ws ?? line.workspace : undefined
     // dsh's own Workspace stays off the map: its calls (checkpoint Commits) land on its Sandbox and the session Branch.
     if (isSessionWorkspace(target.ws)) {
       if (!target.branch && binding && binding.ws === target.ws && binding.branch) target.branch = binding.branch
@@ -843,6 +843,27 @@ function topLevelAnd(line: string): string[] {
 }
 
 /** The command words of a logged `workspace exec`, or null when the log redacted them. */
+/**
+ * A shell tool's result as DSH's bash tool words it: what it printed, a
+ * `[stderr]` line before the error stream, `[sandbox: …]` lines (the first
+ * says what the sandbox refused; the rest tell the model how to retry) and
+ * `[exit code: N]`. Text with none of these is all output.
+ */
+export function toolResult(text: string): { stdout: string, stderr: string, exit: number | undefined, sandbox: string | null } {
+  const out: string[] = [], err: string[] = []
+  let exit: number | undefined, sandbox: string | null = null, inErr = false
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (trimmed === '[stderr]') { inErr = true; continue }
+    const code = /^\[exit code: (-?\d+)\]$/.exec(trimmed)
+    if (code) { exit = Number(code[1]); continue }
+    const hint = /^\[sandbox: (.*)\]$/.exec(trimmed)
+    if (hint) { sandbox ??= hint[1]!; continue }
+    ;(inErr ? err : out).push(line)
+  }
+  return { stdout: out.join('\n').trim(), stderr: err.join('\n').trim(), exit, sandbox }
+}
+
 export function execWords(argv: readonly string[]): string | null {
   const words = argv.slice(3).filter((w) => w !== '--' && w !== '--stream')
   return words.length && !words.some((w) => w.startsWith('<')) ? words.join(' ') : null

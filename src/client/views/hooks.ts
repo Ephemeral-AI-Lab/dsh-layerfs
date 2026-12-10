@@ -26,6 +26,12 @@ export function useSessionRows(source: SessionsSource | undefined): { byId: Reco
   return { byId, title, label }
 }
 
+/** A session's name for the author it made Commits as: a subagent's label, else its title. */
+export function useSessionName(source: SessionsSource | undefined): (id: string) => string | undefined {
+  const { title, label } = useSessionRows(source)
+  return useCallback((id: string) => label(id) ?? title(id), [title, label])
+}
+
 /** What `session.state` answers, as far as the views read it. */
 export interface SessionStateView {
   sessionId: string

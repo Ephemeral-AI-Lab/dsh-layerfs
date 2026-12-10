@@ -190,32 +190,20 @@ test('storage view: a Store with more than 20 projects lists every name by proje
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('storage view distinguishes a refused bucket inventory from confirmed removal', async () => {
-  let buckets = [{ bucket: 'unlinked', provider: 'minio' }]
-  let offline = false
+test('backups are turned off: the view carries no buckets or backup links and reads no home tree for them', async () => {
+  const homeReads = []
   const { http, root } = fakeGroups({
     ...base,
-    home: { get: async () => {
-      if (offline) throw new Refusal('Busy', 'home tree is busy')
-      return { tree: { buckets } }
-    } },
+    home: { get: async (o = {}) => { homeReads.push(o.with ?? []); return { tree: { buckets: [{ bucket: 'r2b', provider: 'r2' }] } } } },
+    store: { ...base.store, list: async () => ({ items: [{ store: 's1', machine: 'macos-host', engine: 'sqlite', projects: ['p'], state: 'ready', size: 105, backups: [{ bucket: 'r2b', file: 's1', last: { call: 'create', ended_at: '2026-01-01T00:00:00Z', size: 10 } }] }] }) },
   })
   try {
-    const initial = await http('GET', '/api/storage')
-    assert.equal(initial.body.bucketInventoryComplete, true)
-    assert.deepEqual(initial.body.buckets.map((bucket) => bucket.name), ['unlinked'])
-
-    offline = true
-    const refused = await http('GET', '/api/storage')
-    assert.equal(refused.status, 200)
-    assert.equal(refused.body.bucketInventoryComplete, false)
-    assert.deepEqual(refused.body.buckets, [])
-
-    offline = false
-    buckets = []
-    const removed = await http('GET', '/api/storage')
-    assert.equal(removed.body.bucketInventoryComplete, true)
-    assert.deepEqual(removed.body.buckets, [])
+    const view = await http('GET', '/api/storage')
+    assert.equal(view.status, 200)
+    assert.equal('buckets' in view.body, false)
+    assert.equal('bucketInventoryComplete' in view.body, false)
+    assert.equal('links' in view.body.stores[0], false, 'a Store row names no backup link')
+    assert.ok(!homeReads.some((w) => w.includes('tree')), 'no home tree read for buckets')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
@@ -244,7 +232,8 @@ test('store projects: every project with its ledger, newest Commit and main file
         const all = [{ project: 's1/web', store: 's1', created_at: new Date(1000).toISOString() }, { project: 's1/docs', store: 's1', created_at: new Date(1000).toISOString() }]
         return o.cursor ? { items: [all[1]], next_cursor: null } : { items: [all[0]], next_cursor: 'c1' }
       },
-      stats: async (key) => ({ file_count: key === 's1/web' ? 40 : 10001, partial: key !== 's1/web' }),
+      // `size`: main's raw bytes, the row's Size while no packed bytes are counted (UI pass 2026-12-10 B)
+      stats: async (key) => ({ file_count: key === 's1/web' ? 40 : 10001, partial: key !== 's1/web', ...(key === 's1/web' ? { size: 612000 } : {}) }),
     },
     branch: {
       get: async () => ({ commit: head }),
@@ -257,13 +246,54 @@ test('store projects: every project with its ledger, newest Commit and main file
     assert.equal(a.status, 200)
     assert.equal(a.body.store, 's1')
     assert.deepEqual(a.body.projects.map((p) => p.name), ['docs', 'web'], 'both pages, sorted')
-    assert.deepEqual(a.body.projects.map((p) => p.files), [{ files: 10001, complete: false }, { files: 40, complete: true }])
+    assert.deepEqual(a.body.projects.map((p) => p.files), [{ files: 10001, bytes: null, complete: false }, { files: 40, bytes: 612000, complete: true }])
     assert.equal(a.body.projects[0].created, 1000)
     await http('GET', '/api/stores/s1/projects')
     assert.equal(calls.filter((c) => c === 'project.stats').length, 2, 'an unchanged head walks no tree again')
     head = 'h2'
     await http('GET', '/api/stores/s1/projects')
     assert.equal(calls.filter((c) => c === 'project.stats').length, 4, 'a new head is walked once per project')
+    await groups.projects.close()
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('store projects: an unreachable Store is checked once per listing, not read per project', async () => {
+  let state = 'broken'
+  const { http, calls, groups, root } = fakeGroups({
+    ...base,
+    store: { ...base.store, get: async (_name, o) => (o?.with?.includes('live') ? { store: 's1', state, reason: 'unreachable' } : { store: 's1' }) },
+    project: {
+      list: async () => ({ items: ['a', 'b', 'c'].map((n) => ({ project: `s1/${n}`, store: 's1', created_at: new Date(1000).toISOString() })), next_cursor: null }),
+      stats: async () => { if (state !== 'ok') throw Object.assign(new Error('unreachable'), { code: 'Unavailable' }); return { file_count: 1 } },
+    },
+    branch: {
+      get: async () => { if (state !== 'ok') throw Object.assign(new Error('unreachable'), { code: 'Unavailable' }); return { commit: 'h1' } },
+      list: async () => { if (state !== 'ok') throw Object.assign(new Error('unreachable'), { code: 'Unavailable' }); return { items: [] } },
+    },
+    commit: { list: async () => ({ items: [] }) },
+  })
+  const reads = () => calls.filter((c) => c === 'branch.list' || c === 'branch.get' || c === 'project.stats').length
+  try {
+    await http('GET', '/api/stores/s1/projects')
+    for (const k of ['s1/a', 's1/b', 's1/c']) await groups.projects.storageLedgers.settle(k, 1000)
+    const first = reads()
+    // the ledgers' failures are known now: one live check stands for every project
+    const b = await http('GET', '/api/stores/s1/projects')
+    assert.equal(b.status, 200)
+    assert.ok(b.body.projects.every((p) => p.error?.code === 'Unavailable' && p.files === null), 'each row says the Store is down')
+    const c = await http('GET', '/api/stores/s1/projects')
+    assert.equal(c.body.projects.length, 3)
+    assert.ok(reads() - first <= 3, `at most the first project's reads before the check (${reads() - first})`)
+    const before = reads()
+    await http('GET', '/api/stores/s1/projects')
+    assert.equal(reads(), before, 'a known-down Store reads no project')
+    // back up: the next listing reads the projects again
+    state = 'ok'
+    const lives = calls.filter((c) => c === 'store.get').length
+    const d = await http('GET', '/api/stores/s1/projects')
+    assert.ok(d.body.projects.every((p) => !/can’t be reached/.test(p.error?.message ?? '')), 'no row says the Store is down')
+    assert.ok(reads() > before)
+    assert.equal(calls.filter((c) => c === 'store.get').length - lives, 1, 'one live check per listing')
     await groups.projects.close()
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
@@ -430,75 +460,59 @@ test('postgresql: a Sandbox is made on the machine asked for, else its project\'
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('buckets: the keys go to LayerFS (the secret on stdin), never to a file here; the home\'s buckets come from home get --with tree', async () => {
+test('backups are turned off: every backup route answers 410 Unsupported and makes no backup call, a key included', async () => {
   const seen = []
-  const buckets = []
-  const { http, root } = fakeGroups({
-    ...base,
-    home: { get: async (o = {}) => ({ ...(await base.home.get()), ...(o.with?.includes('tree') ? { tree: { machines: [], stores: [], buckets: buckets.map((b) => ({ ...b })) } } : {}) }) },
-    backup: {
-      // the long form (spec v21): `rotated` when the name is connected at that URL already (the key replaced, links kept)
-      connect: async (name, url, options) => {
-        seen.push(['connect', name, url, options])
-        const had = buckets.some((b) => b.bucket === name)
-        if (!had) buckets.push({ bucket: name, provider: url.startsWith('r2://') ? 'r2' : 'minio' })
-        return options?.detail ? { bucket: name, outcome: had ? 'rotated' : 'connected' } : { ok: true }
-      },
-      disconnect: async (name) => { seen.push(['disconnect', name]); buckets.splice(buckets.findIndex((b) => b.bucket === name), 1); return { ok: true, unlinked: ['s1'] } },
-      list: async () => ({ items: [] }),
-    },
-  })
-  const home = join(root, 'home')
+  const backup = new Proxy({}, { get: (_, call) => async (...args) => { seen.push([call, ...args]); return { ok: true } } })
+  const { http, root } = fakeGroups({ ...base, backup })
   try {
-    const ok = await http('POST', '/api/buckets', { name: 'r2b', provider: 'r2', account: 'a'.repeat(32), bucket: 'bk', accessKey: 'AK', secretKey: 'SK' })
-    assert.equal(ok.status, 200)
-    // `secret_key` is a content option: the seam writes it on stdin (`--key-stdin`), never on argv or disk
-    assert.deepEqual(seen[0], ['connect', 'r2b', `r2://${'a'.repeat(32)}/bk`, { access_key: 'AK', secret_key: 'SK', detail: true }])
-    assert.equal(ok.body.outcome, 'connected', 'the long form\'s outcome comes back with the view')
-    assert.ok(!existsSync(join(home, 'secret')) && !existsSync(join(root, 'secrets')), 'no key file on this host')
-    assert.deepEqual(ok.body.buckets.map((b) => [b.name, b.provider]), [['r2b', 'r2']])
-    assert.ok(!JSON.stringify(ok.body).includes('SK'))
-    // both keys, without spaces, or nothing is sent
-    const before = seen.length
-    assert.equal((await http('POST', '/api/buckets', { name: 'm', provider: 'minio', endpoint: 'http://minio:9000', bucket: 'bk', accessKey: 'AK' })).status, 400)
-    assert.equal((await http('POST', '/api/buckets', { name: 'm', url: 'http://u:p@minio:9000/bk', accessKey: 'AK', secretKey: 'SK' })).status, 400)
-    assert.equal(seen.length, before)
-    // a bucket another client connected shows up: the home's records are LayerFS's
-    buckets.push({ bucket: 'shared', provider: 'minio' })
-    assert.equal((await http('POST', '/api/stores', { name: 'bump' })).status, 200)
-    assert.deepEqual((await http('GET', '/api/storage')).body.buckets.map((b) => [b.name, b.provider]), [['r2b', 'r2'], ['shared', 'minio']])
-    // connecting again at the same URL rotates the key (U10 add-on 3): the answer says so, the page shows "Key replaced; links kept"
-    const again = await http('POST', '/api/buckets', { name: 'r2b', provider: 'r2', account: 'a'.repeat(32), bucket: 'bk', accessKey: 'AK2', secretKey: 'SK2' })
-    assert.equal(again.status, 200)
-    assert.equal(again.body.outcome, 'rotated')
-    assert.ok(!JSON.stringify(again.body).includes('SK2'))
-    // the old key routes are gone: a key changes by connecting again
-    assert.equal((await http('POST', '/api/buckets/r2b/keys', { accessKey: 'AK2', secretKey: 'SK2' })).status, 404)
-    const gone = await http('DELETE', '/api/buckets/r2b')
-    assert.equal(gone.status, 200)
-    assert.deepEqual(gone.body.unlinked, ['s1'])
-    assert.deepEqual(gone.body.view.buckets.map((b) => b.name), ['shared'])
+    for (const [method, path, body] of [
+      ['POST', '/api/buckets', { name: 'r2b', provider: 'r2', account: 'a'.repeat(32), bucket: 'bk', accessKey: 'AK', secretKey: 'SK' }],
+      ['DELETE', '/api/buckets/r2b'],
+      ['GET', '/api/buckets/r2b/files'],
+      ['POST', '/api/buckets/r2b/restore', { store: 'new-one', file: 's1' }],
+      ['POST', '/api/stores/s1/backup', { bucket: 'r2b' }],
+      ['POST', '/api/storage/check', {}],
+    ]) {
+      const answer = await http(method, path, body)
+      assert.equal(answer.status, 410, `${method} ${path}`)
+      assert.equal(answer.body.code, 'Unsupported', `${method} ${path}`)
+      assert.match(answer.body.message, /turned off/)
+      assert.ok(!JSON.stringify(answer.body).includes('SK'))
+    }
+    assert.deepEqual(seen, [], 'no backup call reached LayerFS')
+    assert.equal((await http('GET', '/api/storage')).status, 200, 'the rest of Storage still answers')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-test('RV4 NOTE 6: a connect that succeeds clears the bucket\'s remembered "key refused" without List again', async () => {
-  let refused = true
-  const { http, root } = fakeGroups({
-    ...base,
-    home: { get: async (o = {}) => ({ ...(await base.home.get()), ...(o.with?.includes('tree') ? { tree: { machines: [], stores: [], buckets: [{ bucket: 'bk', provider: 'minio', url: 'http://minio:9000/bk' }] } } : {}) }) },
-    backup: {
-      connect: async (name, url, options) => { refused = false; return options?.detail ? { bucket: name, outcome: 'rotated' } : { ok: true } },
-      list: async () => { if (refused) throw new Refusal('refused', 'the access key was refused'); return { items: [] } },
-    },
-  })
+test('backup and restore job records kept from before stay on disk as they are, and are neither shown nor acted on', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-routes-root-'))
+  const jobs = join(root, 'home', 'job')
+  mkdirSync(jobs, { recursive: true, mode: 0o700 })
+  const record = (id, kind, extra = {}) => ({ id, kind, store: 's1', target: kind === 'push' ? 'lima1' : 'r2b', from: null, file: null, started: 1, ended: 2, half: null, phase: null, phases: [], outcome: 'succeeded', pid: null, observation: null, summary: null, done: null, total: null, error: null, result: null, ...extra })
+  const kept = [record('b-1', 'backup'), record('r-1', 'restore', { ended: null, outcome: null }), record('p-1', 'push')]
+  writeFileSync(join(jobs, 'storage-jobs.json'), JSON.stringify(kept))
+  const seen = []
+  const { lfs } = fakeLfs({ ...base, backup: new Proxy({}, { get: (_, call) => async () => { seen.push(call); return {} } }) })
+  const t = testHost({ lfs, root, home: join(root, 'home'), discovery })
+  const groups = R.createGroups(t.host, async () => ({ ok: true, version: '2.0.0-test' }))
+  const http = (method, path, body) => R.handle(groups, { method, path, body })
   try {
-    assert.equal((await http('GET', '/api/buckets/bk/files')).body.error.code, 'refused')
-    assert.equal((await http('GET', '/api/storage')).body.buckets.find((b) => b.name === 'bk').error.code, 'refused', 'remembered')
-    const again = await http('POST', '/api/buckets', { name: 'bk', url: 'http://minio:9000/bk', accessKey: 'AK2', secretKey: 'SK2' })
-    assert.equal(again.status, 200)
-    assert.equal(again.body.buckets.find((b) => b.name === 'bk').error, null, 'the connect answers the refusal at once')
-    assert.equal((await http('GET', '/api/storage')).body.buckets.find((b) => b.name === 'bk').error, null)
-  } finally { rmSync(root, { recursive: true, force: true }) }
+    await groups.storage.reconciled
+    const view = await http('GET', '/api/storage')
+    assert.deepEqual(view.body.jobs.map((j) => j.id), ['p-1'], 'only the push shows')
+    for (const id of ['b-1', 'r-1']) {
+      assert.equal((await http('GET', `/api/storage-jobs/${id}`)).status, 410, id)
+      assert.equal((await http('POST', `/api/storage-jobs/${id}/inspect`)).status, 410, id)
+      assert.equal((await http('POST', `/api/storage-jobs/${id}/retry`)).status, 410, id)
+    }
+    // an unfinished restore record does not hold its Store: a new job on s1 starts
+    assert.equal((await http('POST', '/api/stores/s1/compact')).status, 200)
+    for (let i = 0; i < 200 && !groups.storage.jobList().find((j) => j.kind === 'compact')?.ended; i++) await new Promise((r) => setTimeout(r, 10))
+    assert.ok(groups.storage.jobList().find((j) => j.kind === 'compact')?.ended, 'the compaction ended')
+    const onDisk = JSON.parse(readFileSync(join(jobs, 'storage-jobs.json'), 'utf8'))
+    assert.deepEqual(onDisk.filter((j) => j.kind === 'backup' || j.kind === 'restore'), kept.slice(0, 2), 'kept as they were: not marked, inspected or trimmed')
+    assert.deepEqual(seen, [], 'no backup call (not even the startup reconcile)')
+  } finally { groups.storage.close(); rmSync(root, { recursive: true, force: true }) }
 })
 
 test('RV4 NOTE 5: Inspect reads the record now; a broken listing fixed outside the page does not read broken again', async () => {

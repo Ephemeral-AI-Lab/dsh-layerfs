@@ -1,13 +1,13 @@
 # workspace calls
 
 Part of the `dsh-layerfs` skill. Command examples start with the skill's line
-(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… SB=…`); SDK examples run in a
-script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `SB`.
+(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… M=…`, and `SB` your Sandbox); SDK examples run in a
+script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `M` and `SB` (your Sandbox).
 
 | Call | Command | SDK |
 | --- | --- | --- |
 | list | `layerfs workspace list [--sandbox S] [--limit 100] [--cursor C]` | `workspace.list({ sandbox, limit, cursor })` |
-| mount | `layerfs workspace mount <sandbox> <branch> [--name <name>]` | `workspace.mount(sandbox, branch, { name })` |
+| mount | `layerfs workspace mount <project> <branch> --sandbox <sandbox> [--name <name>]` | `workspace.mount(project, branch, { sandbox, name })` |
 | exec | `layerfs workspace exec <workspace> <command> [--cwd D] [--env K=V]... [--stdin] [--stream] [--progress]` | `workspace.exec(workspace, command, { cwd, env, stdin, stream, stdout, stderr, on_progress })` |
 | cancel | `layerfs workspace cancel <workspace> [--exec E]` | `workspace.cancel(workspace, { exec })` |
 | commit | `layerfs workspace commit <workspace> [-m <msg>] [--expected C] [--force]` | `workspace.commit(workspace, { message, expected, force })` |
@@ -20,16 +20,18 @@ goes **mount, exec, commit, unmount**. Everything a command changes in it is sav
 its Commit and nothing else. (`workspace.exec_cancel` is removed in 2.0 — use
 `workspace.cancel`.)
 
-## dsh's Workspace and yours
+## Your Workspaces
 
-| | dsh's Workspace `$DSH_LAYERFS_WS` (`<sandbox>:main`) | A Workspace you mount |
-| --- | --- | --- |
-| Mounted by | dsh, for the whole session | You, with `workspace mount` |
-| Branch | The session Branch `$B` | `$B`, or any Branch of the project except `main` and other `dsh.…` Branches |
-| Committed by | dsh, to record each checkpoint | You, after the commands that changed files |
-| You may | `status`, nothing else | Every call |
-| Lives | The whole session | One step: unmount it before your turn ends, or it is lost with its changes when the session's Sandbox stops |
-| Sandbox | `$SB` | `$SB`, or a Sandbox you created for more room. At most 16 Workspaces per Sandbox, dsh's included in `$SB` |
+dsh mounts no Workspace for the session: every Workspace is one you (or another agent)
+mounted.
+
+| | A Workspace you mount |
+| --- | --- |
+| Mounted by | You, with `workspace mount` |
+| Branch | `$B`, or any Branch of the project except `main` and other `dsh.…` Branches |
+| Committed by | You, after the commands that changed files: a checkpoint records `$B`'s head, never a Workspace's uncommitted changes |
+| Lives | One step: unmount it before your turn ends |
+| Sandbox | A Sandbox you created (`$SB`). At most 16 Workspaces per Sandbox |
 
 ## Shared rules
 
@@ -60,14 +62,14 @@ The unmount is guaranteed even if the step stops early:
 
 ```bash
 ws=$SB:test-all
-layerfs workspace mount "$SB" "$B" --name test-all >/dev/null || exit 1
+layerfs workspace mount "$P" "$B" --sandbox "$SB" --name test-all >/dev/null || exit 1
 trap 'layerfs workspace unmount "$ws" >/dev/null' EXIT
 layerfs workspace exec "$ws" 'timeout 110 npm test 2>&1' --stream; code=$?
 layerfs workspace commit "$ws" -m "npm test (exit $code)" >/dev/null
 ```
 
 ```js
-const { workspace } = await layerfs.workspace.mount(SB, B, { name: "test-all" });
+const { workspace } = await layerfs.workspace.mount(P, B, { sandbox: SB, name: "test-all" });
 try {
   const run = await layerfs.workspace.exec(workspace, "timeout 110 npm test 2>&1");
   await layerfs.workspace.commit(workspace, { message: `npm test (exit ${run.exit_code})` });
@@ -83,10 +85,10 @@ work is done.
 
 ## `workspace mount`
 
-Mounts the Branch's head as it is now in the named Sandbox. Mount in the session
-Sandbox `$SB` unless it is full. It never starts a Sandbox. `main` is refused
-`InvalidInput`: fork a Branch from it and mount that. `name` is 1 to 63 lowercase
-letters, digits, `_ . -`, unique in the Sandbox while mounted; `main` is dsh's.
+Mounts the Branch's head as it is now in the named Sandbox (`--sandbox "$SB"`, your
+Sandbox). It never starts a Sandbox: create it first ([your Sandbox](../../SKILL.md#your-sandbox)).
+`main` is refused `InvalidInput`: fork a Branch from it and mount that. `name` is 1 to
+63 lowercase letters, digits, `_ . -`, unique in the Sandbox while mounted.
 
 Short answer: `{"workspace":"<sandbox>:<name>","path":"..."}`. Long form (`--detail`)
 adds `outcome: "mounted"`, `branch`, `commit`, `base_layer`, `root`, `id`, `namespace`.

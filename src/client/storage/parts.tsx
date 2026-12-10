@@ -1,7 +1,8 @@
 /** Small pieces Storage's views share: refusal words, the Store glyph, and a form in a DSH modal. */
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { StoreKindGlyph } from '../machines/icons.tsx'
 import { DangerButton, Field, Refusal, type RefusalLabels } from '../ui/index.tsx'
@@ -38,30 +39,14 @@ export function StoreGlyph({ kind, size = 18, mono }: { kind: 'sqlite' | 'postgr
   return <StoreKindGlyph kind={kind} size={size} mono={mono} />
 }
 
-/** A Store's backup mark in the explorer: a small cloud. */
-export function CloudGlyph({ size = 12 }: { size?: number }): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4.6 12.5h7a2.9 2.9 0 0 0 .4-5.77A4 4 0 0 0 4.3 7.6a2.45 2.45 0 0 0 .3 4.9z" />
-    </svg>
-  )
-}
-
-/** A bucket's glyph. */
-export function BucketGlyph({ size = 18 }: { size?: number }): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true">
-      <ellipse cx="8" cy="3.5" rx="5.5" ry="1.5" />
-      <path d="M2.5 3.5l1.3 9.1c.1.8 2 1.4 4.2 1.4s4.1-.6 4.2-1.4l1.3-9.1" />
-    </svg>
-  )
-}
-
 export interface FormModalProps {
   open: boolean
   onClose: () => void
   title: string
-  description?: string | undefined
+  /** One line under the title: what the dialog is for. */
+  description?: ReactNode | undefined
+  /** The head's icon tile (a 16 px glyph). */
+  icon?: ReactNode | undefined
   /** The submit button's words. */
   action: string
   /** Whether the form can be submitted. */
@@ -72,12 +57,16 @@ export interface FormModalProps {
   hint?: string | undefined
   /** What the footer says while the action runs. */
   busyHint?: string | undefined
+  /** The action's words while it runs ("Creating…"); the button keeps its width. */
+  busyAction?: string | undefined
   t: StorageT
   danger?: boolean
   /** The action leads on to another step (it does not close the form). */
   keepOpen?: boolean | undefined
   /** Hide the secondary Cancel button when the modal only reports a completed result. */
   hideCancel?: boolean | undefined
+  /** A wider card (a list of choices). */
+  wide?: boolean | undefined
   /**
    * Draws a refusal as one line in the footer's hint slot instead of the
    * refusal block under the form (LayerFS's words go in its `title`).
@@ -88,8 +77,12 @@ export interface FormModalProps {
   children: ReactNode
 }
 
-/** A form in a DSH modal: its fields, one submit whose refusal shows under them. */
-export function FormModal({ open, onClose, title, description, action, valid, submit, hint, busyHint, t, danger, keepOpen, hideCancel, renderError, onError, children }: FormModalProps): ReactNode {
+/**
+ * A form in the shared dialog frame (ui/DialogFrame.tsx): icon tile, title and
+ * purpose; its fields; a foot that stays in view with the hint or refusal on
+ * the left and one submit, whose refusal shows under the fields.
+ */
+export function FormModal({ open, onClose, title, description, icon, action, valid, submit, hint, busyHint, busyAction, t, danger, keepOpen, hideCancel, wide, renderError, onError, children }: FormModalProps): ReactNode {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(undefined)
   const go = async () => {
@@ -107,19 +100,22 @@ export function FormModal({ open, onClose, title, description, action, valid, su
       setBusy(false)
     }
   }
+  const press = () => { void go() }
+  const label = <BusyLabel busy={busy} idle={action} running={busyAction} />
   return (
-    <Modal open={open} onClose={() => { if (!busy) onClose() }} title={title} description={description} closeLabel={t('close')} className={css.modal} contentClassName={css.modalContent}
+    <DialogFrame open={open} onClose={() => { if (!busy) onClose() }} title={title} purpose={description} icon={icon} tone={danger ? 'danger' : 'brand'}
+      closeLabel={t('close')} busy={busy} wide={wide} className={css.modal} bodyClassName={css.modalContent}
       footer={(
         <div className={css.modalFooter}>
           {busy && busyHint ? <span className={css.modalHint} role="status">{busyHint}</span>
             : error !== undefined && renderError ? (() => { const e = renderError(error); return <span className={css.modalError} role="alert" title={e.detail}>{e.line}</span> })()
-              : hint ? <span className={css.modalHint}>{hint}</span> : <span />}
+              : hint ? <span className={css.modalHint} title={hint}>{hint}</span> : <span />}
           <div className={css.modalActions}>
             {hideCancel ? null : <Button variant="outline" onClick={onClose} disabled={busy}>{t('cancel')}</Button>}
             {danger ? (
-              <DangerButton disabled={!valid || busy} aria-busy={busy} icon={busy ? <StatusDot state="ongoing" size={13} /> : undefined} onClick={() => { void go() }}>{action}</DangerButton>
+              <DangerButton disabled={!valid || busy} aria-busy={busy} title={!valid && !busy && hint ? hint : undefined} onClick={press}>{label}</DangerButton>
             ) : (
-              <Button variant="primary" disabled={!valid || busy} aria-busy={busy} icon={busy ? <StatusDot state="ongoing" size={13} /> : undefined} onClick={() => { void go() }}>{action}</Button>
+              <Button variant="primary" disabled={!valid || busy} aria-busy={busy} title={!valid && !busy && hint ? hint : undefined} onClick={press}>{label}</Button>
             )}
           </div>
         </div>
@@ -129,7 +125,21 @@ export function FormModal({ open, onClose, title, description, action, valid, su
         {error !== undefined && !renderError ? <Refusal error={error} labels={refusalLabels(t)} /> : null}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
-    </Modal>
+    </DialogFrame>
+  )
+}
+
+/**
+ * A button's words that keep the button's width while it runs: the idle
+ * label and the spinner with the running label share one grid cell, the
+ * hidden one still holding its space, so nothing jumps.
+ */
+export function BusyLabel({ busy, idle, running }: { busy: boolean, idle: string, running?: string | undefined }): ReactNode {
+  return (
+    <span className={css.busyLabel}>
+      <span aria-hidden={busy || undefined} data-shown={!busy || undefined}>{idle}</span>
+      <span aria-hidden={!busy || undefined} data-shown={busy || undefined}><StatusDot state="ongoing" size={12} />{running ?? idle}</span>
+    </span>
   )
 }
 
@@ -206,16 +216,6 @@ export function UnlinkGlyph({ size = 13 }: { size?: number }): ReactNode {
       <path d="M6.5 4.5 7.75 3.25a2.47 2.47 0 0 1 3.5 3.5L10 8" />
       <path d="M9.5 11.5 8.25 12.75a2.47 2.47 0 0 1-3.5-3.5L6 8" />
       <path d="M2.5 2.5l1.5 1.5M12 12l1.5 1.5" />
-    </svg>
-  )
-}
-
-/** A backup file's glyph: a document with a folded corner. */
-export function FileGlyph({ size = 14 }: { size?: number }): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true">
-      <path d="M4 1.75h4.75L13.25 6.25v8h-9.25z" />
-      <path d="M8.75 1.75V6.25h4.5" />
     </svg>
   )
 }

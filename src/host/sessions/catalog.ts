@@ -74,6 +74,20 @@ const GONE_MS = 10 * 60_000
  * Reads that place or resolve a conversation never use this.
  */
 export const UNCLAIMED_MS = 30 * 60_000
+/**
+ * How long a listing reports a live project whose identity read failed (its Store
+ * is down or unreachable) as unavailable without reading it again: listings run on
+ * every open page's timer, and a dead Store would otherwise spend a failed
+ * `branch list` per project on each. Placing or resolving a conversation still reads.
+ */
+const FAILING_MS = 60_000
+/**
+ * Store states in which LayerFS cannot answer for the Store's projects (its
+ * machine is stopped, its database unreachable): a listing reads no identity
+ * Branches there and lists the projects as unavailable with the Store's reason,
+ * until `store list` says the Store works again.
+ */
+const DOWN_STATES = new Set(['broken', 'blocked'])
 const changed = () => new CliError('ProjectIdentityChanged', 'This name now refers to another project. The original conversation remains available; recover its original project before continuing.')
 
 /** Durable inventory, independent of the current live LayerFS listing. */
@@ -83,6 +97,10 @@ export class ProjectCatalog {
   private readonly gone = new Map<string, { at: number, message: string }>()
   /** `<address>\0<created>` -> when a listing last read it as unclaimed (UNCLAIMED_MS) */
   private readonly unclaimed = new Map<string, number>()
+  /** `<address>\0<created>` -> when and why a listing's identity read last failed (FAILING_MS) */
+  private readonly failing = new Map<string, { at: number, message: string }>()
+  /** The listing in flight: every open page's timer asks at once, and they share one read. */
+  private listing: Promise<CatalogProject[]> | null = null
   constructor(private readonly lfs: () => Lfs, root: string) { this.path = join(root, 'projects.json') }
   private read(): Record<string, CatalogProject> {
     if (!existsSync(this.path)) return {}
@@ -112,8 +130,9 @@ export class ProjectCatalog {
    * any project (`null`): a listing reads their identity Branches again.
    */
   changed(projects: readonly string[] | null): void {
+    // a write nobody named (another client's) says nothing about a Store that failed: its back-off stays
     if (!projects) { this.unclaimed.clear(); return }
-    for (const key of [...this.unclaimed.keys()]) if (projects.includes(key.slice(0, key.indexOf('\0')))) this.unclaimed.delete(key)
+    for (const map of [this.unclaimed, this.failing]) for (const key of [...map.keys()]) if (projects.includes(key.slice(0, key.indexOf('\0')))) map.delete(key)
   }
 
   /**
@@ -197,7 +216,13 @@ export class ProjectCatalog {
    * conversation to is listed as `unclaimed:<store>/<project>`. A remembered
    * `(address, created)` pair reuses its UUID without reading branches again.
    */
-  async list(): Promise<CatalogProject[]> {
+  list(): Promise<CatalogProject[]> {
+    if (!this.listing) this.listing = this.listOnce().finally(() => { this.listing = null })
+    // each caller gets its own array (record-store adds owners' rows to it)
+    return this.listing.then((rows) => [...rows])
+  }
+
+  private async listOnce(): Promise<CatalogProject[]> {
     const retained = this.retained()
     let live: any[]
     try { live = (await pages((paging) => this.lfs().project.list({ ...paging, detail: true }))).map((info) => viewOf(info)) }
@@ -205,9 +230,16 @@ export class ProjectCatalog {
       if (!retained.length) throw error
       return retained.map((row) => ({ ...row, catalogState: 'unavailable', catalogError: String(error?.message ?? error), storeState: null }))
     }
-    // each Store's state from one `store list` (records), not one `store get` per Store
-    const states = this.lfs().store.list({ detail: true })
-      .then((answer: any) => new Map<string, string | null>((Array.isArray(answer?.items) ? answer.items : []).map((s: any) => [String(s?.store), typeof s?.state === 'string' ? s.state : null])), () => null)
+    // each Store's state from one `store list` (records), not one `store get` per Store; null when that read failed
+    const stores = await this.lfs().store.list({ detail: true })
+      .then((answer: any) => new Map<string, { state: string | null, reason: string | null }>((Array.isArray(answer?.items) ? answer.items : []).map((s: any) => [String(s?.store), {
+        state: typeof s?.state === 'string' ? s.state : null,
+        reason: typeof s?.reason === 'string' ? s.reason : typeof s?.blocked_by?.reason === 'string' ? s.blocked_by.reason : null,
+      }])), () => null)
+    const down = (store: string): string | null => {
+      const s = stores?.get(store)
+      return s?.state && DOWN_STATES.has(s.state) ? `${store}: ${[s.state, s.reason].filter(Boolean).join(' · ')}` : null
+    }
     const listed = new Set<string>()
     const rows: CatalogProject[] = []
     const seen = new Map<string, string>()
@@ -219,13 +251,20 @@ export class ProjectCatalog {
       let failure: any
       const unclaimedKey = `${key}\0${info.created ?? ''}`
       const checked = this.unclaimed.get(unclaimedKey)
-      if (!id && !(checked !== undefined && Date.now() - checked < UNCLAIMED_MS)) {
+      const failed = this.failing.get(unclaimedKey)
+      const storeDown = down(store)
+      // a Store LayerFS reports down answers nothing: no read until it works again
+      if (!id && storeDown) failure = storeDown
+      else if (!id && failed && Date.now() - failed.at < FAILING_MS) failure = failed.message
+      else if (!id && !(checked !== undefined && Date.now() - checked < UNCLAIMED_MS)) {
         id = await this.uuidOf(key).catch((error) => { failure = error; return null })
+        if (failure) this.failing.set(unclaimedKey, { at: Date.now(), message: String(failure?.message ?? failure) })
+        else this.failing.delete(unclaimedKey)
         if (!id && !failure) this.unclaimed.set(unclaimedKey, Date.now())
       }
       if (id) this.unclaimed.delete(unclaimedKey)
       listed.add(unclaimedKey)
-      const storeState = (await states)?.get(store) ?? null
+      const storeState = stores?.get(store)?.state ?? null
       const base = { key, name: info.name ?? key.split('/')[1], store, kind: info.kind ?? null, machine: info.machine ?? null, created: info.created ?? null, lastSeen: Date.now(), storeState }
       if (!id) {
         rows.push({ ...base, projectId: `${UNCLAIMED}${key}`, catalogState: failure ? 'unavailable' : 'available', ...(failure ? { catalogError: String(failure?.message ?? failure) } : {}) })
@@ -240,13 +279,28 @@ export class ProjectCatalog {
       seen.set(id, key)
       rows.push({ ...row, ...base, catalogState: 'available' })
     }
-    for (const key of this.unclaimed.keys()) if (!listed.has(key)) this.unclaimed.delete(key)
+    for (const map of [this.unclaimed, this.failing]) for (const key of map.keys()) if (!listed.has(key)) map.delete(key)
     for (const row of retained) {
       if (row.projectId.startsWith(UNCLAIMED) || seen.has(row.projectId)) continue
       const replaced = live.some((info) => keyOf(info) === row.key)
       if (replaced) {
         rows.push({ ...row, storeState: null, catalogState: 'identity-mismatch', catalogError: 'This name now refers to a different project.' })
         continue
+      }
+      // what the listings already say, without asking per project: a working Store that no longer lists it
+      // removed it; a Store no longer listed was deleted; a Store reported down cannot say
+      const store = row.store ?? row.key.split('/')[0]
+      if (stores) {
+        const listed = stores.get(store)
+        if (!listed || listed.state === 'ready') {
+          rows.push({ ...row, storeState: null, catalogState: 'removed', catalogError: listed ? `${row.key} is no longer in ${store}.` : `The Store ${store} no longer exists.` })
+          continue
+        }
+        const why = down(store)
+        if (why) {
+          rows.push({ ...row, storeState: listed.state, catalogState: 'unavailable', catalogError: why })
+          continue
+        }
       }
       const known = this.gone.get(row.key)
       if (known && Date.now() - known.at < GONE_MS) {
@@ -258,7 +312,8 @@ export class ProjectCatalog {
         this.gone.delete(row.key)
         rows.push({ ...row, storeState: null, catalogState: 'identity-mismatch', catalogError: 'This name now refers to a different project.' })
       } catch (error: any) {
-        const removed = error?.code === 'NotFound'
+        // a project of a deleted Store is answered NoSuchStore, not NotFound
+        const removed = error?.code === 'NotFound' || error?.code === 'NoSuchStore'
         if (removed) this.gone.set(row.key, { at: Date.now(), message: String(error?.message ?? error) })
         else this.gone.delete(row.key)
         rows.push({ ...row, storeState: null, catalogState: removed ? 'removed' : 'unavailable', catalogError: String(error?.message ?? error) })

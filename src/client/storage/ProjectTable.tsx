@@ -51,8 +51,9 @@ import { JobLine, SIZE_POLL_MS, mountsOfProject, storeTrouble, troubleAction, ty
 import { doingWords, sessionsUnavailable } from './model.ts'
 import { keepSessionList, knownSessionList } from './session-cache.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
+import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
 import { projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
-import { commitLine, filesNumber, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
+import { commitLine, filesNumber, projectRowSize, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './ProjectTable.module.css'
 
@@ -120,6 +121,7 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
   // rows move to their new places only after the user's sort, search or delete (ui/user-flip.ts)
   const table = useRef<HTMLDivElement>(null)
   const flip = useUserFlip(table, rows.map((r) => r.key), { attr: 'data-project' })
+  const arrived = useArrived(rows.map((r) => r.key))
   if (flipHandle) flipHandle.current = flip.arm
   const onOrder = orderBy && ((o: ProjectOrder) => { flip.arm(); orderBy(o) })
   const onRemove = remove && ((store: string, project: string) => { flip.expectGone(`${store}/${project}`); remove(store, project) })
@@ -158,7 +160,7 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
           {rows.map((r) => (
             <ProjectRow key={r.key} api={api} r={r} t={t} now={now} tick={tick} showStore={showStore}
               fleet={fleet} place={place} peeked={r.key === peek} onPeek={() => setPeek(peek === r.key ? null : r.key)}
-              onOpen={onOpen} onRemove={onRemove} onRestart={onRestart} />
+              onOpen={onOpen} onOpenWorkspace={onOpenWorkspace} onRemove={onRemove} onRestart={onRestart} arrived={arrived.has(r.key)} />
             ))}
         </div>
       </Card>
@@ -358,7 +360,7 @@ export function EarlyCard({ r, t, now, onOpen }: { r: GridRow, t: StorageT, now:
       <span className={css.earlyFacts}>
         {local ? `${local.length} ${t('ptSessions')}` : '…'}
         {mounts.length ? ` · ${mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })}` : ''}
-        {last !== null ? ` · ${ago(last, now, t as Translate)}` : ''}
+        {last !== null ? <> · <span title={when(last)}>{ago(last, now, t as Translate)}</span></> : ''}
         {line?.message ? ` · ${line.message}` : p.totals ? '' : ` · ${t('spReading')}`}
         {trouble ? ` · ${trouble.reason}` : ''}
       </span>
@@ -396,17 +398,28 @@ function Pending({ t, width = 56 }: { t: StorageT, width?: number }): ReactNode 
   return <span className={css.pending} style={{ width }} role="img" aria-label={t('ptReadingCell')} />
 }
 
+/** The Workspace a row's chip opens: its only one, else its only running one; several: none (the Peek lists them). */
+function workspaceTarget(mounts: readonly ProjectMount[]): ProjectMount | null {
+  if (mounts.length === 1) return mounts[0]!
+  const running = mounts.filter((m) => sandboxRuns(m.sandbox))
+  return running.length === 1 ? running[0]! : null
+}
+
 function fromControl(e: MouseEvent<HTMLElement>): boolean {
   const target = e.target as Element
   if (!e.currentTarget.contains(target)) return true
   return target.closest('button, a, input, select, [role="menu"], [role="menuitem"], [data-signal]') !== null
 }
 
-function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, onOpen, onRemove, onRestart }: {
+function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, onOpen, onOpenWorkspace, onRemove, onRestart, arrived }: {
+  /** It arrived after the table first drew: it fades in. */
+  arrived?: boolean
   api: LayerfsApi, r: GridRow, t: StorageT, now: number, tick: number, showStore: boolean
   fleet: AvailableView | null, place: Place
   /** Its Peek is open; `onPeek` opens or closes it. */
   peeked: boolean, onPeek: () => void
+  /** Opens a Workspace in its Sandbox (the Workspaces tab, on it). */
+  onOpenWorkspace?: OpenWorkspace | undefined
   onOpen: (id: TabId) => void, onRemove?: ((store: string, project: string) => void) | undefined, onRestart?: ((m: MachineInfo) => Promise<unknown>) | undefined
 }): ReactNode {
   const { key, p, store, trouble, job, share } = r
@@ -426,7 +439,10 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
   // a project whose history was not read (its Store broken, or a refusal): its figures are unknown, "—", never 0
   const unread = !!trouble?.store || !!p.error
   const totals = unread ? null : p.totals
-  const size = unread ? null : r.sizeRoute ? routed.stored ?? null : p.totals && p.totals.stored > 0 ? p.totals.stored : null
+  // no packed bytes counted (an Init-only or imported project): the raw size of main's files, said in its tip
+  const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
+  const size = sized?.bytes ?? null
+  const sizeText = size !== null ? `${bytes(size)}${sized?.raw && !sized.complete ? '+' : ''}` : null
   const sizeWaiting = r.sizeRoute ? routed.counting : !!counting
   // its history is still being read: figures show a placeholder bar, not a dash
   const reading = !unread && !p.totals && !p.last
@@ -437,7 +453,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
         : p.created !== null && !reading ? { at: p.created, via: 'ptViaCreated' } : null
   const openProject = () => onOpen(`project:${key}`)
   return (
-    <div className={css.group} data-project={key} data-project-card={p.name} data-peeked={peeked || undefined} role="rowgroup" aria-label={p.name}>
+    <div className={clsx(css.group, arrived && arrivedClass)} data-project={key} data-project-card={p.name} data-peeked={peeked || undefined} role="rowgroup" aria-label={p.name}>
       <div className={css.row} role="row" aria-selected={peeked} tabIndex={0} title={t('pkShow', { name: p.name })}
         onClick={(e) => { if (!fromControl(e)) onPeek() }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onPeek() } }}>
@@ -486,8 +502,8 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
                 </button>
               )}
           {mounts.length ? (
-            <button type="button" className={clsx(css.cellLink, css.sub)} onClick={onPeek}
-              title={[running > 0 ? t('ptRunning', { n: running }) : null, ...mounts.map((m) => [m.name, shortSandbox(m.sandbox.name), m.branch].filter(Boolean).join(' · '))].filter(Boolean).join('\n')}>
+            <button type="button" className={clsx(css.cellLink, css.sub)} onClick={() => { const m = workspaceTarget(mounts); if (m && onOpenWorkspace) onOpenWorkspace(m); else onPeek() }}
+              title={[running > 0 ? t('ptRunning', { n: running }) : null, ...mounts.map((m) => [m.name, shortSandbox(m.sandbox.name), m.branch].filter(Boolean).join(' · ')), workspaceTarget(mounts) && onOpenWorkspace ? t('ptOpenWorkspaceTip') : null].filter(Boolean).join('\n')}>
               <span>{mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })}</span>
             </button>
           ) : null}
@@ -500,7 +516,8 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
         <span role="cell" className={clsx(css.num, css.colHistory, css.stack)}>
           {totals
             ? totals.saves === 0
-              ? <span className={css.muted}>{t('ptNoCommits')}</span>
+              // an imported or Init-only project has files on main, so not just "No commits" (UI pass)
+              ? <span className={css.muted}>{totals.publications ? t('spNoCommits') : t('ptNoCommits')}</span>
               : <>
                 <span>{totals.saves === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: totals.saves.toLocaleString() })}</span>
                 <span className={css.sub}>{totals.branches === 1 ? t('ptBranchesOne') : t('ptBranchesN', { n: totals.branches.toLocaleString() })}</span>
@@ -508,11 +525,11 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
             : reading ? <Pending t={t} width={68} /> : <span className={css.muted}>—</span>}
         </span>
         <span role="cell" className={clsx(css.num, css.colSize)}
-          title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : r.sizeRoute ? (r.sizeRoute.alone ? t('ovSizeTitleAlone') : t('ovSizeTitle')) : undefined}>
+          title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : sized?.raw ? t('ovSizeFilesTitle') : r.sizeRoute ? (r.sizeRoute.alone ? t('ovSizeTitleAlone') : t('ovSizeTitle')) : undefined}>
           <ExportCell api={api} t={tt} project={key}>
             {size === null && !unread && reading && !sizeWaiting
               ? <Pending t={t} width={44} />
-              : <span className={clsx(size === null && css.muted)}>{size !== null ? bytes(size) : sizeWaiting && !unread ? t('ovSizeCounting') : '—'}</span>}
+              : <span className={clsx(size === null && css.muted)}>{sizeText ?? (sizeWaiting && !unread ? t('ovSizeCounting') : '—')}</span>}
           </ExportCell>
           {share != null ? <span className={css.share} aria-hidden="true"><span style={{ width: `${Math.max(share * 100, share > 0 ? 2 : 0).toFixed(1)}%` }} /></span> : null}
         </span>
@@ -568,7 +585,7 @@ function HistoryUnread({ error, t }: { error: { code: string, message: string, f
 }
 
 /** A project's size, from the route the finder sorts by: the last answer at once, polled while its first count runs. Nothing is read unless `enabled`. */
-function useProjectSize(api: LayerfsApi, key: string, alone: boolean, tick: number, enabled: boolean): { stored: number | undefined, counting: boolean } {
+function useProjectSize(api: LayerfsApi, key: string, alone: boolean, tick: number, enabled: boolean): { stored: number | undefined, raw: boolean, complete: boolean, counting: boolean } {
   // A size decorates the row: it reads after the first card paints, and only
   // when the host queue has no interactive read waiting.
   const q = useDeferredQuery<ProjectSize | null>(() => (enabled ? api.call<ProjectSize>('GET', `/api/projects/${enc(key)}/size${alone ? '?alone=1' : ''}`, undefined, { priority: 'background' }) : Promise.resolve(null)), [api, key, alone, enabled],
@@ -580,7 +597,24 @@ function useProjectSize(api: LayerfsApi, key: string, alone: boolean, tick: numb
     const timer = setTimeout(q.reload, SIZE_POLL_MS)
     return () => clearTimeout(timer)
   }, [z, waiting, q.reload])
-  return { stored: z?.stored ?? undefined, counting: !z ? !q.error : z.counting }
+  return { stored: z?.stored ?? undefined, raw: z?.raw ?? false, complete: z?.complete ?? true, counting: !z ? !q.error : z.counting }
+}
+
+/**
+ * A row's Size, the same truthful figure on Home and on the Store page (D2):
+ * the size route's answer where the row reads it (packed bytes, or main's raw
+ * files when larger: the host decides), and the row's own listing figure
+ * (projectRowSize) when that is larger, so an Init-only project with files
+ * never reads "0 B". Null when neither is known.
+ */
+export function rowSize(p: Pick<StoreProject, 'totals' | 'files'>, routed: { stored: number | undefined, raw: boolean, complete: boolean } | null): { bytes: number, raw: boolean, complete: boolean } | null {
+  const listed = projectRowSize(p)
+  if (!routed) return listed
+  const r = routed.stored
+  if (r === undefined || r === null) return listed
+  if (listed && listed.bytes > r) return listed
+  if (r === 0 && !listed) return null
+  return { bytes: r, raw: routed.raw, complete: routed.complete }
 }
 
 /** Lines a Peek list shows before "+N more". */
@@ -603,7 +637,10 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
   const routed = useProjectSize(api, key, r.sizeRoute?.alone ?? false, tick, !!r.sizeRoute)
   const unread = !!trouble?.store || !!p.error
   const totals = unread ? null : p.totals
-  const size = unread ? null : r.sizeRoute ? routed.stored ?? null : p.totals && p.totals.stored > 0 ? p.totals.stored : null
+  // no packed bytes counted (an Init-only or imported project): the raw size of main's files, said in its tip
+  const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
+  const size = sized?.bytes ?? null
+  const sizeText = size !== null ? `${bytes(size)}${sized?.raw && !sized.complete ? '+' : ''}` : null
   // `seed` is the row's list the table already read: the local read is not repeated
   const { sessions, loading, error } = useProjectSessions(api, key, true, undefined, r.sessions ?? undefined)
   const down = sessionsUnavailable(store)
@@ -650,7 +687,7 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
         { label: t('pkCommits'), value: figure(totals?.saves), title: totals?.merges ? t('pkMergesN', { n: totals.merges.toLocaleString() }) : undefined },
         { label: t('pkBranches'), value: figure(totals?.branches) },
         { label: t('ptFiles'), value: unread ? '—' : filesNumber(p.files) ?? '—' },
-        { label: t('spColSize'), value: size !== null ? bytes(size) : '—' },
+        { label: t('spColSize'), value: sizeText ?? '—', title: sized?.raw ? t('ovSizeFilesTitle') : undefined },
       ]} />
       {failed ? <PeekNote tone="danger">{failed}</PeekNote> : null}
       <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>

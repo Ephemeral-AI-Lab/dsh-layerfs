@@ -105,7 +105,7 @@
 }
 
 .arrow {
-  transition: transform 150ms var(--ds-ease-in-out);
+  transition: transform var(--lfs-dur-short) var(--lfs-ease-out);
 }
 
 .arrowOpen {
@@ -534,7 +534,7 @@
 }
 
 .foldRow:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 @media (hover: hover) {

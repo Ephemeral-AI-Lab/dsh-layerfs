@@ -7,7 +7,7 @@ const dialog = (page) => page.getByRole('dialog').last()
 const menu = (page) => page.getByRole('menu').last()
 const heading = (page, name) => page.getByRole('heading', { name, level: 1, exact: true })
 
-/** The Store page of a SQLite Store, on `tab` (Overview, Projects, Backups). */
+/** The Store page of a SQLite Store, on `tab` (Overview, Projects). */
 async function store(page, h, name, tab) {
   await h.jump(`${name} sqlite`)
   await heading(page, name).waitFor({ timeout: 20000 })
@@ -98,17 +98,6 @@ export default [
       (page) => page.locator('[role=tabpanel]').getByRole('table').first(),
     ],
   },
-  {
-    file: 'store-backups',
-    run: async (page, h) => { await store(page, h, 'guide-notes', 'Backups') },
-    callouts: [
-      (page) => page.locator('[role=tabpanel]').getByRole('button', { name: 'Back up to' }),
-      (page) => page.locator('[data-backup-link="guide-backups"]'),
-      (page) => page.locator('[data-backup-link="guide-backups"] [class*=statePill]'),
-      (page) => page.locator('[data-backup-link="guide-backups"]').getByRole('button', { name: 'Back up now' }),
-      (page) => page.locator('[data-backup-link="guide-backups"]').getByRole('button', { name: 'Restore' }),
-    ],
-  },
   // ---------- the ⋯ menu ----------
   {
     file: 'store-menu-machine',
@@ -132,11 +121,6 @@ export default [
     clip: dialog,
   },
   {
-    file: 'store-backup',
-    run: async (page, h) => { await store(page, h, 'guide-notes'); await storeMenu(page, 'guide-notes'); await pick(page, 'Back up to') },
-    clip: dialog,
-  },
-  {
     file: 'store-compact',
     run: async (page, h) => { await store(page, h, 'guide-notes'); await storeMenu(page, 'guide-notes'); await pick(page, 'Compact') },
     clip: dialog,
@@ -144,16 +128,6 @@ export default [
   {
     file: 'store-remove',
     run: async (page, h) => { await store(page, h, 'guide-notes'); await storeMenu(page, 'guide-notes'); await pick(page, 'Remove') },
-    clip: dialog,
-  },
-  {
-    file: 'store-restore',
-    run: async (page, h) => {
-      await store(page, h, 'guide-notes', 'Backups')
-      await page.locator('[data-backup-link="guide-backups"]').getByRole('button', { name: 'Restore' }).click()
-      await dialog(page).waitFor()
-      await h.wait(800)
-    },
     clip: dialog,
   },
   {
@@ -172,40 +146,14 @@ export default [
     clip: dialog,
   },
   {
-    file: 'store-new-restore',
-    run: async (page, h) => {
-      await add(page, h, 'New Store')
-      await dialog(page).getByRole('radio', { name: 'Restore from a backup' }).or(dialog(page).getByText('Restore from a backup', { exact: true })).first().click()
-      await h.wait(800)
-    },
-    clip: dialog,
-  },
-  {
     file: 'store-connect-new',
     run: async (page, h) => { await add(page, h, 'Connect a database') },
-    clip: dialog,
-  },
-  {
-    file: 'store-bucket-add',
-    run: async (page, h) => { await add(page, h, 'Add bucket') },
-    clip: dialog,
-  },
-  {
-    file: 'store-backups-dialog',
-    run: async (page, h) => {
-      await homeStores(page, h)
-      await card(page, 'guide-notes').getByRole('button', { name: 'guide-notes actions' }).click()
-      await menu(page).waitFor()
-      await menu(page).getByRole('menuitem', { name: 'Restore' }).click()
-      await dialog(page).waitFor()
-      await h.wait(3000)
-    },
     clip: dialog,
   },
   // ---------- Store cards and the machine Stores board ----------
   {
     // Home lists Stores as rows; a row opens its Peek (ui/Peek.tsx) with the
-    // Store's projects and backups, and the foot action (Push to…) is in its ⋯ menu.
+    // Store's projects, and the foot action (Push to…) is in its ⋯ menu.
     file: 'store-card',
     run: async (page, h) => {
       await homeStores(page, h)
@@ -221,7 +169,6 @@ export default [
       (page) => card(page, 'guide-notes').getByRole('button', { name: 'guide-notes actions' }),
       (page) => card(page, 'guide-notes').getByRole('button', { name: 'Open macos-host on Machines' }),
       (page) => page.locator('[data-store-peek="guide-notes"]').getByRole('button', { name: /handbook/ }).first(),
-      (page) => page.locator('[data-store-peek="guide-notes"] [data-peek-list="backups"]'),
       (page) => page.getByRole('menuitem', { name: 'Push to' }),
     ],
   },

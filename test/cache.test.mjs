@@ -478,7 +478,6 @@ const GETS = [
   ['stores/:id/observations', '/api/stores/s1/observations'],
   ['stores/:id/projects', '/api/stores/s1/projects'],
   ['stores/:id/check', '/api/stores/s1/check?machine=macos-host'],
-  ['buckets/:id/files', '/api/buckets/b1/files'],
   ['storage-jobs/:id', '/api/storage-jobs/job-x'],
   ['platforms', '/api/platforms'],
   ['machines', '/api/machines'],

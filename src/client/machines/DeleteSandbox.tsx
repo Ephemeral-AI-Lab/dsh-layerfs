@@ -35,6 +35,8 @@ export interface DeleteSandboxPlan {
   free: Words | null
   requireName: boolean
   hasRunning: boolean
+  /** Mounted Workspaces that are all clean, nothing running: Delete unmounts them in the same press. */
+  unmountClean: boolean
 }
 
 function runningFlag(error: unknown): boolean {
@@ -132,6 +134,10 @@ export function deleteSandboxPlan({
     free,
     requireName: hasChanges || changesUnreadable,
     hasRunning: runningCmds.length > 0 || !!forceAllowed,
+    // every mounted Workspace read clean and nothing runs: unmounting them loses nothing, so the one
+    // Delete unmounts them (LayerFS refuses a plain remove while any is mounted: InUse, then a
+    // second press with the checkbox; verification pass 2026-12-11)
+    unmountClean: !!wsCount && wsCount > 0 && !hasChanges && !changesUnreadable && runningCmds.length === 0,
   }
 }
 
@@ -202,7 +208,7 @@ export function DeleteSandboxDialog({
       run={async (force) => {
         setDialogError(null)
         try {
-          const ok = await closing.close(force, { rethrow: true })
+          const ok = await closing.close(force || plan.unmountClean, { rethrow: true })
           if (ok) onDeleted?.()
         } catch (e) {
           const err = e as { code?: string } | null

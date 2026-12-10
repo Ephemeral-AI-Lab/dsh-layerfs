@@ -347,14 +347,13 @@ test('recovery reuses the persisted project execution context instead of startin
   const scratch = mkdtempSync(join(root, '.dev-session-recovery-'))
   try {
     const checkpoints = [{ kind: 'turn', turn: 1, commit: 'saved', branch: 'existing-internal', changed: 1 }]
-    const mounted = []
+    const made = []
     const { s } = sessions({ layerfsRoot: scratch, lfs: {
       project: { get: async () => ({ store: 'st', engine: 'sqlite', machine: 'macos-host', state: 'ready' }) },
-      branch: { fork: async () => { throw new Error('recovery must not fork from main') } },
-      // 2.0 `sandbox get --detail`: Workspaces `{ workspace, branch, path }`
-      sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: `${name}:main`, branch: 'existing-internal', path: scratch }] }) },
-      // the leftover Workspace is discarded and a fresh one mounted on the same Branch
-      workspace: { unmount: async () => ({ ok: true }), mount: async (sandbox, branch) => { mounted.push(branch); return { workspace: `${sandbox}:main`, path: scratch } } },
+      branch: { fork: async () => { throw new Error('recovery must not fork from main') }, get: async (_p, branch) => ({ branch, commit: 'saved' }) },
+      // dsh makes no Sandbox or Workspace for a session
+      sandbox: { get: async () => { made.push('sandbox get'); throw new Refusal('NotFound') }, create: async () => { made.push('sandbox create') } },
+      workspace: { mount: async () => { made.push('mount') } },
     } })
     const persistence = {
       ownerOf: () => ({ project: 'st/app' }),
@@ -366,11 +365,14 @@ test('recovery reuses the persisted project execution context instead of startin
     s.ctx.workingDirectory = { get: () => scratch, set: async (_agent, dir) => { moves.push(dir) } }
     const agent = { id: 'recovered', session: session('recovered', { cwd: scratch }, [...ran, { type: 'turn/end', data: { turn: 1 } }]) }
     await s.ensureBound(agent)
-    assert.equal(s.binding('recovered').branch, 'existing-internal')
-    assert.deepEqual(mounted, ['existing-internal'], 'a fresh Workspace on the persisted Branch')
+    const b = s.binding('recovered')
+    assert.equal(b.branch, 'existing-internal')
+    assert.equal(b.state, 'bound')
+    assert.deepEqual(made, [], 'bound to its persisted Branch, nothing mounted or created')
+    assert.equal(b.ws, undefined); assert.equal(b.sandbox, undefined); assert.equal(b.base, 'saved')
     assert.deepEqual(s.checkpoints('recovered'), checkpoints)
     // With no binding left, its scratch is a new folder of its own; a session that ran moves with DSH's notice.
-    assert.equal(s.binding('recovered').scratch, join(scratch, 'scratch', 'recovered'))
+    assert.equal(b.scratch, join(scratch, 'scratch', 'recovered'))
     assert.deepEqual(moves, [join(scratch, 'scratch', 'recovered')])
   } finally { rmSync(scratch, { recursive: true, force: true }) }
 })
@@ -447,32 +449,44 @@ test('recovery after a start keeps a never-started project session in its worksp
   assert.deepEqual(members, { scratch: ['removed', 'waiting'], other: [] })
 })
 
-test('close refuses to discard unsaved files after an uncertain checkpoint', async () => {
+test('close keeps the session active when its checkpoint cannot be read', async () => {
   const state = S.initialState()
   state.sessions.a = { sessionId: 'a', kind: 'project', project: 'st/app', state: 'bound', ws: 'sb:main', sandbox: 'sb', branch: 'internal' }
   let closed = false
   const { s } = sessions({ state, lfs: {
-    workspace: { status: async () => ({ changes: [{ path: '/a', change: 'modified' }], overlay: { entries: 1 } }), commit: async () => { throw new Refusal('Unknown', 'uncertain save') } },
+    branch: { get: async () => { throw new Refusal('Unknown', 'uncertain read') } },
     sandbox: { remove: async () => { closed = true } },
   } })
   await assert.rejects(s.close('a'), (e) => e.code === 'Unknown')
-  assert.equal(closed, false)
+  assert.equal(closed, false, 'an earlier build\'s Sandbox stays until the checkpoint is recorded')
   assert.equal(s.binding('a').state, 'bound')
 })
 
-test('ensureBound binds a remote project: Sandbox on its machine, working directory a new scratch folder of its own', async () => {
+test('close records the Branch head and retires an earlier build\'s session Sandbox', async () => {
+  const state = S.initialState()
+  state.sessions.a = { sessionId: 'a', kind: 'project', project: 'st/app', state: 'bound', ws: 'sb:main', sandbox: 'sb', branch: 'internal', base: 'b0' }
+  const calls = []
+  const { s } = sessions({ state, lfs: {
+    branch: { get: async () => ({ commit: 'h1' }) },
+    commit: { diff: async () => ({ items: [{ path: '/a', type: 'file' }] }) },
+    sandbox: { get: async () => ({ sandbox: 'sb', state: 'ready', workspaces: [{ workspace: 'sb:main', branch: 'internal' }] }), remove: async (name) => { calls.push(['remove', name]) } },
+    workspace: { unmount: async (ws, options) => { calls.push(['unmount', ws, options]); return { ok: true } } },
+  } })
+  await s.close('a')
+  assert.deepEqual(calls, [['unmount', 'sb:main', { force: true, discard: false }], ['remove', 'sb']])
+  const b = s.binding('a')
+  assert.equal(b.state, 'closed'); assert.equal(b.ws, undefined); assert.equal(b.sandbox, undefined)
+  const idle = s.checkpoints('a').at(-1)
+  assert.equal(idle.kind, 'idle'); assert.equal(idle.commit, 'h1'); assert.equal(idle.changed, 1)
+})
+
+test('ensureBound binds a remote project to its own Branch, creating no Sandbox or Workspace; working directory a new scratch folder of its own', async () => {
   const calls = []
   const lfs = {
     project: { get: async () => ({ store: 'st', engine: 'sqlite', machine: 'lima1', state: 'ready' }) },
     branch: { fork: async (project, branch, from) => { calls.push(`fork ${project} ${branch} ${from}`); return { commit: 'f'.repeat(66) } } },
-    sandbox: {
-      get: async () => { throw new Refusal('NotFound') },
-      // 2.0 `sandbox create <project> <sandbox> [--machine M]`
-      create: async (project, name, options) => { calls.push(`sandbox ${project} ${name} ${options.machine ?? '(its Store\'s machine)'}`); return { ok: true } },
-    },
-    workspace: {
-      mount: async (sandbox, branch, options) => { calls.push(`mount ${sandbox} ${branch} ${options.name}`); return { path: '/mnt/inside-the-guest', workspace: `${sandbox}:${options.name}`, commit: 'base-1' } },
-    },
+    sandbox: { get: async () => { calls.push('sandbox get'); throw new Refusal('NotFound') }, create: async () => { calls.push('sandbox create') } },
+    workspace: { mount: async () => { calls.push('mount') } },
   }
   const { s, state } = sessions({ lfs, layerfsRoot: mkdtempSync(join(tmpdir(), 'dsh-root-')) })
   const selected = []
@@ -486,40 +500,31 @@ test('ensureBound binds a remote project: Sandbox on its machine, working direct
   const b = state().sessions.n1
   assert.equal(b.state, 'bound')
   assert.equal(b.machine, 'lima1')
-  assert.equal(b.mount, undefined, 'a remote Workspace mounts inside its Sandbox, not on this host')
-  assert.equal(b.ws, 'dsh-n1:main', 'the Workspace handle stays usable for exec/status/commit')
+  assert.equal(b.branch, 'dsh.n1')
+  assert.equal(b.base, 'f'.repeat(66), 'the fork\'s head is where the session starts')
+  assert.equal(b.mount, undefined); assert.equal(b.ws, undefined); assert.equal(b.sandbox, undefined)
   // docs/specs/layerfs-folder.md §4: the folder it was created in never becomes its scratch
   const own = join(s.ctx.layerfs.state, 'scratch', 'n1')
   assert.equal(b.scratch, own)
   assert.equal(b.scratchManaged, true)
   assert.ok(statSync(own).isDirectory())
   assert.equal(b.anchor, join(s.ctx.layerfs.state, 'scratch'), 'the Scratch folder is its parent')
-  assert.deepEqual(calls, ['fork st/app dsh.n1 main', 'sandbox st/app dsh-n1 lima1', 'mount dsh-n1 dsh.n1 main'], 'the machine is named whenever it is not the host machine')
+  assert.deepEqual(calls, ['fork st/app dsh.n1 main'], 'only the session Branch is made')
   assert.deepEqual(appended.filter(([type]) => type === 'working-directory/change'), [['working-directory/change', { cwd: own }]], 'moved there before its first turn')
   assert.deepEqual(selected, ['layerfs'], 'the session is recomposed under the layerfs preset')
+  assert.equal(s.checkpoints('n1')[0].kind, 'base'); assert.equal(s.checkpoints('n1')[0].commit, 'f'.repeat(66))
   rmSync(s.ctx.layerfs.state, { recursive: true, force: true })
 })
 
 // Issue #185: a project session's first message may spend seconds making its
 // Sandbox and mounting the Workspace, and the row used to look idle throughout.
-test('a first bind says Starting while its Workspace mounts, then active', async () => {
-  let atMount, releaseMount
-  const mounting = new Promise((resolve) => { atMount = resolve })
-  const gate = new Promise((resolve) => { releaseMount = resolve })
+test('a first bind says Starting while its Branch is made, then active', async () => {
+  let atFork, releaseFork
+  const forking = new Promise((resolve) => { atFork = resolve })
+  const gate = new Promise((resolve) => { releaseFork = resolve })
   const lfs = {
     project: { get: async () => ({ store: 'st', engine: 'sqlite', machine: 'macos-host', state: 'ready' }) },
-    branch: { fork: async () => ({ commit: 'f'.repeat(66) }) },
-    sandbox: {
-      get: async () => { throw new Refusal('NotFound') },
-      create: async () => ({ ok: true }),
-    },
-    workspace: {
-      mount: async (sandbox, _branch, options) => {
-        atMount()
-        await gate
-        return { path: '/host/mount', workspace: `${sandbox}:${options.name}`, commit: 'base-1' }
-      },
-    },
+    branch: { fork: async () => { atFork(); await gate; return { commit: 'f'.repeat(66) } } },
   }
   const { s, state } = sessions({ lfs, layerfsRoot: mkdtempSync(join(tmpdir(), 'dsh-root-')) })
   try {
@@ -528,13 +533,13 @@ test('a first bind says Starting while its Workspace mounts, then active', async
     state().pending.n1 = { project: 'st/app' }
     const agent = { id: 'n1', session: { ...session('n1', { cwd: join(s.ctx.layerfs.state, 'projects', 'st', 'app') }), seq: 0, append: () => {} } }
     const step = s.ensureBound(agent)
-    await mounting
+    await forking
     const starting = state().sessions.n1
-    assert.equal(starting.executionState, 'activating', 'the row says Starting while the mount runs')
+    assert.equal(starting.executionState, 'activating', 'the row says Starting while the Branch is made')
     assert.equal(starting.state, 'closed', 'it is not bound yet')
     assert.equal(starting.project, 'st/app')
     assert.deepEqual(saves, [{ sessionId: 'n1', executionState: 'activating' }], 'one session event for the start')
-    releaseMount()
+    releaseFork()
     await step
     assert.equal(state().sessions.n1.executionState, 'active')
     assert.equal(state().sessions.n1.state, 'bound')
@@ -542,16 +547,11 @@ test('a first bind says Starting while its Workspace mounts, then active', async
   } finally { rmSync(s.ctx.layerfs.state, { recursive: true, force: true }) }
 })
 
-test('a failed mount leaves no Starting session: it ends interrupted with the error', async () => {
+test('a failed bind leaves no Starting session: it ends interrupted with the error', async () => {
   let during
   const lfs = {
     project: { get: async () => ({ store: 'st', engine: 'sqlite', machine: 'macos-host', state: 'ready' }) },
-    branch: { fork: async () => ({ commit: 'f'.repeat(66) }) },
-    sandbox: {
-      get: async () => { throw new Refusal('NotFound') },
-      create: async () => ({ ok: true }),
-    },
-    workspace: { mount: async () => { during = { ...state().sessions.n1 }; throw new Refusal('Unavailable', 'worker gone') } },
+    branch: { fork: async () => { during = { ...state().sessions.n1 }; throw new Refusal('Unavailable', 'worker gone') } },
   }
   const { s, state } = sessions({ lfs, layerfsRoot: mkdtempSync(join(tmpdir(), 'dsh-root-')) })
   try {
@@ -560,12 +560,11 @@ test('a failed mount leaves no Starting session: it ends interrupted with the er
     state().pending.n1 = { project: 'st/app' }
     const agent = { id: 'n1', session: { ...session('n1', { cwd: join(s.ctx.layerfs.state, 'projects', 'st', 'app') }), seq: 0, append: () => {} } }
     await assert.rejects(s.ensureBound(agent), (e) => e.code === 'Unavailable' && /worker gone/.test(e.message))
-    assert.equal(during.executionState, 'activating', 'it was starting during the mount')
+    assert.equal(during.executionState, 'activating', 'it was starting during the fork')
     const failed = state().sessions.n1
     assert.equal(failed.executionState, 'interrupted', 'no stuck Starting')
     assert.equal(failed.state, 'failed')
     assert.match(failed.error, /worker gone/)
-    assert.equal(failed.ws, undefined, 'no Workspace is claimed')
     assert.deepEqual(saves, [{ sessionId: 'n1', executionState: 'activating' }, { sessionId: 'n1', executionState: 'interrupted' }])
   } finally { rmSync(s.ctx.layerfs.state, { recursive: true, force: true }) }
 })
@@ -619,7 +618,7 @@ test('ensureBound runs a PostgreSQL project where the session picked, else its l
       s.ctx.workingDirectory = { get: () => s.ctx.layerfs.state, set: async () => {} }
       state().pending.n1 = { project: 'st/app', ...(picked ? { machine: picked } : {}) }
       await s.ensureBound({ id: 'n1', session: { ...session('n1', { cwd: join(s.ctx.layerfs.state, 'projects', 'st', 'app') }), seq: 0, append: () => {} } })
-      assert.deepEqual(calls, [`sandbox st/app dsh-n1 ${state().sessions.n1.machine}`])
+      assert.deepEqual(calls, [], 'no Sandbox is made on the machine')
       // nothing Store-wide was written: no store-machines.json beside the plugin's state
       assert.equal(existsSync(join(s.ctx.layerfs.state, 'store-machines.json')), false)
       return state().sessions.n1.machine
@@ -636,16 +635,13 @@ test('ensureBound runs a PostgreSQL project where the session picked, else its l
   await assert.rejects(bind(fleet, {}), (e) => e.code === 'InvalidInput', 'none attached: nothing is guessed, not even the host machine')
 })
 
-test('ensureBound gives a host machine project a new scratch folder, separate from the mount; a picked folder is kept', async () => {
+test('ensureBound gives a host machine project a new scratch folder of its own; a picked folder is kept', async () => {
   const calls = []
   const lfs = {
     project: { get: async () => ({ store: 'st', engine: 'sqlite', machine: 'macos-host', state: 'ready' }) },
-    branch: { fork: async () => { calls.push('fork'); return { commit: 'f'.repeat(66) } } },
-    sandbox: {
-      get: async () => { throw new Refusal('NotFound') },
-      create: async (_p, _n, options) => { calls.push(`sandbox ${options.machine ?? 'macos-host'}`); return { ok: true } },
-    },
-    workspace: { mount: async (sandbox, _b, options) => { calls.push(`mount ${sandbox}`); return { path: `${s_root}/host-mount`, workspace: `${sandbox}:${options.name}` } } },
+    branch: { fork: async () => { calls.push('fork'); return { commit: 'f'.repeat(66) } }, get: async () => ({ commit: 'f'.repeat(66) }) },
+    sandbox: { create: async () => { calls.push('sandbox') } },
+    workspace: { mount: async () => { calls.push('mount') } },
   }
   const { s, state } = sessions({ lfs, layerfsRoot: mkdtempSync(join(tmpdir(), 'dsh-root-')) })
   const s_root = s.ctx.layerfs.state
@@ -657,12 +653,11 @@ test('ensureBound gives a host machine project a new scratch folder, separate fr
   await s.ensureBound(agent)
   const b = state().sessions.n2
   assert.equal(b.state, 'bound')
-  assert.equal(b.mount, `${s_root}/host-mount`)
-  assert.deepEqual(calls, ['fork', 'sandbox macos-host', 'mount dsh-n2'])
+  assert.equal(b.mount, undefined)
+  assert.deepEqual(calls, ['fork'])
   const own = join(s_root, 'scratch', 'n2')
   assert.equal(b.scratch, own, 'the folder it was created in (an old anchor) is not its scratch')
   assert.equal(b.scratchManaged, true)
-  assert.notEqual(b.scratch, b.mount)
   assert.deepEqual(appended.filter(([type]) => type === 'working-directory/change'), [['working-directory/change', { cwd: own }]])
   // A folder the person picked (sessions.selectScratch) stays the scratch, unmanaged.
   const picked = join(s_root, 'picked')
@@ -705,39 +700,43 @@ test('force-stopped machines invalidate only their mounts while preserving sessi
   assert.deepEqual(f.state().checkpoints, state.checkpoints)
 })
 
-test('a session recreates its force-stopped gone Sandbox on the retained branch', async () => {
+test('a session an earlier build placed in a Sandbox binds to its retained branch; its broken session Sandbox goes, nothing is made', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-force-rebind-'))
   const state = S.initialState(), calls = []
   state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
   const f = sessions({ state, layerfsRoot: root, lfs: {
+    branch: { get: async (_p, branch) => ({ branch, commit: 'saved' }) },
     sandbox: {
       // 2.0: a Sandbox whose daemon is gone reads broken (lost)
       get: async (name) => ({ sandbox: name, state: 'broken', reason: 'lost', workspaces: [] }),
       remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
       create: async (...args) => { calls.push(['create', ...args]); return { ok: true } },
     },
-    workspace: { mount: async (name, branch) => { calls.push(['mount', name, branch]); return { workspace: 'box:main', commit: 'saved' } } },
+    workspace: { mount: async (name, branch) => { calls.push(['mount', name, branch]) } },
   } })
   f.s.ctx.get = () => undefined
   f.s.ctx.workingDirectory = { get: () => root }
   try {
     await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
-    // the long form: a refusal keeps its `detail` (a worker of another build is told apart, #92)
-    assert.deepEqual(calls, [['remove', 'box'], ['create', 'st/p', 'box', { machine: 'vm', detail: true }], ['mount', 'box', 'saved-branch']])
-    assert.equal(f.state().sessions.live.state, 'bound')
-    assert.equal(f.state().sessions.live.branch, 'saved-branch')
+    assert.deepEqual(calls, [['remove', 'box']])
+    const b = f.state().sessions.live
+    assert.equal(b.state, 'bound'); assert.equal(b.branch, 'saved-branch'); assert.equal(b.sandbox, undefined); assert.equal(b.base, 'saved')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
-function leftover(branch, answer) {
+function leftover(answer, extra = []) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-remount-'))
   const state = S.initialState(), calls = []
   state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
   const f = sessions({ state, layerfsRoot: root, lfs: {
-    sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'box:main', branch, path: '/x' }] }) },
+    branch: { get: async () => ({ commit: 'saved' }) },
+    sandbox: {
+      get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'box:main', branch: 'saved-branch', path: '/x' }, ...extra] }),
+      remove: async (name) => { calls.push(['remove', name]); return { ok: true } },
+    },
     workspace: {
       unmount: async (ws, options) => { calls.push(['unmount', ws, options]); return answer(options) },
-      mount: async (name, b) => { calls.push(['mount', name, b]); return { workspace: 'box:main', commit: 'saved' } },
+      mount: async (name, b) => { calls.push(['mount', name, b]) },
     },
   } })
   f.s.ctx.get = () => undefined
@@ -745,15 +744,24 @@ function leftover(branch, answer) {
   return { f, calls, root }
 }
 
-test('Workspaces are cheap: a leftover on another Branch is discarded (Dirty: --discard --force) and a fresh one mounted', async () => {
-  const { f, calls, root } = leftover('old', (options) => {
+test('an earlier build\'s session Workspace is ended (Dirty: --discard --force) and its Sandbox removed; nothing is mounted', async () => {
+  const { f, calls, root } = leftover((options) => {
     if (!options.discard) throw Object.assign(new Error('unsaved changes its gone daemon left'), { code: 'Dirty', fix: 'layerfs workspace unmount box:main --discard' })
     return { ok: true }
   })
   try {
     await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
-    assert.deepEqual(calls, [['unmount', 'box:main', { force: true, discard: false }], ['unmount', 'box:main', { force: true, discard: true }], ['mount', 'box', 'saved-branch']])
+    assert.deepEqual(calls, [['unmount', 'box:main', { force: true, discard: false }], ['unmount', 'box:main', { force: true, discard: true }], ['remove', 'box']])
     assert.equal(f.state().sessions.live.state, 'bound')
+    assert.equal(f.state().sessions.live.ws, undefined)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a Workspace an agent mounted in an earlier build\'s session Sandbox keeps the Sandbox', async () => {
+  const { f, calls, root } = leftover(() => ({ ok: true }), [{ workspace: 'box:tests', branch: 'saved-branch' }])
+  try {
+    await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) })
+    assert.deepEqual(calls, [['unmount', 'box:main', { force: true, discard: false }]], 'only dsh\'s own Workspace ends')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
@@ -1254,29 +1262,20 @@ const boundState = (extra = {}) => {
   return state
 }
 
-test('a turn-end save carries its receipt; UpToDate binds as unchanged; a refused save keeps the refusal receipt', async () => {
-  const tags = []
-  // 2.0 answers: `workspace status --detail` counts its changes; `workspace commit` answers `commit` (+ `unchanged`)
-  let answer = { commit: hex('a') }
-  const { s, recorded } = receiptFixture({ workspace: {
-    status: async () => ({ changes: [{ path: '/a', change: 'modified' }, { path: '/b', change: 'added' }], changes_count: 2 }),
-    commit: traced('workspace.commit', () => { if (answer instanceof Error) throw answer; return answer }, tags, (ws) => ws),
-  } }, boundState())
+test('a checkpoint records the session Branch head; a manual one at an unmoved head changes nothing; an unreadable head keeps the refusal', async () => {
+  let head = hex('a')
+  const { s } = receiptFixture({
+    branch: { get: async () => { if (head instanceof Error) throw head; return { commit: head } } },
+    commit: { diff: async () => ({ items: [{ path: '/a', type: 'file' }, { path: '/b', type: 'file' }, { path: '/d', type: 'dir' }] }) },
+  }, boundState({ base: hex('0') }))
   const saved = await s.checkpoint('a', 'turn', 1, 'dsh turn 1')
-  assert.equal(saved.commit, hex('a')); assert.equal(saved.changed, 2)
-  assert.equal(saved.receipt, recorded[0].id)
-  assert.equal(tags[0], `host.checkpoint:${saved.receipt}`, 'tagged as host checkpoint work')
-  assert.equal(recorded[0].caller, 'dsh_a', 'the owning session is the caller')
-  assert.deepEqual(recorded[0].versions, [{ kind: 'Commit', id: hex('a'), effect: 'created' }])
-  answer = { commit: hex('a'), unchanged: true }
+  assert.equal(saved.commit, hex('a')); assert.equal(saved.changed, 2, 'files that differ from the start')
+  assert.equal(saved.receipt, undefined, 'nothing is written for it')
   const same = await s.checkpoint('a', 'manual', 1, 'Checkpoint')
-  assert.equal(same.changed, 0); assert.equal(same.commit, hex('a')); assert.equal(same.receipt, recorded[1].id)
-  assert.notEqual(same.receipt, saved.receipt)
-  answer = Object.assign(new Refusal('Conflict', 'markers'), { transport: 'refusal' })
+  assert.equal(same.changed, 0); assert.equal(same.commit, hex('a'))
+  head = Object.assign(new Refusal('Unavailable', 'store gone'), { transport: 'refusal' })
   const failed = await s.checkpoint('a', 'manual', 1, 'Checkpoint')
-  assert.equal(failed.commit, null); assert.equal(failed.error.code, 'Conflict'); assert.equal(failed.receipt, recorded[2].id)
-  assert.equal(recorded[2].outcome, 'refusal')
-  assert.deepEqual(s.checkpoints('a').map((c) => c.receipt), recorded.map((r) => r.id))
+  assert.equal(failed.commit, null); assert.equal(failed.error.code, 'Unavailable')
 })
 
 test('a restore checkpoint carries the successful fork receipt', async () => {
@@ -1284,15 +1283,14 @@ test('a restore checkpoint carries the successful fork receipt', async () => {
   const state = boundState()
   state.checkpoints.a = [{ kind: 'turn', turn: 1, seq: 3, endSeq: 4, commit: hex('c'), branch: 'gone-branch', changed: 1, message: 't1', at: 1 }]
   const { s, recorded } = receiptFixture({
-    workspace: {
-      status: async () => ({ changes_count: 0 }),
-      commit: traced('workspace.commit', () => ({ commit: hex('c'), unchanged: true }), tags, (ws) => ws),
-      unmount: async () => ({ ok: true }), mount: async () => ({ workspace: 'sb:main', path: '/mnt' }),
+    branch: {
+      get: async () => ({ commit: hex('c') }),
+      fork: traced('branch.fork', (project, branch, from) => { if (from !== 'main') throw new Refusal('NotFound'); return { commit: hex('c') } }, tags),
     },
-    branch: { fork: traced('branch.fork', (project, branch, from) => { if (from !== 'main') throw new Refusal('NotFound'); return { commit: hex('c') } }, tags) },
     sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [] }) },
   }, state)
-  await s.restore('a', hex('c'))
+  const next = await s.restore('a', hex('c'))
+  assert.equal(next.state, 'bound'); assert.equal(next.branch, S.branchOf('a', 1)); assert.equal(next.ws, undefined); assert.equal(next.base, hex('c'))
   const restore = s.checkpoints('a').at(-1)
   assert.equal(restore.kind, 'restore')
   const forks = recorded.filter((r) => r.operation === 'branch.fork')
@@ -1456,111 +1454,74 @@ test('choosing a project with an unclaimed listing id claims it (the one claimin
   rmSync(s.ctx.layerfs.state, { recursive: true, force: true })
 })
 
-test('a turn with changes (an in-place edit counts as one) or a pending merge is checkpointed; an unchanged turn is not', async () => {
-  // 2.0 `workspace status --detail`: `changes` lists the first 20, `changes_count` all of them
-  let status = { changes: [{ path: '/a.txt', change: 'modified' }], changes_count: 1, pending_merge: false, branch_moved: false }
-  let commits = 0
-  const { s } = receiptFixture({ workspace: {
-    status: async () => status,
-    commit: async () => { commits++; return { commit: hex('f') } },
-  } }, boundState())
+test('a turn that moved the session Branch is checkpointed; a turn that moved nothing is not', async () => {
+  let head = hex('f')
+  const { s } = receiptFixture({
+    branch: { get: async () => ({ commit: head }) },
+    commit: { diff: async () => ({ items: [{ path: '/a.txt', type: 'file' }] }) },
+  }, boundState({ base: hex('0') }))
   const saved = await s.checkpoint('a', 'turn', 1, 'dsh turn 1')
-  assert.equal(commits, 1)
   assert.equal(saved.commit, hex('f')); assert.equal(saved.changed, 1)
-  status = { changes: [{ path: '/a', change: 'modified' }], changes_count: 3, pending_merge: false, branch_moved: false }
-  assert.equal((await s.checkpoint('a', 'turn', 2, 'dsh turn 2')).changed, 3, 'changed is changes_count, not the listed page')
-  status = { changes: [], changes_count: 0, pending_merge: true, branch_moved: false }
-  assert.ok(await s.checkpoint('a', 'turn', 3, 'dsh turn 3'), 'a pending merge is saved')
-  status = { changes: [], changes_count: 0, pending_merge: false, branch_moved: false }
-  assert.equal(await s.checkpoint('a', 'turn', 4, 'dsh turn 4'), undefined, 'an unchanged turn records nothing')
-  assert.equal(commits, 3)
+  assert.equal(await s.checkpoint('a', 'turn', 2, 'dsh turn 2'), undefined, 'an unmoved head records nothing')
+  head = hex('e')
+  assert.equal((await s.checkpoint('a', 'turn', 3, 'dsh turn 3')).commit, hex('e'))
+  assert.deepEqual(s.checkpoints('a').map((c) => c.turn), [1, 3])
 })
 
-test('a restore whose mount fails keeps the forked branch, unbound, and a retry forks the next generation', async () => {
+test('a restore forks the next generation each time (never Exists) and binds to it', async () => {
   const state = boundState()
   state.checkpoints.a = [{ kind: 'turn', turn: 1, seq: 3, endSeq: 4, commit: hex('c'), branch: 'internal', changed: 1, message: 't1', at: 1 }]
   const forks = []
-  let failMount = 1
   const { s } = receiptFixture({
-    workspace: {
-      status: async () => ({ changes_count: 0 }),
-      commit: async () => ({ commit: hex('c'), unchanged: true }),
-      unmount: async () => ({ ok: true }),
-      mount: async (sandbox, branch) => { if (failMount-- > 0) throw new Refusal('Unavailable', 'worker gone'); return { workspace: `${sandbox}:main`, path: '/mnt', commit: hex('c') } },
-    },
-    branch: { fork: async (project, branch) => { if (forks.includes(branch)) throw new Refusal('Exists'); forks.push(branch); return { commit: hex('c') } } },
+    branch: { get: async () => ({ commit: hex('c') }), fork: async (project, branch) => { if (forks.includes(branch)) throw new Refusal('Exists'); forks.push(branch); return { commit: hex('c') } } },
     sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [] }) },
   }, state)
-  await assert.rejects(s.restore('a', hex('c')), (e) => e.code === 'Unavailable')
-  const failed = s.binding('a')
-  assert.equal(failed.branch, S.branchOf('a', 1), 'the forked branch is recorded at once')
-  assert.equal(failed.restores, 1)
-  assert.equal(failed.state, 'failed'); assert.equal(failed.ws, undefined); assert.equal(failed.mount, undefined)
-  assert.match(failed.error, /worker gone/)
-  assert.equal(s.checkpoints('a').at(-1).kind, 'restore')
-  // Retried: no `Exists`, the next generation is forked and mounted.
+  const first = await s.restore('a', hex('c'))
+  assert.equal(first.branch, S.branchOf('a', 1)); assert.equal(first.restores, 1); assert.equal(first.state, 'bound')
   const next = await s.restore('a', hex('c'))
   assert.deepEqual(forks, [S.branchOf('a', 1), S.branchOf('a', 2)])
-  assert.equal(next.branch, S.branchOf('a', 2)); assert.equal(next.state, 'bound'); assert.equal(next.ws, 'sb:main')
-  assert.equal(s.binding('a').state, 'bound')
+  assert.equal(next.branch, S.branchOf('a', 2)); assert.equal(next.state, 'bound'); assert.equal(next.ws, undefined)
+  assert.equal(s.checkpoints('a').at(-1).kind, 'restore')
 })
 
-test('a branched child whose mount fails keeps its forked branch for the next message', async () => {
+test('a branched child that already bound moves to a Branch forked at the checkpoint', async () => {
   const state = boundState()
   state.checkpoints.a = [{ kind: 'turn', turn: 1, seq: 3, endSeq: 4, commit: hex('d'), branch: 'internal', changed: 1, message: 't1', at: 1 }]
-  state.sessions.child = { sessionId: 'child', kind: 'project', project: 'st/app', state: 'bound', ws: 'sbc:main', sandbox: 'sbc', branch: 'first' }
+  state.sessions.child = { sessionId: 'child', kind: 'project', project: 'st/app', state: 'bound', branch: 'first' }
   const { s } = receiptFixture({
-    workspace: { unmount: async () => ({ ok: true }), mount: async () => { throw new Refusal('Unavailable', 'worker gone') } },
     branch: { fork: async () => ({ commit: hex('d') }) },
-    sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [] }) },
   }, state)
   const persistence = s.ctx.get('sessionPersistence')
   s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? persistence : name === 'sessionController' ? { fork: async () => ({ sessionId: 'child' }) } : undefined
-  await assert.rejects(s.branchAt('a', hex('d'), 1), (e) => e.code === 'Unavailable')
+  await s.branchAt('a', hex('d'), 1)
   const child = s.binding('child')
   assert.equal(child.branch, S.branchOf('child', 1))
-  assert.equal(child.state, 'failed'); assert.equal(child.ws, undefined)
+  assert.equal(child.state, 'bound'); assert.equal(child.ws, undefined); assert.equal(child.base, hex('d'))
   assert.deepEqual(child.from, { session: 'a', commit: hex('d'), turn: 1 })
+  assert.equal(s.checkpoints('child')[0].kind, 'base')
 })
 
 // Quarry v2 FIX-LOG F21: a readiness read failing under host load interrupted a running team.
-test('a failed readiness check keeps a bound execution whose Workspace still answers (F21)', async () => {
+test('a failed readiness check keeps a bound execution whose Branch still reads (F21)', async () => {
   const state = S.initialState()
-  state.sessions.owner = { sessionId: 'owner', kind: 'project', project: 'st/app', anchor: '/a', scratch: '/s', machine: 'docker', branch: 'dsh.owner', sandbox: 'dsh-owner', ws: 'dsh-owner:main', state: 'bound', executionState: 'active', createdAt: 0, updatedAt: 0 }
+  state.sessions.owner = { sessionId: 'owner', kind: 'project', project: 'st/app', anchor: '/a', scratch: '/s', machine: 'docker', branch: 'dsh.owner', state: 'bound', executionState: 'active', createdAt: 0, updatedAt: 0 }
   state.sessions.child = { sessionId: 'child', kind: 'shared', project: 'st/app', parent: 'owner', anchor: '/a', scratch: '', state: 'bound', createdAt: 0, updatedAt: 0 }
   let answers = true
   const { s, state: now } = sessions({ state, lfs: {
     machine: { get: async () => ({ state: 'unknown' }) },
     store: { get: async () => ({ store: 'st', state: 'unknown' }) },
-    workspace: { status: async () => { if (!answers) throw new Refusal('NotFound'); return { workspace: 'dsh-owner:main' } } },
+    file: { list: async () => { if (!answers) throw new Refusal('Unavailable'); return { items: [] } } },
   } })
   s.ctx.get = (name) => (name === 'sessionPersistence' || name === 'layerfsRecords') ? { assertSessionIdentity: async () => ({ kind: 'sqlite', machine: 'docker', store: 'st', key: 'st/app' }) } : undefined
   await s.validateExecutionIdentity('child')
   assert.equal(now().sessions.owner.state, 'bound', 'the owner stays bound')
-  assert.equal(now().sessions.owner.ws, 'dsh-owner:main')
   assert.equal(now().sessions.owner.interruption, undefined)
-  // A Workspace that no longer answers still interrupts, as before.
+  // A Branch that no longer reads still interrupts, as before.
   answers = false
   s.identityChecked.clear()
   await assert.rejects(s.validateExecutionIdentity('child'), (e) => e.code === 'Unavailable')
   assert.equal(now().sessions.owner.state, 'closed')
   assert.equal(now().sessions.owner.executionState, 'interrupted')
-})
-
-// Quarry v2 FIX-LOG F23 left `ws` unset when re-activating over a still-mounted Workspace; that
-// Workspace is now a leftover like any other: discarded, never reattached, and a fresh one mounted.
-test('re-activating an interrupted binding over a still-mounted Workspace on its own Branch discards it and mounts a fresh one', async () => {
-  const mounts = [], unmounts = []
-  const { s } = sessions({ lfs: {
-    sandbox: { get: async (name) => ({ sandbox: name, state: 'ready', workspaces: [{ workspace: 'dsh-owner:main', branch: 'dsh.owner', path: '/layerfs/run/main' }] }) },
-    workspace: { mount: async (...args) => { mounts.push(args); return { workspace: 'dsh-owner:main' } }, unmount: async (...args) => { unmounts.push(args); return { ok: true } } },
-  } })
-  const binding = { sessionId: 'owner', kind: 'project', project: 'st/app', machine: 'docker', branch: 'dsh.owner', sandbox: 'dsh-owner', state: 'closed', executionState: 'interrupted' }
-  const mount = await s.mount(binding)
-  assert.equal(mount, undefined, 'a docker Workspace has no host path')
-  assert.equal(binding.ws, 'dsh-owner:main', 'the Workspace handle is set')
-  assert.deepEqual(unmounts, [['dsh-owner:main', { force: true, discard: false }]], 'the leftover is ended first')
-  assert.deepEqual(mounts.map((m) => m.slice(0, 2)), [['dsh-owner', 'dsh.owner']], 'a fresh Workspace is mounted')
 })
 
 test('session.state names the branch kind the host returned, without touching the saved binding', async () => {
@@ -1897,41 +1858,6 @@ test('a choice that fails after moving the owner route moves the route back', as
 // detail { worker, expected }) is answered naming both builds and the person's Start with this build, with a
 // `machine_other_build` failure on the binding; nothing starts the machine.
 const OTHER = { worker: { protocol: 3, bundle: '99f9a742ab65' + '1'.repeat(52) }, expected: { protocol: 3, bundle: 'c0ffee' + '2'.repeat(58) } }
-
-test('#92 a session whose Sandbox create reaches a worker of another build is refused naming both builds', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-other-build-'))
-  const state = S.initialState(), calls = []
-  state.sessions.live = { sessionId: 'live', kind: 'project', project: 'st/p', machine: 'vm', sandbox: 'box', branch: 'saved-branch', scratch: root, anchor: root, state: 'closed' }
-  const f = sessions({ state, layerfsRoot: root, lfs: {
-    machine: {
-      get: async (name, o) => { calls.push(['machine.get', name, o]); return { machine: name, state: 'ready', sandboxes: ['a', 'b'] } },
-      start: async () => { calls.push(['machine.start']); return {} },
-      stop: async () => { calls.push(['machine.stop']); return {} },
-    },
-    sandbox: {
-      get: async () => { throw new Refusal('NotFound') },
-      remove: async () => ({ ok: true }),
-      create: async (...args) => { calls.push(['create', ...args]); throw Object.assign(new Refusal('Unavailable', 'vm runs build 99f9a742ab65; `layerfs machine start vm` with the CLI you mean to use replaces the worker and closes vm\'s Sandboxes'), { detail: OTHER, fix: null }) },
-    },
-    workspace: { mount: async () => { calls.push(['mount']); return {} } },
-  } })
-  f.s.ctx.get = () => undefined
-  f.s.ctx.workingDirectory = { get: () => root }
-  try {
-    const error = await f.s.ensureBound({ id: 'live', session: session('live', { cwd: root }) }).then(() => null, (e) => e)
-    assert.equal(error?.code, 'Unavailable')
-    assert.match(error.message, /Machine vm runs LayerFS build 99f9a742ab65, not the build of dsh's CLI \(dsh's CLI is build c0ffee222222\)/)
-    assert.match(error.message, /Machines › vm › Start with this build: that replaces its worker and closes the 2 Sandboxes on it/)
-    // LayerFS's detail kept, the machine and its Sandbox count beside it
-    assert.deepEqual(error.detail, { ...OTHER, machine: 'vm', sandboxes: 2 })
-    assert.deepEqual(error.failure, { code: 'machine_other_build', machine: 'vm', worker: '99f9a742ab65', expected: 'c0ffee222222', sandboxes: 2 })
-    // the create asked the long form; nothing started, stopped or mounted
-    assert.deepEqual(calls.find((c) => c[0] === 'create'), ['create', 'st/p', 'box', { machine: 'vm', detail: true }])
-    assert.equal(calls.some((c) => c[0] === 'machine.start' || c[0] === 'machine.stop' || c[0] === 'mount'), false)
-    const saved = f.state().sessions.live
-    assert.deepEqual([saved.state, saved.executionState, saved.failure?.code], ['failed', 'interrupted', 'machine_other_build'])
-  } finally { rmSync(root, { recursive: true, force: true }) }
-})
 
 test('#92 a session\'s readiness check on a machine recorded outdated names both builds (the live probe\'s worker, the CLI\'s bundle)', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-other-build-ready-'))

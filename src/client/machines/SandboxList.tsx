@@ -25,13 +25,13 @@ import { agoWords } from './images.ts'
 import { locales } from './locale.ts'
 import { unitsOf, upTime } from './metrics.ts'
 import {
-  builtinSandbox, sandboxActivitySummary, sandboxPlace, sandboxProjects, sandboxSpaceCell, sandboxState, sandboxStores,
+  builtinSandbox, mountedProjects, notIsolated, sandboxActivitySummary, sandboxBackend, sandboxProjects, sandboxSpaceCell, sandboxState, sandboxStores,
   type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
   type SandboxActivity, type SandboxState as SandboxUiState,
 } from './model.ts'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { SANDBOX_TILE, SandboxPeek } from './SandboxPeek.tsx'
-import { SandboxState } from './SandboxState.tsx'
+import { HostModeTag, SandboxKindGlyph, SandboxState } from './SandboxState.tsx'
 import { useMachineSandboxSpace, useSandboxActivity } from './Sandboxes.tsx'
 import { spaceSize } from './space.ts'
 import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
@@ -40,6 +40,7 @@ import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
 import { useColumnFlip } from '../ui/peek-motion.ts'
 import { TerminalGlyph } from '../ui/TerminalGlyph.tsx'
+import { LayerfsGlyph } from '../overview/glyph.tsx'
 
 /** Host `/api/sandbox-activity` rejects > 50 names (`ACTIVITY_LIMIT = 50`). */
 const ACTIVITY_BATCH_LIMIT = 50
@@ -60,7 +61,7 @@ export type SandboxListTab = 'overview' | 'workspace' | 'files' | 'log'
 
 export interface SandboxListRow {
   sandbox: MachineSandbox
-  machine?: Pick<MachineInfo, 'name' | 'platform' | 'state'> | null | undefined
+  machine?: Pick<MachineInfo, 'name' | 'platform' | 'state'> & { backend?: string | null } | null | undefined
   machineTitle?: string | undefined
   machineOs?: 'mac' | 'linux' | 'pc' | undefined
   /** Pre-supplied or cached space view for this row's machine (tests / SSR). */
@@ -176,6 +177,7 @@ export function arrangeRows(resolved: readonly ResolvedSandboxRow[], query: stri
     const fields = [
       sb.name,
       ...sandboxProjects(sb),
+      ...mountedProjects(sb, r.activity).projects.map((p) => p.ref),
       ...sandboxStores(sb),
       sb.machine ?? '',
       r.row.machineTitle ?? '',
@@ -327,6 +329,43 @@ function renderChangesCell(
   }
   return { node: <span className={css.dim}>—</span> }
 }
+
+/** The projects mounted in a Sandbox now: the one most of its Workspaces came from, `+n` for the rest (all on hover). */
+function renderProjectsCell(r: ResolvedSandboxRow, t: Translate): { node: ReactNode, title?: string | undefined } {
+  const st = r.uiState
+  if (st === 'creating' || st === 'deleting') return { node: <span className={css.dim}>—</span> }
+  const { workspaces, projects } = mountedProjects(r.row.sandbox, r.activity)
+  if (projects.length > 0) {
+    const [first, ...rest] = projects
+    return {
+      node: (
+        <span className={css.projects}>
+          <LayerfsGlyph size={12} mono />
+          <span className={css.projectName}>{first!.ref}</span>
+          {rest.length > 0 && <span className={css.projectMore}>{t('sbProjectsMore', { n: String(rest.length) })}</span>}
+        </span>
+      ),
+      title: projects.map((p) => p.workspaces > 0
+        ? `${p.ref} · ${p.workspaces === 1 ? t('factWorkspaceOne') : t('factWorkspaces', { n: String(p.workspaces) })}`
+        : p.ref).join('\n'),
+    }
+  }
+  if (workspaces === 0) return { node: <span className={css.dim}>{t('sbProjectsNone')}</span> }
+  if (workspaces === null) {
+    const stores = sandboxStores(r.row.sandbox)
+    return {
+      node: <span className={css.dim}>{t('sbProjectsUnlisted')}</span>,
+      title: stores.length ? t('sbProjectsUnlistedTitle', { stores: stores.join(', ') }) : t('sbProjectsUnlistedNoStores'),
+    }
+  }
+  return { node: <span className={css.dim}>—</span> }
+}
+
+const HOST_ON = { mac: 'sbHostModeOnMac', pc: 'sbHostModeOnPc' } as const
+
+/** Where a host mode environment's Workspaces are: on this Mac, PC or computer. */
+const hostModeWhere = (row: SandboxListRow, t: Translate): string =>
+  t(row.machineOs && row.machineOs in HOST_ON ? HOST_ON[row.machineOs as keyof typeof HOST_ON] : 'sbHostModeOnComputer')
 
 function RowActions({ r, t, onOpen, onOpenMachine, onDelete }: {
   r: ResolvedSandboxRow
@@ -750,6 +789,7 @@ export function SandboxList({
                 <tr>
                   <th scope="col">{t('sbListColSandbox')}</th>
                   {!hideMachine && <th scope="col">{t('colMachine')}</th>}
+                  {!peekOpen && <th scope="col">{t('sbListColProjects')}</th>}
                   {!peekOpen && <th scope="col">{t('sbListColDoing')}</th>}
                   {!peekOpen && !hideChanges && <th scope="col">{t('sbListColChanges')}</th>}
                   {!peekOpen && <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>}
@@ -760,6 +800,10 @@ export function SandboxList({
                     const s = r.row.sandbox
                     const d = formatDoing(r, t, tw, now)
                     const changes = renderChangesCell(r, t, tw)
+                    const projects = renderProjectsCell(r, t)
+                    const host = builtinSandbox(s.name)
+                    const open = notIsolated(sandboxBackend(s, r.row.machine))
+                    const openMark = open && <span className={css.notIsolated} title={t('sbNotIsolatedTitle')} data-not-isolated="">{t('sbNotIsolated')}</span>
                     const clickable = !r.row.synthetic
                     const selected = peeked?.row.sandbox.name === s.name
                     const acts = r.uiState === 'running' && r.activity && !r.activity.error ? r.activity.workspaces : null
@@ -782,7 +826,7 @@ export function SandboxList({
                       >
                         <td data-col="name">
                           <div className={css.nameWrap}>
-                          <span className={css.rowIcon} data-tone={SANDBOX_TILE[r.uiState]} aria-hidden="true"><SandboxGlyph size={16} /></span>
+                          <span className={css.rowIcon} data-tone={SANDBOX_TILE[r.uiState]} data-host-mode={host || undefined} aria-hidden="true"><SandboxKindGlyph host={host} size={16} /></span>
                           <div className={css.nameText}>
                           <div className={css.nameCell}>
                             <button
@@ -798,19 +842,23 @@ export function SandboxList({
                               {s.name}
                             </button>
                             <SandboxState state={r.uiState} compact t={t} />
+                            {host && <HostModeTag t={t} />}
                           </div>
                           {summary ? (
-                            // a running Sandbox: how many Workspaces and (unless hidden) what is uncommitted; its projects and Branches on hover (and in its Peek)
-                            <div className={css.where} title={[sandboxPlace(s), ...(r.branches ?? []).map((branch) => t('onBranch', { branch }))].filter(Boolean).join(' · ') || undefined}>
+                            // a running Sandbox: how many Workspaces and (unless hidden) what is uncommitted; its Branches on hover (and in its Peek), its projects in their column
+                            <div className={css.where} title={(r.branches ?? []).map((branch) => t('onBranch', { branch })).join(' · ') || undefined}>
                               <span>{summary.count === 1 ? t('factWorkspaceOne') : t('factWorkspaces', { n: String(summary.count) })}</span>
+                              {host && <span data-host-where="">{hostModeWhere(r.row, t)}</span>}
+                              {openMark}
                               {hideChanges ? null : summary.files > 0
                                 ? <span className={css.changes} data-left>{t('sbWsUncommitted', { files: summary.files === 1 ? t('changesOne') : t('changesN', { n: String(summary.files) }) })}</span>
                                 : summary.files === 0 ? <span className={css.dim}>{t('changesNone')}</span> : null}
                             </div>
-                          ) : (s.legacy || sandboxPlace(s) || (r.branches && r.branches.length > 0) || branchText) && (
+                          ) : (host || open || s.legacy || (r.branches && r.branches.length > 0) || branchText) && (
                             <div className={css.where}>
+                              {host && <span data-host-where="">{hostModeWhere(r.row, t)}</span>}
+                              {openMark}
                               {s.legacy && <span className={css.dim} data-sandbox-legacy>{t('legacyState')}</span>}
-                              {sandboxPlace(s) && <span>{sandboxPlace(s)}</span>}
                               {r.branches?.map((branch) => (
                                 <span key={branch} className={css.branch}>{t('onBranch', { branch })}</span>
                               ))}
@@ -827,6 +875,9 @@ export function SandboxList({
                               <span>{r.row.machineTitle ?? s.machine ?? '—'}</span>
                             </span>
                           </td>
+                        )}
+                        {!peekOpen && (
+                          <td data-col="projects" data-label={t('sbListColProjects')} title={projects.title}>{projects.node}</td>
                         )}
                         {!peekOpen && (
                           <td data-col="doing" data-label={t('sbListColDoing')}>

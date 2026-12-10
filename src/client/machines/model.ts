@@ -269,6 +269,8 @@ export interface WorkspaceInfo {
   /** The Workspace's own id (sandbox.get's `workspace`), as a files answer names a Workspace mount. */
   wsId?: string | null
   name?: string | null
+  /** When it was mounted (ms, `sandbox get`'s `mounted_at`); null when not known. */
+  mountedAt?: number | null
   /** The project it was mounted from (`<store>/<project>`; records layout 4 names it at mount); null when not known. */
   project?: string | null
   branch: string
@@ -643,6 +645,14 @@ export const unresolvedOf = (x: { state?: string | null, reason?: string | null 
 // ---------- machines ----------
 
 export const GIB = 2 ** 30
+
+/**
+ * An observed disk figure (free, used, total, what LayerFS holds): decimal, the
+ * same units as Store and project sizes and the Files tab, so one disk never reads
+ * "72.3 GiB free" here and "77.6 GB" there (verification pass 2026-12-11). Memory
+ * and a VM's configured sizes stay binary (gib), as they are typed ("4G").
+ */
+export const diskSize = (n: number | null | undefined): string => bytes(n)
 export const VM_KINDS = ['apple-container', 'microsandbox', 'lima'] as const
 /** The built-in machines' platforms: the host machine (`host`) and `docker`. */
 export const BUILT_IN = new Set([HOST_PLATFORM, 'docker'])
@@ -811,9 +821,41 @@ export function sandboxStores(s: { project?: string | null, stores?: readonly st
 /** The built-in host environment (LayerFS host mode): Workspaces mounted on this host; never deleted, only unmounted. */
 export function builtinSandbox(name: string): boolean { return name === 'host' }
 
+/**
+ * How a Sandbox's commands run: its own `backend`, else its machine's; the host
+ * mode environment is always `process` (on Linux too, where other Sandboxes
+ * use namespaces). A list row names no backend, so its machine's decides.
+ */
+export function sandboxBackend(s: Pick<MachineSandbox, 'name' | 'backend'>, machine?: { backend?: string | null } | null): string | null {
+  return builtinSandbox(s.name) ? PROCESS_BACKEND : s.backend ?? machine?.backend ?? null
+}
+
+/** A `process` Sandbox isolates nothing: its commands run as you, with this computer's files and network. */
+export const notIsolated = (backend: string | null): boolean => backend === PROCESS_BACKEND
+
 export function sandboxPlace(s: { project?: string | null, projects?: readonly string[] | null, stores?: readonly string[] | null, workspaces?: unknown }): string {
   const projects = sandboxProjects(s)
   return projects.length ? projects.join(', ') : sandboxStores(s).join(', ')
+}
+
+/**
+ * The projects mounted in a Sandbox now, each with how many of its Workspaces
+ * came from it (most first; 0 when not known): a live activity read's
+ * Workspaces, else its listed `mounts` and `projects`; with how many
+ * Workspaces it has, null while neither could list them.
+ */
+export function mountedProjects(
+  s: Pick<MachineSandbox, 'project' | 'projects' | 'mounts' | 'workspaces'>,
+  activity?: Pick<SandboxActivity, 'workspaces' | 'error'> | undefined,
+): { workspaces: number | null, projects: { ref: string, workspaces: number }[] } {
+  const live = activity && !activity.error && Array.isArray(activity.workspaces) ? activity.workspaces : null
+  const counts = new Map<string, number>()
+  for (const w of live ?? s.mounts ?? []) if (w.project) counts.set(w.project, (counts.get(w.project) ?? 0) + 1)
+  // projects the list names without their Workspaces (an earlier build's one project): their counts are unknown (0)
+  if (!live && !counts.size && (s.mounts?.length ?? s.workspaces) !== 0) for (const ref of sandboxProjects({ project: s.project, projects: s.projects })) if (!counts.has(ref)) counts.set(ref, 0)
+  const projects = [...counts].map(([ref, workspaces]) => ({ ref, workspaces }))
+    .sort((a, b) => b.workspaces - a.workspaces || a.ref.localeCompare(b.ref))
+  return { workspaces: live?.length ?? s.mounts?.length ?? s.workspaces, projects }
 }
 
 /** A machine's Sandboxes from sandbox.list() (all of them; the record names 20), by what they hold then name; one it omits still shows by name. */
@@ -1029,9 +1071,9 @@ export const forceStopOf = (m: MachineInfo, hasSandboxes = heldSandboxes(m) > 0,
  * by what the record holds, never by the platform.
  */
 export function sizeOf(m: MachineInfo, live?: MachineLive): Words {
-  if (m.cpus == null && m.memory == null && m.disk == null) return live?.freeDisk != null ? w('sizeFree', { free: gib(live.freeDisk) }) : w('sizeNotRecorded')
+  if (m.cpus == null && m.memory == null && m.disk == null) return live?.freeDisk != null ? w('sizeFree', { free: diskSize(live.freeDisk) }) : w('sizeNotRecorded')
   const values = { cpus: m.cpus ?? VM_DEFAULTS.cpus, memory: gib(m.memory ?? VM_DEFAULTS.memory), disk: gib(m.disk ?? VM_DEFAULTS.disk) }
-  return live?.freeDisk != null ? w('sizeVmFree', { ...values, free: gib(live.freeDisk) }) : w('sizeVm', values)
+  return live?.freeDisk != null ? w('sizeVmFree', { ...values, free: diskSize(live.freeDisk) }) : w('sizeVm', values)
 }
 
 /** How a machine runs its Sandboxes. */

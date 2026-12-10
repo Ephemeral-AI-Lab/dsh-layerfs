@@ -21,7 +21,7 @@ await build({
       "export { sandboxOf } from './src/host/routes/machines.ts'",
       "export { sandboxInfo } from './src/host/routes/projects.ts'",
       "export { processOf } from './src/host/routes/observed.ts'",
-      "export { sandboxPlace, sandboxProjects, sandboxStores } from './src/client/machines/model.ts'",
+      "export { mountedProjects, sandboxPlace, sandboxProjects, sandboxStores } from './src/client/machines/model.ts'",
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -84,6 +84,26 @@ test('client: what a Sandbox holds, from its Workspaces\' projects, else its Sto
   assert.equal(M.sandboxPlace({ stores: ['s1'], projects: [] }), 's1')
   assert.equal(M.sandboxPlace({ stores: ['s1'], projects: ['s1/a', 's1/b'] }), 's1/a, s1/b')
   assert.equal(M.sandboxPlace({ stores: [] }), '')
+})
+
+test('client: the projects mounted in a Sandbox now, most Workspaces first; a live activity read wins over the list', () => {
+  const mounts = [
+    { ws: 'b:api', name: 'api', branch: 'a', project: 's/shop' },
+    { ws: 'b:ui', name: 'ui', branch: 'u', project: 's/shop' },
+    { ws: 'b:docs', name: 'docs', branch: 'd', project: 's/docs' },
+  ]
+  assert.deepEqual(M.mountedProjects({ project: null, projects: ['s/docs', 's/shop'], mounts, workspaces: 3 }),
+    { workspaces: 3, projects: [{ ref: 's/shop', workspaces: 2 }, { ref: 's/docs', workspaces: 1 }] })
+  // the list could not list them: unknown, until an activity read names them
+  const unlisted = { project: null, projects: [], mounts: null, workspaces: null }
+  assert.deepEqual(M.mountedProjects(unlisted), { workspaces: null, projects: [] })
+  assert.deepEqual(M.mountedProjects(unlisted, { workspaces: [{ name: 'w', project: 's/p', running: null, changes: null }] }),
+    { workspaces: 1, projects: [{ ref: 's/p', workspaces: 1 }] })
+  assert.deepEqual(M.mountedProjects({ project: null, projects: ['s/old'], mounts, workspaces: 3 }, { workspaces: [] }), { workspaces: 0, projects: [] })
+  // a failed activity read falls back to the list; an earlier build's one project has no count, and none when nothing is mounted
+  assert.deepEqual(M.mountedProjects({ project: null, projects: [], mounts, workspaces: 3 }, { workspaces: null, error: { code: 'x', message: 'y' } }).projects.length, 2)
+  assert.deepEqual(M.mountedProjects({ project: 's/old', mounts: null, workspaces: null }).projects, [{ ref: 's/old', workspaces: 0 }])
+  assert.deepEqual(M.mountedProjects({ project: 's/old', mounts: null, workspaces: 0 }).projects, [])
 })
 
 test('host mode: the built-in `host` environment is the host machine\'s, marked builtin; its stats name no daemon, so none is judged', () => {

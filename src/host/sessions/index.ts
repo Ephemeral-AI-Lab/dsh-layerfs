@@ -69,6 +69,7 @@ import { SessionRecords } from './records.ts'
 import { LayerfsRecords } from './record-store.ts'
 import { migrateToLayout3 } from './layout3.ts'
 import { migrateToLayout4 } from './layout4.ts'
+import { Broker } from '../layerfs/broker.ts'
 
 /** Stored session logs kept parsed for the Trajectory (finished subagents' logs, which DSH has unloaded). */
 const STORED_LOGS = 16
@@ -294,6 +295,22 @@ export function apply(ctx: Context): void {
     }), 'dsh-layerfs: catalog follows LayerFS changes')
     const idle = new Map<string, NodeJS.Timeout>()
     ctx.effect(() => () => { for (const t of idle.values()) clearTimeout(t); idle.clear() }, 'dsh-layerfs: idle timers')
+    // The calls an agent's shell cannot make in its command sandbox (they take the home lock):
+    // the managed CLI hands them here, checked against the session its tag names (layerfs/broker.ts).
+    ctx.effect(() => {
+      const broker = new Broker({
+        dir: ctx.layerfs.brokerDir,
+        target: () => ctx.layerfs.brokerTarget(),
+        session: (id) => {
+          let b = sessions.binding(id)
+          if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
+          return b && b.state === 'bound' && b.project ? { owner: b.sessionId, project: b.project } : null
+        },
+        warn: (message) => ctx.logger('layerfs').warn(message),
+      })
+      try { broker.start() } catch (error) { ctx.logger('layerfs').warn('broker: %s', String(error)) }
+      return () => broker.stop()
+    }, 'dsh-layerfs: host broker')
 
     ctx.on('agent/created', async ({ agent, source }: any) => {
       clearTimeout(idle.get(String(agent.id)))
@@ -356,8 +373,8 @@ export function apply(ctx: Context): void {
         variables: {
           DSH_LAYERFS_CLI: { description: 'The pinned LayerFS CLI for this session\'s project (already bound to this app\'s LayerFS home)' },
           DSH_LAYERFS_PROJECT: { description: 'The LayerFS project this session works in' },
+          DSH_LAYERFS_MACHINE: { description: 'The machine the project runs on (its Store\'s, or the one the session was placed on): where a Sandbox you create for commands goes' },
           DSH_LAYERFS_BRANCH: { description: 'The session Branch (`dsh.<id>[.rN]`): this conversation\'s saved history; it changes after a restore' },
-          DSH_LAYERFS_WS: { description: 'The session\'s mounted LayerFS Workspace handle (`<sandbox>:<name>`)' },
           DSH_LAYERFS_CALLER: { description: 'The caller managed LayerFS commands record; preserve unchanged' },
           DSH_LAYERFS_TAG: { description: 'The tool call id managed LayerFS commands use as their log-tag step; preserve unchanged' },
           DSH_LAYERFS_SDK: { description: 'File URL of the LayerFS Node SDK (`@layerfs/node`) bound to this app\'s LayerFS home: `const { default: layerfs } = await import(process.env.DSH_LAYERFS_SDK)`' },
@@ -381,8 +398,8 @@ export function apply(ctx: Context): void {
             DSH_LAYERFS_CALLER: callerFor(id, root),
             ...(step ? { DSH_LAYERFS_TAG: step } : {}),
             ...(b.project ? { DSH_LAYERFS_PROJECT: b.project } : {}),
+            ...(b.machine ? { DSH_LAYERFS_MACHINE: b.machine } : {}),
             ...(b.branch ? { DSH_LAYERFS_BRANCH: b.branch } : {}),
-            ...(b.ws ? { DSH_LAYERFS_WS: b.ws } : {}),
           }
         },
       })

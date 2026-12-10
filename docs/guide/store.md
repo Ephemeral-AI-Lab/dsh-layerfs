@@ -1,10 +1,10 @@
 # Store
 
-> **Where:** `LayerFS › Home › Stores › <store>` · **Opens from:** a Store card's name on Home › Stores or on a machine's Stores tab, the nav bar's crumb switcher, Jump to, a project page's Store link, a bucket's Linked Store · **Source:** see the end
+> **Where:** `LayerFS › Home › Stores › <store>` · **Opens from:** a Store card's name on Home › Stores or on a machine's Stores tab, the nav bar's crumb switcher, Jump to, a project page's Store link · **Source:** see the end
 
 A Store is the database that holds projects: a SQLite file on one machine, or a PostgreSQL
 database on a server. Its page answers "how big is it, what is in it, who uses it, is it
-backed up (or reachable)", and holds every Store-wide action: push, pull, move, back up,
+reachable", and holds every Store-wide action: push, pull, move,
 compact, remove (SQLite) or check, edit connection, attach machines, disconnect (PostgreSQL).
 A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postgresql-store-page).
 
@@ -16,8 +16,8 @@ A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postg
 | 2 | Head | Overview only: the Store's glyph, name, a state chip when it is not ready, and its family and place (**docker** opens that machine); the other tabs open on their content, with the state chip at the tab bar's end |
 | 3 | **Check integrity** | At the tab bar's end on every tab: runs the Store's doctor and opens the Doctor page |
 | 4 | ⋯ | At the tab bar's end on every tab: the Store menu, [Components › Store menu](components.md#store-menu) |
-| 5 | Tabs | **Overview** · **Projects** *n* · **Backups** *n*, each count in a badge |
-| 6 | Chips | The machine (or a PostgreSQL Store's connection and machines), size on disk, projects and commits, backups |
+| 5 | Tabs | **Overview** · **Projects** *n*, the count in a badge |
+| 6 | Chips | The machine (or a PostgreSQL Store's connection and machines), size on disk, projects and commits |
 | 7 | Storage | Content, metadata and free pages, the file size and the packing ratio |
 | 8 | Projects · In use now | Each project's share of the packed bytes, beside the Sandboxes that hold the Store; both the same height, each scrolling |
 | 9 | Store details | Open: created, file size and format, with **Remove Store** at its foot |
@@ -26,10 +26,10 @@ A PostgreSQL Store has its own, simpler page: see [PostgreSQL Store page](#postg
 
 The head (name, family, place, **Check integrity**, ⋯) sits above two optional bands: a red
 notice when the Store needs you, and a [job card](components.md#job-card) while a move,
-backup, restore or compaction runs (or just ended). Under them, three tabs; the page
+compaction or upgrade runs (or just ended). Under them, the tabs; the page
 remembers the tab per Store.
 
-The page reads the Storage view (`GET /api/storage`: `home get`, `project list`, `store list`,
+The page reads the Storage view (`GET /api/storage`: `project list`, `store list`,
 and `store get` for each PostgreSQL Store) again on every `storage` event, after each action and every 15 s while visible.
 The tabs' own reads (`store get --with stats`, the project ledgers) refresh on `storage`,
 `storage-job` and Workspace events, coalesced to one read per 2 s.
@@ -44,7 +44,7 @@ The tabs' own reads (`store get --with stats`, the project ledgers) refresh on `
 | Needs-you notice | The state word and its reason: **Broken · …**, **Waiting on docker**, **docker is stopped.**, **Blocked · docker broken**; LayerFS's sentence on hover | The one action beside it: **Start docker** (a stopped machine), the Store's [fix button](components.md#fix-buttons), or **Repair docker** (opens the broken machine) | `machine start`, or the fix's own call | hidden while the Store is Ready and its machine runs |
 | Job card | The running or just-ended job on this Store | [Components › Job card](components.md#job-card): **Retry** (or **Retry push** when a move's push failed), **Dismiss**, **Open** *Sandbox* | see Job card | shown until a minute after success, or until dismissed after a failure |
 | Another client's operation | **Another client runs** *op* **on this Store** | — | `store list` (read: its `op`) | only while another process holds the Store |
-| Tabs | **Overview**, **Projects** *n*, **Backups** *n* (**Machines** *n* on a PostgreSQL Store), the counts in badges | Click → that tab | — (the tab is remembered in the browser) | |
+| Tabs | **Overview**, **Projects** *n* (and **Machines** *n* on a PostgreSQL Store), the counts in badges | Click → that tab | — (the tab is remembered in the browser) | |
 
 ## Overview
 
@@ -58,7 +58,7 @@ What the Store weighs, who wrote it and whether anything needs attention.
 | Connection and machines chips (PostgreSQL) | **Connection · reachable** and ***n* reachable** / ***n* stopped** / ***n* failed** | Machines chip → Machines tab | the last Check (`store test`) | green, grey, red |
 | Size chip | ***size* on disk**; a SQLite Store adds its write-ahead log (**· *n* log**: what is on disk beyond the database file; the tip names both) | — | `store list` (read), `store get --with stats` (read) | **last read** *when* in the tip when its machine did not answer |
 | Projects chip | The project count and **n commits** (or **n commits so far** while ledgers are counted) | Click → Projects tab | `project list`, `project stats`, `branch get` (read) | **commits not read** when the Store refused |
-| Backup chip (SQLite) | **Backed up** *ago* (green, every copy verified current), **Changed since backup** *ago*, **Bucket changed**, **Not checked**, **Not listed** or **No backup yet** (grey), **Missing** / **Both changed** (red); the tip names the bucket and time | Click → Backups tab | `store list` (read: its links), `backup list` (read) | **Server's own backups** for a PostgreSQL Store |
+| Backup chip (PostgreSQL) | **Server's own backups** | — | — | |
 | Storage | A bar of **Content**, **Metadata** (cool slate-blue, never amber) and **Free pages** labeled inside wide segments; the file size and **n× packed** in the head; one legend row (free pages only when there are any) ending in ***x* unique → *y* packed** | Hover → segment details and highlight | `store get --with stats` (read) | **Reading…**, **Not read: …**, **LayerFS did not report this Store's parts.** |
 | How the Store grew | File, content and metadata over this host's past reads; gaps longer than the journal's are breaks | — | — (host journal of earlier `store get --with stats` reads) | only once a read was journaled; **The chart starts with this host's reads of the Store: one so far.** |
 | Projects | Each project with a bar in its colour, its packed bytes and share; **Init and earlier** for bytes no Commit counted | **All ›** → Projects tab | `project stats` (read), `store get --with stats` (read) | **No project has committed content yet.** |
@@ -79,24 +79,6 @@ Every project in the Store, the same table as Home › Projects without the Stor
 | | Search | Filters rows by name | Type; Escape clears | — | only past four projects |
 | 1 | **Add project** | | Press → [Add project](#modals-opened-here) | `project init` | off unless the Store is Ready |
 | 2 | Project table | Per project: name with **n running**, its newest Commit line, **Sessions**, **Sandboxes**, **Last session**, **Last commit**, **Commits**, **Branches**, **Size** with a bar for its share of the Store | Headings sort (Last session is held still while sessions run); the chevron opens the row's sessions or Sandboxes; the name opens the project page; a Sandbox opens its page | `project list`, `project stats`, `branch get` (read); sessions from this DSH (no call); Sandboxes from `sandbox list` (read) | rows show without figures until their ledger is read; **No projects yet**, **No matching projects** |
-
-## Backups (SQLite)
-
-![Backups](img/store-backups.png)
-
-Where copies of this Store live, how current each is, and the buttons to refresh or restore one.
-Opening the tab automatically lists any linked bucket that has not been listed yet (once, unless
-its last list failed).
-
-| # | Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|---|
-| | Count | **n destination(s)** | — | — | |
-| 1 | **Back up to…** | | Press → [Back up](#modals-opened-here) (no bucket yet: **Add bucket…** → Add bucket, then Back up) | `backup create` | off unless Ready (explains why) |
-| 2 | Destination card | Provider mark, clickable bucket name, clickable file name (once listed and present), **Last saved**, **Size**, **Provider** (**MinIO**, **Cloudflare R2**) | Click bucket → [Bucket page](bucket.md); click file → backup file page | `store list` (read: links), the bucket's last `backup list` | **No backup destinations configured.** |
-| 3 | State pill | **Backed up**, **Store changed**, **Bucket changed**, **Both changed**, **Missing**, **Not checked**, dashed **Not listed**, or list failure (**Not listed · key refused**, …) — the same words as the bucket page; LayerFS's sentence on hover | — | `backup list` (read) | dashed **Not listed** before listing; red pill on list failure |
-| 4 | Primary backup / recovery action | **Back up now** (current, Store changed, or unlisted), **Back up as new file…** (**Missing**, **Both changed**, **Bucket changed**), or **Connect again…** (key refused) | **Back up now** → starts a backup job at once; **Back up as new file…** → [Back up](#modals-opened-here) prefilled with a fresh file name; **Connect again…** → Connect bucket again | `backup create`, then `backup list` | off unless Ready (explains why) |
-| 5 | **Restore…** | | Press → [Restore](#modals-opened-here) on that file | `backup restore`, then `backup list` | hidden on **Missing**; off with a reason while unlisted until the bucket is listed; off while Busy |
-| | **List the bucket** / **List again** | | Press → lists that bucket now | `backup list` (read) | spinner while listing |
 
 ## PostgreSQL Store page
 
@@ -144,8 +126,6 @@ reference: [Components › Store menu](components.md#store-menu).
 | **Push to…** | SQLite on the host machine | [Push](#modals-opened-here) → a job card | `store move <store> <machine>` | not Ready |
 | **Pull to this computer** | SQLite on a machine | A pull job starts at once | `store get`, then `store move <store> macos-host` | not Ready |
 | **Move to another machine…** | SQLite on a machine | [Move](#modals-opened-here) → a job card | `store get`, then `store move` ×2 through the host machine | not Ready |
-| **Back up to…** | SQLite | [Back up](#modals-opened-here) (no bucket: Add bucket first) | `backup create`, then `backup list` | not Ready |
-| **Back up now · *bucket*/*file*** | SQLite, one row per linked bucket | A backup job starts at once | `backup create`, then `backup list` | not Ready |
 | **Compact…** | both, when the LayerFS runtime has `store compact` | [Confirm](#modals-opened-here) → a job card | `store get`, then `store compact` | not Ready (tip: **Start machine** *m* **first**, **Repair machine** *m* **first**, **The Store is not ready**); offered on a Broken Store whose fix is the compaction |
 | **Upgrade…** | both, when the LayerFS runtime has `store upgrade` and the Store's format (`--with format`) is outdated | [Upgrade *store*?](#modals-opened-here) → an upgrade card (steps, elapsed time, **Cancel** until commit) | `store get`, then `store upgrade` (Cancel: SIGTERM to the CLI, its reply decides) | a job on the Store (tip: **Wait for the running operation to finish**) |
 | **Remove…** | SQLite | [Typed-name confirm](#modals-opened-here) | `store remove` ↻ | never |
@@ -186,12 +166,12 @@ close them to detach it**).
 ### Home › Stores rows
 
 Home › Stores lists Stores as accordion rows, one kind at a time (**SQLite** *n* /
-**PostgreSQL** *n*, remembered in the browser). Buckets have their own Home tab. A folded row
+**PostgreSQL** *n*, remembered in the browser). A folded row
 says enough to decide whether to open it; the open rows are remembered per viewer.
 
 | Row | Folded | Unfolded |
 |---|---|---|
-| SQLite | Name, size, projects, the machine it lives on (by name, `macos-host` included), last backup (**n failed** in red), a status dot (**ready**, **operation running**, **machine stopped** in amber with **Start**, **needs attention**) | **Projects** (largest first, 5 then **+n projects →**; **No commits since Init** for a project with only its Init), **Lives on** (the machine, **Move…** with the one-machine rule on hover), **Backups** (each bucket with its last backup, **Back up**, **Restore…** when it has a copy; **Not backed up to any bucket** when none) |
+| SQLite | Name, size, projects, the machine it lives on (by name, `macos-host` included), a status dot (**ready**, **operation running**, **machine stopped** in amber with **Start**, **needs attention**) | **Projects** (largest first, 5 then **+n projects →**; **No commits since Init** for a project with only its Init), **Lives on** (the machine, **Move…** with the one-machine rule on hover) |
 | PostgreSQL | The dot of **Checked from this computer** (status and when on hover), name, `user@host:port/database` with **Copy** beside it, projects, then the machines: one shows its glyph, status dot and name; several show glyphs, **+n** and **n machines**; none shows **no machines** and **Attach…**. Then one word: **n failed** (red), else **n stopped** (amber), else **local address** (grey; the machines sharing this computer's network on hover), else nothing. A failed host check shows **check failed** and **Edit connection…** instead of the machines | **Projects** (**last read** *when* while the list is stale), **Runs on** (each machine's status and action, **×**, **+ Attach machine**) |
 
 **Connect a database** and **New Store** start new ones.
@@ -222,22 +202,17 @@ says enough to decide whether to open it; the open rows are remembered per viewe
 |---|---|---|---|---|
 | [Push *store* to…](img/store-push.png) | ⋯ › **Push to…**; a card's **Push to…** | Pick a machine (with its free disk and the Store's size; refuses with a danger notice and disables **Push** when free disk is smaller than the Store, warns when headroom is under 1.15×; guarded **Start** *m* via `StartFirst` for a stopped machine); **Held now: LayerFS refuses to move the Store while these remain** lists the Sandboxes in the way and disables **Push** with a footer hint | `store move <s> <m>` (as a job) | **Pull to this computer** |
 | [Move *store* to another machine](img/store-move.png) | ⋯ › **Move to another machine…** | **A pull to this computer, then a push to the machine: two operations. If the push fails, the Store stays on this computer.** Shares Push's disk refusal/warning, guarded **Start** *m*, and **Held now** block | `store get`, `store move <s> macos-host`, `store move <s> <m>` | move back |
-| [Back up *store* to…](img/store-backup.png) | ⋯ › **Back up to…**; Backups tab **Back up to…** or **Back up as new file…** | Buckets by provider, each saying what writing there does (**Already current**, **Updates the copy from…**, **New backup in this bucket**, **The copy is gone…**, **Both sides changed…**, **Bucket copy was rewritten elsewhere…**, **Not listed…**); **File** with **Change** (**Missing**, **Both changed** and **Bucket changed** require a fresh, valid file name); **Add a bucket** | `backup create <s> <b> [--file]`, then `backup list` | the old copy is replaced; no undo |
-| [Backups of *store*](img/store-backups-dialog.png) | A card's backups badge | Every copy grouped by provider under a health bar; each row's action (**Update**, **Back up now**, **Restore…**, **Back up as new file…** + **Restore…** on **Both changed**, or **Connect again…** on key refusal); **Back up to another bucket**; disabled row and footer buttons explain why. Lists each linked bucket again on open | `backup list` per linked bucket (read); `backup create` | — |
-| [Restore *bucket*/*file*](img/store-restore.png) | **Restore…** on Backups, a bucket page or the Backups dialog | **As a new Store** (with real-time name validation) or **Replace** *store* (refused with specific reasons unless the Store is on the host machine, ready and idle, held by no running Sandbox, linked to that bucket, the bucket is listed without error, and the copy is present and verified unchanged since the last transfer; offers **List the bucket** inline when unlisted) | `backup restore <b> <file> <store>`, then `backup list` | remove the new Store |
 | [Add project to *store*](img/store-add-project.png) | Projects tab **Add project** | Name, optional absolute **Source folder**; shows **Creating** *name* · *step* and counts | `project init` (host job, `GET /api/project-inits/:id` polls) | delete the project |
 | [Compact *store*?](img/store-compact.png) | ⋯ › **Compact…** | Plain confirm; **Compact** starts a job | `store compact` | — |
 | Upgrade *store*? | ⋯ › **Upgrade…**, the Outdated tip's **Upgrade…** | Plain confirm: "Format 2 → 3", in place in one transaction; **Upgrade** starts a job | `store upgrade` | — (Cancel before commit changes nothing) |
-| [Remove *store*?](img/store-remove.png) | ⋯ › **Remove…**, Store details **Remove…** | [Typed-name confirm](components.md#confirm-dialog): **Type** *name* **to confirm** | `store remove` ↻ | none (backups stay in buckets) |
+| [Remove *store*?](img/store-remove.png) | ⋯ › **Remove…**, Store details **Remove…** | [Typed-name confirm](components.md#confirm-dialog): **Type** *name* **to confirm** | `store remove` ↻ | none |
 | Disconnect the PostgreSQL Store *store*? | ⋯ › **Disconnect…** (PostgreSQL) | Confirm; the database and its data stay | `store disconnect` ↻ | Connect a database again |
-| [New Store](img/store-new.png) | Nav bar **Add › New Store**; Home › Stores **New Store**; the host machine's **Add Store › New Store** | **SQLite** or **PostgreSQL** (that tile goes on to Connect a database); **Empty Store** or [**Restore from a backup**](img/store-new-restore.png) (auto-lists an unlisted bucket once, filters out missing files, shows list errors with **Connect again…**, offers **Add bucket…** directly when none exist, plus **List again**, file list and **New Store's name**); **Location** tiles, with **Start** *m* for a stopped one. Creates in the home, then moves | `store create` ↻ (or `backup restore`), then `store move` to another machine | Remove |
+| [New Store](img/store-new.png) | Nav bar **Add › New Store**; Home › Stores **New Store**; the host machine's **Add Store › New Store** | **SQLite** or **PostgreSQL** (that tile goes on to Connect a database); **Name**; **Location** tiles, with **Start** *m* for a stopped one. Creates in the home, then moves | `store create` ↻, then `store move` to another machine | Remove |
 | [Connect a database](img/store-connect-new.png) | Nav bar **Add › Connect a database**; Home › Stores PostgreSQL **Connect a database** | **Name**, **Address** (the address alone, `postgres://host:5432/database`; a user or password in it is refused under the field; a local address's one-line hint names the machines sharing this computer's network, **Local address: only machines sharing this computer's network can attach (macos-host).**), **User**, **Password**. **Connect** is off until all four are filled; it is the test: the Store is saved only when the check from this computer passes. A refusal is one line in the footer (**The server refused the login. Check the user, password and database name.**, **Nothing answered at this address.**, **The database doesn't exist on this server.**, **This database holds another Store.**, else **LayerFS could not connect. Hover for its words.**), LayerFS's words on hover, and the field it is about marked red | `store connect` (password on stdin) | **Disconnect…** |
 | Edit *store*'s connection | **Edit connection…**, **Edit…**, a failure's **Edit connection…** | Titled **Edit connection** with the Store's name under it: Address, User and Password (**Saved · leave empty to keep**); only what changed is sent. **Save and check** checks this computer, then every attached machine; the hint says **Checks from this computer, then from** *machines*. A refusal reads as in Connect | `store connect`, then `store doctor` ↻ | edit again |
 | Attach machines to *store* | **+ Attach machine**, ⋯ › **Attach a machine…**, a fix line | Titled **Attach machines**, the Store's name under it. Machines not attached yet, grouped by provider in alphabetical order (a lone machine named like its provider has no heading), with search from 6 choices; several at once. One that cannot attach is greyed with why and its action, in this order: **cannot run PostgreSQL Sandboxes**, **cannot reach this address** (**Edit connection…**; a local address and a machine LayerFS reports apart from this computer's network), **stopped** (**Start**). **Attach and check** attaches each in turn; a refusal names the machine and its label (a failed check from the machine keeps its status label, with **Edit connection…** when the connection can fix it; LayerFS's loopback refusal reads **cannot reach this address** with **Edit connection…**; any other refusal reads **not attached**; LayerFS's words on hover), the rest go on | `store attach --machine` per machine | **Detach** |
 | Attach Stores to *machine* | machine › Stores › PostgreSQL **+ Attach Store** | The same picker the other way, titled **Attach Stores**: PostgreSQL Stores not attached to this machine. A stopped machine shows **{machine} is stopped. Start it to attach Stores.** with **Start** above its greyed list | `store attach --machine` per Store | **Detach** |
 | [Add a Store to *machine*](img/store-to-machine.png) | machine › Stores **Push a Store here** / **Add Store** | **SQLite** (**Move one here**) or **PostgreSQL** (**Connect one, or run one here**); lists SQLite Stores on other machines with size and place (unavailable ones show why, e.g. **Start machine** *m* **first**); checks target free disk (refuses when smaller than the Store, warns under 1.15×), guarded **Start** *m*, **Held now** block, two-step note when moving between two non-Home machines; **Move here**; on the host machine also **Or create an empty Store here: New Store** | `store get`, then `store move` (push, pull, or pull then push) | move it back |
-| [Add bucket](img/store-bucket-add.png) | Nav bar **Add › Add bucket**; Back up's **Add a bucket**; Backups tab **Add bucket…** | **MinIO** or **Cloudflare R2**, **Name**, **Bucket**, **Endpoint** or **Account ID** + **Jurisdiction**, **Prefix**, **Access key**, **Secret key**; returns to Back up when opened from it | `backup connect` (secret on stdin) ↻ | Disconnect the bucket |
-| Connect *bucket* again | **Connect again…** on a bucket whose key was refused | Same form, name locked and URL filled; the same URL replaces the key (**Key replaced; links kept**) and relists that bucket | `backup connect`, then `backup list` | — |
 
 ## States and signals
 
@@ -253,23 +228,19 @@ says enough to decide whether to open it; the open rows are remembered per viewe
   for a machine not attached, **Update** for an outdated record).
 - **Inspect the Store before continuing: an operation's outcome is unknown.**: a job ended
   without an answer; its fix is a new compaction.
-- Muted **No backup yet** / Health **changed since the last backup** (grey dot): back up, or
-  ignore it (missing or older backups are not an error); only **Missing** and **Both changed**
-  are red.
 - **last read** *when*: the machine did not answer; the size is the last one read.
 
 ## Where next
 
 - [Project](project.md): a project's name in the Projects tab.
 - [Machine](machine.md): the place link, and its Stores tab above.
-- [Bucket](bucket.md): a bucket's Backups card, the Back up dialog.
 - [Home](home.md): Home › Stores, where every Store card lives.
 - The Doctor page: **Check integrity**.
 
 ## Source
 
 `src/client/storage/StorePage.tsx`, `store-page.ts`, `StoreOverview.tsx`, `StoreProjects.tsx`,
-`ProjectTable.tsx`, `StoreLinks.tsx`, `StoreCard.tsx`, `JobProgress.tsx`, `dialogs.tsx`,
-`StoreRows.tsx`, `store-rows.ts`, `PgStorePage.tsx`, `PgDialogs.tsx`, `BackupDialogs.tsx`,
+`ProjectTable.tsx`, `StoreCard.tsx`, `JobProgress.tsx`, `dialogs.tsx`,
+`StoreRows.tsx`, `store-rows.ts`, `PgStorePage.tsx`, `PgDialogs.tsx`,
 `pg-fields.tsx`, `MachineStores.tsx`, `machine-stores.ts`, `StoragePage.tsx` (`actionsFor`), `src/client/doctor/Doctor.tsx`
 (`DoctorAction`); host: `src/host/routes/storage.ts`, `projects.ts`, `machines.ts`.

@@ -21,7 +21,7 @@ import { MachineGlyph, MachinesGlyph } from './icons.tsx'
 import type { View } from './context.tsx'
 import { Inventory, creatingOn, storeLines, type StoreMenuOf } from './Inventory.tsx'
 import {
-  downReason, gib, machineState, otherBuildOf, otherBuildWords, runsFix, runtimeOf, sandboxesOn, unreadableNamed, unreadableRecord, unreportedDiskKey,
+  downReason, diskSize, gib, machineState, otherBuildOf, otherBuildWords, runsFix, runtimeOf, sandboxesOn, unreadableNamed, unreadableRecord, unreportedDiskKey,
   type AvailableView, type MachineInfo,
 } from './model.ts'
 import { engineStart, machineBlock, hostGlyphOs, osOfView, stepReasons, type Readiness } from './needs.ts'
@@ -170,7 +170,7 @@ function RecordDisk({ m, view }: { m: MachineInfo, view: AvailableView }): React
   return (
     <span className={css.diskLine} data-tone={warn ? 'warning' : undefined}>
       {share !== null && <Meter share={share} label={t('diskUse')} className={css.diskMeter} />}
-      <span>{total != null ? t('diskFreeOf', { free: gib(live.freeDisk), total: gib(total) }) : t('diskFree', { free: gib(live.freeDisk) })}</span>
+      <span>{total != null ? t('diskFreeOf', { free: diskSize(live.freeDisk), total: diskSize(total) }) : t('diskFree', { free: diskSize(live.freeDisk) })}</span>
     </span>
   )
 }
@@ -193,8 +193,8 @@ function DiskCell({ m, view }: { m: MachineInfo, view: AvailableView }): ReactNo
     ? (
       <span className={css.cellStack} data-mx-disk>
         <Meter share={r.diskUsed / r.diskTotal} label={t('diskUse')} className={css.cellBar} />
-        <span className={css.cellText} data-tone={warn ? 'warning' : undefined} title={t('mxDiskOf', { used: gib(r.diskUsed), total: gib(r.diskTotal) })}>
-          {r.diskFree != null ? t('diskFreeOf', { free: gib(r.diskFree), total: gib(r.diskTotal) }) : t('mxDiskOf', { used: gib(r.diskUsed), total: gib(r.diskTotal) })}
+        <span className={css.cellText} data-tone={warn ? 'warning' : undefined} title={t('mxDiskOf', { used: diskSize(r.diskUsed), total: diskSize(r.diskTotal) })}>
+          {r.diskFree != null ? t('diskFreeOf', { free: diskSize(r.diskFree), total: diskSize(r.diskTotal) }) : t('mxDiskOf', { used: diskSize(r.diskUsed), total: diskSize(r.diskTotal) })}
         </span>
       </span>
     )
@@ -276,7 +276,7 @@ function MachineRow({ m, view, peeked, onPeek, onOpen, onRemoving }: {
             <span className={css.blockSub} title={sub}>{sub}</span>
           </span>
         </span>
-        <span role="cell" className={css.fleetState}><MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} /></span>
+        <span role="cell" className={css.fleetState}><MachineStateChip m={m} live={live} pending={pending} blocked={engine ? 'engine' : !!block} dot /></span>
         <span role="cell" className={css.fleetMemory}><MemoryCell m={m} /></span>
         <span role="cell" className={css.fleetDisk}>
           {/* a blocked machine reports no disk: why it cannot run shows here */}

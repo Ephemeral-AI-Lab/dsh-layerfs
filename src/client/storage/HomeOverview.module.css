@@ -126,3 +126,8 @@
 }
 
 :where(.page) :where(button, input, select, textarea, summary) { font-family: inherit; }
+
+/* Home's placeholder table while the Stores are read (ui/Skeleton.tsx) */
+.skeletonCard {
+  padding: 8px 0;
+}

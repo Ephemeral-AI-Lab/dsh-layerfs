@@ -465,7 +465,7 @@
   align-items: center;
   justify-content: center;
   color: var(--dsw-alias-label-tertiary);
-  transition: transform 120ms ease;
+  transition: transform var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .treeChevron[data-state='open'] { transform: rotate(90deg); }
@@ -541,7 +541,7 @@
 /* the actions show on the line under the pointer or with focus; without hover (touch) they always show */
 @media (hover: hover) {
   .treeLine:hover { background: var(--dsw-alias-interactive-bg-hover); }
-  .treeActions { opacity: 0; transition: opacity 120ms ease; }
+  .treeActions { opacity: 0; transition: opacity var(--lfs-dur-quick) var(--lfs-ease-out); }
   .treeLine:hover .treeActions,
   .treeLine:focus-within .treeActions { opacity: 1; }
 }

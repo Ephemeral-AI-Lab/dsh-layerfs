@@ -24,9 +24,7 @@ await build({
       "export { filesEn, filesZh } from './src/client/files/locale.ts'",
       "export { tagWords } from './src/client/logs/LogsPage.tsx'",
       "export { locales as logsLocales } from './src/client/logs/locale.ts'",
-      "export { backupChip, listStatusWords, placeWords } from './src/client/storage/model.ts'",
-      "export { providerWords } from './src/client/storage/BucketPage.tsx'",
-      "export { StoreBackups } from './src/client/storage/StoreLinks.tsx'",
+      "export { placeWords } from './src/client/storage/model.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
@@ -67,45 +65,6 @@ test('5: a "Compare with" pick ends at a Branch (its head) as well as at a versi
   assert.match(src('src/client/files/ProjectHistory.tsx'), /const openBranch = \(name: string\) => \{\n\s+\/\/[^\n]*\n\s+if \(picking\) \{ setFinderOpen\(false\); if \(completePick\(\{ branch: name \}\)\) return \}/)
 })
 
-test('6: the Store\'s Backups tab says a backup\'s state and provider in the words the bucket page uses', () => {
-  const t = tOf(M.storageLocales.en)
-  assert.deepEqual(['current', 'store_changed', 'bucket_changed'].map((s) => M.backupChip(s, t).label), ['Backed up', 'Store changed', 'Bucket changed'])
-  assert.equal(M.providerWords('minio', t), 'MinIO')
-  const links = src('src/client/storage/StoreLinks.tsx')
-  assert.match(links, /backupChip\(state, t\)/)
-  assert.match(links, /providerWords\(bucket\.provider, t\)/)
-  const noop = () => {}
-  const store = {
-    name: 'notes', kind: 'sqlite', machine: 'macos-host', state: 'ready', projects: [], projectsCount: 0,
-    links: [
-      { bucket: 'ok-b', file: 'notes', last: { op: 'backup', at: 1000, bytes: 1024 } },
-      { bucket: 'unlisted-b', file: 'notes', last: { op: 'backup', at: 1000, bytes: 1024 } },
-      { bucket: 'failed-b', file: 'notes', last: { op: 'backup', at: 1000, bytes: 1024 } },
-    ],
-  }
-  const view = {
-    stores: [store], machines: [], jobs: [], auths: [],
-    buckets: [
-      { name: 'ok-b', provider: 'minio', url: 's3://ok', files: [{ file: 'notes', store: 'notes', behind: false, changed: false, missing: false, bytes: 1024 }] },
-      { name: 'unlisted-b', provider: 'minio', url: 's3://unlisted', files: null },
-      { name: 'failed-b', provider: 'r2', url: 's3://failed', files: null, error: { code: 'timeout', message: 'offline' } },
-    ],
-  }
-  const on = { backup: noop, backupTo: noop, restore: noop, remove: noop, push: noop, pull: noop, move: noop, disconnect: noop, start: noop, addProject: noop, editConnection: noop, check: noop, connectMachine: noop, removeOwn: noop, newOnServer: noop, retry: noop, dismiss: noop, openMachine: noop }
-  const tree = M.mount(M.StoreBackups, { store, view, t, now: 2000, on }).tree
-  const card = (name) => M.elements(tree).find((n) => n.props?.['data-backup-link'] === name)
-  const pill = (name) => M.elements(card(name)).find((n) => n.type === 'span' && ('data-tone' in (n.props ?? {}) || 'data-dashed' in (n.props ?? {})))
-  assert.equal(M.text(pill('ok-b')), 'Backed up')
-  assert.ok(M.elements(card('ok-b')).some((n) => n.type === 'dd' && M.text(n) === 'MinIO'))
-  assert.equal(pill('unlisted-b')?.props?.['data-dashed'], true)
-  assert.equal(M.text(pill('unlisted-b')), M.backupChip(undefined, t).label)
-  assert.equal(pill('failed-b')?.props?.['data-tone'], 'danger')
-  assert.equal(pill('failed-b')?.props?.title, 'offline')
-  assert.equal(M.text(pill('failed-b')), M.listStatusWords('timeout', t))
-  assert.ok(M.elements(card('failed-b')).some((n) => n.type === 'dd' && M.text(n) === 'Cloudflare R2'))
-  for (const lang of ['en', 'zh']) assert.equal(Object.keys(M.storageLocales[lang]).some((k) => k.startsWith('spBackupState_')), false)
-})
-
 test('7 (revised 2026-11-24): a Store on the host machine names the host machine like any machine; the LayerFS home is not a machine', () => {
   assert.equal(M.placeWords('macos-host'), 'macos-host')
   assert.equal(M.placeWords('docker'), 'docker')
@@ -120,9 +79,8 @@ test('8: the Move dialog\'s notice names the move', () => {
 
 test('10: a session caller filter reads without DSH\'s session- prefix', () => {
   const t = tOf(M.logsLocales.en)
-  // A caller filter reads as the caller id the table shows, without its subtree `_`.
-  assert.equal(M.tagWords('dsh_session-ef98a1b2c3d4e5f6_', t), 'dsh_session-ef98a1b2c3d4e5f6')
-  assert.equal(M.tagWords('dsh_abc', t), 'dsh_abc')
+  assert.equal(M.tagWords('dsh_session-ef98a1b2c3d4e5f6_', t), 'session ef98a1b2c3d4')
+  assert.equal(M.tagWords('dsh_abc', t), 'session abc')
   assert.equal(M.tagWords('claude_code_24bad03c-76f2_', t), 'claude_code_24bad03c-76f2')
   assert.equal(M.tagWords('dsh-admin', t), 'dsh-admin')
   assert.equal(M.tagWords('other', t), 'other')

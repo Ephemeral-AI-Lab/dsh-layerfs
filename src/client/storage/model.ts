@@ -1,8 +1,7 @@
 /** Storage's pure rules: placement, attention and job words. No React. */
 import type { Tone } from '../ui/index.tsx'
-import type { BackupFile, BucketRow, JobKind, StorageJob, StorageView, StoreBackupLink, StoreFormat, StoreRow } from './types.ts'
+import type { JobKind, StorageJob, StorageView, StoreFormat, StoreRow } from './types.ts'
 import type { StorageKey, StorageT } from './locale.ts'
-import { connectBucketFix } from '../../shared/doctor.ts'
 import { isHostName } from '../../shared/host-machine.ts'
 
 /** A sqlite Store saved under the LayerFS home (on the host machine, `macos-host` / `linux-host`). */
@@ -12,24 +11,8 @@ export const inHome = (s: StoreRow): boolean => s.kind === 'sqlite' && isHostNam
 export const canAddProject = (s: StoreRow): boolean => s.state === 'ready'
 
 /**
- * A backup file's state, from 2.0's `behind` (the Store changed since its last
- * backup), `changed` (the bucket's copy is not the one the link last moved)
- * and `missing`; `unknown` when LayerFS could not read them (`message`),
- * `unlinked` when no Store of this home links the file.
- */
-export type BackupState = 'current' | 'store_changed' | 'bucket_changed' | 'both_changed' | 'unlinked' | 'missing' | 'unknown'
-
-export function backupStateOf(f: Pick<BackupFile, 'store' | 'behind' | 'changed' | 'missing'> | null | undefined): BackupState | null {
-  if (!f) return null
-  if (f.missing) return 'missing'
-  if (!f.store) return 'unlinked'
-  if (f.behind == null || f.changed == null) return 'unknown'
-  return f.behind ? (f.changed ? 'both_changed' : 'store_changed') : f.changed ? 'bucket_changed' : 'current'
-}
-
-/**
- * Why an action that requires a Ready Store (Push, Pull, Move, Back up, Add
- * project) waits, or null when the Store is ready.
+ * Why an action that requires a Ready Store (Push, Pull, Move, Add project)
+ * waits, or null when the Store is ready.
  */
 export function storeWaitsFor(
   s: Pick<StoreRow, 'name' | 'state' | 'blockedBy' | 'op' | 'fix' | 'job'>,
@@ -126,22 +109,8 @@ export function machinePlaces(view: StorageView): StorageView['machines'] {
 export const canMove = (s: StoreRow): boolean =>
   s.kind === 'sqlite' && !s.job && s.state === 'ready'
 
-/** A link's file as its bucket's last listing has it. */
-export const listedOf = (s: StoreRow, bucket: string, file: string, buckets: readonly BucketRow[]) =>
-  buckets.find((b) => b.name === bucket)?.files?.find((f) => f.file === file && f.store === s.name)
-
-/** A link's last listed state, when its bucket was listed. */
-export const linkState = (s: StoreRow, bucket: string, file: string, buckets: readonly BucketRow[]): BackupState | undefined => backupStateOf(listedOf(s, bucket, file, buckets)) ?? undefined
-
 /** A tree row's status dot and the words that explain it. */
 export interface RowSignal { state: 'error' | 'warning' | 'ongoing', reason: string }
-
-const SIGNAL_RANK: Record<RowSignal['state'], number> = { ongoing: 1, warning: 2, error: 3 }
-
-/** The most urgent of some rows' signals: what a collapsed parent shows. */
-export function worstSignal(signals: readonly (RowSignal | null | undefined)[]): RowSignal | null {
-  return signals.reduce<RowSignal | null>((w, s) => (s && (!w || SIGNAL_RANK[s.state] > SIGNAL_RANK[w.state]) ? s : w), null)
-}
 
 /** A Store waiting on its stopped machine (`blocked_by { machine, reason: stopped }`, LayerFS gives no fix). */
 export const stoppedBlock = (s: Pick<StoreRow, 'state' | 'blockedBy'>): boolean =>
@@ -178,8 +147,8 @@ export function overviewMachineHealth(s: Pick<StoreRow, 'kind' | 'machine' | 'st
   return { tone: 'info', key: 'spMachineUnknown' }
 }
 
-/** How much a Store needs you, and why: its running or failed job first, then its own state, its backups, its machine. */
-export function storeSignal(s: StoreRow, job: StorageJob | undefined, machineState: string | null | undefined, buckets: readonly BucketRow[], t: StorageT): RowSignal | null {
+/** How much a Store needs you, and why: its running or failed job first, then its own state. */
+export function storeSignal(s: StoreRow, job: StorageJob | undefined, machineState: string | null | undefined, t: StorageT): RowSignal | null {
   if (job && !job.ended) return { state: 'ongoing', reason: doingWords(job, t) }
   if (job?.error) return { state: 'error', reason: endedWords(job, t) }
   // the state's word and its reason; the fix is the card's one action
@@ -188,20 +157,7 @@ export function storeSignal(s: StoreRow, job: StorageJob | undefined, machineSta
   if (stoppedBlock(s)) return null
   if (s.state === 'blocked') return s.blockedBy?.reason === 'busy' ? null : { state: 'warning', reason: s.blockedBy?.machine ? blockedWords(s.blockedBy, t) : storeStateWords(s.state, t, s.blockedBy?.reason) }
   if (s.state === 'unknown') return { state: 'warning', reason: storeStateWords(s.state, t) }
-  const links = s.links.map((l) => ({ l, state: linkState(s, l.bucket, l.file, buckets) }))
-  const linkReason = (x: typeof links[number]) => `${x.l.bucket}/${x.l.file}: ${backupChip(x.state, t).label}`
-  const broken = links.find((x) => x.state === 'both_changed' || x.state === 'missing')
-  if (broken) return { state: 'error', reason: linkReason(broken) }
   return null
-}
-
-/** A bucket's signal: the most urgent state among its listed files. */
-export function bucketSignal(rows: readonly BucketFileRow[], t: StorageT): RowSignal | null {
-  return worstSignal(rows.map((r) => {
-    const chip = backupChip(r.state, t)
-    const state = chip.tone === 'danger' ? 'error' : chip.tone === 'warning' ? 'warning' : null
-    return state ? { state, reason: `${r.file}: ${chip.label}` } : null
-  }))
 }
 
 /** A Sandbox's state in the machine pages' words: Lost for a broken one whose daemon ended (`lost`, `missing`), else the state word. */
@@ -281,108 +237,19 @@ export const sessionsUnavailable = (s: { state?: string | null } | undefined): b
 export function storeTip(s: Pick<StoreRow, 'name' | 'kind' | 'state' | 'reason' | 'postgresql' | 'message' | 'fix'>, t: StorageT): string | undefined {
   if (s.message) return s.message
   if (needsLogin(s)) return t('pgNoLoginTip', { store: s.name })
-  return s.fix ?? undefined
+  // a broken PostgreSQL Store with no sentence of its own: this computer's last check says why (UI pass 2026-12-10)
+  const host = s.kind === 'postgresql' && s.state === 'broken' && s.postgresql?.host && !s.postgresql.host.ok ? s.postgresql.host.error : null
+  return s.fix ?? host ?? undefined
 }
+
+/** A tip's first clause, for a visible line (LayerFS appends "; SQLSTATE …; … omitted" notes the tip keeps). */
+export const tipLine = (tip: string): string => tip.split('; ')[0]!.trim()
 
 /** A Store's one action from its `fix`, when the line is a layerfs call the page can name (the card shows it as the tip's action). */
 export const storeFix = (s: Pick<StoreRow, 'fix'>): string | null => (typeof s.fix === 'string' && s.fix.startsWith('layerfs ') ? s.fix : null)
 
-/** A bucket that did not list, in a few words (the status word; LayerFS's sentence is its tip). */
-export function listStatusWords(code: string, t: StorageT): string {
-  switch (code) {
-    case 'refused': return t('bucketStatusRefused')
-    case 'timeout': case 'Timeout': return t('bucketStatusTimeout')
-    case 'busy': case 'Busy': return t('bucketStatusBusy')
-    case 'lost': return t('bucketStatusLost')
-    default: return t('bucketStatusOther')
-  }
-}
-
-/**
- * When a bucket page asks LayerFS to list on its own (F2): once per open, and
- * only for a bucket with no listing and no remembered refusal. A refused or
- * `not_listed` listing is a result: it is shown, never asked again by the
- * page. It is listed again only on a press (List again) or a real change (the
- * host lists it after a backup or restore). One closure per open page.
- */
-export function autoList(): (name: string, b: Pick<BucketRow, 'files' | 'error'> | undefined, listing: boolean) => boolean {
-  let asked: string | null = null
-  return (name, b, listing) => {
-    if (asked === name || !b || listing) return false
-    asked = name
-    return b.files === null && !b.error
-  }
-}
-
-/** A bucket's address in its parts, for the Connect dialog: MinIO `http(s)://<host>/<bucket>/<prefix>`, R2 `r2://<account>/<bucket>/<prefix>[?jurisdiction=…]`. */
-export interface BucketParts { provider: 'minio' | 'r2', endpoint?: string, account?: string, jurisdiction?: string, bucket: string, prefix: string }
-export function bucketParts(url: string | null | undefined): BucketParts | null {
-  if (typeof url !== 'string') return null
-  const r2 = /^r2:\/\/([^/?]+)\/([^/?]+)(?:\/([^?]*?))?\/?(?:\?jurisdiction=([\w-]+))?$/.exec(url)
-  if (r2) return { provider: 'r2', account: r2[1]!, bucket: r2[2]!, prefix: r2[3] ?? '', ...(r2[4] ? { jurisdiction: r2[4] } : {}) }
-  const minio = /^(https?:\/\/[^/?#]+)\/([^/?#]+)(?:\/([^?#]*?))?\/?$/.exec(url)
-  if (minio) return { provider: 'minio', endpoint: minio[1]!, bucket: minio[2]!, prefix: minio[3] ?? '' }
-  return null
-}
-
-/**
- * A bucket that must be connected again (F5): LayerFS refused its key
- * (`not_listed` reason `refused`), or its record has no access key (a broken
- * record, or a `backup connect` fix). Its one action is Connect again…: the
- * Connect dialog with the name, and the URL when LayerFS's fix names it
- * (connecting again with the same URL rotates the key, spec v21 `rotated`).
- */
-export interface Reconnect { bucket: string, provider: string | null, url: string | null }
-export function reconnectOf(b: Pick<BucketRow, 'name' | 'provider' | 'state' | 'fix' | 'error'> & Partial<Pick<BucketRow, 'url'>>): Reconnect | null {
-  const fixed = connectBucketFix(b.error?.fix) ?? connectBucketFix(b.fix)
-  if (!fixed && b.error?.code !== 'refused' && b.state !== 'broken') return null
-  // a broken record with some other fix keeps that fix (its status tip), not Connect again
-  if (!fixed && b.error?.code !== 'refused' && b.fix) return null
-  return { bucket: b.name, provider: fixed ? bucketParts(fixed.url)?.provider ?? b.provider : b.provider, url: fixed?.url ?? b.url ?? null }
-}
-
-/** A backup file's state: its tone and words. Backups are optional, so only real failures (missing, conflict) are red. */
-export function backupChip(state: BackupState | null | undefined, t: StorageT): { tone: Tone, label: string, dashed?: boolean } {
-  switch (state) {
-    case 'current': return { tone: 'success', label: t('backupCurrent') }
-    case 'store_changed': return { tone: 'neutral', label: t('backupStoreChanged') }
-    case 'bucket_changed': return { tone: 'neutral', label: t('backupBucketChanged') }
-    case 'both_changed': return { tone: 'danger', label: t('backupBothChanged') }
-    case 'unlinked': return { tone: 'neutral', label: t('backupUnlinked') }
-    case 'missing': return { tone: 'danger', label: t('backupMissing') }
-    case 'unknown': return { tone: 'neutral', label: t('backupUnknown'), dashed: true }
-    default: return { tone: 'neutral', label: t('backupNotListed'), dashed: true }
-  }
-}
-
-/** The newest backup time a Store's links recorded. */
-export const latestBackup = (s: StoreRow): number | null =>
-  s.links.reduce<number | null>((n, l) => (l.last?.at != null && (n === null || l.last.at > n) ? l.last.at : n), null)
-
 /** Where a Store is, in words: the home, a machine, or PostgreSQL. */
 export const placeWords = (machine: string | null | undefined): string => machine ?? '?'
-
-/** One file a bucket holds: the file, the Store it belongs to, its last listed state. */
-export interface BucketFileRow {
-  file: string
-  store: StoreRow | null
-  storeName: string | null
-  state: BackupState | null
-  bytes: number | null
-  modified: number | null
-  reason: string | null
-  link: StoreBackupLink | null
-}
-
-/** A bucket's files: its listing when it was listed, else the Stores' links alone. */
-export function bucketFiles(b: BucketRow, stores: readonly StoreRow[]): BucketFileRow[] {
-  const byName = new Map(stores.map((s) => [s.name, s]))
-  const linkOf = (s: StoreRow | undefined, file: string) => s?.links.find((l) => l.bucket === b.name && l.file === file) ?? null
-  const rows: BucketFileRow[] = b.files
-    ? b.files.map((f) => ({ file: f.file, store: (f.store && byName.get(f.store)) || null, storeName: f.store, state: backupStateOf(f), bytes: f.bytes, modified: f.modified, reason: f.message, link: linkOf(f.store ? byName.get(f.store) : undefined, f.file) }))
-    : stores.flatMap((s) => s.links.filter((l) => l.bucket === b.name).map((l) => ({ file: l.file, store: s, storeName: s.name, state: null, bytes: l.last?.bytes ?? null, modified: null, reason: null, link: l })))
-  return rows.sort((x, y) => x.file.localeCompare(y.file) || (x.storeName ?? '').localeCompare(y.storeName ?? ''))
-}
 
 // ---------- jobs ----------
 
@@ -391,8 +258,6 @@ export const STEPS: Record<JobKind, readonly string[]> = {
   push: ['check', 'snapshot', 'send', 'verify', 'install', 'record', 'retire'],
   pull: ['check', 'snapshot', 'send', 'verify', 'install', 'record', 'retire'],
   move: ['check', 'snapshot', 'send', 'verify', 'install', 'record', 'retire'],
-  backup: ['check', 'snapshot', 'send', 'hash', 'upload'],
-  restore: ['check', 'download', 'verify', 'install'],
   // a sqlite Store's; the host names a PostgreSQL Store's own (`steps`)
   compact: ['mark', 'build', 'verify', 'install'],
   // a sqlite Store's; a PostgreSQL Store's (check, convert) come from the host (`steps`)
@@ -488,9 +353,6 @@ export function stepWords(step: string | null, t: StorageT): string {
     case 'install': return t('stepInstall')
     case 'record': return t('stepRecord')
     case 'retire': return t('stepRetire')
-    case 'upload': return t('stepUpload')
-    case 'download': return t('stepDownload')
-    case 'hash': return t('stepHash')
     case 'mark': return t('stepMark')
     case 'build': return t('stepBuild')
     case 'swap': return t('stepSwap')
@@ -509,8 +371,6 @@ export function doingWords(j: StorageJob, t: StorageT): string {
     case 'push': return t(j.made ? 'jobMaking' : 'jobPushing', { place: placeWords(j.target) })
     case 'pull': return t('jobPulling', { place: placeWords(j.from) })
     case 'move': return t('jobMoving', { place: placeWords(j.target) })
-    case 'backup': return t('jobBackingUp', { place: j.target })
-    case 'restore': return t('jobRestoring', { place: j.file ? `${j.target}/${j.file}` : j.target })
     case 'compact': return t('jobCompacting', { place: j.store })
     case 'upgrade': return t('jobUpgrading', { place: j.store })
   }
@@ -537,6 +397,33 @@ export function jobEnd<B extends Holder>(j: Pick<StorageJob, 'error' | 'store'>,
   return { holders, tip }
 }
 
+/**
+ * An in-use refusal in plain words, from the refusal's own holders (LayerFS's
+ * `detail.holders`), for when no running Sandbox explains it: "When it failed,
+ * 263 mounts from work held it". Null when it names none. The holders are the
+ * ones at the failure, not now (finding Q): `when` ("at 07:12") dates them.
+ * With Doctor off this line is the hint (UI pass 2026-12-10).
+ */
+export function inUseLine(j: Pick<StorageJob, 'error'>, t: StorageT, when?: string | null): string | null {
+  if (!j.error || !inUseJob(j)) return null
+  const list: any[] = Array.isArray((j.error.detail as any)?.holders) ? (j.error.detail as any).holders : []
+  if (!list.length) return null
+  const names = [...new Set(list.map((h) => String(h?.sandbox ?? h?.entity ?? '')).filter(Boolean))]
+  const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '')
+  const n = list.length.toLocaleString()
+  if (when) return shown ? t('jobInUseMountsAt', { n, names: shown, when }) : t('jobInUseMountsNAt', { n, when })
+  return shown ? t('jobInUseMounts', { n, names: shown }) : t('jobInUseMountsN', { n })
+}
+
+/** A failure's clock time for "When it failed at 07:12": the time today, else the date and time. */
+export function failedAt(ended: number | null | undefined, now: number = Date.now()): string | null {
+  if (ended == null || !Number.isFinite(ended)) return null
+  const ms = ended < 1e12 ? ended * 1000 : ended
+  const d = new Date(ms)
+  const sameDay = new Date(now).toDateString() === d.toDateString()
+  return sameDay ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
 /** The page a holding Sandbox opens on. */
 export const holderTab = (b: Holder): `sandbox:${string}` => `sandbox:${b.machine ?? ''}/${b.name}`
 
@@ -545,7 +432,7 @@ export function endedWords(j: StorageJob, t: StorageT, size?: (n: number) => str
   if (j.kind === 'upgrade') return upgradeEnd(j, t).word
   if (j.outcome === 'unknown') return t('jobUnknown')
   if (j.outcome === 'interrupted') return t('jobInterrupted')
-  const place = j.kind === 'pull' ? placeWords(j.from) : j.kind === 'backup' || j.kind === 'restore' ? j.target : j.kind === 'compact' ? j.store : placeWords(j.target)
+  const place = j.kind === 'pull' ? placeWords(j.from) : j.kind === 'compact' ? j.store : placeWords(j.target)
   const failPhase = j.error?.phase ?? j.phase ?? null
   if (j.error && failPhase === 'retire' && (j.kind === 'push' || j.kind === 'pull' || j.kind === 'move')) {
     return j.kind === 'pull' || j.half === 'pull'
@@ -570,8 +457,6 @@ export function endedWords(j: StorageJob, t: StorageT, size?: (n: number) => str
     case 'push': return t(j.made ? 'jobMade' : 'jobPushed', { place })
     case 'pull': return t('jobPulled', { place })
     case 'move': return t('jobMoved', { place })
-    case 'backup': return t('jobBackedUp', { place })
-    case 'restore': return t('jobRestored', { place })
     case 'compact': {
       // the report's own words: nothing was worth rebuilding, or what the Store shrank by
       if (j.result?.outcome === 'unchanged') return t('jobCompactedNone', { place })
@@ -688,8 +573,6 @@ export function kindWords(kind: JobKind, t: StorageT): string {
     case 'push': return t('kindPush')
     case 'pull': return t('kindPull')
     case 'move': return t('kindMove')
-    case 'backup': return t('kindBackup')
-    case 'restore': return t('kindRestore')
     case 'compact': return t('kindCompact')
     case 'upgrade': return t('kindUpgrade')
   }
@@ -711,12 +594,10 @@ export function cardJob(jobs: readonly StorageJob[], store: string, dismissed: R
 /**
  * Whether a failed job's notice no longer holds (UI pass 3 F11): its Store is
  * gone, or a later job of the same kind on that Store ended without an error
- * (a compaction that failed, then one that worked). A restore's Store may never
- * have existed (restore as a new Store that failed), so its absence does not
- * end a restore's notice; only a later restore that worked does.
+ * (a compaction that failed, then one that worked).
  */
 export function failureSuperseded(job: Pick<StorageJob, 'id' | 'kind' | 'store' | 'ended'>, jobs: readonly Pick<StorageJob, 'id' | 'kind' | 'store' | 'ended' | 'error'>[], stores: readonly { name: string }[]): boolean {
-  if (job.kind !== 'restore' && !stores.some((s) => s.name === job.store)) return true
+  if (!stores.some((s) => s.name === job.store)) return true
   const sameFamily = (kind: JobKind) => kind === job.kind || (job.kind === 'move' && (kind === 'push' || kind === 'pull'))
   return jobs.some((j) => j.id !== job.id && j.store === job.store && sameFamily(j.kind) && j.ended != null && job.ended != null && j.ended > job.ended && !j.error)
 }

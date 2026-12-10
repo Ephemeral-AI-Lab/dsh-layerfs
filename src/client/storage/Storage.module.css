@@ -39,14 +39,6 @@
   display: none;
 }
 
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.selfStart {
-  align-self: flex-start;
-}
 
 /* ---------- the project view switch ---------- */
 
@@ -320,35 +312,10 @@
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
-.table .groupRow th {
-  padding: 14px 16px 6px;
-  border-bottom: 0;
-  font-weight: 500;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.table tbody + tbody .groupRow th {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-.table .groupRow + tr td {
-  border-top: 0;
-}
-
-.groupCount {
-  margin-left: 6px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
-}
 
 .num {
   text-align: right !important;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* "11 d ago" stays one line in a narrow Written column */
-.ago {
   white-space: nowrap;
 }
 
@@ -395,28 +362,6 @@
 
 .actionsCell > * + * {
   margin-left: 6px;
-}
-
-.linkList {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-
-.bucketUrl {
-  margin: 0;
-  padding: 10px 16px 0;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-  overflow-wrap: anywhere;
-}
-
-.bucketUrl + .table,
-.bucketUrl + .cardEmpty {
-  margin-top: 6px;
 }
 
 .twoCol {
@@ -547,17 +492,14 @@
 /* ---------- dialogs ---------- */
 
 .modal {
-  width: min(560px, calc(100vw - 32px));
-  /* DSH's modal root pads 24px; the card never grows past that box. Its body
-     scrolls, so a long form (Connect a database, Add bucket) stays reachable
-     on a phone and its footer sits above the home indicator. */
-  max-height: 100%;
-  padding-bottom: calc(24px + var(--lfs-safe-bottom, 0px));
+  /* the shared dialog frame (ui/dialog.module.css) sizes the card; a long
+     Store or bucket name in the title wraps there instead of widening it */
+  min-width: 0;
 }
 
-/* The dialog's content region (DSH's Modal `contentClassName`: title, line and
-   body) scrolls between the fixed footer and the card's top; a long Store or
-   bucket name in the title wraps instead of widening the card. */
+/* The dialog's body (DialogFrame's bodyClassName): it scrolls between the head
+   and the foot, which stays in view, so a long form (Connect a database) stays
+   reachable on a phone. */
 .modalContent {
   flex: 1 1 auto;
   min-height: 0;
@@ -614,24 +556,8 @@
   font-size: 13px;
 }
 
-.fieldRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.fieldNarrow {
-  min-width: 0;
-}
-
 .noShrink {
   flex: none;
-}
-
-@media (max-width: 560px) {
-  .fieldRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .formNote,
@@ -648,11 +574,6 @@
   gap: 8px;
 }
 
-.inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 /* the password row: the input beside the how-toggle, which wraps under it
    when the two do not fit */
@@ -1088,18 +1009,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.backupLine {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 6px 0;
-}
-
-.backupLine > .rowMain .paneLineName {
-  flex: none;
-}
-
 .paneJobs .row {
   padding: 8px 0;
 }
@@ -1121,101 +1030,6 @@
     border-left: 0;
     border-top: 0.5px solid var(--dsw-alias-border-l2);
   }
-}
-
-/* One backup file (BucketPage.tsx, BackupFilePage) */
-.backupFacts {
-  padding: var(--lfs-card-padding, 16px);
-  margin-bottom: 18px;
-}
-
-.backupFactList {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 10px 20px;
-  margin: 0;
-  font-size: 13px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.backupFactList dt {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.backupFactList dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.backupFactList dd p {
-  margin: 0 0 6px;
-}
-
-.backupProjects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.backupHeading {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.backupNote {
-  margin: 0;
-  font-size: 13px;
-}
-
-/* a bucket that did not list (or whose record is broken), or rotated confirmation: dot, word, detail, optional action */
-.bucketStatus {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0 0 12px;
-  padding: 8px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
-  font-size: 12.5px;
-  line-height: 18px;
-}
-.bucketStatus[data-tone='danger'] {
-  color: var(--lf-tone-danger-fg);
-}
-.bucketStatus[data-tone='ok'] {
-  align-items: flex-start;
-  margin: 0;
-  padding: 10px 12px;
-  color: var(--lf-tone-success-fg);
-}
-.bucketStatusDetail {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--dsw-alias-label-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bucketStatusStack {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.bucketStatusDetailWrap {
-  color: var(--dsw-alias-label-secondary);
-  line-height: 18px;
-}
-.bucketStatusAction {
-  flex: none;
-  margin-inline-start: auto;
 }
 
 /* a project whose Store is broken (F4): the word (LayerFS's sentence as its tip) and its fix */
@@ -1423,7 +1237,6 @@
   }
 }
 
-
 /* Touch: a dialog's close, its fields and its actions are thumb targets, and
    an input's text stays at 16px so iOS does not zoom the page on focus. */
 @media (pointer: coarse), (max-width: 834px) {
@@ -1554,20 +1367,6 @@
     overflow-wrap: anywhere;
   }
 
-  .table .groupRow,
-  .table .groupRow th {
-    display: block;
-    padding: 0;
-    border: 0;
-  }
-
-  .table .groupRow th {
-    padding: 9px 14px;
-    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-    background: var(--dsw-alias-settings-card-fill);
-    font-size: 12px;
-  }
-
   .table .wide {
     display: flex;
   }
@@ -1586,44 +1385,12 @@
     display: none;
   }
 
-  .table .linkList {
-    justify-content: flex-end;
-    text-align: end;
-  }
-
-  .backupFactList {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
-
-  .backupFactList dt {
-    margin-top: 8px;
-  }
-
-  .backupFactList dt:first-child {
-    margin-top: 0;
-  }
 }
 
 /* Touch: a bucket or backup file's rows are entered through their names, so
    each name link is a row-sized target, not a 20px line. */
 @media (pointer: coarse), (max-width: 834px) {
   .table :global(button) {
-    min-width: var(--lfs-tap, 44px);
-    min-height: var(--lfs-tap, 44px);
-  }
-
-  .table .linkList {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--lfs-tap, 44px);
-  }
-
-  .backupProjects :global(button),
-  .backupFactList :global(button) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     min-width: var(--lfs-tap, 44px);
     min-height: var(--lfs-tap, 44px);
   }
@@ -1650,3 +1417,184 @@
 :where(.shell, .modal) :where(code, pre, kbd, samp, input, textarea, select, button) {
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
+
+/* ---------- busy button label (parts.tsx BusyLabel) ---------- */
+
+.busyLabel {
+  display: inline-grid;
+}
+
+.busyLabel > span {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.busyLabel > span[data-shown] {
+  visibility: visible;
+}
+
+/* a page's placeholder card while its Stores are read */
+.skeletonPad {
+  padding: 16px;
+}
+
+/* the project's figures beside its actions (Store · size · saves), in place of a Stats tab (2026-12-11) */
+.projectMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-end: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.projectMetaStore {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.projectMetaStore:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; }
+.projectMetaStore:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-radius: var(--lf-radius-token);
+}
+
+/* A machine's Workspaces tab (MachineWorkspaces.tsx): the project IDE, filling the tab */
+.machineIde { display: flex; flex-direction: column; min-height: 520px; height: calc(100vh - 190px); }
+.machineIde > * { flex: 1; min-height: 0; }
+.machineIdeEmpty { margin: auto; color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.placeMount {
+  display: block; width: 100%; padding: 6px 12px 8px 34px; border: 0; background: none; text-align: left;
+  font: inherit; font-size: 12px; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-token);
+}
+.placeMount:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }
+.placeMount:disabled { cursor: default; opacity: .6; }
+.placeMount:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
+
+/* A Store page's sections (StoreSummary.tsx): facts strip, projects table, Machine and Activity */
+.ssStrip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 4px 0 24px; padding: 0; }
+.ssCol { display: flex; flex-direction: column; gap: 6px; padding: 16px 20px; min-width: 0; }
+.ssCol + .ssCol { border-left: 0.5px solid var(--dsw-alias-border-l2); }
+.ssLabel { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ssValue { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.ssSub { font-size: 12px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
+.ssCheck { margin-top: 2px; }
+.ssBar { display: flex; gap: 2px; height: 4px; border-radius: var(--lf-radius-pill); overflow: hidden; }
+.ssBar > i { display: block; min-width: 2px; background: var(--lf-tone-info-dot); }
+.ssBar > i[data-part='metadata'] { opacity: .55; }
+.ssBar > i[data-part='free'] { opacity: .2; }
+.ssSection { margin-bottom: 24px; }
+.ssSectionTitle { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.ssCount { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
+.spTable { border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-card); overflow: hidden; }
+.spHead, .spRow { display: grid; grid-template-columns: 1.4fr 2fr 1.2fr .8fr 32px; align-items: center; gap: 12px; padding: 10px 16px; }
+/* nothing of this Store is open anywhere: no Open in column (a column of blanks says nothing) */
+.spTable[data-open='none'] .spHead, .spTable[data-open='none'] .spRow { grid-template-columns: 2fr 1.2fr .8fr 32px; }
+.spHead { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.spMark { display: inline-flex; flex: none; }
+.spIdent { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.spRow { border-top: 0.5px solid var(--dsw-alias-border-l2); font-size: 13px; }
+.spName { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.spGo { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-control); }
+.spGo:focus-visible, .ssLink:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.ssColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+@media (max-width: 900px) { .ssStrip, .ssColumns { grid-template-columns: minmax(0, 1fr); } .ssCol + .ssCol { border-left: 0; } }
+.ssPanel { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; min-width: 0; }
+.ssPanelHead .ssLink { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ssPanelHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ssPanelTitle { margin: 0; font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.ssMachineRow { display: flex; align-items: center; gap: 12px; }
+.ssTile { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--lf-radius-control); background: var(--dsw-alias-fill-secondary, transparent); flex: none; }
+.ssMachineText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ssMono { font-family: var(--dsw-font-s-14-font-family, inherit); font-size: 11px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.ssRule { width: 100%; margin: 2px 0; border: 0; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.ssList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.ssActivityRow { display: flex; justify-content: space-between; gap: 12px; }
+.ssBad { color: var(--lf-tone-danger-fg); }
+.ssLink { padding: 0; border: 0; background: none; font: inherit; color: var(--dsw-alias-label-primary); cursor: pointer; text-align: left; border-radius: var(--lf-radius-token); }
+@media (hover: hover) { .ssLink:hover { text-decoration: underline; } .spGo:hover { color: var(--dsw-alias-label-primary); } }
+
+/* Move / Push (dialogs.tsx PlaceDialog): three numbered steps */
+.mvSteps { display: flex; flex-direction: column; }
+.mvStep { display: flex; gap: 12px; padding: 14px 0; }
+.mvStep + .mvStep { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.mvStep[data-dim] { opacity: .45; }
+.mvNum { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: var(--lf-radius-pill); border: 0.5px solid var(--dsw-alias-border-l2); font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.mvNum[data-done] { background: var(--lf-tone-success-bg); color: var(--lf-tone-success-fg); border-color: transparent; }
+.mvBody { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.mvHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mvTitle { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.mvChip { padding: 2px 8px; border-radius: var(--lf-radius-pill); font-size: 12px; }
+.mvChip[data-tone='warning'] { background: var(--lf-tone-warning-bg); color: var(--lf-tone-warning-fg); }
+.mvChip[data-tone='success'] { background: var(--lf-tone-success-bg); color: var(--lf-tone-success-fg); }
+.mvText { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); }
+.mvMuted { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
+.mvHolders { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mvHolder { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-control); }
+.mvHolderMain { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
+.mvCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mvCard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-control); background: none; font: inherit; font-size: 13px; text-align: left; color: var(--dsw-alias-label-primary); cursor: pointer; }
+.mvCard[data-checked] { border: 1.5px solid var(--dsw-alias-state-business-primary); padding: 9px 11px; }
+.mvCard:disabled { cursor: default; opacity: .6; }
+.mvCard:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+@media (hover: hover) { .mvCard:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); } }
+
+/* Store page in the machine page's shape (StorePage.tsx, 2026-12-11): a compact head, counted tabs, one panel */
+.stPage { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.stHead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'tile ident actions' 'tile facts facts'; align-items: start; column-gap: 16px; row-gap: 6px; padding: 22px 0 4px; }
+.stTile { grid-area: tile; align-self: start; display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; box-sizing: border-box; border: 0.5px solid var(--lf-tone-info-border); border-radius: var(--lf-radius-card); background: var(--lf-tone-info-bg); color: var(--lf-tone-info-fg); }
+.stTile[data-tone='danger'] { border-color: var(--lf-tone-danger-border); background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
+.stIdent { grid-area: ident; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.stNameLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.stName { margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+/* a state reads as a dot and a word, as machine and Sandbox rows do (icons/chips pass, 2026-12-11) */
+.stState { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.stState::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: currentColor; }
+.stState[data-tone='success'] { color: var(--lf-tone-success-fg); }
+.stState[data-tone='warning'] { color: var(--lf-tone-warning-fg); }
+.stState[data-tone='danger'] { color: var(--lf-tone-danger-fg); }
+.stState[data-tone='info'] { color: var(--lf-tone-info-fg); }
+.stSub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 13.5px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.stActions { grid-area: actions; align-self: start; display: flex; align-items: center; gap: 8px; }
+.stMetrics { grid-area: facts; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 13.5px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.stMetric { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.stLabel { color: var(--dsw-alias-label-primary); }
+.stMetric .ssBar { width: 48px; }
+.stCheck { padding: 0; border: 0; background: none; font: inherit; color: var(--dsw-alias-state-business-primary); cursor: pointer; border-radius: var(--lf-radius-token); }
+.stCheck:focus-visible, .stTabLink:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.stTabs { margin-top: 4px; }
+.stPanel { margin-top: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--lf-radius-card); overflow: hidden; }
+.stPanel .spTable { border: 0; border-radius: 0; }
+.spNum { font-variant-numeric: tabular-nums; }
+.stEmpty { margin: 0; padding: 20px; font-size: 13px; color: var(--dsw-alias-label-tertiary); }
+.stList { margin: 0; padding: 0; list-style: none; }
+.stRow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 13px; }
+.stRow + .stRow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.stRowMain { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.stChips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.stTabLink { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-token); }
+@media (hover: hover) { .stCheck:hover, .stTabLink:hover { text-decoration: underline; } .spRow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+@media (max-width: 760px) { .stHead { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tile ident' 'tile facts' 'actions actions'; } }
+
+/* Store page Machines tab (StoreMachines.tsx): each machine, then the Sandboxes using the Store there */
+.stPanelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+.smGroup + .smGroup { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.smMachine { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 13.5px; font-weight: 500; }
+.smMark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; color: var(--dsw-alias-label-secondary); }
+.smSandbox { padding-left: 48px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.smNone { margin: 0; padding: 0 16px 14px 48px; font-size: 12.5px; color: var(--dsw-alias-label-tertiary); }
+.stTabLink { display: inline-flex; align-items: center; gap: 4px; }
+.stTabLink:disabled { cursor: default; opacity: .5; }

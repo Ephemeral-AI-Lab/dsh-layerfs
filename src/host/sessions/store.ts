@@ -594,7 +594,7 @@ export class SessionStore {
     if (sidecar) await records.updateSidecar(sessionId, (value: any) => { const local = value.invocations; Object.assign(value, sidecar); value.invocations = mergeInvocations(local, sidecar.invocations) })
     const scratch = join(anchor, sessionId)
     mkdirSync(scratch, { recursive: true })
-    // The session keeps its code branch and checkpoints; a new Sandbox mounts that branch on first use.
+    // The session keeps its code branch and checkpoints; its first turn binds to that branch.
     this.sessions.state.update((s) => {
       s.checkpoints[sessionId] ??= sidecar?.checkpoints ?? manifest.checkpoints ?? []
       if (!manifest.codeBranch) s.pending[sessionId] ??= { project }
@@ -602,7 +602,7 @@ export class SessionStore {
         s.sessions[sessionId] = {
           sessionId, kind: manifest.bindingKind === 'shared' && manifest.sharedParent ? 'shared' : 'project',
           ...(manifest.bindingKind === 'shared' && manifest.sharedParent ? { parent: manifest.sharedParent } : {}), project, anchor, scratch, scratchManaged: true, machine: HOST_MACHINE,
-          branch: manifest.codeBranch, sandbox: `dsh-${compact(sessionId).slice(0, 20)}`, ws: `dsh-${compact(sessionId).slice(0, 20)}:main`,
+          branch: manifest.codeBranch,
           state: 'closed', createdAt: Date.now(), updatedAt: Date.now(),
         }
       }

@@ -1,0 +1,217 @@
+/* The plugin's dialog layout (DialogFrame.tsx), drawn inside DSH's headless
+   Modal card: DSH gives the card (radius, layer-2, prominent elevation, the
+   mask and its fade). Head, a scrolling body, and a foot that stays in view. */
+
+.frame[role='dialog'] {
+  width: min(560px, 100%);
+  /* the card grows with its content up to DSH's padded root, then the body scrolls */
+  max-height: 100%;
+  gap: 0;
+  padding: 0;
+  animation: lfsDialogIn var(--lfs-dur-base, 200ms) var(--lfs-ease-out, ease-out) both;
+}
+
+.wide[role='dialog'] {
+  width: min(680px, 100%);
+}
+
+@keyframes lfsDialogIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- head ---------- */
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 14px 16px 24px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--lf-radius-control);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.icon[data-tone='brand'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.icon[data-tone='danger'] {
+  border-color: var(--lf-tone-danger-border);
+  background: var(--lf-tone-danger-bg);
+  color: var(--lf-tone-danger-fg);
+}
+
+.icon[data-tone='warning'] {
+  border-color: var(--lf-tone-warning-border);
+  background: var(--lf-tone-warning-bg);
+  color: var(--lf-tone-warning-fg);
+}
+
+.icon[data-tone='success'] {
+  border-color: var(--lf-tone-success-border);
+  background: var(--lf-tone-success-bg);
+  color: var(--lf-tone-success-fg);
+}
+
+.titles {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.purpose {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background-color var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out);
+}
+
+@media (hover: hover) {
+  .close:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.close:active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.close:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+.close:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- body ---------- */
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 4px 24px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.bodyEmpty {
+  height: 4px;
+}
+
+/* ---------- sections ---------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- foot ---------- */
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 24px calc(16px + var(--lfs-safe-bottom, 0px));
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.busy .head,
+.busy .body {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame[role='dialog'] { animation: none; }
+  .close { transition: none; }
+}
+
+/* Touch: the card fits the viewport, bigger close target. */
+@media (pointer: coarse), (max-width: 834px) {
+  .close {
+    width: var(--lfs-tap, 44px);
+    height: var(--lfs-tap, 44px);
+    margin: -8px -6px 0 0;
+  }
+
+  .head {
+    padding: 18px 14px 14px 18px;
+  }
+
+  .body {
+    padding: 4px 18px 18px;
+  }
+
+  .foot {
+    padding: 12px 18px calc(14px + var(--lfs-safe-bottom, 0px));
+  }
+}

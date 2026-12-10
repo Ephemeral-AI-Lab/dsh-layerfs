@@ -17,7 +17,7 @@ const M = await import(pathToFileURL(join(out, 'model.mjs')).href)
 
 const t = (key, vars = {}) => `${key}${Object.keys(vars).length ? ' ' + JSON.stringify(vars) : ''}`
 const job = (over = {}) => ({ id: 'j', kind: 'compact', store: 's1', target: 's1', file: null, started: 1, ended: null, phase: null, done: null, total: null, error: null, phases: [], steps: ['mark', 'build', 'verify', 'install'], ...over })
-const store = (over = {}) => ({ name: 's1', kind: 'sqlite', machine: 'macos-host', state: 'ready', links: [], projects: [], ...over })
+const store = (over = {}) => ({ name: 's1', kind: 'sqlite', machine: 'macos-host', state: 'ready', projects: [], ...over })
 
 test('a compaction shows its named steps from the start and moves through them', () => {
   assert.deepEqual(M.stepsOf(job()).map((s) => s.state), ['now', 'todo', 'todo', 'todo'])
@@ -109,7 +109,7 @@ test('a compaction ends in the words of its 2.0 report (`outcome`, `freed_bytes`
   assert.match(M.endedWords(job({ ended: 9, phase: 'build', error: { code: 'Capacity', message: 'no space', phase: 'build' } }), t), /^jobFailed .*"phase":"stepBuild"/)
   assert.match(M.endedWords(job({ ended: 9, phase: 'mark', error: { code: 'MountsActive', message: 'mounts active: 2 holder(s)', phase: 'mark' } }), t), /^jobInUse /, 'in use is its own word')
   // refused before LayerFS named a step: the sentence has no step, never a dash
-  const early = job({ kind: 'restore', target: 'r2', ended: 9, error: { code: 'InvalidInput', message: 'Store s1 is a PostgreSQL database', phase: null } })
+  const early = job({ ended: 9, error: { code: 'InvalidInput', message: 'Store s1 is a PostgreSQL database', phase: null } })
   assert.match(M.endedWords(early, t), /^jobFailedEarly /)
   assert.doesNotMatch(M.endedWords(early, t), /—/)
 })
@@ -146,21 +146,10 @@ test('a blocked Store says why by its blocked_by reason, and Compact waits for a
   // F3 (UI pass 2): the word names the machine, never its raw reason (that is the tip)
   assert.equal(M.blockedWords({ machine: 'lima1', reason: 'not_answering' }, t), 'machineBrokenBlock {"machine":"lima1"}')
   assert.equal(M.blockedWords({ machine: 'lima1', reason: 'failed' }, t, (m) => `<${m}>`), 'machineUnreadableBlock {"machine":"<lima1>"}')
-  assert.equal(M.storeSignal(blocked('failed'), undefined, null, [], t).reason, 'machineUnreadableBlock {"machine":"lima1"}')
+  assert.equal(M.storeSignal(blocked('failed'), undefined, null, t).reason, 'machineUnreadableBlock {"machine":"lima1"}')
   assert.equal(M.compactWaitsFor(blocked('failed'), t), 'compactNeedsMachineFixed {"machine":"lima1"}')
   assert.equal(M.compactWaitsFor(blocked('not_answering'), t), 'compactNeedsMachineFixed {"machine":"lima1"}')
   assert.equal(M.compactWaitsFor(blocked('stopped'), t), 'compactNeedsMachine {"machine":"lima1"}')
-})
-
-// LayerFS N-E: `backup list` `not_listed` reasons are timeout, busy, lost and refused
-// (a bucket that answered and refused, or was never asked because its connection
-// cannot be read); the page words the reason and keeps LayerFS's sentence as the tip.
-test('a bucket that did not list is worded by its not_listed reason', () => {
-  assert.equal(M.listStatusWords('refused', t), 'bucketStatusRefused')
-  assert.equal(M.listStatusWords('timeout', t), 'bucketStatusTimeout')
-  assert.equal(M.listStatusWords('busy', t), 'bucketStatusBusy')
-  assert.equal(M.listStatusWords('lost', t), 'bucketStatusLost')
-  assert.equal(M.listStatusWords('Unavailable', t), 'bucketStatusOther')
 })
 
 // A broken PostgreSQL Store with no saved password: its words say so, the tip says to edit
@@ -171,7 +160,7 @@ test('a broken PostgreSQL Store with no saved password: its words, its tip and i
   assert.equal(M.needsLogin(pg), true)
   assert.equal(M.brokenWords(pg, t), 'stateBroken · reasonNoLogin')
   assert.equal(M.storeTip(pg, t), 'pgNoLoginTip {"store":"old"}')
-  assert.deepEqual(M.storeSignal(pg, undefined, null, [], t), { state: 'error', reason: 'stateBroken · reasonNoLogin' })
+  assert.deepEqual(M.storeSignal(pg, undefined, null, t), { state: 'error', reason: 'stateBroken · reasonNoLogin' })
   assert.equal(M.storeTip({ ...pg, message: 'PostgreSQL Store old has no password saved' }, t), 'PostgreSQL Store old has no password saved')
   // a Store with a saved password, an unread record, or a sqlite Store is not this case
   assert.equal(M.needsLogin({ ...pg, postgresql: { passwordSaved: true } }), false)

@@ -8,13 +8,17 @@
 // ---------------------------------------------------------------- nodes
 
 /** What a node is (§1.1). Each node names itself by its kind word (`{ "machine": "docker", … }`) and carries `id`, `<kind>:<name>`. */
-export type Kind = 'home' | 'machine' | 'worker' | 'sandbox' | 'daemon' | 'workspace' | 'store' | 'store_reach' | 'project' | 'bucket'
-export const KINDS: readonly Kind[] = ['home', 'machine', 'worker', 'sandbox', 'daemon', 'workspace', 'store', 'store_reach', 'project', 'bucket']
+export type Kind = 'home' | 'machine' | 'worker' | 'sandbox' | 'daemon' | 'workspace' | 'store' | 'store_reach' | 'project'
+export const KINDS: readonly Kind[] = ['home', 'machine', 'worker', 'sandbox', 'daemon', 'workspace', 'store', 'store_reach', 'project']
 
-/** The child lists a node may carry, by the kind they hold, in the answers' order. */
+/**
+ * The child lists a node may carry, by the kind they hold, in the answers' order.
+ * Buckets are not among them: backups are turned off in dsh-layerfs, so a
+ * `buckets` list LayerFS answers is not read (its records stay in the home).
+ */
 export const LISTS: Readonly<Record<string, Kind>> = {
   machines: 'machine', workers: 'worker', sandboxes: 'sandbox', daemons: 'daemon', workspaces: 'workspace',
-  stores: 'store', store_reaches: 'store_reach', projects: 'project', buckets: 'bucket',
+  stores: 'store', store_reaches: 'store_reach', projects: 'project',
 }
 
 /** A node's own verdict and the rollup of its subtree. */
@@ -49,6 +53,10 @@ export function safetyOf(remedy: Pick<Remedy, 'safety' | 'steps'>): Safety {
   for (const s of steps) worst = Math.max(worst, SAFETY_RANK[s?.safety] ?? 3)
   return SAFETIES[worst]
 }
+
+/** Whether a remedy runs a `backup` call: backups are turned off in dsh-layerfs, so the page offers none and the host refuses one. */
+export const backupRemedy = (remedy: Pick<Remedy, 'steps'> | null | undefined): boolean =>
+  Array.isArray(remedy?.steps) && remedy.steps.some((s) => typeof s?.call === 'string' && /^backup[.:]/.test(s.call))
 
 /** `{ <kind>: name, status }`: the dependency that blocked a node. */
 export type BlockedBy = Record<string, string>
@@ -112,9 +120,9 @@ export function nodesOf(root: Node, parent: string | null = null, into: Array<{ 
 
 // ---------------------------------------------------------------- the calls
 
-/** The family whose calls act on a kind (a bucket's are `backup`). Workers, daemons and Store reaches have none: their parent's `--full` checks them. */
-const FAMILY: Partial<Record<Kind, string>> = { home: 'home', machine: 'machine', store: 'store', sandbox: 'sandbox', workspace: 'workspace', project: 'project', bucket: 'backup' }
-/** The doctors that take `--full` (a project, a Workspace and a bucket have nothing under them). */
+/** The family whose calls act on a kind. Workers, daemons and Store reaches have none: their parent's `--full` checks them. */
+const FAMILY: Partial<Record<Kind, string>> = { home: 'home', machine: 'machine', store: 'store', sandbox: 'sandbox', workspace: 'workspace', project: 'project' }
+/** The doctors that take `--full` (a project and a Workspace have nothing under them). */
 const TAKES_FULL: readonly Kind[] = ['home', 'machine', 'store', 'sandbox']
 
 /** Whether a kind has a doctor of its own. */
@@ -122,13 +130,13 @@ export const hasDoctor = (kind: Kind): boolean => !!FAMILY[kind]
 
 /**
  * The CLI words of a doctor call: always the long form (`--detail`), every
- * level below (`--full`) where the call takes it, and progress where it
- * reports it (not `backup doctor`). Null for a kind without a doctor or a missing name.
+ * level below (`--full`) where the call takes it, and its progress. Null for
+ * a kind without a doctor or a missing name.
  */
 export function doctorArgv(kind: Kind, name?: string | null): string[] | null {
   const family = FAMILY[kind]
   if (!family || (kind === 'home') !== !name) return null
-  return [family, 'doctor', '--detail', ...(TAKES_FULL.includes(kind) ? ['--full'] : []), ...(kind === 'bucket' ? [] : ['--progress']), ...(kind === 'home' ? [] : ['--', name!])]
+  return [family, 'doctor', '--detail', ...(TAKES_FULL.includes(kind) ? ['--full'] : []), '--progress', ...(kind === 'home' ? [] : ['--', name!])]
 }
 
 /** The places that have a `tree` call: a machine, a Store, a Sandbox. */
@@ -190,11 +198,11 @@ export interface FixStep { family: string, call: string, args: string[] }
  *   restart  `layerfs machine stop M && layerfs machine start M` (a worker that does not answer)
  *   start    `layerfs machine start M` (also an outdated worker since LayerFS a450128120: replaced in place, its Sandboxes kept)
  *   delete   `layerfs project delete S/P`
- *   backup   `layerfs backup create S B` (a Store whose backup is behind)
- * Anything else stays text to copy: a command with an option is never run, so
+ * Anything else (a `layerfs backup …` line among them: backups are turned off
+ * here) stays text to copy: a command with an option is never run, so
  * the page never runs a `--force` (an outdated worker with Sandboxes on it).
  */
-export interface Fix { kind: 'restart' | 'start' | 'delete' | 'backup', steps: FixStep[] }
+export interface Fix { kind: 'restart' | 'start' | 'delete', steps: FixStep[] }
 
 const WORD = /^[A-Za-z0-9][\w.:/-]*$/
 
@@ -226,7 +234,6 @@ export function parseFix(line: string | null | undefined): Fix | null {
   if (steps.length !== 1) return null
   if (is(a, 'machine', 'start', 1)) return { kind: 'start', steps: [a!] }
   if (is(a, 'project', 'delete', 1) && /^[^/]+\/[^/]+$/.test(a!.args[0]!)) return { kind: 'delete', steps: [a!] }
-  if (is(a, 'backup', 'create', 2)) return { kind: 'backup', steps: [a!] }
   return null
 }
 
@@ -238,7 +245,6 @@ export function parseFix(line: string | null | undefined): Fix | null {
  *   prune     `layerfs machine prune M --unused`
  *   compact   `layerfs store compact S`
  *   delete    `layerfs project delete S/P`
- *   backup    `layerfs backup create S B`
  *   homeInit  `layerfs home init`
  *   doctor    `layerfs machine doctor M` (the built-in docker whose record has no vm_name): runs that doctor
  *   removeMachine  `layerfs machine remove M` (a record with no vm_name: only its record goes; a built-in comes back fresh)
@@ -249,11 +255,8 @@ export function parseFix(line: string | null | undefined): Fix | null {
  *             page never fills a password in for the person
  *   attach    `layerfs store attach S --machine M` (a PostgreSQL Store's Sandbox on a machine
  *             not attached to it): attaches M, which checks the database from there
- *   connectBucket  `layerfs backup connect <name> <url> --access-key <key> --key-stdin` (a bucket
- *             whose key was refused or whose record has none, V21-4): opens the Connect dialog
- *             with the name and URL; connecting again with the same URL rotates the key
- *             (spec v21 `rotated`), the person types the key there
- * Any other option (`--force`, `--mount …`) or command keeps it a tip.
+ * Any other option (`--force`, `--mount …`) or command keeps it a tip, a
+ * `layerfs backup …` line among them (backups are turned off in dsh-layerfs).
  */
 export type RunnableFix =
   | { kind: 'start' | 'stop' | 'restart' | 'prune' | 'doctor' | 'removeMachine', machine: string }
@@ -261,11 +264,9 @@ export type RunnableFix =
   | { kind: 'upgrade', store: string }
   | { kind: 'removeSandbox', sandbox: string }
   | { kind: 'delete', project: string }
-  | { kind: 'backup', store: string, bucket: string }
   | { kind: 'homeInit' }
   | { kind: 'connection', store: string }
   | { kind: 'attach', store: string, machine: string }
-  | { kind: 'connectBucket', bucket: string, url: string }
   | { kind: 'chain', steps: ChainStep[] }
 
 /**
@@ -275,8 +276,8 @@ export type RunnableFix =
  * it step by step behind one confirm press, one attempt per step, and stops at
  * the first refusal (UI pass 3 R FAIL 1).
  */
-export type ChainStep = Extract<RunnableFix, { kind: 'start' | 'stop' | 'restart' | 'prune' | 'removeMachine' | 'compact' | 'removeStore' | 'removeSandbox' | 'delete' | 'backup' }>
-const CHAIN_KINDS = new Set(['start', 'stop', 'prune', 'removeMachine', 'compact', 'removeStore', 'removeSandbox', 'delete', 'backup'])
+export type ChainStep = Extract<RunnableFix, { kind: 'start' | 'stop' | 'restart' | 'prune' | 'removeMachine' | 'compact' | 'removeStore' | 'removeSandbox' | 'delete' }>
+const CHAIN_KINDS = new Set(['start', 'stop', 'prune', 'removeMachine', 'compact', 'removeStore', 'removeSandbox', 'delete'])
 /** The most steps a chain the page runs may have; a longer line stays a tip to copy. */
 const CHAIN_MOST = 4
 
@@ -316,52 +317,12 @@ export const removesMachine = (fix: RunnableFix | null | undefined): string | nu
   return last?.kind === 'removeMachine' ? last.machine : null
 }
 
-/**
- * A shell line's words, with '…' and "…" quoting and backslash escapes undone
- * (LayerFS shell-quotes a fix's names and URLs); null when a quote is left open.
- */
-export function shellWords(line: string): string[] | null {
-  const out: string[] = []
-  let word: string | null = null
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!
-    if (quote === "'") { if (c === "'") quote = null; else word = (word ?? '') + c; continue }
-    if (quote === '"') {
-      if (c === '"') quote = null
-      else if (c === '\\' && i + 1 < line.length && '"\\$`'.includes(line[i + 1]!)) word = (word ?? '') + line[++i]
-      else word = (word ?? '') + c
-      continue
-    }
-    if (/\s/.test(c)) { if (word !== null) out.push(word); word = null; continue }
-    if (word === null) word = ''
-    if (c === "'" || c === '"') quote = c
-    else if (c === '\\' && i + 1 < line.length) word = (word ?? '') + line[++i]
-    else word = (word ?? '') + c
-  }
-  if (quote) return null
-  if (word !== null) out.push(word)
-  return out
-}
-
-/** LayerFS's credentials fix for a bucket (V21-4): `layerfs backup connect <name> <url> --access-key <key> --key-stdin`, its bucket and URL. */
-export function connectBucketFix(line: string | null | undefined): { bucket: string, url: string } | null {
-  if (typeof line !== 'string' || line.length > 512 || line.includes('&&')) return null
-  const w = shellWords(line.trim())
-  if (!w || w.length !== 8 || w[0] !== 'layerfs' || w[1] !== 'backup' || w[2] !== 'connect') return null
-  if (w[5] !== '--access-key' || w[7] !== '--key-stdin' || !WORD.test(w[3]!) || !/^(https?:\/\/|r2:\/\/)\S+$/.test(w[4]!)) return null
-  return { bucket: w[3]!, url: w[4]! }
-}
-
 export function runnableFix(line: string | null | undefined): RunnableFix | null {
   if (typeof line !== 'string' || !line.trim() || line.length > 512) return null
-  const connect = connectBucketFix(line)
-  if (connect) return { kind: 'connectBucket', ...connect }
   const fix = parseFix(line)
   if (fix) {
     const [a] = fix.steps as [FixStep]
     if (fix.kind === 'delete') return { kind: 'delete', project: a.args[0]! }
-    if (fix.kind === 'backup') return { kind: 'backup', store: a.args[0]!, bucket: a.args[1]! }
     return { kind: fix.kind, machine: a.args[0]! }
   }
   const words = line.trim().split(/\s+/)
@@ -424,7 +385,7 @@ export interface TreeAnswer {
   /** When the host read it (ms). */
   at: number
   home: { home: string, state: string, version: string | null, generation: number | null, reason: string | null, fix: string | null }
-  /** `machines`, `stores`, `buckets` (each cut at 20, with `<list>_count`). */
+  /** `machines`, `stores` (each cut at 20, with `<list>_count`); a `buckets` list is not read. */
   tree: Node
 }
 

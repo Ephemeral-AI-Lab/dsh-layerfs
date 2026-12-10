@@ -143,19 +143,23 @@ LayerFS 调用就是历史视图的那些（`branch list`、`commit list`、`com
 
 ![工作区标签，带编号标注](../img/conversation-sandbox.png)
 
-工作区标签（records layout 4 之前叫 Sandbox）回答的是“这个项目此刻挂载在哪里，那里运行过什么”。它和机器页的工作区标签一样：
-左边是列表，右边是选中的工作区。没有回放：只显示当前挂载的内容和在其中运行的命令。
+工作区标签（records layout 4 之前叫 Sandbox）回答的是“这个项目此刻挂载在哪里，那里在运行什么”。它和机器页的工作区标签一样：
+左边是列表，右边是选中的工作区，用的是 Sandbox 页面同一个面板：不离开对话就能在终端里输入命令、查看改动和文件、提交。
+**+** 再挂载这个项目的一个工作区。没有回放。
 
 | 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | **工作区**（Workspaces）*n*（1） | 当前挂载此项目的工作区数量 | — | `GET /api/projects/<key>/sandboxes`（读取：`sandbox list --project`），列表没有读出工作区的 Sandbox 再各读一次 `sandbox get` | 对话的调用有新进展时、页面可见时每 15 秒重新读取 |
 | 位置（2） | 挂载在哪里：先是 **本机**（This computer，**本机挂载**（Host mount），直接挂在主机上），然后是每个 Sandbox，带机器标记和机器名；只有未就绪时才显示状态词（**损坏**（Broken）、**已停止**（Stopped）…） | — | 机器标记用 `GET /api/machines` | 没有任何工作区挂载此项目的 Sandbox 不列出 |
 | 工作区行（3） | 名称、运行命令时会闪动的圆点、分支、此对话的智能体在用时显示 **此对话**（This chat），然后是谁在运行什么（***智能体* · *程序***）或谁在那里运行过命令 | 点击 → 在右侧打开 | — | **尚无命令**（No commands yet）；会话自己的工作区显示 **本会话自己的工作区：记录检查点**（This session’s own Workspace: records checkpoints） |
-| 工作区标题（4） | 名称、分支、项目、**本机挂载** 或 **在 Sandbox *名称* 中**（In Sandbox *name*）、**挂载于 *hh:mm***（mounted *hh:mm*） | **在机器页面打开**（Open on machine page）/ **在 Sandbox 页面打开**（Open on Sandbox page）→ 那个页面的工作区标签，停在这个工作区上（实时终端、改动和文件） | — | |
-| 命令（5） | 挂载以来在其中运行的命令，最早的在上：谁在什么时候运行、智能体输入的命令、它的输出（失败时为红色）；LayerFS 报告此刻正在运行的命令在最下面，标 **运行中**（running） | 可滚动；跟随最新的命令 | 每个智能体一次 `logs.list`（读取：`home log --by dsh_<session>_`）；命令和输出来自 `session.trajectory` 和 `logs.output`（没有 LayerFS 调用） | **这里尚未运行任何内容。**（Nothing has run here yet.）；日志隐去命令时显示 **未保留命令**（command not kept） |
+| 工作区条（4） | 名称和分支；**终端**、**改动**（附数量）和 **文件**；智能体在其中运行过命令后显示 **全部** / **智能体** / **我的**（All / Agents / Mine） | **提交**（Commit）→ 把改动提交到它的分支；⋯ → **复制路径**（Copy path）、**在 Sandbox 页打开** / **在机器页打开**；**关闭 *名称***（Close *name*）→ 立即卸载，丢弃未提交的改动 | `workspace commit`、`workspace unmount --discard --force`（写入） | Sandbox 无法访问时提交和关闭不可用 |
+| 终端（5） | 挂载以来在其中运行的命令，最早的在上：智能体的（谁运行、智能体输入的命令、输出）和在这里输入的；正在运行的在最下面 | 输入命令并按回车 → 在工作区文件夹中运行 | `workspace exec`（写入）；智能体的命令来自每个智能体的 `logs.list` 和 `session.trajectory` | 还没有运行任何命令时显示 **运行一条命令，其输出会显示在这里**（Run a command; its output appears here） |
+| **+**（6） | 挂载这个项目的一个工作区 | 点击 → **挂载 Workspace**（Mount a Workspace）：**运行位置**（Where it runs：项目 Store 所在机器上的一个 Sandbox，或 **新建 Sandbox…**；不提供对话自己的 Sandbox，它随对话关闭），然后是项目已固定、已选好对话分支并分叉到新分支的挂载表单 | 新 Sandbox 用 `sandbox create`；`workspace mount`（写入） | 新 Sandbox 启动时显示 **正在等待 *名称* 启动…**（Waiting for *name* to start…）；会再次选中上次为这个项目选的 Sandbox |
 
 没有任何挂载时：**当前没有挂载 *项目***（Nothing mounts *project* now）（从此项目挂载的工作区，无论在这台电脑上还是在 Sandbox 中，
-都会显示在这里，并附带在其中运行的命令）。
+都会显示在这里），附 **挂载 Workspace**（Mount a Workspace）。
+
+项目页的工作区标签和 Sandbox 页面用的是同一个面板：在一处输入的命令，在其他地方也看得到。
 
 ## 统计
 

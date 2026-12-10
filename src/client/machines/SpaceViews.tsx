@@ -17,7 +17,7 @@ import { Notice } from '../ui/index.tsx'
 import { useQuery, type Query } from '../ui/use-query.ts'
 import { useMachinesContext } from './context.tsx'
 import { useMachineStats } from './MachineStats.tsx'
-import { gib, type MachineInfo } from './model.ts'
+import { diskSize, gib, type MachineInfo } from './model.ts'
 import { statsAskable } from './stats.ts'
 import {
   LOW_SPACE_SHARE, diskLevel, diskSpans, spaceSize, outsideWords, sandboxSpaceReason,
@@ -127,8 +127,8 @@ export function DiskWarning({ m }: { m: MachineInfo }): ReactNode {
   if (m.state !== 'ready' || !isLowSpace(free, total)) return null
   return (
     <span className={css.spaceChip} data-tone="warning" data-disk-level="low" role="status"
-      title={t('diskLowTitle', { free: gib(free), total: gib(total) })}>
-      {t('diskLowChip', { free: gib(free) })}
+      title={t('diskLowTitle', { free: diskSize(free), total: diskSize(total) })}>
+      {t('diskLowChip', { free: diskSize(free) })}
     </span>
   )
 }
@@ -202,7 +202,7 @@ export function SpaceCell({ m, fallback }: { m: MachineInfo, fallback: ReactNode
   const mostlyOutside = space.outside != null && space.layerfs != null && space.outside > space.layerfs
   const title = [
     legend(space, t),
-    warn ? t('diskLowTitle', { free: gib(free), total: gib(total) }) : null,
+    warn ? t('diskLowTitle', { free: diskSize(free), total: diskSize(total) }) : null,
     warn && mostlyOutside ? t('spaceMostlyOutside') : null,
   ].filter(Boolean).join('\n')
   return (
@@ -228,7 +228,7 @@ export function DiskNotice({ m, action }: { m: MachineInfo, action?: ReactNode }
   if (m.state !== 'ready' || !isLowSpace(free, total)) return null
   return (
     <Notice tone="warning" role="status">
-      <p data-disk-notice="low">{t('diskNoticeLow', { free: gib(free), total: gib(total) })}</p>
+      <p data-disk-notice="low">{t('diskNoticeLow', { free: diskSize(free), total: diskSize(total) })}</p>
       {space?.outside != null && space.layerfs != null && (
         <p>{t('diskNoticeSplit', { layerfs: size(space.layerfs), outside: size(space.outside) })} {tw(outsideWords(space.disk.scope))}</p>
       )}

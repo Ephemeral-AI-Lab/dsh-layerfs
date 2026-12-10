@@ -132,15 +132,18 @@ const elements = (tree) => M.elements(tree)
 const powerButtons = (tree) => elements(tree).filter((e) => e.type === M.PowerButton)
 const isTree = (e) => typeof e.type === 'function' && e.type.name === 'FileTree'
 
-/** The machine page as a stopped/running machine draws it, with its Files tab up. */
+/**
+ * The machine page as a stopped/running machine draws it, and the machine's
+ * Files view as InspectFiles draws it (the machine page has no Files tab since
+ * the page simplification, 2026-12-11; the component keeps its stopped guidance).
+ */
 async function machinePage(platform, state, lang = 'en', answer = folderAnswer) {
   const m = machine(platform, state)
-  const t = render(M.MachineDetail, { name: platform, go: () => {} }, { ctx: ctxOf({ m, lang, answer }), tab: 'files' })
+  const t = render(M.MachineDetail, { name: platform, go: () => {} }, { ctx: ctxOf({ m, lang, answer }) })
   const viewElement = t.tree
   const page = M.mount(viewElement.type, viewElement.props)
   await page.settle()
-  const files = elements(page.tree).find((e) => e.type === M.InspectFiles)
-  assert.ok(files, 'the machine page draws its Files tab')
+  const files = { props: { kind: 'machine', name: platform, label: platform, stopped: state === 'stopped', sandboxes: [], onOpenWorkspace: () => {} } }
   return { page, files }
 }
 
@@ -161,9 +164,9 @@ async function filesTab(files, ctx) {
 for (const platform of ['lima', 'docker']) {
   test(`${platform}: a stopped machine's Files tab says it is stopped, offers Read again and no Start`, async () => {
     const { page, files } = await machinePage(platform, 'stopped')
-    assert.equal(powerButtons(page.tree).length, 1, 'the page has one Start: the machine controls at the tab bar\'s end')
-    const bar = elements(page.tree).find((e) => e.type?.name === 'TabBar')
-    assert.equal(powerButtons(bar).length, 1, 'that Start is in the tab bar, on every tab')
+    assert.equal(powerButtons(page.tree).length, 1, 'the page has one Start: next to the machine\'s name')
+    const head = elements(page.tree).find((e) => e.type?.name === 'PageHead')
+    assert.equal(powerButtons(head).length, 1, 'that Start is in the head, above every tab (machine page redesign, 2026-12-11)')
 
     const { tree } = await filesTab(files, ctxOf({ m: machine(platform, 'stopped'), answer: () => { throw refusedError(platform) } }))
     const note = tree.failed(tree.root, refusedError(platform))

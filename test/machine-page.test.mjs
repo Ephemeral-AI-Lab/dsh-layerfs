@@ -265,10 +265,9 @@ test('isLowSpace uses strict 8% free threshold and guards null inputs', () => {
   assert.equal(M.isLowSpace(32, 100), false)
 })
 
-test('machineTabs puts Overview · Sandboxes · Images · Files · Log · Stores', () => {
-  assert.deepEqual(M.machineTabs({ images: true, files: true, log: true }), ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
-  assert.deepEqual(M.machineTabs({ images: false, files: true, log: true }), ['overview', 'sandboxes', 'files', 'log', 'stores'])
-  assert.deepEqual(M.machineTabs({ images: false, files: false, log: false }), ['overview', 'sandboxes', 'stores'])
+test('machineTabs puts Workspaces · Stores · Images (the log is a dialog from ⋯)', () => {
+  assert.deepEqual(M.machineTabs({ images: true }), ['sandboxes', 'stores', 'images'])
+  assert.deepEqual(M.machineTabs({ images: false }), ['sandboxes', 'stores'])
 })
 
 test('Machine page locale keys match between en and zh with identical placeholders and clean copy', () => {
@@ -471,17 +470,19 @@ test('MachineDetail running vs stopped vs low-space banners, header actions, and
   // Running header shows state dot, second line, Stop…, More menu (Diagnose + Remove machine…)
   assert.doesNotMatch(runHtml, /StatusDot_dot|ui_chipDot/)
   assert.ok(runText.includes('Running'))
-  assert.ok(runText.includes('free of'))
+  // the Workspaces tab's compact resources line: free disk, memory and cores
+  assert.ok(runText.includes('GB free'))
+  assert.match(runHtml, /data-machine-facts/)
   assert.ok(runText.includes('2 Sandboxes'))
   assert.ok(runText.includes('Stop'))
   assert.ok(runText.includes('Remove machine'))
   assert.ok(runText.includes('Diagnose') || runText.includes('Run diagnostics'))
   // Low space warning banner + Images button
   assert.match(runHtml, /data-tone="warning"/)
-  assert.ok(runText.includes('has only 5 GiB free'))
-  // Tabs in order: Overview · Sandboxes · Images · Files · Log · Stores
+  assert.ok(runText.includes('has only 5.4 GB free'))
+  // Tabs in order: Workspaces · Stores · Images (no Overview, Files or Log tab: the log is in ⋯)
   const tabKeys = [...runHtml.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(tabKeys, ['overview', 'sandboxes', 'images', 'files', 'log', 'stores'])
+  assert.deepEqual(tabKeys, ['sandboxes', 'stores', 'images'])
   assert.ok(!runText.includes('Worker log'))
   // The tab exposes the stopped count in its accessible name and hover details.
   assert.match(runHtml, /aria-label="[^"]*1 stopped unexpectedly[^"]*"/)

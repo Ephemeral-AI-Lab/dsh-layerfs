@@ -16,10 +16,10 @@ when the reader switches to 中文. This file holds the rules every zh page foll
 
 - **Keep every heading, in the same order, at the same level** (`#`…`######`), one zh heading per
   English heading, none added or removed. The explorer gives zh headings the English section ids
-  by position, so `#store--backups-sqlite` opens the same section in both languages.
+  by position, so `#store--postgresql-store-page` opens the same section in both languages.
 - Keep every table's columns and rows (same count, same order), every list item, every image and
   every link. Translate the words inside them.
-- Links keep their English targets and anchors: `[备份](store.md#backups-sqlite)`.
+- Links keep their English targets and anchors: `[PostgreSQL Store 页面](store.md#postgresql-store-page)`.
   Images and English-only files are one folder up: `../img/store-overview.png`, `../cli-routes.md`.
 
 - **Table headers use these exact words** (the explorer finds the call column and the "Where"
@@ -60,9 +60,8 @@ when the reader switches to 中文. This file holds the rules every zh page foll
   files: `grep -rn "'Push to…'" src/client/*/locale.ts` gives the key (`pushTo`), and the same key in
   the file's `zh` object is the zh label. If a label has no zh entry, keep the English in bold.
 - **Never translate:** code spans (LayerFS calls like `store move`, routes, ops, file paths,
-  identifiers), fixture names (`demo-starter`, `bookshelf`, `guide-notes`, `handbook`, `guide-box`,
-  `guide-backups`), placeholders like `<store>` or `{name}`, keyboard keys.
-- Paths: write them with the zh UI's words, e.g. `LayerFS › 主页 › Store › demo-starter › 备份`.
+  identifiers), fixture names (`demo-starter`, `bookshelf`, `guide-notes`, `handbook`, `guide-box`), placeholders like `<store>` or `{name}`, keyboard keys.
+- Paths: write them with the zh UI's words, e.g. `LayerFS › 主页 › Store › demo-starter › 项目`.
 
 ## Glossary (from the app's zh locale)
 

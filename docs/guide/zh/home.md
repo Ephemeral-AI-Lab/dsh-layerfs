@@ -23,10 +23,10 @@
 ## 布局
 
 [导航栏](components.md#nav-bar)横在每个 Center 页面的最上方。导航栏下面，
-[概览头部](components.md#overview-head)告诉你有没有需要处理的事，然后是五个标签页：
-项目、Store、存储桶、机器和 Sandbox。
+[概览头部](components.md#overview-head)告诉你有没有需要处理的事，然后是四个标签页：
+项目、Store、机器和 Sandbox。
 每个标签页的操作（**新建项目**，New project；**新建 Store**，New Store；**连接数据库**，Connect a database；
-**添加存储桶**，Add bucket；**新建机器**，New machine；**诊断这台主机**，Diagnose this host；**新建 Sandbox**，New Sandbox）
+**新建机器**，New machine；**诊断这台主机**，Diagnose this host；**新建 Sandbox**，New Sandbox）
 放在标签栏的右端。在任一标签页按一行，会打开它的[预览](components.md#peek)：盖在页面右侧的面板，
 显示这一项的数字、列表和操作；拖动它的左边缘可调整宽度。主页在两次访问之间什么都不记，只记住 Store 标签页选中的种类和视图，以及预览的宽度。
 
@@ -34,7 +34,7 @@
 标签条可以左右滑动，选中的标签会被完整滚进视野。在任何触屏上，以及宽度不超过 834 px 的窗口里，
 Store 标签页的两个切换各占一行（[组件 › 鼠标和触屏布局](components.md#mouse-and-touch-layouts)）。
 
-主页打开时会读取存储视图（`GET /api/storage`：`home get`、`project list`、`store list`、
+主页打开时会读取存储视图（`GET /api/storage`：`project list`、`store list`、
 每个 PostgreSQL Store 的 `store get`）和项目目录（`GET /api/projects`：`project list`）；页面可见时每 15 秒再读一次，
 数据变更后也会重新读取。500 毫秒内的存储和项目通知会合并处理。项目有变更时，项目目录和存储视图都会刷新。操作失败时，
 概览头部下方会出现一条红色提示条，带 **关闭**（Dismiss）。
@@ -54,13 +54,13 @@ Store 标签页的两个切换各占一行（[组件 › 鼠标和触屏布局](
 | 1 概览 | 页面的标题 | — | —（静态） | — |
 | 2 运行时 | `LayerFS 2.0.0 · 12345678`，固定使用的构建和它的提交号 | 按下 → 打开[设置 LayerFS](entry-points.md#set-up-layerfs) | `--version --json` (读取，运行时发现) | **LayerFS 不可用**（LayerFS unavailable）、**正在读取 LayerFS…**（Reading LayerFS…） |
 | 3 状态行 | 最紧急的那件事和它的修复，或者 **没有需要处理的事项**（Nothing needs your attention） | 每件事各自的按钮（见[待处理提示](components.md#needs-you-notices)） | 按钮自己的调用 | 事项前有圆点（故障红、警告琥珀）；按 **还有 {n} 个**（+{n} more）可展开或收起其余待处理事项及其操作按钮 |
-| 5 刷新 | 一个环形箭头；它的提示写着上次检查的时间 | 按下 → 重新读取 Store、项目和机器，并重新运行主目录检查 | `home get`、`project list`、`store list`、`project list` (读取)，然后 `home doctor` | 检查运行期间显示进行中圆点 |
+| 5 刷新 | 一个环形箭头；它的提示写着上次检查的时间 | 按下 → 重新读取 Store、项目和机器，并重新运行主目录检查 | `project list`、`store list`、`project list` (读取)，然后 `home doctor` | 检查运行期间显示进行中圆点 |
 
 手机上，标题下方的宿主状态行会单独占一条：状态词换行，它的唯一操作按钮按拇指大小挪到下一行，
 不会压在上面那一行上。
 
 Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker unavailable）胶囊；按它可以查看原因和它
-点名的 docker 机器。诊断发现的问题只计在导航栏的诊断按钮上，从未备份过的 Store 也不算待处理事项。
+点名的 docker 机器。诊断发现的问题只计在导航栏的诊断按钮上。
 
 ## 导航栏
 
@@ -99,10 +99,10 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 1 后退 · 2 前进 | 箭头 | 按下 → 上一个或下一个 Center 页面（最多保留 50 个） | —（本地历史） | 到头时不可用 |
 | 3 面包屑 | `主页 › Store › demo-starter › bookshelf` | 按一个面包屑 → 去那一页；**…** → 为了放得下而折叠起来的上级 | —（页面跳转） | 最后一个面包屑就是你所在的页面；触屏上每个面包屑都是 44 px 的点击目标，当前这一级保留完整宽度，上级面包屑滚到一边，列表始终滚到它；手机上由地址框代替 |
 | 4 面包屑切换 | 上级面包屑后面的一个箭头，或当前面包屑上的一个小三角，在它有同级项时出现 | 按下 → 列出它的同级项（每个 Store、该 Store 里的每个项目……）→ 打开其中一个 | —（来自已经读到的存储视图） | 只有同级项多于一个时才出现 |
-| — 传输 | **{n} 个传输**（{n} transfers），带与 Store 页及卡片一致的单调百分比与进度条，在迁移、备份或恢复进行时出现 | 按下 → 那个 Store 的页面（只有一个时），或一个列出它们的菜单（有多个时） | —（已读到的存储视图里的任务） | 没有任务运行时隐藏 |
+| — 传输 | **{n} 个传输**（{n} transfers），带与 Store 页及卡片一致的单调百分比与进度条，在迁移、压缩或升级进行时出现 | 按下 → 那个 Store 的页面（只有一个时），或一个列出它们的菜单（有多个时） | —（已读到的存储视图里的任务） | 没有任务运行时隐藏 |
 | 5 跳转到… | 一个带 **⌘K** 的搜索框；手机上是地址框 | 按下或按 **⌘K** → 跳转到对话框：输入文字，**↑ ↓** 移动，**Enter** 打开，**Esc** 关闭。没输入时先列出 **上级路径**（Path above）和 **同级页面**（Beside this page） | —（在主页已读到的内容中搜索） | **没有与“{q}”匹配的项**（Nothing matches “{q}”）；有其他对话框打开时不可用 |
 | 6 刷新 | 一个环形箭头，除主页外每个页面都有 | 按下 → 页面重新读取 | 页面自己的读取 | 读取时显示一个圆点 |
-| 7 添加 | **+ 添加**（+ Add） | 按下 → **新建会话**（New session）、**新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database）、**新建机器**（New machine）、**添加存储桶**（Add bucket） | 各项对应的对话框（见[在此打开的对话框](#modals-opened-here)） | **新建机器**和**新建 Sandbox** 不可用时仍会显示，并说明原因 |
+| 7 添加 | **+ 添加**（+ Add） | 按下 → **新建会话**（New session）、**新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database）、**新建机器**（New machine） | 各项对应的对话框（见[在此打开的对话框](#modals-opened-here)） | **新建机器**和**新建 Sandbox** 不可用时仍会显示，并说明原因 |
 | 诊断 | 盾牌图标，主目录检查有发现时显示数量；手机上在 **更多** 里 | 按下 → `LayerFS › 诊断`（[诊断](health.md)） | `GET /api/doctor/results`（读取主机内存） | 有错误时计数为红色，有警告时为橙色 |
 | 日志 | 列表图标；手机上在 **更多** 里 | 按下 → `LayerFS › 日志`（[日志](logs.md)） | —（导航） | — |
 | 设置 | 齿轮图标；手机上在 **更多** 里 | 按下 → [设置 LayerFS](entry-points.md#set-up-layerfs) | `home get`（通过 `setup.status` 读取） | — |
@@ -155,26 +155,15 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 
 ![Store，SQLite](../img/home-stores.png)
 
-这个主目录里的 Store（按种类分开）。回答的是“每个 Store 放在哪儿、里面有什么、
-有没有备份”。顶部的切换选择 **SQLite** *n* 或 **PostgreSQL** *n*；备份去往的存储桶有自己的标签页。
+这个主目录里的 Store（按种类分开）。回答的是“每个 Store 放在哪儿、里面有什么”。顶部的切换选择 **SQLite** *n* 或 **PostgreSQL** *n*。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 1 种类 | 两个磁贴：**SQLite** *{n}* 和 **PostgreSQL** *{n}* | 按下 → 该种类的行；会被记住 | —（本地视图状态） | — |
 | 2 新建 Store | **新建 Store**（New Store，SQLite），或 **连接数据库**（Connect a database，PostgreSQL），在标签栏右端 | 按下 → 新建 Store / 连接数据库对话框 | `store create` / `store connect` | — |
-| 3 Store 行 | 一行：名称、所在机器、大小、项目数、上次备份、状态圆点 | 按下该行 → 它的[预览](components.md#peek)：**项目**、**大小**、**所在机器**、**上次备份**；**详情**；**项目**（5 个，之后为 **另有 n 个**）、**备份**（每个存储桶一个 **备份**）；**添加存储桶**、**添加项目**、**升级…**（Upgrade…，只在格式较旧且 LayerFS 能升级时出现；详情里 **格式** 旁也有），**压缩…**（Compact…，会先确认；Store 在等待时置灰并显示原因）；名称 → Store 页面；⋯ 里是 [Store 菜单](components.md#store-menu) | `GET /api/storage` (读取)；项目 `GET /api/stores/:id/projects` (读取，预览打开时) | 迁移或备份进行时显示任务行；**机器已停止** 附 **启动** |
+| 3 Store 行 | 一行：名称、所在机器、大小、项目数、状态圆点 | 按下该行 → 它的[预览](components.md#peek)：**项目**、**大小**、**所在机器**；**详情**；**项目**（5 个，之后为 **另有 n 个**）；**添加项目**、**升级…**（Upgrade…，只在格式较旧且 LayerFS 能升级时出现；详情里 **格式** 旁也有），**压缩…**（Compact…，会先确认；Store 在等待时置灰并显示原因）；名称 → Store 页面；⋯ 里是 [Store 菜单](components.md#store-menu) | `GET /api/storage` (读取)；项目 `GET /api/stores/:id/projects` (读取，预览打开时) | 迁移、压缩或升级进行时显示任务行；**机器已停止** 附 **启动** |
 
-没有 Store 时：**还没有 SQLite Store。**（No SQLite Store yet.） / **还没有连接 PostgreSQL 数据库。**（No PostgreSQL database connected yet.）整个主页既没有 Store 也没有存储桶时，标签页显示 **还没有 Store**（No Stores yet）——“在 Home 中新建 Store、从备份恢复，或连接 PostgreSQL 数据库。”——并给出 **新建 Store**（New Store）和 **连接数据库**（Connect a database）。
-
-![存储桶](../img/home-buckets.png)
-
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|
-| 1 存储桶 | 主页的 **存储桶** *n*（Buckets *n*）标签页，已选中：SQLite Store 的备份去往这里 | — | — | — |
-| 2 列出存储桶文件 | **列出存储桶文件**（List bucket files），在标签栏右端 | 按下 → 重新列出每个存储桶 | `backup list`（每个存储桶一次），然后读取存储视图 | 列出时显示一个圆点 |
-| 3 添加存储桶 | **添加存储桶**（Add bucket），就在旁边 | 按下 → 添加存储桶对话框（[存储桶](bucket.md)） | `backup connect`（密钥通过 stdin 传入） | — |
-| 4 存储桶行 | 提供方标志、名称、提供方；**Store 文件**（Store files，数量 · 大小）、**来自此主目录**（From this home）、**列出于**（Listed）*多久前* | 按下这一行 → 它的[预览](components.md#peek)：**Store 文件**、**大小**、**来自此主目录**、**列出于**；**详情**；最多五个 Store 文件及其 Store 和日期，不属于这个主目录的文件显示 **恢复…**（Restore…）；**列出文件**（List files）/ **重新列出**（List again）、**打开**（Open）；名称 → [存储桶](bucket.md)页 | `backup list` (读取)；**恢复…** 用 `backup restore` | **文件未知**（Files unknown），带 **重新连接…**（Connect again…） / **重新列出**（List again）；**未列出**（Not listed），带 **列出文件**（List files）；列出期间显示 **正在列出…**（Listing…） |
-| 5 ⋯ | **{bucket} 的更多操作**（More actions for {bucket}） | **列出文件**（List files）/ **重新列出**（List again）、**打开存储桶**（Open bucket） | `backup list` | 列出期间禁用 |
+没有 Store 时：**还没有 SQLite Store。**（No SQLite Store yet.） / **还没有连接 PostgreSQL 数据库。**（No PostgreSQL database connected yet.）主页里没有 Store 时，标签页显示 **还没有 Store**（No Stores yet），并给出 **新建 Store**（New Store）和 **连接数据库**（Connect a database）。
 
 ![Store，PostgreSQL](../img/home-stores-pg.png)
 
@@ -224,7 +213,7 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 
 ## 变体
 
-- **SQLite 与 PostgreSQL。** Store 标签页的种类切换在两者之间切换。存储桶有自己的标签页（备份就是一份 SQLite Store 文件的拷贝）。PostgreSQL 行列出挂接到它的机器。
+- **SQLite 与 PostgreSQL。** Store 标签页的种类切换在两者之间切换。PostgreSQL 行列出挂接到它的机器。
 - **还没设置。** LayerFS 设置好之前，主页显示[设置卡片](entry-points.md#set-up-card)，
   而不是这些标签页。
 - **还没有存储视图。** 加载时显示 **正在读取 Store…**（Reading the Stores…）；读取失败时显示 **无法读取存储**（Could not read the storage），
@@ -242,9 +231,8 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 | 新建 Store | **新建 Store**（New Store）、添加 › **新建 Store** | 在一台机器上新建一个 SQLite Store | `store create` | Store 上的 **移除…**（Remove…） |
 | 连接数据库 | **连接数据库**（Connect a database） | 用地址、用户和密码连接一个 PostgreSQL 数据库，并从这台电脑检查 | `store connect` | **断开连接…** |
 | 新建机器 | **新建机器**（New machine） | 创建一台 Docker、Lima 或 Apple Container 机器 | `machine create` | 机器菜单里的 **移除**（Remove） |
-| 添加存储桶 | **添加存储桶**（Add bucket） | 连接一个用于备份的 S3 存储桶 | `backup connect` | 存储桶上的 **断开连接**（Disconnect） |
 | 设置 LayerFS | 运行时、**设置**（Settings） | [入口 › 设置 LayerFS](entry-points.md#set-up-layerfs) | `home get` | — |
-| 跳转到 | **跳转到…**（Jump to…）、**⌘K** | 打开项目、Store、机器、Sandbox、存储桶、Center 页面或可用的 DSH 会话 | — | Esc |
+| 跳转到 | **跳转到…**（Jump to…）、**⌘K** | 打开项目、Store、机器、Sandbox、Center 页面或可用的 DSH 会话 | — | Esc |
 | 删除 {name}？ | 项目 ⋯ › **删除项目…**（Delete project…） | [确认对话框](components.md#confirm-dialog) | `project delete` | 无 |
 
 ## 状态与信号
@@ -254,14 +242,13 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
   **Store** 和 **项目** 上，有错误的 Store（任务失败、Store 损坏）为红色，有警告的为琥珀色。把鼠标停在标签上，
   或用键盘把焦点移过去，会列出具体是哪些（**{n} 个意外停止：{names}**，*n* stopped unexpectedly: *names*，……）。
 - 没有圆点的 **没有需要处理的事项**（Nothing needs your attention）表示没有任务失败，也没有机器或
-  Store 损坏；圆点只出现在待处理事项旁（故障红、警告琥珀）。诊断发现的问题只计在诊断按钮上，
-  从没备份过的 Store 也不算待处理事项。
+  Store 损坏；圆点只出现在待处理事项旁（故障红、警告琥珀）。诊断发现的问题只计在诊断按钮上。
 - **电源按钮不可用** 表示刚按过、正在切换状态；等它的状态变化就好。
 - 项目上的 **{n} 个运行中**（{n} running）是此刻为它运行的 Sandbox 数。
 
 ## 接下来
 
-[项目](project.md) · [Store](store.md) · [存储桶](bucket.md) · [机器](machine.md) ·
+[项目](project.md) · [Store](store.md) · [机器](machine.md) ·
 [Sandbox](sandbox.md) · [诊断](health.md) · [日志](logs.md) ·
 [入口](entry-points.md)
 
@@ -270,6 +257,6 @@ Docker 无法运行时，标题旁会出现 **Docker 无法运行**（Docker una
 `src/client/storage/StoragePage.tsx`（Center、路由、跳转项、添加菜单、轮询） ·
 `src/client/storage/Nav.tsx` · `src/client/storage/HomeOverview.tsx`、`HomeHero.tsx`（概览
 头部、待处理事项） · `src/client/storage/ProjectTable.tsx`、`ProjectFinder.tsx` ·
-`src/client/storage/MachineStores.tsx`、`BucketCards.tsx` · `src/client/machines/Board.tsx`、`HomeSandboxes.tsx`、`MachineStrip.tsx`、`SandboxList.tsx`、
+`src/client/storage/MachineStores.tsx` · `src/client/machines/Board.tsx`、`HomeSandboxes.tsx`、`MachineStrip.tsx`、`SandboxList.tsx`、
 `SandboxPeek.tsx`、`TabWarnings.tsx` ·
 `src/client/doctor/use-doctor-count.ts` · 截图：`tools/guide/shots/home.mjs`

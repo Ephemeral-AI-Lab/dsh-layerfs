@@ -19,7 +19,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { mkdirSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
-import { LOGS_EVENT, parseDshCaller, receiptOfTag, stepOfTag, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
+import { callerMatches, LOGS_EVENT, parseDshCaller, receiptOfTag, stepOfTag, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
 import { compactRaw, hasOutput, RAW_DIR, RAW_SETTLE_MS, readOutput, validOutputTag } from '../layerfs/call-output.ts'
 
 /** Finished raw outputs are compacted into records at most this often. */
@@ -153,8 +153,10 @@ async function importedLines(ctx: Context, sessionId: string, args: LogsListArgs
   const rows = (Array.isArray(sidecar?.invocations) ? sidecar.invocations : []).filter((r: any) => r?.imported === true && r.sessionId === sessionId)
   if (!rows.length) return []
   // The caller filter chose this session's sidecar; its receipts are matched on the other filters.
+  // A receipt that recorded another caller (`dsh-admin`) is not this session's call: a session
+  // caller filter never shows it (receipts from before caller recording have none and stay).
   const { cursor: _cursor, limit: _limit, by, ...filters } = args
-  const lines = rows.map(receiptLine).filter((line: CallLine | undefined): line is CallLine => !!line && matches(line, filters))
+  const lines = rows.map(receiptLine).filter((line: CallLine | undefined): line is CallLine => !!line && matches(line, filters) && (!by || !line.caller || callerMatches(line.caller, by)))
   if (!lines.length) return []
   const local = new Set<string>()
   if (by) {

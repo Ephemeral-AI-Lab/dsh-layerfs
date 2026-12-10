@@ -163,20 +163,25 @@ read).
 ![The Workspaces tab, numbered](img/conversation-sandbox.png)
 
 The Workspaces tab (named Sandbox before records layout 4) answers "where is this project
-mounted right now, and what ran there". It has the shape of the Machine page's Workspaces tab:
-a list on the left, the chosen Workspace on the right. There is no replay: it shows what is
-mounted now and the commands run in it.
+mounted right now, and what runs there". It has the shape of the Machine page's Workspaces tab:
+a list on the left, and on the right the chosen Workspace in the same pane the Sandbox page
+shows: type commands in its terminal, see its changes and files, and commit, without leaving
+the conversation. **+** mounts another Workspace of the project. There is no replay.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | **Workspaces** *n* (1) | How many Workspaces mount the project now | — | `GET /api/projects/<key>/sandboxes` (read: `sandbox list --project`), then `sandbox get` for each Sandbox the list did not read | Read again when the conversation's calls move on, and every 15 s while the page is shown |
 | Place (2) | Where they are mounted: **This computer** (**Host mount**, a direct mount on the host machine) first, then each Sandbox with its machine mark and machine; a state word only when it is not ready (**Broken**, **Stopped**…) | — | `GET /api/machines` for the machine marks | A Sandbox none of whose Workspaces mount the project is not listed |
 | Workspace row (3) | Its name, a dot that pulses while a command runs there, its Branch, **This chat** when this conversation's agents use it, then who is running what (***agent* · *program***) or who ran commands there | Click → it opens on the right | — | **No commands yet**; the session's own Workspace reads **This session’s own Workspace: records checkpoints** |
-| Workspace head (4) | Name, Branch, project, **Host mount** or **In Sandbox *name***, **mounted *hh:mm*** | **Open on machine page** / **Open on Sandbox page** → that page's Workspaces tab, on this Workspace (its live terminal, Changes and Files) | — | |
-| Commands (5) | The commands run in it since it was mounted, oldest at the top: who ran each and when, the command as the agent typed it, and what it printed (red when it failed); what LayerFS says runs there now at the bottom, **running** | Scrolls; follows the newest | `logs.list` per agent (read: `home log --by dsh_<session>_`); the commands and output from `session.trajectory` and `logs.output` (no LayerFS call) | **Nothing has run here yet.**, **command not kept** when the log redacted it |
+| Workspace strip (4) | Name and Branch; **Terminal**, **Changes** (with a count) and **Files**; **All** / **Agents** / **Mine** once agents ran commands there | **Commit** → commits its changes to its Branch; ⋯ → **Copy path**, **Open on Sandbox page** / **Open on machine page**; **Close *name*** → unmounts it at once, discarding uncommitted changes | `workspace commit`, `workspace unmount --discard --force` (writes) | Commit and Close are off while the Sandbox can't be reached |
+| Terminal (5) | The commands run in it since it was mounted, oldest at the top: the agents' (who ran each, the command as the agent typed it, its output) and the ones typed here; a running one at the bottom | Type a command and press Enter → it runs in the Workspace folder | `workspace exec` (write); the agents' commands from `logs.list` per agent and `session.trajectory` | **Run a command; its output appears here** before anything ran |
+| **+** (6) | Mount a Workspace of this project | Press → **Mount a Workspace**: **Where it runs** (a Sandbox on the machine that holds the project's Store, or **New Sandbox…**; the chat's own Sandbox is not offered, as it closes with the chat), then the Mount form with the project fixed and the conversation's Branch chosen, forked to a new Branch | `sandbox create` for a new Sandbox; `workspace mount` (write) | **Waiting for *name* to start…** while a new Sandbox starts; the Sandbox chosen last for the project is chosen again |
 
 When nothing mounts the project: **Nothing mounts *project* now** (Workspaces mounted from
-this project, on this computer or in a Sandbox, appear here with the commands run in them).
+this project, on this computer or in a Sandbox, appear here) with **Mount a Workspace**.
+
+The same pane is the project page's Workspaces tab and a Sandbox page's: what you type in one
+shows in the others.
 
 ## Stats
 

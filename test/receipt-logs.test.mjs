@@ -171,3 +171,12 @@ test('logs.list falls back to an imported session\'s receipts, pages them and sk
   assert.equal(L.sessionOfBy('dsh-admin'), undefined); assert.equal(L.sessionOfBy('dsh_imp'), 'imp'); assert.equal(L.sessionOfBy('dsh_imp_'), 'imp')
   assert.equal(L.sessionOfBy('dsh_imp_agent_sub'), 'sub')
 })
+
+test('a session caller filter never shows an imported receipt that recorded another caller (dsh-admin)', async () => {
+  const { outputs } = place(), log = nativeLog()
+  const receipt = (rid, at, extra = {}) => ({ id: rid, origin: 'host', sessionId: 'imp', operation: 'branch.list', outcome: 'success', at, ms: 1, argv: ['branch', 'list', 'demo/app'], tag: `host.view:${rid}`, imported: true, ...extra })
+  const sidecars = { imp: { invocations: [receipt('a1', 1000, { caller: 'dsh-admin' }), receipt('a2', 2000, { caller: 'dsh_imp' }), receipt('a3', 3000)] } }
+  const ops = logsCtx(log, outputs, sidecars)
+  assert.deepEqual((await ops['logs.list']({ by: 'dsh_imp_' })).lines.map(l => l.tag), ['host.view:a3', 'host.view:a2'])
+  assert.deepEqual((await ops['logs.list']({ by: 'dsh_imp' })).lines.map(l => l.caller ?? null), [null, 'dsh_imp'])
+})

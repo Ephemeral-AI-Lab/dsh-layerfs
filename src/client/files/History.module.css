@@ -246,11 +246,8 @@
   --ink: var(--bough);
 }
 
-/* Never reached main: one quiet ink, whatever its family. */
-.bough.dead,
-.branchTag.dead {
-  --ink: color-mix(in srgb, var(--dsw-alias-label-tertiary) 60%, var(--dsw-alias-bg-base));
-}
+/* Never reached main: the Branch keeps its family's colour (line and leaves); only its tag
+   says so, hollow instead of filled (see .branchTag.dead below and the legend's .legendDead). */
 
 .dimmed {
   opacity: 0.14;
@@ -345,6 +342,16 @@
   fill: var(--bough-ink, var(--dsw-alias-bg-base));
   font-weight: 500;
   pointer-events: none;
+}
+
+/* A Branch that never reached main: a hollow tag, its outline and name in the Branch's colour */
+.branchTag.dead .tagBody {
+  fill: var(--dsw-alias-bg-base);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.branchTag.dead > text {
+  fill: var(--ink);
 }
 
 .branchTag:focus-visible .tagBody {
@@ -839,11 +846,13 @@
   stroke: none;
 }
 
+/* the hollow tag of a Branch that never reached main */
 .legendDead {
-  width: 20px;
-  height: 2.4px;
+  width: 18px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1.2px solid var(--dsw-alias-label-tertiary);
   border-radius: var(--lf-radius-mark);
-  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 60%, var(--dsw-alias-bg-base));
 }
 
 .legendMerge {

@@ -215,7 +215,7 @@ test('Continue in a new Sandbox: no Project or Branch field, the project\'s fixe
   assert.match(fullText, /abc-2 中未提交的改动不会带入新 Sandbox。/)
   const selects = M.elements(tree).filter((el) => el.type === M.MenuSelect)
   assert.equal(selects.some((s) => s.props.label === '项目' || s.props.label === '分支'), false, 'no Project or Branch field')
-  assert.match(fullText, /剩余 49 GiB/)
+  assert.match(fullText, /剩余 52.6 GB/)
   assert.match(fullText, /SQLite 项目的 Sandbox 运行在所属 Store 所在的机器上。/)
 
   const nameInput = M.elements(tree).find((el) => el.type === 'Input' && el.props.maxLength === 63)
@@ -602,4 +602,33 @@ test('mount with a fork (records layout 4): a full Store daemon is refused befor
   } finally {
     rmSync(rootDir, { recursive: true, force: true })
   }
+})
+
+test('New Sandbox starts on the machine the page shows (prefer) and says where the create went', async () => {
+  const { ctx, created } = makeCtx('en')
+  globalThis.__newSandbox = { ctx }
+  const made = []
+  const rootEl = M.mount(M.NewSandboxDialog, { taken: [], prefer: 'docker', onCreated: (input) => made.push(input), onClose: () => {} })
+  await rootEl.settle()
+  const tree = expand(rootEl.tree)
+  const machineSelect = M.elements(tree).filter((el) => el.type === M.MenuSelect).find((s) => s.props.label === 'Machine')
+  assert.equal(machineSelect.props.value, 'docker', 'not the host machine')
+  assert.doesNotMatch(M.text(tree), /use its own system/)
+  await M.elements(tree).find((el) => el.type === 'Button' && M.text(el) === 'Create').props.onClick()
+  await rootEl.settle()
+  assert.equal(created[0].input.machine, 'docker')
+  assert.deepEqual(made.map((i) => i.machine), ['docker'], 'onCreated after the create starts')
+})
+
+test('switching machine drops the last machine\'s image answer: no host-machine hint while docker\'s is read', async () => {
+  const { ctx } = makeCtx('en')
+  const native = await ctx.sandboxImages('native')
+  ctx.sandboxImages = (machine) => (machine === 'native' ? Promise.resolve(native) : new Promise(() => {}))
+  globalThis.__newSandbox = { ctx }
+  const rootEl = M.mount(M.NewSandboxDialog, { taken: [], prefer: 'native', onClose: () => {} })
+  await rootEl.settle()
+  assert.match(M.text(expand(rootEl.tree)), /use its own system/, 'the host machine says so')
+  M.elements(expand(rootEl.tree)).filter((el) => el.type === M.MenuSelect).find((s) => s.props.label === 'Machine').props.onChange('docker')
+  rootEl.render(); await rootEl.settle()
+  assert.doesNotMatch(M.text(expand(rootEl.tree)), /use its own system/, 'docker is not described by native\'s answer')
 })

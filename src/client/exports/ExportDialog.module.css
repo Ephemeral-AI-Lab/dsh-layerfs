@@ -304,3 +304,20 @@
     min-width: 0;
   }
 }
+
+/* the head as every dialog's: icon tile, title and one line of purpose (2026-12-11) */
+.titles {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.titles > .title {
+  flex: none;
+}
+.purpose {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--dsw-alias-label-secondary);
+}

@@ -13,6 +13,8 @@ export interface LogsRequest {
   readonly tag?: string
   /** D0 caller filter: this session and its subagents (`dsh_<root>_`). */
   readonly by?: string
+  /** Project search (`<store>/` matches every project of a Store). */
+  readonly project?: string
 }
 
 let pending: LogsRequest | undefined

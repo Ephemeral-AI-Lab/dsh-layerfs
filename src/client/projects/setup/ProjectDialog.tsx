@@ -21,7 +21,7 @@ import { hasPgUrlLogin, isLinuxLocalhostUrl, PgLocalhostNotice, replaceLocalhost
 import { Signal } from '../../storage/Signal.tsx'
 import type { PgAttached, StorageView, StoreRow } from '../../storage/types.ts'
 import { ConfirmDialog, refusalOf, usePressGuard } from '../../ui/index.tsx'
-import { projectDialog, type DialogRequest, type ProjectRef } from '../dialog.ts'
+import { projectDialog, type DialogRequest, type ProjectRef, type Returned } from '../dialog.ts'
 import type { ListT } from '../list-locale.ts'
 import { openStorage } from '../navigation.ts'
 import { refusalLabels, removeProjectConversations, useProjectData, useRecent, type ProjectItem } from '../ProjectList.tsx'
@@ -72,10 +72,10 @@ export function ProjectDialog({ api, t, tl, request }: { api: LayerfsApi, t: Set
   const close = () => { if (!busy) projectDialog.close() }
   const back = request.mode !== 'pick' ? request.back : undefined
   const body = request.mode === 'configure'
-    ? <Configure api={api} t={t} tl={tl} project={request.project} back={back} onBusy={setBusy} />
+    ? <Configure api={api} t={t} tl={tl} project={request.project} back={back} returned={request.returned} onBusy={setBusy} />
     : request.mode === 'pick'
       ? <Pick api={api} t={t} tl={tl} />
-      : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} onBusy={setBusy} />
+      : <Create api={api} t={t} startFromFolder={request.mode === 'import'} back={back} returned={request.returned} onBusy={setBusy} />
   const title = request.mode === 'configure' ? request.project.name ?? request.project.key.split('/')[1] ?? request.project.key
     : request.mode === 'pick' ? t('pickTitle') : request.mode === 'import' ? t('importTitle') : t('newTitle')
   return <Modal open headless onClose={close} title={title} className={clsx(css.dialog, request.mode !== 'pick' && css.narrow)}>
@@ -195,8 +195,28 @@ function Group({ label, hint, children }: { label: string, hint?: string | undef
 /** The tiles' words; `os` names the host machine (This Mac, unisolated; This computer, sandboxed; This PC). */
 const wordsOf = (t: SetupT, os?: string): LocationWords => ({ thisMac: t(os === 'linux' ? 'thisLinux' : os === 'windows' ? 'thisPc' : 'thisMac'), hostOs: os === 'linux' ? 'linux' : os === 'windows' || os === 'other' ? 'pc' : 'mac', running: t('running'), stopped: t('stopped'), default: t('default'), here: t('here'), blocked: t('machineBlocked'), engineDown: t('engineDown'), state: (s) => setupStateWord(s, t), hostShort: t(hostWordKey(os)), platform: (p) => (p === 'docker' ? t('platDocker') : p === 'lima' ? t('platLima') : p === 'host' ? t(hostWordKey(os)) : p || t('running')) })
 
-/** + New machine: Home's New machine page (the dialog closes). */
-const newMachine = (api: LayerfsApi) => () => { projectDialog.close(); openStorage(api, 'machines:new') }
+/**
+ * What the open form keeps when New machine leaves for Home's Add machine: its
+ * request and entries (set by Create and Configure as they render). The dialog
+ * reopens with them when Add machine closes, the new machine chosen.
+ */
+let leaving: (() => { request: Exclude<DialogRequest, { mode: 'pick' }>, restore: unknown }) | null = null
+
+/** + New machine: Home's Add machine; the dialog comes back with its entries when that closes. */
+const newMachine = (api: LayerfsApi) => () => {
+  const left = leaving?.()
+  if (left) projectDialog.leave(left.request, left.restore)
+  else projectDialog.close()
+  openStorage(api, 'machines:new')
+}
+
+/** Create's entries kept across New machine; `machineFor` is the Store kind the machine was picked for. */
+interface CreateDraft {
+  name: string, nameTyped: boolean, from: StartFrom, source: string, choice: StoreChoice | null, storeName: string | null
+  url: string, pgUser: string, pgPassword: string, sqliteMachine: string | null, pgChoice: string | null, pgAdds: string[], machineFor: StoreKind
+}
+/** Configure's entries kept across New machine. */
+interface ConfigureDraft { target: string | null, pgAdds: string[], pgRemoves: string[], machineFor: StoreKind }
 
 type StepState = { step: Step, state: 'pending' | 'running' | 'done' | 'failed' }
 
@@ -208,6 +228,7 @@ const startWordsOf = (t: SetupT) => ({
   stopped: (machine: string) => t('stoppedFirst', { machine }),
   start: (machine: string) => t('startNamed', { machine }),
   refused: (machine: string) => t('startRefused', { machine }),
+  needed: (machine: string) => t('startNeeded', { machine }),
 })
 
 function stepLabel(step: Step, plan: CreatePlan, t: SetupT): string {
@@ -298,7 +319,10 @@ const hostWordKey = (os?: string): 'hostMac' | 'hostPc' | 'hostLinux' => (os ===
  * Create runs the steps and opens a session. `startFromFolder` opens it on a
  * folder (Import a folder).
  */
-function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t: SetupT, startFromFolder: boolean, back?: DialogRequest | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: LayerfsApi, t: SetupT, startFromFolder: boolean, back?: DialogRequest | undefined, returned?: Returned | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+  // back from New machine: the entries as they were, the new machine chosen for the Store kind it was picked for
+  const draft = returned?.restore as CreateDraft | undefined
+  const made = returned?.machine ?? null
   const id = useId()
   const view = useStorage(api)
   const recent = useRecent(api)
@@ -308,12 +332,12 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const details = useRef<HTMLDivElement>(null)
   const storeSection = useRef<HTMLElement>(null)
   const machineSection = useRef<HTMLElement>(null)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(draft?.name ?? '')
   // the name follows the folder until it is typed in
-  const [nameTyped, setNameTyped] = useState(false)
-  const [from, setFrom] = useState<StartFrom>(startFromFolder ? 'folder' : 'empty')
+  const [nameTyped, setNameTyped] = useState(draft?.nameTyped ?? false)
+  const [from, setFrom] = useState<StartFrom>(draft?.from ?? (startFromFolder ? 'folder' : 'empty'))
   const importing = from === 'folder'
-  const [source, setSource] = useState('')
+  const [source, setSource] = useState(draft?.source ?? '')
   const [initJob, setInitJob] = useState<ProjectInitJob | null>(null)
   const [directory, setDirectory] = useState<Awaited<ReturnType<LayerfsApi['listDirectory']>> | null>(null)
   const [readingFolder, setReadingFolder] = useState(false)
@@ -321,30 +345,39 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const folderRequest = useRef<AbortController | null>(null)
   useEffect(() => () => folderRequest.current?.abort(), [])
   // null: the default (model.ts defaultStoreChoice), which follows the Stores and recent projects as they load
-  const [choice, setChoice] = useState<StoreChoice | null>(null)
+  const [choice, setChoice] = useState<StoreChoice | null>(draft?.choice ?? null)
   // All N Stores / All N machines open in place of the form
   const [sub, setSub] = useState<'stores' | 'machines' | null>(null)
   const [attempted, setAttempted] = useState(false)
-  const [storeName, setStoreName] = useState<string | null>(null)
-  const [url, setUrl] = useState('')
-  const [pgUser, setPgUser] = useState('')
-  const [pgPassword, setPgPassword] = useState('')
-  const [sqliteMachine, setSqliteMachine] = useState<string | null>(null)
+  const [storeName, setStoreName] = useState<string | null>(draft?.storeName ?? null)
+  const [url, setUrl] = useState(draft?.url ?? '')
+  const [pgUser, setPgUser] = useState(draft?.pgUser ?? '')
+  const [pgPassword, setPgPassword] = useState(draft?.pgPassword ?? '')
+  const [sqliteMachine, setSqliteMachine] = useState<string | null>(made && draft?.machineFor === 'sqlite' ? made : draft?.sqliteMachine ?? null)
   // PostgreSQL: where the first session runs, and the machines the person checked to attach
-  const [pgChoice, setPgChoice] = useState<string | null>(null)
-  const [pgAdds, setPgAdds] = useState<string[]>([])
+  const [pgChoice, setPgChoice] = useState<string | null>(draft?.pgChoice ?? null)
+  const [pgAdds, setPgAdds] = useState<string[]>(() => {
+    const had = draft?.pgAdds ?? []
+    return made && draft?.machineFor === 'postgresql' && !had.includes(made) ? [...had, made] : had
+  })
   const [steps, setSteps] = useState<StepState[] | null>(null)
+  useEffect(() => () => { leaving = null }, [])
   const [shown, setShown] = useState<CreatePlan | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const data = view.data
   const platforms = usePlatforms(api)
-  const stores = data?.stores ?? []
+  // while Create runs, the Store its own `store` / `connect` step makes is left out: the reloaded list would
+  // otherwise show it as a tile, call its name taken and rename the new Store under the running steps
+  const making = steps !== null && !error && !failure ? shown?.newStore?.name : undefined
+  const stores = (data?.stores ?? []).filter((s) => s.name !== making)
   const last = lastUsedStore(recent.data?.projects ?? [], stores)
   const auto = defaultStoreChoice(last, storeUsable)
   const picked = choice ?? auto.choice
   const existing = picked.kind === 'existing' ? stores.find((s) => s.name === picked.store) ?? null : null
   const kind: StoreKind = existing ? (existing.kind === 'postgresql' ? 'postgresql' : 'sqlite') : picked.kind === 'pg' ? 'postgresql' : 'sqlite'
+  leaving = () => ({ request: { mode: startFromFolder ? 'import' : 'new', back },
+    restore: { name, nameTyped, from, source, choice, storeName, url, pgUser, pgPassword, sqliteMachine, pgChoice, pgAdds, machineFor: kind } satisfies CreateDraft })
   const creatingStore = !existing
   const machines = machinesFor(data, kind)
   // a machine whose platform is not ready here shows blocked; the default is the host machine when docker cannot run now
@@ -409,11 +442,11 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
     if (next === 'empty' && !nameTyped) setName('')
   }
 
-  const storeRes = resolveNewStoreName(slug, storeName, data)
+  const storeRes = resolveNewStoreName(slug, storeName, { stores })
   const autoStoreName = storeRes.autoName
   const chosenStoreName = storeRes.chosenName
   const storeConflictNotice = creatingStore && storeRes.conflictNotice
-  const storeNameTaken = creatingStore && !!chosenStoreName && !!data?.stores.some((store) => store.name === chosenStoreName)
+  const storeNameTaken = creatingStore && !!chosenStoreName && stores.some((store) => store.name === chosenStoreName)
   // a typed or conflicting Store name is checked; a name that follows the project quietly is the project's own check
   const storeNameError = creatingStore && storeRes.showField && chosenStoreName
     ? (!NAME.test(chosenStoreName) ? t('storeNameInvalid') : storeNameTaken ? t('storeTaken', { store: chosenStoreName }) : null)
@@ -490,6 +523,18 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
   const storeKey = existing?.name ?? chosenStoreName
   const keyLine = slug ? <span className={css.mono}>{storeKey ? `${storeKey}/${slug}` : slug}</span> : null
   const head = <Head title={importing ? t('importTitle') : t('newTitle')} sub={keyLine} t={t} back={running ? undefined : back} />
+  // the form mounts after its reads land, past the Modal's own first focus (on a fresh load the first open
+  // left focus on <body>; 2026-12-11): once it shows, the name (or the folder to import) takes focus unless
+  // the person already moved it into a field
+  const formShown = !!data && !(recent.data === undefined && !recent.error)
+  const firstFocus = useRef(false)
+  useEffect(() => {
+    if (!formShown || firstFocus.current) return
+    firstFocus.current = true
+    const active = document.activeElement
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return
+    ;(importing && !source.trim() ? folderInput : nameInput).current?.focus()
+  }, [formShown, importing, source])
   // the default Store follows the recent projects: wait for them (or their failure) so it does not jump
   if (!data || (recent.data === undefined && !recent.error)) return <>{head}<div className={css.body}><Loading read={view} t={t} /></div></>
 
@@ -619,8 +664,9 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
               add={{ label: kind === 'postgresql' ? t('connectPg') : t('newSqlite'), selected: creatingStore, onClick: () => { if (!creatingStore) choose({ kind: kind === 'postgresql' ? 'pg' : 'sqlite' }) } }} />
             {creatingStore ? <div ref={details} className={css.newStorePanel}>
               <Field label={t('storeName')} error={storeNameError} >
-                <Input value={storeName ?? autoStoreName} className={css.mono} placeholder={autoStoreName || 'projects'} autoComplete="off" spellCheck={false}
-                  onChange={(e) => setStoreName(e.target.value)} />
+                {/* the name that follows the project is the placeholder, so typing replaces it; emptied, it follows again */}
+                <Input value={storeName ?? ''} className={css.mono} placeholder={autoStoreName || 'projects'} autoComplete="off" spellCheck={false}
+                  onChange={(e) => setStoreName(e.target.value === '' ? null : e.target.value)} />
               </Field>
               {storeConflictNotice ? <p className={css.storeConflictNotice} role="status">{t('storeNameAutoHint', { taken: slug, store: chosenStoreName })}</p> : null}
               {kind === 'postgresql' ? <>
@@ -658,8 +704,8 @@ function Create({ api, t, startFromFolder, back, onBusy }: { api: LayerfsApi, t:
               {attempted && !chosenPg ? <span className={css.error} role="alert">{pgChecked.length ? t('pickFirst') : t('needAttach')}</span> : null}
             </>}
             {(kind === 'sqlite' ? machines.length : pgTileList.length) === 0 ? <p className={css.notice}>{t('noMachines')}</p> : null}
-            {/* Create starts no machine: each stopped one it needs has its own Start here */}
-            <StartFirst names={stopped} words={startWords} start={(m) => startMachine(api, m)} onStarted={view.reload} />
+            {/* Create starts no machine: each stopped one it needs has its own Start here, flagged once Create is pressed */}
+            <StartFirst names={stopped} words={startWords} start={(m) => startMachine(api, m)} onStarted={view.reload} attention={attempted && ok[0] && ok[1]} />
           </section>
         </div>
       </fieldset>
@@ -777,19 +823,26 @@ function PgListView({ t, api, tiles, sub, onToggle, onBack }: { t: SetupT, api: 
 // ---------- configure ----------
 
 /** Configure: the Store, where it runs (a SQLite Store moves; a PostgreSQL Store's sessions run there), and Hide from sidebar. */
-function Configure({ api, t, tl, project, back, onBusy }: { api: LayerfsApi, t: SetupT, tl: ListT, project: ProjectRef, back?: DialogRequest | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+function Configure({ api, t, tl, project, back, returned, onBusy }: { api: LayerfsApi, t: SetupT, tl: ListT, project: ProjectRef, back?: DialogRequest | undefined, returned?: Returned | undefined, onBusy: (busy: boolean) => void }): ReactNode {
+  // back from New machine: the choices as they were, the new machine chosen (SQLite: moved to; PostgreSQL: attached)
+  const draft = returned?.restore as ConfigureDraft | undefined
+  const made = returned?.machine ?? null
   const view = useStorage(api)
   const platforms = usePlatforms(api)
   const recent = useRecent(api)
-  const [target, setTarget] = useState<string | null>(null)
+  const [target, setTarget] = useState<string | null>(made && draft?.machineFor === 'sqlite' ? made : draft?.target ?? null)
   const [busy, setBusyState] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [sub, setSub] = useState(false)
   // PostgreSQL: machines checked to attach and attached ones unchecked to detach, saved together
-  const [pgAdds, setPgAdds] = useState<string[]>([])
-  const [pgRemoves, setPgRemoves] = useState<string[]>([])
+  const [pgAdds, setPgAdds] = useState<string[]>(() => {
+    const had = draft?.pgAdds ?? []
+    return made && draft?.machineFor === 'postgresql' && !had.includes(made) ? [...had, made] : had
+  })
+  const [pgRemoves, setPgRemoves] = useState<string[]>(draft?.pgRemoves ?? [])
+  useEffect(() => () => { leaving = null }, [])
   const name = project.name ?? project.key.split('/')[1] ?? project.key
   const storeName = project.store ?? project.key.split('/')[0] ?? ''
   const store: StoreRow | undefined = view.data?.stores.find((s) => s.name === storeName)
@@ -830,6 +883,7 @@ function Configure({ api, t, tl, project, back, onBusy }: { api: LayerfsApi, t: 
   const others = Math.max(0, store.projects.length - 1)
   const pg = store.kind === 'postgresql'
   const machines = machinesFor(view.data, pg ? 'postgresql' : 'sqlite')
+  leaving = () => ({ request: { mode: 'configure', project, back }, restore: { target, pgAdds, pgRemoves, machineFor: pg ? 'postgresql' : 'sqlite' } satisfies ConfigureDraft })
   const blocks = tileBlocks(view.data.machines, platforms, view.data.computer?.os)
   const startWords = startWordsOf(t)
   const pgFail = pg ? formatSessionFailure(pgStoreFailure(store), null, t, store.name, store) : null
@@ -994,6 +1048,7 @@ function PickRow({ api, t, tl, item, sessions, onChanged, platformOf }: { api: L
   const [error, setError] = useState<string | null>(null)
   const name = nameOf(row)
   const status = sidebarStatus(row, availability)
+  const blocked = tl('cannotRun', { reason: availability.reason || tl(status.key) })
   const startGuard = usePressGuard(`start:${availability.machine ?? ''}:${availability.state}`)
   const configure = () => projectDialog.open({ mode: 'configure', project: { key: row.key, projectId: row.projectId, name, store: storeOf(row) }, back: PICK })
   const go = async (work: () => Promise<unknown>, message: (m: string) => string, close: boolean) => {
@@ -1003,7 +1058,9 @@ function PickRow({ api, t, tl, item, sessions, onChanged, platformOf }: { api: L
   const open = () => { if (availability.canRun && !busy) void go(() => api.openProjectSession(row.key, undefined, row.projectId), (m) => t('openFailed', { message: m }), true) }
   return <li className={css.pick} data-layerfs-project={idOf(row)}>
     <button type="button" className={css.pickMain} disabled={!availability.canRun || busy} onClick={open}
-      aria-label={t('newSession', { project: `${name} · ${storeOf(row)}` })} title={`${name} · ${storeOf(row)}`}>
+      // a row that cannot start says why on hover, as the sidebar list does (2026-12-11)
+      aria-label={t('newSession', { project: `${name} · ${storeOf(row)}` })} aria-description={availability.canRun ? undefined : blocked}
+      title={availability.canRun ? `${name} · ${storeOf(row)}` : blocked}>
       <span className={css.pickMark}><LayerfsGlyph size={18} /></span>
       <span className={css.pickText}>
         <span className={css.pickName}>{name}</span>

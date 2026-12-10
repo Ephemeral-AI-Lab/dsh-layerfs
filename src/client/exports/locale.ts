@@ -2,6 +2,7 @@
 export const exportEn = {
   export_menu: 'Export',
   export_title: 'Export {name}',
+  export_purpose: 'Copy one saved version of this project to a folder on this computer.',
   export_version: 'Version',
   export_chooseVersion: 'Choose version',
   export_pickTitle: 'Choose the version to export',
@@ -57,6 +58,7 @@ export const exportEn = {
 export const exportZh: typeof exportEn = {
   export_menu: '导出',
   export_title: '导出 {name}',
+  export_purpose: '把这个项目的某个已保存版本复制到这台电脑上的一个文件夹。',
   export_version: '版本',
   export_chooseVersion: '选择版本',
   export_pickTitle: '选择要导出的版本',

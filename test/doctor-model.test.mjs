@@ -130,10 +130,9 @@ test('sections by kind, in the design\'s order; a Store\'s 25 projects list 20 a
   assert.equal(store[1].rows.length, 20)
   assert.equal(store[1].more, 5)
   const rail = dm.railOf(world)
-  assert.deepEqual(rail.map((g) => g.group), ['machines', 'stores', 'sandboxes', 'buckets'])
+  assert.deepEqual(rail.map((g) => g.group), ['machines', 'stores', 'sandboxes'], 'no Buckets group: backups are turned off')
   assert.deepEqual(rail[0].ids, ['machine:docker', 'machine:macos-host'])
   assert.deepEqual(rail[2].ids, ['sandbox:host'])
-  assert.deepEqual(rail[3].ids, [])
 })
 
 test('a node only an answer lists sits under the parent that answer gives it', () => {

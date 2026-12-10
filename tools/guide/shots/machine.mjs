@@ -89,11 +89,10 @@ export default [
   { file: 'machine-new-sandbox',
     run: async (page, h) => {
       await docker(page, h); await tab(page, h, 'Sandboxes', 2000)
-      await page.getByRole('button', { name: 'New Sandbox here' }).click(); await h.wait(1500)
-      const d = dialog(page)
-      await d.getByRole('button', { name: 'Project' }).click(); await h.wait(500)
-      await page.getByRole('menuitem', { name: 'demo-starter/bookshelf' }).click()
-      await h.wait(1200)
+      // no project to pick: a Sandbox belongs to none (a Workspace's mount names it); the image answer takes a moment
+      await page.getByRole('button', { name: 'New Sandbox here' }).click(); await h.wait(1000)
+      await dialog(page).getByText(/^Loading images/).waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
+      await h.wait(800)
     },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'machine-images',

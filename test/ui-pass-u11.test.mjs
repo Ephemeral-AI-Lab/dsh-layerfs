@@ -21,7 +21,6 @@ await build({
       "export { SessionLine, archiveConversation } from './src/client/projects/ProjectList.tsx'",
       "export { archivable } from './src/client/projects/session-visibility.ts'",
       "export { locales as listLocales } from './src/client/projects/list-locale.ts'",
-      "export { useListOnOpen } from './src/client/storage/BucketPage.tsx'",
       "export { StartFirst, machineNote } from './src/client/projects/setup/MachineTiles.tsx'",
       "export { locales as setupLocales, setupStateWord } from './src/client/projects/setup/locale.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
@@ -109,31 +108,6 @@ test('FAIL 2: a refused Archive reads "Not archived" with DSH\'s message as the 
   for (const lang of ['en', 'zh']) for (const k of ['archiveRefused', 'archiveAgain']) assert.ok(M.listLocales[lang][k], `${lang}.${k}`)
 })
 
-// ---------------------------------------------------------------- F2 (RV4 NOTE 12)
-
-test('F2: an open bucket page asks LayerFS to list once, never on later renders, never after a refusal', () => {
-  const calls = []
-  const Page = ({ name, b, listing }) => { M.useListOnOpen(name, b, listing, () => calls.push(name)); return null }
-  const blank = { files: null, error: null }
-  const page = M.mount(Page, { name: 'bk', b: blank, listing: false })
-  assert.equal(calls.length, 1, 'the open lists once')
-  page.render({ name: 'bk', b: blank, listing: true })
-  page.render({ name: 'bk', b: { files: null, error: { code: 'refused', message: 'bad key' } }, listing: false })
-  page.render({ name: 'bk', b: { files: null, error: { code: 'refused', message: 'bad key' } }, listing: false })
-  assert.equal(calls.length, 1, 'renders with the answer, or its refusal, ask nothing')
-  // opened again with the refusal remembered: no call
-  M.mount(Page, { name: 'bk', b: { files: null, error: { code: 'not_listed', message: 'm' } }, listing: false })
-  assert.equal(calls.length, 1)
-  // before the bucket is known: nothing; once known, the one ask
-  const late = M.mount(Page, { name: 'bk', b: undefined, listing: false })
-  assert.equal(calls.length, 1)
-  late.render({ name: 'bk', b: blank, listing: false })
-  assert.equal(calls.length, 2)
-  // a listed bucket opened again: nothing to ask
-  M.mount(Page, { name: 'bk', b: { files: [], error: null }, listing: false })
-  assert.equal(calls.length, 2)
-})
-
 // ---------------------------------------------------------------- NOTE 3 and 12: every machine start is a press that names the machine
 
 /**
@@ -151,6 +125,7 @@ const START_SITES = {
   'src/client/storage/HomeOverview.tsx': 'a trouble row\'s "Restart <machine>\'s worker"',
   'src/client/storage/StoragePage.tsx': 'the Store page\'s "Start <machine>" on a stopped machine',
   'src/client/storage/StoreRows.tsx': 'a Store row\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
+  'src/client/storage/StoreMachines.tsx': 'a Store page Machines tab row\'s Start, through the same ReachWord as a Store row',
   'src/client/storage/MachineStores.tsx': 'the machine page\'s attached Store row: Start that machine (aria-label "Start <machine>")',
   'src/client/storage/PgDialogs.tsx': 'the attach picker\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
   'src/client/storage/dialogs.tsx': 'StartFirst and the place dialog\'s "Start <machine>"',
@@ -220,7 +195,7 @@ test('NOTE 9: a machine tile and the Move picker give a machine\'s state in the 
   assert.equal(M.setupStateWord('broken', setupZh), '损坏', 'the Storage pages\' word')
   assert.equal(M.setupStateWord('blocked', setupZh), '受阻')
   assert.equal(M.setupStateWord('weird', setupZh), '未知', 'another word reads Unknown, never raw')
-  assert.match(src('src/client/storage/dialogs.tsx'), /\$\{storeStateWords\(m\.state \?\? 'unknown', t\)\}/)
+  assert.match(src('src/client/storage/dialogs.tsx'), /storeStateWords\(m\.state \?\? 'unknown', t\)/)
 })
 
 test('NOTE 10: a refused Start in StartFirst is a word on that machine\'s line with LayerFS\'s message as the tip; its Start is the action', async () => {

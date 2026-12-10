@@ -12,7 +12,7 @@
  * - Closing (or "Run in background") leaves a running export to the Home row.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronLeftOutlineRegular, IconBranchOutlineRegular, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronLeftOutlineRegular, IconBranchOutlineRegular, IconCloseOutlineRegular, IconFolderOpenOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago, shortId } from '../files/format.ts'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory, type HistorySelection } from '../files/ProjectHistory.tsx'
@@ -24,6 +24,7 @@ import { EASE_OPEN, cancelMotion, fade, motionMs } from '../ui/flip.ts'
 import { ExportProgress, FolderCard, folderError } from './Export.tsx'
 import { dismissExport, lastFolder, running, startExport, suggestedName, useExport, versionHeader } from './model.ts'
 import css from './ExportDialog.module.css'
+import frameCss from '../ui/dialog.module.css'
 
 type Mode = 'form' | 'map' | 'files'
 
@@ -121,7 +122,11 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
   const form = (
     <>
       <header className={css.head}>
-        <h2 className={css.title}>{t('export_title', { name })}</h2>
+        <span className={frameCss.icon} data-tone="brand" aria-hidden="true"><IconFolderOpenOutlineRegular size={16} /></span>
+        <span className={css.titles}>
+          <h2 className={css.title}>{t('export_title', { name })}</h2>
+          <span className={css.purpose}>{t('export_purpose')}</span>
+        </span>
         <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('export_close')} title={t('export_close')} onClick={onClose} />
       </header>
       <div className={css.formBody}>

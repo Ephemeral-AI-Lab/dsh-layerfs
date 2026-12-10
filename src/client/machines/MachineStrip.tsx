@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { useMachinesMaybe, type Translate } from './context.tsx'
 import { MachineGlyph } from './icons.tsx'
 import { locales } from './locale.ts'
-import { gib } from './model.ts'
+import { diskSize, gib } from './model.ts'
 import { LOW_SPACE_SHARE } from './TabWarnings.tsx'
 import css from './machines.module.css'
 
@@ -70,7 +70,7 @@ export function MachineStrip({
           : null
         const unknown = usedShare == null
         const sub = m.free != null
-          ? `${sandboxCountWord(m.sandboxCount, t)} · ${t('mFree', { free: gib(m.free) })}`
+          ? `${sandboxCountWord(m.sandboxCount, t)} · ${t('mFree', { free: diskSize(m.free) })}`
           : sandboxCountWord(m.sandboxCount, t)
         return (
           <button

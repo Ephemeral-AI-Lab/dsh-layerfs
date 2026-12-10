@@ -337,6 +337,17 @@
   gap: 8px;
 }
 
+/* Add a machine: Create / Cancel stuck to the bottom of the dialog's scroll, over a hairline */
+.vmActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 4px -24px 0;
+  padding: 12px 24px 4px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
 .footerSpacer {
   flex: 1;
 }
@@ -4861,3 +4872,117 @@ p.sbovMuted {
 :where(.stateBox, .removeHeldList) :where(code, pre, kbd, samp) {
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
+
+/* Images tab (machine page redesign, 2026-12-11): one summary line, one table, Docker behind a dialog */
+.imgHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.imgHeadText {
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+}
+.imgHeadText strong {
+  font-weight: 500;
+}
+.imgHeadMeter {
+  width: 96px;
+}
+.imgTable {
+  padding: 0;
+  overflow: hidden;
+}
+.imgRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.imgTr {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 120px 80px 32px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 16px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+.imgRows > .imgTr:first-child {
+  border-top: none;
+}
+.imgTh {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-top: none;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.imgNum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.imgRowMenu {
+  display: flex;
+  justify-content: flex-end;
+}
+.imgTr[data-earlier] .imgRowMain,
+.imgTr[data-earlier] .imgNum {
+  color: var(--dsw-alias-label-tertiary);
+}
+.imgAddBody {
+  min-height: 320px;
+}
+.imgAddInner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.imgAddTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Resources under a machine's head (machine page redesign, 2026-12-11) */
+.factsLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary);
+}
+.factsLine > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.factsLine .factsMini { margin: 0; }
+.factsMini { width: 40px; }
+.factsLink {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .factsLink:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; }
+}
+.factsDim { color: var(--dsw-alias-label-tertiary); }
+.logDialogBody { min-height: 360px; }
+
+/* A machine page's rhythm: room under the crumb bar; name, kind line and resources 4px / 6px apart; head, tabs and the tab's content close together */
+.ovHead[data-machine-head] > header { padding-top: 22px; }
+.ovHead[data-machine-head] :global(p) { margin-top: 4px; }
+.ovHead[data-machine-head] { margin-bottom: calc(4px - var(--lfs-section-gap)); }
+.ovHead[data-machine-head] + .tabTipHost { margin-bottom: calc(16px - var(--lfs-section-gap)); }
+
+/* A peek's Workspaces under their Sandbox (Workspaces merged into Sandboxes, 2026-12-11) */
+.lineRow { flex-wrap: wrap; }
+.wsLines { flex-basis: 100%; margin: 0 0 4px; padding: 0 0 0 22px; list-style: none; }
+.wsLine { grid-template-columns: 12px minmax(0, max-content) minmax(0, 1fr); min-height: 26px; font-size: 12.5px; }
+.wsLineWhere { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); }
+.wsMore { color: var(--dsw-alias-label-tertiary); }
+/* the empty Sandbox's Mount row: + then the words, like every other add action */
+.mountRowLabel { display: inline-flex; align-items: center; gap: 6px; }

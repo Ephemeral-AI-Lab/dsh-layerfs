@@ -91,7 +91,11 @@ const openLogs = async () => {
   await page.waitForTimeout(1500)
 }
 
-const projectCommand = (command) => `bash: "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" ${JSON.stringify(command)} --stream`
+// dsh makes no Sandbox or Workspace for a session (docs/specs/project-sessions.md): the scripted agent
+// changes the session Branch with `file` calls, each saved at once; a turn's checkpoint is the Branch head.
+const L = '"$DSH_LAYERFS_CLI"', PB = '"$DSH_LAYERFS_PROJECT" "$DSH_LAYERFS_BRANCH"'
+const writeCommand = (path, text) => `bash: printf '%s\\n' ${JSON.stringify(text)} | ${L} file write ${PB} ${path} -m "e2e: ${path}" >/dev/null`
+const listingCommand = (path) => `bash: ${L} file list ${PB} / | ${L} file write ${PB} ${path} -m "e2e: ${path}" >/dev/null`
 
 const tag = Date.now().toString(36)
 // The Store (and so the project) runs on this machine; the host machine when unset.
@@ -131,7 +135,7 @@ try {
   await must('sessions.choose', { sessionId: placed.sessionId, project })
   assert.equal((await must('session.place', { sessionId: placed.sessionId })).place.scratch, undefined, 'back in the project it has no folder yet: a new one at the first message')
   await must('sessions.scratch', { sessionId: placed.sessionId, cwd: scratch })
-  const t1 = await runTurn(page, { message: `${projectCommand('echo one > one.txt')}\nbash: echo note > scratch-note.txt`, newSession: false })
+  const t1 = await runTurn(page, { message: `${writeCommand('/one.txt', 'one')}\nbash: echo note > scratch-note.txt`, newSession: false })
   assert.ok(t1.ok, `turn 1: ${t1.error}`)
   // The placed blank keeps its id when the first turn materializes it.
   const sid = placed.sessionId
@@ -143,36 +147,30 @@ try {
   const b = state.binding
   console.log({ branch: b.branch, sandbox: b.sandbox, mount: b.mount, scratch: b.scratch })
   assert.equal(b.project, project)
-  if (machine === 'macos-host') {
-    assert.ok(existsSync(join(b.mount, 'one.txt')), 'one.txt in the mount')
-    assert.ok(existsSync(join(b.mount, 'README.md')), 'project files in the mount')
-    assert.ok(!existsSync(join(b.mount, 'scratch-note.txt')), 'scratch writes stay outside project')
-  } else {
-    assert.match(await savedText(b, '/one.txt'), /one/, 'one.txt on the session Branch')
-    assert.ok(await hasSavedFile(b, '/README.md'), 'project files on the session Branch')
-    assert.equal(await hasSavedFile(b, '/scratch-note.txt'), false, 'scratch writes stay outside the project Branch')
-  }
+  assert.equal(b.sandbox, undefined, 'dsh made no Sandbox'); assert.equal(b.ws, undefined, 'dsh mounted no Workspace')
+  assert.match(await savedText(b, '/one.txt'), /one/, 'one.txt on the session Branch')
+  assert.ok(await hasSavedFile(b, '/README.md'), 'project files on the session Branch')
+  assert.equal(await hasSavedFile(b, '/scratch-note.txt'), false, 'scratch writes stay outside the project Branch')
   assert.equal(b.scratch, scratch, 'chosen local folder retained at materialization')
   assert.ok(existsSync(b.scratch), 'scratch folder')
   assert.ok(existsSync(join(b.scratch, 'scratch-note.txt')), 'local shell writes selected scratch')
   const annotations = await must('session.annotations', { sessionId: sid })
   assert.equal('invocations' in annotations, false, 'annotations answers metadata, not the receipts')
   const receipts = await receiptsOf(sid)
-  const execs = receipts.filter((item) => item.operation === 'workspace.exec')
-  assert.ok(execs.length > 0 && execs.every((item) => item.origin === 'tool' && item.toolCallId && item.versions.length === 0), 'exec calls retain exact tool identities with no checkpoint links')
-  assert.ok(receipts.some((item) => item.operation === 'workspace.commit' && item.origin === 'host' && item.versions.some((version) => version.effect === 'created')), 'host save owns its confirmed checkpoint')
+  const writes = receipts.filter((item) => item.operation === 'file.write')
+  assert.ok(writes.length > 0 && writes.every((item) => item.origin === 'tool' && item.toolCallId), 'the agent\'s file writes retain exact tool identities')
+  assert.ok(!receipts.some((item) => item.origin === 'host' && ['workspace.commit', 'workspace.mount', 'sandbox.create'].includes(item.operation)), 'dsh mounted, created and committed nothing')
   const cp1 = state.checkpoints.find((c) => c.kind === 'turn')
-  assert.ok(cp1.commit, 'turn 1 committed')
+  assert.ok(cp1.commit, 'turn 1 recorded the Branch head')
 
   step('turn 2')
-  const t2 = await runTurn(page, { message: projectCommand('echo two > two.txt'), newSession: false })
+  const t2 = await runTurn(page, { message: writeCommand('/two.txt', 'two'), newSession: false })
   assert.ok(t2.ok, `turn 2: ${t2.error}`)
   state = await until('2 checkpoints', async () => {
     const s = await must('session.state', { sessionId: sid })
     return s.checkpoints.filter((c) => c.kind === 'turn' && c.commit).length >= 2 ? s : null
   })
-  if (machine === 'macos-host') assert.ok(existsSync(join(state.binding.mount, 'two.txt')))
-  else assert.match(await savedText(state.binding, '/two.txt'), /two/, 'two.txt on the session Branch')
+  assert.match(await savedText(state.binding, '/two.txt'), /two/, 'two.txt on the session Branch')
 
   step('unchanged turn records no commit')
   const t3 = await runTurn(page, { message: 'bash: ls', newSession: false })
@@ -183,14 +181,9 @@ try {
 
   step('restore files to turn 1')
   const restored = await must('checkpoints.restore', { sessionId: sid, commit: cp1.commit })
-  if (machine === 'macos-host') {
-    assert.ok(existsSync(join(restored.binding.mount, 'one.txt')), 'one.txt after restore')
-    assert.ok(!existsSync(join(restored.binding.mount, 'two.txt')), 'two.txt gone after restore')
-  } else {
-    assert.match(await savedText(restored.binding, '/one.txt'), /one/, 'one.txt after restore')
-    assert.equal(await hasSavedFile(restored.binding, '/two.txt'), false, 'two.txt gone after restore')
-  }
-  console.log({ restoredBranch: restored.binding.branch, mount: restored.binding.mount })
+  assert.match(await savedText(restored.binding, '/one.txt'), /one/, 'one.txt after restore')
+  assert.equal(await hasSavedFile(restored.binding, '/two.txt'), false, 'two.txt gone after restore')
+  console.log({ restoredBranch: restored.binding.branch })
 
   step('branch the session at turn 1')
   await sleep(1500)
@@ -201,21 +194,16 @@ try {
   const child = branched.sessionId
   assert.ok(child && child !== sid)
   await page.waitForTimeout(2000)
-  const t4 = await runTurn(page, { message: projectCommand('ls > listing.txt'), newSession: false })
+  const t4 = await runTurn(page, { message: listingCommand('/listing.txt'), newSession: false })
   assert.ok(t4.ok, `child turn: ${t4.error}`)
   const cstate = await until('child bound', async () => {
     const s = await must('session.state', { sessionId: child })
     return s.binding?.state === 'bound' ? s : null
   })
   assert.equal(cstate.binding.from?.session, sid)
-  if (machine === 'macos-host') {
-    assert.ok(existsSync(join(cstate.binding.mount, 'one.txt')), 'child has turn 1 files')
-    assert.ok(!existsSync(join(cstate.binding.mount, 'two.txt')), 'child lacks turn 2 files')
-  } else {
-    assert.match(await savedText(cstate.binding, '/one.txt'), /one/, 'child has turn 1 files')
-    assert.equal(await hasSavedFile(cstate.binding, '/two.txt'), false, 'child lacks turn 2 files')
-  }
-  assert.match(machine === 'macos-host' ? readFileSync(join(cstate.binding.mount, 'listing.txt'), 'utf8') : await savedText(cstate.binding, '/listing.txt'), /one\.txt/)
+  assert.match(await savedText(cstate.binding, '/one.txt'), /one/, 'child has turn 1 files')
+  assert.equal(await hasSavedFile(cstate.binding, '/two.txt'), false, 'child lacks turn 2 files')
+  assert.match(await savedText(cstate.binding, '/listing.txt'), /one\.txt/)
 
   step('LayerFS session store')
   await must('session.mirror', { sessionId: sid })
@@ -290,20 +278,15 @@ try {
   await projectRow.hover()
   await projectRow.getByRole('button', { name: new RegExp(`^New session in ${name}( · |$)`) }).click()
   await page.waitForTimeout(1500)
-  const tp = await runTurn(page, { message: projectCommand('echo picked > picked.txt'), newSession: false })
+  const tp = await runTurn(page, { message: writeCommand('/picked.txt', 'picked'), newSession: false })
   assert.ok(tp.ok, `picked project turn: ${tp.error}`)
   const pstate = await until('picked session bound', async () => {
     const s = await must('session.state', { sessionId: tp.sessionId })
     return s.binding?.state === 'bound' ? s : null
   })
   assert.equal(pstate.binding.project, project, 'the picked project')
-  if (machine === 'macos-host') {
-    assert.ok(existsSync(join(pstate.binding.mount, 'picked.txt')))
-    assert.ok(existsSync(join(pstate.binding.mount, 'README.md')), 'project files')
-  } else {
-    assert.match(await savedText(pstate.binding, '/picked.txt'), /picked/, 'picked.txt on the session Branch')
-    assert.ok(await hasSavedFile(pstate.binding, '/README.md'), 'project files on the session Branch')
-  }
+  assert.match(await savedText(pstate.binding, '/picked.txt'), /picked/, 'picked.txt on the session Branch')
+  assert.ok(await hasSavedFile(pstate.binding, '/README.md'), 'project files on the session Branch')
   await view.locator('[data-layerfs-view-switch]').click()
   await page.locator('[data-slot="sidebar.workspaces"] [data-row-key^="workspace:"]').first().waitFor({ timeout: 15000 })
   assert.equal(await view.count(), 0, 'switching back restores the stock browser')
@@ -329,7 +312,7 @@ try {
   await draft.getByRole('button', { name: 'Create and open' }).click()
   await draft.waitFor({ state: 'detached', timeout: 60000 })
   await until('hero on the new project', async () => (await page.locator('[data-layerfs-hero] button[aria-label^="LayerFS project:"]').first().innerText().catch(() => '')).trim() === 'blank', 60000)
-  const tb = await runTurn(page, { message: projectCommand('echo b > b.txt'), newSession: false })
+  const tb = await runTurn(page, { message: writeCommand('/b.txt', 'b'), newSession: false })
   assert.ok(tb.ok, `new project turn: ${tb.error}`)
   const bstate = await until('new project session bound', async () => {
     const s = await must('session.state', { sessionId: tb.sessionId })
@@ -349,44 +332,32 @@ try {
   await page.screenshot({ path: '/tmp/e2e-sessions-sandbox.png' })
   await page.getByRole('tab', { name: 'Chat', exact: true }).first().click()
 
-  step("Sandbox create: a project session's names no image (LayerFS's default rule, docs/specs/sandbox-images.md D6, §4.5)")
-  // records layout 4: `sandbox create <sandbox>` names no project (the session's own calls, by its tag); before it `sandbox create <project> <sandbox>`
-  const creates = (await must('logs.list', { tag: `dsh:${sid}:`, limit: 1000 })).lines.filter((line) => line.argv[0] === 'sandbox' && line.argv[1] === 'create' && (line.argv[2] === project || String(line.argv[2]).startsWith('dsh-')))
-  assert.ok(creates.length >= 1, `the call log has the project's sandbox create (${creates.length})`)
-  for (const line of creates) assert.ok(!line.argv.some((a) => a === '--image' || a.startsWith('--image=')), `no --image injected: ${line.argv.join(' ')}`)
+  step('dsh created no Sandbox and mounted nothing for the session')
+  const made = (await must('logs.list', { tag: `dsh:${sid}:`, limit: 1000 })).lines.filter((line) => (line.argv[0] === 'sandbox' && line.argv[1] === 'create') || (line.argv[0] === 'workspace' && line.argv[1] === 'mount'))
+  assert.deepEqual(made.map((line) => line.argv.join(' ')), [], 'no sandbox create or workspace mount in the session\'s calls')
 
-  step('Logs: the call log binds checkpoints to their calls; Reset with confirm')
-  state = await must('session.state', { sessionId: sid })
-  const bound = state.checkpoints.filter((c) => c.kind === 'turn' && c.commit && c.receipt)
-  assert.ok(bound.length >= 2, 'turn checkpoints carry the receipt of the save that made them')
+  step('Logs: the agent\'s calls are labelled with its session and turn; Reset with confirm')
   const own = await must('logs.list', { tag: `dsh:${sid}:`, writes: true, limit: 1000 })
   console.log({ source: own.source, lines: own.lines.length })
-  const commitLine = own.lines.find((line) => line.argv[0] === 'workspace' && line.argv[1] === 'commit' && line.tag === `dsh:${sid}:${bound[0].receipt}`)
-  assert.ok(commitLine, 'the turn save has a workspace commit line tagged with its receipt')
+  const commitLine = own.lines.find((line) => line.argv[0] === 'file' && line.argv[1] === 'write')
+  assert.ok(commitLine, 'the agent\'s file write is in the call log, tagged with the session')
   assert.equal(commitLine.dsh?.sessionId, sid)
   assert.equal(commitLine.dsh?.match, 'tag')
-  assert.equal(commitLine.dsh?.turn, bound[0].turn, 'the line is labelled with its turn')
-  assert.equal(commitLine.dsh?.checkpoint?.kind, 'turn')
+  assert.ok(typeof commitLine.dsh?.turn === 'number', 'the line is labelled with its turn')
   await openLogs()
   await page.getByRole('heading', { name: 'Logs', level: 1 }).waitFor({ timeout: 15000 })
   const logRows = page.getByRole('table', { name: 'Calls' }).locator('tbody tr')
-  const commitRow = logRows.filter({ hasText: 'layerfs workspace commit' }).filter({ hasText: `turn ${bound[0].turn}` }).first()
+  const commitRow = logRows.filter({ hasText: 'layerfs file write' }).first()
   await commitRow.waitFor({ timeout: 15000 })
   await page.screenshot({ path: '/tmp/e2e-sessions-logs.png' })
 
-  step('Logs: a row opens the call detail with its command, session and output')
-  assert.equal(commitLine.output, true, 'the host keeps the output of a plugin call')
+  step('Logs: a row opens the call detail with its command and session')
   // Click the time cell: the command cell's popover may sit over the row below.
   await commitRow.locator('td').first().click()
-  const detail = page.getByRole('dialog', { name: 'Call workspace commit' })
+  const detail = page.getByRole('dialog', { name: 'Call file write' })
   await detail.waitFor({ timeout: 10000 })
-  assert.match(await detail.getByTestId('logs-detail-command').innerText(), /^layerfs workspace commit /, 'the detail shows the full command')
-  await detail.getByText(`turn ${bound[0].turn}`).first().waitFor({ timeout: 10000 })
+  assert.match(await detail.getByTestId('logs-detail-command').innerText(), /^layerfs file write /, 'the detail shows the full command')
   await detail.getByRole('button', { name: 'Open session', exact: true }).waitFor({ timeout: 10000 })
-  await detail.getByRole('button', { name: 'Calls of this checkpoint', exact: true }).waitFor({ timeout: 10000 })
-  const stdout = detail.getByTestId('logs-detail-output').locator('pre[data-stream=stdout]')
-  await stdout.waitFor({ timeout: 15000 })
-  assert.match(await stdout.innerText(), /committed/, 'the output section shows the stored stdout (the CLI word is lower-case)')
   await page.screenshot({ path: '/tmp/e2e-sessions-logs-detail.png' })
   await detail.getByRole('button', { name: 'Close', exact: true }).click()
   await detail.waitFor({ state: 'detached', timeout: 10000 })

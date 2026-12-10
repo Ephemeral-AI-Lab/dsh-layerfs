@@ -136,21 +136,83 @@ test('unavailable and deleted projects remain in the durable catalog across rest
   } finally { f.close() }
 })
 
-test('a removed project is asked about once per GONE_MS, not on every listing', async (t) => {
+test('a removed project is read from the listings, never asked about one by one; without store list, once per GONE_MS', async (t) => {
   const f = fixture()
   try {
     await f.catalog.resolve('store/app')
-    f.state.projects.clear()
+    f.state.projects.set('store/other', { info: info('store/other'), branches: ['main'] })
+    f.state.projects.delete('store/app')
     let gets = 0
     const lfs = f.catalog['lfs']()
     const get = lfs.project.get
     lfs.project.get = async (key) => { gets++; return get(key) }
+    // its Store is listed ready and no longer lists it: removed, with no project.get
+    for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list()).find((r) => r.key === 'store/app').catalogState, 'removed')
+    assert.equal(gets, 0, 'the listings answer it')
+    // store list itself failed: ask LayerFS, once per GONE_MS
+    lfs.store.list = async () => { throw fail('Unavailable') }
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-    for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list())[0].catalogState, 'removed')
+    for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list()).find((r) => r.key === 'store/app').catalogState, 'removed')
     assert.equal(gets, 1, 'one project.get for three listings')
     t.mock.timers.tick(10 * 60_000)
-    assert.equal((await f.catalog.list())[0].catalogState, 'removed')
+    await f.catalog.list()
     assert.equal(gets, 2, 'asked again after GONE_MS')
+  } finally { f.close() }
+})
+
+test('a remembered project of a Store reported down is unavailable with its reason, never asked about', async () => {
+  const f = fixture()
+  try {
+    await f.catalog.resolve('store/app')
+    f.state.offline = 'machine'
+    let gets = 0
+    const lfs = f.catalog['lfs']()
+    lfs.project.get = async () => { gets++; throw fail('Unavailable') }
+    const row = (await f.catalog.list())[0]
+    assert.equal(row.catalogState, 'unavailable')
+    assert.equal(row.catalogError, 'store: blocked · stopped')
+    assert.equal(gets, 0)
+  } finally { f.close() }
+})
+
+test('a live project of a broken Store reads no Branches until the Store works again', async () => {
+  const f = fixture()
+  try {
+    let lists = 0
+    const lfs = f.catalog['lfs']()
+    const list = lfs.branch.list
+    lfs.branch.list = async (key, paging) => { lists++; return list(key, paging) }
+    let broken = true
+    const stores = lfs.store.list
+    lfs.store.list = async () => broken ? { items: [{ store: 'store', state: 'broken', reason: 'unreachable' }] } : stores()
+    for (let i = 0; i < 3; i++) {
+      const row = (await f.catalog.list())[0]
+      assert.equal(row.catalogState, 'unavailable')
+      assert.equal(row.catalogError, 'store: broken · unreachable')
+      assert.equal(row.storeState, 'broken')
+    }
+    assert.equal(lists, 0, 'no branch list while the Store is reported broken')
+    broken = false
+    assert.equal((await f.catalog.list())[0].catalogState, 'available')
+    assert.equal(lists, 1, 'read once the Store works again')
+  } finally { f.close() }
+})
+
+test('listings asked at once share one read, and each caller gets its own rows', async () => {
+  const f = fixture()
+  try {
+    let projectLists = 0
+    const lfs = f.catalog['lfs']()
+    const list = lfs.project.list
+    lfs.project.list = async (o) => { projectLists++; return list(o) }
+    const [a, b, c] = await Promise.all([f.catalog.list(), f.catalog.list(), f.catalog.list()])
+    assert.equal(projectLists, 1, 'one project list for three callers')
+    assert.notEqual(a, b)
+    a.push({ key: 'x' })
+    assert.equal(b.length, 1)
+    assert.equal(c.length, 1)
+    await f.catalog.list()
+    assert.equal(projectLists, 2, 'a later listing reads again')
   } finally { f.close() }
 })
 
@@ -264,17 +326,42 @@ test('a listing reads an unclaimed project\'s Branches once per UNCLAIMED_MS; cl
   } finally { f.close() }
 })
 
-test('a listing never trusts an unclaimed read that failed', async () => {
+test('a listing never trusts an unclaimed read that failed, and reads a failing Store once per FAILING_MS', async (t) => {
   const f = fixture()
   try {
     let lists = 0, failing = true
     const lfs = f.catalog['lfs']()
     const list = lfs.branch.list
     lfs.branch.list = async (key, paging) => { lists++; if (failing) throw fail('Unavailable'); return list(key, paging) }
-    assert.equal((await f.catalog.list())[0].catalogState, 'unavailable')
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await f.catalog.list())[0].catalogState, 'unavailable')
+      // other clients' writes (projects unknown) arrive all the time: they keep the back-off
+      f.catalog.changed(null)
+    }
+    assert.equal(lists, 1, 'one branch list for three listings while the Store is down')
     failing = false
+    t.mock.timers.tick(60_000)
     assert.equal((await f.catalog.list())[0].catalogState, 'available')
-    assert.equal(lists, 2)
+    assert.equal(lists, 2, 'read again after FAILING_MS')
+  } finally { f.close() }
+})
+
+test('a project whose Store was deleted counts as removed: from store list, or NoSuchStore once per GONE_MS', async () => {
+  const f = fixture()
+  try {
+    await f.catalog.resolve('store/app')
+    f.state.projects.clear()
+    let gets = 0
+    const lfs = f.catalog['lfs']()
+    lfs.project.get = async () => { gets++; throw fail('NoSuchStore') }
+    const gone = (await f.catalog.list())[0]
+    assert.equal(gone.catalogState, 'removed')
+    assert.equal(gone.catalogError, 'The Store store no longer exists.')
+    assert.equal(gets, 0, 'store list no longer names the Store')
+    lfs.store.list = async () => { throw fail('Unavailable') }
+    for (let i = 0; i < 3; i++) assert.equal((await f.catalog.list())[0].catalogState, 'removed')
+    assert.equal(gets, 1)
   } finally { f.close() }
 })
 

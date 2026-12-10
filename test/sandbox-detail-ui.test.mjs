@@ -366,7 +366,7 @@ test('SandboxOverview (running) is the Machine page shape: Usage, Store daemons 
   assert.match(html, /npm test/)
   assert.match(html, /in ws-1/)
   assert.match(html, /data-sandbox-disk="dev-box"/)
-  assert.match(html, /512 MiB/)
+  assert.match(html, /537 MB/)
   for (const part of ['changes', 'files', 'runtime']) assert.match(html, new RegExp(`data-part="${part}"`))
   assert.match(html, /Changes &amp; write layer/)
   assert.match(html, /data-sandbox-perf/)
@@ -396,13 +396,12 @@ test('SandboxOverview (running) is the Machine page shape: Usage, Store daemons 
   assert.match(html, /shop\/beta · feat\/demo/)
 })
 
-test('StoragePage crumbsOf maps sandbox:<machine>/<name> directly under non-navigable Sandboxes crumb when no Sandboxes section exists', () => {
-  const src = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')
-  const match = src.match(/if \(id\.startsWith\('sandbox:'\)\) \{[\s\S]*?\n\s{4}\}/)
-  assert.ok(match, 'crumbsOf sandbox branch exists')
-  assert.doesNotMatch(match[0], /machineCrumb\(/, 'sandbox breadcrumb must not include machine crumb')
-  assert.doesNotMatch(match[0], /setSection\(['"]machines['"]\)/, 'sandbox breadcrumb must not route to machines')
-  assert.match(match[0], /jumpSandboxes/, 'sandbox breadcrumb must use Sandboxes section label')
+test('StoragePage opens sandbox:<machine>/<name> as its machine\'s Workspaces tab (no Sandbox page, page simplification 2026-12-11)', () => {
+  const storageSrc = readFileSync(join(root, 'src/client/storage/StoragePage.tsx'), 'utf8')
+  const sbOpen = storageSrc.match(/const open = \(id: TabId\) => \{[\s\S]*?\n\s{2}\}/)
+  assert.ok(sbOpen)
+  assert.match(sbOpen[0], /writeDetailTab\('machine', machine, 'sandboxes'\); history\.open\(`machine:\$\{machine\}`\)/)
+  assert.doesNotMatch(storageSrc, /<SandboxDetail /, 'no Sandbox page is drawn')
   const navSrc = readFileSync(join(root, 'src/client/storage/Nav.tsx'), 'utf8')
   assert.match(navSrc, /c\.go \? <button[^>]*>\{body\}<\/button> : <span[^>]*>\{body\}<\/span>/)
 })

@@ -163,7 +163,7 @@ DSH 的侧边栏里有 **LayerFS** 行（和 Plugins、Automation tasks、More �
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 机器 | 磁贴：**docker**、**macos-host**（本机，无隔离（This Mac, unisolated），或这台电脑，已沙箱化（This computer, sandboxed）；**默认**（Default））、**新建机器**（New machine） | 选择 Store 文件放在哪里：“存储文件所在的位置，其中项目的会话也在那里运行。”（Where the Store file lives. Its projects’ sessions run there.）· **新建机器**（New machine）→ 关闭对话框，打开 主页 › 机器，并展开添加机器（Add a machine） | `GET /api/platforms`：`home get` (读取) | 磁贴上写 **运行中**（Running）/ **已停止**（Stopped）；已停止的机器会先提供 **启动 {machine}**（Start {machine}）（`machine start`） |
+| 机器 | 磁贴：**docker**、**macos-host**（本机，无隔离（This Mac, unisolated），或这台电脑，已沙箱化（This computer, sandboxed）；**默认**（Default））、**新建机器**（New machine） | 选择 Store 文件放在哪里：“存储文件所在的位置，其中项目的会话也在那里运行。”（Where the Store file lives. Its projects’ sessions run there.）· **新建机器**（New machine）→ 关闭对话框，打开 主页 › 机器，并展开添加机器（Add a machine）；关闭添加机器后，对话框会带着已填写的内容回来，新建的机器会被选中 | `GET /api/platforms`：`home get` (读取) | 磁贴上写 **运行中**（Running）/ **已停止**（Stopped）；已停止的机器会先提供 **启动 {machine}**（Start {machine}）（`machine start`） |
 
 ![PostgreSQL](../img/entry-project-pg.png)
 

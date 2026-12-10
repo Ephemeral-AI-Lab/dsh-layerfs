@@ -14,8 +14,9 @@ the local folder you are in. Use LayerFS as your filesystem:
    batch edit): mount it, exec, commit, unmount.
 3. **Look at history** with `commit`, `branch` and `file history` calls.
 
-You never set anything up: the project, its machine and its Sandbox are ready before
-your first call.
+The project and its machine are ready before your first call. dsh creates no Sandbox
+or Workspace for you: when you need to run commands, you create the Sandbox they run
+in ([your Sandbox](#your-sandbox)), and you close it when you are done.
 
 **Write project files straight onto the Branch**, one `file write` / `file edit` per
 file or one `file apply` per group that belongs together, each with a message. Don't
@@ -34,15 +35,14 @@ Every bash call has these variables:
 | `DSH_LAYERFS_SDK` | The LayerFS Node SDK (`@layerfs/node`), bound to the same home. Unset when no SDK is installed for this build: then use the command |
 | `DSH_LAYERFS_PROJECT` | The project, `<store>/<project>`, such as `shop/api` |
 | `DSH_LAYERFS_BRANCH` | The session Branch: the project as this conversation has it, and its saved history |
-| `DSH_LAYERFS_WS` | dsh's own Workspace, `<sandbox>:main`, which records the checkpoints. Leave it alone; its Sandbox part is the session Sandbox, where you mount Workspaces |
+| `DSH_LAYERFS_MACHINE` | The machine the project runs on: where a Sandbox you create goes |
 | `DSH_LAYERFS_CALLER`, `DSH_LAYERFS_TAG` | Name this session (the caller LayerFS records) and this tool call (the log tag). Keep them: never `env -i` or override them |
 
 The runtime context names the project and its machine. There is nothing to install,
 import or configure: no `LAYERFS_HOME`, no `npm install`, no Store, no machine.
 
-- If `$DSH_LAYERFS_WS` is empty, the project's execution is not active (its machine
-  is down, or the session was closed): `file` calls still work, commands don't. Tell
-  the user before you need commands. Don't start machines.
+- If `$DSH_LAYERFS_BRANCH` is empty, the project's execution is not active (its Store
+  is unavailable, or the session was closed). Tell the user. Don't start machines.
 - If `$DSH_LAYERFS_SDK` is empty, use the command: no SDK is installed for this build,
   or the app is still starting.
 
@@ -57,10 +57,11 @@ uses. Never run a bare `layerfs` from `PATH` or a path of your own: it may be
 another build, bound to another LayerFS home.
 
 ```bash
-layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=$DSH_LAYERFS_PROJECT B=$DSH_LAYERFS_BRANCH SB=${DSH_LAYERFS_WS%%:*}
+layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=$DSH_LAYERFS_PROJECT B=$DSH_LAYERFS_BRANCH M=$DSH_LAYERFS_MACHINE
 ```
 
-`P` is the project, `B` the session Branch and `SB` the session Sandbox. Shell
+`P` is the project, `B` the session Branch and `M` its machine. When you run
+commands, add `SB=<the name of your Sandbox>` ([your Sandbox](#your-sandbox)). Shell
 variables don't survive between bash calls: repeat the line.
 
 **The SDK**, for loops, many calls and anything that needs to look at a result before
@@ -71,7 +72,7 @@ ESM (`--input-type=module` or `.mjs`), so it needs no quoting:
 node --input-type=module <<'EOF'
 const { default: layerfs } = await import(process.env.DSH_LAYERFS_SDK);
 const P = process.env.DSH_LAYERFS_PROJECT, B = process.env.DSH_LAYERFS_BRANCH;
-const SB = process.env.DSH_LAYERFS_WS.split(":")[0];
+const M = process.env.DSH_LAYERFS_MACHINE, SB = "run-api";   // the name of your Sandbox
 
 const page = await layerfs.file.glob(P, B, "src/**/*.ts", "/", { limit: 1000 });
 for (const path of page.items) console.log(path);
@@ -125,25 +126,25 @@ ends. Every SDK example in this skill assumes the names above.
 | Place | What it is | How you use it |
 | --- | --- | --- |
 | **Session Branch** `$B` | The project as this conversation has it: every saved change, newest on top | Read and change files with `file` calls; mount it to run commands |
-| **Workspaces you mount** | A writable view of a Branch, in the session Sandbox `$SB`, where commands run | Mount, exec, commit, unmount. At most 16 per Sandbox, dsh's own included |
-| **dsh's Workspace** `$DSH_LAYERFS_WS` | dsh's Workspace on `$B`, which records the checkpoints | Leave it alone: no exec, commit or unmount |
+| **Your Sandbox** `$SB` | A Sandbox you created on `$M` to run commands in ([your Sandbox](#your-sandbox)) | Create it when you first need it, reuse it, remove it when you are done |
+| **Workspaces you mount** | A writable view of a Branch, in your Sandbox, where commands run | Mount, exec, commit, unmount. At most 16 per Sandbox |
 | **`main`** | The project's published version. Not a Branch | Read and fork from it. Changes only through `branch publish` |
 | **Side Branches** | Branches you fork | Experiments and parallel work ([parallel work](references/rules/parallel.md)) |
 | **Local folder** (your cwd) | The scratch folder the user picked. Not part of the project and never saved into it | Your notes, plans and the ledger. **Never project files**: don't draft code there to upload later, and don't build or test the project on the local machine |
 
 **Checkpoints.** At the end of every turn of the main agent in which `$B` moved
 (unless the runtime context says checkpoints are off), dsh records a checkpoint: the
-point on `$B` the user can restore to. Your `file` writes and Workspace Commits are
-already saved on `$B`; the checkpoint only marks the turn. A subagent's turns record
-none. Keep `$DSH_LAYERFS_WS` quiet — never edit or exec in it, and during a team run
-keep `$B` clean of concurrent writes so checkpoints never conflict with `$B` moves.
+point on `$B` the user can restore to: `$B`'s head at that moment. Your `file` writes
+and Workspace Commits are already saved on `$B`; the checkpoint only marks the turn, so
+a Workspace's uncommitted changes are not in it. A subagent's turns record none.
 
 - **A restore or a branch moves the session to a new Branch** (the runtime context
   says the files were restored, and shows the new Branch). Always use `$B` as it is
   now, never a name from earlier. A Workspace still mounted on the old Branch saves
   nothing for the session: commit it, unmount it, and mount `$B` again.
-- **When the conversation closes or idles out**, dsh stops `$SB`, and every
-  Workspace still mounted there loses its uncommitted changes.
+- **Nothing of yours is closed for you.** When the conversation closes or idles out,
+  dsh only records a checkpoint: Sandboxes you created keep running (and costing
+  memory) until you remove them.
 
 ## Which call for which job
 
@@ -202,6 +203,31 @@ await layerfs.file.apply(P, B, [
   Commit (`workspace status` sets `branch_moved: true`). Make the `file` changes a
   command needs before you mount for it.
 
+## Your Sandbox
+
+Commands run in a Workspace, and a Workspace lives in a Sandbox. dsh creates none for
+this conversation: create one on the project's machine the first time you need to run
+commands, and keep using it.
+
+```bash
+SB=run-api   # pick a name once and keep it (1-63 lowercase letters, digits, _ . -)
+layerfs sandbox get "$SB" >/dev/null 2>&1 || layerfs sandbox create "$SB" --machine "$M" >/dev/null || exit 1
+```
+
+```js
+await layerfs.sandbox.get(SB).catch(() => layerfs.sandbox.create(SB, { machine: M }));
+```
+
+- **Name** it for this conversation's work and write the name in your ledger, so later
+  bash calls and subagents use the same one. Never `dsh-…` (an earlier dsh's names),
+  `native` or `docker`, and never a Sandbox another conversation or the user made.
+- It starts on `$M` with the machine's image: check your tools once (`command -v cargo`).
+  It never starts a machine: if the machine is down, tell the user (`Unavailable`).
+- **Remove it** (`layerfs sandbox remove "$SB"`) once this conversation needs no more
+  commands, or when the user asks; first unmount what is still mounted there.
+- Refused `Failed` or `Unavailable` (host policy): this host does not let sessions
+  create Sandboxes. Don't retry: tell the user, and do the work with `file` calls.
+
 ## Running commands
 
 A Workspace is only for running commands. The usual pattern is **one Workspace per
@@ -211,14 +237,14 @@ recorded Commit on `$B`.
 
 ```bash
 ws=$SB:test-cart
-layerfs workspace mount "$SB" "$B" --name test-cart >/dev/null || exit 1
+layerfs workspace mount "$P" "$B" --sandbox "$SB" --name test-cart >/dev/null || exit 1
 trap 'layerfs workspace unmount "$ws" >/dev/null' EXIT
 layerfs workspace exec "$ws" 'timeout 110 npm test -- cart 2>&1' --stream; code=$?
 layerfs workspace commit "$ws" -m "npm test cart (exit $code)" >/dev/null
 ```
 
 ```js
-const { workspace } = await layerfs.workspace.mount(SB, B, { name: "test-cart" });
+const { workspace } = await layerfs.workspace.mount(P, B, { sandbox: SB, name: "test-cart" });
 try {
   const run = await layerfs.workspace.exec(workspace, "timeout 110 npm test -- cart 2>&1");
   console.log(run.exit_code, (run.stdout ?? "").slice(-4000));
@@ -240,10 +266,10 @@ try {
 - **Commit before you unmount**, a failing step too: everything the commands wrote
   inside the Workspace (sources, lockfiles, `node_modules`, build output) is saved by
   that Commit and nothing else. An unmount with changes left is refused `Dirty`.
-- **At most 16 Workspaces per Sandbox**, dsh's own included. On `Capacity`, unmount
-  Workspaces you're done with. For more at once, create a Sandbox of your own on the
-  project's machine and mount there ([sandbox](references/methods/sandbox.md#sandbox-create)).
-  Remove it (`sandbox remove`) when its work is done.
+- **At most 16 Workspaces per Sandbox.** On `Capacity`, unmount Workspaces you're
+  done with. For more at once, create another Sandbox on `$M` and mount there
+  ([sandbox](references/methods/sandbox.md#sandbox-create)). Remove it (`sandbox remove`)
+  when its work is done.
 - A non-zero exit is a result, not a refusal. The command's `--stream` prints the
   output and exits with the command's exit code (125 still means LayerFS refused);
   without it, and in the SDK, the answer is `{ exit_code }` with `stdout`/`stderr`
@@ -351,15 +377,16 @@ Never publish a side Branch the user has not reviewed.
 
 ## Rules
 
-- **Leave dsh's setup alone.** Never exec in, commit or unmount dsh's Workspace
-  `$DSH_LAYERFS_WS`, and never remove the session Sandbox `$SB`. Never name a Branch
+- **Leave dsh's Branches alone.** Never name a Branch
   you create `dsh.…`, and never write to a `dsh.…` Branch other than `$B` (forking
   *from* `$B` is fine). dsh owns those Branches: checkpoints, restores and the
   project's identity depend on them.
 - **Only this project.** Every call names `$P`. Don't list or touch other projects,
   Stores, machines or backups; they are the user's setup, not part of the task.
-- **A Workspace you mount is yours.** Mount it in `$SB`, commit it, unmount it before
-  your turn ends. Never `discard` or unmount another agent's Workspace.
+- **What you create is yours to clean up.** Mount a Workspace in your Sandbox, commit
+  it, unmount it before your turn ends; remove the Sandboxes you created when you are
+  done. Never `discard` or unmount another agent's Workspace, and never remove a
+  Sandbox you did not create.
 - **A refusal is information.** The 13 public refusal codes are `NotFound`, `Exists`,
   `InUse`, `Busy`, `Unresolved`, `Conflict`, `Dirty`, `Capacity`, `InvalidInput`,
   `Unsupported`, `Unavailable`, `Failed`, `Unknown` (pass `--detail` / `{ detail: true }`

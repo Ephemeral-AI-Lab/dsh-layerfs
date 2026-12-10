@@ -1,0 +1,95 @@
+/**
+ * A mounted Workspace as the Sandbox page draws it (TerminalPane, ide layout):
+ * its Terminal (the agents' commands beside the ones typed there), Changes,
+ * Files and Commit, read as the machine page reads it (its Sandbox's
+ * `sandbox get`). Shared by the project page's Workspaces tab and a
+ * conversation's (MountsView's `renderPane`).
+ */
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Button, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { LayerfsApi } from '../api.ts'
+import { openStorage } from '../projects/navigation.ts'
+import { writeDetailTab } from '../storage/tabs.ts'
+import { LoadError, Loading, uiCss } from '../ui/index.tsx'
+import type { MountedWorkspace, MountPlace } from '../views/model.ts'
+import { useMachinesContext } from './context.tsx'
+import type { WorkspaceInfo } from './model.ts'
+import { useSandboxRead } from './Sandboxes.tsx'
+import { openWorkspaceAt, useUsageTracks } from './SandboxTerminals.tsx'
+import { TerminalPane } from './TerminalPane.tsx'
+import { MachineEmpty } from './states.tsx'
+import css from './terminal.module.css'
+
+const NO_WORKSPACES: readonly WorkspaceInfo[] = []
+const READY = new Set(['ready', 'running', 'active'])
+
+/**
+ * What the Workspaces list shares with its pane (MountsView provides it): a
+ * session Branch's name in words (its chat's title), and where the pane hands
+ * back the Sandbox read it already made, so the list shows each Workspace's
+ * uncommitted count without reading anything more.
+ */
+export interface PaneShare {
+  branchName?: ((branch: string) => string | undefined) | undefined
+  report?: ((sandbox: string, workspaces: readonly WorkspaceInfo[]) => void) | undefined
+  /** The pane's uncommitted count for a Workspace whose Sandbox read does not report one. */
+  reportCount?: ((ws: string, n: number) => void) | undefined
+  /** In a split: take this Workspace's view away (it stays mounted). */
+  hide?: (() => void) | undefined
+}
+export const PaneShareContext = createContext<PaneShare>({})
+
+/**
+ * The chosen Workspace in the Workspace terminal, read as the machine page
+ * reads it (its Sandbox's `sandbox get`, kept fresh the same way).
+ */
+export function WorkspacePane({ api, ws, place, agentName, onChanged }: { api: LayerfsApi, ws: MountedWorkspace, place: MountPlace, agentName: (id: string) => string, onChanged: () => void }): ReactNode {
+  const { t, refusal } = useMachinesContext()
+  const share = useContext(PaneShareContext)
+  const detail = useSandboxRead(place.sandbox, READY.has(place.state) ? 'ready' : place.state, place.workspaces.length)
+  const info = detail.data
+  const found = info?.workspaces.find((w) => w.ws === ws.id)
+  const tracks = useUsageTracks(info?.workspaces ?? NO_WORKSPACES)
+  const [announce, setAnnounce] = useState('')
+  const changed = useCallback(() => { detail.reload(); onChanged() }, [detail, onChanged])
+  const report = share.report
+  const reportCount = share.reportCount
+  const onCount = useCallback((n: number) => reportCount?.(ws.id, n), [reportCount, ws.id])
+  useEffect(() => { if (info && report) report(info.name, info.workspaces) }, [info, report])
+  // the Workspace on the page of where it runs: this computer's machine page, or its Sandbox's
+  const openThere = () => {
+    if (!place.machine) return
+    openWorkspaceAt(place.sandbox, ws.id)
+    if (place.host) { writeDetailTab('machine', place.machine, 'terminals'); openStorage(api, `machine:${place.machine}`) }
+    else { writeDetailTab('sandbox', place.sandbox, 'terminals'); openStorage(api, `sandbox:${place.machine}/${place.sandbox}`) }
+  }
+  if (!info) return detail.error ? <LoadError title={t('termLoadFailed')} error={detail.error} labels={refusal} retryLabel={t('retry')} onRetry={detail.reload} /> : <div className={css.paneWait}><Loading label={t('termLoadingOutput')} /></div>
+  // LayerFS's records list the Workspace, but its Sandbox's read does not hold it: the process serving its
+  // Store there has ended. It was "Loading" for ever (verification pass 2026-12-11); say so, with what to do.
+  // a read still under way (a Workspace mounted a moment ago) waits for it before saying it is gone
+  if (!found && detail.loading) return <div className={css.paneWait}><Loading label={t('termLoadingOutput')} /></div>
+  if (!found) {
+    return (
+      <MachineEmpty className={css.paneWait} data-ws-not-held={ws.id} title={t('wsNotHeldTitle')}
+        body={ws.branch ? t('wsNotHeldBody', { sandbox: info.name, branch: ws.branch }) : t('wsNotHeldBodyNoBranch', { sandbox: info.name })}
+        action={(
+          <span className={css.paneWaitActions}>
+            <Button size="sm" variant="outline" onClick={detail.reload}>{t('retry')}</Button>
+            {place.machine ? <Button size="sm" variant="ghost" onClick={openThere}>{place.host ? t('termOpenOnMachine') : t('termOpenOnSandbox')}</Button> : null}
+          </span>
+        )} />
+    )
+  }
+  const reachable = info.state === 'ready' && !info.refusal && !info.unread
+  return (
+    <>
+      <TerminalPane layout="ide" sandbox={info.name} ws={found} canRun={reachable} maximized={false} active={false}
+        onFocus={() => {}} onMaximize={() => {}} onChanged={changed} onAnnounce={setAnnounce} track={tracks.get(found.ws)}
+        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount} onHide={share.hide}
+        moreItems={place.machine ? (dismiss) => (
+          <MenuItemButton onSelect={() => { dismiss(); openThere() }}>{place.host ? t('termOpenOnMachine') : t('termOpenOnSandbox')}</MenuItemButton>
+        ) : undefined} />
+      <div className={uiCss.srOnly} aria-live="polite">{announce}</div>
+    </>
+  )
+}

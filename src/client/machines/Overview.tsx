@@ -25,12 +25,12 @@
 import { useMemo, type ReactNode } from 'react'
 import { Card, LinkButton, Meter } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
-import { useMachineStats, useMetrics } from './MachineStats.tsx'
+import { useMetrics } from './MachineStats.tsx'
 import { cpuShare, sandboxMemory } from './machine-tabs.ts'
-import { latest, machineCpu, percent, sandboxTable, upTime, unitsOf } from './metrics.ts'
+import { latest, machineCpu, percent, sandboxTable } from './metrics.ts'
 import { useWords } from './MetricsViews.tsx'
 import { HostEnvRead, RunningHereCard, hostFigures, type HostEnv } from './HostOverview.tsx'
-import { gib, sandboxesOn, sandboxState, workspaceUse, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
+import { diskSize, gib, workspaceUse, type AvailableView, type MachineInfo, type MachineLive } from './model.ts'
 import { spaceSize } from './space.ts'
 import { SpaceBar, isLowSpace, useMachineSpace } from './SpaceViews.tsx'
 import { DangerZone, MachineDetailsCard } from './Spec.tsx'
@@ -56,14 +56,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
 }): ReactNode {
   const { offered, snapshot } = useMetrics(m.name)
   const spaceRead = useMachineSpace(m)
-  const sandboxes = useMemo(() => sandboxesOn(view, m), [view, m])
-  const stoppedCount = useMemo(() => sandboxes.filter((sb) => sandboxState(sb, m) === 'stopped').length, [sandboxes, m])
   const stats = offered && statsAskable(m) ? snapshot.machines[m.name]?.latest?.stats ?? null : null
-  const space = spaceRead.offered ? spaceRead.read.data?.space ?? null : null
-  const free = space?.disk.free ?? stats?.resources.diskFree ?? live?.freeDisk ?? null
-  const total = space?.disk.total ?? stats?.resources.diskTotal ?? m.disk ?? live?.totalDisk ?? null
-  const low = m.state === 'ready' && isLowSpace(free, total)
-  const clear = !troubled && !low && stoppedCount === 0
 
   if (m.platform === 'host') {
     return (
@@ -71,7 +64,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
         {(env) => (
           <div className={css.ovStack} data-machine-overview={m.name}>
             {notices}
-            <SummaryChips m={m} view={view} live={live} healthy={clear} />
+            <SummaryChips m={m} view={view} live={live} />
             {stats ? <UsageCard m={m} onDisk={onDisk} space={spaceRead} extra={<HostWorkspacesColumn env={env} />} /> : fallback}
             <RunningHereCard m={m} view={view} env={env} onNewMachine={onNewMachine ?? (() => {})} />
             <MachineDetailsCard m={m} live={live} view={view} actions={actions} />
@@ -83,7 +76,7 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
   return (
     <div className={css.ovStack} data-machine-overview={m.name}>
       {notices}
-      <SummaryChips m={m} view={view} live={live} healthy={clear} />
+      <SummaryChips m={m} view={view} live={live} />
       {stats ? <UsageCard m={m} onDisk={onDisk} space={spaceRead} /> : fallback}
       <MachineDetailsCard m={m} live={live} view={view} actions={actions} />
       <DangerZone m={m} pending={pending} onRemove={onRemove} />
@@ -94,20 +87,18 @@ export function MachineOverview({ m, view, live, troubled, notices, fallback, ac
 // ---------------------------------------------------------------- usage
 
 /**
- * The chips over the Overview (the Store page's): Healthy while nothing needs
- * you (the notices above say what does), the platform's tool and version, and
- * the LayerFS on the machine with how long its worker has run.
+ * The chips over the Overview: the platform's tool and its version, when
+ * known. No Healthy chip (the state word by the tabs says it) and no LayerFS
+ * chip (its version is a Details row).
  */
-function SummaryChips({ m, view, live, healthy }: { m: MachineInfo, view: AvailableView, live: MachineLive | undefined, healthy: boolean }): ReactNode {
-  const { t, kind } = useMachinesContext()
-  const worker = useMachineStats(m).read?.stats?.worker ?? null
+function SummaryChips({ m, view, live }: { m: MachineInfo, view: AvailableView, live: MachineLive | undefined }): ReactNode {
+  const { kind } = useMachinesContext()
   const p = view.platforms.find((x) => x.platform === m.platform)
   const tool = live?.toolVersion ?? p?.version ?? null
-  const up = worker?.startedAt != null ? t('mxUpFor', { time: upTime(worker.startedAt, Date.now(), unitsOf(t)) }) : null
   const chips: { key: string, tone: string, text: string, value?: string, data?: Record<string, string> }[] = []
-  if (healthy && m.state === 'ready') chips.push({ key: 'health', tone: 'ok', text: t('ovHealthy'), data: { 'data-overview-status': 'healthy' } })
   if (tool) chips.push({ key: 'tool', tone: 'neutral', value: kind(m.platform), text: tool })
-  chips.push({ key: 'layerfs', tone: 'neutral', value: 'LayerFS', text: [worker?.version ?? view.layerfs, up].filter(Boolean).join(' · ') })
+  // no Healthy chip (the tab row's state word says it) and no LayerFS chip (its version is in Details)
+  if (!chips.length) return null
   return (
     <ul className={chipCss.chips} data-machine-chips={m.name}>
       {chips.map((c) => (
@@ -192,7 +183,7 @@ function UsageCard({ m, onDisk, space, extra }: { m: MachineInfo, onDisk: (() =>
           bar={r.memoryTotal != null && r.memoryUsed != null ? <Meter share={memShare} label={t('memoryUse')} tone="neutral" className={css.muMeter} /> : null}
           context={r.memoryTotal != null && r.memoryUsed != null ? [t('ovUsedShare', { share: percent(memShare) }), sandboxes != null ? t('ovSandboxesUse', { size: gib(sandboxes) }) : null].filter(Boolean).join(' · ') : null} />
         <Row label={t('ovDataDisk')} aside={[disk?.disk.fs, diskScope ? tw(diskScope) : null, d.inodesFree != null ? t('mxInodesFree', { n: d.inodesFree.toLocaleString() }) : null].filter(Boolean).join(' · ') || null} data-ov-tile="disk"
-          value={diskTotal != null && diskFree != null ? <>{gib(diskFree)}<span className={css.muOf}>{t('ovFreeOf', { total: gib(diskTotal) })}</span></> : <NotRead why={notRead} />}
+          value={diskTotal != null && diskFree != null ? <>{diskSize(diskFree)}<span className={css.muOf}>{t('ovFreeOf', { total: diskSize(diskTotal) })}</span></> : <NotRead why={notRead} />}
           bar={diskTotal != null && diskFree != null ? (disk ? <SpaceBar space={disk} className={css.muMeter} />
             : <span className={css.ovDiskMeter} data-ov-disk-meter><span style={{ width: `${Math.max(0, Math.min(100, (1 - diskFree / diskTotal) * 100))}%` }} /></span>) : null}
           below={diskTotal != null && diskFree != null && disk ? (

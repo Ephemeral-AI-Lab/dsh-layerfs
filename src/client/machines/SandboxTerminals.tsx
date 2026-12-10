@@ -11,7 +11,7 @@
  * it, and the first mount from a Store starts that Store's daemon).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconClockOutlineRegular, IconPlusOutlineRegular, Input, Modal, SegmentedControl, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconBranchOutlineRegular, IconClockOutlineRegular, IconPlusOutlineRegular, Input, SegmentedControl, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
 import { enc } from '../api.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -26,10 +26,13 @@ import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, rece
 import { askWorkspaceView, TerminalPane, type WorkspaceView } from './TerminalPane.tsx'
 import { recordUsage, type UsageTrack } from './workspace-usage.ts'
 import { SandboxGlyph } from './icons.tsx'
+import { DialogFrame } from '../ui/DialogFrame.tsx'
 import { MachineEmpty } from './states.tsx'
 import css from './terminal.module.css'
 import mcss from './machines.module.css'
 import { workspaceOffer } from './notices.ts'
+import { busyLabel } from './BusyLabel.tsx'
+import { branchLabel as branchWords } from '../files/labels.ts'
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/
 /** Space kept under the IDE, in CSS px. */
@@ -37,6 +40,8 @@ const BOTTOM_PX = 24
 /** The chosen Workspace, per Sandbox, for this browser. */
 const PICK_KEY = 'dsh-layerfs:sandbox-workspace:'
 
+/** The Workspace last asked for in `sandbox` (`openWorkspaceAt`), if any. */
+export function pickedWorkspace(sandbox: string): string | null { return readPick(sandbox) }
 function readPick(sandbox: string): string | null {
   try { return localStorage.getItem(PICK_KEY + sandbox) } catch { return null }
 }
@@ -77,7 +82,7 @@ function useFillHeight(): { ref: (el: HTMLDivElement | null) => void, height: nu
 }
 
 /** Each Workspace's CPU track, stepped once per sandbox.get answer. */
-function useUsageTracks(workspaces: readonly WorkspaceInfo[]): ReadonlyMap<string, UsageTrack> {
+export function useUsageTracks(workspaces: readonly WorkspaceInfo[]): ReadonlyMap<string, UsageTrack> {
   const [tracks, setTracks] = useState<ReadonlyMap<string, UsageTrack>>(() => new Map())
   useEffect(() => { setTracks(recordUsage(workspaces)) }, [workspaces])
   return tracks
@@ -141,9 +146,12 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
   const setPick = useCallback((ws: string) => { setPickState(ws); savePick(info.name, ws) }, [info.name])
   const [adding, setAdding] = useState(false)
   const [announce, setAnnounce] = useState('')
+  // changed-file counts the pane reads when LayerFS's Sandbox read has no dirty figure (same as the chat's Workspace cards)
+  const [counts, setCounts] = useState<Record<string, number>>({})
   const fill = useFillHeight()
   // the chosen Workspace while it is mounted, else the first
   const current = workspaces.find((w) => w.ws === pick) ?? workspaces[0] ?? null
+  const reportCount = useCallback((n: number) => { const ws = current?.ws; if (ws) setCounts((c) => (c[ws] === n ? c : { ...c, [ws]: n })) }, [current?.ws])
   // a Workspace asked for from elsewhere on the page (Overview's Terminal, Files' "Open terminal")
   useEffect(() => { if (focus) { setAdding(false); setPick(focus.ws) } }, [focus?.ws, focus?.n])
   const say = useCallback((text: string) => setAnnounce(text), [])
@@ -186,16 +194,16 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
           {workspaces.map((ws) => {
             const on = ws.ws === current?.ws
             const runs = (ws.running?.length ?? 0) > 0
-            const dirty = overlayDirty(ws.dirty)
+            const n = ws.dirty != null ? (overlayDirty(ws.dirty) ? overlayCount(ws.dirty) : 0) : (counts[ws.ws] ?? 0)
             return (
               <button key={ws.ws} id={tabId(ws.ws)} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
                 aria-controls="lfs-ws-editor" className={css.sideItem} data-ws-item={ws.ws} onClick={() => setPick(ws.ws)}>
-                <StatusDot state={runs ? 'ongoing' : 'idle'} size={7} />
+                <span className={css.sideDot}><StatusDot state={runs ? 'ongoing' : 'idle'} size={7} /></span>
                 <span className={css.sideName}>{workspaceName(ws)}</span>
                 {ws.pendingMerge
                   ? <span className={css.sideBadge} data-tone="warning" title={t('wsMergePending')}>!</span>
-                  : dirty ? <span className={css.sideBadge} data-tone="warning" title={t('wsUncommitted', { n: String(overlayCount(ws.dirty)) })}>{overlayCount(ws.dirty)}</span> : null}
-                {ws.branch && <span className={css.sideBranch} title={ws.branch}>{ws.branch}</span>}
+                  : n > 0 ? <span className={css.sideBadge} data-tone="warning" title={t('wsUncommitted', { n: String(n) })}>{n}</span> : null}
+                {ws.branch ? <span className={css.sideBranch} title={ws.branch}><IconBranchOutlineRegular size={11} /><span className={css.sideBranchText}>{ws.branch}</span></span> : null}
               </button>
             )
           })}
@@ -218,7 +226,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
       <div id="lfs-ws-editor" className={css.editor} role="tabpanel" aria-labelledby={current ? tabId(current.ws) : undefined}>
         {current ? (
             <TerminalPane key={current.ws} layout="ide" sandbox={info.name} ws={current} canRun={reachable} maximized={false} active
-              onFocus={() => {}} onMaximize={() => {}} onChanged={onChanged} onAnnounce={say} onOpenFiles={onOpenFiles} track={tracks.get(current.ws)} />
+              onFocus={() => {}} onMaximize={() => {}} onChanged={onChanged} onAnnounce={say} onOpenFiles={onOpenFiles} track={tracks.get(current.ws)} onCount={reportCount} />
           )
           : (
             <MachineEmpty icon={<SandboxGlyph size={22} />} title={t('termNoWorkspaces')}
@@ -291,9 +299,9 @@ function useMountableProjects(info: SandboxInfo): { groups: StoreGroup[] | null,
 export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info: SandboxInfo, taken: string[], onClose: () => void, onMounted: (ws: string) => void }): ReactNode {
   const { t } = useMachinesContext()
   return (
-    <Modal open onClose={onClose} title={t('sbWorkspaceMount')} closeLabel={t('close')} className={mcss.dialog} contentClassName={mcss.dialogContent}>
+    <DialogFrame onClose={onClose} title={t('sbWorkspaceMount')} purpose={t('mountPurposeIn', { sandbox: info.name })} icon={<LayerfsGlyph size={16} />} closeLabel={t('close')} className={mcss.dialog} bodyClassName={mcss.dialogContent}>
       <NewWorkspace info={info} taken={taken} hideTitle onCancel={onClose} onMounted={onMounted} />
-    </Modal>
+    </DialogFrame>
   )
 }
 
@@ -322,7 +330,21 @@ const PASTE = '\u0000paste'
  * at a Commit); main is only forked. The last picks on this machine come back
  * as Recent chips and preselect the card.
  */
-export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { info: SandboxInfo, taken: string[], onCancel: () => void, onMounted: (ws: string) => void, hideTitle?: boolean }): ReactNode {
+export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, sectioned, branchName }: {
+  info: SandboxInfo
+  taken: string[]
+  onCancel: () => void
+  onMounted: (ws: string) => void
+  hideTitle?: boolean
+  /** The project, fixed (a conversation's Workspaces tab mounts its own project): no other is offered. */
+  project?: string | undefined
+  /** The Branch it starts from, forked to a new Branch (the conversation's Branch). */
+  branch?: string | undefined
+  /** In Mount a Workspace for a project: the fields as one "What to mount" section under "Where it runs". */
+  sectioned?: boolean | undefined
+  /** A session Branch (`dsh.<hex>`) by its chat's title; else "Session <id>". */
+  branchName?: ((branch: string) => string | undefined) | undefined
+}): ReactNode {
   const { t, api, refusal } = useMachinesContext()
   const machine = info.machine
   const projects = useMountableProjects(info)
@@ -331,10 +353,10 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
   const mounted = useMountedOnMachine(machine)
   // records layout 4: a Store whose daemon here already holds its K takes no more
   const use = useMemo(() => workspaceUse(info, info.workspaces?.length ?? 0), [info])
-  const shownRecents = useMemo(() => recentPicks(recents, mounted ?? [], keys), [recents, mounted, keys])
-  const [project, setProject] = useState('')
-  const [branch, setBranch] = useState('')
-  const [fork, setFork] = useState(false)
+  const shownRecents = useMemo(() => fixed ? [] : recentPicks(recents, mounted ?? [], keys), [recents, mounted, keys, fixed])
+  const [project, setProject] = useState(fixed ?? '')
+  const [branch, setBranch] = useState(fixed && preferred ? preferred : '')
+  const [fork, setFork] = useState(!!(fixed && preferred))
   const [at, setAt] = useState<string>(LATEST)
   const [pasted, setPasted] = useState('')
   const [fresh, setFresh] = useState('')
@@ -394,10 +416,12 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
     options: g.projects.map((p) => ({ value: p.key, label: p.name, icon: <LayerfsGlyph size={14} /> })),
   }))
   const chosenProject = (projects.groups ?? []).flatMap((g) => g.projects).find((p) => p.key === project)
+  // a session Branch by its chat's title (its raw name is the menu's value)
+  const words = (b: string) => (b.startsWith('dsh.') ? branchName?.(b) ?? branchWords(b, t as unknown as Parameters<typeof branchWords>[1]) : b)
   const branchOptions = groups ? [
     ...(groups.main ? [{ options: [{ value: 'main', label: t('mountMainOption') }] }] : []),
     { label: t('mountYourBranches'), options: groups.own.map((b) => ({ value: b, label: b })) },
-    { fold: t('mountSessionBranches', { count: String(groups.session.length) }), options: groups.session.map((b) => ({ value: b, label: b })) },
+    { fold: t('mountSessionBranches', { count: String(groups.session.length) }), options: groups.session.map((b) => ({ value: b, label: words(b) })) },
   ] : []
   const commitOptions = [
     { value: LATEST, label: commits.items?.[0] ? t('mountLatestAt', { commit: shortCommit(commits.items[0].id) }) : t('mountLatest') },
@@ -405,15 +429,16 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
     ...(at && at !== PASTE && !(commits.items ?? []).some((c) => c.id === at) ? [{ value: at, label: shortCommit(at) }] : []),
     { value: PASTE, label: t('mountPaste') },
   ]
-  const starts = at === PASTE ? t('mountStartsPasted') : at ? t('mountStartsAt', { commit: shortCommit(at), branch }) : t('mountStartsHead', { branch })
+  const starts = at === PASTE ? t('mountStartsPasted') : at ? t('mountStartsAt', { commit: shortCommit(at), branch: words(branch) }) : t('mountStartsHead', { branch: words(branch) })
   const recentLabel = (r: RecentPick) => {
     const p = r.project.slice(r.project.indexOf('/') + 1)
-    return r.fork ? t('mountRecentFork', { project: p, branch: r.branch }) : `${p} · ${r.branch}`
+    return r.fork ? t('mountRecentFork', { project: p, branch: words(r.branch) }) : `${p} · ${words(r.branch)}`
   }
   const empty = projects.groups && !projects.groups.length
   return (
     <form className={clsx(css.newForm, hideTitle && css.newFormBare)} data-mount-form onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
       {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
+      <Section on={!!sectioned} title={t('mountWhat')}>
       {shownRecents.length > 0 && (
         <Field label={t('mountRecent')}>
           <div className={css.recentChips} data-mount-recents>
@@ -426,9 +451,9 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
           </div>
         </Field>
       )}
-      <Field label={t('wsProject')} hint={empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere ? t('mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
-        <MenuSelect value={project} options={[]} groups={projectGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : undefined} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
-          onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setAt(LATEST); setFreshTyped(false); setChip(null) } setProblem(null) }} label={t('wsProject')} disabled={busy || !projects.groups?.length} />
+      <Field label={t('wsProject')} hint={empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere && !fixed ? t('mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
+        <MenuSelect value={project} options={[]} groups={projectGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : fixed} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
+          onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setAt(LATEST); setFreshTyped(false); setChip(null) } setProblem(null) }} label={t('wsProject')} disabled={busy || !!fixed || !projects.groups?.length} />
       </Field>
       <Field label={t('termBranch')}>
         <MenuSelect value={branch} options={[]} groups={branchOptions} placeholder={project && !branches.names ? t('mountBranchesLoading') : ''}
@@ -460,15 +485,33 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle }: { 
         <Input className={touchField} value={name} onChange={(e) => { setName(e.target.value); setProblem(null) }} aria-label={t('termWsName')} spellCheck={false} disabled={busy}
           placeholder={forking ? fresh : branch} aria-invalid={!!name && taken.includes(name)} />
       </Field>
+      </Section>
       {projects.error != null && <Refusal error={projects.error} labels={refusal} compact />}
       {branches.error != null && <p className={css.formError}>{t('termBranchesFailed')}</p>}
       {storeFull && <p className={css.formError} data-store-full={storeFull.store}>{t('mountStoreFull', { store: storeFull.store, n: String(storeFull.max), sandbox: info.name })}</p>}
       {problem && <p className={css.formError}>{problem}</p>}
       {error != null && <Refusal error={error} labels={refusal} compact />}
-      <div className={css.formActions}>
-        <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={busy}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" size="sm" disabled={busy || !!storeFull}>{busy ? (forking ? t('mountForking') : t('termMounting')) : forking ? t('mountForkAndMount') : t('termMount')}</Button>
+      <div className={clsx(css.formActions, hideTitle && css.stickyActions)}>
+        <Button type="button" variant="outline" size="sm" className={css.press} onClick={onCancel} disabled={busy}>{t('cancel')}</Button>
+        <Tooltip label={storeFull ? t('mountWhyFull', { store: storeFull.store }) : !branch ? t('mountWhyBranch') : ''} disabled={!storeFull && !!branch} portal>
+          <span className={css.btnWrap}>
+            <Button type="submit" variant="primary" size="sm" className={css.press} disabled={busy || !!storeFull} aria-busy={busy || undefined} data-mount-submit>
+              {busyLabel(busy, forking ? t('mountForkAndMount') : t('termMount'), forking ? t('mountForking') : t('termMounting'))}
+            </Button>
+          </span>
+        </Tooltip>
       </div>
     </form>
+  )
+}
+
+/** The Mount form's fields as one titled section on a layer (Mount a Workspace for a project), else as they are. */
+function Section({ on, title, children }: { on: boolean, title: string, children: ReactNode }): ReactNode {
+  if (!on) return <>{children}</>
+  return (
+    <section className={css.mountSection} aria-label={title}>
+      <h3 className={css.mountSectionTitle}>{title}</h3>
+      {children}
+    </section>
   )
 }

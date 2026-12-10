@@ -1,24 +1,24 @@
 /**
  * The Diagnose buttons of the Machines and Storage pages. LayerFS 2.0 has one
- * doctor per kind of thing (`home|machine|store|sandbox|backup doctor`): a
+ * doctor per kind of thing (`home|machine|store|sandbox doctor`): a
  * button starts that thing's doctor (`POST /api/doctor/runs`, one attempt) and
  * stays on its page. The Doctor page is hidden; the run's outcome shows in
  * Center's doctor bar ({@link DoctorOutcomeBar}), followed through its
  * `doctor-run` events.
  */
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, IconCloseOutlineRegular, IconInspectOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckCircleOutlineRegular, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { openFindings, type DoctorFinding, type DoctorRun, type Kind } from '../../shared/doctor.ts'
 import type { DoctorKey, DoctorT } from './locale.ts'
 import css from './Doctor.module.css'
 
-/** What a Diagnose button checks: the home, or one machine, Sandbox, Store or bucket. */
-export type DoctorTarget = 'host' | 'machine' | 'sandbox' | 'store.integrity' | 'store.connection' | 'backup.connection'
+/** What a Diagnose button checks: the home, or one machine, Sandbox or Store. */
+export type DoctorTarget = 'host' | 'machine' | 'sandbox' | 'store.integrity' | 'store.connection'
 
 const KIND: Record<DoctorTarget, Kind> = {
-  host: 'home', machine: 'machine', sandbox: 'sandbox', 'store.integrity': 'store', 'store.connection': 'store', 'backup.connection': 'bucket',
+  host: 'home', machine: 'machine', sandbox: 'sandbox', 'store.integrity': 'store', 'store.connection': 'store',
 }
 
 const newId = (): string => {
@@ -114,6 +114,6 @@ export function DoctorAction({ api, target, name, label, className }: { api: Lay
     start(target, name).catch((e) => setFailed((e as { message?: string })?.message ?? String(e))).finally(() => setBusy(false))
   }
   return (
-    <Button variant="outline" size="sm" className={className} icon={busy ? <StatusDot state="ongoing" size={11} /> : <IconInspectOutlineRegular size={13} />} disabled={busy} onClick={press} title={failed ?? undefined}>{label}</Button>
+    <Button variant="outline" size="sm" className={className} icon={busy ? <StatusDot state="ongoing" size={11} /> : <IconCheckCircleOutlineRegular size={13} />} disabled={busy} onClick={press} title={failed ?? undefined}>{label}</Button>
   )
 }

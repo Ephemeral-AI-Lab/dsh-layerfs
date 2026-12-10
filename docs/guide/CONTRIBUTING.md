@@ -26,7 +26,7 @@ tools/guide/
 
 - Use the UI's own words, exactly as the English locale has them (`src/client/**/locale.ts`).
   Buttons and menu items in **bold**, page and tab names as they appear.
-- Write places as paths: `LayerFS › Store › demo-starter › Backups`. Menus: `⋯ › Back up to…`.
+- Write places as paths: `LayerFS › Store › demo-starter › Projects`. Menus: `⋯ › Push to…`.
   DSH has no URLs, so a path is how a reader finds a place.
 - Center's first page is called **Home** in the UI. The guide's own landing page is the
   README, never "home".
@@ -87,7 +87,7 @@ Links to the pages this one leads to.
 - **Several calls:** say so (`machine stop` then `machine start`; `store move` ×2 through the host machine).
 - **Reads:** mark what a view reads to draw itself with "(read)". Writes have no mark.
 - **No call:** `—` with why (host memory, local view state, a remembered tab).
-- **Secrets:** passwords and bucket keys go to LayerFS on stdin; never show one in an example.
+- **Secrets:** passwords go to LayerFS on stdin; never show one in an example.
 - Find a call by following the client's `api.call(method, path)` or `api.op(name)` to the
   host route (`src/host/routes/router.ts`, `cli-routes.md`) or operation (`src/host/**`),
   and the handler to its `lfs.<family>.<call>(` calls. The Logs page lists the calls a
@@ -108,8 +108,7 @@ Links to the pages this one leads to.
 - Name images `<page>-<what>.png`. Delete `img/_failed-*.png` once a shot passes.
 - The fixture: the SQLite Store `demo-starter` (project `bookshelf`, Sandbox
   `guide-box` on the Docker machine), the Store `guide-notes` on `macos-host` (project
-  `handbook`, a project conversation from `fixture-session.mjs`), and the bucket
-  `guide-backups` (a local MinIO) holding one backup of `guide-notes`.
+  `handbook`, a project conversation from `fixture-session.mjs`).
 - Screenshots never show a secret, a token or the authenticated URL.
 
 ## Rebuilding the fixture
@@ -127,9 +126,7 @@ scripted model. To build it from nothing:
    History has something to draw.
 3. Through `tools/guide/calls.mjs`:
    - make the Sandbox `guide-box` (`POST /api/projects/demo-starter%2Fbookshelf/sandboxes`);
-   - make the Store `guide-notes` (`POST /api/stores`) and its project `handbook` (`POST /api/projects` with a `source` folder);
-   - connect a local MinIO bucket as `guide-backups` (`POST /api/buckets`, test keys you generate);
-   - back up `guide-notes` to it (`POST /api/stores/guide-notes/backup`).
+   - make the Store `guide-notes` (`POST /api/stores`) and its project `handbook` (`POST /api/projects` with a `source` folder).
 4. `node tools/guide/fixture-session.mjs guide-notes/handbook` makes the project
    conversation. Put the session id it prints into the shot modules that name one
    (`readme.mjs`, `conversation.mjs`).

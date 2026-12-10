@@ -1,0 +1,161 @@
+/**
+ * A Store page's parts, in the machine page's shape (Store page, 2026-12-11):
+ * the head row's facts (Size, History, Health), then the tabs' panels:
+ * Projects (where each is open, its last change, its size) and Activity (the
+ * calls that wrote it, All in Logs); Machines is StoreMachines.tsx.
+ */
+import { useMemo, type ReactNode } from 'react'
+import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { LayerfsApi } from '../api.ts'
+import { bytes } from '../files/format.ts'
+import { openLogs } from '../logs/request.ts'
+import { operationWords } from '../logs/format.ts'
+import type { MachineSandbox } from '../machines/model.ts'
+import { sandboxRuns } from '../machines/stats.ts'
+import { LayerfsGlyph } from '../overview/glyph.tsx'
+import ptCss from './ProjectTable.module.css'
+import { useQuery } from '../ui/use-query.ts'
+import type { LogsListAnswer } from '../../shared/logs.ts'
+import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
+import type { StorageT } from './locale.ts'
+import { formatWords } from './model.ts'
+import { commitTotal, fileParts, type StoreProject, type StoreStats } from './store-page.ts'
+import type { TabId } from './tabs.ts'
+import type { StoreRow } from './types.ts'
+import css from './Storage.module.css'
+
+/** The page's language, for relative times. */
+export const pageLang = (): string => (typeof document !== 'undefined' && document.documentElement.lang) || 'en'
+
+/** "now", "5 min ago", "3 hr ago", "2 days ago" in the interface language. */
+export function relative(at: number | null | undefined, now: number, lang: string = pageLang()): string {
+  if (at == null) return '—'
+  const ms = at < 1e12 ? at * 1000 : at
+  const s = Math.round((ms - now) / 1000)
+  const f = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' })
+  const a = Math.abs(s)
+  return a < 45 ? f.format(0, 'second') : a < 3600 ? f.format(Math.round(s / 60), 'minute') : a < 86400 ? f.format(Math.round(s / 3600), 'hour') : f.format(Math.round(s / 86400), 'day')
+}
+
+/** Every Workspace mounting one of the Store's projects now, by project. */
+export function storeMounts(s: StoreRow, stores: readonly StoreRow[], sandboxes: readonly MachineSandbox[] | null): Map<string, ProjectMount[]> {
+  const out = new Map<string, ProjectMount[]>()
+  for (const name of s.projects) out.set(name, mountsOfProject(sandboxes ?? [], stores, s.name, name, sandboxRuns))
+  return out
+}
+
+export const dotOf = (tone: string): 'done' | 'error' | 'warning' | 'ongoing' | 'idle' =>
+  tone === 'success' ? 'done' : tone === 'danger' ? 'error' : tone === 'warning' ? 'warning' : tone === 'info' ? 'ongoing' : 'idle'
+
+const PART = { stored: 'ssPartData', metadata: 'spPartMetadata', free: 'spPartFree' } as const
+
+/**
+ * The head row's facts, as the machine page shows CPU, memory and disk:
+ * Size (with what fills it), History, Health (the format and Check integrity).
+ */
+export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
+  s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT, free: number | null, onCheck: () => void
+}): ReactNode {
+  const stored = typeof stats?.stored_bytes === 'number' ? stats.stored_bytes : null
+  const parts = fileParts(stats)?.filter((p) => p.bytes > 0) ?? []
+  const commits = projects ? commitTotal(projects).commits : null
+  const branches = projects?.reduce((a, p) => a + (p.totals?.branches ?? 0), 0) ?? null
+  const fw = formatWords(s.format, t)
+  const count = s.projectsCount ?? s.projects.length
+  return (
+    <span className={css.stMetrics} data-store-facts={s.name}>
+      <span className={css.stMetric} data-ss="size" title={parts.map((p) => `${t(PART[p.key])} ${bytes(p.bytes)}`).join(' · ') || undefined}>
+        <span className={css.stLabel}>{t('ssSize')}</span>
+        {parts.length ? <span className={css.ssBar} aria-hidden="true">{parts.map((p) => <i key={p.key} data-part={p.key} style={{ flexGrow: Math.max(p.share, 0.02) }} />)}</span> : null}
+        <span>{stored != null ? bytes(stored) : unread ? t('ssNotRead') : '—'}</span>
+      </span>
+      {free != null ? (
+        <span className={css.stMetric} data-ss="free"><span className={css.stLabel}>{t('ssDisk')}</span><span>{t('ssFree', { size: bytes(free) })}</span></span>
+      ) : null}
+      <span className={css.stMetric} data-ss="history">
+        <span className={css.stLabel}>{t('ssHistory')}</span>
+        <span>{[
+          commits != null ? t(commits === 1 ? 'spCommitsTotalOne' : 'spCommitsTotal', { n: commits.toLocaleString() }) : null,
+          t(count === 1 ? 'ssProjectsOne' : 'ssProjectsN', { n: String(count) }),
+          branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: branches.toLocaleString() }) : null,
+        ].filter(Boolean).join(' · ')}</span>
+      </span>
+      <span className={css.stMetric} data-ss="health">
+        <span className={css.stLabel}>{t('spHealthTitle')}</span>
+        {fw ? <span>{`${t('factFormat')} ${fw}`}</span> : null}
+        <button type="button" className={css.stCheck} onClick={onCheck} data-store-check>{t('ssCheckIntegrity')}</button>
+      </span>
+    </span>
+  )
+}
+
+/** The Store's projects: name and Branches, where it is open, its last change, its size. */
+export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
+  s: StoreRow, projects: readonly StoreProject[] | undefined, mounts: Map<string, ProjectMount[]>, t: StorageT, now: number, onOpen: (id: TabId) => void
+}): ReactNode {
+  const rows = s.projects.map((name) => ({ name, p: projects?.find((x) => x.name === name) }))
+  const anyOpen = rows.some(({ name }) => (mounts.get(name)?.length ?? 0) > 0)
+  return (
+    <div className={css.spTable} role="table" aria-label={t('tabProjects')} data-store-projects={s.name} data-open={anyOpen ? undefined : 'none'}>
+      <div className={css.spHead} role="row">
+        <span role="columnheader">{t('ssColName')}</span>{anyOpen ? <span role="columnheader">{t('ssColOpenIn')}</span> : null}
+        <span role="columnheader">{t('ssColLastChange')}</span><span role="columnheader">{t('ssSize')}</span><span aria-hidden="true" />
+      </div>
+      {rows.map(({ name, p }) => {
+        const open = mounts.get(name) ?? []
+        const first = open[0]
+        const branches = p?.totals?.branches
+        const last = p?.last?.time != null ? t('ssChanged', { when: relative(p.last.time, now) })
+          : p?.created != null ? t('ssCreatedWhen', { when: relative(p.created, now) }) : '—'
+        return (
+          <div key={name} className={css.spRow} role="row" data-store-project={name}>
+            <span role="cell" className={css.spIdent}>
+              <span className={css.spMark} aria-hidden="true"><LayerfsGlyph size={20} /></span>
+              <span className={css.spName}>
+                <button type="button" className={css.ssLink} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
+                {branches != null ? <span className={css.ssSub}>{t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) })}</span> : null}
+              </span>
+            </span>
+            {anyOpen ? <span role="cell">
+              {first ? (
+                <button type="button" className={ptCss.runningPill} onClick={() => onOpen(`sandbox:${first.sandbox.machine ?? ''}/${first.sandbox.name}` as TabId)} data-store-open-in={first.sandbox.name}>
+                  <i aria-hidden="true" />{t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}{open.length > 1 ? ` +${open.length - 1}` : ''}
+                </button>
+              ) : null}
+            </span> : null}
+            <span role="cell" className={css.ssSub}>{last}</span>
+            <span role="cell" className={css.spNum}>{p?.totals ? bytes(p.totals.stored) : '—'}</span>
+            <button type="button" className={css.spGo} aria-label={t('ssOpenProject', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>
+              <IconChevronRightOutlineRegular size={14} />
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The newest calls that wrote this Store, from the call log, in plain words. */
+export function StoreActivity({ api, s, t, now, tick }: { api: LayerfsApi, s: StoreRow, t: StorageT, now: number, tick: number }): ReactNode {
+  const read = useQuery(() => api.op<LogsListAnswer>('logs.list', { project: `${s.name}/`, writes: true, limit: 20 }), [api, s.name], { refresh: [tick], cache: `store-activity:${s.name}` })
+  const lines = useMemo(() => [...(read.data?.lines ?? [])].sort((a, b) => b.at - a.at).slice(0, 20), [read.data])
+  if (!lines.length) return <p className={css.stEmpty}>{read.data ? t('ssNoActivity') : read.error ? t('ssNotRead') : '…'}</p>
+  return (
+    <ul className={css.stList} data-store-activity={s.name}>
+      {lines.map((l, i) => (
+        <li key={`${l.at}-${i}`} className={css.stRow}>
+          <span className={css.stRowMain}>
+            <span>{operationWords(l.argv)}{l.outcome !== 'ok' ? <span className={css.ssBad}> · {l.outcome}</span> : null}</span>
+            {l.caller ? <span className={css.ssSub}>{l.caller}</span> : null}
+          </span>
+          <span className={css.ssSub}>{relative(l.at, now)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** All in Logs: the Logs page filtered to this Store. */
+export function AllInLogs({ api, s, t }: { api: LayerfsApi, s: StoreRow, t: StorageT }): ReactNode {
+  return <button type="button" className={css.stTabLink} onClick={() => openLogs(api, { project: `${s.name}/` })} data-store-all-logs>{t('ssAllInLogs')}</button>
+}

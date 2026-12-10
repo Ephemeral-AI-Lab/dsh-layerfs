@@ -58,7 +58,7 @@
 }
 
 .back:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 @media (hover: hover) {
@@ -288,13 +288,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color var(--lfs-dur-quick) var(--lfs-ease-out), background-color var(--lfs-dur-quick) var(--lfs-ease-out), box-shadow var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .kind:focus-visible,
 .machine:focus-visible,
 .pickMain:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 
@@ -906,7 +906,7 @@
 }
 
 .inlineLink:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 
@@ -944,7 +944,7 @@
 }
 
 .moreRow:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
 }
 
@@ -1058,13 +1058,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  transition: border-color var(--lfs-dur-quick) var(--lfs-ease-out), box-shadow var(--lfs-dur-quick) var(--lfs-ease-out), background-color var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .tile:focus-visible,
 .ghostCell:focus-visible,
 .listRowBtn:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 
@@ -1178,7 +1178,7 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color var(--lfs-dur-quick) var(--lfs-ease-out), border-color var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .ghostCell > span {
@@ -1277,7 +1277,7 @@
 }
 
 .kindOpt:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 .newStorePanel {
@@ -1485,7 +1485,7 @@
 }
 
 .kindTab:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 .kindCount {
@@ -1573,7 +1573,7 @@
   color: var(--dsw-alias-label-secondary);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
 .tileWrap:hover .tileTagBtn,
@@ -1583,7 +1583,7 @@
 }
 
 .tileTagBtn:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 @media (hover: hover) {

@@ -6,9 +6,12 @@
  */
 import { useEffect, type ComponentType } from 'react'
 import type { LayerfsApi } from '../api.ts'
+import { NS as DOCTOR_NS } from '../doctor/locale.ts'
+import { LOGS_NS } from '../logs/index.tsx'
+import type { MachinesShare } from '../machines/index.tsx'
 import { ownershipStore } from '../session/ownership.ts'
 import { NS as STORAGE_NS, type StorageT } from '../storage/locale.ts'
-import { FILES_VIEW, FilesView, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type ViewInjected, type ViewProps } from './FileViews.tsx'
+import { FILES_VIEW, FilesView, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type MachinesBase, type ViewInjected, type ViewProps } from './FileViews.tsx'
 import type { SessionsSource } from './hooks.ts'
 import { NS, locales, type Translate } from './locale.ts'
 import { SandboxView } from './SandboxView.tsx'
@@ -31,9 +34,13 @@ export function sessionsSource(ctx: any): SessionsSource | undefined {
   return { getSnapshot: () => list.getSnapshot(), subscribe: (listener) => list.subscribe(listener) }
 }
 
-export function registerViews(ctx: any, api: LayerfsApi): void {
+export function registerViews(ctx: any, api: LayerfsApi, machinesShare: MachinesShare): void {
   ctx.effect(() => ctx.locale.register(NS, locales), 'dsh-layerfs: conversation views locale')
   const t: Translate = ctx.locale.bind(NS)
+  // The Workspaces tab draws the Sandbox page's Workspace pane and Mount form: the Machines face, made once
+  // (a Machines provider rebuilds its context when its props change)
+  const { hooks: machineHooks, ...face } = machinesShare.face
+  const machines: MachinesBase = { ...face, api, t: machinesShare.t, doctorT: ctx.locale.bind(DOCTOR_NS), logsT: ctx.locale.bind(LOGS_NS) }
   // Stats mounts the Storage page's project panel, with that page's copy.
   const storageT: StorageT = ctx.locale.bind(STORAGE_NS)
   // While a LayerFS view is open the composer steps aside: a
@@ -89,7 +96,7 @@ export function registerViews(ctx: any, api: LayerfsApi): void {
     return source
   }
   const inject = (sessionId: string): ViewInjected => ({
-    sessionId: String(sessionId), api, t, storageT, sessions: sessionsSource(ctx),
+    sessionId: String(sessionId), api, t, storageT, machines, hooks: machineHooks, sessions: sessionsSource(ctx),
     liveStep: liveStepOf(String(sessionId)),
     hideComposer: hiderOf(String(sessionId)),
   })

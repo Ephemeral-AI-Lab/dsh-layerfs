@@ -92,7 +92,10 @@ export function drawerFocusTarget(open: boolean, side: HTMLElement | null, toggl
 }
 
 export function FilesFrame({ api, project, t, branches, initialBranch, initialPin, initialPath, tick = 0, onBranchChange, onVersionChange, className, more, savedOnly = false }: ProjectFilesProps & { branches: BranchInfo[], more: (() => void) | undefined, savedOnly?: boolean }) {
-  const [ref, setRef] = useState(() => (initialBranch && branches.some((b) => b.name === initialBranch) ? initialBranch : branches.find((b) => b.name === 'main')?.name ?? branches[0]!.name))
+  // an open that names its Branch keeps it, on the loaded page of Branches or not (the list is paged): a save
+  // opened from History stayed pinned while the page fell back to main, and History of main at a save that is
+  // not in main's history was refused, "Could not read …" (verification pass 2026-12-11)
+  const [ref, setRef] = useState(() => (initialBranch && (branches.some((b) => b.name === initialBranch) || initialPin || more) ? initialBranch : branches.find((b) => b.name === 'main')?.name ?? branches[0]!.name))
   const [pin, setPin] = useState<string | undefined>(initialPin)
   const head = branches.find((b) => b.name === ref)?.head ?? undefined
   const at = pin ?? head
@@ -198,7 +201,8 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
           </div>
           {more ? <button type="button" className={css.linkButton} onClick={more}>{t('files_moreBranches')}</button> : null}
           <p className={css.savedAt} title={at}>
-            {t('files_saved', { id: shortId(at) })}
+            {/* a Branch not on the loaded page has no head id here: its tip, not "Saved —" */}
+            {at ? t('files_saved', { id: shortId(at) }) : t('files_savedTip')}
             {!savedOnly && pin && pin !== head ? <> · <button type="button" className={css.inlineLink} onClick={() => setPin(undefined)}>{t('files_latest')}</button></> : null}
           </p>
           <Input className={css.find} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('files_findPlaceholder')} aria-label={t('files_findPlaceholder')}

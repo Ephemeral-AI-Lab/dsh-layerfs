@@ -1,31 +1,33 @@
 /**
  * One project: Files (Branch, tree, saved file), History (Commits and their
- * diffs), Sandboxes (the live Sandbox map), Sessions (the DSH sessions bound to it) and Stats.
+ * diffs), Workspaces (where it is mounted) and Stats; its Store, size and saves
+ * sit beside the actions (no Sessions tab: page simplification, 2026-12-11).
  */
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconRefreshOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { enc, HostError, type LayerfsApi } from '../api.ts'
+import { enc, type LayerfsApi } from '../api.ts'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory } from '../files/ProjectHistory.tsx'
-import { ago, bytes, when } from '../files/format.ts'
-import { EmptyState } from '../files/States.tsx'
+import { bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
-import { errorCode, useQuery } from '../files/use-query.ts'
-import { Card, Fact, Facts, LoadError, Loading, MoreMenu, Refusal, Section } from '../ui/index.tsx'
+import { useQuery } from '../files/use-query.ts'
+import { MoreMenu } from '../ui/index.tsx'
 import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
-import { refusalLabels } from './parts.tsx'
-import type { ProjectState, SessionRow, StoreRow } from './types.ts'
-import { brokenWords, sessionsUnavailable, storeTip } from './model.ts'
+import type { ProjectStorageView, StoreRow } from './types.ts'
+import { brokenWords, storeTip } from './model.ts'
 import { StoreFixAction } from './StoreCard.tsx'
+import { StoreGlyph } from './parts.tsx'
 import css from './Storage.module.css'
-import { ProjectStorage } from './ProjectStorage.tsx'
 import { ProjectSandboxes, type ProjectMapShare } from './ProjectSandboxes.tsx'
+import { ProjectStorage } from './ProjectStorage.tsx'
+import { AuthorNames } from '../files/authors.tsx'
+import { useSessionName } from '../views/hooks.ts'
 
-type Tab = 'files' | 'history' | 'sandboxes' | 'sessions' | 'stats'
+type Tab = 'files' | 'history' | 'workspaces' | 'stats'
 
 export interface ProjectPageProps {
   refreshKey?: number
@@ -94,18 +96,23 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
     return () => { ro?.disconnect(); window.removeEventListener('resize', fit) }
   }, [tab])
   const tt = t as Translate
+  const sessionName = useSessionName(map.sessions)
   const tabs: { value: Tab, label: string }[] = [
     { value: 'files', label: t('tabFiles') },
     { value: 'history', label: t('tabHistory') },
-    { value: 'sandboxes', label: t('tabSandboxes') },
-    { value: 'sessions', label: t('tabSessions') },
+    { value: 'workspaces', label: t('tabWorkspaces') },
     { value: 'stats', label: t('tabStats') },
   ]
+  // the project's figures in one line beside the actions, in place of a Stats tab (page simplification, 2026-12-11)
+  const storeName = project.slice(0, project.indexOf('/'))
+  const storage = useQuery(() => api.call<ProjectStorageView>('GET', `/api/projects/${enc(project)}/storage`), [api, project], { refresh: [tick], cache: `project-storage:${project}` })
+  const totals = storage.data?.totals ?? null
   const remove = () => onDialog({
     kind: 'confirm', title: t('removeProjectTitle', { name }), body: t('removeProjectBody'), action: t('deleteAction'), name,
     run: () => api.call('DELETE', `/api/projects/${enc(project)}`).then(onRemoved),
   })
   return (
+    <AuthorNames name={sessionName}>
     <div className={css.projectPage}>
       <h1 className={css.srOnly}>{name}</h1>
       {/* the shared tab bar: labels never squeeze; on a phone the tabs scroll with fades at their cut edges and the actions take the next line */}
@@ -113,8 +120,12 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
         tabs={tabs.map((x) => ({ key: x.value, label: x.label, id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))}
         actions={(
           <>
+            <span className={css.projectMeta} data-project-meta>
+              <button type="button" className={css.projectMetaStore} onClick={() => onOpenStore(storeName)} title={t('openStore', { name: storeName })}>{store ? <StoreGlyph kind={store.kind} size={14} /> : null}{storeName}</button>
+              {totals ? <><span aria-hidden="true">·</span><span>{bytes(totals.stored)}</span><span aria-hidden="true">·</span><span>{t(totals.saves === 1 ? 'projectSavesOne' : 'projectSaves', { n: String(totals.saves) })}</span></> : null}
+            </span>
             <Tooltip label={t('refreshProject')} side="bottom" portal delayMs={500}>
-              <Button variant="ghost" size="sm" className={css.paneIconButton} aria-label={t('refreshProject')} icon={<IconRefreshOutlineRegular size={14} />} onClick={() => setTick((n) => n + 1)} />
+              <Button variant="ghost" size="sm" className={css.paneIconButton} aria-label={t('refreshProject')} title={t('refreshProject')} icon={<IconRefreshOutlineRegular size={14} />} onClick={() => setTick((n) => n + 1)} />
             </Tooltip>
             <MoreMenu label={t('projectActions', { name })}>{(close) => <MenuItemButton danger onSelect={() => { close(); remove() }}>{t('removeProject')}</MenuItemButton>}</MoreMenu>
           </>
@@ -127,83 +138,14 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
         ) : tab === 'history' ? (
           <ProjectHistory api={api} project={project} t={tt} tick={tick}
             onOpenFile={(branch, path, pin) => { setOpen((o) => ({ branch, path, pin, n: o.n + 1 })); setTab('files') }} />
-        ) : tab === 'sandboxes' ? (
+        ) : tab === 'workspaces' ? (
           <ProjectSandboxes key={project} api={api} t={t} share={map} project={project} tick={tick} onDialog={onDialog} />
-        ) : tab === 'sessions' ? (
-          <Sessions api={api} t={t} project={project} tick={tick} store={store} />
         ) : (
-          <Stats api={api} t={t} project={project} tick={tick} onOpenStore={onOpenStore} />
+          <ProjectStorage key={project} api={api} t={t} project={project} tick={tick} onOpenStore={onOpenStore} />
         )}
       </div>
     </div>
+    </AuthorNames>
   )
 }
 
-const isUnknownOp = (e: unknown) => {
-  const code = errorCode(e)
-  return code === 'layerfs/unknown-op' || (e instanceof HostError && /unknown-op|no dsh-layerfs operation/.test(`${e.code} ${e.message}`))
-}
-
-/** A session's binding state in words; an unknown state shows as the host gave it. */
-function sessionStateWords(state: string | null, t: StorageT): string {
-  if (state === 'pending') return t('sessionStatePending')
-  if (state === 'bound') return t('sessionStateBound')
-  return state ?? '—'
-}
-
-function Sessions({ api, t, project, tick, store }: { api: LayerfsApi, t: StorageT, project: string, tick: number, store?: StoreRow | undefined }): ReactNode {
-  const q = useQuery(async () => {
-    const value = await api.op<SessionRow[] | { sessions: SessionRow[] }>('sessions.list', { project })
-    return Array.isArray(value) ? value : value?.sessions ?? []
-  }, [api, project], { refresh: [tick], cache: `project-page-sessions:${project}` })
-  const [busy, setBusy] = useState<string | null>(null)
-  const [failed, setFailed] = useState<unknown>(undefined)
-  const now = Date.now()
-  const act = (id: string, work: () => Promise<unknown>) => {
-    setBusy(id)
-    setFailed(undefined)
-    work().then(() => q.reload(), setFailed).finally(() => setBusy(null))
-  }
-  if (q.error && isUnknownOp(q.error)) return <Card><EmptyState title={t('sessionsUnsupported')}>{t('sessionsUnsupportedBody')}</EmptyState></Card>
-  if (q.error && !q.data) return <LoadError title={t('sessionsFailed')} error={q.error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={q.reload} />
-  if (!q.data) return <Loading label={t('loading')} />
-  // a broken or blocked Store: its sessions are unavailable until the fix (owner Q-R3): the word, its tip and the one fix; no Open or New session
-  const down = sessionsUnavailable(store)
-  const create = down ? undefined : (
-    <Button variant="primary" size="sm" icon={busy === 'new' ? <StatusDot state="ongoing" size={13} /> : <IconPlusOutlineRegular size={13} />} disabled={busy !== null}
-      onClick={() => act('new', () => api.openProjectSession(project))}>{t('sessionsNew')}</Button>
-  )
-  return (
-    <Section title={t('sessions')} count={String(q.data.length)} actions={q.data.length ? create : undefined}>
-      {down && store ? <StoreBroken s={store} t={t} /> : null}
-      {failed !== undefined ? <Refusal error={failed} labels={refusalLabels(t)} /> : null}
-      {q.data.length === 0 ? (
-        <Card><EmptyState title={t('sessionsNone')} action={create} /></Card>
-      ) : (
-        <Card className={css.tableCard}>
-          <table className={css.table}>
-            <thead><tr><th>{t('colSession')}</th><th>{t('colState')}</th><th className={`${css.num} ${css.wide}`} title={t('colCheckpointsTitle')}>{t('colCheckpoints')}</th><th className={css.num}>{t('colUpdated')}</th><th><span className={css.srOnly}>{t('sessionsOpen')}</span></th></tr></thead>
-            <tbody>
-              {q.data.map((s) => (
-                <tr key={s.sessionId}>
-                  <td data-card-title data-label={t('colSession')}><span className={css.rowTitle}>{s.title || t('sessionUntitled')}</span></td>
-                  <td data-label={t('colState')} className={css.muted}>{sessionStateWords(s.state, t)}</td>
-                  <td data-label={t('colCheckpoints')} className={`${css.num} ${css.wide} ${css.muted}`}>{s.checkpoints ?? '—'}</td>
-                  <td data-label={t('colUpdated')} className={`${css.num} ${css.muted}`} title={when(s.updatedAt)}>{s.updatedAt ? ago(s.updatedAt, now, t as Translate) : '—'}</td>
-                  <td className={css.actionsCell}>
-                    {down ? null : <Button variant="outline" size="sm" disabled={busy !== null} icon={busy === s.sessionId ? <StatusDot state="ongoing" size={13} /> : undefined}
-                      onClick={() => act(s.sessionId, () => api.op('sessions.open', { sessionId: s.sessionId }))}>{t('sessionsOpen')}</Button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
-    </Section>
-  )
-}
-
-function Stats({ api, t, project, tick, onOpenStore }: { api: LayerfsApi, t: StorageT, project: string, tick: number, onOpenStore: (store: string) => void }): ReactNode {
-  return <ProjectStorage key={project} api={api} t={t} project={project} tick={tick} onOpenStore={onOpenStore} />
-}

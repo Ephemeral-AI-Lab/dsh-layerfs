@@ -1,8 +1,8 @@
 # file calls
 
 Part of the `dsh-layerfs` skill. Command examples start with the skill's line
-(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… SB=…`); SDK examples run in a
-script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `SB`.
+(`layerfs() { "$DSH_LAYERFS_CLI" "$@"; }; P=… B=… M=…`, and `SB` your Sandbox); SDK examples run in a
+script that imported `layerfs` from `$DSH_LAYERFS_SDK` and set `P`, `B`, `M` and `SB` (your Sandbox).
 `side` stands for a side Branch you forked.
 
 | Call | Command | SDK |

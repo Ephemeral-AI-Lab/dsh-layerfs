@@ -152,7 +152,7 @@ sessions belong to DSH workspaces and retain stock behavior. One DSH plugin bund
 | Where | What |
 | --- | --- |
 | Sidebar → **Machines** | LayerFS machines (the host machine `macos-host`/`linux-host`, docker, VMs): state, Sandboxes, Stores, spec, start/stop, add machine; the pinned LayerFS runtime (CLI, daemon, home) |
-| Sidebar → **Resources** | Stores (SQLite, PostgreSQL), projects (import a folder), files, history and commit diffs, branches, Sandboxes, backups to buckets and restore, Store push/pull/move, home checks; a project's **Sessions** |
+| Sidebar → **Resources** | Stores (SQLite, PostgreSQL), projects (import a folder), files, history and commit diffs, branches, Sandboxes, Store push/pull/move, home checks (backups to buckets are turned off; the LayerFS CLI still has them); a project's **Sessions** |
 | Sidebar → **Projects** | Every LayerFS project as a card holding its sessions; **New session** per project, **New empty project** / **Import project…** in the header, sessions stored in a project open by id |
 | New Session row | Choose **No project** for a normal workspace session or select a LayerFS project. The local folder chooser remains visible; in project mode that folder is scratch. Choose another project, create an empty project, or import one from a host folder before the first turn |
 | Project sessions | Owned and listed by the LayerFS project, with a private execution context. The selected local folder is scratch, even if it is also a DSH workspace. Local shell commands run in scratch; project commands use the managed LayerFS CLI. Scratch is never checkpointed or deleted on session close/forget |
@@ -235,8 +235,7 @@ The LayerFS home is LayerFS's own, apart from DSH, found in the LayerFS folder
 (LayerFS's root, `~/.layerfs` by default): the folder itself while it holds
 `layerfs.json`, else `<folder>/home`. It holds LayerFS's records,
 its runtime, the secrets entered in the panel (`secret/`) and storage
-jobs and statistics (`job/`, `stat/`, named for no client); the bucket list
-is read from LayerFS's records in the home. This plugin's per-install state
+jobs and statistics (`job/`, `stat/`, named for no client). This plugin's per-install state
 (runtime pin, session bindings, scratch) is in `<folder>/dsh`. See [docs/specs/layerfs-folder.md](docs/specs/layerfs-folder.md).
 
 ### Configuration (`layerfs` row in `cordis.patch.yml`)
@@ -247,7 +246,7 @@ is read from LayerFS's records in the home. This plugin's per-install state
 | `state` | `<folder>/dsh` | The DSH x LayerFS home: runtime pin, sessions, scratch (`DSH_LAYERFS_STATE` overrides) |
 | `cli`, `daemon`, `bundle` | unset | Explicit pins (otherwise the saved `runtime.json` `{cli}`, then `DSH_LAYERFS_CLI`; nothing else is looked for) |
 | `cacheHome` | unset | The XDG cache home holding prepared VM OS images (`<cacheHome>/layerfs/machine-images`, built by LayerFS `tools/machine_image.py`), passed to every CLI as `XDG_CACHE_HOME`. Otherwise the saved setting (Machines → LayerFS runtime), then `DSH_LAYERFS_CACHE_HOME`, then the host's own `XDG_CACHE_HOME`. Without a prepared image, a new Lima machine boots the stock Ubuntu image (about 30 s instead of about 9 s) |
-| `secrets` | `<home>/secret` | Where bucket keys and PostgreSQL passwords entered in the panel are saved (owner-only files LayerFS reads through `file:` references); `DSH_LAYERFS_SECRETS` overrides the default. A bucket keeps the key file it was connected with; only new saves use a changed folder |
+| `secrets` | `<home>/secret` | Where PostgreSQL passwords entered in the panel are saved (owner-only files LayerFS reads through `file:` references); `DSH_LAYERFS_SECRETS` overrides the default. Bucket keys saved there before backups were turned off stay as they are |
 | `checkpoints` | `turn` | `off` disables per-turn commits |
 | `idleMinutes` | `30` | Close an idle session's Sandbox (it reopens on the next turn) |
 
