@@ -163,3 +163,17 @@ test('9/10: a Store\'s History counts every Commit (Init and publications too), 
   assert.equal(M.commitsOf({ saves: 4 }), 4, 'an answer without `commits` counts its saves')
   assert.equal(M.commitsOf(null), null)
 })
+
+import { readFileSync } from 'node:fs'
+const src = (p) => readFileSync(join(root, p), 'utf8')
+/** The declarations of `selector`'s top-level rule in a CSS file. */
+const rule = (css, selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+
+test('13: the export dialog\'s version map keeps its controls in the map, not at the page\'s bottom right', () => {
+  // History's dock goes `position: fixed` when its container is ≤900px wide, and the dialog is 920px with padding
+  const history = src('src/client/files/History.module.css')
+  assert.match(history, /@container history \(max-width: 900px\)\s*\{\s*\.dock\s*\{[^}]*position: fixed/)
+  // so the map's wrapper is the containing block of fixed descendants (contain: layout)
+  assert.match(rule(src('src/client/exports/ExportDialog.module.css'), '.fill'), /contain:\s*layout/)
+  assert.match(src('src/client/exports/ExportDialog.tsx'), /<ProjectHistory [^>]*className=\{css\.fill\}/)
+})
