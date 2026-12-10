@@ -47,13 +47,13 @@ import type { StorageKey, StorageT } from './locale.ts'
 import { useHostEvents } from './hooks.ts'
 import { StoreGlyph, refusalLabels } from './parts.tsx'
 import { Signal } from './Signal.tsx'
-import { JobLine, SIZE_POLL_MS, mountsOfProject, storeTrouble, troubleAction, type Place, type ProjectMount, type Trouble } from './HomeCards.tsx'
+import { JobLine, mountsOfProject, storeTrouble, troubleAction, type Place, type ProjectMount, type Trouble } from './HomeCards.tsx'
 import { doingWords, sessionsUnavailable } from './model.ts'
 import { keepSessionList, knownSessionList } from './session-cache.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
 import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
 import { projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
-import { commitLine, filesNumber, projectRowSize, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
+import { commitLine, commitsOf, filesNumber, projectRowSize, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './ProjectTable.module.css'
 
@@ -79,7 +79,7 @@ export interface GridRow {
   trouble?: Trouble | null
   job?: StorageJob | undefined
   /** Read the size from the size route (Home, which the finder sorts by): alone in its Store or not. */
-  sizeRoute?: { alone: boolean } | undefined
+  sizeRoute?: boolean | undefined
   /** Its sessions in this DSH (useSessionLists), or null before the first answer. */
   sessions: readonly ProjectSession[] | null
 }
@@ -335,7 +335,7 @@ export function ProjectTable({ api, tick, query, flip, stores, view, fleet, t, n
     mounts: mountsOfProject(sandboxes, stores, s.name, p, sandboxRuns),
     trouble,
     job: jobs.find((j) => j.store === s.name && !j.ended),
-    sizeRoute: { alone: s.projects.length === 1 },
+    sizeRoute: true,
     sessions: sessions.lists.get(`${s.name}/${p}`) ?? null,
   }))
   const rows = byActivity(entries, r => newest(lastSessionOf(r.sessions), r.p.last?.time, r.p.created), r => r.key)
@@ -425,7 +425,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
   const { key, p, store, trouble, job, share } = r
   const mounts = r.mounts ?? []
   const tt = t as Translate
-  const routed = useProjectSize(api, key, r.sizeRoute?.alone ?? false, tick, !!r.sizeRoute)
+  const routed = useProjectSize(api, key, tick, !!r.sizeRoute)
   const [sessionError, setSessionError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const blockedSession = sessionsUnavailable(store) ? t('ovSessionBlocked') : undefined
@@ -439,11 +439,10 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
   // a project whose history was not read (its Store broken, or a refusal): its figures are unknown, "—", never 0
   const unread = !!trouble?.store || !!p.error
   const totals = unread ? null : p.totals
-  // no packed bytes counted (an Init-only or imported project): the raw size of main's files, said in its tip
+  // the Size: main's files (projectRowSize), the same on every page
   const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
-  const size = sized?.bytes ?? null
-  const sizeText = size !== null ? `${bytes(size)}${sized?.raw && !sized.complete ? '+' : ''}` : null
-  const sizeWaiting = r.sizeRoute ? routed.counting : !!counting
+  const sizeText = sizeWords(sized)
+  const sizeWaiting = r.sizeRoute ? routed.reading : false
   // its history is still being read: figures show a placeholder bar, not a dash
   const reading = !unread && !p.totals && !p.last
   // Updated: the newer of its last session and last commit, else when it was made
@@ -515,21 +514,19 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
         </span>
         <span role="cell" className={clsx(css.num, css.colHistory, css.stack)}>
           {totals
-            ? totals.saves === 0
-              // an imported or Init-only project has files on main, so not just "No commits" (UI pass)
-              ? <span className={css.muted}>{totals.publications ? t('spNoCommits') : t('ptNoCommits')}</span>
-              : <>
-                <span>{totals.saves === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: totals.saves.toLocaleString() })}</span>
-                <span className={css.sub}>{totals.branches === 1 ? t('ptBranchesOne') : t('ptBranchesN', { n: totals.branches.toLocaleString() })}</span>
-              </>
+            // every Commit (the Init and publications too) over every Branch: the Store page's History counts the same
+            ? <>
+              <span>{commitsWords(commitsOf(totals) ?? 0, t)}</span>
+              <span className={css.sub}>{totals.branches === 1 ? t('ptBranchesOne') : t('ptBranchesN', { n: totals.branches.toLocaleString() })}</span>
+            </>
             : reading ? <Pending t={t} width={68} /> : <span className={css.muted}>—</span>}
         </span>
         <span role="cell" className={clsx(css.num, css.colSize)}
-          title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : sized?.raw ? t('ovSizeFilesTitle') : r.sizeRoute ? (r.sizeRoute.alone ? t('ovSizeTitleAlone') : t('ovSizeTitle')) : undefined}>
+          title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : t('ovSizeFilesTitle')}>
           <ExportCell api={api} t={tt} project={key}>
-            {size === null && !unread && reading && !sizeWaiting
+            {sizeText === null && !unread && (reading || sizeWaiting)
               ? <Pending t={t} width={44} />
-              : <span className={clsx(size === null && css.muted)}>{sizeText ?? (sizeWaiting && !unread ? t('ovSizeCounting') : '—')}</span>}
+              : <span className={clsx(sizeText === null && css.muted)}>{sizeText ?? '—'}</span>}
           </ExportCell>
           {share != null ? <span className={css.share} aria-hidden="true"><span style={{ width: `${Math.max(share * 100, share > 0 ? 2 : 0).toFixed(1)}%` }} /></span> : null}
         </span>
@@ -584,38 +581,35 @@ function HistoryUnread({ error, t }: { error: { code: string, message: string, f
   )
 }
 
-/** A project's size, from the route the finder sorts by: the last answer at once, polled while its first count runs. Nothing is read unless `enabled`. */
-function useProjectSize(api: LayerfsApi, key: string, alone: boolean, tick: number, enabled: boolean): { stored: number | undefined, raw: boolean, complete: boolean, counting: boolean } {
+/**
+ * A project's Size (main's files, projectRowSize), from the size route: the
+ * last answer at once, read again on the table's tick. Nothing is read unless
+ * `enabled`.
+ */
+function useProjectSize(api: LayerfsApi, key: string, tick: number, enabled: boolean): { bytes: number | null | undefined, complete: boolean, reading: boolean } {
   // A size decorates the row: it reads after the first card paints, and only
   // when the host queue has no interactive read waiting.
-  const q = useDeferredQuery<ProjectSize | null>(() => (enabled ? api.call<ProjectSize>('GET', `/api/projects/${enc(key)}/size${alone ? '?alone=1' : ''}`, undefined, { priority: 'background' }) : Promise.resolve(null)), [api, key, alone, enabled],
+  const q = useDeferredQuery<ProjectSize | null>(() => (enabled ? api.call<ProjectSize>('GET', `/api/projects/${enc(key)}/size`, undefined, { priority: 'background' }) : Promise.resolve(null)), [api, key, enabled],
     { refresh: [tick], cache: enabled ? sizeCacheKey(key) : `pt-size-off:${key}`, persist: enabled })
   const z = q.data
-  const waiting = !!z && z.stored === null && z.counting
-  useEffect(() => {
-    if (!waiting) return
-    const timer = setTimeout(q.reload, SIZE_POLL_MS)
-    return () => clearTimeout(timer)
-  }, [z, waiting, q.reload])
-  return { stored: z?.stored ?? undefined, raw: z?.raw ?? false, complete: z?.complete ?? true, counting: !z ? !q.error : z.counting }
+  return { bytes: z?.bytes, complete: z?.complete ?? true, reading: !z && !q.error }
 }
 
 /**
- * A row's Size, the same truthful figure on Home and on the Store page (D2):
- * the size route's answer where the row reads it (packed bytes, or main's raw
- * files when larger: the host decides), and the row's own listing figure
- * (projectRowSize) when that is larger, so an Init-only project with files
- * never reads "0 B". Null when neither is known.
+ * A row's Size, the same figure on Home, the Store page and the project page
+ * (projectRowSize: the raw size of main's files): the size route's answer
+ * where the row reads it, else the row's own listing. Null when neither is known.
  */
-export function rowSize(p: Pick<StoreProject, 'totals' | 'files'>, routed: { stored: number | undefined, raw: boolean, complete: boolean } | null): { bytes: number, raw: boolean, complete: boolean } | null {
-  const listed = projectRowSize(p)
-  if (!routed) return listed
-  const r = routed.stored
-  if (r === undefined || r === null) return listed
-  if (listed && listed.bytes > r) return listed
-  if (r === 0 && !listed) return null
-  return { bytes: r, raw: routed.raw, complete: routed.complete }
+export function rowSize(p: Pick<StoreProject, 'files'>, routed: { bytes: number | null | undefined, complete: boolean } | null): { bytes: number, complete: boolean } | null {
+  if (routed && typeof routed.bytes === 'number') return { bytes: routed.bytes, complete: routed.complete }
+  return projectRowSize(p)
 }
+
+/** A project's Commits in words (the Store page's History counts the same). */
+const commitsWords = (n: number, t: StorageT): string => (n === 0 ? t('ptNoCommits') : n === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: n.toLocaleString() }))
+
+/** A Size as text: "+" when the walk of main stopped at its budget. */
+const sizeWords = (sized: { bytes: number, complete: boolean } | null): string | null => (sized ? `${bytes(sized.bytes)}${sized.complete ? '' : '+'}` : null)
 
 /** Lines a Peek list shows before "+N more". */
 const PEEK_ROWS = 5
@@ -634,13 +628,11 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
   const { key, p, store, trouble } = r
   const mounts = r.mounts ?? []
   const tt = t as Translate
-  const routed = useProjectSize(api, key, r.sizeRoute?.alone ?? false, tick, !!r.sizeRoute)
+  const routed = useProjectSize(api, key, tick, !!r.sizeRoute)
   const unread = !!trouble?.store || !!p.error
   const totals = unread ? null : p.totals
-  // no packed bytes counted (an Init-only or imported project): the raw size of main's files, said in its tip
   const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
-  const size = sized?.bytes ?? null
-  const sizeText = size !== null ? `${bytes(size)}${sized?.raw && !sized.complete ? '+' : ''}` : null
+  const sizeText = sizeWords(sized)
   // `seed` is the row's list the table already read: the local read is not repeated
   const { sessions, loading, error } = useProjectSessions(api, key, true, undefined, r.sessions ?? undefined)
   const down = sessionsUnavailable(store)
@@ -684,10 +676,10 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
       open={{ label: t('ovOpen'), onClick: openProject }}>
       {trouble ? <PeekNote tone={trouble.state === 'error' ? 'danger' : 'warning'}>{trouble.reason}</PeekNote> : null}
       <PeekStats items={[
-        { label: t('pkCommits'), value: figure(totals?.saves), title: totals?.merges ? t('pkMergesN', { n: totals.merges.toLocaleString() }) : undefined },
+        { label: t('pkCommits'), value: figure(commitsOf(totals)), title: totals?.merges ? t('pkMergesN', { n: totals.merges.toLocaleString() }) : undefined },
         { label: t('pkBranches'), value: figure(totals?.branches) },
         { label: t('ptFiles'), value: unread ? '—' : filesNumber(p.files) ?? '—' },
-        { label: t('spColSize'), value: sizeText ?? '—', title: sized?.raw ? t('ovSizeFilesTitle') : undefined },
+        { label: t('spColSize'), value: sizeText ?? '—', title: t('ovSizeFilesTitle') },
       ]} />
       {failed ? <PeekNote tone="danger">{failed}</PeekNote> : null}
       <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>

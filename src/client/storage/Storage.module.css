@@ -1590,3 +1590,21 @@
 .smNone { margin: 0; padding: 0 16px 14px 48px; font-size: 12.5px; color: var(--dsw-alias-label-tertiary); }
 .stTabLink { display: inline-flex; align-items: center; gap: 4px; }
 .stTabLink:disabled { cursor: default; opacity: .5; }
+
+/* Store page Usage tab (StoreSummary.tsx StoreUsage): the Size and its parts, then the packed data by what wrote it */
+.suPanel { display: flex; flex-direction: column; gap: 24px; padding: 20px; }
+.suSection { display: flex; flex-direction: column; gap: 12px; }
+.suHead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.suHead h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.suHead strong { font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
+.suBar { display: flex; gap: 2px; height: 8px; border-radius: var(--lf-radius-pill); corner-shape: round; overflow: hidden; }
+.suBar > i, .suLegend i { display: block; min-width: 2px; background: var(--lf-tone-info-dot); }
+.suBar > i[data-part='metadata'], .suLegend [data-part='metadata'] i { opacity: .55; }
+.suBar > i[data-part='free'], .suLegend [data-part='free'] i { opacity: .2; }
+.suBar > i[data-part='wal'], .ssBar > i[data-part='wal'], .suLegend [data-part='wal'] i { background: var(--dsw-alias-label-tertiary); opacity: .4; }
+.suLegend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--dsw-alias-label-secondary); }
+.suLegend li { display: inline-flex; align-items: center; gap: 8px; }
+.suLegend i { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; }
+.suLegend b, .suRows b { font-weight: 500; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
+.suRows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--dsw-alias-label-secondary); }
+.suRows li { display: flex; justify-content: space-between; gap: 16px; }

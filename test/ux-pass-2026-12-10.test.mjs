@@ -39,18 +39,17 @@ test('A: a running command says its output comes when it ends (LayerFS answers e
   assert.match(src('src/client/machines/TerminalPane.tsx'), /running && !row\.stdout && !row\.stderr \? t\('termOutputAtEnd'\)/)
 })
 
-test('B: an Init-only project sizes by the raw files on main; counted packed bytes win', () => {
+test('B: a project\'s Size is main\'s files on every page, never a packed-bytes figure (tutorial issues 9/10, 2026-12-11)', () => {
+  // was "the larger truthful figure" of packed bytes and main's files: two meanings under one label
   const initOnly = { totals: { saves: 0, stored: 0 }, files: { files: 12, bytes: 612_000, complete: true } }
-  assert.deepEqual(M.projectRowSize(initOnly), { bytes: 612_000, raw: true, complete: true })
-  assert.deepEqual(M.projectRowSize({ totals: { stored: 4096 }, files: { files: 1, bytes: 9, complete: true } }), { bytes: 4096, raw: false, complete: true })
-  // D2: side Commits that packed little (313 B) beside ~450 KB on main read the larger, main's files
-  assert.deepEqual(M.projectRowSize({ totals: { stored: 313 }, files: { files: 3, bytes: 450_000, complete: true } }), { bytes: 450_000, raw: true, complete: true })
-  assert.deepEqual(M.projectRowSize({ totals: { stored: 0 }, files: { files: 1, bytes: 9, complete: false } }), { bytes: 9, raw: true, complete: false })
-  assert.equal(M.projectRowSize({ totals: { stored: 0 }, files: { files: 0, complete: true } }), null, 'nothing known: no number made up')
+  assert.deepEqual(M.projectRowSize(initOnly), { bytes: 612_000, complete: true })
+  assert.deepEqual(M.projectRowSize({ totals: { stored: 4096 }, files: { files: 1, bytes: 9, complete: true } }), { bytes: 9, complete: true }, 'packed bytes are the Stats tab\'s, not the Size')
+  assert.deepEqual(M.projectRowSize({ totals: { stored: 0 }, files: { files: 1, bytes: 9, complete: false } }), { bytes: 9, complete: false })
+  assert.equal(M.projectRowSize({ totals: { stored: 4096 }, files: { files: 0, complete: true } }), null, 'main not sized: no number made up')
   assert.equal(M.projectRowSize({ totals: null, files: null }), null)
   // the Size order uses the same figure
   const rows = [
-    { name: 'a', totals: { stored: 10 }, files: null, last: null, created: 1 },
+    { name: 'a', totals: { stored: 10 }, files: { files: 1, bytes: 20, complete: true }, last: null, created: 1 },
     { name: 'b', totals: { stored: 0 }, files: { files: 3, bytes: 500, complete: true }, last: null, created: 1 },
   ]
   assert.deepEqual(M.orderProjects(rows, 'size', '').map((p) => p.name), ['b', 'a'])
@@ -83,7 +82,8 @@ test('C: a refresh drops a removed Branch, so the newest save is a live Branch\'
     let view = await read()
     assert.equal(view.recent.at(-1).branch, 'ux-edit')
     assert.equal(view.totals.saves, 3)
-    assert.equal(view.totals.branches, 2)
+    assert.equal(view.totals.savedBranches, 2)
+    assert.equal(view.totals.branches, 3, 'every Branch listed, main included')
     assert.equal(view.totals.stored, 157)
     // `layerfs branch remove ux-edit`
     branches = branches.filter((b) => b.branch !== 'ux-edit')
@@ -91,7 +91,8 @@ test('C: a refresh drops a removed Branch, so the newest save is a live Branch\'
     assert.equal(view.recent.at(-1).branch, 'keep', 'the row names a live Branch')
     assert.equal(view.recent.at(-1).message, 'keep 2')
     assert.equal(view.totals.saves, 2)
-    assert.equal(view.totals.branches, 1)
+    assert.equal(view.totals.savedBranches, 1)
+    assert.equal(view.totals.branches, 2)
     assert.equal(view.totals.stored, 150)
     // kept on disk: a fresh reader sees the same
     const again = await new M.ProjectStorageLedgers(home, home, lfs, () => {}).view('ux/proj', 1, { quiet: true })

@@ -1168,6 +1168,17 @@ export class Projects {
    * read that often for a figure that only decorates the row.
    */
   private readonly mainFilesSeen = new Map<string, { at: number, files: { files: number | null, bytes: number | null, complete: boolean } | null }>()
+
+  /**
+   * LayerFS's call log showed writes to these projects (`all`: to any): their
+   * ledgers count again and main's size is read again on the next view, so a
+   * page that rereads on the change shows the new Commit (Stats, Size).
+   */
+  historyWritten(projects: readonly string[] | 'all'): void {
+    this.storageLedgers.changed(projects)
+    if (projects === 'all') this.mainFilesSeen.clear()
+    else for (const project of projects) this.mainFilesSeen.delete(project)
+  }
   private async mainFilesKept(project: string): Promise<{ files: number | null, bytes: number | null, complete: boolean } | null> {
     const seen = this.mainFilesSeen.get(project)
     if (seen && Date.now() - seen.at < 60_000) return seen.files
@@ -1198,44 +1209,25 @@ export class Projects {
     const projects = typeof storeRead.record?.projects_count === 'number' ? storeRead.record.projects_count : Array.isArray(storeRead.record?.projects) ? new Set(storeRead.record.projects).size : null
     return {
       ...view,
-      store: { name: record.store, projects, ...(storeRead.refusal ? { refusal: storeRead.refusal } : { historyLogical: store.logical_bytes ?? null, canonical: store.canonical_bytes ?? null, stored: store.stored_bytes ?? null, metadata: store.metadata_bytes ?? null, file: store.file_bytes ?? null }) },
+      store: { name: record.store, projects, ...(storeRead.refusal ? { refusal: storeRead.refusal } : { historyLogical: store.logical_bytes ?? null, canonical: store.canonical_bytes ?? null, stored: store.stored_bytes ?? null, metadata: store.metadata_bytes ?? null, file: store.file_bytes ?? null, size: store.size ?? null }) },
       main: main ? { logical: main.size ?? null, files: main.file_count ?? null, directories: main.dir_count ?? null, complete: main.partial !== true } : null,
     }
   }
 
   /**
-   * A project's size for its Overview card: the packed bytes its saves wrote
-   * first (the ledger above, refreshed in the background; `counting` until a
-   * first read finishes or while one runs). Alone in its Store (`?alone=1`,
-   * the caller knows the Store's projects) it is the Store's packed bytes,
-   * which count every write, publications to main included: one `store get`.
-   * Either way main's raw file size wins when it is larger (see below).
+   * A project's Size, the one figure every page shows for it (Home's table and
+   * Peek, the Store page's rows, the project page's head): the raw size of the
+   * files on main at its head (`project.stats` `size`, one walk per head, kept
+   * a minute), `complete` false when the walk stopped at its budget. Packed
+   * bytes are no project's size: LayerFS counts what an Init or a publication
+   * packed in its Store's totals only (main's Layers carry no `new_*_bytes`),
+   * so they are the Stats tab's and the Store's Usage, labelled as such.
    */
-  async projectSize(key: string, q: URLSearchParams) {
+  async projectSize(key: string, _q: URLSearchParams) {
     const { store: storeName, key: project } = projectRef(key)
-    // Never "0 B" for a project with files (UI pass 2026-12-10 D2): packed bytes
-    // count only side-Branch saves, so a project with none (all Init, an import)
-    // reads the raw size of main's files instead, as the Store page's table does
-    // (store-page.ts projectRowSize). Only then is main walked (one
-    // project.stats per main head, kept 60 s); the client takes the larger of
-    // this and the Store listing's figure (ProjectTable.tsx rowSize).
-    const larger = async (stored: number | null, counting: boolean) => {
-      if (counting || (stored !== null && stored > 0)) return { project, stored, counting }
-      const files = this.unreachable.has(storeName) ? null : await this.mainFilesKept(project)
-      const raw = files?.bytes ?? null
-      if (raw !== null && raw > 0 && raw > (stored ?? 0)) return { project, stored: raw, raw: true, complete: files!.complete, counting }
-      return { project, stored, counting }
-    }
-    if (q.get('alone') === '1') {
-      // Alone in its Store the Store's packed bytes are the answer: no record read.
-      const store: any = await this.lfs.store.get(storeName, { with: ['stats'] }).then((r: any) => r?.stats ?? null, () => null)
-      return larger(typeof store?.stored_bytes === 'number' ? store.stored_bytes : null, false)
-    }
-    // A shared Store counts this project's saves in its ledger; its `created_at` names which ledger.
-    const record = await this.record(key)
-    // a Store the last listing found unreachable keeps its last count: no read per row
-    const view = await this.storageLedgers.view(project, msAt(record.created_at), { quiet: this.unreachable.has(storeName) })
-    return larger(view.totals && !view.partial ? view.totals.stored : null, view.partial || view.building !== null)
+    // a Store the last listing found unreachable keeps no figure: no read per row
+    const files = this.unreachable.has(storeName) ? null : await this.mainFilesKept(project)
+    return { project, bytes: files?.bytes ?? null, complete: files?.complete ?? true }
   }
 
   async history(key: string, q: URLSearchParams) {

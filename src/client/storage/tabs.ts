@@ -70,14 +70,14 @@ export function writeStoreKind(scope: string, kind: StoreKind): void {
 
 // ---------------------------------------------------------------- a machine's or Sandbox's own tabs
 
-/** The tabs inside a machine page (Overview, Files, Worker log), a Sandbox page (Terminals, Files, Daemon log) and a Store page (Overview, Projects, and Machines for PostgreSQL). */
-export type DetailTab = 'overview' | 'terminals' | 'files' | 'log' | 'sandboxes' | 'stores' | 'images' | 'projects' | 'machines' | 'activity'
+/** The tabs inside a machine page (Overview, Files, Worker log), a Sandbox page (Terminals, Files, Daemon log) and a Store page (Projects, Usage, Machines, Activity). */
+export type DetailTab = 'overview' | 'terminals' | 'files' | 'log' | 'sandboxes' | 'stores' | 'images' | 'projects' | 'machines' | 'activity' | 'usage'
 export type DetailKind = 'machine' | 'sandbox' | 'store'
 
 const DETAIL_KEY = 'dsh-layerfs:detail-tabs'
 /** How many machines and Sandboxes keep their last tab. */
 const DETAIL_KEEP = 100
-const DETAIL_TABS: readonly unknown[] = ['overview', 'terminals', 'files', 'log', 'sandboxes', 'stores', 'images', 'projects', 'machines', 'activity']
+const DETAIL_TABS: readonly unknown[] = ['overview', 'terminals', 'files', 'log', 'sandboxes', 'stores', 'images', 'projects', 'machines', 'activity', 'usage']
 const isDetailTab = (v: unknown): v is DetailTab => DETAIL_TABS.includes(v)
 
 /** dsh has no URLs: the tab a link asks for is kept here, in the app, and mirrored to localStorage as the last one per entity. */

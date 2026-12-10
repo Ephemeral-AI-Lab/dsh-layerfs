@@ -45,7 +45,7 @@ import { sandboxRuns } from '../machines/stats.ts'
 import { dateOnly } from '../ui/locale-sync.ts'
 import { StoreGlyph } from './parts.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { runningByProject, type StoreProjectsView } from './store-page.ts'
+import { projectRowSize, runningByProject, type StoreProjectsView } from './store-page.ts'
 import {
   capped, dotState, LIST_ROWS, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
   REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus,
@@ -393,8 +393,8 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
 
 /**
  * A Store's projects in its Peek: the name (opens the project), the
- * Sandboxes running it, and its packed size ("no commits yet", or "No
- * commits since Init" for a project holding only its Init), largest first.
+ * Sandboxes running it, and its Size (main's files, projectRowSize: the
+ * same figure as every other page), largest first.
  * LIST_ROWS lines, then "+N more" (the Store page). `stale`: the host cannot
  * reach the database, so the list is greyed and a note says when LayerFS
  * last read the Store (`observed_at`).
@@ -407,9 +407,7 @@ function PeekProjects({ api, s, t, now, sandboxes, onOpenProject, onOpenStore, s
     { refresh: [s.projects.length, s.size?.bytes], cache: `store-projects:${s.name}` })
   const running = runningByProject(s.name, (sandboxes ?? []).flatMap((b) => sandboxProjects(b).map((project) => ({ project, state: b.state, live: b.live }))))
   const rows = (q.data?.projects ?? s.projects.map((name) => ({ name, totals: null, last: null }) as never)).map((p: StoreProjectsView['projects'][number]) => ({
-    name: p.name, bytes: p.totals ? p.totals.stored : null,
-    // no commit at all; a project with its Init publication only says so
-    empty: !!p.totals && !p.last && !p.totals.publications, initOnly: !!p.totals && !p.last && !!p.totals.publications,
+    name: p.name, bytes: projectRowSize(p)?.bytes ?? null,
     boxes: running.get(p.name) ?? 0,
   })).sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1) || a.name.localeCompare(b.name))
   const { shown, more } = capped(rows, LIST_ROWS)
@@ -426,7 +424,7 @@ function PeekProjects({ api, s, t, now, sandboxes, onOpenProject, onOpenStore, s
               end={(
                 <>
                   {r.boxes ? <span className={css.boxes} title={t(r.boxes === 1 ? 'pgSandboxOne' : 'pgSandboxes', { n: r.boxes })}><SandboxGlyph size={12} />{r.boxes}</span> : null}
-                  <span>{r.bytes === null ? (q.loading || !q.data ? '…' : '—') : r.empty ? t('rowNoCommits') : r.initOnly ? t('spNoCommits') : bytes(r.bytes)}</span>
+                  <span title={t('ovSizeFilesTitle')}>{r.bytes === null ? (q.loading || !q.data ? '…' : '—') : bytes(r.bytes)}</span>
                 </>
               )} />
           ))}

@@ -20,9 +20,8 @@ export const PROJECT_SORTS: readonly ProjectSort[] = ['session', 'default', 'siz
 /** The order the Projects tab starts in. */
 export const DEFAULT_SORT: ProjectSort = 'session'
 
-/** `GET /api/projects/<key>/size`. */
-/** The size route's answer; `raw`: `stored` is main's raw file size, larger than the packed bytes (D2). */
-export interface ProjectSize { project: string, stored: number | null, counting: boolean, raw?: boolean, complete?: boolean }
+/** `GET /api/projects/<key>/size`: the raw size of main's files (null: not read), `complete` false past the walk's budget. */
+export interface ProjectSize { project: string, bytes: number | null, complete: boolean }
 
 /** The `useQuery` cache key a project card keeps its size under (`store/project`). */
 export const sizeCacheKey = (key: string): string => `project-size:${key}`

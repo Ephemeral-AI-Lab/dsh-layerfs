@@ -4,7 +4,16 @@
  * to packed bytes, its share of the Store, main's latest tree, the growth of
  * packed bytes and what each recent save added. The first read of a long
  * history runs on the host; the page shows its progress and polls, drawing
- * the totals counted so far (`partial`) as they grow.
+ * the totals counted so far (`partial`) as they grow. It reads again when
+ * LayerFS's call log shows a write to the project (history-changes.ts).
+ *
+ * What the figures are (LayerFS's `layerfs-sdk-observe` storage metrics):
+ * LayerFS counts packed bytes per Commit on side Branches only (`new_stored_bytes`);
+ * main's Layers, the Init's import and the publications, carry no counter, so
+ * what they packed is in the Store's `stored_bytes` and in no project's. The
+ * saves are this project's own; the share's rest names what else it holds
+ * (this project's Init and publications, other projects), never "the rest of
+ * the Store" as if it were not this project's.
  */
 import { SkeletonBar, SkeletonRows } from '../ui/Skeleton.tsx'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -16,7 +25,12 @@ import type { Translate } from '../files/types.ts'
 import { useQuery } from '../files/use-query.ts'
 import { LinkButton, LoadError, Loading, Refusal } from '../ui/index.tsx'
 import { exactBytes, exactCount } from './exact-count.ts'
+import { writeDetailTab } from './tabs.ts'
+import { shareParts } from './store-page.ts'
 import type { StorageT } from './locale.ts'
+import { LAYERFS_CHANGED } from '../changes.ts'
+import { wroteHistory } from './history-changes.ts'
+import { useHostEvents } from './hooks.ts'
 import { refusalLabels } from './parts.tsx'
 import { ratioText } from './measures.ts'
 import { StagedStorageFlow, ratioStep, type StorageStage } from './StorageVisuals.tsx'
@@ -42,11 +56,14 @@ const ratio = (a: number, b: number): string | null => a > 0 && b > 0 ? ratioTex
 
 export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true }: ProjectStorageProps): ReactNode {
   const force = useRef(false)
+  // a Commit to this project (any client's): the host counts again, and so does this view
+  const [changes, setChanges] = useState(0)
+  useHostEvents(api, [LAYERFS_CHANGED], (event) => { if (wroteHistory(event, { store: project.slice(0, project.indexOf('/')), project })) setChanges((n) => n + 1) })
   const q = useQuery(() => {
     const refresh = force.current
     force.current = false
     return api.call<ProjectStorageView>('GET', `/api/projects/${enc(project)}/storage${refresh ? '?refresh=1' : ''}`)
-  }, [api, project], { refresh: [tick], cache: `project-storage:${project}` })
+  }, [api, project], { refresh: [tick, changes], cache: `project-storage:${project}` })
   const view = q.data?.project === project ? q.data : undefined
   const building = view?.building ?? null
   useEffect(() => {
@@ -62,7 +79,10 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
   // read at once, before any save is counted
   const mainFact = <Fact label={t('psMainLatest')} value={view.main ? exactBytes(view.main.logical) : '—'}
     note={view.main ? t('psMainCounts', { files: exactCount(view.main.files), dirs: exactCount(view.main.directories) }) : t('psMainUnavailable')} />
-  const storeFact = <Fact label={t('psStore')} value={typeof view.store.file === 'number' ? exactBytes(view.store.file) : '—'} note={t('psStoreNote', { store: view.store.name })} />
+  const storeFact = <Fact label={t('psStore')} value={typeof view.store.size === 'number' ? exactBytes(view.store.size) : '—'} note={view.store.name} />
+  const initFact = s ? <Fact label={t('psInit')} value={exactBytes(s.initLogical ?? 0)} note={t('psRaw')} /> : null
+  const publicationsFact = s ? <Fact label={t('psPublications')} value={exactCount(s.publications)} note={t('psPublicationsNote', { bytes: exactBytes(s.publicationLogical) })} /> : null
+  const openUsage = (store: string) => { writeDetailTab('store', store, 'usage'); onOpenStore(store) }
   return (
     <div className={css.dashboard}>
       {building ? <Progress t={t} building={building} first={view.partial} /> : null}
@@ -74,7 +94,8 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
           </section>
           <div className={css.facts}>
             {mainFact}
-            <Fact label={t('psPublications')} value={exactCount(s.publications)} note={t('psPublicationsNote', { bytes: exactBytes(s.publicationLogical) })} />
+            {initFact}
+            {publicationsFact}
             {storeFact}
           </div>
         </>
@@ -83,15 +104,16 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore, hero = true
           {hero ? (
             <div className={css.hero}>
               <strong>{exactBytes(s.stored)}</strong>
-              <span>{t(view.partial ? 'psHeroSoFar' : 'psHero', { saves: exactCount(s.saves), ratio: ratio(s.commitLogical, s.stored) ?? '—' })}</span>
+              <span>{t(view.partial ? 'psHeroSoFar' : 'psHero', { saves: t(s.saves === 1 ? 'psSavesOne' : 'psSavesN', { n: exactCount(s.saves) }), ratio: ratio(s.commitLogical, s.stored) ?? '—' })}</span>
             </div>
           ) : null}
           <Flow t={t} totals={s} />
-          <Share t={t} view={view} stored={s.stored} onOpenStore={onOpenStore} />
+          <Share t={t} view={view} stored={s.stored} onOpenUsage={openUsage} />
           <div className={css.facts}>
             {mainFact}
-            <Fact label={t('psSaves')} value={exactCount(s.saves)} note={t('psSavesNote', { merges: exactCount(s.merges), branches: exactCount(s.branches) })} />
-            <Fact label={t('psPublications')} value={exactCount(s.publications)} note={t('psPublicationsNote', { bytes: exactBytes(s.publicationLogical) })} />
+            <Fact label={t('psSaves')} value={exactCount(s.saves)} note={t('psSavesNote', { merges: exactCount(s.merges), branches: exactCount(s.savedBranches ?? s.branches) })} />
+            {initFact}
+            {publicationsFact}
           </div>
           <div className={css.pair}>
             <Growth t={t} growth={view.growth} saves={s.saves} />
@@ -140,26 +162,27 @@ function Flow({ t, totals }: { t: StorageT, totals: NonNullable<ProjectStorageVi
   )
 }
 
-function Share({ t, view, stored, onOpenStore }: { t: StorageT, view: ProjectStorageView, stored: number, onOpenStore: (store: string) => void }): ReactNode {
+function Share({ t, view, stored, onOpenUsage }: { t: StorageT, view: ProjectStorageView, stored: number, onOpenUsage: (store: string) => void }): ReactNode {
   const store = view.store
   const total = typeof store.stored === 'number' && store.stored > 0 ? Math.max(store.stored, stored) : null
-  const pct = total ? Math.round(stored / total * 1000) / 10 : null
+  const share = shareParts(stored, total, store.projects)
   const name = view.project.slice(view.project.indexOf('/') + 1)
+  const rest = share ? t(share.others === 0 ? 'psShareRestOwn' : share.others === 1 ? 'psShareRestProject' : 'psShareRestProjects', { name, bytes: exactBytes(share.rest), n: share.others }) : null
   return (
     <section className={css.panel} aria-label={t('psShareTitle', { store: store.name })}>
       <div className={css.panelHead}>
         <h3>{t('psShareTitle', { store: store.name })}</h3>
-        <span>{typeof store.file === 'number' ? t('psStoreFile', { bytes: exactBytes(store.file) }) : null}</span>
+        <span>{total ? exactBytes(total) : null}</span>
       </div>
-      {store.refusal ? <Refusal error={store.refusal} labels={refusalLabels(t)} compact /> : total && pct !== null ? (
+      {store.refusal ? <Refusal error={store.refusal} labels={refusalLabels(t)} compact /> : share ? (
         <>
-          <div className={css.share} role="img" aria-label={t('psShareAria', { project: name, pct })}>
-            <span style={{ width: `${pct}%`, background: 'var(--storage-stored)' }} />
+          <div className={css.share} role="img" aria-label={t('psShareAria', { project: name, pct: share.pct })}>
+            <span style={{ width: `${share.pct}%`, background: 'var(--storage-stored)' }} />
           </div>
           <div className={css.legend}>
-            <span><i style={{ background: 'var(--storage-stored)' }} /><b>{name}</b> {t('psShareThis', { bytes: exactBytes(stored), pct })}</span>
-            <span><i style={{ background: 'var(--dsw-alias-border-l2)' }} />{store.projects && store.projects > 1 ? t(store.projects === 2 ? 'psShareRestProject' : 'psShareRestProjects', { bytes: exactBytes(total - stored), n: store.projects - 1 }) : t('psShareRest', { bytes: exactBytes(total - stored) })}</span>
-            <LinkButton onClick={() => onOpenStore(store.name)}>{t('viewStoreUsage')}</LinkButton>
+            <span><i style={{ background: 'var(--storage-stored)' }} /><b>{t('psShareSaves', { name })}</b> {t('psShareThis', { bytes: exactBytes(stored), pct: share.pct })}</span>
+            <span><i style={{ background: 'var(--dsw-alias-border-l2)' }} />{rest}</span>
+            <LinkButton onClick={() => onOpenUsage(store.name)}>{t('viewStoreUsage')}</LinkButton>
           </div>
         </>
       ) : <p className={css.note}>{t('psShareUnavailable')}</p>}

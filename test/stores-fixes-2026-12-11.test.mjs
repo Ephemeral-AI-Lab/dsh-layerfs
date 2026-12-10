@@ -1,0 +1,165 @@
+// The stores area's fixes from the 2026-12-11 tutorial pass
+// (docs/ux-pass/2026-12-11/tutorial-issues.md; the lead's list numbers):
+// Stats following Commits (7), the Init counted apart (8), one meaning per
+// figure (9/10), and the dialogs' and pages' rules that follow.
+//   node --test test/stores-fixes-2026-12-11.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-stores-1211-'))
+await build({
+  absWorkingDir: root,
+  stdin: {
+    contents: [
+      "export { ProjectStorageLedgers, ledgerWrites } from './src/host/routes/project-storage.ts'",
+      "export { wroteHistory } from './src/client/storage/history-changes.ts'",
+      "export { storeUsage, shareParts, commitTotal, commitsOf } from './src/client/storage/store-page.ts'",
+    ].join('\n'),
+    resolveDir: root, loader: 'ts',
+  },
+  outfile: join(out, 'm.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning',
+  packages: 'external',
+})
+const M = await import(pathToFileURL(join(out, 'm.mjs')).href)
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+/** A ledger over a fake CLI whose history the test moves. */
+function ledgerFixture() {
+  const home = mkdtempSync(join(tmpdir(), 'stores-ledger-'))
+  const state = {
+    branches: [{ branch: 'main', commit: 'L1' }, { branch: 'work', commit: 'w1', forked_from: 'L1' }, { branch: 'idle', commit: 'L1', forked_from: 'L1' }],
+    commits: {
+      work: [{ commit: 'w1', via: 'workspace', created_at: '2026-12-11T10:00:00Z', size: 20, new_stored_bytes: 956, message: 'one' }],
+      main: [{ commit: 'L1', via: 'init', size: 16_000 }],
+    },
+  }
+  const lfs = () => ({
+    branch: { list: async () => ({ items: state.branches, next_cursor: null }) },
+    commit: { list: async (_p, branch) => ({ items: state.commits[branch] ?? [], next_cursor: null }), },
+  })
+  let now = 1_000_000
+  const ledgers = new M.ProjectStorageLedgers(home, home, lfs, () => {}, () => now)
+  const view = async () => { await ledgers.view('t4/todo', 1); await ledgers.settle('t4/todo', 1); return ledgers.view('t4/todo', 1, { quiet: true }) }
+  return { home, state, ledgers, view, tick: (ms) => { now += ms } }
+}
+
+test('7: a Commit seen in the call log is counted on the next read, not 15 s later', async () => {
+  const f = ledgerFixture()
+  try {
+    assert.equal((await f.view()).totals.saves, 1)
+    // a second Commit 3 s later (the tutorial's "1 saves" with 2 Commits)
+    f.state.commits.work.unshift({ commit: 'w2', via: 'workspace', created_at: '2026-12-11T10:00:03Z', size: 20, new_stored_bytes: 400, message: 'two' })
+    f.state.branches[1] = { ...f.state.branches[1], commit: 'w2' }
+    f.tick(3000)
+    assert.equal((await f.view()).totals.saves, 1, 'no write seen: the count of 3 s ago is reused (a page asks often)')
+    f.ledgers.changed(['t4/todo'])
+    f.tick(1)
+    const after = await f.view()
+    assert.equal(after.totals.saves, 2, 'the write seen in the call log makes this read count again')
+    assert.equal(after.totals.stored, 1356)
+    // a write to another project leaves this one's count alone; an unreadable log ('all') does not
+    f.tick(1000)
+    f.ledgers.changed(['t4/other'])
+    f.state.commits.work.unshift({ commit: 'w3', via: 'workspace', created_at: '2026-12-11T10:00:05Z', size: 20, new_stored_bytes: 1, message: 'three' })
+    f.state.branches[1] = { ...f.state.branches[1], commit: 'w3' }
+    assert.equal((await f.view()).totals.saves, 2)
+    f.ledgers.changed('all')
+    assert.equal((await f.view()).totals.saves, 3)
+  } finally { rmSync(f.home, { recursive: true, force: true }) }
+})
+
+test('7: a write seen while a count runs leaves the next read counting again', async () => {
+  const f = ledgerFixture()
+  try {
+    // the count starts, then the write lands before it ends
+    const first = f.ledgers.view('t4/todo', 1)
+    f.ledgers.changed(['t4/todo'])
+    await first
+    await f.ledgers.settle('t4/todo', 1)
+    f.state.commits.work.unshift({ commit: 'w2', via: 'workspace', created_at: '2026-12-11T10:00:03Z', size: 20, new_stored_bytes: 4, message: 'two' })
+    f.state.branches[1] = { ...f.state.branches[1], commit: 'w2' }
+    assert.equal((await f.view()).totals.saves, 2, 'the running count read before the write: it is not reused')
+  } finally { rmSync(f.home, { recursive: true, force: true }) }
+})
+
+test('8: the Init is counted apart from the publications; every Commit and every Branch are counted', async () => {
+  const f = ledgerFixture()
+  try {
+    f.state.commits.main.unshift({ commit: 'L2', via: 'publish', source_branch: 'work', size: 16_020 })
+    f.state.branches[0] = { branch: 'main', commit: 'L2' }
+    const t = (await f.view()).totals
+    assert.equal(t.init, 1)
+    assert.equal(t.initLogical, 16_000)
+    assert.equal(t.publications, 1, 'the Init is no publication ("Publications to main 1" was the import)')
+    assert.equal(t.commits, 3, 'the save, the publication and the Init')
+    assert.equal(t.branches, 3, 'main, work and idle (no save of its own) are all Branches')
+    assert.equal(t.savedBranches, 1)
+  } finally { rmSync(f.home, { recursive: true, force: true }) }
+})
+
+test('7: which call-log batches recount which ledgers', () => {
+  assert.deepEqual(M.ledgerWrites({ calls: ['file.write'], projects: ['s/p'], unknown: false }), ['s/p'])
+  // `workspace commit box:work` names the Workspace, not the project
+  assert.equal(M.ledgerWrites({ calls: ['workspace.commit'], projects: [], unknown: false }), 'all')
+  assert.equal(M.ledgerWrites({ calls: ['workspace.mount'], projects: [], unknown: false }), null)
+  assert.equal(M.ledgerWrites({ calls: ['machine.start', 'sandbox.create'], projects: [], unknown: false }), null)
+  assert.equal(M.ledgerWrites({ calls: [], projects: [], unknown: true }), 'all')
+  assert.deepEqual(M.ledgerWrites({ calls: ['branch.fork', 'machine.stop'], projects: ['s/p'], unknown: false }), ['s/p'])
+})
+
+test('7: the pages read again on a write to their project or Store', () => {
+  const ev = (data) => ({ type: 'layerfs-changed', data })
+  const of = { store: 't4', project: 't4/todo' }
+  assert.equal(M.wroteHistory(ev({ calls: ['file.write'], families: ['file'], projects: ['t4/todo'], stores: ['t4'] }), of), true)
+  assert.equal(M.wroteHistory(ev({ calls: ['file.write'], families: ['file'], projects: ['t4/other'], stores: ['t4'] }), of), false)
+  assert.equal(M.wroteHistory(ev({ calls: ['file.write'], families: ['file'], projects: ['t4/other'], stores: ['t4'] }), { store: 't4' }), true, 'the Store page follows every project of it')
+  assert.equal(M.wroteHistory(ev({ calls: ['workspace.commit'], families: ['workspace'], projects: [], stores: [] }), of), true)
+  assert.equal(M.wroteHistory(ev({ calls: ['workspace.unmount'], families: ['workspace'], projects: [], stores: [] }), of), false)
+  assert.equal(M.wroteHistory(ev({ calls: ['machine.start'], families: ['machine'], projects: [], stores: [] }), of), false)
+  assert.equal(M.wroteHistory(ev({ unknown: true }), of), true)
+  assert.equal(M.wroteHistory(undefined, of), false)
+})
+
+test('9/10: a Store\'s Usage adds up to the Size the head shows; packed data splits into saves and the rest', () => {
+  // t3-sqlite after the tutorial: the head said "Size 17.0 KB" (packed data) while Stats said "Store file 324 KB"
+  const stats = { engine: 'sqlite', size: 331_776, file_bytes: 323_584, stored_bytes: 17_000, metadata_bytes: 280_000, reusable_bytes: 28_672 }
+  const projects = [
+    { name: 'todo', totals: { saves: 1, stored: 956 }, partial: false },
+    { name: 'notes', totals: { saves: 2, stored: 2044 }, partial: false },
+  ]
+  const u = M.storeUsage(stats, projects)
+  assert.equal(u.size, 331_776, 'the Size is LayerFS\'s `size`, the file with its write-ahead log')
+  assert.equal(u.parts.reduce((a, p) => a + p.bytes, 0), 331_776, 'the parts add up to the Size')
+  assert.deepEqual(u.parts.map((p) => p.key), ['stored', 'metadata', 'free', 'wal'])
+  assert.equal(u.packed, 17_000)
+  assert.deepEqual(u.projects, [{ name: 'notes', bytes: 2044 }, { name: 'todo', bytes: 956 }])
+  assert.equal(u.rest, 14_000, 'Init imports and publications: in the Store\'s packed data, in no save')
+  // a ledger still counting: no rest is claimed
+  assert.equal(M.storeUsage(stats, [{ name: 'todo', totals: null, partial: true }]).rest, null)
+  // after a compaction LayerFS's packed data is 0 while the file is 268 KiB: the Size stays the file
+  const compacted = M.storeUsage({ engine: 'sqlite', size: 274_432, file_bytes: 274_432, stored_bytes: 0, metadata_bytes: 274_432, reusable_bytes: 0 }, [])
+  assert.equal(compacted.size, 274_432)
+  assert.equal(compacted.rest, 0)
+})
+
+test('8: the share bar names the rest by what it is (this project\'s Init and publications, other projects)', () => {
+  // t4-store: todo's one save 956 B of 17.0 KB packed; the rest was "rest of the Store", though it was todo's import
+  assert.deepEqual(M.shareParts(956, 17_000, 1), { pct: 5.6, rest: 16_044, others: 0 })
+  assert.deepEqual(M.shareParts(956, 17_000, 3), { pct: 5.6, rest: 16_044, others: 2 })
+  assert.equal(M.shareParts(956, null, 1), null)
+})
+
+test('9/10: a Store\'s History counts every Commit (Init and publications too), not only side-Branch saves', () => {
+  const p = (totals) => ({ name: 'x', totals, partial: false, building: null, error: null })
+  // the t3 Store after Init and two forks: "History 0 commits" before
+  assert.equal(M.commitTotal([p({ commits: 1, saves: 0, branches: 3 })]).commits, 1)
+  assert.equal(M.commitsOf({ saves: 4 }), 4, 'an answer without `commits` counts its saves')
+  assert.equal(M.commitsOf(null), null)
+})

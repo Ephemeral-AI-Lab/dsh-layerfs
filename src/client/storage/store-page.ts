@@ -68,6 +68,63 @@ export function fileParts(stats: StoreStats | null | undefined): FilePart[] | nu
   return parts.map((p) => ({ ...p, share: p.bytes / sum }))
 }
 
+/** One part of a Store's Size in its Usage: the file's parts (fileParts) and its write-ahead log. */
+export interface UsagePart { key: 'stored' | 'metadata' | 'free' | 'wal', bytes: number, share: number }
+
+/** A Store's Usage: its Size and parts, its packed data, each project's saves' share of it and the rest. */
+export interface StoreUsageView {
+  /** LayerFS's `size`: the file with its write-ahead log (a PostgreSQL Store's schema). */
+  size: number | null
+  /** The parts that add up to `size` (a part LayerFS did not report is left out). */
+  parts: UsagePart[]
+  /** `stored_bytes`: every pack body, metadata packs included. */
+  packed: number | null
+  /** What each project's saves packed (its ledger's `stored`), largest first; null while not counted. */
+  projects: { name: string, bytes: number | null }[]
+  /** Packed data no save counts: Init imports and publications to main (LayerFS keeps no per-project figure for them); null when unknown. */
+  rest: number | null
+}
+
+/**
+ * The Usage tab's figures, all from one `store get --with stats` answer and
+ * the projects' ledgers: the file's parts (fileParts) plus its write-ahead
+ * log (`size - file_bytes`, a SQLite Store's only), so the parts add up to
+ * the Size the page's head shows; then the packed data split between the
+ * projects' saves and the rest.
+ */
+export function storeUsage(stats: StoreStats, projects: readonly StoreProject[] | null): StoreUsageView {
+  const size = num(stats.size)
+  const file = num(stats.file_bytes)
+  const parts: Omit<UsagePart, 'share'>[] = [...(fileParts(stats) ?? [])].map(({ key, bytes }) => ({ key, bytes }))
+  const wal = size !== null && file !== null && stats.engine !== 'postgresql' ? size - file : 0
+  if (wal > 0) parts.push({ key: 'wal', bytes: wal })
+  const shown = parts.filter((p) => p.bytes > 0)
+  const sum = shown.reduce((a, p) => a + p.bytes, 0)
+  const packed = num(stats.stored_bytes)
+  const rows = (projects ?? []).map((p) => ({ name: p.name, bytes: p.totals && !p.partial ? p.totals.stored : null }))
+    .sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1) || a.name.localeCompare(b.name))
+  const counted = rows.every((r) => r.bytes !== null) && projects !== null
+  const saves = rows.reduce((a, r) => a + (r.bytes ?? 0), 0)
+  return {
+    size,
+    parts: shown.map((p) => ({ ...p, share: sum > 0 ? p.bytes / sum : 0 })),
+    packed,
+    projects: rows,
+    rest: packed !== null && counted ? Math.max(0, packed - saves) : null,
+  }
+}
+
+/**
+ * The share bar's parts: this project's saves as a part of the Store's packed
+ * data (`pct`, one decimal), and the rest with how many other projects it
+ * holds (`others`; 0: the rest is this project's own Init and publications,
+ * which LayerFS counts for the Store only). Null when the Store's total is unknown.
+ */
+export function shareParts(saves: number, total: number | null, projects: number | null): { pct: number, rest: number, others: number } | null {
+  if (!total || total <= 0) return null
+  return { pct: Math.round(saves / total * 1000) / 10, rest: Math.max(0, total - saves), others: Math.max(0, (projects ?? 1) - 1) }
+}
+
 /** Unique content over its packed bytes (`canonical / stored`), when both are known and nonzero. */
 export function compressionOf(stats: StoreStats | null | undefined): number | null {
   const canonical = num(stats?.canonical_bytes), stored = num(stats?.stored_bytes)
@@ -109,7 +166,8 @@ export function growthRuns(journal: ObservationJournal | null | undefined): Grow
 export interface StoreProject {
   name: string
   created: number | null
-  totals: { saves: number, merges: number, branches: number, stored: number, metadata: number, commitLogical: number, canonical: number, publications?: number } | null
+  /** The ledger's totals (ProjectStorageView): `commits` every Commit, `branches` every Branch listed (main included). */
+  totals: { commits?: number, saves: number, merges: number, branches: number, savedBranches?: number, stored: number, metadata: number, commitLogical: number, canonical: number, publications?: number, init?: number } | null
   last: { id: string, time: number | null, branch: string, message: string } | null
   /** main's file count and the raw size of its files (`bytes`, from project.stats), null when not read. */
   files: { files: number | null, bytes?: number | null, complete: boolean } | null
@@ -151,7 +209,7 @@ export function orderProjects(projects: readonly StoreProject[], order: ProjectO
   const byName = (a: StoreProject, b: StoreProject) => a.name.localeCompare(b.name)
   if (order === 'name') return shown.sort(byName)
   if (order === 'size') return shown.sort((a, b) => (projectRowSize(b)?.bytes ?? -1) - (projectRowSize(a)?.bytes ?? -1) || byName(a, b))
-  if (order === 'commits') return shown.sort((a, b) => (b.totals?.saves ?? -1) - (a.totals?.saves ?? -1) || byName(a, b))
+  if (order === 'commits') return shown.sort((a, b) => (commitsOf(b.totals) ?? -1) - (commitsOf(a.totals) ?? -1) || byName(a, b))
   if (order === 'branches') return shown.sort((a, b) => (b.totals?.branches ?? -1) - (a.totals?.branches ?? -1) || byName(a, b))
   const at = (p: StoreProject) => p.last?.time ?? p.created ?? -1
   return shown.sort((a, b) => at(b) - at(a) || byName(a, b))
@@ -211,7 +269,7 @@ export function runningSandboxesOf(store: string, sandboxes: readonly CountedSan
  */
 export function commitTotal(projects: readonly StoreProject[]): { commits: number, complete: boolean, refused: string | null } {
   return {
-    commits: projects.reduce((a, p) => a + (p.totals?.saves ?? 0), 0),
+    commits: projects.reduce((a, p) => a + (commitsOf(p.totals) ?? 0), 0),
     complete: projects.every((p) => !p.partial && p.totals !== null),
     refused: projects.find((p) => p.error && p.totals === null)?.error?.message ?? null,
   }
@@ -274,22 +332,20 @@ export function commitLine(last: NonNullable<StoreProject['last']>): { session: 
 }
 
 /**
- * A project row's Size, the larger truthful figure: the packed bytes its
- * side-Branch Commits wrote (`totals.stored`), or the raw size of the files on
- * main (`raw`; `complete` false when the walk stopped at its budget) when that
- * is larger, as for a project that is only its Init or import (main's Layers
- * carry no packed-byte counters) or one whose side Commits are tiny (D2).
- * Null when neither is known.
+ * A project's Size, the same figure on every page (Home, the Store page, the
+ * project page's head): the raw size of the files on main at its head
+ * (`files.bytes`, from project.stats; `complete` false when the walk stopped
+ * at its budget). Never the packed bytes its saves wrote: LayerFS keeps no
+ * packed figure for what an Init or a publication wrote, so a project's packed
+ * share is the Stats tab's, labelled there. Null when main was not read.
  */
-export function projectRowSize(p: Pick<StoreProject, 'totals' | 'files'>): { bytes: number, raw: boolean, complete: boolean } | null {
-  const stored = p.totals && p.totals.stored > 0 ? p.totals.stored : 0
+export function projectRowSize(p: Pick<StoreProject, 'files'>): { bytes: number, complete: boolean } | null {
   const raw = p.files?.bytes
-  // the larger truthful figure (D2): a project with tiny side Commits (313 B) but
-  // ~450 KB on main reads main's raw files, not only what its side Commits packed
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > stored) return { bytes: raw, raw: true, complete: p.files!.complete }
-  if (stored > 0) return { bytes: stored, raw: false, complete: true }
-  return null
+  return typeof raw === 'number' && Number.isFinite(raw) ? { bytes: raw, complete: p.files!.complete } : null
 }
+
+/** Every Commit of a project (`totals.commits`; a ledger before it counted saves only). */
+export const commitsOf = (totals: StoreProject['totals']): number | null => (totals ? totals.commits ?? totals.saves : null)
 
 /** main's file count as a figure: "1,234", "10,000+" past the read budget, or null when unknown. */
 export function filesNumber(files: StoreProject['files']): string | null {

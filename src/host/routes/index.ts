@@ -46,6 +46,7 @@ import { createGroups, handle } from './router.ts'
 import { pageRead } from '../layerfs/cli.ts'
 import { hasCall, touches } from '../layerfs/changes.ts'
 import { sessionOfSandbox } from './projects.ts'
+import { ledgerWrites } from './project-storage.ts'
 import type { RouteHost } from './util.ts'
 import { SessionRecords } from '../sessions/records.ts'
 
@@ -101,6 +102,9 @@ export function apply(ctx: Context): void {
     if (touches(change, ['machine'])) groups.machines.metrics.relist()
     if (touches(change, ['machine', 'sandbox', 'workspace', 'store'])) groups.machines.changed()
     if (touches(change, ['store', 'backup', 'project', 'machine'])) groups.storage.changed()
+    // a project's saves (its Stats, the Store page's counts) are counted again on the next read, not after FRESH_MS
+    const wrote = ledgerWrites(change)
+    if (wrote) groups.projects.historyWritten(wrote)
     if (hasCall(change, ['workspace.mount', 'workspace.unmount'])) ctx.layerfs.emit('layerfs-workspaces-changed', change.projects.length === 1 ? { project: change.projects[0] } : {})
   }), 'dsh-layerfs: routes follow LayerFS changes')
   ctx.effect(() => () => {

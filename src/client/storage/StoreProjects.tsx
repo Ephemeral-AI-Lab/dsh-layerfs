@@ -83,7 +83,7 @@ export function StoreProjects({ api, store, names, projects, stored, unread = fa
             mounts: mountsOf(p.name),
             share: stored && p.totals ? Math.min(1, p.totals.stored / stored) : null,
             // the same size answer as Home's row, so the two pages never disagree (verification pass 2026-12-11: "—" here, 257 B on Home)
-            sizeRoute: { alone: rows.length === 1 },
+            sizeRoute: true,
             sessions: sessions.lists.get(`${store.name}/${p.name}`) ?? null,
           }))} />
       ) : <Card className={css.panel}><p className={css.muted}>{query ? t('noMatchingProjects') : t('noProjects')}</p></Card>}
