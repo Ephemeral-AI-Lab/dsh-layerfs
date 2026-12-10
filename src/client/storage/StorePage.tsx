@@ -9,22 +9,26 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button, IconCheckOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
-import { DoctorAction } from '../doctor/Doctor.tsx'
+import { useStartDoctor } from '../doctor/Doctor.tsx'
 import type { DoctorT } from '../doctor/locale.ts'
 import { useProjectMachines } from '../projects/hooks.ts'
 import { useQuery } from '../ui/use-query.ts'
-import { Card, DangerButton, Empty, ExplainedButton, Notice, PageHead, StateChip } from '../ui/index.tsx'
+import { DangerButton, Empty, ExplainedButton, Notice, PageHead, StateChip } from '../ui/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { StableLabel } from '../ui/StableLabel.tsx'
 import { useHostEvents } from './hooks.ts'
 import { JobPanel, OpPanel } from './JobProgress.tsx'
 import type { StorageT } from './locale.ts'
-import { brokenBlock, canAddProject, canUpgrade, formatChip, formatTip, stoppedBlock, storeFix, storeNoticeTone, storeStateWords, storeTone, storeWaitsFor, tipLine } from './model.ts'
+import { brokenBlock, canAddProject, canMove, canUpgrade, formatChip, formatTip, stoppedBlock, storeFix, storeNoticeTone, storeStateWords, storeTone, storeWaitsFor, tipLine } from './model.ts'
 import { Signal } from './Signal.tsx'
 import { StoreGlyph } from './parts.tsx'
 import { Location, MachineStartAction, StoreAction, StoreMenu, storePageNotice, useStoreTip, type StoreActions } from './StoreCard.tsx'
 import { PgMachinesPanel } from './PgPanels.tsx'
-import { storeMounts, StoreActivity, StoreFacts, StoreMachine, StoreProjectRows } from './StoreSummary.tsx'
+import { AllInLogs, sandboxesUsing, storeMounts, StoreActivity, StoreMetrics, StoreProjectRows, StoreSandboxes } from './StoreSummary.tsx'
+import { TabBar } from '../ui/TabBar.tsx'
+import { useDetailTab } from '../machines/detail-tabs.ts'
+
+type StoreTab = 'projects' | 'sandboxes' | 'activity' | 'machines'
 import type { OpenWorkspace } from './ProjectTable.tsx'
 import type { TabId } from './tabs.ts'
 import { stillCounting, storeUnread, type StoreProjectsView, type StoreStats } from './store-page.ts'
@@ -105,6 +109,9 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
     const id = setTimeout(() => setJustChecked(false), 1600)
     return () => clearTimeout(id)
   }, [checkedAt])
+  const startDoctor = useStartDoctor(api)
+  const offered: StoreTab[] = s?.kind === 'postgresql' ? ['projects', 'sandboxes', 'activity', 'machines'] : ['projects', 'sandboxes', 'activity']
+  const [tab, setTab] = useDetailTab<StoreTab>('store', name, offered, 'projects')
   if (!s || !on) return <><PageHead title={name} /><Empty title={t('storeMissing', { name })}>{t('storeMissingBody')}</Empty></>
   const pg = s.kind === 'postgresql'
   const machineState = view.machines.find((m) => m.name === s.machine)?.state
@@ -154,25 +161,40 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
   const open = [...mounts.values()].reduce((a, list) => a + list.length, 0)
   const go = (id: TabId) => (onOpen ? onOpen(id) : id.startsWith('project:') ? onOpenProject(id.slice('project:'.length)) : undefined)
   const projectCount = s.projectsCount ?? s.projects.length
+  const using = sandboxesUsing(mounts)
+  const free = !pg && s.machine ? fleet?.live?.[s.machine]?.freeDisk ?? null : null
+  const tabs = [
+    { key: 'projects', label: t('tabProjects'), count: projectCount },
+    { key: 'sandboxes', label: t('ssTabSandboxes'), count: fleet ? using.length : null },
+    { key: 'activity', label: t('ssActivity') },
+    ...(pg ? [{ key: 'machines', label: t('ssTabMachines') }] : []),
+  ].map((x) => ({ ...x, id: `${ids}-${x.key}`, controls: `${ids}-${x.key}-panel` }))
+  const shown = tabs.some((x) => x.key === tab) ? tab : 'projects'
   return (
-    <>
-      {/* the head: tile, name, one status line (state · kind on machine · Workspaces open), Add project and ⋯ (Store page design, 2026-12-11) */}
-      <PageHead title={s.name} headerProps={{ 'data-store-head': '' }} icon={<StoreGlyph kind={s.kind} size={22} />} iconTone={s.state === 'broken' ? 'danger' : 'accent'}
-        badge={badge}
-        intro={(
-          <span className={`${css.cardSub} ${tabCss.storeMeta}`} data-store-status>
-            {s.state === 'ready' ? <StateChip tone="success" dot label={storeStateWords(s.state, t)} /> : null}
-            {pg ? <span>{t('postgresql')}</span> : <span>{t('ssKindOn', { kind: t('sqlite') })} <Location store={s} t={t} onMachine={on.openMachine} /></span>}
+    <section className={css.stPage} data-store-page={s.name}>
+      {/* the machine page's shape (Store page, 2026-12-11): a compact head (tile, name and state, one line of where, one line of facts; Add project · Move to… · ⋯), alerts, counted tabs, one panel */}
+      <header className={css.stHead} data-store-head="">
+        <span className={css.stTile} data-tone={s.state === 'broken' ? 'danger' : 'accent'} aria-hidden="true"><StoreGlyph kind={s.kind} size={24} /></span>
+        <span className={css.stIdent}>
+          <span className={css.stNameLine}>
+            <h1 className={css.stName}>{s.name}</h1>
+            <span className={css.stState} data-tone={storeTone(s.state, s.blockedBy)} data-store-state={s.state}>{stoppedBlock(s) ? t('stateMachineStopped') : storeStateWords(s.state, t)}</span>
+            {s.state === 'ready' ? badge : null}
+          </span>
+          <span className={css.stSub} data-store-status>
+            {pg ? <span title={s.postgresql?.target ?? undefined}>{t('postgresql')}{s.postgresql?.target ? ` · ${s.postgresql.target}` : ''}</span> : <span>{t('ssKindOn', { kind: t('sqlite') })} <Location store={s} t={t} onMachine={on.openMachine} /></span>}
             {open ? <><span className={css.dotSep} aria-hidden="true">·</span><span>{t(open === 1 ? 'ssOpenOne' : 'ssOpenN', { n: String(open) })}</span></> : null}
           </span>
-        )}
-        actions={(
-          <span className={tabCss.headActions} data-store-controls={s.name}>
-            <ExplainedButton variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} disabled={!canAddProject(s) || runningJob || !!addDisabledReason}
-              disabledReason={addDisabledReason ?? undefined} onClick={on.addProject} data-store-add-project>{t('addProject')}</ExplainedButton>
-            {pg ? actions : <StoreMenu store={s} on={on} t={t} runningJob={runningJob} />}
-          </span>
-        )} />
+        </span>
+        <span className={css.stActions} data-store-controls={s.name}>
+          <ExplainedButton variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} disabled={!canAddProject(s) || runningJob || !!addDisabledReason}
+            disabledReason={addDisabledReason ?? undefined} onClick={on.addProject} data-store-add-project>{t('addProject')}</ExplainedButton>
+          {!pg ? <ExplainedButton variant="outline" size="sm" disabled={!canMove(s) || runningJob} disabledReason={storeWaitsFor(s, t, runningJob) ?? undefined} onClick={on.move} data-store-move>{t('ssMoveTo')}</ExplainedButton> : null}
+          {pg ? actions : <StoreMenu store={s} on={on} t={t} runningJob={runningJob} />}
+        </span>
+        <StoreMetrics s={s} stats={stats.data} unread={!stats.data && !!stats.error} projects={projects.data?.projects} t={t} free={free}
+          onCheck={() => { void startDoctor('store.integrity', s.name) }} />
+      </header>
 
       {notice ? (
         <Notice tone={noticeTone} role={noticeTone === 'danger' ? 'alert' : 'status'} className={tabCss.noticeRow}>
@@ -187,20 +209,15 @@ export function StorePage({ refreshKey = 0, name, view, t, api, doctorT, now, jo
       ) : null}
       {current ? <JobPanel job={current} t={t} onRetry={() => on.retry(current)} onDismiss={() => on.dismiss(current)} onStop={on.stopJob ? () => on.stopJob!(current) : undefined} onCheck={on.checkJob ? () => on.checkJob!(current) : undefined} /> : s.state === 'busy' && s.op ? <OpPanel store={s} t={t} /> : null}
 
-      <StoreFacts s={s} stats={stats.data} unread={!stats.data && !!stats.error} projects={projects.data?.projects} t={t}
-        check={<DoctorAction api={api} t={doctorT} target="store.integrity" name={s.name} label={doctorT('checkIntegrity')} />} />
-
-      <section className={css.ssSection} aria-labelledby={`${ids}-projects`}>
-        <h2 className={css.ssSectionTitle} id={`${ids}-projects`}>{t('tabProjects')} <span className={css.ssCount}>{projectCount}</span></h2>
-        {s.projects.length ? <StoreProjectRows s={s} projects={projects.data?.projects} mounts={mounts} t={t} now={now} onOpen={go} />
-          : <Card className={css.panel}><p className={css.muted}>{t('noProjects')}</p></Card>}
-      </section>
-
-      <div className={css.ssColumns}>
-        <StoreMachine s={s} fleet={fleet} mounts={mounts} t={t} onOpen={go} onMove={on.move} onOpenMachine={on.openMachine} />
-        <StoreActivity api={api} s={s} t={t} now={now} tick={tick} />
+      <TabBar label={t('storeTabs')} active={shown} onSelect={(key) => setTab(key as StoreTab)} tabs={tabs} className={css.stTabs}
+        actions={shown === 'activity' ? <AllInLogs api={api} s={s} t={t} /> : undefined} />
+      <div className={css.stPanel} role="tabpanel" id={`${ids}-${shown}-panel`} aria-labelledby={`${ids}-${shown}`}>
+        {shown === 'projects' ? (s.projects.length ? <StoreProjectRows s={s} projects={projects.data?.projects} mounts={mounts} t={t} now={now} onOpen={go} />
+          : <p className={css.stEmpty}>{t('noProjects')}</p>)
+          : shown === 'sandboxes' ? <StoreSandboxes mounts={mounts} t={t} onOpen={go} />
+            : shown === 'activity' ? <StoreActivity api={api} s={s} t={t} now={now} tick={tick} />
+              : <PgMachinesPanel s={s} view={view} t={t} on={on} checking={checking} sandboxes={fleet ? fleet.sandboxes : undefined} />}
       </div>
-      {pg ? <PgMachinesPanel s={s} view={view} t={t} on={on} checking={checking} sandboxes={fleet ? fleet.sandboxes : undefined} /> : null}
-    </>
+    </section>
   )
 }

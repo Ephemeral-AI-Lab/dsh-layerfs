@@ -1,27 +1,24 @@
 /**
- * A Store page's sections under its head (Store page design, 2026-12-11):
- * the facts strip (Size, History, Health in one card), the Projects table
- * (where each is open, its last change), and two columns: Machine (where the
- * Store lives, Move to…, the Sandboxes using it; a PostgreSQL Store's server)
- * and Activity (its newest calls from the call log, All in Logs).
+ * A Store page's parts, in the machine page's shape (Store page, 2026-12-11):
+ * the head row's facts (Size, History, Health), then the tabs' panels:
+ * Projects (where each is open, its last change, its size), Sandboxes (who
+ * holds the Store now) and Activity (the calls that wrote it, All in Logs).
  */
 import { useMemo, type ReactNode } from 'react'
-import { Button, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { bytes } from '../files/format.ts'
 import { openLogs } from '../logs/request.ts'
 import { operationWords } from '../logs/format.ts'
-import { MachineGlyph } from '../machines/icons.tsx'
-import type { AvailableView, MachineSandbox } from '../machines/model.ts'
+import type { MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
-import { Card, StateChip } from '../ui/index.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import ptCss from './ProjectTable.module.css'
 import { useQuery } from '../ui/use-query.ts'
 import type { LogsListAnswer } from '../../shared/logs.ts'
 import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
-import { formatWords, storeStateWords, storeTone } from './model.ts'
+import { formatWords } from './model.ts'
 import { commitTotal, fileParts, type StoreProject, type StoreStats } from './store-page.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
@@ -52,39 +49,43 @@ export const dotOf = (tone: string): 'done' | 'error' | 'warning' | 'ongoing' | 
 
 const PART = { stored: 'ssPartData', metadata: 'spPartMetadata', free: 'spPartFree' } as const
 
-/** Size, History and Health in one card, split by hairlines. */
-export function StoreFacts({ s, stats, unread, projects, t, check }: {
-  s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT, check: ReactNode
+/**
+ * The head row's facts, as the machine page shows CPU, memory and disk:
+ * Size (with what fills it), History, Health (the format and Check integrity).
+ */
+export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
+  s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT, free: number | null, onCheck: () => void
 }): ReactNode {
   const stored = typeof stats?.stored_bytes === 'number' ? stats.stored_bytes : null
   const parts = fileParts(stats)?.filter((p) => p.bytes > 0) ?? []
   const commits = projects ? commitTotal(projects).commits : null
   const branches = projects?.reduce((a, p) => a + (p.totals?.branches ?? 0), 0) ?? null
-  const count = s.projectsCount ?? s.projects.length
   const fw = formatWords(s.format, t)
+  const count = s.projectsCount ?? s.projects.length
   return (
-    <Card className={css.ssStrip} data-store-facts={s.name}>
-      <div className={css.ssCol} data-ss="size">
-        <span className={css.ssLabel}>{t('ssSize')}</span>
-        <strong className={css.ssValue}>{stored != null ? bytes(stored) : unread ? t('ssNotRead') : '—'}</strong>
+    <span className={css.stMetrics} data-store-facts={s.name}>
+      <span className={css.stMetric} data-ss="size" title={parts.map((p) => `${t(PART[p.key])} ${bytes(p.bytes)}`).join(' · ') || undefined}>
+        <span className={css.stLabel}>{t('ssSize')}</span>
         {parts.length ? <span className={css.ssBar} aria-hidden="true">{parts.map((p) => <i key={p.key} data-part={p.key} style={{ flexGrow: Math.max(p.share, 0.02) }} />)}</span> : null}
-        {parts.length ? <span className={css.ssSub}>{parts.map((p) => `${t(PART[p.key])} ${bytes(p.bytes)}`).join(' · ')}</span> : null}
-      </div>
-      <div className={css.ssCol} data-ss="history">
-        <span className={css.ssLabel}>{t('ssHistory')}</span>
-        <strong className={css.ssValue}>{commits != null ? t(commits === 1 ? 'spCommitsTotalOne' : 'spCommitsTotal', { n: commits.toLocaleString() }) : '—'}</strong>
-        <span className={css.ssSub}>{[
+        <span>{stored != null ? bytes(stored) : unread ? t('ssNotRead') : '—'}</span>
+      </span>
+      {free != null ? (
+        <span className={css.stMetric} data-ss="free"><span className={css.stLabel}>{t('ssDisk')}</span><span>{t('ssFree', { size: bytes(free) })}</span></span>
+      ) : null}
+      <span className={css.stMetric} data-ss="history">
+        <span className={css.stLabel}>{t('ssHistory')}</span>
+        <span>{[
+          commits != null ? t(commits === 1 ? 'spCommitsTotalOne' : 'spCommitsTotal', { n: commits.toLocaleString() }) : null,
           t(count === 1 ? 'ssProjectsOne' : 'ssProjectsN', { n: String(count) }),
           branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: branches.toLocaleString() }) : null,
         ].filter(Boolean).join(' · ')}</span>
-      </div>
-      <div className={css.ssCol} data-ss="health">
-        <span className={css.ssLabel}>{t('spHealthTitle')}</span>
-        <span><StateChip tone={storeTone(s.state, s.blockedBy)} dot label={storeStateWords(s.state, t)} /></span>
-        {fw ? <span className={css.ssSub}>{`${t('factFormat')} ${fw}`}</span> : null}
-        <span className={css.ssCheck}>{check}</span>
-      </div>
-    </Card>
+      </span>
+      <span className={css.stMetric} data-ss="health">
+        <span className={css.stLabel}>{t('spHealthTitle')}</span>
+        {fw ? <span>{`${t('factFormat')} ${fw}`}</span> : null}
+        <button type="button" className={css.stCheck} onClick={onCheck} data-store-check>{t('ssCheckIntegrity')}</button>
+      </span>
+    </span>
   )
 }
 
@@ -122,8 +123,8 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
               ) : <span className={css.ssSub}>{t('ssNoWorkspace')}</span>}
             </span>
             <span role="cell" className={css.ssSub}>{last}</span>
-            <span role="cell">{p?.totals ? bytes(p.totals.stored) : '—'}</span>
-            <button type="button" className={css.spGo} aria-label={t('openStore', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>
+            <span role="cell" className={css.spNum}>{p?.totals ? bytes(p.totals.stored) : '—'}</span>
+            <button type="button" className={css.spGo} aria-label={t('ssOpenProject', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>
               <IconChevronRightOutlineRegular size={14} />
             </button>
           </div>
@@ -133,70 +134,61 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
   )
 }
 
-/** Where the Store lives: its machine, Move to…, the Sandboxes using it. A PostgreSQL Store: its server. */
-export function StoreMachine({ s, fleet, mounts, t, onOpen, onMove, onOpenMachine }: {
-  s: StoreRow, fleet: AvailableView | null, mounts: Map<string, ProjectMount[]>, t: StorageT
-  onOpen: (id: TabId) => void, onMove: () => void, onOpenMachine: (name: string) => void
-}): ReactNode {
-  const pg = s.kind === 'postgresql'
-  const m = !pg && s.machine ? fleet?.machines.find((x) => x.name === s.machine) : undefined
-  const free = m ? fleet?.live?.[m.name]?.freeDisk : null
-  const using = new Map<string, { b: MachineSandbox, ws: string[] }>()
-  for (const list of mounts.values()) for (const x of list) {
-    const at = using.get(x.sandbox.name)
-    if (at) at.ws.push(x.name); else using.set(x.sandbox.name, { b: x.sandbox, ws: [x.name] })
-  }
+/** The Sandboxes using the Store: each with its machine and the Workspaces of the Store's projects in it. */
+export function StoreSandboxes({ mounts, t, onOpen }: { mounts: Map<string, ProjectMount[]>, t: StorageT, onOpen: (id: TabId) => void }): ReactNode {
+  const using = sandboxesUsing(mounts)
+  if (!using.length) return <p className={css.stEmpty}>{t('spInUseNone')}</p>
   return (
-    <Card className={css.ssPanel} data-store-machine={s.machine ?? ''}>
-      <h3 className={css.ssPanelTitle}>{pg ? t('factServer') : t('ssMachine')}</h3>
-      {pg ? (
-        <span className={css.ssMono}>{s.postgresql?.target ?? '—'}</span>
-      ) : (
-        <div className={css.ssMachineRow}>
-          <span className={css.ssTile}><MachineGlyph platform={m?.platform ?? 'docker'} size={18} /></span>
-          <span className={css.ssMachineText}>
-            {s.machine ? <button type="button" className={css.ssLink} onClick={() => onOpenMachine(s.machine!)}>{s.machine}</button> : '—'}
-            <span className={css.ssSub}>{[m?.platform, m?.state, free != null ? t('ssFree', { size: bytes(free) }) : null].filter(Boolean).join(' · ')}</span>
+    <ul className={css.stList} data-store-sandboxes>
+      {using.map(({ b, ws }) => (
+        <li key={b.name} className={css.stRow} data-store-used-by={b.name}>
+          <span className={css.stRowMain}>
+            <button type="button" className={css.ssLink} onClick={() => onOpen(`sandbox:${b.machine ?? ''}/${b.name}` as TabId)}>{b.name}</button>
+            <span className={css.ssSub}>{[b.machine, t(ws.length === 1 ? 'ssWorkspacesOne' : 'ssWorkspacesN', { n: String(ws.length) })].filter(Boolean).join(' · ')}</span>
           </span>
-          <Button variant="outline" size="sm" onClick={onMove} data-store-move>{t('ssMoveTo')}</Button>
-        </div>
-      )}
-      <hr className={css.ssRule} />
-      {using.size ? (
-        <ul className={css.ssList}>
-          {[...using.values()].map(({ b, ws }) => (
-            <li key={b.name}>
-              <span className={css.ssSub}>{t('ssUsedBy')} </span>
-              <button type="button" className={css.ssLink} onClick={() => onOpen(`sandbox:${b.machine ?? ''}/${b.name}` as TabId)} data-store-used-by={b.name}>{b.name}</button>
-              <span className={css.ssSub}> · {t(ws.length === 1 ? 'ssWorkspacesOne' : 'ssWorkspacesN', { n: String(ws.length) })}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <span className={css.ssSub}>{t('spInUseNone')}</span>}
-    </Card>
+          <span className={css.stChips}>
+            {ws.map((w) => <span key={w.name} className={ptCss.runningPill}><i aria-hidden="true" />{[w.name, w.branch].filter(Boolean).join(' · ')}</span>)}
+          </span>
+          <button type="button" className={css.spGo} aria-label={t('ssOpenSandbox', { name: b.name })} onClick={() => onOpen(`sandbox:${b.machine ?? ''}/${b.name}` as TabId)}>
+            <IconChevronRightOutlineRegular size={14} />
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-/** The newest calls on this Store from the call log, in plain words, and All in Logs (filtered to it). */
+/** Each Sandbox holding one of the Store's projects, with those Workspaces. */
+export function sandboxesUsing(mounts: Map<string, ProjectMount[]>): { b: MachineSandbox, ws: ProjectMount[] }[] {
+  const using = new Map<string, { b: MachineSandbox, ws: ProjectMount[] }>()
+  for (const list of mounts.values()) for (const x of list) {
+    const at = using.get(x.sandbox.name)
+    if (at) at.ws.push(x); else using.set(x.sandbox.name, { b: x.sandbox, ws: [x] })
+  }
+  return [...using.values()]
+}
+
+/** The newest calls that wrote this Store, from the call log, in plain words. */
 export function StoreActivity({ api, s, t, now, tick }: { api: LayerfsApi, s: StoreRow, t: StorageT, now: number, tick: number }): ReactNode {
-  const read = useQuery(() => api.op<LogsListAnswer>('logs.list', { project: `${s.name}/`, writes: true, limit: 5 }), [api, s.name], { refresh: [tick], cache: `store-activity:${s.name}` })
-  const lines = useMemo(() => [...(read.data?.lines ?? [])].sort((a, b) => b.at - a.at).slice(0, 5), [read.data])
+  const read = useQuery(() => api.op<LogsListAnswer>('logs.list', { project: `${s.name}/`, writes: true, limit: 20 }), [api, s.name], { refresh: [tick], cache: `store-activity:${s.name}` })
+  const lines = useMemo(() => [...(read.data?.lines ?? [])].sort((a, b) => b.at - a.at).slice(0, 20), [read.data])
+  if (!lines.length) return <p className={css.stEmpty}>{read.data ? t('ssNoActivity') : read.error ? t('ssNotRead') : '…'}</p>
   return (
-    <Card className={css.ssPanel} data-store-activity={s.name}>
-      <div className={css.ssPanelHead}>
-        <h3 className={css.ssPanelTitle}>{t('ssActivity')}</h3>
-        <button type="button" className={css.ssLink} onClick={() => openLogs(api, { project: `${s.name}/` })} data-store-all-logs>{t('ssAllInLogs')}</button>
-      </div>
-      {lines.length ? (
-        <ul className={css.ssList}>
-          {lines.map((l, i) => (
-            <li key={`${l.at}-${i}`} className={css.ssActivityRow}>
-              <span>{operationWords(l.argv)}{l.outcome !== 'ok' ? <span className={css.ssBad}> · {l.outcome}</span> : null}</span>
-              <span className={css.ssSub}>{relative(l.at, now)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <span className={css.ssSub}>{read.data ? t('ssNoActivity') : read.error ? t('ssNotRead') : '…'}</span>}
-    </Card>
+    <ul className={css.stList} data-store-activity={s.name}>
+      {lines.map((l, i) => (
+        <li key={`${l.at}-${i}`} className={css.stRow}>
+          <span className={css.stRowMain}>
+            <span>{operationWords(l.argv)}{l.outcome !== 'ok' ? <span className={css.ssBad}> · {l.outcome}</span> : null}</span>
+            {l.caller ? <span className={css.ssSub}>{l.caller}</span> : null}
+          </span>
+          <span className={css.ssSub}>{relative(l.at, now)}</span>
+        </li>
+      ))}
+    </ul>
   )
+}
+
+/** All in Logs: the Logs page filtered to this Store. */
+export function AllInLogs({ api, s, t }: { api: LayerfsApi, s: StoreRow, t: StorageT }): ReactNode {
+  return <button type="button" className={css.stTabLink} onClick={() => openLogs(api, { project: `${s.name}/` })} data-store-all-logs>{t('ssAllInLogs')}</button>
 }
