@@ -234,7 +234,7 @@ export function sandboxInfo(s: any, workspaces: any[] | null = null, sessionOf?:
         state: typeof w.state === 'string' ? w.state : 'ready', op: opOf(w.op), ...companionsOf(w),
         // `sandbox get` names no Commit for a fork that has none of its own; its Layer is the base, as `workspace status` names it
         base: w.commit ?? w.base_layer ?? null, baseLayer: w.base_layer ?? null, headMovedSinceMount: w.branch_moved ?? null, pendingMerge: w.pending_merge ?? null,
-        mountedAt: msAt(w.mounted_at),
+        mountedAt: msAt(w.mounted_at), ...(typeof w.caller === 'string' && w.caller ? { caller: w.caller as string } : {}),
         ...runningOf(w), ...overlayBytesOf(perWorkspace.get(handle), !!stats), ...workspaceUsageOf(perWorkspace.get(handle), !!stats),
       }
     }),
@@ -932,7 +932,8 @@ export class Projects {
   /** One Sandbox with its Workspaces (sandbox.get). */
   async sandbox(name: string) {
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
-    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name)])
+    const callers = new Map<string, string>()
+    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name, callers)])
     const named = new Map([...records].filter((e): e is [string, string] => !!e[1]))
     // an earlier build's Sandbox: `sandbox get` asks it nothing (no daemons), its Workspace records remain
     const legacy = legacySandbox(record, [...records.keys()].filter((ws) => ws.startsWith(`${name}:`)).length)
@@ -943,6 +944,8 @@ export class Projects {
     let labels: Record<string, unknown> = {}
     if (tags.size) { try { labels = await this.host.labelTags?.([...tags].map(([tag, caller]) => ({ tag, caller }))) ?? {} } catch { /* a label is optional */ } }
     for (const w of info.workspaces) {
+      // who mounted it (workspace list names it, sandbox get does not)
+      if (!w.caller && callers.has(w.ws)) w.caller = callers.get(w.ws)!
       this.background?.strip(w)
       for (const r of w.running ?? []) {
         r.own = this.ownExec?.(w.ws, r.execId) ?? false
