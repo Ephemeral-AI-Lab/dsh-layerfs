@@ -65,8 +65,6 @@ const HISTORY_PAGES_KEPT = 512
 const HISTORY_WIDE_PAGE = 100
 /** Branch Commit counts kept per host (Projects.historyCounts). */
 const HISTORY_COUNTS_KEPT = 2048
-/** Own-line sets kept per pinned head (Projects.historyOwn). */
-const HISTORY_OWN_KEPT = 512
 /** Commits whose Branch is kept (`Projects.madeOn`). */
 const MADE_ON_KEPT = 20000
 /** How many of a Branch's newest Commits one `commit list` reads to name the authors of file history and blame rows. */
@@ -441,13 +439,6 @@ export class Projects {
   readonly historyCounts = new Map<string, { head: string, count: number }>()
   readonly counting = new Map<string, Promise<{ head: string | null, count: number }>>()
   /**
-   * `<project> <branch> <path> <at>` -> the Commits on the Branch's own line for
-   * that path at that pinned head, and the depth read (`covered`). Commits never
-   * move, so a provenance page read again names its own versions without walking
-   * the Branch again.
-   */
-  readonly historyOwn = new Map<string, { covered: number, own: Set<string> }>()
-  /**
    * `<project> <commit>` -> the Branch the Commit was made on (`commit get`
    * answers it; file history and blame do not). A Commit never moves, so the
    * answer is kept, the oldest dropped past {@link MADE_ON_KEPT}.
@@ -490,12 +481,11 @@ export class Projects {
    * the rest are asked once each (`commit get`, at most 4 at a time) and kept.
    * A Commit LayerFS cannot read answers null (the view names no Branch).
    */
-  private async branchesOf(project: string, ids: readonly string[], branch: string, own: ReadonlySet<string> = new Set()): Promise<Map<string, string | null>> {
+  private async branchesOf(project: string, ids: readonly string[], branch: string): Promise<Map<string, string | null>> {
     const out = new Map<string, string | null>()
     const ask: string[] = []
     for (const id of new Set(ids)) {
-      if (own.has(id)) out.set(id, branch)
-      else if (this.madeOn.has(`${project} ${id}`)) out.set(id, this.madeOn.get(`${project} ${id}`)!)
+      if (this.madeOn.has(`${project} ${id}`)) out.set(id, this.madeOn.get(`${project} ${id}`)!)
       else ask.push(id)
     }
     for (let i = 0; i < ask.length; i += 4) {
@@ -1328,7 +1318,11 @@ export class Projects {
    */
   async commitPage(project: string, branch: string, at: string | null, limit: number): Promise<{ items: any[], more: boolean }> {
     const page: any = await this.lfs.commit.list(project, branch, { limit, ...(at ? { at } : {}), detail: true })
-    for (const c of page?.items ?? []) this.keepCaller(project, c?.commit, c)
+    for (const c of page?.items ?? []) {
+      this.keepCaller(project, c?.commit, c)
+      // a `--detail` row names the Branch its Commit was made on: keep it for file history and blame
+      if (typeof c?.commit === 'string' && typeof c?.branch === 'string' && c.branch) keep(this.madeOn, `${project} ${c.commit}`, c.branch, MADE_ON_KEPT)
+    }
     return { items: (page?.items ?? []).map((c: any) => ({ ...c, id: c.commit })), more: !!page?.next_cursor }
   }
 
@@ -1379,8 +1373,9 @@ export class Projects {
       const messages = new Map<string, string | null>((Array.isArray(blame?.commits) ? blame.commits : []).map((c: any) => [String(c.commit), c.message ?? null]))
       const ranges: any[] = Array.isArray(blame?.ranges) ? blame.ranges : []
       const owners = ranges.map((r) => r.commit).filter(Boolean).map(String)
-      const madeOn = await this.branchesOf(project, owners, branch)
+      // callers first: their `commit list` also names the Branch of each Commit on this line
       const callers = await this.callersOf(project, owners, branch, at)
+      const madeOn = await this.branchesOf(project, owners, branch)
       const text: string = typeof window?.text === 'string' ? window.text : ''
       const rows = text === '' ? [] : text.replace(/\n$/, '').split('\n')
       const lines = rows.map((t, i) => {
@@ -1394,32 +1389,20 @@ export class Projects {
       const traversal = q.get('traversal') ?? 'provenance'
       const continuation = q.get('continuation')
       const page: any = await this.lfs.file.history(project, branch, path, { at, traversal, limit: pageSize, ...(continuation ? { cursor: continuation } : {}), detail: true })
-      const items: any[] = page?.items ?? []
-      // A provenance page also lists Commits made on the Branches the path came from: the same
-      // page on this Branch's own line says which are its own, `commit get` names the others.
-      // That own line never changes at a pinned head, so it is walked once per head and kept:
-      // reading the same page again (a remount, a page back) asks one `file.history`.
-      let own: Set<string>
-      if (traversal === 'branch') own = new Set(items.map((r) => String(r.commit)))
-      else {
-        const needed = continuation ? 1000 : pageSize
-        const ownKey = JSON.stringify([project, branch, path, at])
-        const kept = this.historyOwn.get(ownKey)
-        if (kept && kept.covered >= needed) own = kept.own
-        else if (!items.length) own = new Set()
-        else {
-          const line: any = await this.lfs.file.history(project, branch, path, { at, traversal: 'branch', limit: needed }).catch(() => null)
-          own = new Set((line?.items ?? []).map((r: any) => String(r.commit)))
-          // A refusal (null) says nothing about the own line: only a page is kept, at the depth read.
-          if (line) {
-            this.historyOwn.set(ownKey, { covered: needed, own })
-            if (this.historyOwn.size > HISTORY_OWN_KEPT) this.historyOwn.delete(this.historyOwn.keys().next().value!)
-          }
-        }
-      }
-      // a Commit's parent is on its Branch (a Branch's first Commit has none)
-      const madeOn = await this.branchesOf(project, items.map((r) => String(r.commit)), branch, own)
-      const callers = await this.callersOf(project, items.map((r) => String(r.commit)), branch, at)
+      const listed: any[] = page?.items ?? []
+      // Who made each version first: that `commit list` of the Branch (--detail) also names the
+      // Branch each of its Commits was made on, so `branchesOf` asks `commit get` only for versions
+      // from other lines (a provenance page follows a copy or move into them). Both answers are kept.
+      const callers = await this.callersOf(project, listed.map((r) => String(r.commit)), branch, at)
+      const madeOn = await this.branchesOf(project, listed.map((r) => String(r.commit)), branch)
+      // LayerFS's `branch` traversal still lists the Commits before the fork (they are this Branch's
+      // past too): "other branches" off keeps only the versions made on this Branch itself. A Commit
+      // whose Branch LayerFS could not name stays listed.
+      // That traversal walks this Branch's own line newest first, so the first version made on another
+      // Branch is the fork: everything older is before it, and there is no further page to read.
+      const elsewhere = (r: any) => { const on = madeOn.get(String(r.commit)); return on != null && on !== branch }
+      const items = traversal === 'branch' ? listed.filter((r) => !elsewhere(r)) : listed
+      const ended = traversal === 'branch' && listed.some(elsewhere)
       return {
         items: items.map((r: any) => {
           const on = madeOn.get(String(r.commit))
@@ -1429,7 +1412,7 @@ export class Projects {
             changes: { content: r.content ?? undefined, metadata: r.metadata ?? undefined, identity: r.identity ?? undefined },
           }
         }),
-        has_more: !!page?.next_cursor, continuation: page?.next_cursor ?? null,
+        has_more: !ended && !!page?.next_cursor, continuation: ended ? null : page?.next_cursor ?? null,
       }
     }
     if (kind === 'compare' || kind === 'attribution') {

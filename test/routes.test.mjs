@@ -819,32 +819,34 @@ test('live: a Sandbox, a forked side Branch mounted in it, its status, unmount a
   assert.equal(gone.status, 404, JSON.stringify(gone.body))
 })
 
-test('file history: a provenance page walks the Branch\'s own line once per pinned head, then keeps it', async () => {
+test('file history: one commit list names each version\'s Branch and caller, then both are kept', async () => {
   const pin = (c) => c.repeat(66)
-  const own = [{ commit: 'c3', parent: 'c2', change: 'modified', message: 'three' }, { commit: 'c2', parent: null, change: 'modified', message: 'two' }]
-  const other = [{ commit: 'm1', parent: 'm0', change: 'added', message: 'one' }]
+  // LayerFS lists the Commits before the fork in both traversals: c3 on feat, c2 and m1 before it
+  const rows = [{ commit: 'c3', parent: 'c2', change: 'modified', message: 'three' }, { commit: 'c2', parent: 'm1', change: 'modified', message: 'two' }, { commit: 'm1', parent: null, change: 'added', message: 'one' }]
   const impl = {
     ...base,
     branch: { get: async () => ({ commit: pin('f') }) },
-    // provenance: two of feat's own Commits and one made on main before the fork
-    file: { history: async (_project, _branch, _path, o) => (o.traversal === 'branch' ? { items: own } : { items: [...own, ...other] }) },
+    file: { history: async () => ({ items: rows }) },
     commit: {
-      get: async (_project, id) => ({ m1: { branch: 'main', caller: 'dsh-admin' }, c3: { branch: 'feat' }, c2: { branch: 'feat' } })[id] ?? {},
-      list: async () => ({ items: [{ commit: 'c3', caller: 'dsh_a' }, { commit: 'c2', caller: null }] }),
+      get: async (_project, id) => ({ m1: { branch: 'main', caller: 'dsh-admin' } })[id] ?? {},
+      // the line's newest Commits, each with the Branch it was made on (`--detail`); m1 is older than the page
+      list: async () => ({ items: [{ commit: 'c3', caller: 'dsh_a', branch: 'feat' }, { commit: 'c2', caller: null, branch: 'sess' }] }),
     },
   }
   const { http, calls, root } = fakeGroups(impl)
-  const path = `/api/projects/${encodeURIComponent('s1/p')}/file-query?branch=feat&path=%2Fa.txt&kind=revisions`
+  const path = (traversal) => `/api/projects/${encodeURIComponent('s1/p')}/file-query?branch=feat&path=%2Fa.txt&kind=revisions${traversal ? `&traversal=${traversal}` : ''}`
   try {
-    const first = await http('GET', path)
+    const first = await http('GET', path())
     assert.equal(first.status, 200, JSON.stringify(first.body))
-    assert.deepEqual(first.body.items.map((r) => [r.ref.id, r.ref.branch, r.message, r.caller]), [['c3', 'feat', 'three', 'dsh_a'], ['c2', 'feat', 'two', null], ['m1', 'main', 'one', 'dsh-admin']])
+    assert.deepEqual(first.body.items.map((r) => [r.ref.id, r.ref.branch, r.message, r.caller]), [['c3', 'feat', 'three', 'dsh_a'], ['c2', 'sess', 'two', null], ['m1', 'main', 'one', 'dsh-admin']])
     assert.deepEqual([first.body.has_more, first.body.continuation], [false, null])
-    assert.deepEqual(calls, ['branch.get', 'file.history', 'file.history', 'commit.get', 'commit.list'], 'the page, its own line, the one version saved elsewhere, and the own line\'s callers')
+    assert.deepEqual(calls, ['branch.get', 'file.history', 'commit.list', 'commit.get'], 'the page, the line\'s callers and Branches, and the one version older than that list')
     calls.length = 0
-    const again = await http('GET', path)
+    const again = await http('GET', path())
     assert.deepEqual(again.body, first.body, 'the same rows in the same order')
-    assert.deepEqual(calls, ['branch.get', 'file.history'], 'the own line of this pinned head is kept, so the history is walked once')
+    assert.deepEqual(calls, ['branch.get', 'file.history'], 'Branches and callers are kept')
+    const own = await http('GET', path('branch'))
+    assert.deepEqual(own.body.items.map((r) => r.ref.id), ['c3'], 'other branches off: only the versions made on feat')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
