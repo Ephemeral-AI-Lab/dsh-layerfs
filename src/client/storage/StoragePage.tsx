@@ -353,7 +353,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       run: () => api.call('DELETE', `/api/stores/${enc(s.name)}?confirm=${enc(s.name)}`).then(() => { closeStore(s.name); say(t('toastStoreRemoved', { name: s.name })) }),
     }),
     disconnect: () => setDialog({
-      kind: 'confirm', title: t('confirmTitlePg', { name: s.name }), body: t('pgDisconnectBody', { n: s.projectsCount ?? s.projects.length }), action: t('disconnectAction'),
+      kind: 'confirm', title: t('confirmTitlePg', { name: s.name }), body: t((s.projectsCount ?? s.projects.length) === 1 ? 'pgDisconnectBodyOne' : 'pgDisconnectBody', { n: s.projectsCount ?? s.projects.length }), action: t('disconnectAction'),
       run: () => api.call('POST', `/api/stores/${enc(s.name)}/disconnect`).then(() => { closeStore(s.name); say(t('toastStoreDisconnected', { name: s.name })) }),
     }),
     start: () => act(() => api.call('POST', `/api/machines/${enc(s.machine ?? '')}/start`)),

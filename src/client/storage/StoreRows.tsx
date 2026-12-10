@@ -384,7 +384,7 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
           )
         })}
       </ul>
-      {more && onMore ? <button type="button" className={css.link} onClick={onMore}>{t('rowMoreMachines', { n: more })}</button> : null}
+      {more && onMore ? <button type="button" className={css.link} onClick={onMore}>{t(more === 1 ? 'rowMoreMachinesOne' : 'rowMoreMachines', { n: more })}</button> : null}
     </>
   )
 }
@@ -478,7 +478,7 @@ export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boole
     ? <Button variant="outline" size="sm" disabled={upgradeBlocked !== null} title={upgradeBlocked ?? undefined} onClick={on.upgrade} data-store-upgrade={s.name}>{t('upgradeStore')}</Button>
     : null
   const usedBy: PeekFact = {
-    label: t('ptSandboxes'), value: users.length ? t('pkUsedBy', { n: users.length }) : t('pkUsedByNone'),
+    label: t('ptSandboxes'), value: users.length ? t(users.length === 1 ? 'pkUsedByOne' : 'pkUsedBy', { n: users.length }) : t('pkUsedByNone'),
     aside: usersRunning ? t('spRunningN', { n: String(usersRunning) }) : undefined,
   }
   // Compact… (it confirms first): LayerFS compacts the Store where it lives; the button says why it waits

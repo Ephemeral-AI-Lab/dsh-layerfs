@@ -361,3 +361,12 @@ test('87: Lima\'s mark is the "L" cut out of a tile in its blue, not a bare lett
   assert.equal(lima.match(/path: '([^']+)'/)[1].match(/[Mm]/g).length, 2)
   assert.match(icons, /fillRule=\{icon\.evenodd \? 'evenodd' : undefined\}/)
 })
+
+test('38: counts in the stores area have a form for one (no "1 merges", "+1 machines", "1 projects will")', () => {
+  const uses = (file, one, many) => assert.match(src(file), new RegExp(`=== 1 \\? '${one}' : '${many}'`), `${file}: ${many}`)
+  uses('src/client/storage/ProjectTable.tsx', 'pkMergesOne', 'pkMergesN')
+  uses('src/client/storage/StoreRows.tsx', 'pkUsedByOne', 'pkUsedBy')
+  uses('src/client/storage/StoreRows.tsx', 'rowMoreMachinesOne', 'rowMoreMachines')
+  uses('src/client/storage/StoragePage.tsx', 'pgDisconnectBodyOne', 'pgDisconnectBody')
+  uses('src/client/storage/ProjectStorage.tsx', 'psSavesOne', 'psSavesN')
+})

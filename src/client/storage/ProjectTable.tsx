@@ -677,7 +677,7 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
       open={{ label: t('ovOpen'), onClick: openProject }}>
       {trouble ? <PeekNote tone={trouble.state === 'error' ? 'danger' : 'warning'}>{trouble.reason}</PeekNote> : null}
       <PeekStats items={[
-        { label: t('pkCommits'), value: figure(commitsOf(totals)), title: totals?.merges ? t('pkMergesN', { n: totals.merges.toLocaleString() }) : undefined },
+        { label: t('pkCommits'), value: figure(commitsOf(totals)), title: totals?.merges ? t(totals.merges === 1 ? 'pkMergesOne' : 'pkMergesN', { n: totals.merges.toLocaleString() }) : undefined },
         { label: t('pkBranches'), value: figure(totals?.branches) },
         { label: t('ptFiles'), value: unread ? '—' : filesNumber(p.files) ?? '—' },
         { label: t('spColSize'), value: sizeText ?? '—', title: t('ovSizeFilesTitle') },
