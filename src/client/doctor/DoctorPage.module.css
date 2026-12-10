@@ -173,17 +173,16 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 24px 20px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 24px 24px 8px;
 }
 .headMain { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .headTitle { display: flex; align-items: center; gap: 12px; }
 .headTitle svg { color: var(--dsw-alias-label-secondary); }
 .title {
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .headFacts { font-size: 14px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
@@ -213,7 +212,6 @@
 }
 
 /* ---------- rows ---------- */
-.rowWrap + .rowWrap .row { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 
 .row {
   display: grid;
@@ -301,7 +299,6 @@
 
 /* ---------- Home's problems ---------- */
 .problem { padding: 12px 24px; }
-.problem + .problem { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 .path { font-size: 14px; color: var(--dsw-alias-label-tertiary); }
 .sep { color: var(--dsw-alias-label-tertiary); }
 .problemLine { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }

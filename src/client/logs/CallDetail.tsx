@@ -13,7 +13,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
 import { dshCallerTree, OUTPUT_MAX, parseDshCaller, type CallLabel, type CallOutput, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
-import { Card, Fact, Facts, LinkButton, Notice, Refusal, toneScope, type RefusalLabels } from '../ui/index.tsx'
+import { LinkButton, Notice, Refusal, toneScope, type RefusalLabels } from '../ui/index.tsx'
 import { absoluteTime, commandParts, duration, jsonText, operationWords, readable } from './format.ts'
 import { CommandWords } from './Command.tsx'
 import type { LogsT } from './locale.ts'
@@ -139,34 +139,33 @@ function DetailBody({ api, t, line, labels, onCalls, cause, repeats = 0, onClose
 
       <section className={css.detailSection} aria-label={t('secFacts')}>
         <h3 className={css.sectionTitle}>{t('secFacts')}</h3>
-        <Card>
-          <Facts label={t('secFacts')}>
-            <Fact label={t('factStarted')}>{absoluteTime(line.at)}</Fact>
-            <Fact label={t('factDuration')}>{line.ms >= 1000 ? `${duration(line.ms, t)} (${t('durMs', { n: line.ms })})` : duration(line.ms, t)}</Fact>
-            <Fact label={t('factClient')} mono>{line.client}</Fact>
-            <Fact label={t('factCaller')} mono>{line.caller}</Fact>
-            <Fact label={t('factOutcome')}><OutcomeBadge outcome={line.outcome} t={t} /></Fact>
-            <Fact label={t('factKind')} mono>{line.kind}</Fact>
-            <Fact label={t('factVersion')}>
-              {version && (
-                <span className={css.factValue}>
-                  <span className={css.muted}>{versionWord(line, t)}</span>
-                  <code className={css.fullHex}>{version}</code>
-                  <CopyButton text={version} t={t} label={t('copyVersion')} />
-                </span>
-              )}
-            </Fact>
-            <Fact label={t('factTag')}>
-              {line.tag && (
-                <span className={css.factValue}>
-                  <code className={css.fullHex}>{line.tag}</code>
-                  <CopyButton text={line.tag} t={t} label={t('copyTag')} />
-                </span>
-              )}
-            </Fact>
-            <Fact label={t('factSession')}>{line.dsh && <SessionFact t={t} label={line.dsh} />}</Fact>
-          </Facts>
-        </Card>
+        {/* label/value pairs, no card and no rules; a fact with no value is left out */}
+        <dl className={css.facts} aria-label={t('secFacts')}>
+          <DetailFact label={t('factStarted')}>{absoluteTime(line.at)}</DetailFact>
+          <DetailFact label={t('factDuration')}>{line.ms >= 1000 ? `${duration(line.ms, t)} (${t('durMs', { n: line.ms })})` : duration(line.ms, t)}</DetailFact>
+          <DetailFact label={t('factClient')} mono>{line.client}</DetailFact>
+          <DetailFact label={t('factCaller')} mono>{line.caller}</DetailFact>
+          <DetailFact label={t('factOutcome')}><OutcomeBadge outcome={line.outcome} t={t} /></DetailFact>
+          <DetailFact label={t('factKind')} mono>{line.kind}</DetailFact>
+          <DetailFact label={t('factVersion')}>
+            {version && (
+              <span className={css.factValue}>
+                <span className={css.muted}>{versionWord(line, t)}</span>
+                <code className={css.fullHex}>{version}</code>
+                <CopyButton text={version} t={t} label={t('copyVersion')} />
+              </span>
+            )}
+          </DetailFact>
+          <DetailFact label={t('factTag')}>
+            {line.tag && (
+              <span className={css.factValue}>
+                <code className={css.fullHex}>{line.tag}</code>
+                <CopyButton text={line.tag} t={t} label={t('copyTag')} />
+              </span>
+            )}
+          </DetailFact>
+          <DetailFact label={t('factSession')}>{line.dsh && <SessionFact t={t} label={line.dsh} />}</DetailFact>
+        </dl>
         {line.dsh && <SessionActions api={api} t={t} line={line} label={line.dsh} onCalls={onCalls} />}
       </section>
 
@@ -174,6 +173,17 @@ function DetailBody({ api, t, line, labels, onCalls, cause, repeats = 0, onClose
         <h3 className={css.sectionTitle}>{t('secOutput')}</h3>
         <OutputSection api={api} t={t} line={line} labels={labels} />
       </section>
+    </div>
+  )
+}
+
+/** One fact as a label and its value; nothing at all when the value is empty. */
+function DetailFact({ label, mono, children }: { label: string, mono?: boolean, children?: ReactNode }): ReactNode {
+  if (children === null || children === undefined || children === '' || children === false) return null
+  return (
+    <div className={css.fact}>
+      <dt>{label}</dt>
+      <dd className={clsx(mono && css.mono)}>{children}</dd>
     </div>
   )
 }
@@ -270,10 +280,7 @@ function OutputSection({ api, t, line, labels }: { api: LayerfsApi, t: LogsT, li
 
 function OutputMissing({ t }: { t: LogsT }): ReactNode {
   return (
-    <div className={css.outputMissing}>
-      <p className={css.outputMissingTitle}>{t('outputMissingTitle')}</p>
-      <p className={css.note}>{t('outputMissing')}</p>
-    </div>
+    <p className={css.outputMissing} title={t('outputMissing')}>{t('outputMissingTitle')}</p>
   )
 }
 

@@ -11,9 +11,6 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
 }
 
 .cardIcon {
@@ -202,9 +199,7 @@
 .inline {
   flex-basis: 100%;
   min-width: 0;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: 12px;
 }
 
 /* ---------- Home row cell ---------- */
@@ -263,8 +258,6 @@
   height: 28px;
   padding: 4px;
   border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;

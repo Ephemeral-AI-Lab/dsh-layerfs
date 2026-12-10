@@ -50,13 +50,11 @@
   font-size: 12px;
 }
 
+/* The session's Branch as a dot and a word, no box. */
 .branchChip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-secondary);
 }
 

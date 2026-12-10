@@ -88,9 +88,10 @@ test('home: a shared panel inset below the hero and a phone hero inset', () => {
   assert.match(block(overview, '.section'), /gap:\s*var\(--ov-tab-gap\)/)
   assert.match(block(overview, '.section'), /margin-block-start:\s*calc\(var\(--ov-panel-inset\) - var\(--lfs-section-gap\)\)/)
   const hero = src('storage/HomeHero.module.css')
-  assert.match(block(hero, '@media (max-width: 480px)'), /padding:\s*var\(--lfs-space-4, 16px\)/)
+  // no hero card (design spec 2026-12-11): the problem line lines up with the table's first column
+  assert.match(block(hero, '.status {'), /padding-inline:\s*var\(--lfs-list-inset, 24px\)/)
   const touch = hero.slice(hero.indexOf(coarse))
-  assert.match(touch, /\.tools,\s*\.actions\s*\{\s*gap:\s*var\(--lfs-gap-control, 8px\)/)
+  assert.match(touch, /\.actions\s*\{\s*gap:\s*var\(--lfs-gap-control, 8px\)/)
 })
 
 test('sidebars and call sheet: coarse switches are thumb targets; the call-sheet nav is 8 px', () => {
@@ -111,13 +112,13 @@ test('text floor: our 11 px labels read at 12 px (DSH chrome excluded)', () => {
 test('home: the phone tab row keeps the control gap to its actions', () => {
   const css = src('storage/HomeHero.module.css')
   const phone = css.slice(css.indexOf('@media (max-width: 640px)'))
-  // The tab's -0.5 px margin eats half a pixel of the row gap; coarse still gets 8.
-  assert.match(block(phone, '.toolbar'), /row-gap:\s*calc\(var\(--lfs-gap-control, 8px\) \+ 0\.5px\)/)
+  // on the 4 px grid (design spec 2026-12-11): no half-pixel compensation
+  assert.match(block(phone, '.toolbar'), /row-gap:\s*var\(--lfs-gap-control, 8px\)/)
 })
 
 test('history: the branch finder and Refresh are separate controls', () => {
   const css = src('files/History.module.css')
-  assert.match(block(css, '.dock {'), /gap:\s*max\(6px, var\(--lfs-gap-control, 6px\)\)/)
+  assert.match(block(css, '.dock {'), /gap:\s*var\(--lfs-gap-control, 8px\)/)
   assert.match(block(css, '.dock .mapControls {'), /gap:\s*var\(--lfs-gap-control, 4px\)/)
 })
 

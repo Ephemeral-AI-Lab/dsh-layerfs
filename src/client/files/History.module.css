@@ -15,58 +15,21 @@
   font-size: 14px;
 }
 
-/* ---------- toolbar ---------- */
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  min-height: 38px;
-  padding: 4px 8px 4px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-bottom: 0;
-  border-radius: var(--lf-radius-card) var(--lf-radius-card) 0 0;
-  background: var(--dsw-alias-bg-layer-1);
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.title > svg {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.title strong {
-  font-weight: 500;
-}
-
-.mainSummary {
-  margin-left: 4px;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.mainSummary > span {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
 .count {
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
 
-.actions {
+/* ---------- the toolbar: the key on the left, the controls on the right ---------- */
+
+.bar {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 0 0 16px;
 }
 
 /* ---------- stage and canvas ---------- */
@@ -77,7 +40,7 @@
   flex: none;
   /* The read-only start row is a card in the column, so it keeps the 16 px
      card inset on all edges instead of touching the column's content box. */
-  padding: var(--lfs-space-4, 16px) var(--lfs-space-4, 16px) 8px;
+  padding: 0 0 16px;
 }
 
 .forkBaseRow {
@@ -151,30 +114,33 @@
 .stage {
   position: relative;
   display: flex;
-  flex: 1;
+  /* as tall as the tree, not the page: no empty band under it */
+  flex: 0 1 auto;
   min-width: 0;
-  min-height: 0;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
+  min-height: 160px;
   overflow: hidden;
   background: var(--dsw-alias-bg-base);
 }
 
+/* The tree and, once a version is picked, its details beside it, split by whitespace. */
 .map {
   position: relative;
   display: flex;
   flex: 1;
-  flex-direction: column;
+  align-items: flex-start;
+  gap: 32px;
   min-width: 0;
   min-height: 0;
 }
 
-/* The tree: time-free, one step per checkpoint. The camera pans, and zoom stretches the axis only. */
+/* The tree: time-free, one step per checkpoint. The camera pans, and zoom stretches the axis only.
+   Its height (inline) fits its lanes; a shorter page squeezes it. */
 .graph {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+  max-height: 100%;
   overflow: hidden;
   overscroll-behavior: contain;
   touch-action: none;
@@ -219,19 +185,19 @@
 
 .mainLine {
   fill: none;
-  stroke: var(--lf-tone-success-dot);
+  stroke: var(--lf-tone-info-dot);
   stroke-width: 5;
   stroke-linecap: round;
 }
 
 .layerBand {
-  fill: var(--lf-tone-success-dot);
+  fill: var(--lf-tone-info-dot);
   stroke: var(--dsw-alias-bg-base);
   stroke-width: 1;
 }
 
 .layerLabel {
-  fill: var(--lf-tone-success-fg);
+  fill: var(--lf-tone-info-fg);
   font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
   font-weight: 600;
@@ -373,9 +339,9 @@
   z-index: 2;
   max-width: 320px;
   padding: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
   pointer-events: none;
@@ -415,17 +381,14 @@
   pointer-events: none;
 }
 
-/* The controls share one corner of the tree, so nothing takes a row above it. */
+/* The controls sit at the toolbar's right end, plain icon buttons with no track or shadow. */
 .dock {
-  position: absolute;
-  z-index: 3;
-  right: 8px;
-  bottom: 6px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  /* Its controls are separate (not one segmented group): a finger gets the
-     coarse control gap, a mouse the deliberate 6 px. */
-  gap: max(6px, var(--lfs-gap-control, 6px));
+  justify-content: flex-end;
+  /* separate controls: a finger gets the coarse control gap, a mouse 8 px */
+  gap: var(--lfs-gap-control, 8px);
 }
 
 .dock .mapControls {
@@ -444,22 +407,15 @@
   display: flex;
 }
 
-.mapControls > * + .dockSlot,
-.dockSlot + button {
-  border-left: 0.5px solid var(--dsw-alias-border-l2);
-}
-
+/* Over the tree's corner only until the toolbar's slot exists (first paint). */
 .mapControls {
   position: absolute;
   z-index: 3;
-  top: 10px;
-  right: 10px;
+  top: 8px;
+  right: 8px;
   display: flex;
   align-items: center;
-  border: 0;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  gap: 4px;
 }
 
 .mapControls button {
@@ -470,15 +426,12 @@
   min-width: 28px;
   padding: 0 8px;
   border: 0;
+  border-radius: var(--lf-radius-control);
   background: none;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-.mapControls button + button {
-  border-left: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .mapControls button:disabled {
@@ -494,6 +447,7 @@
 @media (hover: hover) {
   .mapControls button:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
   }
 }
 
@@ -504,14 +458,9 @@
   min-width: 92px;
   height: 28px;
   padding: 0 8px;
-  border-left: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.mapControls .zoomValue + button {
-  border-left: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 /* ---------- branch finder (body-portaled panel) ---------- */
@@ -524,10 +473,9 @@
   width: min(300px, calc(100vw - 24px));
   max-height: var(--dsh-anchored-max-height, 360px);
   padding: 8px;
-  border: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-float);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  background: var(--dsw-alias-bg-base);
 }
 
 .search {
@@ -535,7 +483,6 @@
   align-items: center;
   gap: 8px;
   padding: 4px 4px 8px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -647,26 +594,21 @@
 /* ---------- inspector ---------- */
 
 .detail {
-  position: absolute;
-  z-index: 4;
-  top: 46px;
-  right: 10px;
-  width: min(320px, calc(100% - 20px));
-  max-height: calc(100% - 104px);
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 320px;
   min-width: 0;
+  max-height: 100%;
   overflow: auto;
-  padding: 16px;
-  border: 0;
-  border-radius: var(--lf-radius-float);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  padding: 0;
   font-size: 12px;
 }
 
 .inspectorClose {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 0;
+  right: 0;
   display: flex;
   align-items: center;
   padding: 4px;
@@ -688,9 +630,11 @@
 }
 
 .detail h3 {
-  margin: 4px 20px 12px 0;
-  font-size: 14px;
-  font-weight: 500;
+  margin: 4px 28px 16px 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -736,10 +680,6 @@
   padding: 0;
   overflow: auto;
   list-style: none;
-}
-
-.paths li {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .pathButton {
@@ -788,29 +728,19 @@
 
 .pagination {
   margin-top: 12px;
-  padding-top: 8px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 /* ---------- legend, footer, states ---------- */
 
-/* The key sits over a corner of the tree instead of taking a row. */
+/* The key: the counts, then each mark with its word, at the toolbar's left end. */
 .legend {
-  position: absolute;
-  z-index: 1;
-  left: 8px;
-  bottom: 6px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  max-width: calc(100% - 330px);
-  padding: 4px;
-  border-radius: var(--lf-radius-control);
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 86%, transparent);
+  gap: 8px 24px;
+  min-width: 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
-  pointer-events: none;
 }
 
 .legend > span {
@@ -868,21 +798,6 @@
   border-top: 1.5px dashed var(--dsw-alias-label-tertiary);
 }
 
-.legendHint {
-  margin-left: auto;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 12px 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-
 .center {
   display: flex;
   flex: 1;
@@ -912,79 +827,22 @@
   overflow: auto;
 }
 
+/* Narrow: the details go under the tree, and the key keeps only its counts. */
+@container history (max-width: 900px) {
+  .legend > span:not(.count) {
+    display: none;
+  }
+}
+
 @container history (max-width: 700px) {
-  .count,
-  .legendHint {
-    display: none;
-  }
-
-  .mainSummary > span {
-    display: none;
-  }
-
-  .toolbar {
-    padding-left: 12px;
-  }
-
-  .legend {
-    gap: 8px 12px;
+  .map {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .detail {
-    top: 42px;
-    max-height: calc(100% - 100px);
-  }
-}
-
-@container history (max-width: 420px) {
-  .toolbar {
-    gap: 4px;
-  }
-
-  .title > svg,
-  .mainSummary {
-    display: none;
-  }
-
-  .legend {
-    gap: 8px 8px;
-    padding-inline: 8px;
-  }
-
-  .nowButton {
-    width: 64px;
-    padding-inline: 8px;
-  }
-
-  .mapControls {
-    top: 8px;
-    right: 8px;
-  }
-}
-
-/* Up to a laptop the key sits above the controls instead of sharing their row. */
-@container history (max-width: 1100px) {
-  .legend {
-    right: 8px;
-    bottom: calc(var(--lfs-tap, 44px) + 14px);
-    max-width: none;
-  }
-}
-
-/* Narrow: the controls stay on screen while the tree scrolls under them, and
-   the key steps aside so nothing overlaps. */
-@container history (max-width: 900px) {
-  .dock {
-    position: fixed;
-    right: max(8px, var(--lfs-safe-right, 0px));
-    bottom: calc(8px + var(--lfs-safe-bottom, 0px));
-    left: max(8px, var(--lfs-safe-left, 0px));
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .legend {
-    display: none;
+    width: auto;
+    max-height: none;
   }
 }
 
@@ -1047,9 +905,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-top: 0;
+  padding: 0 0 16px;
   font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }

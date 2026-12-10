@@ -241,7 +241,7 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
         <div className={css.viewer}>
           {active
             ? <FileViewer key={`${ref}:${active}:${at}`} api={api} project={project} branch={ref} path={active} pin={at} t={t} mode={mode} onModeChange={setMode} />
-            : <EmptyState title={t('files_openFromTree')} icon={<FileTypeIcon kind="other" size={20} />}
+            : <EmptyState title={t('files_openFromTree')}
               actionClassName={css.treeShow}
               action={<Button variant="outline" size="sm" icon={<IconFlatListOutlineRegular size={14} />}
                 aria-controls={treeId} onClick={() => setTreeOpen(true)}>{t('files_showTree')}</Button>} />}
