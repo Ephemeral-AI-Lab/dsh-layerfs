@@ -51,7 +51,7 @@
 .sideTop {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -99,7 +99,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 6px;
+  padding: 8px;
 }
 
 .main {
@@ -158,7 +158,7 @@
 .tree {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -168,7 +168,7 @@
   --files-depth: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-height: var(--lfs-row-h, 30px);
   padding: 4px 8px 4px calc(6px + var(--files-depth) * 14px);
@@ -177,7 +177,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   text-align: left;
   cursor: pointer;
@@ -242,7 +242,7 @@
 .treeLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -273,8 +273,8 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding-right: 6px;
+  gap: 8px;
+  padding-right: 8px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
@@ -284,7 +284,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 12px;
   padding: 0 8px 6px calc(46px + var(--files-depth) * 14px);
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
@@ -295,7 +295,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 4px 8px;
 }
 
 .treeMore .linkButton[aria-disabled='true'] {
@@ -307,7 +307,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 4px 8px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
@@ -328,7 +328,7 @@
 .linkButton {
   --files-depth: 0;
   display: block;
-  margin: 2px 0;
+  margin: 4px 0;
   padding: 4px 8px 4px calc(26px + var(--files-depth) * 14px);
   border: 0;
   background: none;
@@ -338,7 +338,7 @@
      tertiary. */
   color: var(--dsw-static-deepseek-600);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   text-align: left;
@@ -372,10 +372,10 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   height: 40px;
-  padding: 0 6px;
+  padding: 0 8px;
   overflow-x: auto;
 }
 
@@ -383,12 +383,12 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   height: 28px;
-  padding: 0 2px 0 8px;
+  padding: 0 4px 0 8px;
   border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12.5px;
+  font-size: 14px;
 }
 
 .tab[data-active] {
@@ -410,7 +410,7 @@
 .tabOpen {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0;
   border: 0;
   background: none;
@@ -509,7 +509,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 6px;
+  padding: 8px;
   border-right: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -518,8 +518,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px 8px;
-  font-size: 12.5px;
+  padding: 8px 8px 8px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
@@ -537,7 +537,7 @@
 .diffPane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -561,7 +561,7 @@
   min-width: 0;
   overflow: visible;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   text-overflow: clip;
   overflow-wrap: anywhere;
@@ -585,7 +585,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-height: 0;
 }
 
@@ -642,10 +642,10 @@
 .blameOwner {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0px;
   width: 100%;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 0;
   background: none;
   color: inherit;
@@ -705,7 +705,7 @@
 
 .blameUnknown {
   display: block;
-  padding: 8px 10px;
+  padding: 8px 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -718,8 +718,8 @@
 
 .blameLine {
   display: flex;
-  gap: 10px;
-  padding: 0 10px 0 0;
+  gap: 12px;
+  padding: 0 12px 0 0;
   line-height: 18px;
   white-space: pre;
 }
@@ -765,24 +765,24 @@
 
 .revisionList {
   min-width: 0;
-  padding: 6px;
+  padding: 8px;
   border-right: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .revisionRow {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0px;
   width: 100%;
   min-width: 0;
   min-height: var(--lfs-row-h, 30px);
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -805,7 +805,7 @@
 .revisionTop {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -814,14 +814,14 @@
 }
 
 .revisionToggle {
-  margin: 8px 8px 2px;
+  margin: 8px 8px 4px;
   font-size: 12px;
 }
 
 .revisionDiff {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   padding: 12px;
 }
@@ -831,12 +831,12 @@
 .owners {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ownersHead {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
 }
@@ -853,8 +853,8 @@
 .ownerRow {
   display: grid;
   grid-template-columns: 36px auto minmax(0, 1fr);
-  gap: 10px;
-  padding: 2px 10px 2px 0;
+  gap: 12px;
+  padding: 4px 12px 4px 0;
   font-size: 12px;
   line-height: 18px;
 }
@@ -896,7 +896,7 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  gap: 8px 12px;
   padding: 0 0 12px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
@@ -904,9 +904,9 @@
 .compareEnd {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
 }
 
 .compareEndLabel {
@@ -986,7 +986,7 @@
     align-self: center;
     width: var(--lfs-tap, 44px);
     height: var(--lfs-tap, 44px);
-    margin-left: 6px;
+    margin-left: 8px;
     padding: 0;
     border: 0;
     border-radius: var(--lf-radius-control);
@@ -1018,15 +1018,15 @@
   }
 
   .viewer {
-    padding: 10px;
+    padding: 12px;
   }
 }
 
 /* A finger gets a full row and a full control, whatever the width. */
 @media (pointer: coarse), (max-width: 834px) {
   .treeRow {
-    padding-top: 10px;
-    padding-bottom: 10px;
+    padding-top: 12px;
+    padding-bottom: 12px;
   }
 
   .linkButton {
@@ -1100,7 +1100,7 @@
   }
 
   .revisionDiff {
-    padding: 10px;
+    padding: 12px;
   }
 }
 

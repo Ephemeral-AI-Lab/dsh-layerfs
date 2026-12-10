@@ -12,7 +12,7 @@
   min-height: 0;
   height: 100%;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* ---------- toolbar ---------- */
@@ -34,7 +34,7 @@
 .title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -87,13 +87,13 @@
   gap: 4px 8px;
   width: 100%;
   min-height: 32px;
-  padding: 5px 10px;
+  padding: 4px 12px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   text-align: left;
   cursor: pointer;
@@ -144,7 +144,7 @@
 @media (max-width: 640px) {
   .forkBaseNote {
     flex: 1 1 100%;
-    margin-left: 22px;
+    margin-left: 24px;
   }
 }
 
@@ -383,7 +383,7 @@
 
 .tip b {
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -468,7 +468,7 @@
   justify-content: center;
   height: 28px;
   min-width: 28px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 0;
   background: none;
   color: var(--dsw-alias-label-secondary);
@@ -533,7 +533,7 @@
 .search {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 4px 4px 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-tertiary);
@@ -548,13 +548,13 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
 }
 
 .search > button {
   display: flex;
   align-items: center;
-  padding: 3px;
+  padding: 4px;
   border: 0;
   border-radius: var(--lf-radius-token);
   background: none;
@@ -572,7 +572,7 @@
 .branchList {
   min-height: 0;
   overflow: auto;
-  padding: 5px 0;
+  padding: 4px 0;
 }
 
 .branchRow {
@@ -586,13 +586,13 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 7px 8px;
+  padding: 8px 8px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: none;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -624,7 +624,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  padding: 5px;
+  padding: 4px;
   border: 0;
   background: none;
   color: var(--dsw-alias-label-tertiary);
@@ -655,7 +655,7 @@
   max-height: calc(100% - 104px);
   min-width: 0;
   overflow: auto;
-  padding: 14px;
+  padding: 16px;
   border: 0;
   border-radius: var(--lf-radius-float);
   background: var(--dsw-alias-bg-layer-2);
@@ -688,15 +688,15 @@
 }
 
 .detail h3 {
-  margin: 5px 18px 12px 0;
+  margin: 4px 20px 12px 0;
   font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 
 .detail h4 {
-  margin: 14px 0 6px;
-  font-size: 12.5px;
+  margin: 16px 0 8px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -710,7 +710,7 @@
 .detail dl {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   font-size: 12px;
 }
@@ -747,7 +747,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 2px;
+  padding: 4px 4px;
   border: 0;
   background: none;
   color: inherit;
@@ -803,7 +803,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 16px;
   max-width: calc(100% - 330px);
   padding: 4px;
   border-radius: var(--lf-radius-control);
@@ -816,7 +816,7 @@
 .legend > span {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .legendTrunk {
@@ -878,7 +878,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 12px 0;
+  padding: 4px 12px 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
@@ -923,11 +923,11 @@
   }
 
   .toolbar {
-    padding-left: 10px;
+    padding-left: 12px;
   }
 
   .legend {
-    gap: 7px 12px;
+    gap: 8px 12px;
   }
 
   .detail {
@@ -947,8 +947,8 @@
   }
 
   .legend {
-    gap: 6px 9px;
-    padding-inline: 6px;
+    gap: 8px 8px;
+    padding-inline: 8px;
   }
 
   .nowButton {
@@ -998,7 +998,7 @@
   .mapControls button {
     height: var(--lfs-tap, 44px);
     min-width: var(--lfs-tap, 44px);
-    padding: 0 10px;
+    padding: 0 12px;
   }
 
   .zoomValue {
@@ -1047,10 +1047,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-top: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 

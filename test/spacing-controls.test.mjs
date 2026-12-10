@@ -124,5 +124,5 @@ test('history: the branch finder and Refresh are separate controls', () => {
 test('machine images: the build hint sits above the scrolling list', () => {
   const tsx = src('machines/MachineImages.tsx')
   assert.ok(tsx.indexOf('<BuildHint />') < tsx.indexOf('css.imgList'), 'the hint comes before the list')
-  assert.match(block(src('machines/machines.module.css'), '.imgHint {'), /margin-bottom:\s*10px/)
+  assert.match(block(src('machines/machines.module.css'), '.imgHint {'), /margin-bottom:\s*12px/)
 })

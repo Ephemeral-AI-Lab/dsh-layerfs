@@ -40,7 +40,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .dashboard {
@@ -73,7 +73,7 @@
 }
 
 .hero span {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -135,7 +135,7 @@
 .track {
   height: 4px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -155,9 +155,9 @@
 .share {
   display: flex;
   height: 12px;
-  margin: 14px 0 10px;
+  margin: 16px 0 12px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -170,7 +170,7 @@
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 8px 16px;
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -179,7 +179,7 @@
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 6px;
+  margin-right: 8px;
   border-radius: var(--lf-radius-mark);
 }
 
@@ -200,8 +200,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
-  padding: 14px;
+  gap: 4px;
+  padding: 16px;
   border-radius: var(--lf-radius-card);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -224,7 +224,7 @@
   display: block;
   width: 100%;
   height: 96px;
-  margin-top: 14px;
+  margin-top: 16px;
   overflow: visible;
 }
 
@@ -258,7 +258,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -288,7 +288,7 @@
   display: flex;
   height: 80px;
   align-items: flex-end;
-  gap: 3px;
+  gap: 4px;
   margin-top: 12px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
@@ -384,7 +384,7 @@
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .flowLabels > div > span {
@@ -396,7 +396,7 @@
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 6px;
+  margin-right: 8px;
   border-radius: 50%;
   corner-shape: round;
 }
@@ -417,7 +417,7 @@
   display: block;
   width: 100%;
   height: 132px;
-  margin-top: 14px;
+  margin-top: 16px;
   overflow: visible;
 }
 
@@ -584,7 +584,7 @@
   }
 
   .panel {
-    padding: 14px;
+    padding: 16px;
   }
 
   .pair {

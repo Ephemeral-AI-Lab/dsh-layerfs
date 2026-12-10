@@ -7,14 +7,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   padding: 8px 0;
 }
 
 .jobLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -23,7 +23,7 @@
   display: block;
   height: 3px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -33,7 +33,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-state-business-primary);
   transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -49,7 +49,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  gap: 8px 12px;
   min-width: 0;
 }
 
@@ -67,7 +67,7 @@
   background: none;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -91,7 +91,7 @@
   flex: 0 1 300px;
   min-width: 180px;
   height: 32px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .finderSearch input::placeholder {
@@ -103,8 +103,8 @@
   width: auto;
   min-width: 172px;
   height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 12px;
+  font-size: 14px;
   line-height: 20px;
 }
 

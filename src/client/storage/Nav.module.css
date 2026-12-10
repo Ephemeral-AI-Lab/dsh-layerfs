@@ -7,7 +7,7 @@
   align-items: center;
   gap: 4px 8px;
   min-height: 48px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   box-sizing: border-box;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-base);
@@ -52,7 +52,7 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -70,7 +70,7 @@
 .crumbItem {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -89,7 +89,7 @@
 .crumb {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   max-width: 320px;
   height: 28px;
@@ -99,7 +99,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 20px;
   cursor: pointer;
 }
@@ -206,7 +206,7 @@ button.crumb[aria-expanded='true'],
   max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
 }
 
@@ -215,7 +215,7 @@ button.crumb[aria-expanded='true'],
   align-items: center;
   justify-content: center;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 8px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -224,8 +224,8 @@ button.crumb[aria-expanded='true'],
   align-items: center;
   justify-content: center;
   height: 28px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  padding: 0 12px;
+  font-size: 14px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -255,16 +255,16 @@ button.crumb[aria-expanded='true'],
   align-items: center;
   gap: 8px;
   width: 220px;
-  margin-inline-end: 18px;
+  margin-inline-end: 20px;
   height: 28px;
-  padding: 0 8px 0 10px;
+  padding: 0 8px 0 12px;
   box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -290,7 +290,7 @@ button.crumb[aria-expanded='true'],
 
 .jumpKeys {
   flex: none;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -300,14 +300,14 @@ button.crumb[aria-expanded='true'],
   gap: 8px;
   max-width: 300px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -335,7 +335,7 @@ button.crumb[aria-expanded='true'],
   width: 48px;
   height: 4px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -345,7 +345,7 @@ button.crumb[aria-expanded='true'],
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-state-business-primary);
   transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
   transition: transform 300ms ease;
@@ -360,7 +360,7 @@ button.crumb[aria-expanded='true'],
 @media (max-width: 900px) {
   .jumpField {
     width: auto;
-    margin-inline-end: 2px;
+    margin-inline-end: 4px;
     padding: 0 8px;
     justify-content: center;
   }
@@ -390,7 +390,7 @@ button.crumb[aria-expanded='true'],
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 12px 16px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-tertiary);
@@ -416,12 +416,12 @@ button.crumb[aria-expanded='true'],
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px;
+  padding: 8px;
 }
 
 .jumpGroup {
-  padding: 10px 10px 4px;
-  font-size: 11.5px;
+  padding: 12px 12px 4px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -432,11 +432,11 @@ button.crumb[aria-expanded='true'],
 .jumpItem {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border-radius: var(--lf-radius-control);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 20px;
   cursor: pointer;
 }
@@ -475,7 +475,7 @@ button.crumb[aria-expanded='true'],
   margin: 0;
   padding: 24px 12px;
   text-align: center;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -564,7 +564,7 @@ button.crumb[aria-expanded='true'],
 
 .moreTool:has(.moreCount) {
   width: auto;
-  padding: 0 6px;
+  padding: 0 8px;
 }
 
 /* Back and Forward with nowhere to go (a fresh Home) step out of the bar on desktop. */
@@ -673,7 +673,7 @@ button.crumb[aria-expanded='true'],
 
 .addrField {
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
   height: var(--lfs-tap, 44px);
@@ -685,7 +685,7 @@ button.crumb[aria-expanded='true'],
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -729,7 +729,7 @@ button.crumb[aria-expanded='true'],
   flex: 0 0 auto;
   max-width: none;
   white-space: nowrap;
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
@@ -768,7 +768,7 @@ button.crumb[aria-expanded='true'],
 /* Below 640 px: Option C replaces the breadcrumb strip, Jump to, Forward, and secondary tools with one consistent compact bar + tactile capsule address field. */
 @media (max-width: 640px) {
   .bar {
-    padding: 4px 6px;
+    padding: 4px 8px;
     gap: 0 4px;
   }
 
@@ -783,15 +783,15 @@ button.crumb[aria-expanded='true'],
 
   .addrField {
     display: flex;
-    gap: 3px;
-    padding: 0 10px;
-    font-size: 12.5px;
+    gap: 4px;
+    padding: 0 12px;
+    font-size: 14px;
   }
 
   .addrField .crumbSep {
     width: 10px;
     height: 10px;
-    margin: 0 -1px;
+    margin: 0 0px;
   }
 
   .addButton {
@@ -822,7 +822,7 @@ button.crumb[aria-expanded='true'],
 /* Below 480 px: history navigation keeps its gap (checked by spacing-controls test). */
 @media (max-width: 480px) {
   .addrField {
-    padding: 0 10px;
+    padding: 0 12px;
   }
 }
 
@@ -833,7 +833,7 @@ button.crumb[aria-expanded='true'],
   right: 1px;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0 4px;
   box-sizing: border-box;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;

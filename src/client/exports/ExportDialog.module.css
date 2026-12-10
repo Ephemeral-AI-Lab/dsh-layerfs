@@ -50,7 +50,7 @@
 .formBody {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-height: 0;
   padding: 8px 20px 4px;
 }
@@ -58,7 +58,7 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .label {
@@ -69,7 +69,7 @@
 .card {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
@@ -87,11 +87,11 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .cardTitle {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -129,11 +129,11 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding: 16px 20px 18px;
+  padding: 16px 20px 20px;
 }
 
 .footer:empty {
-  padding: 0 0 14px;
+  padding: 0 0 16px;
 }
 
 /* ---------- picker ---------- */
@@ -162,7 +162,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 12px 20px 14px;
+  padding: 12px 20px 16px;
 }
 
 .picked {
@@ -262,7 +262,7 @@
   /* version: text keeps the row, the action gets its own thumb-sized row */
   .card {
     flex-wrap: wrap;
-    padding: 10px;
+    padding: 12px;
   }
 
   .card > button {
@@ -310,14 +310,14 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .titles > .title {
   flex: none;
 }
 .purpose {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 19px;
   color: var(--dsw-alias-label-secondary);
 }

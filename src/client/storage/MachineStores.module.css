@@ -22,9 +22,9 @@
 }
 .tiles {
   display: inline-flex;
-  gap: 2px;
+  gap: 4px;
   max-width: 100%;
-  padding: 2px;
+  padding: 4px;
   border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -34,10 +34,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   line-height: 1;
@@ -79,7 +79,7 @@
   }
 }
 .tileLabel {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -98,18 +98,18 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .panelHead {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 28px;
 }
 .panelNote {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
 }
 /* ---------- SQLite entry table (Machines › Stores › SQLite) ---------- */
@@ -120,7 +120,7 @@
 .hereSize {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   white-space: nowrap;
 }
@@ -161,7 +161,7 @@
   }
 }
 .hereColName {
-  padding-inline-start: 22px;
+  padding-inline-start: 24px;
 }
 .hereColLeft {
   display: flex;
@@ -214,13 +214,13 @@
   .hereTable .hereTableRow {
     grid-template-columns: minmax(0, 1fr) max-content;
     grid-template-areas: 'name action' 'projects size';
-    row-gap: 2px;
+    row-gap: 4px;
     column-gap: 16px;
     padding-block: 8px;
   }
   .hereTableRow > .hereName { grid-area: name; }
   .hereTableRow > .hereAction { grid-area: action; }
-  .hereTableRow > .hereProjects { grid-area: projects; justify-content: flex-start; padding-inline-start: 22px; }
+  .hereTableRow > .hereProjects { grid-area: projects; justify-content: flex-start; padding-inline-start: 24px; }
   .hereTableRow > .hereSizeCell { grid-area: size; justify-content: flex-end; justify-self: end; padding-inline-start: 0; }
 }
 .emptyCard {
@@ -229,7 +229,7 @@
 .empty {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }
 
@@ -271,10 +271,10 @@
 @media (max-width: 480px) {
   .tile {
     flex-wrap: wrap;
-    row-gap: 1px;
+    row-gap: 0px;
     height: auto;
     min-height: var(--lfs-tap, 44px);
-    padding-block: 6px;
+    padding-block: 8px;
   }
 
   .tileFigure {

@@ -15,7 +15,7 @@
   gap: 8px;
   min-width: 0;
   min-height: 24px;
-  padding: 0 2px;
+  padding: 0 4px;
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -45,14 +45,14 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--dsw-alias-state-business-primary);
 }
 
 /* the result: ok / exit N / cancelled */
 .result {
   flex: none;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font-size: 12px;
@@ -78,7 +78,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 @media (hover: hover) {
@@ -134,7 +134,7 @@
 }
 
 .note {
-  padding: 0 2px;
+  padding: 0 4px;
   font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
@@ -146,7 +146,7 @@
   display: inline-flex;
   align-items: center;
   margin: 4px 0;
-  padding: 2px 10px;
+  padding: 4px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.35));
   border-radius: var(--lf-radius-pill);
   corner-shape: round;

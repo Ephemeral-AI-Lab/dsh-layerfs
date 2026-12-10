@@ -8,17 +8,17 @@
 
 /* Page rhythm also applies to standalone views and portaled panels. */
 :global(:root) {
-  --lfs-section-gap: clamp(22px, 2.5vw, 32px);
-  --lfs-content-gap: clamp(16px, 1.75vw, 22px);
-  --lfs-card-padding: 16px;
-  --lfs-list-inset: 16px;
-  --lfs-list-row-height: 68px;
+  --lfs-section-gap: 48px;
+  --lfs-content-gap: 32px;
+  --lfs-card-padding: 24px;
+  --lfs-list-inset: 24px;
+  --lfs-list-row-height: 72px;
   --lfs-list-icon: 20px;
-  --lfs-list-name-gap: 10px;
-  --lfs-list-column-gap: 20px;
+  --lfs-list-name-gap: 12px;
+  --lfs-list-column-gap: 32px;
   --lfs-resource-columns: minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) max(68px, calc(var(--lfs-tap-track, 0px) * 2 + 4px));
   --lfs-list-menu: max(40px, var(--lfs-tap-track, 0px));
-  --lfs-page-tabs-inset: clamp(8px, 1vw, 12px);
+  --lfs-page-tabs-inset: 12px;
 }
 
 /* ---------- page shell ---------- */
@@ -145,7 +145,7 @@
   display: flex;
   flex: 1 1 240px;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -159,7 +159,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 12px;
   min-width: 0;
 }
 
@@ -179,10 +179,10 @@
   word-break: break-word;
 }
 
-.headFacts { margin-top: 6px; }
+.headFacts { margin-top: 8px; }
 .intro {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
@@ -239,9 +239,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -249,7 +249,7 @@
 .crumb {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -345,7 +345,7 @@
 }
 
 .disclosure {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -372,7 +372,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 /* ---------- facts: label at the start, value at the end, one ruled line each ---------- */
@@ -389,7 +389,7 @@
   grid-template-columns: minmax(96px, 40%) minmax(0, 1fr);
   align-items: baseline;
   gap: 16px;
-  padding: 11px 0;
+  padding: 12px 0;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -398,7 +398,7 @@
 }
 
 .fact dt {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -406,7 +406,7 @@
 .fact dd {
   min-width: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   text-align: end;
   overflow-wrap: anywhere;
@@ -432,10 +432,10 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
@@ -482,7 +482,7 @@
 
 /* filled: live activity ("1 running", a program running) and errors only; a state elsewhere is a dot and a word */
 .chip[data-fill] {
-  gap: 5px;
+  gap: 4px;
   padding: 4px;
   border: 0.5px solid var(--lf-tone-neutral-border);
   border-radius: var(--lf-radius-pill);
@@ -524,7 +524,7 @@ button.chip:focus-visible {
   min-width: 0;
   overflow: hidden;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
 }
@@ -534,12 +534,12 @@ button.chip:focus-visible {
 .notice {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   padding: 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
@@ -568,13 +568,13 @@ button.chip:focus-visible {
 .callout {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
@@ -608,7 +608,7 @@ button.chip:focus-visible {
   display: inline-flex;
   flex: none;
   align-items: center;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--callout-accent, var(--dsw-alias-label-secondary));
 }
 
@@ -630,7 +630,7 @@ button.chip:focus-visible {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .toneText[data-tone='success'] { color: var(--lf-tone-success-fg); }
@@ -655,9 +655,9 @@ button.chip:focus-visible {
 .refusal {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -688,7 +688,7 @@ button.chip:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -702,8 +702,8 @@ button.chip:focus-visible {
 .refusalRelated {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 2px 0 0;
+  gap: 4px;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
   font-family: var(--dsw-font-s-14-font-family, inherit);
@@ -719,7 +719,7 @@ button.chip:focus-visible {
   gap: 8px;
   margin: 0;
   padding: 24px 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -756,7 +756,7 @@ button.chip:focus-visible {
 .emptyBody {
   max-width: 480px;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -765,7 +765,7 @@ button.chip:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   padding: var(--lfs-card-padding, 16px);
   color: var(--lf-tone-danger-fg);
 }
@@ -859,12 +859,12 @@ button.chip:focus-visible {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .fieldLabel {
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
@@ -918,13 +918,13 @@ button.chip:focus-visible {
   box-sizing: border-box;
   width: 100%;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   text-align: start;
   cursor: pointer;
@@ -975,7 +975,7 @@ button.chip:focus-visible {
   gap: 4px;
   max-width: 100%;
   min-width: 0;
-  padding: 2px 2px 2px 10px;
+  padding: 4px 4px 4px 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -1071,14 +1071,14 @@ button.chip:focus-visible {
   gap: 4px;
   margin: 0;
   padding-inline-start: 20px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
 .confirmMono input {
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .confirmFooter {
@@ -1100,7 +1100,7 @@ button.chip:focus-visible {
   grid-area: 1 / 1;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
   visibility: hidden;
 }
@@ -1241,7 +1241,7 @@ button.chip:focus-visible {
 .selectIconValue {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .selectIconValue > span {
