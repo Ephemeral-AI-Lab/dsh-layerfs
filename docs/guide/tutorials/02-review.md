@@ -134,7 +134,7 @@ joined with `branch merge`.
 
 ## Clean up
 
-- Your Sandbox `review`: **Home › Sandboxes › review › ⋯ › Delete…** when you are done.
+- Your Sandbox `review`: on the `docker` machine's **Workspaces** tab, press **⋯** on the `review` row and choose **Delete**, when you are done.
   Deleting it keeps the Branch `my-edit`: Branches are the record.
 - Keep the project to come back to, or remove the Store `tutorial` (its page's **Store
   details › Remove Store**) to remove everything in it.
