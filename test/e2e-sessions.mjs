@@ -289,6 +289,8 @@ try {
   const scratchWs = await must('sessions.prepareScratch')
   assert.ok(scratchWs.workspaceId)
   await page.waitForTimeout(1500)
+  // the page left the last project session before the turn is typed (it would land there)
+  await until('the Scratch workspace is on screen', async () => !(await page.evaluate(() => window.__dshLayerfs.selectedSessionId())) || (await page.evaluate(() => window.__dshLayerfs.selectedSessionId())) !== chatChild, 15000).catch(() => {})
   const ts = await runTurn(page, { message: 'bash: echo s > s.txt', newSession: false })
   assert.ok(ts.ok, `scratch turn: ${ts.error}`)
   const runtime = await must('runtime.status')
