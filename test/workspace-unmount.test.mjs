@@ -1,0 +1,109 @@
+// Unmount and what a Workspaces list shows next (2026-12-11 fixes):
+// - terminal.ts unmountPlan / refusedUnmount: nothing lost unmounts plainly; otherwise ask, then discard/force (#3)
+// - views/mount-choice.ts ownMount / nextOwn: after an unmount, the person's own nearest Workspace or none (#3);
+//   withCreating: a Sandbox being made shows at once (#23)
+// - host/routes/background-execs.ts: the plugin's own background reads are not "another client" (#34)
+//   node --test test/workspace-unmount.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'lib'), { recursive: true })
+const out = mkdtempSync(join(root, 'lib', '.test-ws-unmount-'))
+const load = async (entry, name) => {
+  await build({ absWorkingDir: root, entryPoints: [entry], outfile: join(out, name), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'error' })
+  return import(pathToFileURL(join(out, name)).href)
+}
+const T = await load('src/client/machines/terminal.ts', 'terminal.mjs')
+const C = await load('src/client/views/mount-choice.ts', 'choice.mjs')
+const B = await load('src/host/routes/background-execs.ts', 'background.mjs')
+test.after(() => rmSync(out, { recursive: true, force: true }))
+
+test('unmountPlan: a clean, idle Workspace unmounts plainly with no question (no discard, no force)', () => {
+  assert.deepEqual(T.unmountPlan({ changed: 0, pendingMerge: false, running: [] }), { ask: false, lose: [], discard: false, force: false })
+})
+
+test('unmountPlan: uncommitted changes, an unread count, a pending merge or a running command ask first and say what goes', () => {
+  const dirty = T.unmountPlan({ changed: 3, running: [] })
+  assert.equal(dirty.ask, true)
+  assert.deepEqual(dirty.lose, [{ key: 'unmountLoseChanges', n: 3 }])
+  assert.deepEqual([dirty.discard, dirty.force], [true, false])
+  assert.deepEqual(T.unmountPlan({ changed: 1, running: [] }).lose, [{ key: 'unmountLoseChangesOne', n: 1 }])
+  const unknown = T.unmountPlan({ changed: null, running: [] })
+  assert.deepEqual([unknown.ask, unknown.discard], [true, true], 'a count not read is never taken for clean')
+  assert.deepEqual(unknown.lose, [{ key: 'unmountLoseUnknown' }])
+  assert.deepEqual(T.unmountPlan({ changed: 0, pendingMerge: true, running: [] }).lose, [{ key: 'unmountLoseMerge' }])
+  const busy = T.unmountPlan({ changed: 0, running: ['npm'] })
+  assert.deepEqual([busy.ask, busy.discard, busy.force], [true, false, true], 'a running command forces, nothing to discard')
+  assert.deepEqual(busy.lose, [{ key: 'unmountLoseRunning', cmd: 'npm' }])
+})
+
+test('refusedUnmount: LayerFS refusing the plain unmount (Dirty, CommandRunning, Busy) turns into the question; anything else stays an error', () => {
+  const before = { changed: 0, running: [] }
+  assert.deepEqual(T.refusedUnmount({ code: 'Dirty', detail: { changes: [{}, {}] } }, before), { changed: 2, running: [] })
+  assert.deepEqual(T.refusedUnmount({ code: 'Dirty', detail: {} }, before), { changed: null, running: [] })
+  assert.deepEqual(T.refusedUnmount({ code: 'CommandRunning', detail: { running: [{ program: 'make' }] } }, before), { changed: 0, running: ['make'] })
+  assert.deepEqual(T.refusedUnmount({ code: 'Busy' }, before).running, [''], 'a running command not named still forces')
+  assert.equal(T.refusedUnmount({ code: 'Unknown' }, before), null)
+  assert.equal(T.refusedUnmount(new Error('x'), before), null)
+  for (const code of ['Dirty', 'CommandRunning']) assert.equal(T.unmountPlan(T.refusedUnmount({ code }, before)).ask, true)
+})
+
+test('ownMount: this app (dsh-admin) or this conversation\'s sessions; another caller, or none named, is someone else\'s', () => {
+  const mine = new Set(['6680b8fd9dbf4bb098de838fe8336029'])
+  assert.equal(C.ownMount({ caller: 'dsh-admin' }), true)
+  assert.equal(C.ownMount({ caller: 'dsh_6680b8fd9dbf4bb098de838fe8336029' }, mine), true)
+  assert.equal(C.ownMount({ caller: 'dsh_6680b8fd9dbf4bb098de838fe8336029_agent_x' }, mine), true, 'a subagent of the conversation')
+  assert.equal(C.ownMount({ caller: 'dsh_1111b8fd9dbf4bb098de838fe8336029' }, mine), false, 'another conversation\'s agent')
+  assert.equal(C.ownMount({ caller: 'claude_code_abc' }, mine), false)
+  assert.equal(C.ownMount({ caller: null }, mine), false)
+})
+
+test('nextOwn: after an unmount, the nearest own Workspace (later first), never another caller\'s; none when there is none', () => {
+  const L = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }))
+  const own = (ids) => (x) => ids.includes(x.id)
+  assert.equal(C.nextOwn(L, 'c', own(['a', 'b', 'd', 'e'])), 'd', 'the later one at the same distance')
+  assert.equal(C.nextOwn(L, 'c', own(['a', 'b'])), 'b')
+  assert.equal(C.nextOwn(L, 'c', own(['a'])), 'a')
+  assert.equal(C.nextOwn(L, 'c', own(['c'])), null, 'only the one that went: none')
+  assert.equal(C.nextOwn(L, 'c', own([])), null, 'only others\' Workspaces: none is chosen (2026-12-11: the × chose another agent\'s)')
+  assert.equal(C.nextOwn([], 'x', () => true), null)
+})
+
+test('withCreating: a Sandbox being made shows at once as a Starting… place ahead of the rest, once listed it is not doubled', () => {
+  const places = [{ sandbox: 'old', machine: 'docker', host: false, state: 'ready', workspaces: [] }]
+  const shown = C.withCreating(places, ['fresh', 'old'], 'docker')
+  assert.deepEqual(shown.map((p) => [p.sandbox, p.state]), [['fresh', 'busy'], ['old', 'ready']])
+  assert.deepEqual(shown[0], { sandbox: 'fresh', machine: 'docker', host: false, state: 'busy', workspaces: [] })
+  assert.deepEqual(C.withCreating(places, [], 'docker'), places)
+})
+
+test('BackgroundExecs: the plugin\'s own background exec is left out of running while it runs and a while after; others stay', async () => {
+  let now = 1000
+  const bg = new B.BackgroundExecs(() => now)
+  let seen = null
+  let release
+  const done = bg.run('box:w', { on_progress: (p) => { seen = p } }, (opts) => {
+    opts.on_progress({ exec: 'e-bg' })
+    return new Promise((r) => { release = r })
+  })
+  assert.deepEqual(seen, { exec: 'e-bg' }, 'the caller\'s own on_progress still hears every event')
+  assert.equal(bg.has('box:w', 'e-bg'), true)
+  assert.equal(bg.has('box:other', 'e-bg'), false, 'per Workspace')
+  const row = { ws: 'box:w', running: [{ execId: 'e-bg' }, { execId: 'e-agent' }] }
+  assert.deepEqual(bg.strip(row).running.map((r) => r.execId), ['e-agent'])
+  release('ok')
+  assert.equal(await done, 'ok')
+  now += B.BACKGROUND_KEEP_MS - 1
+  assert.equal(bg.has('box:w', 'e-bg'), true, 'a kept Sandbox answer read while it ran still lists it')
+  now += 2
+  assert.equal(bg.has('box:w', 'e-bg'), false)
+  const failed = bg.run('box:w', {}, async (opts) => { opts.on_progress({ exec: 'e-2' }); throw new Error('boom') })
+  await assert.rejects(failed, /boom/)
+  assert.equal(bg.has('box:w', 'e-2'), true, 'ended either way, still left out for a while')
+  assert.deepEqual(bg.strip({ ws: 'box:w', running: [{ execId: 'x' }] }).running, [{ execId: 'x' }])
+})

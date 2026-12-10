@@ -53,7 +53,7 @@ test('+ mounts a Workspace of the conversation\'s project, forked from its Branc
   // the + in the list's head, and the empty state's button
   assert.equal((view.match(/onClick=\{onMount\} data-mount-open/g) ?? []).length, 2)
   const dialog = src('src/client/machines/MountForProject.tsx')
-  assert.match(dialog, /mountTargets\(fleet\?\.sandboxes \?\? \[\], machine\)/)
+  assert.match(dialog, /mountTargets\(fleet\?\.sandboxes \?\? \[\], within\)/)
   assert.match(dialog, /project=\{project\} branch=\{branch\}/)
   // the machines view is read while the dialog is open (outside Center nothing polls it)
   assert.match(dialog, /useEffect\(\(\) => activate\(\), \[activate\]\)/)
@@ -64,7 +64,7 @@ test('+ mounts a Workspace of the conversation\'s project, forked from its Branc
   assert.match(form, /const \[fork, setFork\] = useState\(!!\(fixed && preferred\)\)/)
   assert.match(form, /fixed \? \[\] : recentPicks\(/)
   assert.match(form, /disabled=\{busy \|\| !!fixed \|\| !projects\.groups\?\.length\}/)
-  assert.match(form, /projects\.elsewhere && !fixed \?/, 'other machines\' Stores say nothing when the project is fixed')
+  assert.match(form, /hint=\{fixed \? undefined :/, 'other machines\' Stores say nothing when the project is fixed')
 })
 
 test('Sandbox terminal: commands older than the mount (an earlier Workspace of the same name) are not shown', () => {

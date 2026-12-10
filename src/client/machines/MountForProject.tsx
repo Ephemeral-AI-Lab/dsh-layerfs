@@ -1,10 +1,14 @@
 /**
- * Mount a Workspace of one project (a conversation's Workspaces tab, its +):
- * the Sandbox page's Mount form (NewWorkspace) with the project fixed, after
- * choosing where it runs. Offered: the Sandboxes on the machine that holds the
- * project's Store (any machine's for a project whose Store has none), never a
- * session's own Sandbox (it closes with its conversation), and New Sandbox.
- * The Sandbox chosen last for the project is chosen again.
+ * Mount a Workspace (a project's or a conversation's Workspaces tab, a
+ * machine's Workspaces tab): where it runs is a field, the Sandbox, with New
+ * Sandbox… in it; once the chosen Sandbox runs, the Sandbox page's Mount form
+ * (NewWorkspace) follows, with the project fixed when it was opened from one.
+ * A Sandbox made from here continues straight into the mount.
+ *
+ * Offered: the Sandboxes on the machines the project can run on (a SQLite
+ * project's Store machine, a PostgreSQL project's attached machines), or on
+ * the machine page's own machine; never a session's own Sandbox (it closes
+ * with its conversation). The Sandbox chosen last there is chosen again.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -15,7 +19,7 @@ import { MachineGlyph } from './icons.tsx'
 import { useMachinesContext } from './context.tsx'
 import type { NewSandbox } from './controller.ts'
 import type { ProjectSummary } from './model.ts'
-import { firstTarget, mountTargets } from './mount-form.ts'
+import { firstTarget, mountTargets, projectMachines } from './mount-form.ts'
 import { NewSandboxDialog, useSandboxRead } from './Sandboxes.tsx'
 import { NewWorkspace } from './SandboxTerminals.tsx'
 import { MachineEmpty } from './states.tsx'
@@ -31,16 +35,20 @@ const tone = (state: string | undefined): 'ok' | 'bad' | 'wait' => !state || sta
 const WAIT_MS = 2000
 
 const LAST_KEY = 'dsh-layerfs:mount-for:'
-function lastSandbox(project: string): string | null {
-  try { return localStorage.getItem(LAST_KEY + project) } catch { return null }
+function lastSandbox(scope: string): string | null {
+  try { return localStorage.getItem(LAST_KEY + scope) } catch { return null }
 }
-function rememberSandbox(project: string, name: string): void {
-  try { localStorage.setItem(LAST_KEY + project, name) } catch { /* not kept */ }
+function rememberSandbox(scope: string, name: string): void {
+  try { localStorage.setItem(LAST_KEY + scope, name) } catch { /* not kept */ }
 }
 
-export function MountForProjectDialog({ project, branch, onClose, onMounted, branchName }: {
-  /** `<store>/<project>`. */
-  project: string
+export function MountForProjectDialog({ project, machine: onMachine, sandbox: initialSandbox, branch, onClose, onMounted, branchName }: {
+  /** `<store>/<project>`: the project mounted (fixed). Absent: any project the chosen Sandbox's machine can mount. */
+  project?: string | undefined
+  /** Only this machine's Sandboxes (a machine's Workspaces tab). */
+  machine?: string | undefined
+  /** The Sandbox chosen at first (a Sandbox's own Mount a Workspace). */
+  sandbox?: string | undefined
   /** The Branch the new Workspace forks from (the conversation's). */
   branch?: string | undefined
   onClose: () => void
@@ -53,46 +61,52 @@ export function MountForProjectDialog({ project, branch, onClose, onMounted, bra
   // the machines view is read while the dialog is open (the Sandbox list, and New Sandbox's machines)
   useEffect(() => activate(), [activate])
   const fleet = useMachines((s) => (s.data?.available ? s.data : null))
-  const [summary, setSummary] = useState<{ project: ProjectSummary | null, error: unknown } | null>(null)
+  const [summary, setSummary] = useState<{ project: ProjectSummary | null, error: unknown } | null>(project ? null : { project: null, error: null })
   useEffect(() => {
+    if (!project) return
     let live = true
     readProjects().then((all) => { if (live) setSummary({ project: all.find((p) => p.key === project) ?? null, error: null }) },
       (error) => { if (live) setSummary({ project: null, error }) })
     return () => { live = false }
   }, [readProjects, project])
-  const machine = summary?.project?.machine ?? null
-  const boxes = useMemo(() => mountTargets(fleet?.sandboxes ?? [], machine), [fleet, machine])
-  // a SQLite project is mounted only by a Sandbox on its Store's machine: New Sandbox here is fixed there
-  // (it offered every machine, and a Sandbox made on another, stopped one could never mount it; 2026-12-11)
-  const storeMachine = summary?.project?.kind === 'sqlite' && machine ? fleet?.machines.find((m) => m.name === machine) ?? null : null
-  const [where, setWhere] = useState('')
+  // the machines it can run on: the page's machine, else the project's (null: any)
+  const within = useMemo(() => onMachine ? [onMachine] : projectMachines(summary?.project, fleet?.postgresql ?? null), [onMachine, summary, fleet])
+  const boxes = useMemo(() => mountTargets(fleet?.sandboxes ?? [], within), [fleet, within])
+  // New Sandbox here is fixed to the one machine it can run on (a SQLite project's Store machine, the machine page's);
+  // a PostgreSQL project's offers only its attached machines
+  const fixedName = onMachine ?? (summary?.project?.kind === 'sqlite' ? summary.project.machine : null)
+  const fixedMachine = fixedName ? fleet?.machines.find((m) => m.name === fixedName) ?? null : null
+  const scope = project ?? `machine:${onMachine ?? ''}`
+  const [where, setWhere] = useState(initialSandbox ?? '')
   const [making, setMaking] = useState(false)
-  // the Sandbox chosen last for this project, else the only one there
+  // the Sandbox chosen last here, else this computer alone
   useEffect(() => {
     if (where || !fleet || !summary) return
-    const pick = firstTarget(boxes, lastSandbox(project))
+    const pick = firstTarget(boxes, lastSandbox(scope))
     if (pick) setWhere(pick)
-  }, [where, fleet, summary, boxes, project])
+  }, [where, fleet, summary, boxes, scope])
+  const nameOf = (b: { name: string }) => (b.name === 'host' ? t('mountHostMode') : b.name)
+  // a project's Sandboxes may sit on several machines: each one names its machine
   const options = [
-    ...boxes.map((b) => ({ value: b.name, label: b.name === 'host' ? t('mountHostMode') : b.name })),
+    ...boxes.map((b) => ({ value: b.name, label: onMachine || !b.machine ? nameOf(b) : `${nameOf(b)} · ${b.machine}` })),
     { value: NEW, label: t('mountNewSandboxOption') },
   ]
   const created = (input: NewSandbox) => { setWhere(input.name); setMaking(false) }
   const platformOf = (machineName: string | null) => fleet?.machines.find((m) => m.name === machineName)?.platform ?? 'unknown'
   const tiles = boxes.length <= TILES_MAX
-  const hint = fleet && summary && !boxes.length && machine ? t('mountWhereNone', { machine }) : machine ? t('mountWhereHint', { machine }) : t('mountWhereAny')
+  const none = !!fleet && !!summary && !boxes.length
+  const noneWhere = within?.length === 1 ? t('mountWhereNone', { machine: within[0]! }) : t('mountWhereNoneAny')
 
   return (
     <Modal open onClose={onClose} title={t('sbWorkspaceMount')} closeLabel={t('close')} className={clsx(mcss.dialog, css.mountDialog)} contentClassName={mcss.dialogContent}>
-      <div className={css.mountHead}>
-        <span className={css.mountGlyph}><LayerfsGlyph size={18} /></span>
-        <span className={css.mountHeadText}>
+      {project ? (
+        <div className={css.mountHead}>
+          <span className={css.mountGlyph}><LayerfsGlyph size={18} /></span>
           <span className={css.mountProject}>{project.slice(project.indexOf('/') + 1)}<span className={css.mountStore}>{project.slice(0, project.indexOf('/'))}</span></span>
-          <span className={css.mountPurpose}>{t('mountPurpose')}</span>
-        </span>
-      </div>
-      <section className={css.mountSection} data-mount-for={project} aria-labelledby="lfs-mount-where">
-        <h3 id="lfs-mount-where" className={css.mountSectionTitle}>{t('mountWhere')}</h3>
+        </div>
+      ) : null}
+      <section className={css.mountSection} data-mount-for={project ?? onMachine ?? ''} aria-labelledby="lfs-mount-where">
+        <h3 id="lfs-mount-where" className={css.mountSectionTitle}>{t('mountSandbox')}</h3>
         {!fleet || !summary ? <p className={css.mountHint}>{t('sbListLoading')}</p>
           : tiles ? (
             <div className={css.tiles} role="radiogroup" aria-labelledby="lfs-mount-where">
@@ -101,26 +115,36 @@ export function MountForProjectDialog({ project, branch, onClose, onMounted, bra
                   onClick={() => setWhere(b.name)}>
                   <span className={css.tileGlyph}><MachineGlyph platform={b.name === 'host' ? 'host' : platformOf(b.machine)} size={14} /></span>
                   <span className={css.tileText}>
-                    <span className={css.tileName}>{b.name === 'host' ? t('mountHostMode') : b.name}</span>
+                    <span className={css.tileName}>{nameOf(b)}</span>
                     <span className={css.tileState}><span className={css.tileDot} data-tone={tone(b.state)} aria-hidden="true" />{b.machine ?? ''}</span>
                   </span>
                 </button>
               ))}
+              {/* a Sandbox just made shows here until the machines view lists it */}
+              {where && !boxes.some((b) => b.name === where) ? (
+                <button type="button" role="radio" aria-checked className={css.tile} data-mount-tile={where} data-mount-tile-new>
+                  <span className={css.tileGlyph}><IconPlusOutlineRegular size={14} /></span>
+                  <span className={css.tileText}>
+                    <span className={css.tileName}>{where}</span>
+                    <span className={css.tileState}><span className={css.tileDot} data-tone="wait" aria-hidden="true" />{t('mountStarting')}</span>
+                  </span>
+                </button>
+              ) : null}
               <button type="button" className={clsx(css.tile, css.tileNew)} data-mount-new-sandbox onClick={() => setMaking(true)}>
                 <span className={css.tileGlyph}><IconPlusOutlineRegular size={14} /></span>
                 <span className={css.tileName}>{t('mountNewSandboxOption')}</span>
               </button>
             </div>
           ) : (
-            <MenuSelect value={where} options={options} label={t('mountWhere')} placeholder={t('mountWherePick')}
+            <MenuSelect value={where} options={where && !boxes.some((b) => b.name === where) ? [{ value: where, label: where }, ...options] : options} label={t('mountSandbox')} placeholder={t('mountWherePick')}
               onChange={(v) => { if (v === NEW) setMaking(true); else setWhere(v) }} />
           )}
-        <p className={css.mountHint}>{hint}</p>
+        {none && !where ? <p className={css.mountHint} data-mount-where-none>{noneWhere}</p> : null}
         {summary?.error != null && <Refusal error={summary.error} labels={refusal} compact />}
       </section>
       {where ? (
         <Chosen key={where} name={where} state={boxes.find((b) => b.name === where)?.state} project={project} branch={branch} onClose={onClose} branchName={branchName}
-          onMounted={(ws) => { rememberSandbox(project, where); onMounted(ws) }} />
+          onMounted={(ws) => { rememberSandbox(scope, where); onMounted(ws) }} />
       ) : (
         <div className={clsx(css.formActions, css.stickyActions)}>
           <Button type="button" variant="outline" size="sm" className={css.press} onClick={onClose}>{t('cancel')}</Button>
@@ -128,7 +152,7 @@ export function MountForProjectDialog({ project, branch, onClose, onMounted, bra
         </div>
       )}
       {making && (
-        <NewSandboxDialog machine={storeMachine} prefer={machine} taken={(fleet?.sandboxes ?? []).map((b) => b.name)}
+        <NewSandboxDialog machine={fixedMachine} prefer={fixedName ?? within?.[0] ?? null} within={within} taken={(fleet?.sandboxes ?? []).map((b) => b.name)}
           onCreated={created} onClose={() => setMaking(false)} />
       )}
     </Modal>
@@ -139,7 +163,7 @@ export function MountForProjectDialog({ project, branch, onClose, onMounted, bra
 function Chosen({ name, state, project, branch, onClose, onMounted, branchName }: {
   name: string
   state: string | undefined
-  project: string
+  project: string | undefined
   branch: string | undefined
   onClose: () => void
   onMounted: (ws: string) => void

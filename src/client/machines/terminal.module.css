@@ -1688,3 +1688,17 @@ button.chip[aria-pressed='true'] {
   display: inline-flex;
   gap: 8px;
 }
+
+/* "Committed <id>" where Commit was, for a few seconds (TerminalPane) */
+.committed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-tone-success-fg);
+  white-space: nowrap;
+}
+/* Unmount's question: what goes */
+.lossList { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--dsw-alias-label-primary); }

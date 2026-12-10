@@ -175,3 +175,48 @@ export function mountedWorkspace(sandbox: string, made: { workspace?: string | n
   if (made?.workspace) return made.workspace
   return `${sandbox}:${name || branch.toLowerCase().replace(/[^a-z0-9._-]/g, '-')}`
 }
+
+/** What Unmount knows of a Workspace before it asks LayerFS: its uncommitted count (null: not read), a pending merge, what runs there. */
+export interface UnmountFacts {
+  changed: number | null
+  pendingMerge?: boolean | undefined
+  /** Commands running there (this terminal's and others'), by their first word. */
+  running: readonly string[]
+}
+
+/** One line of what an unmount loses. */
+export type UnmountLoss = { key: 'unmountLoseChanges' | 'unmountLoseChangesOne', n: number } | { key: 'unmountLoseUnknown' } | { key: 'unmountLoseMerge' } | { key: 'unmountLoseRunning', cmd: string }
+
+/**
+ * Unmount (2026-12-11: the × unmounted with `--discard --force` at once):
+ * nothing to lose (no uncommitted change, no pending merge, nothing running)
+ * unmounts plainly with no question; otherwise the person is asked first,
+ * told what is lost, and only then is the unmount sent with `discard` (any
+ * uncommitted change, or a count not read) and `force` (a command runs).
+ * A plain unmount LayerFS refuses (`Dirty`, `CommandRunning`, `Busy`) is
+ * asked about the same way, from what the refusal names.
+ */
+export function unmountPlan(facts: UnmountFacts): { ask: boolean, lose: UnmountLoss[], discard: boolean, force: boolean } {
+  const lose: UnmountLoss[] = []
+  if (facts.changed == null) lose.push({ key: 'unmountLoseUnknown' })
+  else if (facts.changed > 0) lose.push({ key: facts.changed === 1 ? 'unmountLoseChangesOne' : 'unmountLoseChanges', n: facts.changed })
+  if (facts.pendingMerge) lose.push({ key: 'unmountLoseMerge' })
+  for (const cmd of facts.running) lose.push({ key: 'unmountLoseRunning', cmd })
+  const discard = facts.changed == null || facts.changed > 0 || !!facts.pendingMerge
+  const force = facts.running.length > 0
+  return { ask: discard || force, lose, discard, force }
+}
+
+/** The facts a refused plain unmount names: `Dirty` (detail.changes), `CommandRunning` / `Busy` (detail.running); null for any other refusal. */
+export function refusedUnmount(error: unknown, before: UnmountFacts): UnmountFacts | null {
+  const e = error as { code?: string, detail?: { changes?: unknown, running?: unknown } } | null
+  if (e?.code === 'Dirty') {
+    const n = Array.isArray(e.detail?.changes) ? e.detail.changes.length : typeof e.detail?.changes === 'number' ? e.detail.changes : null
+    return { ...before, changed: n && n > 0 ? n : null }
+  }
+  if (e?.code === 'CommandRunning' || e?.code === 'Busy') {
+    const named = Array.isArray(e.detail?.running) ? e.detail.running.map((r: any) => (typeof r?.program === 'string' && r.program ? r.program : '')).filter(Boolean) : []
+    return { ...before, running: before.running.length ? before.running : named.length ? named : [''] }
+  }
+  return null
+}

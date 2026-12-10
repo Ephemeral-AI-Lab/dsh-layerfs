@@ -22,7 +22,7 @@ import type { CommitInfo } from '../files/types.ts'
 import { useMachinesContext } from './context.tsx'
 import { bytes, fullStoreOf, overlayCount, overlayDirty, workspaceName, workspaceUse, type ProjectSummary, type SandboxInfo, type WorkspaceInfo } from './model.ts'
 import { PANE_MIN_HEIGHT, mountedWorkspace, orderWorkspaces } from './terminal.ts'
-import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, recentPicks, saveRecent, shortCommit, type MountedPick, type RecentPick, type StoreGroup } from './mount-form.ts'
+import { COMMIT_ID, branchGroups, forkName, mountableProjects, readRecents, recentPicks, saveRecent, shortCommit, type PgAttachment, type RecentPick, type StoreGroup } from './mount-form.ts'
 import { askWorkspaceView, TerminalPane, type WorkspaceView } from './TerminalPane.tsx'
 import { recordUsage, type UsageTrack } from './workspace-usage.ts'
 import { SandboxGlyph } from './icons.tsx'
@@ -137,10 +137,6 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
   // a Sandbox whose daemon is gone never takes a Workspace: no New workspace; otherwise off with its reason
   const offer = workspaceOffer(info, workspaces.length, use.perStore ? (use.full ? workspaces.length : Infinity) : capacity)
   const canAdd = offer.show && offer.why === null
-  const overlays = useMemo(() => {
-    const sizes = workspaces.map((w) => w.overlayBytes).filter((n): n is number => typeof n === 'number')
-    return sizes.length ? sizes.reduce((a, b) => a + b, 0) : null
-  }, [workspaces])
   const tracks = useUsageTracks(workspaces)
   const [pick, setPickState] = useState<string | null>(() => readPick(info.name))
   const setPick = useCallback((ws: string) => { setPickState(ws); savePick(info.name, ws) }, [info.name])
@@ -184,7 +180,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
       <nav className={css.side} aria-label={t('tabWorkspaces')}>
         <div className={css.sideHead}>
           <span className={css.sideTitle}>{t('tabWorkspaces')}</span>
-          <span className={css.sideCount} title={t(use.perStore ? 'sbWorkspaceCountPerStore' : 'sbWorkspaceCount', { n: String(workspaces.length), cap: String(capacity) })} data-ws-count>
+          <span className={css.sideCount} title={t(use.perStore ? (workspaces.length === 1 ? 'sbWorkspaceCountPerStoreOne' : 'sbWorkspaceCountPerStore') : 'sbWorkspaceCount', { n: String(workspaces.length), cap: String(capacity) })} data-ws-count>
             {use.perStore ? workspaces.length : `${workspaces.length}/${capacity}`}
           </span>
           <span className={css.spacer} />
@@ -203,7 +199,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
                 {ws.pendingMerge
                   ? <span className={css.sideBadge} data-tone="warning" title={t('wsMergePending')}>!</span>
                   : n > 0 ? <span className={css.sideBadge} data-tone="warning" title={t('wsUncommitted', { n: String(n) })}>{n}</span> : null}
-                {ws.branch ? <span className={css.sideBranch} title={ws.branch}><IconBranchOutlineRegular size={11} /><span className={css.sideBranchText}>{ws.branch}</span></span> : null}
+                {ws.branch ? <span className={css.sideBranch} title={ws.branch}><IconBranchOutlineRegular size={11} /><span className={css.sideBranchText}>{branchWords(ws.branch, t as unknown as Parameters<typeof branchWords>[1])}</span></span> : null}
               </button>
             )
           })}
@@ -211,7 +207,7 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
         </div>
         <div className={css.sideFoot}>
           <span className={css.capacity} aria-hidden="true"><span style={{ width: `${(use.share * 100).toFixed(1)}%` }} /></span>
-          {overlays != null && <span className={css.sideFootSize} title={t('wsOverlayTotal', { size: bytes(overlays) })} data-ws-overlays>{bytes(overlays)}</span>}
+          {/* no write-layer total: LayerFS's overlay size is its file's folder entry, the same for every Workspace (2026-12-11) */}
         </div>
       </nav>
 
@@ -281,9 +277,14 @@ function useCommits(project: string, branch: string, on: boolean): { items: Comm
   return read?.key === key ? { items: read.items, error: read.error } : { items: null, error: null }
 }
 
-/** The projects of the Stores on the Sandbox's machine, by Store (mount-form.ts); null while read. */
+/**
+ * The projects the Sandbox's machine can mount, by Store (mount-form.ts): its
+ * SQLite Stores' and the PostgreSQL Stores attached to it; null while read.
+ */
 function useMountableProjects(info: SandboxInfo): { groups: StoreGroup[] | null, elsewhere: number, error: unknown } {
-  const { projects } = useMachinesContext()
+  const { projects, useMachines } = useMachinesContext()
+  // the PostgreSQL Stores and their attached machines, from the machines view (null until it is read)
+  const pg = useMachines((s) => (s.data?.available ? s.data.postgresql ?? NO_PG : s.data || s.error ? NO_PG : null))
   const [list, setList] = useState<ProjectSummary[] | null>(null)
   const [error, setError] = useState<unknown>(null)
   useEffect(() => {
@@ -291,9 +292,10 @@ function useMountableProjects(info: SandboxInfo): { groups: StoreGroup[] | null,
     projects().then((all) => { if (live) setList(all) }, (e) => { if (live) setError(e) })
     return () => { live = false }
   }, [projects])
-  const out = useMemo(() => list ? mountableProjects(list, info.machine) : null, [list, info.machine])
+  const out = useMemo(() => list && pg ? mountableProjects(list, info.machine, pg) : null, [list, pg, info.machine])
   return { groups: out?.groups ?? null, elsewhere: out?.elsewhere ?? 0, error }
 }
+const NO_PG: readonly PgAttachment[] = []
 
 /** Mount a Workspace in a dialog (the Workspaces tab's +, the Overview's Mount a Workspace…): the card without its own box. */
 export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info: SandboxInfo, taken: string[], onClose: () => void, onMounted: (ws: string) => void }): ReactNode {
@@ -305,30 +307,15 @@ export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info
   )
 }
 
-/** The Workspaces mounted on `machine` now, newest first; null while read, none when it fails. */
-function useMountedOnMachine(machine: string | null | undefined): MountedPick[] | null {
-  const { api } = useMachinesContext()
-  const [read, setRead] = useState<{ machine: string, items: MountedPick[] } | null>(null)
-  useEffect(() => {
-    if (!machine) return
-    let live = true
-    api.call<{ items: MountedPick[] }>('GET', `/api/workspaces?machine=${enc(machine)}`).then(
-      (answer) => { if (live) setRead({ machine, items: Array.isArray(answer?.items) ? answer.items : [] }) },
-      () => { if (live) setRead({ machine, items: [] }) })
-    return () => { live = false }
-  }, [api, machine])
-  if (!machine) return []
-  return read?.machine === machine ? read.items : null
-}
-
 const LATEST = ''
 const PASTE = '\u0000paste'
 
 /**
- * Mount a Workspace: a project of a Store on this machine (by Store), then one
- * of its Branches, mounted as it is or forked to a new Branch (at its head or
- * at a Commit); main is only forked. The last picks on this machine come back
- * as Recent chips and preselect the card.
+ * Mount a Workspace: a project this machine can mount (by Store), then one of
+ * its Branches, mounted as it is or forked to a new Branch (at its head or at
+ * a Commit); main is only forked. This browser's own last picks on this
+ * machine come back as Recent chips; nothing is chosen for the person (the
+ * project is, when the card was opened from one).
  */
 export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, sectioned, branchName }: {
   info: SandboxInfo
@@ -350,10 +337,9 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   const projects = useMountableProjects(info)
   const keys = useMemo(() => new Set((projects.groups ?? []).flatMap((g) => g.projects.map((p) => p.key))), [projects.groups])
   const [recents] = useState(() => readRecents(machine))
-  const mounted = useMountedOnMachine(machine)
   // records layout 4: a Store whose daemon here already holds its K takes no more
   const use = useMemo(() => workspaceUse(info, info.workspaces?.length ?? 0), [info])
-  const shownRecents = useMemo(() => fixed ? [] : recentPicks(recents, mounted ?? [], keys), [recents, mounted, keys, fixed])
+  const shownRecents = useMemo(() => fixed ? [] : recentPicks(recents, keys), [recents, keys, fixed])
   const [project, setProject] = useState(fixed ?? '')
   const [branch, setBranch] = useState(fixed && preferred ? preferred : '')
   const [fork, setFork] = useState(!!(fixed && preferred))
@@ -366,13 +352,6 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  // the newest remembered pick still mountable here, else the first project
-  useEffect(() => {
-    // waits for the machine's mounted Workspaces (a failed read is none) so the chips and the preselection agree
-    if (project || !projects.groups?.length || mounted === null) return
-    const r = shownRecents[0]
-    if (r) { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setChip(0) } else setProject(projects.groups[0]!.projects[0]!.key)
-  }, [project, projects.groups, shownRecents, mounted])
   const branches = useBranches(project)
   // none until the chosen project's Branches are read (no project: none, so no default overrides a remembered pick)
   const groups = useMemo(() => project && branches.names ? branchGroups(branches.names) : null, [project, branches.names])
@@ -416,6 +395,9 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
     options: g.projects.map((p) => ({ value: p.key, label: p.name, icon: <LayerfsGlyph size={14} /> })),
   }))
   const chosenProject = (projects.groups ?? []).flatMap((g) => g.projects).find((p) => p.key === project)
+  // a fixed project shows as itself, read or not: it went grey "Choose a project" when the machine's list
+  // left it out (a PostgreSQL project, 2026-12-11)
+  const shownGroups = fixed && !chosenProject ? [{ options: [{ value: fixed, label: fixed.slice(fixed.indexOf('/') + 1), icon: <LayerfsGlyph size={14} /> }] }] : projectGroups
   // a session Branch by its chat's title (its raw name is the menu's value)
   const words = (b: string) => (b.startsWith('dsh.') ? branchName?.(b) ?? branchWords(b, t as unknown as Parameters<typeof branchWords>[1]) : b)
   const branchOptions = groups ? [
@@ -443,16 +425,15 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
         <Field label={t('mountRecent')}>
           <div className={css.recentChips} data-mount-recents>
             {shownRecents.map((r, i) => (
-              <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)}
-                title={r.mounted ? t('mountRecentMounted', { workspace: r.mounted }) : undefined} data-recent={r.mounted ? 'mounted' : 'remembered'}>
+              <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)} data-recent="remembered">
                 <IconClockOutlineRegular size={12} aria-hidden="true" />{recentLabel(r)}
               </button>
             ))}
           </div>
         </Field>
       )}
-      <Field label={t('wsProject')} hint={empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere && !fixed ? t('mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
-        <MenuSelect value={project} options={[]} groups={projectGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : fixed} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
+      <Field label={t('wsProject')} hint={fixed ? undefined : empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere ? t(projects.elsewhere === 1 ? 'mountElsewhereOne' : 'mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
+        <MenuSelect value={project} options={[]} groups={shownGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : fixed} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
           onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setAt(LATEST); setFreshTyped(false); setChip(null) } setProblem(null) }} label={t('wsProject')} disabled={busy || !!fixed || !projects.groups?.length} />
       </Field>
       <Field label={t('termBranch')}>
