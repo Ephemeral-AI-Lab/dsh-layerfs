@@ -330,3 +330,24 @@ test('28: Add machine says a taken name as it is typed and keeps Create off; the
     assert.match(dialog, /\{busy && <p className=\{css\.muted\} role="status" data-keep-open="">/)
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
+
+test('29: Jump to puts a Store or machine named exactly as typed above the projects in it', async () => {
+  const o = mkdtempSync(join(root, 'lib', '.test-stores-1211-j-'))
+  try {
+    await build({ absWorkingDir: root, stdin: { contents: "export { rankJump } from './src/client/storage/jump-rank.ts'", resolveDir: root, loader: 'ts' },
+      outfile: join(o, 'j.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'warning', packages: 'external' })
+    assert.match(src('src/client/storage/Nav.tsx'), /return rankJump\(entries, q\)/)
+    const { rankJump } = await import(pathToFileURL(join(o, 'j.mjs')).href)
+    const rows = [
+      { label: 'todo', where: 't3-sqlite', group: 'Projects' },
+      { label: 'notes', where: 't3-sqlite', group: 'Projects' },
+      { label: 't3-sqlite', where: 'docker', group: 'Stores' },
+      { label: 't3-sqlite-old', where: 'docker', group: 'Stores' },
+      { label: 'docker', where: '', group: 'Machines' },
+    ]
+    assert.deepEqual(rankJump(rows, 't3-sqlite').map((r) => r.label), ['t3-sqlite', 'todo', 'notes', 't3-sqlite-old'])
+    assert.equal(rankJump(rows, 'Docker')[0].label, 'docker')
+    // a partial query keeps the groups' order
+    assert.deepEqual(rankJump(rows, 't3').map((r) => r.label), ['todo', 'notes', 't3-sqlite', 't3-sqlite-old'])
+  } finally { rmSync(o, { recursive: true, force: true }) }
+})

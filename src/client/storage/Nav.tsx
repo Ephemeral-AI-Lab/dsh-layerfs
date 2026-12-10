@@ -22,6 +22,7 @@ import type { SessionsSource } from '../views/hooks.ts'
 import type { StorageT } from './locale.ts'
 import { doingWords, jobPercent } from './model.ts'
 import { forgetPages, visitPage, type PageHistory, type TabId } from './tabs.ts'
+import { rankJump } from './jump-rank.ts'
 import type { StorageJob } from './types.ts'
 import { EASE_MOVE, FADE_MS, cancelMotion, fade, isTouchLayout, reducedMotion } from '../ui/flip.ts'
 import css from './Nav.module.css'
@@ -610,14 +611,7 @@ function JumpDialog({ here, items, sessions, onSession, t, onClose, onOpen }: { 
     ]
     const localIds = new Set(local.map((x) => x.id))
     const entries = [...local, ...(localIds.size ? items.filter((x) => !localIds.has(x.id)) : items), ...available]
-    const scored = entries
-      .filter((x) => { const hay = `${x.label} ${x.where}`.toLowerCase(); return words.every((w) => hay.includes(w)) })
-      // a name that starts with the query first, then the rest in their groups' order
-      .map((x, i) => ({ x, i, lead: words.length > 0 && x.label.toLowerCase().startsWith(words[0]!) ? 0 : 1 }))
-    const groups = [...new Set(entries.map((x) => x.group))]
-    return scored
-      .sort((a, b) => groups.indexOf(a.x.group) - groups.indexOf(b.x.group) || a.lead - b.lead || a.i - b.i)
-      .slice(0, JUMP_MAX).map((s) => s.x)
+    return rankJump(entries, q).slice(0, JUMP_MAX)
   }, [here, items, catalog, q, t])
   const at = Math.max(0, Math.min(cursor, hits.length - 1))
   const activate = (hit: (typeof hits)[number]) => 'run' in hit && typeof hit.run === 'function' ? (onClose(), hit.run()) : 'sessionId' in hit ? onSession(hit.sessionId) : onOpen(hit.id)
