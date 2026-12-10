@@ -601,10 +601,13 @@
   outline-offset: 2px;
 }
 .tileNew {
+  gap: 8px;
   border-style: dashed;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
 }
+/* its + needs no tile of its own: "New Sandbox…" fits a 150 px column whole (it read "New Sandb…", 2026-12-11) */
+.tileNew .tileGlyph { width: 16px; background: none; }
 .tileGlyph {
   display: inline-flex;
   flex: none;

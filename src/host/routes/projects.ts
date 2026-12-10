@@ -40,7 +40,7 @@ import { HOST_MACHINE, companionsOf, isHostName, machineRows, msAt, opOf } from 
 import { Answer, PAGE, cliFeatures, fixOf, invalidateSandbox, keyOf, pages, projectRef, refuse, sandboxObservation, type RouteHost } from './util.ts'
 import { processOf, usageOf, type Usage } from './observed.ts'
 import { SandboxCreates, type Report } from './sandbox-creates.ts'
-import { HOST_ENVIRONMENT, legacySandbox, workspaceProjects, workspaceRecords } from '../layerfs/sandbox-records.ts'
+import { HOST_ENVIRONMENT, legacySandbox, unheldWorkspaces, workspaceProjects, workspaceRecords, type WorkspaceRecord } from '../layerfs/sandbox-records.ts'
 import { namedOtherBuild } from '../layerfs/worker-build.ts'
 import type { BackgroundExecs } from './background-execs.ts'
 
@@ -923,7 +923,8 @@ export class Projects {
   async sandbox(name: string) {
     if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
     const callers = new Map<string, string>()
-    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name, callers)])
+    const rows = new Map<string, WorkspaceRecord>()
+    const [record, records] = await Promise.all([sandboxObservation(this.lfs, name), workspaceRecords(this.lfs, name, callers, rows)])
     const named = new Map([...records].filter((e): e is [string, string] => !!e[1]))
     // an earlier build's Sandbox: `sandbox get` asks it nothing (no daemons), its Workspace records remain
     const legacy = legacySandbox(record, [...records.keys()].filter((ws) => ws.startsWith(`${name}:`)).length)
@@ -942,7 +943,9 @@ export class Projects {
         if (r.tag && labels[r.tag]) r.session = labels[r.tag]
       }
     }
-    return info
+    // mounted in LayerFS's records, not held by the Sandbox now: listed apart (every reader of `workspaces` takes those as live)
+    const unheld = legacy ? [] : unheldWorkspaces(rows, name, info.workspaces.map((w: { ws: string }) => w.ws))
+    return unheld.length ? { ...info, unheld } : info
   }
 
   /** Whether this host's Sandbox pages started command `execId` in Workspace `ws` (set by the router from commands.ts). */

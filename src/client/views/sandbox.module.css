@@ -203,6 +203,8 @@
   line-height: 16px;
   color: var(--lf-tone-warning-fg);
 }
+/* in LayerFS's records, not held by its Sandbox now: a problem */
+.itemUnheld { background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
 .itemWhen { flex: none; white-space: nowrap; }
 .itemWhen::before { content: '·'; margin-inline-end: 8px; }
 .itemBranch + .itemChanged::before, .itemWhen:first-child::before { content: none; }
@@ -294,6 +296,8 @@
   grid-auto-rows: minmax(0, 1fr);
 }
 .split[data-split='2'] { grid-template-rows: minmax(0, 1fr); }
+/* one pane left open, none chosen (after an unmount): it fills the side */
+.split[data-split='1'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .splitPane {
   display: flex;
   flex-direction: column;

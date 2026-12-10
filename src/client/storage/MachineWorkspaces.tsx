@@ -26,7 +26,7 @@ import { sessionBranchName } from '../views/branch-label.ts'
 import { useSessionRows } from '../views/hooks.ts'
 import { isSessionWorkspace, type MountedWorkspace, type MountPlace, type MountWorkspaceRow } from '../views/model.ts'
 import { MountsView, usePoll, type ProjectMounts } from '../views/SandboxView.tsx'
-import { withCreating } from '../views/mount-choice.ts'
+import { agentWords, withCreating } from '../views/mount-choice.ts'
 import { pickedWorkspace } from '../machines/SandboxTerminals.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import css from './Storage.module.css'
@@ -37,7 +37,12 @@ let picked: string | null = null
 const pickListeners = new Set<() => void>()
 export function pickSandbox(name: string): void { picked = name; for (const listener of pickListeners) listener() }
 
-type SandboxAnswer = Omit<SandboxInfo, 'workspaces'> & { machine?: string | null, workspaces?: MountWorkspaceRow[] }
+type SandboxAnswer = Omit<SandboxInfo, 'workspaces'> & {
+  machine?: string | null
+  workspaces?: MountWorkspaceRow[]
+  /** In LayerFS's records, not held by the Sandbox now (host routes/projects.ts `sandbox`). */
+  unheld?: { ws: string, name: string, branch: string | null, mountedAt: number | null, caller: string | null }[]
+}
 
 /** Every Workspace on `names` (each Sandbox read once), by Sandbox, newest mount first; a Sandbox with none is kept. */
 function useMachineMounts(api: LayerfsApi, machine: string, names: readonly string[], refresh: readonly unknown[]): ProjectMounts & { infos: Readonly<Record<string, SandboxAnswer>> } {
@@ -58,7 +63,13 @@ function useMachineMounts(api: LayerfsApi, machine: string, names: readonly stri
       ...(w.mountedAt != null ? { mountedAt: w.mountedAt } : {}),
       ...(w.caller ? { caller: w.caller } : {}),
       running: (w.running ?? []).map((r) => ({ execId: r.execId, started: r.started, ...(r.tag ? { tag: r.tag } : {}), ...(r.caller ? { caller: r.caller } : {}), ...(r.program ? { program: r.program } : {}) })),
-    })).sort((a, b) => (b.mountedAt ?? 0) - (a.mountedAt ?? 0) || a.name.localeCompare(b.name))
+    }))
+    // mounted in LayerFS's records, not held by the Sandbox now: still listed (they vanished when its daemon ended, 2026-12-11)
+    for (const w of info.unheld ?? []) {
+      workspaces.push({ id: w.ws, name: w.name, ...(w.branch ? { branch: w.branch } : {}), session: isSessionWorkspace(w.ws),
+        ...(w.mountedAt != null ? { mountedAt: w.mountedAt } : {}), ...(w.caller ? { caller: w.caller } : {}), running: [], unheld: true })
+    }
+    workspaces.sort((a, b) => (b.mountedAt ?? 0) - (a.mountedAt ?? 0) || a.name.localeCompare(b.name))
     return [{ sandbox: name, machine, host: false, state: info.state, workspaces }]
   }), [read.data, names, machine])
   return { places, sandboxes: undefined, error: read.data ? null : read.error, reload: read.reload, infos }
@@ -91,10 +102,12 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   const [focus, setFocus] = useState<string | null>(null)
   const [sandboxFocus, setSandboxFocus] = useState<{ name: string, n: number } | null>(null)
   const reload = useCallback(() => setTick((n) => n + 1), [])
-  const agentName = useCallback((id: string) => id, [])
   // a session Branch by its chat's title, in the list, the pane and the Mount form (it read "Session ee46ee0" here)
   const { byId, title, label } = useSessionRows(map.sessions)
   const branchName = useCallback((branch: string) => sessionBranchName(branch, Object.keys(byId), (id) => label(id) ?? title(id)), [byId, label, title])
+  // who ran a command: this app's as "You", other clients' as such, a session by its title (never "#other" or a bare id)
+  const agentName = useCallback((id: string) => agentWords(id, (s) => label(s) ?? title(s),
+    { host: t('hostAgent'), other: t('otherClients'), session: (short) => tm('alsoBySession', { name: short }) }), [label, title, t, tm])
   // a Sandbox link (Jump to, Open on Sandbox page): its newest Workspace (or the one the link named) chosen, its group
   // marked and scrolled into view; asked again while this tab already shows
   const [asked, setAsked] = useState(0)
@@ -146,7 +159,7 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
       <MountsView api={api} t={t} project="" mounts={mounts} events={[]} agentName={agentName} keepEmpty layoutKey={`machine:${m.name}`} sideAdd={sideAdd} flush placeGlyph="sandbox"
         placeState={placeState} placeActions={placeActions} placeEmpty={placeEmpty} focus={focus} focusPlace={sandboxFocus} branchName={branchName}
         emptyPane={<p className={css.machineIdeEmpty}>{tm('sbNoWorkspacesBody')}</p>}
-        renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={reload} />} />
+        renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={reload} onMachinePage />} />
       {mounting && (
         <MountForProjectDialog machine={m.name} sandbox={mounting.sandbox} branchName={branchName}
           onClose={() => setMounting(null)} onMounted={(ws) => { setMounting(null); setFocus(ws); reload() }} />

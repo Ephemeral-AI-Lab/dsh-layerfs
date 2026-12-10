@@ -6,6 +6,7 @@
  */
 import { parseDshCaller } from '../../shared/logs.ts'
 import type { MountedWorkspace, MountPlace } from './model.ts'
+import { HOST_AGENT, OTHER_AGENT } from './command-items.ts'
 
 /** The plugin's own LayerFS caller (the person, through this app). */
 export const ADMIN_CALLER = 'dsh-admin'
@@ -50,4 +51,41 @@ export function withCreating(places: readonly MountPlace[], creating: readonly s
  */
 export function emptyPaneKind(listed: number): 'none' | 'pick' {
   return listed > 0 ? 'pick' : 'none'
+}
+
+/**
+ * What a split shows after Workspace `gone` was unmounted: its pane goes, every other pane stays (the split
+ * showed "Choose a Workspace" with two panes still open when no own Workspace was left, 2026-12-11).
+ */
+export function splitAfterUnmount(panes: readonly string[], gone: string): string[] {
+  return panes.filter((id) => id !== gone)
+}
+
+/**
+ * The panes a split draws: its panes still listed, and the chosen one (`current`) added last, at most `max`.
+ * Without a chosen one (after unmounting the person's last own Workspace) the remaining panes still show.
+ */
+export function splitPanes(panes: readonly string[], listed: ReadonlySet<string>, current: string | null | undefined, max: number): string[] {
+  const ids = panes.filter((id) => listed.has(id))
+  if (current && !ids.includes(current)) ids.push(current)
+  return ids.slice(-max)
+}
+
+/** Whether a split draws its panes: two or more, or any while none is chosen (they stay on screen). */
+export function drawSplit(shown: number, chosen: boolean): boolean {
+  return shown > 1 || (!chosen && shown > 0)
+}
+
+/** The words for who ran a command (a command block, a running chip) where no conversation names its agents (the machine page). */
+export interface AgentWords { host: string, other: string, session: (short: string) => string }
+
+/**
+ * An agent of the call log in words: this app's own calls (`#host`) as "You", other clients' (`#other`) as such,
+ * a session by its title (`named`), else by its short id; never the raw `#host` / `#other` key or a bare id
+ * (the machine page showed "#other" and "fakesess01" over commands, 2026-12-11).
+ */
+export function agentWords(id: string, named: (id: string) => string | undefined, words: AgentWords): string {
+  if (id === HOST_AGENT) return words.host
+  if (id === OTHER_AGENT) return words.other
+  return named(id) ?? words.session(id.replace(/^session-/, '').slice(0, 8))
 }

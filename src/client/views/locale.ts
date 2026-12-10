@@ -351,6 +351,7 @@ const en = {
   wsMergeWaiting: 'A merge is waiting',
   wsChangedTip: '{n} uncommitted changes',
   wsChangedShort: '{n} changed',
+  wsNotHeldShort: 'Not mounted now',
 }
 
 type Dict = Record<keyof typeof en, string>
@@ -699,6 +700,7 @@ const zh: Dict = {
   wsMergeWaiting: '有合并在等待',
   wsChangedTip: '{n} 个未提交的改动',
   wsChangedShort: '{n} 个改动',
+  wsNotHeldShort: '当前未挂载',
 }
 
 export const locales = { en, zh }
