@@ -355,7 +355,7 @@ td[data-col='projects'] {
 
 .skChip {
   width: 168px;
-  height: 62px;
+  height: 64px;
   border-radius: var(--lf-radius-control);
 }
 
@@ -440,8 +440,8 @@ td[data-col='projects'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--lf-radius-control);

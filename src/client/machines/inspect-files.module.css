@@ -44,7 +44,6 @@
 .bar > [role='tablist'] > button[aria-selected='true'] {
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-elevation-soft);
 }
 
 .pathForm:only-child { grid-column: 1 / -1; }
@@ -107,8 +106,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: var(--lf-radius-token);
   background: none;
@@ -273,7 +272,7 @@
 }
 
 .code {
-  padding: 4px;
+  padding: 0 4px;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--lf-tone-danger-fg);
@@ -289,26 +288,26 @@
 
 /* a machine's LayerFS folders: their role as a tag after the short name; the folder they are named from above */
 .roleTag {
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
 /* mounted Workspaces: pinned above the tree, tinted where they are mounted, counted on the folders that lead to them */
 .wsCount {
   min-width: 16px;
-  padding: 4px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--lf-tone-info-bg);
   color: var(--lf-tone-info-fg);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
   text-align: center;
   white-space: nowrap;
 }
@@ -411,7 +410,7 @@
 
 .pinnedOpen {
   flex: none;
-  padding: 4px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--lf-radius-token);
   background: none;

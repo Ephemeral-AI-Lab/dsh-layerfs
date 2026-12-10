@@ -117,7 +117,7 @@
 
 /* A line draws only near the screen: 5,000 lines cost the layout of a few dozen. */
 .line {
-  min-height: 18px;
+  min-height: 20px;
   font-family: var(--dsw-font-s-14-font-family, inherit);
   white-space: pre;
   content-visibility: auto;
@@ -184,10 +184,9 @@
   right: 16px;
   bottom: 12px;
   padding: 4px 12px;
-  border: 0;
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-base);
-  box-shadow: var(--dsw-elevation-panel);
   font: inherit;
   font-size: 12px;
   line-height: 18px;

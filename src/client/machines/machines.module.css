@@ -475,7 +475,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   line-height: 1;
   white-space: nowrap;
@@ -857,11 +857,12 @@
   margin-bottom: 4px;
 }
 
+/* a card's or column's title: the design spec's 18/600 */
 .columnTitle {
   margin: 0;
-  font-size: 14px;
-  line-height: 18px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1039,11 +1040,11 @@
 .tag {
   max-width: 100%;
   overflow: hidden;
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill); corner-shape: round;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
 }
@@ -1805,8 +1806,9 @@
   container-type: inline-size;
 }
 
+/* the overview cards share the card inset (--lfs-card-padding), like Details */
 .ovUsage {
-  padding: 12px 0 16px;
+  padding: 16px 0 24px;
 }
 
 .ovUsageHead {
@@ -1814,14 +1816,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding: 0 16px 8px;
+  padding: 0 var(--lfs-card-padding, 16px) 8px;
 }
 
 .ovHealthy {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--lf-tone-success-bg);
@@ -1996,7 +1998,7 @@
 .muRows {
   display: flex;
   flex-direction: column;
-  padding: 0 16px;
+  padding: 0 var(--lfs-card-padding, 16px);
 }
 
 .muRow {
@@ -2009,7 +2011,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.muRow + .muRow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+/* rows part by space, not rules (design spec 2026-12-11) */
 .muRow[data-tone='warning'] .muValue { color: var(--lf-tone-warning-fg); }
 
 .muLabel {
@@ -2117,7 +2119,6 @@
   padding: 8px 0;
 }
 
-.mdCompact .dtItem + .dtItem { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 
 .mdCompact .dtItem dt { font-size: 12px; line-height: 18px; }
 
@@ -2147,7 +2148,7 @@
 .sbovDaemons {
   display: flex;
   flex-direction: column;
-  padding: 0 16px;
+  padding: 0 var(--lfs-card-padding, 16px);
 }
 
 .sbovDaemonRow {
@@ -2223,7 +2224,7 @@ p.sbovMuted {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 24px;
-  padding: 0 16px;
+  padding: 0 var(--lfs-card-padding, 16px);
 }
 
 .hoHalf {
@@ -2246,8 +2247,7 @@ p.sbovMuted {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  min-height: 36px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  min-height: 40px;
   font-size: 14px;
 }
 
@@ -2268,7 +2268,7 @@ p.sbovMuted {
 
 [data-running-machines] .hoRow {
   grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr));
-  min-height: 42px;
+  min-height: 44px;
 }
 
 [data-running-machines] .hoName > span {
@@ -2292,7 +2292,6 @@ p.sbovMuted {
 .hoNote {
   margin: 0;
   padding: 8px 0;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 14px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
@@ -2330,7 +2329,7 @@ p.sbovMuted {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   line-height: 1;
   white-space: nowrap;
@@ -2743,13 +2742,13 @@ p.sbovMuted {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 4px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
   font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
   white-space: nowrap;
 }
 .imgRowSub {
@@ -2787,13 +2786,12 @@ p.sbovMuted {
 }
 .imgDefault {
   flex: none;
-  padding: 4px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
+  padding: 0 8px;
+  border-radius: var(--lf-radius-token);
   background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
   color: var(--dsw-alias-link);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
 }
 .imgRemove {
   color: var(--dsw-alias-label-secondary);
@@ -2882,13 +2880,13 @@ p.sbovMuted {
   justify-content: flex-end;
 }
 .imgPercent {
-  padding: 4px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
   color: var(--dsw-alias-link);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
 .imgBar {
@@ -2930,7 +2928,7 @@ p.sbovMuted {
   color: var(--dsw-alias-label-secondary);
 }
 .imgCode {
-  padding: 4px;
+  padding: 0 4px;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-settings-card-fill);
   font-family: var(--dsw-font-s-14-font-family, inherit);
@@ -3152,8 +3150,8 @@ p.sbovMuted {
   min-width: 0;
   overflow: hidden;
   font-size: 18px;
-  font-weight: 500;
-  line-height: 26px;
+  font-weight: 600;
+  line-height: 24px;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--dsw-alias-label-primary);
@@ -3168,13 +3166,11 @@ p.sbovMuted {
 
 /* ---------- the machines table (Board.tsx): a row per machine, open to show what it holds ---------- */
 
-/* One card; the rows share the table's columns through subgrid so every
-   machine's state, memory, disk and actions line up. The chevron's track is
-   20px with a mouse and at least the tap size on touch (--lfs-tap-track), so
-   the 44px toggle stays inside it. */
+/* On the page, no card (design spec 2026-12-11): one hairline under the head
+   and none between rows. The rows share the table's columns through subgrid
+   so every machine's state, memory, disk and actions line up. */
 .fleet {
-  overflow: hidden;
-  padding: 0;
+  min-width: 0;
   container-type: inline-size;
 }
 
@@ -3192,9 +3188,8 @@ p.sbovMuted {
   grid-template-columns: subgrid;
 }
 
-.fleetMachine + .fleetMachine,
 .fleetHead + .fleetMachine {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: 8px;
 }
 
 .fleetRow {
@@ -3204,16 +3199,18 @@ p.sbovMuted {
   align-items: center;
   box-sizing: border-box;
   min-height: var(--lfs-list-row-height);
-  padding: 8px var(--lfs-list-inset);
+  padding: 12px var(--lfs-list-inset);
+  border-radius: var(--lf-radius-field);
   font-size: 14px;
   line-height: 20px;
   cursor: pointer;
 }
 
 .fleetHead {
-  padding-block: 0;
   min-height: 0;
-  padding-block: 8px;
+  padding-block: 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 0;
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;
@@ -3310,7 +3307,7 @@ p.sbovMuted {
 @media (pointer: coarse), (max-width: 834px) {
   .peekInventory .lineFlat,
   .peekInventory .inventoryEmpty {
-    min-height: calc(var(--lfs-tap, 44px) + 14px);
+    min-height: calc(var(--lfs-tap, 44px) + 16px);
   }
 }
 
@@ -3333,6 +3330,23 @@ p.sbovMuted {
   justify-content: flex-end;
   gap: var(--lfs-gap-control, 4px);
   font-size: 14px;
+}
+
+/* ⏻ and ⋯ show on the row's hover and focus, while the Peek is open, and while a menu is open (always on touch) */
+@media (hover: hover) {
+  .fleetActions {
+    opacity: 0;
+    transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .fleetRow:hover .fleetActions,
+  .fleetRow:focus-within .fleetActions,
+  .fleetMachine[data-peeked] .fleetActions,
+  .fleetActions:has([aria-expanded='true']) {
+    opacity: 1;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .fleetActions { transition: none; }
 }
 
 /* A cell's meter over its short words. */
@@ -3652,9 +3666,8 @@ p.sbovMuted {
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-float);
   background: var(--dsw-alias-settings-card-fill);
-  box-shadow: var(--dsw-elevation-panel);
   font-size: 14px;
-  line-height: 18px;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
   pointer-events: none;
 }
@@ -3681,37 +3694,33 @@ p.sbovMuted {
 
 /* ---------- shared empty / loading skeleton / error states ---------- */
 
+/* on the page, no frame: a title, and its button (design spec, 2026-12-11) */
 .stateBox {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 48px 24px;
-  border: 0.5px dashed var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-card);
+  gap: 12px;
+  padding: 96px 24px;
   text-align: center;
 }
 
-[data-files] .stateBox {
-  border: 0;
-}
-
 .stateBoxCompact {
-  padding: 28px 16px;
-}
-
-.stateIcon {
-  display: inline-flex;
-  color: var(--dsw-alias-label-tertiary);
+  padding: 32px 16px;
 }
 
 .stateTitle {
   margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.stateBoxCompact .stateTitle {
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
-  color: var(--dsw-alias-label-primary);
 }
 
 .stateBody {
@@ -3725,7 +3734,7 @@ p.sbovMuted {
 .stateAction {
   display: flex;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 .raw {
@@ -3817,7 +3826,7 @@ p.sbovMuted {
 }
 
 .skTreeRow {
-  height: 22px;
+  height: 24px;
 }
 
 .skLog {
@@ -3888,9 +3897,9 @@ p.sbovMuted {
 .sbHeadName {
   margin: 0;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
   word-break: break-word;
 }
@@ -3957,9 +3966,9 @@ p.sbovMuted {
 .sbBranch {
   font-family: var(--dsw-font-s-14-font-family, inherit);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-token);
   min-width: 0;
@@ -4248,8 +4257,7 @@ p.sbovMuted {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px;
-  border: 0.5px solid transparent;
+  padding: 12px 16px;
   border-radius: var(--lf-radius-control);
   font-size: 14px;
   line-height: 20px;
@@ -4261,14 +4269,13 @@ p.sbovMuted {
   margin: 0;
 }
 
+/* a tinted area, no frame (design spec 2026-12-11) */
 .mBanner[data-tone='neutral'] {
-  border-color: var(--lf-tone-neutral-border);
   background: var(--lf-tone-neutral-bg);
   color: var(--lf-tone-neutral-fg);
 }
 
 .mBanner[data-tone='warning'] {
-  border-color: var(--lf-tone-warning-border);
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
 }
@@ -4358,9 +4365,9 @@ p.sbovMuted {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 24px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -4875,9 +4882,9 @@ p.sbovMuted {
 .imgHeadMeter {
   width: 96px;
 }
+/* the stored images: a table on the page (no frame), one hairline under its head and none between rows */
 .imgTable {
   padding: 0;
-  overflow: hidden;
 }
 .imgRows {
   list-style: none;
@@ -4887,21 +4894,36 @@ p.sbovMuted {
 .imgTr {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 120px 80px 32px;
-  gap: 12px;
+  gap: 16px;
   align-items: center;
-  padding: 12px 16px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-.imgRows > .imgTr:first-child {
-  border-top: none;
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: 12px 0;
 }
 .imgTh {
+  min-height: 0;
   padding-top: 8px;
   padding-bottom: 8px;
-  border-top: none;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
+}
+/* "unused": a quiet badge beside the name */
+.imgUnused {
+  flex: none;
+  padding: 0 8px;
+  border-radius: var(--lf-radius-token);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+/* a row's ⋯ shows on hover and focus (always on touch) */
+@media (hover: hover) {
+  .imgTr .imgRowMenu { opacity: 0; transition: opacity 120ms ease; }
+  .imgTr:hover .imgRowMenu,
+  .imgTr:focus-within .imgRowMenu,
+  .imgRowMenu:has([aria-expanded='true']) { opacity: 1; }
 }
 .imgNum {
   text-align: right;

@@ -1,6 +1,6 @@
 /* The Sandbox page's terminals: light theme, DSH page tokens only. The pane
-   is the page's own surface; each command is DSH's TerminalBlock card
-   (ui/CommandBlock.tsx). Hover styles sit under
+   is the page's own surface; each command is a line of type and its output
+   (ui/CommandBlock.tsx), with space between commands. Hover styles sit under
    @media (hover: hover). */
 
 .usageLine {
@@ -60,8 +60,7 @@
 }
 
 .pane[data-max] {
-  border: 0;
-  box-shadow: var(--dsw-elevation-panel);
+  border-color: var(--dsw-alias-border-l4);
 }
 
 .head {
@@ -92,11 +91,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-token);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -128,25 +127,21 @@
   overscroll-behavior: contain;
 }
 
-/* the terminal's own surface: a tray a step darker than the page, its command cards on the layer above;
-   dark theme (DSH's body[data-ds-dark-theme]) sinks the tray below the page instead of lifting it */
-.paneIde {
-  --term-tray: var(--dsw-alias-markdown-code-block);
-  --term-card: var(--dsw-alias-bg-layer-1);
-}
-:global(body[data-ds-dark-theme]) .paneIde {
-  --term-tray: color-mix(in srgb, var(--dsw-alias-bg-base) 72%, #000);
-  --term-card: var(--dsw-alias-bg-layer-1);
-}
-.paneIde .ideTerm {
-  background: var(--term-tray);
-}
+/* the Workspaces tab's pane sits on the page: no tray, no frame; each command's output is its own grey area.
+   Name, tabs, commands, the command box and the status line share one left edge. */
 .paneIde .scroll {
-  /* DSH's terminal block paints with the code-block token: its cards sit on the tray's layer */
-  --dsw-alias-markdown-code-block: var(--term-card);
+  gap: 32px;
+  padding: 16px 0 24px;
 }
+.paneIde .promptRow {
+  margin: 0 0 12px;
+}
+.paneIde .errorRow,
 .paneIde .statusBar {
-  background: var(--dsw-alias-bg-base);
+  padding: 0;
+}
+.paneIde .also {
+  padding: 0 0 8px;
 }
 
 .scroll:focus-visible {
@@ -221,10 +216,9 @@
   right: 12px;
   bottom: 44px;
   padding: 4px 12px;
-  border: 0;
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-base);
-  box-shadow: var(--dsw-elevation-panel);
   font: inherit;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
@@ -256,12 +250,10 @@
 
 .promptRow:focus-within {
   border-color: var(--dsw-alias-border-l4);
-  box-shadow: var(--dsw-elevation-soft);
 }
 
 .paneIde .promptRow {
-  background: var(--term-card);
-  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+  transition: border-color 120ms ease-out;
 }
 
 /* the Committed / Nothing to commit line: rises in */
@@ -328,7 +320,7 @@
 .suggest {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
   left: 0;
   z-index: 2;
   display: flex;
@@ -423,7 +415,7 @@
 }
 
 .kbd {
-  min-width: 18px;
+  min-width: 20px;
   padding: 0 4px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-token);
@@ -441,7 +433,6 @@
   min-width: 0;
   min-height: 28px;
   padding: 0 12px 0 16px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -483,11 +474,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.statusHint {
-  flex: none;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -550,9 +536,9 @@
   gap: 8px;
   min-width: 0;
   overflow: hidden;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -624,8 +610,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary);
@@ -695,8 +681,8 @@
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  min-height: 26px;
-  padding: 4px;
+  min-height: 28px;
+  padding: 4px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-pill); corner-shape: round;
   background: transparent;
@@ -768,12 +754,12 @@
 /* a pane's changes: the count; the overlay file's size is its tooltip */
 .changes {
   flex: none;
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill); corner-shape: round;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
@@ -849,14 +835,13 @@
   container-type: inline-size;
 }
 
+/* on the page: no frame around the sidebar and the pane, whitespace between them */
 .ide {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
+  column-gap: 32px;
   min-height: 0;
   overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-base);
 }
 
 .side {
@@ -864,8 +849,6 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-inline-end: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-base);
 }
 
 .sideHead {
@@ -897,8 +880,8 @@
   place-items: center;
   flex: none;
   box-sizing: border-box;
-  min-width: 18px;
-  height: 18px;
+  min-width: 20px;
+  height: 20px;
   padding-inline: 4px;
   border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-interactive-bg-hover);
@@ -969,13 +952,13 @@
 
 .sideBadge {
   grid-area: badge;
-  min-width: 18px;
-  padding: 4px;
+  min-width: 20px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1020,7 +1003,6 @@
   gap: 8px;
   height: 36px;
   padding: 0 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .capacity {
@@ -1078,9 +1060,8 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 8px 16px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  gap: 12px;
+  padding: 0;
   background: var(--dsw-alias-bg-base);
 }
 
@@ -1098,9 +1079,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 22px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1111,7 +1092,7 @@
   gap: 4px;
   min-width: 0;
   max-width: 45%;
-  padding: 0px 8px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
@@ -1136,7 +1117,7 @@
 /* "N changed" beside Commit: opens the Changes tab */
 .ideChanged {
   flex: none;
-  padding: 0px 8px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--lf-tone-warning-bg);
@@ -1188,7 +1169,7 @@
   gap: 4px;
   max-width: 100%;
   overflow: hidden;
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-pill); corner-shape: round;
   color: var(--dsw-alias-label-primary);
@@ -1225,7 +1206,7 @@
 
   .ideName { max-width: 60%; }
   .btnLabel { display: none; }
-  .statusPath, .statusHint { display: none; }
+  .statusPath { display: none; }
 }
 
 @media (pointer: coarse), (max-width: 834px) {
@@ -1333,7 +1314,7 @@ button.chip[aria-pressed='true'] {
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -1364,7 +1345,7 @@ button.chip[aria-pressed='true'] {
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
@@ -1688,3 +1669,6 @@ button.chip[aria-pressed='true'] {
   display: inline-flex;
   gap: 8px;
 }
+
+/* Commit waits, unseen but keeping its place, until the Workspace has changes (design spec §4, 2026-12-11) */
+.btnWrap[data-idle] { visibility: hidden; }

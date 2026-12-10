@@ -92,7 +92,7 @@ export function MachineDetail({ name, go, onAddStore, storesTab, sandboxesTab }:
     return (
       <Page label={label}>
         <PageHead title={label} />
-        <MachineEmpty icon={<MachinesGlyph size={22} />} title={t('noSuchMachine', { name })} body={t('noSuchMachineBody')}
+        <MachineEmpty icon={<MachinesGlyph size={22} />} title={t('noSuchMachine', { name })}
           action={<Button variant="outline" size="sm" onClick={() => go({ kind: 'board' })}>{t('backToMachines')}</Button>} />
       </Page>
     )
@@ -468,7 +468,7 @@ function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { vie
       )}
 
       {logOpen && (
-        <DialogFrame wide onClose={() => setLogOpen(false)} closeLabel={t('close')} title={t('workerLogOf', { name })} icon={<IconFlatListOutlineRegular size={16} />} tone="neutral"
+        <DialogFrame wide onClose={() => setLogOpen(false)} closeLabel={t('close')} title={t('workerLogOf', { name })}
           bodyClassName={css.logDialogBody} footer={<Button variant="outline" onClick={() => setLogOpen(false)}>{t('close')}</Button>}>
           <LogPane kind="machine" name={m.name} label={t('workerLogOf', { name })}
             unavailable={state.state === 'stopped' ? { message: t('logMachineStopped') } : null} />
