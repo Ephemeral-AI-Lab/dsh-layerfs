@@ -17,7 +17,7 @@
   display: grid;
   grid-template-columns: var(--files-columns);
   align-items: center;
-  gap: 6px var(--files-gutter);
+  gap: 8px var(--files-gutter);
   min-width: 0;
 }
 
@@ -31,7 +31,7 @@
 
 .bar > [role='tablist'] > button {
   flex: 1 0 max-content;
-  padding-inline: 6px;
+  padding-inline: 8px;
   white-space: nowrap;
 }
 
@@ -44,7 +44,6 @@
 .bar > [role='tablist'] > button[aria-selected='true'] {
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-elevation-soft);
 }
 
 .pathForm:only-child { grid-column: 1 / -1; }
@@ -52,7 +51,7 @@
 .pathForm {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -60,7 +59,7 @@
   flex: 1;
   min-width: 0;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12.5px;
+  font-size: 14px;
 }
 
 .problem,
@@ -79,7 +78,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -107,8 +106,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: var(--lf-radius-token);
   background: none;
@@ -167,16 +166,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
 }
 
 .crumbPart {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -186,7 +185,7 @@
 
 .crumb {
   max-width: 100%;
-  padding: 0 3px;
+  padding: 0 4px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: none;
@@ -198,7 +197,7 @@
 }
 
 .crumbHere {
-  padding: 0 3px;
+  padding: 0 4px;
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -218,7 +217,7 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 6px;
+  padding: 8px;
 }
 
 .main {
@@ -242,11 +241,11 @@
   display: inline-flex;
   flex: 1;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   overflow: hidden;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12.5px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -263,7 +262,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 4px 8px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -273,7 +272,7 @@
 }
 
 .code {
-  padding: 4px;
+  padding: 0 4px;
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-bg-module-platform);
   color: var(--lf-tone-danger-fg);
@@ -289,26 +288,26 @@
 
 /* a machine's LayerFS folders: their role as a tag after the short name; the folder they are named from above */
 .roleTag {
-  padding: 4px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
 /* mounted Workspaces: pinned above the tree, tinted where they are mounted, counted on the folders that lead to them */
 .wsCount {
   min-width: 16px;
-  padding: 4px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--lf-tone-info-bg);
   color: var(--lf-tone-info-fg);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 20px;
   text-align: center;
   white-space: nowrap;
 }
@@ -340,18 +339,18 @@
 .pinned {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-bottom: 6px;
-  padding-bottom: 6px;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .pinnedHead {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
-  padding: 2px 6px 4px;
+  padding: 4px 8px 4px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
 }
@@ -359,7 +358,7 @@
 .pinnedList {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -369,7 +368,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-right: 6px;
+  padding-right: 8px;
   border-radius: var(--lf-radius-token);
   background: var(--lf-tone-info-bg);
 }
@@ -380,7 +379,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 6px;
+  padding: 8px;
   border: 0;
   border-radius: var(--lf-radius-token);
   background: none;
@@ -397,7 +396,7 @@
 
 .pinnedName {
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -411,7 +410,7 @@
 
 .pinnedOpen {
   flex: none;
-  padding: 4px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--lf-radius-token);
   background: none;
@@ -425,7 +424,7 @@
 .wsMark {
   width: 12px;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -471,7 +470,7 @@
   min-width: 0;
   margin-top: 8px;
   margin-inline-start: -20px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
@@ -479,7 +478,7 @@
 .stoppedNotice strong { font-weight: 600; color: var(--dsw-alias-label-primary); }
 .stoppedActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block: 4px; }
 .stoppedNotice summary { cursor: pointer; }
-.stoppedNotice p { margin: 6px 0 0; }
+.stoppedNotice p { margin: 8px 0 0; }
 
 /* ---------- compact and phone ----------
    The view switch wraps into the bar instead of pushing the page wider than
@@ -499,7 +498,7 @@
   }
 
   .bar {
-    row-gap: 6px;
+    row-gap: 8px;
   }
 }
 

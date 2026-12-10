@@ -659,18 +659,22 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
           </button>
         </div>
       ) : null}
-      <div className={css.stage}>
-        {busy === 'initial' && !Object.keys(pages).length
-          ? <Loading label={t('files_historyReading')} className={css.center} />
-          : !branches.length
-            ? <EmptyState title={t('files_historyNone')} className={css.center} />
-            : (
-              <HistoryGraph
-                layout={layout} selected={view.selected} branch={view.branch} focus={view.selected} onSelect={select} onBranch={openBranch} controlsHost={zoomSlot}
-                inspector={inspector} onViewport={(left, zoom) => { viewport.current = { left, zoom } }} viewportRequest={viewportRequest} ready={ready} t={t}
-              />
-            )}
-        {!ready && Object.keys(pages).length ? <Loading label={total != null ? t('files_loadingAllOf', { count: loaded.toLocaleString(), total: total.toLocaleString() }) : t('files_loadingAll', { count: loaded.toLocaleString() })} className={css.waiting} /> : null}
+      {/* one toolbar above the tree: the key on the left, the controls on the right */}
+      <div className={css.bar}>
+        {branches.length ? (
+          <div className={css.legend} aria-label={t('files_historyLegend')}>
+            <span className={css.count} role={loadingAll === ALL ? 'status' : undefined}>
+              {loadingAll === ALL ? (total != null ? t('files_loadingAllOf', { count: loaded.toLocaleString(), total: total.toLocaleString() }) : t('files_loadingAll', { count: loaded.toLocaleString() }))
+                : total != null && total > loaded ? t('files_checkpointsLoadedOf', { count: loaded.toLocaleString(), total: total.toLocaleString() })
+                : treeCounts(sideBranches.length, view.families.size ? loaded : layout.rows.length - layout.layers.length, layout.layers.length, t)}
+            </span>
+            <span><i className={css.legendTrunk} />{t('files_layerOnMain')}</span>
+            <span><svg width="12" height="14" viewBox="-4 -11 12 14" aria-hidden="true"><path className={css.legendLeaf} d="M0 0q4.6 -0.6 5.7 -7q-4.8 1.5 -5.7 7z" /></svg>{t('files_checkpoint')}</span>
+            <span><i className={css.legendMerge} />{t('files_merge')}</span>
+            <span><i className={css.legendPublish} />{t('files_legendPublish')}</span>
+            <span><i className={css.legendDead} />{t('files_neverReachedMain')}</span>
+          </div>
+        ) : <span />}
         <div className={css.dock}>
           {exportChip ? <ExportChip api={api} t={t} project={project} /> : null}
           <span ref={setZoomSlot} className={css.zoomSlot} />
@@ -689,20 +693,19 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
             <button type="button" aria-label={t('files_refresh')} title={t('files_refresh')} disabled={!!busy} onClick={() => setRevision((n) => n + 1)}>{busy ? <StatusDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={14} />}</button>
           </div>
         </div>
-        {branches.length ? (
-          <div className={css.legend} aria-label={t('files_historyLegend')}>
-            <span className={css.count} role={loadingAll === ALL ? 'status' : undefined}>
-              {loadingAll === ALL ? (total != null ? t('files_loadingAllOf', { count: loaded.toLocaleString(), total: total.toLocaleString() }) : t('files_loadingAll', { count: loaded.toLocaleString() }))
-                : total != null && total > loaded ? t('files_checkpointsLoadedOf', { count: loaded.toLocaleString(), total: total.toLocaleString() })
-                : treeCounts(sideBranches.length, view.families.size ? loaded : layout.rows.length - layout.layers.length, layout.layers.length, t)}
-            </span>
-            <span><i className={css.legendTrunk} />{t('files_layerOnMain')}</span>
-            <span><svg width="12" height="14" viewBox="-4 -11 12 14" aria-hidden="true"><path className={css.legendLeaf} d="M0 0q4.6 -0.6 5.7 -7q-4.8 1.5 -5.7 7z" /></svg>{t('files_checkpoint')}</span>
-            <span><i className={css.legendMerge} />{t('files_merge')}</span>
-            <span><i className={css.legendPublish} />{t('files_legendPublish')}</span>
-            <span><i className={css.legendDead} />{t('files_neverReachedMain')}</span>
-          </div>
-        ) : null}
+      </div>
+      <div className={css.stage}>
+        {busy === 'initial' && !Object.keys(pages).length
+          ? <Loading label={t('files_historyReading')} className={css.center} />
+          : !branches.length
+            ? <EmptyState title={t('files_historyNone')} className={css.center} />
+            : (
+              <HistoryGraph
+                layout={layout} selected={view.selected} branch={view.branch} focus={view.selected} onSelect={select} onBranch={openBranch} controlsHost={zoomSlot}
+                inspector={inspector} onViewport={(left, zoom) => { viewport.current = { left, zoom } }} viewportRequest={viewportRequest} ready={ready} t={t}
+              />
+            )}
+        {!ready && Object.keys(pages).length ? <Loading label={total != null ? t('files_loadingAllOf', { count: loaded.toLocaleString(), total: total.toLocaleString() }) : t('files_loadingAll', { count: loaded.toLocaleString() })} className={css.waiting} /> : null}
       </div>
       {compare ? (
         <Modal open onClose={() => setCompare(null)} title={t('files_compareTitle')} closeLabel={t('files_closeLabel')} className={clsx(toneScope, css.compareModal)} contentClassName={css.compareModalBody}>

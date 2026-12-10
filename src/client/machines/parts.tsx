@@ -359,7 +359,7 @@ function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose:
     } catch (e) { setError(e) }
   }
   return (
-    <DialogFrame onClose={() => { if (pending === null) onClose() }} title={t('settingsTitle')} purpose={t('settingsPurpose', { name: m.name })} icon={<IconSettingsOutlineRegular size={16} />} tone="neutral" busy={pending !== null} closeLabel={t('close')} className={css.dialog}
+    <DialogFrame onClose={() => { if (pending === null) onClose() }} title={t('settingsTitle', { name: m.name })} busy={pending !== null} closeLabel={t('close')} className={css.dialog}
       footer={(
         <>
           <Button variant="outline" disabled={pending !== null} onClick={onClose}>{t('cancel')}</Button>

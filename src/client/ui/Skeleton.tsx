@@ -1,14 +1,14 @@
 /**
  * Placeholders while a list or card loads: quiet bars in the shape of what
  * will come, instead of a "Loading…" line. They carry the read's words for
- * assistive technology (role=status) and shimmer only without reduced motion.
+ * assistive technology (role=status); they stand still (no shimmer).
  */
 import type { CSSProperties, ReactNode } from 'react'
 import clsx from 'clsx'
 import css from './skeleton.module.css'
 
 /** One bar (`width` in px or a CSS length). */
-export function SkeletonBar({ width, height = 10, className }: { width?: number | string, height?: number, className?: string }): ReactNode {
+export function SkeletonBar({ width, height = 12, className }: { width?: number | string, height?: number, className?: string }): ReactNode {
   return <span className={clsx(css.bar, className)} style={{ width: typeof width === 'number' ? `${width}px` : width, height } as CSSProperties} aria-hidden="true" />
 }
 
@@ -34,7 +34,7 @@ export function SkeletonTable({ rows = 4, columns = 4, label, className }: { row
       {Array.from({ length: rows }, (_, r) => (
         <div key={r} className={css.tableRow} style={{ '--sk-cols': columns } as CSSProperties}>
           <span className={css.lead}>
-            <SkeletonBar width={22} height={22} />
+            <SkeletonBar width={24} height={24} />
             <span className={css.stack}><SkeletonBar width={`${70 - (r % 3) * 14}%`} /><SkeletonBar width="38%" height={8} /></span>
           </span>
           {Array.from({ length: columns - 1 }, (_, c) => <SkeletonBar key={c} width={`${48 + ((r + c) % 3) * 12}%`} />)}

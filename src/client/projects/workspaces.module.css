@@ -38,7 +38,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 .list {
@@ -83,7 +83,7 @@
 
 .error {
   flex: none;
-  padding: 4px 8px 6px;
+  padding: 4px 8px 8px;
   font-size: 12px;
   line-height: 18px;
   color: var(--lf-tone-danger-fg);
@@ -118,7 +118,7 @@
 @media (pointer: fine) {
   .header {
     height: 36px;
-    margin: 2px 0 4px;
+    margin: 4px 0 4px;
     /* measured against the stock row: its last button ends one sidebar inset plus 1 px from the edge */
     padding-right: calc(var(--dsh-sidebar-inline-padding, 8px) + 1px);
   }
@@ -149,7 +149,7 @@
   align-items: center;
   gap: 4px;
   height: 32px;
-  padding: 0 2px 0 8px;
+  padding: 0 4px 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--lf-radius-control);
   box-sizing: border-box;
@@ -167,7 +167,7 @@
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
 }
 

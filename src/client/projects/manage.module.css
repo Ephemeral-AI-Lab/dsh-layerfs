@@ -16,10 +16,10 @@
 
 .headRow {
   flex: none;
-  margin: 8px 14px 0;
-  padding: 0 8px 6px;
+  margin: 8px 16px 0;
+  padding: 0 8px 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
@@ -35,7 +35,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -54,7 +54,7 @@
 .cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   color: var(--dsw-alias-label-secondary);
 }
@@ -87,7 +87,7 @@
 
 .more {
   flex: none;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -124,7 +124,7 @@
 
   .row {
     grid-template-columns: 14px minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.95fr) 0 96px;
-    column-gap: 10px;
+    column-gap: 12px;
   }
 
   .headRow,
@@ -154,7 +154,7 @@
     column-gap: 8px;
     height: auto;
     min-height: var(--lfs-tap, 44px);
-    padding-block: 10px;
+    padding-block: 12px;
   }
 
   .item > :first-child {

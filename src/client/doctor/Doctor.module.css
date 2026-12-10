@@ -3,23 +3,23 @@
 .bar {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 8px 8px 12px;
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-neutral-bg);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
 .bar[data-tone='success'] { background: var(--lf-tone-success-bg); --dot: var(--lf-tone-success-dot); }
 .bar[data-tone='warning'] { background: var(--lf-tone-warning-bg); --dot: var(--lf-tone-warning-dot); }
 .bar[data-tone='danger'] { background: var(--lf-tone-danger-bg); --dot: var(--lf-tone-danger-dot); }
-.bar > :first-child { margin-top: 5px; flex: none; }
+.bar > :first-child { margin-top: 4px; flex: none; }
 
 .dot {
   width: 7px;
   height: 7px;
-  margin-top: 7px !important;
+  margin-top: 8px !important;
   border-radius: 50%;
   corner-shape: round;
   background: var(--dot, var(--dsw-alias-label-tertiary));
@@ -28,7 +28,7 @@
 .body {
   flex: 1;
   min-width: 0;
-  padding-top: 2px;
+  padding-top: 4px;
 }
 
 .head {
@@ -36,7 +36,7 @@
 }
 
 .findings {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
   color: var(--dsw-alias-label-secondary);
@@ -44,7 +44,7 @@
 }
 
 .where {
-  margin-inline-end: 6px;
+  margin-inline-end: 8px;
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }

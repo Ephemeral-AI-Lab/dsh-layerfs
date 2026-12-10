@@ -4,7 +4,7 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* The public trailing-row decoration is our only row-ownership adapter. */

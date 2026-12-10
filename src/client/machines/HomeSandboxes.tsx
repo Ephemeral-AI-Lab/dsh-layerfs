@@ -277,7 +277,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
       <MachineEmpty
         icon={<SandboxGlyph size={22} />}
         title={t('noMachinesTitle')}
-        body={t('noMachinesBody', { version: read.data.layerfs ?? '1.x' })}
       />
     )
   }

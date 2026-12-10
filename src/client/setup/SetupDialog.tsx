@@ -115,11 +115,7 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
       <div className={dialog.form} data-setup-modal="">
         <header className={dialog.head}>
           <div className={dialog.headRow}>
-            <span className={dialog.headTile} aria-hidden="true"><LayerfsGlyph size={20} /></span>
-            <span className={dialog.headText}>
-              <h2 className={dialog.title}>{t('title')}</h2>
-              <span className={dialog.sub}>{t('purpose')}</span>
-            </span>
+            <h2 className={dialog.title}>{t('title')}</h2>
             <Button variant="ghost" size="sm" className={clsx(dialog.close, css.close)} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('close')} title={t('close')} onClick={close} />
           </div>
         </header>
@@ -129,14 +125,14 @@ export function SetupDialog({ api, t, tm, section }: { api: LayerfsApi, t: Setup
           {s ? <>
             <section className={css.section} data-section="layerfs" aria-labelledby={`${id}-layerfs`}>
               <div className={css.sectionHead}>
-                <h3 id={`${id}-layerfs`} className={dialog.partTitle}>{t('sectionLayerfs')}</h3>
+                <h3 id={`${id}-layerfs`} className={css.sectionTitle}>{t('sectionLayerfs')}</h3>
                 <span className={css.sectionState} data-ready={toFix === 0 || undefined}>{layerfsState}</span>
               </div>
               <LayerfsSection api={api} s={s} t={t} />
             </section>
             <section ref={machinesPart} className={css.section} data-section="machines" aria-labelledby={`${id}-machines`}>
               <div className={css.sectionHead}>
-                <h3 id={`${id}-machines`} className={dialog.partTitle}>{t('railMachines')}</h3>
+                <h3 id={`${id}-machines`} className={css.sectionTitle}>{t('railMachines')}</h3>
                 <span className={css.sectionState} data-ready={(usable && !!view && rows.some((r) => r.state === 'ready')) || undefined}>{machinesState}</span>
               </div>
               <MachinesSection usable={usable} view={view} rows={rows} os={os} error={machines.error} t={t} tm={tm} tw={tw} recheck={recheck} />
@@ -202,7 +198,6 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
       <Row data="build" wide tile={<LayerfsGlyph size={16} />} title={title} line={line} lineWarn={b.state !== 'ready'} state={b.state === 'ready' ? '' : t(b.word)} warn={b.state !== 'ready'}
         action={changing ? null : <Button variant="outline" size="sm" onClick={() => setChanging('pick')}>{r.cli ? t('changeVersion') : t('choose')}</Button>} />
       {b.state === 'mixed' && s.mixedAllowed ? <p className={css.rowNote}>{t('mixedAllowedNote')}</p> : null}
-      {formatsLine(r.formats, t) ? <p className={css.rowNote} data-formats>{formatsLine(r.formats, t)}</p> : null}
       {changing ? <RuntimePicker api={api} t={t} current={r} other={changing === 'other'} onOther={() => setChanging('other')} onDone={() => setChanging(null)} cancellable={!!r.cli} /> : null}
       {r.cli ? (
         <div className={css.details}>
@@ -210,7 +205,7 @@ function LayerfsSection({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: Set
             {details ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />}
             {t('details')}
           </button>
-          {details ? <Pieces s={s} t={t} /> : null}
+          {details ? <>{formatsLine(r.formats, t) ? <p className={css.note} data-formats>{formatsLine(r.formats, t)}</p> : null}<Pieces s={s} t={t} /></> : null}
         </div>
       ) : null}
       </div>
@@ -245,7 +240,8 @@ function FolderRow({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: SetupMod
   )
   return (
     <div className={css.block} data-block="folder">
-      <Row data="folder" wide tile={<IconFolderCloseRegular size={16} />} title={t('folderTitle')} line={<span title={f.root}>{tildePath(f.root, f.userHome)}</span>} lineMono state={f.state === 'current' && did !== 'created' ? '' : word} warn={f.state !== 'current'} action={actions} />
+      <Row data="folder" wide tile={<IconFolderCloseRegular size={16} />} title={t('folderTitle')}
+        line={<span title={locked ? `${f.root} · ${t(f.rootSource === 'env' ? 'folderSetByEnv' : 'folderSetByConfig')}` : f.root}>{tildePath(f.root, f.userHome)}</span>} lineMono state={f.state === 'current' && did !== 'created' ? '' : word} warn={f.state !== 'current'} action={actions} />
       <div className={css.details} data-row="folder-contents">
         <button type="button" className={css.detailsToggle} aria-expanded={contents} onClick={() => setContents(!contents)}>
           {contents ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />}
@@ -253,7 +249,6 @@ function FolderRow({ api, s, t }: { api: LayerfsApi, s: SetupStatus, t: SetupMod
         </button>
         {contents ? <FolderTree api={api} s={s} t={t} onError={setError} /> : null}
       </div>
-      {locked ? <p className={css.rowNote}>{t(f.rootSource === 'env' ? 'folderSetByEnv' : 'folderSetByConfig')}</p> : null}
       {f.dsh.taken ? <p className={css.rowNote}>{t('folderDshTaken', { taken: f.dsh.taken })}</p> : null}
       {f.next ? <p className={css.rowNote} data-warn="">{t('folderNext', { next: f.next })}</p> : null}
       {changing ? <FolderPicker api={api} t={t} current={f.next ?? f.root} onDone={() => setChanging(false)} /> : null}
@@ -287,7 +282,6 @@ function FolderPicker({ api, t, current, onDone }: { api: LayerfsApi, t: SetupMo
   }
   return (
     <div className={css.rowFollow} data-row="folder-picker">
-      <span className={css.rowFollowText}>{t('folderChangeHint')}</span>
       <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/path/to/folder" spellCheck={false} disabled={busy} aria-label={t('folderTitle')} />
       <Button variant="primary" size="sm" disabled={busy || !path.trim() || path.trim() === current} onClick={() => void save()}>{t('folderUse')}</Button>
       <Button variant="ghost" size="sm" disabled={busy} onClick={onDone}>{t('hideChange')}</Button>
@@ -352,7 +346,6 @@ function MachinesSection({ usable, view, rows, os, error, t, tm, tw, recheck }: 
   if (rows.length === 0) return <p className={dialog.notice}>{t('machinesNone')}</p>
   return (
     <div className={css.rows}>
-      <p className={dialog.notice} data-machine-types-note="">{t('machineTypesNote')}</p>
       {rows.map((row) => <PlatformLine key={row.platform} row={row} os={os} open={open === row.platform} onOpen={(on) => setOpen(on ? row.platform : null)} t={t} tm={tm} tw={tw} recheck={recheck} />)}
     </div>
   )

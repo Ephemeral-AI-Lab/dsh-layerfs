@@ -85,7 +85,8 @@ test('P1-3: ProjectDialog keeps Project Name valid on Store collision, shows edi
   assert.match(dialog, /storeNameAutoHint/, 'uses localized auto-rename conflict copy')
 
   const css = src('src/client/projects/setup/dialog.module.css')
-  assert.match(css, /\.storeConflictNotice\s*\{[^}]*--lf-tone-warning-bg[^}]*--lf-tone-warning-fg/s, 'conflict notice uses semantic warning callout tokens')
+  assert.match(css, /\.storeConflictNotice\s*\{[^}]*--lf-tone-warning-fg/s, 'conflict notice uses the semantic warning tone')
+  assert.doesNotMatch(css, /\.storeConflictNotice\s*\{[^}]*background/s, 'conflict notice is words in the tone, not a tinted box (design spec 1)')
 
   for (const lang of ['en', 'zh']) {
     const dict = setupLocales[lang]
