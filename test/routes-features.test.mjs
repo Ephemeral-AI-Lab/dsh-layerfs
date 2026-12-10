@@ -502,16 +502,14 @@ test('file history and blame name the Branch each Commit was made on, asking Lay
     branch: { get: async () => ({ head: pin('f') }) },
     // provenance: two of feat's own Commits and one made on main before the fork
     file: {
-      history: async (_p, _b, _path, { traversal }) => (traversal === 'branch'
-        ? { items: [{ commit: 'c3' }, { commit: 'c2' }] }
-        : { items: [{ commit: 'c3', parent: 'c2', change: 'modified' }, { commit: 'c2', parent: null, change: 'modified' }, { commit: 'm1', parent: 'm0', change: 'added' }] }),
+      history: async () => ({ items: [{ commit: 'c3', parent: 'c2', change: 'modified' }, { commit: 'c2', parent: null, change: 'modified' }, { commit: 'm1', parent: 'm0', change: 'added' }] }),
       read: async () => ({ text: 'a\nb\n' }),
       blame: async () => ({ ranges: [{ start: 1, end: 1, commit: 'm1' }, { start: 2, end: 2, commit: 'c3' }], commits: [] }),
     },
     commit: {
       get: async (_p, id) => { gets.push(id); return { m1: { branch: 'main', caller: 'dsh-admin' }, c3: { branch: 'feat', caller: 'dsh_s1' } }[id] ?? {} },
       // the Branch's newest Commits name who made them (one read for the whole page)
-      list: async () => { lists.push('list'); return { items: [{ commit: 'c3', caller: 'dsh_s1' }, { commit: 'c2', caller: 'claude_code_x' }] } },
+      list: async () => { lists.push('list'); return { items: [{ commit: 'c3', caller: 'dsh_s1', branch: 'feat' }, { commit: 'c2', caller: 'claude_code_x', branch: 'feat' }] } },
     },
   }
   const lists = []
@@ -521,15 +519,15 @@ test('file history and blame name the Branch each Commit was made on, asking Lay
     const revisions = (await query('revisions')).body.items
     assert.deepEqual(revisions.map((r) => [r.ref.id, r.ref.branch, r.compared_to?.branch ?? null]), [['c3', 'feat', 'feat'], ['c2', 'feat', null], ['m1', 'main', 'main']])
     assert.deepEqual(revisions.map((r) => r.caller), ['dsh_s1', 'claude_code_x', 'dsh-admin'], 'each version names its Commit\'s caller')
-    assert.deepEqual(gets, ['m1'], 'only the Commit not on the Branch\'s own line is asked')
+    assert.deepEqual(gets, ['m1'], 'only the Commit the line\'s commit list does not name is asked')
     assert.deepEqual(lists, ['list'], 'one commit list names the own line\'s callers')
     const blame = (await query('blame')).body.lines
     assert.deepEqual(blame.map((l) => l.owner.ref.branch), ['main', 'feat'])
     assert.deepEqual(blame.map((l) => l.owner.caller), ['dsh-admin', 'dsh_s1'])
     assert.deepEqual(lists, ['list'], 'callers are kept: blame reads no list')
-    assert.deepEqual(gets, ['m1', 'c3'], 'm1 was kept from the history read')
+    assert.deepEqual(gets, ['m1'], 'm1 and c3 were kept from the history read')
     await query('blame')
-    assert.deepEqual(gets, ['m1', 'c3'], 'a Commit\'s Branch is asked once')
+    assert.deepEqual(gets, ['m1'], 'a Commit\'s Branch is asked once')
   } finally { f.close() }
 })
 

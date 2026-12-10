@@ -196,6 +196,19 @@
 
 /* ---------- inspector ---------- */
 
+/* the export button never grows past the inspector: a long Branch name ends in an ellipsis */
+.inspectorButton {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.inspectorButtonText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .inline {
   flex-basis: 100%;
   min-width: 0;

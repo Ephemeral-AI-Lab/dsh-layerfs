@@ -218,8 +218,10 @@ export const folderError = (folder: string, t: Translate): string | null =>
  * History's inspector action for one version: a button, then the folder
  * inline, then the progress. `head` says the Commit is its Branch's head.
  */
-export function ExportInline({ api, t, project, branch, commit, head }: {
+export function ExportInline({ api, t, project, branch, commit, head, label = branch }: {
   api: LayerfsApi, t: Translate, project: string, branch: string, commit: string, head: boolean
+  /** The Branch's display name (a session Branch's short name); the raw name stays in the tip. */
+  label?: string
 }): ReactNode {
   const [open, setOpen] = useState(false)
   const [folder, setFolder] = useState(lastFolder)
@@ -233,8 +235,9 @@ export function ExportInline({ api, t, project, branch, commit, head }: {
   const name = suggestedName(project, branch, head && branch === 'main' ? null : commit)
   if (!open && !job) {
     return (
-      <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={14} />} data-export-open="" onClick={() => setOpen(true)}>
-        {head ? t('export_inspectorHead', { branch }) : t('export_inspectorCommit')}
+      <Button variant="outline" size="sm" className={css.inspectorButton} icon={<IconDownloadOutlineRegular size={14} />} data-export-open="" onClick={() => setOpen(true)}
+        title={head ? t('export_inspectorHead', { branch }) : undefined}>
+        <span className={css.inspectorButtonText}>{head ? t('export_inspectorHead', { branch: label }) : t('export_inspectorCommit')}</span>
       </Button>
     )
   }
@@ -256,7 +259,7 @@ export function ExportInline({ api, t, project, branch, commit, head }: {
   }
   return (
     <div className={`${css.inline} ${css.stack}`} data-export-inline="">
-      <span className={css.label}>{t('export_of', { branch, commit: shortId(commit) })}</span>
+      <span className={css.label} title={branch}>{t('export_of', { branch: label, commit: shortId(commit) })}</span>
       <FolderCard api={api} t={t} folder={folder} onFolder={setFolder} name={name} error={problem} />
       {error ? <p className={css.error} role="alert">{error}</p> : null}
       <div className={css.footer}>

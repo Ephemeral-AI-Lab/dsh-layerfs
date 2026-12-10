@@ -31,7 +31,7 @@ mounted.
 | Branch | `$B`, or any Branch of the project except `main` and other `dsh.…` Branches |
 | Committed by | You, after the commands that changed files: a checkpoint records `$B`'s head, never a Workspace's uncommitted changes |
 | Lives | One step: unmount it before your turn ends |
-| Sandbox | A Sandbox you created (`$SB`). At most 16 Workspaces per Sandbox |
+| Sandbox | The session Sandbox `$SB` (or another you created). At most 16 Workspaces per Sandbox |
 
 ## Shared rules
 
@@ -86,7 +86,7 @@ work is done.
 ## `workspace mount`
 
 Mounts the Branch's head as it is now in the named Sandbox (`--sandbox "$SB"`, your
-Sandbox). It never starts a Sandbox: create it first ([your Sandbox](../../SKILL.md#your-sandbox)).
+Sandbox). It never starts a Sandbox: create it first ([the session Sandbox](../../SKILL.md#the-session-sandbox)).
 `main` is refused `InvalidInput`: fork a Branch from it and mount that. `name` is 1 to
 63 lowercase letters, digits, `_ . -`, unique in the Sandbox while mounted.
 
@@ -219,3 +219,38 @@ With `--detail` (`{ detail: true }`):
 | `pending_merge` | `--detail` only | `true` after a `Conflict` while markers remain |
 
 `Unavailable` when the Sandbox's machine is down: tell the user; don't start machines.
+
+## The Sandbox's environment
+
+**Installs and caches belong in the Workspace.** The project keeps what `.gitignore`
+would leave out: installed packages, virtualenvs, build output and tool caches.
+Install into the Workspace, commit, and the next mount starts with them. Point each
+tool's folders inside the Workspace in every exec (exports don't survive between
+calls); before installing, check whether the Branch has it already
+(`file stat "$P" "$B" /node_modules`).
+
+| Tool | Inside the Workspace |
+| --- | --- |
+| npm, pnpm, yarn | `node_modules/`, plus `npm_config_cache=$PWD/.npm-cache` |
+| pip | `python3 -m venv .venv`, then `.venv/bin/pip install …`; `PIP_CACHE_DIR=$PWD/.pip-cache` |
+| uv | `UV_CACHE_DIR=$PWD/.uv-cache`, `uv venv .venv` |
+| Cargo | `CARGO_HOME=$PWD/.cargo-home`, `CARGO_TARGET_DIR=$PWD/target`, `CARGO_BUILD_JOBS=2` ([Rust and Cargo](../rules/cargo.md)) |
+| Go | `GOPATH=$PWD/.go`, `GOCACHE=$PWD/.go-cache` |
+| anything else | `XDG_CACHE_HOME=$PWD/.cache` |
+
+Keep these folders in `.gitignore` and `/.lww` holding `%include .gitignore`, so they
+merge newest-wins instead of conflicting ([/.lww](../rules/lww.md)). `HOME` and `/tmp`
+belong to the Sandbox: what is installed there never reaches the project.
+
+**On a `docker` (Linux) Sandbox the image's environment is not applied:** `PATH` is
+the plain system one. Rust is in `/usr/local/cargo/bin`: start every exec that uses it
+with `export RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH`. Look for
+other tools with `ls /usr/local/*/bin`. You are not root: install into the Workspace.
+
+**`/tmp` is small there:** a memory-backed tmpfs shared by every Workspace in the
+Sandbox. Keep logs and exit codes there; put large temporary data under
+`$HOME/tmp/<your workspace name>` (`$HOME` is on the machine's disk), set `TMPDIR` to
+it, and clear it at the end of the step.
+
+A bash call may run up to 600 s; longer work goes in a `run_in_background` bash call
+(stop it with `workspace cancel "$ws"`; see [waiting](../rules/team.md#waiting)).
