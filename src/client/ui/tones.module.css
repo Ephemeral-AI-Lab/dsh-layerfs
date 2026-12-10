@@ -1,19 +1,19 @@
-/* Status tones (palette A Calm, light and dark). Design spec 2026-12-11: one accent (blue, the info tone); success
-   and warning read as a neutral word, success with the accent dot; red stays for errors only; no glows. Halos fade from the dot's centre with two blurred layers and no hard ring. */
+/* Status tones (palette A Calm, light and dark). Design spec 2026-12-11: running/success stays green (owner); warning
+   reads as a neutral word; blue is the accent; red stays for errors only; no glows. Halos fade from the dot's centre with two blurred layers and no hard ring. */
 
 :global(body) {
   --lf-glow-room: 10px;
   --lf-glow-core: 45%;
   --lf-glow-edge: 24%;
 
-  --lf-tone-success-fg: #181818;
-  --lf-tone-success-dot: #4174d6;
-  --lf-tone-success-bg: #f4f6f8;
-  --lf-tone-success-border: #d6d9de;
-  --lf-tone-success-solid: #3668c8;
-  --lf-tone-success-solid-hover: #315eb4;
+  --lf-tone-success-fg: #2e6e3f;
+  --lf-tone-success-dot: #45a465;
+  --lf-tone-success-bg: #eff9f0;
+  --lf-tone-success-border: #c5e2ca;
+  --lf-tone-success-solid: #2e8046;
+  --lf-tone-success-solid-hover: #29733f;
   --lf-tone-success-on-solid: #fff;
-  --lf-tone-success-dot-inverse: #6796ee;
+  --lf-tone-success-dot-inverse: #6fc884;
   --lf-tone-success-halo: none;
   --lf-tone-success-halo-tight: none;
 
@@ -66,14 +66,14 @@
   --lf-glow-core: 55%;
   --lf-glow-edge: 34%;
 
-  --lf-tone-success-fg: #f9fafb;
-  --lf-tone-success-dot: #6796ee;
-  --lf-tone-success-bg: #232528;
-  --lf-tone-success-border: #44484d;
-  --lf-tone-success-solid: #3b6ac5;
-  --lf-tone-success-solid-hover: #4e79ca;
+  --lf-tone-success-fg: #8bd19a;
+  --lf-tone-success-dot: #6fc884;
+  --lf-tone-success-bg: #1b291d;
+  --lf-tone-success-border: #2f5136;
+  --lf-tone-success-solid: #2f8247;
+  --lf-tone-success-solid-hover: #448f59;
   --lf-tone-success-on-solid: #fff;
-  --lf-tone-success-dot-inverse: #6796ee;
+  --lf-tone-success-dot-inverse: #6fc884;
   --lf-tone-success-halo: none;
   --lf-tone-success-halo-tight: none;
 
