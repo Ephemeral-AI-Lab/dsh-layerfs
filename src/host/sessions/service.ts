@@ -1663,13 +1663,22 @@ export class LayerfsSessions extends Service {
     // Records layout 4: `--project` lists every Sandbox running a daemon of the project's Store,
     // other projects' sessions included, so only a Sandbox whose Workspaces all come from this
     // project (`workspace list --detail` names each one's) is removed.
+    // The Sandboxes for commands of this project's conversations (`run-<id>`, $DSH_LAYERFS_SANDBOX)
+    // keep the Store's daemon running after their Workspaces are unmounted, and LayerFS
+    // refuses the removal while one runs (`Busy`): they go too, empty or holding only this
+    // project's Workspaces.
+    const conversations = new Set<string>()
+    for (const b of Object.values(this.state.read().sessions)) if (b.project === project && b.kind === 'project') conversations.add(sessionSandboxName(b.sessionId))
+    for (const id of this.records.ownedSessionIds(project)) conversations.add(sessionSandboxName(id))
     const listed = await pages((paging) => this.lfs.sandbox.list({ project, ...paging })).catch(() => [] as any[])
-    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && s.sandbox.startsWith('dsh-'))
+    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && (s.sandbox.startsWith('dsh-') || conversations.has(s.sandbox)))
     if (!sessionBoxes.length) return
     const named = await workspaceProjects(this.lfs)
     for (const s of sessionBoxes) {
       const own = [...named].filter(([ws]) => ws.startsWith(`${s.sandbox}:`))
-      const ours = typeof s.project === 'string' ? s.project === project : own.length > 0 && own.every(([, p]) => p === project)
+      const ours = typeof s.project === 'string' ? s.project === project
+        : conversations.has(s.sandbox) ? own.every(([, p]) => p === project)
+          : own.length > 0 && own.every(([, p]) => p === project)
       if (ours) await this.lfs.sandbox.remove(s.sandbox, { force: true }).catch(() => {})
     }
   }

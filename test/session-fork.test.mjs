@@ -319,3 +319,24 @@ test('deleting conversations removes their Sandboxes for commands (run-<id>), ne
   await f.s.deleteConversation('p')
   assert.deepEqual(removed, [['run-p', null]])
 })
+
+test('removing a project closes its conversations\' Sandboxes for commands (they keep its Store daemon running), not other projects\'', async () => {
+  const f = fixture()
+  const removed = []
+  f.ctx.layerfs.lfs = {
+    sandbox: {
+      // `sandbox list --project` names every Sandbox running a daemon of the project's Store
+      list: async () => ({ items: [{ sandbox: 'run-p', stores: ['st'], workspaces: [] }, { sandbox: 'run-q', stores: ['st'], workspaces: [] }, { sandbox: 'run-mixed', stores: ['st'], workspaces: [] }, { sandbox: 'team', stores: ['st'], workspaces: [] }] }),
+      remove: async (name, options) => { removed.push([name, options?.force === true]) },
+    },
+    workspace: { list: async () => ({ items: [{ workspace: 'run-mixed:w', project: 'st/other' }] }) },
+  }
+  f.s.close = async () => {}
+  // q: a conversation of another project in the same Store; mixed: this project's conversation with another project's Workspace
+  f.state().sessions.q = { sessionId: 'q', kind: 'project', project: 'st/other', anchor: '', scratch: '', state: 'closed', createdAt: 0, updatedAt: 0 }
+  f.state().sessions.mixed = { sessionId: 'mixed', kind: 'project', project: 'st/app', anchor: '', scratch: '', state: 'closed', createdAt: 0, updatedAt: 0 }
+  const recordsOf = f.ctx.get
+  f.ctx.get = (name) => name === 'layerfsRecords' ? { ...recordsOf(name), ownedSessionIds: () => [] } : recordsOf(name)
+  await f.s.closeProject('st/app')
+  assert.deepEqual(removed, [['run-p', true]])
+})

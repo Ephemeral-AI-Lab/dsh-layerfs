@@ -40,9 +40,12 @@ export function sessionHomeRoots(home: string | undefined, binding: { project?: 
   // Directories only: DSH refuses a policy whose extra writable roots are not existing
   // directories (every command then fails), so the home lock `layerfs.lock` that
   // `sandbox create` opens for writing cannot be granted on its own (FIX-LOG F10).
+  // `sandbox/` is made when missing (a home where no Sandbox was ever made): the policy is
+  // resolved before the command runs, so the call that creates the first Sandbox and runs
+  // in it (`workspace exec` writes its records there) was refused `Operation not permitted`.
   return [
     store && join(home, 'store', store),
-    options.createSandboxes ? join(home, 'sandbox') : sandbox && join(home, 'sandbox', sandbox),
+    options.createSandboxes ? ensureDir(join(home, 'sandbox')) : sandbox && join(home, 'sandbox', sandbox),
     machine && join(home, 'machine', machine),
   ].filter((dir): dir is string => !!dir && isDir(dir))
 }
