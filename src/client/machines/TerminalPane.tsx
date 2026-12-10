@@ -115,6 +115,8 @@ export interface TerminalPaneProps {
   onHide?: (() => void) | undefined
   /** After this pane unmounted its Workspace: the list chooses what shows next (never someone else's Workspace). */
   onUnmounted?: (() => void) | undefined
+  /** Who mounted it, in words, when it is not the person's own (nor this conversation's): Unmount asks first. */
+  mountedBy?: string | null | undefined
   /** A session Branch (`dsh.<hex>`) by its chat's title (views/branch-label.ts). */
   branchName?: ((branch: string) => string | undefined) | undefined
   /** ide: the uncommitted count once known (the Workspaces list shows it on the Workspace's card). */
@@ -178,7 +180,7 @@ function useTick(on: boolean): number {
   return on ? now : Date.now()
 }
 
-export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount, onHide, onUnmounted }: TerminalPaneProps): ReactNode {
+export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, onMaximize, onChanged, onAnnounce, layout = 'pane', onOpenFiles, track, mountedAt, agentName, moreItems, branchName, onCount, onHide, onUnmounted, mountedBy }: TerminalPaneProps): ReactNode {
   const { t, tw, api, refusal, logsT } = useMachinesContext()
   const log = useWorkspaceLog(ws.ws)
   const pane = useSyncExternalStore(paneStore.subscribe, () => paneStore.get(ws.ws))
@@ -427,7 +429,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   /** Unmount…: plainly when nothing is lost; else (or when LayerFS refuses the plain one) ask first. */
   const unmount = async () => {
     setError(null)
-    const facts: UnmountFacts = { changed: changedKnown ? changedN : null, pendingMerge: !!ws.pendingMerge, running: runningNow() }
+    const facts: UnmountFacts = { changed: changedKnown ? changedN : null, pendingMerge: !!ws.pendingMerge, running: runningNow(), mountedBy }
     if (unmountPlan(facts).ask) { setUnmounting(facts); return }
     try { await sendUnmount({ discard: false, force: false }) } catch (e) {
       const refused = refusedUnmount(e, facts)
@@ -704,7 +706,7 @@ function UnmountDialog({ name, facts, onClose, run }: { name: string, facts: Unm
       labels={{ cancel: t('cancel'), close: t('close'), refusal }} run={() => run(plan)}>
       <ul className={css.lossList} data-unmount-loses>
         {plan.lose.map((l, i) => (
-          <li key={i}>{l.key === 'unmountLoseRunning' ? t(l.key, { cmd: l.cmd || t('alsoProgramUnknown') }) : 'n' in l ? t(l.key, { n: String(l.n) }) : t(l.key)}</li>
+          <li key={i}>{l.key === 'unmountLoseRunning' ? t(l.key, { cmd: l.cmd || t('alsoProgramUnknown') }) : l.key === 'unmountLoseOther' ? t(l.key, { who: l.who }) : 'n' in l ? t(l.key, { n: String(l.n) }) : t(l.key)}</li>
         ))}
       </ul>
     </ConfirmDialog>

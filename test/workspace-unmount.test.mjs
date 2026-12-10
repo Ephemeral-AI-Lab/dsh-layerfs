@@ -149,3 +149,13 @@ test('unheldWorkspaces: records LayerFS lists in a Sandbox that its read does no
   assert.deepEqual(R.unheldWorkspaces(records, 'box', [], now).map((r) => r.ws), ['box:dead'], 'only this Sandbox\'s')
   assert.ok(R.UNHELD_GRACE_MS >= 20_000, 'longer than a kept Sandbox answer lives (10 s)')
 })
+
+test('unmountPlan: another caller\'s Workspace is never taken away unasked, even clean and idle; the person\'s own still goes plainly', () => {
+  const other = T.unmountPlan({ changed: 0, pendingMerge: false, running: [], mountedBy: 'session 1a2b3c4d' })
+  assert.deepEqual([other.ask, other.discard, other.force], [true, false, false], 'asked, nothing discarded or forced')
+  assert.deepEqual(other.lose, [{ key: 'unmountLoseOther', who: 'session 1a2b3c4d' }])
+  assert.equal(T.unmountPlan({ changed: 0, running: [], mountedBy: null }).ask, false, 'own (mountedBy null): plain, as before')
+  const both = T.unmountPlan({ changed: 2, running: [], mountedBy: 'user_x' })
+  assert.deepEqual(both.lose.map((l) => l.key), ['unmountLoseChanges', 'unmountLoseOther'])
+  assert.deepEqual(T.refusedUnmount({ code: 'Dirty', detail: { changes: 1 } }, { changed: 0, running: [], mountedBy: 'user_x' }).mountedBy, 'user_x', 'a refusal keeps who mounted it')
+})

@@ -444,7 +444,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
   const report = useCallback((sandbox: string, workspaces: readonly WorkspaceInfo[]) => setReports((r) => (r[sandbox] === workspaces ? r : { ...r, [sandbox]: workspaces })), [])
   const [counts, setCounts] = useState<Readonly<Record<string, number>>>({})
   const reportCount = useCallback((ws: string, n: number) => setCounts((c) => (c[ws] === n ? c : { ...c, [ws]: n })), [])
-  const share = useMemo(() => ({ branchName, report, reportCount, unmounted }), [branchName, report, reportCount, unmounted])
+  const share = useMemo(() => ({ branchName, report, reportCount, unmounted, mine }), [branchName, report, reportCount, unmounted, mine])
   const infoOf = (p: MountPlace, ws: MountedWorkspace): WorkspaceInfo | undefined =>
     (reports[p.sandbox] ?? cachedAnswer<{ workspaces?: WorkspaceInfo[] }>(`sandbox:${p.sandbox}`)?.workspaces)?.find((w) => w.ws === ws.id)
   const where = (p: MountPlace) => p.host ? t('platformHost') : p.sandbox

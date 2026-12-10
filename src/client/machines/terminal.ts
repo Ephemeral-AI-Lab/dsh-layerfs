@@ -182,15 +182,18 @@ export interface UnmountFacts {
   pendingMerge?: boolean | undefined
   /** Commands running there (this terminal's and others'), by their first word. */
   running: readonly string[]
+  /** Who mounted it, in words, when it is not the person's own (nor this conversation's): they lose it. */
+  mountedBy?: string | null | undefined
 }
 
 /** One line of what an unmount loses. */
-export type UnmountLoss = { key: 'unmountLoseChanges' | 'unmountLoseChangesOne', n: number } | { key: 'unmountLoseUnknown' } | { key: 'unmountLoseMerge' } | { key: 'unmountLoseRunning', cmd: string }
+export type UnmountLoss = { key: 'unmountLoseChanges' | 'unmountLoseChangesOne', n: number } | { key: 'unmountLoseUnknown' } | { key: 'unmountLoseMerge' } | { key: 'unmountLoseRunning', cmd: string } | { key: 'unmountLoseOther', who: string }
 
 /**
  * Unmount (2026-12-11: the × unmounted with `--discard --force` at once):
  * nothing to lose (no uncommitted change, no pending merge, nothing running)
- * unmounts plainly with no question; otherwise the person is asked first,
+ * in the person's own Workspace unmounts plainly with no question; otherwise
+ * (another caller's Workspace among them) the person is asked first,
  * told what is lost, and only then is the unmount sent with `discard` (any
  * uncommitted change, or a count not read) and `force` (a command runs).
  * A plain unmount LayerFS refuses (`Dirty`, `CommandRunning`, `Busy`) is
@@ -202,9 +205,11 @@ export function unmountPlan(facts: UnmountFacts): { ask: boolean, lose: UnmountL
   else if (facts.changed > 0) lose.push({ key: facts.changed === 1 ? 'unmountLoseChangesOne' : 'unmountLoseChanges', n: facts.changed })
   if (facts.pendingMerge) lose.push({ key: 'unmountLoseMerge' })
   for (const cmd of facts.running) lose.push({ key: 'unmountLoseRunning', cmd })
+  // another caller's Workspace (an agent's, another client's) is never taken away unasked, clean or not
+  if (facts.mountedBy) lose.push({ key: 'unmountLoseOther', who: facts.mountedBy })
   const discard = facts.changed == null || facts.changed > 0 || !!facts.pendingMerge
   const force = facts.running.length > 0
-  return { ask: discard || force, lose, discard, force }
+  return { ask: discard || force || !!facts.mountedBy, lose, discard, force }
 }
 
 /** The facts a refused plain unmount names: `Dirty` (detail.changes), `CommandRunning` / `Busy` (detail.running); null for any other refusal. */

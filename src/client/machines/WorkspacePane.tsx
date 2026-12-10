@@ -10,6 +10,8 @@ import { Button, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { enc, type LayerfsApi } from '../api.ts'
 import { openStorage } from '../projects/navigation.ts'
 import { ConfirmDialog, LoadError, Loading, uiCss } from '../ui/index.tsx'
+import { parseDshCaller } from '../../shared/logs.ts'
+import { ownMount } from '../views/mount-choice.ts'
 import type { MountedWorkspace, MountPlace } from '../views/model.ts'
 import { useMachinesContext } from './context.tsx'
 import type { WorkspaceInfo } from './model.ts'
@@ -37,6 +39,8 @@ export interface PaneShare {
   hide?: (() => void) | undefined
   /** The pane unmounted Workspace `ws`: the list chooses the next one (the person's own, or none). */
   unmounted?: ((ws: string) => void) | undefined
+  /** This conversation's agents (session ids): Workspaces they mounted are the person's own, as the app's are. */
+  mine?: ReadonlySet<string> | undefined
 }
 export const PaneShareContext = createContext<PaneShare>({})
 
@@ -102,11 +106,16 @@ export function WorkspacePane({ api, ws, place, agentName, onChanged, onMachineP
     )
   }
   const reachable = info.state === 'ready' && !info.refusal && !info.unread
+  // someone else's Workspace (an agent's, another client's, or a caller LayerFS did not name): Unmount asks first
+  const caller = found.caller ?? ws.caller ?? null
+  const by = parseDshCaller(caller)
+  const mountedBy = ownMount({ caller: caller ?? undefined }, share.mine) ? null
+    : by ? agentName(by.sessionId) : caller ?? t('alsoByOther')
   return (
     <>
       <TerminalPane layout="ide" sandbox={info.name} ws={found} canRun={reachable} maximized={false} active={false}
         onFocus={() => {}} onMaximize={() => {}} onChanged={changed} onAnnounce={setAnnounce} track={tracks.get(found.ws)}
-        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount} onHide={share.hide} onUnmounted={onUnmounted}
+        mountedAt={ws.mountedAt} agentName={agentName} branchName={share.branchName} onCount={onCount} onHide={share.hide} onUnmounted={onUnmounted} mountedBy={mountedBy}
         moreItems={canOpenThere ? (dismiss) => (
           <MenuItemButton onSelect={() => { dismiss(); openThere() }}>{t('termOpenOnMachine')}</MenuItemButton>
         ) : undefined} />

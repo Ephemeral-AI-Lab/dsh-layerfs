@@ -1,5 +1,6 @@
 // WorkspacePane (machines/WorkspacePane.tsx), review 2026-12-11:
 // - on the machine page it offers no "Open on machine page" (it only chose the same Workspace again); elsewhere it does
+// - Unmount asks first for a Workspace someone else mounted (its pane hands TerminalPane who, in words)
 // - a Workspace LayerFS still lists but its Sandbox does not hold ("Not mounted now") can be unmounted from its pane
 //   node --test test/workspace-pane-place.test.mjs
 import { test } from 'node:test'
@@ -21,7 +22,7 @@ const STUBS = {
   './Sandboxes.tsx': `export const useSandboxRead = () => ({ data: globalThis.__info, error: null, loading: false, reload: () => {} })`,
   './SandboxTerminals.tsx': `export const openWorkspaceAt = () => {}; export const useUsageTracks = () => new Map()`,
   './TerminalPane.tsx': `import { createElement } from 'react'
-    export const TerminalPane = ({ moreItems }) => createElement('div', { 'data-terminal': '1' }, moreItems ? moreItems(() => {}) : null)`,
+    export const TerminalPane = ({ moreItems, mountedBy }) => createElement('div', { 'data-terminal': '1', 'data-mounted-by': mountedBy ?? 'own' }, moreItems ? moreItems(() => {}) : null)`,
   './context.tsx': `export const useMachinesContext = () => ({ t: (k) => k, refusal: {} })`,
   '../projects/navigation.ts': `export const openStorage = () => {}`,
   '../ui/index.tsx': `import { createElement } from 'react'
@@ -65,4 +66,19 @@ test('a Workspace its Sandbox does not hold: the pane says so and offers Unmount
   assert.match(away, /data-ws-not-held-unmount="box:work"/, 'it could only be retried, never cleared')
   assert.match(away, /termOpenOnMachine/)
   assert.doesNotMatch(draw(true), /termOpenOnMachine/)
+})
+
+test('who mounted it: the app or this conversation\'s agents are own; an agent, another client or an unnamed caller is not', () => {
+  const by = (caller, mine) => {
+    globalThis.__info = { ...held, workspaces: [{ ...held.workspaces[0], caller }] }
+    const pane = createElement(P.WorkspacePane, { api: {}, ws, place, agentName: (id) => `name:${id}`, onChanged: () => {} })
+    const html = renderToStaticMarkup(createElement(P.PaneShareContext.Provider, { value: { mine } }, pane))
+    return /data-mounted-by="([^"]*)"/.exec(html)[1]
+  }
+  assert.equal(by('dsh-admin'), 'own')
+  assert.equal(by('dsh_abc', new Set(['abc'])), 'own', 'this conversation\'s agent')
+  assert.equal(by('dsh_abc_agent_sub', new Set(['abc'])), 'own', 'its subagent')
+  assert.equal(by('dsh_abc'), 'name:abc', 'an agent of another conversation, by name')
+  assert.equal(by('user_x'), 'user_x')
+  assert.equal(by(null), 'alsoByOther', 'a caller LayerFS did not name is someone else\'s')
 })
