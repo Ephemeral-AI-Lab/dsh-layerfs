@@ -13,6 +13,13 @@
 
 /* ---------- filters ---------- */
 
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-block: calc(16px - var(--lfs-section-gap)) calc(24px - var(--lfs-section-gap));
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

@@ -332,7 +332,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   return (
     <div className={css.page}>
       {startBuildDialog}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lfs-section-gap)', minWidth: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ov-panel-inset)', minWidth: 0 }}>
         <HomeHero
           title={t('overview')}
           identity={runtimeWarning}
