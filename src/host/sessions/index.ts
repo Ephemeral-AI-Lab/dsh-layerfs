@@ -32,6 +32,13 @@
  *   checkpoints.branch {sessionId, commit, turn}
  */
 import type { Context } from '@deepseek-ai/cordis'
+
+/** What every session is told about LayerFS (sessions-bind-by-use.md §6). */
+export const LAYERFS_NOTE = [
+  '## LayerFS',
+  'Projects named `<store>/<project>` live in LayerFS, not in this folder. Run LayerFS as `"$DSH_LAYERFS_CLI"` in bash (or import `$DSH_LAYERFS_SDK`), never a bare `layerfs`, and keep `DSH_LAYERFS_CALLER` and `DSH_LAYERFS_TAG` as they are: those calls are what bind a project to this conversation.',
+  'Before working in a LayerFS project, read LayerFS\'s skill `develop-in-layerfs` (its `references/cli.md` lists the calls): edit with `file` calls and run commands with `workspace exec` in a Sandbox; this folder and your own tools are for notes and throwaway output.',
+].join('\n')
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -369,6 +376,18 @@ export function apply(ctx: Context): void {
         },
       })
       ctx.effect(() => () => dispose(), 'dsh-layerfs: shell env')
+    })
+
+    // The one dsh rule the model must see (DSH shows no shellEnv descriptions):
+    // a short system-prompt note in every session while a CLI is pinned.
+    ctx.inject(['systemPrompt'], (scope) => {
+      const sp = scope.systemPrompt as any
+      sp.context({
+        name: 'layerfs:cli',
+        order: sp.getContextOrder('WORKING_DIRECTORY'),
+        interpolate: false,
+        text: () => ctx.layerfs.agentCli() ? LAYERFS_NOTE : '',
+      })
     })
 
     /** Stored logs read for sessions DSH has not loaded, by id, kept while the file's size and mtime hold. */
