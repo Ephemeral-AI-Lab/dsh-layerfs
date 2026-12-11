@@ -317,7 +317,7 @@ const PASTE = '\u0000paste'
  * machine come back as Recent chips; nothing is chosen for the person (the
  * project is, when the card was opened from one).
  */
-export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, sectioned, branchName }: {
+export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, sectioned, branchName, submitWords }: {
   info: SandboxInfo
   taken: string[]
   onCancel: () => void
@@ -331,6 +331,8 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   sectioned?: boolean | undefined
   /** A session Branch (`dsh.<hex>`) by its chat's title; else "Session <id>". */
   branchName?: ((branch: string) => string | undefined) | undefined
+  /** The Mount button's words naming its target (Mount a Workspace for a project: "Mount in journal-a", "Fork and mount on This Mac"). */
+  submitWords?: ((forking: boolean) => string) | undefined
 }): ReactNode {
   const { t, api, refusal } = useMachinesContext()
   const machine = info.machine
@@ -477,7 +479,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
         <Tooltip label={storeFull ? t('mountWhyFull', { store: storeFull.store }) : !branch ? t('mountWhyBranch') : ''} disabled={!storeFull && !!branch} portal>
           <span className={css.btnWrap}>
             <Button type="submit" variant="primary" size="sm" className={css.press} disabled={busy || !!storeFull} aria-busy={busy || undefined} data-mount-submit>
-              {busyLabel(busy, forking ? t('mountForkAndMount') : t('termMount'), forking ? t('mountForking') : t('termMounting'))}
+              {busyLabel(busy, submitWords?.(forking) ?? (forking ? t('mountForkAndMount') : t('termMount')), forking ? t('mountForking') : t('termMounting'))}
             </Button>
           </span>
         </Tooltip>

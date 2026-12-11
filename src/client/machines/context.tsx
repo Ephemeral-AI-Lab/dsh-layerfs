@@ -9,6 +9,7 @@ import { readFilesPlace, writeDetailTab, writeFilesPlace, type DetailTab, type F
 import { openStorage } from '../projects/navigation.ts'
 import type { DoctorT } from '../doctor/locale.ts'
 import type { LogsT } from '../logs/locale.ts'
+import type { StorageT } from '../storage/locale.ts'
 import type { RefusalLabels } from '../ui/index.tsx'
 import type { MachinesFace, ReadState } from './controller.ts'
 import type { MachinesKey } from './locale.ts'
@@ -48,6 +49,8 @@ export interface MachinesPageProps extends Omit<MachinesFace, 'hooks'> {
   doctorT: DoctorT
   /** The `layerfsLogs` namespace's translate seat (a running command's session reads as on the Logs page); absent on a page that has none. */
   logsT?: LogsT | undefined
+  /** The `layerfsStorage` namespace's translate seat (Mount a Workspace's Attach shows a reach as Store › Machines does); absent on a page that has none. */
+  storageT?: StorageT | undefined
   useMachines: Hook<ReadState<MachinesView>>
   useStartups: Hook<Readonly<Record<string, MachineStartup>>>
   useRuntime: Hook<ReadState<RuntimeStatus>>

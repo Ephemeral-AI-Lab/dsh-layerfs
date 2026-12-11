@@ -40,9 +40,9 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
   // The Workspaces tab draws the Sandbox page's Workspace pane and Mount form: the Machines face, made once
   // (a Machines provider rebuilds its context when its props change)
   const { hooks: machineHooks, ...face } = machinesShare.face
-  const machines: MachinesBase = { ...face, api, t: machinesShare.t, doctorT: ctx.locale.bind(DOCTOR_NS), logsT: ctx.locale.bind(LOGS_NS) }
-  // Stats mounts the Storage page's project panel, with that page's copy.
+  // Stats mounts the Storage page's project panel, with that page's copy (and Mount a Workspace's Attach shows a reach with it).
   const storageT: StorageT = ctx.locale.bind(STORAGE_NS)
+  const machines: MachinesBase = { ...face, api, t: machinesShare.t, doctorT: ctx.locale.bind(DOCTOR_NS), logsT: ctx.locale.bind(LOGS_NS), storageT }
   // While a LayerFS view is open the composer steps aside: a
   // `conversation.composer` election that renders nothing (DSH keeps the stock
   // composer mounted, so a draft survives). Known limit: the election is keyed
