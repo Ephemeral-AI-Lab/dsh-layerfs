@@ -1,9 +1,8 @@
-// Forks of project sessions (dsh-layerfs tutorial issues 1, 2, 30, 31, 32, 33):
-// DSH's own Chat fork ("Branch into a new conversation") is adopted into its
-// source's project, a copy that cannot be matched never keeps its source's
-// scratch folder, the row's Fork is titled the way DSH titles its forks, a fork
-// carries its inherited checkpoints and calls, Restore on a fork that has not
-// run moves where its files start, and the sidebar's Delete/unfold rules.
+// Forks of bound sessions (dsh-layerfs tutorial issues 1, 2, 30, 31, 32, 33):
+// DSH's own Chat fork ("Branch into a new conversation") starts bound to its
+// source's projects, the row's Fork is titled the way DSH titles its forks and
+// gets Branches of its own, a fork carries its inherited checkpoints and calls,
+// Restore on a fork forks a new Branch, and the sidebar's Delete/unfold rules.
 //   node --test test/session-fork.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -115,28 +114,29 @@ function fixture() {
   return { s, dir, parentEvents, state: () => value, owners, moved, events, live, cwd, forkOf, parentScratch, ctx }
 }
 
-test('DSH\'s Chat fork of a project session is placed in its project at the turn it copied (issue 1)', async () => {
+test('DSH\'s Chat fork of a bound session starts bound to its source\'s projects at the turn it copied (issue 1)', async () => {
   const f = fixture()
   // "Branch into a new conversation" on turn 1: DSH copies events 0..5 (through turn 1's end)
   const agent = f.forkOf('c', 6)
   assert.equal(await f.s.forkParentOf(agent.session), 'p')
   assert.equal(await f.s.adoptFork(agent), true)
-  assert.deepEqual(f.state().pending.c, { project: 'st/app', machine: 'docker', branch: 'dsh.p', commit: hex('a'), session: 'p', turn: 1 })
-  assert.deepEqual(f.owners.c, { project: 'st/app' }, 'listed under its project at once (issue 31)')
-  assert.deepEqual(f.s.placeOf(agent.session), { kind: 'project', project: 'st/app', anchor: join(f.dir, 'scratch') })
+  const record = await f.s.projectsOf('c')
+  assert.deepEqual(record.projects.map((p) => [p.project, p.branches, p.mentioned]), [['st/app', ['dsh.p'], false]], 'bound to the project, on the source\'s Branch until it forks its own')
+  assert.equal(record.forkOf, 'p')
   // its Trajectory shows turn 1's checkpoint, marked as inherited; turn 2 was not copied
   assert.deepEqual(f.s.checkpoints('c').map((c) => [c.kind, c.turn, c.commit, c.inherited]), [['turn', 1, hex('a'), 'p']])
-  assert.deepEqual(f.moved, [], 'a matched fork is moved to its own folder at its first bind, not here')
+  assert.deepEqual(f.moved, [], 'nothing moves its working directory')
   assert.equal(f.s.forkSourceOf('c'), 'p')
+  assert.equal(f.owners.c, undefined, 'no owner is made: a fork is an ordinary session')
 })
 
-test('a fork cut after turn 2 starts from turn 2; one cut before any checkpoint starts where its source started', async () => {
+test('a fork cut after turn 2 inherits turn 2\'s checkpoint; one cut before any turn inherits none', async () => {
   const f = fixture()
   await f.s.adoptFork(f.forkOf('late', 9))
-  assert.equal(f.state().pending.late.commit, hex('b'))
-  assert.equal(f.state().pending.late.turn, 2)
+  assert.deepEqual(f.s.checkpoints('late').map((c) => c.commit), [hex('a'), hex('b')])
   await f.s.adoptFork(f.forkOf('early', 3))
-  assert.deepEqual(f.state().pending.early, { project: 'st/app', machine: 'docker', branch: 'dsh.p', commit: hex('0'), session: 'p', turn: 0 })
+  assert.deepEqual(f.s.checkpoints('early'), [])
+  assert.deepEqual((await f.s.projectsOf('early')).projects.map((p) => p.project), ['st/app'])
 })
 
 test('a copy whose events are not its source\'s, or that already ran a turn of its own, is not adopted', async () => {
@@ -152,16 +152,6 @@ test('a copy whose events are not its source\'s, or that already ran a turn of i
   assert.equal(await f.s.adoptFork({ id: 'plain', session: { id: 'plain', header: { id: 'plain', isSeeded: false } } }), false)
 })
 
-test('fail safe: an unmatched copy that starts in another session\'s scratch folder moves to a folder of its own', async () => {
-  const f = fixture()
-  const agent = f.forkOf('lost', 6)
-  agent.session.snapshotEvents(0, 1)[0].time = 1 // the source's log can't be matched
-  assert.equal(await f.s.adoptFork(agent), false)
-  assert.equal(f.state().pending.lost, undefined)
-  assert.deepEqual(f.moved, [join(f.dir, 'scratch', 'lost')])
-  assert.notEqual(f.cwd.get('lost'), f.parentScratch)
-})
-
 test('the row\'s Fork titles the copy as DSH numbers its forks, from the current (renamed) title (issue 30)', async () => {
   assert.equal(S.increasedForkTitle('t5 greet'), 't5 greet (1)')
   assert.equal(S.increasedForkTitle('t5 greet (1)'), 't5 greet (2)')
@@ -171,25 +161,30 @@ test('the row\'s Fork titles the copy as DSH numbers its forks, from the current
   const parentEvents = f.parentEvents
   assert.equal(await f.s.currentTitle('p'), 't5 greet')
   parentEvents.push({ type: 'session/title', seq: 10, time: 2000, data: { title: 'renamed later' } })
-  const renamed = []
+  const renamed = [], forked = []
+  f.ctx.layerfs.lfs = { branch: { fork: async (project, branch, from, options) => { forked.push([project, branch, from, options?.at]); return { commit: hex('b') } } } }
   f.ctx.get = ((get) => (name) => name === 'sessionController' ? {
     fork: async ({ atSeq }) => { const agent = f.forkOf('row', atSeq + 1); await f.s.adoptFork(agent); return { sessionId: 'row' } },
     rename: async (request) => { renamed.push(request) },
   } : get(name))(f.ctx.get)
-  f.s.validateExecutionIdentity = async () => {}
   const out = await f.s.branchAt('p', hex('b'), 2)
   assert.equal(out.sessionId, 'row')
   assert.deepEqual(renamed, [{ sessionId: 'row', title: 'renamed later (1)' }])
-  assert.equal(f.state().pending.row.commit, hex('b'))
+  assert.deepEqual(forked, [['st/app', 'dsh.p.r1', 'dsh.p', hex('b')]], 'its own Branch, forked at the checkpoint; the source\'s never moves')
+  assert.deepEqual((await f.s.projectsOf('row')).projects[0].branches, ['dsh.p', 'dsh.p.r1'])
   assert.deepEqual(f.s.checkpoints('row').map((c) => c.turn), [1, 2])
 })
 
-test('Restore to here on a fork that has not run moves where its files start (issue 2)', async () => {
+test('Restore to here on a fork forks a new Branch at the inherited checkpoint (issue 2)', async () => {
   const f = fixture()
+  const forked = []
+  f.ctx.layerfs.lfs = { branch: { fork: async (project, branch, from, options) => { forked.push([branch, from, options?.at]); return { commit: options?.at } } } }
   await f.s.adoptFork(f.forkOf('c', 9))
-  assert.equal(f.state().pending.c.commit, hex('b'))
-  await f.s.restore('c', hex('a'))
-  assert.deepEqual(f.state().pending.c, { project: 'st/app', machine: 'docker', branch: 'dsh.p', commit: hex('a'), session: 'p', turn: 1 })
+  const out = await f.s.restore('c', hex('a'))
+  assert.deepEqual(out.restored, [{ project: 'st/app', from: 'dsh.p', branch: 'dsh.p.r1', commit: hex('a') }])
+  assert.deepEqual(forked, [['dsh.p.r1', 'dsh.p', hex('a')]])
+  assert.equal(f.s.checkpoints('c').at(-1).kind, 'restore')
+  assert.deepEqual((await f.s.projectsOf('c')).projects[0].branches, ['dsh.p', 'dsh.p.r1'], 'the restored Branch is the newest')
   await assert.rejects(f.s.restore('c', hex('f')), (e) => e.code === 'NotFound')
 })
 
@@ -236,40 +231,6 @@ test('Restore\'s words name a session Branch by its short id', () => {
 
 // ---- review fixes (2026-12-11, rev-host) ----
 
-test('fail safe moves only out of a scratch folder dsh made for one session: a picked folder keeps its plain forks', async () => {
-  const f = fixture()
-  // the person picked a folder of their own as p's scratch; a plain session there is forked
-  const picked = join(f.dir, 'work')
-  mkdirSync(picked, { recursive: true })
-  f.state().sessions.p.scratch = picked
-  const agent = f.forkOf('plain', 6)
-  agent.session.snapshotEvents(0, 1)[0].time = 1 // not a copy of p
-  f.cwd.set('plain', picked)
-  assert.equal(await f.s.adoptFork(agent), false)
-  assert.deepEqual(f.moved, [], 'a fork in a folder the person picked stays where DSH put it')
-  // the Scratch workspace's own folder is no session's either
-  const scratchWs = f.forkOf('ws', 6)
-  scratchWs.session.snapshotEvents(0, 1)[0].time = 1
-  f.cwd.set('ws', join(f.dir, 'scratch'))
-  assert.equal(await f.s.adoptFork(scratchWs), false)
-  assert.deepEqual(f.moved, [])
-})
-
-test('a first message sent while a fork is being matched waits for the match (adoption runs in the session lane)', async () => {
-  const f = fixture()
-  const agent = f.forkOf('c', 6)
-  let release
-  const gate = new Promise((r) => { release = r })
-  const match = f.s.forkParentOf.bind(f.s)
-  f.s.forkParentOf = async (session) => { await gate; return match(session) }
-  const bound = f.s.bindAgent(agent, 'create')
-  // pre-step settles the session's lane before it resolves the place
-  const place = f.s.settled('c').then(() => f.s.placeOf(agent.session).kind)
-  release()
-  assert.equal(await place, 'project')
-  await bound
-})
-
 test('Restore to here is refused while the conversation runs a turn; Fork from an ended turn is not', async () => {
   const f = fixture()
   f.s.validateExecutionIdentity = async () => {}
@@ -279,45 +240,6 @@ test('Restore to here is refused while the conversation runs a turn; Fork from a
   assert.equal(f.s.turnRunning('p'), true)
   f.parentEvents.push({ type: 'turn/end', seq: 11, time: 3001, data: { turn: 3 } })
   assert.equal(f.s.turnRunning('p'), false)
-})
-
-test('a placed draft that DSH reuses for a plain New Session leaves its project; a fork or a bound session keeps it', async () => {
-  const f = fixture()
-  const chosen = []
-  f.s.choose = async (id, project) => { chosen.push([id, project]) }
-  const kept = []
-  f.s.keepProjectPreset = async (agent) => { kept.push(agent.id) }
-  // a blank placed in st/app from the New Session row, never run
-  const blank = liveSession('b', [{ type: 'agent-preset/selected', seq: 0, time: 1, data: { agentPreset: 'layerfs' } }], { cwd: join(f.dir, 'scratch') })
-  f.live.set('b', blank)
-  f.state().pending.b = { project: 'st/app' }
-  await f.s.presetChanged({ id: 'b', session: blank })
-  assert.deepEqual(chosen, [['b', null]], 'DSH put its default preset on it: it is a plain session now')
-  // a Chat fork waiting for its first message keeps its placement
-  const fork = f.forkOf('c', 6)
-  await f.s.adoptFork(fork)
-  await f.s.presetChanged(fork)
-  // a bound project session keeps layerfs
-  await f.s.presetChanged({ id: 'p', session: f.live.get('p') })
-  assert.deepEqual(chosen, [['b', null]])
-  assert.deepEqual(kept, ['c', 'p'])
-})
-
-test('deleting conversations removes their Sandboxes for commands (run-<id>), never a subagent\'s parent\'s, without force', async () => {
-  const f = fixture()
-  const removed = []
-  f.ctx.layerfs.lfs = { sandbox: {
-    list: async () => ({ items: [{ sandbox: 'run-p' }, { sandbox: 'run-other' }, { sandbox: 'docs' }] }),
-    remove: async (name, options) => { removed.push([name, options ?? null]) },
-  } }
-  f.ctx.workspaceRegistry = { archiveSession: async () => {} }
-  f.state().sessions.sub = { sessionId: 'sub', kind: 'shared', parent: 'p', project: 'st/app', anchor: '', scratch: '', state: 'bound', createdAt: 0, updatedAt: 0 }
-  const recordsOf = f.ctx.get
-  f.ctx.get = (name) => name === 'layerfsRecords' ? { ...recordsOf(name), deleteSessions: async () => {} } : recordsOf(name)
-  await f.s.deleteConversation('sub')
-  assert.deepEqual(removed, [], 'a subagent shares its parent\'s Sandbox')
-  await f.s.deleteConversation('p')
-  assert.deepEqual(removed, [['run-p', null]])
 })
 
 test('removing a project closes its conversations\' Sandboxes for commands (they keep its Store daemon running), not other projects\'', async () => {

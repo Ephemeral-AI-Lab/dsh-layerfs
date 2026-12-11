@@ -487,7 +487,7 @@ export class SessionStore {
   }
 
   /** Import missing native history and annotations without rewriting identities.
-   * Imported cwd remains historical; a safe local scratch folder is selected. */
+   * Imported cwd remains historical. */
   async import(project: string, sessionId: string, workspaceId?: string): Promise<{ sessionId: string, imported: boolean }> {
     return await this.sessions.lane(`import:${sessionId}`, () => this.importNow(project, sessionId, workspaceId))
   }
@@ -581,7 +581,7 @@ export class SessionStore {
     }
     if (header?.id !== sessionId || events.length !== manifest.count) throw new CliError('InvalidInput', 'The stored session identity or event count does not match its manifest')
     // Preserve the native header verbatim. Imported absolute cwd is historical
-    // metadata; execution uses the safe local scratch binding below instead.
+    // metadata.
     await records.migrateProject(sessionId, project)
     const handle = await persistence.create(header, inheritedEventCount ? { inheritedEventCount } : undefined)
     try {
@@ -592,16 +592,14 @@ export class SessionStore {
     }
     // Receipts merge by id (local ones are kept, incoming ones marked imported); other fields as stored.
     if (sidecar) await records.updateSidecar(sessionId, (value: any) => { const local = value.invocations; Object.assign(value, sidecar); value.invocations = mergeInvocations(local, sidecar.invocations) })
-    const scratch = join(anchor, sessionId)
-    mkdirSync(scratch, { recursive: true })
-    // The session keeps its code branch and checkpoints; its first turn binds to that branch.
+    // The session keeps its code branch and checkpoints: it opens bound to that
+    // project and Branch (a binding of before bind by use, read as one).
     this.sessions.state.update((s) => {
       s.checkpoints[sessionId] ??= sidecar?.checkpoints ?? manifest.checkpoints ?? []
-      if (!manifest.codeBranch) s.pending[sessionId] ??= { project }
       if (manifest.codeBranch && !s.sessions[sessionId]) {
         s.sessions[sessionId] = {
           sessionId, kind: manifest.bindingKind === 'shared' && manifest.sharedParent ? 'shared' : 'project',
-          ...(manifest.bindingKind === 'shared' && manifest.sharedParent ? { parent: manifest.sharedParent } : {}), project, anchor, scratch, scratchManaged: true, machine: HOST_MACHINE,
+          ...(manifest.bindingKind === 'shared' && manifest.sharedParent ? { parent: manifest.sharedParent } : {}), project, anchor, scratch: anchor, machine: HOST_MACHINE,
           branch: manifest.codeBranch,
           state: 'closed', createdAt: Date.now(), updatedAt: Date.now(),
         }
@@ -646,7 +644,7 @@ export class SessionStore {
 
   /** The project this DSH already knows stores a session (no LayerFS calls). */
   known(sessionId: string): string | undefined {
-    return new SessionRecords(this.ctx).ownerOf(sessionId)?.project ?? this.sessions.state.read().sessions[sessionId]?.project ?? this.sessions.state.read().pending[sessionId]?.project ?? this.sessions.state.read().mirror[sessionId]?.project ?? this.found.get(sessionId)
+    return new SessionRecords(this.ctx).ownerOf(sessionId)?.project ?? this.sessions.state.read().sessions[sessionId]?.project ?? this.sessions.state.read().mirror[sessionId]?.project ?? this.found.get(sessionId)
   }
 
   /**

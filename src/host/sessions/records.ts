@@ -1,8 +1,9 @@
 /**
- * A project session's LayerFS records, keyed by session id
- * (docs/specs/stock-session-logs.md §5): the project that owns it, its binding
- * sidecar, call receipts, binding events, deletion record and the project
- * identity check. The plugin reaches these only through here, never through
+ * A session's LayerFS records, keyed by session id
+ * (docs/specs/stock-session-logs.md §5): its sidecar (checkpoints), call
+ * receipts and the projects it is bound to by use (every session), and for a
+ * legacy project session the project that owns it (the session store's
+ * owner), its deletion record and the project identity check. The plugin reaches these only through here, never through
  * DSH's `sessionPersistence` registry; DSH's log itself stays with
  * `localPersistence` (store.ts).
  *
@@ -29,7 +30,7 @@ export class SessionRecords {
    * Whether the backing store keeps this kind of record. Callers that must
    * refuse, or skip work, when it does not ask before calling.
    */
-  supports(op: 'recordInvocation' | 'ownedSessionIds' | 'assertSessionIdentity'): boolean {
+  supports(op: 'recordInvocation' | 'ownedSessionIds' | 'assertSessionIdentity' | 'writeProjects'): boolean {
     return typeof this.row?.[op] === 'function'
   }
 
@@ -87,10 +88,19 @@ export class SessionRecords {
     if (typeof row?.readReceipts !== 'function') throw new CliError('Unavailable', 'Project session receipts are not available')
     return await row.readReceipts(id, options)
   }
-  /** Append one call's receipt (no-op for a session no project owns). */
+  /** Append one call's receipt. */
   async recordInvocation(invocation: Invocation): Promise<void> { await this.row?.recordInvocation?.(invocation) }
   /** Fold a successful read into the session's read counter. */
   async aggregateInvocation(invocation: Invocation): Promise<void> { await this.row?.aggregateInvocation?.(invocation) }
+
+  // ---------------------------------------------------------- projects by use
+
+  /** A root session's projects record as stored (unchecked: `readRecord` checks it), or undefined. */
+  readProjects(id: string): unknown { return this.row?.readProjects?.(id) }
+  /** Replace a root session's projects record. */
+  writeProjects(id: string, value: unknown): void { this.row?.writeProjects?.(id, value) }
+  /** The root sessions that have a projects record. */
+  projectSessionIds(): string[] { return this.row?.projectSessionIds?.() ?? [] }
 }
 
 /**

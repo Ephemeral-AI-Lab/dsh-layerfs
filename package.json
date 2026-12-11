@@ -2,7 +2,7 @@
   "name": "dsh-layerfs",
   "version": "0.1.0",
   "private": true,
-  "description": "LayerFS Machines, Storage and project sessions (project + scratch folder, LayerFS session store, trajectory checkpoints) for DeepSeek Harness",
+  "description": "LayerFS Machines, Storage and sessions bound to the LayerFS projects they use (receipts, trajectory checkpoints, LayerFS session store) for DeepSeek Harness",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -14,15 +14,12 @@
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./package.json": "./package.json",
-    "./sandbox-policy": "./lib/sandbox-policy.js",
-    "./skills": "./lib/skills.js"
+    "./sandbox-policy": "./lib/sandbox-policy.js"
   },
   "files": [
     "lib/index.js",
     "lib/client.js",
     "lib/sandbox-policy.js",
-    "lib/skills.js",
-    "skills",
     "cordis.patch.yml",
     "README.md"
   ],
