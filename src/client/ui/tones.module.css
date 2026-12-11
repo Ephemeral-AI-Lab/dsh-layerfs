@@ -6,6 +6,15 @@
   --lf-glow-core: 45%;
   --lf-glow-edge: 24%;
 
+  /* History lanes: one muted hue per Branch family (owner 2026-12-11: colours, not greys). No blue
+     (main and the selected Branch) and no red (errors). */
+  --lf-bough-1: #2f9488;
+  --lf-bough-2: #8a63d2;
+  --lf-bough-3: #c17a2e;
+  --lf-bough-4: #c0558f;
+  --lf-bough-5: #7b8a2a;
+  --lf-bough-6: #4f8f5a;
+
   --lf-tone-success-fg: #2e6e3f;
   --lf-tone-success-dot: #45a465;
   --lf-tone-success-bg: #eff9f0;
@@ -65,6 +74,13 @@
 :global(body[data-ds-dark-theme]) {
   --lf-glow-core: 55%;
   --lf-glow-edge: 34%;
+
+  --lf-bough-1: #5cc0b2;
+  --lf-bough-2: #a98ae6;
+  --lf-bough-3: #e09a5a;
+  --lf-bough-4: #e07ab2;
+  --lf-bough-5: #a9b94f;
+  --lf-bough-6: #7cc28a;
 
   --lf-tone-success-fg: #8bd19a;
   --lf-tone-success-dot: #6fc884;

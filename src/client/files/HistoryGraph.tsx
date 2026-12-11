@@ -20,15 +20,11 @@ import { useAuthorWords } from './authors.tsx'
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
 /**
- * Lane colours: one accent and greys. main and the Branch in focus take the accent; every
- * other family of Branches (the name up to its first digit or separator) one of three greys,
- * so neighbouring lines still read apart by tone, label and position.
+ * Lane colours: main and the Branch in focus take the accent (blue); every other family of
+ * Branches (the name up to its first digit or separator) one of six muted hues (ui/tones.module.css
+ * `--lf-bough-*`, light and dark), so neighbouring lines read apart at a glance.
  */
-const BOUGHS = [
-  'var(--lf-tone-neutral-fg)',
-  'var(--lf-tone-neutral-dot)',
-  'color-mix(in srgb, var(--lf-tone-neutral-dot) 55%, var(--lf-tone-neutral-border))',
-]
+const BOUGHS = [1, 2, 3, 4, 5, 6].map((n) => `var(--lf-bough-${n})`)
 const ACCENT = 'var(--lf-tone-info-dot)'
 export const branchColor = (name: string, focus?: string): string => {
   if (name === 'main' || name === focus) return ACCENT
@@ -381,7 +377,10 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
       const xs = x(b.first)
       const xe = Math.max(x(b.last), xs + 3)
       const dy = Math.abs(y - yp)
-      const x0 = dy ? Math.min(xs - clamp(dy * 0.45, 16, 44), Math.max(x(b.fork), xs - clamp(dy * 0.9, 16, 72))) : x(b.fork)
+      // The sprout leaves at the fork point, never before it (the parent's line may start only there):
+      // a Branch that saved soon after its fork climbs steeply; one that saved long after runs along
+      // its parent's lane first, so no curve floats free of what it left.
+      const x0 = dy ? Math.max(x(b.fork), xs - clamp(dy * 0.9, 16, 72)) : x(b.fork)
       const d = xs - x0
       let leaves = ''
       const merges: number[] = []
@@ -390,7 +389,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
         if (r.kind === 'merge') merges.push(x(r.slot))
         else leaves += `M${x(r.slot).toFixed(1)} ${y}${i % 2 ? down : up}`
       })
-      return { b, y, xs, xe, sprout: `M${x0.toFixed(1)} ${yp}C${(x0 + d * 0.5).toFixed(1)} ${yp} ${(xs - d * 0.5).toFixed(1)} ${y} ${xs.toFixed(1)} ${y}`, run: `M${xs.toFixed(1)} ${y}H${xe.toFixed(1)}`, leaves, merges, knot: !dy }
+      return { b, y, xs, xe, sprout: `M${x(b.fork).toFixed(1)} ${yp}H${x0.toFixed(1)}C${(x0 + d * 0.5).toFixed(1)} ${yp} ${(xs - d * 0.5).toFixed(1)} ${y} ${xs.toFixed(1)} ${y}`, run: `M${xs.toFixed(1)} ${y}H${xe.toFixed(1)}`, leaves, merges, knot: !dy }
     })
   }, [layout, k, laneY, screen, size.width, leaf])
   const links = useMemo(() => {

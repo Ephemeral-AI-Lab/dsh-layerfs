@@ -12,7 +12,7 @@ export interface TreeRow {
   branch: string
   /** Its step along the axis, 0 first. */
   slot: number
-  /** Null for a Layer known only by its id (main's head or a fork point not read yet). */
+  /** Null for a Layer known only by its id (main's head or a fork point not read yet), or a fork point no page holds. */
   commit: CommitInfo | null
   kind: 'layer' | 'checkpoint' | 'merge'
   /** A Layer's number on main, oldest 1; set once main is read in full. */
@@ -128,6 +128,18 @@ export function treeLayout(branches: readonly HistoryBranch[], pages: Readonly<R
       add({ id: c.id, branch: b.name, commit: c, at: c.at, deps })
     }
     if (page && page.next !== null && items.length) partial.add(b.name)
+  }
+  // A fork point no page holds: a checkpoint saved on a Branch since removed, still the head of
+  // Branches with nothing saved since (build/layerfs-target: base-lto's last checkpoint, held by
+  // `base` and 60 more). It is drawn as the checkpoint of one of them (shortest name, then by name),
+  // after the Layer it is based on, so the Branches that left it hang from it, not from main.
+  // Only once every page is read: until then a page not read yet may still hold it.
+  const allRead = pages.main?.next === null && branches.every((b) => b.name === 'main' || (!!b.head && b.head === b.forkedFrom) || pages[b.name]?.next === null)
+  if (allRead) for (const b of branches) {
+    const id = b.forkedFrom
+    if (b.name === 'main' || !id || isLayerId(id) || drafts.has(id)) continue
+    const owner = branches.filter((h) => h.name !== 'main' && h.head === id).sort((x, y) => x.name.length - y.name.length || (x.name < y.name ? -1 : 1))[0]
+    if (owner) add({ id, branch: owner.name, commit: null, at: null, deps: owner.base ? [owner.base] : [] })
   }
 
   // Saved order: by time, never before anything it was made from. An undated thing follows what it was made from.
@@ -269,7 +281,7 @@ export function treeLayout(branches: readonly HistoryBranch[], pages: Readonly<R
     settle(b, lane, from)
   }
 
-  const settled = pages.main?.next === null && branches.every((b) => b.name === 'main' || (!!b.head && b.head === b.forkedFrom) || pages[b.name]?.next === null)
+  const settled = allRead
   if (settled) {
     for (const b of byName.values()) b.live = false
     const mark = (name: string | null | undefined) => { const b = name ? byName.get(name) : undefined; if (b) b.live = true }
