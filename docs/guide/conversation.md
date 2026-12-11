@@ -1,60 +1,84 @@
 # Conversation
 
-> **Where:** a project session's conversation, e.g. **t5 greet** in `tutorial/t5-site` · **Opens from:** the sidebar's LayerFS projects view (project › session), Home's project rows, a Logs call's **Open session** · **Source:** see the end
+> **Where:** a session that used a LayerFS project, e.g. **Handbook notes** (bound to `guide-notes/handbook` and `demo-starter/bookshelf`) · **Opens from:** DSH's session list, a project's **Sessions** tab or Peek, a Logs call's **Open session**, Jump to · **Source:** see the end
 
-A project session is a DSH conversation whose files live in a LayerFS project. While one is
-on screen, its tab row gains LayerFS's tabs: a Trajectory that shows what every tool call did
-in LayerFS (and lets you fork or restore at a checkpoint), the project's Files and History on
-the session's Branch, the Workspaces that mount the project now, and the project's storage
-numbers. Come here to follow or audit what an agent did to the project.
+Every conversation is an ordinary DSH session. Once its own `"$DSH_LAYERFS_CLI"` (or SDK)
+calls use a project, the session is bound to that project, and its header and tab row gain
+LayerFS's parts: the project picker, a Trajectory that shows what every tool call did in
+LayerFS (and lets you fork or restore at a checkpoint), the active project's Files and
+History, the Workspaces the session's agents mounted, and the project's storage numbers. Come
+here to follow or audit what an agent did to its projects.
 
-The shots below use two finished tutorial conversations: **t5 greet** on `tutorial/t5-site`
-(three turns) and **Build static site generator with subagents** on `tutorial/tiny-site`
-(six turns, three subagents).
+The shots below use the guide's fixture session **Handbook notes**: seven turns whose bash
+commands forked the task Branch `guide-notes` in `guide-notes/handbook` and wrote files there,
+forked and wrote the same Branch name in `demo-starter/bookshelf`, mounted the task Branch on
+this computer as Workspace `host:gn-notes`, ran a command there and committed it, made one
+refused call (`sandbox get notes-box`, **NotFound**), and last wrote both projects in one turn,
+`guide-notes/handbook` last (so it is the newest call).
 
-![A project session on its Trajectory tab, numbered](img/conversation-overview.png)
+![A session bound to two projects, on its Trajectory tab, numbered](img/conversation-overview.png)
 
 | # | Component | What it is |
 |---|---|---|
-| 1 | **LayerFS** label | The session's agent preset (DSH's own header label). A session with subagents also shows ***n* subagents** beside it |
-| 2 | Trajectory | Each turn's messages and tool calls, the LayerFS calls each made, the versions they saved and the turn checkpoints. Takes the place of DSH's own Trajectory tab |
-| 3 | Files | The project's files on this session's Branch ([File views](components.md#file-views)) |
-| 4 | History | The project's Branches and Commits, opened on this session's Branch ([History views](components.md#history-views)) |
-| 5 | Workspaces | What mounts the project now, on this computer or in a Sandbox, and the commands run in each Workspace |
-| 6 | Stats | The project's storage: snapshots to packed bytes, its share of the Store, saves |
+| 1 | Project picker | The active project and its place (**1/2**); the menu lists every project the session used, newest call first ([below](#project-picker)) |
+| 2 | Trajectory | Each turn's messages and tool calls, the LayerFS calls each made (tagged with their project), the versions they saved and the turn checkpoints. Takes the place of DSH's own Trajectory tab |
+| 3 | Files | The active project's files, on the Branch the session last wrote there ([File views](components.md#file-views)) |
+| 4 | History | The active project's Branches and Commits, **By this session** on ([History views](components.md#history-views)) |
+| 5 | Workspaces | Every Workspace the session's agents mounted, in any of its projects, and the commands run there |
+| 6 | Stats | The active project's storage: snapshots to packed bytes, its share of the Store, saves |
 
-**Chat** stays DSH's own; the **⋯** at the end of the row holds DSH's other views.
+**Chat** stays DSH's own; the **⋯** at the end of the row holds DSH's other views. The mode
+label (**Standard mode**) before the picker is DSH's: any mode works, LayerFS adds none.
 
 ## Layout
 
-The conversation header (title, the **LayerFS** preset label, subagents), then the tab row,
-then the tab's body. On a project session's LayerFS tabs the message box steps aside: the
-composer is hidden while Trajectory, Files, History, Workspaces or Stats is on screen, and
-comes back on **Chat** with your draft intact. Approvals and questions still show.
+The conversation header (title, DSH's mode label, the project picker, subagents), then the tab
+row, then the tab's body. On the LayerFS tabs the message box steps aside: the composer is
+hidden while Trajectory, Files, History, Workspaces or Stats is on screen, and comes back on
+**Chat** with your draft intact. Approvals and questions still show.
 
 The five LayerFS views fill the conversation pane; only **Chat** keeps a narrow reading
 column, DSH's own. On a phone (640 px or less) DSH folds non-core conversation tabs into its
 **⋯** menu, so each LayerFS view carries a one-line marker at the top (**Trajectory · this
 session**, **Files · this session**…).
 
-While a conversation opens (from the sidebar, a Home project row or **Open session**) a
+While a conversation opens from a LayerFS page (a Sessions row, a Peek or **Open session**) a
 centred **Opening the conversation…** status sits over the pane until the open lands or is
 refused.
 
-**When the tabs appear.** The tabs are added only while a project session (or one of its
-subagents) is on screen, and removed when you switch to a DSH session, which gets DSH's Chat
-and stock Trajectory back. Each conversation header asks the host whether its session has a
-LayerFS project (`session.place`, no LayerFS call). In a split view with one project session
-and one DSH session, the DSH one's LayerFS tabs say **Not in a LayerFS project**. DSH also
-hides the Trajectory tab while its **Show coding view** setting (Developer tools) is off.
+**When the tabs appear.** A session that never used LayerFS is stock DSH: Chat and DSH's own
+Trajectory, no picker. The first call that uses a project (one LayerFS did not refuse) binds
+it, and the picker and the tabs appear within one event. A subagent's calls bind its root
+session, and a subagent's conversation shows its root's projects. The tabs leave again when
+the conversation on screen is one that used no project. In a split view with one bound and
+one unbound session, the unbound one's LayerFS tabs say **No LayerFS project used yet**. DSH
+also hides the Trajectory tab while its **Show coding view** setting (Developer tools) is off.
+
+## Project picker
+
+![The project picker's menu](img/entry-picker.png)
+
+One active project drives **Files**, **History** and **Stats**: switching it changes all three.
+The default is the project of the session's newest call that is still there; your choice is
+kept for the session and never follows later calls on its own. The menu lists the projects
+newest call first, each with its colour dot (the colour of its tags in the Trajectory) and the
+Branch the session last wrote there; a removed project is greyed with why (**Removed: this name
+now names another project**, **Removed: the project no longer exists**) and can still be chosen
+to read its history. **Open project page** opens the active project's [Project](project.md)
+page. See [Entry points › Project picker](entry-points.md#project-picker) for every state.
+
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| Picker | `<store>/<project>`, **1/2** | Choose a project → it is active on Files, History and Stats | `session.projects` (the bindings table, no LayerFS call) | **Could not read this session’s projects** with **Retry**; **Could not refresh this session’s projects.** keeps the last answer |
 
 ## Trajectory
 
-![The Trajectory tab of t5 greet, turn 1 folded, numbered](img/conversation-trajectory.png)
+![The Trajectory tab of Handbook notes, numbered](img/conversation-trajectory.png)
 
 The Trajectory answers "what did each step do in LayerFS". It is DSH's Trajectory (turns,
 records, a four-lane timeline, an inspector) with LayerFS added: under each tool call, the
-LayerFS calls it made, in CLI words, with their outcome and the versions they saved. The tab
+LayerFS calls it made, in CLI words, each tagged with its project, with their outcome and the
+versions they saved. One timeline holds every project the session used. The tab
 reads the conversation's own log and its LayerFS annotations, so it makes no LayerFS call; it
 reads again on the session's LayerFS events and every few seconds while the session runs.
 
@@ -69,9 +93,10 @@ reads again on the session's LayerFS events and every few seconds while the sess
 | Turn header (7) | **Turn *n*** · start time · duration | Click → fold / unfold that turn | — | |
 | Record rows | A kind pill (**USER**, **CONTEXT**, **SYSTEM**, **REQUEST**, **ASSISTANT**, **TOOL**, **CHECKPOINT**, **LAYERFS**, **READS**), the text, a time or duration. A tool call reads `name summary → result`; an assistant step that only called tools reads **Tool calls only**, with **Thought** and its token counts; **Context messages: *n*** folds the messages DSH added | Click → the inspector opens on it | — | **Running** while a tool runs. **READS** counts the session's read-only polling (*polled n times across m read-only operations*) |
 | LayerFS call count (8) | The number of LayerFS calls the tool call made, tinted when one wrote | Chevron at the row's left → fold / unfold its call lines | — | |
-| LayerFS call line (9) | `layerfs file write tutorial/t5-site dsh.… '<13 bytes>' … Committed`: the call, then its outcome (**Committed**, **created**, **mounted**, **exit 0**…). Arguments that carry content show as their size | Click → the inspector's **LayerFS** tab | — | **Refused: *code*** (11), **Outcome unknown**, **exit *n*** in red when it failed |
-| Version chip (10) | `+ 12ab332f4e9744`: **+** a new version, **=** saved unchanged, **→** points to an existing one | Click → the **History** tab at that Commit on its Branch | — (opens History, which reads) | Disabled when its Branch is not known |
-| Checkpoint rows | **Turn checkpoint** / **Start checkpoint** / **Manual** / **Restore** / **Close**, its message (`dsh turn 2`), **Changes saved: *n*** or **Unchanged**, the version | Click → the inspector, with **Fork from here** and **Restore to here** | — | **Not saved: *code*** when the save was refused |
+| Project tag (9) | The call's project, `guide-notes/handbook`, with the colour dot it has in the [project picker](#project-picker) | Press → that project becomes active and the **Files** tab opens on it | — | only for a project the session is bound to |
+| LayerFS call line (10) | `layerfs file write guide-notes/handbook guide-notes '<15 bytes>' … Committed`: the call, then its outcome (**Committed**, **Forked**, **created**, **mounted**, **exit 0**…). Arguments that carry content show as their size | Click → the inspector's **LayerFS** tab | — | **Refused: *code***, **Outcome unknown**, **exit *n*** in red when it failed |
+| Version chip (11) | `+ 12ab332f4e9744`: **+** a new version, **=** saved unchanged, **→** points to an existing one | Click → the **History** tab at that Commit on its Branch | — (opens History, which reads) | Disabled when its Branch is not known |
+| Checkpoint rows | **Turn checkpoint** or **Restore** (sessions from before binding by use may also show **Start checkpoint**, **Manual**, **Close**), its message (`dsh turn 2`), **Changes saved: *n***, the version. A turn records a checkpoint only when it wrote a Branch, with one entry per Branch written | Click → the inspector, with **Fork from here** and **Restore to here** per entry | — | **Not saved: *code*** when the save was refused |
 | **Show more rows (*n* hidden)** / **Load older records** | After 400 rows; a long conversation loads its older records on demand | Press → more | — | **Could not load older records** |
 | Orphan rows | **Call outside the loaded log**: receipts whose tool call is not in the loaded log | Click → the inspector | — | |
 
@@ -104,179 +129,165 @@ desktop the last one you made is also the default for later sessions.
 
 ![A turn checkpoint selected: its version, Open in History, Fork from here and Restore to here](img/conversation-checkpoint.png)
 
-A checkpoint row's inspector shows its **Message**, **Status**, **Branch** (by its short name as
-History shows it, **Session ee46ee0**, on one line; the full name is the tip) and **Version**
-(2, with **Open in History**, 3, which opens the History tab at that Commit, as the row's
-version chip, 1, does), and two actions:
+A checkpoint row's inspector shows its **Message**, **Status**, **Branch** and **Version** (the
+version chip, with **Open in History**, which opens the History tab at that Commit), and its
+actions. A turn records one checkpoint with one entry per Branch it wrote; a turn that wrote
+two Branches (in one project or two) offers one pair of buttons per entry, named by its
+project and Branch (**Fork guide-notes/handbook · guide-notes from here**, **Restore … to
+here**).
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| **Fork from here** (4) | On a finished turn's saved checkpoint (not the Start checkpoint) | Press → at once, a new conversation cut at this turn opens; its files start at this checkpoint (its first turn forks a session Branch from it). The source conversation is unchanged | `checkpoints.branch` (DSH forks the conversation; `branch fork` when the fork first runs) | **Not forked: *message*** |
-| **Restore to here** (5) | On any saved checkpoint | Press → **Restore files to turn *n*?** (or **…to the start?**) | — until confirmed | |
+| **Fork from here** (1) | On a finished turn's saved checkpoint | Press → at once, a new conversation cut at this turn opens, bound to the same projects; its files start at this checkpoint, on `<branch>.r<n>` forked from the entry's head. The source conversation is unchanged | `checkpoints.branch` (DSH forks the conversation; `branch fork`) | **Not forked: *message*** |
+| **Restore to here** (2) | On any saved checkpoint | Press → **Restore files to turn *n*?** (**Restore *entry* to turn *n*?** when the turn wrote several Branches) | — until confirmed | refused while a turn runs: stop it first |
 
-![Restore files to turn 2?](img/conversation-restore.png)
+![Restore files to turn 7?](img/conversation-restore.png)
 
-*The session moves to a new Branch made at this checkpoint, and its next turns work from those
-files. The conversation keeps every turn. Files from later turns stay on Session ee46ee0; a
-"Saved before restore" checkpoint keeps them, so you can restore them again from there.*
-**Cancel** · **Restore files** → **Files restored to turn *n*.** The Branch becomes
-`dsh.<session>.r<n>` (the Files chip reads **This session’s branch · restore *n***). A fork that
-has not run yet only moves its starting point: *This fork has not run yet: its files will start
-at this checkpoint instead. Nothing is changed in LayerFS.*
+**Cancel** · **Restore files** → **Files restored to turn *n*.** A restore forks a new Branch
+`<branch>.r<n>` (the next free number) at the entry's head and binds it to the session; it never
+moves or overwrites the original Branch, so later turns' files stay there. The new Branch's
+name goes into the agent's context before its next turn, and Files and History open on it. A
+restore is recorded as a **Restore** checkpoint. A checkpoint whose project was removed, or
+whose name now names another project, cannot be restored (**NotFound**,
+**ProjectIdentityChanged**); the conversation keeps its history.
 
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
-| **Restore files to turn *n*?** | **Restore to here** | Saves the Workspace (**Saved before restore**), then forks a new session Branch at the checkpoint | `checkpoints.restore` → `workspace commit`, `branch fork` (writes) | Restore again from the **Saved before restore** checkpoint |
+| **Restore files to turn *n*?** | **Restore to here** | Forks `<branch>.r<n>` at the checkpoint for each entry restored | `checkpoints.restore` → `branch fork` (write) | Restore again from a later checkpoint; the original Branch is untouched |
 
-A conversation made by **Fork from here** (or the sidebar's **Fork**) shows the turns it
+A conversation made by **Fork from here**, or by DSH's **Fork session**, shows the turns it
 inherited, with **From**: *Inherited from the conversation this one was forked from* on their
-checkpoints; **t5 fork: command line** on `tutorial/t5-site` is one.
+checkpoints.
 
 ## Files
 
-![The Files tab on the session's Branch](img/conversation-files.png)
+![The Files tab of guide-notes/handbook on the session's Branch](img/conversation-files.png)
 
-The same [file views](components.md#file-views) as the project page, opened on this session's
-Branch. Only what differs here:
+The same [file views](components.md#file-views) as the project page, for the active project,
+opened on the Branch the session last wrote there (its newest written Branch, else `main`).
+Only what differs here:
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Branch line (1) | **This session’s branch**; **This session’s branch · restore *n*** after a restore; **This session’s branch · resumed** when an archived conversation continues on its saved branch; **Session branch *name*** for another Branch | — | `session.state` (read): `workspace status --detail` while mounted, plus `project get`, `machine get`, `store get` | |
-| Unsaved line (2) | **Workspace saved**, or ***n* unsaved in the workspace**: changes in the session's Workspace that no checkpoint has saved yet | — | same read; again on session events and every 10 s while visible | Hidden while the Workspace is not mounted |
-| **Branch** picker (3) | **Session 10686ab** (a session Branch by its short id), **Saved *version*** under it | Pick → another Branch of the project | `branch list` (read) | |
-| File views | Files as saved on the Branch: unsaved Workspace changes do not show until the next checkpoint | See [File views](components.md#file-views) | `file list`, `file read`, … (read) | |
+| **Branch** picker (1) | The session's Branch (`guide-notes`), **Saved *version*** under it | Pick → another Branch of the project | `branch list` (read) | |
+| File views | Files as committed on the Branch | See [File views](components.md#file-views) | `file list`, `file read`, … (read) | |
 
-A changed file clicked in a History Commit's file list opens here, at that Commit.
+A changed file clicked in a History Commit's file list opens here, at that Commit. A new task
+Branch or a restore reopens the tab on it.
 
 ## History
 
-![The History tab](img/conversation-history.png)
+![The History tab, By this session on](img/conversation-history.png)
 
-The same [history views](components.md#history-views) as the project page, opened on this
-session's Branch: a summary (***n* Branches · *n* checkpoints · *n* Layers**), the legend
-(**Layer on main**, **Checkpoint**, **Merge**, **Publish**, **Never reached main**), zoom,
-**Compare**, the Branch count and **Refresh**. Here the session Branch (**Session 10686ab**)
-carries the turn checkpoints, `try-toc` the side Branch the agent tried, `my-edit` the user's
-own Branch, and **L2** the Layer the session published to `main`. A version chip in the
+The same [history views](components.md#history-views) as the project page, for the active
+project, opened on the session's Branch: a summary (***n* Branches · *n* checkpoints · *n*
+Layers**), the legend (**Layer on main**, **Checkpoint**, **Merge**, **Publish**, **Never
+reached main**), zoom, **Compare**, the Branch count and **Refresh**. **By this session** is on
+by default: only the Branches the session wrote, or holding a Commit by one of its callers
+(its agent and subagents), are drawn; press it to see every Branch. A version chip in the
 Trajectory opens this tab with that Commit selected, and a changed file clicked in a selected
 Commit's file list opens in the **Files** tab at that Commit. LayerFS calls are those of the
 history views (`branch list`, `commit list`, `commit diff`, read).
 
 ## Workspaces
 
-![The Workspaces tab, numbered](img/conversation-sandbox.png)
+![The Workspaces tab](img/conversation-sandbox.png)
 
-The Workspaces tab answers "where is this project mounted right now, and what runs there". It
-has the shape of a Sandbox page's Workspaces: a list on the left and, on the right, the chosen
+The Workspaces tab answers "where did this session's agents mount, and what runs there". It
+lists every Workspace the session's callers mounted, in any of its projects, grouped by
+machine and Sandbox, each row naming its project and Branch; on the right, the chosen
 Workspace in the same pane the [Sandbox page](sandbox.md) shows: type commands in its
-terminal, see its changes and files, and commit, without leaving the conversation. The list
-shows every Workspace of the project, whoever mounted it (here the guide's own `gj-edit` and
-`gj-chat`, and another agent's `session-fork`).
+terminal, see its changes and files, and commit, without leaving the conversation.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| **Workspaces** *n* (1) | How many Workspaces mount the project now; **Single** / **Split** when there are several | **Split** → up to 4 Workspaces side by side | `sandbox list --project` (read), then `sandbox get` for each Sandbox; **Loading earlier calls** while the transcript fills in | Read again when the conversation's calls move on, and every 15 s while shown |
-| Place (2) | Where they are mounted: **This computer** (a host mount) first, then each Sandbox with its machine mark and state (**Ready**, **Stopped**, **Broken**…) | — | `GET /api/machines` for the machine marks | |
-| Workspace row (3) | Its name, its Branch, ***n* changed**, **This chat** when this conversation's agents use it, a dot and ***agent* · *program*** while a command runs | Click → it opens on the right | — | |
-| Workspace pane (4) | Name and Branch; ***n* changed**, **Commit** and **⋯** (**Copy path**, **Unmount…**); **Terminal**, **Changes** (with a count) and **Files**; **All** / **Agents** / **Mine** | **Commit** → commits its changes to its Branch; **Unmount…** → asks first, saying what would be lost | `workspace commit`, `workspace unmount` (writes) | Commit is off while the Sandbox can't be reached |
-| Terminal (5) | The commands run in it since it was mounted, oldest at the top: who ran each (**Another conversation**, an agent, you), the time, the duration, **ok** / **exit *n***, the command and its output; **Type a command** at the foot | Type a command and press Enter → it runs in the Workspace folder | `workspace exec` (write) | **command not kept** / **No output** for calls whose words or output were not kept |
-| **Mount a Workspace** (6) | **+** | Press → **Mount a Workspace**: where it runs (a Sandbox, or a new one), then the project's Branch, forked to a new Branch by default | `sandbox create` for a new Sandbox; `workspace mount` (write) | |
+| **Workspaces** *n* | How many Workspaces the session has mounted now; **Single** / **Split** when there are several | **Split** → up to 4 Workspaces side by side | `sandbox list`, `sandbox get` (read); **Loading earlier calls** while the transcript fills in | Read again when the conversation's calls move on, and every 15 s while shown |
+| Place | Where they are mounted: **This computer** (a host mount) first, then each Sandbox with its machine mark and state (**Ready**, **Stopped**, **Broken**…) | — | `GET /api/machines` for the machine marks | |
+| Workspace row | Its name, its project tag, its Branch, ***n* changed**, a dot and ***agent* · *program*** while a command runs | Click → it opens on the right | — | |
+| Workspace pane | Name and Branch; ***n* changed**, **Commit** and **⋯** (**Copy path**, **Unmount…**); **Terminal**, **Changes** (with a count) and **Files**; **All** / **Agents** / **Mine** | **Commit** → commits its changes to its Branch; **Unmount…** → asks first, saying what would be lost | `workspace commit`, `workspace unmount` (writes) | Commit is off while the Sandbox can't be reached |
+| Terminal | The commands run in it since it was mounted, oldest at the top: who ran each, the time, the duration, **ok** / **exit *n***, the command and its output; **Type a command** at the foot | Type a command and press Enter → it runs in the Workspace folder | `workspace exec` (write) | **command not kept** / **No output** for calls whose words or output were not kept |
+| **Mount a Workspace** | **+** | Press → **Mount a Workspace** for the active project: where it runs (a Sandbox, or a new one), then the project's Branch, forked to a new Branch by default | `sandbox create` for a new Sandbox; `workspace mount` (write) | |
 
-When nothing mounts the project: **Nothing mounts *project* now** with **Mount a Workspace**,
-and **Earlier in this chat: *n* Workspaces (see Trajectory)** after a run whose agents
-unmounted theirs.
+When nothing is mounted: **This conversation has no Workspace mounted now** with **Mount a
+Workspace**, and **Earlier in this chat: *n* Workspaces (see Trajectory)** after a run whose
+agents unmounted theirs. The fixture session mounted one, `host:gn-notes`, on this computer; its terminal shows the
+command the agent ran there and the refused call after it (**exit 125**).
+Every Workspace of a project, whoever mounted it, is on the [project page's Workspaces
+tab](project.md#workspaces).
 
 ## Stats
 
 ![The Stats tab](img/conversation-stats.png)
 
-The project's storage, the same panel as the [project page's Stats tab](project.md#stats),
-without its header: the untitled funnel **Saved snapshots** → **New unique** → **Packed**
-(with dedupe and compression ratios), **Share of *store*’s packed data** (with
+The active project's storage, the same panel as the [project page's Stats tab](project.md#stats),
+untitled (the picker names the project): the funnel **Saved snapshots** → **New unique** →
+**Packed** (with dedupe and compression ratios), **Share of *store*’s packed data** (with
 **View Store usage**, which opens the Store page), **main, latest**, **Saves**, **Imported by
 Init**, **Publications to main**, **Packed bytes over history** and **What each save added**.
-It reads again when the session saves a checkpoint.
+It reads again when the session writes the project.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | Storage panel | See [Project › Stats](project.md#stats) | **View Store usage** → the Store page | `GET /api/projects/:id/storage` (read: `project get`, `project stats`, `store get`) | |
 
-## In the sidebar
+## In DSH's session list
 
-DSH's own Workspaces list leaves project sessions out (the plugin marks them as project-owned,
-`session.place`, no LayerFS call); they are listed under their project in the sidebar's
-LayerFS projects view:
-
-![The sidebar's LayerFS projects view](img/conversation-marker.png)
-
-1 the view toggle (**Show LayerFS projects** / **Show DSH workspaces**), 2 the project
-(**Toggle conversations in t5-site**), 3 the session.
-
-### Session row menu
-
-![A session row's ⋯ menu](img/conversation-session-menu.png)
-
-A session row's **⋯** (**More actions for *session***), or a right-click on the row, opens:
-**Pin**, **Rename…** (1), **Fork** (2), **Copy session ID**, **Reveal scratch folder**, **Show
-LayerFS calls** (3), **Archive…** (when it can be archived) and **Delete…** (4).
-Double-clicking the row also renames it.
-
-| Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|
-| **Rename…** | **Rename conversation**: the title | **Rename** → DSH renames the conversation | — (DSH's session store) | **Rename** is off while the title is empty |
-| **Fork** | | Press → at once, a new conversation cut at the last finished turn opens, its files starting at that checkpoint (as **Fork from here** on its checkpoint) | `checkpoints.branch` | *This conversation has no finished turn to fork yet* |
-| **Show LayerFS calls** | | Press → [Logs](logs.md) filtered to this session and its subagents | `home log --by` (read) | |
-| **Delete…** | | Press → **Delete *session*?** | — until confirmed | Not offered while the session runs |
-
-![Delete t5 greet?](img/conversation-session-delete.png)
-
-| Modal | Opened by | What it does | LayerFS call | Undo |
-|---|---|---|---|---|
-| **Delete *session*?** | **Delete…** | *The conversation and its checkpoints are deleted from this DSH. Its Branch and every Commit stay in LayerFS as the record. This cannot be undone.* **Cancel** · **Delete conversation** | `sessions.delete` (no LayerFS call: the Branch and Commits stay) | None in DSH; the files stay on the session Branch |
+A bound session is listed in DSH's Workspaces list like any other, under the workspace it was
+opened in, with DSH's own row menu (**Pin session**, **Rename**, **Fork session**, **Copy
+Session ID**, **Show in Finder**, **Archive session**); LayerFS adds no mark and no menu item.
+DSH's **Fork session** starts bound to its source's projects. Deleting a session (DSH's own
+delete) removes its rows from the bindings table: it leaves its projects' Sessions tabs, and
+its projects and Branches stay in LayerFS as the record. The sessions that used a project are
+listed on its [Sessions tab](project.md#sessions). To see a session's LayerFS calls, use a
+call's **Calls of this session** in [Logs](logs.md), or **Open in Logs** in the inspector.
 
 ## Variants
 
-- **DSH sessions** have none of these tabs: DSH's own Trajectory is back and the composer
-  stays.
-- **A subagent** of a project session shows the root session's project, Branch and
-  Workspaces; its Trajectory is its own.
-- **A forked conversation** starts with its source's turns, marked inherited, and its own
-  session Branch from the first turn it runs.
+- **A session that used no project** has none of these parts: DSH's own Trajectory is back and
+  the composer stays.
+- **A session bound to several projects** shows **1/*n*** in the picker; Files, History and
+  Stats show one project at a time, the Trajectory and Workspaces every project at once.
+- **A subagent** binds its root session: its conversation shows the root's projects; its
+  Trajectory is its own.
+- **A forked conversation** starts with its source's turns, marked inherited, bound to its
+  source's projects, and writes its own Branches from its first call.
+- **A removed or re-made project** stays in the picker, greyed; the new project of that name
+  does not list this session, and a call on it adds a new row.
+- **A session from before binding by use** (an old project session) is bound to its project
+  on its `dsh.<session>` Branch, shown as **Session *id***, with its checkpoints converted.
 - **A session stored in LayerFS but not loaded** (opened by id, or imported) has no live log:
   the Trajectory lists the LayerFS calls from its saved receipts, with the note above.
 
 ## States and signals
 
-- **Not in a LayerFS project** · *This conversation works in a local folder…*: the tab is shown
-  for a DSH session (split view). Nothing to do.
-- **Could not read this session’s project** with **Retry**: `session.state` failed (the host
-  or LayerFS did not answer).
-- ***n* unsaved in the workspace**: the agent changed files that the next checkpoint will save;
-  Files and History do not show them yet.
+- **No LayerFS project used yet** · *This conversation has not used a LayerFS project…*: the
+  tab is shown for a session with no binding (split view). Nothing to do.
+- **Could not read this session’s projects** with **Retry**: `session.projects` failed (the
+  host did not answer). With an earlier answer on screen: **Could not refresh this session’s
+  projects.** with **Retry**.
+- **A greyed project** in the picker: removed or unreachable; its reason is in the menu.
 - **Refused: *code*** on a LayerFS call line: LayerFS refused it; the inspector's **LayerFS**
   tab shows the call, and **Open in Logs** there opens the [Logs](logs.md) page filtered to it.
-  A `sandbox get … Refused: NotFound` just before a `sandbox create` is normal: the agent
-  checked whether the Sandbox existed.
-- **Not saved: *code*** on a checkpoint: the save was refused; the files stay in the
-  Workspace.
+  A refused call binds nothing.
+- **Not saved: *code*** on a checkpoint: the save was refused.
 
 ## Where next
 
-- [Logs](logs.md): every call this session made (its row menu's **Show LayerFS calls**, or a
-  call's **Calls of this session**).
-- [Project](project.md): the same files, history and storage outside the conversation.
+- [Logs](logs.md): every call this session made (a call's **Calls of this session**).
+- [Project](project.md): the same files, history and storage outside the conversation, and
+  every session that used the project (**Open project page** in the picker).
 - [Sandbox](sandbox.md): the Sandbox page and its Workspace pane.
 - [Components](components.md): [file views](components.md#file-views),
   [history views](components.md#history-views).
 
 ## Source
 
-`src/client/views/`: `index.tsx` (when the tabs show, the hidden composer), `TrajectoryView.tsx`,
-`TrajectoryInspector.tsx` (Fork from here, Restore to here), `TrajectoryParts.tsx`,
-`TrajectoryTimeline.tsx`, `trajectory-model.ts`, `stock-trajectory.ts`, `FileViews.tsx`
-(Files, History, the session line), `SandboxView.tsx`, `model.ts`, `StatsView.tsx`,
-`hooks.ts`, `locale.ts`. `src/client/projects/`: `ProjectList.tsx` (the sidebar's projects
-view, Delete), `session-actions.tsx` (the row menu, Rename, Fork, Show LayerFS calls).
-`src/client/session/index.tsx` (the row mark). Host: `src/host/sessions/index.ts`
-(`session.place`, `session.state`, `session.trajectory`, `session.trajectory.record`,
-`checkpoints.branch`, `checkpoints.restore`), `src/host/sessions/service.ts`.
+`src/client/views/`: `index.tsx` (when the tabs and the picker show, the hidden composer),
+`ProjectPicker.tsx`, `session-projects.ts` (the session's projects, the active one),
+`project-marks.tsx` (project tags), `TrajectoryView.tsx`, `TrajectoryInspector.tsx` (Fork from
+here, Restore to here), `TrajectoryParts.tsx`, `TrajectoryTimeline.tsx`, `trajectory-model.ts`,
+`stock-trajectory.ts`, `FileViews.tsx` (Files, History), `SandboxView.tsx`, `model.ts`,
+`StatsView.tsx`, `hooks.ts`, `locale.ts`. Host: `src/host/sessions/index.ts`
+(`session.projects`, `session.state`, `session.trajectory`, `session.trajectory.record`,
+`checkpoints.branch`, `checkpoints.restore`), `src/host/sessions/bindings.ts`,
+`src/host/sessions/service.ts`.

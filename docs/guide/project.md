@@ -3,32 +3,33 @@
 > **Where:** `LayerFS › Home › Stores › <store> › <project>` · **Opens from:** a project's name on Home › Projects or on a Store's Projects tab, Jump to, a Store card · **Source:** see the end
 
 One LayerFS project: its saved files on every Branch, the history of every Branch as one
-tree, the Workspaces that mount it right now (and what ran in them), and how many bytes it
-takes in its Store. Come here to read what a project holds, follow how it changed, or work
-in one of its Workspaces.
+tree, the Workspaces that mount it right now (and what ran in them), the sessions that used
+it, and how many bytes it takes in its Store. Come here to read what a project holds, follow
+how it changed, work in one of its Workspaces, or start a session on it.
 
 ![Project page, numbered](img/project-overview.png)
 
 | # | Component | What it is | LayerFS call |
 |---|---|---|---|
 | 1 | Nav bar | [Components › Nav bar](components.md#nav-bar): the path `Home › Stores › <store> › <project>`, Jump to, Add | — |
-| 2 | Tab bar | **Files** · **History** · **Workspaces** · **Stats**; the page opens on Files | — |
+| 2 | Tab bar | **Files** · **History** · **Workspaces** · **Sessions** · **Stats**; the page opens on Files | — |
 | 3 | Project line | the Store's mark and name (a button: opens the Store, tip **Open `<store>`**), the size of main's files (tip *Raw size of the files on main*; `+` while it is not fully counted) and **`<n>` commits** (**1 commit**, **No commits**) | the same count the Stats tab reads (`project stats`, `commit list`; read) |
-| 4 | **Refresh project** | reads the shown tab and the project line again in the background, keeping what is on screen | the shown tab's reads |
-| 5 | **⋯** (`<project> actions`) | the project's menu: **Delete project** ([menu](img/project-menu.png)) | — |
-| 6 | Tab body | the chosen tab; Files, History and Workspaces fill the page | — |
+| 4 | **New session** | an ordinary DSH session with a draft naming this project ([Sessions](#sessions)) | — |
+| 5 | **Refresh project** | reads the shown tab and the project line again in the background, keeping what is on screen | the shown tab's reads |
+| 6 | **⋯** (`<project> actions`) | the project's menu: **Delete project** ([menu](img/project-menu.png)) | — |
+| 7 | Tab body | the chosen tab; Files, History and Workspaces fill the page | — |
 
 ## Layout
 
 No header card: the project's name is the last crumb of the nav bar. Under it one tab bar
-carries the four tabs on the left and the project line with the page's two actions
-(**Refresh project**, **⋯**) on the right; on a phone the tabs scroll sideways and the
+carries the five tabs on the left and the project line with the page's actions
+(**New session**, **Refresh project**, **⋯**) on the right; on a phone the tabs scroll sideways and the
 project line with the actions takes the next line. The body is the chosen tab. Files and
-History are the shared file views, the same views a project conversation shows as its
-tabs (see [Components › File views](components.md#file-views) and [History
+History are the shared file views, the same views a session bound to the project shows as
+its tabs (see [Components › File views](components.md#file-views) and [History
 views](components.md#history-views)); this page explains them in full. Workspaces is the
 same list and pane as a conversation's [Workspaces tab](conversation.md#workspaces), for
-the whole project.
+the whole project, whoever mounted it.
 
 ![Project on a phone: the tab strip scrolls and the project line takes the next line](img/project-phone.png)
 
@@ -47,7 +48,7 @@ agent has not committed yet is not here.
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Branch picker ([open](img/project-branch-picker.png)) | the Branch shown; `main` under **Published**, the rest under **Branches**, each with its head's id | pick a Branch → the tree starts over at that Branch's head, the open files close their reads and reopen there | `branch list`, `branch get main` (read; the Branch list is kept a few seconds on the host) | session Branches read **Session `<id>`**; the plugin's own bookkeeping Branches (`dsh.project.*`, `dsh.session.*`) are never listed |
+| 1 | Branch picker ([open](img/project-branch-picker.png)) | the Branch shown; `main` under **Published**, the rest under **Branches**, each with its head's id | pick a Branch → the tree starts over at that Branch's head, the open files close their reads and reopen there | `branch list`, `branch get main` (read; the Branch list is kept a few seconds on the host) | an agent's task Branch reads as its name; the `dsh.<id>` Branch of a session from before binding by use reads **Session `<id>`**; the plugin's own bookkeeping Branches (`dsh.project.*`, `dsh.session.*`) are never listed |
 | | | | **Load more branches** (under the picker, past 100 Branches) → the next page joins the picker | `branch list` (read) | |
 | 2 | Saved line | **Saved `<id>`** (tip *Latest saved version*): the exact saved version the tree and files are read at | **Show latest** (after **Open at this commit**) → back to the Branch's head | — (view state) | |
 | 3 | **Find in opened folders** | a filter over the entries already read | type → rows that match stay; **Escape** clears it | — (filters what is on screen; folders are not read for it) | **No file in the opened folders matches.** |
@@ -168,7 +169,7 @@ ran there, its changes and its files. There is no replay.
 | 1 | Workspace list (**Workspaces** *n*) | how many Workspaces mount the project; with two or more, **Single** / **Split** (tip *Show up to 4 Workspaces side by side: choose them in the list*) | **Split** → choose up to four Workspaces in the list, each in its own pane | `sandbox list --project` (read), then `sandbox get` for each Sandbox (read, kept by the host) | **Nothing mounts `<project>` now**, with **Mount a Workspace** |
 | 2 | **+** (`Mount a Workspace`) | mount a Workspace of this project | → [Mount a Workspace](#modals-opened-here) | `sandbox create` for a new Sandbox; `workspace mount` (write) | |
 | 3 | Place | **This computer** or a Sandbox: machine mark, name (a session's own Sandbox by its chat's title, with a small **Session** tag: *This Sandbox belongs to one conversation and is removed when it closes.*), **Ready** or the state word of the machine pages (**Lost**, **Broken**…); its **⋯** (`More for <sandbox>`, shown on hover) holds **Delete Sandbox…** | **Delete Sandbox…** → the [Delete Sandbox dialog](sandbox.md#delete-sandbox) **Delete Sandbox `<name>`?** → deleted, list reread | Delete: `sandbox remove` | **⋯** off while the Sandbox is being removed or gone |
-| | Workspace row | name, Branch (a session Branch by its chat's title), **`<n>` changed** while it has uncommitted changes, and when it last ran something | click → it opens on the right | — | **Not mounted now** |
+| | Workspace row | name, Branch (a session Branch from before binding by use by its chat's title), **`<n>` changed** while it has uncommitted changes, and when it last ran something | click → it opens on the right | — | **Not mounted now** |
 | 4 | Workspace pane | name and Branch; **`<n>` changed** (→ Changes) and **Commit** once there are changes (tip *Commit `<n>` changed files to the Branch*) | **Commit** → the Commit dialog | `workspace commit` (write) | Commit off with *The Sandbox can’t be reached, so nothing can be committed.* |
 | 5 | **⋯** (`More for <workspace>`, [menu](img/project-workspace-menu.png)) | **Copy path**, **Open on machine page**, **Unmount…** | **Unmount…** → **Unmount `<name>`?**, listing what is lost (uncommitted changes, a waiting merge, a running command, another user's mount), then **Unmount** or **Discard and unmount** | `workspace unmount` (write) | |
 | 6 | **Terminal** · **Changes** · **Files** | the commands run there since the mount, oldest first (who ran each: a conversation, **You**, **Other clients**), with **All** / **Agents** / **Mine** once agents ran commands; the uncommitted changes (with a count); the Workspace's files | click a tab → that view; **Run again** and **Copy** on a command | `logs.project` (the plugin's call log, host only); `workspace status`, `workspace changes` (read) | **Output not kept for this call.**, **No output.** |
@@ -182,6 +183,29 @@ The list is read again on **Refresh project**, after a Sandbox is deleted, every
 page is visible, and when a new call creates, removes, mounts or unmounts something. The
 calls are reread at most every 3 seconds while new log lines arrive and the page is
 visible.
+
+## Sessions
+
+![Sessions tab, numbered](img/project-sessions.png)
+
+The sessions whose own LayerFS calls used this project: a session is listed once its agent
+(or one of its subagents) made a call on the project that LayerFS did not refuse. Naming the
+project in a message lists nothing. The project's Peek on Home shows the same rows, in the
+same order.
+
+| # | Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|---|
+| 1 | **New session** (page header) | | Press → an ordinary DSH session opens with the draft *Work on LayerFS project `<store>/<project>`:*; nothing is sent or bound until you send it and the agent's own call uses the project ([Entry points › New session from a project](entry-points.md#new-session-from-a-project)) | — (no LayerFS call) | off while the Store cannot open (**Sessions are unavailable while this Store cannot open**) |
+| 2 | **Sessions** *n* · **New session** | the count, and the same **New session** (shown once there is a session) | as above | — | |
+| 3 | Session rows | **Session** (the title, **Untitled session** without one), **State**: **Active** while DSH runs a turn in it, else **Idle**, **Interrupted** or **In Store**; **Branch**: the Branch it last wrote in this project (tip *The Branch this session last wrote in this project*; **—** for read-only use); **Latest call** (tip *When this session last called LayerFS on this project*). Running sessions first, then the latest call, newest first | Press a row → the conversation opens in DSH | `sessions.list {project}` (the bindings table, no LayerFS call); `sessions.open` (none when its log is here) | **Interrupted** has its error as the tip |
+
+Empty: **No session has used this project yet** · *A session is listed here once its own LayerFS
+call uses this project.* with **New session**. A failed read: **Could not read the sessions**
+with **Retry**.
+
+A session listed here may have used other projects too; deleting it (DSH's delete) removes it
+from this list and keeps the project and its Branches. When the project is removed, or its
+name is made again for a new project, the new project lists none of the old project's sessions.
 
 ## Stats
 
@@ -214,18 +238,16 @@ a save.
 - **SQLite or PostgreSQL, the host machine or another machine.** The page is the same; the
   reads go to wherever the Store lives, so a Store on a stopped machine fails its reads
   until the machine runs (see [Needs-you notices](components.md#needs-you-notices)).
-- **Session Branches.** A project with sessions has Branches named `dsh.<id>`; the views
-  show them as **Session `<id>`** (and **Session `<id>` · restore `<n>`** after a
-  restore). The plugin's identity and archive Branches are hidden everywhere.
-- <a id="sessions"></a>**Sessions.** The page has no Sessions tab: a conversation in this
-  project starts from the [New Session project
-  control](entry-points.md#new-session-project-control), and the sessions that worked
-  here show by their titles as the authors of their saves (Blame, file History, Commit
-  details) and as the callers in the Workspaces terminal.
-- **The same views in a conversation.** A project conversation's
-  [Files](conversation.md#files), [History](conversation.md#history) and
-  [Workspaces](conversation.md#workspaces) tabs are these views, opened on the session's
-  Branch.
+- **Agents' Branches.** Agents fork and name their own task Branches; a restore forks
+  `<branch>.r<n>`. Sessions from before binding by use have Branches named `dsh.<id>`; the
+  views show them as **Session `<id>`** (and **Session `<id>` · restore `<n>`** after a
+  restore). The plugin's identity and archive Branches are hidden everywhere. The sessions
+  that worked here also show by their titles as the authors of their saves (Blame, file
+  History, Commit details) and as the callers in the Workspaces terminal.
+- **The same views in a conversation.** A bound session's
+  [Files](conversation.md#files) and [History](conversation.md#history) tabs are these
+  views, opened on the Branch the session last wrote, while this project is active in its
+  picker; its [Workspaces](conversation.md#workspaces) tab lists only its own Workspaces.
 
 ## Modals opened here
 
@@ -279,13 +301,15 @@ Dialogs](components.md#dialogs)).
 - [Home › Projects](home.md#projects): every project of this home.
 - [Machine › Workspaces](machine.md#workspaces) and [Sandbox](sandbox.md): a Workspace's
   machine (**Open on machine page**).
-- [Entry points › New Session project control](entry-points.md#new-session-project-control):
-  start a conversation in this project.
+- [Entry points › New session from a project](entry-points.md#new-session-from-a-project):
+  start a conversation on this project.
+- [Conversation](conversation.md): a session that used this project (a Sessions row).
 - [Logs](logs.md): every call these reads made, tagged with their session.
 
 ## Source
 
 - `src/client/storage/ProjectPage.tsx` (page, tabs, project line, delete),
+  `ProjectSessions.tsx`, `project-sessions.ts` (Sessions tab, New session),
   `ProjectSandboxes.tsx` (Workspaces tab), `ProjectStorage.tsx` (Stats), `StoragePage.tsx`
   (where it is mounted), `ProjectTable.tsx` (the project rows that open it), `locale.ts`
 - `src/client/files/ProjectFiles.tsx`, `BranchPicker.tsx`, `FileTree.tsx`,

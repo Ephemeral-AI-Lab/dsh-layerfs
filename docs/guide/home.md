@@ -89,7 +89,7 @@ each with its kind and where it lives: its machine, or a PostgreSQL database's s
 
 ![The Add menu](img/home-add-menu.png)
 
-The Add menu: **New session**, **New project**, **Import a folder**, then **New Sandbox**,
+The Add menu: **New project**, **Import a folder**, then **New Sandbox**,
 **New Store**, **Connect a database**, then **New machine**. An item that cannot run here
 stays in the menu, off, with the reason as its tip. See [Modals opened here](#modals-opened-here).
 
@@ -103,23 +103,22 @@ it, when did it last change".
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
 | 1 Row | The project's mark, name, live chips and newest commit line; **Where**, **Activity**, **Updated**, **History**, **Size** | Press → its Peek (below) | `project list`, `branch get`, `project stats` (reads) | shaded while its Peek is open; a dot after the name when its Store or machine is in trouble, with its fix |
-| 2 Name | **tiny-site**, then green chips: ***n* Workspace(s)** (mounted in running Sandboxes) and ***n* agent(s)** (sessions active now); under it the newest commit's line (`Session 10686abd · events 440–452`, or a message and its Branch) | Press the name → the [Project](project.md) page | `project list` (read) | — |
+| 2 Name | **handbook**, then green chips: ***n* Workspace(s)** (mounted in running Sandboxes) and ***n* agent(s)** (sessions that used it and run a turn now); under it the newest commit's line (its message and its Branch) | Press the name → the [Project](project.md) page | `project list` (read) | — |
 | 3 **Where** | The Store's glyph and name | Press → the [Store](store.md) page | — (navigation) | — |
-| 4 **Activity** | ***n* sessions**, or ***n* Workspaces** when it has none, or **No sessions** | Press → the Peek; a lone Workspace → its machine's Workspaces tab on it | `sessions.list` (local); Workspaces from `sandbox list`, `workspace list --detail` (reads, in `GET /api/machines`) | — |
+| 4 **Activity** | ***n* sessions** (the sessions whose own calls used the project), or ***n* Workspaces** when it has none, or **No sessions** | Press → the Peek; a lone Workspace → its machine's Workspaces tab on it | `sessions.list` (the bindings table, no LayerFS call); Workspaces from `sandbox list`, `workspace list --detail` (reads, in `GET /api/machines`) | — |
 | **Updated** | The newer of its last session and last commit, else when it was made | — | `branch get` (read) | `—` for none |
 | **History** · **Size** | ***n* commits** (tip: Branches); main's files' size, with its share of a shared Store | — | `project stats`; `GET /api/projects/:key/size` (reads) | `—` while its Store cannot open |
-| ⋯ | ***name* actions** | Press → **Open**, **New session**, **Export**, **Delete project** | see below | — |
+| ⋯ | ***name* actions** | Press → **Open**, **Export**, **Delete project** | see below | — |
 | Peek | **Commits**, **Branches**, **Files**, **Size**; **Details** (**Store**, **Machine**, **Updated**, **Created**); **Latest commit** | Press **Store** or **Machine** → its page | as the row | — |
-| 5 **Sessions** | Each session: its title, **Active**, **Interrupted** or **In Store**, and when; **+ New** | Press a session → the conversation in DSH; **+ New** → a new one | `sessions.open`: none when its log is here, else `branch list`, `project export` | **No sessions yet** |
+| 5 **Sessions** | The sessions that used the project, running ones first, then by their latest call on it: the title, **Active** (while it runs a turn), **Interrupted** or **In Store**, and when it last called; **+*n* more** opens the project's Sessions tab | Press a session → the conversation in DSH | `sessions.open`: none when its log is here, else `branch list`, `project export` | **No sessions yet**; **Sessions could not be read** |
 | 6 **Workspaces** | Each Workspace mounted from the project: its name, Sandbox and machine, **Running** or **Stopped** | Press → its machine's Workspaces tab on it | `workspace list --detail` (read) | **No Workspace is mounted from this project** |
-| Peek actions | At the Peek's foot: **New session**, **Export**, **Open** | **New session** → a new project conversation ([Entry points › New session in a project](entry-points.md#new-session-in-a-project)); **Export** → the export dialog; **Open** → the Project page | `sessions.choose`: `project get` (+ `branch list`, `branch fork` the first time); export: `project export` | **New session** off while the Store cannot open |
+| Peek actions | At the Peek's foot: **New session**, **Export**, **Open** | **New session** → an ordinary DSH session with the draft *Work on LayerFS project `<store>/<project>`:* ([Entry points › New session from a project](entry-points.md#new-session-from-a-project)); **Export** → the export dialog; **Open** → the Project page | — for New session (nothing is sent or bound until you send and the agent's call uses the project); export: `project export` | **New session** off while the Store cannot open |
 
 ![The project menu](img/home-project-menu.png)
 
 | Menu item | Result | LayerFS call |
 |---|---|---|
 | **Open** | The Project page | — |
-| **New session** | A new project conversation | `sessions.choose`: `project get` |
 | **Export** | The export dialog: a folder on this computer, at a Commit | `project export` |
 | **Delete project** | [Confirm dialog](components.md#confirm-dialog) **Delete *name*?**; type the name to enable **Delete** | `project delete` |
 
@@ -200,7 +199,6 @@ hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
 | New project | **New project** (tab, Add, empty state) | [Entry points › Project dialog](entry-points.md#project-dialog) | `store create`, `project init`, `store move` | delete the project |
-| New session | Add › **New session** | Pick a project for the conversation | — (opens the picker) | Cancel |
 | Import a folder | Add › **Import a folder** | The project dialog with a source folder | `project init` on confirmation | Cancel before creation |
 | New Sandbox | Add › **New Sandbox**, a machine's Peek | Pick the project (and so the machine), a Branch to mount, the image and the name | `sandbox create` on confirmation | Cancel before creation |
 | New Store | **New Store**, Add › **New Store** | Makes a SQLite Store on a machine | `store create` | **Remove…** on the Store |
@@ -217,7 +215,7 @@ hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces
 - **A tab's tip** lists its trouble: Stores with errors, the projects in them, stopped or
   almost full machines.
 - **A green *n* Workspaces chip** on a project: its Workspaces in running Sandboxes. **A green
-  *n* agents chip**: its sessions active now.
+  *n* agents chip**: the sessions that used it and run a turn now.
 - **A disabled power button** is settling after a press; wait for its state to change.
 
 ## Where next

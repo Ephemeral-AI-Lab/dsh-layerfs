@@ -1,4 +1,4 @@
-<!-- source: c3258de7d512 -->
+<!-- source: 106725e25ca3 -->
 # Sandbox
 
 > **位置：** `LayerFS › 主页 › 机器 › <machine> › Workspace` · **打开方式：** 机器页的 **Workspace**（Workspaces）标签（Sandbox 没有自己的页面）、跳转到里的一个 Sandbox（**Sandbox**（Sandboxes）分组）或机器预览里的一个 Sandbox、项目或对话的工作区标签里的 **在机器页打开**（Open on machine page） · **源码：** 见文末
@@ -39,7 +39,7 @@ LayerFS 仍然列出、但它的 Sandbox 已不再持有的 Workspace 显示 **�
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 列表 | 机器上的每个 Sandbox 和它的 Workspace | 点一行，或按 ↑/↓ → 切到那个 Workspace | `sandbox list` (读取，来自机器视图)，然后每个 Sandbox 一次 `sandbox get` (读取，每 15 秒一次，每次改动后再读一次) | 没有任何 Sandbox 持有 Workspace 时显示 **尚未挂载 Workspace。**（No Workspaces mounted yet.） |
-| Workspace 行 | 名称、分支（会话分支显示为它所属对话的标题）、**n 个改动**、正在运行的程序 | 悬停 → 它的句柄、分支，以及谁在那里运行过命令 | `sandbox get` (读取) | **当前未挂载**（Not mounted now） |
+| Workspace 行 | 名称、分支（按使用绑定之前的会话分支显示为它所属对话的标题）、**n 个改动**、正在运行的程序 | 悬停 → 它的句柄、分支，以及谁在那里运行过命令 | `sandbox get` (读取) | **当前未挂载**（Not mounted now） |
 | 窗格头部 | 名称、分支标签、**n 个改动**（→ 更改） | **提交** → [提交对话框](#commit-dialog) | `workspace commit` | 有改动后才显示 **提交**；Sandbox 无法连接时不可用，提示 **无法连接此 Sandbox，无法提交。**（The Sandbox can’t be reached, so nothing can be committed.）；提交后几秒内显示 **已提交 *id***（Committed *id*，或 **没有可提交的更改**（Nothing to commit）） |
 | 终端 | 记录和提示符 | Enter 运行这一行；Shift+Enter 换行；↑/↓ 翻之前的命令；Ctrl+R 搜索它们；Tab 补全路径；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏；命令上的 **再次运行**（Run again）；**展开另外 *n* 行输出**（Show *n* more lines of output） | `workspace exec`；Ctrl+C：`workspace cancel --exec` | 为空时显示 **运行一条命令，其输出会显示在这里**（Run a command; its output appears here）和几条入门命令；Sandbox 不应答时显示 **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.） |
 | **全部**（All）/ **智能体**（Agents）/ **我的**（Mine） | 记录里显示谁的命令；智能体在这里运行过命令后才出现 | 点击 → 切到那个筛选 | — | |
@@ -149,7 +149,7 @@ Sandbox）、**诊断**（Diagnose，运行这个 Sandbox 的诊断，`sandbox d
 |---|---|---|---|
 | **Sandbox** | 选一张卡片；**新建 Sandbox…** → [新建 Sandbox](#new-sandbox)，新 Sandbox 建好后会被选中 | 机器视图 (读取) | 还在新建的 Sandbox 显示 **正在等待 *name* 启动…**（Waiting for *name* to start…）；***name* 已不存在**（*name* is gone）/ ***name* 未能启动**（*name* did not start），附 **请在上方选择其他运行位置，或新建一个 Sandbox。**（Pick another place it runs above, or make a new Sandbox.） |
 | **项目**（Project） | 这个 Sandbox 所在机器能访问到其 Store 的任何项目（**选择项目**（Choose a project）） | 项目目录 (读取) | **其他机器上的 *n* 个 Store 无法挂载到这里。**（*n* Stores on other machines can’t be mounted here.）；***machine* 上没有 Store：请先在该机器上创建 Store。**（No Store is on *machine*: create a Store there first.） |
-| **分支**（Branch） | 项目的分支（**最近**（Recent）、**你的分支**（Your branches）、**会话分支（*n*）**（Session branches (*n*)）、**main（仅可分叉）**（main (fork only)））；选一个要分叉的分支时，会问 **分叉起点**（Fork from，**最新**（Latest）或粘贴一个 **Commit ID**（Commit id））和 **新分支名称**（New Branch name） | `branch list`、`branch get` (读取) | **main 不能直接挂载：将从它分叉出新分支。**（main is never mounted directly: a new Branch is forked from it.）；**新分支从 *branch* 的最新 Commit 开始。**（The new Branch starts at the head of *branch*.） |
+| **分支**（Branch） | 项目的分支（**最近**（Recent）、**你的分支**（Your branches）、**会话分支（*n*）**（Session branches (*n*)）：按使用绑定之前的会话的分支、**main（仅可分叉）**（main (fork only)））；选一个要分叉的分支时，会问 **分叉起点**（Fork from，**最新**（Latest）或粘贴一个 **Commit ID**（Commit id））和 **新分支名称**（New Branch name） | `branch list`、`branch get` (读取) | **main 不能直接挂载：将从它分叉出新分支。**（main is never mounted directly: a new Branch is forked from it.）；**新分支从 *branch* 的最新 Commit 开始。**（The new Branch starts at the head of *branch*.） |
 | **Workspace 名称（可选）**（Workspace name (optional)） | 给 Workspace 起个名字 | — | 名称已被占用时会标出 |
 | **挂载**（Mount）/ **分叉并挂载**（Fork and mount） | 挂载它，然后在列表里选中它并聚焦它的提示符 | `workspace mount <project> <branch> --sandbox <sandbox> [--name]`（分叉时先 `branch fork`） | **请先选择分支**（Choose a Branch first）；**正在挂载…**（Mounting…）/ **正在分叉…**（Forking…）；Store 的 daemon 已满时：**Store *store* 在这个 Sandbox 中的 Workspace 已满**（Store *store* holds all the Workspaces it can in this Sandbox） |
 | **取消**（Cancel） | 关闭 | — | |

@@ -7,10 +7,14 @@ and three subagents. Now you review it: who did what, how the history branched, 
 files look like at any point, and which LayerFS calls ran. Then you make an edit yourself
 in your own Sandbox, and ask the agent to bring it in and publish everything to `main`.
 
-It takes about 15 minutes. Open the session from Tutorial 1 (the sidebar's **Projects ›
-tiny-site**, or the session count on the project's row on LayerFS's Home). The pictures and the
-video show the results of our run (2026-12-10); the video replays them, and nothing in it runs
-an agent, mounts or commits.
+It takes about 15 minutes. Open the session from Tutorial 1: it is in DSH's session list
+like any other, and on the project's page its **Sessions** tab lists it (so does the session
+count on the project's row on LayerFS's Home). The pictures and the video show the results of
+our run (2026-12-10) on an earlier build; the video replays them, and nothing in it runs an
+agent, mounts or commits. In that run the agent worked on a Branch named after the session,
+`dsh.<session id>`, which History names **Session 10686ab**; with this build the agent forks
+its own task Branch, so yours has the name it chose. This tutorial calls it the session's
+Branch.
 
 ## 1. Who did what: Chat and the subagents
 
@@ -41,7 +45,7 @@ and in [Logs](#5-every-call-logs).
 
 | Lane | What it is |
 |---|---|
-| **Session 10686ab** | The session's own Branch (yours has its own id). Every subagent committed here from its own Workspace |
+| **Session 10686ab** | The session's Branch (yours is the task Branch your agent forked). Every subagent committed here from its own Workspace |
 | `try-toc` | The table-of-contents experiment from Tutorial 1, forked from the session Branch |
 | `my-edit` | Your edit (step 6) |
 | `main` (the bar with `L1`, `L2`) | Layers. `L1` is the empty start, and `L2` is the publish in step 7 |
@@ -85,8 +89,6 @@ screens current, are hidden: **N hidden** beside **Writes only** shows them. Wit
 picked, the host leaves them out before they reach the page, so the button reads **Background
 hidden**.
 
-From the sidebar, the session row's **⋯ › Show LayerFS calls** opens the same filter.
-
 ![Logs filtered to the tutorial session's calls](img/t2-logs.png)
 
 ## 6. Make your own edit in your own Sandbox
@@ -104,8 +106,9 @@ yourself, mount your own Workspace in a Sandbox of your own, without leaving the
 
    ![New Sandbox review, from the Mount dialog](img/t2-new-sandbox.png)
 
-2. **What to mount** appears. **Branch** is the session's Branch, named by the chat's title
-   (**Build static site generator with subagents**), and **Use it** is **Fork a new Branch**.
+2. **What to mount** appears. **Branch** is the session's Branch (in our run it was named by
+   the chat's title, **Build static site generator with subagents**; yours shows the task
+   Branch's name), and **Use it** is **Fork a new Branch**.
    Type `my-edit` under **New Branch name**. **Fork from** is **Latest**, the session Branch's
    newest Commit. Press **Fork and mount**.
 

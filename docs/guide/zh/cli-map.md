@@ -1,11 +1,11 @@
-<!-- source: 96dc43ecf8df -->
+<!-- source: 880124f7c149 -->
 # 每个操作及其 LayerFS 调用
 
 每一行是你能做的一件事（或者一个视图为了绘制自己所做的一次读取），它调用的主机路由或操作，以及背后的
 LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这里把它们全部列在一处。
 
 - **路由**（Routes）是 dsh-layerfs 的主机路由（`GET /api/…`），通过 `http` 操作提供。**op** 是有名字的主机操作
-  （`session.place`、`sessions.choose`、…）。
+  （`session.projects`、`sessions.list`、…）。
 - **LayerFS 调用**即 `layerfs <family> <call>`。“(读取)”标记视图为了绘制自己所做的读取。↻ 表示之后会重新读取
   存储视图（`project list`、每个 PostgreSQL Store 的 `store get`、`store list`）。`—` 表示没有 LayerFS 调用：结果来自主机内存、
   主机自己的日志，或当前这个浏览器。
@@ -31,9 +31,9 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **添加 › 新建机器**（Add › New machine） | 导航栏 | `POST /api/machines` | `home get`, `machine create` |
 | **添加 › 新建 Sandbox**（Add › New Sandbox） | 导航栏 | `POST /api/sandboxes` | `sandbox create`（见下文的新建 Sandbox） |
 | 项目行（提交行、计数、大小） | `主页 › 项目` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats` (读取) |
-| 一行的 **活动**（Activity）、预览的 **会话**（Sessions） | `主页 › 项目` | op `sessions.list`；Workspace 来自 `GET /api/machines` | — （本地）；`sandbox list`, `workspace list --detail` (读取) |
-| 打开一条会话 | `主页 › 项目` 的预览；侧边栏的 LayerFS 视图 | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
-| **⋯ › 新建会话**（⋯ › New session）/ 预览 **新建会话**（New session）/ **+ 新建**（+ New） | `主页 › 项目` | op `sessions.choose` | `project get`（首次使用时再加 `branch list`, `branch fork`） |
+| 一行的 **活动**（Activity）、预览的 **会话**（Sessions） | `主页 › 项目` | op `sessions.list {project}`；Workspace 来自 `GET /api/machines` | — （绑定表）；`sandbox list`, `workspace list --detail` (读取) |
+| 打开一条会话 | `主页 › 项目` 的预览；项目的会话标签页 | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
+| 预览 **新建会话**（New session） | `主页 › 项目` | DSH 的 `uiWorkspace.startSession`，带一份草稿（屏幕上没有工作区时用 op `sessions.prepareScratch`） | — （在智能体自己的调用用到项目之前，什么都不发送，也不绑定） |
 | **⋯ › 导出**（⋯ › Export）/ 预览 **导出**（Export） | `主页 › 项目` | `POST /api/project-exports` | `project export`（在某个提交上，导出到这台电脑上的一个文件夹） |
 | **⋯ › 删除项目**（⋯ › Delete project） | `主页 › 项目` | `DELETE /api/projects/:key` | `project delete` |
 | Store 行；PostgreSQL 行的连通情况 | `主页 › Store` | `GET /api/storage`, `GET /api/stores/:id/stats` | `store get` (读取) |
@@ -45,22 +45,11 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 预览 **运行诊断**（Run diagnostics） | `主页 › 机器` | `POST /api/doctor/runs` `{kind: machine}` | `machine doctor --detail --full --progress` |
 | **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | `POST /api/doctor/runs` `{kind: home}` | `home doctor --detail --full --progress` |
 | LayerFS 侧边栏行 | DSH 侧边栏 | — | — |
-| 工作区切换 | DSH 侧边栏 | — （当前浏览器） | — |
-| LayerFS 视图的行 | DSH 侧边栏，LayerFS 视图 | op `projects.recent`, `projects.catalog`, `GET /api/storage`, `GET /api/machines` | `project list`, `branch list`, `store get` (读取) |
-| 侧边栏中的项目会话 | DSH 侧边栏，LayerFS 视图 | op `sessions.list` | 本地列表每 15 秒一次；归档每 60 秒一次：`branch list`, `file read` |
-| **+**（在项目中新建会话） | DSH 侧边栏，LayerFS 视图 | op `sessions.choose` | `project get`（再加 `branch list`, `branch fork`） |
-| **启动 {machine}**（Start {machine}） | DSH 侧边栏，LayerFS 视图 | `POST /api/machines/:id/start` | `machine start` |
-| 会话菜单：**Fork** | DSH 侧边栏，会话的 ⋯ | op `checkpoints.branch` | `branch fork` |
-| 会话菜单：**显示 LayerFS 调用**（Show LayerFS calls） | DSH 侧边栏，会话的 ⋯ | op `logs.list` `{by}` | `home log --by` (读取) |
-| 会话菜单：**归档…**（Archive…）、**删除…**（Delete…） | DSH 侧边栏，会话的 ⋯ | op `sessions.archive`, `sessions.delete` | — （DSH 自己的归档和删除；分支仍留在 LayerFS 里） |
-| 项目控件：选择项目 | 新建会话行 | op `sessions.choose` | `project get`（再加 `branch list`, `branch fork`），然后 Store 在后台同步 |
-| 项目控件标签 | 新建会话行 | op `session.place` | — |
-| 草稿目录选择器 | 新建会话行、项目会话 | op `sessions.scratchOptions`, `sessions.scratch` | — |
-| 项目对话框：**创建并打开**（Create and open） | 项目对话框 | `POST /api/project-sources/check`, `POST /api/stores`, `POST /api/projects`, `POST /api/machines/:id/stores`, op `sessions.choose` | `store create`, `project init`, `store move`, `project get` |
+| 项目选择器（绘制、切换） | 已绑定会话的标题栏 | op `session.projects` | — （绑定表） |
+| 选择器 **打开项目页面**（Open project page） | 已绑定会话的标题栏 | — （打开项目页面） | — |
+| 项目对话框：**创建**（Create）/ **导入**（Import） | 项目对话框 | `POST /api/project-sources/check`, `POST /api/stores`, `POST /api/projects`, `POST /api/machines/:id/stores` | `store create`, `project init`, `store move` |
 | 项目对话框：PostgreSQL **连接**（Connect） | 项目对话框 | `POST /api/stores/postgresql`，然后 `POST /api/stores/:id/attach` | `store connect`，所选机器未挂接时再 `store attach --machine` |
 | 项目对话框的读取 | 项目对话框 | `GET /api/storage`, `GET /api/platforms` | 存储视图；`home get` |
-| 项目设置：**转移到 {machine}**（Transfer to {machine}） | 项目对话框 › 设置 | `POST /api/machines/:id/stores` | `store move` |
-| 项目设置：**从侧边栏隐藏**（Hide from sidebar）、**删除对话**（Delete conversations） | 项目对话框 › 设置 | — （当前浏览器）；op `projects.removeConversations` | — （DSH 的删除） |
 | 设置 LayerFS：**检查**（Check）/ **重新检查**（Check again） | 设置 LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`；`machine get`, `machine list` (读取) |
 | 运行时：**使用**（Use）/ **其他构建…**（Other build…） | 设置 LayerFS › **更改…**（Change…） | op `runtime.save`（只保存 CLI 路径） | `--version --json`, `help --json` |
 
@@ -114,6 +103,9 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 |---|---|---|---|
 | 打开项目页面（文件标签页） | `LayerFS › 主页 › Store › <store> › <project>` | `GET /api/projects/:id/branches` | `branch list`, `branch get main` (读取) |
 | 项目行（大小、提交数） | 项目标签栏 | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
+| 会话标签页的行 | `… › <project> › 会话` | op `sessions.list {project}` | — （绑定表） |
+| 会话标签页的一行 | `… › 会话` | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
+| **新建会话**（New session）（头部、会话标签页） | 项目页面 | DSH 的 `uiWorkspace.startSession`，带一份草稿（屏幕上没有工作区时用 op `sessions.prepareScratch`） | — （在智能体自己的调用用到项目之前，什么都不发送，也不绑定） |
 | 打开文件夹 | `… › <project> › 文件` | `GET /api/projects/:id/fs` | `file list` (读取)；只有还不知道已保存的 id 时才 `branch get` |
 | 打开文件（代码）、**显示更多行**（Show more lines） | `… › 文件` | `GET /api/projects/:id/file` | `file stat`, `file read` (读取) |
 | **逐行追溯**（Blame） | `… › 文件 › 逐行追溯` | `GET /api/projects/:id/file-query?kind=blame`（再加 `kind=revisions`） | `file read`, `file blame`, `file history`，每个尚未命名的所有者一次 `commit get` (读取) |
@@ -187,26 +179,28 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 主机的 **日志**（Logs）标签页 | `… › macos-host › 日志` | `GET /api/sandboxes/host/log` | `sandbox log host` (读取) |
 | 主机的 **挂载 Workspace**（Mount a Workspace） | `… › macos-host › 概览` | `POST /api/sandboxes/host/workspaces` | `workspace mount … --host` |
 
-## 项目会话、诊断、日志
+## 会话、诊断、日志
 
 页面：[对话](conversation.md) · [诊断](health.md) · [日志](logs.md)
 
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
-| LayerFS 标签页出现；项目会话标记 | 任意对话的标题栏 | op `session.place` | — （主机内存） |
-| 轨迹标签页绘制 | 项目会话 › 轨迹 | op `session.trajectory` | — （会话日志及其 LayerFS 注解） |
+| LayerFS 标签页和选择器出现 | 任意对话的标题栏 | op `session.projects`（收到 `layerfs-session` 事件时再调用一次） | — （绑定表） |
+| 会话的一次调用绑定一个项目 | 会话的 bash（`"$DSH_LAYERFS_CLI"`、`$DSH_LAYERFS_SDK`） | — （主机读取这次调用的回执） | 智能体自己的调用（`branch fork`, `file write`, `file list`, …）；被拒绝的调用什么都不绑定 |
+| 轨迹中的项目标签 | 轨迹 › 一行 LayerFS 调用 | — （把该项目设为当前项目，打开文件标签页） | 文件标签页的读取 |
+| 轨迹标签页绘制 | 已绑定会话 › 轨迹 | op `session.trajectory` | — （会话日志及其 LayerFS 注解） |
 | 轮次和 LayerFS 调用的折叠、**只看 LayerFS 写入**（Only LayerFS writes）、搜索、**显示更多行**（Show more rows）、点击时间线、上下文消息 | 轨迹工具栏和表格 | — | — （视图状态） |
 | 检查器的 Payload / Result | 轨迹 › 一条记录 › 检查器 | op `session.trajectory.record` | — （会话日志） |
 | 版本标签、**在历史中打开**（Open in History） | 轨迹行或检查器 | 打开历史标签页 | 历史视图的读取（`branch list`, `commit list`, `commit diff`） |
-| **从此处分叉**（Fork from here） | 轨迹 › 检查点的检查器 | op `checkpoints.branch` | `branch fork`（在分叉的第一轮） |
-| **恢复到此处**（Restore to here）→ **恢复文件**（Restore files） | 轨迹 › 检查点的检查器 | op `checkpoints.restore` | `workspace commit`, `branch fork` |
-| 会话行、未保存计数 | 文件、历史、统计标签页 | op `session.state` | `workspace status --detail`, `project get`, `branch list --prefix dsh.project.`, `machine get`, `store get` (读取) |
-| 文件标签页 | 项目会话 › 文件 | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (读取) |
-| 统计标签页 | 项目会话 › 统计 | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
-| 工作区标签页的命令 | 项目会话 › 工作区 | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (读取，每页 1000 条) |
-| 工作区标签页：挂载这个项目的有哪些 | 项目会话 › 工作区 | `GET /api/projects/<key>/sandboxes`, `GET /api/sandboxes/<name>` | `sandbox list --project` (读取), `sandbox get`, `workspace list --detail` (读取) |
-| 工作区标签页的机器标记 | 项目会话 › 工作区 | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
-| 一条命令的调用详情 | 项目会话 › 工作区 › 终端 | op `logs.output`, `session.trajectory.record` | — （保留的输出） |
+| **从此处分叉**（Fork from here）（每个条目） | 轨迹 › 检查点的检查器 | op `checkpoints.branch` | `branch fork`（在该条目的头部建 `<branch>.r<n>`） |
+| **恢复到此处**（Restore to here）（每个条目）→ **恢复文件**（Restore files） | 轨迹 › 检查点的检查器 | op `checkpoints.restore` | `branch fork`（在该条目的头部建 `<branch>.r<n>`；原分支从不移动） |
+| 会话状态（检查点、Workspace） | 轨迹、工作区标签页 | op `session.state` | `workspace status --detail`, `project get`, `machine get`, `store get` (读取) |
+| 文件标签页 | 已绑定会话 › 文件（当前项目） | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (读取) |
+| 统计标签页 | 已绑定会话 › 统计（当前项目） | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
+| 工作区标签页的命令 | 已绑定会话 › 工作区 | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (读取，每页 1000 条) |
+| 工作区标签页：这个会话挂载了什么 | 已绑定会话 › 工作区 | 每个已绑定项目各一次 `GET /api/projects/<key>/sandboxes`, `GET /api/sandboxes/<name>` | `sandbox list --project` (读取), `sandbox get`, `workspace list --detail` (读取) |
+| 工作区标签页的机器标记 | 已绑定会话 › 工作区 | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
+| 一条命令的调用详情 | 已绑定会话 › 工作区 › 终端 | op `logs.output`, `session.trajectory.record` | — （保留的输出） |
 | **诊断**（Diagnose）按钮、**检查完整性**（Check integrity）、**运行诊断**（Run diagnostics） | 主页、机器页、Store 页、Sandbox 的 ⋯ | `POST /api/doctor/runs` `{kind, name}` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `sandbox doctor <b>`，每个都加 `--detail --full --progress` |
 | 诊断栏 | 导航栏下方 | `doctor-run` 事件 | — （没有自己的调用） |
 | 诊断栏 **×** | 导航栏下方 | — | — （本地） |

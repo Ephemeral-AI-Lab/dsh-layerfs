@@ -1,7 +1,7 @@
 // Shots for docs/guide/README.md: the whole window, once on Center's Home and once on a project conversation.
-// Read only. The conversation is tutorial 1's team session (project tutorial/tiny-site) on 3080;
-// README_SESSION picks another project session.
-const SESSION = process.env.README_SESSION ?? 'session-10686abd-2403-466b-9fde-c0ee9059eb31'
+// Read only. The conversation is the guide fixture's session "Handbook notes", bound by use to
+// guide-notes/handbook and demo-starter/bookshelf (tools/guide/fixture-session.mjs); README_SESSION picks another.
+const SESSION = process.env.README_SESSION ?? 'session-b695b5a6-f2f8-4db8-af63-3aa9085133d9'
 
 const bar = (p) => p.locator('header[aria-label="Home navigation"]')
 const tab = (name) => (p) => p.getByRole('tab', { name, exact: true }).first()
@@ -31,6 +31,6 @@ export default [
       await h.tab('Trajectory')
       await h.wait(2500)
     },
-    callouts: [tab('Trajectory'), tab('Files'), tab('History'), tab('Workspaces'), tab('Stats')],
+    callouts: [(p) => p.locator('[data-project-picker]').first(), tab('Trajectory'), tab('Files'), tab('History'), tab('Workspaces'), tab('Stats')],
   },
 ]
