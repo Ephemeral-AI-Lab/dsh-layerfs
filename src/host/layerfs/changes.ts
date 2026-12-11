@@ -8,7 +8,7 @@
  * (LayerFS #659 §4, `CallLine`). This watches that file the cheap way: one
  * `stat` per {@link CHANGES_TICK_MS}, and only the bytes appended since the last
  * look are read (no CLI process; `home log` costs a whole-log parse per call).
- * A line whose call writes ({@link isWrite}) is a change, except the calls that
+ * A line whose call is of the write class ({@link writesCall}) is a change, except the calls that
  * change nothing a page lists ({@link QUIET}: a command run in a Workspace).
  * Reads, this host's own polling included, are no change, so the readers this
  * wakes never wake it again.
@@ -24,7 +24,7 @@
  */
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isWrite, operationOf } from '../../shared/logs.ts'
+import { operationOf, writesCall } from '../../shared/logs.ts'
 
 /** How often the call log's size is looked at (one `stat`). */
 export const CHANGES_TICK_MS = 1_000
@@ -85,7 +85,7 @@ export function changesOf(lines: readonly string[]): LayerfsChange | null {
     try { line = JSON.parse(text) } catch { unknown = true; continue }
     const argv = line?.argv
     if (line?.v !== 1 || !Array.isArray(argv) || !argv.every((w: unknown) => typeof w === 'string')) { unknown = true; continue }
-    if (!isWrite(argv)) continue
+    if (!writesCall(argv)) continue
     const op = operationOf(argv)
     if (QUIET.has(op)) continue
     calls.add(op)

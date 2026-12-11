@@ -10,14 +10,17 @@ import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { WRITE_CALLS } from './write-class.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-changes-'))
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
 await build({
-  stdin: { contents: "export * from './src/host/layerfs/changes.ts'\n", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/host/layerfs/changes.ts'\nexport { setWriteClass } from './src/shared/logs.ts'\n", resolveDir: process.cwd(), loader: 'ts' },
   outfile: join(dir, 'changes.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24', logLevel: 'warning',
 })
 const C = await import(pathToFileURL(join(dir, 'changes.mjs')))
+// the bundle's own copy of the table in use: LayerFS main's write class
+C.setWriteClass(WRITE_CALLS)
 
 const line = (argv, more = {}) => JSON.stringify({ v: 1, at: 1, ms: 1, client: 'cli', argv, outcome: 'ok', caller: 'agent', ...more }) + '\n'
 

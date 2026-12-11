@@ -182,25 +182,35 @@ receipts (§5a); no lines means "reset on this machine", not an error.
 ## 6. Host
 
 - **Ops** (`src/host/remote.ts:54-62`), dotted like `runtime.*`:
-  - `logs.list {cursor?, limit?, op?, project?, client?, tag?, outcome?,
-    since?, writes?}` → `{lines, next, has_more, skipped, source:
+  - `logs.list {cursor?, limit?, op?, project?, store?, client?, tag?, by?,
+    workspace?, outcome?, since?, writes?, background?}` → `{lines, next,
+    has_more, partial?, hidden?, skipped, source:
     "layerfs" | "plugin"}`; each line may carry `dsh: {sessionId, turn,
     toolCallId?, origin, checkpoint?: {kind, turn, changed}}` from the
     §5 join (sidecars read once per session per page), and `source: 'receipt'`
     for a line rebuilt from an imported receipt (§5a).
   - `logs.reset {}` → `{removed}`.
-- A project search (`project`, a case-insensitive substring; `<store>/` is a
-  Store) is read per matching project with LayerFS's own `home log --project`
-  (each line keeps LayerFS's `project`), merged newest first, so other
-  projects' calls never use up the scan budget (Store page Activity, 2026-12-11).
-  It is filtered on the host over the whole log only when `project list`
-  fails or more than 16 projects match. `home log` has no Store or prefix
-  filter and no read/write bit: the Store's projects are listed, and `writes`
-  stays a host filter. A filtered answer cut short by its page budget sets
+- Every filter `home log` has an option for is LayerFS's, gated on the pinned
+  CLI's table (`src/host/logs/source.ts` `readCalls`, LayerFS #1143): `--call`,
+  `--by`, `--store` (`store`, or a Store search `project: '<store>/'`; matched on
+  the line's words, so a removed project's calls are included), `--writes` (the
+  write class below, refusals included) and, for `background: false`,
+  `--not-by dsh-admin`. Such a read is one native page of `limit` lines
+  (LayerFS honours `--limit` up to 1000 within its 1 MiB page budget), so Store
+  page Activity, Only writes and one caller's writes are never partial.
+- Applied on the host, to native pages of 1000 lines and at most 8 pages a
+  request (`FILTER_BUDGET`), are only what LayerFS cannot answer: a project
+  substring search (read per matching project with `home log --project`,
+  merged newest first; over the whole log when `project list` fails or more
+  than 16 projects match), the session reads `background: false` leaves out
+  (`isBackground`: a `dsh_…` read untagged or tagged `host.`), and any filter
+  an older CLI lacks. A filtered answer cut short by its page budget sets
   `partial`; no view reads it as "no calls".
-- `writes` filters on the client until #659 Q1 is answered: it hides lines
-  whose op is in a fixed read list (`*.list`, `*.get`, `*.status`,
-  `file.read`, `file.stat`, `commit.diff`, …).
+- **Write class:** a call is a write when the pinned CLI's `help --json` row
+  says `form.writes` (calls.json v28 `writes`; `layerfs doctor`, `help` and
+  anything outside the table are reads). The host learns it at discovery
+  (`setWriteClass`) and marks each line and receipt it hands out (`writes:
+  true` on `CallLine` and `TraceOp`), so the pages need no table.
 - **Event:** `ctx.layerfs.emit('logs', {at})`, coalesced to one per second:
   after each stand-in append, and in both modes when a call made through DSH
   ends, seen as its output landing in `trace/outputs/` (an SDK record) or
@@ -208,7 +218,8 @@ receipts (§5a); no lines means "reset on this machine", not an error.
   show on the page's own reloads and on focus.
 - **Page refresh:** the page folds events, focus and reconnection into one
   refresh per window (500 ms; 3 s while a filter makes the host scan native
-  pages: Only writes or a project search) and none while it is hidden (one
+  pages: a project substring search, or one caller's work with background
+  reads left out) and none while it is hidden (one
   when it shows again). A scan refresh first reads the log's newest line:
   nothing logged since the last scan means no scan; otherwise it scans only
   lines with `since` = that scan's newest line less 5 s (the host's local
@@ -275,7 +286,7 @@ clients of the home), in both stand-in and native modes.
   `PageHead` / `LoadError` / `Loading` / `Empty` from `src/client/ui`.
   - Filters: project search (`Input` with `IconSearchOutlineRegular`), op
     (`MenuSelect`), client (`SegmentedControl`), outcome, and a **Writes
-    only** `Checkbox`, on by default.
+    only** `Checkbox` (off by default).
   - Table (`Card` + table styles as `src/client/storage/Storage.module.css:274-300`):
     time · client · command (argv as a shell string, monospace) · outcome ·
     ms · saved (`kind` + short commit) · session (session title, turn,

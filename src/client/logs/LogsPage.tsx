@@ -3,7 +3,7 @@
  * filters, a "More" row for older pages, and Reset behind a confirm.
  * Reloads on the host's `logs` event, on reconnection and on window focus
  * (the native log is written by other processes too), coalesced and only
- * while the page is visible; a filtered scan (Only writes, a project search)
+ * while the page is visible; a filtered scan (a project search, one caller's work)
  * rereads only what was logged since its last scan. A filter can arrive
  * from outside through `openLogs` (a checkpoint's Calls). A row opens the
  * call's detail (click or Enter; ↑/↓ move between rows).

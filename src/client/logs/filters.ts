@@ -18,10 +18,8 @@ export interface Filters {
 }
 
 /**
- * The page opens on every call. The native log has no read/write bit (#659
- * Q1), so "Only writes" is a client-side filter over a native scan: useful,
- * but an explicit choice, never the default (it would make one page read scan
- * the whole log).
+ * The page opens on every call; "Only writes" (LayerFS's `home log --writes`,
+ * the write class) is an explicit choice.
  */
 export const DEFAULT_FILTERS: Filters = { project: '', op: 'all', client: 'all', outcome: 'all', writes: false, background: false }
 
@@ -32,19 +30,26 @@ export const DEFAULT_FILTERS: Filters = { project: '', op: 'all', client: 'all',
  */
 export const PAGE = 400
 
+/** A Store search (`<store>/`, a LayerFS Store name in any case): LayerFS's `home log --store`, one native page. */
+const STORE_SEARCH = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?\/$/i
+
 /**
  * Whether these filters make the host scan the native log page by page (a
- * local filter: Only writes, or the project search, which LayerFS matches
- * exactly): up to `FILTER_BUDGET` CLI pages per read, so a refresh is heavy.
+ * filter LayerFS has no option for: a project substring search, or the session
+ * reads `background: false` leaves out): up to `FILTER_BUDGET` CLI pages per
+ * read, so a refresh is heavy. Only writes and a Store search are LayerFS's own
+ * (one page). With Only writes no background read is left to leave out.
  */
 export function scansLog(f: Filters): boolean {
-  return f.writes || f.project.trim() !== '' || hostHidesBackground(f)
+  const project = f.project.trim()
+  return (project !== '' && !STORE_SEARCH.test(project)) || (hostHidesBackground(f) && !f.writes)
 }
 
 /**
  * Whether the host leaves background reads out (`background: false`): for one
- * caller, whose own calls LayerFS reads (`--by`), so a session's screen
- * refreshes never fill the page. The whole log's background is hidden here.
+ * caller, whose own calls LayerFS reads (`--by`, dsh-admin's left out with
+ * `--not-by`), so a session's screen refreshes never fill the page. The whole
+ * log's background is hidden here.
  */
 export function hostHidesBackground(f: Filters): boolean {
   return !!f.by && !f.background

@@ -4,7 +4,7 @@
  * client of the LayerFS home; discovery refuses a CLI without them). LayerFS's
  * file is only read through the CLI.
  */
-import { callerMatches, isBackground, isWrite, operationOf, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
+import { callerMatches, isBackground, isWrite, operationOf, writeClassOf, writesCall, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
 import { clearOutputs } from '../layerfs/call-output.ts'
 import { pages } from '../layerfs/cli.ts'
 import type { LayerfsService } from '../service.ts'
@@ -15,7 +15,7 @@ export type CallPage = Omit<LogsListAnswer, 'lines'> & { lines: CallLine[] }
 export function listArgs(raw: any): LogsListArgs {
   const text = (v: unknown) => typeof v === 'string' && v ? v : undefined
   const args: LogsListArgs = {}
-  for (const key of ['cursor', 'op', 'project', 'tag', 'by', 'workspace', 'outcome'] as const) { const v = text(raw?.[key]); if (v) args[key] = v }
+  for (const key of ['cursor', 'op', 'project', 'store', 'tag', 'by', 'workspace', 'outcome'] as const) { const v = text(raw?.[key]); if (v) args[key] = v }
   if (['cli', 'node', 'python', 'rust'].includes(raw?.client)) args.client = raw.client
   if (Number.isFinite(raw?.limit)) args.limit = Math.max(1, Math.min(1000, Math.floor(raw.limit)))
   if (Number.isFinite(raw?.since)) args.since = Math.floor(raw.since)
@@ -29,7 +29,7 @@ export function projectOf(argv: readonly string[]): string | undefined {
   return argv.slice(2).find((word) => /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/.test(word))
 }
 
-/** Whether a line passes the `LogsListArgs` filters (`project`: case-insensitive substring). */
+/** Whether a line passes the `LogsListArgs` filters (`project`: case-insensitive substring; `writes`: its `writes` mark). */
 export function matches(line: CallLine, args: LogsListArgs): boolean {
   if (args.op) {
     const op = args.op.replaceAll('-', '_')
@@ -39,13 +39,14 @@ export function matches(line: CallLine, args: LogsListArgs): boolean {
     const project = line.project ?? projectOf(line.argv)
     if (!project || !project.toLowerCase().includes(args.project.toLowerCase())) return false
   }
+  if (args.store && (line.project ?? projectOf(line.argv))?.split('/')[0] !== args.store) return false
   if (args.client && line.client !== args.client) return false
   if (args.by && !callerMatches(line.caller, args.by)) return false
   if (args.workspace && line.workspace !== args.workspace && line.workspace_id !== args.workspace) return false
   if (args.tag && !(args.tag.endsWith(':') ? line.tag?.startsWith(args.tag) : line.tag === args.tag)) return false
   if (args.outcome && line.outcome !== args.outcome) return false
   if (typeof args.since === 'number' && line.at < args.since) return false
-  if (args.writes && !isWrite(line.argv)) return false
+  if (args.writes && !isWrite(line)) return false
   if (args.background === false && isBackground(line)) return false
   return true
 }
@@ -54,16 +55,19 @@ export function matches(line: CallLine, args: LogsListArgs): boolean {
  * One `home log --detail` item as a call log line: `logged_at` (ISO) is `at`,
  * `duration_ms` is `ms`, and the outcome is `ok`, or the refusal code
  * (`error`) of a refused call; a result's own word (`committed`, …) is `kind`.
+ * `writes` marks a call of the write class (`writeCalls`, the CLI table's
+ * `form.writes`; the table in use when not given).
  */
-export function lineOfItem(item: any): CallLine | null {
+export function lineOfItem(item: any, writeCalls?: ReadonlySet<string>): CallLine | null {
   const at = typeof item?.logged_at === 'string' ? Date.parse(item.logged_at) : NaN
   if (!Number.isFinite(at) || !Array.isArray(item?.argv)) return null
   const word = typeof item.outcome === 'string' ? item.outcome : 'ok'
   const refused = word === 'refused' || (typeof item.error === 'string' && item.error)
+  const argv: string[] = item.argv.map(String)
   return {
     v: 1, at, ms: Number.isFinite(item.duration_ms) ? Number(item.duration_ms) : 0,
     client: (['cli', 'node', 'python', 'rust'].includes(item.client) ? item.client : 'cli') as CallClient,
-    argv: item.argv.map(String),
+    argv,
     outcome: refused ? String(item.error ?? 'Failed') : 'ok',
     ...(!refused && word !== 'ok' ? { kind: word } : {}),
     ...(typeof item.commit === 'string' && item.commit ? { commit: item.commit } : {}),
@@ -75,27 +79,35 @@ export function lineOfItem(item: any): CallLine | null {
     ...(typeof item.sandbox === 'string' && item.sandbox ? { sandbox: item.sandbox } : {}),
     ...(Number.isInteger(item.exit_code) ? { exit_code: item.exit_code } : {}),
     ...(typeof item.fast_forward === 'boolean' ? { fast_forward: item.fast_forward } : {}),
+    ...((writeCalls ? writeCalls.has(operationOf(argv)) : writesCall(argv)) ? { writes: true } : {}),
   }
 }
 
-/** Native lines one filtered read asks for (the CLI's largest page; LayerFS 2.0 answers ~450 a page). */
+/**
+ * Native lines one locally filtered read asks for: LayerFS answers up to
+ * `--limit` lines a page (1000 at most), within its 1 MiB page budget.
+ */
 const FILTER_SCAN = 1000
 
 /**
- * Native pages one filtered request reads at most, over all its streams. A match
- * can be anywhere in the log, so a filtered request cannot stop at a line count
- * (B1: a rare write had to be walked to). It stops at this page budget instead:
- * the matches so far, `has_more: true` and a cursor after the last scanned pages
- * carry on, with `partial: true` saying the scan did not reach the end. An empty
- * filtered answer is therefore only returned once the log itself ended, and one
- * request stays bounded however large the log is. A request over several
- * projects (`project` matching more than one) adds one page per project.
+ * Native pages one locally filtered request reads at most, over all its
+ * streams. Only filters LayerFS has no option for are applied here (a project
+ * substring search over several projects; the session reads `background:
+ * false` leaves out); every other filter is LayerFS's own, so its pages hold
+ * only matches. A local match can be anywhere in the log, so such a request
+ * stops at this page budget instead of a line count: the matches so far,
+ * `has_more: true` and a cursor after the last scanned pages carry on, with
+ * `partial: true` saying the scan did not reach the end. An empty filtered
+ * answer is therefore only returned once the log itself ended, and one request
+ * stays bounded however large the log is. A request over several projects
+ * adds one page per project.
  */
 export const FILTER_BUDGET = 8
 
 /**
- * Projects one project search reads natively (one `home log --project` stream
- * each); a search matching more falls back to filtering the whole log here.
+ * Projects one project substring search reads natively (one `home log
+ * --project` stream each); a search matching more filters the whole log here.
+ * A Store search (`<store>/`, or `store`) is LayerFS's `--store`.
  */
 export const PROJECT_STREAMS = 16
 
@@ -129,8 +141,8 @@ export function forgetProjects(layerfs: LayerfsService): void { projectLists.del
 type StreamAt = { c?: string, k: number } | null
 
 /**
- * A filtered read's own cursor: each stream's place (by project, `''` for the
- * single whole-log stream). A stream a cursor does not name (a project created
+ * A locally filtered read's own cursor: each stream's place (by project, `''`
+ * for the single whole-log stream). A stream a cursor does not name (a project created
  * since) is not read again: its lines are newer than the cursor.
  */
 function streamsCursor(at: Record<string, StreamAt>): string {
@@ -158,42 +170,79 @@ function readStreamsCursor(cursor: string | undefined, keys: readonly string[]):
   throw Object.assign(new Error('The log cursor is not valid; list from the start'), { code: 'InvalidInput' })
 }
 
+/** Whether a caller filter can match a session caller (`dsh_…`), whose reads `background: false` leaves out here. */
+function mayBeSession(by: string): boolean {
+  return by.split(',').map((entry) => entry.trim()).some((entry) => entry.startsWith('dsh_') || (entry.endsWith('_') && 'dsh_'.startsWith(entry)))
+}
+
+/** A Store search: `<store>/` (a LayerFS Store name, matched case-insensitively) names a Store's calls (`home log --store`). */
+const STORE_SEARCH = /^([a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?)\/$/
+
 /**
  * One page of lines, newest first, from LayerFS's own call log.
  *
- * Filters `home log` has an option for are LayerFS's (`--call`, `--by`, …). A
- * project search is read per matching project with `--project` (LayerFS keeps
- * each call's project), so other projects' calls never fill the scan; it is
- * filtered here only when the project list cannot be read or more than
- * {@link PROJECT_STREAMS} projects match. `writes` (and any filter the pinned
- * CLI lacks) is applied here, to native pages of `FILTER_SCAN` lines.
+ * Every filter `home log` has an option for is LayerFS's, gated on the pinned
+ * CLI's table: `--call`, `--by`, `--store` (a Store search, `store` or
+ * `project: '<store>/'`; removed projects' calls included), `--writes` (the
+ * write class, refusals included) and, for `background: false`, `--not-by
+ * dsh-admin`. Such a read is one native page of `limit` lines (LayerFS honours
+ * `--limit` within its 1 MiB page budget), so it is never partial.
  *
- * A filtered read merges its streams newest first and stops when it has one
- * matching line more than asked for (so `has_more` is a fact), every stream
- * ended (so an empty answer really has no such lines), or `FILTER_BUDGET` pages
- * were read. Then it still returns every match no unread page can precede, sets
- * `partial` and `next` carries on: "More" has no gap and no repeat.
+ * Applied here, to native pages of `FILTER_SCAN` lines, are only what LayerFS
+ * cannot answer: a project substring search over several projects (read per
+ * matching project with `--project`, merged; the whole log is filtered here
+ * when the project list cannot be read or more than {@link PROJECT_STREAMS}
+ * match), the session reads `background: false` also leaves out
+ * ({@link isBackground}: `dsh_…` reads untagged or tagged `host.`), and any
+ * filter an older CLI lacks.
+ *
+ * A locally filtered read merges its streams newest first and stops when it
+ * has one matching line more than asked for (so `has_more` is a fact), every
+ * stream ended (so an empty answer really has no such lines), or
+ * `FILTER_BUDGET` pages were read. Then it still returns every match no
+ * unread page can precede, sets `partial` and `next` carries on: "More" has
+ * no gap and no repeat.
  */
 export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Promise<CallPage> {
-  const entry = (await layerfs.discovery()).calls.find((c) => c.family === 'home' && c.call === 'log')
+  const discovery = await layerfs.discovery()
+  const entry = discovery.calls.find((c) => c.family === 'home' && c.call === 'log')
   const accepted = new Set(entry?.options.map((o) => o.name) ?? [])
+  const writeCalls = writeClassOf(discovery.calls)
   const limit = args.limit ?? 100
-  const local: LogsListArgs = { ...(args.writes ? { writes: true } : {}), ...(args.background === false ? { background: false as const } : {}) }
+  const local: LogsListArgs = {}
   const native: Record<string, unknown> = {}
   // the page's `op` filter is `home log --call` (a family, or family.call)
-  for (const [key, option] of [['op', 'call'], ['client', 'client'], ['tag', 'tag'], ['by', 'by'], ['workspace', 'workspace'], ['outcome', 'outcome'], ['since', 'since']] as const) {
+  for (const [key, option] of [['op', 'call'], ['client', 'client'], ['tag', 'tag'], ['by', 'by'], ['workspace', 'workspace'], ['outcome', 'outcome'], ['since', 'since'], ['store', 'store']] as const) {
     if (args[key] === undefined) continue
     if (accepted.has(option)) native[option] = args[key]
     else (local as any)[key] = args[key]
   }
-  // The page searches projects by substring; LayerFS's `--project` is one exact project.
+  if (args.writes) {
+    if (accepted.has('writes')) native.writes = true
+    else local.writes = true
+  }
+  if (args.background === false) {
+    // DSH's own calls: dsh-admin's go natively (unless the caller filter asks for dsh-admin itself)
+    const admin = !!args.by && callerMatches('dsh-admin', args.by)
+    const notAdmin = !admin && accepted.has('not_by')
+    if (notAdmin) native.not_by = 'dsh-admin'
+    // the rest is the session reads isBackground names (never a write)
+    if (!args.writes && (!args.by || mayBeSession(args.by) || (admin && !notAdmin))) local.background = false
+  }
+  // The page searches projects by substring; LayerFS's `--project` is one exact project, `--store` one Store.
   let projects: string[] | undefined
-  if (args.project) {
-    const text = args.project.toLowerCase()
-    const names = accepted.has('project') ? await projectNames(layerfs) : null
-    const found = names?.filter((name) => name.toLowerCase().includes(text))
-    if (found?.length && found.length <= PROJECT_STREAMS) projects = found.sort()
-    else local.project = args.project
+  const search = args.project ?? (local.store ? `${local.store}/` : undefined)
+  if (search) {
+    const store = STORE_SEARCH.exec(search.toLowerCase())?.[1]
+    if (store && accepted.has('store') && (native.store === undefined || native.store === store)) native.store = store
+    else {
+      if (!args.project) delete local.store // the Store search is this project search
+      const text = search.toLowerCase()
+      const names = accepted.has('project') ? await projectNames(layerfs) : null
+      const found = names?.filter((name) => name.toLowerCase().includes(text))
+      if (found?.length && found.length <= PROJECT_STREAMS) projects = found.sort()
+      else local.project = search
+    }
   }
   const read = async (options: Record<string, unknown>, cursor: string | undefined, pageLimit: number): Promise<any> => {
     try {
@@ -208,7 +257,7 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
     let skipped = Number(page?.skipped ?? 0)
     const lines: CallLine[] = []
     for (const item of page?.items ?? []) {
-      const line = lineOfItem(item)
+      const line = lineOfItem(item, writeCalls)
       if (!line) { skipped++; continue }
       lines.push(line)
     }
@@ -222,7 +271,7 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
     return { lines, ...(next ? { next } : {}), has_more: !!next, skipped, source: 'layerfs' }
   }
 
-  // Filtered: one stream per project (or one over the whole log), merged newest first.
+  // Filtered here: one stream per project (or one over the whole log), merged newest first.
   const keys = projects ?? ['']
   const places = readStreamsCursor(args.cursor, keys)
   /** Read pages not handed out yet: each with the cursor it was read at and the matches it held. */
@@ -386,7 +435,7 @@ export async function projectCalls(layerfs: LayerfsService, project: string, kno
     scanned += page.lines.length
     for (const line of page.lines) {
       const argv = line.argv
-      if (!line.caller?.startsWith('dsh') && !isWrite(argv)) continue
+      if (!line.caller?.startsWith('dsh') && !isWrite(line)) continue
       if (argv[0] === 'sandbox' && argv[1] === 'create' && argv[2] === project && argv[3]) sandboxes.add(argv[3])
       if (argv[0] === 'workspace' && argv[1] === 'mount' && argv[2] === project && line.outcome === 'ok') {
         const into = option(argv, 'sandbox') ?? (argv.includes('--host') ? 'host' : undefined), name = option(argv, 'name')

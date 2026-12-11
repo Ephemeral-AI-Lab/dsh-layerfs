@@ -1,6 +1,6 @@
 // The Logs page's refreshes during a run (src/client/logs/LogsPage.tsx): `logs`
-// events (about one a second) are coalesced, 3 s for a filtered scan such as
-// "Only writes", and none run while the page is hidden; a scan refresh first
+// events (about one a second) are coalesced, 3 s for a filtered scan such as a
+// project search ("Only writes" is LayerFS's own, one page), and none run while the page is hidden; a scan refresh first
 // reads the log's newest line and rescans nothing when nothing was logged, else
 // only what was logged since its last scan (the host's scan stops at `since`).
 // The whole-log emptiness behind Reset and "Show reads" is learned again when
@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { miniReact } from './mini-react.mjs'
-import { isWrite } from '../src/shared/logs.ts'
+import { writeRows, writesCall } from './write-class.mjs'
 import { FILTER_BUDGET, readCalls } from '../src/host/logs/source.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -76,7 +76,8 @@ function fakeHost(log) {
       calls.push({ name, args })
       if (name !== 'logs.list') return {}
       let lines = [...log].reverse()
-      if (args.writes) lines = lines.filter((l) => isWrite(l.argv))
+      if (args.writes) lines = lines.filter((l) => writesCall(l.argv))
+      if (args.project) lines = lines.filter((l) => l.argv[2]?.includes(args.project))
       if (args.op) lines = lines.filter((l) => l.argv[0] === args.op)
       if (typeof args.since === 'number') lines = lines.filter((l) => l.at >= args.since)
       const limit = args.limit ?? 100
@@ -100,8 +101,8 @@ const resetButton = (tree) => find(tree, (p) => p.children === 'reset' && typeof
 /** The table's rows: their lines. */
 const rows = (tree) => find(tree, (p) => p.line && typeof p.rowKey === 'string').map((e) => e.props.line)
 const showReads = (tree) => find(tree, (p) => p.children === 'showReads')
-const scans = (calls) => calls.filter((c) => c.name === 'logs.list' && c.args.writes)
-const probes = (calls) => calls.filter((c) => c.name === 'logs.list' && c.args.limit === 1 && !c.args.writes)
+const scans = (calls) => calls.filter((c) => c.name === 'logs.list' && (c.args.writes || c.args.project))
+const probes = (calls) => calls.filter((c) => c.name === 'logs.list' && c.args.limit === 1 && !c.args.writes && !c.args.project)
 
 async function mountPage(log) {
   held.clear()
@@ -116,27 +117,57 @@ async function choose(view, label, value) {
   find(view.tree, (p) => p.label === label && typeof p.onChange === 'function')[0].props.onChange(value)
   await settle(view)
 }
+/** Type a project search (the page applies it after its 300 ms pause). */
+async function search(view, text) {
+  find(view.tree, (p) => p['aria-label'] === 'searchProject' && typeof p.onChange === 'function')[0].props.onChange({ target: { value: text }, currentTarget: { value: text } })
+  await settle(view)
+  await new Promise((resolve) => realSetTimeout(resolve, 350))
+  await settle(view)
+}
 
 // ---------------------------------------------------------------- tests
 
-test('filters: a scan is Only writes or a project search; its refresh window is 3 s', () => {
+test('filters: a scan is a project substring search; its refresh window is 3 s', () => {
   assert.equal(M.scansLog(M.DEFAULT_FILTERS), false)
-  assert.equal(M.scansLog({ ...M.DEFAULT_FILTERS, writes: true }), true)
+  assert.equal(M.scansLog({ ...M.DEFAULT_FILTERS, writes: true }), false, 'Only writes is LayerFS\'s --writes: one CLI page')
   assert.equal(M.scansLog({ ...M.DEFAULT_FILTERS, project: ' demo ' }), true)
+  assert.equal(M.scansLog({ ...M.DEFAULT_FILTERS, project: 'tutorial/' }), false, 'a Store search is LayerFS\'s --store')
   assert.equal(M.scansLog({ ...M.DEFAULT_FILTERS, op: 'branch' }), false, 'a native filter is one CLI page')
-  assert.equal(M.refreshDelay({ ...M.DEFAULT_FILTERS, writes: true }), 3_000)
+  assert.equal(M.scansLog({ ...M.DEFAULT_FILTERS, by: 'dsh_s1_', writes: true }), false, 'one caller\'s writes: no background read to leave out')
+  assert.equal(M.refreshDelay({ ...M.DEFAULT_FILTERS, project: 'demo' }), 3_000)
+  assert.ok(M.refreshDelay({ ...M.DEFAULT_FILTERS, writes: true }) < 3_000)
   assert.ok(M.refreshDelay(M.DEFAULT_FILTERS) >= 500)
   // A known answer from before the log changed is asked again.
   assert.equal(M.emptyAction({ lines: 0, hasMore: false, unfiltered: false, tag: false, known: true, stale: true }), 'probe')
   assert.equal(M.emptyAction({ lines: 0, hasMore: false, unfiltered: false, tag: false, known: true, stale: false }), 'skip')
 })
 
-test('Only writes: a burst of logs events is one scan 3 s later, of only the new lines', async (t) => {
+test('Only writes: a burst of logs events is one native read 500 ms later, not a scan', async (t) => {
   const log = [writeLine(), ...Array.from({ length: 300 }, readLine)]
   const page = await mountPage(log)
   t.after(() => page.view.unmount())
   await choose(page.view, 'writesOnly', true)
-  assert.equal(scans(page.calls).length, 1, 'the filter change scans once')
+  page.calls.length = 0
+  log.push(readLine(), writeLine())
+  for (let i = 0; i < 5; i++) page.emit('logs')
+  await settle(page.view)
+  assert.equal(page.calls.length, 0, 'no read per event: the events wait for one refresh')
+  assert.deepEqual([...held.values()].map((h) => h.ms), [M.REFRESH_COALESCE_MS], 'one short window for the burst')
+  fireHeld()
+  await settle(page.view)
+  const reads = page.calls.filter((c) => c.name === 'logs.list')
+  assert.equal(reads.length, 1, 'one page, no newest-line probe')
+  assert.equal(reads[0].args.since, undefined, 'the page is reread whole: LayerFS answers it in one page')
+  assert.deepEqual(rows(page.view.tree).map((l) => l.at), [log.at(-1).at, log[0].at], 'newest first, the old write kept')
+})
+
+test('a project search with Only writes: a burst of logs events is one scan 3 s later, of only the new lines', async (t) => {
+  const log = [writeLine(), ...Array.from({ length: 300 }, readLine)]
+  const page = await mountPage(log)
+  t.after(() => page.view.unmount())
+  await choose(page.view, 'writesOnly', true)
+  await search(page.view, 'demo')
+  assert.equal(page.calls.filter((c) => c.name === 'logs.list').at(-1).args.project, 'demo', 'the search is read')
   page.calls.length = 0
 
   log.push(readLine(), readLine())
@@ -190,6 +221,7 @@ test('a hidden page does not refresh; it refreshes once when shown again', async
 })
 
 test('Only writes on an empty log: new reads re-enable Reset and bring back "Show reads"', async (t) => {
+  // (Only writes is no scan: each refresh is a plain read, so the emptiness is asked again.)
   const log = []
   const page = await mountPage(log)
   t.after(() => page.view.unmount())
@@ -300,4 +332,45 @@ test('host: a session\'s own calls under thousands of newer screen refreshes are
   assert.deepEqual(page.lines.map((l) => l.tag), ['call_0:r0', 'call_1:r1', 'call_2:r2', 'call_3:r3', 'call_4:r4'])
   assert.equal(page.hidden, true, 'the answer says background reads were left out')
   assert.equal(page.has_more, false)
+})
+
+test('host: one caller\'s view with a CLI that has --not-by and --writes: dsh-admin goes natively, writes are one page', async () => {
+  const at0 = 5_000_000
+  const lines = [
+    ...Array.from({ length: 3000 }, (_, i) => ({ at: at0 - i, argv: ['workspace', 'status', 's:w'], caller: 'dsh_10686abd' })),
+    { at: at0 - 3000, argv: ['workspace', 'commit', 's:w'], caller: 'dsh_10686abd', tag: 'host.checkpoint:r9' },
+    ...Array.from({ length: 5 }, (_, i) => ({ at: at0 - 3001 - i, argv: ['workspace', 'exec', 's:w', 'ls'], caller: 'dsh_10686abd', tag: `call_${i}:r${i}` })),
+  ]
+  const asked = []
+  const lfs = {
+    discovery: async () => ({ calls: [{ family: 'home', call: 'log', options: ['by', 'not_by', 'writes', 'limit', 'cursor'].map((name) => ({ name })) }, ...writeRows()] }),
+    lfs: {
+      home: {
+        log: async ({ limit, cursor, by, not_by: notBy, writes }) => {
+          asked.push({ by, notBy, writes })
+          const mine = lines.filter((l) => (!by || l.caller.startsWith(by) || l.caller === by.slice(0, -1)) && l.caller !== notBy && (!writes || writesCall(l.argv)))
+          const start = cursor ? Number(cursor) : 0
+          const page = mine.slice(start, start + limit)
+          const next = start + page.length < mine.length ? String(start + page.length) : undefined
+          return {
+            items: page.map((l) => ({ logged_at: new Date(l.at).toISOString(), duration_ms: 1, client: 'cli', argv: l.argv, outcome: 'ok', caller: l.caller, ...(l.tag ? { tag: l.tag } : {}) })),
+            ...(next ? { next_cursor: next } : {}),
+          }
+        },
+      },
+    },
+  }
+  const writes = await readCalls(lfs, { by: 'dsh_10686abd_', background: false, writes: true, limit: M.PAGE })
+  assert.equal(asked.length, 1, 'one native page')
+  assert.deepEqual(asked[0], { by: 'dsh_10686abd_', notBy: 'dsh-admin', writes: true })
+  assert.equal(writes.partial, undefined)
+  assert.deepEqual(writes.lines.map((l) => l.tag), ['host.checkpoint:r9', 'call_0:r0', 'call_1:r1', 'call_2:r2', 'call_3:r3', 'call_4:r4'], 'the checkpoint save is a write, kept')
+  asked.length = 0
+  const work = await readCalls(lfs, { by: 'dsh_10686abd_', background: false, limit: M.PAGE })
+  assert.ok(asked.every((a) => a.notBy === 'dsh-admin' && !a.writes), 'every scanned page leaves dsh-admin out natively')
+  assert.deepEqual(work.lines.map((l) => l.tag), ['host.checkpoint:r9', 'call_0:r0', 'call_1:r1', 'call_2:r2', 'call_3:r3', 'call_4:r4'], 'the session reads are left out here')
+  assert.equal(work.partial, undefined, '1000-line pages: 3006 lines in four reads, inside the budget')
+  asked.length = 0
+  await readCalls(lfs, { by: 'claude_code_x', background: false, limit: M.PAGE })
+  assert.equal(asked.length, 1, 'a caller that is no session: nothing is left to filter here, one page')
 })

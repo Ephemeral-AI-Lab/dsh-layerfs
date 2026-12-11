@@ -13,19 +13,20 @@
 // `LAYERFS_ROOT: root` and hand dsh-layerfs `home: join(root, 'home')`, the home
 // LayerFS finds in a root without layerfs.json (folder.ts `rootOf` maps it back).
 //
-// An author: LayerFS refuses every call without one (`LAYERFS_AUTHOR`). Importing
-// this module gives the test process one ({@link TEST_AUTHOR} unless the
+// A caller: LayerFS refuses every call without one (`LAYERFS_CALLER`, layerfs#1133).
+// Importing this module gives the test process one ({@link TEST_CALLER} unless the
 // caller set its own), so a CLI a test spawns with `{ ...process.env }` has it;
 // calls through the host's `execute` name their own (`dsh-admin`, `dsh_<id>`).
+// Without it `liveCli()`'s probe is refused and every live test skips.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, statfsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runtimePin } from '../../scripts/runtime-pin.mjs'
 
-/** The author of the CLI calls tests make themselves. */
-export const TEST_AUTHOR = 'dsh-test'
-process.env.LAYERFS_AUTHOR ??= TEST_AUTHOR
+/** The caller of the CLI calls tests make themselves. */
+export const TEST_CALLER = 'dsh-test'
+process.env.LAYERFS_CALLER ??= TEST_CALLER
 
 // ext4, xfs, btrfs: the filesystems LayerFS accepts for a Store's SQLite locks.
 const STORE_FILESYSTEMS = new Set([0xef53, 0x58465342, 0x9123683e])

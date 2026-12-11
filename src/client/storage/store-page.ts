@@ -423,7 +423,8 @@ type ActivityPage<L> = { lines: L[], next?: string, has_more: boolean }
 
 /**
  * The Activity tab's view of its pages: a page that holds no line but has more
- * (a scan stopped at its budget) never reads as "no calls yet".
+ * (a scan stopped at its budget: only a CLI without `home log --store`/`--writes`
+ * scans) never reads as "no calls yet".
  */
 export function storeActivityView<L extends ActivityLine>(pages: readonly ActivityPage<L>[]): StoreActivityView<L> {
   const seen = new Set<string>()

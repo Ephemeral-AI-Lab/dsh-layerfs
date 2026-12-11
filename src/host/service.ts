@@ -13,6 +13,7 @@ import { managedCli } from './layerfs/tracing.ts'
 import { LayerfsChanges } from './layerfs/changes.ts'
 import { outputsDir } from './layerfs/call-output.ts'
 import { checkFolder, resolveFolder, writeJson, type FolderSource } from './folder.ts'
+import { setWriteClass } from '../shared/logs.ts'
 import { HOST_MACHINE, isHostMachine, machineRows } from './layerfs/machine-records.ts'
 import { findSdk, managedSdk } from './layerfs/agent-sdk.ts'
 import { fileURLToPath } from 'node:url'
@@ -644,8 +645,14 @@ export class LayerfsService extends Service {
 
   /** Discovery for the pinned CLI. */
   async discovery(fresh = false): Promise<Discovery> {
-    return await discover({ cli: this.lfs.spec.cli }, fresh)
+    const d = await discover({ cli: this.lfs.spec.cli }, fresh)
+    // The pinned CLI's write class marks lines, receipts and changes (src/shared/logs.ts).
+    if (d !== this.classed) { this.classed = d; setWriteClass(d.calls) }
+    return d
   }
+
+  /** The discovery whose write class is in use. */
+  private classed: Discovery | undefined
 
   private persistenceKind(): RuntimeStatus['sessionPersistence'] {
     const persistence = this.ctx.get('sessionPersistence' as never) as any
