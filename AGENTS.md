@@ -219,9 +219,17 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 - `node scripts/build.mjs && npx tsc -p tsconfig.json && DSH_LAYERFS_CLI=<build>/bin/layerfs node --test test/*.test.mjs`
 - End to end with the keyless scripted model (`dev/fake-llm`): start the dev server with
   `DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs`, then
-  `node test/e2e-sessions.mjs` (project session, checkpoints, restore, branch, store,
-  persistence row, plain folder sessions, the LayerFS Projects group, the New Session
-  project control, panel UI; cleans up unless `--keep`).
+  `node test/e2e-sessions.mjs` (bind by use, `docs/specs/sessions-bind-by-use.md` §10: an
+  unused session is stock DSH, a refused call binds nothing, `"$DSH_LAYERFS_CLI"` writes on a
+  task Branch bind the project (project tabs, picker, Files), a second project listed second,
+  per-Branch checkpoint entries, restore to `<branch>.r1`, a subagent binds its root, DSH's
+  Chat fork and Branch at a checkpoint, the project's Storage side panel newest call first,
+  plain folder sessions; cleans up unless `--keep`), `node test/e2e-project-bindings.mjs`
+  (reads make no Sandbox, Workspace or Branch; a session keeps its project, Branches and
+  checkpoints through the project's removal and name reuse) and `node test/e2e-agent-env.mjs`
+  (every session's bash has `$DSH_LAYERFS_CLI`/`_SDK`/`_CALLER`/`_TAG`, the `layerfs:cli`
+  note, an SDK call tagged with the session binds its project, no LayerFS preset or
+  `dsh-layerfs` skill; needs an SDK in `.layerfs-sdk/` or `DSH_LAYERFS_SDK_DIR`).
 - Session store portability: a second server sharing the LayerFS home
   (`DSH_LAYERFS_DEV_DIR=$PWD/.dev-import DSH_LAYERFS_FOLDER=$PWD/.dev/layerfs ... --port 3096`),
   then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs` (explicit
