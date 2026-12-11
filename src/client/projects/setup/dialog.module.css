@@ -1199,6 +1199,16 @@
   right: 10px;
 }
 
+/* the check sits in the right padding, never over the label (both sides, so the label stays centred) */
+.ghostOn { padding: 0 28px; }
+
+/* phone width: "All N" takes its own width and the add tile the rest, so its label fits */
+@media (max-width: 480px) {
+  .tileActions { display: flex; }
+  .tileActions > .ghostCell { flex: 1 1 auto; min-width: 0; }
+  .tileActions > .ghostCell:not(:last-child) { flex: 0 0 auto; }
+}
+
 /* a quiet line under a section: an icon and the words (a move, what a Store attach does) */
 .sectionNote {
   display: flex;
