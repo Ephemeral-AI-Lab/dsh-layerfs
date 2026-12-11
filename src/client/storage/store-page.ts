@@ -311,6 +311,56 @@ export function storeUnread(error: unknown): StoreUnread | null {
   return { outdated: detail?.code === 'OldStore', message: said ?? message, fix }
 }
 
+/** One figure of a Store's History: counted, still being counted (`n` so far, when any), or not counted (LayerFS's refusal, when it gave one). */
+export type HistoryFigure = { state: 'counted', n: number } | { state: 'counting', n: number | null } | { state: 'unknown', why: string | null }
+
+/**
+ * A Store's History (the page head): every Commit and every Branch of its
+ * projects, summed over their ledgers. LayerFS answers no Commit or Branch
+ * count (not `store get --with stats`, not `project stats`, not the lists),
+ * so the host counts each project's Branches and Commits itself
+ * (project-storage.ts). A project not counted yet never adds 0: while its
+ * ledger is read the sum is `counting`, and when the read failed (a refusal,
+ * the Store unreachable) it is `unknown`. Null until the projects answered.
+ */
+export function storeHistory(projects: readonly StoreProject[] | null | undefined): { commits: HistoryFigure, branches: HistoryFigure } | null {
+  if (!projects) return null
+  const sum = (of: (p: StoreProject) => number | null | undefined) => {
+    const known = projects.filter((p) => p.totals !== null)
+    return known.length ? known.reduce((a, p) => a + (of(p) ?? 0), 0) : null
+  }
+  const commits = sum((p) => commitsOf(p.totals)), branches = sum((p) => p.totals?.branches)
+  const done = projects.filter((p) => p.totals === null || p.partial)
+  if (!done.length) return { commits: { state: 'counted', n: commits ?? 0 }, branches: { state: 'counted', n: branches ?? 0 } }
+  if (done.some(stillCounting)) return { commits: { state: 'counting', n: commits }, branches: { state: 'counting', n: branches } }
+  const why = done.find((p) => p.error)?.error?.message ?? null
+  return { commits: { state: 'unknown', why }, branches: { state: 'unknown', why } }
+}
+
+/** The keys {@link historyWords} speaks with (storage locale). */
+export type HistoryWordKey = 'spCommitsTotal' | 'spCommitsTotalOne' | 'spCommitsCounting' | 'ssCommitsCountingNone' | 'ssCommitsUnknown'
+  | 'ssProjectsOne' | 'ssProjectsN' | 'ssBranchesOne' | 'ssBranchesN' | 'ssBranchesUnknown' | 'ssHistoryCountingTip' | 'ssHistoryUnknownTip'
+
+/**
+ * The head's History line and its tip: "3 commits · 1 project · 26 Branches";
+ * "12 commits so far" while counting; "— commits · 1 project · — Branches"
+ * with LayerFS's refusal as the tip when they could not be counted. Before the
+ * projects answered, only the project count (from the Store's record).
+ */
+export function historyWords(history: ReturnType<typeof storeHistory>, projectCount: number, t: (key: HistoryWordKey, vars?: Record<string, string>) => string): { text: string, tip: string | null, state: 'counted' | 'counting' | 'unknown' | null } {
+  const projects = t(projectCount === 1 ? 'ssProjectsOne' : 'ssProjectsN', { n: String(projectCount) })
+  if (!history) return { text: projects, tip: null, state: null }
+  const n = (v: number) => v.toLocaleString()
+  const c = history.commits, b = history.branches
+  const commits = c.state === 'counted' ? t(c.n === 1 ? 'spCommitsTotalOne' : 'spCommitsTotal', { n: n(c.n) })
+    : c.state === 'counting' ? (c.n !== null ? t('spCommitsCounting', { n: n(c.n) }) : t('ssCommitsCountingNone'))
+    : t('ssCommitsUnknown')
+  // a ledger lists its Branches before it walks them: the count is whole while its Commits are still counted
+  const branches = b.state !== 'unknown' && b.n !== null ? t(b.n === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: n(b.n) }) : t('ssBranchesUnknown')
+  const tip = c.state === 'counting' ? t('ssHistoryCountingTip') : c.state === 'unknown' ? t('ssHistoryUnknownTip', { why: c.why ? ` (${c.why})` : '' }) : null
+  return { text: [commits, projects, branches].join(' · '), tip, state: c.state }
+}
+
 /** Whether a ledger is still being read (and the answer worth asking again): partial or building, not refused. */
 export const stillCounting = (p: StoreProject): boolean => (p.partial || p.building !== null) && !(p.error && !p.building)
 
