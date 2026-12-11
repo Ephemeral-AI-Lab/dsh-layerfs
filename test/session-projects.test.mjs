@@ -1,6 +1,7 @@
 // Sessions bind by use, the client half (docs/specs/sessions-bind-by-use.md):
-// the `session.projects` read model, the project picker (default = first
-// bound, the choice persisted per session, mentioned projects listed apart),
+// the `session.projects` read model (rows of the host's bindings table, newest
+// call first), the project picker (default = the newest still there, the choice
+// persisted per session, removed projects greyed with their reason),
 // Stats' session totals, project tags on LayerFS calls, the store's event
 // filter, and the Trajectory checkpoint's per-entry Fork/Restore.
 //   node --test test/session-projects.test.mjs
@@ -21,7 +22,7 @@ await build({
     contents: [
       "export { mount, elements, text } from 'react'",
       "export * from './src/client/views/session-projects.ts'",
-      "export { pickerEntries, ProjectPicker } from './src/client/views/ProjectPicker.tsx'",
+      "export { pickerEntries, ProjectPicker, rowNote } from './src/client/views/ProjectPicker.tsx'",
       "export { opProject } from './src/client/views/project-marks.tsx'",
       "export { checkpointTargets, checkpointEntries } from './src/client/views/trajectory-model.ts'",
       "export { CheckpointActions } from './src/client/views/TrajectoryInspector.tsx'",
@@ -39,44 +40,56 @@ const fill = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, k) => String(va
 const t = (key, vars) => fill(M.viewsLocales.en[key] ?? key, vars)
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const row = (project, extra = {}) => ({ project, branches: [], first: 'r1', at: '2026-12-11T00:00:00Z', mentioned: false, writes: 0, ...extra })
+const row = (project, extra = {}) => ({ project, created: '2026-12-01T00:00:00Z', branch: null, last: '2026-12-11T00:00:00Z', state: 'bound', ...extra })
 const LIST = [
-  row('lab/app', { branches: ['dsh.a', 'dsh.a.r1'], writes: 4 }),
-  row('lab/docs', { branches: [], writes: 0 }),
-  row('lab/notes', { first: null, mentioned: true }),
-  row('lab/site', { branches: ['dsh.s'], writes: 1, unreachable: 'machine docker is stopped' }),
+  row('lab/app', { branch: 'dsh.a.r1', last: '2026-12-11T00:04:00Z' }),
+  row('lab/docs', { last: '2026-12-11T00:03:00Z' }),
+  row('lab/notes', { state: 'removed', reason: 'renamed', last: '2026-12-11T00:02:00Z' }),
+  row('lab/site', { branch: 'dsh.s', last: '2026-12-11T00:01:00Z', unreachable: 'machine docker is stopped' }),
 ]
 
 // ---------------------------------------------------------------- the read
 
-test('session.projects: the typed wrapper normalizes the answer (first-use order kept, repeats and nameless rows dropped)', async () => {
+test('session.projects: the typed wrapper normalizes the answer (order kept, nameless rows dropped, a live row stands for its removed namesake)', async () => {
   const asked = []
-  const api = { op: async (name, args) => { asked.push([name, args]); return { sessionId: 's-root', projects: [{ project: 'a/b', branches: ['x', 3, ''], writes: 2 }, { project: '' }, { project: 'a/b', writes: 9 }, { project: 'c/d', mentioned: true, first: null }] } } }
+  const api = { op: async (name, args) => { asked.push([name, args]); return { sessionId: 's-root', projects: [
+    { project: 'a/b', created: 'c2', branch: 'x', last: 'l2', state: 'removed', reason: 'renamed' },
+    { project: '' },
+    { project: 'a/b', created: 'c3', branch: 7, last: 'l1', state: 'bound' },
+    { project: 'c/d', state: 'removed', reason: 'gone', branch: '' },
+    { project: 'e/f', state: 'bound', reason: 'gone', unreachable: 'down' },
+  ] } } }
   const answer = await M.readSessionProjects(api, 's-root')
   assert.deepEqual(asked, [['session.projects', { sessionId: 's-root' }]])
-  assert.deepEqual(answer.projects.map((p) => [p.project, p.branches, p.writes, p.mentioned, p.first]), [['a/b', ['x'], 2, false, null], ['c/d', [], 0, true, null]])
+  assert.deepEqual(answer.projects, [
+    { project: 'a/b', created: 'c3', branch: null, last: 'l1', state: 'bound' },
+    { project: 'c/d', created: null, branch: null, last: '', state: 'removed', reason: 'gone' },
+    { project: 'e/f', created: null, branch: null, last: '', state: 'bound', unreachable: 'down' },
+  ])
 })
 
-test('bound and mentioned projects are told apart; tabs need one bound project', () => {
+test('removed projects are told apart; any row (removed ones too) shows the tabs', () => {
   assert.deepEqual(M.boundProjects(LIST).map((p) => p.project), ['lab/app', 'lab/docs', 'lab/site'])
-  assert.deepEqual(M.mentionedProjects(LIST).map((p) => p.project), ['lab/notes'])
   assert.equal(M.hasBound(LIST), true)
-  assert.equal(M.hasBound([row('lab/notes', { mentioned: true })]), false, 'mentioned only: no tabs')
-  assert.equal(M.hasBound([]), false, '0 bound: no tabs')
+  assert.equal(M.hasBound([row('lab/notes', { state: 'removed', reason: 'gone' })]), true, 'its history stays readable')
+  assert.equal(M.hasBound([]), false, '0 rows: no tabs')
   assert.equal(M.hasBound(undefined), false)
+  assert.equal(M.openingBranch(LIST[0]), 'dsh.a.r1')
+  assert.equal(M.openingBranch(LIST[1]), 'main', 'read-only use opens main')
 })
 
 // ---------------------------------------------------------------- the picker
 
-test('the picker defaults to the first bound project, and a choice still listed wins', () => {
+test('the picker defaults to the newest project still there, and a choice still listed wins', () => {
   assert.equal(M.defaultActive(LIST), 'lab/app')
   assert.equal(M.resolveActive(LIST, null), 'lab/app')
   assert.equal(M.resolveActive(LIST, 'lab/docs'), 'lab/docs')
-  assert.equal(M.resolveActive(LIST, 'lab/notes'), 'lab/notes', 'a mentioned project can be looked at')
-  assert.equal(M.resolveActive(LIST, 'lab/gone'), 'lab/app', 'a choice the session no longer lists falls back to the first bound')
-  assert.equal(M.resolveActive([row('x/y', { mentioned: true })], null), null, 'nothing bound: nothing active')
-  // the first bound is the first by use, not by name
-  assert.equal(M.defaultActive([row('z/z', { mentioned: true }), row('m/m'), row('a/a')]), 'm/m')
+  assert.equal(M.resolveActive(LIST, 'lab/notes'), 'lab/notes', 'a removed project can be looked at')
+  assert.equal(M.resolveActive(LIST, 'lab/gone'), 'lab/app', 'a choice the session no longer lists falls back to the default')
+  assert.equal(M.resolveActive([], null), null, 'nothing bound: nothing active')
+  // the default skips removed rows; with only removed ones, the newest of them
+  assert.equal(M.defaultActive([row('z/z', { state: 'removed', reason: 'gone' }), row('m/m'), row('a/a')]), 'm/m')
+  assert.equal(M.defaultActive([row('z/z', { state: 'removed', reason: 'gone' })]), 'z/z')
 })
 
 test('the choice persists per session (kept in this browser, the newest 200)', () => {
@@ -100,17 +113,20 @@ test('the choice persists per session (kept in this browser, the newest 200)', (
   assert.equal(new M.ActiveProjectChoices({ getItem: () => '{bad', setItem() {} }).get('s1'), null, 'a broken record reads as none')
 })
 
-test('the picker lists bound projects first, then the mentioned ones below a divider; 1/3 counts bound only', () => {
+test('the picker lists every row newest first, a removed one with its reason; 1/4 counts them all', () => {
   const entries = M.pickerEntries(LIST, t)
-  assert.deepEqual(entries.map((e) => e.type ?? e.id), ['lab/app', 'lab/docs', 'lab/site', 'separator', 'label', 'lab/notes'])
-  assert.equal(entries[4].text, t('pickerMentioned'))
-  assert.deepEqual(M.pickerEntries(LIST.filter((p) => !p.mentioned), t).map((e) => e.type ?? e.id), ['lab/app', 'lab/docs', 'lab/site'], 'no divider without a mentioned project')
-  assert.deepEqual(M.positionOf(LIST, 'lab/docs'), { at: 2, of: 3 })
-  assert.equal(M.positionOf(LIST, 'lab/notes'), null, 'a mentioned project has no place among the bound')
-  assert.equal(M.positionOf([row('a/a')], 'a/a'), null, 'one bound: no count')
-  // a project keeps its colour by first use
-  assert.equal(M.projectHue(LIST, 'lab/app'), 0)
-  assert.equal(M.projectHue(LIST, 'lab/site'), 3)
+  assert.deepEqual(entries.map((e) => e.type ?? e.id), ['lab/app', 'lab/docs', 'lab/notes', 'lab/site'], 'no divider')
+  assert.equal(M.rowNote(LIST[2], t), t('pickerRenamed'))
+  assert.equal(M.rowNote(row('x/y', { state: 'removed', reason: 'gone' }), t), t('pickerGone'))
+  assert.equal(M.rowNote(LIST[3], t), t('pickerUnreachable', { reason: 'machine docker is stopped' }))
+  assert.equal(M.rowNote(LIST[0], t), undefined)
+  assert.deepEqual(M.positionOf(LIST, 'lab/docs'), { at: 2, of: 4 })
+  assert.deepEqual(M.positionOf(LIST, 'lab/notes'), { at: 3, of: 4 })
+  assert.equal(M.positionOf([row('a/a')], 'a/a'), null, 'one row: no count')
+  // a project keeps its colour wherever it is listed: from its name, not its place
+  const hue = M.projectHue(LIST, 'lab/app')
+  assert.ok(Number.isInteger(hue) && hue >= 0 && hue < 6)
+  assert.equal(M.projectHue([...LIST].reverse(), 'lab/app'), hue)
   assert.equal(M.projectHue(LIST, 'nope/x'), null)
 })
 
@@ -129,7 +145,7 @@ test('the picker: a menu over the projects, the active one checked, Open project
   assert.deepEqual(opened, ['lab/docs'], 'the page of the active project')
   const anchor = M.text(menu.props.anchor)
   assert.match(anchor, /docs/, 'the button names the active project')
-  assert.match(anchor, /2\/3/, 'and its place among the bound')
+  assert.match(anchor, /2\/4/, 'and its place in the list')
 })
 
 // ---------------------------------------------------------------- Stats
@@ -220,7 +236,7 @@ test('the checkpoint\'s buttons: one Fork/Restore pair per entry; each sends its
 })
 
 test('locale: every key the bind-by-use views use exists in en and zh', () => {
-  for (const key of ['pickerLabel', 'pickerPosition', 'pickerMentioned', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
+  for (const key of ['pickerLabel', 'pickerPosition', 'pickerRenamed', 'pickerGone', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
     for (const lang of ['en', 'zh']) assert.ok(M.viewsLocales[lang][key], `${lang}.${key}`)
   }
 })

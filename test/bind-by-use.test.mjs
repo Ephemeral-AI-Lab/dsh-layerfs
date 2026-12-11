@@ -1,14 +1,18 @@
 // Sessions bind LayerFS projects by use (docs/specs/sessions-bind-by-use.md):
 // which calls bind (an agent's completed call does, a refusal or a host call
-// does not, a subagent's binds its root), `session.projects` order and
-// Branches, mentions, multi-Branch checkpoints and restore, the shell
-// environment of an unbound session, migration of an earlier build's project
-// session, and putting hidden sessions back in their workspaces.
+// does not, a subagent's binds its root) and the one bindings table they write
+// (`<state>/bindings.json`, a row per session, project and creation time):
+// upsert, both filters (`session.projects`, a project's sessions), latest-call
+// order and the once-a-minute save, deletion, a project known by its creation
+// time (removed, name reuse), multi-Branch checkpoints and restore, the shell
+// environment of an unbound session, the migration of earlier builds'
+// `projects.json` files and project sessions, and putting hidden sessions back
+// in their workspaces.
 //   node --test test/bind-by-use.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
@@ -66,7 +70,31 @@ async function fixture({ lfs = {}, state = S.initialState() } = {}) {
   Object.defineProperty(s, 'state', { value: { read: () => value, update(fn) { const d = structuredClone(value); value = fn(d) ?? d; return value } } })
   Object.defineProperty(s, 'lanes', { value: new Map() })
   const close = async () => { s.disposeEvents(); await fork.dispose().catch(() => {}); rmSync(dir, { recursive: true, force: true }) }
-  return { s, dir, records, live, events, ctx: sctx, state: () => value, close }
+  const table = join(plugin, 'bindings.json')
+  /** The bindings table as saved on disk (undefined before the first save). */
+  const saved = () => existsSync(table) ? JSON.parse(readFileSync(table, 'utf8')) : undefined
+  return { s, dir, plugin, records, live, events, ctx: sctx, state: () => value, saved, close }
+}
+
+/**
+ * A fake LayerFS whose projects carry their creation time (`project list
+ * --detail`'s `created_at`); `projects` is mutable: delete one to remove the
+ * project, set one again with a new time to make a new project of that name.
+ */
+function projectsLfs(projects = { 'st/app': '2026-12-01T00:00:00.000Z' }, extra = {}) {
+  const row = (key) => ({ project: key, store: key.split('/')[0], engine: 'sqlite', machine: 'macos-host', created_at: projects[key] })
+  const notFound = () => Object.assign(new Error('not found'), { code: 'NotFound' })
+  const lfs = {
+    projects,
+    lists: 0,
+    project: {
+      list: async () => { lfs.lists++; return { items: Object.keys(projects).map(row) } },
+      get: async (key) => { if (!(key in projects)) throw notFound(); return row(key) },
+    },
+    store: { list: async () => ({ items: [...new Set(Object.keys(projects).map((k) => k.split('/')[0]))].map((store) => ({ store, engine: 'sqlite', state: 'ready' })) }) },
+    ...extra,
+  }
+  return lfs
 }
 
 let clock = 1_000
@@ -83,8 +111,8 @@ test('binding rules: a completed agent call binds; a refusal, a host call or a h
     await f.s.noteCall(receipt(['file', 'read', 'st/host', 'main', '/a'], { origin: 'host' }))
     await f.s.noteCall(receipt(['file', 'read', 'st/tagged', 'main', '/a'], { tag: 'host.view:abc' }))
     await f.s.noteCall(receipt(['project', 'list'], { project: '' }))
-    assert.deepEqual((await f.s.projectsOf('root')).projects, [], 'nothing binds')
-    assert.equal(existsSync(join(f.dir, 'plugin', 'sessions', 'root', 'projects.json')), false, 'an unbound session writes no record')
+    assert.deepEqual((await f.s.projectsView('root')).projects, [], 'nothing binds')
+    assert.equal(f.saved(), undefined, 'nothing bound: the table is not written')
 
     const read = receipt(['file', 'read', 'st/app', 'main', '/README.md'])
     await f.s.noteCall(read)
@@ -95,20 +123,24 @@ test('binding rules: a completed agent call binds; a refusal, a host call or a h
     await f.s.noteCall(receipt(['file', 'read', 'st/deep', 'main', '/a'], { sessionId: 'subsub' }))
     const view = await f.s.projectsView('subsub')
     assert.equal(view.sessionId, 'root', 'a subagent answers its root')
-    assert.deepEqual(view.projects.map((p) => p.project), ['st/app', 'st/unsure', 'st/deep'])
-    assert.equal(view.projects[0].first, read.id)
-    assert.deepEqual(view.projects[0].branches, [], 'a read writes no Branch')
-    assert.deepEqual(view.projects[1].branches, ['task'], 'an uncertain write may have written: its Branch is listed')
-    assert.equal(view.projects[1].writes, 0, 'but it is not a counted write')
-    assert.deepEqual((await f.s.projectsOf('sub')).projects, [])
+    assert.deepEqual(view.projects.map((p) => [p.project, p.branch, p.state]), [
+      ['st/deep', null, 'bound'],
+      ['st/unsure', 'task', 'bound'],
+      ['st/app', null, 'bound'],
+    ], 'newest call first; a read writes no Branch, an uncertain write may have written: its Branch is kept')
+    assert.deepEqual(f.s.table.of('sub'), [])
     // the same receipt seen twice binds once
     await f.s.noteCall(read)
-    assert.equal((await f.s.projectsOf('root')).projects.length, 3)
-    assert.ok(S.B.readRecord('root', f.records.readProjects('root')).projects.length === 3, 'the record is on disk')
+    assert.equal(f.s.table.of('root').length, 3)
+    const file = f.saved()
+    assert.equal(file.version, 1)
+    assert.deepEqual(file.rows.map((r) => [r.session, r.project]).sort(), [['root', 'st/app'], ['root', 'st/deep'], ['root', 'st/unsure']], 'one table, one row per session and project')
+    for (const r of file.rows) assert.deepEqual(Object.keys(r).sort(), ['branch', 'created', 'last', 'project', 'session'])
+    assert.equal(existsSync(join(f.plugin, 'sessions', 'root', 'projects.json')), false, 'no per-session file')
   } finally { await f.close() }
 })
 
-test('session.projects: ordered by first use; the Branches each project\'s writes wrote, newest last; health per Store', async () => {
+test('session.projects: newest call first; the Branch the session last wrote; health per Store', async () => {
   const lfs = { store: { list: async () => ({ items: [{ store: 'st', engine: 'sqlite', state: 'ready' }] }) } }
   const f = await fixture({ lfs })
   try {
@@ -119,41 +151,81 @@ test('session.projects: ordered by first use; the Branches each project\'s write
     await f.s.noteCall(receipt(['workspace', 'mount', 'st/a', 'other', '--sandbox', 'box', '--name', 'w']))
     // the commit names only the Workspace: its Branch is the mount's
     await f.s.noteCall(receipt(['workspace', 'commit', 'box:w'], { project: 'st/a', workspace: 'box:w' }))
+    assert.deepEqual((await f.s.projectsView('root')).projects.map((p) => [p.project, p.branch]), [['st/a', 'other'], ['st/b', 'main']])
     await f.s.noteCall(receipt(['file', 'edit', 'st/b', 'task1', '/a']))
     const view = await f.s.projectsView('root')
-    assert.deepEqual(view.projects.map((p) => [p.project, p.branches, p.writes, p.mentioned]), [
-      ['st/b', ['task2', 'main', 'task1'], 4, false],
-      ['st/a', ['feat', 'other'], 2, false],
-    ])
-    assert.ok(view.projects.every((p) => typeof p.at === 'string' && !Number.isNaN(Date.parse(p.at))))
-    assert.ok(view.projects.every((p) => p.unreachable === undefined))
+    assert.deepEqual(view.projects.map((p) => [p.project, p.branch, p.state]), [['st/b', 'task1', 'bound'], ['st/a', 'other', 'bound']])
+    assert.ok(view.projects.every((p) => typeof p.last === 'string' && !Number.isNaN(Date.parse(p.last))))
+    assert.ok(view.projects.every((p) => p.unreachable === undefined && p.created === null), 'no listing: the creation time is unknown, the row still bound')
+    for (const gone of ['mentioned', 'first', 'writes', 'branches', 'at']) assert.ok(view.projects.every((p) => !(gone in p)), gone)
     // a Store no longer listed: still bound, with the reason
     lfs.store.list = async () => ({ items: [] })
     await f.s.refreshAvailability()
     const down = await f.s.projectsView('root')
     assert.deepEqual(down.projects.map((p) => p.project), ['st/b', 'st/a'], 'nothing is dropped')
     assert.match(down.projects[0].unreachable, /no longer listed/)
-    // the view's first project is the first bound one
+    // the view's first project is the newest bound one
     const state = await f.s.view('root')
     assert.equal(state.binding.project, 'st/b'); assert.equal(state.binding.branch, 'task1'); assert.equal(state.project, 'st/b')
     assert.equal(state.projects.length, 2)
+    assert.equal((await f.s.defaultProject('root')).project, 'st/b')
   } finally { await f.close() }
 })
 
-test('mentions: a catalog project named in the person\'s message is listed as mentioned until a call binds it', async () => {
-  const lfs = { project: { list: async () => ({ items: [{ project: 'st/c' }, { store: 'lab', name: 'x' }] }) } }
-  const f = await fixture({ lfs })
+test('the table: an upsert saves a new row, a new Branch or a creation time; a later call within the minute only moves the time', () => {
+  const dir = mkdtempSync(join(root, '.dev-test-bbu-table-'))
   try {
-    await f.s.noteCall(receipt(['file', 'read', 'st/a', 'main', '/a']))
-    await f.s.noteMessage('root', 'Please look at st/c, lab/x and not/listed, or path/a/b.')
-    let rows = (await f.s.projectsOf('root'))
-    assert.deepEqual(S.B.orderedProjects(rows).map((p) => [p.project, p.mentioned, p.first]), [['st/a', false, rows.projects[0].first], ['st/c', true, null], ['lab/x', true, null]])
-    const bind = receipt(['file', 'read', 'lab/x', 'main', '/a'])
-    await f.s.noteCall(bind)
-    rows = await f.s.projectsOf('root')
-    assert.deepEqual(S.B.orderedProjects(rows).map((p) => [p.project, p.mentioned]), [['st/a', false], ['lab/x', false], ['st/c', true]])
-    assert.equal(rows.projects.find((p) => p.project === 'lab/x').first, bind.id)
-    assert.deepEqual(S.B.mentionedNames('`st/app` and (lab/layerfs). https://x.io/a/b c/d/e'), ['st/app', 'lab/layerfs'])
+    const path = join(dir, 'bindings.json')
+    const t = new S.B.BindingTable(path)
+    const t0 = Date.parse('2026-12-11T10:00:00Z')
+    const at = (ms) => new Date(t0 + ms).toISOString()
+    assert.equal(t.upsert('s1', 'st/app', 'c1', { at: at(0) }), 'saved')
+    assert.equal(t.upsert('s1', 'st/app', 'c1', { at: at(10_000) }), 'moved', 'a call within the minute is not saved')
+    assert.equal(t.of('s1')[0].last, at(10_000), 'but the time moves')
+    assert.equal(t.upsert('s1', 'st/app', 'c1', { at: at(5_000) }), 'none', 'an older call never moves it back')
+    assert.equal(JSON.parse(readFileSync(path, 'utf8')).rows[0].last, at(0), 'the saved copy is the first')
+    assert.equal(t.upsert('s1', 'st/app', 'c1', { at: at(70_000) }), 'saved', 'a minute after the saved time it is saved')
+    assert.equal(t.upsert('s1', 'st/app', 'c1', { at: at(71_000), branch: 'task' }), 'saved', 'a new Branch is saved at once')
+    assert.equal(t.upsert('s1', 'st/app', 'c2', { at: at(72_000) }), 'saved', 'the name made anew: a new row')
+    assert.equal(t.upsert('s1', 'st/new', null, { at: at(73_000) }), 'saved')
+    assert.equal(t.upsert('s1', 'st/new', 'n1', { at: at(73_500) }), 'saved', 'a creation time learnt later fills the row')
+    assert.equal(t.upsert('s2', 'st/app', 'c2', { at: at(74_000) }), 'saved')
+    assert.deepEqual(t.of('s1').map((r) => [r.project, r.created, r.branch]), [['st/new', 'n1', null], ['st/app', 'c2', null], ['st/app', 'c1', 'task']], 'newest call first')
+    assert.deepEqual(t.forProject('st/app').map((r) => [r.session, r.created]), [['s2', 'c2'], ['s1', 'c2'], ['s1', 'c1']])
+    // read back from disk by a fresh table (a restart)
+    const back = new S.B.BindingTable(path)
+    assert.deepEqual(back.rows(), t.rows())
+    assert.equal(back.insert([{ session: 's1', project: 'st/app', created: 'c1', branch: null, last: at(0) }]), 0, 'a row that is there is not added again')
+    assert.deepEqual(back.removeSessions(['s1']).map((r) => r.project).sort(), ['st/app', 'st/app', 'st/new'])
+    assert.deepEqual(new S.B.BindingTable(path).sessions(), ['s2'])
+    // what a row names now
+    const live = { projects: new Map([['st/app', 'c2']]), down: new Set(['dn']) }
+    assert.deepEqual(S.B.identityOf({ project: 'st/app', created: 'c2' }, live), { state: 'bound' })
+    assert.deepEqual(S.B.identityOf({ project: 'st/app', created: 'c1' }, live), { state: 'removed', reason: 'renamed' })
+    assert.deepEqual(S.B.identityOf({ project: 'st/app', created: null }, live), { state: 'bound' }, 'unknown time: kept')
+    assert.deepEqual(S.B.identityOf({ project: 'st/x', created: 'x' }, live), { state: 'removed', reason: 'gone' })
+    assert.deepEqual(S.B.identityOf({ project: 'dn/x', created: 'x' }, live), { state: 'bound' }, 'a Store reported down proves nothing')
+    assert.deepEqual(S.B.identityOf({ project: 'st/x', created: 'x' }, null), { state: 'bound' }, 'nothing listed proves nothing')
+    assert.deepEqual(S.B.identityOf({ project: 'st/app', created: 'c2', removed: 'renamed' }, live), { state: 'removed', reason: 'renamed' }, 'a row the migration removed stays removed')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('noteCall: a call within the minute moves the session\'s latest call time in memory, without a save; the pages still hear of it', async () => {
+  const f = await fixture({ lfs: projectsLfs() })
+  try {
+    const t0 = Date.parse('2026-12-11T10:00:00Z')
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/a'], { at: t0 }))
+    const saved = JSON.stringify(f.saved())
+    const projectEvents = () => f.events.filter((e) => e.type === 'layerfs-session' && e.data?.projects).length
+    const before = projectEvents()
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/b'], { at: t0 + 10_000 }))
+    assert.equal((await f.s.projectsView('root')).projects[0].last, new Date(t0 + 10_000).toISOString(), 'the list orders by the latest call')
+    assert.equal(JSON.stringify(f.saved()), saved, 'not written to disk')
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    assert.equal(projectEvents() - before, 1, 'one coalesced event')
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/c'], { at: t0 + 70_000 }))
+    assert.equal(f.saved().rows[0].last, new Date(t0 + 70_000).toISOString(), 'a minute later it is saved')
+    assert.equal(f.ctx.layerfs.lfs.lists, 1, 'one project listing for every call: the creation time is kept')
   } finally { await f.close() }
 })
 
@@ -166,6 +238,79 @@ test('a change emits layerfs-session {projects: true} for the root at once, then
     assert.deepEqual(sent()[0].data, { sessionId: 'root', projects: true })
     await new Promise((r) => setTimeout(r, 600))
     assert.equal(sent().length, 2, 'the rest coalesced into one')
+  } finally { await f.close() }
+})
+
+test('a project is known by its creation time: removed, it shows removed; its name made anew is a new project with new rows', async () => {
+  const lfs = projectsLfs({ 'st/app': '2026-12-01T00:00:00.000Z', 'st/keep': '2026-12-01T00:00:00.000Z' })
+  const forked = []
+  lfs.branch = { fork: async (project, branch) => { forked.push([project, branch]); return { commit: hex('a') } }, list: async () => ({ items: [{ branch: 'main' }] }) }
+  const f = await fixture({ lfs })
+  try {
+    const t0 = Date.parse('2026-12-11T10:00:00Z')
+    await f.s.noteCall(receipt(['file', 'write', 'st/app', 'task', '/a'], { at: t0 }))
+    await f.s.noteCall(receipt(['file', 'read', 'st/keep', 'main', '/a'], { at: t0 + 1_000 }))
+    assert.deepEqual(f.s.table.of('root').map((r) => [r.project, r.created]), [['st/keep', '2026-12-01T00:00:00.000Z'], ['st/app', '2026-12-01T00:00:00.000Z']], 'each row carries its project\'s creation time')
+    assert.deepEqual((await f.s.sessionsOf('st/app')).map((r) => r.session), ['root'])
+
+    // another client removes the project (LayerFS's call log tells the catalog to list again)
+    delete lfs.projects['st/app']
+    f.records.catalog.forgetLive()
+    const gone = (await f.s.projectsView('root')).projects
+    assert.deepEqual(gone.map((p) => [p.project, p.state, p.reason]), [['st/keep', 'bound', undefined], ['st/app', 'removed', 'gone']], 'kept, flagged')
+    assert.deepEqual(await f.s.sessionsOf('st/app'), [], 'a removed project lists no sessions')
+
+    // the name made anew, by another session's own call (a project.create makes the catalog list again)
+    lfs.projects['st/app'] = '2026-12-11T11:00:00.000Z'
+    await f.s.noteCall(receipt(['project', 'create', 'st/app'], { sessionId: 'other', at: t0 + 2_000 }))
+    const renamed = (await f.s.projectsView('root')).projects
+    assert.deepEqual(renamed.map((p) => [p.project, p.state, p.reason]), [['st/keep', 'bound', undefined], ['st/app', 'removed', 'renamed']], 'the name names another project now')
+    assert.deepEqual((await f.s.sessionsOf('st/app')).map((r) => [r.session, r.created]), [['other', '2026-12-11T11:00:00.000Z']], 'the old session is not listed on the new project')
+    assert.equal((await f.s.defaultProject('root')).project, 'st/keep', 'the picker starts on a project still there')
+
+    // root calls the new project: a new row; the old one stays removed
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/a'], { at: t0 + 3_000 }))
+    const both = (await f.s.projectsView('root')).projects
+    assert.deepEqual(both.map((p) => [p.project, p.created, p.state, p.branch]), [
+      ['st/app', '2026-12-11T11:00:00.000Z', 'bound', null],
+      ['st/keep', '2026-12-01T00:00:00.000Z', 'bound', null],
+      ['st/app', '2026-12-01T00:00:00.000Z', 'removed', 'task'],
+    ])
+    assert.deepEqual((await f.s.sessionsOf('st/app')).map((r) => r.session), ['root', 'other'], 'newest call first')
+    // a binding call never claims the project: no dsh.project.<uuid> Branch
+    assert.deepEqual(forked, [])
+    assert.equal(f.saved().rows.length, 4)
+  } finally { await f.close() }
+})
+
+test('the sessions.list op lists a project\'s sessions from the table: only rows naming the live project, newest call first', async () => {
+  const lfs = projectsLfs()
+  const f = await fixture({ lfs })
+  try {
+    const t0 = Date.parse('2026-12-11T10:00:00Z')
+    await f.s.noteCall(receipt(['file', 'write', 'st/app', 'dsh.a', '/a'], { sessionId: 'a', at: t0 }))
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/a'], { sessionId: 'b', at: t0 + 1_000 }))
+    const ops = {}
+    const ctx = {
+      layerfs: { state: f.ctx.layerfs.state, home: f.ctx.layerfs.home, lfs, emit() {}, outputs: '/o', agentCli: () => '/x', agentSdk: () => '/y', checkpoints: 'turn' },
+      layerfsSessions: f.s,
+      layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
+      plugin() {}, on() {}, effect() {},
+      inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },
+      // DSH's stock store has each session's log; the loaded sessions carry their titles
+      get: (name) => name === 'layerfsRecords' ? f.records
+        : name === 'sessionPersistence' ? { stat: async (id) => ({ header: { id, createdAt: 1 } }) }
+        : name === 'sessions' ? { get: (id) => ({ id, seq: 1, snapshotEvents: () => [{ type: 'session/title', data: { title: `T ${id}` } }] }) }
+        : undefined,
+      logger: () => ({ warn() {}, info() {} }),
+      workspaceRegistry: { archivedSessionIds: [] },
+    }
+    S.applySessionsIndex(ctx)
+    const { sessions } = await ops['sessions.list']({ project: 'st/app', localOnly: true })
+    assert.deepEqual(sessions.map((r) => [r.sessionId, r.title, r.branch, r.updatedAt]), [['b', 'T b', null, t0 + 1_000], ['a', 'T a', 'dsh.a', t0]])
+    lfs.projects['st/app'] = '2026-12-11T11:00:00.000Z'
+    f.records.catalog.forgetLive()
+    assert.deepEqual((await ops['sessions.list']({ project: 'st/app' })).sessions, [], 'the name made anew: none of them')
   } finally { await f.close() }
 })
 
@@ -211,8 +356,7 @@ test('a turn\'s checkpoint records every Branch it wrote with its head; restore 
     assert.equal(heads['st/b task'], hex('c'), 'the original Branch never moves')
     const last = f.s.checkpoints('root').at(-1)
     assert.equal(last.kind, 'restore'); assert.deepEqual(last.entries.map((e) => e.branch), ['task.r1'])
-    const b = (await f.s.projectsOf('root')).projects.find((p) => p.project === 'st/b')
-    assert.equal(b.branches.at(-1), 'task.r1')
+    assert.equal(f.s.table.of('root').find((r) => r.project === 'st/b').branch, 'task.r1', 'the restored Branch is the row\'s')
     // again: the newest checkpoint at that head is the restore's own (task.r1, same files);
     // the name is the next generation of the Branch, never a stacked suffix
     await f.s.restore('root', hex('b'))
@@ -222,6 +366,32 @@ test('a turn\'s checkpoint records every Branch it wrote with its head; restore 
     assert.deepEqual(forks.slice(-2).map((x) => x[1]), ['feat.r1', 'task.r3'])
     await assert.rejects(f.s.restore('root', hex('f')), (e) => e.code === 'NotFound')
     assert.equal(S.B.restoreName('task.r2', ['task', 'task.r1', 'task.r2']), 'task.r3')
+  } finally { await f.close() }
+})
+
+test('a checkpoint knows its projects by creation time: restore is refused once the project is gone or its name names another', async () => {
+  const forks = []
+  const lfs = projectsLfs({ 'st/a': '2026-12-01T00:00:00.000Z' }, {
+    branch: {
+      get: async () => ({ commit: hex('a') }),
+      fork: async (project, branch, from, options) => { forks.push([project, branch, from, options?.at]); return { commit: options?.at } },
+    },
+    commit: { diff: async () => ({ items: [{ path: '/x', type: 'file' }] }) },
+  })
+  const f = await fixture({ lfs })
+  try {
+    f.live.set('root', { id: 'root', seq: 3, header: { id: 'root' }, snapshotEvents: () => [{ type: 'turn/start', data: { turn: 1 } }, { type: 'turn/end', data: { turn: 1 } }] })
+    await f.s.noteCall(receipt(['file', 'write', 'st/a', 'feat', '/x']))
+    const one = await f.s.checkpointTurn('root', 1)
+    assert.deepEqual(one.entries.map((e) => [e.project, e.branch, e.created]), [['st/a', 'feat', '2026-12-01T00:00:00.000Z']])
+    lfs.projects['st/a'] = '2026-12-11T11:00:00.000Z'
+    await assert.rejects(f.s.restore('root', hex('a')), (e) => e.code === 'ProjectIdentityChanged')
+    delete lfs.projects['st/a']
+    await assert.rejects(f.s.restore('root', hex('a')), (e) => e.code === 'NotFound')
+    assert.deepEqual(forks, [], 'nothing forked')
+    lfs.projects['st/a'] = '2026-12-01T00:00:00.000Z'
+    await f.s.restore('root', hex('a'))
+    assert.deepEqual(forks, [['st/a', 'feat.r1', 'feat', hex('a')]], 'the same project again: restored')
   } finally { await f.close() }
 })
 
@@ -260,7 +430,7 @@ test('every session\'s bash gets the LayerFS CLI, SDK, caller and tag, bound or 
   } finally { await f.close() }
 })
 
-test('an earlier build\'s project session opens bound to its project with its dsh Branches; its checkpoints read as one entry each', async () => {
+test('an earlier build\'s project session gets its row on its newest dsh Branch; its checkpoints read as one entry each', async () => {
   const state = S.initialState()
   state.sessions.old = { sessionId: 'old', kind: 'project', project: 'st/app', anchor: '/a', scratch: '/s', branch: S.branchOf('old', 1), restores: 1, state: 'closed', createdAt: 5, updatedAt: 6 }
   state.checkpoints.old = [
@@ -271,9 +441,9 @@ test('an earlier build\'s project session opens bound to its project with its ds
   const forks = []
   const f = await fixture({ state, lfs: { branch: { fork: async (project, branch, from, options) => { forks.push([branch, from, options?.at]); return { commit: options?.at } } } } })
   try {
-    const record = await f.s.projectsOf('old')
-    assert.deepEqual(record.projects.map((p) => [p.project, p.branches, p.mentioned, p.first]), [['st/app', [S.branchOf('old'), S.branchOf('old', 1)], false, 'r-base']])
-    assert.ok(f.records.readProjects('old'), 'the migrated record is written')
+    await f.s.ready()
+    assert.deepEqual(f.s.table.of('old').map((r) => [r.project, r.branch, r.created, r.removed]), [['st/app', S.branchOf('old', 1), null, undefined]], 'nothing listed: the creation time is unknown')
+    assert.equal(f.saved().rows.length, 1, 'the row is saved')
     const checkpoints = f.s.checkpoints('old')
     assert.deepEqual(checkpoints.map((c) => c.entries), [
       [{ project: 'st/app', branch: S.branchOf('old'), head: hex('0'), receipt: 'r-base' }],
@@ -284,38 +454,70 @@ test('an earlier build\'s project session opens bound to its project with its ds
     const view = await f.s.view('old')
     assert.equal(view.binding.project, 'st/app'); assert.equal(view.binding.branch, S.branchOf('old', 1)); assert.equal(view.binding.branchKind, 'restore')
     assert.deepEqual(f.state().sessions.old, state.sessions.old, 'the old binding is left as it was')
-    // a rebuild from receipts never drops the migrated project
-    const rebuilt = await f.s.rebuild('old')
-    assert.deepEqual(rebuilt.projects.map((p) => p.project), ['st/app'])
     // restoring an old checkpoint forks the next free generation of its Branch
     await f.s.restore('old', hex('1'))
     assert.deepEqual(forks, [[`${S.branchOf('old')}.r2`, S.branchOf('old'), hex('1')]], '.r1 is taken by the earlier restore')
+    assert.equal(f.s.table.of('old')[0].branch, `${S.branchOf('old')}.r2`, 'the restored Branch is the row\'s')
   } finally { await f.close() }
 })
 
-test('a rebuild merges receipts into the kept record and never drops a project; the call log rebuild reads LayerFS outcomes', async () => {
-  const f = await fixture()
+test('migration: every earlier projects.json becomes rows (same project, name reused, gone; mentions dropped), then the files go; idempotent', async () => {
+  const state = S.initialState()
+  state.sessions.legacy = { sessionId: 'legacy', kind: 'project', project: 'st/app', anchor: '/a', scratch: '/s', branch: S.branchOf('legacy'), state: 'closed', createdAt: Date.parse('2026-12-05T00:00:00Z'), updatedAt: Date.parse('2026-12-05T01:00:00Z') }
+  const lfs = projectsLfs({ 'st/app': '2026-12-01T00:00:00.000Z', 'st/reused': '2026-12-10T00:00:00.000Z', 'down/x': undefined })
+  delete lfs.projects['down/x']
+  lfs.store.list = async () => ({ items: [{ store: 'st', state: 'ready' }, { store: 'down', state: 'broken', reason: 'unreachable' }] })
+  const forked = []
+  lfs.branch = { fork: async (project, branch) => { forked.push([project, branch]); return { commit: hex('a') } } }
+  const f = await fixture({ state, lfs })
   try {
-    // what collect does: record the receipt, then bind by it
-    const kept = receipt(['file', 'write', 'st/kept', 'b1', '/a'])
-    await f.records.recordInvocation(kept)
-    await f.s.noteCall(kept)
-    // a receipt kept in the sidecar but never applied (an older build's), and one of a subagent
-    await f.records.recordInvocation(receipt(['branch', 'fork', 'st/late', 'feat', 'main'], { sessionId: 'root' }))
-    f.s.noteParent('sub', 'root')
-    await f.records.recordInvocation(receipt(['file', 'write', 'st/sub', 'x', '/a'], { sessionId: 'sub' }))
-    // a record on disk that holds a project no receipt names and lost one they do (the cache is dropped so it is read)
-    f.records.writeProjects('root', { version: 1, sessionId: 'root', projects: [{ project: 'st/only-kept', branches: ['z'], first: null, at: new Date(1).toISOString(), mentioned: false, writes: 1 }] })
-    f.s.recordCache = undefined
-    const rebuilt = await f.s.rebuild('root')
-    assert.deepEqual(rebuilt.projects.map((p) => p.project), ['st/only-kept', 'st/kept', 'st/late', 'st/sub'])
-    assert.deepEqual(S.B.readRecord('root', f.records.readProjects('root')).projects.map((p) => p.project), ['st/only-kept', 'st/kept', 'st/late', 'st/sub'])
-
-    const ok = S.receiptOfLine({ at: 5, argv: ['file', 'write', 'st/a', 'b', '/x'], caller: 'dsh_root', tag: 'call-1:abc', outcome: 'ok' })
-    assert.equal(ok.outcome, 'success'); assert.equal(ok.id, 'abc'); assert.equal(ok.origin, 'tool'); assert.equal(ok.project, 'st/a')
-    assert.equal(S.receiptOfLine({ at: 5, argv: ['file', 'read', 'st/a'], tag: 'call-1:x', outcome: 'Unknown' }).outcome, 'unknown')
-    assert.equal(S.receiptOfLine({ at: 5, argv: ['file', 'read', 'st/a'], tag: 'call-1:y', outcome: 'NotFound' }).outcome, 'refusal')
-    assert.equal(S.receiptOfLine({ at: 5, argv: ['branch', 'get', 'st/a', 'main'], tag: 'host.view:z', outcome: 'ok' }).origin, 'host')
+    const old = (id, record) => {
+      mkdirSync(join(f.plugin, 'sessions', id), { recursive: true })
+      writeFileSync(join(f.plugin, 'sessions', id, 'projects.json'), JSON.stringify({ version: 1, sessionId: id, ...record }))
+      writeFileSync(join(f.plugin, 'sessions', id, 'projects.json.lock'), '')
+    }
+    const entry = (project, at, extra = {}) => ({ project, branches: [], first: 'r1', at, mentioned: false, writes: 0, ...extra })
+    old('s1', {
+      projects: [
+        entry('st/app', '2026-12-02T00:00:00.000Z', { branches: ['dsh.s1', 'dsh.s1.r1'], writes: 3, last: '2026-12-09T00:00:00.000Z' }),
+        entry('st/reused', '2026-12-03T00:00:00.000Z', { branches: ['feat'] }),
+        entry('st/gone', '2026-12-03T00:00:00.000Z'),
+        entry('down/x', '2026-12-03T00:00:00.000Z'),
+        entry('st/said', '2026-12-03T00:00:00.000Z', { mentioned: true, first: null }),
+      ],
+      workspaces: { 'box:w': { project: 'st/app', branch: 'dsh.s1' } },
+    })
+    old('s2', { projects: [entry('st/app', '2026-12-04T00:00:00.000Z')], forkOf: 's1' })
+    await f.s.ready()
+    const rows = (id) => f.s.table.of(id).map((r) => [r.project, r.created, r.branch, r.removed ?? null])
+    assert.deepEqual(rows('s1').sort((a, b) => a[0].localeCompare(b[0])), [
+      ['down/x', null, null, null],
+      ['st/app', '2026-12-01T00:00:00.000Z', 'dsh.s1.r1', null],
+      ['st/gone', null, null, 'gone'],
+      ['st/reused', null, 'feat', 'renamed'],
+    ], 'created before first use: the same project; created after: the name was reused; not listed: gone; a Store down: unknown; a mention: no row')
+    assert.equal(f.s.table.of('s1').find((r) => r.project === 'st/app').last, '2026-12-09T00:00:00.000Z', 'the latest call time is kept')
+    assert.deepEqual(rows('s2'), [['st/app', '2026-12-01T00:00:00.000Z', null, null]])
+    assert.deepEqual(rows('legacy'), [['st/app', '2026-12-01T00:00:00.000Z', S.branchOf('legacy'), null]], 'a legacy project session gets its row')
+    assert.equal(f.state().forks.s2, 's1')
+    assert.deepEqual(f.state().mounts['box:w'], { project: 'st/app', branch: 'dsh.s1' })
+    for (const id of ['s1', 's2']) {
+      assert.equal(existsSync(join(f.plugin, 'sessions', id, 'projects.json')), false, `${id}: the old file is gone`)
+      assert.equal(existsSync(join(f.plugin, 'sessions', id, 'projects.json.lock')), false)
+    }
+    // the views: removed rows are flagged, and a project's sessions skip them
+    const view = (await f.s.projectsView('s1')).projects
+    assert.deepEqual(view.filter((p) => p.state === 'removed').map((p) => [p.project, p.reason]).sort(), [['st/gone', 'gone'], ['st/reused', 'renamed']])
+    assert.deepEqual(await f.s.sessionsOf('st/reused'), [])
+    assert.deepEqual((await f.s.sessionsOf('st/app')).map((r) => r.session).sort(), ['legacy', 's1', 's2'])
+    // again (a restart): nothing new
+    const count = f.saved().rows.length
+    assert.deepEqual(await f.s.migrateBindings(), { rows: 0, files: 0 })
+    assert.equal(f.saved().rows.length, count)
+    assert.deepEqual(forked, [], 'no dsh.project.<uuid> Branch is made')
+    // a call on the reused name now binds the new project: a new row beside the removed one
+    await f.s.noteCall(receipt(['file', 'read', 'st/reused', 'main', '/a'], { sessionId: 's1', at: Date.parse('2026-12-11T12:00:00Z') }))
+    assert.deepEqual(rows('s1').filter((r) => r[0] === 'st/reused'), [['st/reused', '2026-12-10T00:00:00.000Z', null, null], ['st/reused', null, 'feat', 'renamed']])
   } finally { await f.close() }
 })
 
@@ -353,45 +555,15 @@ test('sessions an earlier build took out of DSH\'s workspace list go back to the
   } finally { await f.close() }
 })
 
-test('a project keeps the session\'s latest call time, saved once a minute; the project\'s session list is ordered by it', () => {
-  const r = (at, argv = ['file', 'read', 'st/app', 'main', '/a']) => ({ id: `t${at}`, origin: 'tool', sessionId: 'root', project: argv[2], operation: `${argv[0]}.${argv[1]}`, outcome: 'success', argv, at })
-  const record = S.B.emptyRecord('root')
-  const t0 = Date.parse('2026-12-11T10:00:00Z')
-  assert.equal(S.B.applyReceipt(record, r(t0)).changed, true)
-  assert.equal(record.projects[0].last, new Date(t0).toISOString())
-  assert.equal(S.B.applyReceipt(record, r(t0 + 10_000)).changed, false, 'a call within the minute is not a change')
-  assert.equal(record.projects[0].last, new Date(t0 + 10_000).toISOString(), 'but the time moves')
-  assert.equal(S.B.applyReceipt(record, r(t0 + 5_000)).changed, false, 'an older receipt never moves it back')
-  assert.equal(record.projects[0].last, new Date(t0 + 10_000).toISOString())
-  assert.equal(S.B.applyReceipt(record, r(t0 + 70_000)).changed, true, 'a minute later it is saved')
-  assert.equal(record.projects[0].at, new Date(t0).toISOString(), 'first use stays')
-  const back = S.B.readRecord('root', JSON.parse(JSON.stringify(record)))
-  assert.equal(back.projects[0].last, new Date(t0 + 70_000).toISOString(), 'it survives a read from disk')
-  const merged = S.B.mergeRecords(back, { ...S.B.emptyRecord('root'), projects: [{ ...back.projects[0], last: new Date(t0 + 90_000).toISOString() }] })
-  assert.equal(merged.projects[0].last, new Date(t0 + 90_000).toISOString(), 'a merge keeps the later one')
-})
-
-test('noteCall: a call within the minute moves the session\'s latest call time in memory, without a save; the pages still hear of it', async () => {
-  const f = await fixture()
-  try {
-    const t0 = Date.parse('2026-12-11T10:00:00Z')
-    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/a'], { at: t0 }))
-    const saved = JSON.stringify(f.records.readProjects('root'))
-    const events = f.events.length
-    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/b'], { at: t0 + 10_000 }))
-    assert.equal((await f.s.projectsOf('root')).projects[0].last, new Date(t0 + 10_000).toISOString(), 'the list orders by the latest call')
-    assert.equal(JSON.stringify(f.records.readProjects('root')), saved, 'not written to disk')
-    await new Promise((resolve) => setTimeout(resolve, 700))
-    assert.equal(f.events.filter((e) => e.type === 'layerfs-session' && e.data?.projects).length - f.events.slice(0, events).filter((e) => e.type === 'layerfs-session' && e.data?.projects).length, 1, 'one coalesced event')
-  } finally { await f.close() }
-})
-
-test('any session can be deleted: one bound by use loses its records here; its project and Branches are not touched', async () => {
+test('any session can be deleted: its rows go and its projects\' pages hear of it; its project and Branches are not touched', async () => {
   const f = await fixture()
   try {
     await f.s.noteCall(receipt(['file', 'write', 'st/app', 'task', '/a']))
-    assert.ok(existsSync(join(f.dir, 'plugin', 'sessions', 'root', 'projects.json')), 'bound, recorded')
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/a'], { sessionId: 'kept' }))
+    assert.deepEqual(f.saved().rows.map((r) => r.session).sort(), ['kept', 'root'], 'bound, recorded')
     assert.deepEqual(await f.s.deleteConversation('root'), ['root'])
+    assert.deepEqual(f.s.table.of('root'), [])
+    assert.deepEqual(f.saved().rows.map((r) => r.session), ['kept'], 'its rows are gone, others stay')
     assert.equal(existsSync(join(f.dir, 'plugin', 'sessions', 'root')), false, 'its records are gone')
     assert.ok(f.events.some((e) => e.type === 'layerfs-session' && e.data?.sessionId === 'root' && e.data?.deleted), 'the pages hear of it')
     assert.ok(f.events.some((e) => e.type === 'layerfs-workspaces-changed' && e.data?.project === 'st/app'), 'its project\'s pages too')

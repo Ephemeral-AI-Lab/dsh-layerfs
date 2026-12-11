@@ -2,9 +2,10 @@
  * The plugin's own records of project sessions, keyed by session id
  * (docs/specs/stock-session-logs.md §3, §5): which project owns each session
  * (`index.json`, with deletion records), the project catalog, and each
- * session's `binding.json` (annotations and checkpoints), `calls.jsonl`
- * (receipts) and `projects.json` (the projects it is bound to by use,
- * docs/specs/sessions-bind-by-use.md §2.2) in `<state>/sessions/<id>/`.
+ * session's `binding.json` (annotations and checkpoints) and `calls.jsonl`
+ * (receipts) in `<state>/sessions/<id>/`. Which projects a session is bound to
+ * is the bindings table (`<state>/bindings.json`, bindings.ts); an earlier
+ * build's per-session `projects.json` is only read once, to migrate it.
  * Receipts and checkpoints are kept for every session, owned by a project or
  * not; the owner index is the session store's (a legacy project session's).
  *
@@ -52,8 +53,8 @@ export const INDEX_FILE = 'index.json'
  */
 const RECEIPTS_FILE = 'calls.jsonl'
 const SIDECAR_FILE = 'binding.json'
-/** The projects a session is bound to (bindings.ts), in its root's folder. */
-const PROJECTS_FILE = 'projects.json'
+/** An earlier build's per-session projects record (read once by the bindings migration, then removed). */
+const OLD_PROJECTS_FILE = 'projects.json'
 /** Receipts bytes retained per session; past this the oldest lines are dropped. */
 const RECEIPT_BYTE_BUDGET = 32 * 1024 * 1024
 /** First line of a compacted receipts file; it is not a receipt. */
@@ -315,7 +316,7 @@ export class LayerfsRecords extends Service {
     const owner = this.index.sessions[id]
     if (!owner) return undefined
     const expected = owner.identity.id
-    const row = await this.catalog.resolve(owner.project, { claim: false }).catch((error: any) => {
+    const row = await this.catalog.resolve(owner.project).catch((error: any) => {
       if (error?.code === 'ProjectIdentityChanged') throw new CliError('ProjectIdentityChanged', 'The project identity changed. Conversation history was retained and execution is blocked.')
       throw error
     })
@@ -772,23 +773,24 @@ export class LayerfsRecords extends Service {
     })
   }
 
-  // -------------------------------------------------------- projects by use
+  // ------------------------------------------- an earlier build's projects records
 
-  /** `<state>/sessions/<id>/projects.json`: the projects a root session is bound to (bindings.ts); undefined when none was written. */
-  readProjects(id: string): unknown {
-    const path = join(dirname(this.sidecarFile(id)), PROJECTS_FILE)
-    try { return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined } catch { return undefined }
-  }
-  /** Replace a root session's projects record, atomically, under the session folder's lock. */
-  writeProjects(id: string, value: unknown): void {
-    const path = join(dirname(this.sidecarFile(id)), PROJECTS_FILE)
-    withFileLock(`${path}.lock`, () => atomicJson(path, value))
-  }
-  /** The session folders holding a projects record (the sessions bound to any project). */
-  projectSessionIds(): string[] {
+  /** The session folders still holding an earlier build's `projects.json` (the bindings migration reads them once). */
+  oldProjectsIds(): string[] {
     const home = this.projectHome
     let names: string[]
     try { names = readdirSync(home) } catch { return [] }
-    return names.filter((name) => SESSION_DIR.test(name) && existsSync(join(home, name, PROJECTS_FILE)))
+    return names.filter((name) => SESSION_DIR.test(name) && existsSync(join(home, name, OLD_PROJECTS_FILE)))
+  }
+  /** `<state>/sessions/<id>/projects.json` as stored; undefined when missing or unreadable. */
+  readOldProjects(id: string): unknown {
+    const path = join(dirname(this.sidecarFile(id)), OLD_PROJECTS_FILE)
+    try { return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined } catch { return undefined }
+  }
+  /** Remove a migrated `projects.json` (and the lock file beside it). */
+  removeOldProjects(id: string): void {
+    const path = join(dirname(this.sidecarFile(id)), OLD_PROJECTS_FILE)
+    rmSync(path, { force: true })
+    rmSync(`${path}.lock`, { force: true })
   }
 }

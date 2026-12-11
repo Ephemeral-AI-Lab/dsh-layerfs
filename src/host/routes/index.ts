@@ -72,7 +72,7 @@ export function apply(ctx: Context): void {
       const catalog = new SessionRecords(ctx).catalog
       if (!catalog) throw new Error('Project identity service is unavailable')
       // A read or project action checks the identity; it never claims an unclaimed project.
-      return catalog.assert(project, projectId, { claim: false })
+      return catalog.assert(project, projectId)
     },
     projectRemoving: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.closeProject(project) },
     projectRemoved: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.forgetProject(project) },

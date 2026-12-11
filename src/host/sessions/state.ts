@@ -3,14 +3,16 @@
  *
  *   projects[key]     a LayerFS project this DSH knows (the session store syncs its stored conversations)
  *   sessions[id]      a project session's binding from before bind by use (legacy, read-only:
- *                     migrated into `<state>/sessions/<id>/projects.json`, and the session store's owner)
+ *                     migrated into the bindings table, and the session store's owner)
  *   checkpoints[id]   pre-layout-4 checkpoint lists (legacy)
  *   mirror[id]        how much of the session log the LayerFS session store holds
  *   parents[id]       a subagent's parent session (its calls bind to the root it leads to)
+ *   forks[id]         the session a fork was cut from (a DSH fork, or `checkpoints.branch`)
+ *   mounts[handle]    the project and Branch a session's `workspace mount` put there (a `workspace commit` writes it)
  *
  * Which projects a session is bound to is not here: it is derived from the
- * session's own calls (docs/specs/sessions-bind-by-use.md §2) and kept in
- * `<state>/sessions/<root>/projects.json` (bindings.ts).
+ * session's own calls (docs/specs/sessions-bind-by-use.md §2) and kept in the
+ * bindings table `<state>/bindings.json` (bindings.ts).
  */
 
 import type { SessionFailure } from '../../shared/pg-failure.ts'
@@ -67,6 +69,8 @@ export interface CheckpointEntry {
   readonly receipt?: string
   /** Files that differ from the Branch's previous recorded head (1 when unknown). */
   readonly changed?: number
+  /** The project's creation time when the entry was recorded (`created_at`): a restore refuses a project of that name created at another time. */
+  readonly created?: string | null
   readonly error?: { readonly code: string, readonly message: string }
 }
 
@@ -137,6 +141,10 @@ export interface SessionsState {
   mirror: Record<string, Mirror>
   /** A subagent's parent session, recorded when it is first seen (its header names it). */
   parents?: Record<string, string>
+  /** The session a fork was cut from. */
+  forks?: Record<string, string>
+  /** Workspace handle -> the project and Branch a session's call mounted there. */
+  mounts?: Record<string, { project: string, branch: string }>
 }
 
 export const initialState = (): SessionsState => ({ version: 1, projects: {}, sessions: {}, checkpoints: {}, mirror: {}, parents: {} })

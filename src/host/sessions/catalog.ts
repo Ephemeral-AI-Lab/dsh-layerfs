@@ -2,14 +2,21 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CliError, pages, type Lfs } from '../layerfs/cli.ts'
+import type { LiveProjects } from './bindings.ts'
 
 /**
- * A project's permanent identity: a UUID this plugin mints and keeps inside the
- * project itself, as the branch `dsh.project.<uuid>` (docs/specs/project-sessions.md,
- * "Project identity"). LayerFS has no project id, and its `store stats` reports no
- * Store identity, so the branch is the identity: it travels with the project's
- * history (Store move, push/pull, backup and restore), while a project recreated
- * under the same name has none or another one.
+ * The projects this home knows, and their identities.
+ *
+ * Sessions bound by use know a project by its name and the creation time LayerFS
+ * lists for it ({@link ProjectCatalog.liveProjects}: `project list`'s
+ * `created_at`, kept until LayerFS's call log shows a project or Store change),
+ * docs/specs/sessions-bind-by-use.md §2.
+ *
+ * Legacy project sessions (before bind by use) carry a UUID an earlier build
+ * minted inside the project, the branch `dsh.project.<uuid>`
+ * (docs/specs/project-sessions.md, "Project identity"). This build only reads
+ * those markers (the session store's owners, `sessions.list {projectId}`, the
+ * routes' identity check); it never writes one.
  */
 export interface ProjectIdentity {
   /** The UUID. */
@@ -36,14 +43,14 @@ export const identityHash = (value: unknown): string => createHash('sha256').upd
 
 export const PROJECT_BRANCH_PREFIX = 'dsh.project.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-/** Rows of a project nobody has claimed yet carry this id until a conversation attaches. */
+/** Rows of a project that carries no UUID marker carry this id. */
 export const UNCLAIMED = 'unclaimed:'
 
 export const identityBranch = (id: string): string => `${PROJECT_BRANCH_PREFIX}${id}`
 
 /**
- * The UUID among a project's branch names. Two installations claiming at once
- * can leave two identity branches; the smallest UUID wins everywhere, so they agree.
+ * The UUID among a project's branch names. Two installations of an earlier build
+ * claiming at once could leave two identity branches; the smallest UUID wins everywhere.
  */
 export function uuidOfBranches(names: readonly string[]): string | null {
   const ids = names.filter((name) => name.startsWith(PROJECT_BRANCH_PREFIX))
@@ -58,6 +65,17 @@ const viewOf = (info: any, project?: string): any => {
   const at = typeof info?.created_at === 'string' ? Date.parse(info.created_at) : NaN
   return { ...info, project: key, name: String(key).split('/')[1], kind: info?.engine ?? null, created: Number.isFinite(at) ? at : null }
 }
+/** A project row's creation time as LayerFS reports it: `created_at`, else the catalog's `created` ms. */
+export const createdText = (info: any): string | null =>
+  typeof info?.created_at === 'string' && info.created_at ? info.created_at
+    : typeof info?.created === 'number' && Number.isFinite(info.created) ? new Date(info.created).toISOString() : null
+/** A `project list` and a `store list` as the names and creation times of the live projects and the Stores reported down. */
+function liveOf(rows: readonly any[], stores: readonly any[]): LiveProjects {
+  return {
+    projects: new Map(rows.map((info) => [keyOf(info), createdText(info)])),
+    down: new Set(stores.filter((s) => typeof s?.state === 'string' && DOWN_STATES.has(s.state)).map((s) => String(s.store))),
+  }
+}
 /**
  * How long a remembered project LayerFS answered as removed (NotFound) is listed as removed without asking again: listings run on a
  * timer, and each would otherwise spend a failed project.get per removed project.
@@ -67,18 +85,17 @@ const GONE_MS = 10 * 60_000
 /**
  * How long a listing trusts that a live project has no identity branch before
  * reading its Branches again. Listings run on every open page's timer and each
- * unclaimed project costs a full `branch list`; a claim made here is remembered
- * at once, and a claim made through any client of this home writes a Branch
- * that LayerFS's call log shows ({@link ProjectCatalog.changed}), so only a
- * claim by another computer sharing the Store shows up this much later.
- * Reads that place or resolve a conversation never use this.
+ * unclaimed project costs a full `branch list`; a marker written through any
+ * client of this home is a Branch that LayerFS's call log shows
+ * ({@link ProjectCatalog.changed}), so only one written by another computer
+ * sharing the Store shows up this much later. Resolving reads never use this.
  */
 export const UNCLAIMED_MS = 30 * 60_000
 /**
  * How long a listing reports a live project whose identity read failed (its Store
  * is down or unreachable) as unavailable without reading it again: listings run on
  * every open page's timer, and a dead Store would otherwise spend a failed
- * `branch list` per project on each. Placing or resolving a conversation still reads.
+ * `branch list` per project on each. Resolving a conversation still reads.
  */
 const FAILING_MS = 60_000
 /**
@@ -125,6 +142,56 @@ export class ProjectCatalog {
 
   private readonly reading = new Map<string, Promise<string | null>>()
 
+  /** The last `project list` as names and creation times, with the Stores reported down; null until read or after a change. */
+  private live: LiveProjects | null = null
+  private liveRead: Promise<LiveProjects | null> | null = null
+  /** Moves on every {@link forgetLive}: a listing that started before it is not kept. */
+  private liveGeneration = 0
+
+  /** A project or Store changed (LayerFS's call log, a removal here): the next identity read lists the projects again. */
+  forgetLive(): void { this.live = null; this.liveRead = null; this.liveGeneration++ }
+
+  /**
+   * The projects LayerFS lists now, by name with their creation time
+   * (`created_at`), and the Stores it reports down (their projects may be
+   * missing from the list without being gone). One listing is shared by every
+   * caller and kept until {@link forgetLive}; `cached` answers only what is kept
+   * (no CLI call). Null when the listing failed.
+   */
+  liveProjects({ cached = false }: { cached?: boolean } = {}): Promise<LiveProjects | null> {
+    if (this.live || cached) return Promise.resolve(this.live)
+    if (!this.liveRead) {
+      const generation = this.liveGeneration
+      this.liveRead = (async () => {
+        try {
+          const rows = (await pages((paging) => this.lfs().project.list({ ...paging, detail: true }))).map((info) => viewOf(info))
+          const stores = await this.lfs().store.list({ detail: true }).then((answer: any) => answer?.items ?? [], () => [])
+          const live = liveOf(rows, stores)
+          if (generation === this.liveGeneration) this.live = live
+          return live
+        } catch { return null } finally { if (generation === this.liveGeneration) this.liveRead = null }
+      })()
+    }
+    return this.liveRead
+  }
+
+  /**
+   * The creation time of the live project at `project` (`created_at`): from the
+   * kept listing, else one `project get` (a project made since). Null when it
+   * cannot be read, undefined when LayerFS answers that there is none.
+   */
+  async createdOf(project: string): Promise<string | null | undefined> {
+    const live = await this.liveProjects()
+    if (live?.projects.has(project)) return live.projects.get(project) ?? null
+    try {
+      const created = createdText(await this.lfs().project.get(project, { detail: true }))
+      this.live?.projects.set(project, created)
+      return created
+    } catch (error: any) {
+      return error?.code === 'NotFound' || error?.code === 'NoSuchStore' ? undefined : null
+    }
+  }
+
   /**
    * Branches of these projects changed (LayerFS's call log, changes.ts), or of
    * any project (`null`): a listing reads their identity Branches again.
@@ -155,22 +222,6 @@ export class ProjectCatalog {
     return uuidOfBranches(branches.map((b: any) => String(b?.branch ?? b)))
   }
 
-  /**
-   * The project's UUID, minting it (forking `dsh.project.<uuid>` from main) when
-   * `claim` and the project has none. A lost race reads back the winner.
-   */
-  async identify(project: string, claim: boolean): Promise<string | null> {
-    const found = await this.uuidOf(project)
-    if (found || !claim) return found
-    const id = randomUUID()
-    try { await this.lfs().branch.fork(project, identityBranch(id), 'main') } catch (error) {
-      const winner = await this.readUuid(project).catch(() => null)
-      if (winner) return winner
-      throw error
-    }
-    return (await this.readUuid(project)) ?? id
-  }
-
   private observe(info: any, id: string): CatalogProject {
     const key = keyOf(info)
     const name = info.name ?? key.split('/')[1]
@@ -179,41 +230,39 @@ export class ProjectCatalog {
   }
 
   /**
-   * The live project at `project` with its UUID. `claim` (default) mints one for
-   * a project nobody has claimed; without it an unclaimed project is refused.
+   * The live project at `project` with the UUID an earlier build left on it.
+   * A project with none is refused `ProjectIdentityChanged`: no identity is ever minted.
    */
-  async resolve(project: string, { claim = true }: { claim?: boolean } = {}): Promise<CatalogProject> {
+  async resolve(project: string): Promise<CatalogProject> {
     const info = viewOf(await this.lfs().project.get(project, { detail: true }), project)
-    const id = await this.identify(project, claim)
+    const id = await this.uuidOf(project)
     if (!id) throw changed()
     return this.observe(info, id)
   }
 
   /**
    * The project at `project` must still be `expected`. An `unclaimed:` id from a
-   * listing names its address: reads (`claim` false, the default) accept the live
-   * project there as it is, unclaimed or claimed since, and never mint an identity;
-   * placing a conversation (`claim`) claims it, unless someone claimed it since.
+   * listing names its address: the live project there is accepted as it is
+   * (with the UUID it carries, if any). Read only.
    */
-  async assert(project: string, expected: string, { claim = false }: { claim?: boolean } = {}): Promise<CatalogProject> {
+  async assert(project: string, expected: string): Promise<CatalogProject> {
     if (expected.startsWith(UNCLAIMED)) {
       if (expected !== `${UNCLAIMED}${project}`) throw changed()
-      if (claim) return this.resolve(project)
       const info = viewOf(await this.lfs().project.get(project, { detail: true }), project)
       const id = await this.uuidOf(project)
       if (id) return this.observe(info, id)
       return { projectId: expected, key: project, name: info.name ?? project.split('/')[1], store: info.store ?? project.split('/')[0],
         kind: info.kind ?? null, machine: info.machine ?? null, created: info.created ?? null, lastSeen: Date.now() }
     }
-    const live = await this.resolve(project, { claim: false }).catch((error: any) => { throw error?.code === 'ProjectIdentityChanged' ? changed() : error })
+    const live = await this.resolve(project)
     if (live.projectId !== expected) throw changed()
     return live
   }
 
   /**
    * Every live project with its UUID, plus remembered projects that are gone,
-   * moved or replaced. Listing never claims: a project nobody has attached a
-   * conversation to is listed as `unclaimed:<store>/<project>`. A remembered
+   * moved or replaced. A project with no UUID marker is listed as
+   * `unclaimed:<store>/<project>`. A remembered
    * `(address, created)` pair reuses its UUID without reading branches again.
    */
   list(): Promise<CatalogProject[]> {
@@ -231,7 +280,9 @@ export class ProjectCatalog {
       return retained.map((row) => ({ ...row, catalogState: 'unavailable', catalogError: String(error?.message ?? error), storeState: null }))
     }
     // each Store's state from one `store list` (records), not one `store get` per Store; null when that read failed
+    const generation = this.liveGeneration
     const stores = await this.lfs().store.list({ detail: true })
+      .then((answer: any) => { if (generation === this.liveGeneration) this.live = liveOf(live, Array.isArray(answer?.items) ? answer.items : []); return answer })
       .then((answer: any) => new Map<string, { state: string | null, reason: string | null }>((Array.isArray(answer?.items) ? answer.items : []).map((s: any) => [String(s?.store), {
         state: typeof s?.state === 'string' ? s.state : null,
         reason: typeof s?.reason === 'string' ? s.reason : typeof s?.blocked_by?.reason === 'string' ? s.blocked_by.reason : null,

@@ -114,9 +114,11 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   - `layerfs/cli.ts` pinned-CLI SDK (`ctx.layerfs.lfs.<family>.<call>(...)`), port of Connect `host/cli`
   - `routes/` Connect's host HTTP API served as op `http` `{method,path,body}` -> `{status,body}`
   - `sessions/` binding by use (`bindings.ts`: a traced agent call that names `<store>/<project>`
-    and ends `success`/`unknown` binds it to the root session, with the Branches it wrote;
-    `projects.json` per root, rebuildable from receipts and the call log; mentions;
-    `session.projects`), per-Branch checkpoints (`entries`), the legacy migration (old project
+    and ends `success`/`unknown` binds it to the root session; one table `<state>/bindings.json`,
+    a row `{session, project, created, branch, last}` per root, project and project creation time
+    (a project is known by its `created_at`: a removed or re-made name shows `removed`);
+    `session.projects` and `sessions.list {project}` are its two filters; old per-root
+    `projects.json` files are converted at host start, then deleted), per-Branch checkpoints (`entries`), the legacy migration (old project
     sessions bind their `dsh.<id>` Branches; `unhide()` lists them in DSH's workspaces again),
     the `layerfs:cli` system-prompt note, LayerFS session store (mirror, discover, import, sync)
   - `sessions/record-store.ts` the `layerfsRecords` service: owners and deletion records in

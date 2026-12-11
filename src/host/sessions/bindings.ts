@@ -4,46 +4,58 @@
  * Every session is an ordinary DSH session. It is bound to each project its
  * own traced calls named and that completed with `success` or `unknown`; a
  * refusal binds nothing, a subagent's calls bind its root, and calls the host
- * makes for a session (`host.view`, `host.checkpoint`, …) never bind. The
- * record is derived from the receipts the plugin already keeps, so it can be
- * rebuilt from them (and from LayerFS's call log), and a rebuild never drops a
- * project the record already has.
+ * makes for a session (`host.view`, `host.checkpoint`, …) never bind.
  *
- * Pure: the file and event side is `LayerfsSessions` (service.ts); the record
- * itself sits in `<state>/sessions/<root>/projects.json` (record-store.ts).
+ * The bindings are one relation, kept once: the table `<state>/bindings.json`,
+ * one row per (root session, project, project creation time). Both directions
+ * are filters of it: a session's projects (`session.projects`) and a project's
+ * sessions (`sessions.list {project}`). A project is known by its name and the
+ * creation time LayerFS lists for it (`created_at`): a row whose project is gone,
+ * or whose name now belongs to a project created at another time, is *removed*.
+ *
+ * The rules here are pure; the table's file is {@link BindingTable}, and the
+ * events and live identity reads are `LayerfsSessions` (service.ts).
  */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { Checkpoint, CheckpointEntry } from './state.ts'
 
-/** One project a session is bound to (or only mentioned). The `session.projects` row. */
-export interface ProjectEntry {
+/** One row of the table: a root session used a project (the one of that name created at `created`). */
+export interface BindingRow {
+  /** The root session. */
+  session: string
   /** `<store>/<project>`. */
   project: string
-  /** Branches the session's callers wrote, newest last. */
-  branches: string[]
-  /** Receipt id of the first call that bound it; null for a mention or a migrated session without one. */
-  first: string | null
-  /** ISO time of first use (of the mention, while only mentioned). */
-  at: string
-  /** Named in the person's message but never used by a call. */
-  mentioned: boolean
-  /** The session's successful writing calls on it. */
-  writes: number
-  /** ISO time of the session's latest call on it (the project page lists its callers newest first). */
-  last?: string
-  /** LayerFS's reason when its Store or machine was last found unreachable (answers only, never stored). */
-  unreachable?: string
+  /** The project's creation time as `project list` reports it (`created_at`); null when it could not be read. */
+  created: string | null
+  /** The Branch the session last wrote there; null for read-only use. */
+  branch: string | null
+  /** ISO time of the session's latest call on it. */
+  last: string
+  /** Fixed when the migration found the name reused or the project gone (a removed row stays removed). */
+  removed?: RemovedReason
 }
 
-/** `<state>/sessions/<root>/projects.json`. */
-export interface ProjectsRecord {
+/** Why a row no longer names a live project: its name now names a project created at another time, or there is none. */
+export type RemovedReason = 'renamed' | 'gone'
+
+/** `<state>/bindings.json`. */
+export interface BindingsFile {
   version: 1
-  /** The root session. */
-  sessionId: string
-  projects: ProjectEntry[]
-  /** Workspace handle -> the project and Branch the session mounted there (a `workspace commit` writes that Branch). */
-  workspaces?: Record<string, { project: string, branch: string }>
-  /** The session this one was forked from (a DSH fork, or `checkpoints.branch`). */
-  forkOf?: string
+  rows: BindingRow[]
+}
+
+/** One `session.projects` row: a binding with what it names now. */
+export interface ProjectEntry {
+  project: string
+  created: string | null
+  branch: string | null
+  last: string
+  /** `removed`: the project is gone or its name names another project now (the picker greys it). */
+  state: 'bound' | 'removed'
+  reason?: RemovedReason
+  /** LayerFS's reason when its Store or machine was last found unreachable. */
+  unreachable?: string
 }
 
 /** The answer of `session.projects`. */
@@ -52,7 +64,142 @@ export interface SessionProjects {
   projects: ProjectEntry[]
 }
 
-export const emptyRecord = (sessionId: string): ProjectsRecord => ({ version: 1, sessionId, projects: [] })
+/** The projects LayerFS lists now (`<store>/<project>` -> `created_at`, null when not reported) and the Stores it reports down. */
+export interface LiveProjects {
+  projects: Map<string, string | null>
+  down: Set<string>
+}
+
+/** Workspace handle -> the project and Branch a session's call mounted there (a `workspace commit` writes that Branch). */
+export type Mounts = Record<string, { project: string, branch: string }>
+
+/** A call within this long of the row's latest call moves `last` in memory only (no disk write per call). */
+export const LAST_SAVE_MS = 60_000
+
+/** What a row names now: removed when fixed so, when its project is not listed (and its Store is not down), or when the name's creation time differs. Unknown (`live` null) keeps it bound. */
+export function identityOf(row: Pick<BindingRow, 'project' | 'created' | 'removed'>, live: LiveProjects | null): { state: 'bound' | 'removed', reason?: RemovedReason } {
+  if (row.removed) return { state: 'removed', reason: row.removed }
+  if (!live) return { state: 'bound' }
+  if (!live.projects.has(row.project)) return live.down.has(row.project.split('/')[0]!) ? { state: 'bound' } : { state: 'removed', reason: 'gone' }
+  const now = live.projects.get(row.project)
+  return row.created && now && row.created !== now ? { state: 'removed', reason: 'renamed' } : { state: 'bound' }
+}
+
+const time = (iso: string): number => Date.parse(iso) || 0
+/** Newest `last` first. */
+export const byLast = (a: Pick<BindingRow, 'last'>, b: Pick<BindingRow, 'last'>): number => time(b.last) - time(a.last)
+
+/** A row read from disk, checked; null when malformed. */
+function rowOf(raw: any): BindingRow | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.session !== 'string' || !raw.session || !isProjectName(raw.project)) return null
+  const last = typeof raw.last === 'string' && Number.isFinite(Date.parse(raw.last)) ? raw.last : new Date(0).toISOString()
+  return {
+    session: raw.session, project: raw.project,
+    created: typeof raw.created === 'string' && raw.created ? raw.created : null,
+    branch: typeof raw.branch === 'string' && raw.branch ? raw.branch : null,
+    last,
+    ...(raw.removed === 'renamed' || raw.removed === 'gone' ? { removed: raw.removed } : {}),
+  }
+}
+
+/** What one upsert did: `saved` wrote the file, `moved` changed only `last` in memory, `none` changed nothing. */
+export type Upserted = 'saved' | 'moved' | 'none'
+
+/**
+ * The bindings table, `<state>/bindings.json`: read once, kept in memory, and
+ * replaced atomically (a temporary file, then a rename) on each change worth
+ * saving. This host is its one writer. A save that fails keeps the rows in
+ * memory (`onError` hears of it); an empty `path` keeps them in memory only.
+ */
+export class BindingTable {
+  private data: BindingRow[] | undefined
+  constructor(readonly path: string, private readonly onError: (error: unknown) => void = () => {}) {}
+
+  /** Every row (shared: read, do not mutate). */
+  rows(): readonly BindingRow[] {
+    if (!this.data) {
+      let raw: any
+      try { raw = this.path && existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : undefined } catch { raw = undefined }
+      this.data = (Array.isArray(raw?.rows) ? raw.rows : []).map(rowOf).filter((r: BindingRow | null): r is BindingRow => !!r)
+    }
+    return this.data!
+  }
+
+  /** A session's rows, newest call first. */
+  of(session: string): BindingRow[] { return this.rows().filter((r) => r.session === session).sort(byLast) }
+
+  /** A project's rows (every creation time), newest call first. */
+  forProject(project: string): BindingRow[] { return this.rows().filter((r) => r.project === project).sort(byLast) }
+
+  /** The root sessions with a row. */
+  sessions(): string[] { return [...new Set(this.rows().map((r) => r.session))] }
+
+  save(): void {
+    if (!this.path) return
+    const file: BindingsFile = { version: 1, rows: [...this.rows()] }
+    try {
+      mkdirSync(dirname(this.path), { recursive: true })
+      const tmp = `${this.path}.${process.pid}.tmp`
+      writeFileSync(tmp, `${JSON.stringify(file, null, 1)}\n`, { mode: 0o600 })
+      renameSync(tmp, this.path)
+    } catch (error) { this.onError(error) }
+  }
+
+  /**
+   * The session used the project created at `created` (null: unknown) at `at`,
+   * writing `branch` (undefined: a read). Its row is found by (session, project,
+   * created); a row of unknown creation time takes a known one; a new creation
+   * time is a new row. A removed row is never reused.
+   */
+  upsert(session: string, project: string, created: string | null, options: { branch?: string, at: string }): Upserted {
+    const rows = this.rows() as BindingRow[]
+    const mine = rows.filter((r) => r.session === session && r.project === project && !r.removed)
+    const row = created !== null
+      ? mine.find((r) => r.created === created) ?? mine.find((r) => r.created === null)
+      : mine.sort(byLast)[0]
+    if (!row) {
+      rows.push({ session, project, created, branch: options.branch ?? null, last: options.at })
+      this.save()
+      return 'saved'
+    }
+    let save = false
+    if (row.created === null && created !== null) { row.created = created; save = true }
+    if (options.branch && row.branch !== options.branch) { row.branch = options.branch; save = true }
+    let moved = false
+    const was = time(row.last), now = time(options.at)
+    if (now > was) {
+      row.last = options.at
+      moved = true
+      if (now - was >= LAST_SAVE_MS) save = true
+    }
+    if (save) { this.save(); return 'saved' }
+    return moved ? 'moved' : 'none'
+  }
+
+  /** Add rows (the migration, a fork's copy) that are not there yet: same session, project and creation time. @returns how many were added. */
+  insert(rows: readonly BindingRow[]): number {
+    const all = this.rows() as BindingRow[]
+    let added = 0
+    for (const row of rows) {
+      if (all.some((r) => r.session === row.session && r.project === row.project && r.created === row.created && !!r.removed === !!row.removed)) continue
+      all.push({ ...row })
+      added++
+    }
+    if (added) this.save()
+    return added
+  }
+
+  /** Delete the rows of these sessions. @returns the deleted rows. */
+  removeSessions(ids: Iterable<string>): BindingRow[] {
+    const gone = new Set(ids)
+    const all = this.rows() as BindingRow[]
+    const removed = all.filter((r) => gone.has(r.session))
+    if (!removed.length) return []
+    this.data = all.filter((r) => !gone.has(r.session))
+    this.save()
+    return removed
+  }
+}
 
 /** A `<store>/<project>` name as LayerFS writes it. */
 const PROJECT = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/
@@ -140,7 +287,7 @@ export function mountedHandle(r: ReceiptLike): string | undefined {
  * new Branch, a `branch merge`'s target (`--into`, else its Branch) and a
  * `branch publish`'s `main`. Undefined for any other call.
  */
-export function writeTarget(r: ReceiptLike, workspaces: ProjectsRecord['workspaces'] = {}): { project: string, branch: string } | undefined {
+export function writeTarget(r: ReceiptLike, workspaces: Mounts = {}): { project: string, branch: string } | undefined {
   const operation = text(r.operation) ?? ''
   if (!WRITE_OPERATIONS.has(operation)) return undefined
   const { positional, options } = callWords(r.argv as string[] | undefined)
@@ -158,211 +305,12 @@ export function writeTarget(r: ReceiptLike, workspaces: ProjectsRecord['workspac
   return branch && !branch.startsWith('-') ? { project, branch } : undefined
 }
 
-const iso = (at: unknown): string => {
-  const ms = typeof at === 'number' && Number.isFinite(at) ? at : Date.now()
-  return new Date(ms).toISOString()
-}
-
-/** Put `branch` last (newest); whether the order changed. */
-function touchBranch(entry: ProjectEntry, branch: string): boolean {
-  if (entry.branches.at(-1) === branch) return false
-  entry.branches = [...entry.branches.filter((b) => b !== branch), branch]
-  return true
-}
-
-/** The entry for `project`, made (bound now, by `receipt`) when missing; a mentioned one becomes bound. */
-function boundEntry(record: ProjectsRecord, project: string, receipt: string | null, at: string): { entry: ProjectEntry, changed: boolean } {
-  let entry = record.projects.find((p) => p.project === project)
-  if (!entry) {
-    entry = { project, branches: [], first: receipt, at, mentioned: false, writes: 0 }
-    record.projects.push(entry)
-    return { entry, changed: true }
-  }
-  if (entry.mentioned) {
-    entry.mentioned = false
-    entry.first = receipt
-    entry.at = at
-    return { entry, changed: true }
-  }
-  return { entry, changed: false }
-}
-
-/** What one receipt did to a record. */
-export interface Applied {
-  changed: boolean
-  /** The Branch it wrote (a successful or uncertain write), for the turn's checkpoint. */
-  wrote?: { project: string, branch: string }
-}
-
-/**
- * Apply one receipt to a record (mutating it): bind its project, note the
- * Workspace a mount made, add the Branch a write wrote (newest last) and count
- * a successful write. Receipts that do not bind change nothing.
- */
-export function applyReceipt(record: ProjectsRecord, r: ReceiptLike): Applied {
-  const project = boundProject(r)
-  if (!project) return { changed: false }
-  const at = iso(r.at)
-  const id = text(r.id) ?? null
-  const bound = boundEntry(record, project, id, at)
-  let changed = bound.changed
-  // The latest call: saved when it moved by a minute or more (not one write per call).
-  const was = bound.entry.last ? Date.parse(bound.entry.last) : NaN
-  if (!(was >= Date.parse(at))) {
-    if (!Number.isFinite(was) || Date.parse(at) - was >= 60_000) changed = true
-    bound.entry.last = at
-  }
-  const operation = text(r.operation) ?? ''
-  if (operation === 'workspace.mount' && r.outcome === 'success') {
-    const handle = mountedHandle(r)
-    const branch = callWords(r.argv as string[] | undefined).positional[1]
-    if (handle && branch && !branch.startsWith('-')) {
-      const workspaces = record.workspaces ??= {}
-      const was = workspaces[handle]
-      if (was?.project !== project || was?.branch !== branch) { workspaces[handle] = { project, branch }; changed = true }
-    }
-  }
-  const target = writeTarget(r, record.workspaces)
-  if (!target) return { changed }
-  const own = target.project === project ? record.projects.find((p) => p.project === project)! : boundEntry(record, target.project, id, at).entry
-  if (touchBranch(own, target.branch)) changed = true
-  if (r.outcome === 'success') { own.writes += 1; changed = true }
-  return { changed, wrote: target }
-}
-
-/** Record a mention: a project named in the person's message that no call bound yet. */
-export function applyMention(record: ProjectsRecord, project: string, at = Date.now()): boolean {
-  if (!isProjectName(project) || record.projects.some((p) => p.project === project)) return false
-  record.projects.push({ project, branches: [], first: null, at: iso(at), mentioned: true, writes: 0 })
-  return true
-}
-
-/** Add a Branch the host made for the session (a restore, a branched fork) to its project, newest last. */
-export function applyBranch(record: ProjectsRecord, project: string, branch: string, at = Date.now()): boolean {
-  const { entry, changed } = boundEntry(record, project, null, iso(at))
-  return touchBranch(entry, branch) || changed
-}
-
-/** A record built from receipts alone, oldest call first. */
-export function rebuildRecord(sessionId: string, receipts: readonly ReceiptLike[]): ProjectsRecord {
-  const record = emptyRecord(sessionId)
-  const ordered = receipts.filter((r) => r && typeof r === 'object')
-    .map((r, i) => ({ r, i, at: typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : Number.POSITIVE_INFINITY }))
-    .sort((a, b) => a.at - b.at || a.i - b.i)
-  const seen = new Set<string>()
-  for (const { r } of ordered) {
-    const id = text(r.id)
-    if (id) { if (seen.has(id)) continue; seen.add(id) }
-    applyReceipt(record, r)
-  }
-  return record
-}
-
-/**
- * Merge a rebuilt record into the one kept: nothing kept is dropped, a project
- * only the rebuild found is added, Branches are united (the kept order first,
- * the rebuild's newer ones after), the larger write count and the earlier first
- * use win, and a mention the rebuild bound becomes bound.
- */
-export function mergeRecords(kept: ProjectsRecord, rebuilt: ProjectsRecord): ProjectsRecord {
-  const out: ProjectsRecord = structuredClone(kept)
-  for (const found of rebuilt.projects) {
-    const entry = out.projects.find((p) => p.project === found.project)
-    if (!entry) { out.projects.push(structuredClone(found)); continue }
-    if (entry.mentioned && !found.mentioned) { entry.mentioned = false; entry.first = found.first; entry.at = found.at }
-    else if (!found.mentioned && Date.parse(found.at) < Date.parse(entry.at)) { entry.at = found.at; entry.first = found.first ?? entry.first }
-    for (const branch of found.branches) if (!entry.branches.includes(branch)) entry.branches.push(branch)
-    entry.writes = Math.max(entry.writes, found.writes)
-    if (found.last && (!entry.last || Date.parse(found.last) > Date.parse(entry.last))) entry.last = found.last
-  }
-  if (rebuilt.workspaces) out.workspaces = { ...rebuilt.workspaces, ...(out.workspaces ?? {}) }
-  if (!out.forkOf && rebuilt.forkOf) out.forkOf = rebuilt.forkOf
-  return out
-}
-
-/** Whether two records say the same thing. */
-export const sameRecord = (a: ProjectsRecord | undefined, b: ProjectsRecord | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-
-/** A record read from disk, checked: anything malformed is dropped, never thrown. */
-export function readRecord(sessionId: string, value: unknown): ProjectsRecord {
-  const raw = value as any
-  const record = emptyRecord(sessionId)
-  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.projects)) return record
-  for (const p of raw.projects) {
-    if (!p || !isProjectName(p.project) || record.projects.some((e) => e.project === p.project)) continue
-    record.projects.push({
-      project: p.project,
-      branches: Array.isArray(p.branches) ? p.branches.filter((b: unknown): b is string => typeof b === 'string' && !!b) : [],
-      first: typeof p.first === 'string' && p.first ? p.first : null,
-      at: typeof p.at === 'string' && Number.isFinite(Date.parse(p.at)) ? p.at : new Date(0).toISOString(),
-      mentioned: p.mentioned === true,
-      writes: Number.isSafeInteger(p.writes) && p.writes > 0 ? p.writes : 0,
-      ...(typeof p.last === 'string' && Number.isFinite(Date.parse(p.last)) ? { last: p.last } : {}),
-    })
-  }
-  if (raw.workspaces && typeof raw.workspaces === 'object' && !Array.isArray(raw.workspaces)) {
-    const workspaces: NonNullable<ProjectsRecord['workspaces']> = {}
-    for (const [handle, w] of Object.entries(raw.workspaces as Record<string, any>)) if (isProjectName(w?.project) && typeof w?.branch === 'string' && w.branch) workspaces[handle] = { project: w.project, branch: w.branch }
-    if (Object.keys(workspaces).length) record.workspaces = workspaces
-  }
-  if (typeof raw.forkOf === 'string' && raw.forkOf) record.forkOf = raw.forkOf
-  return record
-}
-
-/** The rows `session.projects` answers: bound projects by first use, then mentioned ones by mention. */
-export function orderedProjects(record: ProjectsRecord): ProjectEntry[] {
-  const time = (p: ProjectEntry) => Date.parse(p.at) || 0
-  const bound = record.projects.filter((p) => !p.mentioned).sort((a, b) => time(a) - time(b))
-  const mentioned = record.projects.filter((p) => p.mentioned).sort((a, b) => time(a) - time(b))
-  return [...bound, ...mentioned].map((p) => ({ ...p, branches: [...p.branches] }))
-}
-
-/** The first bound project (the default active one), if any. */
-export const firstBound = (record: ProjectsRecord): ProjectEntry | undefined => orderedProjects(record).find((p) => !p.mentioned)
-
-/**
- * The `<store>/<project>` words a message names, in order, once each. Words
- * inside a longer path (`a/b/c`) or a URL are not project names.
- */
-export function mentionedNames(message: string): string[] {
-  const out: string[] = []
-  const pattern = /(^|[\s`'"(\[<,;@])([A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*)(?=$|[\s`'")\]>,;:!?]|\.(?:\s|$))/g
-  for (const match of message.matchAll(pattern)) {
-    const name = match[2]!.replace(/\.+$/, '')
-    if (isProjectName(name) && !out.includes(name)) out.push(name)
-  }
-  return out
-}
-
-// ------------------------------------------------------------ legacy sessions
-
-/** What a project session from before bind by use left: its binding (state.json) or owner, sidecar and checkpoints. */
-export interface LegacySession {
-  project: string
-  /** Its session Branch now (`dsh.<id>[.rN]`). */
-  branch?: string | null
-  /** Restore generations (`dsh.<id>.r1` … `.rN`). */
-  restores?: number
-  createdAt?: number
-  checkpoints?: readonly Checkpoint[]
-}
-
-/**
- * A legacy project session as a record: bound to its project, with its session
- * Branch and every restore Branch its checkpoints name, the current one last.
- */
-export function legacyRecord(sessionId: string, legacy: LegacySession): ProjectsRecord {
-  const record = emptyRecord(sessionId)
-  if (!isProjectName(legacy.project)) return record
-  const branches: string[] = []
-  const add = (b: unknown) => { if (typeof b === 'string' && b && !branches.includes(b)) branches.push(b) }
-  for (const c of legacy.checkpoints ?? []) if (!c.inherited) add(c.branch)
-  if (legacy.branch) { const at = branches.indexOf(legacy.branch); if (at >= 0) branches.splice(at, 1); branches.push(legacy.branch) }
-  const own = (legacy.checkpoints ?? []).filter((c) => !c.inherited)
-  const base = own.find((c) => c.kind === 'base')
-  const at = Number.isFinite(legacy.createdAt) && legacy.createdAt! > 0 ? legacy.createdAt! : own[0]?.at ?? Date.now()
-  record.projects.push({ project: legacy.project, branches, first: base?.receipt ?? null, at: iso(at), mentioned: false, writes: 0 })
-  return record
+/** The Workspace a successful `workspace mount` mounted, with its project and Branch. */
+export function mountOf(r: ReceiptLike, project: string): { handle: string, project: string, branch: string } | undefined {
+  if (text(r.operation) !== 'workspace.mount' || r.outcome !== 'success') return undefined
+  const handle = mountedHandle(r)
+  const branch = callWords(r.argv as string[] | undefined).positional[1]
+  return handle && branch && !branch.startsWith('-') ? { handle, project, branch } : undefined
 }
 
 /** A checkpoint with its `entries` (a legacy one-Branch checkpoint becomes one entry of `project`). */

@@ -115,10 +115,10 @@ try {
   assert.ok(sid, 'the turn ran in a session')
   const bound = await until('bound by use', async () => {
     const answer = await must('session.projects', { sessionId: sid })
-    return answer.projects.find((p) => p.project === project && !p.mentioned && p.branches.includes(task)) ?? null
+    return answer.projects.find((p) => p.project === project && p.state !== 'removed' && p.branch === task) ?? null
   })
   const branch = task
-  assert.deepEqual(bound.branches, [task], 'the Branch the session wrote')
+  assert.equal(bound.branch, task, 'the Branch the session wrote')
 
   step('session.trajectory joins the call to its LayerFS calls and the version it created')
   const answer = await until('receipts collected', async () => {
@@ -170,7 +170,7 @@ try {
   assert.ok(childDetail, 'the child\'s call reads in full')
 
   // A subagent's calls bind to its root: the root still lists the one project, the child adds no other.
-  assert.deepEqual((await must('session.projects', { sessionId: sid })).projects.filter((p) => !p.mentioned).map((p) => p.project), [project], 'the root lists the project once')
+  assert.deepEqual((await must('session.projects', { sessionId: sid })).projects.filter((p) => p.state !== 'removed').map((p) => p.project), [project], 'the root lists the project once')
 
   step('UI: the bound session\'s Trajectory tab is the LayerFS trajectory')
   await must('sessions.open', { sessionId: sid })

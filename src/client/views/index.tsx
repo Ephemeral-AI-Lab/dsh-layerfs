@@ -186,7 +186,7 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
   // Bindings come from the one store (`session-projects.ts`): a root with a
   // bound project enables LayerFS mode, a root with none disables it, and a
   // failed read keeps the last list (the store keeps it), so a blip does not
-  // flip the tabs. A mentioned project alone binds nothing.
+  // flip the tabs.
   const projects = sessionProjectsStore(api)
   /** A conversation's root session: a subagent's calls bind to its root. */
   const rootFor = (id: string) => rootOf(id, sessionsSource(ctx)?.getSnapshot()?.byId ?? {})

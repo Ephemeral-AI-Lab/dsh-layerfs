@@ -57,42 +57,77 @@ context names it and completes with `success` or `unknown`. The receipts that
 - Only calls through `$DSH_LAYERFS_CLI` or `$DSH_LAYERFS_SDK` are traced and so
   can bind. A bare `layerfs` from `PATH` carries no session caller and is
   refused by LayerFS for that reason, so it cannot change a project unseen.
-- Read and write both bind. The picker orders projects by first use (§3.2).
+- Read and write both bind. The picker orders projects by the session's
+  latest call, newest first (§3.2).
 
-A **mention** is weaker: a project named through `@` (§4) or found as
-`<store>/<project>` in the person's message is listed as *mentioned* until a
-call uses it. A mention never changes what the agent may do.
+Naming a project in a message binds nothing and lists nothing: only calls bind
+(mentions were dropped, owner 2026-12-11).
 
-### 2.2 The binding record
+### 2.2 The bindings table
 
-One record per root session, kept beside the receipts in
-`<state>/sessions/<id>/` (the DSH × LayerFS home):
+One table for every session, `<state>/bindings.json` in the plugin's state
+folder (the DSH × LayerFS home), written by this host alone and replaced
+atomically (a temporary file, then a rename). One row per root session,
+project and project creation time:
 
 ```jsonc
 {
-  "projects": [
-    { "project": "lab/layerfs", "first": "<receipt id>", "at": "<ts>",
-      "branches": ["fix12-src"], "mentioned": false },
-    { "project": "build/layerfs-target", "first": "…", "at": "…",
-      "branches": ["rtb"], "mentioned": false }
+  "version": 1,
+  "rows": [
+    { "session": "<root id>", "project": "lab/layerfs",
+      "created": "2026-12-01T09:00:00Z", "branch": "fix12-src", "last": "<ts>" },
+    { "session": "<root id>", "project": "build/layerfs-target",
+      "created": "2026-11-20T10:00:00Z", "branch": null, "last": "<ts>" }
   ]
 }
 ```
 
-- `branches`: Branches the session's callers wrote (a `file` write, a
-  `workspace commit`, a `branch fork`/`merge`/`publish` target), newest last.
-- The record is derived: it can be rebuilt from the receipts, and from
-  LayerFS's call log (`logs.list { by: "dsh_<root>_" }`) when receipts are
-  missing. A rebuild never removes a project the person can still see.
-- One read model serves every consumer (tab row, picker, Stats, Doctor): a
-  `session.projects` op plus a `layerfs-session` event carrying the session id,
-  coalesced to at most one per 500 ms (the store `session-ownership-ui.md`
-  asked for).
+- `created`: the project's creation time as `project list --detail` reports it
+  (`created_at`); null while it is unknown (filled by the next call that learns
+  it). The host lists the projects once and keeps that answer until LayerFS's
+  call log shows a project or Store change (a `project create/remove/rename`,
+  a Store removal, by any client), so a binding call costs no extra CLI call.
+- `branch`: the Branch the session last wrote there (a `file` write, a
+  `workspace commit`, a `branch fork`/`merge`/`publish` target, a restore);
+  null for read-only use. Earlier Branches stay in the checkpoints (§7).
+- `last`: the session's latest call on the project. A call that only moves
+  `last`, within a minute of the saved time, is not written to disk; the pages
+  still hear of it.
+- `removed` (only rows the migration could not match, §9): `renamed` or `gone`.
+- Both directions are filters of this one table: `session.projects {sessionId}`
+  answers that session's rows, newest `last` first; `sessions.list {project}`
+  answers the rows of that project whose `created` is the live project's,
+  newest `last` first. There are no per-session files and nothing to merge or
+  rebuild.
+- A traced agent call that binds (§2.1) upserts its row and sends
+  `layerfs-session {sessionId, projects: true}`, coalesced to at most one per
+  500 ms per root. Deleting a session deletes its rows (and tells its projects'
+  pages, `layerfs-workspaces-changed`).
+- One read model serves every consumer (tab row, picker, Stats, Doctor).
+
+### 2.2.1 A project is known by its creation time
+
+A project name can be removed and made again; the new project is another
+project. A row whose `created` differs from the live project's (`renamed`), or
+whose project LayerFS no longer lists while its Store is not reported down
+(`gone`), is **removed**:
+
+- `session.projects` still lists it, `state: "removed"` with its `reason`, so
+  the session keeps its history (greyed in the picker, §3.2);
+- `sessions.list {project}` leaves it out, so the new project never lists the
+  old project's sessions;
+- restoring a checkpoint whose entry wrote it is refused (`ProjectIdentityChanged`
+  or `NotFound`); a checkpoint entry records the project's `created`;
+- a call on the new project of that name adds a new row.
+
+Bound-by-use work never mints or claims a `dsh.project.<uuid>` identity Branch.
+The older paths that still read such markers (legacy project sessions, the
+session store archive) only read them.
 
 ### 2.3 Unknown and unreachable
 
-`session.projects` has three answers per session: bound projects, none, or
-unknown (the read failed). Unknown keeps the last answer on screen with a
+`session.projects` has three answers per session: its rows (bound or removed),
+none, or unknown (the read failed). Unknown keeps the last answer on screen with a
 visible Retry. A bound project whose Store or machine is unreachable stays
 listed, greyed, with LayerFS's reason; History and Stats show what was last read.
 
@@ -122,11 +157,13 @@ is bound:
 
 - The button shows the active project's colour dot, its `<store>/<project>`
   (ellipsised), its position (`1/3`) when there are several, and a chevron.
-- The default active project is the **first** one bound. The person's choice is
-  kept per session; it never follows later calls on its own.
-- The menu lists bound projects (dot, name, newest Branch, a check on the
-  active one), then mentioned projects below a divider; picking a mentioned one
-  only makes it active for viewing, it does not bind it.
+- The default active project is the one of the session's **newest call** that
+  is still there (the first row not removed). The person's choice is kept per
+  session; it never follows later calls on its own.
+- The menu lists the session's rows newest call first (dot, name, the Branch it
+  last wrote, a check on the active one); a removed row is greyed with its
+  reason ("this name now names another project", "no longer exists") and can
+  still be picked to read its history.
 - **Open project page** at the bottom opens the project's own page (§5).
 - One active project drives Files, History and the project half of Stats;
   switching it on one tab switches all three.
@@ -148,7 +185,7 @@ person names the project in the message. Optionally, LayerFS projects join the
 composer's `@` menu (`@lab/layerfs`) as a reference provider beside DSH's file
 and session references (the `dsh-session-reference` pattern). The reference
 adds the project's name, Store, machine and the skill pointer to the turn's
-context and records a mention (§2.1). If DSH's reference seam cannot take a
+context; it binds nothing until a call uses the project (§2.1). If DSH's reference seam cannot take a
 plugin provider, this waits for that seam; plain text naming works without it.
 
 ## 5. Projects outside a session
@@ -270,10 +307,18 @@ Bundle, skill and docs:
 
 ## 9. Migration
 
-- Existing project sessions keep their history. On first open after the
-  change, their `dsh.<session>` Branch (and any restore Branches) are entered
-  in the binding record as that project's Branches, and their checkpoints are
+- Existing project sessions keep their history. At host start each one with no
+  row gets one on its newest `dsh.<session>` Branch, and their checkpoints are
   converted to one-entry checkpoints. They then behave like any other session.
+- Every earlier per-session record `<state>/sessions/<root>/projects.json` is
+  converted into rows at host start (mentions dropped; the row's Branch is the
+  record's newest one), then deleted; there is no fallback reader. An entry
+  whose project was created at or before its first use is the same project
+  (that `created`); a project created after it means the name was reused
+  (`removed: renamed`); a project LayerFS no longer lists, its Store not down,
+  is `removed: gone`; when nothing can be listed `created` stays unknown. Its
+  fork source and Workspace mounts move to `state.json`. Running it again adds
+  nothing.
 - Sessions that were hidden from DSH's workspace list reappear there, under the
   workspace they were opened in (the Scratch workspace when none).
 - No Branch, Sandbox or Workspace is removed by the migration.
@@ -284,15 +329,18 @@ Bundle, skill and docs:
 2. The first successful call on `<store>/<project>` shows the picker with that
    project active and the project tabs, within one event.
 3. A refused call on a mistyped project binds nothing.
-4. A session that writes two projects lists both; the picker's default is the
-   first one bound; switching it changes Files, History and Stats together.
+4. A session that writes two projects lists both, newest call first; the
+   picker's default is the newest; switching it changes Files, History and
+   Stats together.
 5. A subagent's calls bind to its root session.
 6. A turn that wrote two Branches records one checkpoint with two entries;
    restoring it creates `<branch>.r<n>` for each and moves neither original.
 7. An old project session opens with its project and Branch bound and its
    checkpoints listed.
 8. With the Store unreachable, the bound project stays listed with the reason;
-   with `session.projects` failing, the last answer stays with Retry.
+   with `session.projects` failing, the last answer stays with Retry. With the
+   project removed, or its name made anew, the session lists it removed and the
+   new project does not list the session.
 9. A session that has never used LayerFS still has `$DSH_LAYERFS_CLI` in bash,
    and a `workspace-write` session's first `"$DSH_LAYERFS_CLI" project list`
    succeeds (the policy grants the home's paths).

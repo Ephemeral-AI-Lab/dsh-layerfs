@@ -10,7 +10,7 @@ import { ProjectTag } from './ProjectPicker.tsx'
 import { projectOfArgv, projectHue, type SessionProject } from './session-projects.ts'
 
 export interface ProjectMarks {
-  /** The session's projects (bound and mentioned), in first-use order. */
+  /** The session's projects, newest call first. */
   list: readonly SessionProject[]
   /** Make a project active and open its tab; absent, the tag is not a button. */
   open?: ((project: string) => void) | undefined

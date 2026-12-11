@@ -3,18 +3,21 @@
  *
  * Every conversation is an ordinary DSH session: it belongs to a DSH workspace,
  * runs whatever preset the person picks and keeps DSH's own tools. A session is
- * bound to every LayerFS project its own traced calls used (bindings.ts): the
- * record is `<state>/sessions/<root>/projects.json`, derived from the receipts
- * and rebuildable from them. A subagent's calls bind its root.
+ * bound to every LayerFS project its own traced calls used (bindings.ts): one
+ * row per (root session, project, project creation time) in the bindings table
+ * `<state>/bindings.json`. A subagent's calls bind its root. A row whose
+ * project is gone, or whose name now names a project created at another time,
+ * reads as removed.
  *
  * Checkpoints (§7): at the end of each main-agent turn, every Branch the
  * session's callers wrote in that turn is recorded with its head; restoring an
  * entry forks `<branch>.r<n>` from that head and never moves the original.
  *
  * What a project session of an earlier build left (its binding in
- * `state.json`, its owner, its single-project checkpoints) is read as a session
- * bound to that project with its `dsh.<session>` Branches (§9); nothing of it
- * is removed. The session store (store.ts) still archives those sessions.
+ * `state.json`, its owner, its single-project checkpoints) gets a row on its
+ * `dsh.<session>` Branch at host start (§9), as does every earlier
+ * `projects.json` (then deleted). The session store (store.ts) still archives
+ * legacy project sessions.
  */
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-workspace'
@@ -28,16 +31,13 @@ import { initialState, type Binding, type Checkpoint, type CheckpointEntry, type
 import type { SessionStore } from './store.ts'
 import { localPersistence, SessionRecords } from './records.ts'
 import { withTraceContext, type Invocation } from '../layerfs/tracing.ts'
-import { callerFor, callerTreePrefix } from '../layerfs/caller.ts'
+import { callerFor } from '../layerfs/caller.ts'
 import { classifyStore, storeOf, type StoreHealth } from './availability.ts'
 import { branchFields, type BranchFields } from '../../shared/session-branch.ts'
 import { workspaceProjects } from '../layerfs/sandbox-records.ts'
-import { operationOf, receiptOfTag, type CallLine } from '../../shared/logs.ts'
-import { readCalls } from '../logs/source.ts'
 import {
-  applyBranch, applyMention, applyReceipt, checkpointOf, emptyRecord, firstBound, isProjectName, lastRecordedHead, legacyRecord,
-  mentionedNames, mergeRecords, normalizeCheckpoint, orderedProjects, readRecord, rebuildRecord, restoreName, sameRecord,
-  type LegacySession, type ProjectEntry, type ProjectsRecord, type ReceiptLike, type SessionProjects,
+  BindingTable, boundProject, checkpointOf, identityOf, isProjectName, lastRecordedHead, mountOf, normalizeCheckpoint, restoreName, writeTarget,
+  type BindingRow, type LiveProjects, type Mounts, type ProjectEntry, type ReceiptLike, type SessionProjects,
 } from './bindings.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
@@ -56,8 +56,12 @@ export const SERVER_CHECK_MS = 5 * 60_000
 export const HEALTH_FRESH_MS = 60_000
 /** `layerfs-session {projects: true}` events per root session: at most one per this long. */
 export const PROJECTS_EVENT_MS = 500
-/** How long a session's projects record stays watched for Store health after it was last used. */
+/** How long a session's projects stay watched for Store health after it last used or showed them. */
 const WATCH_MS = 30 * 60_000
+/** Clock difference allowed when a creation time is compared with a session's first use or a checkpoint (a PostgreSQL Store's clock is its server's). */
+const MIGRATION_SKEW_MS = 60_000
+/** Calls that change what a project name names: a project made, removed, renamed or imported, or a Store removed. */
+const IDENTITY_CALLS = /^(project\.(create|init|remove|rename|import|move)|store\.(remove|delete))$/
 /** Receipt ids remembered per root session, so a receipt seen twice binds once. */
 const SEEN_RECEIPTS = 4096
 
@@ -95,7 +99,7 @@ export function increasedForkTitle(title: string): string {
 /** Whether two log events are the same event (a fork's copy of its source's): kind, place, time and data. */
 export const sameEvent = (a: any, b: any): boolean => !!a && !!b && a.type === b.type && a.seq === b.seq && a.time === b.time && JSON.stringify(a.data ?? null) === JSON.stringify(b.data ?? null)
 
-/** The binding `session.state` describes: the session's FIRST bound project (back-compat for one-project readers). */
+/** The binding `session.state` describes: the session's default project (back-compat for one-project readers). */
 export type ViewBinding = Binding & BranchFields
 
 /** The state a session panel shows. */
@@ -104,9 +108,9 @@ export interface SessionView {
   readonly sessionId: string
   readonly binding: ViewBinding | null
   readonly checkpoints: readonly Checkpoint[]
-  /** The first bound project, or null. */
+  /** The picker's default project (the newest bound row), or null. */
   readonly project: string | null
-  /** Every project the session is bound to or mentioned (as `session.projects` answers). */
+  /** Every row of the session (as `session.projects` answers). */
   readonly projects: readonly ProjectEntry[]
   readonly status: unknown
   readonly mirror: unknown
@@ -140,21 +144,6 @@ export function realSessionTitle(value: unknown): string | null {
  * read the snapshot and sidecar (a list reads both anyway).
  */
 export interface NeverStartedKnown { snapshot?: any, sidecar?: any }
-
-/** A call log line as the receipt fields binding reads (a rebuild from LayerFS's own log). */
-export function receiptOfLine(line: CallLine): ReceiptLike {
-  const tag = typeof line.tag === 'string' ? line.tag : undefined
-  const words = line.argv ?? []
-  const named = ['file', 'branch', 'commit', 'project', 'workspace'].includes(words[0] ?? '') && isProjectName(words[2]) ? words[2] : undefined
-  return {
-    id: receiptOfTag(tag) ?? `${line.at}:${words.join(' ')}`,
-    origin: tag && !tag.startsWith('host.') ? 'tool' : 'host',
-    project: typeof line.project === 'string' && line.project ? line.project : named,
-    operation: operationOf(words),
-    outcome: line.outcome === 'ok' ? 'success' : line.outcome === 'Unknown' ? 'unknown' : 'refusal',
-    argv: words, tag, caller: line.caller, workspace: line.workspace, at: line.at,
-  }
-}
 
 export class LayerfsSessions extends Service {
   static inject = ['layerfs', 'layerfsRecords', 'layerfsRemote', 'workspaceRegistry', 'sessions']
@@ -348,76 +337,132 @@ export class LayerfsSessions extends Service {
 
   // ------------------------------------------------------------- projects by use
 
-  /** Loaded projects records by root session, with when each was last used. */
-  private recordCache?: Map<string, { record: ProjectsRecord, used: number }>
-  private get cache(): Map<string, { record: ProjectsRecord, used: number }> { return (this.recordCache ??= new Map()) }
+  private tableInstance?: BindingTable
+  /** The bindings table, `<state>/bindings.json` (bindings.ts). */
+  get table(): BindingTable {
+    const state = this.ctx.layerfs?.state
+    const path = typeof state === 'string' && state ? join(state, 'bindings.json') : ''
+    if (this.tableInstance?.path !== path) {
+      this.tableInstance = new BindingTable(path, (error: any) => this.ctx.logger('layerfs').warn('bindings table not saved: %s', error?.message ?? error))
+    }
+    return this.tableInstance
+  }
   /** Pending coalesced `layerfs-session {projects: true}` events, by root. */
   private projectEvents?: Map<string, { timer: NodeJS.Timeout | null, last: number }>
   /** The Branches each root's callers wrote in its current turn, by `<project>\0<branch>`, with the last writing receipt. */
-  private turnWritesMap?: Map<string, Map<string, { project: string, branch: string, receipt?: string }>>
-  private get turnWrites(): Map<string, Map<string, { project: string, branch: string, receipt?: string }>> { return (this.turnWritesMap ??= new Map()) }
+  private turnWritesMap?: Map<string, Map<string, { project: string, branch: string, created?: string | null, receipt?: string }>>
+  private get turnWrites(): Map<string, Map<string, { project: string, branch: string, created?: string | null, receipt?: string }>> { return (this.turnWritesMap ??= new Map()) }
   /** Receipt ids each root already applied. */
   private seenMap?: Map<string, Set<string>>
+  /** When each root's projects were last read (its Stores' health is watched for a while). */
+  private viewedMap?: Map<string, number>
+  private get viewed(): Map<string, number> { return (this.viewedMap ??= new Map()) }
+  private migration?: Promise<void>
 
-  /** What an earlier build's project session left: its binding, else its owner and sidecar. */
-  private async legacyOf(root: string): Promise<LegacySession | undefined> {
-    const b = this.binding(root)
-    if (b?.kind === 'project' && b.project) return { project: b.project, branch: b.branch, restores: b.restores, createdAt: b.createdAt, checkpoints: this.rawCheckpoints(root) }
-    const owner = this.records.ownerOf(root)
-    if (!owner?.project) return undefined
-    const sidecar = await this.records.readSidecar(root, { cached: true }).catch(() => undefined)
-    if (sidecar?.bindingKind === 'shared') return undefined
-    return { project: owner.project, branch: typeof sidecar?.codeBranch === 'string' ? sidecar.codeBranch : null, checkpoints: this.rawCheckpoints(root) }
+  /** The project catalog's live projects (names and creation times), null when unknown; `cached`: no CLI call. */
+  private live(options: { cached?: boolean } = {}): Promise<LiveProjects | null> {
+    return this.records.catalog?.liveProjects(options).catch(() => null) ?? Promise.resolve(null)
   }
 
-  /** The receipts a root's binding is derived from: its own and its subagents'. */
-  private async receiptsOf(root: string): Promise<ReceiptLike[]> {
-    const out: ReceiptLike[] = []
-    for (const id of [root, ...this.subagentsOf(root)]) {
-      const sidecar = await this.records.readSidecar(id, { cached: true }).catch(() => undefined)
-      if (Array.isArray(sidecar?.invocations)) out.push(...sidecar.invocations)
-    }
-    return out
+  /** A live project's creation time (null when it cannot be read or there is none). */
+  private async createdOf(project: string): Promise<string | null> {
+    return (await this.records.catalog?.createdOf(project).catch(() => null)) ?? null
   }
 
   /**
-   * A root session's projects record: the kept one, else built from what an
-   * earlier build left (§9: bound to its project with its `dsh.<session>`
-   * Branches) merged with its receipts. A session with nothing is an empty
-   * record, never written.
+   * The bindings migration, once per host start (no fallback afterwards: the
+   * old files are deleted). Every earlier build's `<state>/sessions/<root>/projects.json`
+   * becomes rows, and every legacy project session with no row gets one; see
+   * {@link migrateBindings}. Every table read waits for it.
    */
-  async projectsOf(sessionId: string): Promise<ProjectsRecord> {
-    const root = sessionId
-    const kept = this.cache.get(root)
-    if (kept) { kept.used = Date.now(); return kept.record }
-    const stored = this.records.readProjects(root)
-    let record: ProjectsRecord
-    if (stored !== undefined) record = readRecord(root, stored)
-    else {
-      const legacy = await this.legacyOf(root)
-      record = legacy ? legacyRecord(root, legacy) : emptyRecord(root)
-      if (legacy) {
-        record = mergeRecords(record, rebuildRecord(root, await this.receiptsOf(root)))
-        this.writeRecord(root, record)
+  ready(): Promise<void> {
+    return (this.migration ??= this.migrateBindings().then(() => {}, (error: any) => {
+      this.ctx.logger('layerfs').warn('bindings migration: %s', error?.message ?? error)
+    }))
+  }
+
+  /**
+   * Rows from what earlier builds left, then their files go. A projects.json
+   * entry (mentions skipped) becomes a row on its newest Branch; a legacy
+   * project session (its state.json binding or its store owner) one on its
+   * session Branch. The creation time is the live project's when that project
+   * was created at or before the entry's first use, else the name was reused
+   * since and the row is removed (`renamed`); a project LayerFS no longer lists
+   * (its Store not down) is removed (`gone`); unknown when nothing could be
+   * listed. Idempotent: a session that has a row for the project is skipped.
+   * @param legacyOnly only these legacy sessions (a session store import), no file scan
+   */
+  async migrateBindings(legacyOnly?: readonly string[]): Promise<{ rows: number, files: number }> {
+    const table = this.table
+    type Found = { session: string, project: string, branch: string | null, first: number, last: string }
+    const found: Found[] = []
+    const files = legacyOnly ? [] : this.records.oldProjectsIds()
+    const forks: Record<string, string> = {}
+    const mounts: Record<string, { project: string, branch: string }> = {}
+    for (const id of files) {
+      const raw = this.records.readOldProjects(id) as any
+      for (const p of Array.isArray(raw?.projects) ? raw.projects : []) {
+        if (!p || p.mentioned === true || !isProjectName(p.project)) continue
+        const first = Date.parse(String(p.at ?? '')) || 0
+        const branches = Array.isArray(p.branches) ? p.branches.filter((b: unknown): b is string => typeof b === 'string' && !!b) : []
+        const last = typeof p.last === 'string' && Number.isFinite(Date.parse(p.last)) ? p.last : new Date(first).toISOString()
+        found.push({ session: id, project: p.project, branch: branches.at(-1) ?? null, first, last })
       }
+      if (typeof raw?.forkOf === 'string' && raw.forkOf) forks[id] = raw.forkOf
+      for (const [handle, w] of Object.entries((raw?.workspaces ?? {}) as Record<string, any>)) if (isProjectName(w?.project) && typeof w?.branch === 'string' && w.branch) mounts[handle] = { project: w.project, branch: w.branch }
     }
-    const raced = this.cache.get(root)
-    if (raced) return raced.record
-    this.cache.set(root, { record, used: Date.now() })
-    return record
+    const state = this.state.read()
+    const legacy = new Set<string>(legacyOnly ?? [...Object.keys(state.sessions), ...this.records.ownedSessionIds()])
+    for (const id of legacy) {
+      if (table.of(id).length || found.some((f) => f.session === id)) continue
+      const known = await this.legacyOf(id)
+      if (known) found.push({ session: id, ...known })
+    }
+    const fresh = found.filter((f) => !table.rows().some((r) => r.session === f.session && r.project === f.project))
+    let rows = 0
+    if (fresh.length) {
+      const live = await this.live()
+      rows = table.insert(fresh.map((f): BindingRow => {
+        const base = { session: f.session, project: f.project, branch: f.branch, last: f.last }
+        if (!live) return { ...base, created: null }
+        if (!live.projects.has(f.project)) return live.down.has(storeOf(f.project) ?? '') ? { ...base, created: null } : { ...base, created: null, removed: 'gone' }
+        const created = live.projects.get(f.project) ?? null
+        // the project was there when the session first used it (a minute's clock difference allowed): the same project
+        if (!created || !f.first || Date.parse(created) <= f.first + MIGRATION_SKEW_MS) return { ...base, created }
+        return { ...base, created: null, removed: 'renamed' }
+      }))
+    }
+    if (Object.keys(forks).length || Object.keys(mounts).length) {
+      this.state.update((s) => { s.forks = { ...forks, ...(s.forks ?? {}) }; s.mounts = { ...mounts, ...(s.mounts ?? {}) } })
+    }
+    for (const id of files) this.records.removeOldProjects(id)
+    if (rows || files.length) this.ctx.logger('layerfs').info('bindings: %d rows from %d projects records and legacy sessions', rows, files.length)
+    for (const session of new Set(fresh.map((f) => f.session))) this.projectsChanged(session)
+    return { rows, files: files.length }
   }
 
-  private writeRecord(root: string, record: ProjectsRecord): void {
-    try { this.records.writeProjects(root, record) } catch (error: any) {
-      this.ctx.logger('layerfs').warn('session %s: projects record not saved: %s', root, error?.message ?? error)
+  /** What an earlier build's project session names: its project, session Branch, first use and latest activity. */
+  private async legacyOf(root: string): Promise<{ project: string, branch: string | null, first: number, last: string } | undefined> {
+    const checkpoints = this.rawCheckpoints(root).filter((c) => !c.inherited)
+    const b = this.binding(root)
+    let project: string | undefined
+    let branch: string | null = null
+    let created: number | undefined
+    let updated: number | undefined
+    if (b?.kind === 'project' && b.project) { project = b.project; branch = b.branch ?? null; created = b.createdAt; updated = b.updatedAt }
+    else {
+      const owner = this.records.ownerOf(root)
+      if (!owner?.project) return undefined
+      const sidecar = await this.records.readSidecar(root, { cached: true }).catch(() => undefined)
+      if (sidecar?.bindingKind === 'shared') return undefined
+      project = owner.project
+      branch = typeof sidecar?.codeBranch === 'string' && sidecar.codeBranch ? sidecar.codeBranch : null
     }
-  }
-
-  /** Keep a changed record and tell the pages (coalesced). */
-  private saveRecord(root: string, record: ProjectsRecord): void {
-    this.cache.set(root, { record, used: Date.now() })
-    this.writeRecord(root, record)
-    this.projectsChanged(root)
+    if (!isProjectName(project)) return undefined
+    branch ??= [...checkpoints].reverse().find((c) => c.branch)?.branch ?? null
+    const first = Number.isFinite(created) && created! > 0 ? created! : checkpoints[0]?.at ?? 0
+    const latest = Math.max(updated ?? 0, checkpoints.at(-1)?.at ?? 0, first)
+    return { project, branch, first, last: new Date(latest || Date.now()).toISOString() }
   }
 
   /** `layerfs-session {sessionId: <root>, projects: true}`, at most one per {@link PROJECTS_EVENT_MS} per root (the last change always goes out). */
@@ -442,14 +487,23 @@ export class LayerfsSessions extends Service {
     this.projectEvents?.clear()
   }
 
+  /** The Workspaces sessions' calls mounted (handle -> project and Branch). */
+  private mounts(): Mounts { return this.state.read().mounts ?? {} }
+
   /**
    * One receipt of a session's own call (an agent's command, from its tagged
-   * call log line): bind its project to the root, note the Branch it wrote for
-   * the turn's checkpoint. A refusal or a host call changes nothing.
+   * call log line): upsert the root's row for its project (by the project's
+   * creation time), with the Branch it wrote, and note that Branch for the
+   * turn's checkpoint. A refusal or a host call changes nothing.
    */
   async noteCall(receipt: Invocation | ReceiptLike): Promise<void> {
     const sessionId = typeof receipt?.sessionId === 'string' ? receipt.sessionId : ''
     if (!sessionId) return
+    const operation = typeof receipt.operation === 'string' ? receipt.operation : ''
+    // a project made, removed or renamed (or a Store removed) changes what a name names: list again
+    if (IDENTITY_CALLS.test(operation) && receipt.outcome !== 'refusal') this.records.catalog?.forgetLive()
+    const project = boundProject(receipt)
+    if (!project) return
     const root = this.rootOf(sessionId)
     const id = typeof receipt.id === 'string' ? receipt.id : undefined
     if (id) {
@@ -460,108 +514,76 @@ export class LayerfsSessions extends Service {
       ids.add(id)
       if (ids.size > SEEN_RECEIPTS) ids.delete(ids.values().next().value!)
     }
+    await this.ready()
     await this.lane(`projects:${root}`, async () => {
-      const before = await this.projectsOf(root)
-      const lasts = new Map(before.projects.map((p) => [p.project, p.last]))
-      const record = structuredClone(before)
-      const applied = applyReceipt(record, receipt)
-      if (applied.changed) this.saveRecord(root, record)
-      else {
-        // A call within the minute is not saved, but its time is the record's now:
-        // the project's session list orders callers by their latest call, so the
-        // pages still hear of it (the coalesced event, no disk write).
-        this.cache.set(root, { record, used: Date.now() })
-        if (record.projects.some((p) => p.last !== lasts.get(p.project))) this.projectsChanged(root)
+      const at = new Date(typeof receipt.at === 'number' && Number.isFinite(receipt.at) ? receipt.at : Date.now()).toISOString()
+      const mount = mountOf(receipt, project)
+      if (mount && JSON.stringify(this.mounts()[mount.handle]) !== JSON.stringify({ project: mount.project, branch: mount.branch })) {
+        this.state.update((s) => { (s.mounts ??= {})[mount.handle] = { project: mount.project, branch: mount.branch } })
       }
-      if (applied.wrote) {
+      const wrote = writeTarget(receipt, this.mounts())
+      const created = await this.createdOf(project)
+      let changed = this.table.upsert(root, project, created, { at, ...(wrote?.project === project ? { branch: wrote.branch } : {}) }) !== 'none'
+      let wroteCreated = created
+      if (wrote && wrote.project !== project) {
+        wroteCreated = await this.createdOf(wrote.project)
+        changed = this.table.upsert(root, wrote.project, wroteCreated, { at, branch: wrote.branch }) !== 'none' || changed
+      }
+      // A call within the minute moves `last` in memory only; the pages still hear of it.
+      if (changed) this.projectsChanged(root)
+      if (wrote) {
         const writes = this.turnWrites.get(root) ?? new Map()
         this.turnWrites.set(root, writes)
-        const key = `${applied.wrote.project}\0${applied.wrote.branch}`
+        const key = `${wrote.project}\0${wrote.branch}`
         writes.delete(key)
-        writes.set(key, { ...applied.wrote, ...(id ? { receipt: id } : {}) })
+        writes.set(key, { ...wrote, created: wroteCreated, ...(id ? { receipt: id } : {}) })
       }
     })
   }
 
-  /**
-   * The person's message: a `<store>/<project>` it names that is in the home's
-   * project catalog and no call bound yet is recorded as mentioned. The
-   * catalog's kept rows answer first; a name they do not know costs one
-   * project listing (a kept read).
-   */
-  async noteMessage(sessionId: string, message: string): Promise<void> {
-    const names = mentionedNames(message)
-    if (!names.length) return
-    const root = this.rootOf(sessionId)
-    const record = await this.projectsOf(root)
-    const fresh = names.filter((n) => !record.projects.some((p) => p.project === n))
-    if (!fresh.length) return
-    const known = new Set<string>()
-    try { for (const row of this.records.catalog?.retained() ?? []) if (row?.key) known.add(row.key) } catch { /* the kept catalog is a hint */ }
-    if (fresh.some((n) => !known.has(n))) {
-      const listed = await pages((paging) => this.lfs.project.list(paging)).catch(() => [] as any[])
-      for (const row of listed) {
-        const key = typeof row?.project === 'string' && row.project.includes('/') ? row.project : typeof row?.store === 'string' && typeof row?.name === 'string' ? `${row.store}/${row.name}` : typeof row?.key === 'string' ? row.key : undefined
-        if (key) known.add(key)
-      }
-    }
-    const found = fresh.filter((n) => known.has(n))
-    if (!found.length) return
-    await this.lane(`projects:${root}`, async () => {
-      const next = structuredClone(await this.projectsOf(root))
-      let changed = false
-      for (const name of found) changed = applyMention(next, name) || changed
-      if (changed) this.saveRecord(root, next)
-    })
-  }
-
-  /** Add a Branch the host made for a session (a restore, a branched fork). */
-  private async addBranch(root: string, project: string, branch: string): Promise<void> {
-    await this.lane(`projects:${root}`, async () => {
-      const next = structuredClone(await this.projectsOf(root))
-      if (applyBranch(next, project, branch)) this.saveRecord(root, next)
+  /** A root's rows as `session.projects` rows (newest call first), each with what its project names now. */
+  private entries(root: string, live: LiveProjects | null): ProjectEntry[] {
+    return this.table.of(root).map((row) => {
+      const identity = identityOf(row, live)
+      return this.withHealth({ project: row.project, created: row.created, branch: row.branch, last: row.last, state: identity.state, ...(identity.reason ? { reason: identity.reason } : {}) })
     })
   }
 
   /**
-   * Rebuild a root's record from its receipts (and, with `log`, from LayerFS's
-   * call log: `home log --by dsh_<root>_`) and merge it into the kept one: a
-   * rebuild never drops a project.
+   * `session.projects`: the root session and its rows, newest call first, each
+   * `bound` or `removed` (gone, or its name names another project now) and with
+   * the reason its Store or machine was last found unreachable. A Store's health
+   * older than {@link HEALTH_FRESH_MS} is read again first (one `store list`, a kept read).
    */
-  async rebuild(sessionId: string, options: { log?: boolean } = {}): Promise<ProjectsRecord> {
+  async projectsView(sessionId: string): Promise<SessionProjects> {
     const root = await this.resolveRoot(sessionId)
-    const receipts = await this.receiptsOf(root)
-    if (options.log) {
-      const by = callerTreePrefix(root)
-      let cursor: string | undefined
-      for (let round = 0; round < 20; round++) {
-        const page = await readCalls(this.ctx.layerfs, { by, limit: 1000, ...(cursor ? { cursor } : {}) }).catch(() => undefined)
-        if (!page) break
-        receipts.push(...page.lines.map(receiptOfLine))
-        if (!page.has_more || !page.next) break
-        cursor = page.next
-      }
-    }
-    return await this.lane(`projects:${root}`, async () => {
-      const kept = await this.projectsOf(root)
-      const next = mergeRecords(kept, rebuildRecord(root, receipts))
-      if (!sameRecord(kept, next)) this.saveRecord(root, next)
-      return next
-    })
-  }
-
-  /**
-   * `session.projects`: the root session and every project it is bound to (by
-   * first use) or only mentioned, each with the reason its Store or machine was
-   * last found unreachable. A Store's health older than {@link HEALTH_FRESH_MS}
-   * is read again first (one `store list`, a kept read).
-   */
-  async projectsView(sessionId: string, options: { rebuild?: boolean } = {}): Promise<SessionProjects> {
-    const root = await this.resolveRoot(sessionId)
-    const record = options.rebuild ? await this.rebuild(root, { log: true }) : await this.projectsOf(root)
-    const stores = new Set(record.projects.map((p) => storeOf(p.project)).filter((s): s is string => !!s))
+    await this.ready()
+    this.viewed.set(root, Date.now())
+    const rows = this.table.of(root)
+    const stores = new Set(rows.map((r) => storeOf(r.project)).filter((s): s is string => !!s))
     if ([...stores].some((s) => Date.now() - (this.healthAt.get(s) ?? 0) >= HEALTH_FRESH_MS)) await this.refreshAvailability().catch(() => {})
-    return { sessionId: root, projects: orderedProjects(record).map((p) => this.withHealth(p)) }
+    return { sessionId: root, projects: this.entries(root, rows.length ? await this.live() : null) }
+  }
+
+  /** The project the views open first: the newest bound row (the picker's default). */
+  async defaultProject(sessionId: string, options: { cached?: boolean } = {}): Promise<ProjectEntry | undefined> {
+    const root = this.rootOf(sessionId)
+    await this.ready()
+    if (!this.table.of(root).length) return undefined
+    const entries = this.entries(root, await this.live(options))
+    return entries.find((e) => e.state === 'bound') ?? entries[0]
+  }
+
+  /**
+   * The rows of a project's sessions that name the live project (its creation
+   * time matches, or is unknown), newest call first. `cached`: no CLI call.
+   */
+  async sessionsOf(project: string, options: { cached?: boolean } = {}): Promise<BindingRow[]> {
+    await this.ready()
+    const rows = this.table.forProject(project)
+    if (!rows.length) return []
+    const live = await this.live(options)
+    return rows.filter((row) => identityOf(row, live).state === 'bound')
   }
 
   private withHealth(p: ProjectEntry): ProjectEntry {
@@ -573,10 +595,9 @@ export class LayerfsSessions extends Service {
 
   /** How many sessions are bound to a project (the setup modal's folder tree). */
   projectCount(): number {
-    const ids = new Set(this.records.projectSessionIds())
+    const ids = new Set(this.table.sessions())
     for (const b of Object.values(this.state.read().sessions)) if (b.kind === 'project' && b.project) ids.add(b.sessionId)
     for (const id of this.records.ownedSessionIds()) ids.add(id)
-    for (const [id, kept] of this.cache) if (kept.record.projects.some((p) => !p.mentioned)) ids.add(id)
     return ids.size
   }
 
@@ -695,7 +716,7 @@ export class LayerfsSessions extends Service {
         const head = await this.hostOperation(root, write.project, 'checkpoint', turn, () => this.headOf(write.project, write.branch, { timeout_ms: READ_TIMEOUT_MS }))
         if (!head || head === before) continue
         const changed = await this.hostOperation(root, write.project, 'checkpoint', turn, () => this.pathsChanged(write.project, before, head))
-        entries.push({ project: write.project, branch: write.branch, head, ...(write.receipt ? { receipt: write.receipt } : {}), changed })
+        entries.push({ project: write.project, branch: write.branch, head, ...(write.receipt ? { receipt: write.receipt } : {}), changed, ...(write.created !== undefined ? { created: write.created } : {}) })
       } catch (error: any) {
         entries.push({ project: write.project, branch: write.branch, head: null, ...(write.receipt ? { receipt: write.receipt } : {}), error: errorOf(error) })
       }
@@ -713,17 +734,18 @@ export class LayerfsSessions extends Service {
    */
   async checkpointNow(sessionId: string, message: string, turn = 0): Promise<Checkpoint | undefined> {
     const root = this.rootOf(sessionId)
-    const record = await this.projectsOf(root)
+    await this.ready()
+    const live = await this.live()
     const previous = this.checkpoints(root)
     const entries: CheckpointEntry[] = []
-    for (const p of record.projects) {
-      const branch = p.branches.at(-1)
-      if (p.mentioned || !branch) continue
+    for (const p of this.table.of(root)) {
+      const branch = p.branch
+      if (!branch || identityOf(p, live).state !== 'bound') continue
       try {
         const head = await this.hostOperation(root, p.project, 'checkpoint', turn, () => this.headOf(p.project, branch, { timeout_ms: READ_TIMEOUT_MS }))
         if (!head) continue
         const changed = await this.hostOperation(root, p.project, 'checkpoint', turn, () => this.pathsChanged(p.project, lastRecordedHead(previous, p.project, branch), head))
-        entries.push({ project: p.project, branch, head, changed })
+        entries.push({ project: p.project, branch, head, changed, created: p.created })
       } catch (error: any) {
         entries.push({ project: p.project, branch, head: null, error: errorOf(error) })
       }
@@ -799,16 +821,16 @@ export class LayerfsSessions extends Service {
       if (!target) throw new CliError('NotFound', 'No such checkpoint in this session')
       const entries = (target.entries ?? []).filter((e) => e.head && (options.all || e.head === commit))
       if (!entries.length) throw new CliError('NotFound', 'No such checkpoint in this session')
-      const record = await this.projectsOf(root)
+      const created = await this.assertRestorable(target, entries)
       const turn = this.lastTurn(root)
       const restored: { project: string, from: string, branch: string, commit: string }[] = []
       const made: CheckpointEntry[] = []
       for (const entry of entries) {
-        const taken = record.projects.find((p) => p.project === entry.project)?.branches ?? []
-        const forked = await this.forkEntry(root, entry, turn, [...taken, ...restored.filter((r) => r.project === entry.project).map((r) => r.branch)])
-        await this.addBranch(root, entry.project, forked.branch)
+        const taken = [...this.branchesOf(root, entry.project), ...restored.filter((r) => r.project === entry.project).map((r) => r.branch)]
+        const forked = await this.forkEntry(root, entry, turn, taken)
+        await this.addBranch(root, entry.project, created.get(entry.project) ?? null, forked.branch)
         restored.push({ project: entry.project, from: entry.branch, branch: forked.branch, commit: entry.head! })
-        made.push({ project: entry.project, branch: forked.branch, head: forked.head ?? entry.head, ...(forked.receipt ? { receipt: forked.receipt } : {}), changed: 0 })
+        made.push({ project: entry.project, branch: forked.branch, head: forked.head ?? entry.head, ...(forked.receipt ? { receipt: forked.receipt } : {}), changed: 0, created: created.get(entry.project) ?? null })
       }
       const session = this.ctx.sessions?.get?.(root as never) as any
       const where = target.kind === 'base' ? 'the start' : `turn ${target.turn}`
@@ -816,6 +838,48 @@ export class LayerfsSessions extends Service {
       await this.record(root, checkpoint)
       await this.notify(root, `LayerFS files were restored to the checkpoint of ${target.kind === 'base' ? 'the session start' : `turn ${target.turn}`} on new Branches: ${restored.map((r) => `${r.project} ${r.branch} (from ${r.from} at ${r.commit.slice(0, 12)})`).join('; ')}. The original Branches are unchanged; continue on the new ones.`)
       return { sessionId: root, restored, checkpoint, binding: (await this.view(root)).binding }
+    })
+  }
+
+  /**
+   * A checkpoint's entries may be restored only into the projects they wrote:
+   * each entry's project must still be listed, created when the entry says (or,
+   * for an entry recorded before creation times were kept, no later than the
+   * checkpoint). Refused `NotFound` (gone) or `ProjectIdentityChanged` (the
+   * name names another project now); unknown (nothing could be listed) lets
+   * LayerFS answer. @returns each project's creation time now.
+   */
+  private async assertRestorable(target: Checkpoint, entries: readonly CheckpointEntry[]): Promise<Map<string, string | null>> {
+    this.records.catalog?.forgetLive()
+    const live = await this.live()
+    const out = new Map<string, string | null>()
+    for (const entry of entries) {
+      if (!live) { out.set(entry.project, null); continue }
+      if (!live.projects.has(entry.project)) {
+        if (live.down.has(storeOf(entry.project) ?? '')) { out.set(entry.project, null); continue }
+        throw new CliError('NotFound', `${entry.project} no longer exists, so this checkpoint cannot be restored. The conversation keeps its history.`)
+      }
+      const now = live.projects.get(entry.project) ?? null
+      const renamed = entry.created ? !!now && now !== entry.created : !!now && Date.parse(now) > target.at + MIGRATION_SKEW_MS
+      if (renamed) throw new CliError('ProjectIdentityChanged', `${entry.project} now names another project (created since this checkpoint), so the checkpoint cannot be restored there. The conversation keeps its history.`)
+      out.set(entry.project, now)
+    }
+    return out
+  }
+
+  /** The Branches a session's checkpoints name in `project` (the names a restore must not take). */
+  private branchesOf(root: string, project: string): string[] {
+    const out = new Set<string>()
+    for (const c of this.checkpoints(root)) for (const e of c.entries ?? []) if (e.project === project) out.add(e.branch)
+    for (const r of this.table.of(root)) if (r.project === project && r.branch) out.add(r.branch)
+    return [...out]
+  }
+
+  /** A Branch the host made for a session (a restore, a branched fork) becomes its row's Branch. */
+  private async addBranch(root: string, project: string, created: string | null, branch: string): Promise<void> {
+    await this.ready()
+    await this.lane(`projects:${root}`, async () => {
+      if (this.table.upsert(root, project, created, { branch, at: new Date().toISOString() }) !== 'none') this.projectsChanged(root)
     })
   }
 
@@ -890,6 +954,8 @@ export class LayerfsSessions extends Service {
     if (!controller?.fork) throw new CliError('Unavailable', 'DSH session forking is not available in this profile')
     const atSeq = target.kind === 'base' ? undefined : target.endSeq
     if (target.kind !== 'base' && atSeq === undefined) throw new CliError('Busy', 'That turn has not ended yet')
+    const entries = (target.entries ?? []).filter((e) => e.head && (commit === null || e.head === commit))
+    const created = await this.assertRestorable(target, entries)
     const title = await this.currentTitle(root)
     const forked = await controller.fork({ sessionId: root, ...(atSeq !== undefined ? { atSeq } : {}) })
     const child = String(forked.sessionId)
@@ -899,14 +965,12 @@ export class LayerfsSessions extends Service {
     }
     const inherited = atSeq !== undefined ? atSeq + 1 : 0
     await this.adoptFrom(child, root, inherited, target.at)
-    const entries = (target.entries ?? []).filter((e) => e.head && (commit === null || e.head === commit))
-    const source = await this.projectsOf(root)
     const made: { project: string, branch: string, from: string }[] = []
     await this.lane(child, async () => {
       for (const entry of entries) {
-        const taken = source.projects.find((p) => p.project === entry.project)?.branches ?? []
-        const forkedBranch = await this.forkEntry(child, entry, 0, [...taken, ...made.map((m) => m.branch)])
-        await this.addBranch(child, entry.project, forkedBranch.branch)
+        const taken = [...this.branchesOf(root, entry.project), ...made.map((m) => m.branch)]
+        const forkedBranch = await this.forkEntry(child, entry, 0, taken)
+        await this.addBranch(child, entry.project, created.get(entry.project) ?? null, forkedBranch.branch)
         made.push({ project: entry.project, branch: forkedBranch.branch, from: entry.branch })
       }
     })
@@ -935,9 +999,9 @@ export class LayerfsSessions extends Service {
 
   // ------------------------------------------------------------- forks
 
-  /** The session a fork was cut from (its record's `forkOf`, or an earlier build's binding). */
+  /** The session a fork was cut from (recorded when it was adopted, or an earlier build's binding). */
   forkSourceOf(sessionId: string): string | undefined {
-    return this.cache.get(sessionId)?.record.forkOf ?? readRecord(sessionId, this.records.readProjects(sessionId)).forkOf ?? this.binding(sessionId)?.from?.session
+    return this.state.read().forks?.[sessionId] ?? this.binding(sessionId)?.from?.session
   }
 
   /** A fork's copies of the checkpoints its source made inside the inherited prefix (marked with where they came from). */
@@ -949,21 +1013,25 @@ export class LayerfsSessions extends Service {
   }
 
   /**
-   * A fork's record: the projects its source was bound to when the copied
-   * conversation ended (first use at or before `until`), its source, and the
+   * A fork's rows: its source's (not removed) — with `until`, only the projects
+   * the source's calls up to then used — its source recorded, and the
    * checkpoints its conversation inherited.
    */
   private async adoptFrom(child: string, parent: string, inherited: number, until?: number): Promise<void> {
-    const source = await this.projectsOf(parent)
-    await this.lane(`projects:${child}`, async () => {
-      const next = structuredClone(await this.projectsOf(child))
-      next.forkOf ??= parent
-      for (const p of source.projects) {
-        if (p.mentioned || next.projects.some((e) => e.project === p.project)) continue
-        if (until !== undefined && Date.parse(p.at) > until) continue
-        next.projects.push({ ...p, branches: [...p.branches] })
+    await this.ready()
+    let used: Set<string> | undefined
+    if (until !== undefined) {
+      const receipts: ReceiptLike[] = []
+      for (const id of [parent, ...this.subagentsOf(parent)]) {
+        const sidecar = await this.records.readSidecar(id, { cached: true }).catch(() => undefined)
+        if (Array.isArray(sidecar?.invocations)) receipts.push(...sidecar.invocations)
       }
-      this.saveRecord(child, next)
+      if (receipts.length) used = new Set(receipts.filter((r) => typeof r.at !== 'number' || r.at <= until).map(boundProject).filter((p): p is string => !!p))
+    }
+    if (this.state.read().forks?.[child] !== parent) this.state.update((s) => { (s.forks ??= {})[child] ??= parent })
+    await this.lane(`projects:${child}`, async () => {
+      const rows = this.table.of(parent).filter((r) => !r.removed && (!used || used.has(r.project)))
+      if (this.table.insert(rows.map((r) => ({ ...r, session: child })))) this.projectsChanged(child)
     })
     if (!this.checkpoints(child).length) {
       const list = this.inheritedCheckpoints(parent, inherited)
@@ -991,8 +1059,8 @@ export class LayerfsSessions extends Service {
     const first = session.snapshotEvents?.(0, 1)?.[0]
     const last = session.snapshotEvents?.(inherited - 1, inherited)?.[0]
     if (!first || !last) return undefined
-    const candidates = new Set<string>()
-    for (const [root, kept] of this.cache) if (kept.record.projects.some((p) => !p.mentioned)) candidates.add(root)
+    await this.ready()
+    const candidates = new Set<string>(this.table.sessions())
     for (const b of Object.values(this.state.read().sessions)) if (b.kind === 'project' && b.project) candidates.add(b.sessionId)
     candidates.delete(id)
     for (const candidate of candidates) {
@@ -1038,12 +1106,15 @@ export class LayerfsSessions extends Service {
   /** The last observed health of each watched Store. */
   availability(): Record<string, StoreHealth> { return Object.fromEntries(this.storeHealth) }
 
-  /** The Stores of projects bound to recently used sessions. */
+  /** The Stores of the projects of sessions used or looked at in the last {@link WATCH_MS}. */
   private watchedStores(): Set<string> {
     const stores = new Set<string>()
-    for (const kept of this.cache.values()) {
-      if (Date.now() - kept.used > WATCH_MS) continue
-      for (const p of kept.record.projects) { const s = storeOf(p.project); if (s) stores.add(s) }
+    const now = Date.now()
+    for (const row of this.table.rows()) {
+      if (row.removed) continue
+      if (now - (Date.parse(row.last) || 0) > WATCH_MS && now - (this.viewed.get(row.session) ?? 0) > WATCH_MS) continue
+      const s = storeOf(row.project)
+      if (s) stores.add(s)
     }
     return stores
   }
@@ -1079,7 +1150,7 @@ export class LayerfsSessions extends Service {
     }
     if (!changed.size) return
     this.ctx.layerfs.emit('layerfs-availability', { stores: Object.fromEntries([...stores].map((s) => [s, this.storeHealth.get(s)])) })
-    for (const [root, kept] of this.cache) if (kept.record.projects.some((p) => changed.has(storeOf(p.project) ?? ''))) this.projectsChanged(root)
+    for (const root of new Set(this.table.rows().filter((r) => changed.has(storeOf(r.project) ?? '')).map((r) => r.session))) this.projectsChanged(root)
   }
 
   // ------------------------------------------------------------- earlier builds' Sandboxes
@@ -1149,9 +1220,10 @@ export class LayerfsSessions extends Service {
     }
   }
 
-  /** A project was removed: sessions stay bound to it (history is kept), and the pages hear of it. */
+  /** A project was removed: its rows stay (history is kept) and now read as removed; the pages hear of it. */
   async forgetProject(project: string): Promise<void> {
-    for (const [root, kept] of this.cache) if (kept.record.projects.some((p) => p.project === project)) this.projectsChanged(root)
+    this.records.catalog?.forgetLive()
+    for (const root of new Set(this.table.forProject(project).map((r) => r.session))) this.projectsChanged(root)
     this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
   }
 
@@ -1269,13 +1341,12 @@ export class LayerfsSessions extends Service {
   async deleteConversation(id: string): Promise<string[]> {
     const binding = this.state.read().sessions[id]
     const legacy = (binding && (binding.kind === 'project' || binding.kind === 'shared') ? binding.project : undefined) ?? this.records.ownerOf(id)?.project as string | undefined
-    const used = (await this.projectsOf(id).catch(() => undefined))?.projects.filter((p) => !p.mentioned).map((p) => p.project) ?? []
-    return this.deleteConversations([{ id, projects: [...new Set([...(legacy ? [legacy] : []), ...used])] }])
+    return this.deleteConversations([{ id, projects: legacy ? [legacy] : [] }])
   }
 
   /**
    * A loaded session is archived with its activity stopped first, through DSH's
-   * workspace registry; then its log, owner route, binding, checkpoints and
+   * workspace registry; then its log, owner route, binding rows, checkpoints and
    * store progress are removed, and the session Sandbox an earlier build made
    * for it (`dsh-<id>`) is force-closed. Project files, Branches, other
    * Sandboxes and the copies archived inside Stores are not touched.
@@ -1297,10 +1368,11 @@ export class LayerfsSessions extends Service {
       this.store?.forget(id)
     }
     await this.records.deleteSessions(ids)
-    this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; this.checkpointCache.delete(id) } })
-    for (const id of ids) this.cache.delete(id)
+    await this.ready()
+    const rows = this.table.removeSessions(ids)
+    this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.forks?.[id]; this.checkpointCache.delete(id) } })
     for (const id of ids) this.ctx.layerfs.emit('layerfs-session', { sessionId: id, deleted: true })
-    for (const project of new Set(targets.flatMap((t) => t.projects))) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
+    for (const project of new Set([...targets.flatMap((t) => t.projects), ...rows.map((r) => r.project)])) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
     return ids
   }
 
@@ -1310,16 +1382,17 @@ export class LayerfsSessions extends Service {
    * `session.state`: answers for every session, bound or not, never throws for
    * an unbound one and makes no LayerFS call. A subagent answers its root's.
    * `binding`/`project` describe the FIRST bound project (back-compat for
-   * one-project readers); `projects` is every one.
+   * one-project readers): the picker's default, the newest bound row; `projects` is every row.
    */
   async view(sessionId: string, _options: { observe?: boolean, debug?: boolean } = {}): Promise<SessionView> {
     const root = await this.resolveRoot(sessionId)
-    const record = await this.projectsOf(root)
-    const first = firstBound(record)
-    const projects = orderedProjects(record).map((p) => this.withHealth(p))
-    const firstRow = first ? projects.find((p) => p.project === first.project) : undefined
-    const branch = first?.branches.at(-1) ?? null
-    const at = first ? Date.parse(first.at) || 0 : 0
+    await this.ready()
+    this.viewed.set(root, Date.now())
+    // known identities only: a view makes no LayerFS call
+    const projects = this.table.of(root).length ? this.entries(root, await this.live({ cached: true })) : []
+    const first = projects.find((p) => p.state === 'bound') ?? projects[0]
+    const branch = first?.branch ?? null
+    const at = first ? Date.parse(first.last) || 0 : 0
     const binding: ViewBinding | null = first ? {
       sessionId: root, kind: 'project', project: first.project, ...(branch ? { branch } : {}), anchor: '', scratch: '',
       projectId: this.records.projectIdOf(root), state: 'bound', executionState: 'active', createdAt: at, updatedAt: at,
@@ -1335,7 +1408,7 @@ export class LayerfsSessions extends Service {
       checkpoints: this.checkpoints(root),
       project: first?.project ?? null,
       projects,
-      execution: first ? { state: 'active', available: !firstRow?.unreachable, ...(firstRow?.unreachable ? { reason: firstRow.unreachable } : {}), ...(binding?.projectId ? { projectId: binding.projectId } : {}) } : undefined,
+      execution: first ? { state: 'active', available: !first.unreachable, ...(first.unreachable ? { reason: first.unreachable } : {}), ...(binding?.projectId ? { projectId: binding.projectId } : {}) } : undefined,
       status: null,
       mirror,
       archive: archived ? {

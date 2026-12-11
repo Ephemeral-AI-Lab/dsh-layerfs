@@ -211,14 +211,14 @@ export function HistoryView(props: ViewProps): ReactNode {
     <ProjectGate ps={ps} t={t}>
       {(active) => {
         const pinned = focus && (!focus.project || focus.project === active.project) ? focus : null
-        const mine = new Set(active.branches)
+        const mine = new Set(active.branch ? [active.branch] : [])
         return (
           <div className={css.frame}>
             <ProjectHead ps={ps} t={t} label={t('tabHistory')} />
             <div className={css.fill}>
               {/* keyed by the session's newest Branch too, like Files: a new task Branch (or a restore) opens there */}
               <ProjectHistory key={`${active.project}:${n}:${openingBranch(active)}`} api={api} project={active.project} t={t} tick={ps.contentTick}
-                initialBranch={pinned?.branch ?? active.branches.at(-1)} initialCommit={pinned?.commit}
+                initialBranch={pinned?.branch ?? active.branch ?? undefined} initialCommit={pinned?.commit}
                 // "by this session", on by default: the Branches the session wrote, or holding a Commit by one of its callers
                 sessionFilter={{ label: t('historyBySession'), keep: (branch, commits) => mine.has(branch) || commits.some((c) => callerMatches(c.caller ?? undefined, tree)) }}
                 onOpenFile={openView ? (branch, path, pin) => openView(FILES_VIEW, JSON.stringify({ project: active.project, branch, path, commit: pin })) : undefined} />
