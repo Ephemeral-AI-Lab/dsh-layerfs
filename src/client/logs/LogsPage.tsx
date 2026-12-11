@@ -22,7 +22,7 @@ import {
 } from '../../shared/logs.ts'
 import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
-import { argsOf, DEFAULT_FILTERS, emptyAction, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
+import { argsOf, DEFAULT_FILTERS, emptyAction, listState, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
 import { shortId } from '../files/format.ts'
 import { clockTime, dateTime } from '../ui/locale-sync.ts'
@@ -49,6 +49,8 @@ interface Loaded {
   hasMore: boolean
   /** The filtered scan stopped at its page budget; `hasMore` is "not proven empty", not a match. */
   partial: boolean
+  /** The host left background reads out of these lines (`background: false`). */
+  hidden: boolean
   skipped: number
   source: LogsListAnswer['source']
   /** Pages appended through More; a background reload keeps them. */
@@ -85,8 +87,9 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const [loading, setLoading] = useState(true)
   usePageReading(loading)
   const [more, setMore] = useState(false)
-  /** Background reads (`view.ts`) are hidden unless shown, then greyed. */
-  const [showBackground, setShowBackground] = useState(false)
+  /** Background reads (`view.ts`) are hidden unless shown, then greyed (`filters.background`). */
+  const showBackground = filters.background
+  const setShowBackground = (background: boolean) => setFilters((f) => ({ ...f, background }))
   const [confirming, setConfirming] = useState(false)
   const [removed, setRemoved] = useState<number>()
   const [now, setNow] = useState(() => Date.now())
@@ -167,7 +170,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       }
       if (since !== undefined && before) {
         // The new lines go on top of what is shown; its pages and cursor stay.
-        setData({ ...before, lines: merge(answer.lines, before.lines), source: answer.source })
+        setData({ ...before, lines: merge(answer.lines, before.lines), hidden: before.hidden || answer.hidden === true, source: answer.source })
       } else {
         const keep = mode === 'refresh' && before && before.pages > 1
         setData({
@@ -175,6 +178,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           next: keep ? before.next : answer.next,
           hasMore: keep ? before.hasMore : answer.has_more,
           partial: keep ? before.partial : answer.partial === true,
+          hidden: answer.hidden === true || (!!keep && before.hidden),
           skipped: answer.skipped,
           source: answer.source,
           pages: keep ? before.pages : 1,
@@ -223,7 +227,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       const answer = await api.op<LogsListAnswer>('logs.list', { ...argsOf(current.current.filters), cursor: before.next })
       // A reload or filter change since makes this page stale.
       if (mine !== generation.current) return
-      setData({ lines: merge(before.lines, answer.lines), next: answer.next, hasMore: answer.has_more, partial: answer.partial === true, skipped: before.skipped + answer.skipped, source: answer.source, pages: before.pages + 1, key: before.key })
+      setData({ lines: merge(before.lines, answer.lines), next: answer.next, hasMore: answer.has_more, partial: answer.partial === true, hidden: before.hidden || answer.hidden === true, skipped: before.skipped + answer.skipped, source: answer.source, pages: before.pages + 1, key: before.key })
     } catch (e) {
       if (mine === generation.current) setError(e)
     } finally { setMore(false) }
@@ -273,6 +277,8 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   /** The call rows on screen, one per call, newest first (detail ↑/↓ walks these). */
   const shown = counted
   const hidden = base.length - counted.length
+  /** What the list area shows: rows, or which empty state (a page of only hidden background reads is not "no calls"). */
+  const state = data ? listState({ shown: shown.length, hidden: hidden > 0 || data.hidden, hasMore: !!data.next && data.hasMore }) : undefined
   /**
    * A refused call's likely cause: LayerFS's log records only the outcome code, so it is
    * read from the Stores' state now (`cause.ts`). The Storage view is read only while a
@@ -385,10 +391,17 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
       {!data && loading && error === undefined && <Loading label={t('loading')} />}
-      {data && hidden > 0 && (
-        <p className={css.note} role="status">{hidden === 1 ? t('hiddenBackgroundOne') : t('hiddenBackground', { n: hidden })} <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton></p>
+      {data && state === 'rows' && (hidden > 0 || data.hidden) && (
+        <p className={css.note} role="status">{hidden === 0 ? t('hiddenBackgroundSome') : hidden === 1 ? t('hiddenBackgroundOne') : t('hiddenBackground', { n: hidden })} <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton></p>
       )}
-      {data && (shown.length === 0 && hidden === 0 && !data.hasMore ? (
+      {data && (state === 'onlyBackground' || state === 'notYet' ? (
+        <Empty title={state === 'onlyBackground' ? t('emptyBackground') : t('emptyNotYet')}>
+          <span className={css.emptyActions}>
+            {state === 'onlyBackground' && <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton>}
+            {data.next && data.hasMore && <Button variant="outline" size="sm" disabled={more} aria-busy={more} onClick={() => { void loadMore() }}>{more ? t('loadingMore') : t('more')}</Button>}
+          </span>
+        </Empty>
+      ) : state === 'empty' ? (
         filters.tag ? <Empty title={t('emptyTag')} />
           : filtered ? <Empty title={t('emptyFiltered')} />
             : filters.writes && logEmpty.value !== true ? (

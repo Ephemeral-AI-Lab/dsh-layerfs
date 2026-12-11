@@ -4,7 +4,7 @@
  * client of the LayerFS home; discovery refuses a CLI without them). LayerFS's
  * file is only read through the CLI.
  */
-import { callerMatches, isWrite, operationOf, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
+import { callerMatches, isBackground, isWrite, operationOf, type CallClient, type CallLine, type LogsListArgs, type LogsListAnswer, type LogsResetAnswer } from '../../shared/logs.ts'
 import { clearOutputs } from '../layerfs/call-output.ts'
 import { pages } from '../layerfs/cli.ts'
 import type { LayerfsService } from '../service.ts'
@@ -20,6 +20,7 @@ export function listArgs(raw: any): LogsListArgs {
   if (Number.isFinite(raw?.limit)) args.limit = Math.max(1, Math.min(1000, Math.floor(raw.limit)))
   if (Number.isFinite(raw?.since)) args.since = Math.floor(raw.since)
   if (raw?.writes === true) args.writes = true
+  if (raw?.background === false) args.background = false
   return args
 }
 
@@ -45,6 +46,7 @@ export function matches(line: CallLine, args: LogsListArgs): boolean {
   if (args.outcome && line.outcome !== args.outcome) return false
   if (typeof args.since === 'number' && line.at < args.since) return false
   if (args.writes && !isWrite(line.argv)) return false
+  if (args.background === false && isBackground(line)) return false
   return true
 }
 
@@ -176,7 +178,7 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
   const entry = (await layerfs.discovery()).calls.find((c) => c.family === 'home' && c.call === 'log')
   const accepted = new Set(entry?.options.map((o) => o.name) ?? [])
   const limit = args.limit ?? 100
-  const local: LogsListArgs = { ...(args.writes ? { writes: true } : {}) }
+  const local: LogsListArgs = { ...(args.writes ? { writes: true } : {}), ...(args.background === false ? { background: false as const } : {}) }
   const native: Record<string, unknown> = {}
   // the page's `op` filter is `home log --call` (a family, or family.call)
   for (const [key, option] of [['op', 'call'], ['client', 'client'], ['tag', 'tag'], ['by', 'by'], ['workspace', 'workspace'], ['outcome', 'outcome'], ['since', 'since']] as const) {
@@ -234,7 +236,9 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
     }
   })
   const budget = FILTER_BUDGET + keys.length - 1
-  let reads = 0, skipped = 0
+  let reads = 0, skipped = 0, hidden = false
+  const shown: LogsListArgs = { ...local }
+  delete shown.background
   const readStream = async (stream: Stream): Promise<void> => {
     const start = stream.next
     const page = await read(stream.options, start, FILTER_SCAN)
@@ -242,6 +246,7 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
     const parsed = parse(page)
     skipped += parsed.skipped
     const matching = parsed.lines.filter((line) => matches(line, local))
+    if (local.background === false && !hidden) hidden = parsed.lines.some((line) => isBackground(line) && matches(line, shown))
     // The cursor's count names matches of the page it resumes (carried on if a re-read is shorter).
     const dropped = Math.min(stream.drop, matching.length)
     stream.drop -= dropped
@@ -298,7 +303,7 @@ export async function readCalls(layerfs: LayerfsService, args: LogsListArgs): Pr
   // The budget stopped the scan before the log ended: older lines are unscanned,
   // so `has_more` is "not proven empty", never "there is another match".
   const partial = stopped && !streams.some((s) => head(s))
-  return { lines, ...(more ? { next: streamsCursor(at) } : {}), has_more: more, ...(partial ? { partial: true } : {}), skipped, source: 'layerfs' }
+  return { lines, ...(more ? { next: streamsCursor(at) } : {}), has_more: more, ...(partial ? { partial: true } : {}), ...(hidden ? { hidden: true as const } : {}), skipped, source: 'layerfs' }
 }
 
 /** Clears LayerFS's call log (`home clear-log`); the stored outputs (`trace/outputs/`) go too. */

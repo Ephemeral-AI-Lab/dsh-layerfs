@@ -90,6 +90,8 @@ export interface LogsListArgs {
   since?: number
   /** Hide read-only calls (see `isWrite`). */
   writes?: boolean
+  /** `false`: leave out the reads DSH makes for itself (see `isBackground`). */
+  background?: false
 }
 
 export interface LogsListAnswer {
@@ -111,6 +113,8 @@ export interface LogsListAnswer {
   partial?: boolean
   /** Lines that did not parse. */
   skipped: number
+  /** `background: false` left out at least one background read the other filters matched. */
+  hidden?: true
   /** `layerfs`: the pinned CLI's own call log (every client of the home), the only source. */
   source: 'layerfs'
 }
@@ -239,6 +243,17 @@ export function isWrite(argv: readonly string[]): boolean {
   if (argv[0] === 'doctor' && call === 'fix') return true
   if (READ_FAMILIES.has(argv[0] ?? '') || argv[0]?.startsWith('-')) return false
   return !READ_CALLS.has(call) && !call.startsWith('get_') && !call.startsWith('list_')
+}
+
+/**
+ * A read DSH made for itself: `dsh-admin` (the plugin refreshing its screens),
+ * or a `dsh_<session>` read that is not the session agent's own (untagged, or
+ * tagged `host.<kind>:`). Never a write or a refusal.
+ */
+export function isBackground(line: Pick<CallLine, 'caller' | 'outcome' | 'argv' | 'tag'>): boolean {
+  if (line.outcome !== 'ok' || isWrite(line.argv)) return false
+  if (line.caller === 'dsh-admin') return true
+  return !!line.caller?.startsWith('dsh_') && (!line.tag || line.tag.startsWith('host.'))
 }
 
 /** The argv as one shell command for display (`layerfs file write 'a b' …`). */

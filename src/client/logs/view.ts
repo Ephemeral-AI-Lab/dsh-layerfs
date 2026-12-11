@@ -14,7 +14,7 @@
  *   subagents and /btw; `dsh_<root>` covers its subagents) for the rail.
  * - **Families.** Operations cluster by family (`workspace`, `branch`, …).
  */
-import { isWrite, operationOf, parseDshCaller, type LabeledLine } from '../../shared/logs.ts'
+import { isBackground, isWrite, operationOf, parseDshCaller, type LabeledLine } from '../../shared/logs.ts'
 
 /** Who a caller is, for the rail's groups (in this order). */
 export type Who = 'agent' | 'session' | 'person' | 'other' | 'background'
@@ -33,11 +33,7 @@ export function whoOf(caller: string | undefined): Who {
 }
 
 /** A read DSH made for itself (see the module comment). */
-export function isBackground(line: Pick<LabeledLine, 'caller' | 'outcome' | 'argv' | 'tag'>): boolean {
-  if (line.outcome !== 'ok' || isWrite(line.argv)) return false
-  if (line.caller === 'dsh-admin') return true
-  return !!line.caller?.startsWith('dsh_') && (!line.tag || line.tag.startsWith('host.'))
-}
+export { isBackground }
 
 /** The caller a call is filed under on the rail and in bursts. */
 export function callerRoot(caller: string | undefined): string {

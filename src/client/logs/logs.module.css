@@ -971,3 +971,6 @@ div.detailModal {
   font-size: 13px;
   line-height: 20px;
 }
+
+/* An empty list's actions: Show background, Load older calls */
+.emptyActions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; }
