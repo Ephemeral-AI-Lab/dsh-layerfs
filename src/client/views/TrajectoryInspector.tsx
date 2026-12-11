@@ -17,6 +17,7 @@ import { clock, durationText, KindCell, opOutcome, toolsDelta, Version, type Ope
 import { checkpointVersion, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
 import css from './trajectory.module.css'
 import { dateTime } from '../ui/locale-sync.ts'
+import { branchLabel } from '../files/labels.ts'
 
 /** What the inspector shows. */
 export type Inspected =
@@ -111,6 +112,11 @@ function Field({ label, children }: { label: string, children: ReactNode }): Rea
   return <><dt className={css.fieldLabel}>{label}</dt><dd className={css.fieldValue}>{children}</dd></>
 }
 
+/** A Branch by its short name as History shows it (`Session ee46ee0`), whole on one line; the full name is the tip. */
+export function BranchName({ branch, t }: { branch: string, t: Translate }): ReactNode {
+  return <span className={css.branchName} title={branch} data-branch={branch}>{branchLabel(branch, t)}</span>
+}
+
 function Truncated({ detail, field, t }: { detail: TrajectoryDetail | undefined, field: 'args' | 'result' | 'text' | 'thinking' | 'header', t: Translate }): ReactNode {
   return detail?.truncated?.includes(field) ? <p className={css.note}>{t('trajTruncated')}</p> : null
 }
@@ -121,7 +127,7 @@ function VersionLine({ version, t, onOpen }: { version: TraceVersion, t: Transla
     <li className={css.versionLine}>
       <Version version={version} t={t} onOpen={onOpen} />
       <span className={css.muted}>{t(`trajEffect_${version.effect}`)}</span>
-      {version.branch ? <span className={css.muted}>{t('trajBranch')} {version.branch}</span> : null}
+      {version.branch ? <span className={css.muted}>{t('trajBranch')} <BranchName branch={version.branch} t={t} /></span> : null}
       {version.effect === 'created' && version.branch && onOpen
         ? <Button variant="ghost" size="sm" className={css.openHistory} onClick={() => onOpen(version)}>{t('trajOpenInHistory')}</Button>
         : null}
@@ -459,7 +465,7 @@ function RecordBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpen
   }
 }
 
-function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs }: {
+export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs }: {
   checkpoint: TraceCheckpoint, tab: Tab, t: Translate, onOpen: OpenVersion, sessionId: string
   onOpenLogs?: ((tag: string) => void) | undefined
 }): ReactNode {
@@ -472,7 +478,7 @@ function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs }: {
       {checkpoint.error
         ? <Field label={t('trajStatus')}><span className={css.warnText}>{t('trajFailed', { code: checkpoint.error.code })} {checkpoint.error.message}</span></Field>
         : SAVES.has(checkpoint.kind) ? <Field label={t('trajStatus')}>{checkpoint.changed > 0 ? t('trajChanged', { n: checkpoint.changed }) : t('trajUnchanged')}</Field> : null}
-      {checkpoint.branch ? <Field label={t('trajBranch')}>{checkpoint.branch}</Field> : null}
+      {checkpoint.branch ? <Field label={t('trajBranch')}><BranchName branch={checkpoint.branch} t={t} /></Field> : null}
       {version ? <Field label={t('trajVersion')}><ul className={css.versionList}><VersionLine version={version} t={t} onOpen={onOpen} /></ul></Field> : null}
     </dl>
   )
