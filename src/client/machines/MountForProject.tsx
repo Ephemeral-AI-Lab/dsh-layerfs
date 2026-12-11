@@ -39,10 +39,10 @@ import { MachineGlyph } from './icons.tsx'
 import { useMachinesContext } from './context.tsx'
 import type { NewSandbox } from './controller.ts'
 import { downReason, machineState, thingLook, type AvailableView, type MachineInfo, type MachineSandbox, type ProjectSummary, type SandboxInfo } from './model.ts'
-import { HOST_TARGET, attachedNowhere, failedCreate, firstPick, machineFit, machineRows, mountBlocker, mountLabel, mountTargets, type MachineFit } from './mount-form.ts'
+import { HOST_TARGET, attachedNowhere, failedCreate, firstPick, foldRows, machineFit, machineRows, mountBlocker, mountLabel, mountTargets, type MachineFit } from './mount-form.ts'
 import { engineStart, hostNameKey, osOfView, stepReasons } from './needs.ts'
 import { failureWords } from './images.ts'
-import { PowerButton, useMachineRun } from './parts.tsx'
+import { PowerButton, useMachineRun, type Run } from './parts.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
 import { NewWorkspace } from './SandboxTerminals.tsx'
 import css from './terminal.module.css'
@@ -129,6 +129,9 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
     }))
   }, [fleet, onMachine, fixed, pg, startups])
   const fits = useMemo(() => rows.map((r) => r.fit), [rows])
+  // the long tail (stopped machines the Store is not attached to; many that can never take it) behind one row
+  const fold = useMemo(() => foldRows(rows), [rows])
+  const [more, setMore] = useState(false)
   // the Sandboxes a Workspace can go in (never a session's own nor an earlier build's); host mode is the host machine's own target
   const targets = useMemo(() => mountTargets(fleet?.sandboxes ?? [], null), [fleet])
   const boxesOn = (machine: string) => targets.filter((b) => b.machine === machine && b.name !== HOST_TARGET)
@@ -207,7 +210,7 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
       ) : null}
       {!loaded ? <p className={css.whereHint}>{t('sbListLoading')}</p> : (
         <div className={css.whereList} role="radiogroup" aria-labelledby="lfs-mount-where">
-          {rows.map(({ m, fit }) => {
+          {rows.filter((r) => more || !fold.folded.includes(r)).map(({ m, fit }) => {
             const host = m.name === hostMachine
             return (
               <MachineRow key={m.name} m={m} fit={fit} view={fleet!} store={store} project={fixed} host={host} hostMachine={hostMachine} hostName={hostName}
@@ -219,6 +222,11 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
               </MachineRow>
             )
           })}
+          {!more && fold.folded.length ? (
+            <button type="button" className={css.moreRow} onClick={() => setMore(true)} data-mount-more={fold.folded.length}>
+              {t('mountShowMore', { count: String(fold.folded.length) })}
+            </button>
+          ) : null}
         </div>
       )}
       {summary?.error != null && <Refusal error={summary.error} labels={refusal} compact />}
@@ -300,7 +308,7 @@ export function MachineRow({ m, fit, view, store, project, host, hostMachine, ho
   const { t, tw, kind, stateWord, useStartups } = useMachinesContext()
   const startup = useStartups((all) => all[m.name])
   const { run, pending: localPending, error } = useMachineRun()
-  const attach = useAttach(store, m.name)
+  const attach = useAttach(store, m, run)
   const pending = localPending ?? (startup?.status === 'running' ? startup.kind : null)
   const look = machineState(m, view.live[m.name])
   const stateLabel = pending === 'start' || (fit.kind === 'busy' && look.op?.name.endsWith('start')) ? t('starting') : stateWord(look)
@@ -318,6 +326,8 @@ export function MachineRow({ m, fit, view, store, project, host, hostMachine, ho
       {host ? <span className={css.machineQuiet}>{t('mountHostMode')}</span> : null}
       <span className={css.dot} data-tone={machineTone(m, fit)} data-live={fit.kind === 'busy' || pending === 'start' || undefined} title={stateLabel} aria-hidden="true" />
       {tag ? <span className={clsx(css.tag, tone === 'accent' && css.tagAccent)} data-tone={tone === 'accent' ? undefined : tone} data-mount-fit={fit.kind} title={tag}>{tag}</span> : null}
+      {/* not attached and stopped: its Attach starts it first */}
+      {fit.kind === 'attach' && m.state === 'stopped' && pending !== 'start' ? <span className={css.machineQuiet}>{t('mountTagStopped')}</span> : null}
     </>
   )
   const label = `${name}: ${stateLabel}${tag ? `, ${tag}` : ''}`
@@ -329,14 +339,15 @@ export function MachineRow({ m, fit, view, store, project, host, hostMachine, ho
         <div className={css.machineHead} role="group" aria-label={label}>
           {body}
           <span className={css.machineAction}>
-            {fit.action === 'attach' ? (
-              <Button type="button" variant="outline" size="sm" className={css.press} disabled={attach.busy} aria-busy={attach.busy || undefined} onClick={attach.run} data-mount-attach={m.name}
+            {/* stays through its own start (the row reads as starting meanwhile) */}
+            {fit.action === 'attach' || attach.busy ? (
+              <Button type="button" variant="outline" size="sm" className={css.press} disabled={!!attach.busy} aria-busy={!!attach.busy || undefined} onClick={attach.run} data-mount-attach={m.name}
                 aria-label={t('mountAttachFor', { machine: m.name, store })}>
-                {attach.busy ? t('mountAttaching') : t('mountAttach')}
+                {attach.busy === 'start' ? t('starting') : attach.busy ? t('mountAttaching') : t('mountAttach')}
               </Button>
             ) : null}
             {fit.action === 'start' || fit.kind === 'broken' ? (
-              <PowerButton m={m} pending={pending} run={run} size="sm" engine={fit.kind === 'blocked'} startLabel={fit.kind === 'blocked' ? undefined : t('mountStart')} />
+              <PowerButton m={m} pending={pending} run={run} size="sm" quiet engine={fit.kind === 'blocked'} startLabel={fit.kind === 'blocked' ? undefined : t('mountStart')} />
             ) : null}
           </span>
         </div>
@@ -366,18 +377,30 @@ function fitTag(fit: MachineFit, { t, project, hostMachine, hostName, why }: {
 
 /**
  * Attach on a machine's row (a PostgreSQL Store not attached to it): Store ›
- * Machines' attach (pg-attach.ts: its reach test, then the attach). Once
- * attached the machines view is read again and the row takes the project.
+ * Machines' attach (pg-attach.ts: its reach test, then the attach). A stopped
+ * machine is started first, with the machine card's own start call (`run`,
+ * useMachineRun: a refusal shows under the row); the button names the step.
+ * Once attached the machines view is read again and the row takes the project.
  */
-function useAttach(store: string, machine: string): { busy: boolean, failed: PgReachTest | null, run: () => void } {
+function useAttach(store: string, m: MachineInfo, run: Run): { busy: 'start' | 'attach' | null, failed: PgReachTest | null, run: () => void } {
   const { api, reload } = useMachinesContext()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'start' | 'attach' | null>(null)
   const [failed, setFailed] = useState<PgReachTest | null>(null)
-  const run = () => {
-    setBusy(true); setFailed(null)
-    attachOne(api, store, machine).then((r) => { setFailed(r); if (!r) reload() }, (e) => setFailed(refusedReach(e))).finally(() => setBusy(false))
+  const go = async () => {
+    setFailed(null)
+    if (m.state === 'stopped') {
+      setBusy('start')
+      // the press names the machine: its aria-label is "Attach <machine> to <store>"
+      if (!await run('start', { kind: 'start', name: m.name, platform: m.platform })) { setBusy(null); return }
+    }
+    setBusy('attach')
+    try {
+      const r = await attachOne(api, store, m.name)
+      setFailed(r)
+      if (!r) reload()
+    } catch (e) { setFailed(refusedReach(e)) } finally { setBusy(null) }
   }
-  return { busy, failed, run }
+  return { busy, failed, run: () => { void go() } }
 }
 
 /** A failed reach under its row, as the attach picker shows it: the step it stopped at (which opens the steps), LayerFS's words as the title. */

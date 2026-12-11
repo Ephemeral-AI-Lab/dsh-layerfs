@@ -735,6 +735,32 @@ button.machinePick { cursor: pointer; }
   color: var(--dsw-alias-label-secondary);
 }
 
+/* the long tail folded: one quiet row that opens it in place */
+.moreRow {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 12px 4px 36px;
+  border: 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .moreRow:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.moreRow:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+
 /* a usable machine's Sandboxes: radio rows under its name, the chosen one in the accent */
 .boxes {
   display: flex;

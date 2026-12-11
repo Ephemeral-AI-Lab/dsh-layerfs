@@ -169,6 +169,7 @@ test('each row\'s one action and one short tag: Attach, Start, or none; an unusa
   const power = start.find((e) => e.type?.name === 'PowerButton')
   assert.ok(power, 'Start: the machine card\'s own power button')
   assert.equal(power.props.startLabel, 'mountStart')
+  assert.equal(power.props.quiet, true, 'Start is a secondary button: the footer\'s Mount is the one primary')
   assert.equal(start.find((e) => e.props?.['data-mount-fit'])?.props.children, 'mountTagStopped')
   assert.equal(start.find((e) => e.props?.['data-tone'] && e.type === 'span' && !e.props['data-mount-fit'])?.props['data-tone'], 'warning', 'its state dot')
   const host = machine('macos-host', 'host')
@@ -187,4 +188,73 @@ test('each row\'s one action and one short tag: Attach, Start, or none; an unusa
   const mac = M.elements(row(host, M.machineFit(host, { ...SQ, machine: 'macos-host' }, []), { ...SQ, machine: 'macos-host' }))
   assert.ok(mac.some((e) => e.props?.role === 'radio' && e.props['data-mount-choose'] === 'macos-host'), 'This Mac\'s header is the host-mode choice')
   assert.equal(M.locales.en.mountTagElsewhere.replace('{machine}', 'docker'), 'Store is on docker')
+})
+
+const fleetPg = (machines, attached = []) => view({ machines, postgresql: [{ name: 'notes-pg', attached: attached.map((m) => ({ machine: m, reached: null })) }] })
+
+test('a machine the Store is not attached to always offers Attach, never Start; row actions are never primary', () => {
+  const fleet = view()
+  globalThis.__mount = { ctx: ctx(fleet, []) }
+  const row = (m, fit, project) => M.elements(M.mount(M.MachineRow, { m, fit, view: fleet, store: 'notes-pg', project, host: false, hostMachine: 'macos-host', hostName: 'This Mac', selected: false, onChoose: () => {}, children: null }).tree)
+  const lima = machine('lima1', 'lima', 'stopped')
+  const els = row(lima, M.machineFit(lima, PG, []), PG)
+  assert.ok(els.some((e) => e.props?.['data-mount-attach'] === 'lima1'), 'Attach')
+  assert.ok(!els.some((e) => e.type === 'PowerButton' || e.type?.name === 'PowerButton'), 'no Start')
+  assert.equal(els.find((e) => e.props?.['data-mount-fit'])?.props.children, 'mountTagNotAttached')
+  assert.ok(els.some((e) => e.props?.children === 'mountTagStopped'), '"stopped" as a second quiet word')
+  for (const [m, project] of [[lima, PG], [machine('docker', 'docker', 'stopped'), SQ], [machine('docker', 'docker'), PG]]) {
+    const all = row(m, M.machineFit(m, project, []), project)
+    assert.ok(!all.some((e) => e.type === 'Button' && e.props.variant === 'primary'), `${m.name}: no primary button in a row`)
+    for (const p of all.filter((e) => e.type?.name === 'PowerButton')) assert.equal(p.props.quiet, true)
+  }
+})
+
+test('Attach on a stopped machine starts it first (the card\'s own start call), then tests and attaches; a failed start shows inline and attaches nothing', async () => {
+  const fleet = view()
+  const calls = []
+  const base = ctx(fleet, [])
+  let refuse = false
+  globalThis.__mount = { ctx: { ...base,
+    act: async (action) => { calls.push(['act', action]); if (refuse) throw new Error('lima1 did not start: disk full') },
+    api: { call: async (method, path, body) => { calls.push([method, path, body]); return path.endsWith('attach-test') ? { ok: true, latencyMs: 3, version: '16', error: null } : { results: [{ machine: 'lima1', ok: true }] } } },
+    reload: () => calls.push(['reload']),
+  } }
+  const lima = machine('lima1', 'lima', 'stopped')
+  const r = M.mount(M.MachineRow, { m: lima, fit: M.machineFit(lima, PG, []), view: fleet, store: 'notes-pg', project: PG, host: false, hostMachine: 'macos-host', hostName: 'This Mac', selected: false, onChoose: () => {}, children: null })
+  M.elements(r.tree).find((e) => e.props?.['data-mount-attach'] === 'lima1').props.onClick()
+  r.render()
+  const button = M.elements(r.tree).find((e) => e.props?.['data-mount-attach'] === 'lima1')
+  assert.equal(button.props.children, 'starting', 'the button says Starting… while it starts')
+  await r.settle(); await r.settle()
+  assert.deepEqual(calls.map((c) => c[0] === 'act' ? `act:${c[1].kind}:${c[1].name}` : `${c[0]} ${c[1] ?? ''}`), [
+    'act:start:lima1', 'POST /api/stores/notes-pg/attach-test', 'POST /api/stores/notes-pg/attach', 'reload ',
+  ])
+  // a start LayerFS refuses: its reason under the row, no attach
+  calls.length = 0; refuse = true
+  const f = M.mount(M.MachineRow, { m: lima, fit: M.machineFit(lima, PG, []), view: fleet, store: 'notes-pg', project: PG, host: false, hostMachine: 'macos-host', hostName: 'This Mac', selected: false, onChoose: () => {}, children: null })
+  M.elements(f.tree).find((e) => e.props?.['data-mount-attach'] === 'lima1').props.onClick()
+  await f.settle(); await f.settle()
+  assert.deepEqual(calls.map((c) => c[0]), ['act'], 'nothing attached after a failed start')
+  const alert = M.elements(f.tree).find((e) => e.props?.role === 'alert')
+  assert.match(M.text(alert), /disk full/)
+  assert.equal(M.elements(f.tree).find((e) => e.props?.['data-mount-attach'] === 'lima1').props.children, 'mountAttach', 'Attach again')
+})
+
+test('the long tail folds: with no machine attached, This Mac and the running ones show, five stopped Lima machines fold behind one row that opens in place', async () => {
+  const limas = ['lima1', 't3-box', 't3v-box', 'tutorial-box', 'unk-lima'].map((n) => machine(n, 'lima', 'stopped'))
+  const d = await open(fleetPg([machine('macos-host', 'host'), machine('docker', 'docker'), ...limas]), [PG], { project: PG.key })
+  const names = () => rowsOf(listOf(d.tree)).map((r) => r.props.m.name)
+  assert.deepEqual(names(), ['macos-host', 'docker'])
+  const more = M.elements(listOf(d.tree)).find((e) => e.props?.['data-mount-more'] !== undefined)
+  assert.equal(more.props['data-mount-more'], 5)
+  assert.equal(M.text(more), 'mountShowMore{"count":"5"}')
+  assert.equal(M.locales.en.mountShowMore.replace('{count}', '5'), 'Show 5 more machines')
+  assert.ok(M.locales.zh.mountShowMore.includes('{count}'))
+  more.props.onClick()
+  await d.settle()
+  assert.deepEqual(names(), ['macos-host', 'docker', 'lima1', 't3-box', 't3v-box', 'tutorial-box', 'unk-lima'])
+  assert.ok(!M.elements(listOf(d.tree)).some((e) => e.props?.['data-mount-more'] !== undefined), 'opened in place')
+  // attached but stopped: one Start from usable, never folded
+  const e = await open(fleetPg([machine('macos-host', 'host'), machine('docker', 'docker'), ...limas], ['lima1']), [PG], { project: PG.key })
+  assert.deepEqual(rowsOf(listOf(e.tree)).map((r) => `${r.props.m.name}:${r.props.fit.kind}`), ['lima1:stopped', 'macos-host:attach', 'docker:attach'])
 })

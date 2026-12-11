@@ -159,7 +159,7 @@ export const HOST_TARGET = 'host'
  *   ready        it can: a SQLite project's Store is on it, a PostgreSQL Store is attached to it, or no project is fixed
  *   busy         it is starting (or stopping): wait for it
  *   stopped      Start makes it ready
- *   attach       a PostgreSQL Store not attached to it: Attach (Start first when it is stopped)
+ *   attach       a PostgreSQL Store not attached to it: Attach (which starts it first when it is stopped)
  *   elsewhere    a SQLite Store on another machine: nothing to do here (a Store moves on its own page)
  *   unsupported  its platform cannot run this Store's Sandboxes
  *   blocked      its platform is not ready on this computer (Start launches the Docker Engine when that is all)
@@ -203,7 +203,8 @@ export function machineFit(m: FitMachine, project: FitProject, pg: readonly PgAt
   if (opts.block) return fit('blocked')
   if (m.state === 'broken') return fit('broken')
   const attached = project?.kind === 'postgresql' && pg ? attachedTo(pg, storeOf(project.key)).includes(m.name) : true
-  if (!attached) return fit('attach', m.state === 'stopped' ? 'start' : 'attach')
+  // never Start here: a start alone does not make it usable; its Attach starts it first (owner, 2026-12-11)
+  if (!attached) return fit('attach', 'attach')
   if (m.state === 'stopped') return fit('stopped', 'start')
   return fit('ready')
 }
@@ -218,6 +219,21 @@ const FIT_RANK: Record<FitKind, number> = { ready: 0, stopped: 1, attach: 2, bus
 export function machineRows<M extends FitMachine>(fits: readonly { m: M, fit: MachineFit }[]): { m: M, fit: MachineFit }[] {
   const place = (m: FitMachine) => (m.platform === 'host' ? 0 : m.platform === 'docker' ? 1 : 2)
   return [...fits].sort((a, b) => FIT_RANK[a.fit.kind] - FIT_RANK[b.fit.kind] || place(a.m) - place(b.m) || a.m.name.localeCompare(b.m.name))
+}
+
+/**
+ * The rows shown and the long tail folded behind one "Show N more machines"
+ * row: the stopped machines a Store is not attached to (two actions from
+ * usable), and the machines that can never take the project (another
+ * machine's SQLite Store, a platform that cannot run it) when there are more
+ * than two of them. A tail of one is shown (its fold row would take the same room).
+ */
+export function foldRows<R extends { m: FitMachine, fit: MachineFit }>(rows: readonly R[]): { shown: R[], folded: R[] } {
+  const never = rows.filter((r) => r.fit.kind === 'elsewhere' || r.fit.kind === 'unsupported')
+  const tail = (r: R) => (r.fit.kind === 'attach' && r.m.state === 'stopped') || (never.length > 2 && never.includes(r))
+  const folded = rows.filter(tail)
+  if (folded.length < 2) return { shown: [...rows], folded: [] }
+  return { shown: rows.filter((r) => !tail(r)), folded }
 }
 
 /** A PostgreSQL project whose Store no machine is attached to: it mounts nowhere until one is. */

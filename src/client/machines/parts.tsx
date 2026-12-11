@@ -82,7 +82,8 @@ function powerKey(m: MachineInfo, power: 'start' | 'stop', engine = false) {
 /** Start or Stop, when the machine is running or stopped. */
 /** `compact`: an icon button (the board's rows) while nothing runs; the words come back for a start, a stop or a worker to restart. */
 /** `engine`: the Docker Engine is not running and this Start launches it first (needs.ts engineStart). */
-export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false, startLabel, stopLabel }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean, startLabel?: string, stopLabel?: string }): ReactNode {
+/** `quiet`: a secondary (outline) button even for Start, where another button is the view's one primary (Mount a Workspace's rows). */
+export function PowerButton({ m, pending, run, size = 'sm', compact, engine = false, startLabel, stopLabel, quiet = false }: { m: MachineInfo, pending: string | null, run: Run, size?: 'sm' | 'md', compact?: boolean, engine?: boolean, startLabel?: string, stopLabel?: string, quiet?: boolean }): ReactNode {
   const { t, recheck, refusal } = useMachinesContext()
   const fixes = useContext(FixContext)
   const fix = engine ? null : fixAction(m)
@@ -124,7 +125,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
     }
     return (
       <>
-        <Button size={size} variant={fix.kind === 'check' ? 'outline' : 'primary'} disabled={busy || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />} title={title}
+        <Button size={size} variant={fix.kind === 'check' || quiet ? 'outline' : 'primary'} disabled={busy || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />} title={title}
           aria-label={named(words)} data-machine={m.name} onClick={guard((e) => { e.stopPropagation(); act() })}>
           {words}
         </Button>
@@ -157,7 +158,7 @@ export function PowerButton({ m, pending, run, size = 'sm', compact, engine = fa
   const label = pending === 'start' ? t('starting') : pending === 'stop' ? t('stoppingFor', { s: String(elapsed) }) : power === 'start' && startLabel ? startLabel : power === 'stop' && stopLabel ? stopLabel : t(powerKey(m, power, engine))
   return (
     <>
-      <Button size={size} variant={power === 'stop' ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
+      <Button size={size} variant={power === 'stop' || quiet ? 'outline' : 'primary'} disabled={pending !== null || guard.settling} aria-disabled={guard.settling || undefined} icon={<PowerGlyph size={14} />}
         title={t(engine ? 'engineStartTitle' : power === 'stop' ? 'powerRunningTitle' : 'powerStoppedTitle', { name: m.name })}
         aria-label={named(label)} data-machine={m.name}
         onClick={guard((e) => { e.stopPropagation(); if (power === 'stop') setConfirmStop(true); else if (confirmsStart(m)) setConfirmStart(true); else void run('start', { kind: 'start', name: m.name, platform: m.platform }) })}>
