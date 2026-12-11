@@ -173,6 +173,18 @@ try {
   assert.match(await fileOn(B, 'task-b.r1', '/beta.txt'), /beta/)
   assert.equal((await boundOf(sid)).find((p) => p.project === B).branch, 'task-b.r1', 'the restore Branch is the row\'s')
 
+  step('the Trajectory gets every entry of a two-Branch turn (Fork and Restore per entry)')
+  const traj = await must('session.trajectory', { sessionId: sid })
+  const tcp = [...(traj.checkpoints ?? []), ...(traj.turns ?? []).flatMap((t) => t.checkpoints ?? [])].find((c) => c.entries?.length)
+  assert.deepEqual((tcp?.entries ?? []).map((e) => `${e.project} ${e.branch}`).sort(), [`${A} task-a`, `${B} task-b`], 'the trajectory checkpoint carries both entries')
+
+  step('a Workspace commit is a turn write: its checkpoint has the mounted Branch')
+  const ws = `e2ews${Date.now().toString(36)}`
+  ok(await runTurn(page, { message: `bash: ${L} workspace mount ${A} task-a --host --name ${ws} >/dev/null && ${L} workspace exec host:${ws} 'echo ws > ws.txt' >/dev/null && ${L} workspace commit host:${ws} -m ws >/dev/null && ${L} workspace unmount host:${ws} >/dev/null && echo committed`, newSession: false, timeoutMs: 90000 }), 'workspace turn')
+  const cpWs = await until('the Workspace turn\'s checkpoint', async () => { const c = (await turns(sid)).at(-1); return c.turn !== cp2.turn ? c : null }, 45000)
+  assert.deepEqual((cpWs.entries ?? []).map((e) => `${e.project} ${e.branch}`), [`${A} task-a`], 'the commit made a checkpoint entry on the mounted Branch')
+  assert.match(await fileOn(A, 'task-a', '/ws.txt'), /ws/)
+
   step('a subagent\'s call binds its root session')
   ok(await runTurn(page, { message: `subagent: helper | bash: ${fork(S, 'task-s')} && echo sub | ${L} file write ${S} task-s /sub.txt -m sub >/dev/null\\n`, newSession: false, timeoutMs: 90000 }), 'subagent turn')
   const three = await until('sub bound to the root', async () => { const rows = await boundOf(sid); return rows.length >= 3 ? rows : null }, 45000)
@@ -180,7 +192,7 @@ try {
   assert.deepEqual(three.map((p) => p.project).sort(), [A, B, S].sort())
   const subLine = (await must('logs.list', { by: `${dshCaller(sid)}_`, limit: 500 })).lines.find((line) => line.argv?.[0] === 'file' && line.argv?.includes(S))
   assert.ok(subLine?.caller?.startsWith(`${dshCaller(sid)}_agent_`), `the write was the subagent's (${subLine?.caller})`)
-  const cp3 = await until('the subagent\'s Branch in the root\'s checkpoint', async () => { const c = (await turns(sid)).at(-1); return c.turn !== cp2.turn ? c : null })
+  const cp3 = await until('the subagent\'s Branch in the root\'s checkpoint', async () => { const c = (await turns(sid)).at(-1); return c.turn !== cpWs.turn ? c : null })
   assert.deepEqual(cp3.entries.map((e) => [e.project, e.branch]), [[S, 'task-s']])
 
   step('DSH\'s Chat fork starts bound to its source\'s projects, with the inherited checkpoint, and writes its own Branch')
