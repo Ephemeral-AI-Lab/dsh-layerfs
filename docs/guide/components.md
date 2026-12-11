@@ -35,7 +35,7 @@ The bar has three widths:
 | | Transfers | ***store* · *doing*** (one) or **{n} transfers**, with a progress bar, while moves or upgrades run | Press → that Store's page (one job), or a menu of them (several) | — (the jobs Center already tracks) | Hidden when nothing is running |
 | | Page search | **Search projects and Stores**, on Home's Projects tab only | Type → only matching projects; **/** focuses, **Esc** clears | — (filters rows already read) | **No project matches “{q}”** with **Clear search** |
 | 5 | **Jump to** | A field with **⌘K** (**Ctrl+K**); on a phone the address pill | Press it or use the shortcut → **Jump to a session, project, Store, machine or Sandbox**. With an empty query from the address pill it starts with **Path above** (each ancestor of this page, the nearest first, so the first hit goes up one level) and **Beside this page** (the current page's siblings), then Projects, Stores, Machines, Sandboxes and Sessions. A Sandbox opens its machine's Workspaces tab; session hits show the title and ID and open the conversation. **↑ ↓ to move · Enter to open · Esc to close** | — (searches what Center already read, and this browser's sessions) | **Nothing matches “{q}”**. At most 60 hits. The shortcut is off while a dialog is open |
-| 6 | **+ Add** | **New session**, **New project**, **Import a folder**, **New Sandbox**, **New Store**, **Connect a database**, **New machine** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · `sandbox create`. New project: `store create`, `project init`, `store move` | An item that cannot run here stays in the menu, off, with the reason as its tip |
+| 6 | **+ Add** | **New project**, **Import a folder**, **New Sandbox**, **New Store**, **Connect a database**, **New machine** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · `sandbox create`. New project: `store create`, `project init`, `store move` | An item that cannot run here stays in the menu, off, with the reason as its tip |
 | 7 | ⋯ **More** | Three dots, on every page but Home (on a phone, on Home too) | Press → **Logs** (`LayerFS › Logs`, [Logs](logs.md)), **Settings** ([Set up LayerFS](entry-points.md#set-up-layerfs)), **Refresh** where the page has one; on a phone also **Forward** and any running transfer | Settings: `home get` (read); Refresh: the page's own reads | **Refresh** is off while the page reads |
 
 ![The More menu on a project page](img/home-more-menu.png)
@@ -153,14 +153,15 @@ or a dark ink per lane colour, so a tag stays readable whatever colour its famil
 ## File views
 
 A project's saved files, read-only, either at a Branch's newest save or at a saved id.
-They appear on the [Project page's Files tab](project.md#files) and as a project
-session's [Files tab](conversation.md#files), where they open on the session's Branch.
+They appear on the [Project page's Files tab](project.md#files) and as the
+[Files tab](conversation.md#files) of a session bound to the project, where they open on the
+Branch the session last wrote.
 Files are read from LayerFS, never from a Sandbox, so work that hasn't been committed
 doesn't show here.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Branch picker | The Branch shown. `main` is under **Published** and the others under **Branches**, each with its head's short id. Session Branches read **Session `<id>`** (· **restore `<n>`**). Internal `dsh.project.*` / `dsh.session.*` Branches are hidden. | Pick a Branch → the tree and open files are read again at its head. **Load more branches** → the next 100 | `branch list`, `branch get main` (read; the host keeps the Branch list for a few seconds) | While the list loads, a Branch opened by name shows its tree right away |
+| Branch picker | The Branch shown. `main` is under **Published** and the others under **Branches**, each with its head's short id. A `dsh.<id>` Branch of a session from before binding by use reads **Session `<id>`** (· **restore `<n>`**). Internal `dsh.project.*` / `dsh.session.*` Branches are hidden. | Pick a Branch → the tree and open files are read again at its head. **Load more branches** → the next 100 | `branch list`, `branch get main` (read; the host keeps the Branch list for a few seconds) | While the list loads, a Branch opened by name shows its tree right away |
 | Saved line | **Saved `<id>`**: the version on screen | **Show latest** (after **Open at this commit**) → back to the Branch head | — | |
 | **Find in opened folders** | Filters the entries already read | Type to filter. **Escape** clears | — | **No file in the opened folders matches.** |
 | Folder tree | Folders first, then files, by name. A folder is read when you open it. Keyboard: arrows, Home/End, type-ahead, Enter | Open a folder. Open a file in a tab | `file list` at the saved id (read; 1000 per page) | **Reading…**, **Empty folder**, **This folder could not be read**, **Show more entries** |
@@ -183,8 +184,8 @@ each other Branch has its own lane above or below, and each checkpoint is one le
 the order it was saved. Each Branch family has its own colour. Rings mark merges, dashed
 lines mark publishes to main, and a hollow Branch tag marks a Branch that never reached main
 (it keeps its colour). The tree appears on the
-[Project page's History tab](project.md#history) and as a project session's
-[History tab](conversation.md#history). Zoom, selection and folded Branches are kept per
+[Project page's History tab](project.md#history) and as the
+[History tab](conversation.md#history) of a session bound to the project. Zoom, selection and folded Branches are kept per
 project while DSH stays open.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
@@ -404,7 +405,7 @@ read, except a project's sessions and a Store's projects.
 
 | Item | Tiles | Lists | Actions |
 |---|---|---|---|
-| Project | **Commits**, **Branches**, **Files**, **Size** | **Latest commit**; **Sessions** (each opens in DSH; **+ New**), **Workspaces** (each opens its machine's Workspaces tab on it) | **New session**, **Export**, **Open** |
+| Project | **Commits**, **Branches**, **Files**, **Size** | **Latest commit**; **Sessions** (the sessions that used it, each opens in DSH), **Workspaces** (each opens its machine's Workspaces tab on it) | **New session**, **Export**, **Open** |
 | SQLite Store | **Projects**, **Size**, **Lives on** | **Projects** (**+ Add**) | **Add project**, **Compact**, **Open** |
 | PostgreSQL Store | **Projects**, **Machines** | **Projects** (**+ Add**), **Machines** (reach, its fix, **×** detach; **+ Attach**) | **Check**, **Attach machine**, **Open** |
 | Machine | **Memory**, **Disk**, **Stores**, **Sandboxes** | **Stores** (**Add Store**), **Sandboxes** (**New Sandbox**) with the Workspaces mounted in each, every row with its ⋯ | **Start** / **Stop**, **New Sandbox**, **Open** |
@@ -413,7 +414,7 @@ read, except a project's sessions and a Store's projects.
 
 One mounted Workspace as a pane: its head, then **Terminal** · **Changes** · **Files**. It
 fills the right of a machine's [Workspaces tab](sandbox.md#workspaces), a project's
-[Workspaces tab](project.md#workspaces) and a project session's
+[Workspaces tab](project.md#workspaces) and a bound session's
 [Workspaces tab](conversation.md#workspaces); [Sandbox](sandbox.md#workspaces) describes it in full. The
 terminal is not a live shell: each command is a separate call, and its output shows when the
 command ends. While a command runs, the transcript is read again every 1.5 s.

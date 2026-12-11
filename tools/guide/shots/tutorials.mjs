@@ -1,10 +1,12 @@
 // Shots for docs/guide/tutorials 01 and 02: the tutorial run's project session (tutorial/tiny-site),
 // its subagents, its Branches (try-toc, the reader's my-edit), the New project and Mount a Workspace
 // dialogs as a reader fills them in, and Logs.
-// Read only: nothing here sends a message, starts a session, runs a command, mounts, commits or saves;
-// every dialog is closed with Cancel. Two shots need more:
-// - t1-03-new-session places DSH's blank New Session draft in tiny-site (`sessions.choose`; nothing is
-//   sent); the next shot in this list (t1-04) puts the draft back on No project, so take them together.
+// Read only: nothing here sends a message, runs a command, mounts, commits or saves; every dialog is
+// closed with Cancel. Two shots need more:
+// - t1-03-new-session presses the project page's New session: DSH opens an ordinary session with a draft
+//   naming tutorial/tiny-site (nothing is sent, no LayerFS call). Take it on a side server
+//   (DSH_LAYERFS_DEV_DIR, the guide's fixture home with an empty tutorial/tiny-site) so no draft is left
+//   on a shared DSH.
 // - t1-04-workspaces-live: the run's Sandbox is gone, so its two subagent Workspaces are re-created in a
 //   throwaway Sandbox T1_SANDBOX (default gj-ssg-tiny, shown under the run's name ssg-tiny):
 //   `layerfs sandbox create gj-ssg-tiny --machine docker`, then for w-cli and w-render
@@ -16,36 +18,6 @@ const SESSION = process.env.TUTORIAL_SESSION ?? 'session-10686abd-2403-466b-9fde
 const SHORT = SESSION.replace(/^session-/, '').slice(0, 8)
 const T1_SB = process.env.T1_SANDBOX ?? 'gj-ssg-tiny'
 const T1_AS = 'ssg-tiny'
-const chip = (p) => p.getByRole('button', { name: /^LayerFS project:/ })
-let draftPlaced = false
-
-/** DSH's New Session draft (the sidebar in its DSH view, where New Session is). */
-async function draft(page, h) {
-  await h.dismiss()
-  const dsh = page.getByRole('button', { name: 'Show DSH workspaces' })
-  if (await dsh.first().isVisible().catch(() => false)) { await dsh.first().click(); await h.wait(1200) }
-  await page.getByRole('button', { name: 'New Session' }).first().click()
-  await chip(page).waitFor({ timeout: 15000 })
-  await h.wait(1000)
-}
-/** Put the draft in `project` (a name), or back on No project (null). */
-async function placeDraft(page, h, project) {
-  await draft(page, h)
-  await chip(page).click()
-  const menu = page.getByRole('menu').last()
-  await menu.waitFor()
-  if (project) await menu.getByRole('menuitem').filter({ has: page.getByText(project, { exact: true }) }).first().click()
-  else await menu.getByRole('menuitem', { name: 'No project' }).click()
-  await page.getByRole('button', { name: `LayerFS project: ${project ?? 'No project'}` }).waitFor({ timeout: 20000 })
-  await h.wait(1500)
-}
-/** Undo t1-03: the shared blank draft goes back to No project. */
-async function unplaceDraft(page, h) {
-  if (!draftPlaced) return
-  await placeDraft(page, h, null)
-  draftPlaced = false
-}
-
 /** Open the tutorial conversation on one of its tabs. */
 async function open(page, h, tab, ready) {
   await h.session(SESSION)
@@ -57,22 +29,19 @@ async function open(page, h, tab, ready) {
   await page.mouse.move(2, 600)
 }
 
-/** The DSH sidebar in its LayerFS view (Projects). */
-async function projects(page, h) {
-  await h.dismiss()
-  const lfs = page.getByRole('button', { name: 'Show LayerFS projects' })
-  if (await lfs.isVisible().catch(() => false)) { await lfs.click(); await h.wait(1500) }
-  await page.getByRole('region', { name: 'LayerFS Projects' }).waitFor({ timeout: 15000 })
+/** Center's Add menu (in the nav bar). */
+async function addMenu(page, h) {
+  await h.home()
+  await page.locator('header[aria-label="Home navigation"]').getByRole('button', { name: 'Add' }).click()
+  await page.getByRole('menu').first().waitFor({ timeout: 10000 })
 }
 
 /**
- * The sidebar's + › New project, filled in as the tutorial says. The tutorial's names exist now
+ * Center's Add › New project, filled in as the tutorial says. The tutorial's names exist now
  * (the run made them), so the dialog's "already exists" lines are hidden for the picture; nothing is created.
  */
 async function newProject(page, h, { name, store, newStore, machine }) {
-  await h.session(SESSION)
-  await projects(page, h)
-  await page.getByRole('button', { name: 'New session or project' }).first().click()
+  await addMenu(page, h)
   await page.getByRole('menuitem', { name: 'New project' }).click()
   const d = page.getByRole('dialog', { name: 'New project' })
   await d.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
@@ -87,6 +56,8 @@ async function newProject(page, h, { name, store, newStore, machine }) {
       if (n.children.length === 0 && /\b(exists|already has a project)\b/.test(n.textContent ?? '')) n.style.visibility = 'hidden'
     }
   })
+  // the new Store's own tile (it exists now) is hidden too, so the picture shows the Store about to be made
+  if (newStore) await d.getByRole('radio', { name: new RegExp(`^${newStore} `) }).evaluateAll((els) => { for (const el of els) el.style.display = 'none' })
   await page.mouse.move(2, 600)
 }
 
@@ -120,26 +91,25 @@ async function logs(page, h) {
 
 export default [
   // Tutorial 1
-  // the sidebar's Projects + menu, New project under the mouse (closed unpicked)
+  // Center's Add menu, New project under the mouse (closed unpicked)
   { file: 't1-01-new-menu', size: '1100x700', run: async (page, h) => {
-    await h.session(SESSION)
-    await projects(page, h)
-    await page.getByRole('button', { name: 'New session or project' }).first().click()
+    await addMenu(page, h)
     await page.getByRole('menuitem', { name: 'New project' }).hover()
     await h.wait(600)
   } },
   // New project: tiny-site, a new SQLite Store tutorial, the docker machine (cancelled)
   { file: 't1-02-new-project', run: async (page, h) => newProject(page, h, { name: 'tiny-site', newStore: 'tutorial', machine: 'docker' }),
     clip: (p) => p.getByRole('dialog', { name: 'New project' }), pad: 16 },
-  // New Session placed in tiny-site: the LayerFS preset, the Scratch folder (never sent; undone by the next shot)
+  // the project page's New session: an ordinary DSH session with the draft naming the project (never sent)
   { file: 't1-03-new-session', run: async (page, h) => {
-    draftPlaced = true
-    await placeDraft(page, h, 'tiny-site')
+    await h.jump('tiny-site')
+    await page.locator('[data-new-session="tutorial/tiny-site"]').first().click()
+    await page.getByText('Work on LayerFS project tutorial/tiny-site').first().waitFor({ timeout: 20000 })
+    await h.wait(1500)
     await page.mouse.move(2, 600)
   } },
   // the session's Workspaces tab with w-render chosen (re-created, see the note at the top)
   { file: 't1-04-workspaces-live', run: async (page, h) => {
-    await unplaceDraft(page, h)
     await open(page, h, 'Workspaces', async () => {
       const item = page.locator(`[data-ws-item="${T1_SB}:w-render"]`)
       await item.waitFor({ timeout: 30000 }).catch(() => { throw new Error(`no Workspace ${T1_SB}:w-render (make it, see the note at the top)`) })
@@ -154,7 +124,7 @@ export default [
   } },
 
   // Tutorial 2
-  { file: 't2-subagents', run: async (page, h) => { await unplaceDraft(page, h); await open(page, h, 'Chat', async () => {
+  { file: 't2-subagents', run: async (page, h) => { await open(page, h, 'Chat', async () => {
     await page.getByRole('button', { name: /subagents$/ }).first().click()
     await page.getByText('w-parser: parser module and tests').first().waitFor({ timeout: 10000 })
   }) } },

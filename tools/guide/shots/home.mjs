@@ -11,7 +11,10 @@ const tools = (p) => hero(p).getByRole('group')
 const tabs = (p) => p.locator('[class*=HomeHero_tabList][role=tablist]')
 const tabActions = (p) => p.locator('[class*=HomeHero_actions]')
 const homeTab = (p, name) => tabs(p).getByRole('tab', { name: new RegExp(`^${name}\\b`) })
-const PROJECT = 'tutorial/tiny-site'
+// GUIDE_PROJECT: the project of the Projects-row shots (home-add-menu, home-projects-row, home-project-menu);
+// the guide's fixture uses guide-notes/handbook, whose Sessions list holds the fixture session.
+const PROJECT = process.env.GUIDE_PROJECT ?? 'tutorial/tiny-site'
+const [STORE, NAME] = PROJECT.split('/')
 const projectRow = (p) => p.locator(`[data-project="${PROJECT}"] [role=row]`).first()
 const projectPeek = (p) => p.locator(`[data-project-peek="${PROJECT}"]`)
 
@@ -168,8 +171,8 @@ export default [
     },
     callouts: [
       (p) => projectRow(p),
-      (p) => projectRow(p).getByRole('button', { name: 'tiny-site', exact: true }),
-      (p) => projectRow(p).getByRole('button', { name: 'tutorial', exact: true }),
+      (p) => projectRow(p).getByRole('button', { name: NAME, exact: true }),
+      (p) => projectRow(p).getByRole('button', { name: STORE, exact: true }),
       (p) => projectRow(p).getByRole('cell').nth(2),
       (p) => projectPeek(p).getByRole('region', { name: 'Sessions' }),
       (p) => projectPeek(p).getByRole('region', { name: 'Workspaces' }),
@@ -180,7 +183,7 @@ export default [
     run: async (page, h) => {
       await homeOn(page, h, 'Projects')
       await projectRow(page).scrollIntoViewIfNeeded()
-      await projectRow(page).getByRole('button', { name: 'tiny-site actions' }).click()
+      await projectRow(page).getByRole('button', { name: `${NAME} actions` }).click()
       await page.getByRole('menu').first().waitFor(); await h.wait(600)
     },
     callouts: [(p) => p.getByRole('menu').first()],

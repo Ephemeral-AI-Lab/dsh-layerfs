@@ -1,4 +1,4 @@
-<!-- source: 319c48f8e9b7 -->
+<!-- source: e8baba8a3aaa -->
 # 组件
 
 下面这些部件会出现在不止一个页面上，所以每个只在这里讲一次。各页面的指南
@@ -34,7 +34,7 @@
 | | 传输 | ***store* · *正在做的事***（只有一个时）或 **{n} 个传输**（{n} transfers），带进度条，在迁移或升级进行时出现 | 按下 → 那个 Store 的页面（只有一个任务时），或一个列出它们的菜单（有多个时） | —（Center 已在跟踪的任务） | 没有任务运行时隐藏 |
 | | 页面搜索 | **搜索项目和 Store**（Search projects and Stores），只在主页的项目标签页上 | 输入 → 只显示匹配的项目；**/** 聚焦，**Esc** 清空 | —（筛选已读到的行） | **No project matches “{q}”**，带 **清除搜索**（Clear search） |
 | 5 | **跳转到**（Jump to） | 一个带 **⌘K**（**Ctrl+K**）的输入框；手机上是地址框 | 点它或按快捷键 → **跳转到会话、项目、Store、机器或 Sandbox**（Jump to a session, project, Store, machine or Sandbox）。从地址框打开且没输入时，先是 **上级路径**（Path above：这一页的每个上级，最近的在前，所以第一项就是上一级）和 **同级页面**（Beside this page：当前页的同级项），然后是项目、Store、机器、Sandbox 和会话。选中 Sandbox 会打开它所在机器的 **Workspace**（Workspaces）标签页；会话结果显示标题与 ID，选中后打开对话。**↑ ↓ 移动 · Enter 打开 · Esc 关闭**（↑ ↓ to move · Enter to open · Esc to close） | —（在 Center 已读到的内容和这个浏览器的会话中搜索） | **没有与“{q}”匹配的项**（Nothing matches “{q}”）。最多 60 条结果。有对话框打开时快捷键不可用 |
-| 6 | **+ 添加**（+ Add） | **新建会话**（New session）、**新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database）、**新建机器**（New machine） | 打开对应的对话框 | `store create` · `store connect`、`store get` · `machine create` · `sandbox create`。新建项目：`store create`、`project init`、`store move` | 在这里无法运行的项仍留在菜单里，但不可用，提示里写着原因 |
+| 6 | **+ 添加**（+ Add） | **新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database）、**新建机器**（New machine） | 打开对应的对话框 | `store create` · `store connect`、`store get` · `machine create` · `sandbox create`。新建项目：`store create`、`project init`、`store move` | 在这里无法运行的项仍留在菜单里，但不可用，提示里写着原因 |
 | 7 | ⋯ **更多**（More） | 三个点，除主页外每个页面都有（手机上主页也有） | 按下 → **日志**（`LayerFS › 日志`，[日志](logs.md)）、**设置**（[设置 LayerFS](entry-points.md#set-up-layerfs)）、页面有刷新时的 **刷新**（Refresh）；手机上还有 **前进**（Forward）和正在进行的传输 | 设置：`home get` (读取)；刷新：页面自己的读取 | 页面读取期间 **刷新** 不可用 |
 
 ![项目页上的更多菜单](../img/home-more-menu.png)
@@ -140,13 +140,13 @@ Store、机器和平台信息（`home get`、`machine get`、`machine list`、`s
 ## 文件视图
 
 项目已保存的文件，只读，显示的是某个分支最新的保存，或某个已保存的 ID。
-它出现在[项目页的文件标签页](project.md#files)上，也作为项目会话的
-[文件标签页](conversation.md#files)出现，在那里默认打开会话的分支。
+它出现在[项目页的文件标签页](project.md#files)上，也作为绑定了该项目的会话的
+[文件标签页](conversation.md#files)出现，在那里打开会话最近写入的分支。
 文件是从 LayerFS 读取的，从不读 Sandbox，所以还没提交的改动不会显示在这里。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 分支选择器 | 当前显示的分支。`main` 在 **已发布**（Published）下面，其他分支在 **分支**（Branches）下面，各带分支头的短 ID。会话分支显示为 **会话 `<id>`**（Session `<id>`）（· **第 `<n>` 次恢复**，restore `<n>`）。内部的 `dsh.project.*` / `dsh.session.*` 分支会被隐藏。 | 选一个分支 → 按它的分支头重新读取文件树和已打开的文件。**加载更多分支**（Load more branches） → 再加载 100 个 | `branch list`、`branch get main` (读取；主机会把分支列表保留几秒) | 列表加载期间，按名称打开的分支会立刻显示它的文件树 |
+| 分支选择器 | 当前显示的分支。`main` 在 **已发布**（Published）下面，其他分支在 **分支**（Branches）下面，各带分支头的短 ID。按使用绑定之前的会话所用的 `dsh.<id>` 分支显示为 **会话 `<id>`**（Session `<id>`）（· **第 `<n>` 次恢复**，restore `<n>`）。内部的 `dsh.project.*` / `dsh.session.*` 分支会被隐藏。 | 选一个分支 → 按它的分支头重新读取文件树和已打开的文件。**加载更多分支**（Load more branches） → 再加载 100 个 | `branch list`、`branch get main` (读取；主机会把分支列表保留几秒) | 列表加载期间，按名称打开的分支会立刻显示它的文件树 |
 | 保存行 | **已保存 `<id>`**（Saved `<id>`）：屏幕上的这个版本 | **查看最新版本**（Show latest，在 **在此提交中打开**，Open at this commit，之后出现） → 回到分支头 | — | |
 | **在已展开的文件夹中查找**（Find in opened folders） | 筛选已经读到的条目 | 输入即可筛选。**Escape** 清空 | — | **已展开的文件夹中没有匹配的文件。**（No file in the opened folders matches.） |
 | 文件夹树 | 先文件夹后文件，按名称排序。打开文件夹时才读取它。键盘：方向键、Home/End、输入首字母跳转、Enter | 打开文件夹。在标签页中打开文件 | 按保存的 ID 运行 `file list` (读取；每页 1000 条) | **读取中…**（Reading…）、**空文件夹**（Empty folder）、**无法读取此文件夹**（This folder could not be read）、**显示更多条目**（Show more entries） |
@@ -166,7 +166,7 @@ LayerFS 拒绝读取时，视图会显示拒绝的关键词，并把 LayerFS 的
 把一个项目的全部历史画成一棵树。main 的 Layer（`L1`、`L2`……）沿中线排开，
 其他每个分支在上方或下方各有一条泳道，每个检查点是一片叶子，按保存顺序排列。
 每个分支族有自己的颜色。圆环表示合并，虚线表示发布到 main，空心的分支标签表示从未进入 main 的分支（它保留自己的颜色）。
-这棵树出现在[项目页的历史标签页](project.md#history)上，也作为项目会话的
+这棵树出现在[项目页的历史标签页](project.md#history)上，也作为绑定了该项目的会话的
 [历史标签页](conversation.md#history)出现。缩放、选中项和折叠的分支在 DSH 打开期间按项目保留。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
@@ -370,7 +370,7 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 
 | 项 | 磁贴 | 列表 | 操作 |
 |---|---|---|---|
-| 项目 | **提交**（Commits）、**分支**（Branches）、**文件**（Files）、**大小**（Size） | **最新提交**（Latest commit）；**会话**（Sessions，每个在 DSH 中打开；**+ 新建**）、**Workspace**（Workspaces，每个打开它所在机器的 Workspace 标签页并选中它） | **新建会话**（New session）、**导出**（Export）、**打开**（Open） |
+| 项目 | **提交**（Commits）、**分支**（Branches）、**文件**（Files）、**大小**（Size） | **最新提交**（Latest commit）；**会话**（Sessions，用过它的会话，每个在 DSH 中打开）、**Workspace**（Workspaces，每个打开它所在机器的 Workspace 标签页并选中它） | **新建会话**（New session）、**导出**（Export）、**打开**（Open） |
 | SQLite Store | **项目**、**大小**、**所在机器**（Lives on） | **项目**（**+ 添加**） | **添加项目**、**压缩**、**打开** |
 | PostgreSQL Store | **项目**、**机器** | **项目**（**+ 添加**）、**机器**（连通状态、它的修复、**×** 解除挂接；**+ 挂接**） | **检查**、**挂接机器**、**打开** |
 | 机器 | **内存**、**磁盘**、**Store**、**Sandbox** | **Store**（**添加 Store**）、**Sandbox**（**新建 Sandbox**）以及各自挂载的 Workspace，每行带自己的 ⋯ | **启动** / **停止**、**新建 Sandbox**、**打开** |
@@ -378,7 +378,7 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 ## 终端窗格
 
 把一个已挂载的 Workspace 显示为一个窗格：先是它的头部，然后是 **终端**（Terminal）· **更改**（Changes）· **文件**（Files）。
-它占据机器的 [Workspace 标签页](sandbox.md#workspaces)、项目的[工作区标签页](project.md#workspaces)和项目会话的
+它占据机器的 [Workspace 标签页](sandbox.md#workspaces)、项目的[工作区标签页](project.md#workspaces)和已绑定会话的
 [工作区标签页](conversation.md#workspaces)右侧；完整说明见 [Sandbox](sandbox.md#workspaces)。
 终端不是实时 shell：每条命令都是一次单独的调用，命令结束后才显示输出。命令运行期间，每 1.5 秒重新读取一次记录。
 

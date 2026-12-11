@@ -1,4 +1,4 @@
-<!-- source: 5cdaa84d1302 -->
+<!-- source: d37b8a143e18 -->
 # 主页
 
 > **位置：** `LayerFS › 主页` · **打开方式：** 侧边栏的 **LayerFS** 行、任意 Center 页面的第一个面包屑、跳转到 · **源码：** 见文末
@@ -87,7 +87,7 @@ LayerFS 的调用日志显示有变化时会再读一次，你自己做了改动
 
 ![添加菜单](../img/home-add-menu.png)
 
-添加菜单：**新建会话**（New session）、**新建项目**（New project）、**导入文件夹**（Import a folder），然后是
+添加菜单：**新建项目**（New project）、**导入文件夹**（Import a folder），然后是
 **新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database），最后是
 **新建机器**（New machine）。在这里无法执行的项仍留在菜单里，置灰，悬停提示写明原因。见[在此打开的对话框](#modals-opened-here)。
 
@@ -101,23 +101,22 @@ LayerFS 的调用日志显示有变化时会再读一次，你自己做了改动
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
 | 1 行 | 项目的标记、名称、运行中标签和最新提交那一行；**位置**（Where）、**活动**（Activity）、**更新时间**（Updated）、**历史**（History）、**大小**（Size） | 按下 → 它的预览（见下） | `project list`、`branch get`、`project stats` (读取) | 预览打开时这一行带底色；它的 Store 或机器有问题时，名称后面有一个圆点，并附修复 |
-| 2 名称 | **tiny-site**，然后是绿色标签：***n* 个 Workspace**（*n* Workspace(s)，挂载在运行中的 Sandbox 里）和 ***n* 个智能体**（*n* agent(s)，此刻活动中的会话）；下面是最新提交那一行（`Session 10686abd · events 440–452`，或者一条提交说明和它的分支） | 按名称 → [项目](project.md)页 | `project list` (读取) | — |
+| 2 名称 | **handbook**，然后是绿色标签：***n* 个 Workspace**（*n* Workspace(s)，挂载在运行中的 Sandbox 里）和 ***n* 个智能体**（*n* agent(s)，用过它、此刻正在运行一轮的会话）；下面是最新提交那一行（它的提交说明和分支） | 按名称 → [项目](project.md)页 | `project list` (读取) | — |
 | 3 **位置**（Where） | Store 的图标和名称 | 按下 → [Store](store.md) 页 | —（页面跳转） | — |
-| 4 **活动**（Activity） | ***n* 个会话**（*n* sessions），没有会话时是 ***n* 个 Workspace**（*n* Workspaces），或者 **没有会话**（No sessions） | 按下 → 预览；只有一个 Workspace 时 → 它所在机器的 Workspace 标签页并选中它 | `sessions.list`（本地）；Workspace 来自 `sandbox list`、`workspace list --detail` (读取，在 `GET /api/machines` 中) | — |
+| 4 **活动**（Activity） | ***n* 个会话**（*n* sessions，自己的调用用过这个项目的会话），没有会话时是 ***n* 个 Workspace**（*n* Workspaces），或者 **没有会话**（No sessions） | 按下 → 预览；只有一个 Workspace 时 → 它所在机器的 Workspace 标签页并选中它 | `sessions.list`（绑定表，没有 LayerFS 调用）；Workspace 来自 `sandbox list`、`workspace list --detail` (读取，在 `GET /api/machines` 中) | — |
 | **更新时间**（Updated） | 上次会话和上次提交中较晚的那个，都没有时是创建时间 | — | `branch get` (读取) | 没有时显示 `—` |
 | **历史**（History） · **大小**（Size） | ***n* 次提交**（*n* commits，悬停提示：分支）；main 上文件的大小，Store 是共用的时还写明它占的份额 | — | `project stats`；`GET /api/projects/:key/size` (读取) | Store 打不开时显示 `—` |
-| ⋯ | ***name* 的操作**（*name* actions） | 按下 → **打开**（Open）、**新建会话**（New session）、**导出**（Export）、**删除项目**（Delete project） | 见下表 | — |
+| ⋯ | ***name* 的操作**（*name* actions） | 按下 → **打开**（Open）、**导出**（Export）、**删除项目**（Delete project） | 见下表 | — |
 | 预览 | **提交**（Commits）、**分支**（Branches）、**文件**（Files）、**大小**（Size）；**详情**（Details：**Store**、**机器**（Machine）、**更新**（Updated）、**创建时间**（Created））；**最新提交**（Latest commit） | 按 **Store** 或 **机器** → 它的页面 | 同行 | — |
-| 5 **会话**（Sessions） | 每个会话：标题、**活动中**（Active）、**已中断**（Interrupted）或 **在 Store 中**（In Store），以及时间；**+ 新建**（+ New） | 按一个会话 → 在 DSH 中打开这个对话；**+ 新建** → 新建一个 | `sessions.open`：日志在本地时不调用，否则 `branch list`、`project export` | **还没有会话**（No sessions yet） |
+| 5 **会话**（Sessions） | 用过这个项目的会话，正在运行的在前，然后按它们最近一次在这个项目上的调用排列：标题、**活动中**（Active，正在运行一轮时）、**已中断**（Interrupted）或 **在 Store 中**（In Store），以及它最近一次调用的时间；**另有 *n* 个**（+*n* more）打开项目的会话标签页 | 按一个会话 → 在 DSH 中打开这个对话 | `sessions.open`：日志在本地时不调用，否则 `branch list`、`project export` | **还没有会话**（No sessions yet）；**无法读取会话**（Sessions could not be read） |
 | 6 **Workspace**（Workspaces） | 从这个项目挂载的每个 Workspace：名称、Sandbox 和机器、**运行中**（Running）或 **已停止**（Stopped） | 按下 → 它所在机器的 Workspace 标签页并选中它 | `workspace list --detail` (读取) | **没有从这个项目挂载的 Workspace**（No Workspace is mounted from this project） |
-| 预览操作 | 预览底部：**新建会话**（New session）、**导出**（Export）、**打开**（Open） | **新建会话** → 新建一个项目对话（[入口 › 在项目中新建会话](entry-points.md#new-session-in-a-project)）；**导出** → 导出对话框；**打开** → 项目页 | `sessions.choose`：`project get`（第一次还有 `branch list`、`branch fork`）；导出：`project export` | Store 打不开时 **新建会话** 不可用 |
+| 预览操作 | 预览底部：**新建会话**（New session）、**导出**（Export）、**打开**（Open） | **新建会话** → 一个普通的 DSH 会话，草稿为 *处理 LayerFS 项目 `<store>/<project>`：*（Work on LayerFS project `<store>/<project>`:）（[入口 › 从项目新建会话](entry-points.md#new-session-from-a-project)）；**导出** → 导出对话框；**打开** → 项目页 | 新建会话为 —（在你发送、且智能体的调用用到这个项目之前，什么都不会发出，也不会绑定）；导出：`project export` | Store 打不开时 **新建会话** 不可用 |
 
 ![项目菜单](../img/home-project-menu.png)
 
 | 菜单项 | 结果 | LayerFS 调用 |
 |---|---|---|
 | **打开**（Open） | 项目页 | — |
-| **新建会话**（New session） | 一个新的项目对话 | `sessions.choose`：`project get` |
 | **导出**（Export） | 导出对话框：导出到这台电脑上的一个文件夹，取某个提交的版本 | `project export` |
 | **删除项目**（Delete project） | [确认对话框](components.md#confirm-dialog) **删除 *name*？**（Delete *name*?）；输入项目名后 **删除**（Delete）才可用 | `project delete` |
 
@@ -197,7 +196,6 @@ LayerFS 的调用日志显示有变化时会再读一次，你自己做了改动
 | 对话框 | 打开方式 | 作用 | LayerFS 调用 | 撤销 |
 |---|---|---|---|---|
 | 新建项目 | **新建项目**（New project，标签页、添加菜单、空状态） | [入口 › 项目对话框](entry-points.md#project-dialog) | `store create`、`project init`、`store move` | 删除这个项目 |
-| 新建会话 | 添加 › **新建会话**（New session） | 为对话选择项目 | —（打开选择器） | 取消 |
 | 导入文件夹 | 添加 › **导入文件夹**（Import a folder） | 打开项目对话框并带入源文件夹 | 确认后调用 `project init` | 创建前可取消 |
 | 新建 Sandbox | 添加 › **新建 Sandbox**（New Sandbox）、机器的预览 | 选项目（也就定下了机器）、要挂载的分支、镜像和名称 | 确认后调用 `sandbox create` | 创建前可取消 |
 | 新建 Store | **新建 Store**（New Store）、添加 › **新建 Store** | 在一台机器上新建一个 SQLite Store | `store create` | Store 上的 **移除…**（Remove…） |
@@ -213,7 +211,7 @@ LayerFS 的调用日志显示有变化时会再读一次，你自己做了改动
   Store 损坏。圆点只出现在待处理事项旁：故障为红色，警告为琥珀色。
 - **标签页的悬停提示** 列出它的问题：有错误的 Store、其中的项目、已停止或空间快满的机器。
 - 项目上 **绿色的 *n* 个 Workspace 标签**：它在运行中 Sandbox 里的 Workspace。**绿色的
-  *n* 个智能体标签**：它此刻活动中的会话。
+  *n* 个智能体标签**：用过它、此刻正在运行一轮的会话。
 - **电源按钮不可用** 表示刚按过、正在切换状态；等它的状态变化就好。
 
 ## 接下来

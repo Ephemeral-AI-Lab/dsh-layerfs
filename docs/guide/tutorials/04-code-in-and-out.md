@@ -42,8 +42,8 @@ folder** dialog:
 
 ![Import a folder: the folder, greet, a new SQLite Store greet-store, and the docker machine](img/t4-01-import-dialog.png)
 
-Press **Import**. (**Import and open** does the same and then opens a new session on the
-project. You don't need one here.) The dialog says **Creating** and lists each step as it
+Press **Import**. (The dialog never opens a session: to have an agent work on the project
+later, press **New session** on its page. You don't need one here.) The dialog says **Creating** and lists each step as it
 runs:
 
 | Step | LayerFS call |

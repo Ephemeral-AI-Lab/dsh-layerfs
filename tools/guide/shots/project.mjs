@@ -8,6 +8,11 @@
 // Read-only: menus and dialogs are opened, shot and closed with Escape; nothing is pressed that writes.
 
 const PROJECT = 'tiny-site'
+// project-overview and project-sessions: GUIDE_PROJECT (default tiny-site) and its README's first words
+// GUIDE_PROJECT_TEXT; the guide's fixture uses handbook ("Handbook"), whose Sessions tab holds the
+// fixture session "Handbook notes" (tools/guide/fixture-session.mjs).
+const SESSIONS_PROJECT = process.env.GUIDE_PROJECT ?? PROJECT
+const SESSIONS_TEXT = process.env.GUIDE_PROJECT_TEXT ?? 'Tiny SSG'
 const SB = process.env.GUIDE_SANDBOX ?? 'gj-sb'
 const WS = `${SB}:${process.env.GUIDE_WORKSPACE ?? 'gj-edit'}`
 const BRANCH = 'try-toc'
@@ -24,8 +29,8 @@ const tag = (page, name) => page.getByRole('button', { name: `Open the ${name} b
 const treeRow = (page, path) => page.locator(`[data-tree-key="${path}"]`)
 
 /** The project page on one of its tabs. */
-async function openTab(page, h, name) {
-  await h.jump(PROJECT)
+async function openTab(page, h, name, project = PROJECT) {
+  await h.jump(project)
   await projectTabs(page).getByRole('tab', { name, exact: true }).click()
   await h.wait(800)
 }
@@ -85,14 +90,35 @@ async function workspaces(page, h) {
 export default [
   {
     file: 'project-overview',
-    run: async (page, h) => { await files(page, h); await page.getByText('Tiny SSG').first().waitFor({ timeout: 20000 }); await page.locator('[data-project-meta]').getByText(/commit/).waitFor({ timeout: 20000 }) },
+    run: async (page, h) => {
+      await openTab(page, h, 'Files', SESSIONS_PROJECT)
+      await page.getByRole('tree', { name: 'Files' }).waitFor({ timeout: 30000 })
+      await page.getByText(SESSIONS_TEXT).first().waitFor({ timeout: 20000 })
+      await page.locator('[data-project-meta]').getByText(/commit/).waitFor({ timeout: 20000 })
+    },
     callouts: [
       bar,
       projectTabs,
       (page) => page.locator('[data-project-meta]'),
+      (page) => page.locator('[data-new-session]').first(),
       (page) => page.getByRole('button', { name: 'Refresh project' }),
-      (page) => page.getByRole('button', { name: `${PROJECT} actions` }),
+      (page) => page.getByRole('button', { name: `${SESSIONS_PROJECT} actions` }),
       (page) => panel(page, 'Files'),
+    ],
+  },
+  {
+    // the Sessions tab; New session is never pressed
+    file: 'project-sessions',
+    run: async (page, h) => {
+      await openTab(page, h, 'Sessions', SESSIONS_PROJECT)
+      await page.locator('[data-project-sessions] tbody tr').first().waitFor({ timeout: 30000 })
+      await h.wait(1200)
+      await page.mouse.move(2, 600)
+    },
+    callouts: [
+      (page) => page.locator('[data-new-session]').first(),
+      (page) => page.locator('section[aria-label="Sessions"] [class*=sectionHead]').first(),
+      (page) => page.locator('[data-project-sessions] tbody'),
     ],
   },
   {

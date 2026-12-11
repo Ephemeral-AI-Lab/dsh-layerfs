@@ -9,8 +9,12 @@ Branch, make a different edit in each, and commit both. The project's **History*
 four lines of work at once.
 
 It takes about 15 minutes, of which the agent works for about 2. The pictures and the video
-show the results of our run (2026-12-11); the video replays them, and nothing in it runs an
-agent, forks, restores or mounts.
+show the results of our run (2026-12-11) on an earlier build; the video replays them, and
+nothing in it runs an agent, forks, restores or mounts. In that build a session was opened *in*
+a project, from the sidebar, and worked on a Branch named after the session (`dsh.<session
+id>`, which LayerFS's pages name **Session ee46ee0**). Now every session is an ordinary DSH
+session, started from the project's page, and the agent forks its own task Branch, so your
+Branch names differ from the pictures'.
 
 **What you need**
 
@@ -33,17 +37,19 @@ agent, forks, restores or mounts.
 
 ## 1. Make the project and have a short conversation
 
-1. In the sidebar's **Projects** section, press **+** (New session or project) and choose
+1. Press **LayerFS** in DSH's sidebar to open Center, press **Add** in its top bar and choose
    **New project**.
 2. **Name**: `t5-site`. **Store**: **tutorial**. **Machine**: **docker** (a Store's machine
    is chosen with it).
-3. Press **Create and open**. The dialog lists **Create project t5-site** and **Open a
-   session**, and a new session opens with **t5-site** in the project control. In our run
-   this took about a second.
+3. Press **Create**. The dialog lists **Create project t5-site**, and the project's page
+   opens. In our run this took about a second.
+4. On the project's page press **New session**. A DSH session opens with the draft *Work on
+   LayerFS project tutorial/t5-site:* in its message box.
 
 ![New project: t5-site in Store tutorial on docker](img/t5-01-new-project.png)
 
-Send these three prompts one at a time. Wait for each answer before you send the next.
+Add the first of these three prompts after the draft and send it; send the other two one at a
+time. Wait for each answer before you send the next.
 
 ```text
 Create greet.py: a function greet(name) that returns "Hello, NAME!", and when run as a script prints greet("world"). Keep it to one small file. Run Python with python3 -B.
@@ -57,15 +63,15 @@ Add test_greet.py with two unittest tests for greet, and run them with python3 -
 Add an optional argument shout=False to greet: greet(name, shout=True) returns the greeting in upper case. Add a test for it and run the tests.
 ```
 
-Each turn took 10 to 20 seconds in our run. The agent writes the files on the session's
-Branch, runs the tests in a Sandbox of its own, and removes that Sandbox when it is done.
+Each turn took 10 to 20 seconds in our run. The agent forks its own task Branch with its first
+LayerFS call (from then on the session shows the project picker, `tutorial/t5-site`, and the
+LayerFS tabs), writes the files on that Branch, runs the tests in a Sandbox of its own, and removes that Sandbox when it is done.
 
 > **If the agent asks a question.** A card with choices opens above the message box. Pick
 > one and press **Submit**. The turn goes on from there.
 
-DSH names the session after your first prompt. To keep the sessions apart, rename it: hover
-the session's row in the sidebar, press **⋯**, choose **Rename…**, type `t5 greet` and press
-**Rename** (double-clicking the row's name renames it too).
+DSH names the session after your first prompt. To keep the sessions apart, rename it with
+DSH's own row menu in its session list: **Rename**, type `t5 greet`, and confirm.
 
 ## 2. Fork the conversation
 
@@ -73,10 +79,12 @@ A fork is a new session that starts with the conversation up to a turn, and with
 as that turn left them. It gets its own Branch, so the two sessions never change each other's
 files.
 
-1. Hover **t5 greet** in the sidebar, press **⋯** and choose **Fork**. **Fork** starts from
-   the last finished turn.
-
-   ![The session row's menu with Fork](img/t5-02-row-fork.png)
+1. Open **t5 greet**'s **Trajectory** tab and press the last turn's **Turn checkpoint** row.
+   In the inspector on the right, press **Fork from here** (the picture under *Fork or
+   restore at an earlier turn* below shows it). The fork's files start on a new Branch
+   `<branch>.r<n>` forked at that checkpoint. (DSH's own **Fork session**, in the session's row
+   menu, also forks the conversation; that fork's agent then forks its own Branch with its
+   first call.)
 
 2. The fork opens at once. It shows the same three turns, and its title is the session's
    first title again. Send it a different request:
@@ -85,37 +93,41 @@ files.
    Now go another way: add a command line to greet.py. python3 -B greet.py NAME prints greet(NAME), python3 -B greet.py --shout NAME shouts, and with no NAME it greets the world. Add a test and run the tests.
    ```
 
-3. After that first message, the fork joins the sidebar under **t5-site**. Rename it
-   `t5 fork: command line`, as in step 1.
+3. After that first message, the fork joins DSH's session list, and the project's
+   **Sessions** tab lists it beside `t5 greet`. Rename it `t5 fork: command line`, as in
+   step 1.
 
-Open each session's **Files** tab to see the two ways. The Branch picker names the
-session's own Branch by its id: **Session ee46ee0** is `t5 greet` in our run, and **Session
-b381426** is the fork. Your ids will differ.
+Open each session's **Files** tab to see the two ways: it opens on the Branch the session
+last wrote. In our run the Branches were named after the sessions: **Session ee46ee0** is
+`t5 greet`, and **Session b381426** is the fork. Yours carry the names the agent chose and
+`<branch>.r<n>`.
 
 ![The fork's Files: greet.py with the command line, on Session b381426](img/t5-03-fork-files.png)
 
 | Session | Its Branch | `greet.py` |
 |---|---|---|
-| `t5 greet` | `dsh.<session id>` (**Session ee46ee0**) | `greet(name, shout=False)`, no command line |
-| `t5 fork: command line` | `dsh.<fork id>` (**Session b381426**) | the same function, plus `main()` with `NAME` and `--shout` |
+| `t5 greet` | its task Branch (our run: **Session ee46ee0**) | `greet(name, shout=False)`, no command line |
+| `t5 fork: command line` | `<branch>.r<n>` (our run: **Session b381426**) | the same function, plus `main()` with `NAME` and `--shout` |
 
 **Fork or restore at an earlier turn.** Open the session's **Trajectory**. Each turn ends in a
 **Turn checkpoint** row: press it, and the inspector on the right shows the checkpoint's
-**Message**, **Branch** and **Version** (the Commit), with two buttons:
+**Message**, **Branch** and **Version** (the Commit), with two buttons (a turn that wrote
+several Branches has a pair for each):
 
 ![Trajectory: turn 2's checkpoint with Fork from here (1) and Restore to here (2)](img/t5-03b-checkpoint.png)
 
 - **Fork from here** (1) makes a new conversation cut at that turn: it has the turns up to it,
-  and its files start at that checkpoint. It opens at once, like the sidebar's **Fork**.
+  and its files start at that checkpoint, on `<branch>.r<n>`. It opens at once.
   **Fork** is offered on finished turns.
 - **Restore to here** (2) takes this session's files back to that checkpoint. It asks first:
 
   ![Restore files to turn 2?](img/t5-03c-restore.png)
 
-  Press **Restore files**. The session moves to a new Branch made at that checkpoint, and its
-  next turns work from those files. The conversation keeps every turn. Files from later turns
-  stay on the old Branch, and a **Saved before restore** checkpoint keeps them, so you can
-  restore them again from there. The inspector then says **Files restored to turn 2.**
+  Press **Restore files**. LayerFS forks a new Branch `<branch>.r<n>` at that checkpoint and
+  the session's next turns work from those files; the agent is told the new Branch's name.
+  The conversation keeps every turn. The original Branch never moves, so files from later
+  turns stay there. The inspector then says **Files restored to turn 2.** (The dialog's own
+  text in this build still mentions a **Saved before restore** checkpoint; none is made.)
 
 ## 3. Two Workspaces side by side
 
@@ -131,8 +143,9 @@ Now try two small changes yourself, each on its own Branch, in one Sandbox.
 
 3. Press **⋯** on the `t5-sb` row and choose **Mount a Workspace** (or **Mount a Workspace**
    at the top of the list, then the `t5-sb` tile under **Sandbox**). Under **What to mount**,
-   choose **Project › t5-site**, then **Branch › Session branches (2) › t5 greet**: session
-   Branches are named by their chat's title.
+   choose **Project › t5-site**, then under **Branch** the task Branch `t5 greet`'s agent
+   forked. (In our run it was a session Branch, listed under **Session branches (2)** by its
+   chat's title, as the picture shows.)
 4. **Use it** is **Fork a new Branch**. **New Branch name**: `t5-a`. **Fork from** is
    **Latest**, the last turn's Commit. The Workspace takes the Branch's name. Press **Fork
    and mount**.
@@ -211,6 +224,6 @@ that wrote it, then your edit, each with its diff.
 
    ![Delete Sandbox t5-sb?: nothing will be lost](img/t5-11-delete-sandbox.png)
 
-Keep the Branches: `t5-a`, `t5-b` and the two session Branches are the record of what you
-tried. Keep the project and the two sessions too, to come back to them later. (A session
-row's **⋯** menu also has **Delete…**, which removes the session.)
+Keep the Branches: `t5-a`, `t5-b` and the two sessions' Branches are the record of what you
+tried. Keep the project and the two sessions too, to come back to them later. (Deleting a
+session with DSH's own menu removes it from the project's **Sessions** tab; its Branches stay.)
