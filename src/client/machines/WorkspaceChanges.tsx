@@ -96,8 +96,8 @@ export function WorkspaceChanges({ ws, tick }: { ws: WorkspaceInfo, tick: unknow
   return (
     <aside className={css.wc} aria-label={t('wcTitle')} data-ws-changes-panel={ws.ws}>
       <header className={css.wcHead}>
-        <span className={css.wcTitle}>{t('wcTitle')}</span>
-        {status.data && <span className={css.chip} data-ws-changes-count>{more ? `${total}+` : total}</span>}
+        {/* the console's Changes segment names the view: here only what it counts and since when */}
+        {status.data && <span className={css.wcCount} data-ws-changes-count>{t('wcFilesCount', { n: more ? `${total}+` : String(total) })}</span>}
         <span className={css.spacer} />
         {base && <span className={css.wcSince}>{t('wcSince', { commit: shortId(base) })}</span>}
         <Tooltip label={t('wcRefresh')}>

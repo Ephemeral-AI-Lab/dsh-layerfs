@@ -150,7 +150,7 @@ test('a PostgreSQL Store attached to no machine: one accent line, Attach a machi
   assert.ok(rows.every((r) => r.props.fit.kind === 'attach' && r.props.fit.action === 'attach' && !r.props.selected), 'every row offers Attach; none is chosen')
   assert.ok(rows.every((r) => !r.props.children), 'no Sandboxes and no New Sandbox under a machine that cannot take it')
   assert.equal(formOf(d.tree).props.waiting.why, 'mountWhyAttach')
-  assert.equal(M.locales.en.mountNowhereLine.replace('{store}', 'notes-pg'), 'notes-pg runs on no machine yet')
+  assert.equal(M.locales.en.mountNowhereLine, 'Runs on no machine', 'less prose: the title already names the Store')
   assert.ok(M.locales.zh.mountNowhereLine && M.locales.zh.mountAttachAny)
 })
 

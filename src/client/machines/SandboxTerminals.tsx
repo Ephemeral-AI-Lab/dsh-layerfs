@@ -59,8 +59,8 @@ export function openWorkspaceAt(sandbox: string, ws: string, view: WorkspaceView
   askWorkspaceView(sandbox, ws, view)
 }
 
-/** The IDE's height: from its top to the bottom of the window, measured again when either moves. */
-function useFillHeight(): { ref: (el: HTMLDivElement | null) => void, height: number | null } {
+/** The IDE's height: from its top to the bottom of the window, measured again when either moves (also the Workspaces tab's console, views/SandboxView.tsx). */
+export function useFillHeight(): { ref: (el: HTMLDivElement | null) => void, height: number | null } {
   const [el, setEl] = useState<HTMLDivElement | null>(null)
   const [height, setHeight] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -475,10 +475,14 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
       <Input className={touchField} value={fresh} onChange={(e) => { setFresh(e.target.value); setFreshTyped(true); setProblem(null) }} aria-label={t('mountNewName')} spellCheck={false} disabled={busy} />
     </Field>
   )
+  const fromSelect = (
+    <MenuSelect value={at} options={commitOptions} label={t('mountForkFrom')} disabled={busy}
+      onChange={(v) => { setAt(v); setChip(null); setProblem(null) }} />
+  )
+  // compact: where the new Branch starts is the picker's tooltip, not a line under it
   const fromField = (
-    <Field label={t('mountForkFrom')} hint={starts} className={compact ? css.rowGrow : undefined}>
-      <MenuSelect value={at} options={commitOptions} label={t('mountForkFrom')} disabled={busy}
-        onChange={(v) => { setAt(v); setChip(null); setProblem(null) }} />
+    <Field label={t('mountForkFrom')} hint={compact ? undefined : starts} className={compact ? css.rowGrow : undefined}>
+      {compact ? <Tooltip label={starts} portal><span className={css.tipWrap} data-mount-starts>{fromSelect}</span></Tooltip> : fromSelect}
       {at === PASTE && (
         <Input className={clsx(touchField, css.commitInput)} value={pasted} onChange={(e) => { setPasted(e.target.value); setProblem(null) }} aria-label={t('mountCommitId')} placeholder="3f9a1c2" spellCheck={false} autoFocus disabled={busy} />
       )}

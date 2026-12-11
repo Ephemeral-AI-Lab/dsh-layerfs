@@ -3,24 +3,6 @@
    (ui/CommandBlock.tsx), with space between commands. Hover styles sit under
    @media (hover: hover). */
 
-.usageLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-  padding: 8px 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  font-size: 14px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.usageLine > span:first-child {
-  color: var(--dsw-alias-label-tertiary);
-}
-
 .spacer {
   flex: 1;
 }
@@ -55,11 +37,8 @@
   --lane-5: var(--dsw-alias-label-secondary);
 }
 
-.pane[data-active] {
-  border-color: var(--dsw-alias-border-l4);
-}
-
-.pane[data-max] {
+.pane:not(.paneIde)[data-active],
+.pane:not(.paneIde)[data-max] {
   border-color: var(--dsw-alias-border-l4);
 }
 
@@ -127,21 +106,10 @@
   overscroll-behavior: contain;
 }
 
-/* the Workspaces tab's pane sits on the page: no tray, no frame; each command's output is its own grey area.
-   Name, tabs, commands, the command box and the status line share one left edge. */
+/* the console's body: the commands in terminal order, scrolling inside the frame (the blocks lay out by its width) */
 .paneIde .scroll {
-  gap: 32px;
-  padding: 16px 0 24px;
-}
-.paneIde .promptRow {
-  margin: 0 0 12px;
-}
-.paneIde .errorRow,
-.paneIde .statusBar {
-  padding: 0;
-}
-.paneIde .also {
-  padding: 0 0 8px;
+  gap: 16px;
+  padding: 12px 16px 16px 4px;
 }
 
 .scroll:focus-visible {
@@ -149,7 +117,7 @@
   outline-offset: -2px;
 }
 
-/* An empty terminal: what it is for, and a few lines to start with. */
+/* An empty terminal: one short line and a few commands to start with (flat, mono). */
 .starter {
   display: flex;
   flex-direction: column;
@@ -161,7 +129,7 @@
 
 .starterText {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -169,17 +137,23 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .starterChip {
-  padding: 4px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-bg-base);
-  font: 12px/18px var(--dsw-font-s-14-font-family, inherit);
+  display: inline-flex;
+  gap: 8px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-row);
+  background: transparent;
+  font: 12px/20px var(--dsw-font-s-14-font-family, inherit);
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
+}
+
+.starterDollar {
+  color: var(--dsw-alias-state-business-primary);
 }
 
 @media (hover: hover) {
@@ -253,7 +227,51 @@
 }
 
 .paneIde .promptRow {
-  transition: border-color 120ms ease-out;
+  align-items: center;
+  margin: 0;
+  padding: 6px 8px 6px 16px;
+  border: 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.paneIde .promptRow:focus-within {
+  border-top-color: var(--dsw-alias-border-l2);
+}
+.paneIde .dollar,
+.paneIde .input {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.paneIde .keys {
+  align-self: center;
+}
+.paneIde .errorRow {
+  padding: 0 16px 8px;
+}
+.paneIde .also {
+  padding: 0 16px 8px;
+}
+
+/* the prompt row's end: Idle, or Running (what runs and the figures are its tooltip); "Path copied" for a moment */
+.promptState {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+.promptState[data-tone='active'] {
+  color: var(--dsw-alias-state-business-primary);
+}
+.promptState[data-copied] {
+  color: var(--lf-tone-success-fg);
+  animation: termIn 150ms ease-out both;
 }
 
 /* the Committed / Nothing to commit line: rises in */
@@ -268,17 +286,6 @@
 }
 @keyframes termIn {
   from { opacity: 0; transform: translateY(4px); }
-}
-
-.cwd {
-  flex: none;
-  max-width: 30%;
-  overflow: hidden;
-  padding-top: 4px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
-  user-select: none;
 }
 
 .dollar {
@@ -422,59 +429,6 @@
   font: 11px/16px var(--dsw-font-s-14-font-family, inherit);
   text-align: center;
   color: var(--dsw-alias-label-secondary);
-}
-
-/* the status bar under the command box (ide layout): what runs, the figures, the mount path */
-.statusBar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  min-height: 28px;
-  padding: 0 12px 0 16px;
-  font-size: 12px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
-
-.status {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 40%;
-}
-
-.status[data-tone='active'] {
-  flex: 0 1 auto;
-  color: var(--dsw-alias-label-primary);
-}
-
-.status[data-chip='idle'] {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.statusText {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-}
-
-.statusKey {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.statusPath {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-  color: var(--dsw-alias-label-tertiary);
 }
 
 /* ---------- New workspace form ---------- */
@@ -1261,58 +1215,51 @@ button.machinePick:focus-visible {
   min-height: 0;
 }
 
-.ideForm {
-  overflow-y: auto;
-  padding: 16px;
-}
-
-.ideForm > form {
-  max-width: 420px;
-}
-
+/* ---------- the Workspace console (TerminalPane layout="ide"): one frame filling the tab's height. Its header row
+   over a hairline, its body scrolling, its prompt row on its bottom edge; nothing else framed inside it. */
 .paneIde {
-  border: 0;
-  border-radius: 0;
+  container: lfs-frame / inline-size;
+  flex: 1 1 auto;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
 }
+
 
 .ideHead {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 12px;
-  padding: 0;
-  background: var(--dsw-alias-bg-base);
-}
-
-.ideTitle {
-  display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
-  font-size: 14px;
+  min-height: 44px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 13px;
 }
 
 .ideName {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 24px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
 
-/* the Workspace's Branch (a session's by its chat's title) */
+/* the Workspace's Branch, only when it is not the Workspace's name (a session's by its chat's title) */
 .ideBranch {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 45%;
-  padding: 0 8px;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
+  max-width: 30%;
+  padding: 0 6px;
+  border-radius: var(--lf-radius-row);
   background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
   line-height: 20px;
@@ -1321,49 +1268,14 @@ button.machinePick:focus-visible {
 .ideBranch > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
 .ideBranchText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* the write layer's size: a quiet figure */
-.ideStat {
-  display: inline-flex;
-  flex: none;
-  align-items: baseline;
-  gap: 4px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
-
-/* "N changed" beside Commit: opens the Changes tab */
-.ideChanged {
-  flex: none;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--lf-tone-warning-bg);
-  font: inherit;
-  font-size: 12px;
-  line-height: 20px;
-  font-variant-numeric: tabular-nums;
-  color: var(--lf-tone-warning-fg);
-  cursor: pointer;
-  transition: filter 120ms ease-out;
-}
-@media (hover: hover) {
-  .ideChanged:hover { filter: brightness(0.96); }
-}
-.ideChanged:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
-  outline-offset: 1px;
-}
-
 /* a disabled button still says why (its tooltip needs a box that takes the pointer) */
 .btnWrap { display: inline-flex; flex: none; }
+/* a field's control under a tooltip (the Mount form's Fork from): the box the tooltip needs, as wide as the field */
+.tipWrap { display: flex; flex-direction: column; min-width: 0; }
 
 /* a pressed button gives a little (our class on DSH's Button: its own look is kept) */
 .press { transition: transform 80ms ease-out; }
 .press:active:not(:disabled) { transform: scale(0.97); }
-/* Commit just landed: the check and "Committed" for a moment */
-.done { color: var(--lf-tone-success-fg); }
 
 /* a busy button keeps its width: its words and the other state's (unseen) share one cell (BusyLabel.tsx) */
 .busyLabel { display: inline-grid; justify-items: center; }
@@ -1372,15 +1284,6 @@ button.machinePick:focus-visible {
 .busyLabel::after { content: attr(data-alt); visibility: hidden; padding-inline-start: 20px; }
 .busyLabel[data-busy]::after { padding-inline-start: 0; }
 
-/* the status bar's "Path copied", for a moment */
-.copied {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  color: var(--lf-tone-success-fg);
-  animation: termIn 150ms ease-out both;
-}
 
 .chip {
   display: inline-flex;
@@ -1423,9 +1326,7 @@ button.machinePick:focus-visible {
     min-width: 0;
   }
 
-  .ideName { max-width: 60%; }
   .btnLabel { display: none; }
-  .statusPath { display: none; }
 }
 
 @media (pointer: coarse), (max-width: 834px) {
@@ -1433,7 +1334,7 @@ button.machinePick:focus-visible {
     min-height: var(--lfs-tap, 44px);
   }
 
-  .ideTitle :global(button),
+  .ideHead :global(button):not([role='tab']),
   .picker :global(button) {
     min-width: var(--lfs-tap, 44px);
     min-height: var(--lfs-tap, 44px);
@@ -1506,43 +1407,43 @@ button.chip[aria-pressed='true'] {
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* the Workspace's tabs: Terminal, Changes, Files, beside the figure chips */
-.ideBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.ideTabs {
-  display: flex;
-  gap: 4px;
-}
-
-/* whose commands the transcript shows: All, Agents, Mine */
+/* the console's views, Terminal · Changes · Files, and whose commands it shows (All · Agents · Mine): small flat
+   segmented controls, the chosen segment tinted (no track, no pill) */
+.ideTabs,
 .filters {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
 }
 
+.ideTab,
 .filter {
-  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
   border: 0;
-  border-radius: var(--lf-radius-control);
+  border-radius: var(--lf-radius-row);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 12px;
+  line-height: 20px;
   cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.filter {
+  color: var(--dsw-alias-label-tertiary);
 }
 
+.ideTab[aria-selected='true'],
 .filter[aria-pressed='true'] {
-  background: var(--dsw-alias-interactive-bg-active);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
   color: var(--dsw-alias-label-primary);
 }
 
 @media (hover: hover) {
+  .ideTab:hover:not([aria-selected='true']),
   .filter:hover:not([aria-pressed='true']) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
@@ -1554,42 +1455,25 @@ button.chip[aria-pressed='true'] {
   outline-offset: -1px;
 }
 
-.ideTab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
-  border: 0;
-  border-radius: var(--lf-radius-control);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background-color 120ms ease-out, color 120ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ideTab { transition: none; }
-}
-
-.ideTab[aria-selected='true'] {
-  background: var(--dsw-alias-interactive-bg-active);
-  color: var(--dsw-alias-label-primary);
-}
-
-@media (hover: hover) {
-  .ideTab:hover:not([aria-selected='true']) {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
 .ideTabCount {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .ideTabCount[data-tone='warning'] {
   color: var(--lf-tone-warning-fg);
+}
+
+/* a narrow frame (a split, a slim window): Commit is its icon; a phone's frame puts the views (and whose commands)
+   on a row of their own, under the name, Commit and ⋯ (after the rules above, which they override) */
+@container lfs-frame (max-width: 600px) {
+  .ideHead .btnLabel { display: none; }
+}
+@container lfs-frame (max-width: 440px) {
+  .ideHead { flex-wrap: wrap; }
+  .ideHead > .ideTabs { flex-basis: 100%; order: 10; }
+  .ideHead > .filters { order: 11; }
 }
 
 .ideView {
@@ -1616,8 +1500,8 @@ button.chip[aria-pressed='true'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ideView > :not([hidden]), .notice, .copied { animation: none; }
-  .press, .ideChanged, .paneIde .promptRow { transition: none; }
+  .ideView > :not([hidden]), .notice, .promptState[data-copied] { animation: none; }
+  .press, .ideTab, .filter { transition: none; }
   .press:active:not(:disabled) { transform: none; }
 }
 
@@ -1630,12 +1514,8 @@ button.chip[aria-pressed='true'] {
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
-.wcTitle {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-}
-
+/* how many files changed: kept on a narrow view (since when is not) */
+.wcCount,
 .wcSince {
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
@@ -1673,7 +1553,7 @@ button.chip[aria-pressed='true'] {
   min-width: 0;
   padding: 4px 8px;
   border: 0;
-  border-radius: var(--lf-radius-control);
+  border-radius: var(--lf-radius-row);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   text-align: start;
@@ -1784,7 +1664,7 @@ button.chip[aria-pressed='true'] {
   white-space: nowrap;
   padding: 4px 4px;
   border: 0;
-  border-radius: var(--lf-radius-control);
+  border-radius: var(--lf-radius-row);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;

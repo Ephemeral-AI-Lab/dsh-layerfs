@@ -9,11 +9,13 @@
  * and only then discards or forces (terminal.ts `unmountPlan`;
  * docs/specs/sandbox-terminals.md). In a split the × only hides the pane.
  *
- * `layout="ide"` (the Workspaces tab's editor side): the head becomes the
- * Workspace's strip, its name and Branch with Commit (and
- * "Committed <id>" in its place for a moment after), ⋯ (Files, Copy path,
- * Unmount), over its tabs; under the command box a status bar holds what
- * runs, CPU, memory and the mount path. Each command is a block
+ * `layout="ide"` (the Workspaces tab's console): one frame. Its header row
+ * holds the Workspace's name, its Branch only when the name differs, the
+ * Terminal · Changes · Files switch, Commit while there are changes (and
+ * "Committed <id>" in its place for a moment after) and ⋯ (Files, Copy path,
+ * Unmount); the body scrolls (the commands, or Changes, or Files); the prompt
+ * row sits at the frame's bottom with Idle / Running at its end (what runs,
+ * CPU and memory are its tooltip). Each command is a block
  * (ui/CommandBlock.tsx); the box takes several lines (Shift+Enter), earlier
  * lines (↑, Ctrl+R) and path completion (Tab).
  */
@@ -31,7 +33,7 @@ import { useMachinesContext } from './context.tsx'
 import { sessionParts } from '../logs/session-words.ts'
 import { alsoRunning, overlayCount, overlayDirty, runnerOf, workspaceChanges, workspaceMemory, workspaceName, type RunningCommand, type SandboxCommand, type WorkspaceInfo, type WorkspaceStatus } from './model.ts'
 import { completions, completionTarget, duration, historyMatches, historyStep, mountLabel, onFirstLine, onLastLine, paneStore, refusedUnmount, sharedStart, transcript, unmountPlan, type Row, type UnmountFacts } from './terminal.ts'
-import { CommandBlock, joinStreams } from '../ui/CommandBlock.tsx'
+import { CommandBlock, consoleClass, joinStreams } from '../ui/CommandBlock.tsx'
 import { useQuery } from '../ui/use-query.ts'
 import { OTHER_AGENT, useAgentCommands, type AgentCommand } from '../views/command-items.ts'
 import { isSessionWorkspace } from '../views/model.ts'
@@ -246,8 +248,6 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
   const changesTick = `${entries.filter((e) => e.state !== 'running').length}:${ws.dirty?.entries ?? ''}:${ws.dirty?.inodes ?? ''}:${notice?.text ?? ''}`
   const name = workspaceName(ws)
   const label = mountLabel(ws.path)
-  // the prompt's folder: each line starts in the Workspace's own folder
-  const folder = `~/${ws.path.replace(/\/+$/, '').split('/').pop() || name}`
   const branchText = ws.branch ? branchName?.(ws.branch) ?? branchWords(ws.branch, t as unknown as Parameters<typeof branchWords>[1]) : ''
   // the uncommitted count: the Sandbox read's, else (a LayerFS that does not report it there) `workspace status`,
   // read once and again only when something moved (a command ended, a commit): no polling
@@ -442,15 +442,30 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
     if (!window.getSelection()?.toString()) input.current?.focus({ preventScroll: true })
   }
 
+  // the prompt row's end (ide): Idle or Running; what runs, CPU and memory are its tooltip; "Path copied" for a moment
+  const cpu = cpuWords(latestRate(track))
+  const figures = [
+    cpu != null ? `${t('wsCardCpu')} ${t('wsCardCpuValue', { n: cpu })}` : null,
+    memory ? `${t('wsCardMemory')} ${bytes(memory.programs)}${memory.cache != null ? ` (${t('wsCardMemoryTip', { programs: bytes(memory.programs), cache: bytes(memory.cache) })})` : ''}` : null,
+  ]
+  const promptState = copied
+    ? <span className={css.promptState} role="status" data-copied><IconCheckOutlineRegular size={12} />{t('termPathCopied')}</span>
+    : busy
+      ? <span className={css.promptState} data-tone="active" data-chip="running" title={[running?.command, ...figures].filter(Boolean).join('\n')}><StatusDot state="ongoing" size={7} />{t('cb_running')}</span>
+      // a command another client started (an agent's CLI call): Running, with what and who in its tooltip, never "Idle"
+      : others.length > 0
+        ? <span className={css.promptState} data-tone="active" data-chip="running-other" title={[t('alsoViewOnly'), ...others.map(otherChip), ...figures].filter(Boolean).join('\n')}><StatusDot state="ongoing" size={7} />{t('cb_running')}</span>
+        : <span className={css.promptState} data-chip="idle" title={figures.filter(Boolean).join('\n') || undefined}>{t('wsCardIdle')}</span>
+
   // the terminal: what else runs here, the transcript, and the prompt (beside the Changes panel when it is open)
   const terminal = (
     <>
-      <div ref={scroller} className={css.scroll} onScroll={onScroll} role="log" aria-live="off" tabIndex={0}>
+      <div ref={scroller} className={clsx(css.scroll, consoleClass)} onScroll={onScroll} role="log" aria-live="off" tabIndex={0} aria-label={layout === 'ide' ? t('termLogLabel', { name }) : undefined}>
         {rows.length === 0 && agentItems.length === 0 && !notice && log.items && canRun && !own ? (
           <div className={css.starter} data-term-starter>
             <p className={css.starterText}>{t('termEmptyHint')}</p>
             <div className={css.starterChips}>
-              {STARTERS.map((c) => <button key={c} type="button" className={css.starterChip} onMouseUp={(e) => e.stopPropagation()} onClick={() => void run(c)}>{c}</button>)}
+              {STARTERS.map((c) => <button key={c} type="button" className={css.starterChip} onMouseUp={(e) => e.stopPropagation()} onClick={() => void run(c)}><span className={css.starterDollar} aria-hidden="true">$</span>{c}</button>)}
             </div>
           </div>
         ) : null}
@@ -489,7 +504,6 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
                 })}
               </div>
             ) : null}
-            <span className={css.cwd} aria-hidden="true" title={ws.path}>{folder}</span>
             <span className={css.dollar} aria-hidden="true">$</span>
             <textarea ref={input} data-term-input className={css.input} value={pane.draft} rows={Math.min(INPUT_LINES, pane.draft.split('\n').length)}
               spellCheck={false} autoComplete="off" autoCapitalize="off" aria-label={t('termInputLabel', { name })} placeholder={t('termPlaceholder')}
@@ -497,6 +511,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
               aria-activedescendant={suggest && options.length ? `lfs-term-opt-${ws.ws}-${suggest.index}` : undefined}
               onKeyDown={onKey} onBlur={() => setSuggest(null)}
               onChange={(e) => { if (suggest?.kind === 'paths') setSuggest(null); else if (suggest) setSuggest({ ...suggest, index: 0 }); paneStore.patch(ws.ws, { draft: e.target.value, cursor: -1 }) }} />
+            {layout === 'ide' ? promptState : null}
             <div className={css.keys} ref={keysRoot} onMouseUp={(e) => e.stopPropagation()}>
               <Tooltip label={t('termKeys')} disabled={keysOpen}>
                 <Button size="sm" className={css.iconButton} aria-label={t('termKeys')} aria-expanded={keysOpen} icon={<IconQuestionOutlineRegular size={14} />}
@@ -515,21 +530,6 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
           </div>
         )
         : <div className={clsx(css.promptRow, css.offline)}>{t('termOffline')}</div>}
-      {layout === 'ide' ? (
-        <div className={css.statusBar} data-term-status>
-          {busy
-            ? <span className={css.status} data-tone="active" data-chip="running"><StatusDot state="ongoing" size={7} /><span className={css.statusText}>{running ? running.command : t('wsCardIdle')}</span></span>
-            // a command another client started (an agent's CLI call): named, with who started it, never "Idle"
-            : others.length > 0
-              ? <span className={css.status} data-tone="active" data-chip="running-other" title={[t('alsoViewOnly'), ...others.map(alsoLine)].join('\n')}><StatusDot state="ongoing" size={7} /><span className={css.statusText}>{otherChip(others[0]!)}{others.length > 1 ? ` ${t('alsoRunningMore', { n: String(others.length - 1) })}` : ''}</span></span>
-              : <span className={css.status} data-chip="idle">{t('wsCardIdle')}</span>}
-          {cpuWords(latestRate(track)) != null && <span className={css.status} data-chip="cpu"><span className={css.statusKey}>{t('wsCardCpu')}</span>{t('wsCardCpuValue', { n: cpuWords(latestRate(track))! })}</span>}
-          {memory && <span className={css.status} data-chip="memory" title={memory.cache != null ? t('wsCardMemoryTip', { programs: bytes(memory.programs), cache: bytes(memory.cache) }) : undefined}><span className={css.statusKey}>{t('wsCardMemory')}</span>{bytes(memory.programs)}</span>}
-          <span className={css.spacer} />
-          {copied ? <span className={css.copied} role="status" data-copied><IconCheckOutlineRegular size={12} />{t('termPathCopied')}</span> : null}
-          <span className={css.statusPath} title={ws.path}>{label}</span>
-        </div>
-      ) : null}
     </>
   )
 
@@ -538,56 +538,13 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
       aria-label={t('termInputLabel', { name })} onMouseUp={focusPrompt} onFocusCapture={onFocus}>
       {layout === 'ide' ? (
         <header className={css.ideHead} data-ws-strip={ws.ws}>
-          <div className={css.ideTitle}>
-            <span className={css.ideName} title={ws.ws}>{name}</span>
-            {ws.branch && (
-              <span className={css.ideBranch} title={t('wsBranchChipTip', { branch: ws.branch })} data-ws-branch={ws.branch}>
-                <IconBranchOutlineRegular size={12} /><span className={css.ideBranchText}>{branchText}</span>
-              </span>
-            )}
-            <span className={css.spacer} />
-            {!own && (ws.pendingMerge || changedN > 0) && (
-              <button type="button" className={css.ideChanged} data-ws-changed={ws.pendingMerge ? '!' : changedN} title={changes ? tw(changes) : undefined}
-                onClick={(e) => { e.stopPropagation(); setView('changes') }}>{ws.pendingMerge ? t('wsMergeWaitingShort') : t('wsChangedCount', { n: String(changedN) })}</button>
-            )}
-            {!own && (committed ? (
-              // where Commit was: what it made, for a few seconds
-              <span className={css.committed} role="status" data-ws-committed>{committedText}</span>
-            ) : (
-              <Tooltip label={!canRun ? t('termCommitWhyOffline') : changedN > 0 ? t('termCommitTip', { n: String(changedN) }) : changedKnown ? t('termCommitNothingTip') : t('termCommitUnknownTip')} portal>
-                <span className={css.btnWrap} data-idle={changedKnown && changedN === 0 && !ws.pendingMerge ? '' : undefined}>
-                  {/* a clean Workspace has nothing to commit: Commit keeps its place but shows only once there are changes (design spec §4, 2026-12-11) */}
-                  <Button size="sm" variant={changedN > 0 ? 'primary' : 'outline'} className={css.press} icon={<IconCheckOutlineRegular size={13} />}
-                    disabled={!canRun || (changedKnown && changedN === 0)}
-                    aria-label={t('termCommit')} data-ws-commit={changedN > 0 ? 'changes' : 'clean'}
-                    onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{t('termCommit')}</span></Button>
-                </span>
-              </Tooltip>
-            ))}
-            <MoreMenu label={t('termMore', { name })} className={css.iconButton}>
-              {(dismiss) => (
-                <>
-                  {onOpenFiles && <MenuItemButton icon={<IconFolderCloseRegular size={14} />} onSelect={() => { dismiss(); onOpenFiles() }}>{t('wsCardFiles')}</MenuItemButton>}
-                  <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { dismiss(); void navigator.clipboard?.writeText(ws.path).then(() => { flashCopied(); onAnnounce(t('termPathCopied')) }) }}>{t('termCopyPath')}</MenuItemButton>
-                  {moreItems?.(dismiss)}
-                  {!own && (
-                    <MenuItemButton danger separatorBefore icon={<IconCloseOutlineRegular size={14} />} disabled={!canRun}
-                      onSelect={() => { dismiss(); void unmount() }} data-ws-unmount={ws.ws}>
-                      {t('termUnmount')}
-                    </MenuItemButton>
-                  )}
-                </>
-              )}
-            </MoreMenu>
-            {/* a split's ×: this view goes, the Workspace stays mounted (Unmount is in ⋯) */}
-            {onHide ? (
-              <Tooltip label={t('termHide', { name })}>
-                <Button size="sm" className={css.iconButton} aria-label={t('termHide', { name })} data-split-hide={ws.ws}
-                  icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); onHide() }} />
-              </Tooltip>
-            ) : null}
-          </div>
-          <div className={css.ideBar}>
+          <span className={css.ideName} title={ws.ws}>{name}</span>
+          {/* the Branch only when it is not the Workspace's own name (that one shows once, here) */}
+          {ws.branch && ws.branch !== name && (
+            <span className={css.ideBranch} title={t('wsBranchChipTip', { branch: ws.branch })} data-ws-branch={ws.branch}>
+              <IconBranchOutlineRegular size={12} /><span className={css.ideBranchText}>{branchText}</span>
+            </span>
+          )}
           <div className={css.ideTabs} role="tablist" aria-label={t('wsViews', { name })}>
             {WORKSPACE_VIEWS.map((key) => {
               const on = view === key
@@ -600,7 +557,7 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
                     className={css.ideTab} data-ws-tab={key} aria-label={tip || undefined}
                     onClick={(e) => { e.stopPropagation(); setView(key) }} onKeyDown={tabKeys}>
                     {t(VIEW_LABEL[key])}
-                    {count ? <span className={css.ideTabCount} data-tone={count === '!' ? 'warning' : undefined}>{count}</span> : null}
+                    {count ? <span className={css.ideTabCount} data-tone={count === '!' ? 'warning' : undefined} data-ws-changed={count}>{count}</span> : null}
                   </button>
                 </Tooltip>
               )
@@ -614,7 +571,42 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
               ))}
             </div>
           ) : null}
-          </div>
+          <span className={css.spacer} />
+          {!own && (committed ? (
+            // where Commit was: what it made, for a few seconds
+            <span className={css.committed} role="status" data-ws-committed>{committedText}</span>
+          ) : ws.pendingMerge || changedN > 0 ? (
+            // Commit only while there is something to commit (a clean Workspace shows none)
+            <Tooltip label={!canRun ? t('termCommitWhyOffline') : t('termCommitTip', { n: String(changedN) })} portal>
+              <span className={css.btnWrap}>
+                <Button size="sm" variant="primary" className={css.press} icon={<IconCheckOutlineRegular size={13} />}
+                  disabled={!canRun} aria-label={t('termCommit')} data-ws-commit="changes"
+                  onClick={(e) => { e.stopPropagation(); setError(null); setCommitting(true) }}><span className={css.btnLabel}>{t('termCommit')}</span></Button>
+              </span>
+            </Tooltip>
+          ) : null)}
+          <MoreMenu label={t('termMore', { name })} className={css.iconButton}>
+            {(dismiss) => (
+              <>
+                {onOpenFiles && <MenuItemButton icon={<IconFolderCloseRegular size={14} />} onSelect={() => { dismiss(); onOpenFiles() }}>{t('wsCardFiles')}</MenuItemButton>}
+                <MenuItemButton icon={<IconCopyOutlineRegular size={14} />} onSelect={() => { dismiss(); void navigator.clipboard?.writeText(ws.path).then(() => { flashCopied(); onAnnounce(t('termPathCopied')) }) }}>{t('termCopyPath')}</MenuItemButton>
+                {moreItems?.(dismiss)}
+                {!own && (
+                  <MenuItemButton danger separatorBefore icon={<IconCloseOutlineRegular size={14} />} disabled={!canRun}
+                    onSelect={() => { dismiss(); void unmount() }} data-ws-unmount={ws.ws}>
+                    {t('termUnmount')}
+                  </MenuItemButton>
+                )}
+              </>
+            )}
+          </MoreMenu>
+          {/* a split's ×: this view goes, the Workspace stays mounted (Unmount is in ⋯) */}
+          {onHide ? (
+            <Tooltip label={t('termHide', { name })}>
+              <Button size="sm" className={css.iconButton} aria-label={t('termHide', { name })} data-split-hide={ws.ws}
+                icon={<IconCloseOutlineRegular size={14} />} onClick={(e) => { e.stopPropagation(); onHide() }} />
+            </Tooltip>
+          ) : null}
         </header>
       ) : (
       <header className={css.head}>

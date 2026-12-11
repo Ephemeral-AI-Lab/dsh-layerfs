@@ -1,85 +1,80 @@
-/* A command (CommandBlock.tsx): a quiet meta line, the command typed, and
- * its output in a light grey area. No card: DSH's terminal block is drawn
- * flat here (no frame, no header rule), and the space between commands
- * separates them. Actions and Copy show on hover and focus (always on
- * touch). */
+/* A command (CommandBlock.tsx) in terminal order: `$ command` with a quiet
+ * meta at the line's end, then the output in mono, indented. No card and no
+ * grey area: the space between commands separates them, and a failed
+ * command's block has a 2px danger edge (every block keeps the edge's room, so
+ * nothing shifts). DSH's TerminalBlock is laid out into this grid
+ * (`display: contents`): its command line, then its output. Actions and Copy
+ * show on hover and focus (always on touch). */
 
 .block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 4px;
   min-width: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+}
+.block[data-state='failed'] {
+  border-inline-start-color: var(--lf-tone-danger-dot);
 }
 
+/* the meta: who, when, how long, the result; quiet sans at the command line's end */
 .meta {
   display: flex;
+  grid-row: 1;
+  grid-column: 2;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  min-height: 24px;
+  height: 22px;
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sep {
   color: var(--dsw-alias-label-tertiary);
 }
 
 .who {
   min-width: 0;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   font-weight: 500;
   color: var(--lane, var(--dsw-alias-label-secondary));
 }
 
-.time,
-.duration {
-  flex: none;
-}
-
-.live {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-/* a running command: the spinner and its time, where the result chip lands when it ends */
-.runningChip {
+/* a running command: the spinner and its time, where the result lands when it ends */
+.running {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 4px;
   color: var(--dsw-alias-state-business-primary);
 }
 
-/* the result: ok / exit N / cancelled */
+/* the result as text: ok in success, exit N in danger, cancelled quiet */
 .result {
-  flex: none;
-  padding: 0 8px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
 }
 .result[data-tone='ok'] {
-  background: color-mix(in srgb, var(--lf-tone-success-dot) 14%, transparent);
   color: var(--lf-tone-success-fg);
 }
 .result[data-tone='bad'] {
-  background: color-mix(in srgb, var(--lf-tone-danger-dot) 14%, transparent);
   color: var(--lf-tone-danger-fg);
-}
-
-.spacer {
-  flex: 1 1 auto;
 }
 
 .actions {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 4px;
+  margin-block: -4px;
+  margin-inline-start: 4px;
 }
 
 @media (hover: hover) {
@@ -93,36 +88,38 @@
   }
 }
 
-/* DSH's terminal block, unframed: the command line on the page, the output in a grey area.
-   Its parts are matched by structure ([data-terminal] > header div, then the output div), not DSH's hashed classes. */
+/* DSH's terminal block, laid into the grid: its command line (with Copy) in the first cell, its output under
+   the whole row. Its parts are matched by structure ([data-terminal] > header div, then the output div), not DSH's
+   hashed classes. */
 .terminal,
 .terminal[data-terminal] {
   --dsl-terminal-command-whitespace: pre-wrap;
-  /* the state is the meta line's chip: no run-state dot, so no gutter for it */
+  /* the state is the meta's: no run-state dot, so no gutter for it */
   --dsl-terminal-gutter: 0px;
-  margin: 0;
+  display: contents;
+}
+.terminal[data-terminal] > div:first-child {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+  margin-left: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
-  overflow: visible;
 }
-.terminal[data-terminal] > div:first-child {
-  margin-left: 0;
-  padding: 0;
-  border-bottom: 0;
-  border-radius: 0;
-}
-/* the output: a light grey area, not a frame */
+/* the output: mono, secondary, indented under the command (no area, no frame) */
 .terminal[data-terminal] > div + div {
-  padding: 12px 16px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-markdown-code-block);
-}
-/* no output: the quiet words alone, no area */
-.terminal[data-terminal] > div + div:not(:has(> div, > button)) {
-  padding: 0;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 0 0 0 16px;
+  border-radius: 0;
   background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+/* no output: nothing under the command */
+.terminal[data-terminal] > div + div:not(:has(> div, > button)) {
+  display: none;
 }
 /* Copy: shown with the command's other actions, on hover and focus (always on touch) */
 .terminal[data-terminal] > div:first-child > button {
@@ -139,62 +136,84 @@
   }
 }
 
-/* a block that just appeared (run here, or ended while shown): fades and rises in, with a brief highlight */
+.note {
+  grid-column: 1 / -1;
+  padding-inline-start: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* DSH's fold control ("Show N more lines" / "Show less"; the button in the output, matched by structure, not
+   DSH's hashed class) reads as plain output text: a flat text button from our side. */
+.terminal > div:last-child > div ~ button {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--lf-radius-row);
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+@media (hover: hover) {
+  .terminal > div:last-child > div ~ button:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+.terminal > div:last-child > div ~ button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+/* the scroller the blocks sit in (CommandBlock.tsx `consoleClass`): they lay out by its width */
+.console {
+  container: lfs-console / inline-size;
+}
+
+/* a narrow console: the meta goes under the command, the output under it */
+@container lfs-console (max-width: 420px) {
+  .block {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meta {
+    grid-row: 2;
+    grid-column: 1;
+    height: auto;
+    padding-inline-start: 16px;
+  }
+  .terminal[data-terminal] > div + div {
+    grid-row: 3;
+  }
+}
+
+/* a block that just appeared (run here, or ended while shown): fades and rises in */
 .block[data-fresh] {
   animation: cbIn 160ms ease-out both;
 }
 .block[data-fresh] .result,
-.block[data-fresh] .runningChip {
+.block[data-fresh] .running {
   animation: cbChip 150ms ease-out both;
 }
 @keyframes cbIn {
   from { opacity: 0; transform: translateY(4px); }
 }
 @keyframes cbChip {
-  from { opacity: 0; transform: scale(0.92); }
+  from { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .block[data-fresh],
   .block[data-fresh] .result,
-  .block[data-fresh] .runningChip {
+  .block[data-fresh] .running {
     animation: none;
   }
   .block .actions,
-  .terminal[data-terminal] > div:first-child > button {
+  .terminal[data-terminal] > div:first-child > button,
+  .terminal > div:last-child > div ~ button {
     transition: none;
   }
-}
-
-.note {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* DSH's fold control ("Show N more lines" / "Show fewer"; the button in the output box (the block's last child; the header's Copy comes first), matched by structure, not DSH's hashed class) reads as plain
-   output text; give it a clickable look from our side (UI pass 2026-12-10). */
-.terminal > div:last-child > div ~ button {
-  display: inline-flex;
-  align-items: center;
-  margin: 4px 0;
-  padding: 4px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.35));
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.08));
-  color: var(--dsw-alias-state-business-primary);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background-color var(--lfs-dur-quick, 120ms) var(--lfs-ease-out, ease-out);
-}
-.terminal > div:last-child > div ~ button:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.16));
-}
-.terminal > div:last-child > div ~ button:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .terminal > div:last-child > div ~ button { transition: none; }
 }

@@ -6,6 +6,7 @@
  */
 :global(body) {
   --lf-radius-mark: 2px;                         /* legend swatches, line samples, chart columns, text highlights */
+  --lf-radius-row: 6px;                          /* the Workspace console's rail rows and segmented control */
   --lf-radius-token: var(--dsw-radius-sm);       /* 8 (design spec: 8-40): branch / image tag / inline code, icon buttons <= 24px, inline focus rings */
   --lf-radius-control: var(--dsw-radius-sm);     /* 8: own controls, row hover, icon tiles, notices, blocks inside a card or dialog */
   --lf-radius-field: var(--dsw-radius-md);       /* 12: 32-36px fields and segmented tracks, as DSH Input / SegmentedControl */
