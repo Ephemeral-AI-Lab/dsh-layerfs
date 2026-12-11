@@ -1,4 +1,4 @@
-<!-- source: 29e644692ea1 -->
+<!-- source: 9d9fea94cc6e -->
 # 对话
 
 > **位置：** 项目会话的对话，例如 `tutorial/t5-site` 里的 **t5 greet** · **打开方式：** 侧边栏的 LayerFS 项目视图（项目 › 会话）、主页的项目行、日志里某次调用的 **打开会话**（Open session） · **源码：** 见文末
@@ -177,8 +177,8 @@ Layer。在轨迹里点版本块，会打开这个标签并选中那个提交；
 
 ![统计标签](../img/conversation-stats.png)
 
-项目的存储，和[项目页的统计标签](project.md#stats)是同一个面板，只是没有标题：**从此项目的快照到打包字节**
-（From this project’s snapshots to packed bytes，已保存快照 → 新增唯一 → 打包，附去重率和压缩率）、
+项目的存储，和[项目页的统计标签](project.md#stats)是同一个面板，只是没有标题：没有标题的漏斗
+**已保存快照**（Saved snapshots）→ **新增唯一**（New unique）→ **打包**（Packed），附去重率和压缩率、
 **在 *store* 打包数据中的占比**（Share of *store*’s packed data，带 **查看 Store 用量**（View Store usage），会打开
 Store 页）、**main 最新**（main, latest）、**保存**（Saves）、**Init 导入**（Imported by Init）、**发布到 main**（Publications to main）、
 **打包字节随历史增长**（Packed bytes over history）和 **每次保存新增**（What each save added）。会话保存检查点时它会重新读取。

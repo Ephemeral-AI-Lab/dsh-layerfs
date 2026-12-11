@@ -191,7 +191,7 @@ How many bytes this project takes in its Store, counted from each save's own cou
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| **From this project’s snapshots to packed bytes** | **Saved snapshots** (every save's tree, raw) → **New unique** (content first written here) → **Packed** (incl. metadata packs), with the **dedupe** and **compression** ratios between them | — | (from the counts below) | **no repeated content** when nothing deduplicated |
+| The funnel (no title) | **Saved snapshots** (every save's tree, raw) → **New unique** (content first written here) → **Packed** (incl. metadata packs), with the **dedupe** and **compression** ratios between them | — | (from the counts below) | **no repeated content** when nothing deduplicated |
 | **Share of `<store>`’s packed data** | the Store's packed total, a bar of this project's share, then **`<project>`’s saves `<bytes>` · `<pct>`%** and the rest (**`<project>`’s Init and publications, `<n>` other projects `<bytes>`**) | **View Store usage** → the Store page's Usage tab | `store get` with stats (read) | **The Store’s totals are unavailable.** |
 | Facts | **main, latest** (bytes; tip: files and directories), **Saves** (tip: merges, Branches with saves), **Imported by Init** (raw), **Publications to main** (tip: raw bytes) | — | `project stats` (read) | **main’s tree could not be read** |
 | **Packed bytes over history** | a line from the **first save** to now, **`<bytes>` after `<n>` saves** | — | — | **No saves on this project’s branches yet.** |

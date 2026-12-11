@@ -42,9 +42,9 @@
 .dashboard {
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 40px;
   min-width: 0;
-  padding-block: 24px 48px;
+  padding-block: 12px 40px;
 }
 
 .dashboard :is(button, [role='button']):focus-visible {
@@ -177,6 +177,11 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 24px 48px;
+}
+
+/* The figures have no title of their own: they read as part of the block above. */
+.panel + .facts {
+  margin-block-start: -16px;
 }
 
 .fact {
@@ -315,6 +320,11 @@
   gap: 12px;
   margin-top: 24px;
   text-align: center;
+}
+
+/* an untitled funnel (the project Stats) opens its panel: no space above its labels */
+.panel > :first-child > .flowLabels:first-child {
+  margin-top: 0;
 }
 
 .flowLabels > div {
