@@ -371,6 +371,8 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
         )} />
       {removed !== undefined && <p className={css.note} role="status">{t('resetDone', { n: removed })}</p>}
 
+      {/* the filter row and the kind chips are one toolbar, close to the head and the table */}
+      <div className={css.toolbar}>
       <div className={css.filters} role="group" aria-label={t('filters')}>
         <PageSearch>
           <Input className={css.search} icon={<IconSearchOutlineRegular size={14} />} placeholder={t('searchProject')} aria-label={t('searchProject')}
@@ -391,6 +393,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
         {filters.by && <TagChip t={t} tag={filters.by} onClear={() => set({ by: undefined })} />}
       </div>
       <FamilyChips families={overview.current.families} op={filters.op} label={t('op')} t={t} onChange={(op) => set({ op })} />
+      </div>
 
       <div className={css.workArea}>
       <div className={css.workLayout}>

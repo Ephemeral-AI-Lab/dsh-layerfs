@@ -6,11 +6,11 @@
 .frame.frame {
   /* Kind column (pill right-aligned) and the indent of lines under a record. */
   --traj-kind: 84px;
-  /* the model lane in a mid grey: the accent is kept for input and new versions */
-  --traj-model: var(--lf-tone-neutral-solid);
+  /* the model in violet (the lane palette; owner 2026-12-11: colours, not greys) */
+  --traj-model: var(--lf-bough-2);
 
   isolation: isolate;
-  gap: var(--lfs-section-gap, 32px);
+  gap: 24px;
   /* Keep the comfortable trajectory gutters and add the phone's safe area. */
   --lfs-frame-inset: clamp(12px, 2vw, 24px);
   padding: var(--lfs-frame-inset) max(var(--lfs-frame-inset), var(--lfs-safe-right, 0px)) calc(var(--lfs-frame-inset) + var(--lfs-safe-bottom, 0px)) max(var(--lfs-frame-inset), var(--lfs-safe-left, 0px));
@@ -509,8 +509,8 @@
   outline-offset: -1px;
 }
 
-/* Kind labels: plain words in the label tone, no pill and no tint (design spec 2026-12-11).
-   A user's message reads darker; a folded read counter lighter. */
+/* Kind pills, tinted by kind (owner 2026-12-11: colours, not greys): the user blue, context
+   green, the model violet, tools amber, system grey; a folded read counter is outlined. */
 
 .kind {
   justify-self: end;
@@ -519,9 +519,11 @@
   box-sizing: border-box;
   max-width: 100%;
   height: 20px;
-  padding: 0;
+  padding: 4px;
+  border-radius: var(--lf-radius-token);
   overflow: hidden;
   color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-module-platform);
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
@@ -531,11 +533,30 @@
 }
 
 .kind_user {
-  color: var(--dsw-alias-label-primary);
+  color: var(--lf-tone-info-fg);
+  background: var(--lf-tone-info-bg);
+}
+
+.kind_context {
+  color: var(--lf-tone-success-fg);
+  background: var(--lf-tone-success-bg);
+}
+
+.kind_assistant,
+.kind_request {
+  color: var(--traj-model);
+  background: color-mix(in srgb, var(--traj-model) 12%, var(--dsw-alias-bg-layer-1));
+}
+
+.kind_tool {
+  color: var(--lf-tone-warning-fg);
+  background: var(--lf-tone-warning-bg);
 }
 
 .kind_observation {
+  border: 0.5px solid var(--dsw-alias-border-l3);
   color: var(--dsw-alias-label-tertiary);
+  background: transparent;
 }
 
 .row:has(.kind_observation) .text {

@@ -1,5 +1,5 @@
 /**
- * One lane per agent (design spec: neutral, the name tells agents apart): the same name gets the same lane (`--lane-0` …
+ * One hue per agent (the History lane palette, `--lf-bough-1` … `-6`): the same name gets the same lane (`--lane-0` …
  * `--lane-5`, sandbox.module.css and terminal.module.css) in every list and
  * terminal, whatever order the agents appear in.
  */

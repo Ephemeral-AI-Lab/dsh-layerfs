@@ -12,12 +12,12 @@
   min-width: 0;
   padding: 12px 16px 16px;
   container: workspaces / inline-size;
-  --lane-0: var(--dsw-alias-label-secondary);
-  --lane-1: var(--dsw-alias-label-secondary);
-  --lane-2: var(--dsw-alias-label-secondary);
-  --lane-3: var(--dsw-alias-label-secondary);
-  --lane-4: var(--dsw-alias-label-secondary);
-  --lane-5: var(--dsw-alias-label-secondary);
+  --lane-0: var(--lf-bough-1);
+  --lane-1: var(--lf-bough-2);
+  --lane-2: var(--lf-bough-3);
+  --lane-3: var(--lf-bough-4);
+  --lane-4: var(--lf-bough-5);
+  --lane-5: var(--lf-bough-6);
 }
 
 .note { margin: 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }

@@ -12,9 +12,9 @@
 .dashboard,
 .stagedFlow {
   --storage-accent: var(--lf-tone-info-dot);
-  --storage-mark: var(--dsw-alias-label-tertiary);
-  --storage-band: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
-  --storage-bar: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  /* colours, not greys (owner 2026-12-11): saves teal, merges violet, the selection and results the accent */
+  --storage-mark: var(--lf-bough-2);
+  --storage-bar: color-mix(in srgb, var(--lf-bough-1) 70%, transparent);
   --storage-track: var(--dsw-alias-border-l2);
 }
 
@@ -337,7 +337,7 @@
   margin-right: 8px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--storage-mark);
+  background: var(--stage, var(--storage-mark));
 }
 
 .stageLabel[data-result] i {
@@ -361,11 +361,11 @@
 }
 
 .flowBand {
-  fill: var(--storage-band);
+  fill: color-mix(in srgb, var(--stage, var(--storage-mark)) 22%, transparent);
 }
 
 .flowPillar {
-  fill: var(--storage-mark);
+  fill: var(--stage, var(--storage-mark));
 }
 
 .flowPillar[data-result] {
