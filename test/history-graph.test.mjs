@@ -221,3 +221,19 @@ test('treeLayout: a Branch keeps the lane it had while the history fills in', ()
   assert.equal(after.byName.get('b').lane, lanes.get('b'))
   assert.ok(![lanes.get('a'), lanes.get('b')].includes(after.byName.get('c').lane))
 })
+
+test('treeLayout: a fork point no page holds (saved on a Branch since removed) is drawn, and the Branches that left it hang from it', () => {
+  // build/layerfs-target: base-lto's last checkpoint c5, base-lto removed; `base` and others still sit on it.
+  const branches = [branch('main', '32a'), branch('api-stale', 'c5', 'c5', '32a'), branch('base', 'c5', 'c5', '32a'), branch('x', 'x8', 'c5', '32a'), branch('y', 'y9', 'c5', '32a')]
+  const pages = { main: page([commit('32a', 'main', null, { at: null })], null, '32a'), x: run('x', ['x7', 'x8'], 'c5'), y: run('y', ['y9'], 'c5') }
+  const layout = treeLayout(branches, pages)
+  const c5 = layout.byId.get('c5')
+  assert.ok(c5, 'the shared fork point takes a step')
+  assert.equal(c5.branch, 'base', 'drawn as the checkpoint of the shortest-named Branch at it')
+  assert.equal(c5.slot, 1, 'after the Layer it is based on')
+  for (const name of ['x', 'y']) {
+    assert.equal(layout.byName.get(name).parent, 'base')
+    assert.equal(layout.byName.get(name).fork, 1, `${name} leaves at the shared checkpoint, not one step before its first checkpoint`)
+  }
+  assert.deepEqual(layout.buds.get('c5'), ['api-stale'], 'the other Branches at it are buds there')
+})
