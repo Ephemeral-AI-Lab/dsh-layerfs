@@ -53,7 +53,9 @@ test('+ mounts a Workspace of the conversation\'s project, forked from its Branc
   // the + in the list's head, and the empty state's button
   assert.equal((view.match(/onClick=\{onMount\} data-mount-open/g) ?? []).length, 2)
   const dialog = src('src/client/machines/MountForProject.tsx')
-  assert.match(dialog, /mountTargets\(fleet\?\.sandboxes \?\? \[\], within\)/)
+  // machine first: every machine's fit for the project, its Sandboxes (never a session's own) under the chosen one
+  assert.match(dialog, /machineFit\(m, fixed, pg, /)
+  assert.match(dialog, /mountTargets\(fleet\?\.sandboxes \?\? \[\], null\)/)
   assert.match(dialog, /project=\{project\} branch=\{branch\}/)
   // the machines view is read while the dialog is open (outside Center nothing polls it)
   assert.match(dialog, /useEffect\(\(\) => activate\(\), \[activate\]\)/)

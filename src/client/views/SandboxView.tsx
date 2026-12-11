@@ -16,6 +16,7 @@ import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
 import { MachinesProvider, useMachinesMaybe, type MachinesPageProps } from '../machines/context.tsx'
 import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { PaneShareContext, WorkspacePane } from '../machines/WorkspacePane.tsx'
+import { useFillHeight } from '../machines/SandboxTerminals.tsx'
 import { overlayCount, overlayDirty, type MachinesView, type WorkspaceInfo } from '../machines/model.ts'
 import { openStorage } from '../projects/navigation.ts'
 import { writeDetailTab } from '../storage/tabs.ts'
@@ -458,6 +459,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
   // after a team run whose agents unmounted their Workspaces: how many this chat used (its own Workspace not counted)
   const earlier = useMemo(() => mine ? new Set(events.filter((e) => e.execWs && mine.has(e.agent) && !isSessionWorkspace(e.execWs)).map((e) => e.execWs!)).size : 0, [events, mine])
 
+  // the list and the console fill the tab down to the window's bottom (a phone: the CSS's own heights)
+  const fill = useFillHeight()
   const pageClass = clsx(css.page, flush && css.pageFlush)
   if (!places && error) return <div className={pageClass}><ErrorState title={t('mountsReadFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
   if (!places) return <div className={pageClass}><Loading label={t('loading')} /></div>
@@ -475,7 +478,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
           {earlier > 0 ? <p className={css.earlier} data-mounts-earlier>{t(earlier === 1 ? 'mountsEarlierOne' : 'mountsEarlier', { n: earlier })}</p> : null}
         </div>
       ) : (
-        <div className={css.ide}>
+        <div className={css.ide} ref={fill.ref} style={fill.height ? { ['--ide-fill' as string]: `${fill.height}px` } : undefined}>
           <nav className={css.side} aria-label={t('tabSandbox')}>
             <div className={css.sideHead}>
               <span className={css.sideTitle}>{t('tabSandbox')}</span><span className={css.count}>{all.length}</span>
@@ -496,6 +499,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
               {places.map((p) => {
                 const known = placeState?.(p.sandbox)
                 const state = known !== undefined ? known : { text: stateWords(p.state, t), bad: p.state === 'broken' }
+                const tone = state?.bad ? 'bad' : known === null ? 'ok' : placeTone(p.state)
+                const stateText = state ? state.text : stateWords(p.state, t)
                 const actions = placeActions?.(p.sandbox)
                 return (
                   <section key={p.sandbox} className={css.place} data-place={p.sandbox} data-place-on={placeOn === p.sandbox ? '' : undefined}>
@@ -507,9 +512,10 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                       <span className={css.placeName}>{p.host ? where(p) : placeName?.(p.sandbox) ?? p.sandbox}</span>
                       {/* a project's Workspaces on more than one machine (a PostgreSQL Store): each Sandbox says which */}
                       {manyMachines && p.machine && !p.host ? <span className={css.placeMachine}>{p.machine}</span> : null}
-                      <span className={clsx(css.placeState, state?.bad && css.bad)}>
-                        <span className={css.stateDot} data-tone={state?.bad ? 'bad' : known === null ? 'ok' : placeTone(p.state)} aria-hidden="true" />
-                        {state ? state.text : stateWords(p.state, t)}
+                      {/* a dot; the word only when it is not ready (a Sandbox on its way, stopped, broken) */}
+                      <span className={clsx(css.placeState, state?.bad && css.bad)} data-place-state={tone}>
+                        <span className={css.stateDot} data-tone={tone} role="img" aria-label={stateText} title={tone === 'ok' ? stateText : undefined} />
+                        {tone === 'ok' ? null : stateText}
                       </span>
                       {actions ? <span className={css.placeActions}>{actions}</span> : null}
                     </div>
@@ -524,6 +530,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                       const n = info?.dirty != null ? (overlayDirty(info.dirty) ? overlayCount(info.dirty) : 0) : counts[ws.id] ?? 0
                       const changed = info?.pendingMerge ? '!' : n > 0 ? String(n) : null
                       const last = runsOf(ws).at(-1)?.at
+                      // the Branch line only when the Branch is not the Workspace's own name
+                      const branchLine = branch && branch !== ws.name ? branch : null
                       return (
                         <button key={ws.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-ws-item={ws.id}
                           className={css.item} data-running={run ? '' : undefined} data-fresh={focus === ws.id ? '' : undefined} data-in-split={split && shown.some((x) => x.ws.id === ws.id) ? '' : undefined} onClick={() => choose(ws.id)}
@@ -531,13 +539,13 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                           {/* lit only while a command runs there; an idle Workspace has no dot */}
                           <span className={css.dot}>{run ? <span className={css.wsDot} data-state="running" aria-label={t('wsStateRunning')} role="img" /> : null}</span>
                           <span className={css.itemName}>{ws.name}</span>
-                          {ours(ws) ? <span className={css.tag}>{t('thisChat')}</span> : null}
                           <span className={css.itemFacts}>
-                            {branch ? <span className={css.itemBranch} title={branch}><IconBranchOutlineRegular size={11} /><span className={css.itemBranchText}>{branchWords(branch)}</span></span> : null}
-                            {ws.unheld ? <span className={clsx(css.itemChanged, css.itemUnheld)} data-ws-unheld>{t('wsNotHeldShort')}</span> : null}
+                            {ours(ws) ? <span className={css.tag}>{t('thisChat')}</span> : null}
+                            {ws.unheld ? <span className={clsx(css.tag, css.itemUnheld)} data-ws-unheld>{t('wsNotHeldShort')}</span> : null}
                             {changed ? <span className={css.itemChanged} title={changed === '!' ? t('wsMergeWaiting') : t('wsChangedTip', { n: changed })} data-ws-changed={changed}>{changed === '!' ? '!' : t('wsChangedShort', { n: changed })}</span> : null}
                             {last != null && !run ? <span className={css.itemWhen} title={dateTime(last, { dateStyle: 'full', timeStyle: 'medium' })}>{ago(last, now, t)}</span> : null}
                           </span>
+                          {branchLine ? <span className={css.itemBranch} title={branchLine}><IconBranchOutlineRegular size={11} /><span className={css.itemBranchText}>{branchWords(branchLine)}</span></span> : null}
                           {run ? (
                             <span className={css.itemUse} style={runner ? { ['--lane' as string]: laneOf(runner) } : undefined}>
                               {runner ? agentName(runner) : run.caller === ADMIN_CALLER ? t('hostAgent') : t('wsOtherClient')} · <span className={css.mono}>{run.program ?? t('wsRunningNow')}</span>

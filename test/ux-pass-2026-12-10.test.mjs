@@ -35,7 +35,7 @@ test.after(() => rmSync(out, { recursive: true, force: true }))
 const src = (path) => readFileSync(join(root, path), 'utf8')
 
 test('A: a running command says its output comes when it ends (LayerFS answers exec output only then)', () => {
-  assert.equal(M.machineLocales.en.termOutputAtEnd, 'Output appears when the command ends.')
+  assert.equal(M.machineLocales.en.termOutputAtEnd, 'Output at the end')
   assert.ok(M.machineLocales.zh.termOutputAtEnd)
   assert.match(src('src/client/machines/TerminalPane.tsx'), /running && !row\.stdout && !row\.stderr \? t\('termOutputAtEnd'\)/)
 })

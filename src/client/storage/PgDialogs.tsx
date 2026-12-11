@@ -33,7 +33,8 @@ import { StatusDot } from '../ui/StatusDot.tsx'
 import type { StorageT } from './locale.ts'
 import { FormModal, StoreGlyph, TextField } from './parts.tsx'
 import { attachFailure, attachMachines, attachStores, connectFailure, listWords, providerBeside, STEP_LABEL, TEST_STEPS, urlHasLogin, type AttachBlock, type TestStep } from './store-rows.ts'
-import type { PgAttachResult, PgConnectionTest, PgReachError, PgReachTest, StorageView, StoreRow } from './types.ts'
+import { attachStore, testAttach } from './pg-attach.ts'
+import type { PgConnectionTest, PgReachError, PgReachTest, StorageView, StoreRow } from './types.ts'
 import css from './PgDialogs.module.css'
 
 const NAME = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/
@@ -115,7 +116,7 @@ function failureWords(error: PgReachError, t: StorageT): { step: TestStep | null
 }
 
 /** The steps a test went through: passed up to the one it stopped at, that one failed, the rest not reached; LayerFS's words under them. */
-function StepTrail({ step, message, t }: { step: TestStep, message: string, t: StorageT }): ReactNode {
+export function StepTrail({ step, message, t }: { step: TestStep, message: string, t: StorageT }): ReactNode {
   const at = TEST_STEPS.indexOf(step)
   return (
     <div className={css.steps}>
@@ -128,7 +129,7 @@ function StepTrail({ step, message, t }: { step: TestStep, message: string, t: S
 }
 
 /** One test's result: testing, reachable with its time, or failed at a step (which opens the steps). */
-function ReachResult({ result, busy, t, open, onToggle }: { result: PgReachTest | undefined, busy: boolean, t: StorageT, open: boolean, onToggle: () => void }): ReactNode {
+export function ReachResult({ result, busy, t, open, onToggle }: { result: PgReachTest | undefined, busy: boolean, t: StorageT, open: boolean, onToggle: () => void }): ReactNode {
   if (busy) return <span className={css.reach}><StatusDot state="ongoing" size={10} />{t('pickTesting')}</span>
   if (!result) return <span className={css.reachMuted}>{t('pickNotTested')}</span>
   if (result.ok) return <span className={css.reach}><StatusDot state="done" size={8} />{t('pickReachable', { ms: result.latencyMs ?? 0 })}</span>
@@ -284,15 +285,15 @@ export function AttachPicker({ api, t, view, store, machine, onClose, done }: {
     const [st, mach] = pairOf(row)
     setBusy((prev) => new Set(prev).add(row))
     setOpen((prev) => { const next = new Set(prev); next.delete(row); return next })
-    api.call<PgReachTest>('POST', `/api/stores/${enc(st)}/attach-test`, { machine: mach })
-      .then((r) => record(row, r), (e: any) => record(row, { ok: false, latencyMs: null, version: null, error: { code: String(e?.code ?? 'Failed'), message: String(e?.message ?? e), step: null } }))
+    testAttach(api, st, mach)
+      .then((r) => record(row, r))
       .finally(() => setBusy((prev) => { const next = new Set(prev); next.delete(row); return next }))
   }
   const run = async () => {
     const pairs: [string, string][] = s ? [[s.name, [...chosen].join('\u0000')]] : [...chosen].map((st) => [st, machine!])
     const failed: string[] = []
     for (const [st, machines] of pairs) {
-      const answer = await api.call<PgAttachResult>('POST', `/api/stores/${enc(st)}/attach`, { machines: machines.split('\u0000') })
+      const answer = await attachStore(api, st, machines.split('\u0000'))
       for (const r of answer.results) {
         if (r.ok) continue
         const row = s ? r.machine : st

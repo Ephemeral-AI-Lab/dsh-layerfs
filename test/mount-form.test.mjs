@@ -37,15 +37,6 @@ test('mountableProjects: a PostgreSQL Store attached to the machine is offered t
   assert.deepEqual(M.mountableProjects(list, 'macos-host', pg).groups.map((g) => g.store), ['lab', 'pg'])
 })
 
-test('projectMachines: a SQLite project\'s Store machine, a PostgreSQL project\'s attached machines (#6), null when not known', () => {
-  const pg = [{ name: 'pg', attached: [{ machine: 'docker' }, { machine: 'lima' }] }]
-  assert.deepEqual(M.projectMachines(P('hh/todo', 'sqlite', 'macos-host'), pg), ['macos-host'])
-  assert.deepEqual(M.projectMachines(P('pg/web', 'postgresql', null), pg), ['docker', 'lima'])
-  assert.deepEqual(M.projectMachines(P('gone/web', 'postgresql', null), pg), [], 'attached nowhere: no Sandbox can run it')
-  assert.equal(M.projectMachines(P('pg/web', 'postgresql', null), null), null, 'the attachments not read yet')
-  assert.equal(M.projectMachines(null, pg), null)
-})
-
 test('branchGroups: main, own Branches, session Branches folded; bookkeeping Branches never', () => {
   const g = M.branchGroups(['review', 'main', 'dsh.abc123', 'dsh.project.x-y', 'dsh.session.abc', 'draft-2', 'dsh.def'])
   assert.deepEqual(g, { main: true, own: ['draft-2', 'review'], session: ['dsh.abc123', 'dsh.def'] })
@@ -107,19 +98,106 @@ test('mountTargets: a conversation mounts its project only in a Sandbox on the S
   assert.equal(M.isSessionSandbox('review'), false)
 })
 
-test('firstTarget: the Sandbox chosen last for the project while offered, else this computer alone, else none', () => {
-  const two = [B('alpha', 'docker'), B('review', 'docker')]
-  assert.equal(M.firstTarget(two, 'review'), 'review')
-  assert.equal(M.firstTarget(two, 'gone'), null, 'two offered and the last one gone: the user chooses')
-  assert.equal(M.firstTarget([B('review', 'docker')], null), null, 'a lone Sandbox not chosen before is the user\'s to pick')
-  assert.equal(M.firstTarget([B('host', 'macos-host')], null), 'host', 'this computer alone is chosen')
-  assert.equal(M.firstTarget([], 'review'), null)
-})
-
 test('failedCreate: a Sandbox made from Mount a Workspace whose create failed is said as failed (the newest), not "gone"', () => {
   const c = (id, name, phase, startedAt) => ({ id, phase, startedAt, input: { name, machine: 'docker' }, ...(phase === 'failed' ? { error: { code: 'InvalidInput', message: `no image ${id}` } } : {}) })
   const all = { a: c('a', 'box', 'failed', 1), b: c('b', 'box', 'failed', 5), d: c('d', 'other', 'failed', 9), e: c('e', 'run', 'start', 3) }
   assert.equal(M.failedCreate(all, 'box').id, 'b')
   assert.equal(M.failedCreate(all, 'run'), null, 'a create still running is no failure')
   assert.equal(M.failedCreate(all, 'none'), null)
+})
+
+// ---------- Mount a Workspace for a project, machine first ----------
+
+const Mach = (name, platform, state = 'ready', supports = ['sqlite', 'postgresql_sandbox']) => ({ name, platform, state, supports })
+const host = Mach('macos-host', 'host')
+const docker = Mach('docker', 'docker')
+const lima = Mach('vm1', 'lima', 'stopped')
+const pgProject = P('notes-pg/journal', 'postgresql', null)
+const sqliteDocker = P('box/app', 'sqlite', 'docker')
+
+test('machineFit: the action offered per machine state — Start, Attach, a line with none', () => {
+  const pg = [{ name: 'notes-pg', attached: [{ machine: 'docker' }] }]
+  // PostgreSQL: attached and running takes it; not attached is always Attach (its Attach starts a stopped one first), never Start
+  assert.deepEqual(M.machineFit(docker, pgProject, pg), { machine: 'docker', kind: 'ready', usable: true, action: null })
+  assert.deepEqual(M.machineFit(host, pgProject, pg), { machine: 'macos-host', kind: 'attach', usable: false, action: 'attach' }, 'host mode needs the host attached too')
+  assert.deepEqual(M.machineFit(lima, pgProject, pg), { machine: 'vm1', kind: 'attach', usable: false, action: 'attach' }, 'stopped and not attached: Attach, never Start (a start alone does not make it usable)')
+  assert.deepEqual(M.machineFit({ ...docker, state: 'stopped' }, pgProject, pg), { machine: 'docker', kind: 'stopped', usable: false, action: 'start' })
+  assert.equal(M.machineFit(Mach('ac', 'apple-container', 'ready', ['sqlite']), pgProject, pg).kind, 'unsupported', 'no PostgreSQL Sandboxes there: no action')
+  assert.equal(M.machineFit(Mach('ac', 'apple-container', 'ready', ['sqlite']), pgProject, pg).action, null)
+  // SQLite: its Store's machine takes it; another machine says where the Store lives, with no action
+  assert.deepEqual(M.machineFit(docker, sqliteDocker, pg), { machine: 'docker', kind: 'ready', usable: true, action: null })
+  assert.deepEqual(M.machineFit(host, sqliteDocker, pg), { machine: 'macos-host', kind: 'elsewhere', usable: false, action: null, storeMachine: 'docker' })
+  // broken, starting, blocked
+  assert.deepEqual(M.machineFit({ ...docker, state: 'broken' }, sqliteDocker, pg), { machine: 'docker', kind: 'broken', usable: false, action: null })
+  assert.equal(M.machineFit({ ...docker, state: 'busy' }, sqliteDocker, pg).kind, 'busy')
+  assert.equal(M.machineFit({ ...docker, state: 'stopped' }, sqliteDocker, pg, { starting: true }).kind, 'busy', 'a start running here waits')
+  assert.deepEqual(M.machineFit(docker, sqliteDocker, pg, { block: 'engine' }), { machine: 'docker', kind: 'blocked', usable: false, action: 'start' }, 'Start launches the Docker Engine')
+  assert.equal(M.machineFit(docker, sqliteDocker, pg, { block: true }).action, null)
+  // no project fixed (a machine page): only its state counts
+  assert.equal(M.machineFit(host, null, pg).kind, 'ready')
+  assert.equal(M.machineFit(lima, null, pg).action, 'start')
+})
+
+test('machineRows: usable machines first, then what Start or Attach fixes, the rest last; host, Docker, then by name', () => {
+  const pg = [{ name: 'notes-pg', attached: [{ machine: 'vm2' }, { machine: 'docker' }] }]
+  const ms = [host, lima, Mach('vm2', 'lima'), docker, Mach('dead', 'lima', 'broken')]
+  const rows = M.machineRows(ms.map((m) => ({ m, fit: M.machineFit(m, pgProject, pg) })))
+  assert.deepEqual(rows.map((r) => `${r.m.name}:${r.fit.kind}`), ['docker:ready', 'vm2:ready', 'macos-host:attach', 'vm1:attach', 'dead:broken'])
+})
+
+test('attachedNowhere: a PostgreSQL Store attached to no machine is the empty state; SQLite and not-yet-read never are', () => {
+  assert.equal(M.attachedNowhere(pgProject, []), true, 'not listed: attached nowhere')
+  assert.equal(M.attachedNowhere(pgProject, [{ name: 'notes-pg', attached: [] }]), true)
+  assert.equal(M.attachedNowhere(pgProject, [{ name: 'notes-pg', attached: [{ machine: 'docker' }] }]), false)
+  assert.equal(M.attachedNowhere(pgProject, null), false, 'the attachments not read yet')
+  assert.equal(M.attachedNowhere(sqliteDocker, []), false)
+  assert.equal(M.attachedNowhere(null, []), false)
+  // nothing usable there: Mount says to attach a machine first; New Sandbox never shows without a usable machine
+  const fits = [host, docker].map((m) => M.machineFit(m, pgProject, []))
+  assert.ok(fits.every((f) => !f.usable && f.kind === 'attach'))
+  assert.deepEqual(M.mountBlocker(fits, null, 0), { key: 'mountWhyAttach' })
+  assert.deepEqual(M.mountBlocker(fits, 'docker', 0), { key: 'mountWhyAttach' }, 'an unusable machine is never the picked one')
+})
+
+test('firstPick: the target chosen last while its machine is usable, else the one usable machine (host mode on the host), else none', () => {
+  const boxes = [B('journal-a', 'docker'), B('journal-b', 'docker'), B('far', 'vm2')]
+  const ready = (...names) => names.map((n) => ({ machine: n, kind: 'ready', usable: true, action: null }))
+  const off = (n) => ({ machine: n, kind: 'stopped', usable: false, action: 'start' })
+  assert.deepEqual(M.firstPick([...ready('docker', 'vm2')], boxes, 'journal-b', 'macos-host'), { machine: 'docker', target: 'journal-b' })
+  assert.deepEqual(M.firstPick([...ready('vm2'), off('docker')], boxes, 'journal-b', 'macos-host'), { machine: 'vm2', target: null }, 'the remembered Sandbox\'s machine is stopped: the one usable machine, no Sandbox chosen for the person')
+  assert.deepEqual(M.firstPick(ready('docker', 'vm2'), boxes, null, 'macos-host'), { machine: null, target: null }, 'two usable: the person picks')
+  assert.deepEqual(M.firstPick(ready('macos-host'), boxes, null, 'macos-host'), { machine: 'macos-host', target: 'host' }, 'This Mac alone: host mode')
+  assert.deepEqual(M.firstPick(ready('docker', 'macos-host'), boxes, 'host', 'macos-host'), { machine: 'macos-host', target: 'host' }, 'host mode chosen last')
+  assert.deepEqual(M.firstPick([off('docker')], boxes, 'journal-a', 'macos-host'), { machine: null, target: null })
+})
+
+test('mountLabel: the Mount button names its target; mountBlocker says why it waits', () => {
+  assert.deepEqual(M.mountLabel('journal-a', false, 'This Mac'), { key: 'mountInTarget', values: { name: 'journal-a' } })
+  assert.deepEqual(M.mountLabel('journal-a', true, 'This Mac'), { key: 'mountForkInTarget', values: { name: 'journal-a' } })
+  assert.deepEqual(M.mountLabel('host', false, 'This Mac'), { key: 'mountOnHost', values: { name: 'This Mac' } })
+  assert.deepEqual(M.mountLabel('host', true, 'This Mac'), { key: 'mountForkOnHost', values: { name: 'This Mac' } })
+  const fits = [{ machine: 'docker', kind: 'ready', usable: true, action: null }, { machine: 'vm1', kind: 'stopped', usable: false, action: 'start' }]
+  assert.deepEqual(M.mountBlocker(fits, 'docker', 2), { key: 'mountWhyChip', values: { machine: 'docker' } })
+  assert.deepEqual(M.mountBlocker(fits, 'docker', 0), { key: 'mountWhyNewSandbox', values: { machine: 'docker' } })
+  assert.deepEqual(M.mountBlocker(fits, null, 0), { key: 'mountWhyMachine' })
+  assert.deepEqual(M.mountBlocker([fits[1]], null, 0), { key: 'mountWhyStart' })
+  assert.deepEqual(M.mountBlocker([{ machine: 'macos-host', kind: 'elsewhere', usable: false, action: null }], null, 0), { key: 'mountWhyNone' })
+})
+
+test('foldRows: the stopped machines a Store is not attached to fold behind one row; a tail of one shows; many that can never take it fold too', () => {
+  const pg = [{ name: 'notes-pg', attached: [] }]
+  const limas = ['lima1', 't3-box', 't3v-box', 'tutorial-box', 'unk-lima'].map((n) => Mach(n, 'lima', 'stopped'))
+  const rows = M.machineRows([host, docker, ...limas].map((m) => ({ m, fit: M.machineFit(m, pgProject, pg) })))
+  const { shown, folded } = M.foldRows(rows)
+  assert.deepEqual(shown.map((r) => r.m.name), ['macos-host', 'docker'], 'This Mac and the running ones, one Attach from usable')
+  assert.deepEqual(folded.map((r) => r.m.name), ['lima1', 't3-box', 't3v-box', 'tutorial-box', 'unk-lima'])
+  assert.ok(rows.every((r) => r.fit.action === 'attach'), 'every one offers Attach, none Start')
+  // attached but stopped: one Start from usable, never folded
+  const one = M.foldRows(M.machineRows([host, docker, limas[0], limas[1]].map((m) => ({ m, fit: M.machineFit(m, pgProject, [{ name: 'notes-pg', attached: [{ machine: 'lima1' }] }]) }))))
+  assert.deepEqual(one.shown.map((r) => `${r.m.name}:${r.fit.kind}`), ['lima1:stopped', 'macos-host:attach', 'docker:attach', 't3-box:attach'], 'a tail of one shows')
+  assert.deepEqual(one.folded, [])
+  // SQLite on docker: two machines that can never take it show; three fold
+  const sq = (ms) => M.foldRows(M.machineRows(ms.map((m) => ({ m, fit: M.machineFit(m, sqliteDocker, null) }))))
+  assert.deepEqual(sq([docker, host, Mach('vm2', 'lima')]).folded, [])
+  assert.deepEqual(sq([docker, host, Mach('vm2', 'lima'), Mach('vm3', 'lima')]).folded.map((r) => r.m.name), ['macos-host', 'vm2', 'vm3'])
 })

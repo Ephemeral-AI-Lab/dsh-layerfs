@@ -88,7 +88,7 @@ export function StoragePage(props: StorageMainProps): ReactNode {
   // the page's toast, for a machine action that leaves its page (StorageIde sets it)
   const sayRef = useRef<(text: string) => void>(() => {})
   const machines = useMemo<MachinesPageProps>(() => ({
-    ...rest, api, doctorT, logsT: more.logs, t: tm, openTab: (id: string) => { if (isTabId(id)) openRef.current(id) },
+    ...rest, api, doctorT, logsT: more.logs, storageT: t, t: tm, openTab: (id: string) => { if (isTabId(id)) openRef.current(id) },
     notify: (text: string) => sayRef.current(text),
   }), [props])
   // The connection fix opens the page's own Edit connection dialog; the ref reaches the page's latest `setDialog`.

@@ -59,8 +59,8 @@ export function openWorkspaceAt(sandbox: string, ws: string, view: WorkspaceView
   askWorkspaceView(sandbox, ws, view)
 }
 
-/** The IDE's height: from its top to the bottom of the window, measured again when either moves. */
-function useFillHeight(): { ref: (el: HTMLDivElement | null) => void, height: number | null } {
+/** The IDE's height: from its top to the bottom of the window, measured again when either moves (also the Workspaces tab's console, views/SandboxView.tsx). */
+export function useFillHeight(): { ref: (el: HTMLDivElement | null) => void, height: number | null } {
   const [el, setEl] = useState<HTMLDivElement | null>(null)
   const [height, setHeight] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -237,7 +237,8 @@ function SandboxTerminalsLive({ info, onChanged, focus, onOpenFiles }: {
 }
 
 /** All of `project`'s Branch names (main included; branchGroups sorts them); null until they are read. */
-function useBranches(project: string | null | undefined): { names: string[] | null, error: unknown } {
+/** `again`: read once more when it changes (Mount a Workspace for a project: a Start or an Attach may make the Store readable). */
+function useBranches(project: string | null | undefined, again = ''): { names: string[] | null, error: unknown } {
   const { api } = useMachinesContext()
   // tagged with the project they were read for, so a switch never shows the last project's
   const [read, setRead] = useState<{ project: string, names: string[] | null, error: unknown } | null>(null)
@@ -256,7 +257,7 @@ function useBranches(project: string | null | undefined): { names: string[] | nu
       } catch (e) { if (live) setRead({ project, names: null, error: e }) }
     })()
     return () => { live = false }
-  }, [api, project])
+  }, [api, project, again])
   if (!project) return { names: [], error: null }
   return read?.project === project ? { names: read.names, error: read.error } : { names: null, error: null }
 }
@@ -308,6 +309,8 @@ export function MountWorkspaceDialog({ info, taken, onClose, onMounted }: { info
 }
 
 const LATEST = ''
+/** Reasons Mount waits that already say why the Store cannot be read (its machine is off, or none is attached). */
+const QUIET_WAITS = new Set(['loading', 'mountWhyStart', 'mountWhyAttach', 'mountWhyNone'])
 const PASTE = '\u0000paste'
 
 /**
@@ -316,8 +319,14 @@ const PASTE = '\u0000paste'
  * a Commit); main is only forked. This browser's own last picks on this
  * machine come back as Recent chips; nothing is chosen for the person (the
  * project is, when the card was opened from one).
+ *
+ * With `where` (Mount a Workspace for a project, MountForProject.tsx) the form
+ * is the whole dialog under its head: the fields compact (no Project field
+ * when the project is fixed, the Branch and Use it on one row), the dialog's
+ * "Where it runs" list under them, all of it scrolling, and the footer below,
+ * always in view, saying why Mount waits (`waiting`) beside it.
  */
-export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, sectioned, branchName }: {
+export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, where, waiting, branchName, submitWords }: {
   info: SandboxInfo
   taken: string[]
   onCancel: () => void
@@ -327,16 +336,22 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   project?: string | undefined
   /** The Branch it starts from, forked to a new Branch (the conversation's Branch). */
   branch?: string | undefined
-  /** In Mount a Workspace for a project: the fields as one "What to mount" section under "Where it runs". */
-  sectioned?: boolean | undefined
+  /** Mount a Workspace for a project: its "Where it runs" list, under the fields (the compact dialog layout). */
+  where?: ReactNode
+  /** Why Mount waits (no target chosen, or it is not running yet): its key and words, in the footer; Mount stays off. */
+  waiting?: { why: string, words: string } | null | undefined
   /** A session Branch (`dsh.<hex>`) by its chat's title; else "Session <id>". */
   branchName?: ((branch: string) => string | undefined) | undefined
+  /** The Mount button's words naming its target (Mount a Workspace for a project: "Mount in journal-a", "Fork and mount on This Mac"). */
+  submitWords?: ((forking: boolean) => string) | undefined
 }): ReactNode {
   const { t, api, refusal } = useMachinesContext()
   const machine = info.machine
+  const compact = where !== undefined
   const projects = useMountableProjects(info)
   const keys = useMemo(() => new Set((projects.groups ?? []).flatMap((g) => g.projects.map((p) => p.key))), [projects.groups])
-  const [recents] = useState(() => readRecents(machine))
+  // the machine's own (Mount a Workspace for a project: the chosen target's machine, which may change)
+  const recents = useMemo(() => readRecents(machine), [machine])
   // records layout 4: a Store whose daemon here already holds its K takes no more
   const use = useMemo(() => workspaceUse(info, info.workspaces?.length ?? 0), [info])
   const shownRecents = useMemo(() => fixed ? [] : recentPicks(recents, keys), [recents, keys, fixed])
@@ -352,7 +367,8 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const branches = useBranches(project)
+  // compact: read again as the reason Mount waits moves on (the Store's machine started or attached)
+  const branches = useBranches(project, compact ? waiting?.why ?? '' : '')
   // none until the chosen project's Branches are read (no project: none, so no default overrides a remembered pick)
   const groups = useMemo(() => project && branches.names ? branchGroups(branches.names) : null, [project, branches.names])
   const known = useMemo(() => groups ? [...(groups.main ? ['main'] : []), ...groups.own, ...groups.session] : [], [groups])
@@ -370,6 +386,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   const pick = (r: RecentPick, i: number) => { setProject(r.project); setBranch(r.branch); setFork(r.fork); setAt(r.at ?? LATEST); setPasted(''); setFreshTyped(false); setChip(i); setProblem(null) }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (waiting) return
     const target = forking ? fresh.trim() : branch
     const commit = at === PASTE ? pasted.trim() : at
     if (!project) { setProblem(t('wsProjectNone')); return }
@@ -417,82 +434,127 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
     return r.fork ? t('mountRecentFork', { project: p, branch: words(r.branch) }) : `${p} · ${words(r.branch)}`
   }
   const empty = projects.groups && !projects.groups.length
-  return (
-    <form className={clsx(css.newForm, hideTitle && css.newFormBare)} data-mount-form onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
-      {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
-      <Section on={!!sectioned} title={t('mountWhat')}>
-      {shownRecents.length > 0 && (
-        <Field label={t('mountRecent')}>
-          <div className={css.recentChips} data-mount-recents>
-            {shownRecents.map((r, i) => (
-              <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)} data-recent="remembered">
-                <IconClockOutlineRegular size={12} aria-hidden="true" />{recentLabel(r)}
-              </button>
-            ))}
-          </div>
-        </Field>
+  const recentsField = shownRecents.length > 0 && (
+    <Field label={t('mountRecent')}>
+      <div className={css.recentChips} data-mount-recents>
+        {shownRecents.map((r, i) => (
+          <button key={`${r.project}|${r.branch}|${r.fork}|${r.at ?? ''}`} type="button" className={css.recentChip} aria-pressed={chip === i} disabled={busy} onClick={() => pick(r, i)} data-recent="remembered">
+            <IconClockOutlineRegular size={12} aria-hidden="true" />{recentLabel(r)}
+          </button>
+        ))}
+      </div>
+    </Field>
+  )
+  // the compact layout leaves a fixed project out: the dialog's title names it
+  const projectField = compact && fixed ? null : (
+    <Field label={t('wsProject')} hint={fixed ? undefined : empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere ? t(projects.elsewhere === 1 ? 'mountElsewhereOne' : 'mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
+      <MenuSelect value={project} options={[]} groups={shownGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : fixed} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
+        onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setAt(LATEST); setFreshTyped(false); setChip(null) } setProblem(null) }} label={t('wsProject')} disabled={busy || !!fixed || !projects.groups?.length} />
+    </Field>
+  )
+  const branchField = (
+    <Field label={t('termBranch')} className={compact ? css.rowGrow : undefined}>
+      <MenuSelect value={branch} options={[]} groups={branchOptions} placeholder={project && !branches.names ? t('mountBranchesLoading') : ''}
+        onChange={(v) => { setBranch(v); setFork(v === 'main'); setAt(LATEST); setFreshTyped(false); setChip(null); setProblem(null) }} label={t('termBranch')} disabled={busy || !project || !branches.names} />
+    </Field>
+  )
+  // compact: beside the Branch from the start (off until one is chosen), its words short ("Mount" / "Fork new");
+  // main's fork-only note rides on the Mount segment's title and the Branch picker's "main (fork only)"
+  const useField = (branch || compact) && (
+    <Field label={t('mountUse')} hint={isMain && !compact ? t('mountMainForkOnly') : undefined} className={compact ? css.rowFixed : undefined}>
+      <SegmentedControl<'mount' | 'fork'> id={`mount-use-${info.name}`} className={touchSegments} value={forking ? 'fork' : 'mount'} label={t('mountUse')} disabled={busy || !branch}
+        options={[
+          { value: 'mount', label: t(compact ? 'mountUseMountShort' : 'mountUseMount'), disabled: isMain, ...(isMain ? { title: t('mountMainForkOnly') } : compact ? { title: t('mountUseMount') } : {}) },
+          { value: 'fork', label: t(compact ? 'mountUseForkShort' : 'mountUseFork'), ...(compact ? { title: t('mountUseFork') } : {}) },
+        ]}
+        onChange={(v) => { setFork(v === 'fork'); setChip(null); setProblem(null) }} />
+    </Field>
+  )
+  const freshField = (
+    <Field label={t('mountNewName')} className={compact ? css.rowGrow : undefined}>
+      <Input className={touchField} value={fresh} onChange={(e) => { setFresh(e.target.value); setFreshTyped(true); setProblem(null) }} aria-label={t('mountNewName')} spellCheck={false} disabled={busy} />
+    </Field>
+  )
+  const fromSelect = (
+    <MenuSelect value={at} options={commitOptions} label={t('mountForkFrom')} disabled={busy}
+      onChange={(v) => { setAt(v); setChip(null); setProblem(null) }} />
+  )
+  // compact: where the new Branch starts is the picker's tooltip, not a line under it
+  const fromField = (
+    <Field label={t('mountForkFrom')} hint={compact ? undefined : starts} className={compact ? css.rowGrow : undefined}>
+      {compact ? <Tooltip label={starts} portal><span className={css.tipWrap} data-mount-starts>{fromSelect}</span></Tooltip> : fromSelect}
+      {at === PASTE && (
+        <Input className={clsx(touchField, css.commitInput)} value={pasted} onChange={(e) => { setPasted(e.target.value); setProblem(null) }} aria-label={t('mountCommitId')} placeholder="3f9a1c2" spellCheck={false} autoFocus disabled={busy} />
       )}
-      <Field label={t('wsProject')} hint={fixed ? undefined : empty ? t('mountNoStoreHere', { machine: machine ?? '' }) : projects.elsewhere ? t(projects.elsewhere === 1 ? 'mountElsewhereOne' : 'mountElsewhere', { count: String(projects.elsewhere) }) : undefined}>
-        <MenuSelect value={project} options={[]} groups={shownGroups} shown={chosenProject ? t('mountProjectShown', { project: chosenProject.name, store: chosenProject.key.slice(0, chosenProject.key.indexOf('/')) }) : fixed} placeholder={projects.groups ? t('chooseProject') : t('projectsLoading')}
-          onChange={(v) => { if (v !== project) { setProject(v); setBranch(''); setAt(LATEST); setFreshTyped(false); setChip(null) } setProblem(null) }} label={t('wsProject')} disabled={busy || !!fixed || !projects.groups?.length} />
-      </Field>
-      <Field label={t('termBranch')}>
-        <MenuSelect value={branch} options={[]} groups={branchOptions} placeholder={project && !branches.names ? t('mountBranchesLoading') : ''}
-          onChange={(v) => { setBranch(v); setFork(v === 'main'); setAt(LATEST); setFreshTyped(false); setChip(null); setProblem(null) }} label={t('termBranch')} disabled={busy || !project || !branches.names} />
-      </Field>
-      {branch && (
-        <Field label={t('mountUse')} hint={isMain ? t('mountMainForkOnly') : undefined}>
-          <SegmentedControl<'mount' | 'fork'> id={`mount-use-${info.name}`} className={touchSegments} value={forking ? 'fork' : 'mount'} label={t('mountUse')} disabled={busy}
-            options={[{ value: 'mount', label: t('mountUseMount'), disabled: isMain, ...(isMain ? { title: t('mountMainForkOnly') } : {}) }, { value: 'fork', label: t('mountUseFork') }]}
-            onChange={(v) => { setFork(v === 'fork'); setChip(null); setProblem(null) }} />
-        </Field>
-      )}
-      {branch && forking && (
-        <>
-          <Field label={t('mountNewName')}>
-            <Input className={touchField} value={fresh} onChange={(e) => { setFresh(e.target.value); setFreshTyped(true); setProblem(null) }} aria-label={t('mountNewName')} spellCheck={false} disabled={busy} />
-          </Field>
-          <Field label={t('mountForkFrom')} hint={starts}>
-            <MenuSelect value={at} options={commitOptions} label={t('mountForkFrom')} disabled={busy}
-              onChange={(v) => { setAt(v); setChip(null); setProblem(null) }} />
-            {at === PASTE && (
-              <Input className={clsx(touchField, css.commitInput)} value={pasted} onChange={(e) => { setPasted(e.target.value); setProblem(null) }} aria-label={t('mountCommitId')} placeholder="3f9a1c2" spellCheck={false} autoFocus disabled={busy} />
-            )}
-          </Field>
-          {commits.error != null && <p className={css.formError}>{t('mountCommitsFailed')}</p>}
-        </>
-      )}
-      <Field label={t('termWsName')}>
-        <Input className={touchField} value={name} onChange={(e) => { setName(e.target.value); setProblem(null) }} aria-label={t('termWsName')} spellCheck={false} disabled={busy}
-          placeholder={forking ? fresh : branch} aria-invalid={!!name && taken.includes(name)} />
-      </Field>
-      </Section>
+    </Field>
+  )
+  const nameField = (
+    <Field label={t('termWsName')}>
+      <Input className={touchField} value={name} onChange={(e) => { setName(e.target.value); setProblem(null) }} aria-label={t('termWsName')} spellCheck={false} disabled={busy}
+        placeholder={forking ? fresh : branch} aria-invalid={!!name && taken.includes(name)} />
+    </Field>
+  )
+  const errors = (
+    <>
       {projects.error != null && <Refusal error={projects.error} labels={refusal} compact />}
-      {branches.error != null && <p className={css.formError}>{t('termBranchesFailed')}</p>}
+      {branches.error != null && !(compact && waiting && QUIET_WAITS.has(waiting.why)) && <p className={css.formError}>{t('termBranchesFailed')}</p>}
       {storeFull && <p className={css.formError} data-store-full={storeFull.store}>{t('mountStoreFull', { store: storeFull.store, n: String(storeFull.max), sandbox: info.name })}</p>}
       {problem && <p className={css.formError}>{problem}</p>}
       {error != null && <Refusal error={error} labels={refusal} compact />}
+    </>
+  )
+  const submitButton = (
+    <Tooltip label={storeFull ? t('mountWhyFull', { store: storeFull.store }) : !branch ? t('mountWhyBranch') : ''} disabled={!!waiting || (!storeFull && !!branch)} portal>
+      <span className={css.btnWrap}>
+        <Button type="submit" variant="primary" size="sm" className={css.press} disabled={busy || !!storeFull || !!waiting} aria-busy={busy || undefined} title={waiting?.words} data-mount-submit>
+          {busyLabel(busy, submitWords?.(forking) ?? (forking ? t('mountForkAndMount') : t('termMount')), forking ? t('mountForking') : t('termMounting'))}
+        </Button>
+      </span>
+    </Tooltip>
+  )
+  const cancelButton = <Button type="button" variant="outline" size="sm" className={css.press} onClick={onCancel} disabled={busy}>{t('cancel')}</Button>
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }
+  if (compact) {
+    return (
+      <form className={css.mountForm} data-mount-form onSubmit={submit} onKeyDown={onKeyDown}>
+        <div className={css.mountBody}>
+          {recentsField}
+          {projectField}
+          <div className={css.fieldRow}>{branchField}{useField}</div>
+          {branch && forking && <div className={css.fieldRow}>{freshField}{fromField}</div>}
+          {branch && forking && commits.error != null && <p className={css.formError}>{t('mountCommitsFailed')}</p>}
+          {nameField}
+          {where}
+          {errors}
+        </div>
+        <div className={css.mountFoot}>
+          {waiting ? <span className={css.footReason} data-mount-why={waiting.why}>{waiting.words}</span> : null}
+          {cancelButton}
+          {submitButton}
+        </div>
+      </form>
+    )
+  }
+  return (
+    <form className={clsx(css.newForm, hideTitle && css.newFormBare)} data-mount-form onSubmit={submit} onKeyDown={onKeyDown}>
+      {!hideTitle && <div className={css.newTitle}>{t('termNewWorkspace')}</div>}
+      {recentsField}
+      {projectField}
+      {branchField}
+      {useField}
+      {branch && forking && (
+        <>
+          {freshField}
+          {fromField}
+          {commits.error != null && <p className={css.formError}>{t('mountCommitsFailed')}</p>}
+        </>
+      )}
+      {nameField}
+      {errors}
       <div className={clsx(css.formActions, hideTitle && css.stickyActions)}>
-        <Button type="button" variant="outline" size="sm" className={css.press} onClick={onCancel} disabled={busy}>{t('cancel')}</Button>
-        <Tooltip label={storeFull ? t('mountWhyFull', { store: storeFull.store }) : !branch ? t('mountWhyBranch') : ''} disabled={!storeFull && !!branch} portal>
-          <span className={css.btnWrap}>
-            <Button type="submit" variant="primary" size="sm" className={css.press} disabled={busy || !!storeFull} aria-busy={busy || undefined} data-mount-submit>
-              {busyLabel(busy, forking ? t('mountForkAndMount') : t('termMount'), forking ? t('mountForking') : t('termMounting'))}
-            </Button>
-          </span>
-        </Tooltip>
+        {cancelButton}
+        {submitButton}
       </div>
     </form>
-  )
-}
-
-/** The Mount form's fields as one titled section on a layer (Mount a Workspace for a project), else as they are. */
-function Section({ on, title, children }: { on: boolean, title: string, children: ReactNode }): ReactNode {
-  if (!on) return <>{children}</>
-  return (
-    <section className={css.mountSection} aria-label={title}>
-      <h3 className={css.mountSectionTitle}>{title}</h3>
-      {children}
-    </section>
   )
 }

@@ -1,10 +1,11 @@
 /**
- * One command as a block, the way DSH draws a shell call in a conversation
- * (its TerminalBlock: the command, a status pill when it failed, Copy, and
- * long output folded in the middle), under a quiet line of who ran it, when
- * and for how long, with the block's actions at its end (Run again, Cancel).
- * A Workspace's live terminal and the commands the agents ran there both
- * draw their commands with it.
+ * One command as a console block, in terminal order: `$ command` on one line
+ * with a quiet meta at its end (who ran it, when, how long, ok or exit N, and
+ * the block's actions: Run again, Cancel), then its output, indented. A failed
+ * command's block has a danger edge. DSH's TerminalBlock draws the command and
+ * the output (Copy, long output folded in the middle). A Workspace's live
+ * terminal and the commands the agents ran there both draw their commands
+ * with it.
  */
 import { type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -13,6 +14,9 @@ import { clockTime, dateTime } from './locale-sync.ts'
 import type { commandEn } from './command-locale.ts'
 import css from './command-block.module.css'
 import { StatusDot } from './StatusDot.tsx'
+
+/** The class of the scroller the blocks sit in: a narrow one puts each block's meta under its command. */
+export const consoleClass: string = css.console!
 
 /** Any area's translator: each dictionary carries the `cb_` keys. */
 export type CommandT = (key: keyof typeof commandEn, params?: Record<string, string>) => string
@@ -90,25 +94,27 @@ export interface CommandBlockProps {
 
 export function CommandBlock({ t, command, output, exitCode, signal, running, who, lane, at, duration, note, actions, copyText, title, className, fresh, ...data }: CommandBlockProps): ReactNode {
   const failed = !running && (signal !== undefined || (exitCode !== undefined && exitCode !== 0))
-  // one result chip on the meta line (ok / exit N / cancelled), in place of DSH's in-card pill and run-state dot
+  // the result, as text at the meta's end (ok / exit N / cancelled): no chip
   const result = running ? null
     : signal !== undefined ? { text: signal, tone: 'neutral' }
       : exitCode === null ? { text: t('cb_noExit'), tone: 'neutral' }
         : exitCode === undefined ? null
           : exitCode === 0 ? { text: t('cb_ok'), tone: 'ok' } : { text: t('cb_exit', { code: String(exitCode) }), tone: 'bad' }
+  const parts: ReactNode[] = [
+    who != null ? <span key="who" className={css.who}>{who}</span> : null,
+    at != null ? <time key="at" dateTime={new Date(at).toISOString()} title={dateTime(at, { dateStyle: 'full', timeStyle: 'medium' })}>{clockTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> : null,
+    running ? <span key="run" className={css.running} data-cb-result="running"><StatusDot state="ongoing" size={7} />{duration ? `${t('cb_running')} ${duration}` : t('cb_running')}</span>
+      : duration ? <span key="ms">{duration}</span> : null,
+    result ? <span key={`r-${result.tone}`} className={css.result} data-tone={result.tone} data-cb-result={result.tone}>{result.text}</span> : null,
+  ].filter(Boolean)
   return (
     <div className={clsx(css.block, className)} style={lane ? { ['--lane' as string]: lane } : undefined} title={title}
       data-state={running ? 'running' : failed ? 'failed' : 'done'} data-fresh={fresh ? '' : undefined} {...data}>
+      <TerminalBlock className={css.terminal} command={command} output={output} running={running} runStateDot={false} copyText={copyText ?? plainCopy(output)} labels={commandLabels(t)} />
       <div className={css.meta}>
-        {who != null ? <span className={css.who}>{who}</span> : null}
-        {at != null ? <time className={css.time} dateTime={new Date(at).toISOString()} title={dateTime(at, { dateStyle: 'full', timeStyle: 'medium' })}>{clockTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> : null}
-        {running ? <span className={css.runningChip} data-cb-result="running"><StatusDot state="ongoing" size={7} />{duration ? `${t('cb_running')} ${duration}` : t('cb_running')}</span>
-          : duration ? <span className={css.duration}>{duration}</span> : null}
-        {result ? <span key={result.tone} className={css.result} data-tone={result.tone} data-cb-result={result.tone}>{result.text}</span> : null}
-        <span className={css.spacer} />
+        {parts.flatMap((part, i) => (i ? [<span key={`s${i}`} className={css.sep} aria-hidden="true">·</span>, part] : [part]))}
         {actions ? <span className={css.actions}>{actions}</span> : null}
       </div>
-      <TerminalBlock className={css.terminal} command={command} output={output} running={running} runStateDot={false} copyText={copyText ?? plainCopy(output)} labels={commandLabels(t)} />
       {note ? <div className={css.note}>{note}</div> : null}
     </div>
   )

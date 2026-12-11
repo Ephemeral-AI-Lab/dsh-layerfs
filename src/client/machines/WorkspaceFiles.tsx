@@ -69,7 +69,6 @@ export function WorkspaceFiles({ ws, tick }: { ws: WorkspaceInfo, tick: unknown 
   return (
     <aside className={css.wc} aria-label={t('wfTitle')} data-ws-files-panel={ws.ws}>
       <header className={css.wcHead}>
-        <span className={css.wcTitle}>{t('wfTitle')}</span>
         <nav className={css.wfCrumbs} aria-label={t('wfWhere')}>
           <button type="button" className={css.wfCrumb} onClick={() => { setDir('/'); setPicked(null) }} aria-current={dir === '/' || undefined}>/</button>
           {crumbs.map((name, i) => {

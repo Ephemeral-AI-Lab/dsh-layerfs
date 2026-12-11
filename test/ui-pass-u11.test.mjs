@@ -117,6 +117,7 @@ test('FAIL 2: a refused Archive reads "Not archived" with DSH\'s message as the 
  */
 const START_SITES = {
   'src/client/machines/controller.ts': 'the machine page\'s act(): its action type and the POSTs to that machine\'s own /start and /restart',
+  'src/client/machines/MountForProject.tsx': 'Mount a Workspace\'s Attach on a stopped machine starts it first (aria-label "Attach <machine> to <store>")',
   'src/client/machines/model.ts': 'a fix\'s kind (a type and a classification): sends nothing',
   'src/client/machines/parts.tsx': 'the machine card\'s own Start / power button and its own fix',
   'src/client/projects/ProjectList.tsx': 'the project row\'s "Start <machine>"',

@@ -21,10 +21,8 @@
 }
 
 .note { margin: 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
-.muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 .mono { font-family: var(--dsw-font-s-14-font-family, inherit); }
 .bad { color: var(--lf-tone-danger-fg); }
-.spacer { flex: 1 1 auto; }
 
 /* nothing mounts the project: its title and one button, on the page (no card, no steps) */
 .empty {
@@ -46,8 +44,8 @@
 .ide {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  column-gap: 32px;
-  height: max(360px, calc(100dvh - 180px));
+  column-gap: 24px;
+  height: var(--ide-fill, max(360px, calc(100dvh - 180px)));
   min-height: 0;
   overflow: hidden;
 }
@@ -59,33 +57,32 @@
   min-height: 0;
 }
 
-.sideHead { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 0 12px 12px; }
+.sideHead { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 8px 8px; }
 .sideTitle { font-size: 14px; font-weight: 500; line-height: 24px; color: var(--dsw-alias-label-primary); }
+/* how many: a quiet figure, no badge */
 .count {
-  padding: 0 8px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--dsw-alias-interactive-bg-hover);
   font-size: 12px;
   line-height: 18px;
-  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.sideList { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+/* flat rows: each Sandbox a header row, its Workspaces indented under it */
+.sideList { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding: 0 0 8px; }
 
-.place { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.place { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .placeHead {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 28px;
+  min-height: 32px;
   padding: 0 4px 0 8px;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
-.placeName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.placeName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .placeState { display: inline-flex; flex: none; align-items: center; gap: 4px; }
 .placeActions { display: inline-flex; flex: none; align-items: center; gap: 4px; }
 /* a Sandbox's ⋯ shows on hover and focus of its group (always on touch) */
@@ -131,42 +128,42 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* one Workspace: a compact card (dot, name, This chat; then its Branch, changed count, last command) */
+/* one Workspace: a flat row, indented under its Sandbox (its name in line with the Sandbox's): a running dot, the
+   name, its tags, changed count and last command at the end; its Branch on a second line only when it is not the
+   name. The chosen row is tinted across the list's width, with the same padding (nothing shifts). */
 .item {
   all: unset;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr) auto;
-  grid-template-areas: 'dot name tag' '. facts facts' '. use use';
+  grid-template-areas: 'dot name facts' '. branch branch' '. use use';
   align-items: center;
   column-gap: 8px;
-  row-gap: 4px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: var(--lf-radius-card);
+  row-gap: 2px;
+  min-height: 32px;
+  padding: 6px 8px 6px 20px;
+  border-radius: var(--lf-radius-row);
   cursor: pointer;
   transition: background-color 120ms ease-out;
 }
 .dot { display: inline-flex; grid-area: dot; align-items: center; justify-content: center; width: 8px; }
 .item[aria-selected='true'] {
-  background: var(--dsw-alias-bg-module-platform);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
 }
 .item:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link); outline-offset: -1px; }
 @media (hover: hover) {
   .item[aria-selected='false']:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
-/* the Workspace just mounted: rises in, with a brief highlight */
-.item[data-fresh] { animation: itemIn 160ms ease-out both, itemGlow 1200ms ease-out both; }
+/* the Workspace just mounted: rises in */
+.item[data-fresh] { animation: itemIn 160ms ease-out both; }
 @keyframes itemIn { from { opacity: 0; transform: translateY(4px); } }
-@keyframes itemGlow { from { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent); } to { box-shadow: 0 0 0 1px transparent; } }
 .itemName {
   grid-area: name;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
 .itemFacts {
@@ -175,39 +172,29 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  overflow: hidden;
   font-size: 12px;
-  line-height: 18px;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--dsw-alias-label-tertiary);
 }
 .itemFacts:empty { display: none; }
 .itemBranch {
   display: inline-flex;
-  flex: 0 1 auto;
+  grid-area: branch;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 100%;
   overflow: hidden;
-  color: var(--dsw-alias-label-secondary);
-}
-.itemBranch > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
-.itemBranchText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.itemChanged {
-  flex: none;
-  padding: 0 8px;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--lf-tone-warning-bg);
   font-size: 12px;
   line-height: 16px;
-  color: var(--lf-tone-warning-fg);
+  color: var(--dsw-alias-label-tertiary);
 }
-/* in LayerFS's records, not held by its Sandbox now: a problem */
-.itemUnheld { background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
-.itemWhen { flex: none; white-space: nowrap; }
-.itemWhen::before { content: '·'; margin-inline-end: 8px; }
-.itemBranch + .itemChanged::before, .itemWhen:first-child::before { content: none; }
+.itemBranch > svg { flex: none; }
+.itemBranchText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* uncommitted changes: a quiet word in the warning tone, no badge */
+.itemChanged { flex: none; color: var(--lf-tone-warning-fg); }
+.itemWhen { flex: none; }
 .itemUse {
   display: block;
   grid-area: use;
@@ -221,32 +208,14 @@
 }
 
 .tag {
-  grid-area: tag;
   flex: none;
-  padding: 0 8px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
-  font-size: 12px;
-  line-height: 16px;
   color: var(--dsw-alias-state-business-primary);
 }
+/* in LayerFS's records, not held by its Sandbox now: a problem */
+.itemUnheld { color: var(--lf-tone-danger-fg); }
 
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.paneHead {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px 8px 8px 16px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-}
 .iconButton { width: 28px; min-width: 28px; height: 28px; padding: 0; justify-content: center; color: var(--dsw-alias-label-tertiary); }
-.paneName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary); }
-.paneBody { flex: 1; min-height: 0; }
 .paneFill { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .paneFill > * { flex: 1; min-height: 0; }
 
@@ -257,7 +226,6 @@
   .ide { row-gap: 24px; }
   .side { max-height: 40cqh; }
   .sideList { max-height: 220px; }
-  .paneHead .muted { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -268,15 +236,11 @@
 
 /* Single / Split (machine page redesign, 2026-12-11) */
 .sideHead > .count { margin-inline-end: auto; }
-.layoutSwitch {
-  display: inline-flex;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  overflow: hidden;
-}
+.layoutSwitch { display: inline-flex; gap: 2px; }
 .layoutSwitch > button {
-  padding: 4px 8px;
+  padding: 2px 8px;
   border: none;
+  border-radius: var(--lf-radius-row);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -284,16 +248,20 @@
   line-height: 20px;
   cursor: pointer;
 }
-.layoutSwitch > button + button { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
 .layoutSwitch > button[aria-pressed='true'] {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
   color: var(--dsw-alias-label-primary);
 }
+@media (hover: hover) {
+  .layoutSwitch > button[aria-pressed='false']:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
 .layoutSwitch > button:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+/* Split: a console frame per Workspace, side by side (two, then a grid); the chosen one's frame in the accent */
 .split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
+  gap: 12px;
 }
 .split[data-split='2'] { grid-template-rows: minmax(0, 1fr); }
 /* one pane left open, none chosen (after an unmount): it fills the side */
@@ -303,20 +271,19 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-inline-start: 0.5px solid var(--dsw-alias-border-l2);
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
-.splitPane:nth-child(odd) { border-inline-start: none; }
-.splitPane:nth-child(-n + 2) { border-top: none; }
-.splitPane[data-on] { box-shadow: inset 0 2px 0 var(--dsw-alias-state-business-primary); }
+.splitPane[data-on] > .paneFill > section { border-color: var(--dsw-alias-state-business-primary); }
 /* three: the first takes the left column whole */
 .split[data-split='3'] > .splitPane:first-child { grid-row: span 2; }
-.split[data-split='3'] > .splitPane:nth-child(2) { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
-.split[data-split='3'] > .splitPane:nth-child(3) { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); border-top: 0.5px solid var(--dsw-alias-border-l2); }
-.item[data-in-split] { box-shadow: inset 2px 0 0 var(--dsw-alias-state-business-primary); }
+/* Split: every open Workspace is a quiet fill (no edge line, which read as a tree); the focused one keeps the accent tint */
+.item[data-in-split][aria-selected='false'] { background: var(--dsw-alias-interactive-bg-hover); }
+/* hovering an open row still answers: one step stronger than its fill (the fill alone equals a plain hover) */
+@media (hover: hover) {
+  .item[data-in-split][aria-selected='false']:hover { background: var(--dsw-alias-interactive-bg-active); }
+}
 /* Inside a machine's tab: the page's own inset only, and the IDE sized to what is left under the head and tabs */
 .pageFlush { padding: 0; }
-.pageFlush .ide { height: max(360px, calc(100dvh - 250px)); }
+.pageFlush .ide { height: var(--ide-fill, max(360px, calc(100dvh - 250px))); }
 
 .placeMachine { flex: none; font-size: 12px; color: var(--dsw-alias-label-tertiary); white-space: nowrap; }
 .placeName:has(+ .placeMachine) { flex: 0 1 auto; }
@@ -336,4 +303,7 @@
 @container workspaces (max-width: 620px) {
   .ide, .pageFlush .ide { flex: none; height: auto; grid-template-rows: auto auto; overflow: visible; }
   .ide > .pane, .ide > .split { height: max(360px, calc(100dvh - 160px)); }
+  /* Split on a phone: the frames stack, one a row */
+  .split { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
+  .split[data-split='3'] > .splitPane:first-child { grid-row: auto; }
 }
