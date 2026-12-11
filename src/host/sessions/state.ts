@@ -1,11 +1,18 @@
 /**
  * The sessions area's durable state: `<state>/sessions/state.json`.
  *
- *   projects[key]     a LayerFS project this DSH knows (its anchor: the Scratch folder)
- *   sessions[id]      one DSH session's binding to its Branch, Sandbox, Workspace mount and scratch folder
- *   checkpoints[id]   the session's trajectory checkpoints, oldest first
+ *   projects[key]     a LayerFS project this DSH knows (the session store syncs its stored conversations)
+ *   sessions[id]      a project session's binding from before bind by use (legacy, read-only:
+ *                     migrated into the bindings table, and the session store's owner)
+ *   checkpoints[id]   pre-layout-4 checkpoint lists (legacy)
  *   mirror[id]        how much of the session log the LayerFS session store holds
- *   pending[id]       where a not-yet-bound session's files start (a fork from a checkpoint)
+ *   parents[id]       a subagent's parent session (its calls bind to the root it leads to)
+ *   forks[id]         the session a fork was cut from (a DSH fork, or `checkpoints.branch`)
+ *   mounts[handle]    the project and Branch a session's `workspace mount` put there (a `workspace commit` writes it)
+ *
+ * Which projects a session is bound to is not here: it is derived from the
+ * session's own calls (docs/specs/sessions-bind-by-use.md §2) and kept in the
+ * bindings table `<state>/bindings.json` (bindings.ts).
  */
 
 import type { SessionFailure } from '../../shared/pg-failure.ts'
@@ -52,6 +59,21 @@ export interface Binding {
   updatedAt: number
 }
 
+/** One Branch a checkpoint records: its head at the turn's end (docs/specs/sessions-bind-by-use.md §7). */
+export interface CheckpointEntry {
+  readonly project: string
+  readonly branch: string
+  /** The Branch's head Commit; null when it could not be read (`error`). */
+  readonly head: string | null
+  /** The receipt id of the session's last call that wrote this Branch in the turn (or the host fork of a restore). */
+  readonly receipt?: string
+  /** Files that differ from the Branch's previous recorded head (1 when unknown). */
+  readonly changed?: number
+  /** The project's creation time when the entry was recorded (`created_at`): a restore refuses a project of that name created at another time. */
+  readonly created?: string | null
+  readonly error?: { readonly code: string, readonly message: string }
+}
+
 /** One trajectory checkpoint. */
 export interface Checkpoint {
   /** `base` the files a session started from; `turn` end of an agent turn; `manual`; `restore` files restored; `idle` saved before a Sandbox closed. */
@@ -84,6 +106,10 @@ export interface Checkpoint {
    * the source's Branch.
    */
   readonly inherited?: string
+  /** The project of the first entry (legacy single-project fields: `commit`, `branch`, `project`). */
+  readonly project?: string
+  /** Every Branch the turn wrote, with its head (a legacy checkpoint reads as one entry). */
+  readonly entries?: readonly CheckpointEntry[]
 }
 
 /** One file of an append-only archive stream: lines `[from, to)` (the log's line 0 is its native header). */
@@ -113,11 +139,12 @@ export interface SessionsState {
   sessions: Record<string, Binding>
   checkpoints: Record<string, Checkpoint[]>
   mirror: Record<string, Mirror>
-  /** Placed sessions (`sessions.choose`) carry `project`, and the machine the
-   * person picked for a PostgreSQL project's Sandbox (spec v23: a session's
-   * own choice, never Store-wide); forked sessions also record where their
-   * files start. */
-  pending: Record<string, { project: string, machine?: string, commit?: string | null, branch?: string | null, session?: string, turn?: number, /** A folder picked as scratch before the first turn. */ scratch?: string }>
+  /** A subagent's parent session, recorded when it is first seen (its header names it). */
+  parents?: Record<string, string>
+  /** The session a fork was cut from. */
+  forks?: Record<string, string>
+  /** Workspace handle -> the project and Branch a session's call mounted there. */
+  mounts?: Record<string, { project: string, branch: string }>
 }
 
-export const initialState = (): SessionsState => ({ version: 1, projects: {}, sessions: {}, checkpoints: {}, mirror: {}, pending: {} })
+export const initialState = (): SessionsState => ({ version: 1, projects: {}, sessions: {}, checkpoints: {}, mirror: {}, parents: {} })

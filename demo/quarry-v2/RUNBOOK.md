@@ -524,7 +524,7 @@ The FIX-LOG also gets FIX-POLICY §6's one-line check entry.
 2. **[unverified]** Which Sandbox image the docker machine gives new Sandboxes, and which
    machine-page fact names the worker container.
 3. Node SDK calls (`$DSH_LAYERFS_SDK`) are in the stand-in call log: the generated module
-   writes the same lines with `client: "node"` (checked by `test/e2e-skill.mjs`).
+   writes the same lines with `client: "node"` (checked by `test/e2e-agent-env.mjs`).
 4. The stand-in line has no byte sizes, so commit slowness needs `logs.output` to judge it.
 5. `idleMinutes: 30` closes the session Sandbox 30 min after the root Agent is disposed.
    When DSH disposes an Agent during a long run is not established.

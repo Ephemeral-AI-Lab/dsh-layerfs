@@ -1,6 +1,12 @@
 # LayerFS project sessions and conversation handling
 
-Status: implementation specification, based on the session-design discussion.
+Status: **partly superseded** (2026-12-11) by `sessions-bind-by-use.md`: there
+are no project sessions any more. §1–§2 (ownership, scratch), the session
+Branch `dsh.<session>` and per-session Sandbox, the forced preset and §7's
+project-session navigation are replaced; legacy project sessions migrate as that
+spec's §9 says. §3–§6 (storage, conversation format, receipts, tags, callers,
+capture) still hold for every session; checkpoints are per Branch written
+(`sessions-bind-by-use.md` §7).
 
 A project session is its Branch (`dsh.<session>`): dsh creates no Sandbox or
 Workspace for it (owner, 2026-12-10). Where its agents run commands is theirs to

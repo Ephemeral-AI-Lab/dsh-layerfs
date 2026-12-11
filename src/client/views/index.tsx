@@ -1,19 +1,22 @@
 /**
- * Conversation views of dsh-layerfs (docs/specs/conversation-views.md): Files,
- * History, Sandbox and Stats tabs beside DSH's Chat, and the LayerFS trajectory in
- * place of DSH's Trajectory (docs/specs/layerfs-trajectory.md), registered on
- * the public `conversation.view` slot.
+ * Conversation views of dsh-layerfs (docs/specs/conversation-views.md,
+ * docs/specs/sessions-bind-by-use.md §3): the session tabs (the LayerFS
+ * Trajectory in place of DSH's, docs/specs/layerfs-trajectory.md, and
+ * Workspaces) and the project tabs (Files, History, Stats) beside DSH's Chat,
+ * registered on the public `conversation.view` slot while a conversation on
+ * screen has used at least one LayerFS project.
  */
 import { useEffect, type ComponentType } from 'react'
 import type { LayerfsApi } from '../api.ts'
 import { NS as DOCTOR_NS } from '../doctor/locale.ts'
 import { LOGS_NS } from '../logs/index.tsx'
 import type { MachinesShare } from '../machines/index.tsx'
-import { ownershipStore } from '../session/ownership.ts'
 import { NS as STORAGE_NS, type StorageT } from '../storage/locale.ts'
-import { FILES_VIEW, FilesView, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type MachinesBase, type ViewInjected, type ViewProps } from './FileViews.tsx'
+import { FILES_VIEW, FilesView, HeaderProjectPicker, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type MachinesBase, type ViewInjected, type ViewProps } from './FileViews.tsx'
 import type { SessionsSource } from './hooks.ts'
 import { NS, locales, type Translate } from './locale.ts'
+import { rootOf } from './model.ts'
+import { hasBound, sessionProjectsStore } from './session-projects.ts'
 import { SandboxView } from './SandboxView.tsx'
 import { StatsView } from './StatsView.tsx'
 import { createLiveStepSource, type LiveStepsSource } from './live-step.ts'
@@ -111,9 +114,10 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
     { id: STATS_VIEW, order: 60, label: 'tabStats', component: StatsView },
   ]
   // DSH's tab row is global, not per session, so the tabs are registered only
-  // while a conversation on screen is a LayerFS project session (one with a
-  // project place, subagents included) and removed for normal workspace
-  // sessions (DSH mode); DSH then falls back to Chat.
+  // while a conversation on screen is bound to at least one LayerFS project
+  // (its root session's own calls used one; subagents share their root's) and
+  // removed when none is (DSH mode); DSH then falls back to Chat. A session that
+  // never used LayerFS looks like stock DSH: Chat and the stock Trajectory.
   //
   // LayerFS mode also suspends DSH's stock Trajectory (stock-trajectory.ts), so
   // its tab does not show beside ours. The order keeps one Trajectory tab on
@@ -173,30 +177,32 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
     void transition(wanted).finally(() => { running = false; settle() })
   }
   // Switching conversations unmounts one header before the next mounts, and the
-  // ownership store reads a session's place again on LayerFS events: wait a
+  // projects store reads a session's bindings again on LayerFS events: wait a
   // moment so those passing states do not stop and restart DSH's Trajectory.
   const setEnabled = (on: boolean) => {
     wanted = on
     if (timer === undefined) timer = setTimeout(settle, MODE_SETTLE_MS)
   }
-  // Ownership comes from the one store (`session/ownership.ts`): `project`
-  // enables LayerFS mode, `notProject` disables it, and `unknown` keeps the last
-  // answer (the store keeps it), so a failed read does not flip the tabs.
-  const ownership = ownershipStore(api)
-  const isProject = (id: string) => {
-    const entry = ownership.entry(id)
-    return entry.state === 'project' || (entry.state === 'unknown' && entry.project !== undefined)
-  }
+  // Bindings come from the one store (`session-projects.ts`): a root with a
+  // bound project enables LayerFS mode, a root with none disables it, and a
+  // failed read keeps the last list (the store keeps it), so a blip does not
+  // flip the tabs.
+  const projects = sessionProjectsStore(api)
+  /** A conversation's root session: a subagent's calls bind to its root. */
+  const rootFor = (id: string) => rootOf(id, sessionsSource(ctx)?.getSnapshot()?.byId ?? {})
   // Conversations on screen: each mounted session header reports itself
   // (an invisible header entry), since DSH's session list does not notify on
   // selection changes.
   const visible = new Map<string, number>()
+  const roots = () => [...new Set([...visible.keys()].map(rootFor))]
   /** Recompute the mode from the store's answers, without asking for another read. */
-  const sync = () => setEnabled([...visible.keys()].some(isProject))
+  const sync = () => setEnabled(roots().some((root) => hasBound(projects.entry(root).projects)))
   /** A header appeared or went: ask the store to read the conversations on screen. */
+  let asked = ''
   const refresh = () => {
-    const ids = [...visible.keys()]
-    if (ids.length) ownership.refresh(ids)
+    const ids = roots()
+    asked = ids.join('|')
+    if (ids.length) projects.refresh(ids)
     sync()
   }
   const report = (sessionId: string) => {
@@ -212,12 +218,22 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
     name: 'conversation.session.header.actions', id: 'dsh-layerfs.views-presence', order: 999,
     inject: (sessionId: string) => ({ sessionId: String(sessionId), report }),
   }, Presence)), 'dsh-layerfs: conversation views presence')
+  // The project picker in the Session title row, right after the agent preset ("Standard mode",
+  // order -10) and before subagents (10) and jobs (20) (owner 2026-12-11: DSH's tab row has no
+  // seam): one per session, on every tab. The row clips overflow; the picker's menu portals.
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+    name: 'conversation.session.header.actions', id: 'dsh-layerfs.project-picker', order: -5,
+    inject: (sessionId: string) => ({ api, sessionId: String(sessionId), sessions: sessionsSource(ctx), t }),
+  }, HeaderProjectPicker)), 'dsh-layerfs: project picker in the session title row')
   ctx.effect(() => {
     // The store already follows `layerfs-session` and `connection`; the views
-    // only follow its answers (a project answer can arrive after the settle).
-    const off = ownership.subscribe(sync)
+    // only follow its answers (a binding can arrive after the settle). A
+    // subagent's row can reach DSH's list after its header: read its root then.
+    const off = projects.subscribe(sync)
+    const offRows = sessionsSource(ctx)?.subscribe(() => { if (visible.size && roots().join('|') !== asked) refresh() }) ?? (() => {})
     return () => {
       off()
+      offRows()
       // Unloading: give DSH its Trajectory back, and drop ours, at once. A
       // transition still waiting on its suspension resumes it when it lands.
       unloaded = true
@@ -229,7 +245,7 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
       registered = null
       applied = false
     }
-  }, 'dsh-layerfs: conversation views for project sessions')
+  }, 'dsh-layerfs: conversation views for bound sessions')
 }
 
 /** Renders nothing; tells the views which conversations are on screen. */

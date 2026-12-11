@@ -1,6 +1,9 @@
 # Session/project ownership in the sidebar and New Session (design needed)
 
-Status: **design needed** — deferred by the owner on 2026-11-24 until the
+Status: **answered** by `sessions-bind-by-use.md` (2026-12-11): sessions stay
+in DSH's list unmarked, the row adapter and hiding rule are removed, there is no
+New Session chip, and one `session.projects` read with a coalesced event serves
+every view. Kept for history. Earlier status: **design needed** — deferred by the owner on 2026-11-24 until the
 session/project panel design exists (groups 1 and 3). Do not implement pieces
 of it before that design: the row adapter, the ownership reads and the New
 Session chip all move with it.

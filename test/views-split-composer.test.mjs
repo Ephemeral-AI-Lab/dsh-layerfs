@@ -1,8 +1,9 @@
 // The split view's composer: a DSH pane shown beside a project session keeps
 // its own composer when one of the LayerFS tabs is open. Files, History,
-// Sandbox and Stats hide the composer only once `session.state` confirms the
-// session is in a project (`binding` set); Loading, a failed read and a plain
-// session leave it restorable. The audit Trajectory already gates this way.
+// Workspaces and Stats hide the composer only once `session.projects` confirms
+// the session has a bound project (docs/specs/sessions-bind-by-use.md);
+// Loading, a failed read and a plain session leave it restorable. The audit
+// Trajectory already gates this way.
 //   node --test test/views-split-composer.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -48,16 +49,21 @@ const VIEWS = [
   ['SandboxView', M.SandboxView],
 ]
 
-/** A fake LayerfsApi answering `session.state`; `onEvent` keeps the views quiet. */
-function harness(answer) {
+/** A fake LayerfsApi answering `session.projects` (and `session.state`, which the Workspaces tab reads); `onEvent` keeps the views quiet. */
+function harness(bound) {
   const reads = []
+  const project = { project: 'st/p', branches: ['dsh.x'], first: 'dsh.x', at: 'x', mentioned: false, writes: 1 }
   return {
     reads,
     api: {
       op: async (name, args) => {
         reads.push({ name, sessionId: args.sessionId })
-        return { sessionId: args.sessionId, ...answer }
+        if (name === 'session.projects') return { sessionId: args.sessionId, projects: bound ? [project] : [] }
+        return bound
+          ? { sessionId: args.sessionId, binding: { kind: 'project', project: 'st/p', branch: 'dsh.x' }, project: 'st/p' }
+          : { sessionId: args.sessionId, binding: null, project: null }
       },
+      call: async () => ({}),
       onEvent: () => () => {},
     },
   }
@@ -75,7 +81,7 @@ function composer() {
 }
 
 // Each mount gets its own session: `useQuery` keeps the last `session.state`
-// answer for a cache key (`session.state:<root>`) across mounts, as it must
+// answer for a cache key (`session.projects` per root) across mounts, as it must
 // for a tab switch, so sharing an id would seed a mount with another's answer.
 function propsOf(api, hideComposer, sessionId) {
   return { api, sessionId, t, storageT, sessions: undefined, hideComposer }
@@ -83,12 +89,11 @@ function propsOf(api, hideComposer, sessionId) {
 
 for (const [name, View] of VIEWS) {
   test(`${name}: a session with no project binding keeps the split view's composer`, async () => {
-    const { api, reads } = harness({ binding: null, project: null })
+    const { api, reads } = harness(false)
     const { hideComposer, hides, releases } = composer()
     const view = M.mount(View, propsOf(api, hideComposer, `session-plain-${name}`))
     await view.settle()
-    assert.equal(reads.length, 1, 'the view read its session once')
-    assert.equal(reads[0].name, 'session.state')
+    assert.equal(reads.filter((r) => r.name === 'session.projects').length, 1, 'the view read its session\'s projects once')
     assert.equal(hides.length, 0, 'a plain session (or one still loading) does not hide the composer')
     // A re-render with the same answer still does not.
     view.render()
@@ -98,10 +103,12 @@ for (const [name, View] of VIEWS) {
   })
 
   test(`${name}: a confirmed project binding hides the composer once and releases on unmount`, async () => {
-    const { api } = harness({ binding: { kind: 'project', project: 'p', branch: 'dsh.x' }, project: 'p' })
+    const { api } = harness(true)
     const { hideComposer, hides, releases } = composer()
     const view = M.mount(View, propsOf(api, hideComposer, `session-project-${name}`))
     await view.settle()
+    // the store's answer arrives through useSyncExternalStore, which the mini runtime reads on the next render
+    view.render()
     assert.equal(hides.length, 1, 'a project session hides the composer')
     view.render()
     assert.equal(hides.length, 1, 'a re-render with the same answer does not hide it twice')

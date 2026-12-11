@@ -38,7 +38,8 @@ test('a draft session neither dates a project nor moves it up: the row, its firs
   assert.equal(M.lastSessionOf([]), null)
   // the Peek's list and count, and the first paint's count, use the same filter as the row
   const table = src('src/client/storage/ProjectTable.tsx')
-  assert.match(table, /const sessions = useMemo\(\(\) => countedSessions\(read\.sessions\), \[read\.sessions\]\)/)
+  // (running first since 2026-12-11: the Sessions tab and the Peek share the order, project-sessions.ts)
+  assert.match(table, /const sessions = useMemo\(\(\) => sessionsRunningFirst\(countedSessions\(read\.sessions\), isRunning\), \[read\.sessions, isRunning\]\)/)
   assert.doesNotMatch(table, /const local = r\.sessions\n/, 'EarlyCard counts drafts no more')
 })
 

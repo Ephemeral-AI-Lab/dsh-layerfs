@@ -1,5 +1,9 @@
 # DSH seam request: Workspaces views (or `sidebar.sections`)
 
+Status: **withdrawn** (2026-12-11). The seam was wanted for the sidebar's LayerFS
+projects view, which `sessions-bind-by-use.md` removes; sessions stay in DSH's own
+workspace list. Kept for history.
+
 Status: proposal for DeepSeek Harness (not implemented; dsh-layerfs does not
 change DSH code). Checked against `deepseek-harness-source` at `fcc0ad46`
 (0.2.2-rc.1), `packages/client/ui-sidebar` and `packages/client/ui-workspace`.

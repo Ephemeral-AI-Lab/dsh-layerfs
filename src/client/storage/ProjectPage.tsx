@@ -1,7 +1,9 @@
 /**
  * One project: Files (Branch, tree, saved file), History (Commits and their
- * diffs), Workspaces (where it is mounted) and Stats; its Store, size and saves
- * sit beside the actions (no Sessions tab: page simplification, 2026-12-11).
+ * diffs), Workspaces (where it is mounted), Sessions (the DSH sessions that
+ * used it, running first) and Stats; its Store, size and saves sit beside the
+ * actions, with New session (an ordinary DSH session whose draft names the
+ * project; docs/specs/sessions-bind-by-use.md §5).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -29,8 +31,9 @@ import { useSessionName } from '../views/hooks.ts'
 import { LAYERFS_CHANGED } from '../changes.ts'
 import { wroteHistory } from './history-changes.ts'
 import { useHostEvents } from './hooks.ts'
+import { NewSessionButton, ProjectSessions } from './ProjectSessions.tsx'
 
-type Tab = 'files' | 'history' | 'workspaces' | 'stats'
+type Tab = 'files' | 'history' | 'workspaces' | 'sessions' | 'stats'
 
 export interface ProjectPageProps {
   refreshKey?: number
@@ -107,6 +110,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
     { value: 'files', label: t('tabFiles') },
     { value: 'history', label: t('tabHistory') },
     { value: 'workspaces', label: t('tabWorkspaces') },
+    { value: 'sessions', label: t('tabSessions') },
     { value: 'stats', label: t('tabStats') },
   ]
   // the project's figures in one line beside the actions, in place of a Stats tab (page simplification, 2026-12-11)
@@ -141,6 +145,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
               {main?.logical != null ? <><span aria-hidden="true">·</span><span title={t('ovSizeFilesTitle')}>{`${bytes(main.logical)}${main.complete ? '' : '+'}`}</span></> : null}
               {commits != null ? <><span aria-hidden="true">·</span><span>{commits === 0 ? t('ptNoCommits') : commits === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: commits.toLocaleString() })}</span></> : null}
             </span>
+            <NewSessionButton api={api} t={t} project={project} store={store} />
             <Tooltip label={t('refreshProject')} side="bottom" portal delayMs={500}>
               <Button variant="ghost" size="sm" className={css.paneIconButton} aria-label={t('refreshProject')} title={t('refreshProject')} icon={<IconRefreshOutlineRegular size={14} />} onClick={() => setTick((n) => n + 1)} />
             </Tooltip>
@@ -157,6 +162,8 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
             onOpenFile={(branch, path, pin) => { setOpen((o) => ({ branch, path, pin, n: o.n + 1 })); setTab('files') }} />
         ) : tab === 'workspaces' ? (
           <ProjectSandboxes key={project} api={api} t={t} share={map} project={project} tick={tick} />
+        ) : tab === 'sessions' ? (
+          <ProjectSessions key={project} api={api} t={t} project={project} tick={tick} store={store} />
         ) : (
           <ProjectStorage key={project} api={api} t={t} project={project} tick={tick} onOpenStore={onOpenStore} />
         )}

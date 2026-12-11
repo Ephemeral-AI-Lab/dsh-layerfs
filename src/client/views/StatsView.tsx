@@ -1,31 +1,33 @@
 /**
- * Stats conversation view: the root session's LayerFS project storage, the
- * same `ProjectStorage` panel as the Stats tab of the project's page in
- * Storage (docs/specs/conversation-views.md §6). It re-reads on the session's
- * checkpoints, so a new save shows up while the tab is open.
+ * Stats conversation view (docs/specs/sessions-bind-by-use.md §3.3): the
+ * active project's `ProjectStorage` panel, the same as the Stats tab of the
+ * project's page in Storage, untitled: the picker above names the project. It re-reads on the
+ * session's checkpoints, so a new save shows up while the tab is open. (The
+ * session-over-all-projects panel above it was dropped, owner 2026-12-11.)
  */
 import type { ReactNode } from 'react'
 import { openStorage } from '../projects/navigation.ts'
 import { ProjectStorage } from '../storage/ProjectStorage.tsx'
-import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
-import { useRootState } from './hooks.ts'
+import { ProjectGate, ProjectHead, useNoComposer, useProjectSession, type ViewProps } from './FileViews.tsx'
+import type { Translate } from './locale.ts'
 import css from './views.module.css'
 
 export function StatsView(props: ViewProps): ReactNode {
   const { api, t, storageT, sessionId, sessions } = props
-  const state = useRootState(api, sessionId, sessions)
-  useNoComposer(props.hideComposer, !!state.view?.binding)
+  const ps = useProjectSession(api, sessionId, sessions)
+  useNoComposer(props.hideComposer, ps.bound)
   return (
-    <Gate state={state} t={t}>
-      {(_view, project) => (
+    <ProjectGate ps={ps} t={t}>
+      {(active) => (
         <div className={css.frame}>
-          <ViewCrumb label={t('tabStats')} t={t} />
-          <div className={css.scroll}>
-            <ProjectStorage key={project} api={api} t={storageT} project={project} tick={state.contentTick}
+          <ProjectHead ps={ps} t={t} label={t('tabStats')} />
+          {/* no title: the project's name is in the picker right above (owner 2026-12-11) */}
+          <div className={css.scroll} data-project-stats={active.project}>
+            <ProjectStorage key={active.project} api={api} t={storageT} project={active.project} tick={ps.contentTick}
               hero={false} onOpenStore={(store) => openStorage(api, `store:${store}`)} />
           </div>
         </div>
       )}
-    </Gate>
+    </ProjectGate>
   )
 }

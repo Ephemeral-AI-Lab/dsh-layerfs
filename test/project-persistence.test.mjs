@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, symlinkSync, chmodSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import * as jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -15,11 +15,14 @@ await build({ absWorkingDir: root, stdin: { contents: "export * from './src/host
 const persistence = await import(pathToFileURL(join(out, 'persistence.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
-/** `branches`: share another fixture's project, as a second DSH reaching the same LayerFS project. */
-async function fixture(branches = ['main']) {
+/**
+ * `branches`: share another fixture's project, as a second DSH reaching the same LayerFS project.
+ * The project carries the UUID an earlier build claimed (`dsh.project.<uuid>`): this build only reads it.
+ */
+async function fixture(branches = ['main', `dsh.project.${randomUUID()}`]) {
   const dir = mkdtempSync(join(root, '.dev-test-persistence-'))
   const ctx = new Context()
-  // One project whose branches hold its UUID (`dsh.project.<uuid>`) once claimed.
+  // One project whose branches hold its UUID (`dsh.project.<uuid>`).
   // 2.0 long forms: a project row, Branch rows keyed by `branch` (listed by prefix), a ready Store
   const info = (key) => ({ project: key, store: key.split('/')[0], engine: 'sqlite', machine: 'macos-host', created_at: '1970-01-01T00:00:00.100Z' })
   ctx.provide('layerfs', { state: join(dir, 'plugin'), projectSessionHome: join(dir, 'project-home'), home: join(dir, 'layerfs', 'home'), lfs: {
@@ -482,8 +485,9 @@ test('conversation deletion: DSH archives the log, the owner and records go, a d
     assert.ok(readdirSync(join(f.dir, 'project-home', 'gone')).includes('binding.json'))
     const archived = []
     f.ctx.provide('workspaceRegistry', { archiveSession: async (id) => { archived.push(id) } })
-    assert.deepEqual((await f.p.deleteSessions(['gone', 'loaded', 'never-owned'])).sort(), ['gone', 'loaded'])
-    assert.deepEqual(archived.sort(), ['gone', 'loaded'], 'DSH has no session delete: each log is archived')
+    // any session can be deleted (owner 2026-12-11): one never owned is archived too, with no deletion record
+    assert.deepEqual((await f.p.deleteSessions(['gone', 'loaded', 'never-owned'])).sort(), ['gone', 'loaded', 'never-owned'])
+    assert.deepEqual(archived.sort(), ['gone', 'loaded', 'never-owned'], 'DSH has no session delete: each log is archived')
     assert.throws(() => readdirSync(join(f.dir, 'project-home', 'gone')), /ENOENT/, 'the records folder is removed')
     assert.equal(f.p.ownerOf('gone'), undefined)
     assert.deepEqual(f.p.ownedSessionIds(), [])

@@ -71,14 +71,20 @@ export interface LayerfsApi {
   /** Public DSH directory dialog; null when cancelled. */
   listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>
   pickDirectory(): Promise<string | null>
-  /** Open a project-owned session using the selected local workspace as scratch. */
-  /** `machine`: where a PostgreSQL project's Sandbox runs (the person's pick; else the host's default, placement.ts). */
   /** True when DSH's workspace list is read and holds this session nowhere (DSH then asks for a workspace). */
   sessionUnlisted?(sessionId: string): boolean
   /** Runs `listener` when DSH's workspace list changes. */
   onWorkspaces?(listener: () => void): () => void
-  /** `blank`: the New Session row's own blank to place (New project / Import from its menu); one that has started opens a new session instead. */
-  openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string, blank?: string): Promise<{ sessionId: string, workspaceId: string }>
+  /**
+   * Start an ordinary DSH session and open it with `prompt` as its composer
+   * draft (nothing is sent): in the workspace of the conversation on screen,
+   * else the Scratch workspace (DSH's own `uiWorkspace.startSession`).
+   */
+  newSession(prompt: string): Promise<void>
+  /** The sessions DSH's catalog says run a turn now. */
+  runningSessionIds?(): readonly string[]
+  /** Runs `listener` when DSH's session catalog changes. */
+  onSessions?(listener: () => void): () => void
   /** The conversation a `sessions.open` is resolving now, if any. */
   openingSession(): OpeningSession | undefined
   /** Observe pending opens (start and settle). Returns an unsubscribe. */
@@ -87,7 +93,6 @@ export interface LayerfsApi {
 
 /** Navigation the host may ask for in an operation result (`navigate`). */
 export interface Navigator {
-  createSession(workspaceId: string): Promise<string>
   currentSessionId?(): string | undefined
   openPanel(id: string): void
   openWorkspace(workspaceId: string): Promise<void>
@@ -108,6 +113,16 @@ export interface Navigator {
   admitSession?(summary: unknown): void
   /** Read DSH's session catalog again (used once when the opened id is missing). */
   refreshSessions?(): Promise<void> | void
+  /**
+   * DSH's New session with a draft (`uiWorkspace.startSession`): opens the
+   * workspace's blank session (reused or created) and prepares its composer
+   * with `options.prompt` before navigation shows it.
+   */
+  startSession?(workspaceId: string | undefined, options: { prompt: string, whenDraftExists: 'replace' | 'append' | 'keep' }): void
+  /** The sessions DSH's catalog says run a turn now. */
+  runningSessionIds?(): readonly string[]
+  /** Runs `listener` when DSH's session catalog changes. */
+  onSessions?(listener: () => void): () => void
 }
 
 /** Encode one path segment. */
@@ -331,7 +346,7 @@ function shareMaxAge(share: true | ShareOptions): number {
  */
 /**
  * The named operations that only read. Any other operation (`sessions.open`,
- * `sessions.choose`, `logs.reset`, a new one) counts as a write and drops the
+ * `checkpoints.restore`, `logs.reset`, a new one) counts as a write and drops the
  * shared answers when it settles: an unlisted read costs one more read, never
  * a stale answer.
  */
@@ -339,8 +354,8 @@ const READ_OPS: ReadonlySet<string> = new Set([
   'logs.list', 'logs.output', 'logs.project',
   'projects.catalog', 'projects.recent',
   'runtime.status',
-  'session.state', 'session.trajectory', 'session.trajectory.record',
-  'sessions.checkPlacement', 'sessions.list', 'sessions.places', 'sessions.scratchOptions',
+  'session.projects', 'session.state', 'session.trajectory', 'session.trajectory.record',
+  'sessions.list',
   'setup.status',
 ])
 
@@ -594,6 +609,37 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
     return items.find((item: any) => item.sessionIds?.includes?.(current))?.workspaceId ?? items[0]?.workspaceId
   }
 
+  // The workspace of the conversation on screen, if any (no "first listed" fallback).
+  const currentWorkspaceId = (): string | undefined => {
+    const current = nav.currentSessionId?.()
+    if (!current) return undefined
+    const items = workspace()?.workspaces?.list?.getSnapshot?.()?.items ?? []
+    return items.find((item: any) => item.sessionIds?.includes?.(current))?.workspaceId
+  }
+
+  // New session from a project (project page, Sessions tab, Peek): an ordinary
+  // DSH session with a draft naming the project. The person's current
+  // workspace, else the Scratch workspace (the host's `sessions.prepareScratch`,
+  // which makes it once); if neither answers, DSH picks its own (current, then recent).
+  let lastStarted: string | undefined
+  const newSession = async (prompt: string): Promise<void> => {
+    if (!nav.startSession) throw new HostError('no-workspace-ui', 'DSH\'s workspace navigation is not available', 0)
+    let target = currentWorkspaceId()
+    if (!target) {
+      target = await op<{ workspaceId?: string }>('sessions.prepareScratch', { navigate: false })
+        .then((out) => (typeof out?.workspaceId === 'string' && out.workspaceId ? out.workspaceId : undefined), (error: unknown) => {
+          console.warn('[dsh-layerfs] no Scratch workspace for a new session', error)
+          return undefined
+        })
+    }
+    // The same project's New session again on the same workspace: its blank already
+    // holds the prompt, so keep it (appending would write it twice); text the person
+    // typed stays either way.
+    const key = `${target ?? ''}\n${prompt}`
+    nav.startSession(target, { prompt, whenDraftExists: key === lastStarted ? 'keep' : 'append' })
+    lastStarted = key
+  }
+
   return {
     call,
     // A named operation's lost answer reads like any lost send: no host, outcome unknown.
@@ -614,6 +660,9 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
     openWorkspace: (id) => nav.openWorkspace(id),
     openSession: (id) => nav.openSession(id),
     selectedWorkspaceId,
+    newSession,
+    runningSessionIds: () => nav.runningSessionIds?.() ?? [],
+    onSessions: (listener) => nav.onSessions?.(listener) ?? (() => {}),
     listDirectory: async (path, signal) => {
       const picker = workspace()
       if (!picker?.listDirectory) throw new HostError('native-picker', 'Directory browsing is unavailable', 0)
@@ -636,41 +685,6 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
       return snap?.phase === 'ready' && !(snap.items ?? []).some((item: any) => item.sessionIds?.includes?.(sessionId))
     },
     onWorkspaces: (listener) => workspace()?.workspaces?.list?.subscribe?.(listener) ?? (() => {}),
-    async openProjectSession(project: string, workspaceId?: string, projectId?: string, machine?: string, blank?: string) {
-      // Refuse before anything is made: identity, project, machine and Store are
-      // checked read-only, so a refusal leaves no blank session behind.
-      await op('sessions.checkPlacement', { project, projectId, ...(machine ? { machine } : {}) })
-      // The row's own blank takes the project: a second blank beside it would leave
-      // this one placed in its earlier project, and DSH reuses a workspace's blank
-      // for its next New Session. `sessions.choose` refuses one that has started.
-      if (blank && await op('sessions.choose', { sessionId: blank, project, projectId, ...(machine ? { machine } : {}) }).then(() => true, () => false)) {
-        nav.openSession(blank)
-        return { sessionId: blank, workspaceId: selectedWorkspaceId() ?? '' }
-      }
-      // Project sessions start in the Scratch folder and get a scratch folder of their own
-      // (docs/specs/layerfs-folder.md §4); the folder selected in DSH is not used.
-      const target = workspaceId
-        ?? (await op<{ workspaceId: string }>('sessions.prepareScratch', { navigate: false })).workspaceId
-      if (!target) throw new HostError('no-workspace', 'Select a local folder to use as scratch for the project session', 0)
-      // A workspace blank may already belong to another project. Request a fresh identity before binding it.
-      const sessionId = await nav.createSession(target)
-      try {
-        await op('sessions.choose', { sessionId, project, projectId, ...(machine ? { machine } : {}) })
-      } catch (error) {
-        // A choice that refuses after the session exists (a race, or a check only
-        // the write path makes) must not leave the blank session as an orphan:
-        // hide it, drop any pending placement it recorded, and show the refusal.
-        await op('sessions.archive', { sessionId }).catch((cleanup: unknown) => {
-          console.warn('[dsh-layerfs] could not archive the unplaced session', cleanup)
-        })
-        await op('sessions.forget', { sessionId }).catch((cleanup: unknown) => {
-          console.warn('[dsh-layerfs] could not forget the unplaced session', cleanup)
-        })
-        throw error
-      }
-      nav.openSession(sessionId)
-      return { sessionId, workspaceId: target }
-    },
     connected: () => live,
     onEvent: subscribe,
     openingSession: () => openings.at(-1),

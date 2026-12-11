@@ -2,15 +2,19 @@
  * The plugin's own records of project sessions, keyed by session id
  * (docs/specs/stock-session-logs.md §3, §5): which project owns each session
  * (`index.json`, with deletion records), the project catalog, and each
- * session's `binding.json` (annotations), `calls.jsonl` (receipts) and
- * `bindings.jsonl` (binding events) in `<state>/sessions/<id>/`.
+ * session's `binding.json` (annotations and checkpoints) and `calls.jsonl`
+ * (receipts) in `<state>/sessions/<id>/`. Which projects a session is bound to
+ * is the bindings table (`<state>/bindings.json`, bindings.ts); an earlier
+ * build's per-session `projects.json` is only read once, to migrate it.
+ * Receipts and checkpoints are kept for every session, owned by a project or
+ * not; the owner index is the session store's (a legacy project session's).
  *
  * DSH keeps the conversation log itself in its own store; nothing here reads or
  * routes it. Callers reach this service through `SessionRecords` (records.ts).
  */
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ProjectCatalog, type ProjectIdentity, type CatalogProject } from './catalog.ts'
 import { CliError } from '../layerfs/cli.ts'
@@ -49,6 +53,8 @@ export const INDEX_FILE = 'index.json'
  */
 const RECEIPTS_FILE = 'calls.jsonl'
 const SIDECAR_FILE = 'binding.json'
+/** An earlier build's per-session projects record (read once by the bindings migration, then removed). */
+const OLD_PROJECTS_FILE = 'projects.json'
 /** Receipts bytes retained per session; past this the oldest lines are dropped. */
 const RECEIPT_BYTE_BUDGET = 32 * 1024 * 1024
 /** First line of a compacted receipts file; it is not a receipt. */
@@ -154,7 +160,8 @@ function pageOf(load: ReceiptLoad, from?: number, limit?: number): ReceiptPage {
 export interface SessionSidecar {
   version: 1
   sessionId: string
-  project: string
+  /** The owning project of a legacy project session; absent for every other session. */
+  project?: string
   invocations: any[]
   /** The read-only receipt counter (see `layerfs/tracing.ts`); absent before the first fold. */
   receipts?: ReceiptMeta
@@ -309,7 +316,7 @@ export class LayerfsRecords extends Service {
     const owner = this.index.sessions[id]
     if (!owner) return undefined
     const expected = owner.identity.id
-    const row = await this.catalog.resolve(owner.project, { claim: false }).catch((error: any) => {
+    const row = await this.catalog.resolve(owner.project).catch((error: any) => {
       if (error?.code === 'ProjectIdentityChanged') throw new CliError('ProjectIdentityChanged', 'The project identity changed. Conversation history was retained and execution is blocked.')
       throw error
     })
@@ -372,7 +379,14 @@ export class LayerfsRecords extends Service {
     const deleted: SessionIndex['deleted'] = {}
     for (const id of ids) {
       const owner = this.index.sessions[id]
-      if (!owner) continue
+      if (!owner) {
+        // A session bound by use (or never bound): its records here go, nothing else is owned.
+        await Promise.resolve(registry?.archiveSession?.(id)).catch(() => {})
+        this.invalidateSidecar(id)
+        if (SESSION_DIR.test(id)) rmSync(join(this.projectHome, id), { recursive: true, force: true })
+        removed.push(id)
+        continue
+      }
       await Promise.resolve(registry?.archiveSession?.(id)).catch(() => {})
       deleted[id] = { project: owner.project, at: Date.now() }
       this.invalidateSidecar(id)
@@ -380,8 +394,8 @@ export class LayerfsRecords extends Service {
       this.invalidateDiscovery(owner.project)
       removed.push(id)
     }
-    if (removed.length) {
-      this.writeIndex((index) => { for (const id of removed) delete index.sessions[id]; Object.assign(index.deleted, deleted) })
+    if (Object.keys(deleted).length) {
+      this.writeIndex((index) => { for (const id of Object.keys(deleted)) delete index.sessions[id]; Object.assign(index.deleted, deleted) })
       this.invalidateDiscovery(undefined)
     }
     return removed
@@ -654,16 +668,15 @@ export class LayerfsRecords extends Service {
   async updateSidecar(id: string, fn: (sidecar: SessionSidecar) => void): Promise<void> {
     const path = await this.sidecarPath(id)
     const owner = this.index.sessions[id]
-    if (!owner?.project) return
-    const project = owner.project
+    const project = owner?.project
     // Synchronous under the lock every writer of this sidecar takes: concurrent
     // appenders cannot migrate or rewrite on top of a stale read.
     withFileLock(`${path}.lock`, () => {
       const text = existsSync(path) ? readFileSync(path, 'utf8') : undefined
-      const value: any = text === undefined ? { version: 1, sessionId: id, project } : JSON.parse(text)
+      const value: any = text === undefined ? { version: 1, sessionId: id, ...(project ? { project } : {}) } : JSON.parse(text)
       if (!value.version) value.version = 1
       if (!value.sessionId) value.sessionId = id
-      if (!value.project) value.project = project
+      if (!value.project && project) value.project = project
       let assigned: any[] | undefined
       let assignedFlag = false
       Object.defineProperty(value, 'invocations', {
@@ -682,8 +695,7 @@ export class LayerfsRecords extends Service {
       }
       delete value.invocations
       // Imported sidecars cannot override the verified destination identity.
-      value.projectId = this.projectIdOf(id)
-      value.projectIdentity = owner.identity
+      if (owner) { value.projectId = this.projectIdOf(id); value.projectIdentity = owner.identity }
       atomicJson(path, value)
       // A cached read sees the value just written; the new file identity also
       // makes every other entry stale on its own.
@@ -706,17 +718,15 @@ export class LayerfsRecords extends Service {
     if (!id || !operation) return
     const path = await this.sidecarPath(id)
     const owner = this.index.sessions[id]
-    if (!owner?.project) return
     const at = Number.isFinite(invocation.at) ? invocation.at! : Date.now()
     const outcome = invocation.outcome === 'refusal' || invocation.outcome === 'unknown' ? invocation.outcome : 'success'
     withFileLock(`${path}.lock`, () => {
       const text = existsSync(path) ? readFileSync(path, 'utf8') : undefined
-      const meta: any = text === undefined ? { version: 1, sessionId: id, project: owner.project } : JSON.parse(text)
+      const meta: any = text === undefined ? { version: 1, sessionId: id, ...(owner ? { project: owner.project } : {}) } : JSON.parse(text)
       if (!meta.version) meta.version = 1
-      if (!meta.project) meta.project = owner.project
+      if (!meta.project && owner) meta.project = owner.project
       meta[RECEIPT_META] = foldRead(meta[RECEIPT_META], { operation, at, outcome }, { count: outcome === 'success', cap: this.receiptLimit })
-      meta.projectId = this.projectIdOf(id)
-      meta.projectIdentity = owner.identity
+      if (owner) { meta.projectId = this.projectIdOf(id); meta.projectIdentity = owner.identity }
       atomicJson(path, meta)
       // A cached read sees the bumped counter at once: the file identity moved,
       // and this entry matches it; no TTL, no receipts re-read.
@@ -729,7 +739,6 @@ export class LayerfsRecords extends Service {
     const id = String(invocation.sessionId)
     const path = await this.sidecarPath(id)
     const owner = this.index.sessions[id]
-    if (!owner?.project) return
     const operation = typeof invocation.operation === 'string' ? invocation.operation : ''
     const readOnly = !!operation && readOnlyOperation(operation, Array.isArray(invocation.argv) ? invocation.argv : undefined)
     // A host read that bypassed traceInvocation is still a counter, not a row;
@@ -737,12 +746,11 @@ export class LayerfsRecords extends Service {
     const observe = readOnly && receiptDisposition(invocation, invocation.origin === 'tool' ? 'tool' : 'host') === 'aggregate'
     withFileLock(`${path}.lock`, () => {
       const text = existsSync(path) ? readFileSync(path, 'utf8') : undefined
-      const meta: any = text === undefined ? { version: 1, sessionId: id, project: owner.project } : JSON.parse(text)
+      const meta: any = text === undefined ? { version: 1, sessionId: id, ...(owner ? { project: owner.project } : {}) } : JSON.parse(text)
       if (!meta.version) meta.version = 1
-      if (!meta.project) meta.project = owner.project
+      if (!meta.project && owner) meta.project = owner.project
       // Metadata lands before the append; a retry can only add receipts.
-      meta.projectId = this.projectIdOf(id)
-      meta.projectIdentity = owner.identity
+      if (owner) { meta.projectId = this.projectIdOf(id); meta.projectIdentity = owner.identity }
       if (observe) {
         meta[RECEIPT_META] = foldRead(meta[RECEIPT_META], { operation, at: Number.isFinite(invocation.at) ? invocation.at : Date.now(), outcome: 'success' }, { cap: this.receiptLimit })
         atomicJson(path, meta)
@@ -763,5 +771,26 @@ export class LayerfsRecords extends Service {
       // survive, the oldest are dropped and the file marker says how many.
       this.trimReceipts(path)
     })
+  }
+
+  // ------------------------------------------- an earlier build's projects records
+
+  /** The session folders still holding an earlier build's `projects.json` (the bindings migration reads them once). */
+  oldProjectsIds(): string[] {
+    const home = this.projectHome
+    let names: string[]
+    try { names = readdirSync(home) } catch { return [] }
+    return names.filter((name) => SESSION_DIR.test(name) && existsSync(join(home, name, OLD_PROJECTS_FILE)))
+  }
+  /** `<state>/sessions/<id>/projects.json` as stored; undefined when missing or unreadable. */
+  readOldProjects(id: string): unknown {
+    const path = join(dirname(this.sidecarFile(id)), OLD_PROJECTS_FILE)
+    try { return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined } catch { return undefined }
+  }
+  /** Remove a migrated `projects.json` (and the lock file beside it). */
+  removeOldProjects(id: string): void {
+    const path = join(dirname(this.sidecarFile(id)), OLD_PROJECTS_FILE)
+    rmSync(path, { force: true })
+    rmSync(`${path}.lock`, { force: true })
   }
 }

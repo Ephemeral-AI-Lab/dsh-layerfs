@@ -1,13 +1,15 @@
 # dsh-layerfs — agent notes
 
-LayerFS Connect's Machines, Storage and explicit project-owned sessions
-(`sessions.choose` / `state.pending`): project files live in LayerFS, and the
-selected local folder is scratch. Normal sessions belong to DSH workspaces.
-Project conversations keep their logs in DSH's own session store (stock persistence) with
+LayerFS Connect's Machines and Storage, and ordinary DSH sessions that bind the
+LayerFS projects their own calls use (0..n, `docs/specs/sessions-bind-by-use.md`):
+every session belongs to a DSH workspace and keeps DSH's own tools; project files
+live in LayerFS and are reached through `$DSH_LAYERFS_CLI`. The plugin ships no
+preset and no skill: agents read LayerFS's own `develop-in-layerfs`.
+Conversations keep their logs in DSH's own session store (stock persistence) with
 additive records under `<state>/sessions/<id>/` (the DSH x LayerFS home, default `~/.layerfs/dsh`;
 dev must override; `docs/specs/stock-session-logs.md`), the LayerFS session store
 and trajectory checkpoints, as a DeepSeek Harness (DSH) cordis plugin bundle.
-Current specs: `docs/specs/project-sessions.md`, `docs/specs/layerfs-folder.md` for
+Current specs: `docs/specs/sessions-bind-by-use.md`, `docs/specs/project-sessions.md` (receipts, tags, callers, storage; its ownership sections are superseded), `docs/specs/layerfs-folder.md` for
 where things live (the LayerFS folder `~/.layerfs`, LayerFS's root `LAYERFS_ROOT`: the LayerFS
 home found in it (`~/.layerfs` while it holds `layerfs.json`, else `~/.layerfs/home`), which
 holds LayerFS's records and secrets (builds live beside their CLI, not in the home), and `~/.layerfs/dsh`, this plugin's state; DSH_HOME
@@ -111,10 +113,14 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   - `service.ts` `ctx.layerfs` (pinned CLI/daemon, the LayerFS folder and home, events, JSON state)
   - `layerfs/cli.ts` pinned-CLI SDK (`ctx.layerfs.lfs.<family>.<call>(...)`), port of Connect `host/cli`
   - `routes/` Connect's host HTTP API served as op `http` `{method,path,body}` -> `{status,body}`
-  - `sessions/` session binding (`placeOf`: existing binding, pending placement,
-    durable persistence owner, subagent context, or a plain folder session; never a folder path),
-    the Scratch folder `<state>/scratch` with a `<session>/` scratch folder per project session, checkpoints,
-    LayerFS session store (mirror, discover, import, sync)
+  - `sessions/` binding by use (`bindings.ts`: a traced agent call that names `<store>/<project>`
+    and ends `success`/`unknown` binds it to the root session; one table `<state>/bindings.json`,
+    a row `{session, project, created, branch, last}` per root, project and project creation time
+    (a project is known by its `created_at`: a removed or re-made name shows `removed`);
+    `session.projects` and `sessions.list {project}` are its two filters; old per-root
+    `projects.json` files are converted at host start, then deleted), per-Branch checkpoints (`entries`), the legacy migration (old project
+    sessions bind their `dsh.<id>` Branches; `unhide()` lists them in DSH's workspaces again),
+    the `layerfs:cli` system-prompt note, LayerFS session store (mirror, discover, import, sync)
   - `sessions/record-store.ts` the `layerfsRecords` service: owners and deletion records in
     `<state>/sessions/index.json`, the project catalog, and `binding.json` (with the one
     checkpoint list) + `calls.jsonl` in `<state>/sessions/<id>/`; reached through `SessionRecords`
@@ -189,9 +195,12 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   [recursive development skill](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/SKILL.md), [node.md](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/references/postgresql/node.md)):
   this repository is one LayerFS project with `node_modules` and `lib/`
   committed and `/.lww` = `%include .gitignore` (`.lww` listed in the clone's
-  `.git/info/exclude`). Install, build and test only on a macOS host mount:
-  esbuild's binary is platform-specific, so a `node_modules` from a Linux
-  Sandbox breaks on macOS and the reverse. Point `DSH_LAYERFS_CLI` at the
+  `.git/info/exclude`). Follow `develop-in-layerfs`'s rule 8 (owner, 2026-12-11):
+  read and edit with `layerfs file` calls and run commands with `workspace exec`
+  in a Docker Sandbox; a host mount only for git, the pull request, or a check
+  that needs macOS (esbuild's binary is platform-specific, so a `node_modules`
+  installed in a Linux Sandbox does not run on macOS and the reverse: keep the
+  macOS install for those checks). Point `DSH_LAYERFS_CLI` at the
   `bin/layerfs` of the LayerFS task Branch's build folder, with a private
   `DSH_LAYERFS_DEV_DIR` and port as for any side server.
 - A git worktree of this repo needs its own `node_modules` (`cp -cR ../dsh-layerfs/node_modules .`
@@ -212,13 +221,32 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 - `node scripts/build.mjs && npx tsc -p tsconfig.json && DSH_LAYERFS_CLI=<build>/bin/layerfs node --test test/*.test.mjs`
 - End to end with the keyless scripted model (`dev/fake-llm`): start the dev server with
   `DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs`, then
-  `node test/e2e-sessions.mjs` (project session, checkpoints, restore, branch, store,
-  persistence row, plain folder sessions, the LayerFS Projects group, the New Session
-  project control, panel UI; cleans up unless `--keep`).
-- Session store portability: a second server sharing the LayerFS home
+  `node test/e2e-sessions.mjs` (bind by use, `docs/specs/sessions-bind-by-use.md` §10: an
+  unused session is stock DSH, a refused call binds nothing, `"$DSH_LAYERFS_CLI"` writes on a
+  task Branch bind the project (project tabs, picker, Files), a second project listed second,
+  per-Branch checkpoint entries, restore to `<branch>.r1`, a subagent binds its root, DSH's
+  Chat fork and Branch at a checkpoint, the project's Storage side panel newest call first,
+  plain folder sessions; cleans up unless `--keep`), `node test/e2e-project-bindings.mjs`
+  (reads make no Sandbox, Workspace or Branch; a session keeps its project, Branches and
+  checkpoints through the project's removal and name reuse) and `node test/e2e-agent-env.mjs`
+  (every session's bash has `$DSH_LAYERFS_CLI`/`_SDK`/`_CALLER`/`_TAG`, the `layerfs:cli`
+  note, an SDK call tagged with the session binds its project, no LayerFS preset or
+  `dsh-layerfs` skill; needs an SDK in `.layerfs-sdk/` or `DSH_LAYERFS_SDK_DIR`).
+- `node test/e2e-trajectory.mjs` (same server): a session whose own `"$DSH_LAYERFS_CLI"`
+  calls fork and write a task Branch gets the LayerFS Trajectory (tool call → LayerFS calls →
+  version with its Branch, `+` chip, project tag, inspector, Only LayerFS writes, chip opens
+  History on that commit, a subagent's trajectory); a session with no LayerFS call keeps
+  DSH's stock one and no project tabs; one Trajectory tab either way; four widths.
+- Session store across two DSH servers: a second server sharing the LayerFS folder
   (`DSH_LAYERFS_DEV_DIR=$PWD/.dev-import DSH_LAYERFS_FOLDER=$PWD/.dev/layerfs ... --port 3096`),
-  then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs` (explicit
-  import, open by id alone through the persistence row, folder sessions never stored).
+  then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs`. The store
+  archives only legacy project sessions, so today it checks that a session bound by use is
+  NOT archived (no `dsh.session.*` Branch; the other server neither lists nor opens it),
+  that both servers read one call log, and that a folder session is never stored; the
+  import/continue/open-by-id parts are printed as SKIP until the owner decides on archiving.
+- `node test/e2e-crawl.mjs` (read-only crawl of every LayerFS page, tab, panel and dialog,
+  lfs-check before/after; seeds Store `e2ecrawl` and one session bound to two projects
+  itself on first run; `--sizes 1280x820 --schemes light` for one pass).
 - `node tools/cleanup-dev.mjs` removes leftover `e2e*`/`imp*` Stores through the host API.
 - After side verification passes, merge into the 3080 checkout and check it on 3080
   (see "Shared server on 3080"); that is the last step of every task.

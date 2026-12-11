@@ -72,20 +72,13 @@ export function apply(ctx: Context): void {
       const catalog = new SessionRecords(ctx).catalog
       if (!catalog) throw new Error('Project identity service is unavailable')
       // A read or project action checks the identity; it never claims an unclaimed project.
-      return catalog.assert(project, projectId, { claim: false })
+      return catalog.assert(project, projectId)
     },
     projectRemoving: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.closeProject(project) },
     projectRemoved: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.forgetProject(project) },
-    machinesStopped: async (machines) => { (ctx.get('layerfsSessions' as never) as any)?.machinesStopped(machines) },
-    sandboxClosed: async (name) => { (ctx.get('layerfsSessions' as never) as any)?.sandboxClosed(name) },
+    // A Sandbox an earlier build made for a conversation (`dsh-<id>`) still names it; its close retires it.
     sessionOf: (name) => sessionOfSandbox(name, (ctx.get('layerfsSessions' as never) as any)?.state?.read?.()?.sessions),
-    closeSessionSandbox: async (name) => {
-      const sessions = ctx.get('layerfsSessions' as never) as any
-      const owner = sessions && Object.values(sessions.state.read().sessions as Record<string, any>).find((b) => b.sandbox === name && b.state === 'bound')
-      if (!owner) return false
-      await sessions.close(owner.sessionId, 'user')
-      return true
-    },
+    closeSessionSandbox: async (name) => !!await (ctx.get('layerfsSessions' as never) as any)?.closeSessionSandbox?.(name),
     labelTags: async (commands) => {
       const out: Record<string, CallLabel> = {}
       for (const line of await label(ctx, commands.map(({ tag, caller }) => ({ tag, ...(caller ? { caller } : {}) }) as CallLine))) if (line.tag && line.dsh) out[line.tag] = line.dsh

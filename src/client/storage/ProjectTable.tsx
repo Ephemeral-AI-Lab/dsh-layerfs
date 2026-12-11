@@ -8,8 +8,8 @@
  * when it last committed; its
  * Commits; its Branches; and its size (on a Store's page with a thin bar for
  * its share of that Store). A row opens the project's Peek in the page's
- * right dock (ui/Peek.tsx): its figures, its sessions and its Workspaces, New
- * session and Export; ↑/↓ there move to the next row. The name opens the project.
+ * right dock (ui/Peek.tsx): its figures, its sessions (running first) and its Workspaces, and
+ * New session (a draft naming the project; it binds once its agent uses it) and Export; ↑/↓ there move to the next row. The name opens the project.
  * Sessions belong to the project; a Sandbox to none: the project's Workspaces
  * are the ones whose own record names it, in whichever Sandbox they are mounted.
  *
@@ -42,9 +42,11 @@ import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
 import { enc, type LayerfsApi } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
+import { StatusDot } from '../ui/StatusDot.tsx'
 import type { TabId } from './tabs.ts'
 import type { StorageKey, StorageT } from './locale.ts'
-import { useHostEvents } from './hooks.ts'
+import { useHostEvents, useNewSession, useRunningSessions } from './hooks.ts'
+import { newSessionPrompt, runningCount, sessionLook, sessionsRunningFirst } from './project-sessions.ts'
 import { StoreGlyph, refusalLabels } from './parts.tsx'
 import { Signal } from './Signal.tsx'
 import { JobLine, mountsOfProject, storeTrouble, troubleAction, type Place, type ProjectMount, type Trouble } from './HomeCards.tsx'
@@ -428,13 +430,13 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
   const mounts = r.mounts ?? []
   const tt = t as Translate
   const routed = useProjectSize(api, key, tick, !!r.sizeRoute)
-  const [sessionError, setSessionError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
-  const blockedSession = sessionsUnavailable(store) ? t('ovSessionBlocked') : undefined
   // drafts (an opened session with nothing sent) are not counted
   const local = r.sessions ? countedSessions(r.sessions) : null
   const lastSession = lastSessionOf(local)
-  const active = local?.filter((x) => x.executionState === 'active').length ?? 0
+  // agents running a turn now, as DSH's session catalog says (the Peek counts the same)
+  const isRunning = useRunningSessions(api)
+  const active = local ? runningCount(local, isRunning) : 0
   const running = mounts.filter((m) => sandboxRuns(m.sandbox)).length
   const line = p.last ? commitLine(p.last) : null
   const at = p.last?.time ?? null
@@ -538,10 +540,6 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
             {(close) => (
               <>
                 <MenuItemButton icon={<IconChevronRightOutlineRegular size={14} />} onSelect={() => { close(); openProject() }}>{t('ovOpen')}</MenuItemButton>
-                <MenuItemButton disabled={!!blockedSession} disabledReason={blockedSession} icon={<IconPlusOutlineRegular size={14} />} onSelect={() => {
-                  close(); setSessionError(null)
-                  void api.openProjectSession(key).catch((e: unknown) => setSessionError(String((e as Error)?.message ?? e)))
-                }}>{t('ptNewSession')}</MenuItemButton>
                 <MenuItemButton disabled={unread} icon={<IconDownloadOutlineRegular size={14} />} onSelect={() => { close(); setExporting(true) }}>{t('export_menu')}</MenuItemButton>
                 {onRemove ? (
                   <MenuItemButton separatorBefore danger icon={<IconTrashOutlineRegular size={14} />} onSelect={() => { close(); onRemove(store.name, p.name) }}>
@@ -553,7 +551,6 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
           </MoreMenu>
         </span>
       </div>
-      {sessionError && <p role="alert" className={css.error}>{sessionError}</p>}
       {exporting ? (
         <ExportDialog api={api} t={tt} project={key} onClose={() => setExporting(false)} />
       ) : null}
@@ -620,7 +617,7 @@ const PEEK_ROWS = 5
 /**
  * A project's Peek (ui/Peek.tsx): its state, its figures as tiles (Commits,
  * Branches, Size, Updated), its sessions (this DSH's own and those only in
- * the Store, newest first; each opens) and its Workspaces (each opens in its Sandbox), then
+ * the Store, running first, then by their latest call on it; each opens) and its Workspaces (each opens in its Sandbox), then
  * New session, Export and Open →. A Store that is broken or blocked lists
  * its sessions but neither opens nor starts one (owner Q-R3).
  */
@@ -640,12 +637,15 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
   // a draft (opened, nothing sent) is not one of its sessions here either: the row and the Peek count the same
   const read = useProjectSessions(api, key, true, undefined, r.sessions ?? undefined)
   const { loading, error } = read
-  const sessions = useMemo(() => countedSessions(read.sessions), [read.sessions])
+  // running first, then by the latest call on this project (the Sessions tab orders the same)
+  const isRunning = useRunningSessions(api)
+  const sessions = useMemo(() => sessionsRunningFirst(countedSessions(read.sessions), isRunning), [read.sessions, isRunning])
   const down = sessionsUnavailable(store)
   const [failed, setFailed] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  const fresh = useNewSession(api)
   const running = mounts.filter((m) => sandboxRuns(m.sandbox)).length
-  const peekActive = sessions.filter((x) => x.local && x.executionState === 'active').length
+  const peekActive = runningCount(sessions, isRunning)
   const lastSession = lastSessionOf(r.sessions)
   const at = p.last?.time ?? null
   const updated = lastSession !== null && (at === null || lastSession >= at) ? lastSession : at ?? p.created ?? null
@@ -653,15 +653,12 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
     setFailed(null)
     void api.op('sessions.open', { sessionId, project: key }).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
   }
-  const create = () => {
-    setFailed(null)
-    void api.openProjectSession(key).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
+
+  // the shared state words (project-sessions.ts); an idle session shows only its time here
+  const sessionState = (x: ProjectSession): { words: string | null, tone: 'success' | 'warning' | undefined } => {
+    const look = sessionLook(x, isRunning)
+    return { words: look.kind === 'idle' ? null : t(look.words), tone: look.tone }
   }
-  const sessionState = (x: ProjectSession): { words: string | null, tone: 'success' | 'warning' | undefined } =>
-    !x.local ? { words: t('ptInStore'), tone: undefined }
-      : x.executionState === 'active' ? { words: t('ptActive'), tone: 'success' }
-        : x.executionState === 'interrupted' ? { words: t('ptInterrupted'), tone: 'warning' }
-          : { words: null, tone: undefined }
   const shownSessions = sessions.slice(0, PEEK_ROWS)
   const shownMounts = mounts.slice(0, PEEK_ROWS)
   const [machine, ...moreMachines] = r.machines ?? []
@@ -676,7 +673,9 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
       sub={<><StoreGlyph kind={store.kind} size={12} /><span>{store.name}</span>{machine ? <span>· {machine.label}</span> : null}</>}
       actions={(
         <>
-          <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} disabled={down} title={down ? t('ovSessionBlocked') : undefined} onClick={create}>{t('ptNewSession')}</Button>
+          {/* an ordinary DSH session with a draft naming the project: nothing is sent or bound until the person sends it */}
+          <Button variant="outline" size="sm" data-new-session={key} icon={fresh.busy ? <StatusDot state="ongoing" size={13} /> : <IconPlusOutlineRegular size={13} />} disabled={down || fresh.busy}
+            title={down ? t('ovSessionBlocked') : t('sessionsNewTitle')} onClick={() => fresh.start(newSessionPrompt(key, t))}>{t('sessionsNew')}</Button>
           <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={13} />} disabled={unread} onClick={() => setExporting(true)}>{t('export_menu')}</Button>
         </>
       )}
@@ -688,7 +687,7 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
         { label: t('ptFiles'), value: unread ? '—' : filesNumber(p.files) ?? '—' },
         { label: t('spColSize'), value: sizeText ?? '—', title: t('ovSizeFilesTitle') },
       ]} />
-      {failed ? <PeekNote tone="danger">{failed}</PeekNote> : null}
+      {failed ?? fresh.failed ? <PeekNote tone="danger">{failed ?? fresh.failed}</PeekNote> : null}
       <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>
         <PeekFacts items={[
           { label: t('ptStore'), icon: <StoreGlyph kind={store.kind} size={13} />, value: store.name, aside: store.kind === 'postgresql' ? t('postgresql') : t('sqlite'), title: store.name, onClick: () => onOpen(`store:${store.name}`) },
@@ -712,7 +711,6 @@ function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onC
         </PeekSection>
       ) : null}
       <PeekSection title={t('ptSessions')} count={sessions.length || (loading || error ? null : 0)} data={{ 'data-peek-list': 'sessions' }}
-        action={<PeekLink icon={<IconPlusOutlineRegular size={11} />} disabled={down} title={down ? t('ovSessionBlocked') : undefined} onClick={create}>{t('pkNew')}</PeekLink>}
         empty={loading ? t('ptReadingSessions') : error ? t('ptSessionsUnread') : t('ptNoSessions')}
         more={sessions.length > PEEK_ROWS ? <PeekLink onClick={openProject}>{t('pkMore', { n: sessions.length - PEEK_ROWS })}</PeekLink> : null}>
         {shownSessions.length ? (

@@ -57,7 +57,10 @@ function fakeCtx() {
 async function viewsOf() {
   const { ctx, registrations } = fakeCtx()
   M.registerViews(ctx, {
-    op: async (op) => (op === 'sessions.places' ? { places: { 'session-1': { project: 'proj' } } } : {}),
+    // a session with one bound project (docs/specs/sessions-bind-by-use.md)
+    op: async (op, args) => (op === 'session.projects'
+      ? { sessionId: args.sessionId, projects: [{ project: 'st/proj', branches: ['dsh/session-1'], first: 'dsh/session-1', at: 'x', mentioned: false, writes: 1 }] }
+      : {}),
     onEvent: () => () => {},
   }, MACHINES)
   // The presence header reports the conversation on screen; after the mode settles

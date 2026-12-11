@@ -1,58 +1,50 @@
 /**
- * Sessions area: project-owned conversations use LayerFS files and the selected
- * local folder as scratch; normal workspace sessions run as stock DSH. Session
- * binding, trajectory checkpoints and the LayerFS session store, wired to
- * DSH's agent lifecycle.
+ * Sessions area: every conversation is an ordinary DSH session (its workspace,
+ * its preset, DSH's own tools), bound to the LayerFS projects its own calls use
+ * (docs/specs/sessions-bind-by-use.md). Receipts, binding by use, trajectory
+ * checkpoints and the LayerFS session store, wired to DSH's agent lifecycle.
  *
- *   agent/created        hydrate local ownership and select the project preset;
- *                        opening a conversation never activates its workspace
- *                        (folder sessions retain stock DSH behavior)
- *   agent/pre-step       a bound session's step runs only in its mounted Workspace:
- *                        re-bind a failed/closed binding, else fail the turn
- *   tools/execute        the Workspace must still be bound; never re-binds mid-turn
- *   (timer)              Store health poll: deactivate conversations whose Store is gone
- *   agent/turn-stopping  checkpoint the turn (awaited before `turn/end`)
+ *   tools/execute        every session: trace the call; its LayerFS call log lines become
+ *                        receipts, and a completed call binds its project to the root session
  *   session/event        `turn/end`: complete the checkpoint, schedule the store mirror
- *   agent/disposed       mirror now; close the Sandbox after `idleMinutes`
+ *   agent/turn-stopping  checkpoint the Branches the turn wrote (awaited before `turn/end`)
+ *   agent/disposed       collect late receipts; mirror now
+ *   (timer)              Store health, read only: `session.projects` shows `unreachable`
  *
  * Operations (the `layerfs` Remote):
- *   sessions.checkPlacement {project, projectId?, machine?}  read-only: would placing a new session there pass?
- *   sessions.choose {sessionId, project|null, machine?}  place the session in a LayerFS project (or clear it);
- *                    `machine`: where a PostgreSQL project's Sandbox runs (else placement.ts's default);
- *                                              it stays in whichever workspace it was selected in
- *   sessions.places {sessionIds}        the project of each of up to 200 sessions, in one read-only batch (ownership store)
+ *   session.projects {sessionId}       the root session's rows of the bindings table, newest call first, each
+ *                    `bound` or `removed` (gone, or its name names another project now)
  *   sessions.prepareScratch             the Scratch workspace (a plain folder workspace)
- *   sessions.list {project}             local bindings + sessions stored in the project (imports missing ones)
- *   sessions.pruneNeverStarted {dryRun?, project?, current?, exclude?}  delete conversations that never started (dry run unless dryRun:false);
- *                                              refuses dryRun:false when the host cannot name DSH's archive set (`archiveKnown:false`)
+ *   sessions.list {project}             sessions bound to the live project (table rows of its creation time) + sessions stored in it
+ *   sessions.pruneNeverStarted {dryRun?, project?, current?, exclude?}  delete project conversations an earlier build left
+ *                    that never started (dry run unless dryRun:false)
  *   sessions.open {sessionId, project?, workspaceId?} open a session, importing it from the project if missing locally
- *   sessions.close {sessionId}          save and close its Sandbox
- *   sessions.forget {sessionId}         close and forget the binding; preserve scratch and history
- *   session.state {sessionId, observe?, debug?} binding, checkpoints, Workspace status, store progress (observe: no interrupt or save)
- *   sessions.availability               poll Store health now (deactivating as needed); last health per Store
- *   session.place {sessionId}           the project a live session works in (New Session control)
- *   session.trajectory {sessionId, since?, before?}  the Trajectory tab's records, LayerFS calls and checkpoints by turn;
- *                    `since` answers `unchanged` when nothing moved, `before` reads the older page
- *   session.annotations {sessionId}     a session's sidecar metadata (title, checkpoints, receipt counter,
- *                    archive) without its receipts array
- *   session.receipts {sessionId, from?, limit?}  a page of the session's receipts (`from` is a retained
- *                    index, negative counts back from the newest; `limit` defaults to and is capped at 1000)
- *   session.trajectory.record {sessionId, seq} one trajectory record in full (NotFound when not in the loaded log)
- *   session.trajectory.prompt-diff {sessionId, seq} a record's system/tools line diff (NotFound when it has none)
- *   checkpoints.create {sessionId, message?}
- *   checkpoints.diff {sessionId, from, to}
- *   checkpoints.restore {sessionId, commit}
+ *   session.state {sessionId}           the default project (binding), every row, checkpoints, store progress
+ *   sessions.availability               read Store health now; last health per Store
+ *   session.trajectory {sessionId, since?, before?}  the Trajectory tab's records, LayerFS calls and checkpoints by turn
+ *   session.annotations {sessionId}     a session's sidecar metadata without its receipts array
+ *   session.receipts {sessionId, from?, limit?}  a page of the session's receipts
+ *   session.trajectory.record {sessionId, seq} / session.trajectory.prompt-diff {sessionId, seq}
+ *   checkpoints.create {sessionId, message?}   record each bound project's newest Branch head now
+ *   checkpoints.diff {sessionId, from, to, project?}
+ *   checkpoints.restore {sessionId, commit, all?}  fork `<branch>.r<n>` at the entry whose head is `commit`
  *   checkpoints.branch {sessionId, commit, turn}
  */
-import { projectContext, sessionSandboxName } from './prompt.ts'
 import type { Context } from '@deepseek-ai/cordis'
+
+/** What every session is told about LayerFS (sessions-bind-by-use.md §6). */
+export const LAYERFS_NOTE = [
+  '## LayerFS',
+  'Projects named `<store>/<project>` live in LayerFS, not in this folder. Run LayerFS as `"$DSH_LAYERFS_CLI"` in bash (or import `$DSH_LAYERFS_SDK`), never a bare `layerfs`, and keep `DSH_LAYERFS_CALLER` and `DSH_LAYERFS_TAG` as they are: those calls are what bind a project to this conversation.',
+  'Before working in a LayerFS project, read LayerFS\'s skill `develop-in-layerfs` (its `references/cli.md` lists the calls): edit with `file` calls and run commands with `workspace exec` in a Sandbox; this folder and your own tools are for notes and throwaway output.',
+].join('\n')
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CliError, pageRead, pages } from '../layerfs/cli.ts'
 import { touches } from '../layerfs/changes.ts'
 import { readOutput } from '../layerfs/call-output.ts'
-import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, receiptMetaOf, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
+import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
 import { callerFor } from '../layerfs/caller.ts'
 import { callsSince } from '../logs/source.ts'
 import { parseDshCaller, receiptOfTag, stepOfTag } from '../../shared/logs.ts'
@@ -84,24 +76,11 @@ const need = (args: any, key: string): string => {
 }
 
 /**
- * `<state>/bin/layerfs`: the `layerfs` command agents get in bash. A thin wrapper
- * that exports this plugin's LayerFS home (and bundle) and execs the pinned
- * CLI — model shell calls get a scrubbed environment, so the home cannot come
- * from the host process's own env. Rewritten when the pin changes.
- */
-function agentCli(ctx: Context): string | null {
-  return ctx.layerfs.agentCli()
-}
-
-/**
- * How often Store health is polled while a project conversation is active. A
- * Store changed through any client of this home (LayerFS's call log, changes.ts)
- * is checked at once; this catches what no call shows.
+ * How often Store health is read while a session bound to a project was used
+ * recently. A Store changed through any client of this home (LayerFS's call
+ * log, changes.ts) is checked at once; this catches what no call shows.
  */
 const AVAILABILITY_POLL_MS = 60_000
-
-/** The most session ids one `sessions.places` batch accepts. */
-const PLACES_MAX = 200
 
 /** The most receipts one `session.receipts` page returns; the default too. */
 const RECEIPTS_PAGE_MAX = 1000
@@ -138,6 +117,14 @@ function sidecarIdentity(path: string): string | undefined {
     const s = statSync(join(dirname(path), 'layerfs', 'binding.json'), { bigint: true })
     return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
   } catch { return undefined }
+}
+
+/** The identity of LayerFS's call log (`<home>/trace/calls.jsonl`): a tool call that left it unchanged made no LayerFS call. */
+function callLogMark(home: string): string {
+  try {
+    const s = statSync(join(home, 'trace', 'calls.jsonl'))
+    return `${s.ino}:${s.size}:${s.mtimeMs}`
+  } catch { return '' }
 }
 
 const turnOf = (session: any): number | undefined => {
@@ -183,6 +170,8 @@ export function apply(ctx: Context): void {
     const sessions = ctx.layerfsSessions
     /** Project-session records by id (stateless; resolves its backing store per call). */
     const sessionRecords = new SessionRecords(ctx)
+    // The bindings table takes over what earlier builds left (their projects.json files, legacy sessions) once per start.
+    void sessions.ready()
     /*
      * Project-session records (ownership, sidecar, receipts, binding events,
      * identity) go through `sessionRecords` (`./records.ts`), keyed by session
@@ -210,10 +199,12 @@ export function apply(ctx: Context): void {
      * (a subagent's compound caller names the subagent), and the tag's last
      * part is the receipt id; receipts are deduped by that id.
      */
-    type ToolCall = { identity: TraceIdentity, since: number }
+    type ToolCall = { identity: TraceIdentity, since: number, mark: string }
     const turnCalls = new Map<string, ToolCall[]>()
-    const collect = async (sessionId: string, calls: readonly ToolCall[]): Promise<void> => {
+    const collect = async (sessionId: string, calls: readonly ToolCall[], force = false): Promise<void> => {
       if (!calls.length) return
+      // A tool call that left LayerFS's call log as it was made no LayerFS call: no `home log` read.
+      if (!force && calls.every((c) => c.mark && c.mark === callLogMark(ctx.layerfs.home))) return
       const since = Math.min(...calls.map((c) => c.since)) - 1000
       const prefixes = [...new Set(calls.map((c) => c.identity.toolCallId).filter((id): id is string => typeof id === 'string' && !!id))]
       if (!prefixes.length) return
@@ -233,28 +224,28 @@ export function apply(ctx: Context): void {
         const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(ctx.layerfs.outputs, line.tag), line.argv.includes('--stream'), line.outcome === 'ok') : undefined
         // Nor `fast_forward`: a merge's stored answer tells a new merge Commit from a moved pointer.
         const fastForward = line.argv[0] === 'branch' && line.argv[1] === 'merge' && normalizeKind(line.kind ?? '') === 'merged' && line.tag ? fastForwardOfOutput(readOutput(ctx.layerfs.outputs, line.tag)) : undefined
-        await record(receiptFromLine(line, call.identity, receiptId, exit, fastForward))
+        const receipt = receiptFromLine(line, call.identity, receiptId, exit, fastForward)
+        await record(receipt)
+        // The agent's own call (its tagged line): it binds its project to the root session.
+        await sessions.noteCall(receipt).catch((e) => ctx.logger('layerfs').warn('bind by use: %s', String(e)))
       }
     }
     const settle = async (sessionId: string): Promise<void> => {
       const calls = turnCalls.get(sessionId) ?? []
       turnCalls.delete(sessionId)
-      await collect(sessionId, calls).catch((e) => ctx.logger('layerfs').warn('collect invocations: %s', String(e)))
+      // Background calls may still be writing: read the log for every call of the turn once.
+      await collect(sessionId, calls, true).catch((e) => ctx.logger('layerfs').warn('collect invocations: %s', String(e)))
     }
+    // Every session's tool calls are traced: an agent's LayerFS calls through
+    // `$DSH_LAYERFS_CLI` / `$DSH_LAYERFS_SDK` carry its caller and the tool call
+    // id, and their call log lines become its receipts (and its bindings).
     ctx.on('tools/execute' as any, async (execution: any, next: () => Promise<any>) => {
       const agent = execution.agent
       if (!agent) return next()
       const id = String(agent.id)
-      const place = sessions.placeOfId(id)
-      if (!place?.project) return next()
-      // A tool call never re-activates: access returning mid-turn waits for a new message.
-      await sessions.ensureBound(agent, { rebind: false })
-      const own = sessions.binding(id)
-      const root = own?.kind === 'shared' && own.parent ? own.parent : id
-      let binding = own
-      if (binding?.kind === 'shared' && binding.parent) binding = sessions.binding(binding.parent)
-      const identity: TraceIdentity = { origin: 'tool', sessionId: id, project: place.project, workspace: binding?.ws, turn: turnOf(agent.session), toolCallId: execution.callId, caller: callerFor(id, root) }
-      const call: ToolCall = { identity, since: Date.now() }
+      const root = sessions.rootOf(id)
+      const identity: TraceIdentity = { origin: 'tool', sessionId: id, project: '', turn: turnOf(agent.session), toolCallId: execution.callId, caller: callerFor(id, root) }
+      const call: ToolCall = { identity, since: Date.now(), mark: callLogMark(ctx.layerfs.home) }
       const calls = turnCalls.get(id) ?? []
       calls.push(call)
       turnCalls.set(id, calls)
@@ -271,14 +262,17 @@ export function apply(ctx: Context): void {
     ctx.effect(() => {
       const timer = setTimeout(() => {
         void store.syncAll().then(async () => {
-          await sessions.recoverMembership(sessionRecords.ownedSessionIds())
+          // Project sessions an earlier build took out of DSH's workspace list come back (§9).
+          const legacy = [...Object.keys(sessions.state.read().sessions), ...sessionRecords.ownedSessionIds()]
+          const back = await sessions.unhide(legacy)
+          if (back.length) ctx.logger('layerfs').info('%d project sessions listed in their workspaces again', back.length)
         }).catch((e) => ctx.logger('layerfs').warn('session recovery: %s', String(e)))
       }, 1500)
       return () => clearTimeout(timer)
     }, 'dsh-layerfs: session store sync')
-    // LayerFS has no change events: poll Store health while any project
-    // conversation is active (or waits to clear an availability error), and
-    // deactivate those whose Store became unavailable. Read-only; starts nothing.
+    // LayerFS has no change events: read Store health while a session bound to a
+    // project was used recently. Read only: it stops and starts nothing, and no
+    // turn waits on it (`session.projects` shows `unreachable`).
     ctx.effect(() => {
       const timer = setInterval(() => {
         if (sessions.watchesAvailability()) void sessions.refreshAvailability().catch((e) => ctx.logger('layerfs').warn('availability: %s', String(e?.message ?? e)))
@@ -287,66 +281,50 @@ export function apply(ctx: Context): void {
       const off = ctx.layerfs.changes.on((change) => {
         if (touches(change, ['store', 'machine']) && sessions.watchesAvailability()) void sessions.refreshAvailability().catch((e) => ctx.logger('layerfs').warn('availability: %s', String(e?.message ?? e)))
       })
-      return () => { clearInterval(timer); off() }
+      return () => { clearInterval(timer); off(); sessions.disposeEvents() }
     }, 'dsh-layerfs: store availability')
-    // Branches written through any client: the catalog reads identity Branches of those projects again
+    // Branches written through any client: the catalog reads identity Branches of those projects again;
+    // a project or Store changed: the names and creation times bindings compare with are listed again
     ctx.effect(() => ctx.layerfs.changes.on((change) => {
       if (touches(change, ['branch', 'project'])) sessionRecords.catalog?.changed(change.unknown ? null : change.projects)
+      if (touches(change, ['project', 'store'])) sessionRecords.catalog?.forgetLive()
     }), 'dsh-layerfs: catalog follows LayerFS changes')
-    const idle = new Map<string, NodeJS.Timeout>()
-    ctx.effect(() => () => { for (const t of idle.values()) clearTimeout(t); idle.clear() }, 'dsh-layerfs: idle timers')
     // The calls an agent's shell cannot make in its command sandbox (they take the home lock):
     // the managed CLI hands them here, checked against the session its tag names (layerfs/broker.ts).
     ctx.effect(() => {
       const broker = new Broker({
         dir: ctx.layerfs.brokerDir,
         target: () => ctx.layerfs.brokerTarget(),
-        session: (id) => {
-          let b = sessions.binding(id)
-          if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
-          return b && b.state === 'bound' && b.project ? { owner: b.sessionId, project: b.project } : null
-        },
+        // Any session: what it creates belongs to its root, and it may mount any project it names.
+        session: (id) => (id ? { owner: sessions.rootOf(id) } : null),
         warn: (message) => ctx.logger('layerfs').warn(message),
       })
       try { broker.start() } catch (error) { ctx.logger('layerfs').warn('broker: %s', String(error)) }
       return () => broker.stop()
     }, 'dsh-layerfs: host broker')
 
-    ctx.on('agent/created', async ({ agent, source }: any) => {
-      clearTimeout(idle.get(String(agent.id)))
-      await sessions.bindAgent(agent, String(source?.kind ?? source ?? 'create'))
+    ctx.on('agent/created', async ({ agent }: any) => {
+      const header = agent?.session?.header
+      if (header?.origin === 'subagent' && typeof header.parentSession === 'string' && header.parentSession) sessions.noteParent(String(agent.id), header.parentSession)
+      // A DSH fork of a bound session starts bound to its source's projects.
+      else if (header?.isSeeded) await sessions.adoptFork(agent).catch((e) => ctx.logger('layerfs').warn('fork %s: %s', String(agent.id), String(e?.message ?? e)))
       return undefined
-    })
-
-    // A project session runs `layerfs` and only it does: a pick from the New
-    // Session row's preset chip that puts a blank session on the wrong side of
-    // that rule is moved back (DSH offers no per-session roster filter). A placed
-    // draft that DSH reuses for a plain New Session (under its default preset)
-    // leaves its project instead (presetChanged).
-    ctx.on('agent-preset/selected' as any, (sessionId: any, preset: string) => {
-      const agent = (ctx.get('agents' as never) as any)?.get?.(sessionId)
-      if (agent) queueMicrotask(() => { void (preset === 'layerfs' ? sessions.enforceFolderPreset(agent) : sessions.presetChanged(agent)).catch(() => {}) })
-    })
-
-    ctx.on('agent/pre-step', async (payload: any, next: () => Promise<any>) => {
-      clearTimeout(idle.get(String(payload.agent.id)))
-      await sessions.ensureBound(payload.agent)
-      return next()
     })
 
     ctx.on('agent/turn-stopping', async ({ agent, turn }: any) => {
       // Calls still running when their tool call returned (background shells).
-      await settle(String(agent.id))
-      if (ctx.layerfs.checkpoints === 'off') return
       const id = String(agent.id)
-      const b = sessions.binding(id)
-      if (!b || b.kind !== 'project') return
-      await sessions.lane(id, () => sessions.checkpoint(id, 'turn', Number(turn), `dsh turn ${turn}`))
+      await settle(id)
+      if (ctx.layerfs.checkpoints === 'off') return
+      // A subagent's writes are its root's: the root's turn records them.
+      if (agent?.session?.header?.origin === 'subagent' || sessions.rootOf(id) !== id) return
+      await sessions.lane(id, () => sessions.checkpointTurn(id, Number(turn)))
+        .catch((e) => ctx.logger('layerfs').warn('checkpoint %s: %s', id, String(e?.message ?? e)))
     })
 
     ctx.on('session/event', (session: any, event: any) => {
-      if (event?.type !== 'turn/end') return
       const id = String(session.id)
+      if (event?.type !== 'turn/end') return
       sessions.markTurnEnd(id, Number(event.data?.turn), Number(event.seq))
       store.schedule(id)
     })
@@ -355,75 +333,48 @@ export function apply(ctx: Context): void {
       const id = String(agent.id)
       void settle(id)
       store.schedule(id, 0)
-      const minutes = ctx.layerfs.idleMinutes
-      const b = sessions.binding(id)
-      if (!minutes || b?.kind !== 'project' || b.state !== 'bound') return
-      clearTimeout(idle.get(id))
-      idle.set(id, setTimeout(() => {
-        idle.delete(id)
-        void sessions.close(id, 'idle').catch((error) => ctx.logger('layerfs').warn('idle close %s: %s', id, error?.message ?? error))
-      }, minutes * 60_000))
     })
 
-    // The LayerFS CLI and the session's execution coordinates reach bash
-    // through the managed DSH_* namespace (remote-bound sessions drive their
-    // project files through `$DSH_LAYERFS_CLI`).
+    // Every session's bash calls get the LayerFS CLI, SDK, caller and tag, bound
+    // or not (§6). DSH does not show these descriptions to the model (the shell
+    // tools own their prompts); they document the managed namespace.
     ctx.inject(['shellEnv' as never], (scope) => {
       const dispose = (scope as any).shellEnv.register({
         name: 'layerfs',
         variables: {
-          DSH_LAYERFS_CLI: { description: 'The pinned LayerFS CLI for this session\'s project (already bound to this app\'s LayerFS home)' },
-          DSH_LAYERFS_PROJECT: { description: 'The LayerFS project this session works in' },
-          DSH_LAYERFS_MACHINE: { description: 'The machine the project runs on (its Store\'s, or the one the session was placed on): where a Sandbox you create for commands goes' },
-          DSH_LAYERFS_BRANCH: { description: 'The session Branch (`dsh.<id>[.rN]`): this conversation\'s saved history; it changes after a restore' },
-          DSH_LAYERFS_SANDBOX: { description: 'This conversation\'s Sandbox for commands (`run-<id>`): created on first use, reused every turn, shared with subagents' },
-          DSH_LAYERFS_CALLER: { description: 'The caller managed LayerFS commands record; preserve unchanged' },
-          DSH_LAYERFS_TAG: { description: 'The tool call id managed LayerFS commands use as their log-tag step; preserve unchanged' },
-          DSH_LAYERFS_SDK: { description: 'File URL of the LayerFS Node SDK (`@layerfs/node`) bound to this app\'s LayerFS home: `const { default: layerfs } = await import(process.env.DSH_LAYERFS_SDK)`' },
+          DSH_LAYERFS_CLI: { description: 'The LayerFS CLI bound to this app\'s LayerFS home. Run LayerFS as "$DSH_LAYERFS_CLI" (or import $DSH_LAYERFS_SDK), never a bare `layerfs`. How to work in LayerFS: LayerFS\'s skill `develop-in-layerfs` (its `references/cli.md` for the calls)' },
+          DSH_LAYERFS_SDK: { description: 'File URL of the LayerFS Node SDK (`@layerfs/node`), bound to this app\'s LayerFS home: `const { default: layerfs } = await import(process.env.DSH_LAYERFS_SDK)`. Use it or "$DSH_LAYERFS_CLI", never a bare `layerfs`' },
+          DSH_LAYERFS_CALLER: { description: 'The caller LayerFS records for this conversation\'s calls; keep it unchanged' },
+          DSH_LAYERFS_TAG: { description: 'The tool call id LayerFS calls use as their log-tag step; keep it unchanged' },
         },
         resolve: (execution: any) => {
           const agent = execution?.agent
           if (!agent) return {}
           const id = String(agent.id)
-          const own = sessions.binding(id)
-          const root = own?.kind === 'shared' && own.parent ? own.parent : id
-          let b = own
-          if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
-          if (!b || b.state !== 'bound') return {}
-          const cli = agentCli(ctx)
+          const cli = ctx.layerfs.agentCli()
           if (!cli) return {}
           const sdk = ctx.layerfs.agentSdk()
           const step = typeof execution.callId === 'string' && execution.callId && Buffer.byteLength(execution.callId, 'utf8') <= 128 ? execution.callId : undefined
           return {
             DSH_LAYERFS_CLI: cli,
             ...(sdk ? { DSH_LAYERFS_SDK: pathToFileURL(sdk).href } : {}),
-            DSH_LAYERFS_CALLER: callerFor(id, root),
+            DSH_LAYERFS_CALLER: callerFor(id, sessions.rootOf(id)),
             ...(step ? { DSH_LAYERFS_TAG: step } : {}),
-            ...(b.project ? { DSH_LAYERFS_PROJECT: b.project } : {}),
-            ...(b.machine ? { DSH_LAYERFS_MACHINE: b.machine } : {}),
-            ...(b.branch ? { DSH_LAYERFS_BRANCH: b.branch } : {}),
-            DSH_LAYERFS_SANDBOX: sessionSandboxName(b.sessionId),
           }
         },
       })
       ctx.effect(() => () => dispose(), 'dsh-layerfs: shell env')
     })
 
-    // What the agent is told about its LayerFS Workspace and scratch folder.
+    // The one dsh rule the model must see (DSH shows no shellEnv descriptions):
+    // a short system-prompt note in every session while a CLI is pinned.
     ctx.inject(['systemPrompt'], (scope) => {
       const sp = scope.systemPrompt as any
       sp.context({
-        name: 'layerfs:workspace',
+        name: 'layerfs:cli',
         order: sp.getContextOrder('WORKING_DIRECTORY'),
         interpolate: false,
-        text: (context: any) => {
-          const id = context.agent?.id
-          if (!id) return ''
-          let b = sessions.binding(String(id))
-          if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
-          if (!b) return ''
-          return projectContext({ ...b, sandbox: sessionSandboxName(b.sessionId) }, { checkpoints: ctx.layerfs.checkpoints === 'turn', subagent: String(id) !== b.sessionId })
-        },
+        text: () => ctx.layerfs.agentCli() ? LAYERFS_NOTE : '',
       })
     })
 
@@ -501,8 +452,7 @@ export function apply(ctx: Context): void {
       // poll, and a long session's receipts are large (the unchanged check must
       // not re-parse them). Only the trajectory path shares the parsed value.
       const sidecar = await records.readSidecar(id, { cached: true }).catch(() => undefined)
-      let binding = sessions.binding(id)
-      if (binding?.kind === 'shared' && binding.parent) binding = sessions.binding(binding.parent) ?? binding
+      const bound = await sessions.defaultProject(id, { cached: true })
       const local = sessions.checkpoints(id)
       let events: any[] | undefined
       let window: TrajectoryWindowInput | undefined
@@ -542,8 +492,8 @@ export function apply(ctx: Context): void {
       }
       return {
         sessionId: id,
-        project: binding?.project ?? records.ownerOf(id)?.project ?? null,
-        branch: binding?.branch ?? (typeof sidecar?.codeBranch === 'string' ? sidecar.codeBranch : null),
+        project: bound?.project ?? null,
+        branch: bound?.branch ?? null,
         ...(events ? { events } : {}),
         ...(window ? { window } : {}),
         invocations: invocations ?? [],
@@ -599,8 +549,9 @@ export function apply(ctx: Context): void {
         const persistence = localPersistence(ctx)
         const state = sessions.state.read()
         const rows = new Map<string, { project: string, projectId?: string, lastActivity: number, newestSession: number, sessionIds: string[] }>()
-        const add = (id: string, project: string | undefined, at: number, created = at, projectId = records.projectIdOf(id) as string | undefined) => {
+        const add = (id: string, project: string | undefined, at: number, created = at, recorded = records.projectIdOf(id) as string | undefined) => {
           if (!project) return
+          const projectId = recorded || undefined
           const key = projectId ?? project
           const row = rows.get(key) ?? { project, ...(projectId ? { projectId } : {}), lastActivity: 0, newestSession: 0, sessionIds: [] }
           if (!row.sessionIds.includes(id)) row.sessionIds.push(id)
@@ -647,32 +598,20 @@ export function apply(ctx: Context): void {
           // save's new `updatedAt` orders the rows on the very next read.
           add(b.sessionId, b.project, b.updatedAt ?? b.createdAt, b.createdAt)
         }
-        for (const [id, pending] of Object.entries(state.pending)) {
-          if (seen.has(id)) continue
-          seen.add(id)
-          const fact = await factsOf(id, pending.project)
-          if (fact) add(id, fact.project, fact.lastActivity, fact.created, fact.projectId)
+        // Sessions bound by use: each project they are bound to (rows not fixed as removed; no LayerFS call), by its latest call.
+        await sessions.ready()
+        for (const row of sessions.table.rows()) {
+          if (seen.has(row.session) || row.removed) continue
+          const at = Date.parse(row.last) || 0
+          add(row.session, row.project, at, at, '')
         }
+        for (const row of sessions.table.rows()) seen.add(row.session)
         for (const id of records.ownedSessionIds() ?? []) {
           if (seen.has(id)) continue
           const fact = await factsOf(id, records.ownerOf(id)?.project)
           if (fact) add(id, fact.project, fact.lastActivity, fact.created, fact.projectId)
         }
         return { projects: [...rows.values()].sort((a, b) => b.lastActivity - a.lastActivity) }
-      },
-      // A new conversation's placement, checked before the client creates its blank session.
-      'sessions.checkPlacement': async (args: any) => {
-        const projectId = typeof args?.projectId === 'string' && args.projectId ? args.projectId : undefined
-        const machine = typeof args?.machine === 'string' && args.machine ? args.machine : undefined
-        return await sessions.checkPlacement(need(args, 'project'), projectId, machine)
-      },
-      'sessions.choose': async (args: any) => {
-        const sessionId = need(args, 'sessionId')
-        const project = typeof args?.project === 'string' && args.project ? args.project : null
-        const machine = typeof args?.machine === 'string' && args.machine ? args.machine : undefined
-        await sessions.choose(sessionId, project, args?.projectId, machine)
-        if (project) void store.sync(project).catch(() => {})
-        return { sessionId, project }
       },
       'sessions.prepareScratch': async (args: any) => {
         const out = await sessions.ensureScratchWorkspace()
@@ -689,7 +628,7 @@ export function apply(ctx: Context): void {
         let liveId = projectId
         let identityError: unknown
         if (projectId && !args?.localOnly) {
-          liveId = await records.catalog!.assert(project, projectId, { claim: false })
+          liveId = await records.catalog!.assert(project, projectId)
             .then((row: any) => row.projectId as string, (error: unknown) => { identityError = error; return projectId })
         }
         const unclaimed = !!liveId?.startsWith(UNCLAIMED)
@@ -780,12 +719,17 @@ export function apply(ctx: Context): void {
             updatedAt: b.updatedAt, stored: !!state.mirror[b.sessionId] && !state.mirror[b.sessionId].error,
           })
         }
-        for (const [id, pending] of Object.entries(state.pending)) {
-          if (pending.project !== project || rows.has(id) || !belongs(id)) continue
-          const snap = await timed('stat', () => snapshotOf(id))
-          if (!snap) continue
-          const sidecar = await timed('sidecar', () => sidecarOf(id).catch(() => undefined))
-          rows.set(id, { sessionId: id, title: await timed('title', () => titleOf(id, sidecar)), state: 'pending', local: true, checkpoints: 0, updatedAt: snap.header.createdAt, stored: false })
+        // Sessions bound to the live project by use: the table's rows of its name whose creation time is the live one's.
+        for (const entry of await timed('bindings', () => sessions.sessionsOf(project, { cached: !!args?.localOnly }))) {
+          const id = entry.session
+          if (rows.has(id)) continue
+          const snap = await timed('stat', () => snapshotOf(id).catch(() => undefined))
+          if (!snap || snap.header?.origin === 'subagent') continue
+          rows.set(id, {
+            sessionId: id, title: await timed('title', () => titleOf(id)), branch: entry.branch, state: 'bound', local: true,
+            executionState: 'active', checkpoints: sessions.checkpoints(id).filter((c) => c.commit && c.changed > 0).length,
+            updatedAt: Date.parse(entry.last) || snap.header.createdAt, stored: false,
+          })
         }
         for (const id of records.ownedSessionIds(project, unclaimed ? undefined : liveId) ?? []) {
           if (rows.has(id) || !belongs(id)) continue
@@ -879,19 +823,8 @@ export function apply(ctx: Context): void {
             throw new CliError('NotFound', 'This session is not stored locally or in any LayerFS project this DSH knows')
           }
           const summary = publishSession(sessionId, resolved?.agent)
-          // DSH's client catalog lists the sessions of a workspace. A project
-          // session is kept out of the folder workspaces (`attach` would detach
-          // it), so the row's open attaches it to the workspace the person is in,
-          // without the project guard: the catalog's list read then includes it.
-          if (sessions.placeOfId(sessionId)?.project) {
-            if (workspaceId) {
-              try { await ctx.workspaceRegistry?.get?.(workspaceId as never)?.attachSession?.(sessionId as never) } catch (error: any) {
-                ctx.logger('layerfs').warn('session %s not listed in workspace %s: %s', sessionId, workspaceId, error?.message ?? error)
-              }
-            }
-          } else {
-            await sessions.attach(workspaceId, sessionId)
-          }
+          // DSH's client catalog lists the sessions of a workspace (DSH checks the folder).
+          await sessions.attach(workspaceId, sessionId)
           return { sessionId, imported: false, navigate: { sessionId }, ...(summary ? { session: summary } : {}) }
         }
         // Import before resuming: from the hinted project, else from the project
@@ -912,10 +845,9 @@ export function apply(ctx: Context): void {
         await sessions.attach(workspaceId, sessionId)
         return { ...out, navigate: { sessionId }, ...(summary ? { session: summary } : {}) }
       },
-      'sessions.close': async (args: any) => { await sessions.close(need(args, 'sessionId'), 'user'); return { ok: true } },
-      'sessions.forget': async (args: any) => { await sessions.forget(need(args, 'sessionId')); return { ok: true } },
-      // `observe: true` (the views' polls and effect reads): a read that changes nothing
+      // Every session answers (bound or not); a read that changes nothing and makes no LayerFS call
       'session.state': (args: any) => sessions.view(need(args, 'sessionId'), { observe: args?.observe === true, debug: args?.debug === true }),
+      'session.projects': (args: any) => sessions.projectsView(need(args, 'sessionId')),
       'sessions.count': () => ({ project: sessions.projectCount() }),
       'sessions.availability': async () => { await sessions.refreshAvailability(); return { stores: sessions.availability() } },
       // Metadata only. The receipts array is deliberately omitted, not
@@ -982,84 +914,27 @@ export function apply(ctx: Context): void {
       },
       // A project conversation row's Delete: that conversation, for good.
       'sessions.delete': async (args: any) => ({ deleted: await sessions.deleteConversation(need(args, 'sessionId')) }),
-      // One batch for every row mark and chip (the client's ownership store):
-      // the same read-only lookups `session.place` uses, no mutation, no observe.
-      'sessions.places': (args: any) => {
-        const ids = args?.sessionIds
-        if (!Array.isArray(ids) || ids.length > PLACES_MAX) {
-          throw new CliError('InvalidInput', `sessionIds must be an array of at most ${PLACES_MAX} session ids`)
-        }
-        const values = [...new Set(ids.map((id: unknown) => {
-          if (typeof id !== 'string' || !id) throw new CliError('InvalidInput', 'each session id must be a non-empty string')
-          return id
-        }))]
-        const records = sessionRecords
-        const known = new Set<string>()
-        let allKnown = true
-        if (typeof sessions.knows === 'function') for (const id of values) {
-          if (sessions.knows(id)) known.add(id)
-          else allKnown = false
-        }
-        // Only when an id is not known in memory is the ownership index read, once
-        // for the whole batch: an id no binding, pending choice, live session or
-        // route names has no place and is answered null without a per-id read.
-        const owned = !allKnown && records.supports('ownedSessionIds')
-          ? new Set<string>(records.ownedSessionIds()) : undefined
-        const places: Record<string, { project: string, projectId?: string, scratch?: string, draft?: boolean } | null> = {}
-        for (const id of values) {
-          if (owned && !known.has(id) && !owned.has(id)) { places[id] = null; continue }
-          const place = sessions.placeOfId(id)
-          if (!place?.project) { places[id] = null; continue }
-          // The project id is local routing metadata; a second batch inside the
-          // service's window reuses it instead of re-reading the owner index per id.
-          const projectId = typeof sessions.projectIdFor === 'function' ? sessions.projectIdFor(id) : records.projectIdOf(id)
-          places[id] = { project: place.project, ...(projectId ? { projectId } : {}), ...(place.scratch ? { scratch: place.scratch } : {}), ...(place.draft ? { draft: true } : {}) }
-        }
-        return { places }
-      },
-      // Before the New Session row replaces a draft DSH lists in no workspace:
-      // the client's list can lag (just after a restart), so try to put it back.
-      // Anything that is not a draft counts as listed, and is never replaced.
-      'sessions.reattach': async (args: any) => {
-        const id = need(args, 'sessionId')
-        return { listed: sessions.placeOfId(id)?.draft ? await sessions.reattach(id) : true }
-      },
-      'session.place': (args: any) => {
-        const id = need(args, 'sessionId')
-        const place = sessions.placeOfId(id)
-        const projectId = sessionRecords.projectIdOf(id)
-        return { place: place ? { ...place, projectId } : null }
-      },
-      'sessions.scratch': async (args: any) => {
-        const id = need(args, 'sessionId')
-        const workspace = args?.workspaceId ? ctx.workspaceRegistry.get(String(args.workspaceId) as never) : undefined
-        if (args?.workspaceId && !workspace) throw new CliError('NotFound', 'This local workspace no longer exists')
-        await sessions.selectScratch(id, workspace?.path ?? need(args, 'cwd'))
-        return { place: sessions.placeOfId(id) }
-      },
-      'sessions.scratchOptions': () => ({ workspaces: ctx.workspaceRegistry.list().map((w) => ({ workspaceId: String(w.id), title: w.title, path: w.path })) }),
       'session.mirror': async (args: any) => { await store.mirror(need(args, 'sessionId')); return { ok: true } },
       'checkpoints.create': async (args: any) => {
-        const id = need(args, 'sessionId')
-        const checkpoint = await sessions.lane(id, () => sessions.checkpoint(id, 'manual', Number(args?.turn ?? 0), String(args?.message ?? 'Checkpoint')))
+        const id = await sessions.resolveRoot(need(args, 'sessionId'))
+        const checkpoint = await sessions.lane(id, () => sessions.checkpointNow(id, String(args?.message ?? 'Checkpoint'), Number(args?.turn ?? 0)))
         store.schedule(id)
         return { checkpoint: checkpoint ?? null }
       },
       'checkpoints.diff': async (args: any) => {
-        const id = need(args, 'sessionId')
-        const b = sessions.binding(id)
-        if (!b?.project) throw new CliError('InvalidInput', 'This session has no LayerFS project')
+        const id = await sessions.resolveRoot(need(args, 'sessionId'))
         const to = need(args, 'to')
+        const project = typeof args?.project === 'string' && args.project ? args.project : sessions.projectOfCommit(id, to) ?? (await sessions.defaultProject(id))?.project
+        if (!project) throw new CliError('InvalidInput', 'This session is bound to no LayerFS project')
         const from = typeof args?.from === 'string' && args.from ? args.from : null
         if (!from) return { files: [], from, to }
         // 2.0 `commit diff <to> --from <from>`: paths by default, each text file's lines `--with patch`
-        return await ctx.layerfs.lfs.commit.diff(b.project, to, { from, ...(args?.paths_only ? {} : { with: ['patch'] }) })
+        return await ctx.layerfs.lfs.commit.diff(project, to, { from, ...(args?.paths_only ? {} : { with: ['patch'] }) })
       },
       'checkpoints.restore': async (args: any) => {
-        const id = need(args, 'sessionId')
-        const binding = await sessions.restore(id, need(args, 'commit'))
-        store.schedule(id)
-        return { binding }
+        const out = await sessions.restore(need(args, 'sessionId'), need(args, 'commit'), { all: args?.all === true })
+        store.schedule(out.sessionId)
+        return out
       },
       'checkpoints.branch': async (args: any) => {
         const out = await sessions.branchAt(need(args, 'sessionId'), typeof args?.commit === 'string' ? args.commit : null, Number(args?.turn ?? 0))

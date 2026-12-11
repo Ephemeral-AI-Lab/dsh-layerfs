@@ -477,7 +477,7 @@ test('U12b notes: unknown step in words, refresh during a poll reads again, F7 r
 
 // ---------------------------------------------------------------- Step 7 fix loop 1 (R1 on 3080 at d7c583e)
 
-test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R3): word, tip, one fix; no Open or New session', () => {
+test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R3): word, tip, one fix; no Open', () => {
   const row = { store: 'demo-experiments', engine: 'postgresql', auth: 'demo', state: 'broken', reason: 'outdated', fix: 'layerfs store update demo-experiments' }
   // the live read answers reach; the record's outdated holds until its fix
   assert.equal(M.classifyStore(row, { state: 'ready' }).state, 'unavailable')
@@ -490,15 +490,17 @@ test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R
   assert.equal(M.sm.sessionsUnavailable({ state: 'ready' }), false)
   assert.equal(M.sm.sessionsUnavailable({ state: 'busy' }), false)
   assert.equal(M.sm.sessionsUnavailable(undefined), false)
-  // the project page has no Sessions tab now (page simplification, 2026-12-11): sessions live in the chat sidebar
-  assert.doesNotMatch(src('src/client/storage/ProjectPage.tsx'), /function Sessions\(/)
+  // the project page's Sessions tab (back 2026-12-11, test/project-sessions-tab.test.mjs): a down Store lists, never opens or starts
+  const tab = src('src/client/storage/ProjectSessions.tsx')
+  assert.match(tab, /const down = sessionsUnavailable\(store\)/)
+  assert.match(tab, /disabled=\{down \|\| start\.busy\}/)
   const table = src('src/client/storage/ProjectTable.tsx')
-  assert.match(table, /const blockedSession = sessionsUnavailable\(store\) \? t\('ovSessionBlocked'\) : undefined/)
-  // the project's Peek: New session and every session line are off while the Store is down
+  // the project's Peek: every session line is off while the Store is down, and so is its New session
+  // (an ordinary DSH session with a draft naming the project; docs/specs/sessions-bind-by-use.md §5)
   assert.match(table, /const down = sessionsUnavailable\(store\)/)
-  assert.match(table, /<PeekLink icon=\{<IconPlusOutlineRegular size=\{11\} \/>\} disabled=\{down\} title=\{down \? t\('ovSessionBlocked'\)/)
   assert.match(table, /<PeekItem key=\{x\.sessionId\} icon=\{[^\n]*\} disabled=\{down\} onClick=\{\(\) => openSession\(x\.sessionId\)\}/)
-  assert.match(table, /<Button variant="primary"[^\n]*disabled=\{down\} title=\{down \? t\('ovSessionBlocked'\)/)
+  assert.match(table, /disabled=\{down \|\| fresh\.busy\}/)
+  assert.doesNotMatch(table, /openProjectSession/)
   assert.match(table, /store: \{ name: s\.name, kind: s\.kind, state: s\.state \}/)
   // the Store page's own projects table has no session controls (Store page design, 2026-12-11)
   assert.match(src('src/client/storage/StorePage.tsx'), /<StoreProjectRows s=\{s\}/)
@@ -629,8 +631,6 @@ test('every machine start/stop/restart press sits behind the press guard (no exc
   const sites = [
     ['src/client/storage/StorePage.tsx', /machineState === 'stopped' \? <MachineStartAction machine=\{s\.machine \?\? ''\} t=\{t\} onStart=\{on\.start\} \/>/],
     ['src/client/storage/StoreCard.tsx', /onClick=\{guard\(\(e\) => \{ e\.stopPropagation\(\); onStart\(\) \}\)\}/],
-    ['src/client/projects/ProjectList.tsx', /disabled=\{actions\.busy \|\| startGuard\.settling\} aria-disabled=\{startGuard\.settling \|\| undefined\}[^\n]*onClick=\{startGuard\(\(\) => void actions\.start\(availability\.machine!\)\)\}/],
-    ['src/client/projects/setup/ProjectDialog.tsx', /disabled=\{busy \|\| startGuard\.settling\} aria-disabled=\{startGuard\.settling \|\| undefined\}[^\n]*\n\s*onClick=\{startGuard\(\(\) => void go\(\(\) => api\.call\('POST', `\/api\/machines\//],
     ['src/client/projects/setup/MachineTiles.tsx', /disabled=\{busy !== null \|\| guard\.settling\} aria-disabled=\{guard\.settling \|\| undefined\}[^]*?onClick=\{guard\(\(\) => press\(m\)\)\}/],
     ['src/client/storage/dialogs.tsx', /<StartFirst names=\{stopped\} start=\{\((?:m|name)\) => startMachine\(api, (?:m|name)\)\}/],
     ['src/client/machines/MachineImages.tsx', /disabled=\{restarting\.pending !== null \|\| restartGuard\.settling\} aria-disabled=\{restartGuard\.settling \|\| undefined\} onClick=\{restartGuard\(\(\) => void restarting\.restart\(\)\)\}/],

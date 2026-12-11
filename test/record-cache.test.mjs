@@ -131,8 +131,9 @@ test('deleteSessions archives in DSH, drops the cached sidecar and records, and 
   const w = persistence(f.home, { owners: { s6: owner }, registry: { archiveSession: async (id) => { archived.push(id) } } })
   assert.ok(await w.readSidecar('s6'))
   assert.equal(w.sidecarPaths.has('s6'), true)
-  assert.deepEqual(await w.deleteSessions(['s6', 'not-owned']), ['s6'])
-  assert.deepEqual(archived, ['s6'], 'DSH has no session delete: the log is archived, never removed')
+  // any session can be deleted (owner 2026-12-11): one not owned is archived and its records go too
+  assert.deepEqual(await w.deleteSessions(['s6', 'not-owned']), ['s6', 'not-owned'])
+  assert.deepEqual(archived, ['s6', 'not-owned'], 'DSH has no session delete: the log is archived, never removed')
   assert.equal(w.sidecarPaths.has('s6'), false)
   assert.equal(await w.readSidecar('s6'), undefined, 'the records folder is gone')
   assert.equal(w.ownerOf('s6'), undefined)

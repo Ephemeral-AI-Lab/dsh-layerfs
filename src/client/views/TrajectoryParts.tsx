@@ -1,5 +1,5 @@
 /** Small pieces the LayerFS trajectory's table and inspector share: kind pills, version chips, LayerFS call lines, times. */
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useContext, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { shortId } from '../files/format.ts'
@@ -8,8 +8,10 @@ import type { Translate } from './locale.ts'
 import { compactNumber, durationParts, olderRecords, opCommand, totalRecords } from './trajectory-model.ts'
 import css from './trajectory.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
+import { OpProject, opProject, ProjectMarksContext } from './project-marks.tsx'
 
-export type OpenVersion = ((v: TraceVersion) => void) | undefined
+/** Opens a saved version (in History); `project` is the call's project when the session's list names it. */
+export type OpenVersion = ((v: TraceVersion, project?: string | null) => void) | undefined
 
 /** A local clock time, or empty without one. */
 export const clock = (at: number | undefined): string =>
@@ -87,11 +89,15 @@ export function opOutcome(t: Translate, op: TraceOp): string {
 }
 
 /** One LayerFS call on one line: the CLI words, its outcome and versions. */
-export function OpLine({ op, t, onOpen, className }: { op: TraceOp, t: Translate, onOpen: OpenVersion, className?: string }): ReactNode {
+export function OpLine({ op, t, onOpen: open, className }: { op: TraceOp, t: Translate, onOpen: OpenVersion, className?: string }): ReactNode {
+  const marks = useContext(ProjectMarksContext)
+  const project = marks ? opProject(op, marks.list) : null
+  const onOpen: OpenVersion = open && project ? (v) => open(v, project) : open
   const command = opCommand(op)
   const outcome = opOutcome(t, op)
   return (
     <span className={clsx(css.opLine, className)}>
+      <OpProject op={op} />
       <span className={css.command} title={command}>{command}</span>
       {outcome ? <span className={clsx(css.outcome, (op.outcome !== 'success' || (op.exit ?? 0) !== 0) && css.refused)}>{outcome}</span> : null}
       <Versions versions={op.versions} t={t} onOpen={onOpen} />

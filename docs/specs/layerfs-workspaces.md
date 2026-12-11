@@ -1,5 +1,10 @@
 # LayerFS projects: sidebar and the project dialog
 
+Status note (2026-12-11): the sidebar's LayerFS view and the New Session project
+menu described here are removed by `sessions-bind-by-use.md`; project creation and
+import live on the Storage pages. The model of homes, machines and Sandboxes below
+still holds.
+
 Status: **implemented** (2026-11-13, fifth pass). Covers the sidebar's LayerFS
 view, the New Session project menu and the project dialog, one modal that
 creates, imports, configures and picks projects. There is no Projects page and

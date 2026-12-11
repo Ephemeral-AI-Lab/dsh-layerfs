@@ -50,7 +50,14 @@ function fixture() {
       get: async () => { throw new Error('a listing reads Store states with one store list') },
     },
   }
-  return { state, dir, catalog: new ProjectCatalog(() => lfs, dir), close: () => rmSync(dir, { recursive: true, force: true }) }
+  const catalog = new ProjectCatalog(() => lfs, dir)
+  /** A project an earlier build claimed (its `dsh.project.<uuid>` Branch), resolved: this build only reads markers. */
+  const claimed = async (key, id = A) => {
+    const p = state.projects.get(key)
+    if (!p.branches.some((b) => b.startsWith('dsh.project.'))) p.branches.push(identityBranch(id))
+    return catalog.resolve(key)
+  }
+  return { state, dir, catalog, claimed, close: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
 test('the identity is the smallest UUID among dsh.project.* branches', () => {
@@ -58,49 +65,62 @@ test('the identity is the smallest UUID among dsh.project.* branches', () => {
   assert.equal(uuidOfBranches(['main', 'dsh.session.x']), null)
 })
 
-test('listing never claims; attaching claims once and the UUID survives machine changes', async () => {
+test('listing and resolving never write a marker; an earlier build\'s UUID survives machine changes', async () => {
   const f = fixture()
   try {
     const listed = (await f.catalog.list())[0]
     assert.equal(listed.projectId, 'unclaimed:store/app')
-    assert.equal(f.state.forks, 0, 'a listing writes nothing to the project')
-    const claimed = await f.catalog.resolve('store/app')
-    assert.match(claimed.projectId, /^[0-9a-f-]{36}$/)
-    assert.deepEqual(f.state.projects.get('store/app').branches, ['main', identityBranch(claimed.projectId)])
+    await assert.rejects(f.catalog.resolve('store/app'), { code: 'ProjectIdentityChanged' }, 'a project with no marker is refused, never minted')
+    assert.equal(f.state.forks, 0, 'nothing is written to the project')
+    const claimed = await f.claimed('store/app')
+    assert.equal(claimed.projectId, A)
     f.state.projects.get('store/app').info.machine = 'vm'
     const again = await f.catalog.resolve('store/app')
     assert.equal(again.projectId, claimed.projectId)
-    assert.equal(f.state.forks, 1)
+    assert.equal(f.state.forks, 0)
     const row = (await f.catalog.list())[0]
     assert.equal(row.projectId, claimed.projectId)
     assert.equal(row.machine, 'vm')
   } finally { f.close() }
 })
 
-test('two installations claiming at once agree on the smallest UUID', async () => {
+test('two markers an earlier build left: the smallest UUID wins', async () => {
   const f = fixture()
   try {
-    f.state.beforeFork = (p) => { f.state.beforeFork = null; p.branches.push(identityBranch(A)) } // the other side wins first
-    const claimed = await f.catalog.resolve('store/app')
-    assert.equal(claimed.projectId, A)
+    f.state.projects.get('store/app').branches.push(identityBranch(B), identityBranch(A))
+    assert.equal((await f.catalog.resolve('store/app')).projectId, A)
   } finally { f.close() }
 })
 
-test('without claim an unclaimed project is refused, never minted', async () => {
+test('a claimed id must match the marker the project carries', async () => {
   const f = fixture()
   try {
-    await assert.rejects(f.catalog.resolve('store/app', { claim: false }), { code: 'ProjectIdentityChanged' })
+    const row = await f.claimed('store/app')
+    assert.equal((await f.catalog.assert('store/app', row.projectId)).projectId, row.projectId)
+    await assert.rejects(f.catalog.assert('store/app', B), { code: 'ProjectIdentityChanged' })
     assert.equal(f.state.forks, 0)
   } finally { f.close() }
 })
 
-test('an unclaimed id from a listing claims on attach; a claimed id must match', async () => {
+test('the live projects: names and creation times from one listing, kept until a change; a project made since is read once', async () => {
   const f = fixture()
   try {
-    const row = await f.catalog.assert('store/app', 'unclaimed:store/app', { claim: true })
-    assert.match(row.projectId, /^[0-9a-f-]{36}$/)
-    assert.equal((await f.catalog.assert('store/app', row.projectId)).projectId, row.projectId)
-    await assert.rejects(f.catalog.assert('store/app', B), { code: 'ProjectIdentityChanged' })
+    const live = await f.catalog.liveProjects()
+    assert.deepEqual([...live.projects], [['store/app', new Date(100).toISOString()]])
+    assert.deepEqual([...live.down], [])
+    assert.equal(await f.catalog.liveProjects({ cached: true }), live, 'kept')
+    assert.equal(await f.catalog.createdOf('store/app'), new Date(100).toISOString())
+    f.state.projects.set('store/new', { info: info('store/new', 300), branches: ['main'] })
+    assert.equal(await f.catalog.createdOf('store/new'), new Date(300).toISOString(), 'one project get for a project made since')
+    assert.equal(await f.catalog.createdOf('store/none'), undefined, 'none there')
+    f.state.projects.set('store/app', { info: info('store/app', 500), branches: ['main'] })
+    assert.equal(await f.catalog.createdOf('store/app'), new Date(100).toISOString(), 'kept until a change')
+    f.catalog.forgetLive()
+    assert.equal(await f.catalog.liveProjects({ cached: true }), null, 'forgotten')
+    assert.equal(await f.catalog.createdOf('store/app'), new Date(500).toISOString())
+    f.state.offline = 'global'
+    f.catalog.forgetLive()
+    assert.equal(await f.catalog.liveProjects(), null, 'a failed listing is unknown, not empty')
   } finally { f.close() }
 })
 
@@ -125,7 +145,7 @@ test('reads with an unclaimed id never claim; they accept the address as it is',
 test('unavailable and deleted projects remain in the durable catalog across restarts', async () => {
   const f = fixture()
   try {
-    const original = await f.catalog.resolve('store/app')
+    const original = await f.claimed('store/app')
     f.state.offline = 'global'
     assert.equal((await f.catalog.list())[0].catalogState, 'unavailable')
     assert.equal(new ProjectCatalog(() => ({}), f.dir).retained()[0].projectId, original.projectId)
@@ -139,7 +159,7 @@ test('unavailable and deleted projects remain in the durable catalog across rest
 test('a removed project is read from the listings, never asked about one by one; without store list, once per GONE_MS', async (t) => {
   const f = fixture()
   try {
-    await f.catalog.resolve('store/app')
+    await f.claimed('store/app')
     f.state.projects.set('store/other', { info: info('store/other'), branches: ['main'] })
     f.state.projects.delete('store/app')
     let gets = 0
@@ -163,7 +183,7 @@ test('a removed project is read from the listings, never asked about one by one;
 test('a remembered project of a Store reported down is unavailable with its reason, never asked about', async () => {
   const f = fixture()
   try {
-    await f.catalog.resolve('store/app')
+    await f.claimed('store/app')
     f.state.offline = 'machine'
     let gets = 0
     const lfs = f.catalog['lfs']()
@@ -219,7 +239,7 @@ test('listings asked at once share one read, and each caller gets its own rows',
 test('a failed observation never proves removal and a returning Store reconnects the same identity', async () => {
   const f = fixture()
   try {
-    const original = await f.catalog.resolve('store/app')
+    const original = await f.claimed('store/app')
     f.state.offline = 'machine'
     assert.equal((await f.catalog.list())[0].catalogState, 'unavailable')
     f.state.offline = null
@@ -232,7 +252,7 @@ test('a failed observation never proves removal and a returning Store reconnects
 test('a project recreated under the same name is a different project', async () => {
   const f = fixture()
   try {
-    const original = await f.catalog.resolve('store/app')
+    const original = await f.claimed('store/app')
     f.state.projects.set('store/app', { info: info('store/app', 200), branches: ['main'] })
     const rows = await f.catalog.list()
     assert.equal(rows.length, 2)
@@ -245,7 +265,7 @@ test('a project recreated under the same name is a different project', async () 
 test('a moved project keeps its identity at the new address', async () => {
   const f = fixture()
   try {
-    const original = await f.catalog.resolve('store/app')
+    const original = await f.claimed('store/app')
     const moved = f.state.projects.get('store/app')
     f.state.projects.clear()
     f.state.projects.set('other/app', { info: info('other/app', 300), branches: moved.branches })
@@ -260,7 +280,7 @@ test('a moved project keeps its identity at the new address', async () => {
 test('a restored copy beside its original does not take over the identity', async () => {
   const f = fixture()
   try {
-    const original = await f.catalog.resolve('store/app')
+    const original = await f.claimed('store/app')
     f.state.projects.set('store/copy', { info: info('store/copy', 400), branches: [...f.state.projects.get('store/app').branches] })
     const rows = await f.catalog.list()
     assert.equal(rows.find((row) => row.key === 'store/app').catalogState, 'available')
@@ -350,7 +370,7 @@ test('a listing never trusts an unclaimed read that failed, and reads a failing 
 test('a project whose Store was deleted counts as removed: from store list, or NoSuchStore once per GONE_MS', async () => {
   const f = fixture()
   try {
-    await f.catalog.resolve('store/app')
+    await f.claimed('store/app')
     f.state.projects.clear()
     let gets = 0
     const lfs = f.catalog['lfs']()
