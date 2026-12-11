@@ -25,7 +25,9 @@ export async function createStore(http, name) {
   if (!E2E_MACHINE || isHostName(E2E_MACHINE)) return await http('POST', '/api/stores', { name })
   const devDir = process.env.DSH_LAYERFS_DEV_DIR ?? fileURLToPath(new URL('../.dev', import.meta.url))
   const cli = process.env.DSH_LAYERFS_CLI ?? join(devDir, 'layerfs', 'dsh', 'bin', 'layerfs')
-  execFileSync(cli, ['store', 'create', name, '--machine', E2E_MACHINE], { env: { ...process.env, LAYERFS_CALLER: 'dsh-admin' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  // The dev server's private LayerFS folder (never ~/.layerfs), and a caller: every call needs one.
+  const env = { ...process.env, LAYERFS_ROOT: process.env.DSH_LAYERFS_FOLDER ?? join(devDir, 'layerfs'), LAYERFS_CALLER: 'dsh-admin' }
+  execFileSync(cli, ['store', 'create', name, '--machine', E2E_MACHINE], { env, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
 /** System Chrome; CHROME_PATH overrides it (Linux CI, a Playwright install). */

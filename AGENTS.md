@@ -230,10 +230,21 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   (every session's bash has `$DSH_LAYERFS_CLI`/`_SDK`/`_CALLER`/`_TAG`, the `layerfs:cli`
   note, an SDK call tagged with the session binds its project, no LayerFS preset or
   `dsh-layerfs` skill; needs an SDK in `.layerfs-sdk/` or `DSH_LAYERFS_SDK_DIR`).
-- Session store portability: a second server sharing the LayerFS home
+- `node test/e2e-trajectory.mjs` (same server): a session whose own `"$DSH_LAYERFS_CLI"`
+  calls fork and write a task Branch gets the LayerFS Trajectory (tool call → LayerFS calls →
+  version with its Branch, `+` chip, project tag, inspector, Only LayerFS writes, chip opens
+  History on that commit, a subagent's trajectory); a session with no LayerFS call keeps
+  DSH's stock one and no project tabs; one Trajectory tab either way; four widths.
+- Session store across two DSH servers: a second server sharing the LayerFS folder
   (`DSH_LAYERFS_DEV_DIR=$PWD/.dev-import DSH_LAYERFS_FOLDER=$PWD/.dev/layerfs ... --port 3096`),
-  then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs` (explicit
-  import, open by id alone through the persistence row, folder sessions never stored).
+  then `A_DIR=$PWD/.dev B_DIR=$PWD/.dev-import node test/e2e-store-import.mjs`. The store
+  archives only legacy project sessions, so today it checks that a session bound by use is
+  NOT archived (no `dsh.session.*` Branch; the other server neither lists nor opens it),
+  that both servers read one call log, and that a folder session is never stored; the
+  import/continue/open-by-id parts are printed as SKIP until the owner decides on archiving.
+- `node test/e2e-crawl.mjs` (read-only crawl of every LayerFS page, tab, panel and dialog,
+  lfs-check before/after; seeds Store `e2ecrawl` and one session bound to two projects
+  itself on first run; `--sizes 1280x820 --schemes light` for one pass).
 - `node tools/cleanup-dev.mjs` removes leftover `e2e*`/`imp*` Stores through the host API.
 - After side verification passes, merge into the 3080 checkout and check it on 3080
   (see "Shared server on 3080"); that is the last step of every task.

@@ -22,12 +22,24 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runtimePin } from '../scripts/runtime-pin.mjs'
-import { isWrite } from '../src/shared/logs.ts'
+import { setWriteClass, writesCall } from '../src/shared/logs.ts'
 import { lineOfItem } from '../src/host/logs/source.ts'
 import { homeIn } from '../src/host/folder.ts'
 
-/** A call-log line is a write unless the Logs page counts it as a read (one rule for both). */
-export const isWriteCall = (argv) => isWrite((argv ?? []).map(String))
+/**
+ * A call-log line's argv is a write when the pinned CLI's own call table says so
+ * (`help --json` `form.writes`), the rule the host marks its Logs lines with
+ * (`setWriteClass` at discovery). The table is read once, on first use.
+ */
+let classed = false
+export function isWriteCall(argv, cli = pinnedCli()) {
+  if (!classed) {
+    const out = execFileSync(cli, ['help', '--json'], { encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+    setWriteClass(JSON.parse(out).calls ?? [])
+    classed = true
+  }
+  return writesCall((argv ?? []).map(String))
+}
 
 /** Daemon log lines that are problems. */
 const LOG_ERROR = /\bpanic(?:ked)?\b|\bERROR\b|\bFATAL\b|\bAbort(?:ed)?\b/
@@ -137,23 +149,26 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
       return null
     }
   }
-  const machines = (run(['machine', 'list'])?.machines ?? []).map((m) => ({ name: m.name, platform: m.platform ?? null, state: m.state ?? null }))
+  // Rows name themselves by their noun in LayerFS main (`machine`, `store`, `sandbox`, `branch`); older builds said `name`.
+  const machineList = run(['machine', 'list'])
+  const machines = (machineList?.items ?? machineList?.machines ?? []).map((m) => ({ name: m.machine ?? m.name, platform: m.platform ?? null, state: m.state ?? null }))
   const stores = {}
-  for (const s of run(['store', 'list'])?.items ?? []) stores[s.name] = { kind: s.kind ?? null, machine: s.machine ?? null, projects: s.projects ?? [] }
+  for (const s of run(['store', 'list'])?.items ?? []) stores[s.store ?? s.name] = { kind: s.engine ?? s.kind ?? null, machine: s.machine ?? null, projects: s.projects ?? [] }
   const projects = {}
   for (const p of listAll(run, ['project', 'list'])) projects[p.project ?? `${p.store}/${p.name}`] = { machine: p.machine ?? null, id: p.id ?? null }
   const sandboxes = {}, workspaces = {}
   const sbx = listAll(run, ['sandbox', 'list'])
-  for (const s of sbx) sandboxes[s.name ?? s.id] = { project: s.project ?? null, machine: s.machine ?? null, state: s.state ?? null }
+  const sandboxName = (s) => s.sandbox ?? s.name ?? s.id
+  for (const s of sbx) sandboxes[sandboxName(s)] = { project: s.project ?? null, machine: s.machine ?? null, state: s.state ?? null }
   if (sandboxDetail) {
     for (const s of sbx.slice(0, 40)) {
       if (s.state && s.state !== 'running') continue
-      const got = run(['sandbox', 'get', s.name ?? s.id])
-      for (const w of got?.workspaces ?? []) workspaces[`${s.name ?? s.id}:${w.name ?? w.namespace}`] = { branch: w.branch ?? null, mounted: !!w.mounted, dirty: (w.dirty?.entries ?? 0) + (w.dirty?.inodes ?? 0) }
+      const got = run(['sandbox', 'get', sandboxName(s)])
+      for (const w of got?.workspaces ?? []) workspaces[`${sandboxName(s)}:${w.workspace ?? w.name ?? w.namespace}`] = { branch: w.branch ?? null, mounted: !!w.mounted, dirty: (w.dirty?.entries ?? 0) + (w.dirty?.inodes ?? 0) }
     }
   }
   const branches = {}
-  for (const project of Object.keys(projects)) branches[project] = listAll(run, ['branch', 'list', project]).map((b) => b.name).sort()
+  for (const project of Object.keys(projects)) branches[project] = listAll(run, ['branch', 'list', project]).map((b) => b.branch ?? b.name).sort()
   let mounts = []
   try { mounts = execFileSync('mount', [], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(home)).map((l) => l.trim()) } catch (e) { errors.push({ argv: 'mount', message: e.message }) }
   const mountPoints = new Set(mounts.map((l) => l.match(/ on (.+?) \(/)?.[1]).filter(Boolean))
