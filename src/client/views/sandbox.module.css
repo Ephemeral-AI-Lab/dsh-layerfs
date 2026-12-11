@@ -275,7 +275,8 @@
 .splitPane[data-on] > .paneFill > section { border-color: var(--dsw-alias-state-business-primary); }
 /* three: the first takes the left column whole */
 .split[data-split='3'] > .splitPane:first-child { grid-row: span 2; }
-.item[data-in-split] { box-shadow: inset 2px 0 0 var(--dsw-alias-state-business-primary); }
+/* Split: every open Workspace is a quiet fill (no edge line, which read as a tree); the focused one keeps the accent tint */
+.item[data-in-split][aria-selected='false'] { background: var(--dsw-alias-interactive-bg-hover); }
 /* Inside a machine's tab: the page's own inset only, and the IDE sized to what is left under the head and tabs */
 .pageFlush { padding: 0; }
 .pageFlush .ide { height: var(--ide-fill, max(360px, calc(100dvh - 250px))); }
