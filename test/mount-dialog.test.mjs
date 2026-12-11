@@ -1,7 +1,8 @@
-// Mount a Workspace, machine first (src/client/machines/MountForProject.tsx), driven with the mini hook
-// runtime: the machines as rows (usable first, the one usable machine chosen with its Sandboxes under it),
-// the PostgreSQL Store attached to no machine (said once, Attach a machine, never New Sandbox), each
-// row's one action (Start, Attach, none), and the Mount button naming its target.
+// Mount a Workspace, layout A (src/client/machines/MountForProject.tsx), driven with the mini hook runtime:
+// one flat list of machines (usable first, the one usable machine chosen with its Sandboxes as radio rows
+// under it), the PostgreSQL Store attached to no machine (one accent line, Attach a machine, never New
+// Sandbox), each row's one action (Start, Attach, none) and short tag, This Mac's header as the host-mode
+// choice, and the Mount form (NewWorkspace, compact) naming its target or saying why it waits.
 //   node --test test/mount-dialog.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -36,6 +37,7 @@ await build({
     contents: [
       "export { mount, elements, text } from 'react'",
       "export { MountForProjectDialog, MachineRow } from './src/client/machines/MountForProject.tsx'",
+      "export { NewWorkspace } from './src/client/machines/SandboxTerminals.tsx'",
       "export { machineFit } from './src/client/machines/mount-form.ts'",
       "export { locales } from './src/client/machines/locale.ts'",
     ].join('\n'),
@@ -59,6 +61,12 @@ function ctx(fleet, projects) {
     t: words, tw: (w) => words(w.key, w.values), kind: (p) => p, stateWord: (look) => look.label ?? look.raw ?? 'unknown', storageT: words,
     refusal: {}, api: { call: async () => ({}) }, reload: () => {}, act: async () => {}, activate: () => () => {},
     projects: async () => projects,
+    // a Sandbox runs; host mode answers NotFound before its first mount
+    readSandbox: async (name) => {
+      if (name === 'host') throw Object.assign(new Error('no host environment yet'), { code: 'NotFound' })
+      const b = fleet.sandboxes.find((x) => x.name === name)
+      return { id: name, name, state: 'ready', image: null, machine: b?.machine ?? null, workspaces: [] }
+    },
     useMachines: (sel) => sel({ data: fleet }), useCreations: (sel) => sel({}), useStartups: (sel) => sel({}),
   }
 }
@@ -66,26 +74,40 @@ const props = (over) => ({ onClose: () => {}, onMounted: () => {}, ...over })
 async function open(fleet, projects, over) {
   globalThis.__mount = { ctx: ctx(fleet, projects) }
   const d = M.mount(M.MountForProjectDialog, props(over))
-  await d.settle(); await d.settle()
+  await d.settle(); await d.settle(); await d.settle()
   return d
 }
 const rowsOf = (tree) => M.elements(tree).filter((e) => e.type === M.MachineRow)
+const formOf = (tree) => M.elements(tree).find((e) => e.type === M.NewWorkspace)
+/** The "Where it runs" list the form carries under its fields. */
+const listOf = (tree) => formOf(tree).props.where
 const PG = { key: 'notes-pg/journal', name: 'journal', kind: 'postgresql', machine: null }
 const SQ = { key: 'mnt-sq/journal', name: 'journal', kind: 'sqlite', machine: 'docker' }
 
+test('layout A: the title names the project with its Store after it; the form is compact, the list under its fields', async () => {
+  const d = await open(view({ sandboxes: [box('journal-a', 'docker')] }), [SQ], { project: SQ.key })
+  const all = M.elements(d.tree)
+  const h2 = all.find((e) => e.type === 'h2')
+  assert.match(M.text(h2), /^mountTitle\{"project":"journal"\}mnt-sq$/)
+  const form = formOf(d.tree)
+  assert.equal(form.props.project, SQ.key, 'the project fixed: the form leaves its field out')
+  assert.ok(form.props.where, 'Where it runs, under the fields')
+  assert.equal(M.locales.en.mountTitle.replace('{project}', 'journal'), 'Mount journal')
+  assert.ok(M.locales.zh.mountTitle && M.locales.zh.mountNewSandboxOn && M.locales.zh.mountUseForkShort)
+})
+
 test('machine ordering and preselection: usable machines first; the one usable machine is chosen with its Sandboxes under it', async () => {
   const d = await open(view({ sandboxes: [box('journal-a', 'docker'), box('dsh-0123', 'docker')] }), [SQ], { project: SQ.key })
-  const rows = rowsOf(d.tree)
+  const rows = rowsOf(listOf(d.tree))
   assert.deepEqual(rows.map((r) => `${r.props.m.name}:${r.props.fit.kind}`), ['docker:ready', 'macos-host:elsewhere'])
-  assert.equal(rows[0].props.selected, true, 'the one usable machine is chosen')
-  assert.equal(rows[1].props.selected, false)
-  // its targets: the Sandboxes on it (never a session's own); no Sandbox chosen for the person
+  // its Sandboxes as radio rows (never a session's own); no Sandbox chosen for the person
   const targets = M.elements(rows[0].props.children)[0]
   assert.deepEqual(targets.props.boxes.map((b) => b.name), ['journal-a'])
   assert.equal(targets.props.where, '')
-  const why = M.elements(d.tree).find((e) => e.props?.['data-mount-why'])
-  assert.equal(why.props['data-mount-why'], 'mountWhyChip')
-  assert.equal(M.elements(d.tree).find((e) => e.props?.['data-mount-submit']).props.disabled, true, 'Mount waits, with its reason')
+  assert.ok(!rows[1].props.children, 'no Sandboxes under a machine that cannot take it')
+  const form = formOf(d.tree)
+  assert.equal(form.props.waiting.why, 'mountWhyChip', 'Mount waits, with its reason in the footer')
+  assert.equal(form.props.waiting.words, 'mountWhyChip{"machine":"docker"}')
 })
 
 test('the target chosen last is chosen again, and the Mount button names it', async () => {
@@ -93,10 +115,13 @@ test('the target chosen last is chosen again, and the Mount button names it', as
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
   try {
     const d = await open(view({ sandboxes: [box('journal-a', 'docker'), box('journal-b', 'docker')] }), [SQ], { project: SQ.key })
-    const chosen = M.elements(d.tree).find((e) => e.props?.name === 'journal-a' && typeof e.props.submitWords === 'function')
-    assert.ok(chosen, 'the Mount form follows for journal-a')
-    assert.equal(chosen.props.submitWords(false), 'mountInTarget{"name":"journal-a"}')
-    assert.equal(chosen.props.submitWords(true), 'mountForkInTarget{"name":"journal-a"}')
+    const targets = M.elements(rowsOf(listOf(d.tree))[0].props.children)[0]
+    assert.equal(targets.props.where, 'journal-a', 'its row is the chosen one')
+    const form = formOf(d.tree)
+    assert.equal(form.props.info.name, 'journal-a', 'the Mount form mounts in journal-a')
+    assert.equal(form.props.waiting, null, 'nothing to wait for')
+    assert.equal(form.props.submitWords(false), 'mountInTarget{"name":"journal-a"}')
+    assert.equal(form.props.submitWords(true), 'mountForkInTarget{"name":"journal-a"}')
     assert.equal(M.locales.en.mountInTarget.replace('{name}', 'journal-a'), 'Mount in journal-a')
   } finally { delete globalThis.localStorage }
 })
@@ -104,51 +129,62 @@ test('the target chosen last is chosen again, and the Mount button names it', as
 test('This Mac alone takes the project: host mode is chosen, the button says "Mount on This Mac"', async () => {
   const fleet = view({ postgresql: [{ name: 'notes-pg', attached: [{ machine: 'macos-host', reached: null }] }] })
   const d = await open(fleet, [PG], { project: PG.key })
-  const rows = rowsOf(d.tree)
+  const rows = rowsOf(listOf(d.tree))
   assert.deepEqual(rows.map((r) => `${r.props.m.name}:${r.props.fit.kind}`), ['macos-host:ready', 'docker:attach'])
-  const chosen = M.elements(d.tree).find((e) => e.props?.name === 'host' && typeof e.props.submitWords === 'function')
-  assert.ok(chosen, 'host mode chosen')
-  assert.equal(chosen.props.submitWords(false), 'mountOnHost{"name":"hostMac"}')
+  assert.equal(rows[0].props.selected, true, 'This Mac\'s header is the chosen one')
+  const form = formOf(d.tree)
+  assert.equal(form.props.info.name, 'host', 'host mode (the host environment before its first mount)')
+  assert.equal(form.props.waiting, null)
+  assert.equal(form.props.submitWords(false), 'mountOnHost{"name":"hostMac"}')
   assert.equal(M.locales.en.mountOnHost.replace('{name}', M.locales.en.hostMac), 'Mount on This Mac')
 })
 
-test('a PostgreSQL Store attached to no machine: said plainly, Attach a machine and each row\'s Attach; no New Sandbox, Mount waits', async () => {
+test('a PostgreSQL Store attached to no machine: one accent line, Attach a machine and each row\'s Attach; no New Sandbox, Mount waits', async () => {
   const d = await open(view(), [PG], { project: PG.key })
-  const all = M.elements(d.tree)
-  const nowhere = all.find((e) => e.props?.['data-mount-nowhere'] === 'notes-pg')
-  assert.ok(nowhere, 'the empty state')
-  assert.match(M.text(nowhere) + JSON.stringify(M.elements(nowhere).map((e) => e.props.title ?? '')), /mountNowhereTitle/)
-  assert.ok(all.some((e) => e.props?.['data-mount-attach-any'] !== undefined), 'Attach a machine')
-  const rows = rowsOf(d.tree)
+  const list = M.elements(listOf(d.tree))
+  const nowhere = list.find((e) => e.props?.['data-mount-nowhere'] === 'notes-pg')
+  assert.ok(nowhere, 'the line')
+  assert.match(M.text(nowhere), /mountNowhereLine\{"store":"notes-pg"\}/)
+  assert.ok(list.some((e) => e.props?.['data-mount-attach-any'] !== undefined), 'Attach a machine')
+  const rows = rowsOf(listOf(d.tree))
   assert.ok(rows.every((r) => r.props.fit.kind === 'attach' && r.props.fit.action === 'attach' && !r.props.selected), 'every row offers Attach; none is chosen')
   assert.ok(rows.every((r) => !r.props.children), 'no Sandboxes and no New Sandbox under a machine that cannot take it')
-  assert.equal(all.find((e) => e.props?.['data-mount-why']).props['data-mount-why'], 'mountWhyAttach')
-  assert.match(M.locales.en.mountNowhereTitle, /runs on no machine yet/)
-  assert.ok(M.locales.zh.mountNowhereTitle && M.locales.zh.mountAttachAny)
+  assert.equal(formOf(d.tree).props.waiting.why, 'mountWhyAttach')
+  assert.equal(M.locales.en.mountNowhereLine.replace('{store}', 'notes-pg'), 'notes-pg runs on no machine yet')
+  assert.ok(M.locales.zh.mountNowhereLine && M.locales.zh.mountAttachAny)
 })
 
-test('each row\'s one action: Attach, Start, or a line with none; an unusable row keeps its colours and says why', () => {
+test('each row\'s one action and one short tag: Attach, Start, or none; an unusable row keeps its colours and says why', () => {
   const fleet = view()
   globalThis.__mount = { ctx: ctx(fleet, []) }
   const row = (m, fit, project) => M.mount(M.MachineRow, { m, fit, view: fleet, store: project ? project.key.split('/')[0] : '', project, host: m.platform === 'host', hostMachine: 'macos-host', hostName: 'This Mac', selected: false, onChoose: () => {}, children: null }).tree
   const attach = M.elements(row(machine('docker', 'docker'), M.machineFit(machine('docker', 'docker'), PG, []), PG))
   assert.ok(attach.some((e) => e.props?.['data-mount-attach'] === 'docker'), 'Attach')
-  assert.equal(attach.find((e) => e.props?.['data-mount-fit'])?.props['data-mount-fit'], 'attach')
+  const notAttached = attach.find((e) => e.props?.['data-mount-fit'])
+  assert.equal(notAttached.props['data-mount-fit'], 'attach')
+  assert.equal(notAttached.props.children, 'mountTagNotAttached')
   assert.ok(!attach.some((e) => e.props?.role === 'radio'), 'not a choice')
   const stopped = machine('docker', 'docker', 'stopped')
   const start = M.elements(row(stopped, M.machineFit(stopped, SQ, []), SQ))
   const power = start.find((e) => e.type?.name === 'PowerButton')
   assert.ok(power, 'Start: the machine card\'s own power button')
   assert.equal(power.props.startLabel, 'mountStart')
+  assert.equal(start.find((e) => e.props?.['data-mount-fit'])?.props.children, 'mountTagStopped')
+  assert.equal(start.find((e) => e.props?.['data-tone'] && e.type === 'span' && !e.props['data-mount-fit'])?.props['data-tone'], 'warning', 'its state dot')
   const host = machine('macos-host', 'host')
   const away = M.elements(row(host, M.machineFit(host, SQ, []), SQ))
-  assert.equal(away.find((e) => e.props?.['data-mount-fit'])?.props.children, 'mountFitElsewhere{"machine":"docker"}', 'where the Store lives, no action')
+  assert.equal(away.find((e) => e.props?.['data-mount-fit'])?.props.children, 'mountTagElsewhere{"machine":"docker"}', 'where the Store lives, no action')
   assert.ok(!away.some((e) => e.type?.name === 'PowerButton' || e.props?.['data-mount-attach']))
+  assert.ok(!away.some((e) => e.props?.role === 'radio'), 'This Mac that cannot take it is no choice')
   const broken = { ...machine('docker', 'docker', 'broken'), reason: 'unreachable', message: 'docker did not answer' }
   const bad = M.elements(row(broken, M.machineFit(broken, SQ, []), SQ))
-  const chip = bad.find((e) => e.props?.['data-mount-fit'])
-  assert.equal(chip.props['data-tone'], 'danger')
-  assert.equal(chip.props.children, 'docker did not answer', 'the reason, in LayerFS\'s words')
+  const tag = bad.find((e) => e.props?.['data-mount-fit'])
+  assert.equal(tag.props['data-tone'], 'danger')
+  assert.equal(tag.props.children, 'docker did not answer', 'the reason, in LayerFS\'s words')
   const ready = M.elements(row(machine('docker', 'docker'), M.machineFit(machine('docker', 'docker'), SQ, []), SQ))
-  assert.ok(ready.some((e) => e.props?.role === 'radio' && e.props['data-mount-choose'] === 'docker'), 'a usable row is a choice')
+  assert.equal(ready.find((e) => e.props?.['data-mount-fit'])?.props.children, 'mountTagHolds')
+  assert.ok(!ready.some((e) => e.props?.role === 'radio'), 'a usable Sandbox machine\'s header is no choice: its Sandboxes are')
+  const mac = M.elements(row(host, M.machineFit(host, { ...SQ, machine: 'macos-host' }, []), { ...SQ, machine: 'macos-host' }))
+  assert.ok(mac.some((e) => e.props?.role === 'radio' && e.props['data-mount-choose'] === 'macos-host'), 'This Mac\'s header is the host-mode choice')
+  assert.equal(M.locales.en.mountTagElsewhere.replace('{machine}', 'docker'), 'Store is on docker')
 })

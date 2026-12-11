@@ -1,35 +1,41 @@
 /**
  * Mount a Workspace (a project's or a conversation's Workspaces tab, a
- * machine's Workspaces tab, a Sandbox's own ⋯ › Mount a Workspace), machine
- * first: "Where it runs" lists the machines as rows, each with its mark,
- * name, state and why it can or cannot take the project (mount-form.ts
- * machineFit). Under the chosen usable machine sit its Sandboxes as tiles and
- * New Sandbox (fixed to that machine); the host machine's row is This Mac,
- * host mode, with no Sandbox to choose. A machine that cannot take the
- * project still shows, in its colours, with the one action that fixes it:
- * Start (the machine card's own power button), Attach (Store › Machines'
- * attach, pg-attach.ts, its failed reach inline), or a line saying why
- * (a SQLite Store on another machine, a broken machine). A PostgreSQL Store
- * attached to no machine says so and offers Attach a machine (the Store's
- * attach picker). Once the chosen target runs, the Sandbox page's Mount form
- * (NewWorkspace) follows, its button naming the target.
+ * machine's Workspaces tab, a Sandbox's own ⋯ › Mount a Workspace), as one
+ * flat form (layout A, owner 2026-12-11):
+ *
+ *   head     "Mount journal" and the Store, quiet, after it (no project head)
+ *   fields   the Mount form (NewWorkspace, compact): the Project only when no
+ *            project is fixed, the Branch and Use it on one row, the fork's
+ *            fields under them when it forks
+ *   list     "Where it runs": one hairline list, no cards. A machine is a
+ *            header row (its glyph, name, state dot, one short coloured tag
+ *            saying why it can or cannot take the project, mount-form.ts
+ *            machineFit, and its one action: Start, the machine card's own
+ *            power button, or Attach, Store › Machines' attach, pg-attach.ts).
+ *            Under a usable machine its Sandboxes are radio rows and "+ New
+ *            Sandbox on <machine>" (fixed to it); the host machine's header is
+ *            itself the choice: This Mac, host mode. A PostgreSQL Store
+ *            attached to no machine says so in one line, with Attach a machine.
+ *   footer   why Mount waits, Cancel, and Mount naming its target.
  *
  * The usable machines come first; the target chosen last for the project is
  * chosen again while its machine is usable, else the one usable machine (and
- * host mode on it). A machine page's dialog shows that machine's row alone.
- * Never a session's own Sandbox (it closes with its conversation).
+ * host mode on it). A machine page's dialog shows that machine alone. Never a
+ * session's own Sandbox (it closes with its conversation).
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, IconCloseOutlineRegular, IconPlusOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
-import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { AttachPicker, ReachResult, StepTrail } from '../storage/PgDialogs.tsx'
 import { attachOne, refusedReach } from '../storage/pg-attach.ts'
 import { attachFailure } from '../storage/store-rows.ts'
 import type { PgReachTest, StorageView } from '../storage/types.ts'
-import { Callout, Contained, Loading, MenuSelect, Refusal, StateChip, type Tone } from '../ui/index.tsx'
+import { Contained, Refusal, type Tone } from '../ui/index.tsx'
+import { useQuery } from '../ui/use-query.ts'
+import tones from '../ui/tones.module.css'
+import dcss from '../ui/dialog.module.css'
 import { blockedOf, glyphOs } from './Board.tsx'
-import { HostGlyph, MachineGlyph, SandboxGlyph } from './icons.tsx'
+import { MachineGlyph } from './icons.tsx'
 import { useMachinesContext } from './context.tsx'
 import type { NewSandbox } from './controller.ts'
 import { downReason, machineState, thingLook, type AvailableView, type MachineInfo, type MachineSandbox, type ProjectSummary, type SandboxInfo } from './model.ts'
@@ -37,15 +43,10 @@ import { HOST_TARGET, attachedNowhere, failedCreate, firstPick, machineFit, mach
 import { engineStart, hostNameKey, osOfView, stepReasons } from './needs.ts'
 import { failureWords } from './images.ts'
 import { PowerButton, useMachineRun } from './parts.tsx'
-import { NewSandboxDialog, useSandboxRead } from './Sandboxes.tsx'
+import { NewSandboxDialog } from './Sandboxes.tsx'
 import { NewWorkspace } from './SandboxTerminals.tsx'
-import { MachineEmpty } from './states.tsx'
 import css from './terminal.module.css'
-import mcss from './machines.module.css'
 
-const NEW = '\u0000new'
-/** Up to this many Sandboxes show as tiles under their machine; more fold into a menu. */
-const TILES_MAX = 6
 /** How often a Sandbox still being made is read again. */
 const WAIT_MS = 2000
 
@@ -57,7 +58,7 @@ function rememberSandbox(scope: string, name: string): void {
   try { localStorage.setItem(LAST_KEY + scope, name) } catch { /* not kept */ }
 }
 
-/** A machine's state as a tone (the plugin's tones): running green, stopped or starting a warning, broken red. */
+/** A machine's state as a dot's tone (the plugin's tones): running green, stopped or starting a warning, broken red. */
 function machineTone(m: MachineInfo, fit: MachineFit): Tone {
   if (fit.kind === 'busy') return 'warning'
   if (m.state === 'ready') return 'success'
@@ -66,16 +67,22 @@ function machineTone(m: MachineInfo, fit: MachineFit): Tone {
   return 'neutral'
 }
 
-/** Why a machine can or cannot take the project, as a chip's tone (accent: an action fixes it). */
+/** Why a machine can or cannot take the project, as its tag's tone (accent: an action fixes it). */
 const FIT_TONE: Record<MachineFit['kind'], Tone | 'accent'> = {
   ready: 'success', busy: 'warning', stopped: 'warning', attach: 'accent', elsewhere: 'info', unsupported: 'warning', blocked: 'warning', broken: 'danger',
 }
 
-/** A Sandbox state's dot tone on its tile. */
-const tileTone = (b: MachineSandbox): 'ok' | 'bad' | 'wait' => {
+/** A Sandbox state's dot tone on its row. */
+const boxTone = (b: MachineSandbox): Tone => {
   const tone = thingLook('sandbox', b).tone
-  return tone === 'success' ? 'ok' : tone === 'danger' ? 'bad' : 'wait'
+  return tone === 'success' ? 'success' : tone === 'danger' ? 'danger' : 'warning'
 }
+
+/** The chosen target's state: what the Mount form mounts in, once it runs. */
+type TargetState =
+  | { kind: 'none' | 'wait', info: SandboxInfo | null }
+  | { kind: 'ready', info: SandboxInfo }
+  | { kind: 'gone' | 'broken', info: SandboxInfo | null, why: string | null }
 
 export function MountForProjectDialog({ project, machine: onMachine, sandbox: initialSandbox, branch, onClose, onMounted, branchName }: {
   /** `<store>/<project>`: the project mounted (fixed). Absent: any project the chosen Sandbox's machine can mount. */
@@ -130,7 +137,8 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
   const [picked, setPicked] = useState<string | null>(null)
   const [where, setWhere] = useState(initialSandbox ?? '')
   const [touched, setTouched] = useState(!!initialSandbox)
-  const [making, setMaking] = useState(false)
+  /** New Sandbox open, fixed to this machine. */
+  const [making, setMaking] = useState<string | null>(null)
   const [attaching, setAttaching] = useState<StorageView | null>(null)
   // the Sandbox the dialog was opened on: its machine
   useEffect(() => {
@@ -149,73 +157,91 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
     if (target) setWhere(target)
   }, [touched, picked, fleet, summary, fits, targets, scope, hostMachine]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const choose = (machine: string) => {
-    setTouched(true)
-    if (machine === picked) return
-    setPicked(machine)
-    setWhere(machine === hostMachine && !boxesOn(machine).length ? HOST_TARGET : '')
-  }
+  /** A target on a machine: a Sandbox, or host mode (the host machine's header). */
+  const choose = (machine: string, target: string) => { setTouched(true); setPicked(machine); setWhere(target) }
   const pickedRow = rows.find((r) => r.m.name === picked && r.fit.usable) ?? null
   // the chosen target lives on the chosen usable machine (a Start or a stop may take it away)
   const target = pickedRow && where ? where : ''
-  const created = (input: NewSandbox) => { setTouched(true); setWhere(input.name); setMaking(false) }
+  const created = (machine: string) => (input: NewSandbox) => { choose(machine, input.name); setMaking(null) }
   // a Sandbox made here whose create failed: why, not "is gone"
   const creations = useCreations((all) => all)
   const failure = target && target !== HOST_TARGET && !targets.some((b) => b.name === target) ? failedCreate(creations, target) : null
+  const chosen = useTarget(target, targets.find((b) => b.name === target)?.state, hostMachine, failure)
   const nowhere = attachedNowhere(fixed, pg) && !onMachine
   const blocker = mountBlocker(fits, pickedRow?.m.name ?? null, pickedRow ? boxesOn(pickedRow.m.name).length : 0)
   const blockerWords = blocker.key === 'mountWhyNone' ? t('mountWhyNone', { project: project ?? '' }) : t(blocker.key, blocker.values)
-  const submitWords = (forking: boolean) => { const w = mountLabel(target, forking, hostName); return t(w.key, w.values) }
+  // the Mount button names its target; with none yet it is plain Mount (or Fork and mount)
+  const submitWords = (forking: boolean) => {
+    if (!target) return forking ? t('mountForkAndMount') : t('termMount')
+    const w = mountLabel(target, forking, hostName)
+    return t(w.key, w.values)
+  }
   const openAttach = () => {
     void api.call<StorageView>('GET', '/api/storage', undefined, { share: true }).then(setAttaching, () => setAttaching(null))
   }
+  const loaded = !!fleet && !!summary
+  // why Mount waits: nothing read yet, no target, or the target does not run yet
+  const waiting = !loaded ? { why: 'loading', words: t('sbListLoading') }
+    : !target ? { why: blocker.key, words: blockerWords }
+      : chosen.kind === 'ready' ? null
+        : chosen.kind === 'gone' ? { why: 'gone', words: t('mountSandboxGone', { name: target }) }
+          : chosen.kind === 'broken' ? { why: 'broken', words: t('mountSandboxBroken', { name: target }) }
+            : { why: 'wait', words: t('mountWaitSandbox', { name: target }) }
+  // the form mounts in the running target; until then it stands on the chosen machine (its projects, its Recent chips)
+  const formMachine = pickedRow?.m.name ?? onMachine ?? null
+  const standIn = useMemo<SandboxInfo>(() => ({ id: '', name: target, state: 'missing', image: null, machine: formMachine, workspaces: [] }), [target, formMachine])
+  const info = chosen.kind === 'ready' ? chosen.info : standIn
+  // under the chosen Sandbox when it broke or is gone: why, and pick another
+  const problem = chosen.kind === 'gone' || chosen.kind === 'broken'
+    ? <p className={css.boxProblem} role="alert" data-mount-wait-failed={target}>{chosen.why ? `${chosen.why} ${t('mountSandboxPickAnother')}` : t('mountSandboxPickAnother')}</p>
+    : null
 
-  return (
-    <Modal open onClose={onClose} title={t('sbWorkspaceMount')} closeLabel={t('close')} className={clsx(mcss.dialog, css.mountDialog)} contentClassName={mcss.dialogContent}>
-      {project ? (
-        <div className={css.mountHead}>
-          <span className={css.mountGlyph}><LayerfsGlyph size={18} /></span>
-          <span className={css.mountProject}>{project.slice(project.indexOf('/') + 1)}<span className={css.mountStore}>{store}</span></span>
-        </div>
+  const list = (
+    <section className={css.where} data-mount-for={project ?? onMachine ?? ''} aria-labelledby="lfs-mount-where">
+      <h3 id="lfs-mount-where" className={css.whereTitle}>{t('mountWhere')}</h3>
+      {nowhere ? (
+        <p className={css.whereNotice} data-mount-nowhere={store}>
+          <span>{t('mountNowhereLine', { store })}</span>
+          {storageT ? <>{' · '}<button type="button" className={css.whereLink} onClick={openAttach} data-mount-attach-any>{t('mountAttachAny')}</button></> : null}
+        </p>
       ) : null}
-      <section className={css.mountSection} data-mount-for={project ?? onMachine ?? ''} aria-labelledby="lfs-mount-where">
-        <h3 id="lfs-mount-where" className={css.mountSectionTitle}>{t('mountWhere')}</h3>
-        {nowhere ? (
-          <div data-mount-nowhere={store}>
-            <Callout tone="info" className={css.mountNowhere} title={t('mountNowhereTitle', { store })}
-              actions={storageT ? <Button type="button" variant="primary" size="sm" className={css.press} onClick={openAttach} data-mount-attach-any>{t('mountAttachAny')}</Button> : undefined}>
-              <p className={css.mountHint}>{t('mountNowhereBody')}</p>
-            </Callout>
-          </div>
-        ) : null}
-        {!fleet || !summary ? <p className={css.mountHint}>{t('sbListLoading')}</p> : (
-          <div className={css.machineRows} role="radiogroup" aria-labelledby="lfs-mount-where">
-            {rows.map(({ m, fit }) => (
-              <MachineRow key={m.name} m={m} fit={fit} view={fleet} store={store} project={fixed} host={m.name === hostMachine} hostMachine={hostMachine} hostName={hostName} selected={m.name === picked && fit.usable}
-                onChoose={() => choose(m.name)}>
-                {m.name === picked && fit.usable ? (
-                  <Targets machine={m} host={m.name === hostMachine} hostName={hostName} boxes={boxesOn(m.name)} where={target} onWhere={(w) => { setTouched(true); setWhere(w) }}
-                    onNew={() => setMaking(true)} />
+      {!loaded ? <p className={css.whereHint}>{t('sbListLoading')}</p> : (
+        <div className={css.whereList} role="radiogroup" aria-labelledby="lfs-mount-where">
+          {rows.map(({ m, fit }) => {
+            const host = m.name === hostMachine
+            return (
+              <MachineRow key={m.name} m={m} fit={fit} view={fleet!} store={store} project={fixed} host={host} hostMachine={hostMachine} hostName={hostName}
+                selected={host && picked === m.name && where === HOST_TARGET} onChoose={() => choose(m.name, HOST_TARGET)}>
+                {fit.usable ? (
+                  <Targets machine={m} host={host} hostName={hostName} boxes={boxesOn(m.name)} where={picked === m.name ? target : ''}
+                    problem={picked === m.name ? problem : null} onWhere={(w) => choose(m.name, w)} onNew={() => setMaking(m.name)} />
                 ) : null}
               </MachineRow>
-            ))}
-          </div>
-        )}
-        {summary?.error != null && <Refusal error={summary.error} labels={refusal} compact />}
-      </section>
-      {target ? (
-        <Chosen key={target} name={target} hostMachine={hostMachine} state={targets.find((b) => b.name === target)?.state} failure={failure} project={project} branch={branch} onClose={onClose} branchName={branchName}
-          submitWords={submitWords} onMounted={(ws) => { rememberSandbox(scope, target); onMounted(ws) }} />
-      ) : (
-        <div className={clsx(css.formActions, css.stickyActions)}>
-          {fleet && summary ? <span className={clsx(css.footReason, css.mountWhy)} data-mount-why={blocker.key}>{blockerWords}</span> : null}
-          <Button type="button" variant="outline" size="sm" className={css.press} onClick={onClose}>{t('cancel')}</Button>
-          <Button type="button" variant="primary" size="sm" disabled title={blockerWords} data-mount-submit>{t('termMount')}</Button>
+            )
+          })}
         </div>
       )}
-      {making && pickedRow && (
-        <NewSandboxDialog machine={pickedRow.m} prefer={pickedRow.m.name} within={[pickedRow.m.name]} taken={(fleet?.sandboxes ?? []).map((b) => b.name)}
-          onCreated={created} onClose={() => setMaking(false)} />
+      {summary?.error != null && <Refusal error={summary.error} labels={refusal} compact />}
+    </section>
+  )
+  const makingRow = making ? rows.find((r) => r.m.name === making) ?? null : null
+  const title = project ? t('mountTitle', { project: project.slice(project.indexOf('/') + 1) }) : t('sbWorkspaceMount')
+
+  return (
+    <Modal open onClose={onClose} title={title} headless className={clsx(tones.lfTone, dcss.frame, css.mountDialog)}>
+      <div className={dcss.head}>
+        <h2 className={dcss.title}>{title}{store ? <span className={css.titleStore}>{store}</span> : null}</h2>
+        <button type="button" className={dcss.close} aria-label={t('close')} title={t('close')} onClick={onClose}>
+          <IconCloseOutlineRegular size={14} />
+        </button>
+      </div>
+      {/* the project alone mounts anywhere; else the form follows the chosen machine (its projects) */}
+      <NewWorkspace key={project ? 'project' : formMachine ?? ''} info={info} taken={info.workspaces.map((w) => w.name ?? '').filter(Boolean)} project={project} branch={branch}
+        hideTitle branchName={branchName} onCancel={onClose} where={list} waiting={waiting}
+        submitWords={submitWords} onMounted={(ws) => { rememberSandbox(scope, target); onMounted(ws) }} />
+      {makingRow && (
+        <NewSandboxDialog machine={makingRow.m} prefer={makingRow.m.name} within={[makingRow.m.name]} taken={(fleet?.sandboxes ?? []).map((b) => b.name)}
+          onCreated={created(makingRow.m.name)} onClose={() => setMaking(null)} />
       )}
       {attaching && storageT && (
         <Contained>
@@ -227,9 +253,45 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
 }
 
 /**
- * One machine's row: its mark (in its platform's colours), name and kind, its
- * state, why it can or cannot take the project, and the one action that fixes
- * it. A usable row is a choice; under the chosen one, its targets (`children`).
+ * The chosen target, read until it runs (a Sandbox just made starts in the
+ * background): ready, still starting, broken, or gone. Each answer carries the
+ * name it was read for, so a change of target never shows the last one's.
+ */
+function useTarget(name: string, state: string | undefined, hostMachine: string | null, failure: ReturnType<typeof failedCreate>): TargetState {
+  const { readSandbox, tw } = useMachinesContext()
+  const [tick, setTick] = useState(0)
+  // a failed read keeps the last answer for that name (only its latest NotFound says it is gone)
+  const last = useRef<{ name: string, info: SandboxInfo } | null>(null)
+  const read = useQuery(() => readSandbox(name).then(
+    (info) => { last.current = { name, info }; return { name, info: info as SandboxInfo | null, error: null as unknown } },
+    (error: unknown) => ({ name, info: last.current?.name === name ? last.current.info : null, error })), [readSandbox, name], { enabled: !!name, refresh: [state, tick] })
+  const answer = read.data?.name === name ? read.data : null
+  const notFound = (answer?.error as { code?: string } | null)?.code === 'NotFound'
+  // host mode before its first mount: LayerFS makes the host environment on that mount, so nothing lists it yet
+  const info = useMemo(() => answer?.info ?? (name === HOST_TARGET && notFound ? hostEnvironment(hostMachine) : null), [answer, name, notFound, hostMachine])
+  const ready = info?.state === 'ready'
+  useEffect(() => {
+    if (!name || ready) return
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }, WAIT_MS)
+    return () => clearInterval(timer)
+  }, [name, ready])
+  if (!name) return { kind: 'none', info: null }
+  // the Sandbox broke, or is gone (its create was cut off, or it was removed): say so, never wait for ever
+  const gone = !failure && name !== HOST_TARGET && notFound
+  if (gone) return { kind: 'gone', info, why: null }
+  if (failure || (info && (info.state === 'broken' || info.state === 'missing'))) {
+    const said = failure ? failureWords(failure.error, failure.input.machine) : null
+    const why = failure ? (said ? tw(said) : failure.error?.message ?? null) : info?.message ?? info?.reason ?? null
+    return { kind: 'broken', info, why }
+  }
+  return info && ready ? { kind: 'ready', info } : { kind: 'wait', info }
+}
+
+/**
+ * One machine's header row: its glyph (in its platform's colours), name, state
+ * dot, one short tag saying why it can or cannot take the project, and the one
+ * action that fixes it. The host machine's row, when usable, is itself the
+ * choice (host mode). Under a usable machine, its Sandboxes (`children`).
  */
 export function MachineRow({ m, fit, view, store, project, host, hostMachine, hostName, selected, onChoose, children }: {
   m: MachineInfo, fit: MachineFit, view: AvailableView, store: string, project: ProjectSummary | null, host: boolean, hostMachine: string | null, hostName: string, selected: boolean
@@ -243,31 +305,28 @@ export function MachineRow({ m, fit, view, store, project, host, hostMachine, ho
   const look = machineState(m, view.live[m.name])
   const stateLabel = pending === 'start' || (fit.kind === 'busy' && look.op?.name.endsWith('start')) ? t('starting') : stateWord(look)
   const block = blockedOf(m, view)
-  const reason = fitWords(fit, { t, store, project, hostMachine, hostName, why: fit.kind === 'blocked' && block ? stepReasons(block, tw) : downReason(m, view.live[m.name]) ?? stateWord(look) })
+  const tag = fitTag(fit, { t, project, hostMachine, hostName, why: fit.kind === 'blocked' && block ? stepReasons(block, tw) : downReason(m, view.live[m.name]) ?? stateWord(look) })
   const tone = FIT_TONE[fit.kind]
   const name = host ? hostName : m.name
-  const sub = host ? t('mountHostSub', { machine: m.name }) : m.platform ? kind(m.platform) : t('platformUnknown')
+  const what = host ? t('mountHostMode') : m.platform ? kind(m.platform) : t('platformUnknown')
+  const pick = host && fit.usable
   const body = (
     <>
-      <span className={css.machineMark} aria-hidden="true"><MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={18} /></span>
-      <span className={css.machineText}>
-        <span className={css.machineLine}>
-          <span className={css.machineName}>{name}</span>
-          <StateChip tone={machineTone(m, fit)} dot live={fit.kind === 'busy' || pending === 'start'} label={stateLabel} className={css.machineState} />
-        </span>
-        <span className={css.machineSub}>
-          <span className={css.machineKind}>{sub}</span>
-          {reason ? <span className={clsx(css.fitChip, tone === 'accent' && css.fitAccent)} data-tone={tone === 'accent' ? undefined : tone} data-mount-fit={fit.kind} title={reason}>{reason}</span> : null}
-        </span>
-      </span>
+      {pick ? <span className={css.radio} aria-hidden="true" /> : null}
+      <span className={css.machineGlyph} aria-hidden="true"><MachineGlyph platform={m.platform} os={glyphOs(m, view)} size={16} /></span>
+      <span className={css.machineName} title={what}>{name}</span>
+      {host ? <span className={css.machineQuiet}>{t('mountHostMode')}</span> : null}
+      <span className={css.dot} data-tone={machineTone(m, fit)} data-live={fit.kind === 'busy' || pending === 'start' || undefined} title={stateLabel} aria-hidden="true" />
+      {tag ? <span className={clsx(css.tag, tone === 'accent' && css.tagAccent)} data-tone={tone === 'accent' ? undefined : tone} data-mount-fit={fit.kind} title={tag}>{tag}</span> : null}
     </>
   )
+  const label = `${name}: ${stateLabel}${tag ? `, ${tag}` : ''}`
   return (
-    <div className={css.machineRow} data-mount-machine={m.name} data-fit={fit.kind} data-selected={selected || undefined}>
-      {fit.usable ? (
-        <button type="button" role="radio" aria-checked={selected} className={css.machineMain} onClick={onChoose} data-mount-choose={m.name}>{body}</button>
+    <div className={css.machine} data-mount-machine={m.name} data-fit={fit.kind} data-selected={selected || undefined}>
+      {pick ? (
+        <button type="button" role="radio" aria-checked={selected} aria-label={label} className={clsx(css.machineHead, css.machinePick)} onClick={onChoose} data-mount-choose={m.name}>{body}</button>
       ) : (
-        <div className={css.machineMain} role="group" aria-label={`${name}: ${reason ?? stateLabel}`}>
+        <div className={css.machineHead} role="group" aria-label={label}>
           {body}
           <span className={css.machineAction}>
             {fit.action === 'attach' ? (
@@ -289,17 +348,17 @@ export function MachineRow({ m, fit, view, store, project, host, hostMachine, ho
   )
 }
 
-/** Why a machine can or cannot take the project, in words (none for a machine page's row that runs). */
-function fitWords(fit: MachineFit, { t, store, project, hostMachine, hostName, why }: {
-  t: ReturnType<typeof useMachinesContext>['t'], store: string, project: ProjectSummary | null, hostMachine: string | null, hostName: string, why: string | null
+/** Why a machine can or cannot take the project, as a short tag (none for a machine page's row that runs). */
+function fitTag(fit: MachineFit, { t, project, hostMachine, hostName, why }: {
+  t: ReturnType<typeof useMachinesContext>['t'], project: ProjectSummary | null, hostMachine: string | null, hostName: string, why: string | null
 }): string | null {
   switch (fit.kind) {
-    case 'ready': return !project ? null : project.kind === 'postgresql' ? t('mountFitAttached', { store }) : t('mountFitStoreHere', { store })
-    case 'busy': return t('mountFitWait')
-    case 'stopped': return t('mountFitStopped')
-    case 'attach': return t('mountFitNotAttached', { store })
-    case 'elsewhere': return t('mountFitElsewhere', { machine: fit.storeMachine && fit.storeMachine === hostMachine ? hostName : fit.storeMachine ?? '' })
-    case 'unsupported': return t(project?.kind === 'postgresql' ? 'mountFitNoPg' : 'mountFitNoSqlite')
+    case 'ready': return !project ? null : project.kind === 'postgresql' ? t('mountTagAttached') : t('mountTagHolds')
+    case 'busy': return t('mountTagStarting')
+    case 'stopped': return t('mountTagStopped')
+    case 'attach': return t('mountTagNotAttached')
+    case 'elsewhere': return t('mountTagElsewhere', { machine: fit.storeMachine && fit.storeMachine === hostMachine ? hostName : fit.storeMachine ?? '' })
+    case 'unsupported': return t(project?.kind === 'postgresql' ? 'mountTagNoPg' : 'mountTagNoSqlite')
     case 'blocked':
     case 'broken': return why
   }
@@ -336,130 +395,50 @@ function AttachFailed({ machine, failed }: { machine: string, failed: PgReachTes
 }
 
 /**
- * The chosen machine's targets: its Sandboxes as tiles and New Sandbox (fixed
- * to it); the host machine's host mode (This Mac), with its own Sandboxes, if
- * any, beside it.
+ * A usable machine's Sandboxes as radio rows (its state word only when it
+ * does not run), a Sandbox just made until the machines view lists it, and
+ * "+ New Sandbox on <machine>" (fixed to it; never on the host machine, whose
+ * header is host mode).
  */
-function Targets({ machine, host, hostName, boxes, where, onWhere, onNew }: {
-  machine: MachineInfo, host: boolean, hostName: string, boxes: MachineSandbox[], where: string, onWhere: (target: string) => void, onNew: () => void
+function Targets({ machine, host, hostName, boxes, where, problem, onWhere, onNew }: {
+  machine: MachineInfo, host: boolean, hostName: string, boxes: MachineSandbox[], where: string, problem: ReactNode, onWhere: (target: string) => void, onNew: () => void
 }): ReactNode {
   const { t, stateWord } = useMachinesContext()
-  // host mode with no Sandbox of the host machine's own: the row is the target
   if (host && !boxes.length) return null
   const fresh = where && where !== HOST_TARGET && !boxes.some((b) => b.name === where)
-  if (boxes.length > TILES_MAX) {
-    const options = [
-      ...(host ? [{ value: HOST_TARGET, label: t('mountHostMode') }] : []),
-      ...(fresh ? [{ value: where, label: where }] : []),
-      ...boxes.map((b) => ({ value: b.name, label: b.name })),
-      ...(host ? [] : [{ value: NEW, label: t('mountNewSandboxOption') }]),
-    ]
-    return (
-      <div className={css.machineTargets}>
-        <MenuSelect value={where} options={options} label={t('mountSandbox')} placeholder={t('mountWherePick')}
-          onChange={(v) => { if (v === NEW) onNew(); else onWhere(v) }} />
-      </div>
-    )
-  }
   return (
-    <div className={clsx(css.tiles, css.machineTargets)} role="radiogroup" aria-label={t('mountSandboxOn', { machine: host ? hostName : machine.name })}>
-      {host ? (
-        <button type="button" role="radio" aria-checked={where === HOST_TARGET} className={css.tile} data-mount-tile={HOST_TARGET} onClick={() => onWhere(HOST_TARGET)}>
-          <span className={css.tileGlyph}><HostGlyph size={14} /></span>
-          <span className={css.tileText}>
-            <span className={css.tileName}>{t('mountHostMode')}</span>
-            <span className={css.tileState}><span className={css.tileDot} data-tone="ok" aria-hidden="true" />{hostName}</span>
-          </span>
-        </button>
-      ) : null}
-      {boxes.map((b) => (
-        <button key={b.name} type="button" role="radio" aria-checked={where === b.name} className={css.tile} data-mount-tile={b.name} onClick={() => onWhere(b.name)}>
-          <span className={css.tileGlyph}><SandboxGlyph size={14} /></span>
-          <span className={css.tileText}>
-            <span className={css.tileName}>{b.name}</span>
-            <span className={css.tileState}><span className={css.tileDot} data-tone={tileTone(b)} aria-hidden="true" />{stateWord(thingLook('sandbox', b))}</span>
-          </span>
-        </button>
-      ))}
-      {/* a Sandbox just made shows here until the machines view lists it */}
+    <div className={css.boxes} role="radiogroup" aria-label={t('mountSandboxOn', { machine: host ? hostName : machine.name })}>
+      {boxes.map((b) => {
+        const tone = boxTone(b)
+        return (
+          <div key={b.name} className={css.boxWrap}>
+            <button type="button" role="radio" aria-checked={where === b.name} className={css.box} data-mount-sandbox={b.name} onClick={() => onWhere(b.name)}>
+              <span className={css.radio} aria-hidden="true" />
+              <span className={css.boxName}>{b.name}</span>
+              {tone === 'success' ? null : <span className={css.boxState} data-tone={tone}>{stateWord(thingLook('sandbox', b))}</span>}
+              <span className={css.dot} data-tone={tone} aria-hidden="true" />
+            </button>
+            {where === b.name ? problem : null}
+          </div>
+        )
+      })}
       {fresh ? (
-        <button type="button" role="radio" aria-checked className={css.tile} data-mount-tile={where} data-mount-tile-new>
-          <span className={css.tileGlyph}><IconPlusOutlineRegular size={14} /></span>
-          <span className={css.tileText}>
-            <span className={css.tileName}>{where}</span>
-            <span className={css.tileState}><span className={css.tileDot} data-tone="wait" aria-hidden="true" />{t('mountStarting')}</span>
-          </span>
-        </button>
+        <div className={css.boxWrap}>
+          <button type="button" role="radio" aria-checked className={css.box} data-mount-sandbox={where} data-mount-sandbox-new>
+            <span className={css.radio} aria-hidden="true" />
+            <span className={css.boxName}>{where}</span>
+            <span className={css.boxState} data-tone="warning">{t('mountStarting')}</span>
+            <span className={css.dot} data-tone="warning" aria-hidden="true" />
+          </button>
+          {problem}
+        </div>
       ) : null}
       {host ? null : (
-        <button type="button" className={clsx(css.tile, css.tileNew)} data-mount-new-sandbox={machine.name} onClick={onNew}>
-          <span className={css.tileGlyph}><IconPlusOutlineRegular size={14} /></span>
-          <span className={css.tileName}>{t('mountNewSandboxOption')}</span>
+        <button type="button" className={css.newLink} data-mount-new-sandbox={machine.name} onClick={onNew}>
+          <IconPlusOutlineRegular size={12} aria-hidden="true" />{t('mountNewSandboxOn', { machine: machine.name })}
         </button>
       )}
     </div>
-  )
-}
-
-/** The chosen target: the Mount form once it runs, else a wait (a Sandbox just made starts in the background). */
-function Chosen({ name, hostMachine, state, failure, project, branch, onClose, onMounted, branchName, submitWords }: {
-  name: string
-  hostMachine: string | null
-  state: string | undefined
-  /** Its create failed (made from here): why, in place of "is gone". */
-  failure: ReturnType<typeof failedCreate>
-  project: string | undefined
-  branch: string | undefined
-  onClose: () => void
-  onMounted: (ws: string) => void
-  branchName?: ((branch: string) => string | undefined) | undefined
-  submitWords: (forking: boolean) => string
-}): ReactNode {
-  const { t, tw } = useMachinesContext()
-  const [tick, setTick] = useState(0)
-  const read = useSandboxRead(name, state, null, tick)
-  const notFound = (read.error as { code?: string } | null)?.code === 'NotFound'
-  // host mode before its first mount: LayerFS makes the host environment on that mount, so nothing lists it yet
-  const info = read.data ?? (name === HOST_TARGET && notFound ? hostEnvironment(hostMachine) : null)
-  const ready = info?.state === 'ready'
-  useEffect(() => {
-    if (ready) return
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }, WAIT_MS)
-    return () => clearInterval(timer)
-  }, [ready])
-  // the Sandbox broke, or is gone (its create was cut off, or it was removed): say so, never wait for ever
-  // the latest read's NotFound: a failed read keeps the last answer (use-query), so `info` may still hold
-  // the Sandbox as it was while it was being made (verification pass 2026-12-11)
-  const gone = !failure && name !== HOST_TARGET && notFound
-  const broken = !!failure || (!gone && !!info && (info.state === 'broken' || info.state === 'missing'))
-  if (gone || broken) {
-    const said = failure ? failureWords(failure.error, failure.input.machine) : null
-    const why = failure ? (said ? tw(said) : failure.error?.message ?? null) : gone ? null : info?.message ?? info?.reason ?? null
-    return (
-      <>
-        <section className={css.mountSection} data-mount-wait-failed={name}>
-          <MachineEmpty compact role="alert" title={gone ? t('mountSandboxGone', { name }) : t('mountSandboxBroken', { name })}
-            body={why ? `${why} ${t('mountSandboxPickAnother')}` : t('mountSandboxPickAnother')} />
-        </section>
-        <div className={clsx(css.formActions, css.stickyActions)}>
-          <Button type="button" variant="outline" size="sm" className={css.press} onClick={onClose}>{t('cancel')}</Button>
-        </div>
-      </>
-    )
-  }
-  if (!info || !ready) {
-    return (
-      <>
-        <section className={css.mountSection}><Loading label={t('mountWaitSandbox', { name })} /></section>
-        <div className={clsx(css.formActions, css.stickyActions)}>
-          <Button type="button" variant="outline" size="sm" className={css.press} onClick={onClose}>{t('cancel')}</Button>
-        </div>
-      </>
-    )
-  }
-  return (
-    <NewWorkspace info={info} taken={info.workspaces.map((w) => w.name ?? '').filter(Boolean)} project={project} branch={branch}
-      hideTitle sectioned branchName={branchName} onCancel={onClose} onMounted={onMounted} submitWords={submitWords} />
   )
 }
 

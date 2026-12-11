@@ -506,233 +506,194 @@
   background: transparent;
 }
 
-/* ---------- Mount a Workspace (a project's): head, Where it runs, What to mount, a footer that stays ---------- */
+/* ---------- Mount a Workspace (a project's), layout A: head, the form's fields, one flat "Where it runs" list, a
+   footer that stays. The dialog card is the plugin's (ui/dialog.module.css frame + head); the form is its body and foot. */
 
-.mountDialog {
-  width: min(560px, calc(100vw - 32px));
+.mountDialog[role='dialog'] {
+  width: min(560px, 100%);
 }
 
-.mountHead {
+/* the Store, quiet, after the title */
+.titleStore {
+  margin-inline-start: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.mountForm {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  margin: -8px 0 16px;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
-.mountGlyph {
-  display: inline-flex;
+
+/* the fields and the list scroll; the footer below stays in view */
+.mountBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 32px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mountFoot {
+  display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-module-platform);
-}
-.mountHeadText { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.mountProject {
-  display: flex;
-  align-items: baseline;
+  justify-content: flex-end;
   gap: 8px;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  padding: 16px 32px 20px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
-.mountStore { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-tertiary); }
-.mountPurpose { font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
+.mountFoot > .footReason { min-width: 0; }
 
-.mountSection {
+/* fields side by side (the Branch and Use it; the new Branch's name and where it forks from), wrapping when narrow */
+.fieldRow {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
-  margin-bottom: 12px;
-  padding: 16px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-module-platform);
 }
-.mountSectionTitle {
+.rowGrow { flex: 1 1 200px; min-width: 0; }
+.rowFixed { flex: none; align-items: flex-start; }
+
+/* Where it runs: its name, an accent line when the Store runs nowhere, then one hairline list */
+.where {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.whereTitle {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
   color: var(--dsw-alias-label-secondary);
 }
-.mountHint { margin: 0; font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-tertiary); }
-
-/* Where it runs: one tile per Sandbox (machine, name, state), and New Sandbox… */
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
+.whereHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
 }
-.tile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 48px;
-  padding: 8px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-bg-layer-2);
-  font: inherit;
-  text-align: start;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out, transform 80ms ease-out;
-}
-@media (hover: hover) {
-  .tile:hover { border-color: var(--dsw-alias-border-l4); }
-}
-.tile:active { transform: scale(0.98); }
-.tile[aria-checked='true'] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-2));
-  box-shadow: 0 0 0 0.5px var(--dsw-alias-state-business-primary);
-}
-.tile[aria-checked='true'] .tileGlyph {
-  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent);
+.whereNotice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--dsw-alias-state-business-primary);
 }
-.tile:focus-visible {
+.whereLink,
+.newLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .whereLink:hover,
+  .newLink:hover { text-decoration: underline; }
+}
+.whereLink:focus-visible,
+.newLink:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
   outline-offset: 2px;
 }
-.tileNew {
-  gap: 8px;
-  border-style: dashed;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-}
-/* its + needs no tile of its own: "New Sandbox…" fits a 150 px column whole (it read "New Sandb…", 2026-12-11) */
-.tileNew .tileGlyph { width: 16px; background: none; }
-.tileGlyph {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
-  color: var(--dsw-alias-label-secondary);
-}
-.tileText { display: flex; flex-direction: column; min-width: 0; }
-.tileName { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.tileState { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }
-.tileDot { flex: none; width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--lf-tone-success-dot); transition: background-color 180ms ease-out; }
-.tileDot[data-tone='bad'] { background: var(--lf-tone-danger-dot); }
-.tileDot[data-tone='wait'] { background: var(--lf-tone-warning-dot); }
 
-/* Where it runs, machine first: one row per machine (its mark in its platform's colours, name, state, why it can or
-   cannot take the project, its one fix); the chosen one in the accent, its Sandboxes as tiles under it */
-.machineRows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.machineRow {
+/* one frame: machines as header rows between hairlines, their Sandboxes indented under them; beyond about
+   eight rows it scrolls inside itself */
+.whereList {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-height: 288px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-card);
+  border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-layer-2);
-  transition: border-color 120ms ease-out, background-color 120ms ease-out, box-shadow 120ms ease-out;
 }
-.machineRow[data-selected] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-2));
-  box-shadow: 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+.machine {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
 }
-.machineMain {
+.machine + .machine { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+
+.machineHead {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
-  min-height: 56px;
-  padding: 8px 12px;
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
   border: 0;
-  border-radius: inherit;
   background: none;
   font: inherit;
+  font-size: 14px;
   text-align: start;
   color: var(--dsw-alias-label-primary);
 }
-button.machineMain { cursor: pointer; }
-@media (hover: hover) {
-  .machineRow:not([data-selected]):has(> button.machineMain:hover) { border-color: var(--dsw-alias-border-l4); }
+button.machinePick { cursor: pointer; }
+.machine[data-selected] .machinePick {
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-2));
+  color: var(--dsw-alias-state-business-primary);
 }
-button.machineMain:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
-  outline-offset: 2px;
-}
-.machineMark {
+.machineGlyph {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
+  width: 16px;
+  height: 16px;
 }
-.machineRow[data-selected] .machineMark {
-  border-color: color-mix(in oklab, var(--dsw-alias-state-business-primary) 40%, transparent);
-  background: var(--dsw-alias-bg-layer-2);
-}
-.machineText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.machineLine,
-.machineSub {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.machineSub { flex-wrap: wrap; row-gap: 4px; }
 .machineName {
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.machineState { flex: none; }
-.machineKind {
-  min-width: 0;
-  overflow: hidden;
+.machineQuiet {
+  flex: none;
   font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-/* why it can or cannot take the project: a tinted chip in the state's tone (never greyed out) */
-.fitChip {
+
+/* a state as a dot: running green, stopped or starting a warning, broken red */
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--lf-tone-neutral-dot);
+}
+.dot[data-tone='success'] { background: var(--lf-tone-success-dot); }
+.dot[data-tone='warning'] { background: var(--lf-tone-warning-dot); }
+.dot[data-tone='danger'] { background: var(--lf-tone-danger-dot); }
+.dot[data-tone='info'] { background: var(--lf-tone-info-dot); }
+.dot[data-live] { animation: lfsMountPulse 1.2s ease-in-out infinite; }
+@keyframes lfsMountPulse { 50% { opacity: 0.35; } }
+
+/* why a machine can or cannot take the project: one short tag in its tone (never greyed out) */
+.tag {
   min-width: 0;
-  max-width: 100%;
   overflow: hidden;
-  padding: 0 8px;
-  border: 0.5px solid var(--lf-tone-neutral-border);
+  padding: 0 6px;
   border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--lf-tone-neutral-bg);
   font-size: 12px;
@@ -742,12 +703,11 @@ button.machineMain:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fitChip[data-tone='success'] { border-color: var(--lf-tone-success-border); background: var(--lf-tone-success-bg); color: var(--lf-tone-success-fg); }
-.fitChip[data-tone='warning'] { border-color: var(--lf-tone-warning-border); background: var(--lf-tone-warning-bg); color: var(--lf-tone-warning-fg); }
-.fitChip[data-tone='danger'] { border-color: var(--lf-tone-danger-border); background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
-.fitChip[data-tone='info'] { border-color: var(--lf-tone-info-border); background: var(--lf-tone-info-bg); color: var(--lf-tone-info-fg); }
-.fitChip.fitAccent {
-  border-color: color-mix(in oklab, var(--dsw-alias-state-business-primary) 45%, transparent);
+.tag[data-tone='success'] { background: var(--lf-tone-success-bg); color: var(--lf-tone-success-fg); }
+.tag[data-tone='warning'] { background: var(--lf-tone-warning-bg); color: var(--lf-tone-warning-fg); }
+.tag[data-tone='danger'] { background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
+.tag[data-tone='info'] { background: var(--lf-tone-info-bg); color: var(--lf-tone-info-fg); }
+.tag.tagAccent {
   background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
   color: var(--dsw-alias-state-business-primary);
 }
@@ -758,47 +718,120 @@ button.machineMain:focus-visible {
   gap: 8px;
   margin-inline-start: auto;
 }
+/* a refusal or a failed reach, right under its machine */
 .machineError,
 .attachFailed {
   margin: 0;
-  padding: 0 12px 8px 60px;
+  padding: 0 12px 8px 36px;
   font-size: 12px;
-  line-height: 17px;
+  line-height: 16px;
   color: var(--lf-tone-danger-fg);
   overflow-wrap: anywhere;
 }
-/* a failed reach under the row (Store › Machines' own words and steps) */
 .attachFailed {
   display: flex;
   flex-direction: column;
   gap: 4px;
   color: var(--dsw-alias-label-secondary);
 }
-.machineTargets {
-  padding: 0 12px 12px 60px;
+
+/* a usable machine's Sandboxes: radio rows under its name, the chosen one in the accent */
+.boxes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: 4px;
 }
-/* a PostgreSQL Store attached to no machine: said once, above the rows, with Attach a machine */
-.mountNowhere {
-  padding: 12px;
-  border: 0.5px solid var(--lf-tone-info-border);
-  border-radius: var(--lf-radius-card);
-  background: var(--lf-tone-info-bg);
+.boxWrap { display: flex; flex-direction: column; min-width: 0; }
+.box {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 12px 4px 36px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+.box[aria-checked='true'] {
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-2));
+  color: var(--dsw-alias-state-business-primary);
+}
+@media (hover: hover) {
+  .box:hover:not([aria-checked='true']),
+  .machine:not([data-selected]) button.machinePick:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.box:focus-visible,
+button.machinePick:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link);
+  outline-offset: -2px;
+}
+.radio {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: 50%;
+  corner-shape: round;
+}
+[aria-checked='true'] > .radio { border: 4px solid var(--dsw-alias-state-business-primary); }
+.boxName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boxState {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--lf-tone-neutral-fg);
+}
+.boxState[data-tone='warning'] { color: var(--lf-tone-warning-fg); }
+.boxState[data-tone='danger'] { color: var(--lf-tone-danger-fg); }
+.newLink {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 36px;
+  font-size: 12px;
+  line-height: 24px;
+}
+/* the chosen Sandbox broke or is gone: why, under it */
+.boxProblem {
+  margin: 0;
+  padding: 0 12px 8px 58px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--lf-tone-danger-fg);
+  overflow-wrap: anywhere;
 }
 
-/* why Mount waits, in the footer beside it */
-.mountWhy { min-width: 0; }
+@media (pointer: coarse), (max-width: 834px) {
+  .mountBody { padding: 0 20px 16px; }
+  .mountFoot { padding: 12px 20px calc(16px + var(--lfs-safe-bottom, 0px)); }
+}
 
 @media (max-width: 520px) {
-  .machineMain { flex-wrap: wrap; }
   /* the reason on its own line above Cancel and Mount */
-  .formActions:has(> .mountWhy) { flex-wrap: wrap; }
-  .mountWhy { flex-basis: 100%; margin-inline-end: 0; }
-  .machineAction { width: 100%; justify-content: flex-end; }
-  .machineTargets, .machineError, .attachFailed { padding-inline-start: 12px; }
+  .mountFoot { flex-wrap: wrap; }
+  .mountFoot > .footReason { flex-basis: 100%; margin-inline-end: 0; }
+  .machineHead { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .machineRow { transition: none; }
+  .dot[data-live] { animation: none; }
 }
 
 /* New Sandbox: an empty field reads as empty (its placeholder never looks like a value) */
@@ -828,24 +861,6 @@ button.machineMain:focus-visible {
   padding: 12px 24px 0;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tile, .tileDot { transition: none; }
-  .tile:active { transform: none; }
-}
-
-/* a conversation's Mount a Workspace: Where it runs, over the Mount form (its fields' own gap) */
-.mountWhere {
-  overflow: visible;
-  margin-bottom: 12px;
-}
-
-.newIntro {
-  margin: -4px 0 0;
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--dsw-alias-label-secondary);
 }
 
 .recentChips {
