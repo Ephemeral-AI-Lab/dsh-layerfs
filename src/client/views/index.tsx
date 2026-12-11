@@ -12,7 +12,7 @@ import { NS as DOCTOR_NS } from '../doctor/locale.ts'
 import { LOGS_NS } from '../logs/index.tsx'
 import type { MachinesShare } from '../machines/index.tsx'
 import { NS as STORAGE_NS, type StorageT } from '../storage/locale.ts'
-import { FILES_VIEW, FilesView, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type MachinesBase, type ViewInjected, type ViewProps } from './FileViews.tsx'
+import { FILES_VIEW, FilesView, HeaderProjectPicker, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type MachinesBase, type ViewInjected, type ViewProps } from './FileViews.tsx'
 import type { SessionsSource } from './hooks.ts'
 import { NS, locales, type Translate } from './locale.ts'
 import { rootOf } from './model.ts'
@@ -218,6 +218,12 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
     name: 'conversation.session.header.actions', id: 'dsh-layerfs.views-presence', order: 999,
     inject: (sessionId: string) => ({ sessionId: String(sessionId), report }),
   }, Presence)), 'dsh-layerfs: conversation views presence')
+  // The project picker in the Session title row (owner 2026-12-11: DSH's tab row has no seam,
+  // the title row's utilities are the nearest): one per session, on every tab.
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+    name: 'conversation.session.header.utilities', id: 'dsh-layerfs.project-picker', order: 10,
+    inject: (sessionId: string) => ({ api, sessionId: String(sessionId), sessions: sessionsSource(ctx), t }),
+  }, HeaderProjectPicker)), 'dsh-layerfs: project picker in the session title row')
   ctx.effect(() => {
     // The store already follows `layerfs-session` and `connection`; the views
     // only follow its answers (a binding can arrive after the settle). A

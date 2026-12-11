@@ -115,11 +115,11 @@ export function ProjectGate({ ps, t, children }: { ps: ProjectSession, t: Transl
 }
 
 /**
- * A project tab's header row: the phone's crumb and the tab's own controls on
- * the left, the project picker at the right (DSH's tab row has no seam for it,
- * ProjectPicker.tsx), and a Retry while the last `session.projects` read failed.
+ * A project tab's header row: the phone's crumb and the tab's own controls,
+ * and a Retry while the last `session.projects` read failed. The project picker
+ * is in the Session title row (HeaderProjectPicker below).
  */
-export function ProjectHead({ ps, api, t, label, children }: { ps: ProjectSession, api: LayerfsApi, t: Translate, label: string, children?: ReactNode }): ReactNode {
+export function ProjectHead({ ps, t, label, children }: { ps: ProjectSession, t: Translate, label: string, children?: ReactNode }): ReactNode {
   return (
     <div className={pcss.head}>
       <ViewCrumb label={label} t={t} />
@@ -127,9 +127,18 @@ export function ProjectHead({ ps, api, t, label, children }: { ps: ProjectSessio
       {ps.entry.state === 'unknown' ? (
         <span className={css.muted} role="status">{t('projectsStale')} <button type="button" className={css.linkButton} onClick={ps.retry}>{t('retry')}</button></span>
       ) : null}
-      <ProjectPicker list={ps.list} active={ps.active} onPick={ps.setActive} onOpenPage={(project) => openStorage(api, `project:${project}`)} t={t} />
     </div>
   )
+}
+
+/**
+ * The project picker in the Session title row (`conversation.session.header.utilities`):
+ * one for the session, on every tab. It shares the active project with the tabs
+ * (the per-root choice in session-projects.ts) and renders nothing while no project is bound.
+ */
+export function HeaderProjectPicker({ api, sessionId, sessions, t }: { api: LayerfsApi, sessionId: string, sessions: SessionsSource | undefined, t: Translate }): ReactNode {
+  const ps = useProjectSession(api, sessionId, sessions)
+  return <ProjectPicker list={ps.list} active={ps.active} onPick={ps.setActive} onOpenPage={(project) => openStorage(api, `project:${project}`)} t={t} />
 }
 
 /** Take this view's focus request once; a focus naming one of the session's projects makes it the active one. */
@@ -173,7 +182,7 @@ export function FilesView(props: ViewProps): ReactNode {
         const pinned = focus && (!focus.project || focus.project === active.project) ? focus : null
         return (
           <div className={css.frame}>
-            <ProjectHead ps={ps} api={api} t={t} label={t('tabFiles')} />
+            <ProjectHead ps={ps} t={t} label={t('tabFiles')} />
             <div className={css.fill}>
               {/* keyed by the session's newest Branch too: a new task Branch (or a restore) opens there */}
               <ProjectFiles key={`${active.project}:${n}:${branch}`} api={api} project={active.project} t={t} tick={ps.contentTick}
@@ -203,7 +212,7 @@ export function HistoryView(props: ViewProps): ReactNode {
         const mine = new Set(active.branches)
         return (
           <div className={css.frame}>
-            <ProjectHead ps={ps} api={api} t={t} label={t('tabHistory')} />
+            <ProjectHead ps={ps} t={t} label={t('tabHistory')} />
             <div className={css.fill}>
               {/* keyed by the session's newest Branch too, like Files: a new task Branch (or a restore) opens there */}
               <ProjectHistory key={`${active.project}:${n}:${openingBranch(active)}`} api={api} project={active.project} t={t} tick={ps.contentTick}

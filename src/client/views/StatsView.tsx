@@ -56,7 +56,7 @@ export function StatsView(props: ViewProps): ReactNode {
     <ProjectGate ps={ps} t={t}>
       {(active) => (
         <div className={css.frame}>
-          <ProjectHead ps={ps} api={api} t={t} label={t('tabStats')} />
+          <ProjectHead ps={ps} t={t} label={t('tabStats')} />
           <div className={css.scroll}>
             <SessionTotalsPanel list={ps.list} t={t} onPick={ps.setActive} />
             <h3 className={pcss.panelTitle} data-project-stats={active.project}>{t('statsProjectTitle', { project: active.project })}</h3>

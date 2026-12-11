@@ -2,8 +2,10 @@
  * The project picker (docs/specs/sessions-bind-by-use.md §3.2): a compact
  * menu naming the project Files, History and Stats show. DSH's tab row has no
  * seam for content at its right end (`conversation.session.header.views.actions`
- * only adds rows to its More menu), so each project tab carries the picker at
- * the right of its own header row.
+ * only adds rows to its More menu), so the picker sits in the Session title
+ * row's utilities (`conversation.session.header.utilities`, views/index.tsx):
+ * one picker for the session, the LayerFS mark before the project's name
+ * (owner 2026-12-11).
  *
  * The menu lists the bound projects (dot, name, newest Branch, a check on the
  * active one), then the mentioned ones below a divider (picking one only shows
@@ -12,6 +14,7 @@
 import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconChevronDownOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { LayerfsGlyph } from '../overview/glyph.tsx'
 import type { Translate } from './locale.ts'
 import { boundProjects, mentionedProjects, positionOf, projectHue, type SessionProject } from './session-projects.ts'
 import css from './project.module.css'
@@ -86,7 +89,7 @@ export function ProjectPicker({ list, active, onPick, onOpenPage, t }: {
         <Button variant="ghost" size="sm" className={clsx(css.button, current?.unreachable && css.unreachable)} aria-haspopup="menu" aria-expanded={open}
           aria-label={label} title={current?.unreachable ? `${active}\n${current.unreachable}` : active} data-project-picker={active}
           onClick={() => setOpen((v) => !v)}>
-          <ProjectDot hue={projectHue(list, active)} />
+          <LayerfsGlyph size={14} />
           <span className={css.buttonName}>{active}</span>
           {at ? <span className={css.position}>{t('pickerPosition', { at: at.at, of: at.of })}</span> : null}
           <IconChevronDownOutlineRegular size={12} className={css.chevron} />
