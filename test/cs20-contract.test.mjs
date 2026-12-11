@@ -342,7 +342,8 @@ test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where take
       t.skip(why)
       return
     }
-    const doctors = [...calls.keys()].filter((k) => k.endsWith('.doctor'))
+    // backups are turned off in dsh-layerfs: the page has no bucket doctor (src/shared/doctor.ts KINDS)
+    const doctors = [...calls.keys()].filter((k) => k.endsWith('.doctor') && k !== 'backup.doctor')
     const kinds = D.KINDS.filter((k) => D.hasDoctor(k))
     assert.equal(doctors.length, kinds.length, `one doctor per kind that has one: ${doctors.join(', ')}`)
     const check = (argv, what) => {
