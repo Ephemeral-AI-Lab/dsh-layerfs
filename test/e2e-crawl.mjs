@@ -7,8 +7,13 @@
 //   DSH_LAYERFS_DEV_DIR=$PWD/.dev-crawl node test/e2e-crawl.mjs [--only <panel>[,<panel>]] [--keep-going]
 //     [--sizes 1280x820,900x800] [--schemes light,dark] [--headed]
 //
-// Seed the server first (a Store, projects and a fake-llm project session):
-//   DSH_LAYERFS_DEV_DIR=$PWD/.dev-crawl node test/e2e-sessions.mjs --keep
+// The server needs a fake-llm overlay (DSH_LAYERFS_DEV_OVERLAY, dev/fake-llm/README.md).
+// The crawl seeds itself before its first snapshot, once per dev dir (reused on later
+// runs): Store `e2ecrawl` with projects `demo` and `notes`, and one ordinary session
+// whose own `"$DSH_LAYERFS_CLI"` calls fork and write a task Branch of `demo` and list
+// `notes`'s Branches, so it is bound to both (docs/specs/sessions-bind-by-use.md).
+// `--no-seed` crawls what the server already has (the session views then need a
+// session bound to a project). Remove the seed with `node tools/cleanup-dev.mjs`.
 //
 // Per view: console and page errors, host requests (status >= 500, transport-unknown,
 // 4xx not allowed below), horizontal overflow outside a horizontal scroller, unnamed
@@ -17,17 +22,20 @@
 // read only). Screenshots go to <dev dir>/shots/ (for review, not compared).
 // Without --keep-going the crawl stops visiting after the first view with a failure.
 // A self-test first plants an unnamed button/dialog, a duplicate id and an overflowing
-// element and exits 2 if any check misses them. Runtime: ~2 min per size×scheme (80
-// views on the e2e-sessions seed), ~9 min for the default 4; narrow with --sizes/--schemes.
-// Not covered: the scratch-folder menu (it needs a project-placed new session, i.e. a
-// sessions.choose write, which a read-only crawl does not make).
-// Panels (for --only): resources, store, machine, sandbox, project, overview,
-// logs, settings, projects, hero, conversation.
+// element and exits 2 if any check misses them. Runtime: about 1.7 min per size×scheme
+// (62 views on the seed), ~7 min for the default 4; narrow with --sizes/--schemes.
+// Views: the Overview and its Add dialogs, the project side panel (Peek) with its
+// Sessions, each Store, machine, Sandbox and project page (Files, History,
+// Workspaces, Stats, their menus), Logs, Settings, and the seeded session's tabs:
+// Chat, the LayerFS Trajectory, Files, History, Workspaces and Stats (its two
+// levels), the project picker open on each project tab, and switching it.
+// Panels (for --only): resources, peek, store, machine, sandbox, project, logs,
+// settings, conversation.
 import { fileURLToPath } from 'node:url'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { CHROME } from '../tools/e2e-lib.mjs'
+import { CHROME, createStore, runTurn } from '../tools/e2e-lib.mjs'
 import { devUrl, dismiss } from '../tools/ui.mjs'
 import { diff as lfsDiff, formatDiff, isWriteCall, snapshot } from '../tools/lfs-check.mjs'
 
@@ -69,7 +77,6 @@ const ALLOW_CONSOLE = [
 
 // ---------------------------------------------------------------- browser setup
 const [w0, h0] = sizes[0].split('x').map(Number)
-const before = await snapshot(devDir)
 const browser = await chromium.launch({ executablePath: CHROME, headless: !argv.includes('--headed'), args: ['--lang=en-US'] })
 const page = await browser.newPage({ viewport: { width: w0, height: h0 }, locale: 'en-US' })
 await page.addInitScript(() => { try { localStorage.setItem('dsh-layerfs:debug', '1') } catch {} })
@@ -82,6 +89,69 @@ await page.waitForTimeout(500)
 await dismiss(page)
 page.setDefaultTimeout(15000)
 await page.waitForFunction(() => window.__dshLayerfs, null, { timeout: 30000 })
+
+// ---------------------------------------------------------------- seed (before the first snapshot)
+// (`notes`, not `build`: the crawler refuses to click anything named like Build.)
+const SEED = { store: 'e2ecrawl', main: 'e2ecrawl/demo', other: 'e2ecrawl/notes' }
+const seedOp = async (name, args = {}) => {
+  const r = await page.evaluate(async ([n, a]) => {
+    try { return { ok: true, value: await window.__dshLayerfs.op(n, a) } } catch (e) { return { ok: false, code: e.code, message: e.message } }
+  }, [name, args])
+  if (!r.ok) throw new Error(`seed: ${name}: ${r.code} ${r.message}`)
+  return r.value
+}
+const seedHttp = async (method, path, body) => {
+  const r = await seedOp('http', { method, path, ...(body === undefined ? {} : { body }) })
+  if (r.status < 200 || r.status >= 300) throw new Error(`seed: ${method} ${path}: ${r.status} ${JSON.stringify(r.body)}`)
+  return r.body
+}
+/** Both seed projects are bound to this session (its own calls used them). */
+const bindsSeed = async (sessionId) => {
+  const projects = (await seedOp('session.projects', { sessionId })).projects.filter((p) => !p.mentioned).map((p) => p.project)
+  return projects.includes(SEED.main) && projects.includes(SEED.other)
+}
+/** The seed's Store, projects and bound session, made once per dev dir; answers the session id. */
+async function seed() {
+  const known = new Set(((await seedHttp('GET', '/api/projects')) ?? []).map((p) => p.key))
+  if (![SEED.main, SEED.other].every((key) => known.has(key))) {
+    await createStore(seedHttp, SEED.store).catch((e) => { if (!/exist/i.test(e.message)) throw e })
+    for (const key of [SEED.main, SEED.other].filter((k) => !known.has(k))) {
+      const name = key.split('/')[1]
+      const src = mkdtempSync(join(devDir, `crawl-${name}-`))
+      mkdirSync(join(src, 'src'))
+      writeFileSync(join(src, 'README.md'), `# ${name}\n`)
+      writeFileSync(join(src, 'src', 'index.js'), 'export const seed = 1\n')
+      const init = await seedHttp('POST', '/api/projects', { store: SEED.store, name, source: src })
+      for (let i = 0; ; i++) {
+        const step = (await seedHttp('GET', `/api/project-inits/${init.id}`)).step
+        if (step === 'done') break
+        if (step === 'failed' || i > 240) throw new Error(`seed: ${key} init ${step}`)
+        await page.waitForTimeout(500)
+      }
+    }
+  }
+  for (const row of (await seedOp('sessions.list', { project: SEED.main, localOnly: true })).sessions) {
+    if (row.local && await bindsSeed(row.sessionId)) return row.sessionId
+  }
+  const task = `crawl-${Date.now().toString(36)}`
+  const cli = '"$DSH_LAYERFS_CLI"'
+  const command = `${cli} branch fork ${SEED.main} ${task} main && printf 'seed\\n' | ${cli} file write ${SEED.main} ${task} /notes/crawl.md -m "crawl seed" && ${cli} branch list ${SEED.other}`
+  const turn = await runTurn(page, { message: `bash: ${command}` })
+  if (!turn.ok || !turn.sessionId) throw new Error(`seed: the session turn: ${turn.error ?? 'no session'}`)
+  for (let i = 0; i < 60 && !(await bindsSeed(turn.sessionId)); i++) await page.waitForTimeout(500)
+  if (!(await bindsSeed(turn.sessionId))) throw new Error(`seed: ${turn.sessionId} is not bound to ${SEED.main} and ${SEED.other}`)
+  // Let the turn's own host work (checkpoint, receipts) land before the first snapshot.
+  await page.waitForTimeout(3000)
+  return turn.sessionId
+}
+let seedSession = null
+if (!argv.includes('--no-seed')) {
+  seedSession = await seed()
+  console.log(`crawl: seed session ${seedSession} bound to ${SEED.main} and ${SEED.other}`)
+}
+logs.length = 0
+const before = await snapshot(devDir)
+
 const cdp = await page.context().newCDPSession(page)
 await cdp.send('DOM.enable')
 await cdp.send('Accessibility.enable')
@@ -300,10 +370,17 @@ async function resources() {
   await bar().waitFor()
 }
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** A top-bar tool page: Logs, Settings (the Doctor page is hidden). */
+/** A tool page: Logs, Settings (the Doctor page is hidden). Home's head card holds them; every other page's bar has them behind "More". */
 async function centerPage(name) {
   await resources()
-  await bar().getByRole('button', { name: new RegExp(`^${name}\\b`) }).first().click()
+  const named = new RegExp(`^${name}\\b`)
+  const more = bar().getByRole('button', { name: 'More', exact: true }).first()
+  if (await more.isVisible().catch(() => false)) {
+    await more.click()
+    await page.getByRole('menuitem', { name: named }).first().click()
+  } else {
+    await editor().getByRole('button', { name: named }).first().click()
+  }
   await sleep(400)
 }
 /** The Overview: the breadcrumb's Home crumb (absent when the Overview already shows). */
@@ -341,7 +418,7 @@ const editor = () => page.locator('[data-storage-page]:visible').first()
 /** Open a dialog or menu from `trigger`, require it to appear, then dismiss it. */
 async function openAndDismiss(trigger, kind = 'dialog') {
   await trigger.click()
-  const shown = page.locator(kind === 'menu' ? '[role=menu]:visible' : '[role=dialog]:visible, [role=alertdialog]:visible').first()
+  const shown = page.locator(kind === 'menu' ? '[role=menu]:visible, [role=listbox]:visible' : '[role=dialog]:visible, [role=alertdialog]:visible').first()
   await shown.waitFor({ timeout: 5000 })
   await sleep(500)
   return shown
@@ -354,11 +431,22 @@ const machines = before.machines ?? []
 const stores = Object.keys(before.stores)
 const projects = Object.keys(before.projects)
 const sandboxes = Object.entries(before.sandboxes).filter(([, s]) => s.state === 'running').map(([name, s]) => ({ name, short: /^dsh-[0-9a-f]{12,}$/.test(name) ? name.slice(4, 11) : name, ...s }))
-const sessionProject = projects.find((p) => p.endsWith('/demo')) ?? projects[0]
+/** The session whose tabs the crawl visits: the seed's, else (--no-seed) the newest one bound to a project. */
+let session = seedSession
+if (!session) {
+  for (const project of projects) {
+    const row = (await seedOp('sessions.list', { project, localOnly: true }).catch(() => ({ sessions: [] }))).sessions.find((r) => r.local)
+    if (row) { session = row.sessionId; break }
+  }
+}
+/** The session's projects in first-use order (the picker's rows), and its first one (the Peek that lists it). */
+const sessionProjects = session ? (await seedOp('session.projects', { sessionId: session })).projects.filter((p) => !p.mentioned).map((p) => p.project) : []
+const sessionProject = sessionProjects[0] ?? projects[0]
 if (!sessionProject) {
-  console.error(`crawl: ${devDir} has no project. Seed it first: DSH_LAYERFS_DEV_DIR=${devDir} node test/e2e-sessions.mjs --keep`)
+  console.error(`crawl: ${devDir} has no project (run without --no-seed to seed one)`)
   process.exit(2)
 }
+if (!session) console.log('crawl: no session bound to a project: the session views are skipped')
 
 // ---------------------------------------------------------------- views
 // Each view: { panel, name, go }. `go` navigates and may open/dismiss a dialog; the
@@ -370,20 +458,7 @@ view('resources', 'overview', async () => { await home(); await editor().getByRo
 for (const tab of ['Projects', 'Stores', 'Machines']) {
   view('resources', `overview tab ${tab}`, () => overviewTab(tab))
 }
-// Stores: SQLite's view (Stores); PostgreSQL has one (its databases under their server)
-for (const name of ['Stores']) {
-  view('resources', `overview stores sqlite ${name}`, async () => {
-    await overviewTab('Stores')
-    await editor().locator('[data-store-kind=sqlite]').first().click()
-    await editor().getByRole('tablist', { name: 'Show' }).getByRole('tab', { name: new RegExp(`^${name}\\b`) }).first().click()
-    await sleep(300)
-  })
-}
-view('resources', 'overview stores postgresql', async () => {
-  await overviewTab('Stores')
-  await editor().locator('[data-store-kind=postgresql]').first().click()
-  await sleep(300)
-})
+// (The Stores tab is one table since the page simplification: no SQLite/PostgreSQL views to visit.)
 view('resources', 'overview doctor findings', async () => {
   await home()
   const show = editor().getByRole('button', { name: 'Show findings', exact: true })
@@ -419,7 +494,7 @@ for (const store of stores) {
 for (const m of machines) {
   const open = () => jumpTo(m.name)
   view('machine', `machine ${m.name}`, async () => { await open(); await editor().getByRole('heading', { level: 1 }).first().waitFor() })
-  view('machine', `machine ${m.name} menu`, async () => { await open(); await openAndDismiss(btn(editor(), `More for ${m.name}`), 'menu') })
+  view('machine', `machine ${m.name} menu`, async () => { await open(); await openAndDismiss(btn(editor(), 'Machine actions'), 'menu') })
   view('machine', `machine ${m.name} details`, async () => {
     await open()
     const details = editor().getByRole('group', { name: 'Details' })
@@ -447,7 +522,7 @@ for (const project of projects) {
     if (tab) await views.getByRole('tab', { name: tab, exact: true }).click()
     await sleep(300)
   }
-  for (const tab of ['Files', 'History', 'Workspaces', 'Sessions', 'Stats']) view('project', `project ${project} ${tab}`, () => open(tab))
+  for (const tab of ['Files', 'History', 'Workspaces', 'Stats']) view('project', `project ${project} ${tab}`, () => open(tab))
   view('project', `project ${project} Files folder`, async () => {
     await open('Files')
     const files = page.getByRole('tree', { name: 'Files' })
@@ -484,7 +559,9 @@ view('logs', 'Logs', async () => {
   const commands = await page.locator('table tr code').allInnerTexts()
   for (const text of commands) {
     const words = text.trim().split(/\s+/)
-    const argv = words[0] === 'layerfs' ? words.slice(1) : words
+    // Only the Command cells (`layerfs <family> <call> …`); other code in a row is an id.
+    if (words[0] !== 'layerfs') continue
+    const argv = words.slice(1)
     if (!isWriteCall(argv)) report('fail', 'content', `logs-writes-only|${argv.slice(0, 2).join(' ')}`, `Logs "Writes only" lists a read call: layerfs ${argv.slice(0, 2).join(' ')}`)
   }
 })
@@ -495,80 +572,106 @@ view('logs', 'Logs reads', async () => {
   else { const w = page.getByRole('checkbox', { name: 'Writes only' }); if (await w.isChecked()) await w.click() }
 })
 view('logs', 'Logs Refused', async () => { await centerPage('Logs'); await page.getByRole('tablist', { name: 'Outcome' }).getByRole('tab', { name: 'Refused' }).click() })
-view('logs', 'Logs operation menu', async () => { await centerPage('Logs'); await page.getByRole('tablist', { name: 'Outcome' }).getByRole('tab', { name: 'All' }).click(); await openAndDismiss(btn(page, 'Operation'), 'menu') })
+// (The Operation menu became family chips; the client choice is the page's one menu.)
+view('logs', 'Logs client menu', async () => { await centerPage('Logs'); await openAndDismiss(page.getByRole('button').filter({ hasText: /^All clients$/ }).first(), 'menu') })
 view('settings', 'Settings opens the setup modal', async () => { await centerPage('Settings'); await page.locator('[data-setup-modal]').waitFor(); await page.keyboard.press('Escape'); await page.locator('[data-setup-modal]').waitFor({ state: 'detached' }) })
-view('settings', 'Setup modal runtime picker', async () => { await centerPage('Settings'); const m = page.locator('[data-setup-modal]'); await m.waitFor(); await m.getByRole('button', { name: 'Change version' }).click(); await m.getByRole('button', { name: 'Other build' }).waitFor(); await page.keyboard.press('Escape') })
+view('settings', 'Setup modal runtime picker', async () => { await centerPage('Settings'); const m = page.locator('[data-setup-modal]'); await m.waitFor(); await m.getByRole('button', { name: 'Change version' }).click(); await m.getByRole('button', { name: 'Use this build' }).waitFor(); await page.keyboard.press('Escape') })
 
-// The sidebar's LayerFS projects view and a project's Set up dialog (v3: no Projects page).
-/** The full sidebar (Resources folds it to its rail on purpose: src/client/storage/index.tsx). */
-const expandSidebar = async () => {
-  await escapeAll()
-  const open = page.getByRole('button', { name: 'Open sidebar', exact: true })
-  if (await open.isVisible().catch(() => false)) { await open.click(); await sleep(400) }
-}
-const sidebarProjects = async () => {
-  await expandSidebar()
-  const show = page.getByRole('button', { name: 'Show LayerFS projects', exact: true })
-  if (await show.count()) { await show.first().click(); await sleep(400) }
-  await page.locator('div[role=region][aria-label="LayerFS Projects"]').first().waitFor()
-}
-// A row is labelled by the project's name, plus its Store when two projects share a name.
-const rowName = (project) => new RegExp(`^Toggle conversations in ${project.split('/')[1]}( · ${project.split('/')[0]})?$`)
-const sidebarRow = () => page.locator('[data-slot="sidebar.workspaces"] li[data-layerfs-project]').filter({ has: page.getByRole('button', { name: rowName(sessionProject) }) }).first()
-view('projects', 'sidebar projects', async () => { await sidebarProjects(); await page.getByRole('button', { name: rowName(sessionProject) }).first().click() })
-view('projects', 'sidebar project setup dialog', async () => {
-  await sidebarProjects()
-  const row = sidebarRow()
-  await row.hover()
-  await openAndDismiss(row.getByRole('button', { name: /^Set up / }).first())
-})
-view('projects', 'sidebar new menu', async () => { await sidebarProjects(); await openAndDismiss(btn(page, 'New session or project'), 'menu') })
-view('projects', 'stock workspaces again', async () => {
-  await expandSidebar()
-  const back = page.getByRole('button', { name: 'Show DSH workspaces', exact: true })
-  if (await back.count()) await back.first().click()
-  await page.getByRole('button', { name: 'Show LayerFS projects', exact: true }).first().waitFor()
-})
-
-// The New Session row: project menu and its dialogs.
-const heroChip = () => page.locator('[data-layerfs-hero] button[aria-label^="LayerFS project:"]').first()
-const newSession = async () => {
-  await escapeAll()
-  await page.getByRole('button', { name: 'New session', exact: true }).first().click()
-  await heroChip().waitFor()
+// The project side panel (Peek) on the Overview's Projects: its figures, Sessions and Workspaces.
+/** The Overview's Projects with `project` in the Peek (a row's Enter opens it, as its click does). */
+const peekProject = async (project) => {
+  await overviewTab('Projects')
+  const peek = page.locator(`[data-project-peek="${project}"]`).first()
+  // Home keeps its Peek open across tabs and visits (peek-memory), and Enter on the peeked row closes it.
   await sleep(300)
+  if (!(await peek.isVisible().catch(() => false))) {
+    const row = editor().locator(`[data-project="${project}"] [role=row]`).first()
+    await row.waitFor()
+    await row.focus()
+    await page.keyboard.press('Enter')
+  }
+  await peek.waitFor()
+  return peek
 }
-view('hero', 'New Session project menu', async () => { await newSession(); await openAndDismiss(heroChip(), 'menu') })
-for (const item of ['New project', 'Import a folder']) {
-  view('hero', `New Session dialog ${item}`, async () => {
-    await newSession(); await openAndDismiss(heroChip(), 'menu')
-    await page.getByRole('menuitem', { name: item, exact: true }).click()
-    await page.getByRole('dialog', { name: item.replace('…', '') }).or(page.getByRole('dialog')).first().waitFor({ timeout: 8000 })
-    await sleep(800)
-  })
-}
+view('peek', `project peek ${sessionProject}`, async () => {
+  const peek = await peekProject(sessionProject)
+  const sessions = peek.locator('[data-peek-list=sessions]')
+  await sessions.waitFor()
+  if (session) {
+    // Content check: a session bound by use is listed under each project it used.
+    const listed = sessions.locator(`[data-session="${session}"]`)
+    await listed.first().waitFor({ timeout: 8000 }).catch(() => {})
+    if (!(await listed.count())) report('fail', 'content', `peek-sessions|${sessionProject}`, `the ${sessionProject} side panel does not list session ${session} under Sessions`)
+  }
+})
+if (sessionProjects[1]) view('peek', `project peek ${sessionProjects[1]}`, () => peekProject(sessionProjects[1]))
 
-// One project session: Chat/Trajectory/Files/History/Sandbox.
+// The bound session: DSH's Chat, then this plugin's tabs (docs/specs/sessions-bind-by-use.md §3).
+/** Open a conversation tab by name: its tab when shown, or its row in the More menu when the strip folds it. */
+const openTab = async (name) => {
+  const tab = page.getByRole('tab', { name, exact: true }).first()
+  if (await tab.isVisible().catch(() => false)) { await tab.click(); return }
+  const more = page.getByRole('button', { name: 'More conversation views' }).first()
+  await more.click()
+  await page.getByRole('menuitem', { name, exact: true }).first().click()
+}
+/** The seeded session on screen (opened from its project's side panel, the way a person does), on `tab`. */
 const openSession = async (tab) => {
   await escapeAll()
-  const current = await page.getByRole('tab', { name: 'Trajectory', exact: true }).count()
-  if (!current) {
-    const [store, name] = sessionProject.split('/')
-    await jumpTo(name, store)
-    await page.getByRole('tablist', { name: 'Project views' }).getByRole('tab', { name: 'Sessions', exact: true }).click()
-    const rows = page.getByRole('region', { name: 'Sessions' }).getByRole('row').filter({ has: page.getByRole('button', { name: 'Open', exact: true }) })
-    await rows.first().waitFor()
-    // The session with the most checkpoints.
-    const counts = await rows.evaluateAll((trs) => trs.map((tr) => Number(tr.cells?.[2]?.innerText) || 0))
-    const best = counts.indexOf(Math.max(...counts))
-    await rows.nth(best).getByRole('button', { name: 'Open', exact: true }).click()
-    await page.getByRole('tab', { name: 'Trajectory', exact: true }).first().waitFor({ timeout: 20000 })
+  const current = await page.evaluate(() => window.__dshLayerfs?.selectedSessionId?.() ?? null)
+  const shown = current === session && await page.getByRole('tab', { name: 'Chat', exact: true }).first().isVisible().catch(() => false)
+  if (!shown) {
+    const peek = await peekProject(sessionProject)
+    await peek.locator(`[data-session="${session}"]`).first().click()
+    await page.getByRole('tab', { name: 'Chat', exact: true }).first().waitFor({ timeout: 20000 })
+    // The project tabs follow the session's bindings (one `session.projects` read).
+    await page.getByRole('tab', { name: 'Files', exact: true }).or(page.getByRole('button', { name: 'More conversation views' })).first().waitFor({ timeout: 20000 })
   }
-  await page.getByRole('tab', { name: tab, exact: true }).first().click()
+  await openTab(tab)
   await sleep(400)
 }
-for (const tab of ['Chat', 'Trajectory', 'Files', 'History', 'Workspaces']) view('conversation', `session ${tab}`, () => openSession(tab))
-view('conversation', 'session back to Chat', () => openSession('Chat'))
+/** The project picker of the project tab on screen (it sits at the right of the tab's header row). */
+const picker = () => page.locator('button[data-project-picker]:visible').first()
+/** Pick `project` in the open tab's picker (a view choice, kept per session; no LayerFS call). */
+const pick = async (project) => {
+  await picker().click()
+  await page.locator('[role=menu]:visible').first().waitFor()
+  await page.locator('[role=menu]:visible [role^=menuitem]').filter({ hasText: project }).first().click()
+  await page.locator(`button[data-project-picker="${project}"]:visible`).first().waitFor()
+}
+if (session) {
+  for (const tab of ['Chat', 'Trajectory', 'Files', 'History', 'Workspaces', 'Stats']) view('conversation', `session ${tab}`, () => openSession(tab))
+  view('conversation', 'session Trajectory is the LayerFS one', async () => {
+    await openSession('Trajectory')
+    await page.getByRole('checkbox', { name: 'Only LayerFS writes' }).first().waitFor()
+    if ((await page.getByRole('tab', { name: 'Trajectory', exact: true }).count()) !== 1) report('fail', 'content', 'one-trajectory-tab', 'the bound session shows more than one Trajectory tab')
+  })
+  for (const tab of ['Files', 'History', 'Stats']) {
+    view('conversation', `session ${tab} picker open`, async () => { await openSession(tab); await openAndDismiss(picker(), 'menu') })
+  }
+  view('conversation', 'session Stats two levels', async () => {
+    await openSession('Stats')
+    await page.locator('[data-session-totals]').first().waitFor()
+    await page.locator(`[data-project-stats="${sessionProject}"]`).first().waitFor()
+    const rows = await page.locator('[data-session-totals] [data-session-project]').count()
+    if (rows !== sessionProjects.length) report('fail', 'content', 'stats-session-rows', `Stats lists ${rows} project row(s) for a session bound to ${sessionProjects.length}`)
+  })
+  if (sessionProjects[1]) {
+    // Switching on one tab switches Files, History and Stats together; the next view switches back.
+    view('conversation', 'session picker switches project', async () => {
+      await openSession('Stats')
+      await pick(sessionProjects[1])
+      await page.locator(`[data-project-stats="${sessionProjects[1]}"]`).first().waitFor()
+      await openTab('Files')
+      await page.locator(`button[data-project-picker="${sessionProjects[1]}"]:visible`).first().waitFor()
+    })
+    view('conversation', 'session picker back to the first project', async () => {
+      await openSession('Files')
+      await pick(sessionProjects[0])
+    })
+  }
+  view('conversation', 'session back to Chat', () => openSession('Chat'))
+}
 
 // ---------------------------------------------------------------- self-test of the checks
 // Plant an unnamed plugin-owned button, an unnamed dialog, a duplicate id and an element past the
