@@ -370,3 +370,17 @@ test('a project keeps the session\'s latest call time, saved once a minute; the 
   const merged = S.B.mergeRecords(back, { ...S.B.emptyRecord('root'), projects: [{ ...back.projects[0], last: new Date(t0 + 90_000).toISOString() }] })
   assert.equal(merged.projects[0].last, new Date(t0 + 90_000).toISOString(), 'a merge keeps the later one')
 })
+
+test('noteCall: a call within the minute moves the session\'s latest call time in memory, without a save or an event', async () => {
+  const f = await fixture()
+  try {
+    const t0 = Date.parse('2026-12-11T10:00:00Z')
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/a'], { at: t0 }))
+    const saved = JSON.stringify(f.records.readProjects('root'))
+    const events = f.events.length
+    await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/b'], { at: t0 + 10_000 }))
+    assert.equal((await f.s.projectsOf('root')).projects[0].last, new Date(t0 + 10_000).toISOString(), 'the list orders by the latest call')
+    assert.equal(JSON.stringify(f.records.readProjects('root')), saved, 'not written to disk')
+    assert.equal(f.events.length, events, 'no event')
+  } finally { await f.close() }
+})

@@ -464,6 +464,9 @@ export class LayerfsSessions extends Service {
       const record = structuredClone(await this.projectsOf(root))
       const applied = applyReceipt(record, receipt)
       if (applied.changed) this.saveRecord(root, record)
+      // A call within the minute is not saved, but its time is the record's now:
+      // the project's session list orders callers by their latest call.
+      else this.cache.set(root, { record, used: Date.now() })
       if (applied.wrote) {
         const writes = this.turnWrites.get(root) ?? new Map()
         this.turnWrites.set(root, writes)
