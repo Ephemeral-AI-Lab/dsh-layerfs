@@ -1,197 +1,234 @@
-<!-- source: 8ade71610ef5 -->
+<!-- source: c3258de7d512 -->
 # Sandbox
 
-> **位置：** `LayerFS › 主页 › Sandbox › <sandbox>` · **打开方式：** [Sandbox 列表](components.md#sandbox-list)里的一行或它的预览（主页的 Sandbox 标签页、机器的 Sandbox 标签页）、机器看板、项目的 Sandbox 标签页、跳转到（**Sandbox**（Sandboxes）分组）、磁盘空间对话框里的 **最大的 Sandbox**（Largest Sandboxes） · **源码：** 见文末
+> **位置：** `LayerFS › 主页 › 机器 › <machine> › Workspace` · **打开方式：** 机器页的 **Workspace**（Workspaces）标签（Sandbox 没有自己的页面）、跳转到里的一个 Sandbox（**Sandbox**（Sandboxes）分组）或机器预览里的一个 Sandbox、项目或对话的工作区标签里的 **在机器页打开**（Open on machine page） · **源码：** 见文末
 
-Sandbox 是一台机器上为一个项目运行的环境：一个 daemon 负责挂载 Workspace（把项目的一个分支作为文件夹）
-并在其中运行命令。它的页面回答“它是否活着、用了多少资源、挂载了什么”；你也在这里挂载 Workspace、
-在里面运行命令、提交改动，以及删除 Sandbox。
-
-![guide-box 的 Sandbox 页面，带编号标注](../img/sandbox-overview.png)
-
-| # | 组件 | 说明 |
-|---|---|---|
-| 1 | 标签栏 | **概览**（Overview）· **Workspace**（Workspaces）· **文件**（Files）· **日志**（Log）（后两个只在提供时出现）。每个标签页上，它的右端都有 Sandbox 的状态、主操作（按状态显示 **打开终端**（Open terminal）、**在新 Sandbox 中继续**（Continue in a new Sandbox）或 **启动机器**（Start machine））和 **Sandbox 操作**（Sandbox actions，⋯） |
-| 2 | 头部 | 方块图标、名称，以及一行信息：机器（一个链接）、运行方式、它的工作区和 Store 守护进程，以及已运行多久（或创建时间）。只在概览上显示 |
-| 3 | 使用情况 | 它的工作区（忙或空闲，以及能容纳多少）、未提交的文件，以及占用的空间，和机器页面的使用情况卡片一样 |
-| 4 | Store 守护进程 | 工作区来自的每个 Store 一行，以及 Sandbox 的控制进程和它的槽位 |
-| 5 | 详情 | 始终展开：机器、运行方式、镜像、创建时间；已挂载的工作区；文件访问方式、Store 和 ID |
-
-头部上方是[导航栏](components.md#nav-bar)：`主页 › Sandbox › guide-box`。最后一个面包屑可以切换到
-任意其他 Sandbox，名称旁边会显示它的机器和项目。
-
-## 布局
-
-和机器页面一样，最上面是标签栏，它的右端在每个标签页上都留着 Sandbox 的状态、主操作和 ⋯ 菜单。
-头部只在概览上显示，所以 Workspace、文件和日志标签页可以用满整个页面。头部和标签直接用机器视图里的
-Sandbox 列表绘制，所以页面不会等某一次慢读取；Workspace 要等 `sandbox get`，第一次显示骨架占位，
-之后保留屏幕上已有的内容。标签栏下方的红色提示会告诉你：Workspace 无法读取
-（**Workspace 不可用：**（Workspaces unavailable:）*原因*，附 **打开日志**（Open log））、某次拒绝，
-或者 Sandbox 处于未决状态以及能解决它的调用。页面会按 Sandbox 记住你上次所在的标签。
-
-页面显示什么，取决于 Sandbox 的状态：
-
-- **运行中**（Running）：下面的概览。
-- **意外停止**（Stopped unexpectedly，机器还在运行，它的进程却结束了）：
-  [停止后的页面](#stopped-unexpectedly)。
-- **机器已停止**（Machine stopped，它所在的机器停了）：概览显示 **{machine} 已停止**（*machine* is stopped）——
-  **Workspace、未提交的改动和占用空间都要从机器读取，需等机器启动后才能显示。**（Workspaces, uncommitted changes,
-  and space are read from the machine and require it to be running.）——附 **查看机器详情**（Open machine），头部提供 **启动机器**（Start machine）。
-
-## 概览
-
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|
-| 头部 | 名称、机器、运行方式（**进程，不隔离**、**容器**、**Linux 命名空间和 cgroup**）、**_n_ 个工作区**（*n* Workspaces）、**_n_ 个 Store 守护进程**（*n* Store daemons），运行中时显示 **已运行 _时长_**（up *time*），否则显示 **创建于 *date***（Created *date*） | 机器 → 机器页面；悬停工作区数量 → 它们的项目 | `sandbox list` (读取，来自机器视图)，然后 `sandbox get` (读取：运行中每 15 秒一次，有命令在运行时每 5 秒一次，每条命令结束后再读一次) | **运行中**（Running）、**意外停止**（Stopped unexpectedly）、**机器已停止**（Machine stopped）、**正在创建**（Creating）、**正在删除**（Deleting） |
-| **打开终端**（Open terminal） | 运行中时 | 按下 → Workspace 标签页 | — | |
-| ⋯ **Sandbox 操作**（Sandbox actions） | **诊断**（Diagnose）、**复制名称**（Copy name）、**删除…**（Delete…）（创建或删除过程中只有 **复制名称**） | **诊断** → 诊断页面运行这个 Sandbox 的检查；**删除…** → 见[对话框](#modals-opened-here) | `sandbox doctor`（在诊断页面上）；`sandbox remove` | 有操作在运行时 **删除…** 不可用 |
-| 使用情况 | 三行，与机器页面一样（标签、数值、进度条、说明）。**Workspace**：**空闲**（Idle）、**全部空闲**（All idle）或 **_n_ 个正在执行命令**，一条显示占用多少的进度条，下方是 **_n_ · 每个 Store 最多 _k_ 个**，以及正在运行的程序（或 **没有程序在运行**，No program running）。**未提交**（Uncommitted）：**_n_ 个文件**（有改动时为琥珀色），以及哪些工作区有改动（或 **所有工作区都是干净的**，Every Workspace is clean）。**占用空间**：总量、一条进度条，下方是 **改动与读写层**、**Sandbox 自有文件**、**运行时与日志**，并附当前的 **内存** · **CPU** | — | `sandbox get`、每个 Workspace 一次 `workspace status --detail` (读取)；在其所在机器上 `machine stats --with space` (读取，缓存 1 分钟)；采样器的 `machine stats` | **正在读取磁盘占用…**；未读取占用时说明原因；第一次 `sandbox get` 之前：骨架屏，或读不到的原因并附 **重试** |
-| Store 守护进程 | 工作区来自的每个 Store 一行：**Store**、**状态**（**运行中**、**启动中**、**已结束**）、**Workspace**（**已挂载 _n_ 个**；已结束的不计）、**说明**（它的工作区，或 LayerFS 的原话）。下面是 **控制进程**（Control process）：**pid _n_**、**启动于 _时间_ · 已运行 _时长_**、**槽位** **已用 _n_ / _m_**，以及 **没有被拒绝的调用** 或 **保留了 _n_ 次被拒绝的调用** | Store → 它的页面；**打开日志** → 日志标签页 | `sandbox get` (读取：`daemons`、`daemon`，以及 `--with stats` 的 `daemon_capacity`) | 只在运行中时显示；**没有 Store 守护进程在运行。挂载工作区会为它的 Store 启动一个。** |
-| 详情 | 始终展开，标签和值在同一行，分两组（头部已写明机器、运行方式和创建时间；Store 守护进程卡片列出它的 Store）。**Sandbox**：**镜像**（镜像名；bundle 自带的镜像显示 **LayerFS 默认**，否则显示短 ID）、**文件访问方式**、**ID**（只在与名称不同时显示）。**Workspace**：每个已挂载的工作区及其项目和分支（显示四个，之后是 **工作区标签页里还有 _n_ 个**） | **挂载 Workspace…** → [新建 Workspace 表单](#new-workspace-form) | `sandbox get` (读取)；镜像名称来自 `machine images` (读取) | **挂载 Workspace…** 不可用并提示 **已挂载全部 16 个 Workspace 槽位。**；只在运行中时可挂载 |
+Sandbox 是一台机器上一个隔离的、用来运行命令的地方：它挂载 Workspace（把某个项目的一个分支作为文件夹），
+并在其中运行命令。Sandbox 不属于任何项目：任何项目的 Workspace 都可以挂载进来。Sandbox 都在它所在机器的
+**Workspace**（Workspaces）标签上：机器上的每个 Sandbox 是左侧列表里的一个标题，下面是它的 Workspace；
+右侧显示所选 Workspace 的终端、更改和文件。你在这里挂载 Workspace、在里面运行命令、查看并提交改动、
+卸载它，也在这里新建和删除 Sandbox。
 
 ## Workspace
 
-像 IDE 一样：左边是 Workspace 列表，右边是所选 Workspace 的终端。选了哪个会按 Sandbox 记在这个浏览器里。
-窗口较窄或在手机上时，侧栏收成终端上方的 Workspace 选择器。
+![docker › Workspace，带编号标注](../img/sandbox-workspaces.png)
 
-![guide-box › Workspace，带编号标注](../img/sandbox-workspaces.png)
+| # | 组件 | 说明 |
+|---|---|---|
+| 1 | **单个**（Single）/ **分屏**（Split） | 一次看一个 Workspace，或最多四个并排（[分屏](#split)）；按机器记在这个浏览器里。有两个 Workspace 之后才出现 |
+| 2 | **+** **挂载 Workspace**（Mount a Workspace） | 打开[挂载 Workspace](#mount-a-workspace)，不预选 Sandbox |
+| 3 | Sandbox 标题 | Sandbox 的图标、名称和状态（**就绪**（Ready）、**正在启动…**（Starting…）、**已停止**（Stopped）、**损坏**（Broken）、**失败**（Failed）），以及它的 ⋯（[Sandbox 菜单](#sandbox-menu)） |
+| 4 | Workspace 行 | 名称、分支；有未提交改动时显示 **n 个改动**（n changed），等待合并时显示 **!**；运行命令时显示一个圆点和正在运行的程序 |
+| 5 | 窗格头部 | 所选 Workspace 的名称和分支标签、**n 个改动**、**提交**（Commit，有改动后才出现）和它的 ⋯（[Workspace 菜单](#workspace-menu)） |
+| 6 | **终端**（Terminal）· **更改**（Changes）· **文件**（Files） | 窗格的三个视图；每次选中 Workspace 时显示终端 |
+| 7 | 记录 | 在这里运行过的命令（本应用和智能体运行的），每条带时间、时长、**退出码 *n***（exit *n*）/ **成功**（ok）/ **已取消**（cancelled）、命令本身和输出 |
+| 8 | 提示符 | *folder* **$** **输入命令**（Type a command），旁边是 **键盘快捷键**（Keyboard shortcuts，?） |
 
-| # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|---|
-| 1 | 侧栏头部 | **Workspace** 和 ***n*/16**（提示：**_n_ / 16 个 Workspace**（*n* of 16 Workspaces）） | — | `sandbox get` (读取) | |
-| 2 | **+** 新建 Workspace（New workspace） | 一个图标按钮 | 在右边打开[新建 Workspace 表单](#new-workspace-form) | — | 不可用时提示 **一个 Sandbox 最多容纳 16 个 Workspace。**（A Sandbox holds at most 16 Workspaces.）或 **无法连接此 Sandbox，无法挂载 Workspace。**（The Sandbox can’t be reached, so no Workspace can be mounted.）；Sandbox 已停止时隐藏 |
-| 3 | Workspace 行 | 活动圆点、名称、未提交文件数的角标（等待合并时为 **!**）、它的分支 | 点击或 ↑/↓/Home/End → 切到那个 Workspace | `sandbox get` (读取) | 一个都没有时显示 **还没有 Workspace**（No Workspaces yet） |
-| 4 | 侧栏底部 | 已用槽位的进度条，以及读写层总大小 | — | `sandbox get` (读取) | |
-| 5 | 信息条 | 名称、分支、挂载文件夹（`workspaces/1`）；**提交…**（Commit…）、文件、复制路径和 × 关闭这几个图标按钮 | **提交…** → [提交对话框](#commit-dialog)；文件 → 文件标签页；× 立即卸载，不再确认（未提交的改动会丢弃，正在运行的命令会取消） | `workspace commit`；× `workspace unmount --discard --force` | 窗口较窄时 **提交…** 只显示图标 |
-| 6 | 标签页和标签 | 标签页 **终端**（Terminal）、**更改**（Changes，带未提交文件数，合并待处理时显示 **!**）和 **文件**（Files）；然后是标签：正在运行的命令（其他客户端启动的命令，例如代理的 CLI 调用，显示程序、时长和启动者；悬停列出全部）或 **空闲**（Idle）、**读写层**（Write layer）*大小*、**CPU**、**内存**（Memory，程序占用的内存；Workspace 被计入的文件缓存见悬停提示） | 点击或 ←/→/Home/End → 切到那个标签页；每次选中 Workspace 时显示终端 | `sandbox get` (读取) | LayerFS 没报告的数值不显示标签 |
-| 7 | 终端 | 本应用在这里运行过的命令、它们的输出和 **[退出码 _n_ · _时间_]**（[exit *n* · *time*]）；提示符 *name*:*folder* **$** | Enter 运行这一行；↑/↓ 翻历史；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏 | `workspace exec`；Ctrl+C：`workspace cancel --exec` | |
+提示符下面是一行状态：**空闲**（Idle）或正在运行的命令；Workspace 占用时显示它的 **CPU** 和
+**内存**（Memory）；以及它的挂载文件夹（`workspaces/<name>`）。
 
-终端在另外两个标签页后面继续运行。**更改** 按 修改、新增、删除 分组列出未提交的文件（还有更多时显示
-**加载更多**（Load more）），以及选中文件与已提交版本的逐行差异（`workspace changes`、`file read --at`）。
-**文件** 显示 Workspace 当前的一个文件夹，带路径导航和 `..`：有改动的条目标 **A**、**M** 或 **D**（加删除线），
-文件夹显示其下有多少改动，选中的文件显示当前内容，修改过的可切换 **当前**（Now）/ **差异**（Diff）
-（`file list --at`、`workspace changes --path`）。视图较窄时，文件内容放到列表下方。
+列表头部写着 **Workspace** *n*（这台机器上全部 Workspace 的数量）。每个 Sandbox 标题下面是它的
+Workspace，最新挂载的在前；一个都没有的 Sandbox 下面改为显示 **挂载 Workspace**。正在新建的 Sandbox 会立刻
+出现，显示 **正在启动…**；创建失败的仍占着位置，显示 **失败**、原因、**重试**（Retry）和 **忽略**（Dismiss）。
+LayerFS 仍然列出、但它的 Sandbox 已不再持有的 Workspace 显示 **当前未挂载**（Not mounted now）
+（它的 Store 在那里的 daemon 已经结束），附 **重试**，以及用来去掉它的 **卸载…**（Unmount…）。
 
-标签栏里的 **打开终端**（Open terminal）就是到这里来，所以在这个标签页上不显示。
-
-### 新建 Workspace 表单
-
-![新建 Workspace 表单](../img/sandbox-new-workspace.png)
-
-挂载 Sandbox 自己项目的一个分支。表单从不提供 `main`（LayerFS 只挂载旁支分支）。
-
-| 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|
-| **分支**（Branch） | 选择项目的一个分支，或 **从 main 新建分支…**（New branch from main…） | `branch list`, `branch get` (读取) | **无法读取分支。**（Branches could not be read.） |
-| **新分支名称**（New branch name） | 新建分支时出现 | — | **请使用小写字母、数字、点、下划线或短横线，并以字母或数字开头。**（Use lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit.） |
-| **Workspace 名称（可选）**（Workspace name (optional)） | 给 Workspace 起个名字 | — | 名称已被占用时会标出 |
-| **挂载**（Mount） | 挂载它，然后显示并聚焦它的终端（无论是否起了名字） | `workspace mount <sandbox> <branch> [--name]`（新分支：先 `sandbox get`，再 `branch fork <project> <branch> main`） | **正在挂载…**（Mounting…）；被拒绝时错误留在表单里 |
-| **取消**（Cancel）/ Escape | 关闭表单 | — | |
-
-### 提交对话框
-
-![提交 guide-ws](../img/sandbox-commit.png)
-
-**提交 _name_**（Commit *name*）：一个可选的 **提交说明**（Commit message）。**提交**（Commit）会把 Workspace 的改动
-记录为其分支上的一个新提交（`workspace commit [--message]`）；随后窗格显示 **已提交 _id_**（Committed *id*）
-或 **没有可提交的更改**（Nothing to commit）。**取消**（Cancel）关闭对话框。
-
-## 文件
-
-只有固定版本的 CLI 能列出 Sandbox 文件时才有。只读。
-
-![guide-box › 文件，带编号标注](../img/sandbox-files.png)
-
-| # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|---|
-| 1 | 视图 | **Workspace**（Workspaces）（每个已挂载的 Workspace 作为一个文件夹，内容是其已保存的文件）、**Sandbox 文件夹**（Sandbox folders）（home、日志），以及提供时的 **整个文件系统 (/)**（Whole filesystem (/)） | 点击 → 切到该视图 | **Workspace**：`branch get`, `file list` (读取，通过项目在 Workspace 的基准提交处读取；分叉出来、自己还没有提交的分支，则在它的基准 Layer 处读取)；其他视图：`sandbox files <sandbox>` (读取) | **没有挂载的 Workspace。**（No Workspaces are mounted.） |
-| 2 | 路径 | 当前显示的路径，可编辑 | **转到路径**（Go to path）→ 打开它 | `sandbox files <sandbox> <path>` (读取) | |
-| 3 | **筛选已加载的条目**（Filter loaded entries） | | 筛选已经读到的内容 | — | |
-| 4 | Workspace 行 | **Workspace** *name*，附其分支和改动 | 点击 → 它在该基准处已保存的文件（这里 `guide-ws` 是刚从 main 分叉的分支：显示 main 的文件） | `file list --at` (读取) | |
-| 5 | 文件 | 文件文本，每次显示一段 | 点击 → 打开它 | `file read`, `file stat` (读取；Sandbox 文件夹：`sandbox files --byte-offset --byte-length`) | Sandbox 的日志会提示 **在「日志」页签中读取**（Read in the Log tab） |
-
-**刷新**（Refresh）重新读取已展开的文件夹；读取较久时会显示秒数和 **取消**（Cancel）。
-这棵树和机器的[文件标签页](machine.md#files)一样。
-
-## 日志
-
-只有固定版本的 CLI 有 `sandbox log` 时才有。
-
-![guide-box › 日志](../img/sandbox-log.png)
-
-Sandbox 的日志，实时跟随：一个[日志窗格](components.md#log-pane)，读取
-`sandbox log`（用 `--cursor` / `--limit` 读新行和更早的行）。Sandbox 已消失时，读取被拒绝后就停止轮询
-（**已停止读取**（Stopped reading））；意外停止的 Sandbox，最后一行后面会跟着 **日志到此为止：进程在这之后结束了**
-（End of log: the process ended after this）。
-
-## 意外停止
-
-![意外停止的 Sandbox](../img/sandbox-stopped.png)
-
-机器还在运行，Sandbox 的进程却结束了（没有人停止或删除它）。LayerFS 目前还不能重启它，所以页面会告诉你
-还剩下什么、怎么接着做。
+没有 Sandbox 的机器显示 **还没有 Sandbox**（No Sandboxes yet），附 **在此新建 Sandbox**（New Sandbox here）；
+从 Sandbox 链接（跳转到、预览）进来时，会选中那个 Sandbox 最新的 Workspace 并标出它的标题。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 标题 | **{name} 意外停止**（*name* stopped unexpectedly）和 **它在 {machine} 上的进程 {ago}意外结束了，不是被删除或手动停止的。正在执行的命令已中断，现在不能再执行命令或提交。**（Its process on *machine* ended unexpectedly *ago*; nobody deleted or stopped it. Running commands were interrupted, and it can no longer run commands or commit.） | — | `sandbox list`、`sandbox get` (读取) | |
-| **数据还在吗？**（Is my work safe?） | **已提交的内容都在：在分支 {branch} 上，和这个 Sandbox 无关。**（Everything committed is safe on branch *b*; it does not depend on this Sandbox.），以及 **未提交的改动（{n} 个文件，{size}）还在磁盘上，可以查看，但不能再提交。删除这个 Sandbox 会把它们一起删掉。**（Uncommitted changes (*n* files, *size*) are still on disk. You can view them but not commit them. Deleting this Sandbox deletes them too.） | — | `GET /api/sandbox-activity`、`GET /api/machines/:id/sandbox-space` (读取) | |
-| **下一步**（What next） | 三步：查看留下的文件；**新建一个 Sandbox，将分支 {branch} 挂载为 Workspace，接着做。**（Create a new Sandbox with branch *b* as its Workspace and carry on.）；**用完后删除 {name}，释放 {size}。**（When you are done, delete *name* to free *size*.）然后是 **LayerFS 暂不支持重启或恢复 Sandbox，如需继续，请新建一个并挂载同一分支。**（LayerFS cannot restart or recover a Sandbox yet, so carrying on means a new Sandbox on the same branch.） | **查看留下的文件**（View the files left behind）→ 文件标签页（**只读：这些是 {name} 停止时留在磁盘上的文件。**，Read only: the files *name* left on disk when it stopped.）；**在新 Sandbox 中继续**（Continue in a new Sandbox）→ 带上它的项目和分支打开[新建 Sandbox 对话框](machine.md#new-sandbox-dialog)；**为什么停了：看日志**（Why it stopped: open the log）→ 日志标签页；**删除…**（Delete…）→ 删除 Sandbox 对话框 | `sandbox create [--mount]`；`sandbox remove` | |
+| 列表 | 机器上的每个 Sandbox 和它的 Workspace | 点一行，或按 ↑/↓ → 切到那个 Workspace | `sandbox list` (读取，来自机器视图)，然后每个 Sandbox 一次 `sandbox get` (读取，每 15 秒一次，每次改动后再读一次) | 没有任何 Sandbox 持有 Workspace 时显示 **尚未挂载 Workspace。**（No Workspaces mounted yet.） |
+| Workspace 行 | 名称、分支（会话分支显示为它所属对话的标题）、**n 个改动**、正在运行的程序 | 悬停 → 它的句柄、分支，以及谁在那里运行过命令 | `sandbox get` (读取) | **当前未挂载**（Not mounted now） |
+| 窗格头部 | 名称、分支标签、**n 个改动**（→ 更改） | **提交** → [提交对话框](#commit-dialog) | `workspace commit` | 有改动后才显示 **提交**；Sandbox 无法连接时不可用，提示 **无法连接此 Sandbox，无法提交。**（The Sandbox can’t be reached, so nothing can be committed.）；提交后几秒内显示 **已提交 *id***（Committed *id*，或 **没有可提交的更改**（Nothing to commit）） |
+| 终端 | 记录和提示符 | Enter 运行这一行；Shift+Enter 换行；↑/↓ 翻之前的命令；Ctrl+R 搜索它们；Tab 补全路径；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏；命令上的 **再次运行**（Run again）；**展开另外 *n* 行输出**（Show *n* more lines of output） | `workspace exec`；Ctrl+C：`workspace cancel --exec` | 为空时显示 **运行一条命令，其输出会显示在这里**（Run a command; its output appears here）和几条入门命令；Sandbox 不应答时显示 **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.） |
+| **全部**（All）/ **智能体**（Agents）/ **我的**（Mine） | 记录里显示谁的命令；智能体在这里运行过命令后才出现 | 点击 → 切到那个筛选 | — | |
 
-在 Workspace 标签页上，已停止的 Sandbox 显示 **Sandbox 已停止，无法打开 Workspace 终端。留下的文件可在「文件」页签查看。**
-（This Sandbox has stopped, so terminals aren’t available for its Workspaces. Files left behind are in the Files tab.），文件标签页的
-Workspace 视图会指向 **Sandbox 文件夹**（Sandbox folders）。所在机器已停止的 Sandbox 显示
-**{machine} 已停止，启动机器后才能打开终端。**（*machine* is stopped, so terminals can’t open until it starts.）
+终端是一份记录，不是实时 shell：每一行都作为一次 `workspace exec` 运行。其他客户端启动的命令（智能体的
+CLI 调用、某个对话）也会出现在记录里，并注明是谁运行的；状态行会写出它们（悬停显示
+**由其他客户端启动，只能在启动它的地方取消。**（Started by another client. It can be cancelled only where it was started.））。
 
-## 变体
+### 更改
 
-- **项目对话的 Sandbox**（A project conversation's Sandbox）（名为 `dsh-…`，`handbook` 的在 `macos-host` 上）：
-  它的 Workspace 就是对话的 Workspace。**删除 Sandbox…**（Delete Sandbox…）按对话关闭它的方式来关闭：先保存
-  一个检查点（`workspace status`、`workspace commit`），再 `sandbox remove --force`。它目前由会话拥有：
-  项目 Sandboxes 标签页上它的卡片带一个安静的 **会话**（Session）标签（悬停：*这个 Sandbox 属于一个对话，
-  对话关闭时会被移除。*），对话关闭时它会被移除。项目拥有的 Sandbox（每项目一个）曾被考虑，但不在计划内。
-- **macos-host** 上的 Sandbox 以主机进程运行（主机和任何机器一样是一台机器）：镜像一项显示 **无 · 主机进程**（None · host processes），
-  占用空间一节显示整台机器，以灰色显示并说明原因。
-- **意外停止**（Stopped unexpectedly）和 **机器已停止**（Machine stopped）：见[布局](#layout)和
-  [意外停止](#stopped-unexpectedly)。
-- **文件**（Files）和 **日志**（Log）只在固定版本的 CLI 有 `sandbox files` 和 `sandbox log` 时才显示。
+![Workspace 的更改视图](../img/sandbox-changes.png)
 
-## 在这里打开的对话框
+**更改**（Changes）*n* **自 *commit* 起**（since *commit*），附重新读取（↻）：未提交的文件按 修改、新增、删除
+分组（还有更多时显示 **加载更多**（Load more）），以及所选文件的逐行差异 **已提交 → 现在**（Committed → now）
+（连续未改动的部分折叠为 ***n* 行未改动**（*n* unchanged lines））。没有改动时显示 **没有未提交的更改**
+（No uncommitted changes）。视图较窄时，差异放到列表下方。
 
-| 对话框 | 打开方式 | 作用 | LayerFS 调用 | 撤销 |
-|---|---|---|---|---|
-| **删除 Sandbox _name_？**（Delete Sandbox *name*?） | ⋯ › **删除…**（Delete…）、已停止页面、[Sandbox 列表](components.md#sandbox-list)的行或它的预览里的 **删除…**（Delete…） | **将会丢失**（Will be lost）和 **不受影响**（Not affected），逐项列出；只有会丢东西或读不到改动时才要求输入名称；有命令在运行时（或被拒绝之后）显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）。见[确认对话框](components.md#confirm-dialog) | `sandbox remove` / `sandbox remove --force` | 无：新建一个 Sandbox |
-| [提交 *name*](#commit-dialog)（Commit *name*） | 窗格 ⋯ › **提交…**（Commit…） | 提交 Workspace | `workspace commit` | 无：提交会留在分支历史里 |
+| 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|
+| 改动的文件 | 点击 → 它的差异 | `workspace changes`、`file read --at` (读取) | **新文件**（New file）、**已删除 · 提交时的内容**（Removed · as committed）、**不是文本 · *大小* → *大小***（Not text · *size* → *size*）、**只比较前 *n* 行**（Only the first *n* lines are compared） |
+| ↻ | 重新读取改动 | `workspace changes` (读取) | |
 
-![删除 Sandbox guide-box？](../img/sandbox-delete.png)
+### 文件
 
-![Sandbox 菜单](../img/sandbox-menu.png)
+![Workspace 的文件视图](../img/sandbox-files.png)
 
-如果因为有 Workspace 挂载着或有命令在运行而被拒绝，拒绝信息会留在[确认对话框](components.md#confirm-dialog)表单下方并显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）；如果返回的结果不确定，菜单会提供
-**读取 Sandbox**（Read Sandbox），而不是让你再删一次。删除成功后页面回到你来的地方。
+**文件**（Files）：Workspace 当前的一个文件夹，带路径和用来返回上级的 `..`；有改动的条目标 **A**、**M** 或
+**D**（加删除线），文件夹会显示其下有多少改动。所选文件显示在右侧；修改过的文件可以切换为 **当前**（Now）或
+**差异**（Diff）。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|
+| 条目 | 文件夹 → 打开它；文件 → 显示它 | `file list --at`、`workspace changes --path`、`file read` (读取) | **空文件夹**（Empty folder）、**显示前 *n* 项**（Showing the first *n* entries）、**选择一个文件查看**（Pick a file to see it） |
+| **当前**（Now）/ **差异**（Diff） | 显示文件现在的样子，或与已提交版本的差异 | `file read --at` (读取) | |
+| ↻ | 重新读取文件夹 | `file list --at` (读取) | |
+
+### Workspace 菜单
+
+![Workspace 的 ⋯](../img/sandbox-ws-menu.png)
+
+窗格头部的 ⋯：**复制路径**（Copy path，复制挂载文件夹；提示 **已复制路径**（Path copied））、
+**在机器页打开**（Open on machine page，只在窗格不在它的机器页上时出现：项目或对话的工作区标签），以及
+**卸载…**（Unmount…）。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|
+| **复制路径**（Copy path） | 复制 Workspace 的文件夹路径 | — | |
+| **卸载…**（Unmount…） | 你挂载的、干净的、没有命令在运行的 Workspace：立即卸载。否则先询问：[卸载对话框](#unmount-dialog) | `workspace unmount` | Sandbox 无法连接时不可用 |
+
+### 卸载对话框
+
+![卸载一个有改动的 Workspace](../img/sandbox-unmount.png)
+
+**卸载 *name*？**（Unmount *name*?）列出会失去什么：***n* 处未提交的更改将丢失。**（*n* uncommitted changes will be lost.，
+或 **未提交的更改（如有）将丢失：无法统计数量。**（Uncommitted changes, if any, will be lost: they could not be counted.））、
+**这里等待中的合并将丢失。**（The merge waiting here will be lost.）、**正在运行的命令 *cmd* 将被停止。**
+（The running command *cmd* will be stopped.）、**由*谁*挂载：对方将失去它。**（Mounted by *who*: they lose it.）
+（其他客户端或智能体挂载的 Workspace，不经询问绝不会被拿走）。
+**丢弃并卸载**（Discard and unmount，有改动时）或 **卸载**（Unmount）执行卸载；**取消**（Cancel）关闭对话框。
+分支和它的提交都会保留。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 |
+|---|---|---|
+| **丢弃并卸载**（Discard and unmount）/ **卸载**（Unmount） | 卸载，丢弃未提交的改动，停止正在运行的命令 | `workspace unmount [--discard] [--force]` |
+| **取消**（Cancel） | 关闭 | — |
+
+### 提交对话框
+
+![提交一个 Workspace](../img/sandbox-commit.png)
+
+**提交 *name***（Commit *name*）：一个可选的 **提交说明**（Commit message，占位文字 **改了什么（可选）**
+（What changed (optional)））。**提交**（Commit）会把 Workspace 的改动记录为它分支上的一个新提交；
+随后窗格头部几秒内显示 **已提交 *id***（Committed *id*）。**取消**（Cancel）关闭对话框。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 |
+|---|---|---|
+| **提交**（Commit，或按 Enter） | 提交 | `workspace commit [--message]` |
+| **取消**（Cancel） | 关闭 | — |
+
+### 分屏
+
+![两个 Workspace 并排](../img/sandbox-split.png)
+
+**分屏**（Split）最多并排显示四个 Workspace；在列表里选一个 Workspace 就会加进来（超过四个时最早的那个会被换掉）。
+每个窗格都有自己的头部、视图和提示符，还有一个 ×（**隐藏 *name***（Hide *name*）），它只把视图拿走，
+Workspace 仍然挂载着。**单个**（Single）回到一次一个。
+
+## Sandbox 菜单
+
+![Sandbox 的 ⋯](../img/sandbox-menu.png)
+
+每个 Sandbox 标题的 ⋯：**挂载 Workspace**（Mount a Workspace，打开[挂载 Workspace](#mount-a-workspace)，并预选这个
+Sandbox）、**诊断**（Diagnose，运行这个 Sandbox 的诊断，`sandbox doctor`；结果显示在[诊断栏](health.md#doctor-bar)里）、**删除**（Delete，
+[删除 Sandbox](#delete-sandbox)）。正在新建的 Sandbox 没有菜单。
+
+## 挂载 Workspace
+
+![挂载 Workspace，已选好 Sandbox](../img/sandbox-mount.png)
+
+**挂载 Workspace**（Mount a Workspace）可以从列表的 **+**、Sandbox 的 ⋯，或空 Sandbox 下面的 **挂载 Workspace**
+打开。先是 **Sandbox**：机器上的 Sandbox 以卡片列出（超过六个时改为菜单），每个带它的机器和状态，还有
+**新建 Sandbox…**（New Sandbox…）；上次在这里选的 Sandbox 会再次被选中。所选 Sandbox 运行起来后，接着是
+**挂载什么**（What to mount）：**项目**（Project）、**分支**（Branch）和 **Workspace 名称（可选）**
+（Workspace name (optional)）。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|
+| **Sandbox** | 选一张卡片；**新建 Sandbox…** → [新建 Sandbox](#new-sandbox)，新 Sandbox 建好后会被选中 | 机器视图 (读取) | 还在新建的 Sandbox 显示 **正在等待 *name* 启动…**（Waiting for *name* to start…）；***name* 已不存在**（*name* is gone）/ ***name* 未能启动**（*name* did not start），附 **请在上方选择其他运行位置，或新建一个 Sandbox。**（Pick another place it runs above, or make a new Sandbox.） |
+| **项目**（Project） | 这个 Sandbox 所在机器能访问到其 Store 的任何项目（**选择项目**（Choose a project）） | 项目目录 (读取) | **其他机器上的 *n* 个 Store 无法挂载到这里。**（*n* Stores on other machines can’t be mounted here.）；***machine* 上没有 Store：请先在该机器上创建 Store。**（No Store is on *machine*: create a Store there first.） |
+| **分支**（Branch） | 项目的分支（**最近**（Recent）、**你的分支**（Your branches）、**会话分支（*n*）**（Session branches (*n*)）、**main（仅可分叉）**（main (fork only)））；选一个要分叉的分支时，会问 **分叉起点**（Fork from，**最新**（Latest）或粘贴一个 **Commit ID**（Commit id））和 **新分支名称**（New Branch name） | `branch list`、`branch get` (读取) | **main 不能直接挂载：将从它分叉出新分支。**（main is never mounted directly: a new Branch is forked from it.）；**新分支从 *branch* 的最新 Commit 开始。**（The new Branch starts at the head of *branch*.） |
+| **Workspace 名称（可选）**（Workspace name (optional)） | 给 Workspace 起个名字 | — | 名称已被占用时会标出 |
+| **挂载**（Mount）/ **分叉并挂载**（Fork and mount） | 挂载它，然后在列表里选中它并聚焦它的提示符 | `workspace mount <project> <branch> --sandbox <sandbox> [--name]`（分叉时先 `branch fork`） | **请先选择分支**（Choose a Branch first）；**正在挂载…**（Mounting…）/ **正在分叉…**（Forking…）；Store 的 daemon 已满时：**Store *store* 在这个 Sandbox 中的 Workspace 已满**（Store *store* holds all the Workspaces it can in this Sandbox） |
+| **取消**（Cancel） | 关闭 | — | |
+
+## 新建 Sandbox
+
+<a id="new-sandbox-dialog"></a>
+
+![在 docker 上新建 Sandbox](../img/sandbox-new.png)
+
+**新建 Sandbox**（New Sandbox）：无论从哪里打开都是同一个对话框（挂载 Workspace 里的 **新建 Sandbox…**、空
+Workspace 标签上的 **在此新建 Sandbox**（New Sandbox here）、镜像的 **用此镜像新建 Sandbox**（New Sandbox from this image）、
+机器面板的预览、**添加 › 新建 Sandbox**（Add › New Sandbox））。它只问 Sandbox 在哪里运行；项目在往里挂载
+Workspace 时再选。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|
+| **机器**（Machine） | 它运行在哪台机器上，附 **剩余 *大小***（*size* free）：从某台机器打开时固定，否则从能运行 Sandbox 的机器中选 | —（机器视图） | **已停止 · 创建时将先启动**（Stopped · Starts when you create the Sandbox）；**空间快满了 · 剩余 *大小***（Almost full · *size* free） |
+| **镜像**（Image） | 在这里能立即用来启动 Sandbox 的镜像（**LayerFS 默认**（LayerFS default）· ***n* 分钟前用过**（used *n* min ago），附一行说明它在哪里），以及 LayerFS 能复制过来的本机 Docker 镜像；灰色的行会说明原因 | `machine get`、`machine images --with docker`、`sandbox list` (读取) | 读取期间 **创建** 旁边显示 **正在加载镜像…**（Loading images…）；在 macOS 主机上没有镜像（它的 Sandbox 用的是 Mac 自己的系统） |
+| **名称**（Name） | 1–63 个小写字母、数字、点、下划线或短横线；会建议一个没被占用的 *sandbox-n* | — | 名称已被占用时会被拒绝 |
+| **每个 Store 的 Workspace 数**（Workspaces per Store） | 可选，1–256（**16（可选）**（16 (optional)））：它同时能容纳一个 Store 的多少个 Workspace | — | 留空则用机器的设置，没有设置时为 16 |
+| **创建**（Create）/ **启动并创建**（Start and create）/ **释放空间**（Free space） | 在后台创建：对话框关闭，Sandbox 立即出现在列表里，显示 **正在启动…** | `sandbox create <name> --machine <m> [--image] [--workspaces]`（**启动并创建** 会先 `machine start`） | 所选 Docker 镜像放不下时显示 **释放空间**：在上面打开[释放空间](machine.md#free-space-dialog) |
+| **读取 Sandbox**（Read Sandbox） | 创建结果不确定之后（**创建结果不确定。再次创建前请先读取 Sandbox。**（The creation outcome is uncertain. Read the Sandbox before creating another.）） | `sandbox get` (读取) | |
+| **取消**（Cancel） | 关闭 | — | |
+
+## 删除 Sandbox
+
+![删除 Sandbox gj-sb？](../img/sandbox-delete.png)
+
+**删除 Sandbox *name*？**（Delete Sandbox *name*?）逐项说明 **将会丢失**（Will be lost）的内容（每个 Workspace 未提交的改动、
+正在运行的命令），或 **没有未提交的改动，不会丢失数据**（No uncommitted changes; nothing will be lost）；
+**不受影响**（Not affected）的内容（已提交的工作，仍在它们的分支上）；以及能释放多少空间。只有会丢东西或读不到改动时，
+才要求 **输入 *name* 以确认**（Type *name* to confirm）；有命令在运行时（或 LayerFS 因此拒绝之后），会显示
+**同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）。
+见[确认对话框](components.md#confirm-dialog)。
+
+| 组件 | 操作 → 结果 | LayerFS 调用 |
+|---|---|---|
+| **删除**（Delete） | 删除 Sandbox，连同它的 Workspace 未提交的改动和它自己的文件 | `sandbox remove`（勾选复选框时加 `--force`） |
+| **取消**（Cancel） | 关闭 | — |
+
+对话自己的 Sandbox（名为 `dsh-…`）按对话关闭它的方式来关闭：先保存一个检查点（`workspace status`、
+`workspace commit`），再 `sandbox remove --force`。
 
 ## 状态与提示
 
-- **运行中**（Running，绿点）：命令可以运行。**意外停止**（Stopped unexpectedly，红点）：它的进程结束了；
-  已提交的内容都在，未提交的改动只能查看。**机器已停止**（Machine stopped，灰点）：没有东西坏掉，机器启动后就能用。
-- 窗格里出现 **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.）：在 daemon 响应之前
-  提示符不可用。
-- 窗格里出现 **另有命令在运行：**（Also running:）*程序* · *时长* · *发起者*：这是其他客户端（某个会话、别处的本应用、带标签的运行）
-  启动的命令，只能在启动它的地方取消。
-- **分支头已移动**（Head moved）：Workspace 挂载之后，它的分支上又有了新提交。
-- **结果未知：命令运行期间此主机已停止**（outcome unknown: this host stopped while it ran）：命令运行时主机重启了。
+<a id="stopped-unexpectedly"></a>
+
+- **就绪**（Ready，绿点）：可以运行命令。**正在启动…**（Starting…）：正在新建；它会立刻出现，也可以在挂载
+  Workspace 里选中，挂载会等它启动。
+- **已停止**（Stopped）/ **损坏**（Broken）：它的进程结束了，或 LayerFS 无法使用它。它的 Workspace 窗格显示
+  **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.），提交不可用；
+  已提交的工作都安全地留在分支上。从它的 ⋯ 删除它，再把分支挂载到另一个 Sandbox 里接着做。机器停止时，
+  机器页的提示会说明，它上面的 Sandbox 会等机器启动。
+- **失败**（Failed）：创建失败了；**重试**（Retry）用同样的输入再建一次，**忽略**（Dismiss）去掉这一行。
+- **当前未挂载**（Not mounted now）：LayerFS 列出了这个 Workspace，但它的 Sandbox 并不持有它；它已提交的工作
+  都安全地留在分支上。
+- 窗格里出现 **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.）：
+  在 Sandbox 应答之前，提示符不可用。
+
+## 日志
+
+<a id="log"></a>Sandbox 在这里没有自己的日志视图。机器的日志在机器 ⋯ 里的 **查看机器日志**（View machine
+log）（[机器 › 机器日志](machine.md#machine-log)）；主机的 **日志**（Logs）标签显示它的 Workspace daemon
+日志；Sandbox ⋯ 里的 **诊断**（Diagnose）运行它的检查。
 
 ## 下一步
 
-- [机器](machine.md)：它所在的机器。
+- [机器](machine.md)：这个标签所在的机器页。
 - 项目页面的历史，用来查看在这里做的提交。
 - [组件](components.md)：[终端窗格](components.md#terminal-pane)、
-  [日志窗格](components.md#log-pane)、[Sandbox 列表](components.md#sandbox-list)。
+  [确认对话框](components.md#confirm-dialog)。
 
 ## 源码
 
-`src/client/machines/`：`SandboxDetail.tsx`、`SandboxHeader.tsx`、`SandboxOverview.tsx`、
-`SandboxStopped.tsx`、`SandboxState.tsx`、`DeleteSandbox.tsx`、`SandboxTerminals.tsx`、
-`TerminalPane.tsx`、`terminal.ts`、`Sandboxes.tsx`、`InspectFiles.tsx`、
-`LogPane.tsx`、`notices.ts`、`locale.ts`。主机端：`src/host/routes/projects.ts`（`sandbox`、
-`closeSandbox`、`mount`、`unmount`）、`commands.ts`、路由器中内联的 workspace 提交和卸载（`router.ts`）、
-`machines.ts`（`sandboxLog`、`sandboxFiles`）。
+`src/client/storage/MachineWorkspaces.tsx`（这个标签）；`src/client/views/SandboxView.tsx`
+（`MountsView`：列表、单个 / 分屏）；`src/client/machines/`：`WorkspacePane.tsx`、
+`TerminalPane.tsx`、`terminal.ts`、`WorkspaceChanges.tsx`、`WorkspaceFiles.tsx`、
+`MountForProject.tsx`、`SandboxTerminals.tsx`（`NewWorkspace`）、`Sandboxes.tsx`
+（`NewSandboxDialog`）、`DeleteSandbox.tsx`、`SandboxCards.tsx`、`locale.ts`。主机端：
+`src/host/routes/projects.ts`（`sandbox`、`mount`、`unmount`）、`commands.ts`、路由器中的
+workspace 提交和卸载（`router.ts`）。

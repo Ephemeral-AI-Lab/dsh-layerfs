@@ -1,209 +1,239 @@
 # Sandbox
 
-> **Where:** `LayerFS › Home › Sandboxes › <sandbox>` · **Opens from:** a row or its Peek in a [Sandbox list](components.md#sandbox-list) (Home's Sandboxes tab, a machine's Sandboxes tab), the Machines board, a project's Sandboxes tab, Jump to (**Sandboxes** group), the Disk space dialog's **Largest Sandboxes** · **Source:** see the end
+> **Where:** `LayerFS › Home › Machines › <machine> › Workspaces` · **Opens from:** the machine page's **Workspaces** tab (a Sandbox has no page of its own), a Sandbox in Jump to (**Sandboxes** group) or in a machine's Peek, **Open on machine page** in a project's or a conversation's Workspaces tab · **Source:** see the end
 
-A Sandbox is a running environment for one project on one machine: a daemon that mounts
-Workspaces (a Branch of the project as a folder) and runs commands in them. Its page answers
-"is it alive, what does it use, what is mounted", and is where you mount a Workspace, run
-commands in it, commit what changed, and delete the Sandbox.
-
-![The Sandbox page of guide-box, numbered](img/sandbox-overview.png)
-
-| # | Component | What it is |
-|---|---|---|
-| 1 | Tab bar | **Overview** · **Workspaces** · **Files** · **Log** (the last two only when offered). At its right end on every tab: the Sandbox's state, its main action (**Open terminal**, **Continue in a new Sandbox** or **Start machine**, by state) and **Sandbox actions** (⋯) |
-| 2 | Head | Box glyph, name, and one line: the machine (a link), how it runs, its Workspaces and Store daemons, and how long it has been up (or when it was created). Only on the Overview |
-| 3 | Usage | Its Workspaces (busy or idle, of how many it holds), uncommitted files, and the space it takes, as the machine page's Usage card |
-| 4 | Store daemons | One row per Store its Workspaces come from, and the Sandbox's control process with its slots |
-| 5 | Details | Always open: machine, how it runs, image, created; the mounted Workspaces; files route, Stores and id |
-
-Above the head is the [nav bar](components.md#nav-bar): `Home › Sandboxes › guide-box`. The
-last crumb switches to any other Sandbox, with its machine and project beside its name.
-
-## Layout
-
-The tab bar comes first, as on the machine page, and its right end keeps the Sandbox's state,
-main action and ⋯ menu in reach on every tab. The head opens the Overview only, so Workspaces,
-Files and Log get the whole page. The head and tabs draw at once from the
-machines view's Sandbox list, so the page never waits on one slow read; the Workspaces wait
-for `sandbox get`, behind a skeleton the first time and keeping what is on screen after that.
-A red notice under the bar says when the Workspaces cannot be read (**Workspaces
-unavailable:** *reason*, with **Open log**), a refusal, or a Sandbox in an unresolved state
-with the call that clears it. The page remembers the tab per Sandbox.
-
-What the page shows follows the Sandbox's state:
-
-- **Running**: the Overview below.
-- **Stopped unexpectedly** (its process ended while its machine runs): the
-  [stopped page](#stopped-unexpectedly).
-- **Machine stopped** (its machine is stopped): the Overview says ***machine* is stopped** —
-  **Workspaces, uncommitted changes, and space are read from the machine and require it to be
-  running.** — with **Open machine**, and the head offers **Start machine**.
-
-## Overview
-
-| Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|
-| Head | Name, the machine, how it runs (**Processes, not isolated**, **Containers**, **Linux namespaces and a cgroup**), ***n* Workspaces**, ***n* Store daemons**, and **up *time*** while it runs (else **Created *date***) | The machine → the machine page; hover the Workspaces count → their projects | `sandbox list` (read, from the machines view), then `sandbox get` (read: every 15 s while it runs, every 5 s while a command runs, and after each command) | **Running**, **Stopped unexpectedly**, **Machine stopped**, **Creating**, **Deleting** |
-| **Open terminal** | While it runs | Press → the Workspaces tab | — | |
-| ⋯ **Sandbox actions** | **Diagnose**, **Copy name**, **Delete…** (only **Copy name** while it is created or deleted) | **Diagnose** → the Doctor page runs this Sandbox's checks; **Delete…** → see [Modals](#modals-opened-here) | `sandbox doctor` (on the Doctor page); `sandbox remove` | **Delete…** off while an operation runs |
-| Usage | Three rows, as on the machine page (label, figure, bar, context). **Workspaces**: **Idle**, **All idle** or ***n* running commands**, a bar of how full it is with ***n* · up to *k* per Store** under it, and the running program (or **No program running**). **Uncommitted**: ***n* files** (amber when any), and which Workspaces have them (or **Every Workspace is clean**). **Space**: total, a bar with **Changes & write layer**, **Its own files**, **Runtime and logs** under it, and **Memory** · **CPU** now | — | `sandbox get`, `workspace status --detail` per Workspace (read); `machine stats --with space` on its machine (read, kept a minute); the sampler's `machine stats` | **Reading disk use…**; space not read, with why; before the first `sandbox get`: a skeleton, or why it could not be read with **Try again** |
-| Store daemons | One row per Store its Workspaces come from: **Store**, **State** (**Running**, **Starting**, **Ended**), **Workspaces** (***n* mounted**; none for an ended one), **Note** (its Workspaces, or LayerFS's message). Under them, **Control process**: **pid *n***, **started *time* · up *time***, **Slots** ***n* of *m* in use**, and **no refused calls** or ***n* refused calls kept** | A Store → its page; **Open log** → the Logs tab | `sandbox get` (read: `daemons`, `daemon`, `daemon_capacity` from `--with stats`) | only while it runs; **No Store daemon runs. Mounting a Workspace starts one for its Store.** |
-| Details | Always open, label and value on one line, two groups (the head already names the machine, how it runs and when it was made; Store daemons lists its Stores). **Sandbox**: **Image** (its name, **LayerFS default** for the bundle's image, else a short id), **Files reach them over**, **Id** (only when it is not the name). **Workspaces**: each mounted Workspace with its project and Branch (four, then **+*n* more in the Workspaces tab**) | **Mount a Workspace…** → the [New workspace form](#new-workspace-form) | `sandbox get` (read); the image's name from `machine images` (read) | **Mount a Workspace…** off with **All 16 Workspace slots are mounted.**; only while it runs |
+A Sandbox is an isolated place on one machine that runs commands: it mounts Workspaces (a
+Branch of a project as a folder) and runs commands in them. A Sandbox belongs to no project:
+Workspaces of any project can be mounted into it. Sandboxes live on their machine's
+**Workspaces** tab: every Sandbox on the machine is a heading in the list on the left with its
+Workspaces under it, and the chosen Workspace's terminal, changes and files fill the right. This
+is where you mount a Workspace, run commands in it, look at and commit what changed, unmount
+it, make a Sandbox and delete one.
 
 ## Workspaces
 
-An IDE: the Workspaces down the left, the chosen one's terminal on the right. The choice is
-remembered per Sandbox in this browser. In a slim window or on a phone the sidebar folds into
-a Workspace picker above the terminal.
+![docker › Workspaces, numbered](img/sandbox-workspaces.png)
 
-![guide-box › Workspaces, numbered](img/sandbox-workspaces.png)
+| # | Component | What it is |
+|---|---|---|
+| 1 | **Single** / **Split** | One Workspace at a time, or up to four side by side ([Split](#split)); remembered per machine in this browser. Shows once there are two Workspaces |
+| 2 | **+** **Mount a Workspace** | Opens [Mount a Workspace](#mount-a-workspace) with no Sandbox chosen |
+| 3 | Sandbox heading | The Sandbox's glyph, name and state (**Ready**, **Starting…**, **Stopped**, **Broken**, **Failed**), and its ⋯ ([Sandbox menu](#sandbox-menu)) |
+| 4 | Workspace row | Its name, its Branch, **n changed** while it has uncommitted changes (**!** while a merge waits); a dot and the running program while a command runs |
+| 5 | Pane head | The chosen Workspace's name and Branch chip, **n changed**, **Commit** (once there are changes) and its ⋯ ([Workspace menu](#workspace-menu)) |
+| 6 | **Terminal** · **Changes** · **Files** | The pane's three views; Terminal is shown each time a Workspace is chosen |
+| 7 | Transcript | The commands run here (by this app and by agents), each with its time, duration, **exit *n*** / **ok** / **cancelled**, the command and its output |
+| 8 | Prompt | *folder* **$** **Type a command**, with **Keyboard shortcuts** (?) beside it |
 
-| # | Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|---|
-| 1 | Sidebar head | **Workspaces** and ***n*/16** (tip: ***n* of 16 Workspaces**) | — | `sandbox get` (read) | |
-| 2 | **+** New workspace | An icon button | Opens the [New workspace form](#new-workspace-form) on the right | — | Off with **A Sandbox holds at most 16 Workspaces.** or **The Sandbox can’t be reached, so no Workspace can be mounted.**; hidden on a stopped Sandbox |
-| 3 | Workspace row | Activity dot, name, a count badge for uncommitted files (**!** while a merge is pending), its Branch | Click or ↑/↓/Home/End → that Workspace | `sandbox get` (read) | **No Workspaces yet** when none |
-| 4 | Sidebar foot | The slots used as a bar, and the write layers' total size | — | `sandbox get` (read) | |
-| 5 | Strip | Name, Branch, mount folder (`workspaces/1`); **Commit…**, Files, Copy path and × Close as icon buttons | **Commit…** → [Commit dialog](#commit-dialog); Files → the Files tab; × unmounts at once, no confirmation (uncommitted changes dropped, running commands cancelled) | `workspace commit`; × `workspace unmount --discard --force` | **Commit…** is an icon only in a slim window |
-| 6 | Tabs and chips | The tabs **Terminal**, **Changes** (with the uncommitted count, **!** while a merge is pending) and **Files**; then chips: the running command (one another client started, such as an agent's CLI call, shows its program, age and who started it; hover lists them all) or **Idle**, **Write layer** *size*, **CPU**, **Memory** (what the programs hold; the file cache the Workspace is charged for is in the tooltip) | Click or ←/→/Home/End → that tab; Terminal is shown each time a Workspace is chosen | `sandbox get` (read) | A figure LayerFS did not report has no chip |
-| 7 | Terminal | The commands this app ran here, their output and **[exit *n* · *time*]**; the prompt *name*:*folder* **$** | Enter runs the line; ↑/↓ history; Ctrl+C cancels a running command (or clears the line); Ctrl+L clears the view | `workspace exec`; Ctrl+C: `workspace cancel --exec` | |
+Under the prompt a status line says **Idle** or the running command, the Workspace's **CPU**
+and **Memory** while it uses them, and its mount folder (`workspaces/<name>`).
 
-The terminal keeps running behind the other two tabs. **Changes** lists the uncommitted
-files grouped Modified, Added and Removed (**Load more** while there are more), and the chosen
-file's line diff against its committed side (`workspace changes`, `file read --at`). **Files**
-shows one folder of the Workspace as it is now, with a breadcrumb and `..`: changed entries carry
-**A**, **M** or **D** (struck through), a folder shows how many changes are below it, and the chosen
-file shows as it is now or, when modified, as **Now** / **Diff** (`file list --at`, `workspace changes --path`).
-Both put the file under the list when the view is narrow.
+The list's head reads **Workspaces** *n* (all Workspaces on the machine). Each Sandbox heading
+has its Workspaces under it, newest mount first; a Sandbox with none has **Mount a Workspace**
+under it instead. A Sandbox being made shows at once with **Starting…**; one whose create failed
+keeps its place with **Failed**, why, **Retry** and **Dismiss**. A Workspace LayerFS still lists
+but its Sandbox no longer holds says **Not mounted now** (its Store's daemon there has ended),
+with **Retry**, and **Unmount…** to drop it.
 
-**Open terminal** in the tab bar leads here, so it is not shown on this tab.
-
-### New workspace form
-
-![New workspace form](img/sandbox-new-workspace.png)
-
-Mounts a Branch of the Sandbox's own project. `main` is never offered (LayerFS mounts only
-side Branches).
-
-| Component | Interaction → result | LayerFS call | States |
-|---|---|---|---|
-| **Branch** | Pick one of the project's Branches, or **New branch from main…** | `branch list`, `branch get` (read) | **Branches could not be read.** |
-| **New branch name** | Shows for a new Branch | — | **Use lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit.** |
-| **Workspace name (optional)** | A name for the Workspace | — | A taken name is marked |
-| **Mount** | Mounts it, then shows and focuses its terminal (named or not) | `workspace mount <sandbox> <branch> [--name]` (a new Branch: `sandbox get`, then `branch fork <project> <branch> main` first) | **Mounting…**; a refusal stays in the form |
-| **Cancel** / Escape | Closes the form | — | |
-
-### Commit dialog
-
-![Commit guide-ws](img/sandbox-commit.png)
-
-**Commit *name***: an optional **Commit message**. **Commit** captures the Workspace's changes
-as a new Commit on its Branch (`workspace commit [--message]`); the pane then says
-**Committed *id*** or **Nothing to commit**. **Cancel** closes.
-
-## Files
-
-Only when the pinned CLI can list a Sandbox's files. Read-only.
-
-![guide-box › Files, numbered](img/sandbox-files.png)
-
-| # | Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|---|
-| 1 | View | **Workspaces** (each mounted Workspace as a folder of its saved files), **Sandbox folders** (home, log), **Whole filesystem (/)** when offered | Click → that view | **Workspaces**: `branch get`, `file list` (read, through the project at the Workspace's base Commit; on a fork with no Commit of its own, its base Layer); others: `sandbox files <sandbox>` (read) | **No Workspaces are mounted.** |
-| 2 | Path | The path shown, editable | **Go to path** → opens it | `sandbox files <sandbox> <path>` (read) | |
-| 3 | **Filter loaded entries** | | Filters what was read | — | |
-| 4 | Workspace row | **Workspace** *name* with its Branch and changes | Click → its saved files at that base (here `guide-ws` on a fresh fork of main: main's files) | `file list --at` (read) | |
-| 5 | A file | Its text, a window at a time | Click → opens it | `file read`, `file stat` (read; Sandbox folders: `sandbox files --byte-offset --byte-length`) | The Sandbox's log offers **Read in the Log tab** |
-
-**Refresh** reads the open folders again; a long read shows its seconds and **Cancel**. The
-tree is the same as the machine's [Files tab](machine.md#files).
-
-## Log
-
-Only when the pinned CLI has `sandbox log`.
-
-![guide-box › Log](img/sandbox-log.png)
-
-The Sandbox's log, followed live: the [log pane](components.md#log-pane), reading
-`sandbox log` (with `--cursor` / `--limit` for new and earlier lines). On a Sandbox that is
-gone, a refused read stops polling (**Stopped reading**); on one that stopped unexpectedly the
-last line is followed by **End of log: the process ended after this**.
-
-## Stopped unexpectedly
-
-![A Sandbox that stopped unexpectedly](img/sandbox-stopped.png)
-
-A Sandbox whose process ended while its machine still runs (nobody stopped or deleted it).
-LayerFS cannot restart one yet, so the page says what is left and how to carry on.
+A machine with no Sandbox shows **No Sandboxes yet** with **New Sandbox here**; a Sandbox
+link (Jump to, a Peek) chooses that Sandbox's newest Workspace and marks its heading.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Title | ***name* stopped unexpectedly** and **Its process on *machine* ended unexpectedly *ago*; nobody deleted or stopped it. Running commands were interrupted, and it can no longer run commands or commit.** | — | `sandbox list`, `sandbox get` (read) | |
-| **Is my work safe?** | **Everything committed is safe on branch *b*; it does not depend on this Sandbox.**, and **Uncommitted changes (*n* files, *size*) are still on disk. You can view them but not commit them. Deleting this Sandbox deletes them too.** | — | `GET /api/sandbox-activity`, `GET /api/machines/:id/sandbox-space` (read) | |
-| **What next** | Three steps: look through the files left behind; **Create a new Sandbox with branch *b* as its Workspace and carry on.**; **When you are done, delete *name* to free *size*.** Then **LayerFS cannot restart or recover a Sandbox yet, so carrying on means a new Sandbox on the same branch.** | **View the files left behind** → the Files tab (**Read only: the files *name* left on disk when it stopped.**); **Continue in a new Sandbox** → the [New Sandbox dialog](machine.md#new-sandbox-dialog) with its project and Branches; **Why it stopped: open the log** → the Log tab; **Delete…** → the Delete Sandbox dialog | `sandbox create [--mount]`; `sandbox remove` | |
+| The list | Every Sandbox on the machine and its Workspaces | Click a row, or ↑/↓ → that Workspace | `sandbox list` (read, the machines view), then `sandbox get` per Sandbox (read, every 15 s and after each change) | **No Workspaces mounted yet.** when no Sandbox holds one |
+| Workspace row | Name, Branch (a session Branch by its chat's title), **n changed**, the running program | Hover → its handle, Branch and who ran commands there | `sandbox get` (read) | **Not mounted now** |
+| Pane head | Name, Branch chip, **n changed** (→ Changes) | **Commit** → [Commit dialog](#commit-dialog) | `workspace commit` | **Commit** shows once there are changes; off with **The Sandbox can’t be reached, so nothing can be committed.**; after a commit it reads **Committed *id*** (or **Nothing to commit**) for a few seconds |
+| Terminal | The transcript and the prompt | Enter runs the line; Shift+Enter a new line; ↑/↓ earlier commands; Ctrl+R searches them; Tab completes a path; Ctrl+C cancels a running command (or clears the line); Ctrl+L clears the view; **Run again** on a command; **Show *n* more lines of output** | `workspace exec`; Ctrl+C: `workspace cancel --exec` | **Run a command; its output appears here** with starter commands when empty; **The Sandbox can't be reached, so commands can't run.** while it does not answer |
+| **All** / **Agents** / **Mine** | Whose commands the transcript shows, once agents ran some here | Click → that filter | — | |
 
-On the Workspaces tab a stopped Sandbox says **This Sandbox has stopped, so terminals aren’t
-available for its Workspaces. Files left behind are in the Files tab.**, and the Files tab's
-Workspaces view points to **Sandbox folders**. A Sandbox on a stopped machine says
-***machine* is stopped, so terminals can’t open until it starts.**
+The terminal is a transcript, not a live shell: each line runs as one `workspace exec`.
+Commands another client started (an agent's CLI call, a conversation) show in the transcript
+with who ran them; the status line names them (**Started by another client. It can be
+cancelled only where it was started.** on hover).
 
-## Variants
+### Changes
 
-- **A project conversation's Sandbox** (named `dsh-…`, on `macos-host` for `handbook`): its
-  Workspace is the conversation's. **Delete Sandbox…** closes it the way the conversation
-  does: a checkpoint is saved first (`workspace status`, `workspace commit`), then
-  `sandbox remove --force`. It is session-owned today: its card on the project's
-  Sandboxes tab carries a quiet **Session** tag (hover: *This Sandbox belongs to one
-  conversation and is removed when it closes.*), and it is removed when the conversation
-  closes. A project-owned Sandbox (one per project) was considered and is not planned.
-- **macos-host** Sandboxes run as host processes (the host machine is a machine like any other): the
-  Image fact reads **None · host
-  processes**, and the Space section shows the whole machine, muted, with why.
-- **Stopped unexpectedly** and **Machine stopped**: see [Layout](#layout) and
-  [Stopped unexpectedly](#stopped-unexpectedly).
-- **Files** and **Log** show only when the pinned CLI has `sandbox files` and
-  `sandbox log`.
+![The Changes view of a Workspace](img/sandbox-changes.png)
 
-## Modals opened here
+**Changes** *n* **since *commit***, with read again (↻): the uncommitted files grouped
+Modified, Added and Removed (**Load more** while there are more), and the chosen file's line
+diff **Committed → now** (unchanged runs folded as ***n* unchanged lines**). **No uncommitted
+changes** when it is clean. When the view is narrow the diff goes under the list.
 
-| Modal | Opened by | What it does | LayerFS call | Undo |
-|---|---|---|---|---|
-| **Delete Sandbox *name*?** | ⋯ › **Delete…**, **Delete…** on the stopped page, in a [Sandbox list](components.md#sandbox-list) row or its Peek | **Will be lost** and **Not affected**, item by item; the name is asked for only when something would be lost or changes could not be read; **Also unmount Workspaces and stop running commands** when a command runs (or after a refusal). See [Confirm dialog](components.md#confirm-dialog) | `sandbox remove` / `sandbox remove --force` | None: create a new Sandbox |
-| [Commit *name*](#commit-dialog) | Pane ⋯ › **Commit…** | Commits the Workspace | `workspace commit` | None: the Commit stays in the Branch's history |
+| Component | Interaction → result | LayerFS call | States |
+|---|---|---|---|
+| Changed file | Click → its diff | `workspace changes`, `file read --at` (read) | **New file**, **Removed · as committed**, **Not text · *size* → *size***, **Only the first *n* lines are compared** |
+| ↻ | Reads the changes again | `workspace changes` (read) | |
 
-![Delete Sandbox guide-box?](img/sandbox-delete.png)
+### Files
 
-![The Sandbox menu](img/sandbox-menu.png)
+![The Files view of a Workspace](img/sandbox-files.png)
 
-A delete refused because Workspaces are mounted or a command runs stays under the form in the [confirm dialog](components.md#confirm-dialog) and reveals **Also unmount Workspaces and stop running commands**; after an
-uncertain answer the menu offers **Read Sandbox** instead of a second delete. After a delete
-the page returns to where you came from.
+**Files**: one folder of the Workspace as it is now, with its path and `..` to go up; changed
+entries carry **A**, **M** or **D** (struck through), and a folder shows how many changes are
+below it. The chosen file shows on the right; a modified one can be shown as **Now** or
+**Diff**.
+
+| Component | Interaction → result | LayerFS call | States |
+|---|---|---|---|
+| Entry | A folder → opens it; a file → shows it | `file list --at`, `workspace changes --path`, `file read` (read) | **Empty folder**, **Showing the first *n* entries**, **Pick a file to see it** |
+| **Now** / **Diff** | Shows the file as it is now, or against its committed side | `file read --at` (read) | |
+| ↻ | Reads the folder again | `file list --at` (read) | |
+
+### Workspace menu
+
+![The Workspace's ⋯](img/sandbox-ws-menu.png)
+
+The pane head's ⋯: **Copy path** (the mount folder; **Path copied**), **Open on machine page**
+(only where the pane is not on its machine's page: a project's or a conversation's Workspaces
+tab), and **Unmount…**.
+
+| Component | Interaction → result | LayerFS call | States |
+|---|---|---|---|
+| **Copy path** | Copies the Workspace's folder | — | |
+| **Unmount…** | A clean Workspace you mounted, with nothing running: unmounts at once. Otherwise asks first: [Unmount dialog](#unmount-dialog) | `workspace unmount` | Off while the Sandbox can't be reached |
+
+### Unmount dialog
+
+![Unmount a Workspace with changes](img/sandbox-unmount.png)
+
+**Unmount *name*?** lists what goes: ***n* uncommitted changes will be lost.** (or **Uncommitted
+changes, if any, will be lost: they could not be counted.**), **The merge waiting here will be
+lost.**, **The running command *cmd* will be stopped.**, **Mounted by *who*: they lose it.**
+(a Workspace another client or an agent mounted is never taken away unasked).
+**Discard and unmount** (with changes) or **Unmount** runs it; **Cancel** closes. The Branch
+and its Commits are kept.
+
+| Component | Interaction → result | LayerFS call |
+|---|---|---|
+| **Discard and unmount** / **Unmount** | Unmounts, dropping uncommitted changes, stopping a running command | `workspace unmount [--discard] [--force]` |
+| **Cancel** | Closes | — |
+
+### Commit dialog
+
+![Commit a Workspace](img/sandbox-commit.png)
+
+**Commit *name***: an optional **Commit message** (**What changed (optional)**). **Commit**
+captures the Workspace's changes as a new Commit on its Branch; the pane head then says
+**Committed *id*** for a few seconds. **Cancel** closes.
+
+| Component | Interaction → result | LayerFS call |
+|---|---|---|
+| **Commit** (or Enter) | Commits | `workspace commit [--message]` |
+| **Cancel** | Closes | — |
+
+### Split
+
+![Two Workspaces side by side](img/sandbox-split.png)
+
+**Split** shows up to four Workspaces side by side; choosing a Workspace in the list adds it
+(the oldest goes past four). Each pane has its own head, views and prompt, and a × (**Hide
+*name***) that takes the view away; the Workspace stays mounted. **Single** goes back to one.
+
+## Sandbox menu
+
+![A Sandbox's ⋯](img/sandbox-menu.png)
+
+Each Sandbox heading's ⋯: **Mount a Workspace** ([Mount a Workspace](#mount-a-workspace) with
+this Sandbox chosen), **Diagnose** (runs this Sandbox's doctor, `sandbox doctor`; its
+answer shows in the [doctor bar](health.md#doctor-bar)), **Delete** ([Delete Sandbox](#delete-sandbox)). A Sandbox being made has no menu.
+
+## Mount a Workspace
+
+![Mount a Workspace, a Sandbox chosen](img/sandbox-mount.png)
+
+**Mount a Workspace** opens from the list's **+**, a Sandbox's ⋯ or the **Mount a Workspace**
+under an empty Sandbox. First **Sandbox**: the machine's Sandboxes as tiles (a menu past six),
+each with its machine and state, and **New Sandbox…**; the Sandbox chosen last here is chosen
+again. Once the chosen Sandbox runs, **What to mount** follows: **Project**, **Branch** and
+**Workspace name (optional)**.
+
+| Component | Interaction → result | LayerFS call | States |
+|---|---|---|---|
+| **Sandbox** | Choose a tile; **New Sandbox…** → [New Sandbox](#new-sandbox), and the new Sandbox is chosen once it is made | the machines view (read) | **Waiting for *name* to start…** for a Sandbox still being made; ***name* is gone** / ***name* did not start**, with **Pick another place it runs above, or make a new Sandbox.** |
+| **Project** | Any project whose Store this Sandbox's machine can reach (**Choose a project**) | the project catalog (read) | ***n* Stores on other machines can’t be mounted here.**; **No Store is on *machine*: create a Store there first.** |
+| **Branch** | The project's Branches (**Recent**, **Your branches**, **Session branches (*n*)**, **main (fork only)**); a Branch to fork asks **Fork from** (**Latest** or a pasted **Commit id**) and a **New Branch name** | `branch list`, `branch get` (read) | **main is never mounted directly: a new Branch is forked from it.**; **The new Branch starts at the head of *branch*.** |
+| **Workspace name (optional)** | A name for the Workspace | — | A taken name is marked |
+| **Mount** / **Fork and mount** | Mounts it, then chooses it in the list and focuses its prompt | `workspace mount <project> <branch> --sandbox <sandbox> [--name]` (a fork: `branch fork` first) | **Choose a Branch first**; **Mounting…** / **Forking…**; a full Store daemon: **Store *store* holds all the Workspaces it can in this Sandbox** |
+| **Cancel** | Closes | — | |
+
+## New Sandbox
+
+<a id="new-sandbox-dialog"></a>
+
+![New Sandbox on docker](img/sandbox-new.png)
+
+**New Sandbox**: one dialog wherever it opens (**New Sandbox…** in Mount a Workspace, **New
+Sandbox here** on an empty Workspaces tab, an image's **New Sandbox from this image**, the
+Machines board's Peek, **Add › New Sandbox**). It asks only where the Sandbox runs; the project
+is chosen when a Workspace is mounted in it.
+
+| Component | Interaction → result | LayerFS call | States |
+|---|---|---|---|
+| **Machine** | The machine it runs on with ***size* free**: fixed when opened from a machine, else a choice of the machines that run Sandboxes | — (the machines view) | **Stopped · Starts when you create the Sandbox**; **Almost full · *size* free** |
+| **Image** | The images a Sandbox here starts from at once (**LayerFS default** · **used *n* min ago**, with a line on where it is), and this computer's Docker images LayerFS can copy; greyed rows say why | `machine get`, `machine images --with docker`, `sandbox list` (read) | **Loading images…** beside Create while they are read; on the macOS host machine no image (its Sandboxes use the Mac's own system) |
+| **Name** | 1–63 lowercase letters, digits, dots, underscores or hyphens; a free *sandbox-n* is suggested | — | A taken name is refused |
+| **Workspaces per Store** | Optional, 1–256 (**16 (optional)**): how many Workspaces of one Store it holds at once | — | Empty uses the machine's setting, else 16 |
+| **Create** / **Start and create** / **Free space** | Creates in the background: the dialog closes and the Sandbox shows in the list at once with **Starting…** | `sandbox create <name> --machine <m> [--image] [--workspaces]` (`machine start` first for **Start and create**) | **Free space** when the chosen Docker image does not fit: opens [Free space](machine.md#free-space-dialog) over it |
+| **Read Sandbox** | After an uncertain create (**The creation outcome is uncertain. Read the Sandbox before creating another.**) | `sandbox get` (read) | |
+| **Cancel** | Closes | — | |
+
+## Delete Sandbox
+
+![Delete Sandbox gj-sb?](img/sandbox-delete.png)
+
+**Delete Sandbox *name*?** says, item by item, what **Will be lost** (uncommitted changes per
+Workspace, running commands) or **No uncommitted changes; nothing will be lost**, what is **Not
+affected** (committed work, still on its Branches), and the space it frees. **Type *name* to
+confirm** is asked only when something would be lost or the changes could not be read; **Also
+unmount Workspaces and stop running commands** shows when a command runs (or after LayerFS
+refused because of one). See [Confirm dialog](components.md#confirm-dialog).
+
+| Component | Interaction → result | LayerFS call |
+|---|---|---|
+| **Delete** | Deletes the Sandbox, with its Workspaces' uncommitted changes and its own files | `sandbox remove` (`--force` with the box ticked) |
+| **Cancel** | Closes | — |
+
+A conversation's own Sandbox (named `dsh-…`) is closed the way the conversation does: a
+checkpoint is saved first (`workspace status`, `workspace commit`), then `sandbox remove
+--force`.
 
 ## States and signals
 
-- **Running** (green dot): commands run. **Stopped unexpectedly** (red dot): its process
-  ended; committed work is safe, uncommitted changes can only be viewed. **Machine stopped**
-  (grey dot): nothing is broken, it can be used once its machine starts.
+<a id="stopped-unexpectedly"></a>
+
+- **Ready** (green dot): commands run. **Starting…**: being made; it shows at once and can be
+  chosen in Mount a Workspace, which waits for it.
+- **Stopped** / **Broken**: its process ended or LayerFS cannot use it. Its Workspaces' panes
+  say **The Sandbox can't be reached, so commands can't run.** and Commit is off; committed work
+  is safe on its Branches. Delete it from its ⋯ and mount the Branch in another Sandbox to carry
+  on. On a stopped machine the machine page's notice says so, and its Sandboxes wait for it.
+- **Failed**: its create failed; **Retry** makes it again with the same input, **Dismiss**
+  drops the row.
+- **Not mounted now**: LayerFS lists the Workspace but its Sandbox does not hold it; its
+  committed work is safe on its Branch.
 - **The Sandbox can't be reached, so commands can't run.** in a pane: the prompt is off until
-  the daemon answers.
-- **Also running:** *program* · *age* · *who* in a pane: a command another client (a session,
-  this app elsewhere, a tagged run) started. It can be cancelled only where it was started.
-- **Head moved**: the Workspace's Branch got new Commits since it was mounted.
-- **outcome unknown: this host stopped while it ran**: the host restarted during a command.
+  the Sandbox answers.
+
+## Logs
+
+<a id="log"></a>A Sandbox has no log view of its own here. The machine's log is **View machine
+log** in its ⋯ ([Machine › Machine log](machine.md#machine-log)); the host machine's **Logs**
+tab shows its Workspaces' daemon log; **Diagnose** in a Sandbox's ⋯ runs its checks.
 
 ## Where next
 
-- [Machine](machine.md): the machine it runs on.
+- [Machine](machine.md): the machine page around this tab.
 - The project page's History, for Commits made here.
 - [Components](components.md): [terminal pane](components.md#terminal-pane),
-  [log pane](components.md#log-pane), [Sandbox list](components.md#sandbox-list).
+  [confirm dialog](components.md#confirm-dialog).
 
 ## Source
 
-`src/client/machines/`: `SandboxDetail.tsx`, `SandboxHeader.tsx`, `SandboxOverview.tsx`,
-`SandboxStopped.tsx`, `SandboxState.tsx`, `DeleteSandbox.tsx`, `SandboxTerminals.tsx`,
-`TerminalPane.tsx`, `terminal.ts`, `Sandboxes.tsx`, `InspectFiles.tsx`,
-`LogPane.tsx`, `notices.ts`, `locale.ts`. Host: `src/host/routes/projects.ts` (`sandbox`,
-`closeSandbox`, `mount`, `unmount`), `commands.ts`, the router's inline workspace commit and
-unmount (`router.ts`), `machines.ts` (`sandboxLog`, `sandboxFiles`).
+`src/client/storage/MachineWorkspaces.tsx` (the tab); `src/client/views/SandboxView.tsx`
+(`MountsView`: the list, Single / Split); `src/client/machines/`: `WorkspacePane.tsx`,
+`TerminalPane.tsx`, `terminal.ts`, `WorkspaceChanges.tsx`, `WorkspaceFiles.tsx`,
+`MountForProject.tsx`, `SandboxTerminals.tsx` (`NewWorkspace`), `Sandboxes.tsx`
+(`NewSandboxDialog`), `DeleteSandbox.tsx`, `SandboxCards.tsx`, `locale.ts`. Host:
+`src/host/routes/projects.ts` (`sandbox`, `mount`, `unmount`), `commands.ts`, the router's
+workspace commit and unmount (`router.ts`).

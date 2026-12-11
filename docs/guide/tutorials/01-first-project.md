@@ -1,12 +1,15 @@
 # Tutorial 1: your first project, built by a team of agents
 
+**Video:** [watch the walk-through](video/01-first-project.mp4) (0:28, played at 3× speed).
+
 You make a LayerFS project from the DSH sidebar, put its Store on Docker, and ask one
 agent to build a small program with three subagents. Each subagent works in its own
 Workspace, and all of them share one Sandbox. At the end the project holds the code, the tests,
 a built site and a side Branch the agent tried out. [Tutorial 2](02-review.md) picks up
 from here and reviews the work.
 
-It takes about 15 minutes, of which the agents work for about 10.
+It takes about 15 minutes, of which the agents work for about 10. The pictures and the video
+show the results of our run (2026-12-10); the video replays them, it does not run the agents again.
 
 **What you need**
 
@@ -29,16 +32,17 @@ standard library. It turns the Markdown files in `content/` into HTML pages in `
 
 ## 1. Make the project
 
-In the sidebar's **Projects** section, press **+** (New session or project) and choose
-**New project**.
+The sidebar shows LayerFS projects under **Projects** (if it shows **Workspaces**, press
+the LayerFS button beside its search button: **Show LayerFS projects**). Press **+** (New
+session or project) and choose **New project**.
 
-![The Projects section's + menu with New project](img/t1-01-new-menu.jpg)
+![The Projects section's + menu with New project](img/t1-01-new-menu.png)
 
 In the **New project** dialog:
 
 1. **Name**: `tiny-site`.
-2. **Store**: press **New SQLite Store**, and name the Store `tutorial`. A SQLite Store
-   is a single database file, and it can live on any machine.
+2. **Store**: press **New SQLite Store**, and type `tutorial` under **Store name**. A SQLite
+   Store is a single database file, and it can live on any machine.
 3. **Machine**: choose **docker**. The Store moves there, and the project's Sandboxes
    run there.
 
@@ -46,9 +50,10 @@ If Docker's machine is stopped, the dialog says so above the buttons, with a **S
 button for it. Create never starts a machine by itself. Press **Start docker** and wait
 until the tile says it is running.
 
-![New project: tiny-site, a new SQLite Store tutorial, the docker machine, and the Start docker first notice](img/t1-02-start-docker-first.jpg)
+![New project: tiny-site, a new SQLite Store tutorial, the docker machine](img/t1-02-new-project.png)
 
-Press **Create and open**. The dialog lists each step as it runs:
+Press **Create and open** (**Create** makes the project without opening a session). The
+dialog lists each step as it runs:
 
 | Step | LayerFS call |
 |---|---|
@@ -70,7 +75,7 @@ A new session opens with **tiny-site** chosen in the project control and **Layer
 the preset. The folder (**Scratch: new folder**) is only scratch space. The project's
 files live in the Store.
 
-![A new session in tiny-site, with the LayerFS preset](img/t1-03-new-session.jpg)
+![A new session in tiny-site, with the LayerFS preset](img/t1-03-new-session.png)
 
 Paste this prompt and send it:
 
@@ -87,13 +92,16 @@ Build a tiny static site generator in Python, standard library only: it turns Ma
 
 The agent writes the plan and the sample pages first. Then it creates a Sandbox and starts
 the three subagents. Open the **Workspaces** tab: each subagent's Workspace appears in
-the Sandbox while it works, and goes away when that subagent unmounts it.
+the Sandbox while it works, and goes away when that subagent unmounts it. Pick one to see
+its **Terminal**: the commands the subagent runs show there as they run.
 
-![The session's Workspaces tab while the subagents work: w-parser, w-render and w-cli in one Sandbox](img/t1-04-workspaces-live.jpg)
+![The session's Workspaces tab while the subagents work: w-cli and w-render in Sandbox ssg-tiny, w-render's Terminal shown (re-created after our run; sandbox-1 is another Sandbox that mounts the project)](img/t1-04-workspaces-live.png)
 
-**Chat** shows each subagent's report as it arrives: the Commit it made, the files in it,
-and its test results. The **3 subagents** menu next to the title lists the subagents. Pick
-one to read its own conversation ([Tutorial 2](02-review.md) has a picture).
+**Chat** shows each subagent's report as it arrives (**Task message received**): the Commit
+it made, the files in it, and its test results. The **3 subagents** menu next to the title
+lists the subagents. Pick one to read its own conversation ([Tutorial 2](02-review.md) has a
+picture). **Trajectory** shows the main agent's own steps: in turn 4 of our run it mounts
+`w-main`, runs the suite, commits `site/` and unmounts.
 
 The main agent finishes with a summary. In our run:
 

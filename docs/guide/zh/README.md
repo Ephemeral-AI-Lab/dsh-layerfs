@@ -1,26 +1,29 @@
-<!-- source: b44726b32e1d -->
+<!-- source: f0e0b470d650 -->
 # DSH 中的 LayerFS：界面指南
 
-> 标有「隔离测试数据」的截图来自当前版本的实际组件，使用独立浏览器和示例数据。其余截图来自早期演示环境。
+> 截图来自一个正在使用的 LayerFS 主目录，应用是当前版本；私有地址和文件夹已打码。
 
-dsh-layerfs 把 LayerFS 加进了 DeepSeek Harness（DSH）网页应用。LayerFS 把项目文件放在 Store 里，每一次改动都记录成某个分支上的一个提交。Agent 在你机器上的 Sandbox 里干活。DSH 还是原来那个聊天应用，LayerFS 只是多加了一个侧边栏行、一组对话标签页，以及窗口周围的几个控件。
+dsh-layerfs 把 LayerFS 加进了 DeepSeek Harness（DSH）网页应用。LayerFS 把项目文件放在 Store 里，每一次改动都记录成某个分支上的一个提交。智能体在你机器上的 Sandbox 里干活。DSH 还是原来那个聊天应用，LayerFS 只是多加了一个侧边栏行、一组对话标签页，以及窗口周围的几个控件。
 
 这份指南逐页介绍界面。每一页都会讲：这一页是做什么的，每个组件显示什么，每个操作会发生什么，以及背后运行的是哪条 LayerFS CLI 调用。
 
 ## 教程
 
-两篇简短的上手教程，按顺序做（目前只有英文）：
+五篇上手教程（目前只有英文）。第 1、2 篇按顺序做；第 3、4、5 篇可以单独做：
 
 1. [第一个项目：由一组智能体构建](../tutorials/01-first-project.md)：在 Docker 上用 SQLite Store 建一个项目，让一个智能体和三个子智能体构建一个小程序，每个子智能体在自己的 Workspace 里。
-2. [审阅团队的工作](../tutorials/02-review.md)：Trajectory、History、Files 和 Logs；在自己的 Sandbox 里做一次自己的修改；发布到 `main`。
+2. [审阅团队的工作](../tutorials/02-review.md)：轨迹、历史、文件和日志；在你自己的 Sandbox 里做一次自己的修改；发布到 `main`。
+3. [机器和 Store：你的项目放在哪里](../tutorials/03-machines-and-stores.md)：添加一台机器，让两台机器共用一个 PostgreSQL Store，把 SQLite Store 移到另一台机器。
+4. [代码的导入和导出](../tutorials/04-code-in-and-out.md)：导入一个文件夹，不开对话直接在上面工作，看看空间都花在哪里，导出一个版本，再压缩 Store。
+5. [并行尝试](../tutorials/05-parallel.md)：派生一个对话，在分屏视图里并排运行两个 Workspace，再在历史里看到这一切。
 
 ## 怎么读这份指南
 
-- **位置用路径表示**，比如 `LayerFS › 主页 › Store › demo-starter › 项目`。DSH 没有 URL，所以靠路径找到一个地方。菜单写成 `⋯ › 推送到…` 这样。
+- **位置用路径表示**，比如 `LayerFS › 主页 › Store › tutorial › tiny-site`。DSH 没有 URL，所以靠路径找到一个地方。菜单写成 `⋯ › 推送到…` 这样。
 - **截图带编号。** 每个编号对应图片下方表格中的一行。
 - **每个操作都写明它的 LayerFS 调用**，放在“LayerFS 调用”一列里，比如 `store move`。“(读取)”标出视图为了绘制自己而读取的内容，`—` 表示没有调用（结果来自主机内存，或来自你的浏览器记住的内容）。[cli-map.md](cli-map.md) 把所有操作列在一处。
 - **用词以界面为准。** 按钮用 **粗体**，先写中文界面上的文字，括号里附英文，因为截图是英文界面。
-- 早期截图来自一套演示环境：Store `demo-starter`（项目 `bookshelf`，235 个提交）、一个小 Store `guide-notes`（项目 `handbook`，含一个项目对话）。
+- 截图展示的是一个正在使用的主目录：[教程](#tutorials)里的 Store `tutorial`（项目 `tiny-site` 及其团队会话）、小示例 Store `hostmode-demo`（项目 `notes`），以及机器 `docker` 和 `macos-host`。
 
 ## 两种模式：DSH 会话和项目会话
 
@@ -34,7 +37,7 @@ dsh-layerfs 把 LayerFS 加进了 DeepSeek Harness（DSH）网页应用。LayerF
 | 1 | 轨迹（Trajectory） | 每次工具调用、它发起的 LayerFS 调用，以及留下的版本。取代 DSH 自带的轨迹标签页。 | [对话](conversation.md#trajectory) |
 | 2 | 文件（Files） | 会话分支上的项目文件，可以看任意一个提交 | [对话](conversation.md#files) |
 | 3 | 历史（History） | 项目的分支和提交，以图的形式显示 | [对话](conversation.md#history) |
-| 4 | 工作区 | 会话的工作区及其所在的 Sandbox，实时显示 | [对话](conversation.md#workspaces) |
+| 4 | 工作区（Workspaces） | 会话的 Workspace 及其所在的 Sandbox，实时显示 | [对话](conversation.md#workspaces) |
 | 5 | 统计（Stats） | 会话的 LayerFS 数据 | [对话](conversation.md#stats) |
 
 切换到 DSH 会话，这些标签页就会消失，DSH 自己的标签页回来。
@@ -46,20 +49,20 @@ flowchart LR
   M["机器<br/><small>主机、Docker、Lima 虚拟机</small>"] -- "托管" --> S["Store<br/><small>SQLite 或 PostgreSQL</small>"]
   S -- "包含" --> P["项目"]
   P -- "拥有" --> B["分支和提交"]
-  P -- "拥有" --> X["Sandbox"]
-  X -- "运行在" --> M
+  X["Sandbox"] -- "运行在" --> M
   X -- "挂载" --> W["Workspace<br/><small>一个可写的分支</small>"]
+  W -- "是其分支" --> P
   P -- "对话" --> C["项目会话"]
   C -- "工作于" --> X
 ```
 
 | 术语 | 含义 |
 |---|---|
-| 机器 | LayerFS 运行的地方。主机（macOS 上为 **macos-host**，Linux 上为 **linux-host**）就是这台电脑。Docker 和 Lima 机器是 LayerFS 负责启动和停止的 worker。 |
+| 机器 | LayerFS 运行的地方。主机（macOS 上为 **macos-host**，Linux 上为 **linux-host**）就是这台电脑。Docker 和 Lima 机器是 LayerFS 负责启动和停止的 Worker。 |
 | Store | 存放项目的数据库。SQLite Store 位于某一台机器上，可以在机器之间推送、拉回或移动。PostgreSQL Store 位于数据库服务器上。 |
 | 项目 | 一棵文件树，有自己的分支和提交。项目存放在 Store 里。 |
 | 分支、提交 | 每次保存都是一个提交。`main` 是项目的主线，侧分支承载进行中的工作。 |
-| Sandbox | 机器上一个隔离的地方，项目的命令在这里运行。它属于项目。 |
+| Sandbox | 机器上一个隔离的地方，命令在这里运行。它不属于任何项目：任何项目的 Workspace 都可以挂载在里面。 |
 | Workspace | 以可写方式挂载在 Sandbox 里的一个分支。命令在这里运行，**提交…**（Commit…）保存改动。 |
 | 会话 | 一个 DSH 对话。项目会话的文件和命令都经过 LayerFS。 |
 
@@ -67,53 +70,49 @@ flowchart LR
 
 LayerFS 在 DSH 侧边栏里只有一行。它打开 **Center**：一个页面一次显示一个地方，顶部有自己的导航栏。Center 从 **主页**（Home）开始。
 
-![Center 的主页，带编号（隔离测试数据，当前界面）](../img/readme-center.png)
-
-*隔离测试数据。*
+![Center 的主页（带编号）](../img/readme-center.png)
 
 | # | 组件 | 说明 | 页面 |
 |---|---|---|---|
 | 1 | LayerFS 行 | 侧边栏里打开 Center 的那一行 | [入口](entry-points.md#sidebar-layerfs-row) |
-| 2 | 导航栏 | 后退、前进、面包屑、跳转、诊断、日志、设置和添加 | [导航栏](components.md#nav-bar) |
-| 3 | 诊断 | 打开诊断页查看检查结果。按钮上会显示发现数量 | [诊断](health.md) |
-| 4 | 概览头部 | 标题、固定使用的运行时、最紧急的提示和刷新 | [主页](home.md) |
-| 5 | 标签页 | 项目、Store、机器和 Sandbox | [主页](home.md) |
-| 6 | 项目表 | 项目及其 Store、会话和 Sandbox | [项目](home.md#projects) |
+| 2 | 导航栏 | 后退和前进、当前位置、页面搜索、**跳转到**（Jump to）、**添加**（Add）；在其他页面还有 ⋯ **更多**（More）（日志、设置、刷新） | [主页 › 导航栏](home.md#nav-bar) |
+| 3 | 标签页 | **项目**（Projects）、**存储**（Stores）、**机器**（Machines），右侧是当前标签页的添加按钮 | [主页](home.md) |
+| 4 | 头部卡片 | LayerFS × DSH、最需要你处理的事、**日志**（Logs）、**设置**（Settings）和刷新 | [主页 › 头部卡片](home.md#head-card) |
+| 5 | 项目表 | 每个项目及其 Store、活动、历史和大小 | [主页 › 项目](home.md#projects) |
 
 ```mermaid
 flowchart TD
   SB["DSH 侧边栏"] --> L["LayerFS 行"]
   SB --> WS["工作区切换<br/><small>DSH 工作区 / LayerFS 项目</small>"]
   NS["新会话行"] --> PC["项目控件"]
-  L --> H["主页<br/><small>项目 · Store · 机器 · Sandbox</small>"]
-  H --> ST["Store<br/><small>概览 · 项目 · 机器</small>"]
-  H --> MA["机器<br/><small>概览 · Sandbox · 镜像 · 文件 · 日志 · Store</small>"]
-  H --> PR["项目<br/><small>文件 · 历史 · Sandbox · 会话 · 统计</small>"]
+  L --> H["主页<br/><small>项目 · Store · 机器</small>"]
+  H --> ST["Store<br/><small>项目 · 用量 · 机器 · 活动</small>"]
+  H --> MA["机器<br/><small>工作区 · Store · 镜像</small>"]
+  H --> PR["项目<br/><small>文件 · 历史 · 工作区 · 统计</small>"]
   ST --> PR
-  H --> SX["Sandbox<br/><small>概览 · Workspace · 文件 · 日志</small>"]
-  MA --> SX
-  PR --> SX
-  H --> DR["诊断"]
+  MA --> WK["某个 Sandbox 的 Workspace<br/><small>终端 · 更改 · 文件</small>"]
+  PR --> WK
+  H --> DB["诊断栏<br/><small>诊断此主机、运行诊断、检查完整性</small>"]
   H --> LG["日志"]
   H --> SU["设置 LayerFS 对话框"]
-  PR --> CV["项目会话<br/><small>轨迹 · 文件 · 历史 · Sandbox · 统计</small>"]
+  PR --> CV["项目会话<br/><small>轨迹 · 文件 · 历史 · 工作区 · 统计</small>"]
   PC --> CV
 ```
 
-可选的标签页只在适用时出现。镜像、文件和日志标签页取决于机器和固定的 CLI；PostgreSQL Store 还有机器标签页，列出它的 Sandbox 在哪些机器上运行。每个页面在这个浏览器里都会重新打开你上次停留的标签页。
+有些标签页只在适用时出现。主机（`macos-host`）有 **概览**（Overview）、**工作区**（Workspaces）、**存储**（Stores）、**机器**（Machines）和 **日志**（Logs）；Docker 或 Lima 机器有 **工作区**（Workspaces）、**存储**（Stores）和 **镜像**（Images）。SQLite Store 的 **机器**（Machine）标签页在 PostgreSQL Store 上变成 **机器**（Machines），列出它的 Sandbox 在哪些机器上运行。Sandbox 没有自己的页面：它的 Workspace 在所在机器的 **工作区**（Workspaces）标签页上。每个页面在这个浏览器里都会重新打开你上次停留的标签页。
 
 ## 页面
 
 | 页面 | 打开它来…… | 位置 |
 |---|---|---|
 | [入口](entry-points.md) | 在 DSH 窗口里找到 LayerFS：侧边栏行、工作区切换、新会话的项目控件、设置对话框和项目对话框 | DSH 窗口 |
-| [主页](home.md) | 一次看到全部：项目、Store、机器、Sandbox，以及需要你处理的事 | `LayerFS › 主页` |
+| [主页](home.md) | 一次看到全部：项目、Store、机器，以及需要你处理的事 | `LayerFS › 主页` |
 | [Store](store.md) | 照看一个 Store：大小、项目、连接，以及在机器之间移动 | `LayerFS › 主页 › Store › <store>` |
-| [项目](project.md) | 浏览项目的文件和历史、它的 Sandbox、会话和数据 | `LayerFS › … › <store> › <project>` |
-| [机器](machine.md) | 管理一台机器：电源、就绪情况、Sandbox、Store、镜像、文件和日志 | `LayerFS › 主页 › 机器 › <machine>` |
-| [Sandbox](sandbox.md) | 在 Sandbox 里工作：Workspace、终端、文件和日志；Sandbox 停止后，看看还剩下什么 | `LayerFS › 主页 › Sandbox › <sandbox>` |
-| [对话](conversation.md) | 跟进一个项目会话：轨迹、文件、历史、Sandbox 和数据 | 一个项目会话 |
-| [诊断](health.md) | 检查 LayerFS 及其运行的一切是否健康，并修复出问题的地方 | `LayerFS › 诊断` |
+| [项目](project.md) | 浏览项目的文件和历史、挂载它的 Workspace，以及它的数据 | `LayerFS › … › <store> › <project>` |
+| [机器](machine.md) | 管理一台机器：电源、就绪情况、Sandbox 及其 Workspace、Store、镜像和它的日志 | `LayerFS › 主页 › 机器 › <machine>` |
+| [Sandbox](sandbox.md) | 在 Sandbox 里工作：挂载 Workspace、运行命令、查看并提交更改；Sandbox 停止后，看看还剩下什么 | `LayerFS › 主页 › 机器 › <machine>` 的工作区标签页 |
+| [对话](conversation.md) | 跟进一个项目会话：轨迹、文件、历史、Workspace 和数据 | 一个项目会话 |
+| [诊断](health.md) | 检查 LayerFS 及其运行的一切是否健康 | 各个诊断按钮，以及导航栏下方的诊断栏 |
 | [日志](logs.md) | 查看应用发起的每条 LayerFS 调用，以及原因 | `LayerFS › 日志` |
 | [组件](components.md) | 一次读懂多个页面共用的部件 | — |
 
@@ -122,16 +121,16 @@ flowchart TD
 | 我想…… | 去这里 | 背后的调用 |
 |---|---|---|
 | 第一次设置 LayerFS，或更换它的运行时或文件夹 | [入口 › 设置 LayerFS](entry-points.md#set-up-layerfs) | `home get`、`home init` |
-| 在项目里开始一个对话 | [入口 › 新会话项目控件](entry-points.md#new-session-project-control)，或项目的[会话](project.md#sessions)标签页 | `project get`，然后用 `branch fork` 建会话分支 |
+| 在项目里开始一个对话 | [入口 › 新会话项目控件](entry-points.md#new-session-project-control)，或主页上项目[预览](home.md#projects)里的 **新建会话**（New session） | `project get`，然后用 `branch fork` 建会话分支 |
 | 创建项目，或把文件夹导入成项目 | [入口 › 项目对话框](entry-points.md#project-dialog) | `store create`、`project init`、`store move` |
 | 查看项目在任意提交时的样子 | [项目 › 文件](project.md#files)和[历史](project.md#history) | `file list`、`file read`、`commit list`、`commit diff` |
-| 逐条跟进 agent 做了什么 | [对话 › 轨迹](conversation.md#trajectory) | —（会话自己的日志） |
+| 逐条跟进智能体做了什么 | [对话 › 轨迹](conversation.md#trajectory) | —（会话自己的日志） |
 | 把 Store 移到另一台机器 | [Store 菜单](components.md#store-menu) | `store move`（两次，经由主机） |
 | 连接 PostgreSQL 数据库 | [Store › PostgreSQL Store 页面](store.md#postgresql-store-page) | `store connect`、`store attach`、`store doctor` |
 | 启动、停止或修复机器 | [机器](machine.md)、[机器菜单](components.md#machine-menu) | `machine start`、`machine stop` |
-| 创建 Sandbox 并在里面运行命令 | [主页 › Sandbox](home.md#sandboxes)、[机器 › Sandbox](machine.md#sandboxes)、[Sandbox › Workspace](sandbox.md#workspaces) | `sandbox create`、`workspace mount`、`workspace exec`、`workspace commit` |
-| 看每个 Sandbox 在做什么，以及停止的 Sandbox 留下了什么 | [主页 › Sandbox](home.md#sandboxes)、[Sandbox › 意外停止](sandbox.md#stopped-unexpectedly) | `sandbox get`、`workspace status`、`machine stats --with space` |
-| 释放机器上的磁盘空间 | [机器 › 概览 › 磁盘空间](machine.md#disk-space-dialog)、[镜像](machine.md#images) | `machine stats --with space`、`machine prune` |
+| 创建 Sandbox 并在里面运行命令 | [机器 › 工作区](machine.md#workspaces)、[Sandbox › 工作区](sandbox.md#workspaces) | `sandbox create`、`workspace mount`、`workspace exec`、`workspace commit` |
+| 看每个 Sandbox 在做什么，以及停止的 Sandbox 留下了什么 | [机器 › 工作区](machine.md#workspaces)、[Sandbox › 意外停止](sandbox.md#stopped-unexpectedly) | `sandbox get`、`workspace status`、`machine stats --with space` |
+| 释放机器上的磁盘空间 | [机器 › 磁盘空间](machine.md#disk-space-dialog)、[镜像](machine.md#images) | `machine stats --with space`、`machine prune` |
 | 找出问题并修复 | [诊断](health.md)、[待处理提示](components.md#needs-you-notices) | `<family> doctor`，然后执行 LayerFS 给出的修复 |
 | 看一次点击运行了哪条 LayerFS 调用 | [日志](logs.md) | —（读取调用日志） |
 

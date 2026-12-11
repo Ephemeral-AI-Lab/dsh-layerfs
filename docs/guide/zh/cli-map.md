@@ -1,4 +1,4 @@
-<!-- source: 466c442c888c -->
+<!-- source: 96dc43ecf8df -->
 # 每个操作及其 LayerFS 调用
 
 每一行是你能做的一件事（或者一个视图为了绘制自己所做的一次读取），它调用的主机路由或操作，以及背后的
@@ -19,45 +19,48 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
-| 主页绘制 | `LayerFS › 主页` | `GET /api/storage`, `GET /api/projects` | `project list`, `store list`, 每个 PostgreSQL Store 的 `store get` (读取) |
-| 诊断计数、主目录检查 | Center 导航栏 › 诊断（计数）、主页 › 概览头部 › 刷新（重新检查） | `GET /api/doctor/results`, `POST /api/doctor/runs` `{kind: home}` | 主机内存；`home doctor` |
-| 概览头部 **刷新**（Refresh） | 主页 › 概览头部 | 存储视图、项目和一次诊断运行 | 上面那些读取，然后 `home doctor` |
-| 运行时、设置 | 主页 › 概览头部 › 运行时、Center 导航栏 › 设置 | op `setup.status`, `runtime.status` | `home get`（缺失时再 `home init`）；`--version --json` |
-| 跳转到、面包屑切换、后退、前进 | 导航栏 | — | — |
+| 主页绘制 | `LayerFS › 主页` | `GET /api/storage`, `GET /api/projects`, `GET /api/machines` | `project list`, `store list`, 每个 PostgreSQL Store 的 `store get`；`home get`, `machine get`, `machine list`, `sandbox list`, `workspace list --detail` (读取) |
+| 主页检查（主机还没有结果时运行一次） | 主页 › 头部卡片 | `POST /api/doctor/runs` `{kind: home}` | `home doctor --detail --full --progress` |
+| 头部卡片 **刷新**（Refresh） | 主页 › 头部卡片 | 主页的各项读取和一次诊断运行 | 上面那些读取，然后 `home doctor --detail --full --progress` |
+| **设置**（Settings）、**LayerFS 不可用**（LayerFS unavailable） | 主页 › 头部卡片；其他页面在 ⋯ **更多**（More）里 | op `setup.status`, `runtime.status` | `home get`（缺失时再 `home init`）；`--version --json` |
+| **日志**（Logs） | 主页 › 头部卡片；其他页面在 ⋯ **更多**（More）里 | — （打开日志） | — |
+| 待处理提示的操作（**启动**（Start）、**重试**（Retry）、一条修复） | 主页 › 头部卡片 | 该操作自己的路由 | 该操作自己的调用 |
+| 跳转到、面包屑切换、后退、前进、页面搜索 | 导航栏 | — | — |
 | **添加 › 新建 Store**（Add › New Store） | 导航栏 | `POST /api/stores` | `store create` |
 | **添加 › 连接数据库**（Add › Connect a database） | 导航栏 | `POST /api/stores/postgresql` | `store connect`（密码经标准输入） |
 | **添加 › 新建机器**（Add › New machine） | 导航栏 | `POST /api/machines` | `home get`, `machine create` |
-| 项目行（提交行、计数、大小） | `主页 › 项目` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats`；`project get`, `store get` (读取) |
-| 一行下的会话 | `主页 › 项目` | op `sessions.list` | — |
-| 打开一条会话 | `主页 › 项目`；侧边栏的 LayerFS 视图 | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
-| **⋯ › 新建会话**（⋯ › New session）/ **+ 新建会话**（+ New session） | `主页 › 项目` | op `sessions.choose` | `project get`（首次使用时再加 `branch list`, `branch fork`） |
-| **⋯ › 删除项目…**（⋯ › Delete project…） | `主页 › 项目` | `DELETE /api/projects/:key` | `project delete` |
-| PostgreSQL 行：大小、连接与连通情况 | `主页 › Store › PostgreSQL` | `GET /api/stores/:id/stats`, `GET /api/storage` | `store get` |
+| **添加 › 新建 Sandbox**（Add › New Sandbox） | 导航栏 | `POST /api/sandboxes` | `sandbox create`（见下文的新建 Sandbox） |
+| 项目行（提交行、计数、大小） | `主页 › 项目` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats` (读取) |
+| 一行的 **活动**（Activity）、预览的 **会话**（Sessions） | `主页 › 项目` | op `sessions.list`；Workspace 来自 `GET /api/machines` | — （本地）；`sandbox list`, `workspace list --detail` (读取) |
+| 打开一条会话 | `主页 › 项目` 的预览；侧边栏的 LayerFS 视图 | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
+| **⋯ › 新建会话**（⋯ › New session）/ 预览 **新建会话**（New session）/ **+ 新建**（+ New） | `主页 › 项目` | op `sessions.choose` | `project get`（首次使用时再加 `branch list`, `branch fork`） |
+| **⋯ › 导出**（⋯ › Export）/ 预览 **导出**（Export） | `主页 › 项目` | `POST /api/project-exports` | `project export`（在某个提交上，导出到这台电脑上的一个文件夹） |
+| **⋯ › 删除项目**（⋯ › Delete project） | `主页 › 项目` | `DELETE /api/projects/:key` | `project delete` |
+| Store 行；PostgreSQL 行的连通情况 | `主页 › Store` | `GET /api/storage`, `GET /api/stores/:id/stats` | `store get` (读取) |
+| Store 的预览 | `主页 › Store` | `GET /api/stores/:id/projects` | `project list`, `project stats`, `branch get` (读取) |
 | 机器表 | `主页 › 机器` | `GET /api/machines`, `GET /api/metrics`, `GET /api/machines/:id/space` | `home get`, `machine get`, `machine list`, `sandbox list`, `store list`；采样器内存；`machine stats` |
 | 行内电源 **启动**（Start）、**停止**（Stop）→ **停止 *machine*？**（Stop *machine*?）→ **停止**（Stop） | `主页 › 机器` | `POST /api/machines/:id/stop` / `start` | `machine stop` / `machine start` |
-| 行内 **添加 Store**（Add Store） | `主页 › 机器` | `POST /api/machines/:id/stores` | `store move`（一个任务） |
-| 行内 **新建 Sandbox**（New Sandbox） | `主页 › 机器` | `POST /api/projects/:id/sandboxes` | (`machine start`), `project get`, `sandbox create`, `store get` |
-| **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | `POST /api/doctor/runs` `{kind: home}` | `home doctor` |
-| Sandbox 标签页：机器条、各行 | `主页 › Sandbox` | `GET /api/machines` | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (读取) |
-| Sandbox 列表的 **当前活动**（Activity）、**未提交的改动**（Uncommitted） | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/sandbox-activity?names=…&rid=` | 每个 Sandbox 一次 `sandbox get --detail`，运行中的 Sandbox 再对每个 Workspace 一次 `workspace status --detail` (读取；只读屏幕上的行，最多 50 个；整个主机同时最多 4 个) |
-| Sandbox 列表：已停止 Sandbox 的未提交大小、**删除…** 对话框 | `主页 › Sandbox`、`… › <machine> › Sandbox` | `GET /api/machines/:id/sandbox-space` | `machine stats --with space` (读取，缓存 1 分钟；已停止的机器不去问) |
-| 离开列表、屏幕上的行变了 | Sandbox 列表 | op `inspect.cancel` | — （仅主机：丢弃排队中和进行中的活动读取） |
-| **新建 Sandbox**（New Sandbox） | `主页 › Sandbox`，标签栏 | `POST /api/projects/:id/sandboxes` | 见下文的新建 Sandbox |
+| 预览 **添加 Store**（Add Store） | `主页 › 机器` | `POST /api/machines/:id/stores` | `store move`（一个任务） |
+| 预览 **新建 Sandbox**（New Sandbox） | `主页 › 机器` | `POST /api/sandboxes` | (`machine start`), `sandbox create` |
+| 预览 **运行诊断**（Run diagnostics） | `主页 › 机器` | `POST /api/doctor/runs` `{kind: machine}` | `machine doctor --detail --full --progress` |
+| **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | `POST /api/doctor/runs` `{kind: home}` | `home doctor --detail --full --progress` |
 | LayerFS 侧边栏行 | DSH 侧边栏 | — | — |
-| Workspace 切换 | DSH 侧边栏 | — （当前浏览器） | — |
+| 工作区切换 | DSH 侧边栏 | — （当前浏览器） | — |
 | LayerFS 视图的行 | DSH 侧边栏，LayerFS 视图 | op `projects.recent`, `projects.catalog`, `GET /api/storage`, `GET /api/machines` | `project list`, `branch list`, `store get` (读取) |
 | 侧边栏中的项目会话 | DSH 侧边栏，LayerFS 视图 | op `sessions.list` | 本地列表每 15 秒一次；归档每 60 秒一次：`branch list`, `file read` |
-| **+ 在 {project} 中新建会话**（+ New session in {project}） | DSH 侧边栏，LayerFS 视图 | op `sessions.prepareScratch`, `sessions.choose` | `project get`（再加 `branch list`, `branch fork`） |
+| **+**（在项目中新建会话） | DSH 侧边栏，LayerFS 视图 | op `sessions.choose` | `project get`（再加 `branch list`, `branch fork`） |
 | **启动 {machine}**（Start {machine}） | DSH 侧边栏，LayerFS 视图 | `POST /api/machines/:id/start` | `machine start` |
-| **归档 {session}**（Archive {session}） | DSH 侧边栏，LayerFS 视图 | op `sessions.archive` | — （DSH 自己的归档） |
+| 会话菜单：**Fork** | DSH 侧边栏，会话的 ⋯ | op `checkpoints.branch` | `branch fork` |
+| 会话菜单：**显示 LayerFS 调用**（Show LayerFS calls） | DSH 侧边栏，会话的 ⋯ | op `logs.list` `{by}` | `home log --by` (读取) |
+| 会话菜单：**归档…**（Archive…）、**删除…**（Delete…） | DSH 侧边栏，会话的 ⋯ | op `sessions.archive`, `sessions.delete` | — （DSH 自己的归档和删除；分支仍留在 LayerFS 里） |
 | 项目控件：选择项目 | 新建会话行 | op `sessions.choose` | `project get`（再加 `branch list`, `branch fork`），然后 Store 在后台同步 |
 | 项目控件标签 | 新建会话行 | op `session.place` | — |
 | 草稿目录选择器 | 新建会话行、项目会话 | op `sessions.scratchOptions`, `sessions.scratch` | — |
 | 项目对话框：**创建并打开**（Create and open） | 项目对话框 | `POST /api/project-sources/check`, `POST /api/stores`, `POST /api/projects`, `POST /api/machines/:id/stores`, op `sessions.choose` | `store create`, `project init`, `store move`, `project get` |
 | 项目对话框：PostgreSQL **连接**（Connect） | 项目对话框 | `POST /api/stores/postgresql`，然后 `POST /api/stores/:id/attach` | `store connect`，所选机器未挂接时再 `store attach --machine` |
 | 项目对话框的读取 | 项目对话框 | `GET /api/storage`, `GET /api/platforms` | 存储视图；`home get` |
-| 项目设置：**移到 {machine}**（Move to {machine}） | 项目对话框 › 设置 | `POST /api/machines/:id/stores` | `store move` |
-| 项目设置：**从侧边栏隐藏**（Hide from sidebar） | 项目对话框 › 设置 | — （当前浏览器） | — |
+| 项目设置：**转移到 {machine}**（Transfer to {machine}） | 项目对话框 › 设置 | `POST /api/machines/:id/stores` | `store move` |
+| 项目设置：**从侧边栏隐藏**（Hide from sidebar）、**删除对话**（Delete conversations） | 项目对话框 › 设置 | — （当前浏览器）；op `projects.removeConversations` | — （DSH 的删除） |
 | 设置 LayerFS：**检查**（Check）/ **重新检查**（Check again） | 设置 LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`；`machine get`, `machine list` (读取) |
 | 运行时：**使用**（Use）/ **其他构建…**（Other build…） | 设置 LayerFS › **更改…**（Change…） | op `runtime.save`（只保存 CLI 路径） | `--version --json`, `help --json` |
 
@@ -68,37 +71,40 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
 | 打开 Store 页面 | `LayerFS › 主页 › Store › <store>` | `GET /api/storage` | `project list`, `store list`, 每个 PostgreSQL Store 的 `store get` (读取) |
-| 概览的文件卡片和磁贴 | `… › <store> › 概览` | `GET /api/stores/:id/stats` | `store get --with stats` (读取) |
-| Store 的增长（How the Store grew） | `… › <store> › 概览` | `GET /api/stores/:id/observations` | — （主机记录的历次读取） |
-| 项目磁贴、项目标签页、卡片行 | `… › <store> › 项目` | `GET /api/stores/:id/projects` | `project list`, `project stats`, `branch get` (读取) |
-| 正在运行磁贴、项目的 Sandbox | `… › <store>` | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
-| 项目会话列 | `… › <store> › 项目` | op `sessions.list` | — （当前这个 DSH） |
-| **检查完整性**（Check integrity）/ **测试连接**（Test connection） | `… › <store>` 头部 | `POST /api/doctor/runs` `{kind: store}` | `store doctor` |
-| **⋯ › 推送到…**（⋯ › Push to…）→ **推送**（Push） | `… › <store> ⋯` | `POST /api/stores/:id/push` | `store move <s> <m>`（一个任务） |
-| **⋯ › 拉回 Home**（⋯ › Pull to this computer）/ 卡片 **拉取**（Pull） | `… › <store> ⋯` | `POST /api/stores/:id/pull` | `store get`, `store move <s> macos-host` |
-| **⋯ › 迁移到其他机器…**（⋯ › Move to another machine…）→ **迁移**（Move） | `… › <store> ⋯` | `POST /api/stores/:id/move` | `store get`，经主机两次 `store move` |
-| **⋯ › 压缩…**（⋯ › Compact…）→ **压缩**（Compact） | `… › <store> ⋯` | `POST /api/stores/:id/compact` | `store get`, `store compact` |
-| **⋯ › 升级…**（⋯ › Upgrade…）→ **升级**（Upgrade） | `… › <store> ⋯`、“格式过旧”提示 | `POST /api/stores/:id/upgrade` | `store get`, `store upgrade` |
+| 头部的 **大小**（Size）、**历史**（History），用量标签页 | `… › <store>` 头部、`› 用量` | `GET /api/stores/:id/stats` | `store get --with stats` (读取) |
+| 头部的位置：打开着的 Workspace | `… › <store>` 头部 | `GET /api/machines` | `sandbox list` (读取) |
+| 项目标签页、用量里按项目的保存量 | `… › <store> › 项目`、`› 用量` | `GET /api/stores/:id/projects` | `project list`, `project stats`, `branch get` (读取) |
+| 机器（Machine / Machines）标签页：机器和它们的 Sandbox | `… › <store> › 机器` | `GET /api/machines` | `machine list`, `sandbox list` (读取) |
+| 机器标签页的 **新建 Sandbox**（New Sandbox） | `… › <store> › 机器` | `POST /api/sandboxes` | `sandbox create` |
+| 机器标签页的 **删除 Sandbox…**（Delete Sandbox…） | `… › <store> › 机器` | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` ↻ |
+| 活动标签页 | `… › <store> › 活动` | op `logs.list` `{store}` | `home log` (读取；只看 `<store>/` 上的写入) |
+| **在日志中查看全部**（All in Logs） | `… › <store> › 活动` | — （打开日志，已筛选） | — |
+| **检查完整性**（Check integrity） | `… › <store>` 头部 | `POST /api/doctor/runs` `{kind: store}` | `store doctor --detail --full --progress` |
+| **检查连接**（Check connection）/ **⋯ › 检查**（⋯ › Check）/ 预览 **检查**（Check） | `… › <store>` 头部、`主页 › Store` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
+| **⋯ › 推送到**（⋯ › Push to）→ **推送**（Push） | `主页 › Store` 行的 ⋯（本机上的 SQLite） | `POST /api/stores/:id/push` | `store move <s> <m>`（一个任务） |
+| **⋯ › 拉回本机**（⋯ › Pull to this computer） | `… › <store> ⋯` | `POST /api/stores/:id/pull` | `store get`, `store move <s> macos-host` |
+| **⋯ › 移动到…**（⋯ › Move to…）→ **迁移**（Move） | `… › <store> ⋯` | `POST /api/stores/:id/move`，从本机出发时用 `/push` | `store get`, `store move`（Store 在某台机器上时经主机两次） |
+| **⋯ › 压缩**（⋯ › Compact）/ 预览 **压缩**（Compact）→ **压缩**（Compact） | `… › <store> ⋯`、`主页 › Store` | `POST /api/stores/:id/compact` | `store get`, `store compact` |
+| **⋯ › 升级**（⋯ › Upgrade）/ **升级**（Upgrade）→ **升级**（Upgrade） | `… › <store> ⋯`、**格式过旧**（Outdated）标签、预览的 **格式**（Format） | `POST /api/stores/:id/upgrade` | `store get`, `store upgrade` |
 | 升级卡片的 **取消**（Cancel） | Store 页、它所在机器的 Store 标签页 | `POST /api/storage-jobs/:id/stop` | 无（向正在运行的 `store upgrade` 发送 SIGTERM） |
 | 升级卡片的 **检查**（Check） | 升级结果未知或中断之后 | `POST /api/storage-jobs/:id/inspect` | `store get --with format` |
-| **⋯ › 移除…**（⋯ › Remove…）→ **移除**（Remove） | `… › <store> ⋯`、Store 详情 | `DELETE /api/stores/:id?confirm=` | `store remove` ↻ |
-| **⋯ › 断开连接…**（⋯ › Disconnect…）（PostgreSQL） | `… › <store> ⋯` | `POST /api/stores/:id/disconnect` | `store disconnect` ↻ |
-| **解除挂接**（Detach）（运行于的行；机器的 Store） | `… › <store>`、机器 › Store | `POST /api/stores/:id/detach` `{machine}` | `store detach --machine` ↻ |
-| **⋯ › 检查**（⋯ › Check）、**检查**（Check） | `… › <store>`、`主页 › Store` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
-| **编辑连接…**（Edit connection…）→ **保存并检查**（Save and check） | `… › <store>`、行上的失败 | `POST /api/stores/:id/connection` | `store connect`，然后 `store doctor` ↻ |
-| **+ 挂接机器**（+ Attach machine）→ **挂接并检查**（Attach and check） | `… › <store> › 运行于`、行 | `POST /api/stores/:id/attach` `{machines}` | 每台机器 `store attach --machine` |
-| **+ 挂接 Store**（+ Attach Store）→ **挂接并检查**（Attach and check） | 机器 › Store › PostgreSQL | 每个 Store `POST /api/stores/:id/attach` `{machines: [m]}` | `store attach --machine` |
+| **⋯ › 移除**（⋯ › Remove）→ **移除**（Remove） | `… › <store> ⋯` | `DELETE /api/stores/:id?confirm=` | `store remove` ↻ |
+| **⋯ › 断开连接**（⋯ › Disconnect）（PostgreSQL） | `… › <store> ⋯` | `POST /api/stores/:id/disconnect` | `store disconnect` ↻ |
+| **解除挂接**（Detach） | `… › <store> › 机器`、PostgreSQL 预览里的 **×** | `POST /api/stores/:id/detach` `{machine}` | `store detach --machine` ↻ |
+| **⋯ › 编辑连接**（⋯ › Edit connection）→ **保存并检查**（Save and check） | `… › <store>`、行上的失败 | `POST /api/stores/:id/connection` | `store connect`，然后 `store doctor` ↻ |
+| **挂接机器**（Attach machine）→ **挂接并检查**（Attach and check） | `… › <store> › 机器`、⋯、PostgreSQL 预览 | `POST /api/stores/:id/attach` `{machines}` | 每台机器 `store attach --machine` |
+| **挂接 Store**（Attach Store）→ **挂接并检查**（Attach and check） | 机器 › Store › PostgreSQL | 每个 Store `POST /api/stores/:id/attach` `{machines: [m]}` | `store attach --machine` |
 | 修复行的 **挂接** *机器*（Attach *machine*） | `… › <store>`、项目或会话的拒绝 | `POST /api/stores/:id/attach` `{machines: [m]}` | `store attach --machine` |
-| 修复行的 **编辑连接…**（Edit connection…） | `… › <store>`、项目或会话的拒绝 | —（打开编辑连接） | — |
-| 失败时的 **启动** / **更新…**（Start / Update…） | 运行于的行、挂接选择器 | `POST /api/machines/:id/start`；机器页 | `machine start` |
-| **添加项目**（Add project）→ **创建项目**（Create project） | `… › <store> › 项目` | `POST /api/projects`, `GET /api/project-inits/:id` | `project init` |
-| **添加 › 新建 Store**（Add › New Store）→ **创建 Store**（Create Store） | 导航栏“添加”、主页 › Store、macos-host › Store | `POST /api/stores`（再加 `POST /api/machines/:m/stores`） | `store create` ↻（然后用 `store get`, `store move` 把它放到位） |
+| 修复行的 **编辑连接…**（Edit connection…） | `… › <store>`、项目或会话的拒绝 | — （打开编辑连接） | — |
+| 失败时的 **启动** / **更新…**（Start / Update…） | 机器行、挂接选择器 | `POST /api/machines/:id/start`；机器页 | `machine start` |
+| **添加项目**（Add project）/ 预览 **添加项目**（Add project）、**添加**（Add）→ **创建项目**（Create project） | `… › <store>` 头部、`主页 › Store` 的预览 | `POST /api/projects`, `GET /api/project-inits/:id` | `project init` |
+| **新建 Store**（New Store）→ **创建 Store**（Create Store） | `主页 › Store`、导航栏“添加” | `POST /api/stores`（再加 `POST /api/machines/:m/stores`） | `store create` ↻（然后用 `store get`, `store move` 把它放到位） |
 | 新建 Store 或推送对话框里的 **启动 <machine>**（Start <machine>） | 对话框 | `POST /api/machines/:id/start` | `machine start` |
-| **添加 › 连接数据库**（Add › Connect a database）→ **连接**（Connect） | 导航栏“添加”、主页 › Store › PostgreSQL | `POST /api/stores/postgresql` | `store connect` ↻（从这台电脑的检查就是连接本身） |
-| 把 Store 推送到这里 / **添加 Store**（Add Store）→ **移动到这里**（Move here） | `机器 › <m> › Store` | `POST /api/machines/:id/stores` | `store get`, `store move`（推送、拉取，或先拉取再推送） |
-| 任务 **重试**（Retry） | 任务卡片 | 再次调用该任务的路由 | 该任务自己的调用 |
+| **连接数据库**（Connect a database）→ **连接**（Connect） | `主页 › Store`、导航栏“添加” | `POST /api/stores/postgresql` | `store connect` ↻（从这台电脑的检查就是连接本身） |
+| **移动 Store 到这里**（Move a Store here）/ **添加 Store**（Add Store）→ **移动到这里**（Move here） | `机器 › <m> › Store`、机器的预览 | `POST /api/machines/:id/stores` | `store get`, `store move`（推送、拉取，或先拉取再推送） |
+| 任务 **重试**（Retry）/ **重试推送**（Retry push） | 任务卡片 | `POST /api/storage-jobs/:id/retry`，或再次调用该任务的路由 | 该任务自己的调用 |
 | 任务 **关闭**（Dismiss） | 任务卡片 | — | — （当前浏览器） |
-| 待处理提示 **启动 <machine>**（Start <machine>） | Store 页面提示、卡片状态 | `POST /api/machines/:id/start` | `machine start` |
+| 待处理提示 **启动 <machine>**（Start <machine>） | Store 页面提示、Store 行 | `POST /api/machines/:id/start` | `machine start` |
 
 ## 项目
 
@@ -107,6 +113,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
 | 打开项目页面（文件标签页） | `LayerFS › 主页 › Store › <store> › <project>` | `GET /api/projects/:id/branches` | `branch list`, `branch get main` (读取) |
+| 项目行（大小、提交数） | 项目标签栏 | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
 | 打开文件夹 | `… › <project> › 文件` | `GET /api/projects/:id/fs` | `file list` (读取)；只有还不知道已保存的 id 时才 `branch get` |
 | 打开文件（代码）、**显示更多行**（Show more lines） | `… › 文件` | `GET /api/projects/:id/file` | `file stat`, `file read` (读取) |
 | **逐行追溯**（Blame） | `… › 文件 › 逐行追溯` | `GET /api/projects/:id/file-query?kind=blame`（再加 `kind=revisions`） | `file read`, `file blame`, `file history`，每个尚未命名的所有者一次 `commit get` (读取) |
@@ -122,16 +129,15 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **对比**（Compare）/ **与…对比**（Compare with…），然后选一个版本或分支标签 | `… › 历史 › 对比版本` | `GET /api/projects/:id/file-query?kind=branch-diff`，然后 `kind=compare` | `commit diff` (读取), `commit diff --path --with patch` (读取) |
 | **在此提交中打开**（Open at this commit）/ 点击一个改动的路径 | 历史 → 文件 | 该版本的 `GET /api/projects/:id/fs`, `/file` | `file list`, `file stat`, `file read` (读取) |
 | 分支查找器 › **加载更多分支**（Load more branches） | `… › 历史` | `GET /api/projects/:id/history?pos=` | `branch list` (读取) |
-| Sandbox 标签页（列表） | `… › <project> › Sandbox` | `GET /api/projects/:id/sandboxes`, `GET /api/sandboxes/:id` | `sandbox list` (读取), `sandbox get` (读取，主机缓存) |
-| Sandbox 标签页（地图上的调用） | `… › Sandbox` | op `logs.project` | — （插件的调用日志） |
-| 关闭 Sandbox（**强制关闭**（Force close）） | `… › Sandbox` | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` |
-| 会话标签页 | `… › <project> › 会话` | op `sessions.list` | `branch list --prefix dsh.session.` (读取)，已迁移归档的 `project export` (读取) |
-| **新建会话**（New session） | `… › 会话` | DSH 新建会话 + op `sessions.choose`（没有选文件夹时再加 `sessions.prepareScratch`） | `project get` (读取)；会话存储在后台同步；Workspace 在第一步时挂载 |
-| **打开**（Open）（一个会话） | `… › 会话` | op `sessions.open` | 在本地则没有；导入已存储的会话时 `project export` (读取) |
+| 工作区标签页（列表） | `… › <project> › 工作区` | `GET /api/projects/:id/sandboxes`, `GET /api/sandboxes/:id` | `sandbox list --project`, `workspace list` (读取), `sandbox get` (读取，主机缓存) |
+| 工作区标签页（命令记录） | `… › 工作区` | op `logs.project` | — （插件的调用日志） |
+| **+** **挂载 Workspace**（Mount a Workspace）→ **挂载**（Mount）/ **分叉并挂载**（Fork and mount） | `… › 工作区` | (`POST /api/sandboxes`), `POST /api/sandboxes/:id/workspaces` | (`sandbox create`), `branch fork`, `workspace mount` |
+| 某个位置的 **删除 Sandbox…**（Delete Sandbox…）→ **删除**（Delete） | `… › 工作区`、Sandbox 的 ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` |
+| Workspace 窗格（终端、更改、文件、提交、卸载） | `… › 工作区` | 同机器的 **Workspace**（Workspaces）标签页（见下文） | 同那里 |
 | 统计标签页、**重新统计**（Recount） | `… › <project> › 统计` | `GET /api/projects/:id/storage[?refresh=1]` | `project get` (读取，缓存), `store get` ×2, `project stats`；账本：`branch list`, `commit list` (读取) |
-| **查看 Store 用量**（View Store usage） | `… › 统计` | — （打开 Store 页面） | — |
+| **查看 Store 用量**（View Store usage） | `… › 统计` | — （打开 Store 页面的用量标签页） | — |
 | **刷新项目**（Refresh project） | 项目标签栏 | 再次调用当前标签页的路由 | 同该标签页 |
-| **⋯ › 删除项目…**（⋯ › Delete project…）→ **删除**（Delete） | 项目标签栏 | `DELETE /api/projects/:id` | `project delete` |
+| **⋯ › 删除项目**（⋯ › Delete project）→ **删除**（Delete） | 项目标签栏 | `DELETE /api/projects/:id` | `project delete` |
 
 ## 机器和 Sandbox
 
@@ -141,48 +147,45 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 |---|---|---|---|
 | 机器页面、机器看板 | `主页 › 机器`, `… › <machine>` | `GET /api/machines` | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (读取) |
 | **重新检查**（Check again）（修复面板） | 机器提示、添加机器 | `GET /api/machines?fresh=1` | 同样的读取，平台信息重新读取 |
-| 用量卡片、看板内存、Sandbox 数值 | 概览、看板、Sandbox 标签页、Sandbox 概览 | `GET /api/metrics` | — （采样器内存；采样器每 15 秒对每台机器运行一次 `machine stats`） |
-| 看板磁盘、用量的磁盘拆分、**磁盘占用**（On disk） | 看板、概览、Sandbox 概览 | `GET /api/machines/:id/space` | `machine stats --with space` (读取，缓存 1 分钟) |
-| 磁盘空间对话框、**刷新**（Refresh） | `… › <machine> › 概览` | `GET /api/machines/:id/space[?fresh=1]` | `machine stats --with space` (读取) |
-| **运行诊断**（Run diagnostics） | 机器概览 | 诊断（`/api/doctor/…`） | `machine doctor` |
-| **诊断此主机**（Diagnose this host） | `主页 › 机器`，标签栏 | 诊断 | `home doctor` |
+| 头部的资源、看板内存 | 机器头部、看板 | `GET /api/metrics` | — （采样器内存；采样器每 15 秒对每台机器运行一次 `machine stats`） |
+| 看板磁盘、主机 **用量**（Usage）的磁盘拆分 | 看板、主机概览 | `GET /api/machines/:id/space` | `machine stats --with space` (读取，缓存 1 分钟) |
+| 磁盘空间对话框、**刷新**（Refresh） | 头部的磁盘数字、主机的 **空间去向**（Where it goes） | `GET /api/machines/:id/space[?fresh=1]` | `machine stats --with space` (读取) |
+| **⋯ › 诊断**（⋯ › Diagnose）、**运行诊断**（Run diagnostics） | 机器 ⋯、主机概览、机器的预览 | `POST /api/doctor/runs` `{kind: machine}` | `machine doctor --detail --full --progress` |
 | **启动**（Start） | 机器头部、看板、菜单 | `POST /api/machines/:id/start` | `machine start` |
-| **停止…**（Stop…）/ **停止**（Stop）→ **停止 *machine*？**（Stop *machine*?）→ **停止**（Stop） | 机器头部、看板、菜单 | `POST /api/machines/:id/stop` | `machine stop` |
-| **重启并更新**（Restart to update）（修复） | 机器头部、菜单 | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
-| **重启并更新**（Restart to update）（机器上的 LayerFS 已过时） | `… › <machine> › 镜像` | 先 `POST …/stop` 再 `POST …/start` | `machine stop`, `machine start` |
-| **强制停止…**（Force stop…）→ **强制停止**（Force stop） | 机器 ⋯ | `POST /api/machines/:id/stop` `{force}` | `machine stop --force` |
-| **更新设置…**（Update settings…）→ **保存**（Save） | 机器 ⋯、详情 | `POST /api/machines/:id/update` | `machine update` |
-| **移除机器…**（Remove machine…）/ **移除…**（Remove…）→ **移除**（Remove）/ **全部移除**（Remove everything） | 机器 ⋯、危险操作 | `DELETE /api/sandboxes/:s?force=1` ×n, `DELETE /api/stores/:s` ×n, `DELETE /api/machines/:id` | `sandbox remove --force`, `store remove`, `machine remove` |
-| **新建机器**（New machine）→ **创建**（Create） | `主页 › 机器`、添加菜单 | `POST /api/machines` | `home get`, `machine create` |
+| **停止**（Stop）→ **停止 *machine*？**（Stop *machine*?）→ **停止**（Stop） | 机器头部、看板、菜单 | `POST /api/machines/:id/stop` | `machine stop` |
+| **用此构建启动**（Start with this build）（修复） | 机器 ⋯、看板菜单 | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
+| **用此构建启动**（Start with this build）（机器上是另一个 LayerFS 构建） | `… › <machine> › 镜像` 底部、机器 ⋯ | 先 `POST …/stop` 再 `POST …/start` | `machine stop`, `machine start` |
+| **强制停止**（Force stop）→ **强制停止**（Force stop） | 机器 ⋯ | `POST /api/machines/:id/stop` `{force}` | `machine stop --force` |
+| **更新设置**（Update settings）→ **保存**（Save） | 机器 ⋯ | `POST /api/machines/:id/update` | `machine update` |
+| **查看机器日志**（View machine log） | 机器 ⋯ | `GET /api/machines/:id/log` | `machine log` (读取) |
+| **移除机器**（Remove machine）/ **移除**（Remove）→ **移除**（Remove）/ **全部移除**（Remove everything） | 机器 ⋯、看板菜单 | `DELETE /api/sandboxes/:s?force=1` ×n, `DELETE /api/stores/:s` ×n, `DELETE /api/machines/:id` | `sandbox remove --force`, `store remove`, `machine remove` |
+| **新建机器**（New machine）→ **创建**（Create） | `主页 › 机器`、添加菜单、主机的机器标签页 | `POST /api/machines` | `home get`, `machine create` |
 | **检查当前状态**（Inspect current state） | 添加机器，失败之后 | `GET /api/machines/:id/inspect` | `machine get` (读取) |
-| 新建 Sandbox：项目列表 | 新建 Sandbox 对话框 | `GET /api/projects` | `project list` (读取) |
-| 新建 Sandbox：分支列表 | 新建 Sandbox 对话框 | `GET /api/projects/:id/branches` | `branch list` (读取) |
-| 新建 Sandbox：镜像菜单、镜像标签页 | 新建 Sandbox 对话框、`… › 镜像` | `GET /api/machines/:id/sandbox-images` | `machine get`, `machine images --with docker`, `sandbox list` (读取) |
-| 新建 Sandbox → **创建**（Create）/ **启动并创建**（Start and create） | 新建 Sandbox 对话框 | `POST /api/projects/:id/sandboxes` `{background, mount?}` | `store get`, `project get`, (`machine start`), `sandbox create [--mount <branch>]` |
-| **重试**（Retry）一次失败的创建 | 创建中的行 | `POST /api/projects/:id/sandboxes` | `sandbox create` |
-| **关闭**（Dismiss）一次失败的创建 | 创建中的行 | `DELETE /api/sandbox-creates/:id` | — （仅主机） |
-| 把镜像复制到机器 | `… › 镜像` 的 Docker 列表 | `POST /api/machines/:id/load-image` | `machine load-image`（在后台） |
-| **关闭**（Dismiss）一次失败的复制 | `… › 镜像` | `DELETE /api/image-loads/:id` | — （仅主机） |
-| 移除一个镜像 / **释放空间…**（Free space…）→ **移除 n 个镜像**（Remove n images） | 镜像卡片、释放空间对话框 | `POST /api/machines/:id/prune-images` | 每个镜像一次 `machine prune <m> <image>` |
-| 文件标签页（机器） | `… › <machine> › 文件` | `GET /api/machines/:id/files` | `machine files` (读取) |
-| 取消文件或日志读取、离开标签页 | 文件、日志 | op `inspect.cancel` | — （仅主机） |
-| 日志（机器） | `… › <machine> › 日志` | `GET /api/machines/:id/log` | `machine log` (读取) |
-| Sandbox 页面 | `主页 › Sandbox › <sandbox>` | `GET /api/sandboxes/:id` | `sandbox get` (读取) |
-| Sandbox 概览：各 Workspace 未提交的文件 | `… › <sandbox> › 概览` | `GET /api/sandbox-activity?names=<sandbox>` | `sandbox get --detail`, `workspace status --detail` (读取) |
-| **诊断**（Diagnose） | Sandbox ⋯ | 诊断 | `sandbox doctor` |
-| **删除…**（Delete…）→ **删除**（Delete） | Sandbox ⋯、Sandbox 列表行 ⋯、预览、已停止 Sandbox 的页面、看板行 ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove`（勾选 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）时加 `--force`；对话的 Sandbox：`workspace status`, `workspace commit`, `sandbox remove --force`） |
-| **在新 Sandbox 中继续**（Continue in a new Sandbox）→ **创建**（Create） | 已停止 Sandbox 的页面 | `POST /api/projects/:id/sandboxes` `{mount}` | `sandbox create --mount <branch>` |
-| **启动机器**（Start machine） | Sandbox 头部，机器已停止 | `POST /api/machines/:id/start` | `machine start` |
-| 新建 Workspace：分支列表 | `… › <sandbox> › Workspace` 表单 | `GET /api/projects/:id/branches` | `branch list`, `branch get` (读取) |
-| **挂载**（Mount） | Workspace 表单 | `POST /api/sandboxes/:id/workspaces` | `workspace mount`（新分支：先 `sandbox get`, `branch fork`） |
+| **Workspace**（Workspaces）标签页：Sandbox 和它们的 Workspace | `… › <machine> › Workspace` | `GET /api/machines`, `GET /api/sandboxes/:id` | `sandbox list` (读取)，每个 Sandbox 一次 `sandbox get` (读取，每 15 秒一次，每次变化之后也读) |
+| 挂载 Workspace：项目、分支 | 挂载 Workspace 对话框 | `GET /api/projects`, `GET /api/projects/:id/branches` | `project list`, `branch list`, `branch get` (读取) |
+| **挂载**（Mount）/ **分叉并挂载**（Fork and mount） | 挂载 Workspace 对话框 | `POST /api/sandboxes/:id/workspaces` | `workspace mount`（新分支：先 `sandbox get`, `branch fork`） |
+| 新建 Sandbox：镜像列表、镜像标签页 | 新建 Sandbox 对话框、`… › 镜像` | `GET /api/machines/:id/sandbox-images` | `machine get`, `machine images --with docker`, `sandbox list` (读取) |
+| 新建 Sandbox → **创建**（Create）/ **启动并创建**（Start and create） | 新建 Sandbox 对话框 | `POST /api/sandboxes` `{background}` | (`machine start`), `sandbox create <name> --machine <m> [--image] [--workspaces]` |
+| **读取 Sandbox**（Read Sandbox） | 新建 Sandbox 对话框，创建结果不确定之后 | `GET /api/sandboxes/:id` | `sandbox get` (读取) |
+| **重试**（Retry）一次失败的创建 | 标着 **失败**（Failed）的 Sandbox 标题 | `POST /api/sandboxes` | `sandbox create` |
+| **关闭**（Dismiss）一次失败的创建 | 标着 **失败**（Failed）的 Sandbox 标题 | `DELETE /api/sandbox-creates/:id` | — （仅主机） |
+| 把镜像复制到机器 | 添加镜像对话框 | `POST /api/machines/:id/load-image` | `machine load-image`（在后台） |
+| **关闭**（Dismiss）一次失败的复制 | 添加镜像对话框 | `DELETE /api/image-loads/:id` | — （仅主机） |
+| 移除一个镜像 / **移除未使用的**（Remove unused）→ **移除 n 个镜像**（Remove n images） | 镜像行的 ⋯、释放空间对话框 | `POST /api/machines/:id/prune-images` | 每个镜像一次 `machine prune <m> <image>` |
+| Sandbox ⋯ **诊断**（Diagnose） | Sandbox 标题的 ⋯ | `POST /api/doctor/runs` `{kind: sandbox}` | `sandbox doctor --detail --full --progress` |
+| Sandbox ⋯ **删除**（Delete）→ **删除**（Delete） | Sandbox 标题的 ⋯、机器预览里 Sandbox 的 ⋯、Store 的机器标签页 | `GET /api/sandbox-activity?names=<sandbox>`, `GET /api/machines/:id/sandbox-space`，然后 `DELETE /api/sandboxes/:id[?force=1]` | `sandbox get --detail`, `workspace status --detail`, `machine stats --with space` (读取)；`sandbox remove`（勾选 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）时加 `--force`；对话的 Sandbox：`workspace status`, `workspace commit`, `sandbox remove --force`） |
 | 运行命令（Enter） | 终端窗格 | `POST /api/workspaces/:ws/commands` | `workspace exec` |
 | Ctrl+C | 终端窗格 | `POST /api/workspaces/:ws/cancel` | `workspace cancel --exec` |
 | 命令记录 | 终端窗格 | `GET /api/workspaces/:ws/commands` | — （仅主机） |
-| **提交…**（Commit…）→ **提交**（Commit） | 终端 ⋯ | `POST /api/workspaces/:ws/commit` | `workspace commit` |
-| × 关闭窗格 | 终端头部 | `DELETE /api/workspaces/:ws?discard=1&force=1` | `workspace unmount --discard --force` |
-| Sandbox 文件（Sandbox 文件夹、整个文件系统） | `… › <sandbox> › 文件` | `GET /api/sandboxes/:id/files` | `sandbox files` (读取) |
-| Sandbox 文件（Workspace 视图） | `… › <sandbox> › 文件` | `GET /api/projects/:id/fs`, `/file` | `branch get`, `file list`, `file read`, `file stat` (读取) |
-| 日志（Sandbox） | `… › <sandbox> › 日志` | `GET /api/sandboxes/:id/log` | `sandbox log` (读取) |
+| 窗格头部：***n* 个改动**（*n* changed）、状态行 | 终端窗格 | `GET /api/workspaces/:ws/status` | `workspace status` (读取) |
+| **提交**（Commit）→ **提交**（Commit） | 终端窗格头部 | `POST /api/workspaces/:ws/commit` | `workspace commit` |
+| **⋯ › 卸载…**（⋯ › Unmount…）→ **卸载**（Unmount）/ **丢弃并卸载**（Discard and unmount） | 终端窗格 ⋯ | `DELETE /api/workspaces/:ws[?discard=1&force=1]` | `workspace unmount [--discard] [--force]` |
+| **更改**（Changes）视图 | 终端窗格 › 更改 | `GET /api/workspaces/:ws/changes`, `POST /api/workspaces/:ws/change` | `workspace changes` (读取)；一个文件的两侧：`file read --at`, `file stat`, `workspace exec` |
+| **文件**（Files）视图 | 终端窗格 › 文件 | `GET /api/workspaces/:ws/files`, `POST /api/workspaces/:ws/change` | `file list --at`, `workspace changes --path`, `workspace status`, `file read` (读取) |
+| 挂载卡片上最近的 Workspace | 挂载 Workspace 对话框 | `GET /api/workspaces?machine=` | — （仅主机） |
+| 取消日志读取、离开标签页 | 日志 | op `inspect.cancel` | — （仅主机） |
+| 主机的 **日志**（Logs）标签页 | `… › macos-host › 日志` | `GET /api/sandboxes/host/log` | `sandbox log host` (读取) |
+| 主机的 **挂载 Workspace**（Mount a Workspace） | `… › macos-host › 概览` | `POST /api/sandboxes/host/workspaces` | `workspace mount … --host` |
 
 ## 项目会话、诊断、日志
 
@@ -195,23 +198,20 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 轮次和 LayerFS 调用的折叠、**只看 LayerFS 写入**（Only LayerFS writes）、搜索、**显示更多行**（Show more rows）、点击时间线、上下文消息 | 轨迹工具栏和表格 | — | — （视图状态） |
 | 检查器的 Payload / Result | 轨迹 › 一条记录 › 检查器 | op `session.trajectory.record` | — （会话日志） |
 | 版本标签、**在历史中打开**（Open in History） | 轨迹行或检查器 | 打开历史标签页 | 历史视图的读取（`branch list`, `commit list`, `commit diff`） |
+| **从此处分叉**（Fork from here） | 轨迹 › 检查点的检查器 | op `checkpoints.branch` | `branch fork`（在分叉的第一轮） |
+| **恢复到此处**（Restore to here）→ **恢复文件**（Restore files） | 轨迹 › 检查点的检查器 | op `checkpoints.restore` | `workspace commit`, `branch fork` |
 | 会话行、未保存计数 | 文件、历史、统计标签页 | op `session.state` | `workspace status --detail`, `project get`, `branch list --prefix dsh.project.`, `machine get`, `store get` (读取) |
 | 文件标签页 | 项目会话 › 文件 | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (读取) |
 | 统计标签页 | 项目会话 › 统计 | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
-| Sandbox 地图上的 agent、活动 | 项目会话 › Sandbox | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (读取，每页 1000 条) |
-| Sandbox 地图上的机器标记 | 项目会话 › Sandbox | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
-| 播放、暂停、重播、速度、**实时**（Live）、拖动进度、此对话 | 项目会话 › Sandbox | — | — |
-| 活动的调用详情 | 项目会话 › Sandbox | op `logs.output`, `session.trajectory.record` | — （保留的输出） |
-| 诊断页面绘制 | `LayerFS › 诊断` | `GET /api/doctor/tree`, `GET /api/doctor/results` | `home get --with tree --detail` (读取)；结果：— |
-| **检查**（Check） | 诊断中的一行 | `POST /api/doctor/runs` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `project doctor <s/p>` / `sandbox doctor <b>` |
-| **完整检查**（Full check） | 诊断中的项目行 | `POST /api/doctor/runs` `{full}` | `project doctor --full` |
-| **全部检查**（Check all） | 诊断头部 | `POST /api/doctor/runs`（一组） | `home doctor`, `store doctor` ×n, `sandbox doctor` ×n |
-| **停止**（Stop） | 诊断中的一行 | `POST /api/doctor/runs/:id/stop` | — （停止正在运行的 CLI 进程） |
-| **启动**（Start）/ **重启工作进程**（Restart worker） | 诊断行的修复 | `POST /api/doctor/fixes` | `machine start` / `machine stop` + `machine start`；然后再次运行该对象的诊断 |
-| **删除项目**（Delete project）→ 确认 | 诊断中的项目行 | `POST /api/doctor/fixes` | `project delete <s/p>`，然后是该 Store 的诊断 |
-| **复制**（Copy）（调用、修复） | 诊断行详情 | — | — |
-| 日志表格、筛选、**刷新**（Refresh）、**加载更早的调用**（Load older calls）、标签 chip、**显示全部调用**（Show all calls） | `LayerFS › 日志` | op `logs.list` | `home log --detail` 加 `--call` / `--client` / `--tag` / `--outcome` / `--cursor` (读取)；CLI 没有 `home log` 时读替代文件 |
-| **重置…**（Reset…）→ **重置**（Reset） | 日志头部 | op `logs.reset` | `home clear-log`（或替代文件），以及保留的输出 |
+| 工作区标签页的命令 | 项目会话 › 工作区 | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (读取，每页 1000 条) |
+| 工作区标签页：挂载这个项目的有哪些 | 项目会话 › 工作区 | `GET /api/projects/<key>/sandboxes`, `GET /api/sandboxes/<name>` | `sandbox list --project` (读取), `sandbox get`, `workspace list --detail` (读取) |
+| 工作区标签页的机器标记 | 项目会话 › 工作区 | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |
+| 一条命令的调用详情 | 项目会话 › 工作区 › 终端 | op `logs.output`, `session.trajectory.record` | — （保留的输出） |
+| **诊断**（Diagnose）按钮、**检查完整性**（Check integrity）、**运行诊断**（Run diagnostics） | 主页、机器页、Store 页、Sandbox 的 ⋯ | `POST /api/doctor/runs` `{kind, name}` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `sandbox doctor <b>`，每个都加 `--detail --full --progress` |
+| 诊断栏 | 导航栏下方 | `doctor-run` 事件 | — （没有自己的调用） |
+| 诊断栏 **×** | 导航栏下方 | — | — （本地） |
+| 日志表格、筛选、**刷新**（Refresh）、**加载更早的调用**（Load older calls）、标签 chip、**显示全部调用**（Show all calls） | `LayerFS › 日志` | op `logs.list` | `home log --detail` 加 `--call` / `--client` / `--tag` / `--by` / `--outcome` / `--cursor` (读取) |
+| **重置…**（Reset…）→ **重置**（Reset） | 日志头部 | op `logs.reset` | `home clear-log`，以及保留的输出 |
 | 调用详情输出、**重试**（Retry） | 日志 › 一行 | op `logs.output` | — （重新读取保留的输出；不会再次运行该调用） |
 | **复制**（Copy）、**打开会话**（Open session）、上一个 / 下一个 | 日志 › 一行 | — | — |
-| **此会话的调用 / 此检查点的调用**（Calls of this session / checkpoint） | 日志 › 一行 | op `logs.list` `{tag}` | `home log --tag` (读取) |
+| **此会话的调用 / 此检查点的调用**（Calls of this session / checkpoint） | 日志 › 一行 | op `logs.list` `{tag}` / `{by}` | `home log --tag` / `--by` (读取) |

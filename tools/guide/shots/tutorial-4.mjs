@@ -1,27 +1,37 @@
-// Shots for docs/guide/tutorials/04-code-in-and-out.md, taken by doing the tutorial for real.
-// Unlike the other shot modules this one CHANGES things, in order, and only things named t4-*:
-// it imports the folder T4_SRC as project t4-app (Store t4-store on docker), makes Sandbox t4-sb,
-// forks Branch t4-change, runs commands, commits twice, exports twice into T4_EXPORT, unmounts,
-// deletes the Sandbox and the project, and compacts t4-store. Run it whole, top to bottom
-// (no --only): each shot's run first does the step the shot before it only showed, because the
-// runner presses Escape after every shot.
-//   DSH_LAYERFS_DEV_DIR=<dir with url.txt> node tools/guide/shoot.mjs tools/guide/shots/tutorial-4.mjs --out docs/guide/tutorials/img
-// Before a retake: no project t4-app, no Sandbox t4-sb, and T4_SRC holds the sample folder.
-// With Store t4-store still there (empty after the last run's Compact), set T4_STORE_EXISTS=1:
-// the import then picks it under Existing instead of New SQLite Store, so retake
-// t4-01-import-dialog only from a home without t4-store.
-import { tmpdir } from 'node:os'
+// Shots for docs/guide/tutorials/04-code-in-and-out.md: the folder GREET_SRC imported as project greet
+// (new SQLite Store greet-store on docker), Sandbox greet-sb, Branch change, two Commits, Stats,
+// Export, and the clean-up.
+// Most shots fill a dialog and close it (the runner presses Escape) or only look. Two change things:
+// t4-11-export-done and t4-12-export-row each export greet once more into GREET_EXPORT (an export
+// never overwrites: each makes a new folder). The film's recorder (tools/guide/video/04-code-in-and-out.mjs
+// --shots) does the tutorial for real and takes each shot when the state it needs exists:
+//   before anything: 01 · greet imported: 02 · greet-sb made: 03 · tests run: 04 · first edit: 05, 06 ·
+//   both Commits: 07, 08, 09, 10 · first export: 11, 12 · change unmounted: 13 · greet-sb deleted: 14 ·
+//   greet deleted: 15, 16 · compacted: 17.
+// This computer's home folder shows as /Users/you.
+//   DSH_LAYERFS_DEV_DIR=<dir with url.txt> node tools/guide/shoot.mjs tools/guide/shots/tutorial-4.mjs --only <shots> --out docs/guide/tutorials/img
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-const SRC = process.env.T4_SRC ?? join(tmpdir(), 't4-src')
-const EXPORT_TO = process.env.T4_EXPORT ?? join(tmpdir(), 't4-export')
-const STORE = 't4-store', PROJECT = 't4-app', SANDBOX = 't4-sb', BRANCH = 't4-change'
-const REUSE = process.env.T4_STORE_EXISTS === '1'
+
+const SRC = process.env.GREET_SRC ?? join(homedir(), 'greet-src')
+const EXPORT_TO = process.env.GREET_EXPORT ?? join(homedir(), 'Desktop/greet-export')
+const STORE = 'greet-store', PROJECT = 'greet', SANDBOX = 'greet-sb', BRANCH = 'change'
+const SIZE = '1440x1000'
 
 const bar = (page) => page.locator('header[aria-label="Home navigation"]')
 const dialog = (page) => page.getByRole('dialog').last()
-const SIZE = '1440x1000'
+const menu = (page) => page.getByRole('menu').last()
 
-/** Jump to: type `query`, open the option whose accessible name matches `option`. */
+/** This computer's home folder as /Users/you in text and fields (the runner would show it as ~). */
+async function asYou(page) {
+  await page.evaluate((home) => {
+    const swap = (s) => (s && s.includes(home) ? s.split(home).join('/Users/you') : s)
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v }
+    for (const el of document.querySelectorAll('input, textarea')) { const v = swap(el.value); if (v !== el.value) el.value = v }
+  }, homedir())
+}
+/** Jump to `query`, the option whose accessible name matches `option`. */
 async function jump(page, h, query, option) {
   await h.center()
   await bar(page).getByRole('button', { name: 'Jump to' }).first().click()
@@ -30,234 +40,145 @@ async function jump(page, h, query, option) {
   await page.getByRole('option', { name: option }).first().click()
   await h.wait(2000)
 }
-
-// ---------- 1. import ----------
-/** Add › Import a folder, filled in: the folder, t4-app, a new SQLite Store t4-store, docker. */
-async function importForm(page, h) {
-  await h.center()
-  await bar(page).getByRole('button', { name: 'Add', exact: true }).first().click()
-  await page.getByRole('menuitem', { name: /Import a folder/ }).click()
-  const d = dialog(page)
-  await d.getByText('Import a folder').first().waitFor()
-  await h.wait(1500)
-  // the folder is typed: Browse opens the Mac's own folder chooser, which a headless browser cannot drive
-  await d.getByRole('textbox', { name: 'Folder' }).fill(SRC)
-  await d.getByRole('textbox', { name: 'Name' }).fill(PROJECT)
-  if (REUSE) {
-    await d.getByRole('button', { name: /^All \d+/ }).first().click()
-    await h.wait(800)
-    await d.getByText(STORE, { exact: true }).first().click()
-  } else {
-    await d.getByRole('radio', { name: /New SQLite Store/ }).click()
-    await h.wait(600)
-    await d.getByPlaceholder(PROJECT).fill(STORE)
-  }
-  await h.wait(600)
-  // choosing New SQLite Store moves the Machine choice to the Default (macos-host): choose docker again
-  await d.getByRole('radio', { name: /^docker/ }).click()
-  await h.wait(1000)
-}
-async function runImport(page, h) {
-  await importForm(page, h)
-  await dialog(page).getByRole('button', { name: /^Import and open$|^Transfer and import$/ }).click()
-  // it ends in the new session's draft, with t4-app chosen
-  await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 120000 })
-  await h.wait(2000)
-}
-
-// ---------- 2-3. the docker machine's Workspaces tab ----------
-async function dockerWorkspaces(page, h) {
-  await jump(page, h, 'docker', /^docker Docker/)
-  await page.getByRole('tab', { name: /^Workspaces/ }).first().click()
-  await h.wait(2500)
-}
-/** The list's + (Add) menu › New Sandbox…, named t4-sb. */
-async function sandboxForm(page, h) {
-  await dockerWorkspaces(page, h)
-  const head = page.locator('[data-layout="split"]').locator('xpath=ancestor::*[.//button[@aria-label="Add"]][1]')
-  await head.getByRole('button', { name: 'Add', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'New Sandbox…' }).click()
-  const d = dialog(page)
-  await d.getByText(/^Loading images/).first().waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
-  await d.getByRole('textbox', { name: 'Name' }).fill(SANDBOX)
-  await h.wait(800)
-}
-/** Mount a Workspace in t4-sb: t4-app, Fork a new Branch t4-change. */
-async function mountForm(page, h) {
-  await dockerWorkspaces(page, h)
-  const mount = page.locator(`[data-place-mount="${SANDBOX}"]`)
-  await mount.scrollIntoViewIfNeeded()
-  await mount.click()
-  const d = dialog(page)
-  await d.getByRole('button', { name: 'Project' }).waitFor({ timeout: 30000 })
-  await d.getByRole('button', { name: 'Project' }).click()
-  await h.wait(800)
-  await page.getByText(PROJECT, { exact: true }).last().click()
-  await h.wait(1500)
-  await d.getByRole('tab', { name: 'Fork a new Branch' }).click()
-  await d.getByRole('textbox', { name: 'New Branch name' }).fill(BRANCH)
-  await h.wait(800)
-}
-/** The Workspace t4-change in the list, on one of its tabs. */
-async function workspace(page, h, tab) {
-  await dockerWorkspaces(page, h)
-  const item = page.locator(`[data-ws-item="${SANDBOX}:${BRANCH}"]`)
-  await item.scrollIntoViewIfNeeded()
-  await item.click()
-  await h.wait(1200)
-  if (tab) { await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).filter({ visible: true }).first().click(); await h.wait(1500) }
-}
-/** One line in the Workspace's Terminal; waits for `until` in its output. */
-async function term(page, h, line, until) {
-  const input = page.locator('textarea[data-term-input]').filter({ visible: true }).first()
-  await input.fill(line)
-  await input.press('Enter')
-  await page.getByText(until).last().waitFor({ timeout: 60000 })
-  await h.wait(1500)
-}
-/** Commit… with a message; waits until Changes is empty again. */
-async function commit(page, h, message, press = true) {
-  await page.locator('[data-ws-commit]').filter({ visible: true }).first().click()
-  const d = dialog(page)
-  await d.getByRole('textbox', { name: 'Commit message' }).fill(message)
-  await h.wait(500)
-  if (!press) return
-  await d.getByRole('button', { name: 'Commit', exact: true }).click()
-  await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 60000 })
-  await h.wait(2000)
-}
-const EDIT1 = "sed -i 's/Hello, {name}!/Hello, {name}! Welcome./' greet/__init__.py && sed -i 's/Hello, Ada!\"/Hello, Ada! Welcome.\"/; s/Hello, world!\"/Hello, world! Welcome.\"/' tests/test_greet.py && python3 -B -m unittest discover -s tests"
-const EDIT2 = "printf '\\nIt now adds a welcome.\\n' >> README.md && python3 -B -m greet Ada"
-
-// ---------- 4. Stats ----------
 async function project(page, h, tab) {
-  await jump(page, h, PROJECT, new RegExp(`^${PROJECT}`))
+  await jump(page, h, PROJECT, new RegExp(`^${PROJECT} ${STORE}`))
+  await page.getByRole('heading', { name: PROJECT, level: 1, exact: true }).waitFor({ timeout: 20000 })
   if (tab) {
-    await page.getByRole('tab', { name: tab, exact: true }).first().click()
+    await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).first().click()
     if (tab === 'Stats') await page.getByText(/updated/).first().waitFor({ timeout: 60000 })
     await h.wait(2500)
   }
 }
-
-// ---------- 5. Export ----------
-/** Home › Projects › t4-app ⋯ › Export, with the latest t4-change chosen and the folder typed. */
+async function storePage(page, h, tab) {
+  await jump(page, h, STORE, new RegExp(`^${STORE} SQLite`))
+  await page.getByRole('heading', { name: STORE, level: 1, exact: true }).waitFor({ timeout: 20000 })
+  if (tab) await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).first().click()
+  await h.wait(2500)
+}
+/** The Workspace `change` on the project's Workspaces tab. */
+async function workspace(page, h, tab) {
+  await project(page, h, 'Workspaces')
+  await page.getByRole('tab', { name: new RegExp(`^${BRANCH} `) }).first().click()
+  await h.wait(1200)
+  if (tab) { await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).filter({ visible: true }).first().click(); await h.wait(2000) }
+}
+/** Project › Workspaces › Mount a Workspace (from the empty tab or the list's +). */
+async function mountDialog(page, h) {
+  await project(page, h, 'Workspaces')
+  await page.getByRole('button', { name: 'Mount a Workspace' }).first().click()
+  await dialog(page).getByRole('region', { name: 'Sandbox' }).waitFor({ timeout: 20000 })
+  await h.wait(1500)
+}
+/** Home › Projects › greet ⋯ › Export, the latest of `change` chosen; with `files`, its files instead of the folder. */
 async function exportForm(page, h, { files = false } = {}) {
   await h.home()
   await page.getByRole('tab', { name: /^Projects/ }).first().click()
   await h.wait(2000)
   await page.getByRole('button', { name: `${PROJECT} actions` }).first().click()
-  await page.getByRole('menuitem', { name: 'Export' }).click()
+  await menu(page).getByRole('menuitem', { name: 'Export' }).click()
   const d = dialog(page)
-  await page.locator('[data-export-choose]').click()
+  await d.getByRole('button', { name: 'Choose version' }).click()
   await h.wait(3000)
-  // the t4-change tag on the map selects its latest Commit
-  await d.getByText(BRANCH, { exact: true }).first().click()
-  await h.wait(1200)
-  await page.locator('[data-export-view-files]').click()
-  await h.wait(2500)
-  await d.getByRole('treeitem', { name: /^README\.md/ }).getByRole('button').first().click().catch(() => d.getByRole('treeitem', { name: /^README\.md/ }).click())
-  await h.wait(2000)
-  if (files) return
-  await page.locator('[data-export-use]').click()
+  await d.getByRole('button', { name: `Open the ${BRANCH} branch` }).click()
+  await h.wait(1500)
+  if (files) {
+    await d.getByRole('banner').getByRole('button', { name: 'View files' }).click()
+    await d.getByRole('treeitem', { name: 'README.md' }).waitFor({ timeout: 20000 })
+    await h.wait(2500)
+    return
+  }
+  await d.getByRole('button', { name: 'Use this version' }).click()
   await h.wait(1000)
   await d.getByRole('textbox', { name: 'Folder' }).fill(EXPORT_TO)
   await h.wait(1200)
 }
 
-// ---------- 6. clean up ----------
-async function storePage(page, h) {
-  await jump(page, h, STORE, new RegExp(`^${STORE}`))
-  await page.getByRole('heading', { name: STORE, level: 1, exact: true }).waitFor({ timeout: 20000 })
-  await h.wait(2500)
-}
-async function sandboxMenu(page, h) {
-  await dockerWorkspaces(page, h)
-  const mount = page.locator(`[data-place-mount="${SANDBOX}"]`)
-  await mount.scrollIntoViewIfNeeded()
-  await mount.locator('xpath=ancestor::*[.//button[@aria-haspopup="menu"]][1]').locator('button[aria-haspopup="menu"]').first().click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await dialog(page).getByText(`Delete Sandbox ${SANDBOX}?`).waitFor({ timeout: 20000 })
-  await h.wait(1500)
-}
-async function projectDelete(page, h) {
-  await project(page, h)
-  await page.getByRole('button', { name: `${PROJECT} actions` }).first().click()
-  await page.getByRole('menuitem', { name: 'Delete project' }).click()
-  await dialog(page).getByRole('textbox').first().fill(PROJECT)
-  await h.wait(800)
-}
-async function compactForm(page, h) {
-  await storePage(page, h)
-  await page.getByRole('button', { name: `${STORE} actions` }).first().click()
-  await page.getByRole('menuitem', { name: /^Compact/ }).first().click()
-  await dialog(page).getByText(`Compact ${STORE}?`).waitFor()
-  await h.wait(800)
-}
-/** The Store page without the empty space under it: head (Size, History), the job line, tabs, projects. */
-const storeHead = (page) => page.locator('[data-store-page]').first()
-
 export default [
-  { file: 't4-01-import-dialog', size: '1440x1100', run: importForm, clip: dialog, pad: 24 },
-  { file: 't4-02-new-sandbox', size: SIZE, run: async (page, h) => { await runImport(page, h); await sandboxForm(page, h) }, clip: dialog, pad: 24 },
-  { file: 't4-03-mount-fork', size: SIZE,
+  // Add › Import a folder: the folder, greet, New SQLite Store greet-store, docker; closed without Import
+  { file: 't4-01-import-dialog', size: '1440x1100',
     run: async (page, h) => {
-      await sandboxForm(page, h)
-      await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
-      await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 120000 })
-      await h.wait(2000)
-      await mountForm(page, h)
+      await h.center()
+      await bar(page).getByRole('button', { name: 'Add', exact: true }).first().click()
+      await menu(page).getByRole('menuitem', { name: 'Import a folder' }).click()
+      const d = dialog(page)
+      await d.getByRole('heading', { name: 'Import a folder' }).waitFor()
+      await h.wait(1500)
+      await d.getByRole('textbox', { name: 'Folder' }).fill(SRC)
+      await d.getByRole('textbox', { name: 'Name', exact: true }).fill(PROJECT)
+      await d.getByRole('radio', { name: 'New SQLite Store' }).click()
+      await h.wait(600)
+      await d.getByRole('textbox', { name: 'Store name' }).fill(STORE)
+      await d.getByRole('radio', { name: /^docker/ }).click()
+      await h.wait(1200)
+      await asYou(page)
+      await page.mouse.move(2, 600)
     },
     clip: dialog, pad: 24 },
-  { file: 't4-04-terminal-tests', size: SIZE,
+  // The New Sandbox dialog for docker, named greet-sb, once its images are listed; closed without Create.
+  // The tutorial opens it from Mount a Workspace › New Sandbox…; the shot opens the same dialog from
+  // greet-store › Machine › New Sandbox, so it can be taken again after greet is deleted.
+  { file: 't4-02-new-sandbox', size: SIZE,
     run: async (page, h) => {
-      await mountForm(page, h)
-      await dialog(page).getByRole('button', { name: 'Fork and mount' }).click()
-      await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 120000 })
-      await workspace(page, h)
-      await term(page, h, 'ls -A && git log --oneline', 'First version of greet')
-      await term(page, h, 'python3 -B -m unittest discover -s tests', /^OK$/)
-    } },
-  { file: 't4-05-changes', size: SIZE,
-    run: async (page, h) => {
-      await workspace(page, h, 'Terminal')
-      await term(page, h, EDIT1, /Ran 2 tests/)
-      await page.getByRole('tab', { name: /^Changes/ }).filter({ visible: true }).first().click()
-      await page.getByText('test_greet.py').filter({ visible: true }).first().waitFor()
-      await h.wait(2500)
-    } },
-  { file: 't4-06-commit', size: SIZE,
-    run: async (page, h) => { await workspace(page, h, 'Changes'); await commit(page, h, 'Add a welcome to the greeting', false) },
-    clip: dialog, pad: 24 },
-  { file: 't4-07-stats', size: '1440x1100',
-    run: async (page, h) => {
-      await workspace(page, h, 'Changes')
-      await commit(page, h, 'Add a welcome to the greeting')
-      await page.getByRole('tab', { name: 'Terminal' }).filter({ visible: true }).first().click()
-      await term(page, h, EDIT2, 'Hello, Ada! Welcome.')
-      await page.getByRole('tab', { name: /^Changes/ }).filter({ visible: true }).first().click()
-      await h.wait(2000)
-      await commit(page, h, 'Say so in the README')
-      await project(page, h, 'Stats')
-    } },
-  { file: 't4-08-store-usage', size: SIZE,
-    run: async (page, h) => {
-      await project(page, h, 'Stats')
-      await page.getByText('View Store usage').first().click()
-      await page.getByRole('heading', { name: STORE, level: 1, exact: true }).waitFor({ timeout: 20000 })
-      await h.wait(2500)
-    },
-    clip: storeHead, pad: 16 },
-  { file: 't4-09-export-files', size: SIZE, run: async (page, h) => exportForm(page, h, { files: true }), clip: dialog, pad: 16 },
-  { file: 't4-10-export-dialog', size: SIZE, run: async (page, h) => exportForm(page, h), clip: dialog, pad: 24 },
-  { file: 't4-11-export-done', size: SIZE,
-    run: async (page, h) => {
-      await exportForm(page, h)
-      await page.locator('[data-export-start]').click()
-      await dialog(page).getByText(/^Exported ·/).waitFor({ timeout: 120000 })
+      await storePage(page, h, 'Machine')
+      await page.getByRole('button', { name: 'New Sandbox' }).first().click()
+      const d = page.getByRole('dialog', { name: 'New Sandbox' })
+      await d.getByRole('textbox', { name: 'Name' }).waitFor({ timeout: 20000 })
+      await d.getByText('Loading images…').waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+      await h.wait(1500)
+      await d.getByRole('textbox', { name: 'Name' }).fill(SANDBOX)
       await h.wait(800)
     },
     clip: dialog, pad: 24 },
-  // a second export, sent to the background the moment Run in background shows
+  // Mount a Workspace in greet-sb: fork change from main; closed without Fork and mount
+  { file: 't4-03-mount-fork', size: SIZE,
+    run: async (page, h) => {
+      await mountDialog(page, h)
+      const d = dialog(page)
+      await d.getByRole('radio', { name: new RegExp(`^${SANDBOX} `) }).click()
+      await d.getByRole('textbox', { name: 'New Branch name' }).waitFor()
+      await h.wait(1200)
+      await d.getByRole('textbox', { name: 'New Branch name' }).fill(BRANCH)
+      await h.wait(800)
+      await page.mouse.move(2, 600)
+    },
+    clip: dialog, pad: 24 },
+  // the Workspace's Terminal: the files, git log, and the tests passing
+  { file: 't4-04-terminal-tests', size: SIZE, run: async (page, h) => { await workspace(page, h, 'Terminal'); await page.mouse.move(2, 600) } },
+  // Changes after the first edit: the two files and a diff
+  { file: 't4-05-changes', size: SIZE, run: async (page, h) => { await workspace(page, h, 'Changes'); await page.mouse.move(2, 600) } },
+  // Commit change, with its message; closed without Commit
+  { file: 't4-06-commit', size: SIZE,
+    run: async (page, h) => {
+      await workspace(page, h, 'Changes')
+      await page.getByRole('tabpanel').first().getByRole('button', { name: 'Commit', exact: true }).click()
+      await dialog(page).getByRole('textbox', { name: 'Commit message' }).fill('Add a welcome to the greeting')
+      await h.wait(800)
+    },
+    clip: dialog, pad: 24 },
+  { file: 't4-07-stats', size: '1440x1100', run: async (page, h) => { await project(page, h, 'Stats'); await page.mouse.move(2, 600) } },
+  // Stats › View Store usage: the Store page's Usage tab
+  { file: 't4-08-store-usage', size: SIZE,
+    run: async (page, h) => {
+      await project(page, h, 'Stats')
+      await page.getByRole('button', { name: 'View Store usage' }).click()
+      await page.getByRole('heading', { name: STORE, level: 1, exact: true }).waitFor({ timeout: 20000 })
+      await h.wait(2500)
+      await page.mouse.move(2, 600)
+    },
+    clip: (page) => page.locator('[data-store-page]').first(), pad: 16 },
+  { file: 't4-09-export-files', size: SIZE, run: async (page, h) => exportForm(page, h, { files: true }), clip: dialog, pad: 16 },
+  { file: 't4-10-export-dialog', size: SIZE, run: async (page, h) => { await exportForm(page, h); await asYou(page) }, clip: dialog, pad: 24 },
+  // exports change once more and shows the dialog's end
+  { file: 't4-11-export-done', size: SIZE,
+    run: async (page, h) => {
+      await exportForm(page, h)
+      await dialog(page).getByRole('button', { name: 'Export', exact: true }).click()
+      await dialog(page).getByText(/^Exported ·/).waitFor({ timeout: 120000 })
+      await h.wait(800)
+      await asYou(page)
+    },
+    clip: dialog, pad: 24 },
+  // exports once more, sent to the background the moment Run in background shows: the row's check mark
   { file: 't4-12-export-row', size: SIZE,
     run: async (page, h) => {
       await exportForm(page, h)
@@ -268,45 +189,46 @@ export default [
         })
         obs.observe(document.body, { subtree: true, childList: true, characterData: true })
       })
-      await page.locator('[data-export-start]').click()
+      await dialog(page).getByRole('button', { name: 'Export', exact: true }).click()
       await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 120000 })
-      await page.locator('[data-export-cell="done"]').first().waitFor({ timeout: 120000 })
+      await page.getByRole('row').filter({ hasText: PROJECT }).first().getByRole('button', { name: /^Exported to/ }).waitFor({ timeout: 120000 })
       await h.wait(1500)
+      await page.mouse.move(2, 600)
     },
-    clip: (page) => page.getByRole('row').filter({ hasText: PROJECT }).first(), pad: 40 },
+    clip: (page) => page.getByRole('row').filter({ has: page.getByRole('button', { name: PROJECT, exact: true }) }).first(), pad: 40 },
+  // greet-store › Machine › greet-sb's ⋯ › Delete Sandbox…; closed without Delete
   { file: 't4-13-delete-sandbox', size: SIZE,
     run: async (page, h) => {
-      // the Workspace's ✕ (Close t4-change) unmounts it at once
-      await workspace(page, h)
-      await page.getByRole('button', { name: `Close ${BRANCH}` }).click()
-      await page.locator(`[data-ws-item="${SANDBOX}:${BRANCH}"]`).waitFor({ state: 'detached', timeout: 60000 })
-      await sandboxMenu(page, h)
+      await storePage(page, h, 'Machine')
+      await page.getByRole('button', { name: `Actions for ${SANDBOX}` }).click()
+      await menu(page).getByRole('menuitem', { name: 'Delete Sandbox…' }).click()
+      await dialog(page).getByRole('heading', { name: `Delete Sandbox ${SANDBOX}?` }).waitFor({ timeout: 20000 })
+      await h.wait(1500)
     },
     clip: dialog, pad: 24 },
+  // greet ⋯ › Delete project, the name typed; closed without Delete
   { file: 't4-14-delete-project', size: SIZE,
     run: async (page, h) => {
-      await sandboxMenu(page, h)
-      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
-      await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 120000 })
-      await h.wait(1500)
-      await projectDelete(page, h)
+      await project(page, h)
+      await page.getByRole('button', { name: `${PROJECT} actions` }).first().click()
+      await menu(page).getByRole('menuitem', { name: 'Delete project' }).click()
+      await dialog(page).getByRole('textbox').first().fill(PROJECT)
+      await h.wait(800)
     },
     clip: dialog, pad: 24 },
-  { file: 't4-15-store-before', size: SIZE,
+  // greet-store with no projects, its Usage tab: the bytes are still there
+  { file: 't4-15-store-before', size: SIZE, run: async (page, h) => { await storePage(page, h, 'Usage'); await page.mouse.move(2, 600) },
+    clip: (page) => page.locator('[data-store-page]').first(), pad: 16 },
+  { file: 't4-16-compact', size: SIZE,
     run: async (page, h) => {
-      await projectDelete(page, h)
-      await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
-      await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 120000 })
       await storePage(page, h)
+      await page.getByRole('button', { name: `${STORE} actions` }).first().click()
+      await menu(page).getByRole('menuitem', { name: /^Compact/ }).first().click()
+      await dialog(page).getByRole('heading', { name: `Compact ${STORE}?` }).waitFor()
+      await h.wait(800)
     },
-    clip: storeHead, pad: 16 },
-  { file: 't4-16-compact', size: SIZE, run: compactForm, clip: dialog, pad: 24 },
-  { file: 't4-17-compacted', size: SIZE,
-    run: async (page, h) => {
-      await compactForm(page, h)
-      await dialog(page).getByRole('button', { name: 'Compact', exact: true }).click()
-      await page.getByText(/^Compacted/).first().waitFor({ timeout: 300000 })
-      await h.wait(2500)
-    },
-    clip: storeHead, pad: 16 },
+    clip: dialog, pad: 24 },
+  // after the Compact: the Usage tab again
+  { file: 't4-17-compacted', size: SIZE, run: async (page, h) => { await storePage(page, h, 'Usage'); await page.mouse.move(2, 600) },
+    clip: (page) => page.locator('[data-store-page]').first(), pad: 16 },
 ]

@@ -27,7 +27,7 @@ import type { LogsListAnswer } from '../../shared/logs.ts'
 import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
 import { formatWords } from './model.ts'
-import { commitTotal, fileParts, projectRowSize, storeActivityView, storeUsage, type StoreProject, type StoreStats } from './store-page.ts'
+import { fileParts, historyWords, projectRowSize, storeActivityView, storeHistory, storeUsage, type StoreProject, type StoreStats } from './store-page.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import css from './Storage.module.css'
@@ -59,17 +59,17 @@ const PART = { stored: 'suPartContent', metadata: 'spPartMetadata', free: 'spPar
 
 /**
  * The head row's facts, as the machine page shows CPU, memory and disk:
- * Size (the Store's `size`, with what fills its file), History, Health (the format and Check integrity).
+ * Size (the Store's `size`, with what fills its file), History (storeHistory: every
+ * Commit and Branch, "—" with a tip when not counted, never 0), Health (the format and Check integrity).
  */
 export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
   s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT, free: number | null, onCheck: () => void
 }): ReactNode {
   const size = typeof stats?.size === 'number' ? stats.size : null
   const parts = fileParts(stats)?.filter((p) => p.bytes > 0) ?? []
-  const commits = projects ? commitTotal(projects).commits : null
-  const branches = projects?.reduce((a, p) => a + (p.totals?.branches ?? 0), 0) ?? null
   const fw = formatWords(s.format, t)
-  const count = s.projectsCount ?? s.projects.length
+  // never 0 for what was not counted: "— commits" with LayerFS's refusal as the tip, "so far" while counting
+  const history = historyWords(storeHistory(projects), s.projectsCount ?? s.projects.length, t)
   return (
     <span className={css.stMetrics} data-store-facts={s.name}>
       <span className={css.stMetric} data-ss="size" title={parts.map((p) => `${t(PART[p.key])} ${bytes(p.bytes)}`).join(' · ') || undefined}>
@@ -80,13 +80,9 @@ export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
       {free != null ? (
         <span className={css.stMetric} data-ss="free"><span className={css.stLabel}>{t('ssDisk')}</span><span>{t('ssFree', { size: bytes(free) })}</span></span>
       ) : null}
-      <span className={css.stMetric} data-ss="history">
+      <span className={css.stMetric} data-ss="history" data-history={history.state ?? undefined} title={history.tip ?? undefined} aria-busy={history.state === 'counting' || undefined}>
         <span className={css.stLabel}>{t('ssHistory')}</span>
-        <span>{[
-          commits != null ? t(commits === 1 ? 'spCommitsTotalOne' : 'spCommitsTotal', { n: commits.toLocaleString() }) : null,
-          t(count === 1 ? 'ssProjectsOne' : 'ssProjectsN', { n: String(count) }),
-          branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: branches.toLocaleString() }) : null,
-        ].filter(Boolean).join(' · ')}</span>
+        <span>{history.text}</span>
       </span>
       <span className={css.stMetric} data-ss="health">
         <span className={css.stLabel}>{t('spHealthTitle')}</span>
