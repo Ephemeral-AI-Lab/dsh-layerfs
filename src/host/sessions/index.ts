@@ -6,21 +6,20 @@
  *
  *   tools/execute        every session: trace the call; its LayerFS call log lines become
  *                        receipts, and a completed call binds its project to the root session
- *   session/event        `user/message`: record projects the person names (mentions);
- *                        `turn/end`: complete the checkpoint, schedule the store mirror
+ *   session/event        `turn/end`: complete the checkpoint, schedule the store mirror
  *   agent/turn-stopping  checkpoint the Branches the turn wrote (awaited before `turn/end`)
  *   agent/disposed       collect late receipts; mirror now
  *   (timer)              Store health, read only: `session.projects` shows `unreachable`
  *
  * Operations (the `layerfs` Remote):
- *   session.projects {sessionId, rebuild?}  the root session and the projects it is bound to (by first use),
- *                    then those only mentioned; `rebuild` derives the record again from receipts and the call log
+ *   session.projects {sessionId}       the root session's rows of the bindings table, newest call first, each
+ *                    `bound` or `removed` (gone, or its name names another project now)
  *   sessions.prepareScratch             the Scratch workspace (a plain folder workspace)
- *   sessions.list {project}             sessions bound to the project + sessions stored in it (imports missing ones)
+ *   sessions.list {project}             sessions bound to the live project (table rows of its creation time) + sessions stored in it
  *   sessions.pruneNeverStarted {dryRun?, project?, current?, exclude?}  delete project conversations an earlier build left
  *                    that never started (dry run unless dryRun:false)
  *   sessions.open {sessionId, project?, workspaceId?} open a session, importing it from the project if missing locally
- *   session.state {sessionId}           the first bound project (binding), every project, checkpoints, store progress
+ *   session.state {sessionId}           the default project (binding), every row, checkpoints, store progress
  *   sessions.availability               read Store health now; last health per Store
  *   session.trajectory {sessionId, since?, before?}  the Trajectory tab's records, LayerFS calls and checkpoints by turn
  *   session.annotations {sessionId}     a session's sidecar metadata without its receipts array
@@ -50,7 +49,6 @@ import { callerFor } from '../layerfs/caller.ts'
 import { callsSince } from '../logs/source.ts'
 import { parseDshCaller, receiptOfTag, stepOfTag } from '../../shared/logs.ts'
 import { branchFields } from '../../shared/session-branch.ts'
-import { firstBound } from './bindings.ts'
 import { UNCLAIMED } from './catalog.ts'
 import { LayerfsSessions, realSessionTitle } from './service.ts'
 import { localPersistence, SessionStore } from './store.ts'
@@ -129,15 +127,6 @@ function callLogMark(home: string): string {
   } catch { return '' }
 }
 
-/** The text of a user message event (its text content blocks). */
-function messageText(data: any): string {
-  const message = data?.message ?? data
-  const content = message?.content ?? data?.content
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return content.filter((b: any) => b?.type === 'text' && typeof b.text === 'string').map((b: any) => b.text).join('\n')
-}
-
 const turnOf = (session: any): number | undefined => {
   const events = session?.snapshotEvents(0) ?? []
   for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'turn/start') return Number(events[i].data?.turn)
@@ -181,6 +170,8 @@ export function apply(ctx: Context): void {
     const sessions = ctx.layerfsSessions
     /** Project-session records by id (stateless; resolves its backing store per call). */
     const sessionRecords = new SessionRecords(ctx)
+    // The bindings table takes over what earlier builds left (their projects.json files, legacy sessions) once per start.
+    void sessions.ready()
     /*
      * Project-session records (ownership, sidecar, receipts, binding events,
      * identity) go through `sessionRecords` (`./records.ts`), keyed by session
@@ -292,9 +283,11 @@ export function apply(ctx: Context): void {
       })
       return () => { clearInterval(timer); off(); sessions.disposeEvents() }
     }, 'dsh-layerfs: store availability')
-    // Branches written through any client: the catalog reads identity Branches of those projects again
+    // Branches written through any client: the catalog reads identity Branches of those projects again;
+    // a project or Store changed: the names and creation times bindings compare with are listed again
     ctx.effect(() => ctx.layerfs.changes.on((change) => {
       if (touches(change, ['branch', 'project'])) sessionRecords.catalog?.changed(change.unknown ? null : change.projects)
+      if (touches(change, ['project', 'store'])) sessionRecords.catalog?.forgetLive()
     }), 'dsh-layerfs: catalog follows LayerFS changes')
     // The calls an agent's shell cannot make in its command sandbox (they take the home lock):
     // the managed CLI hands them here, checked against the session its tag names (layerfs/broker.ts).
@@ -331,11 +324,6 @@ export function apply(ctx: Context): void {
 
     ctx.on('session/event', (session: any, event: any) => {
       const id = String(session.id)
-      if (event?.type === 'user/message' && (event.data?.source?.kind ?? event.data?.message?.source?.kind) === 'user') {
-        const text = messageText(event.data)
-        if (text) void sessions.noteMessage(id, text).catch((e) => ctx.logger('layerfs').warn('mentions: %s', String(e?.message ?? e)))
-        return
-      }
       if (event?.type !== 'turn/end') return
       sessions.markTurnEnd(id, Number(event.data?.turn), Number(event.seq))
       store.schedule(id)
@@ -464,7 +452,7 @@ export function apply(ctx: Context): void {
       // poll, and a long session's receipts are large (the unchanged check must
       // not re-parse them). Only the trajectory path shares the parsed value.
       const sidecar = await records.readSidecar(id, { cached: true }).catch(() => undefined)
-      const bound = firstBound(await sessions.projectsOf(sessions.rootOf(id)))
+      const bound = await sessions.defaultProject(id, { cached: true })
       const local = sessions.checkpoints(id)
       let events: any[] | undefined
       let window: TrajectoryWindowInput | undefined
@@ -505,7 +493,7 @@ export function apply(ctx: Context): void {
       return {
         sessionId: id,
         project: bound?.project ?? null,
-        branch: bound?.branches.at(-1) ?? null,
+        branch: bound?.branch ?? null,
         ...(events ? { events } : {}),
         ...(window ? { window } : {}),
         invocations: invocations ?? [],
@@ -610,14 +598,14 @@ export function apply(ctx: Context): void {
           // save's new `updatedAt` orders the rows on the very next read.
           add(b.sessionId, b.project, b.updatedAt ?? b.createdAt, b.createdAt)
         }
-        // Sessions bound by use: each project they are bound to, from its first use.
-        for (const id of records.projectSessionIds()) {
-          if (seen.has(id)) continue
-          const record = await sessions.projectsOf(id)
-          let any = false
-          for (const p of record.projects) if (!p.mentioned) { add(id, p.project, Date.parse(p.at) || 0, Date.parse(p.at) || 0, ''); any = true }
-          if (any) seen.add(id)
+        // Sessions bound by use: each project they are bound to (rows not fixed as removed; no LayerFS call), by its latest call.
+        await sessions.ready()
+        for (const row of sessions.table.rows()) {
+          if (seen.has(row.session) || row.removed) continue
+          const at = Date.parse(row.last) || 0
+          add(row.session, row.project, at, at, '')
         }
+        for (const row of sessions.table.rows()) seen.add(row.session)
         for (const id of records.ownedSessionIds() ?? []) {
           if (seen.has(id)) continue
           const fact = await factsOf(id, records.ownerOf(id)?.project)
@@ -640,7 +628,7 @@ export function apply(ctx: Context): void {
         let liveId = projectId
         let identityError: unknown
         if (projectId && !args?.localOnly) {
-          liveId = await records.catalog!.assert(project, projectId, { claim: false })
+          liveId = await records.catalog!.assert(project, projectId)
             .then((row: any) => row.projectId as string, (error: unknown) => { identityError = error; return projectId })
         }
         const unclaimed = !!liveId?.startsWith(UNCLAIMED)
@@ -731,17 +719,16 @@ export function apply(ctx: Context): void {
             updatedAt: b.updatedAt, stored: !!state.mirror[b.sessionId] && !state.mirror[b.sessionId].error,
           })
         }
-        // Sessions bound to this project by use (any project's identity: a binding names an address).
-        for (const id of records.projectSessionIds()) {
+        // Sessions bound to the live project by use: the table's rows of its name whose creation time is the live one's.
+        for (const entry of await timed('bindings', () => sessions.sessionsOf(project, { cached: !!args?.localOnly }))) {
+          const id = entry.session
           if (rows.has(id)) continue
-          const entry = (await sessions.projectsOf(id)).projects.find((p) => p.project === project && !p.mentioned)
-          if (!entry) continue
           const snap = await timed('stat', () => snapshotOf(id).catch(() => undefined))
           if (!snap || snap.header?.origin === 'subagent') continue
           rows.set(id, {
-            sessionId: id, title: await timed('title', () => titleOf(id)), branch: entry.branches.at(-1) ?? null, state: 'bound', local: true,
+            sessionId: id, title: await timed('title', () => titleOf(id)), branch: entry.branch, state: 'bound', local: true,
             executionState: 'active', checkpoints: sessions.checkpoints(id).filter((c) => c.commit && c.changed > 0).length,
-            updatedAt: Date.parse(entry.last ?? entry.at) || snap.header.createdAt, stored: false,
+            updatedAt: Date.parse(entry.last) || snap.header.createdAt, stored: false,
           })
         }
         for (const id of records.ownedSessionIds(project, unclaimed ? undefined : liveId) ?? []) {
@@ -860,7 +847,7 @@ export function apply(ctx: Context): void {
       },
       // Every session answers (bound or not); a read that changes nothing and makes no LayerFS call
       'session.state': (args: any) => sessions.view(need(args, 'sessionId'), { observe: args?.observe === true, debug: args?.debug === true }),
-      'session.projects': (args: any) => sessions.projectsView(need(args, 'sessionId'), { rebuild: args?.rebuild === true }),
+      'session.projects': (args: any) => sessions.projectsView(need(args, 'sessionId')),
       'sessions.count': () => ({ project: sessions.projectCount() }),
       'sessions.availability': async () => { await sessions.refreshAvailability(); return { stores: sessions.availability() } },
       // Metadata only. The receipts array is deliberately omitted, not
@@ -937,7 +924,7 @@ export function apply(ctx: Context): void {
       'checkpoints.diff': async (args: any) => {
         const id = await sessions.resolveRoot(need(args, 'sessionId'))
         const to = need(args, 'to')
-        const project = typeof args?.project === 'string' && args.project ? args.project : sessions.projectOfCommit(id, to) ?? firstBound(await sessions.projectsOf(id))?.project
+        const project = typeof args?.project === 'string' && args.project ? args.project : sessions.projectOfCommit(id, to) ?? (await sessions.defaultProject(id))?.project
         if (!project) throw new CliError('InvalidInput', 'This session is bound to no LayerFS project')
         const from = typeof args?.from === 'string' && args.from ? args.from : null
         if (!from) return { files: [], from, to }

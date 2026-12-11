@@ -550,7 +550,7 @@ test('no GET route makes a mutating LayerFS call, with or without a projectId', 
   const f = setup(t, { discovery: discoveryOf([{ family: 'machine', call: 'images', args: [], options: [] }, { family: 'machine', call: 'log', args: [], options: [] }, { family: 'sandbox', call: 'log', args: [], options: [] }, { family: 'machine', call: 'files', args: [], options: [] }, { family: 'sandbox', call: 'files', args: [], options: [] }, { family: 'machine', call: 'stats', args: [], options: [], form: { with: { space: {} } } }, { family: 'home', call: 'get', args: [], options: [], form: { with: { platforms: {}, tree: {} } } }, { family: 'workspace', call: 'changes', args: [], options: [] }]) })
   // the real identity check, wired as routes/index.ts wires it: reads never claim
   const catalog = new ProjectCatalog(() => f.lfs, join(f.dir, 'root'))
-  f.host.host.assertProjectIdentity = (project, projectId) => catalog.assert(project, projectId, { claim: false })
+  f.host.host.assertProjectIdentity = (project, projectId) => catalog.assert(project, projectId)
   // doctor spawns the CLI itself: a recording fake CLI over a home that has its layerfs.json
   const home = join(f.dir, 'home')
   mkdirSync(home, { recursive: true })
@@ -604,9 +604,9 @@ test('no GET route makes a mutating LayerFS call, with or without a projectId', 
   assert.ok(readdirSync(join(stats, 'project-storage')).length > 0, '/projects/:id/storage?refresh=1 keeps its ledger locally')
 })
 
-// C1 wiring: the route identity guard passes claim: false (the catalog's own no-claim read is covered by
+// C1 wiring: the route identity guard only reads (the catalog never claims; covered by
 // test/project-catalog.test.mjs "reads with an unclaimed id never claim; they accept the address as it is").
 test('routes/index.ts checks project identities without claiming', () => {
   const src = readFileSync(join(root, 'src/host/routes/index.ts'), 'utf8')
-  assert.match(src, /assertProjectIdentity: async \(project, projectId\) => \{[^}]*catalog\.assert\(project, projectId, \{ claim: false \}\)/s)
+  assert.match(src, /assertProjectIdentity: async \(project, projectId\) => \{[^}]*catalog\.assert\(project, projectId\)/s)
 })

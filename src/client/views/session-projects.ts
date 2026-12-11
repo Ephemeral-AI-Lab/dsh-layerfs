@@ -16,19 +16,20 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { LayerfsApi } from '../api.ts'
 
-/** One project of a session, as `session.projects` answers it. */
+/** One project of a session, as `session.projects` answers it (a row of the host's bindings table). */
 export interface SessionProject {
-  /** `<store>/<project>`; the list is ordered by first use. */
+  /** `<store>/<project>`; the list is ordered by the session's latest call, newest first. */
   project: string
-  /** Branches the session's callers wrote, newest last (may be empty). */
-  branches: string[]
-  /** The receipt that bound it (null: only mentioned). */
-  first: string | null
-  at: string
-  /** Named in the conversation (`@` or `<store>/<project>`) but never used by a call. */
-  mentioned: boolean
-  /** How many of the session's calls on it were writes. */
-  writes: number
+  /** The project's creation time (LayerFS's `created_at`); null when unknown. */
+  created: string | null
+  /** The Branch the session last wrote there; null for read-only use. */
+  branch: string | null
+  /** ISO time of the session's latest call on it. */
+  last: string
+  /** `removed`: the project is gone, or its name names another project now (greyed in the picker). */
+  state: 'bound' | 'removed'
+  /** Why it is removed. */
+  reason?: 'renamed' | 'gone'
   /** Why its Store or machine cannot be reached now (LayerFS's reason). */
   unreachable?: string
 }
@@ -53,18 +54,19 @@ function projectOf(raw: unknown): SessionProject | null {
   const project = text(row.project)
   if (!project) return null
   const unreachable = text(row.unreachable)
+  const removed = row.state === 'removed'
   return {
     project,
-    branches: Array.isArray(row.branches) ? row.branches.filter((b): b is string => typeof b === 'string' && !!b) : [],
-    first: text(row.first) ?? null,
-    at: text(row.at) ?? '',
-    mentioned: row.mentioned === true,
-    writes: typeof row.writes === 'number' && Number.isFinite(row.writes) ? row.writes : 0,
+    created: text(row.created) ?? null,
+    branch: text(row.branch) ?? null,
+    last: text(row.last) ?? '',
+    state: removed ? 'removed' : 'bound',
+    ...(removed && (row.reason === 'renamed' || row.reason === 'gone') ? { reason: row.reason } : {}),
     ...(unreachable ? { unreachable } : {}),
   }
 }
 
-/** Typed client wrapper of `session.projects`: the answer, normalized (a repeated project keeps its first row). */
+/** Typed client wrapper of `session.projects`: the answer, normalized (a repeated project name keeps one row, a bound one before a removed one). */
 export async function readSessionProjects(api: Pick<LayerfsApi, 'op'>, sessionId: string): Promise<SessionProjectsAnswer> {
   const answer = await api.op<unknown>(SESSION_PROJECTS_OP, { sessionId })
   const body = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>
@@ -72,7 +74,13 @@ export async function readSessionProjects(api: Pick<LayerfsApi, 'op'>, sessionId
   const projects: SessionProject[] = []
   for (const raw of Array.isArray(body.projects) ? body.projects : []) {
     const row = projectOf(raw)
-    if (!row || seen.has(row.project)) continue
+    if (!row) continue
+    if (seen.has(row.project)) {
+      // the same name used again after it was removed and made anew: the live project's row stands for it
+      const at = projects.findIndex((p) => p.project === row.project)
+      if (row.state === 'bound' && projects[at]!.state === 'removed') projects[at] = row
+      continue
+    }
     seen.add(row.project)
     projects.push(row)
   }
@@ -81,19 +89,16 @@ export async function readSessionProjects(api: Pick<LayerfsApi, 'op'>, sessionId
 
 // ── pure helpers ───────────────────────────────────────────────────────────
 
-/** Projects the session's calls used, in first-use order. */
-export const boundProjects = (list: readonly SessionProject[] | undefined): SessionProject[] => (list ?? []).filter((p) => !p.mentioned)
-/** Projects only named in the conversation. */
-export const mentionedProjects = (list: readonly SessionProject[] | undefined): SessionProject[] => (list ?? []).filter((p) => p.mentioned)
-/** At least one project is bound: the project tabs and the LayerFS Trajectory show. */
-export const hasBound = (list: readonly SessionProject[] | undefined): boolean => (list ?? []).some((p) => !p.mentioned)
-/** The project the picker starts on: the first one bound. */
-export const defaultActive = (list: readonly SessionProject[] | undefined): string | null => boundProjects(list)[0]?.project ?? null
+/** The session's projects that are still there (not removed), newest call first. */
+export const boundProjects = (list: readonly SessionProject[] | undefined): SessionProject[] => (list ?? []).filter((p) => p.state !== 'removed')
+/** The session used at least one project (removed ones included): the project tabs and the LayerFS Trajectory show. */
+export const hasBound = (list: readonly SessionProject[] | undefined): boolean => (list ?? []).length > 0
+/** The project the picker starts on: the first one still there (the newest call), else the first. */
+export const defaultActive = (list: readonly SessionProject[] | undefined): string | null => boundProjects(list)[0]?.project ?? list?.[0]?.project ?? null
 
 /**
  * The project the views show: the person's choice while the session still
- * lists it (bound or mentioned), else the first one bound. It never follows a
- * later call on its own.
+ * lists it, else the default. It never follows a later call on its own once chosen.
  */
 export function resolveActive(list: readonly SessionProject[] | undefined, chosen: string | null | undefined): string | null {
   if (chosen && (list ?? []).some((p) => p.project === chosen)) return chosen
@@ -101,20 +106,25 @@ export function resolveActive(list: readonly SessionProject[] | undefined, chose
 }
 
 /** The Branch Files opens on: the session's newest written Branch of the project, else `main`. */
-export const openingBranch = (project: SessionProject | null | undefined): string => project?.branches.at(-1) ?? 'main'
+export const openingBranch = (project: SessionProject | null | undefined): string => project?.branch ?? 'main'
 
-/** The picker's `1/3`: the active project's place among the bound ones (null with one, or for a mentioned one). */
+/** The picker's `1/3`: the active project's place in the session's list (null with one). */
 export function positionOf(list: readonly SessionProject[] | undefined, active: string | null): { at: number, of: number } | null {
-  const bound = boundProjects(list)
-  const at = bound.findIndex((p) => p.project === active)
-  return bound.length > 1 && at >= 0 ? { at: at + 1, of: bound.length } : null
+  const all = list ?? []
+  const at = all.findIndex((p) => p.project === active)
+  return all.length > 1 && at >= 0 ? { at: at + 1, of: all.length } : null
 }
 
-/** One of six hues by the project's place in the session's list (first use), so a project keeps its colour in every tab. */
+/**
+ * One of six hues for a project the session lists, from its name (the list is
+ * ordered by the latest call, so its place moves): a project keeps its colour
+ * in every tab and every session.
+ */
 export function projectHue(list: readonly SessionProject[] | undefined, project: string | null | undefined): number | null {
-  if (!project) return null
-  const at = (list ?? []).findIndex((p) => p.project === project)
-  return at < 0 ? null : at % 6
+  if (!project || !(list ?? []).some((p) => p.project === project)) return null
+  let hash = 0
+  for (let i = 0; i < project.length; i++) hash = (hash * 31 + project.charCodeAt(i)) >>> 0
+  return hash % 6
 }
 
 /** The project a LayerFS call names, from its canonical CLI words (family, call, positionals, `--options`). */
@@ -158,8 +168,8 @@ const LOADING: SessionProjectsEntry = Object.freeze({ state: 'loading' })
 const sameProjects = (a: readonly SessionProject[] | undefined, b: readonly SessionProject[] | undefined): boolean =>
   a === b || (!!a && !!b && a.length === b.length && a.every((p, i) => {
     const q = b[i]!
-    return p.project === q.project && p.first === q.first && p.at === q.at && p.mentioned === q.mentioned && p.writes === q.writes
-      && p.unreachable === q.unreachable && p.branches.length === q.branches.length && p.branches.every((x, j) => x === q.branches[j])
+    return p.project === q.project && p.created === q.created && p.branch === q.branch && p.last === q.last && p.state === q.state
+      && p.reason === q.reason && p.unreachable === q.unreachable
   }))
 
 export class SessionProjectsStore {

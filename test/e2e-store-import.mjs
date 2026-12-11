@@ -104,8 +104,8 @@ try {
   const bound = await (async () => {
     for (let i = 0; i < 40; i++) {
       const answer = await A.op('session.projects', { sessionId: sid })
-      const row = answer.projects.find((p) => p.project === project && !p.mentioned)
-      if (row?.branches.includes(task)) return row
+      const row = answer.projects.find((p) => p.project === project && p.state !== 'removed')
+      if (row?.branch === task) return row
       await sleep(500)
     }
     throw new Error('timed out: the session binds the project')
@@ -153,7 +153,7 @@ try {
   console.log({ openById: `${byId.code}: ${byId.message}`, openWithProject: `${hinted.code}: ${hinted.message}` })
   // What B's own read model says for A's session (B has its own plugin state; informational, not asserted).
   const bProjects = await B.attempt('session.projects', { sessionId: sid })
-  console.log({ bSessionProjects: bProjects.ok ? bProjects.value.projects.map((p) => ({ project: p.project, branches: p.branches })) : `${bProjects.code}: ${bProjects.message}` })
+  console.log({ bSessionProjects: bProjects.ok ? bProjects.value.projects.map((p) => ({ project: p.project, branch: p.branch, state: p.state })) : `${bProjects.code}: ${bProjects.message}` })
 
   step('B: the shared call log has the session\'s tagged lines')
   const receiptLog = await B.op('logs.list', { by: `dsh_${sid}`, limit: 1000 })

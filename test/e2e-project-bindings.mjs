@@ -7,11 +7,13 @@
 // Checks: after a session binds a project (a task Branch written, one checkpoint), opening
 // the session again, its project tabs and every status read (`session.state`,
 // `session.projects`, `sessions.list`) make no Sandbox, no Workspace and no Branch, and the
-// host calls no `sandbox create`, `workspace mount` or `branch fork` for it; with the project
-// and its Store removed the session still lists the project (with LayerFS's reason), keeps
-// its checkpoint, opens with its transcript, and a restore is refused without changing
-// anything; with a new project of the same name the session's record and checkpoint are
-// still there.
+// host calls no `sandbox create`, `workspace mount` or `branch fork` for it (nor a
+// `dsh.project.*` identity Branch); with the project and its Store removed the session still
+// lists the project as removed (`gone`, greyed in the picker), keeps its row's Branch and its
+// checkpoint, opens with its transcript, and a restore is refused without changing anything;
+// a new project of the same name is another project (known by its creation time): the
+// session shows its row removed (`renamed`), the project's session list does not name it,
+// and the checkpoint is still there.
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -76,7 +78,7 @@ try {
   const checkpoint = await until('a checkpoint', async () => (await op('session.state', { sessionId: id })).checkpoints.find((c) => c.kind === 'turn' && c.commit))
   assert.deepEqual(checkpoint.entries.map((e) => [e.project, e.branch]), [[project, 'task']])
   const before = await resources()
-  assert.deepEqual(before, { sandboxes: 0, branches: ['main', 'task'] })
+  assert.deepEqual(before, { sandboxes: 0, branches: ['main', 'task'] }, 'no dsh.project.* identity Branch either')
 
   // Navigation and status reads: open the session again, show each project tab, read its state.
   await op('sessions.open', { sessionId: id })
@@ -86,7 +88,7 @@ try {
     await page.waitForTimeout(1200)
   }
   await op('session.state', { sessionId: id })
-  await op('session.projects', { sessionId: id, rebuild: true })
+  await op('session.projects', { sessionId: id })
   await op('sessions.list', { project })
   await page.waitForTimeout(1000)
   assert.deepEqual(await resources(), before, 'no Sandbox, Workspace or Branch from reads')
@@ -95,32 +97,41 @@ try {
   assert.deepEqual(made.map((line) => line.argv.join(' ')), [], 'the host made nothing for the session')
   await tab('Chat').click()
 
+  const bound = (await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project)
+  assert.equal(bound.state, 'bound'); assert.equal(bound.branch, 'task'); assert.ok(bound.created, 'the row carries the project\'s creation time')
+  assert.deepEqual((await op('sessions.list', { project })).sessions.map((r) => r.sessionId), [id], 'the project lists the session')
+
   // The project and its Store go: the session's local history stays.
   await remove()
-  const gone = await until('the project listed with LayerFS\'s reason', async () => (await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project && p.unreachable), 45000)
-  assert.ok(gone.branches.includes('task'), 'its Branches are still listed')
+  const gone = await until('the project listed as removed', async () => (await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project && p.state === 'removed'), 45000)
+  assert.equal(gone.reason, 'gone')
+  assert.equal(gone.branch, 'task', 'its Branch is still listed')
   assert.ok((await op('session.state', { sessionId: id })).checkpoints.some((c) => c.commit === checkpoint.commit), 'the checkpoint is kept')
   const restore = await refusal('checkpoints.restore', { sessionId: id, commit: checkpoint.commit })
   assert.ok(restore?.code, 'a restore of a removed project is refused')
-  console.log({ unreachable: gone.unreachable, restore: restore.code })
-  assert.deepEqual((await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project).branches, gone.branches, 'the refused restore bound no Branch')
+  console.log({ removed: gone.reason, unreachable: gone.unreachable, restore: restore.code })
+  assert.equal((await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project).branch, gone.branch, 'the refused restore bound no Branch')
   await op('sessions.open', { sessionId: id })
   await page.getByText('done: 1 commands', { exact: false }).first().waitFor()
   await tab('Files').waitFor({ timeout: 15000 })
   await tab('Files').click()
   const picker = page.locator(`[data-project-picker="${project}"]`).first()
   await picker.waitFor({ timeout: 15000 })
-  await until('the picker carries the reason', async () => ((await picker.getAttribute('title')) ?? '').includes(gone.unreachable), 15000)
+  await until('the picker shows it removed', async () => (await picker.getAttribute('data-project-state')) === 'removed' && ((await picker.getAttribute('title')) ?? '').includes('Removed: the project no longer exists'), 15000)
   await tab('Chat').click()
 
-  // A new project takes the name: the session's record and checkpoint are still there.
+  // A new project takes the name: another project. The session keeps its row, removed, and is not the new project's.
   await init()
-  const reused = await until('the project reachable again', async () => (await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project && !p.unreachable), 45000)
-  assert.deepEqual(reused.branches, gone.branches, 'the record is unchanged')
+  const reused = await until('the name names another project', async () => (await op('session.projects', { sessionId: id })).projects.find((p) => p.project === project && p.state === 'removed' && p.reason === 'renamed'), 45000)
+  assert.equal(reused.branch, gone.branch, 'the row is unchanged')
+  assert.equal(reused.created, bound.created, 'it names the old project\'s creation time')
+  assert.deepEqual((await op('session.projects', { sessionId: id })).projects.filter((p) => p.project === project).length, 1, 'no row for the new project until a call uses it')
+  assert.deepEqual((await op('sessions.list', { project })).sessions.map((r) => r.sessionId), [], 'the new project does not list the old session')
+  assert.deepEqual(await refusal('checkpoints.restore', { sessionId: id, commit: checkpoint.commit }).then((r) => r?.code), 'ProjectIdentityChanged', 'nor restores onto it')
   assert.ok((await op('session.state', { sessionId: id })).checkpoints.some((c) => c.commit === checkpoint.commit), 'the checkpoint is kept')
-  assert.deepEqual((await op('projects.branches', { project })).items.map((b) => b.branch), ['main'], 'the new project has none of the old Branches')
+  assert.deepEqual((await op('projects.branches', { project })).items.map((b) => b.branch), ['main'], 'the new project has none of the old Branches, and no dsh.project.* Branch')
   assert.deepEqual(logs.filter((line) => !/Failed to load resource/.test(line)), [])
-  console.log(`PASS: e2e-project-bindings: reads create no Sandbox, Workspace or Branch; the session keeps its project, Branches and checkpoint through removal (listed with LayerFS's reason, restore refused) and name reuse (${Math.round((Date.now() - started) / 1000)} s)`)
+  console.log(`PASS: e2e-project-bindings: reads create no Sandbox, Workspace or Branch; the session keeps its row and checkpoint through removal (removed: gone, restore refused) and name reuse (removed: renamed, not listed on the new project) (${Math.round((Date.now() - started) / 1000)} s)`)
 } catch (error) {
   mkdirSync(join(dev, 'binding-artifacts'), { recursive: true })
   await page.screenshot({ path: join(dev, 'binding-artifacts', 'failure.png') })

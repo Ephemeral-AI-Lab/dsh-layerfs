@@ -297,7 +297,8 @@ test('a session\'s host reads fold into its sidecar; a tool read and a write kee
   const dir = mkdtempSync(join(root, '.dev-test-receipt-wiring-'))
   const tags = []
   const info = { project: 'store/app', store: 'store', engine: 'sqlite', machine: 'vm', created_at: '1970-01-01T00:00:00.100Z' }
-  const branches = []
+  // the UUID an earlier build claimed (this build only reads it)
+  const branches = ['dsh.project.00000000-0000-4000-8000-00000000000a']
   const lfs = {
     project: { get: traced('project.get', () => info, tags), list: async () => ({ items: [info] }) },
     branch: { get: traced('branch.get', () => ({ commit: hex('a') }), tags), list: async () => ({ items: branches.map((branch) => ({ branch })) }), fork: async (_, branch) => { branches.push(branch); return { commit: hex('a') } } },
@@ -403,7 +404,7 @@ test('sessions.list rows carry the branch kind too, from the row\'s branch and i
   const ops = {}
   const ctx = {
     layerfs: { state: '/lfs-root', lfs: {}, emit() {}, outputs: '/lfs-root/trace/outputs' },
-    layerfsSessions: { state: { read: () => state }, checkpoints: (id) => state.checkpoints[id] ?? [] },
+    layerfsSessions: { state: { read: () => state }, checkpoints: (id) => state.checkpoints[id] ?? [], ready: async () => {}, sessionsOf: async () => [], table: { rows: () => [] } },
     layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
     plugin() {},
     // The one scoped injection `apply` needs to register its operations.
@@ -567,7 +568,7 @@ test('session.annotations answers sidecar metadata only; session.receipts pages 
   }
   const ctx = {
     layerfs: { state: '/lfs-root', lfs: {}, emit() {}, outputs: '/lfs-root/trace/outputs' },
-    layerfsSessions: {},
+    layerfsSessions: { ready: async () => {}, sessionsOf: async () => [], table: { rows: () => [] } },
     layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
     plugin() {},
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },

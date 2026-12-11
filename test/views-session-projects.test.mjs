@@ -1,6 +1,6 @@
 // The conversation views follow `session.projects` (docs/specs/sessions-bind-by-use.md
-// §3): they show while a session on screen has a bound project, and hide at 0
-// bound (a mentioned-only project does not count). A failed read is not an
+// §3): they show while a session on screen has a row in the bindings table (a
+// removed project's included: its history stays readable), and hide at none. A failed read is not an
 // answer: it must not drop the views. The one store keeps the last answer,
 // retries on the next `layerfs-session` event that says `projects: true` (or a
 // reconnect), and only a real answer with nothing bound drops the tabs.
@@ -38,7 +38,7 @@ const SETTLE_MS = 800
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** One `session.projects` row. */
-const row = (project, extra = {}) => ({ project, branches: [`dsh/${project.split('/')[1]}`], first: `dsh/${project.split('/')[1]}`, at: '2026-12-11T00:00:00Z', mentioned: false, writes: 1, ...extra })
+const row = (project, extra = {}) => ({ project, created: '2026-12-01T00:00:00Z', branch: `dsh/${project.split('/')[1]}`, last: '2026-12-11T00:00:00Z', state: 'bound', ...extra })
 
 /** A ctx whose slot registrations and disposers are recorded, and a mutable `session.projects` answer. */
 function harness() {
@@ -102,11 +102,18 @@ test('a failed read keeps the tabs; a projects event retries and nothing bound d
   assert.equal(viewRegs(h.registrations).length, 5)
   assert.deepEqual(viewRegs(h.registrations).map((r) => r.disposed), [0, 0, 0, 0, 0], 'a failed read is not an answer')
 
-  // The next event reads again; now the project is only mentioned: 0 bound.
-  h.answer(async (_name, args) => ({ sessionId: args.sessionId, projects: [row('st/proj', { branches: [], first: null, mentioned: true, writes: 0 })] }))
+  // The next event reads again; a removed project keeps the tabs (its history stays readable).
+  h.answer(async (_name, args) => ({ sessionId: args.sessionId, projects: [row('st/proj', { state: 'removed', reason: 'gone' })] }))
   h.emit('layerfs-session', { sessionId: 'session-1', projects: true })
   await wait(SETTLE_MS)
-  assert.equal(h.calls.length, 3, 'the next event retried')
+  assert.equal(h.calls.length, 3)
+  assert.deepEqual(viewRegs(h.registrations).map((r) => r.disposed), [0, 0, 0, 0, 0], 'a removed project keeps the tabs')
+
+  // A real answer with no row at all: nothing bound.
+  h.answer(async (_name, args) => ({ sessionId: args.sessionId, projects: [] }))
+  h.emit('layerfs-session', { sessionId: 'session-1', projects: true })
+  await wait(SETTLE_MS)
+  assert.equal(h.calls.length, 4, 'the next event retried')
   assert.deepEqual(viewRegs(h.registrations).map((r) => r.disposed), [1, 1, 1, 1, 1], 'nothing bound: the tabs go')
 })
 

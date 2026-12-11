@@ -606,6 +606,8 @@ export class SessionStore {
       }
       s.mirror[sessionId] = { project, branch, count: manifest.count ?? events.length, segments: (manifest.version === 3 ? manifest.log : manifest.segments ?? []).map(({ file, from, to }: any) => ({ file, from, to })), ...(streams ? { streams } : {}), updatedAt: Date.now(), digest: manifest.digest }
     })
+    // An imported project session gets its row in the bindings table, as the migration gives every legacy one.
+    await Promise.resolve(this.sessions.migrateBindings?.([sessionId])).catch((error: any) => this.ctx.logger('layerfs').warn('session store: bind %s: %s', sessionId, error?.message ?? error))
     // The stored row is local now: the next list reads its log and sidecar, not the archive row.
     this.invalidateDiscovery(project)
     await this.sessions.attach(workspaceId, sessionId)

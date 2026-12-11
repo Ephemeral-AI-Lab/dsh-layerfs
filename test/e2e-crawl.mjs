@@ -108,7 +108,7 @@ const seedHttp = async (method, path, body) => {
 }
 /** Both seed projects are bound to this session (its own calls used them). */
 const bindsSeed = async (sessionId) => {
-  const projects = (await seedOp('session.projects', { sessionId })).projects.filter((p) => !p.mentioned).map((p) => p.project)
+  const projects = (await seedOp('session.projects', { sessionId })).projects.filter((p) => p.state !== 'removed').map((p) => p.project)
   return projects.includes(SEED.main) && projects.includes(SEED.other)
 }
 /** The seed's Store, projects and bound session, made once per dev dir; answers the session id. */
@@ -441,7 +441,7 @@ if (!session) {
   }
 }
 /** The session's projects in first-use order (the picker's rows), and its first one (the Peek that lists it). */
-const sessionProjects = session ? (await seedOp('session.projects', { sessionId: session })).projects.filter((p) => !p.mentioned).map((p) => p.project) : []
+const sessionProjects = session ? (await seedOp('session.projects', { sessionId: session })).projects.filter((p) => p.state !== 'removed').map((p) => p.project) : []
 const sessionProject = sessionProjects[0] ?? projects[0]
 if (!sessionProject) {
   console.error(`crawl: ${devDir} has no project (run without --no-seed to seed one)`)

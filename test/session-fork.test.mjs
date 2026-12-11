@@ -84,6 +84,10 @@ function fixture() {
     updateSidecar: async () => {},
     readSidecar: async () => undefined,
     projectIdOf: () => undefined,
+    ownedSessionIds: () => [],
+    oldProjectsIds: () => [],
+    readOldProjects: () => undefined,
+    removeOldProjects: () => {},
   }
   const s = Object.create(S.LayerfsSessions.prototype)
   let value = state
@@ -119,9 +123,10 @@ test('DSH\'s Chat fork of a bound session starts bound to its source\'s projects
   const agent = f.forkOf('c', 6)
   assert.equal(await f.s.forkParentOf(agent.session), 'p')
   assert.equal(await f.s.adoptFork(agent), true)
-  const record = await f.s.projectsOf('c')
-  assert.deepEqual(record.projects.map((p) => [p.project, p.branches, p.mentioned]), [['st/app', ['dsh.p'], false]], 'bound to the project, on the source\'s Branch until it forks its own')
-  assert.equal(record.forkOf, 'p')
+  // the source (an earlier build's project session) got its row from the migration
+  assert.deepEqual(f.s.table.of('p').map((r) => [r.project, r.branch]), [['st/app', 'dsh.p']])
+  assert.deepEqual(f.s.table.of('c').map((r) => [r.project, r.branch]), [['st/app', 'dsh.p']], 'bound to the project, on the source\'s Branch until it forks its own')
+  assert.equal(f.state().forks.c, 'p')
   // its Trajectory shows turn 1's checkpoint, marked as inherited; turn 2 was not copied
   assert.deepEqual(f.s.checkpoints('c').map((c) => [c.kind, c.turn, c.commit, c.inherited]), [['turn', 1, hex('a'), 'p']])
   assert.deepEqual(f.moved, [], 'nothing moves its working directory')
@@ -135,7 +140,7 @@ test('a fork cut after turn 2 inherits turn 2\'s checkpoint; one cut before any 
   assert.deepEqual(f.s.checkpoints('late').map((c) => c.commit), [hex('a'), hex('b')])
   await f.s.adoptFork(f.forkOf('early', 3))
   assert.deepEqual(f.s.checkpoints('early'), [])
-  assert.deepEqual((await f.s.projectsOf('early')).projects.map((p) => p.project), ['st/app'])
+  assert.deepEqual(f.s.table.of('early').map((r) => r.project), ['st/app'])
 })
 
 test('a copy whose events are not its source\'s, or that already ran a turn of its own, is not adopted', async () => {
@@ -170,7 +175,7 @@ test('the row\'s Fork titles the copy as DSH numbers its forks, from the current
   assert.equal(out.sessionId, 'row')
   assert.deepEqual(renamed, [{ sessionId: 'row', title: 'renamed later (1)' }])
   assert.deepEqual(forked, [['st/app', 'dsh.p.r1', 'dsh.p', hex('b')]], 'its own Branch, forked at the checkpoint; the source\'s never moves')
-  assert.deepEqual((await f.s.projectsOf('row')).projects[0].branches, ['dsh.p', 'dsh.p.r1'])
+  assert.deepEqual(f.s.table.of('row').map((r) => r.branch), ['dsh.p.r1'], 'its row moves to its own Branch')
   assert.deepEqual(f.s.checkpoints('row').map((c) => c.turn), [1, 2])
 })
 
@@ -183,7 +188,7 @@ test('Restore to here on a fork forks a new Branch at the inherited checkpoint (
   assert.deepEqual(out.restored, [{ project: 'st/app', from: 'dsh.p', branch: 'dsh.p.r1', commit: hex('a') }])
   assert.deepEqual(forked, [['dsh.p.r1', 'dsh.p', hex('a')]])
   assert.equal(f.s.checkpoints('c').at(-1).kind, 'restore')
-  assert.deepEqual((await f.s.projectsOf('c')).projects[0].branches, ['dsh.p', 'dsh.p.r1'], 'the restored Branch is the newest')
+  assert.deepEqual(f.s.table.of('c').map((r) => r.branch), ['dsh.p.r1'], 'the restored Branch is the row\'s')
   await assert.rejects(f.s.restore('c', hex('f')), (e) => e.code === 'NotFound')
 })
 

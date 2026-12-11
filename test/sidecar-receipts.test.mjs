@@ -217,7 +217,7 @@ test('the annotations op stays metadata-sized on an 83,250-receipt session', asy
   const ops = {}
   const ctx = {
     layerfs: { state: '/lfs-root', lfs: {}, emit() {}, outputs: '/lfs-root/trace/outputs' },
-    layerfsSessions: {},
+    layerfsSessions: { ready: async () => {}, sessionsOf: async () => [], table: { rows: () => [] } },
     layerfsRemote: { operate: (_ctx, table) => Object.assign(ops, table) },
     plugin() {},
     inject: (deps, callback) => { if (deps.includes('layerfsSessions')) callback(ctx) },

@@ -1,7 +1,7 @@
 /**
  * A session's LayerFS records, keyed by session id
- * (docs/specs/stock-session-logs.md §5): its sidecar (checkpoints), call
- * receipts and the projects it is bound to by use (every session), and for a
+ * (docs/specs/stock-session-logs.md §5): its sidecar (checkpoints) and call
+ * receipts (every session), and for a
  * legacy project session the project that owns it (the session store's
  * owner), its deletion record and the project identity check. The plugin reaches these only through here, never through
  * DSH's `sessionPersistence` registry; DSH's log itself stays with
@@ -30,7 +30,7 @@ export class SessionRecords {
    * Whether the backing store keeps this kind of record. Callers that must
    * refuse, or skip work, when it does not ask before calling.
    */
-  supports(op: 'recordInvocation' | 'ownedSessionIds' | 'assertSessionIdentity' | 'writeProjects'): boolean {
+  supports(op: 'recordInvocation' | 'ownedSessionIds' | 'assertSessionIdentity'): boolean {
     return typeof this.row?.[op] === 'function'
   }
 
@@ -56,7 +56,7 @@ export class SessionRecords {
 
   // ----------------------------------------------------------------- identity
 
-  /** The project catalog (identity claims and checks), when records are kept. */
+  /** The project catalog (live projects, legacy identity checks), when records are kept. */
   get catalog(): ProjectCatalog | undefined { return this.row?.catalog }
   /** Known projects, with a row for every owner whose project is not listed live. */
   async catalogProjects(): Promise<CatalogProject[]> { return (await this.row?.catalogProjects?.()) ?? [] }
@@ -93,14 +93,14 @@ export class SessionRecords {
   /** Fold a successful read into the session's read counter. */
   async aggregateInvocation(invocation: Invocation): Promise<void> { await this.row?.aggregateInvocation?.(invocation) }
 
-  // ---------------------------------------------------------- projects by use
+  // ------------------------------------------- an earlier build's projects records
 
-  /** A root session's projects record as stored (unchecked: `readRecord` checks it), or undefined. */
-  readProjects(id: string): unknown { return this.row?.readProjects?.(id) }
-  /** Replace a root session's projects record. */
-  writeProjects(id: string, value: unknown): void { this.row?.writeProjects?.(id, value) }
-  /** The root sessions that have a projects record. */
-  projectSessionIds(): string[] { return this.row?.projectSessionIds?.() ?? [] }
+  /** Session folders still holding an earlier build's `projects.json` (read once by the bindings migration). */
+  oldProjectsIds(): string[] { return this.row?.oldProjectsIds?.() ?? [] }
+  /** One of those records as stored (unchecked), or undefined. */
+  readOldProjects(id: string): unknown { return this.row?.readOldProjects?.(id) }
+  /** Remove a migrated one. */
+  removeOldProjects(id: string): void { this.row?.removeOldProjects?.(id) }
 }
 
 /**
