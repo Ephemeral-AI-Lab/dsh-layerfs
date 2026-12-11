@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs'
 import * as view from '../src/client/logs/view.ts'
 import { callerRoot, familiesOf, isBackground, railOf, rootFilter, rootOfFilter, whoOf } from '../src/client/logs/view.ts'
 import { callerMatches } from '../src/shared/logs.ts'
+import { marked } from './write-class.mjs'
 
 const T = 1_765_000_000_000
-const line = (at, caller, argv, extra = {}) => ({ v: 1, at, ms: 1, client: 'cli', argv, outcome: 'ok', ...(caller ? { caller } : {}), ...extra })
+const line = (at, caller, argv, extra = {}) => marked({ v: 1, at, ms: 1, client: 'cli', argv, outcome: 'ok', ...(caller ? { caller } : {}), ...extra })
 
 test('callers: who, root and the filter a root becomes', () => {
   assert.equal(whoOf('dsh-admin'), 'background')
@@ -35,7 +36,7 @@ test('background is a read DSH made for itself; writes, refusals, agents and too
   assert.equal(isBackground(line(T, 'dsh_s1', ['store', 'get', 'lab'])), true, 'a session screen refreshing')
   assert.equal(isBackground(line(T, 'dsh_s1', ['workspace', 'status'], { tag: 'call_1:r1' })), false, 'the session agent\'s own call')
   assert.equal(isBackground(line(T, 'dsh_s1', ['workspace', 'status'], { tag: 'host.view:r2' })), true, 'the host viewing the session')
-  assert.equal(isBackground(line(T, 'dsh_s1', ['commit', 'create'], { tag: 'host.checkpoint:r3' })), false, 'a checkpoint save is a write')
+  assert.equal(isBackground(line(T, 'dsh_s1', ['workspace', 'commit', 's:w'], { tag: 'host.checkpoint:r3' })), false, 'a checkpoint save is a write')
   assert.equal(isBackground(line(T, 'dsh-admin', ['workspace', 'mount', 'x'])), false, 'a write')
   assert.equal(isBackground(line(T, 'dsh-admin', ['branch', 'list'], { outcome: 'NotFound' })), false, 'a refusal')
   assert.equal(isBackground(line(T, 'claude_code_a', ['branch', 'list'])), false, 'an agent read')

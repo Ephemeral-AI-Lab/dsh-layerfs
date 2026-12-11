@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isSessionWorkspace, recentBranchModel, recentBranches, wallAt, LIVE_BRANCH_WINDOW_MS, agentTree, buildSandboxMap, liveFromMachines, countEnded, execWords, indexEvents, isQuietCall, lastEnded, mergeCalls, startedBy, windowAt, innerCommand, mountedAt, phaseOf, stepClock, stepIndex, stepTarget, sanitizeCommand, rootOf, targetsOf, FLASH_S, IDLE_MARK_MS, RESULT_S, STEP_LAND_S, STEP_S, TAIL_S, requestS, workspacesAt } from '../src/client/views/model.ts'
+// lines as the host hands them out: with their write mark (LayerFS's write class)
+import { marked } from './write-class.mjs'
 
 const byId = {
   root: { running: false },
@@ -43,7 +45,7 @@ test('targetsOf reads branches, workspaces and sandboxes from CLI words', () => 
   assert.deepEqual(targetsOf(['workspace', 'commit', 'sbx:ws', '--message', '<9 bytes>']), { ws: 'sbx:ws', sandbox: 'sbx' })
 })
 
-const call = (agent, at, argv, ms = 10, extra = {}) => ({ agent, line: { v: 1, at, ms, client: 'cli', argv, outcome: 'ok', ...extra } })
+const call = (agent, at, argv, ms = 10, extra = {}) => ({ agent, line: marked({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok', ...extra }) })
 const W = (b) => ['file', 'write', 'st/p', b, '/a', '<1 bytes>']
 const R = (b) => ['file', 'read', 'st/p', b, '/a']
 
@@ -126,7 +128,7 @@ test('stepClock marks idle gaps, main agents\' turn starts and checkpoints', () 
 })
 
 test('calls dated to the same second (the call log\'s resolution) keep log order and do not look like they overlapped', () => {
-  const line = (at, argv, ms, turn) => ({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok', dsh: { turn } })
+  const line = (at, argv, ms, turn) => marked({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok', dsh: { turn } })
   // The page keeps each agent's lines newest first; within one second that is the reverse of the order they finished.
   const root = [
     line(56_000, ['workspace', 'commit', 'dsh-abc:main', '--message', '<9 bytes>'], 5, 3),
@@ -156,7 +158,7 @@ test('stepIndex and stepTarget: the step under the playhead, and where â† and â
 
 test('buildSandboxMap places calls on nodes and the replay clock', () => {
   const agents = agentTree('root', byId)
-  const line = (at, argv, outcome = 'ok', ms = 10) => ({ v: 1, at, ms, client: 'cli', argv, outcome })
+  const line = (at, argv, outcome = 'ok', ms = 10) => marked({ v: 1, at, ms, client: 'cli', argv, outcome })
   const model = buildSandboxMap(agents, { project: 'st/p', branch: 'main', sandbox: 'sbx', ws: 'sbx:dsh', machine: 'macos-host' }, {
     root: [line(1000, ['workspace', 'exec', 'sbx:dsh', '<5 bytes>'], 'ok', 2000), line(2000, ['workspace', 'status', 'sbx:dsh'])],
     kid: [
@@ -186,7 +188,7 @@ test('buildSandboxMap places calls on nodes and the replay clock', () => {
 
 test('replay pacing: every call gets one step, a long call holds the replay until a later call, folded reads list each read', () => {
   const agents = agentTree('root', byId)
-  const line = (at, argv, ms = 5) => ({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok' })
+  const line = (at, argv, ms = 5) => marked({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok' })
   const model = buildSandboxMap(agents, null, {
     root: [
       line(0, ['branch', 'fork', 'st/p', 'b1']),
@@ -228,7 +230,7 @@ test('phaseOf: a request travels out once, holds, its result comes back once and
 
 test('a refused call adds no node; it still names the nodes that exist', () => {
   const agents = agentTree('root', byId)
-  const line = (at, argv, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
+  const line = (at, argv, outcome = 'ok') => marked({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
   const model = buildSandboxMap(agents, { project: 'st/p', branch: 'main', sandbox: 'sbx', ws: 'sbx:dsh' }, {
     root: [
       line(0, ['sandbox', 'create', 'st/p', 'box2', 'macos-host'], 'Failed'),
@@ -249,7 +251,7 @@ test('a refused call adds no node; it still names the nodes that exist', () => {
 })
 
 test('a project map: open Sandboxes seed the map, closed ones retire, a re-created one reopens', () => {
-  const line = (at, argv, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
+  const line = (at, argv, outcome = 'ok') => marked({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
   const agents = [{ id: 'host', depth: 0, running: false }]
   const live = { at: 3500, sandboxes: [{ name: 'box', machine: 'm1', workspaces: [{ id: 'box:main', branch: 'main' }] }] }
   const model = buildSandboxMap(agents, null, { host: [
@@ -268,7 +270,7 @@ test('a project map: open Sandboxes seed the map, closed ones retire, a re-creat
 })
 
 test('a conversation map: the machines list marks a deleted Sandbox closed, adds no other, and never closes host', () => {
-  const line = (at, argv, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
+  const line = (at, argv, outcome = 'ok') => marked({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
   const agents = [{ id: 'root', depth: 0, running: false }]
   const view = { available: true, sandboxes: [{ name: 'box', machine: 'm1' }, { name: 'other', machine: 'm1' }, { name: 'dead', state: 'gone' }] }
   const live = liveFromMachines(view, 5000)
@@ -286,7 +288,7 @@ test('a conversation map: the machines list marks a deleted Sandbox closed, adds
 })
 
 test('mountedAt: a workspace shows from its mount until an unmount after it ends', () => {
-  const line = (at, argv, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
+  const line = (at, argv, outcome = 'ok') => marked({ v: 1, at, ms: 5, client: 'cli', argv, outcome })
   const agents = [{ id: 'a', depth: 0, running: false }]
   const model = buildSandboxMap(agents, null, { a: [
     line(1000, ['workspace', 'mount', 'box', 'main', '--name', 'w']),
@@ -323,7 +325,7 @@ test('sanitizeCommand and execWords: terminal lines without the plugin plumbing'
 })
 
 test('mergeCalls keeps one copy of each line, newest first, at most keep', () => {
-  const line = (at, tag, argv = ['file', 'write']) => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome: 'ok', tag })
+  const line = (at, tag, argv = ['file', 'write']) => marked({ v: 1, at, ms: 5, client: 'cli', argv, outcome: 'ok', tag })
   const kept = [line(30, 'dsh:a:3'), line(20, 'dsh:a:2'), line(10, 'dsh:a:1')]
   const fresh = [line(40, 'dsh:a:4'), line(30, 'dsh:a:3'), line(25, 'dsh:a:late')]
   assert.deepEqual(mergeCalls(kept, fresh, 10).map((l) => l.tag), ['dsh:a:4', 'dsh:a:3', 'dsh:a:late', 'dsh:a:2', 'dsh:a:1'])
@@ -363,7 +365,7 @@ test('indexEvents answers per-node questions the map asks every frame, as a full
 })
 
 test('mergeCalls returns the kept array itself when a refresh adds nothing', () => {
-  const line = (at, tag) => ({ v: 1, at, ms: 5, client: 'cli', argv: ['file', 'write'], outcome: 'ok', tag })
+  const line = (at, tag) => marked({ v: 1, at, ms: 5, client: 'cli', argv: ['file', 'write'], outcome: 'ok', tag })
   const kept = [line(20, 'b'), line(10, 'a')]
   assert.equal(mergeCalls(kept, [line(20, 'b')], 10), kept)
   assert.equal(mergeCalls(kept, [], 10), kept)
@@ -371,7 +373,7 @@ test('mergeCalls returns the kept array itself when a refresh adds nothing', () 
 })
 
 test('a Workspace name reused across mounts takes each mount\'s Branch, and is mounted only between mount and unmount', () => {
-  const line = (at, argv, ms = 100) => ({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok' })
+  const line = (at, argv, ms = 100) => marked({ v: 1, at, ms, client: 'cli', argv, outcome: 'ok' })
   const calls = { A: [
     line(1000, ['workspace', 'mount', 'sb', 'b1', '--name', 'w']),
     line(2000, ['workspace', 'exec', 'sb:w', 'ls']),
@@ -417,7 +419,7 @@ test('recentBranchModel keeps Branches active in the last 5 minutes, mounted one
 
 test('a replay shows the Branches active in the 5 minutes before the playhead', () => {
   const t0 = Date.parse('2026-11-13T10:00:00Z'), min = 60_000
-  const line = (atMin, argv) => ({ v: 1, at: t0 + atMin * min, ms: 2000, client: 'cli', argv, outcome: 'ok' })
+  const line = (atMin, argv) => marked({ v: 1, at: t0 + atMin * min, ms: 2000, client: 'cli', argv, outcome: 'ok' })
   const model = buildSandboxMap([{ id: 'a', depth: 0, running: false }], null, { a: [
     line(0, ['file', 'write', 's/p', 'a', '/x']),
     line(1, ['workspace', 'mount', 'sb', 'w', '--name', 'w']),
@@ -445,7 +447,7 @@ test('dsh\'s own session Workspace stays off the map but keeps its slot', () => 
   assert.equal(isSessionWorkspace('dsh-939f81ffc31646d8914d:w-t1'), false)
   assert.equal(isSessionWorkspace('lane-store:main'), false)
   const SB = 'dsh-939f81ffc31646d8914d', B = 'dsh.939f81ffc31646d8914df60a5d3c2c79'
-  const line = (at, argv) => ({ v: 1, at, ms: 50, client: 'cli', argv, outcome: 'ok', tag: 'dsh:root:x' })
+  const line = (at, argv) => marked({ v: 1, at, ms: 50, client: 'cli', argv, outcome: 'ok', tag: 'dsh:root:x' })
   const model = buildSandboxMap([{ id: 'root', depth: 0, running: true }], { project: 'p/q', branch: B, sandbox: SB, ws: `${SB}:main`, machine: 'docker' }, {
     root: [
       line(1000, ['workspace', 'commit', `${SB}:main`, '--message', '<9 bytes>']),
@@ -487,7 +489,7 @@ test('mountPlaces: what mounts the project now, this computer first, only the pr
 
 test('execWs: every workspace exec keeps where it ran, refused before any mount was seen and dsh\'s own Workspace included', () => {
   const agents = agentTree('root', byId)
-  const line = (at, argv, outcome = 'ok', dsh) => ({ v: 1, at, ms: 10, client: 'cli', argv, outcome, ...(dsh ? { dsh } : {}) })
+  const line = (at, argv, outcome = 'ok', dsh) => marked({ v: 1, at, ms: 10, client: 'cli', argv, outcome, ...(dsh ? { dsh } : {}) })
   const model = buildSandboxMap(agents, null, {
     root: [
       line(1000, ['workspace', 'exec', 'host:docs', '<9 bytes>'], 'Failed'),

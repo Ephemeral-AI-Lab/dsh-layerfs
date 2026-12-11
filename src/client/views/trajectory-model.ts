@@ -191,7 +191,7 @@ export function focusTarget(answer: TrajectoryAnswer, focus: string): { turn: nu
 /** A LayerFS call that wrote or named a version (reads without versions do not). */
 export function opWrites(op: TraceOp): boolean {
   if (op.versions.length > 0) return true
-  return isWrite(op.argv?.length ? op.argv : op.operation.split('.'))
+  return isWrite(op)
 }
 
 /** DSH's own calls worth listing: writes, refusals and any call that named a version; reads are counted. */

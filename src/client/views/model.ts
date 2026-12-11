@@ -327,7 +327,7 @@ export interface StepCall {
   folded?: { first: number, n: number }
 }
 
-type ClockLine = { at: number, ms: number, argv: readonly string[], outcome?: string, dsh?: { turn?: number } }
+type ClockLine = { at: number, ms: number, argv: readonly string[], outcome?: string, writes?: boolean, dsh?: { turn?: number } }
 
 /**
  * Step clock: the replay follows uniform steps, not time. One step per call in
@@ -355,7 +355,7 @@ export function stepClock(flat: readonly { agent: string, line: ClockLine }[], m
   const runOf = new Map<string, Unit>()
   order.forEach((i, pos) => {
     const { agent, line } = flat[i]
-    const read = !isWrite(line.argv)
+    const read = !isWrite(line)
     const turn = line.dsh?.turn
     const run = runOf.get(agent)
     if (read && run && turn === run.turn && line.at - run.end <= IDLE_MARK_MS) {

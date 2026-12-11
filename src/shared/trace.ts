@@ -35,6 +35,8 @@ export interface TraceOp {
   /** `workspace exec`: the command's exit code. */
   exit?: number | null
   versions: TraceVersion[]
+  /** The call is of the write class (LayerFS `form.writes`); the host sets it from the pinned CLI's table. */
+  writes?: boolean
 }
 
 /** A save of the session's files that closes or marks a turn. */

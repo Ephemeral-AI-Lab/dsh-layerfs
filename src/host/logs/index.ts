@@ -19,7 +19,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { mkdirSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
-import { callerMatches, LOGS_EVENT, parseDshCaller, receiptOfTag, stepOfTag, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
+import { callerMatches, LOGS_EVENT, parseDshCaller, receiptOfTag, stepOfTag, writesCall, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
 import { compactRaw, hasOutput, RAW_DIR, RAW_SETTLE_MS, readOutput, validOutputTag } from '../layerfs/call-output.ts'
 
 /** Finished raw outputs are compacted into records at most this often. */
@@ -138,6 +138,7 @@ export function receiptLine(receipt: any): CallLine | undefined {
     ...(version?.kind === 'Commit' ? { commit: version.id } : version?.kind === 'Layer' ? { layer: version.id } : {}),
     ...(typeof receipt.caller === 'string' && receipt.caller ? { caller: receipt.caller } : {}),
     ...(typeof receipt.tag === 'string' && receipt.tag ? { tag: receipt.tag } : {}),
+    ...(writesCall(argv) ? { writes: true } : {}),
   }
 }
 

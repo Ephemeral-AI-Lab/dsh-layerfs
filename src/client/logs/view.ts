@@ -101,7 +101,7 @@ export function railOf(lines: readonly LabeledLine[]): CallerEntry[] {
     const root = callerRoot(line.caller)
     const entry = byRoot.get(root) ?? { root, who: whoOf(root), calls: 0, writes: 0, last: 0 }
     entry.calls++
-    if (isWrite(line.argv)) entry.writes++
+    if (isWrite(line)) entry.writes++
     entry.last = Math.max(entry.last, line.at)
     if (!entry.title && line.dsh?.title) entry.title = line.dsh.title
     byRoot.set(root, entry)
@@ -136,7 +136,7 @@ export function familiesOf(lines: readonly LabeledLine[]): FamilyCount[] {
     if (!family || family.startsWith('-')) continue
     const entry = byFamily.get(family) ?? { calls: 0, writes: 0, ops: new Map<string, number>() }
     entry.calls++
-    if (isWrite(line.argv)) entry.writes++
+    if (isWrite(line)) entry.writes++
     const op = operationOf(line.argv)
     entry.ops.set(op, (entry.ops.get(op) ?? 0) + 1)
     byFamily.set(family, entry)

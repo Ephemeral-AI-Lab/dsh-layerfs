@@ -15,7 +15,7 @@ import {
   type UserRecord, type ObservationRecord, type ReceiptMeta,
   RECEIPT_META_FIELD, receiptAggregateLines,
 } from '../../shared/trajectory.ts'
-import { isWrite } from '../../shared/logs.ts'
+import { isWrite, writesCall } from '../../shared/logs.ts'
 import { promptChanges } from './prompt-diff.ts'
 
 /**
@@ -121,7 +121,7 @@ export function trajectoryRevision(input: TrajectoryInput): string {
 
 /** Calls that are never dropped from a page: they wrote or named a version, or were refused. */
 const essentialOp = (op: TraceOp): boolean =>
-  op.versions.length > 0 || op.outcome !== 'success' || isWrite(op.argv?.length ? op.argv : op.operation.split('.'))
+  op.versions.length > 0 || op.outcome !== 'success' || isWrite(op)
 
 /** The UTF-8 length of a value's JSON: what actually goes on the wire. */
 const jsonBytes = (value: unknown): number => {
@@ -517,6 +517,7 @@ export function toOp(receipt: any, checkpoints: readonly any[], current: string 
     ...(finite(receipt.ms) !== undefined ? { ms: receipt.ms } : {}),
     ...(receipt.exit === null || Number.isInteger(receipt.exit) ? { exit: receipt.exit } : {}),
     versions,
+    ...(writesCall(Array.isArray(receipt.argv) && receipt.argv.length >= 2 ? receipt.argv : String(receipt.operation ?? '').split('.')) ? { writes: true } : {}),
   }
 }
 

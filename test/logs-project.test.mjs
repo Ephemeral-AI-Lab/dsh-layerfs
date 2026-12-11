@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { projectCalls } from '../src/host/logs/source.ts'
+import { writeRows } from './write-class.mjs'
 
 const line = (at, argv, caller = undefined, outcome = 'ok') => ({ v: 1, at, ms: 5, client: 'cli', argv, outcome, ...(caller ? { caller } : {}), tag: 'call:receipt' })
 
@@ -12,7 +13,7 @@ function home(lines) {
     const from = Number(cursor ?? 0), page = items.slice(from, from + limit)
     return { items: page, ...(from + page.length < items.length ? { next_cursor: String(from + page.length) } : {}) }
   }
-  return { lfs: { home: { log } }, discovery: async () => ({ calls: [] }) }
+  return { lfs: { home: { log } }, discovery: async () => ({ calls: writeRows() }) }
 }
 
 test('projectCalls keeps the project\'s calls and its Sandboxes\' calls, newest first', async () => {

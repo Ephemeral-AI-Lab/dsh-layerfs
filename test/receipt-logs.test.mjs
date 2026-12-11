@@ -11,6 +11,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { WRITE_CALLS } from './write-class.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-receipt-logs-'))
 await build({
@@ -18,6 +19,8 @@ await build({
   outfile: join(root, 'out.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24', external: ['@deepseek-ai/*'],
 })
 const L = await import(pathToFileURL(join(root, 'out.mjs')))
+// the bundle's own copy of the table in use: LayerFS main's write class
+L.setWriteClass(WRITE_CALLS)
 const id = '12' + 'a'.repeat(64)
 let n = 0
 const place = () => {
@@ -69,7 +72,7 @@ test('SDK receipts carry time, duration, redacted portable argv, tag, outcome co
   assert.equal(refused.argv.at(-1), '<3 bytes>')
   // The receipt renders as the line it stands for.
   const rendered = L.receiptLine(write)
-  assert.deepEqual(rendered, { v: 1, at: write.at, ms: write.ms, client: 'cli', argv: write.argv, outcome: 'ok', kind: 'Committed', commit: id, caller: 'dsh_s', tag: write.tag }, 'at, ms, outcome, kind, version, caller and tag')
+  assert.deepEqual(rendered, { v: 1, at: write.at, ms: write.ms, client: 'cli', argv: write.argv, outcome: 'ok', kind: 'Committed', commit: id, caller: 'dsh_s', tag: write.tag, writes: true }, 'at, ms, outcome, kind, version, caller, tag and the write mark')
   assert.equal(L.receiptLine(refused).outcome, 'Conflict')
   assert.equal(L.receiptLine({ id: 'old', sessionId: 's', operation: 'file.write', outcome: 'success', versions: [] }), undefined, 'older receipts without time give no line')
 })

@@ -1,13 +1,15 @@
 // The Logs page over the native call log: the default read asks for one page,
-// "Only writes" finds every write (wherever it is in the log) with a cursor
-// over the filtered set, "More" neither skips nor repeats, and one filtered
-// request never scans more than FILTER_BUDGET native pages (a partial scan says
-// so and carries on from a cursor instead of truncating or claiming empty).
+// and "Only writes" is LayerFS's own `home log --writes` (one native page, never
+// partial). A CLI without that option has "Only writes" filtered here by the
+// table's write class: it finds every write (wherever it is in the log) with a
+// cursor over the filtered set, "More" neither skips nor repeats, and one
+// filtered request never scans more than FILTER_BUDGET native pages (a partial
+// scan says so and carries on from a cursor instead of truncating or claiming empty).
 //   node --test test/logs-writes.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { FILTER_BUDGET, readCalls } from '../src/host/logs/source.ts'
-import { isWrite } from '../src/shared/logs.ts'
+import { writeRows, writesCall } from './write-class.mjs'
 
 const line = (at, argv, outcome = 'ok') => ({ v: 1, at, ms: 2, client: 'cli', argv, outcome, tag: 'dsh:-:x' })
 const read = (i) => line(i, i % 3 === 0 ? ['project', 'get', 'demo/app'] : ['branch', 'list', 'demo/app'])
@@ -15,21 +17,23 @@ const write = (i, argv = ['file', 'write', 'demo/app', 'main', `/f${i}`], outcom
 
 /**
  * A fake native home: `home.log --detail` pages over `lines` newest first,
- * applies its own filters, and counts the CLI calls the host makes.
+ * applies its own filters, and counts the CLI calls the host makes. Its table
+ * carries the write class; `writes: true` makes it a CLI with `--writes`.
  */
-function nativeHome(lines, { delay = 0 } = {}) {
+function nativeHome(lines, { delay = 0, writes = false } = {}) {
   let calls = 0
   const lfs = {
     nativeLogs: async () => true,
     discovery: async () => ({
-      calls: [{ family: 'home', call: 'log', options: ['call', 'client', 'tag', 'outcome', 'since', 'limit', 'cursor'].map((name) => ({ name })) }],
+      calls: [{ family: 'home', call: 'log', options: ['call', 'client', 'tag', 'outcome', 'since', 'limit', 'cursor', ...(writes ? ['writes'] : [])].map((name) => ({ name })) }, ...writeRows()],
     }),
     lfs: {
       home: {
-        log: async ({ limit = 100, cursor, call, client, tag, outcome, since } = {}) => {
+        log: async ({ limit = 100, cursor, call, client, tag, outcome, since, writes: only } = {}) => {
           calls++
           if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
           const filtered = lines.filter((entry) => {
+            if (only && !writesCall(entry.argv)) return false
             if (call && (call.includes('.') ? `${entry.argv[0]}.${entry.argv[1]}` !== call : entry.argv[0] !== call)) return false
             if (client && entry.client !== client) return false
             if (tag && (tag.endsWith(':') ? !entry.tag?.startsWith(tag) : entry.tag !== tag)) return false
@@ -65,7 +69,7 @@ function fixture(n) {
   return lines
 }
 
-const wanted = (lines) => lines.filter((entry) => isWrite(entry.argv)).map((entry) => entry.at).sort((a, b) => a - b)
+const wanted = (lines) => lines.filter((entry) => writesCall(entry.argv)).map((entry) => entry.at).sort((a, b) => a - b)
 
 test('the default read is one CLI page, and a refresh is one more (not a whole-log scan)', async () => {
   const { lfs, calls } = nativeHome(fixture(2168))
@@ -79,7 +83,29 @@ test('the default read is one CLI page, and a refresh is one more (not a whole-l
   assert.equal(calls(), 2, 'the event re-read asks for one page again, not the whole log')
 })
 
-test('Only writes returns the same set as isWrite, refusals included, over the filtered cursor', async () => {
+test('Only writes is LayerFS\'s --writes: one native page of the write class, refusals included, never partial', async () => {
+  const lines = fixture(12_000)
+  lines[lines.length - 1] = write(11_999, ['file', 'write', 'demo/app', 'main', 'the-last'])
+  const { lfs, calls } = nativeHome(lines, { writes: true })
+  const page = await readCalls(lfs, { limit: 100, writes: true })
+  assert.equal(calls(), 1, 'one home log --writes page')
+  assert.equal(page.partial, undefined)
+  assert.deepEqual(page.lines.map((entry) => entry.at), wanted(lines).slice(0, 100))
+  assert.ok(page.lines.every((entry) => entry.writes === true), 'each line carries its write mark')
+  const all = []
+  let cursor, rounds = 0
+  for (;;) {
+    const next = await readCalls(lfs, { limit: 100, writes: true, ...(cursor ? { cursor } : {}) })
+    all.push(...next.lines.map((entry) => entry.at))
+    assert.equal(next.partial, undefined)
+    if (!next.has_more) break
+    cursor = next.next
+    assert.ok(++rounds < 20)
+  }
+  assert.deepEqual(all, wanted(lines), 'More walks every write once, the last line of the log included')
+})
+
+test('a CLI without --writes: Only writes returns the write class, refusals included, over the filtered cursor', async () => {
   const lines = fixture(2168)
   const { lfs, calls } = nativeHome(lines)
   let page = await readCalls(lfs, { limit: 100, writes: true })

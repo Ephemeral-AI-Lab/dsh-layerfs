@@ -142,6 +142,8 @@ export interface CallForm {
   readonly progress?: boolean
   readonly quiet?: boolean
   readonly parts?: Readonly<Record<string, unknown>>
+  /** The call is of the write class: made to change state (calls.json v28 `writes`). */
+  readonly writes?: boolean
 }
 
 /** One `help --json` call table row. */

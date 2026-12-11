@@ -36,6 +36,8 @@ export interface CallLine {
   exit_code?: number
   /** `branch.merge`: whether it fast-forwarded. */
   fast_forward?: boolean
+  /** The call is of the write class (LayerFS `form.writes`); the host sets it from the pinned CLI's table. */
+  writes?: boolean
 }
 
 /** What a line means to a project session, when its tag or commit maps to one. */
@@ -76,8 +78,10 @@ export interface LogsListArgs {
   limit?: number
   /** `family` or `family.call`. */
   op?: string
-  /** `<store>/<project>`. */
+  /** A project search: case-insensitive substring of `<store>/<project>`; `<store>/` is the Store's calls. */
   project?: string
+  /** Calls that named this Store (`home log --store`: removed projects included). */
+  store?: string
   client?: CallClient
   /** Exact tag, or a prefix ending in `:`. */
   tag?: string
@@ -88,9 +92,12 @@ export interface LogsListArgs {
   outcome?: string
   /** Lines with `at >= since`. */
   since?: number
-  /** Hide read-only calls (see `isWrite`). */
+  /** Only calls of the write class (`home log --writes`), refusals included. */
   writes?: boolean
-  /** `false`: leave out the reads DSH makes for itself (see `isBackground`). */
+  /**
+   * `false`: leave out what DSH does for itself: every `dsh-admin` call
+   * (`home log --not-by dsh-admin`) and the session reads {@link isBackground} names.
+   */
   background?: false
 }
 
@@ -233,16 +240,33 @@ export function operationOf(argv: readonly string[]): string {
   return `${argv[0] ?? ''}.${(argv[1] ?? '').replaceAll('-', '_')}`
 }
 
-/** Read-only calls hidden by `writes` until LayerFS #659 Q1 adds a read/write bit. */
-const READ_CALLS = new Set(['list', 'get', 'status', 'changes', 'read', 'stat', 'diff', 'commits', 'blame', 'revision', 'images', 'search', 'glob', 'grep', 'log', 'platforms', 'show', 'tree', 'history', 'stats', 'info', 'check', 'capabilities', 'files', 'space', 'doctor', 'auths', 'verify'])
-/** Families that only read and have no call word (`layerfs doctor`, `layerfs help`). */
-const READ_FAMILIES = new Set(['logs', 'doctor', 'help'])
-export function isWrite(argv: readonly string[]): boolean {
-  const call = (argv[1] ?? '').replaceAll('-', '_')
-  // `doctor fix <id>` is the one doctor call that changes something: it removes a leftover
-  if (argv[0] === 'doctor' && call === 'fix') return true
-  if (READ_FAMILIES.has(argv[0] ?? '') || argv[0]?.startsWith('-')) return false
-  return !READ_CALLS.has(call) && !call.startsWith('get_') && !call.startsWith('list_')
+/**
+ * The write class: the calls LayerFS makes to change state, as `family.call`
+ * (the pinned CLI's `help --json` `form.writes`, calls.json v28 `writes`; the
+ * rest, `layerfs doctor` and `help` included, are reads). The host learns it
+ * at discovery ({@link setWriteClass}) and marks each line and receipt it hands
+ * out (`CallLine.writes`, `TraceOp.writes`), so the pages need no table.
+ */
+let writeCalls: ReadonlySet<string> = new Set()
+
+/** The calls of a `help --json` table whose `form.writes` is true. */
+export function writeClassOf(calls: readonly { family: string, call: string, form?: { writes?: boolean } }[]): ReadonlySet<string> {
+  return new Set(calls.filter((c) => c.form?.writes === true).map((c) => `${c.family}.${c.call}`))
+}
+
+/** Use this table's write class from now on (the host, once its CLI is discovered; tests). */
+export function setWriteClass(calls: readonly { family: string, call: string, form?: { writes?: boolean } }[] | ReadonlySet<string>): void {
+  writeCalls = calls instanceof Set ? calls : writeClassOf(calls as readonly { family: string, call: string, form?: { writes?: boolean } }[])
+}
+
+/** Whether a call (CLI words: family, call, …) is of the write class of the table in use. */
+export function writesCall(argv: readonly string[]): boolean {
+  return writeCalls.has(operationOf(argv))
+}
+
+/** Whether a line or receipt the host handed out is of the write class (its `writes` mark). */
+export function isWrite(call: { readonly writes?: boolean }): boolean {
+  return call.writes === true
 }
 
 /**
@@ -250,8 +274,8 @@ export function isWrite(argv: readonly string[]): boolean {
  * or a `dsh_<session>` read that is not the session agent's own (untagged, or
  * tagged `host.<kind>:`). Never a write or a refusal.
  */
-export function isBackground(line: Pick<CallLine, 'caller' | 'outcome' | 'argv' | 'tag'>): boolean {
-  if (line.outcome !== 'ok' || isWrite(line.argv)) return false
+export function isBackground(line: Pick<CallLine, 'caller' | 'outcome' | 'tag' | 'writes'>): boolean {
+  if (line.outcome !== 'ok' || isWrite(line)) return false
   if (line.caller === 'dsh-admin') return true
   return !!line.caller?.startsWith('dsh_') && (!line.tag || line.tag.startsWith('host.'))
 }

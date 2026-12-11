@@ -4,10 +4,12 @@ import {
   checkpointKey, drawLaneMarks, checkpointVersion, compactNumber, durationParts, filterTurns, flattenRows, focusTarget, laneItems, loadedRecords, mergeOlder, opCommand,
   opWrites, place, prettyArgs, rebaseOlder, recentTurns, recordMatches, selectionTurn, shownHostOp, thinLane, timeSpan, toolEntries,
 } from '../src/client/views/trajectory-model.ts'
+import { marked } from './write-class.mjs'
 
 const T0 = 1_700_000_000_000
 const version = (effect, id = `12${'a'.repeat(64)}`) => ({ kind: 'Commit', id, effect, branch: 'b1' })
-const op = (id, argv, at, versions = [], outcome = 'success') => ({ id, origin: 'tool', operation: `${argv[0]}.${argv[1]}`, argv, outcome, at, versions })
+/** A receipt as the host hands it out: with its write mark (LayerFS's write class). */
+const op = (id, argv, at, versions = [], outcome = 'success') => marked({ id, origin: 'tool', operation: `${argv[0]}.${argv[1]}`, argv, outcome, at, versions })
 
 const exec = op('o1', ['workspace', 'exec', 'ws', 'echo hi'], T0 + 2100)
 const commit = op('o2', ['workspace', 'commit', 'ws', '--message', 'm'], T0 + 2500, [version('created')])
@@ -57,7 +59,8 @@ test('opWrites: writes and version-naming calls; reads without versions are not'
   assert.equal(opWrites(commit), true)
   assert.equal(opWrites(status), false)
   assert.equal(opWrites({ ...status, versions: [version('referenced')] }), true)
-  assert.equal(opWrites({ id: 'x', origin: 'host', operation: 'branch.list', outcome: 'success', versions: [] }), false, 'without argv: from the operation')
+  assert.equal(opWrites({ id: 'x', origin: 'host', operation: 'branch.list', outcome: 'success', versions: [] }), false, 'no write mark: a read')
+  assert.equal(opWrites({ id: 'x', origin: 'host', operation: 'branch.fork', outcome: 'success', versions: [], writes: true }), true, 'the host\'s write mark, without argv')
   assert.equal(shownHostOp({ ...status, outcome: 'refusal', code: 'NotFound' }), true, 'a refused read is listed')
 })
 

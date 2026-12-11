@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isWrite, operationOf, type CallLine, type CallOutput } from '../../shared/logs.ts'
+import { operationOf, writesCall, type CallLine, type CallOutput } from '../../shared/logs.ts'
 import { makeReceipt, renderCall, savedFields } from './call-words.ts'
 import { RAW_DIR } from './call-output.ts'
 import { displayKind, RECEIPT_META_FIELD, receiptAggregateLines, versionEffect, type ReceiptMeta } from '../../shared/trajectory.ts'
@@ -361,7 +361,7 @@ export function historyOperation(operation: string): boolean {
 /** Whether a call only reads, from its argv when there is one, else from its operation name. */
 export function readOnlyOperation(operation: string, argv?: readonly string[]): boolean {
   const words = argv && argv.length >= 2 ? argv : operation.split('.')
-  return !isWrite(words)
+  return !writesCall(words)
 }
 
 /** Who produced a receipt: the agent's own command (a tagged call-log line) or the host process. */

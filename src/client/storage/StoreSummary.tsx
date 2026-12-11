@@ -173,9 +173,13 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
   )
 }
 
-/** The newest calls that wrote this Store, from the call log, in plain words. */
+/**
+ * The newest calls that wrote this Store, from the call log, in plain words:
+ * LayerFS's `home log --store S --writes` (removed projects' calls included),
+ * one native page per read, so the tab is never a partial scan.
+ */
 export function StoreActivity({ api, s, t, now, tick }: { api: LayerfsApi, s: StoreRow, t: StorageT, now: number, tick: number }): ReactNode {
-  const args = useMemo(() => ({ project: `${s.name}/`, writes: true, limit: ACTIVITY_PAGE }), [s.name])
+  const args = useMemo(() => ({ store: s.name, writes: true, limit: ACTIVITY_PAGE }), [s.name])
   const read = useQuery(() => api.op<LogsListAnswer>('logs.list', args), [api, args], { refresh: [tick], cache: `store-activity:${s.name}` })
   /** Pages read through "Show older", after the newest page (reset when the Store changes). */
   const [older, setOlder] = useState<{ store: string, pages: LogsListAnswer[] }>({ store: s.name, pages: [] })
