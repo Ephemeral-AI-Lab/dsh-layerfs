@@ -3,7 +3,7 @@
  * menu naming the project Files, History and Stats show. DSH's tab row has no
  * seam for content at its right end (`conversation.session.header.views.actions`
  * only adds rows to its More menu), so the picker sits in the Session title
- * row's utilities (`conversation.session.header.utilities`, views/index.tsx):
+ * row's actions right after the agent preset (`conversation.session.header.actions`, views/index.tsx):
  * one picker for the session, the LayerFS mark before the project's name
  * (owner 2026-12-11).
  *

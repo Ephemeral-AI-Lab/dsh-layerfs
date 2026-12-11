@@ -218,10 +218,11 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
     name: 'conversation.session.header.actions', id: 'dsh-layerfs.views-presence', order: 999,
     inject: (sessionId: string) => ({ sessionId: String(sessionId), report }),
   }, Presence)), 'dsh-layerfs: conversation views presence')
-  // The project picker in the Session title row (owner 2026-12-11: DSH's tab row has no seam,
-  // the title row's utilities are the nearest): one per session, on every tab.
-  ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
-    name: 'conversation.session.header.utilities', id: 'dsh-layerfs.project-picker', order: 10,
+  // The project picker in the Session title row, right after the agent preset ("Standard mode",
+  // order -10) and before subagents (10) and jobs (20) (owner 2026-12-11: DSH's tab row has no
+  // seam): one per session, on every tab. The row clips overflow; the picker's menu portals.
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+    name: 'conversation.session.header.actions', id: 'dsh-layerfs.project-picker', order: -5,
     inject: (sessionId: string) => ({ api, sessionId: String(sessionId), sessions: sessionsSource(ctx), t }),
   }, HeaderProjectPicker)), 'dsh-layerfs: project picker in the session title row')
   ctx.effect(() => {

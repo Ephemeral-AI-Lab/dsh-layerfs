@@ -132,7 +132,7 @@ export function ProjectHead({ ps, t, label, children }: { ps: ProjectSession, t:
 }
 
 /**
- * The project picker in the Session title row (`conversation.session.header.utilities`):
+ * The project picker in the Session title row beside the agent preset (`conversation.session.header.actions`):
  * one for the session, on every tab. It shares the active project with the tabs
  * (the per-root choice in session-projects.ts) and renders nothing while no project is bound.
  */

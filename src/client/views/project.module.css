@@ -22,10 +22,9 @@
 
 .anchor {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: min(320px, 60%);
-  margin-inline-start: auto;
+  max-width: 240px;
 }
 
 .button {
