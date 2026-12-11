@@ -1,0 +1,20 @@
+/* A sent `@<store>/<project>` reference in the transcript: the same inline
+   treatment as DSH's reference chips (primitives' user-text.module.css), with
+   the LayerFS mark in place of the file/session glyph. Display only. */
+.chip {
+  display: inline;
+  max-width: 100%;
+  margin: 0 2px;
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 500;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+  text-align: inherit;
+}
+
+.icon {
+  width: 1em;
+  height: 1em;
+  margin-right: 4px;
+  vertical-align: -0.125em;
+}

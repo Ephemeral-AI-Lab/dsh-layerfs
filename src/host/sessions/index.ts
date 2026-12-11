@@ -62,6 +62,7 @@ import { LayerfsRecords } from './record-store.ts'
 import { migrateToLayout3 } from './layout3.ts'
 import { migrateToLayout4 } from './layout4.ts'
 import { Broker } from '../layerfs/broker.ts'
+import { registerProjectReference, type MessageKit } from './project-reference.ts'
 
 /** Stored session logs kept parsed for the Trajectory (finished subagents' logs, which DSH has unloaded). */
 const STORED_LOGS = 16
@@ -376,6 +377,13 @@ export function apply(ctx: Context): void {
         interpolate: false,
         text: () => ctx.layerfs.agentCli() ? LAYERFS_NOTE : '',
       })
+    })
+
+    // `@` project references (§4): readable text plus one context message; binds nothing.
+    registerProjectReference(ctx, {
+      catalog: () => sessionRecords.catalogProjects(),
+      branches: async (key) => ((await ctx.layerfs.lfs.branch.list(key, { limit: 100 }))?.items ?? []).map((b: any) => String(b.branch ?? b.name)),
+      kit: () => import('@deepseek-ai/dsh-llm') as Promise<MessageKit>,
     })
 
     /** Stored logs read for sessions DSH has not loaded, by id, kept while the file's size and mtime hold. */
