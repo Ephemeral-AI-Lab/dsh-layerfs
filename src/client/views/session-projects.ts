@@ -117,24 +117,6 @@ export function projectHue(list: readonly SessionProject[] | undefined, project:
   return at < 0 ? null : at % 6
 }
 
-/** Stats' first level: this session over every bound project. */
-export interface SessionTotals {
-  /** Sum of the session's writes. */
-  saves: number
-  /** Projects with at least one Branch the session wrote. */
-  written: number
-  rows: { project: string, writes: number, branches: string[], unreachable?: string }[]
-}
-
-export function sessionTotals(list: readonly SessionProject[] | undefined): SessionTotals {
-  const bound = boundProjects(list)
-  return {
-    saves: bound.reduce((n, p) => n + p.writes, 0),
-    written: bound.filter((p) => p.branches.length > 0).length,
-    rows: bound.map((p) => ({ project: p.project, writes: p.writes, branches: [...p.branches], ...(p.unreachable ? { unreachable: p.unreachable } : {}) })),
-  }
-}
-
 /** The project a LayerFS call names, from its canonical CLI words (family, call, positionals, `--options`). */
 export function projectOfArgv(argv: readonly string[] | undefined): string | null {
   if (!argv || argv.length < 2) return null

@@ -22,7 +22,6 @@ await build({
       "export { mount, elements, text } from 'react'",
       "export * from './src/client/views/session-projects.ts'",
       "export { pickerEntries, ProjectPicker } from './src/client/views/ProjectPicker.tsx'",
-      "export { SessionTotalsPanel } from './src/client/views/StatsView.tsx'",
       "export { opProject } from './src/client/views/project-marks.tsx'",
       "export { checkpointTargets, checkpointEntries } from './src/client/views/trajectory-model.ts'",
       "export { CheckpointActions } from './src/client/views/TrajectoryInspector.tsx'",
@@ -135,20 +134,6 @@ test('the picker: a menu over the projects, the active one checked, Open project
 
 // ---------------------------------------------------------------- Stats
 
-test('Stats: this session over all projects: saves sum the writes, projects written count those with Branches', () => {
-  const totals = M.sessionTotals(LIST)
-  assert.equal(totals.saves, 5)
-  assert.equal(totals.written, 2)
-  assert.deepEqual(totals.rows.map((r) => [r.project, r.writes, r.branches]), [['lab/app', 4, ['dsh.a', 'dsh.a.r1']], ['lab/docs', 0, []], ['lab/site', 1, ['dsh.s']]], 'one row per bound project, mentioned left out')
-  const view = M.mount(M.SessionTotalsPanel, { list: LIST, t })
-  const els = M.elements(view.tree)
-  assert.equal(els.find((e) => 'data-session-saves' in (e.props ?? {})).props['data-session-saves'], 5)
-  assert.equal(els.find((e) => 'data-session-written' in (e.props ?? {})).props['data-session-written'], 2)
-  assert.deepEqual(els.filter((e) => 'data-session-project' in (e.props ?? {})).map((e) => e.props['data-session-project']), ['lab/app', 'lab/docs', 'lab/site'])
-  assert.match(M.text(view.tree), /machine docker is stopped/, 'an unreachable project says why')
-  assert.doesNotMatch(M.text(view.tree), /packed/i, 'no packed bytes')
-})
-
 // ---------------------------------------------------------------- tags on calls
 
 test('a LayerFS call names its project from its words', () => {
@@ -235,7 +220,7 @@ test('the checkpoint\'s buttons: one Fork/Restore pair per entry; each sends its
 })
 
 test('locale: every key the bind-by-use views use exists in en and zh', () => {
-  for (const key of ['pickerLabel', 'pickerPosition', 'pickerMentioned', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'statsSessionTitle', 'statsSaves', 'statsWritten', 'statsWrites', 'statsWritesOne', 'statsNoBranches', 'statsProjectTitle', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
+  for (const key of ['pickerLabel', 'pickerPosition', 'pickerMentioned', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'statsProjectTitle', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
     for (const lang of ['en', 'zh']) assert.ok(M.viewsLocales[lang][key], `${lang}.${key}`)
   }
 })

@@ -120,6 +120,8 @@ export function ProjectGate({ ps, t, children }: { ps: ProjectSession, t: Transl
  * is in the Session title row (HeaderProjectPicker below).
  */
 export function ProjectHead({ ps, t, label, children }: { ps: ProjectSession, t: Translate, label: string, children?: ReactNode }): ReactNode {
+  // Nothing but the phone's crumb (hidden on wider panes): no row, so no empty band and gap under DSH's tabs.
+  if (!children && ps.entry.state !== 'unknown') return <ViewCrumb label={label} t={t} />
   return (
     <div className={pcss.head}>
       <ViewCrumb label={label} t={t} />

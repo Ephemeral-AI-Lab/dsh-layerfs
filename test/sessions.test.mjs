@@ -251,14 +251,15 @@ test('Remove on a project row deletes its conversations by identity, live projec
   assert.deepEqual(await g.s.deleteConversationsOfProject('demo/app'), ['bound', 'reused', 'routed'], 'without an identity the address decides')
 })
 
-test('Delete on a conversation row deletes that project conversation only', async () => {
+test('Delete on a conversation row deletes that conversation only; any session can be deleted', async () => {
   const f = removeFixture()
   assert.deepEqual(await f.s.deleteConversation('renamed'), ['renamed'])
   assert.deepEqual(await f.s.deleteConversation('bound'), ['bound'])
   assert.deepEqual(f.deleted, ['renamed', 'bound'])
   assert.deepEqual(Object.keys(f.state().sessions).sort(), ['folder', 'other'])
-  await assert.rejects(f.s.deleteConversation('folder'), /not a LayerFS project conversation/, 'a DSH folder conversation is not ours to delete')
-  await assert.rejects(f.s.deleteConversation('nope'), /not a LayerFS project conversation/)
+  // owner 2026-12-11: sessions may be deleted freely, a DSH folder conversation included
+  assert.deepEqual(await f.s.deleteConversation('folder'), ['folder'])
+  assert.deepEqual(Object.keys(f.state().sessions).sort(), ['other'])
 })
 
 // ---------------------------------------------------------------- checkpoint receipts

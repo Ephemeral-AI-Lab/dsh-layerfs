@@ -482,8 +482,9 @@ test('conversation deletion: DSH archives the log, the owner and records go, a d
     assert.ok(readdirSync(join(f.dir, 'project-home', 'gone')).includes('binding.json'))
     const archived = []
     f.ctx.provide('workspaceRegistry', { archiveSession: async (id) => { archived.push(id) } })
-    assert.deepEqual((await f.p.deleteSessions(['gone', 'loaded', 'never-owned'])).sort(), ['gone', 'loaded'])
-    assert.deepEqual(archived.sort(), ['gone', 'loaded'], 'DSH has no session delete: each log is archived')
+    // any session can be deleted (owner 2026-12-11): one never owned is archived too, with no deletion record
+    assert.deepEqual((await f.p.deleteSessions(['gone', 'loaded', 'never-owned'])).sort(), ['gone', 'loaded', 'never-owned'])
+    assert.deepEqual(archived.sort(), ['gone', 'loaded', 'never-owned'], 'DSH has no session delete: each log is archived')
     assert.throws(() => readdirSync(join(f.dir, 'project-home', 'gone')), /ENOENT/, 'the records folder is removed')
     assert.equal(f.p.ownerOf('gone'), undefined)
     assert.deepEqual(f.p.ownedSessionIds(), [])

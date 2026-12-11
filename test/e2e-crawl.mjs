@@ -649,12 +649,11 @@ if (session) {
   for (const tab of ['Files', 'History', 'Stats']) {
     view('conversation', `session ${tab} picker open`, async () => { await openSession(tab); await openAndDismiss(picker(), 'menu') })
   }
-  view('conversation', 'session Stats two levels', async () => {
+  view('conversation', 'session Stats is the active project', async () => {
     await openSession('Stats')
-    await page.locator('[data-session-totals]').first().waitFor()
     await page.locator(`[data-project-stats="${sessionProject}"]`).first().waitFor()
-    const rows = await page.locator('[data-session-totals] [data-session-project]').count()
-    if (rows !== sessionProjects.length) report('fail', 'content', 'stats-session-rows', `Stats lists ${rows} project row(s) for a session bound to ${sessionProjects.length}`)
+    // the session-over-all-projects panel was dropped (owner 2026-12-11)
+    if (await page.locator('[data-session-totals]').count()) report('fail', 'content', 'stats-session-totals', 'Stats still shows the session-over-all-projects panel')
   })
   if (sessionProjects[1]) {
     // Switching on one tab switches Files, History and Stats together; the next view switches back.

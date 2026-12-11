@@ -110,7 +110,7 @@ keeps the pages; this changes what they read).
 | Workspaces | the session | hidden | every Workspace the session's callers mounted, grouped by machine and Sandbox; each row names its project and Branch |
 | Files | the active project | hidden | the project's tree on a Branch: the session's Branches first (newest written), then `main` |
 | History | the active project | hidden | Commits on the Branch, "by this session" on by default |
-| Stats | the session, then the active project | hidden | §3.3 |
+| Stats | the active project | hidden | §3.3 |
 
 Project tabs are hidden while nothing is bound, so a session that never uses
 LayerFS looks like stock DSH. They appear on the first binding call.
@@ -136,14 +136,10 @@ is bound:
 
 ### 3.3 Stats
 
-Two levels, because a session and a project are different questions:
-
-1. **This session, all projects:** saves, projects written, packed bytes added,
-   and the snapshots → new unique → packed funnel summed over every Branch the
-   session wrote; one row per project.
-2. **The active project:** today's page (share of the project's packed data,
-   `main`'s size, imports, publications, packed bytes over history,
-   **View Store usage**), titled with the project's name.
+The active project's page (share of the project's packed data, `main`'s size,
+imports, publications, packed bytes over history, **View Store usage**), titled
+with the project's name. A first level over every project the session wrote
+(saves, projects written, one row per project) was dropped (owner 2026-12-11).
 
 ## 4. Pointing a session at a project
 
