@@ -137,8 +137,8 @@ is bound:
 ### 3.3 Stats
 
 The active project's page (share of the project's packed data, `main`'s size,
-imports, publications, packed bytes over history, **View Store usage**), titled
-with the project's name. A first level over every project the session wrote
+imports, publications, packed bytes over history, **View Store usage**),
+untitled: the picker in the session header names the project. A first level over every project the session wrote
 (saves, projects written, one row per project) was dropped (owner 2026-12-11).
 
 ## 4. Pointing a session at a project

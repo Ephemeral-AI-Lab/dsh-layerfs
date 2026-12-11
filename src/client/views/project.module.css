@@ -125,12 +125,6 @@
   white-space: nowrap;
 }
 
-.panelTitle {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 /* A project tab's header row: the phone's crumb and controls on the left, the picker at the right. */
 .head {
   display: flex;

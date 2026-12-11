@@ -220,7 +220,7 @@ test('the checkpoint\'s buttons: one Fork/Restore pair per entry; each sends its
 })
 
 test('locale: every key the bind-by-use views use exists in en and zh', () => {
-  for (const key of ['pickerLabel', 'pickerPosition', 'pickerMentioned', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'statsProjectTitle', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
+  for (const key of ['pickerLabel', 'pickerPosition', 'pickerMentioned', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
     for (const lang of ['en', 'zh']) assert.ok(M.viewsLocales[lang][key], `${lang}.${key}`)
   }
 })
