@@ -111,6 +111,11 @@ function Field({ label, children }: { label: string, children: ReactNode }): Rea
   return <><dt className={css.fieldLabel}>{label}</dt><dd className={css.fieldValue}>{children}</dd></>
 }
 
+/** A Branch by its short name as History shows it (`Session ee46ee0`), whole on one line; the full name is the tip. */
+export function BranchName({ branch, t }: { branch: string, t: Translate }): ReactNode {
+  return <span className={css.branchName} title={branch} data-branch={branch}>{shortBranch(branch, t)}</span>
+}
+
 function Truncated({ detail, field, t }: { detail: TrajectoryDetail | undefined, field: 'args' | 'result' | 'text' | 'thinking' | 'header', t: Translate }): ReactNode {
   return detail?.truncated?.includes(field) ? <p className={css.note}>{t('trajTruncated')}</p> : null
 }
@@ -121,7 +126,7 @@ function VersionLine({ version, t, onOpen }: { version: TraceVersion, t: Transla
     <li className={css.versionLine}>
       <Version version={version} t={t} onOpen={onOpen} />
       <span className={css.muted}>{t(`trajEffect_${version.effect}`)}</span>
-      {version.branch ? <span className={css.muted}>{t('trajBranch')} {version.branch}</span> : null}
+      {version.branch ? <span className={css.muted}>{t('trajBranch')} <BranchName branch={version.branch} t={t} /></span> : null}
       {version.effect === 'created' && version.branch && onOpen
         ? <Button variant="ghost" size="sm" className={css.openHistory} onClick={() => onOpen(version)}>{t('trajOpenInHistory')}</Button>
         : null}
@@ -508,7 +513,7 @@ function CheckpointActions({ api, sessionId, checkpoint, turn, branch, t }: {
   )
 }
 
-function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs, api, turn, branch }: {
+export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs, api, turn, branch }: {
   checkpoint: TraceCheckpoint, tab: Tab, t: Translate, onOpen: OpenVersion, sessionId: string
   onOpenLogs?: ((tag: string) => void) | undefined
   api: LayerfsApi, turn: number, branch: string | null
@@ -522,7 +527,7 @@ function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs, api
       {checkpoint.error
         ? <Field label={t('trajStatus')}><span className={css.warnText}>{t('trajFailed', { code: checkpoint.error.code })} {checkpoint.error.message}</span></Field>
         : SAVES.has(checkpoint.kind) ? <Field label={t('trajStatus')}>{checkpoint.changed > 0 ? t('trajChanged', { n: checkpoint.changed }) : t('trajUnchanged')}</Field> : null}
-      {checkpoint.branch ? <Field label={t('trajBranch')}>{checkpoint.branch}</Field> : null}
+      {checkpoint.branch ? <Field label={t('trajBranch')}><BranchName branch={checkpoint.branch} t={t} /></Field> : null}
       {version ? <Field label={t('trajVersion')}><ul className={css.versionList}><VersionLine version={version} t={t} onOpen={onOpen} /></ul></Field> : null}
       {checkpoint.inherited ? <Field label={t('trajOrigin')}>{t('trajInherited')}</Field> : null}
       <dd className={css.fieldWide}><CheckpointActions api={api} sessionId={sessionId} checkpoint={checkpoint} turn={turn} branch={branch} t={t} /></dd>

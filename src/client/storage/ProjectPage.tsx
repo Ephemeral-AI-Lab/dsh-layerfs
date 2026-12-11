@@ -156,7 +156,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
           <ProjectHistory api={api} project={project} t={tt} tick={tick}
             onOpenFile={(branch, path, pin) => { setOpen((o) => ({ branch, path, pin, n: o.n + 1 })); setTab('files') }} />
         ) : tab === 'workspaces' ? (
-          <ProjectSandboxes key={project} api={api} t={t} share={map} project={project} tick={tick} onDialog={onDialog} />
+          <ProjectSandboxes key={project} api={api} t={t} share={map} project={project} tick={tick} />
         ) : (
           <ProjectStorage key={project} api={api} t={t} project={project} tick={tick} onOpenStore={onOpenStore} />
         )}

@@ -152,7 +152,7 @@
 }
 
 /* Fixed content widths (plus 24px padding); the command takes the rest. */
-.wTime { width: 88px; }
+.wTime { width: 112px; }
 .wClient { width: 60px; }
 .wOutcome { width: 120px; }
 .wMs { width: 64px; }
@@ -1011,3 +1011,6 @@ div.detailModal {
   font-size: 14px;
   line-height: 20px;
 }
+
+/* An empty list's actions: Show background, Load older calls */
+.emptyActions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; }

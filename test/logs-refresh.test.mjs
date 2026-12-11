@@ -80,7 +80,7 @@ function fakeHost(log) {
       if (args.op) lines = lines.filter((l) => l.argv[0] === args.op)
       if (typeof args.since === 'number') lines = lines.filter((l) => l.at >= args.since)
       const limit = args.limit ?? 100
-      return { lines: lines.slice(0, limit), has_more: lines.length > limit, skipped: 0, source: 'layerfs' }
+      return { lines: lines.slice(0, limit), has_more: lines.length > limit, ...(lines.length > limit ? { next: 'older' } : {}), skipped: 0, source: 'layerfs' }
     },
     onEvent(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set())
@@ -246,4 +246,58 @@ test('host: a filtered scan with a local since stops at the first older line', a
   assert.equal(cliCalls, 1, `one page, not FILTER_BUDGET (${FILTER_BUDGET})`)
   assert.equal(answer.has_more, false)
   assert.ok(!answer.partial, 'the since search reached its end')
+})
+
+test('a page of only hidden background reads says so, with Show background and Load older, not a bare table', async () => {
+  const bg = () => ({ ...readLine(), caller: 'dsh-admin', tag: undefined })
+  const log = [writeLine(), ...Array.from({ length: M.PAGE + 50 }, bg)]
+  const { view } = await mountPage(log)
+  assert.equal(rows(view.tree).length, 0)
+  assert.equal(find(view.tree, (p) => p.title === 'emptyBackground').length, 1, 'the empty state names the background reads')
+  assert.equal(find(view.tree, (p) => p.children === 'showBackground' && typeof p.onClick === 'function').length, 1)
+  assert.equal(find(view.tree, (p) => p.children === 'more' && typeof p.onClick === 'function').length, 1, 'Load older calls is offered')
+  assert.equal(find(view.tree, (p) => p.role === 'table').length, 0, 'no header-only table')
+})
+
+test('one caller\'s calls are read with background reads left out by the host', () => {
+  const f = { ...M.DEFAULT_FILTERS, by: 'dsh_10686abd_' }
+  assert.equal(M.argsOf(f).background, false)
+  assert.equal(M.scansLog(f), true, 'a host-filtered read refreshes as a scan')
+  assert.equal(M.argsOf({ ...f, background: true }).background, undefined, 'Show background reads them all')
+  assert.equal(M.argsOf(M.DEFAULT_FILTERS).background, undefined, 'the whole log hides background on the page')
+  assert.equal(M.listState({ shown: 0, hidden: true, hasMore: true }), 'onlyBackground')
+  assert.equal(M.listState({ shown: 0, hidden: false, hasMore: true }), 'notYet')
+  assert.equal(M.listState({ shown: 0, hidden: false, hasMore: false }), 'empty')
+  assert.equal(M.listState({ shown: 3, hidden: true, hasMore: true }), 'rows')
+})
+
+test('host: a session\'s own calls under thousands of newer screen refreshes are found (by + background: false)', async () => {
+  const at0 = 5_000_000
+  // newest first: 3000 untagged session reads, then 5 tool calls, then more reads
+  const lines = [
+    ...Array.from({ length: 3000 }, (_, i) => ({ at: at0 - i, argv: ['workspace', 'status', 's:w'], caller: 'dsh_10686abd' })),
+    ...Array.from({ length: 5 }, (_, i) => ({ at: at0 - 3000 - i, argv: ['workspace', 'exec', 's:w', 'ls'], caller: 'dsh_10686abd', tag: `call_${i}:r${i}` })),
+    ...Array.from({ length: 50 }, (_, i) => ({ at: at0 - 4000 - i, argv: ['file', 'read', 'a/b', 'main', '/x'], caller: 'dsh-admin' })),
+  ]
+  const lfs = {
+    discovery: async () => ({ calls: [{ family: 'home', call: 'log', options: ['by', 'limit', 'cursor'].map((name) => ({ name })) }] }),
+    lfs: {
+      home: {
+        log: async ({ limit, cursor, by }) => {
+          const mine = lines.filter((l) => !by || l.caller.startsWith(by) || l.caller === by.slice(0, -1))
+          const start = cursor ? Number(cursor) : 0
+          const page = mine.slice(start, start + Math.min(limit, 456))
+          const next = start + page.length < mine.length ? String(start + page.length) : undefined
+          return {
+            items: page.map((l) => ({ logged_at: new Date(l.at).toISOString(), duration_ms: 1, client: 'cli', argv: l.argv, outcome: 'ok', caller: l.caller, ...(l.tag ? { tag: l.tag } : {}) })),
+            ...(next ? { next_cursor: next } : {}),
+          }
+        },
+      },
+    },
+  }
+  const page = await readCalls(lfs, { by: 'dsh_10686abd_', background: false, limit: M.PAGE })
+  assert.deepEqual(page.lines.map((l) => l.tag), ['call_0:r0', 'call_1:r1', 'call_2:r2', 'call_3:r3', 'call_4:r4'])
+  assert.equal(page.hidden, true, 'the answer says background reads were left out')
+  assert.equal(page.has_more, false)
 })

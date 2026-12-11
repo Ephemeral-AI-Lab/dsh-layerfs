@@ -204,7 +204,7 @@ function NewProjectDialog({ api, t, store, onClose, done }: { api: LayerfsApi, t
 /**
  * Move or Push a SQLite Store (Store page design, 2026-12-11): three numbered
  * steps. 1 Free the Store: every Sandbox holding it, each with its Workspaces
- * of the Store's projects and Close Sandbox… (the Sandbox delete dialog, which
+ * of the Store's projects and Delete Sandbox… (the Sandbox delete dialog, which
  * commits or discards a Workspace's changes first). 2 Choose where it goes:
  * one card per machine, a card that cannot take it says why. 3 What happens.
  * Steps 2 and 3 stay dim until the step before is done; the machines are read

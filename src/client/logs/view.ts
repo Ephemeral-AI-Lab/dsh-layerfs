@@ -14,7 +14,7 @@
  *   subagents and /btw; `dsh_<root>` covers its subagents) for the rail.
  * - **Families.** Operations cluster by family (`workspace`, `branch`, …).
  */
-import { isWrite, operationOf, parseDshCaller, type LabeledLine } from '../../shared/logs.ts'
+import { isBackground, isWrite, operationOf, parseDshCaller, type LabeledLine } from '../../shared/logs.ts'
 
 /** Who a caller is, for the rail's groups (in this order). */
 export type Who = 'agent' | 'session' | 'person' | 'other' | 'background'
@@ -54,11 +54,7 @@ export function whoOf(caller: string | undefined): Who {
 }
 
 /** A read DSH made for itself (see the module comment). */
-export function isBackground(line: Pick<LabeledLine, 'caller' | 'outcome' | 'argv' | 'tag'>): boolean {
-  if (line.outcome !== 'ok' || isWrite(line.argv)) return false
-  if (line.caller === 'dsh-admin') return true
-  return !!line.caller?.startsWith('dsh_') && (!line.tag || line.tag.startsWith('host.'))
-}
+export { isBackground }
 
 /** The caller a call is filed under on the rail and in bursts. */
 export function callerRoot(caller: string | undefined): string {
@@ -111,6 +107,20 @@ export function railOf(lines: readonly LabeledLine[]): CallerEntry[] {
     byRoot.set(root, entry)
   }
   return [...byRoot.values()].sort((a, b) => WHO_ORDER.indexOf(a.who) - WHO_ORDER.indexOf(b.who) || b.last - a.last)
+}
+
+/**
+ * The rail while one caller is chosen: the other entries keep the counts of the
+ * last read without a caller, and the chosen one counts the calls loaded for it
+ * now (each Load older adds to it), so it matches the table.
+ */
+export function railWith(rail: readonly CallerEntry[], loaded: readonly LabeledLine[], root: string | undefined): CallerEntry[] {
+  if (!root) return [...rail]
+  const fresh = railOf(loaded.filter((line) => line.caller && callerRoot(line.caller) === root))[0]
+  const kept = rail.find((entry) => entry.root === root)
+  const entry: CallerEntry = fresh ? { ...fresh, ...(fresh.title || !kept?.title ? {} : { title: kept.title }) } : { root, who: whoOf(root), calls: 0, writes: 0, last: kept?.last ?? 0, ...(kept?.title ? { title: kept.title } : {}) }
+  const others = rail.filter((e) => e.root !== root)
+  return [...others, entry].sort((a, b) => WHO_ORDER.indexOf(a.who) - WHO_ORDER.indexOf(b.who) || b.last - a.last)
 }
 
 /** Families in a fixed order (the ones agents use most first); others follow by name. */

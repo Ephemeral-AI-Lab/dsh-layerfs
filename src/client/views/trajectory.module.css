@@ -1461,3 +1461,6 @@
 :where(.pre) :where(code, pre, kbd, samp) {
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
+
+/* A Branch's short name: one line, never broken inside the id (its full name is the tip) */
+.branchName { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

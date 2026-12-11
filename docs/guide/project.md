@@ -3,66 +3,72 @@
 > **Where:** `LayerFS › Home › Stores › <store> › <project>` · **Opens from:** a project's name on Home › Projects or on a Store's Projects tab, Jump to, a Store card · **Source:** see the end
 
 One LayerFS project: its saved files on every Branch, the history of every Branch as one
-tree, the Sandboxes and calls working on it, the DSH sessions that belong to it and how
-many bytes it takes in its Store. Come here to read what a project holds, follow how it
-changed, or start a session in it.
+tree, the Workspaces that mount it right now (and what ran in them), and how many bytes it
+takes in its Store. Come here to read what a project holds, follow how it changed, or work
+in one of its Workspaces.
 
 ![Project page, numbered](img/project-overview.png)
 
-| # | Component | What it is |
-|---|---|---|
-| 1 | Nav bar | [Components › Nav bar](components.md#nav-bar): the path `Home › Stores › <store> › <project>`, Jump to, Refresh, Add |
-| 2 | Tab bar | **Files** · **History** · **Sandboxes** · **Sessions** · **Stats**; the page opens on Files |
-| 3 | **Refresh project** | reads the shown tab again in the background, keeping what is on screen |
-| 4 | **⋯** (`<project> actions`) | the project's menu: **Delete project…** ([menu](img/project-menu.png)) |
-| 5 | Tab body | the chosen tab; Files and History fill the page |
+| # | Component | What it is | LayerFS call |
+|---|---|---|---|
+| 1 | Nav bar | [Components › Nav bar](components.md#nav-bar): the path `Home › Stores › <store> › <project>`, Jump to, Add | — |
+| 2 | Tab bar | **Files** · **History** · **Workspaces** · **Stats**; the page opens on Files | — |
+| 3 | Project line | the Store's mark and name (a button: opens the Store, tip **Open `<store>`**), the size of main's files (tip *Raw size of the files on main*; `+` while it is not fully counted) and **`<n>` commits** (**1 commit**, **No commits**) | the same count the Stats tab reads (`project stats`, `commit list`; read) |
+| 4 | **Refresh project** | reads the shown tab and the project line again in the background, keeping what is on screen | the shown tab's reads |
+| 5 | **⋯** (`<project> actions`) | the project's menu: **Delete project** ([menu](img/project-menu.png)) | — |
+| 6 | Tab body | the chosen tab; Files, History and Workspaces fill the page | — |
 
 ## Layout
 
 No header card: the project's name is the last crumb of the nav bar. Under it one tab bar
-carries the five tabs on the left and the page's two actions (**Refresh project**, **⋯**)
-on the right; on a phone the tabs scroll sideways and the actions take the next line. The
-body is the chosen tab. Files and History are the shared file views, the same views a
-project session shows as its conversation tabs (see [Components › File
-views](components.md#file-views) and [History views](components.md#history-views)); this
-page explains them in full.
+carries the four tabs on the left and the project line with the page's two actions
+(**Refresh project**, **⋯**) on the right; on a phone the tabs scroll sideways and the
+project line with the actions takes the next line. The body is the chosen tab. Files and
+History are the shared file views, the same views a project conversation shows as its
+tabs (see [Components › File views](components.md#file-views) and [History
+views](components.md#history-views)); this page explains them in full. Workspaces is the
+same list and pane as a conversation's [Workspaces tab](conversation.md#workspaces), for
+the whole project.
 
-![Project on a phone: the tab strip scrolls and the actions take the next line](img/project-phone.png)
+![Project on a phone: the tab strip scrolls and the project line takes the next line](img/project-phone.png)
 
 The tab is not remembered: opening the page again starts on Files. The History tab keeps
 its zoom, selection and last read per project while DSH stays open, so coming back draws
-the last tree at once and rereads behind it.
+the last tree at once and rereads behind it. A Commit to this project (from a Workspace,
+a session or another client) refreshes the project line by itself.
 
 ## Files
 
 ![Files tab, numbered](img/project-files.png)
 
 The project's saved files, read-only, at the newest save of one Branch (or at a saved id
-you opened from History). Files are read from LayerFS, never from a Sandbox: what an
+you opened from History). Files are read from LayerFS, never from a Workspace: what an
 agent has not committed yet is not here.
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Branch picker ([open](img/project-branch-picker.png)) | the Branch shown; `main` under **Published**, the rest under **Branches**, each with its head's short id | pick a Branch → the tree starts over at that Branch's head, the open files close their reads and reopen there | `branch list`, `branch get main` (read; the Branch list is kept a few seconds on the host) | session Branches read **Session `<id>`**; the plugin's own bookkeeping Branches (`dsh.project.*`, `dsh.session.*`) are never listed |
+| 1 | Branch picker ([open](img/project-branch-picker.png)) | the Branch shown; `main` under **Published**, the rest under **Branches**, each with its head's id | pick a Branch → the tree starts over at that Branch's head, the open files close their reads and reopen there | `branch list`, `branch get main` (read; the Branch list is kept a few seconds on the host) | session Branches read **Session `<id>`**; the plugin's own bookkeeping Branches (`dsh.project.*`, `dsh.session.*`) are never listed |
 | | | | **Load more branches** (under the picker, past 100 Branches) → the next page joins the picker | `branch list` (read) | |
-| 2 | Saved line | **Saved `<id>`**: the exact saved version the tree and files are read at | **Show latest** (after **Open at this commit**) → back to the Branch's head | — (view state) | |
+| 2 | Saved line | **Saved `<id>`** (tip *Latest saved version*): the exact saved version the tree and files are read at | **Show latest** (after **Open at this commit**) → back to the Branch's head | — (view state) | |
 | 3 | **Find in opened folders** | a filter over the entries already read | type → rows that match stay; **Escape** clears it | — (filters what is on screen; folders are not read for it) | **No file in the opened folders matches.** |
-| 4 | Folder tree | folders first, then files, by name; folders are read as you open them | click a folder → it opens (read once, then kept); click a file → it opens as a tab | `file list` at the saved id (read; 1000 entries a page) | **Reading…**, **Empty folder**, **This folder could not be read**; **Show more entries** reads the next page. Keyboard: arrows, Home/End, type-ahead, Enter |
-| 5 | Open files | one tab per open file; README opens by itself on a first visit | click a tab → shows it; **×** (`Close <path>`) → closes it | — | **Read-only files** while none is open |
+| 4 | Folder tree | folders first, then files, by name; folders are read as you open them | click a folder → it opens (read once, then kept); click a file → it opens as a tab | `file list` at the saved id (read; 1000 entries a page) | **Reading**, **Empty folder**, **This folder could not be read**; **Show more entries** reads the next page. Keyboard: arrows, Home/End, type-ahead, Enter |
+| 5 | Open files | one tab per open file; README opens by itself on a first visit | click a tab → shows it; **×** (`Close <path>`) → closes it | — | while none is open: **Read-only files** in the strip and **Open a file from the tree** below it |
 | 6 | **Code · Blame · History** | the file view; the choice stays as you switch files | switch → the same file in that view (below) | see each view | |
-| 7 | Code | the file, line-numbered and highlighted (DSH's code block: **Wrap lines**, **Copy**) | **Show more lines** → the next 1000 lines | `file stat`, `file read` (read; 1000 lines a window) | **Showing lines 1–N.**, **Binary file · `<size>`**, **This path is absent at the selected saved version.**, **A long line was clipped.** |
+| 7 | Code | the file, line-numbered and highlighted, under its language and path (DSH's code block: **Wrap lines**, **Copy**) | **Show more lines** → the next 1000 lines | `file stat`, `file read` (read; 1000 lines a window) | **Showing lines 1–N.**, **Binary file · `<size>`**, **This path is absent at the selected saved version.**, **A long line was clipped.** |
 
 **Blame** shows who last wrote each line:
 
 ![Blame view](img/project-blame.png)
 
 Lines that one saved version wrote form a group, labelled once with that version's
-message, short id and age; the newest version on screen has a coloured edge, and a
-version saved on another Branch says **from `<branch>`**. Selecting a group switches to
-**History** with that version selected (`See what <id> changed in this file`).
-**Show more lines** reads the next 1000. A blame LayerFS could only partly work out says
+message, id, author (the session or subagent that saved it, by its title) and age; the
+newest version on screen has a coloured edge, and a version saved on another Branch says
+**from `<branch>`**. Selecting a group switches to **History** with that version selected
+(`See what <id> changed in this file`). **Show more lines** reads the next 1000; while
+it reads: **Reading who wrote each line**. A blame LayerFS could only partly work out says
 **Part of this answer is approximate**. Calls: `file read` and `file blame` for the same
-window, `file history` for the versions' times, and `commit get` once per owner to name the Branch it was saved on (**from** *branch* when not this one) (all reads).
+window, `file history` for the versions' times, and `commit get` once per owner to name
+the Branch it was saved on (all reads).
 
 **History** (the file's) lists the saved versions that changed this file:
 
@@ -70,7 +76,7 @@ window, `file history` for the versions' times, and `commit get` once per owner 
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Version list | newest first: message, short id, the Branch the version was saved on (when not this one), age; **Added** / **Removed** tags | click → its change on the right: removed lines `-`, added `+`, kept lines plain | `file history` (read; 50 a page), and with **Include other branches** `file history --traversal branch` plus `commit get` once per version saved elsewhere, to name its Branch (read) | **Load earlier versions**; **The search stopped early, so earlier versions may be missing.** |
+| 1 | Version list | newest first: message (**Layer on main** for a publication), id, author, the Branch the version was saved on (when not this one), age; **Added** / **Removed** tags | click → its change on the right, headed `<from id> → <to id>`: removed lines `-`, added `+`, kept lines plain | `file history` (read; 50 a page), and with **Include other branches** `file history --traversal provenance` plus `commit get` once per version saved elsewhere, to name its Branch (read) | **Reading versions of this file**; **Load earlier versions**; **The search stopped early, so earlier versions may be missing.** |
 | 2 | **Include other branches** | on: versions saved before a fork or merged in from other Branches too | toggle → the list is read again | `file history` with or without provenance (read) | **No saved versions of this file** |
 | 3 | **Compare with: …** | the left side of the diff, **Previous version** by default | pick another listed version → the diff is between those two | `commit diff --path --with patch` (read) | **This version added the file.**, **No content changes**, **Only metadata changed**, **Binary comparison · …** |
 
@@ -78,34 +84,34 @@ window, `file history` for the versions' times, and `commit get` once per owner 
 
 ![History tab, numbered](img/project-history.png)
 
-The whole saved history of the project as one tree: main's Layers along the middle,
-every other Branch on its own lane above or below, one leaf per checkpoint in the order
-it was saved. It answers "what happened on this project, on which Branch, and what
+The whole saved history of the project as one tree: main's Layers along the bottom in the
+accent colour, every other Branch on its own lane above, one leaf per checkpoint in the
+order it was saved. It answers "what happened on this project, on which Branch, and what
 reached main".
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | History tree | the time axis (`#n · time`), main's Layers (`L1`, `L3`…), Branch lanes in one colour per family, leaves (checkpoints), rings (merges), dashed lines (publishes to main), a hollow Branch tag (never reached main: the Branch keeps its colour) | hover → a tip (Branch, `#n`, time, id, message); click a leaf or Layer → selects it and opens its details; drag → pan; scroll → zoom; arrow keys walk the selected Branch, **+** **−** **0** zoom | `branch list`, then `commit list` per Branch (read, below) | a selected Branch and its ancestry stay lit, the rest dims |
-| 2 | Branch name tag | the Branch's name at its newest save | click → opens that Branch: its newest save selected (an empty Branch through its fork point); while **Compare with…** waits, it completes the pick at that Branch's newest save | `commit list` if not read yet (read) | |
-| 3 | Zoom controls | **Zoom out**, `<n> in view`, **Zoom in**, **Whole run** | zoom the axis only (lanes keep their height); **Whole run** fits everything | — (view state) | |
+| 1 | History tree | the time axis (`#n · time`), main's Layers (`L1`, `L2`…), Branch lanes (main and the selected Branch in the accent colour, every other family of Branches in one of three greys), leaves (checkpoints), rings (merges), dashed lines (publishes to main), a hollow Branch tag (never reached main) | hover → a tip (Branch, `#n`, time, id, message); click a leaf or Layer → selects it and opens its details; drag → pan; scroll → zoom; arrow keys walk the selected Branch, **+** **−** **0** zoom | `branch list`, then `commit list` per Branch (read, below) | a selected Branch and its ancestry stay lit, the rest dims |
+| 2 | Branch name tag | the Branch's name at its newest save | click → opens that Branch: its newest save selected (an empty Branch through its fork point); while **Compare with** waits, it completes the pick at that Branch's newest save | `commit list` if not read yet (read) | |
+| 3 | Zoom controls (`Zoom history`) | **Zoom out**, `<n> in view`, **Zoom in**, **Whole run** | zoom the axis only (lanes keep their height); **Whole run** fits everything | — (view state) | |
 | 4 | **Compare** | compares two versions | → [Compare versions](#modals-opened-here) with main on the left and the selected version (or another Branch) on the right | `commit diff` (read) | disabled with no Branches |
-| 5 | Branches (`<n> Branches, main included`) | the Branch count | → the Branch finder (below) | — | `<n>+` while more pages are unread |
+| 5 | Branches (`<n> Branches, main included`) | the Branch count beside a Branch mark | → the Branch finder (below) | — | `<n>+` while more pages are unread |
 | 6 | **Refresh** | | reads the Branch list and every Branch whose head moved again | `branch list`, `commit list` (read) | a spinner while a read runs |
-| 7 | Legend | **`<b>` Branches · `<c>` checkpoints · `<l>` Layers** (singular for one), then **Layer on main**, **Checkpoint**, **Merge**, **Publish**, **Never reached main** | — | — | while loading: **Loading checkpoints… `<n>` so far** or **`<n>` of `<total>`** |
+| 7 | Legend (`History legend`) | **`<b>` Branches · `<c>` checkpoints · `<l>` Layers** (singular for one), then **Layer on main**, **Checkpoint**, **Merge**, **Publish**, **Never reached main** | — | — | while loading: **Loading checkpoints · `<n>` so far** or **Loading checkpoints · `<n>` of `<total>`** |
 
 **How it loads.** The tree is drawn progressively, most useful first, and never empties
 on a refresh:
 
-![History while it loads](img/project-history-loading.png)
+![History on a first visit, while it loads and draws](img/project-history-loading.png)
 
-1. **Reading history…** while the Branch list is read (`branch list`, 100 a page).
+1. **Reading history** while the Branch list is read (`branch list`, 100 a page).
 2. The lanes come from the Branch list at once; main's and the opened Branch's first
    pages of Commits are read first, the other Branches four at a time (`commit list`,
    20 a page). A Branch whose head has not moved keeps the pages it already has.
 3. Every Branch is then read to its fork point in the background, one Branch at a time
    and only while the page is visible (`commit list`, wide pages). The tree waits until
    that is done (or at most 8 seconds), then grows in whole from left to right; the
-   count reads **Loading checkpoints… `<n>` so far** meanwhile, and **Stop** holds the
+   count reads **Loading checkpoints · `<n>` so far** meanwhile, and **Stop** holds the
    read where it is.
 4. Past 20,000 checkpoints the background read stops by itself; **Load all** (tip:
    *Checkpoints load in the background, newest first. Load all reads the rest of every
@@ -119,81 +125,63 @@ count per head, so a refresh reads only what is new.
 
 Zoomed in, each checkpoint is a leaf on its Branch's line; the axis labels every step.
 
-**Commit details.** Selecting a leaf, a Layer or a Branch tag opens a floating card:
+**Commit details.** Selecting a leaf, a Layer or a Branch tag opens a card on the right;
+the selected Branch's lane turns to the accent colour:
 
 ![Commit details, numbered](img/project-commit.png)
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | Details card | **Checkpoint**, **Layer on main**, **Merge** or **Branch head**; the message; **Branch**, **ID** (with copy), **When**; **Base layer**, **Source branch**, **Source commit**, **Merge parent** when they apply; **Never reached main** | **×** (**Close commit details**) → closes it | `commit get` (read) | **Earlier parent is not loaded: `<id>`** |
-| 2 | **Changed paths** | each path with **Added**, **Removed** or **Modified** | click a path → the Files tab opens that file at this commit | `commit diff` against its parent, paths only (read; 100 a page) | **Reading changed paths…**, **This commit changed no paths.**, **Initial import.**, **Load more changes** |
+| 1 | Details card (`Commit details`) | **Checkpoint**, **Layer on main**, **Merge** or **Branch head**; the message; **Branch**, **ID** (with copy; **Forked from** for a Branch with nothing saved yet), **Author** (the session or subagent by its title, else the caller), **When**; **Never reached main**; **Base layer**, **Source branch**, **Source commit**, **Merge parent** when they apply | **×** (**Close commit details**) or **Escape** → closes it | `commit get` (read) | **Earlier parent is not loaded: `<id>`** |
+| 2 | **Changed paths** | each path with **Added**, **Removed** or **Modified** | click a path → the Files tab opens that file at this commit | `commit diff` against its parent, paths only (read; 100 a page) | **Reading changed paths**, **This commit changed no paths.**, **Initial import.**, **Load more changes** |
 | 3 | **View diff** | | → [Changes in `<id>`](#modals-opened-here) | `commit diff --path --with patch` per path (read) | |
-| 4 | **Compare with…** | | a bar asks **Select another version or a Branch in the graph to compare with `<id>`.**; click a leaf or Layer in the tree, or a Branch name tag (its newest save) → [Compare versions](#modals-opened-here); **Cancel** ends it | — until the second side is picked | |
+| 4 | **Compare with** | | a bar asks **Select another version or a Branch in the graph to compare with `<id>`.**; click a leaf or Layer in the tree, or a Branch name tag (its newest save) → [Compare versions](#modals-opened-here); **Cancel** ends it | — until the second side is picked | |
+| 5 | **Export latest `<branch>`** (at a Branch's head) or **Export this version** | copies the files of that version to a new folder on this computer | press → the card shows the export form: **Folder** (**Choose**, or type an absolute path), **Export**; then the progress (**Reading the version**, **Copying files** `<done> / <total>`, **Finishing**) with **Stop**, and **Exported · `<n>` files · `<size>`** | `project stats` for the size, then `project export --branch --at` (read; writes only the new folder) | **Stopped. No files were left behind.**; **Almost done, so it can no longer be stopped.** |
 
-![Compare with… waiting for its second side](img/project-compare-pick.png)
+![Compare with waiting for its second side](img/project-compare-pick.png)
 
 **Branch finder.** The Branches button opens a search over every Branch:
 
 ![Branch finder](img/project-branch-finder.png)
 
-Type in **Find a branch…** to filter; click a Branch to open it in the tree (its newest
+Type in **Find a branch** to filter; click a Branch to open it in the tree (its newest
 save selected). A Branch that others were forked from shows a chevron and its number of
-children: click it to fold that **Branch family** (its descendants leave the tree, except
-the selected Branch's own line) or to unfold it again. **Load more branches** reads the
-next 100. Folding is view state (no call); opening an unread Branch reads its first page
-(`commit list`).
+children: click it to fold that family (`Collapse the <name> family`: its descendants
+leave the tree, except the selected Branch's own line) or to unfold it again. **Load
+more branches** reads the next 100. Folding is view state (no call); opening an unread
+Branch reads its first page (`commit list`).
 
-## Sandboxes
+## Workspaces
 
-![Sandboxes tab](img/project-sandboxes.png)
+![Workspaces tab, numbered](img/project-workspaces.png)
 
-What mounts this project right now and what ran there: the conversation
-[Workspaces tab](conversation.md#workspaces) for the whole project. On the left, **This
-computer** (direct host mounts) and each Sandbox with the project's Workspaces in it; on
-the right, the chosen Workspace's commands from every conversation (and its subagents)
-and the calls made outside conversations (**This plugin** for this host's own calls,
-**Other clients**). There is no replay. A Sandbox that belongs to one conversation carries
-a small quiet **Session** tag (hover: *This Sandbox belongs to one conversation and is
-removed when it closes.*). See [Components › Sandbox list](components.md#sandbox-list) for
-the list on Home and machine pages.
-
-| Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|
-| Note line | **The newest `<n>` calls…; older ones are on the Logs page** when more calls than shown exist | — | — (the plugin's call log, host only) | **Restart DeepSeek Harness to see this project's calls here.** on an older host |
-| Place | **This computer** or a Sandbox: machine mark, machine, the state word of the machine pages (**Lost**, **Broken**…) when not ready | **Close** (a Sandbox only) → the [Confirm dialog](components.md#confirm-dialog) **Close Sandbox `<name>`?** (with **Force close**) → closed, list reread | list: `sandbox list --project` (read), each Sandbox's Workspaces: `sandbox get` (read, kept by the host); Close: `sandbox remove` | **Close** disabled while closing or gone |
-| Workspace row | name, Branch, who is running what now or who ran commands there | Click → its commands on the right | — | **No commands yet** |
-| Workspace pane | the Sandbox page's own pane for the chosen Workspace: **Commit**, **⋯** (Copy path, Open on Sandbox page / machine page), **✕** (unmounts at once, discarding uncommitted changes); **Terminal** (every command since the mount, by who ran it; type your own, **Cancel** a running one), **Changes**, **Files** | type a command → it runs in the Workspace folder; **Commit** → the Commit dialog | `workspace exec`, `workspace commit`, `workspace unmount` (write) | **Nothing mounts `<project>` now**, with **Mount a Workspace** |
-| **+** / **Mount a Workspace** | mount a Workspace of this project | Press → **Mount a Workspace**: **Where it runs** (a Sandbox on the machine that holds the project's Store, or **New Sandbox…**; a chat's own Sandbox is not offered), then the Mount form with the project fixed → mounted and chosen | `sandbox create` for a new Sandbox; `workspace mount` (write) | **Waiting for *name* to start…** while a new Sandbox starts |
-
-The list is read again on **Refresh project**, after a Close, every 15 seconds while the
-page is visible, and when a new call creates, removes, mounts or unmounts something. The
-calls are reread at most every 3 seconds while new log lines arrive and the page is visible.
-
-## Sessions
-
-![Sessions tab, numbered](img/project-sessions.png)
-
-The DSH sessions that belong to this project: conversations whose files live in this
-project's Branches. A session belongs to the project it was started in; it is not tied to
-a Sandbox.
+What mounts this project right now, and what ran there: the conversation [Workspaces
+tab](conversation.md#workspaces) for the whole project. On the left every place that
+mounts it, **This computer** (direct host mounts) and each Sandbox, with the project's
+Workspaces under it; on the right the chosen Workspace in the same pane a machine's
+[Workspaces tab](machine.md#workspaces) shows (see [Sandbox](sandbox.md#workspaces)):
+its terminal with the commands every conversation (and its subagents) and other clients
+ran there, its changes and its files. There is no replay.
 
 | # | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|---|
-| 1 | **New session** | | starts a DSH session placed in this project (in the selected local folder, else the managed Scratch folder) and opens it; its Workspace is mounted on its first step | `project get` (read) at press; the session store is synced in the background | disabled while another press runs; absent while the Store is broken |
-| 2 | Sessions table | **Session** (title or **Untitled session**), **State** (**Not started**, **Active**, or the host's word such as `stored`; the sidebar's session rows also use **Starting**, **Interrupted**, **Stored elsewhere** and **Unavailable**), **Checkpoints** (one per turn that changed files), **Updated** | — | `branch list` of the stored-session Branches, and `project export` of an archive whose head moved (read) | **No sessions on this project yet** with **New session**; **Could not read the sessions** with **Retry** |
-| 3 | **Open** | | opens the conversation; a session stored only in LayerFS (another machine's, or after a reset) is imported first | none for a local session; `project export` of its archive (read) to import one | spinner while it opens |
+| 1 | Workspace list (**Workspaces** *n*) | how many Workspaces mount the project; with two or more, **Single** / **Split** (tip *Show up to 4 Workspaces side by side: choose them in the list*) | **Split** → choose up to four Workspaces in the list, each in its own pane | `sandbox list --project` (read), then `sandbox get` for each Sandbox (read, kept by the host) | **Nothing mounts `<project>` now**, with **Mount a Workspace** |
+| 2 | **+** (`Mount a Workspace`) | mount a Workspace of this project | → [Mount a Workspace](#modals-opened-here) | `sandbox create` for a new Sandbox; `workspace mount` (write) | |
+| 3 | Place | **This computer** or a Sandbox: machine mark, name (a session's own Sandbox by its chat's title, with a small **Session** tag: *This Sandbox belongs to one conversation and is removed when it closes.*), **Ready** or the state word of the machine pages (**Lost**, **Broken**…); its **⋯** (`More for <sandbox>`, shown on hover) holds **Delete Sandbox…** | **Delete Sandbox…** → the [Delete Sandbox dialog](sandbox.md#delete-sandbox) **Delete Sandbox `<name>`?** → deleted, list reread | Delete: `sandbox remove` | **⋯** off while the Sandbox is being removed or gone |
+| | Workspace row | name, Branch (a session Branch by its chat's title), **`<n>` changed** while it has uncommitted changes, and when it last ran something | click → it opens on the right | — | **Not mounted now** |
+| 4 | Workspace pane | name and Branch; **`<n>` changed** (→ Changes) and **Commit** once there are changes (tip *Commit `<n>` changed files to the Branch*) | **Commit** → the Commit dialog | `workspace commit` (write) | Commit off with *The Sandbox can’t be reached, so nothing can be committed.* |
+| 5 | **⋯** (`More for <workspace>`, [menu](img/project-workspace-menu.png)) | **Copy path**, **Open on machine page**, **Unmount…** | **Unmount…** → **Unmount `<name>`?**, listing what is lost (uncommitted changes, a waiting merge, a running command, another user's mount), then **Unmount** or **Discard and unmount** | `workspace unmount` (write) | |
+| 6 | **Terminal** · **Changes** · **Files** | the commands run there since the mount, oldest first (who ran each: a conversation, **You**, **Other clients**), with **All** / **Agents** / **Mine** once agents ran commands; the uncommitted changes (with a count); the Workspace's files | click a tab → that view; **Run again** and **Copy** on a command | `logs.project` (the plugin's call log, host only); `workspace status`, `workspace changes` (read) | **Output not kept for this call.**, **No output.** |
+| 7 | Command box | the Workspace folder and a prompt; **Idle** or the running command under it, the Workspace's path on the right | type a command and press Enter → it runs in the Workspace folder; **Keyboard shortcuts** shows the keys | `workspace exec` (write) | |
 
-The table is local first: it lists this DSH's sessions and adds the ones found in the
-project's session store. A session archived in DSH leaves the list until it is
-unarchived.
+When more calls exist than the newest 500 shown, a note says **The newest `<n>` calls on
+this project and its sandboxes; older ones are on the Logs page**; an older host says
+**Restart DeepSeek Harness to see this project’s calls here.**
 
-A session row's state word says whether it can run right now. **Stored elsewhere** means
-the conversation is only in the project's Store: **Open** imports it. **Unavailable** means
-the project cannot run: the reason under the row says why, and **Open** is refused (start
-the machine from the sidebar's project row, which carries **Start {machine}**).
-**Starting**, **Active** and **Not started** are the host's own states; a state with no word
-stays hidden. Conversations that never started — opened but never given a message — are not
-listed; the [sidebar](entry-points.md#workspaces-switch) explains how the host prunes them.
+The list is read again on **Refresh project**, after a Sandbox is deleted, every 15 seconds while the
+page is visible, and when a new call creates, removes, mounts or unmounts something. The
+calls are reread at most every 3 seconds while new log lines arrive and the page is
+visible.
 
 ## Stats
 
@@ -203,36 +191,41 @@ How many bytes this project takes in its Store, counted from each save's own cou
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Headline | packed bytes, **packed by this project · `<n>` saves · `<r>`× smaller than its snapshots** | — | (from the counts below) | **packed so far · …** while counting |
-| **From this project's snapshots to packed bytes** | **Saved snapshots** (every save's tree, raw) → **New unique** (content first written here) → **Packed** (incl. metadata packs), with the **dedupe** and **compression** ratios | **Replay** → plays the flow again | — | |
-| **Share of Store `<store>`** | a bar: this project's packed bytes and %, the rest of the Store; **Store file `<size>`** | **View Store usage** → the Store page | `store get` with stats (read) | **The Store's totals are unavailable.** |
-| Facts | **main, latest** (bytes, files, directories), **Saves** (merges, Branches with saves), **Publications to main** | — | `project stats` (read) | **main's tree could not be read** |
-| **Packed bytes over history** | a line from the first save to now | — | — | **No saves on this project's branches yet.** |
-| **What each save added** | the newest 30 saves as bars (save or merge), **average**, **largest** | hover a bar → its Branch, message, time and bytes | — | |
-| Footer | **Counted from each save's own counters · updated `<ago>`** | **Recount** → counts every save again | `branch list`, `commit list` per Branch (read) | **Counting…** with a progress bar: **Branch `<b>` of `<n>` · `<s>` saves read** |
+| **From this project’s snapshots to packed bytes** | **Saved snapshots** (every save's tree, raw) → **New unique** (content first written here) → **Packed** (incl. metadata packs), with the **dedupe** and **compression** ratios between them | — | (from the counts below) | **no repeated content** when nothing deduplicated |
+| **Share of `<store>`’s packed data** | the Store's packed total, a bar of this project's share, then **`<project>`’s saves `<bytes>` · `<pct>`%** and the rest (**`<project>`’s Init and publications, `<n>` other projects `<bytes>`**) | **View Store usage** → the Store page's Usage tab | `store get` with stats (read) | **The Store’s totals are unavailable.** |
+| Facts | **main, latest** (bytes; tip: files and directories), **Saves** (tip: merges, Branches with saves), **Imported by Init** (raw), **Publications to main** (tip: raw bytes) | — | `project stats` (read) | **main’s tree could not be read** |
+| **Packed bytes over history** | a line from the **first save** to now, **`<bytes>` after `<n>` saves** | — | — | **No saves on this project’s branches yet.** |
+| **What each save added** | the newest 30 saves as bars (**save** or **merge**), **average**, **largest** | hover a bar → its Branch, message, time and **`<bytes>` packed** | — | |
+| Footer | **Counted from each save’s own counters · updated `<ago>`** | **Recount** → counts every save again | `branch list`, `commit list --detail` per Branch (read) | **Counting** while a count runs, with a progress bar above: **Counting this project’s saves for the first time** (or **Counting new saves**), **Branch `<b>` of `<n>` · `<s>` saves read** |
 
 The first visit counts the whole history on the host and the page polls every 1.5 s,
 drawing the totals so far. Later visits count only the saves added since, from the
-host's kept ledger. A project with no saves yet shows **No saves yet**: what Init
-imported belongs to the Store, not to a save.
+host's kept ledger. A project with no saves yet shows **No saves yet** with its main,
+Init, publications and Store size facts: what Init imported belongs to the Store, not to
+a save.
 
 ## Variants
 
 - **Files and History on a broken Store.** When the project's Store is broken (a
-  PostgreSQL Store with no saved password, a Store blocked by a broken machine), those two
-  tabs show the Store's word (for example **Broken · no password saved** or **Blocked ·
-  `<machine>` broken**), LayerFS's sentence as its tip, and its one fix (see [Fix
-  buttons](components.md#fix-buttons)) instead of failed reads. Sessions shows the same
-  word and hides **New session** and **Open** until it is fixed.
-- **SQLite or PostgreSQL, the host machine or another machine.** The page is the same; the reads go to
-  wherever the Store lives, so a Store on a stopped machine fails its reads until the
-  machine runs (see [Needs you notices](components.md#needs-you-notices)).
+  PostgreSQL Store whose connection needs changing, a Store blocked by a broken machine),
+  those two tabs show the Store's word (for example **Broken · connection needs changing**
+  or **Blocked · `<machine>` broken**), LayerFS's sentence as its tip, and its one fix
+  (see [Fix buttons](components.md#fix-buttons)) instead of failed reads.
+- **SQLite or PostgreSQL, the host machine or another machine.** The page is the same; the
+  reads go to wherever the Store lives, so a Store on a stopped machine fails its reads
+  until the machine runs (see [Needs-you notices](components.md#needs-you-notices)).
 - **Session Branches.** A project with sessions has Branches named `dsh.<id>`; the views
   show them as **Session `<id>`** (and **Session `<id>` · restore `<n>`** after a
   restore). The plugin's identity and archive Branches are hidden everywhere.
-- **The same views in a conversation.** A project session's
-  [Files](conversation.md#files) and [History](conversation.md#history) tabs are these
-  views, opened on the session's Branch.
+- <a id="sessions"></a>**Sessions.** The page has no Sessions tab: a conversation in this
+  project starts from the [New Session project
+  control](entry-points.md#new-session-project-control), and the sessions that worked
+  here show by their titles as the authors of their saves (Blame, file History, Commit
+  details) and as the callers in the Workspaces terminal.
+- **The same views in a conversation.** A project conversation's
+  [Files](conversation.md#files), [History](conversation.md#history) and
+  [Workspaces](conversation.md#workspaces) tabs are these views, opened on the session's
+  Branch.
 
 ## Modals opened here
 
@@ -243,54 +236,66 @@ Dialogs](components.md#dialogs)).
 
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
-| [Confirm dialog](components.md#confirm-dialog) **Delete `<project>`?** | **⋯ › Delete project…** | *The project and all its history are deleted from its Store. This cannot be undone.* Type the name, then **Delete**; the page closes and its Store opens | `project delete` | none |
-| **Changes in `<id>`** | **View diff** in commit details | the commit's changed paths on the left, the selected path's diff on the right; **Open at this commit** opens the file in Files at that commit | `commit get`, `commit diff` (paths), `commit diff --path --with patch` (read) | — |
-| **Compare versions** | **Compare** in the dock, or **Compare with…** then a point in the tree | **From** and **To** each a Branch picker at a saved id (`@ <id>`, **Show latest** to go back to its head); **Swap**; the files that differ (`<n> files changed`), the selected file's diff, **Open at this commit**. (**Only owner changes**, files whose unchanged lines changed owner, shows only when LayerFS reports line owners across a diff; 2.0 does not, so it is hidden) | `commit diff` under `/` (read; 100 a page, **Load more changes**), then `commit diff --path --with patch` per file (read) | — |
-| Confirm dialog **Close Sandbox `<name>`?** | **Close** on a Sandbox card (Sandboxes tab) | unmounts its Workspaces and removes it; **Force close** also stops running commands | `sandbox remove` | none |
+| [Confirm dialog](components.md#confirm-dialog) **Delete `<project>`?** | **⋯ › Delete project** | *The project and all its history are deleted from its Store. This cannot be undone.* Type the name (**Type `<project>` to confirm**), then **Delete**; the page closes and its Store opens | `project delete` | none |
+| **Changes in `<id>`** | **View diff** in commit details | the commit's changed paths on the left (**`<n>` changed**), the selected path's diff on the right; **Open at this commit** opens the file in Files at that commit | `commit get`, `commit diff` (paths), `commit diff --path --with patch` (read) | — |
+| **Compare versions** | **Compare** in the dock, or **Compare with** then a point in the tree | **From** and **To** each a Branch picker at a saved id (`@ <id>`, **Show latest** to go back to its head); **Swap**; **Changed paths** with **`<n>` files changed** (or **Both sides have the same files**), the selected file's diff, **Open at this commit**. (**Only owner changes**, files whose unchanged lines changed owner, shows only when LayerFS reports line owners across a diff; 2.0 does not, so it is hidden) | `commit diff` under `/` (read; 100 a page, **Load more changes**), then `commit diff --path --with patch` per file (read) | — |
+| **Mount a Workspace** | **+** on the Workspaces tab, or **Mount a Workspace** when nothing mounts the project | the project fixed at the top; **Sandbox**: the Sandboxes on the machines the project can run on (the Store's machine for SQLite, the attached machines for PostgreSQL; a conversation's own Sandbox is not offered), or **New Sandbox…**; once a running Sandbox is chosen, the Mount form follows (Branch, or fork a new one); **Cancel**, **Mount** (off with **Choose where it runs first**) | `sandbox create` for a new Sandbox; `workspace mount` (write) | **Unmount…** in the Workspace's ⋯ |
+| [Delete Sandbox dialog](sandbox.md#delete-sandbox) **Delete Sandbox `<name>`?** | **⋯ › Delete Sandbox…** on a Sandbox (Workspaces tab) | the same dialog as the Store and machine pages: what **Will be lost** (uncommitted changes per Workspace, running commands) or **No uncommitted changes; nothing will be lost**, what is **Not affected** (committed work, still on its Branches) and **Frees *size* of disk space**; **Type `<name>` to confirm** only when something would be lost; **Also unmount Workspaces and stop running commands** when a command runs; **Delete** | `sandbox remove` (`--force` with the box ticked) | none |
+| **Unmount `<name>`?** | **⋯ › Unmount…** in the Workspace pane | lists what is lost, then **Unmount** (**Discard and unmount** when it has uncommitted changes) | `workspace unmount` | none |
 
 ![Delete project](img/project-delete-confirm.png)
 
-![Changes in a commit](img/project-diff.png)
+![Changes in a commit, numbered](img/project-diff.png)
 
 ![Compare versions, numbered](img/project-compare.png)
+
+![Mount a Workspace](img/project-mount.png)
 
 ## States and signals
 
 - **Saved `<id>` · Show latest**: you are reading an older saved version (opened from
   History); the tree and files are frozen there until you go back.
 - A dimmed lane in History: not on the selected Branch's line. A hollow Branch tag:
-  **Never reached main** (the lane keeps its colour). A short dashed stub before a Branch's first leaf: its earlier
+  **Never reached main**. A short dashed stub before a Branch's first leaf: its earlier
   checkpoints are still loading (**Earlier checkpoints are still loading** in its tip).
-- **Loading checkpoints…** with **Stop**: the background read of every Branch; Stop
+  A Branch with nothing saved since its fork shows **Started from `<branch>` · `<id>`**
+  with **No changes since the fork.**
+- **Loading checkpoints · …** with **Stop**: the background read of every Branch; Stop
   holds it, **Load all** resumes it.
 - A red line with **Retry** at the top of History: a Branch could not be read; the rest
-  of the tree stays.
+  of the tree stays. **Couldn’t read project history** with **Retry** when nothing could.
 - **Could not read `<what>`** with **Retry** (or a fix): a read was refused; its tip has
   LayerFS's words and code.
+- **`<n>` changed** on a Workspace row or pane: uncommitted changes; **Merge waiting**: a
+  merge waits to be committed.
 - Muted counts and links pass WCAG AA in both themes, and a Branch tag's label picks the
   light or dark ink that reads on its lane colour (see [Components › Text
   contrast](components.md#text-contrast)).
 
 ## Where next
 
-- [Store](store.md): the project's Store (the **<store>** crumb, **View Store usage**).
+- [Store](store.md): the project's Store (the **<store>** crumb, the project line's Store
+  button, **View Store usage**).
 - [Home › Projects](home.md#projects): every project of this home.
-- [Sandbox](sandbox.md) and [Machine](machine.md): a Sandbox from the map.
-- A session from **Sessions › Open** opens in DSH's conversation view.
+- [Machine › Workspaces](machine.md#workspaces) and [Sandbox](sandbox.md): a Workspace's
+  machine (**Open on machine page**).
+- [Entry points › New Session project control](entry-points.md#new-session-project-control):
+  start a conversation in this project.
 - [Logs](logs.md): every call these reads made, tagged with their session.
 
 ## Source
 
-- `src/client/storage/ProjectPage.tsx` (page, tabs, Sessions, Stats wrapper),
-  `ProjectSandboxes.tsx`, `ProjectStorage.tsx`, `StoragePage.tsx` (where it is mounted),
-  `ProjectTable.tsx` (the project rows that open it), `locale.ts`
+- `src/client/storage/ProjectPage.tsx` (page, tabs, project line, delete),
+  `ProjectSandboxes.tsx` (Workspaces tab), `ProjectStorage.tsx` (Stats), `StoragePage.tsx`
+  (where it is mounted), `ProjectTable.tsx` (the project rows that open it), `locale.ts`
 - `src/client/files/ProjectFiles.tsx`, `BranchPicker.tsx`, `FileTree.tsx`,
   `FileViewer.tsx`, `WindowedText.tsx`, `FileBlame.tsx`, `FileHistory.tsx`,
   `ProjectHistory.tsx`, `HistoryGraph.tsx`, `CommitDiff.tsx`, `BranchCompare.tsx`,
-  `api.ts`, `locale.ts`
-- `src/client/views/SandboxView.tsx` (the Workspaces view: what mounts the project, and the commands)
+  `api.ts`, `locale.ts`; `src/client/exports/Export.tsx` (Export in commit details)
+- `src/client/views/SandboxView.tsx` (the Workspaces list),
+  `src/client/machines/WorkspacePane.tsx`, `TerminalPane.tsx` (the Workspace pane),
+  `MountForProject.tsx` (Mount a Workspace)
 - `src/host/routes/projects.ts` (`history`, `branches`, `listDir`, `file`, `fileQuery`,
-  `projectStorage`, `sandboxes`, `closeSandbox`, `remove`), `project-storage.ts`,
-  `src/host/sessions/index.ts` (`sessions.list`, `sessions.open`, `sessions.choose`),
+  `sandboxes`, `closeSandbox`, `remove`), `project-storage.ts`, `project-exports.ts`,
   `src/host/logs/index.ts` (`logs.project`)
 - Shots: `tools/guide/shots/project.mjs`

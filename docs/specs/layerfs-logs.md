@@ -189,6 +189,15 @@ receipts (§5a); no lines means "reset on this machine", not an error.
     §5 join (sidecars read once per session per page), and `source: 'receipt'`
     for a line rebuilt from an imported receipt (§5a).
   - `logs.reset {}` → `{removed}`.
+- A project search (`project`, a case-insensitive substring; `<store>/` is a
+  Store) is read per matching project with LayerFS's own `home log --project`
+  (each line keeps LayerFS's `project`), merged newest first, so other
+  projects' calls never use up the scan budget (Store page Activity, 2026-12-11).
+  It is filtered on the host over the whole log only when `project list`
+  fails or more than 16 projects match. `home log` has no Store or prefix
+  filter and no read/write bit: the Store's projects are listed, and `writes`
+  stays a host filter. A filtered answer cut short by its page budget sets
+  `partial`; no view reads it as "no calls".
 - `writes` filters on the client until #659 Q1 is answered: it hides lines
   whose op is in a fixed read list (`*.list`, `*.get`, `*.status`,
   `file.read`, `file.stat`, `commit.diff`, …).

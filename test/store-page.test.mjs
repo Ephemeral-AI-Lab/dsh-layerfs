@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-store-page-'))
 after(() => rmSync(out, { recursive: true, force: true }))
-await build({ absWorkingDir: root, stdin: { contents: "export * from './src/client/storage/store-page.ts'", resolveDir: root, loader: 'ts' }, outfile: join(out, 'page.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning' })
+await build({ absWorkingDir: root, stdin: { contents: "export * from './src/client/storage/store-page.ts'\nexport { locales as storageLocales } from './src/client/storage/locale.ts'", resolveDir: root, loader: 'ts' }, outfile: join(out, 'page.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'warning' })
 const P = await import(pathToFileURL(join(out, 'page.mjs')).href)
 
 const project = (name, over = {}) => ({ name, created: 1000, totals: null, last: null, files: null, partial: false, building: null, error: null, ...over })
@@ -150,4 +150,53 @@ test('a refused Store read: an older-format Store is outdated with LayerFS’s s
   assert.equal(P.storeUnread({ code: 'Failed', message: `Store open: ${pg}` }).message, pg)
   assert.deepEqual(P.storeUnread({ code: 'Busy', message: 'held', fix: 'layerfs store doctor s' }), { outdated: false, message: 'held', fix: 'layerfs store doctor s' })
   assert.equal(P.storeUnread(undefined), null)
+})
+
+test('Activity: a page cut short by its scan budget never reads as "no calls yet"', async () => {
+  const { storeActivityView } = await import('../src/client/storage/store-page.ts')
+  const write = (at) => ({ at, argv: ['branch', 'fork', 'tutorial/tiny-site', 'main', 'b'], outcome: 'ok' })
+  // the scan stopped before a match: there may be older ones
+  assert.deepEqual(storeActivityView([{ lines: [], next: 'c1', has_more: true, partial: true }]), { lines: [], older: 'c1', empty: 'notRecent' })
+  // the scan reached the end: the Store has none
+  assert.deepEqual(storeActivityView([{ lines: [], has_more: false }]), { lines: [], empty: 'none' })
+  // nothing read yet
+  assert.deepEqual(storeActivityView([]), { lines: [] })
+  // Show older appends; a line read twice (a refresh moved the window) shows once, newest first
+  const view = storeActivityView([{ lines: [write(30), write(20)], next: 'c1', has_more: true }, { lines: [write(20), write(10)], has_more: false }])
+  assert.deepEqual(view.lines.map((l) => l.at), [30, 20, 10])
+  assert.equal(view.older, undefined)
+  assert.equal(view.empty, undefined)
+})
+
+/** The storage locale's words, as the page's `t` says them. */
+const say = (lang) => (key, vars = {}) => (P.storageLocales[lang][key] ?? P.storageLocales.en[key]).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`)
+
+test('the Store head never says 0 for History it has not counted (stores-act: "0 commits · 1 project · 0 Branches")', () => {
+  const t = say('en')
+  // the Init and 25 forks with no Commit of their own: the ledger counts the Init and lists every Branch
+  const forks = project('site', { totals: { ...totals(0, 0), commits: 1, branches: 26 } })
+  assert.deepEqual(P.historyWords(P.storeHistory([forks]), 1, t), { text: '1 commit · 1 project · 26 Branches', tip: null, state: 'counted' })
+  // the ledger's read failed before anything was counted: "—" with LayerFS's refusal, never 0
+  const refused = project('site', { partial: true, error: { code: 'Busy', message: 'the Store is busy' } })
+  const unknown = P.historyWords(P.storeHistory([refused]), 1, t)
+  assert.equal(unknown.text, '— commits · 1 project · — Branches')
+  assert.equal(unknown.state, 'unknown')
+  assert.match(unknown.tip, /LayerFS gives no Commit or Branch count/)
+  assert.match(unknown.tip, /\(the Store is busy\)$/)
+  assert.doesNotMatch(unknown.text, /\b0\b/)
+  // a first read still running: counting, polled, never "0 commits"
+  const first = project('site', { partial: true, building: { branches: 0, branchesTotal: 0, saves: 0 } })
+  const counting = P.historyWords(P.storeHistory([first]), 1, t)
+  assert.equal(counting.text, 'counting commits… · 1 project · — Branches')
+  assert.equal(counting.state, 'counting')
+  // part way: the Branches are listed, the Commits counted so far
+  const part = project('site', { partial: true, building: { branches: 3, branchesTotal: 25, saves: 40 }, totals: { ...totals(40, 0), commits: 40, branches: 26 } })
+  assert.equal(P.historyWords(P.storeHistory([part, forks]), 2, t).text, '41 commits so far · 2 projects · 52 Branches')
+  // one project not counted makes the Store's sum unknown, not the other project's figure alone
+  assert.equal(P.storeHistory([forks, refused]).commits.state, 'unknown')
+  // before the projects answered: only the Store record's project count; an empty Store counts 0 for real
+  assert.deepEqual(P.historyWords(P.storeHistory(undefined), 1, t), { text: '1 project', tip: null, state: null })
+  assert.equal(P.historyWords(P.storeHistory([]), 0, t).text, '0 commits · 0 projects · 0 Branches')
+  // the Chinese copy has every word
+  assert.equal(P.historyWords(P.storeHistory([refused]), 1, say('zh')).text, '— 次提交 · 1 个项目 · — 个 Branch')
 })

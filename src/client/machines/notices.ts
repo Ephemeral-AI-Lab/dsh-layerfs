@@ -52,7 +52,7 @@ export function inUseNow(error: unknown, present: readonly string[]): { names: s
   return { names, cleared: named.length > 0 && names.length === 0 }
 }
 
-/** "Close its N Sandboxes first", by count. */
+/** "Delete its N Sandboxes first", by count. */
 export const closeFirstKey = (n: number): MachinesKey => (n === 1 ? 'inUseCloseOne' : 'inUseClose')
 
 /**

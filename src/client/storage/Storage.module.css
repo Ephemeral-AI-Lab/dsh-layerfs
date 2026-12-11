@@ -1589,7 +1589,8 @@
   .spRow > .spOpen, .spRow > .spLast { grid-column: 1 / -1; order: 1; padding-left: 32px; }
   .spOpen:empty { display: none; }
 }
-.stEmpty { margin: 0; padding: 24px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
+.stEmpty { display: flex; align-items: center; gap: 12px; margin: 0; padding: 24px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
+.stMore { padding: 12px 24px; }
 .stList { margin: 0; padding: 0; list-style: none; }
 .stRow { display: flex; align-items: center; gap: 12px; padding: 12px 24px; font-size: 14px; }
 .stRowMain { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }

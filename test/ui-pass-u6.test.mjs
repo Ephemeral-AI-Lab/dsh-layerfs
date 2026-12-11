@@ -101,8 +101,8 @@ test('FAIL 5: a stop refused InUse names the Sandboxes from its sandboxes field,
   assert.equal(N.inUseSandboxes({ code: 'Busy', message, detail: { sandboxes: ['x'] } }), null)
   assert.equal(N.inUseSandboxes({ code: 'InUse', message: 'store s holds project p', detail: null }), null, 'not about Sandboxes: the plain refusal')
   const en = M.machineLocales.en
-  assert.equal(fill(en[N.closeFirstKey(2)], { n: 2 }), 'Close its 2 Sandboxes first')
-  assert.equal(en[N.closeFirstKey(1)], 'Close its Sandbox first')
+  assert.equal(fill(en[N.closeFirstKey(2)], { n: 2 }), 'Delete its 2 Sandboxes first')
+  assert.equal(en[N.closeFirstKey(1)], 'Delete its Sandbox first')
   const page = src('src/client/machines/MachineDetail.tsx')
   assert.match(page, /title=\{refusalOf\(error\)\.message\}/, 'LayerFS\'s message is the tip, no code prefix')
   assert.match(page, /onClick=\{\(\) => setTab\('sandboxes'\)\}>\{t\('inUseOpenSandboxes'\)\}/, 'one action: the Sandboxes tab')

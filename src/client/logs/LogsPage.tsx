@@ -22,14 +22,13 @@ import {
 } from '../../shared/logs.ts'
 import { ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
-import { argsOf, DEFAULT_FILTERS, emptyAction, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
+import { argsOf, DEFAULT_FILTERS, emptyAction, listState, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
 import { shortId } from '../files/format.ts'
-import { clockTime, dateTime } from '../ui/locale-sync.ts'
-import { absoluteTime, commandParts, duration, kindWords } from './format.ts'
+import { absoluteTime, commandParts, duration, kindWords, rowTime } from './format.ts'
 import type { LogsT } from './locale.ts'
 import { openLogs, onLogsRequest, peekLogsRequest, takeLogsRequest, type LogsRequest } from './request.ts'
-import { familiesOf, isBackground, railOf, rootOfFilter, shortCaller, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
+import { familiesOf, isBackground, railOf, railWith, rootOfFilter, shortCaller, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
 import { CallerId, CallerRail, FamilyChips } from './WorkView.tsx'
 import { parseDshCaller } from '../../shared/logs.ts'
 import { compactSessionId } from '../../shared/session-branch.ts'
@@ -49,6 +48,8 @@ interface Loaded {
   hasMore: boolean
   /** The filtered scan stopped at its page budget; `hasMore` is "not proven empty", not a match. */
   partial: boolean
+  /** The host left background reads out of these lines (`background: false`). */
+  hidden: boolean
   skipped: number
   source: LogsListAnswer['source']
   /** Pages appended through More; a background reload keeps them. */
@@ -85,8 +86,9 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const [loading, setLoading] = useState(true)
   usePageReading(loading)
   const [more, setMore] = useState(false)
-  /** Background reads (`view.ts`) are hidden unless shown, then greyed. */
-  const [showBackground, setShowBackground] = useState(false)
+  /** Background reads (`view.ts`) are hidden unless shown, then greyed (`filters.background`). */
+  const showBackground = filters.background
+  const setShowBackground = (background: boolean) => setFilters((f) => ({ ...f, background }))
   const [confirming, setConfirming] = useState(false)
   const [removed, setRemoved] = useState<number>()
   const [now, setNow] = useState(() => Date.now())
@@ -167,7 +169,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       }
       if (since !== undefined && before) {
         // The new lines go on top of what is shown; its pages and cursor stay.
-        setData({ ...before, lines: merge(answer.lines, before.lines), source: answer.source })
+        setData({ ...before, lines: merge(answer.lines, before.lines), hidden: before.hidden || answer.hidden === true, source: answer.source })
       } else {
         const keep = mode === 'refresh' && before && before.pages > 1
         setData({
@@ -175,6 +177,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           next: keep ? before.next : answer.next,
           hasMore: keep ? before.hasMore : answer.has_more,
           partial: keep ? before.partial : answer.partial === true,
+          hidden: answer.hidden === true || (!!keep && before.hidden),
           skipped: answer.skipped,
           source: answer.source,
           pages: keep ? before.pages : 1,
@@ -223,7 +226,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       const answer = await api.op<LogsListAnswer>('logs.list', { ...argsOf(current.current.filters), cursor: before.next })
       // A reload or filter change since makes this page stale.
       if (mine !== generation.current) return
-      setData({ lines: merge(before.lines, answer.lines), next: answer.next, hasMore: answer.has_more, partial: answer.partial === true, skipped: before.skipped + answer.skipped, source: answer.source, pages: before.pages + 1, key: before.key })
+      setData({ lines: merge(before.lines, answer.lines), next: answer.next, hasMore: answer.has_more, partial: answer.partial === true, hidden: before.hidden || answer.hidden === true, skipped: before.skipped + answer.skipped, source: answer.source, pages: before.pages + 1, key: before.key })
     } catch (e) {
       if (mine === generation.current) setError(e)
     } finally { setMore(false) }
@@ -269,10 +272,14 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const overview = useRef<{ rail: CallerEntry[], families: FamilyCount[] }>({ rail: [], families: [] })
   const counted = useMemo(() => showBackground ? base : base.filter((line) => !isBackground(line)), [base, showBackground])
   if (data && !filters.by && filters.op === 'all') overview.current = { ...overview.current, rail: railOf(base) }
+  // the chosen caller counts what is loaded for it now (Load older adds to it); lines of other filters never count
+  else if (data && filters.by && filters.op === 'all' && data.key === JSON.stringify(argsOf(filters))) overview.current = { ...overview.current, rail: railWith(overview.current.rail, base, rootOfFilter(filters.by)) }
   if (data && filters.op === 'all') overview.current = { ...overview.current, families: familiesOf(counted) }
   /** The call rows on screen, one per call, newest first (detail ↑/↓ walks these). */
   const shown = counted
   const hidden = base.length - counted.length
+  /** What the list area shows: rows, or which empty state (a page of only hidden background reads is not "no calls"). */
+  const state = data ? listState({ shown: shown.length, hidden: hidden > 0 || data.hidden, hasMore: !!data.next && data.hasMore }) : undefined
   const background = useMemo(() => base.filter(isBackground).length, [base])
   /**
    * A refused call's likely cause: LayerFS's log records only the outcome code, so it is
@@ -374,9 +381,10 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
           options={[{ value: 'all', label: t('outcomeAll') }, { value: 'ok', label: t('outcomeOk') }, { value: 'refused', label: t('outcomeRefused') }]} />
         <Checkbox className={css.writesOnly} checked={filters.writes} onChange={(writes) => set({ writes })} label={t('writesOnly')} />
         {/* the background reads: one count that toggles them (hidden, or shown greyed) */}
-        {background > 0 || showBackground ? (
+        {background > 0 || showBackground || data?.hidden ? (
           <button type="button" className={css.bgToggle} aria-pressed={showBackground} title={t('showBackgroundTip')} onClick={() => setShowBackground(!showBackground)}>
-            {t(showBackground ? 'backgroundShown' : 'backgroundHidden', { n: background })}
+            {/* the host left a caller's background reads out (`background: false`): no count here */}
+            {showBackground ? t('backgroundShown', { n: background }) : background > 0 ? t('backgroundHidden', { n: background }) : t('backgroundHiddenSome')}
           </button>
         ) : null}
         {filters.tag && <TagChip t={t} tag={filters.tag} onClear={() => set({ tag: undefined })} />}
@@ -391,7 +399,14 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
       {!data && loading && error === undefined && <Loading label={t('loading')} />}
-      {data && (shown.length === 0 && hidden === 0 && !data.hasMore ? (
+      {data && (state === 'onlyBackground' || state === 'notYet' ? (
+        <Empty title={state === 'onlyBackground' ? t('emptyBackground') : t('emptyNotYet')}>
+          <span className={css.emptyActions}>
+            {state === 'onlyBackground' && <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton>}
+            {data.next && data.hasMore && <Button variant="outline" size="sm" disabled={more} aria-busy={more} onClick={() => { void loadMore() }}>{more ? t('loadingMore') : t('more')}</Button>}
+          </span>
+        </Empty>
+      ) : state === 'empty' ? (
         filters.tag ? <Empty title={t('emptyTag')} />
           : filtered ? <Empty title={t('emptyFiltered')} />
             : filters.writes && logEmpty.value !== true ? (
@@ -483,16 +498,6 @@ function TagChip({ t, tag, onClear }: { t: LogsT, tag: string, onClear: () => vo
   )
 }
 
-function when(at: number, now: number, t: LogsT): string {
-  const s = Math.max(0, Math.round((now - at) / 1000))
-  if (s < 45) return t('justNow')
-  if (s < 3600) return t('minutesAgo', { n: Math.max(1, Math.round(s / 60)) })
-  if (s < 6 * 3600) return t('hoursAgo', { n: Math.round(s / 3600) })
-  const date = new Date(at)
-  const today = new Date(now).toDateString() === date.toDateString()
-  return today ? clockTime(date, { timeStyle: 'short' }) : dateTime(date, { dateStyle: 'medium', timeStyle: 'short' })
-}
-
 /** Clicks on the row's own controls, or ending a text selection, do not open the detail. */
 function opensDetail(e: MouseEvent<HTMLTableRowElement>): boolean {
   if ((e.target as HTMLElement).closest('button, a, input, [role=tooltip]')) return false
@@ -536,7 +541,7 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
       onBlur={(e) => { if (e.target === e.currentTarget) setFocused(false) }}>
       <td role="cell">
         <Tooltip label={absoluteTime(line.at)} side="top" portal delayMs={400}>
-          <span className={css.time}>{when(line.at, now, t)}</span>
+          <span className={css.time}>{rowTime(line.at, now, t)}</span>
         </Tooltip>
       </td>
       <td role="cell" className={clsx(css.muted, css.wClient)}>{line.client}</td>

@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMachinesContext } from '../machines/context.tsx'
+import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { WorkspacePane } from '../machines/WorkspacePane.tsx'
 import { openStorage } from '../projects/navigation.ts'
@@ -15,14 +16,13 @@ import { HOST_AGENT, OTHER_AGENT } from '../views/command-items.ts'
 import { writeDetailTab } from './tabs.ts'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { LOGS_EVENT, parseDshCaller, type LabeledLine, type LogsProjectAnswer } from '../../shared/logs.ts'
-import { enc, type LayerfsApi } from '../api.ts'
+import type { LayerfsApi } from '../api.ts'
 import { LoadError, Loading, MoreMenu, uiCss } from '../ui/index.tsx'
 import { useSessionRows, type SessionsSource } from '../views/hooks.ts'
 import type { Translate } from '../views/locale.ts'
 import { sessionBranchName } from '../views/branch-label.ts'
 import { agentTree, buildSandboxMap, rootOf, type MapAgent, type MountedWorkspace, type MountPlace } from '../views/model.ts'
 import { MountsView, usePoll, useProjectMounts } from '../views/SandboxView.tsx'
-import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
 import { refusalLabels, SessionTag } from './parts.tsx'
 import { sandboxStateWords } from './model.ts'
@@ -103,16 +103,17 @@ function useProjectCalls(api: LayerfsApi, project: string, sandboxes: readonly s
   return { lines, error, hasMore }
 }
 
-export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }: {
+export function ProjectSandboxes({ api, t: ts, share, project, tick }: {
   api: LayerfsApi
   t: StorageT
   share: ProjectMapShare
   project: string
   tick: number
-  onDialog: (d: StorageDialog) => void
 }): ReactNode {
   const t = share.t
   const [closed, setClosed] = useState(0)
+  /** The Sandbox whose Delete dialog is open (the one every page uses: what is lost, the space freed). */
+  const [deleting, setDeleting] = useState<string | null>(null)
   // What mounts the project is read again on a refresh, a Close, a poll, and when the calls open or close something.
   const [shape, setShape] = useState(0)
   const poll = usePoll(15_000)
@@ -170,16 +171,12 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
         <SessionTag sessionId={info.sessionId} t={ts} />
         <MoreMenu label={ts('sandboxMore', { name: box })} disabled={info.state === 'gone' || info.state === 'closing'}>
           {(dismiss) => (
-            <MenuItemButton onSelect={() => { dismiss(); onDialog({
-              kind: 'confirm', title: ts('closeSandboxConfirm', { name: box }), body: ts('closeSandboxBody'), action: ts('closeSandbox'),
-              force: { label: ts('closeSandboxForce'), action: ts('closeSandboxForceAction') },
-              run: (force) => api.call('DELETE', `/api/sandboxes/${enc(box)}${force ? '?force=1' : ''}`).then(() => setClosed((n) => n + 1)),
-            }) }}>{ts('closeSandbox')}</MenuItemButton>
+            <MenuItemButton onSelect={() => { dismiss(); setDeleting(box) }} data-delete-sandbox={box}>{ts('deleteSandbox')}</MenuItemButton>
           )}
         </MoreMenu>
       </>
     )
-  }, [boxes, api, onDialog, ts])
+  }, [boxes, ts])
   // a session's own Sandbox by the session's title; its raw name is the tooltip
   const placeName = useCallback((box: string) => {
     const id = boxes?.find((b) => b.name === box)?.sessionId
@@ -204,6 +201,9 @@ export function ProjectSandboxes({ api, t: ts, share, project, tick, onDialog }:
         placeState={placeState} placeActions={placeActions} placeName={placeName} note={note}
         onMount={openMount} focus={focus} branchName={branchName} layoutKey={`project:${project}`} flush
         renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={mounts.reload} />} />
+      {deleting && (
+        <DeleteSandboxDialog name={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); setClosed((n) => n + 1) }} />
+      )}
       {mounting && (
         <MountForProjectDialog project={project} onClose={closeMount} branchName={branchName}
           onMounted={(ws) => { setMounting(false); setFocus(ws); mounts.reload() }} />

@@ -13,6 +13,8 @@ export interface Filters {
   tag?: string | undefined
   /** D0 caller filter (`by` in `logs.list`). */
   by?: string | undefined
+  /** Show background reads (`view.ts`), greyed; hidden by default. */
+  background: boolean
 }
 
 /**
@@ -21,7 +23,7 @@ export interface Filters {
  * but an explicit choice, never the default (it would make one page read scan
  * the whole log).
  */
-export const DEFAULT_FILTERS: Filters = { project: '', op: 'all', client: 'all', outcome: 'all', writes: false }
+export const DEFAULT_FILTERS: Filters = { project: '', op: 'all', client: 'all', outcome: 'all', writes: false, background: false }
 
 /**
  * Lines one page asks for; also the page's "More" step. Most calls are
@@ -36,7 +38,29 @@ export const PAGE = 400
  * exactly): up to `FILTER_BUDGET` CLI pages per read, so a refresh is heavy.
  */
 export function scansLog(f: Filters): boolean {
-  return f.writes || f.project.trim() !== ''
+  return f.writes || f.project.trim() !== '' || hostHidesBackground(f)
+}
+
+/**
+ * Whether the host leaves background reads out (`background: false`): for one
+ * caller, whose own calls LayerFS reads (`--by`), so a session's screen
+ * refreshes never fill the page. The whole log's background is hidden here.
+ */
+export function hostHidesBackground(f: Filters): boolean {
+  return !!f.by && !f.background
+}
+
+/**
+ * What the call list shows: rows; `onlyBackground` when every call read is a
+ * hidden background read; `notYet` when none matched among the calls read but
+ * older ones are unread; `empty` when the read reached the log's end.
+ */
+export type ListState = 'rows' | 'onlyBackground' | 'notYet' | 'empty'
+
+export function listState(input: { shown: number, hidden: boolean, hasMore: boolean }): ListState {
+  if (input.shown > 0) return 'rows'
+  if (input.hidden) return 'onlyBackground'
+  return input.hasMore ? 'notYet' : 'empty'
 }
 
 /** How long `logs` events (about one a second in a run) are coalesced into one refresh. */
@@ -68,6 +92,7 @@ export function argsOf(f: Filters): LogsListArgs {
     ...(f.tag ? { tag: f.tag } : {}),
     ...(f.by ? { by: f.by } as LogsListArgs & { by: string } : {}),
     ...(f.writes ? { writes: true } : {}),
+    ...(hostHidesBackground(f) ? { background: false as const } : {}),
   }
 }
 

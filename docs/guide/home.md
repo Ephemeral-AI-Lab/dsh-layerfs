@@ -1,148 +1,118 @@
 # Home
 
-> Images marked “isolated fixture data” show the current components rendered in a private browser with sample data. Other images come from the earlier demo setup.
+> **Where:** `LayerFS › Home` · **Opens from:** the sidebar's **LayerFS** row, the first crumb of any Center page, Jump to · **Source:** see the end
 
-> **Where:** `LayerFS › Home` · **Opens from:** the sidebar's **LayerFS** row, the first crumb of any Center page, Jump to's Pages · **Source:** see the end
+Home is Center's first page: everything this LayerFS home holds, on three tabs. Come here to
+see what needs you, to find a project, Store or machine, and to add a new one.
 
-Home is Center's first page: everything this LayerFS home holds, at once. Come here to see
-what needs you, to find a project, Store, machine or Sandbox, and to add a new one.
-
-![Home, numbered (current UI, isolated fixture data)](img/home-overview.png)
-
-*Isolated fixture data.*
+![Home on its Projects tab, numbered](img/home-overview.png)
 
 | # | Component | What it is |
 |---|---|---|
-| 1 | Nav bar | [Components › Nav bar](components.md#nav-bar): Back, Forward, the crumbs (just **Home** here), **Jump to…**, **Add** |
-| 2 | Overview head | [Components › Overview head](components.md#overview-head): the title, the pinned runtime, what needs your attention, and the Refresh button |
-| 3 | Tabs | **Projects** *n* · **Stores** *n* · **Machines** *n* · **Sandboxes** *n*, each with its total; after it, a dot and a count for each kind of trouble in the tab (see [States and signals](#states-and-signals)) |
-| 4 | Search and sort | Filters the project list and orders it |
-| 5 | Project row | One project: its Store, sessions, Workspaces, last session and commit, size. On a phone it is a card, not a table row |
+| 1 | Nav bar | [Nav bar](#nav-bar): on Home, the crumb **Home**, the page search, **Jump to** and **Add** |
+| 2 | Page search | **Search projects and Stores**: filters the Projects tab (Projects tab only) |
+| 3 | Tabs | **Projects**, **Stores**, **Machines** |
+| 4 | Tab action | The selected tab's add button: **New project** here |
+| 5 | Head card | [Head card](#head-card): LayerFS × DSH, what needs you most, **Logs**, **Settings** and Refresh |
+| 6 | A row | One project; press it for its [Peek](components.md#peek) |
 
 ## Layout
 
-The [nav bar](components.md#nav-bar) runs across the top of every Center page. Under it,
-the [Overview head](components.md#overview-head) says whether anything needs you, then
-four tabs: Projects, Stores, Machines and Sandboxes. Each tab's action (**New project**, **New Store**,
-**Connect a database**, **New machine**, **Diagnose this host**, **New
-Sandbox**) sits at the right end of the tab bar. Pressing a row in any tab opens its
-[Peek](components.md#peek), a panel over the right edge of the page with the item's figures,
-lists and actions; drag its left edge to resize it. Home remembers nothing between visits except
-the Stores tab's kind and view and the Peek's width.
+The [nav bar](#nav-bar) runs across the top of every Center page. Under it come Home's tabs,
+with the selected tab's actions at the right end of the tab bar (**New project**; **New
+Store** and **Connect a database**; **New machine** and **Diagnose this host**). Then the
+[head card](#head-card), then the tab's list. Pressing a row opens its
+[Peek](components.md#peek), a panel over the right edge of the page with the item's
+figures, lists and actions; press the row again, **Close** or **Esc** to close it, and drag
+its left edge to resize it. Home reopens on the tab you last had open.
 
-On a phone the Overview head's status line becomes its own band: the words take the width
-they need and the action moves to the next line, clear of the heading and its tools. The
-tab strip scrolls sideways, and the tab you choose is brought fully into sight. On any touch
-screen, and in windows 834 px wide or less, the Stores tab's two switches take a row each
-([Components › Mouse and touch layouts](components.md#mouse-and-touch-layouts)).
+Each tab's name carries its total and its trouble in its tip and for screen readers (for
+example *Stores, 25 in all; 3 with errors: …*); the strip itself shows only the names.
 
-Home reads the Storage view (`GET /api/storage`: `project list`, `store list`,
-`store get` per PostgreSQL Store) and the project catalog (`GET /api/projects`: `project list`) when it opens,
-again every 15 s while it is visible, and after changes. Storage and project notifications are coalesced over 500 ms. Project changes refresh the catalog as well as storage. A failed action shows a red bar under the Overview head with **Dismiss**.
+Home reads the Storage view (`GET /api/storage`: `project list`, `store list`, `store get`
+per PostgreSQL Store), the project catalog (`GET /api/projects`) and the machines view
+(`GET /api/machines`) when it opens, again when LayerFS's call log shows a change, and after
+your own changes. A failed action shows its reason under the button that ran it.
 
-## Overview head and notices
+## Head card
 
-![The Overview head (current UI, isolated fixture data)](img/home-overview-head.png)
-
-*Isolated fixture data.*
-
-The Overview head is a shared component; its full table is in
-[Components › Overview head](components.md#overview-head), and the notices it lists are in
-[Components › Needs-you notices](components.md#needs-you-notices).
+![The head card, numbered](img/home-overview-head.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 Overview | The page's title | — | — (static) | — |
-| 2 Runtime | `LayerFS 2.0.0 · 12345678`, the pinned build and its commit | Press → opens [Set up LayerFS](entry-points.md#set-up-layerfs) | `--version --json` (read, runtime discovery) | **LayerFS unavailable**, **Reading LayerFS…** |
-| 3 Status line | The most urgent need with its fix, or **Nothing needs your attention** | Each need's own button (see [Needs-you notices](components.md#needs-you-notices)) | the button's own call | a dot before a need (red problem, amber warning); **+{n} more** expands or collapses the remaining needs and their actions |
-| 5 Refresh | A circular arrow; its tip says when the checks last ran | Press → reads Stores, projects and machines again and re-runs the home checks | `project list`, `store list`, `project list` (read), then `home doctor` | a dot while the checks run |
+| 1 Title | The LayerFS × DSH lockup (the page's name for screen readers is **Overview**) | — | — (static) | **LayerFS unavailable** beside it, in red, when the pinned runtime does not answer: press → [Set up LayerFS](entry-points.md#set-up-layerfs); **Docker unavailable** when Docker cannot run here: press → why, and the docker machines it names |
+| 2 Status line | The most urgent thing that needs you, as a pill with its dot and a link to its page, LayerFS's reason beside it, and its one action (**Retry**, **Open**, **Start *machine* with this build…**, a fix LayerFS names); **Dismiss** on a failed job; **+*n* more** when more need you. With nothing, **Nothing needs your attention** · **Checked *ago*** | Press the pill → the Store's or machine's page; the action → its own call; **+*n* more** → the other needs, each with its action, under the card | the action's own call (see [Needs-you notices](components.md#needs-you-notices)) | red for a problem, amber for a warning; a power action from here (**Stop *machine***) asks a second press, **Confirm: stop *machine*** |
+| 3 **Logs** | A list icon | Press → `LayerFS › Logs` ([Logs](logs.md)) | — (navigation) | — |
+| 4 **Settings** | A gear | Press → [Set up LayerFS](entry-points.md#set-up-layerfs) | `home get` (read) | — |
+| 5 Refresh | A circular arrow. Tip: **Read the Stores and machines again, and re-run the home checks** · **Checked *ago*** | Press → Home reads again and the home's doctor runs ([Doctor › Home checks](health.md#home-checks)) | the Home reads and `home doctor --detail --full --progress` | a dot and **Home checks are running** while it runs; off until it ends |
 
-On a phone the host-status line under the heading is its own band: its word wraps, and its
-one action takes the next line at thumb size instead of sitting over the row above.
+![The head card's tools: 1 Logs, 2 Settings, 3 Refresh](img/home-navigation.png)
 
-A **Docker unavailable** chip sits beside the title while Docker cannot run here; press it
-for the reason and for the docker machines it names. Doctor findings are counted on the
-Doctor button in the nav bar.
+On every other Center page the same three tools are in the nav bar's ⋯ **More** menu
+([Nav bar](#nav-bar)).
 
 ## Nav bar
 
-On the current Home navigation bar, 1 opens Doctor, 2 opens Logs and 3 opens Settings.
+![The nav bar on a project page, numbered](img/home-nav-bar.png)
 
-On a phone (640 px wide or less) the bar is one row: Back, an address pill with the page you
-are on, **+** (Add), and one **⋯ More** menu that holds Forward, Doctor, Logs, Settings, any
-running transfer, and Refresh on the pages that have one. Pressing the pill opens Jump to,
-whose first group, **Path above**, goes up one level with its first hit. Between 641 and
-834 px the crumbs scroll sideways, and the page you are on is never the crumb that gets cut.
-
-![Home navigation with 1 Doctor, 2 Logs and 3 Settings (current UI, isolated fixture data)](img/home-navigation.png)
-
-*Isolated fixture data.*
-
-The earlier multi-Store example below shows the breadcrumb switcher.
-
-![The nav bar on a project page](img/home-nav-bar.png)
-
-Shown here on `Home › Stores › demo-starter › bookshelf`, where it has every part. Full
-table: [Components › Nav bar](components.md#nav-bar).
-
-![A crumb's switcher](img/home-crumb-switcher.png)
-![Jump to (current UI, isolated fixture data)](img/home-jump.png)
-
-*Isolated fixture data.*
-
-![Session results with titles and IDs (current UI, isolated fixture data)](img/home-jump-search.png)
-
-*Isolated fixture data.*
-![The Add menu (current UI, isolated fixture data)](img/home-add-menu.png)
-
-*Isolated fixture data.*
+Shown on `Home › Stores › hostmode-demo › notes`, where it has every part. On Home it holds
+only the crumb **Home**, the page search, **Jump to** and **Add**; Back and Forward show once
+you have moved. Full table: [Components › Nav bar](components.md#nav-bar).
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 Back · 2 Forward | Arrows | Press → the previous or next Center page (up to 50 kept) | — (local history) | disabled at either end |
-| 3 Crumbs | `Home › Stores › demo-starter › bookshelf` | Press a crumb → that page; **…** → the ancestors folded to fit | — (navigation) | the last crumb is the page you are on; on a touch screen every crumb is a 44 px target, the current one keeps its full width while the ancestors scroll aside, and the list is kept scrolled to it; on a phone the address pill takes their place |
-| 4 Crumb switcher | A chevron after an ancestor crumb, a caret on the current one, when it has siblings | Press → a menu of its siblings (every Store, every project in the Store, …) → open one | — (from the Storage view already read) | only when there is more than one sibling |
-| — Transfers | **{n} transfers** with a monotonic percentage and progress bar (matching the Store page and Store cards), while moves, compactions or upgrades run | Press → that Store's page (one), or a menu of them (several) | — (the jobs in the Storage view already read) | hidden when nothing runs |
-| 5 Jump to… | A search field with **⌘K**; on a phone the address pill | Press or **⌘K** → the Jump to dialog: type, **↑ ↓** to move, **Enter** to open, **Esc** to close. Empty, it lists **Path above** and **Beside this page** first | — (searches what Home already read) | **Nothing matches “{q}”**; not while another dialog is open |
-| 6 Refresh | A circular arrow, on every page but Home | Press → the page reads again | the page's own reads | a dot while reading |
-| 7 Add | **+ Add** | Press → **New session**, **New project**, **Import a folder**, **New Sandbox**, **New Store**, **Connect a database**, **New machine** | each item's dialog (see [Modals opened here](#modals-opened-here)) | New machine and New Sandbox stay visible with the reason when unavailable |
-| Doctor | A shield; a red or orange count when the home checks found something. On a phone it is in **More** | Press → `LayerFS › Doctor` ([Doctor](health.md)) | `GET /api/doctor/results` (read, host memory) | count red for an error, orange for a warning |
-| Logs | A list icon. On a phone it is in **More** | Press → `LayerFS › Logs` ([Logs](logs.md)) | — (navigation) | — |
-| Settings | A gear. On a phone it is in **More** | Press → [Set up LayerFS](entry-points.md#set-up-layerfs) | `home get` (read, through `setup.status`) | — |
-| More | **⋯ More**, the phone's one tools menu | Press → **Forward**, **Doctor** with its count, **Logs**, **Settings**, **Refresh** and any running transfer | each item's own call | 640 px or less; a badge with the Doctor count, red for an error |
+| 1 Back · 2 Forward | Arrows | Press → the previous or next Center page (up to 50 kept) | — (local history) | hidden while neither can move; off at either end |
+| 3 Crumbs | `Home › Stores › hostmode-demo › notes` | Press a crumb → that page (**Stores** or **Machines** → Home on that tab); **…** → the ancestors folded to fit | — (navigation) | the last crumb is the page you are on |
+| 4 Crumb switcher | A chevron after an ancestor crumb that has siblings, such as the Store on a project page: **Switch from *name*** | Press → a menu of its siblings (every Store) → open one | — (from what Home already read) | only when there is more than one |
+| — Transfers | ***store* · *doing*** or ***n* transfers**, with a progress bar, while a move, compaction or upgrade runs | Press → that Store's page (one), or a menu of them | — (the jobs in the Storage view) | hidden when nothing runs |
+| — Page search | **Search projects and Stores**, on Home's Projects tab only | Type → only matching projects; **/** focuses, **Esc** clears | — (filters rows already read) | the tab's tip reads ***n* of *total***; **No project matches “*q*”** with **Clear search** |
+| 5 **Jump to** | A search field with **⌘K** | Press or **⌘K** → the Jump to dialog | — (searches what Home already read, and this browser's sessions) | not while another dialog is open |
+| 6 **Add** | **+ Add** | Press → the Add menu | each item's dialog | — |
+| 7 ⋯ **More** | Three dots, on every page but Home | Press → **Logs**, **Settings**, **Refresh** | as the head card's tools; **Refresh** reads the page again | **Refresh** off while the page reads |
+
+![The More menu on a project page](img/home-more-menu.png)
+
+![A Store crumb's switcher](img/home-crumb-switcher.png)
+
+On a project page, **Switch from hostmode-demo** (1) lists every Store (2), SQLite first,
+each with its kind and where it lives: its machine, or a PostgreSQL database's server
+(shown here as `db-server`).
+
+![Jump to, empty](img/home-jump.png)
+
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| 1 Field | **Jump to a session, project, Store, machine or Sandbox** | Type → the list narrows; **↑ ↓** to move, **Enter** to open, **Esc** to close | — | **Nothing matches “*q*”** |
+| 2 List | Groups **Projects**, **Stores**, **Machines**, **Sandboxes**, **Sessions**, each item with where it lives | Press → its page (a Sandbox → its machine's page; a session → the conversation) | — | from a phone's address pill, **Path above** comes first |
+
+![Jump to, a session found by its title, with its id](img/home-jump-search.png)
+
+![The Add menu](img/home-add-menu.png)
+
+The Add menu: **New session**, **New project**, **Import a folder**, then **New Sandbox**,
+**New Store**, **Connect a database**, then **New machine**. An item that cannot run here
+stays in the menu, off, with the reason as its tip. See [Modals opened here](#modals-opened-here).
 
 ## Projects
 
-![A project row and its Peek](img/home-projects-row.png)
+![A project row (1) and its Peek](img/home-projects-row.png)
 
 Every project in every Store of this home. Answers "where is it, who works in it, how big is
 it, when did it last change".
 
-On a phone the list is cards, not a table. Each card carries the project's name and its
-green running pill, **Last session** with its age, the newest commit's line and ⋯; the
-Store, sessions, Sandboxes, commit count, Branch count and size figures leave the card. Pressing
-a card opens the project's Peek as a full-height sheet.
-
-![Home on a phone: the one-row nav bar, the scrolling tabs and project cards](img/home-phone.png)
-
-![The phone address pill and Jump to dialog](img/home-phone-jump.png)
-
-*Isolated fixture data.*
-
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Search | **Search projects and Stores** | Type → rows whose project or Store name match; **/** focuses, **Esc** clears; the tab count reads **{n} of {total}** | — (filters rows already read) | **No project matches “{query}”** with **Clear search** |
-| Sort | **Last session, newest first** | Choose **Default order**, **Size, largest first** or **Name, A to Z** | — (local order) | — |
-| 1 Row | The whole row (a card on a phone) | Press → the project's [Peek](components.md#peek): tiles **Commits**, **Branches**, **Files**, **Size**; **Details** (its **Store** and **Machine**, each opening its page, **Updated**, **Created**); its **Latest commit**; its **Sessions**; its **Workspaces**: each Workspace mounted from it, by the Workspace's own record (a Sandbox is bound to no project), with its Sandbox, Branch and machine and whether that Sandbox runs, a press → the Sandbox's Workspaces tab on it; press again or **Esc** to close | sessions: `sessions.list` (local only, no call); Workspaces: `sandbox list` and `workspace list --detail` (reads, in `GET /api/machines`) | the row is shaded while its Peek is open |
-| 2 Project name | **handbook**, a green **{n} running** pill, and the newest commit's line (`Session ef98eca3 · events 0–59`, or a message and Branch) | Press → the [Project](project.md) page | `project list` (read); commit line `branch get`, `project stats` (read, `GET /api/stores/:id/projects`) | — |
-| 3 Store | The Store's glyph and name | Press → the [Store](store.md) page | — (navigation) | not on a phone card |
-| Sessions · Workspaces | Counts only (the project name carries the green **{n} running** pill: its Workspaces in running Sandboxes); the sessions count has a tip only when one is active, and the Workspaces count's tip lists each Workspace with its Sandbox and Branch (with how many run when any do) | Press a count → the Peek | as the row | `—` for none; not on a phone card |
-| Last session · Last commit | Relative times | — | `branch get` (read) | `—` for none. On a phone **Last session** and its age take their own line under the name, then the commit line |
-| Commits · Branches · Size | Numbers | — | `project stats` (read); size `GET /api/projects/:key/size`: `project get`, `project stats`, `store get` (read) | —; not on a phone card |
-| 4 Session line | In the Peek: **Fake session**, its state word — **Active**, **Interrupted** or **In Store**; an idle session shows none — and when | Press → the conversation opens in DSH | `sessions.open`: none when its log is here; else `branch list`, `project export` (imports it from the Store) | off while the Store is down |
-| 5 Peek actions | **New session** (also **+ New** in the Sessions head), **Export…**, **Open** | **New session** → a new project conversation (see [Entry points › New session in a project](entry-points.md#new-session-in-a-project)); **Export…** → the export dialog; **Open** → the Project page | `sessions.choose`: `project get` (+ `branch list`, `branch fork` the first time) | **New session** off while the Store is down |
-| | A Sandbox line in the Peek, **Running** / **Stopped** | Press → the [Sandbox](sandbox.md) page | — (navigation) | — |
-| 6 ⋯ | **{name} actions** | Press → **Open**, **New session**, **Delete project…** | see below | — |
+| 1 Row | The project's mark, name, live chips and newest commit line; **Where**, **Activity**, **Updated**, **History**, **Size** | Press → its Peek (below) | `project list`, `branch get`, `project stats` (reads) | shaded while its Peek is open; a dot after the name when its Store or machine is in trouble, with its fix |
+| 2 Name | **tiny-site**, then green chips: ***n* Workspace(s)** (mounted in running Sandboxes) and ***n* agent(s)** (sessions active now); under it the newest commit's line (`Session 10686abd · events 440–452`, or a message and its Branch) | Press the name → the [Project](project.md) page | `project list` (read) | — |
+| 3 **Where** | The Store's glyph and name | Press → the [Store](store.md) page | — (navigation) | — |
+| 4 **Activity** | ***n* sessions**, or ***n* Workspaces** when it has none, or **No sessions** | Press → the Peek; a lone Workspace → its machine's Workspaces tab on it | `sessions.list` (local); Workspaces from `sandbox list`, `workspace list --detail` (reads, in `GET /api/machines`) | — |
+| **Updated** | The newer of its last session and last commit, else when it was made | — | `branch get` (read) | `—` for none |
+| **History** · **Size** | ***n* commits** (tip: Branches); main's files' size, with its share of a shared Store | — | `project stats`; `GET /api/projects/:key/size` (reads) | `—` while its Store cannot open |
+| ⋯ | ***name* actions** | Press → **Open**, **New session**, **Export**, **Delete project** | see below | — |
+| Peek | **Commits**, **Branches**, **Files**, **Size**; **Details** (**Store**, **Machine**, **Updated**, **Created**); **Latest commit** | Press **Store** or **Machine** → its page | as the row | — |
+| 5 **Sessions** | Each session: its title, **Active**, **Interrupted** or **In Store**, and when; **+ New** | Press a session → the conversation in DSH; **+ New** → a new one | `sessions.open`: none when its log is here, else `branch list`, `project export` | **No sessions yet** |
+| 6 **Workspaces** | Each Workspace mounted from the project: its name, Sandbox and machine, **Running** or **Stopped** | Press → its machine's Workspaces tab on it | `workspace list --detail` (read) | **No Workspace is mounted from this project** |
+| Peek actions | At the Peek's foot: **New session**, **Export**, **Open** | **New session** → a new project conversation ([Entry points › New session in a project](entry-points.md#new-session-in-a-project)); **Export** → the export dialog; **Open** → the Project page | `sessions.choose`: `project get` (+ `branch list`, `branch fork` the first time); export: `project export` | **New session** off while the Store cannot open |
 
 ![The project menu](img/home-project-menu.png)
 
@@ -150,83 +120,80 @@ a card opens the project's Peek as a full-height sheet.
 |---|---|---|
 | **Open** | The Project page | — |
 | **New session** | A new project conversation | `sessions.choose`: `project get` |
-| **Delete project…** | [Confirm dialog](components.md#confirm-dialog) **Delete {name}?**: "The project and all its history are deleted from its Store. This cannot be undone." Type the name to enable **Delete**. | `project delete` |
+| **Export** | The export dialog: a folder on this computer, at a Commit | `project export` |
+| **Delete project** | [Confirm dialog](components.md#confirm-dialog) **Delete *name*?**; type the name to enable **Delete** | `project delete` |
 
-Empty: **No projects yet** — "A project is a folder of files kept in a LayerFS Store." with
-**New project**.
+Empty: **No projects yet** with **New project**.
+
+On a phone the list is cards: the name and its chips, **Last session** with its age, and the
+newest commit's line; pressing a card opens its Peek as a full-height sheet.
+
+![Home on a phone](img/home-phone.png)
+
+![The phone's address pill and Jump to](img/home-phone-jump.png)
+
+On a phone (640 px wide or less) the nav bar is one row: Back, an address pill with the page
+you are on, **+** (Add) and ⋯; the page search takes its own row under it, and the head
+card's status line takes the card's full width under its tools. Pressing the pill opens
+Jump to, whose first group, **Path above**, lists the crumbs above the page, nearest first,
+so its first hit goes up one level.
 
 ## Stores
 
-![Stores, SQLite](img/home-stores.png)
+![Home › Stores, numbered](img/home-stores.png)
 
-The Stores this home holds, by kind. Answers "where does each Store live and what is in it". A switch at the top picks **SQLite** *n* or **PostgreSQL** *n*.
-
-| Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|
-| 1 Kind | Two tiles: **SQLite** *{n}* and **PostgreSQL** *{n}* | Press → that kind's rows; remembered | — (local view state) | — |
-| 2 New Store | **New Store** (SQLite) or **Connect a database** (PostgreSQL), at the right end of the tab bar | Press → the New Store / Connect a database dialog | `store create` / `store connect` | — |
-| 3 Store row | One line: name, the machine it lives on, size, projects, a status dot | Press the row → its [Peek](components.md#peek): **Projects**, **Size**, **Lives on**; **Details**; **Projects** (5, then **+n more**); **Add project**, **Upgrade…** (only when its format is older and LayerFS can upgrade it; also beside **Format** in Details), **Compact…** (asks first; off with the reason while the Store waits); the name → the Store page; [Store menu](components.md#store-menu) in ⋯ | `GET /api/storage` (read); projects `GET /api/stores/:id/projects` (read, while its Peek is open) | a job line while a move, compaction or upgrade runs; **machine stopped** with **Start** |
-
-Empty: **No SQLite Store yet.** / **No PostgreSQL database connected yet.** With no
-Store in the home, the tab reads **No Stores yet** with **New Store** and
-**Connect a database**.
-
-![Stores, PostgreSQL](img/home-stores-pg.png)
+Every Store of this home in one list, both kinds together: PostgreSQL databases (the
+elephant glyph) and SQLite files. Answers "where does each Store live, and what is in it".
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 PostgreSQL | The tile, selected | — | — | — |
-| 2 Connect a database | The kind's add button, at the right end of the tab bar | Press → Connect a database | `store connect` (password on stdin) | — |
-| 3 Rows | One row per database: the dot of **Checked from this computer**, name, `user@host:port/database` with **Copy**, projects, the machines (one by name with its status dot, several as **+n** and **n machines**, none as **no machines** and **Attach…**), and one word: **n failed**, **n stopped** or **local address** | Press the row → its Peek: **Projects**, **Machines** (each machine's status and its one action, **×**, **+ Attach**), **Check**, **Attach machine**; the name → the Store page | `GET /api/storage` (read: `store get` per Store); projects `GET /api/stores/:id/projects` (read); **×** `store detach`; **+ Attach machine** `store attach` | **No PostgreSQL database connected yet.** (shown: the fixture has none); a machine attached but not checked reads **not checked** |
+| 1 **New Store** | At the right end of the tab bar | Press → the New Store dialog (a SQLite Store on a machine) | `store create` | — |
+| 2 **Connect a database** | Beside it | Press → Connect a database (a PostgreSQL Store) | `store connect` (password on stdin) | — |
+| 3 PostgreSQL row | Its glyph, name, **Projects**, **Machine** (the machines attached, by mark; one by name), **Details** (the database's name with **Copy address**; its address is the tip) | Press → its Peek: **Projects**, **Machines**, its address and whether this computer reaches it; its **Projects** (**+ Add**) and **Machines** (each one's reach and fix, **×** to detach); **Check**, **Attach machine**, **Open**; the name → the Store page; ⋯ → the [Store menu](components.md#store-menu) | `GET /api/storage` (`store get` per Store); detach `store detach`; attach `store attach` | **Broken · unreachable** with **cannot reach address** and **Edit connection**; **Attach** when no machine is attached |
+| 4 SQLite row | Its glyph, name, **Projects**, **Machine** (its machine, which opens it), **Size** | Press → its Peek (below); the name → the Store page; ⋯ → the [Store menu](components.md#store-menu) | `GET /api/storage` (read) | a job line while a move, compaction or upgrade runs; **Start** beside a stopped machine |
+
+![A SQLite Store's Peek](img/home-stores-pg.png)
+
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| 1 Name | **hostmode-demo** in its row | Press → the [Store](store.md) page | — | — |
+| 2 Peek | **Projects**, **Size**, **Lives on**; **Details** (**Machine**, **Format**, **Sandboxes**, **Created**); **Projects** with **+ Add** | Press a project → its page; **Machine** → its page | projects `GET /api/stores/:id/projects` (read, while open) | **Upgrade** beside **Format** when its format is older and LayerFS can upgrade it |
+| 3 Peek actions | **Add project**, **Compact**, **Open** | **Add project** → [the project dialog](entry-points.md#project-dialog) for this Store; **Compact** → asks first, then a job; **Open** → the Store page | `project init`; `store compact` | **Compact** off with the reason while a job runs |
+
+Empty: **No Stores yet** with **New Store** and **Connect a database**.
 
 ## Machines
 
-![Machines, with docker's Peek](img/home-machines.png)
+![Home › Machines, numbered](img/home-machines.png)
 
 Every machine of this home in one table. Answers "is it running, how full is it, what does it
-hold".
+hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces** tab
+([Machine › Workspaces](machine.md#workspaces)).
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 New machine | **+ New machine**, at the right end of the tab bar | Press → the New machine dialog ([Machine](machine.md)) | `home get`, `machine create` | always there; off with the reason as its tip when no platform can create one |
-| 2 Diagnose this host | The **</>** button beside it | Press → the home checks run and the [Doctor](health.md) page opens on them | `home doctor` | — |
-| 3 Row | The whole row | Press → the machine's [Peek](components.md#peek): why it needs you (with its fix or **Run diagnostics**), **Memory**, **Disk**, **Stores**, **Sandboxes**, its Stores and Sandboxes, power and **New Sandbox** | — | the row is shaded while its Peek is open |
-| 4 Name | **docker**, `Docker · Linux namespaces` (or `Host · Host processes` for macos-host) | Press → the [Machine](machine.md) page | `home get`, `machine get`, `machine list`, `sandbox list`, `store list` (read) | — |
-| State | A chip: **Running**, **Stopped**, **Starting**, … | — | as above | **Blocked** rows say why, with a fix |
-| Memory · Disk | Bars | — | memory: `GET /api/metrics` (read, host memory); disk: `machine stats` (read) | `—` while stopped; the disk in amber below 8 % free |
-| Holds | **1 Store**, **1 Sandbox** | — | as above | — |
-| 5 Power | **Stop** / **Start** | **Start** → the machine starts. **Stop** → **Stop *machine*?** (**Its running Sandboxes stop with it and running commands are interrupted. Uncommitted changes stay on disk and are there when it starts again.**) → **Stop** | `machine stop` / `machine start` | disabled while it settles |
-| 6 ⋯ | **More for {name}** | [Components › Machine menu](components.md#machine-menu) | see there | — |
-| 7 Add Store | **Add Store**, in the Peek's Stores head | Press → a dialog to move a SQLite Store onto this machine (shows size, target free disk, **Held now** and **Start** *m* checks; on the host machine also **Or create an empty Store here: New Store**) | `store move` (a job) | — |
-| 8 New Sandbox | **New Sandbox**, in the Peek's action row and Sandboxes head | Press → the [New Sandbox dialog](machine.md#new-sandbox-dialog) on this machine | `sandbox create` | — |
+| 1 **New machine** | At the right end of the tab bar | Press → the New machine dialog ([Machine](machine.md)) | `home get`, `machine create` | off, with the reason as its tip, when no platform here can create one |
+| 2 **Diagnose this host** | Beside it | Press → the home's doctor runs; its answer shows in the [doctor bar](health.md#doctor-bar) | `home doctor --detail --full --progress` | a spinning dot while it runs |
+| 3 Row | **Machine** (glyph, name, kind · how Sandboxes run), **State**, **Memory**, **Disk** (LayerFS's share and what is free), **Holds** (***n* Stores**, ***n* Sandboxes**); while the pointer is on it, its power button and ⋯ | Press → its Peek (below) | `home get`, `machine get`, `machine list`, `sandbox list`, `store list` (reads); memory `GET /api/metrics`; disk `machine stats` | **Running**, **Stopped**, **Starting**, …; a blocked machine says why, with its fix |
+| 4 Name | **docker** | Press → the [Machine](machine.md) page | — (navigation) | — |
+| Power | **Stop** / **Start** | **Stop** → **Stop *machine*?** → **Stop**; **Start** → it starts | `machine stop` / `machine start` | off while it settles |
+| 5 ⋯ | **More for *name*** | [Components › Machine menu](components.md#machine-menu) | see there | — |
 
-## Sandboxes
-
-![Home › Sandboxes, numbered](img/home-sandboxes.png)
-
-Every Sandbox of this home, on every machine, in one [Sandbox list](components.md#sandbox-list).
-Answers "what is running, what stopped, what would I lose, how much room is left".
+![docker's Peek](img/home-machine-peek.png)
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 Machine strip | Once Sandboxes are on more than one machine: **All machines**, then one tile per machine: glyph, name, state (**Stopped**, **Almost full**, **Not answering**), ***n* Sandboxes**, ***size* free** and a thin disk bar | Press a tile → the list shows only that machine's Sandboxes; **All machines** → every one | the machines view (read: `machine get --with live`, the sampler) | **Almost full** below 8 % free; ***machine* is not answering; its Sandboxes show the last read.** |
-| 2 New Sandbox | **New Sandbox**, at the right end of the tab bar | Press → the [New Sandbox dialog](machine.md#new-sandbox-dialog), no machine chosen | `sandbox create` | Shown once there is a Sandbox; off with the reason when no machine can run one |
-| 3 Search, filter and **Sort** | Search, **All** / **Running** / **Needs attention**, **Sort** | Filter and order the rows | — (view state) | See [Components › Sandbox list](components.md#sandbox-list) |
-| 4 Sandbox rows | **Sandbox**, **Machine**, **Activity** (no uncommitted count here: a Workspace with changes has a **Changes** button in the Peek) | Press a row → its Peek; **View details** → the [Sandbox](sandbox.md) page | `sandbox list` (read); `GET /api/sandbox-activity`, `GET /api/machines/:id/sandbox-space` (read, for the rows on screen) | See [Components › Sandbox list](components.md#sandbox-list) |
-
-Empty: **No Sandboxes yet** — "A Sandbox is an isolated place to run a project’s commands.
-Create one and mount a branch to start." — with **New Sandbox**. With no machine that can
-run one: **No machine can run a Sandbox yet** — **Add one under Machines first.**
+| 1 Row | Shaded while its Peek is open | Press again → the Peek closes | — | — |
+| 2 Peek | Its name and state; why it needs you (with its fix, or **Run diagnostics**); **Memory**, **Disk**, **Stores**, **Sandboxes**; **Details** (how Sandboxes run, the tool and its version, LayerFS, PostgreSQL Sandboxes); its **Stores** and **Sandboxes**, each row with its ⋯; at the bottom power, **New Sandbox** and **Open** | A Store or Sandbox → its page; **New Sandbox** → the New Sandbox dialog ([Machine](machine.md)); **Open** → the machine's page | as the row; `sandbox create` | **Run diagnostics** only when the machine needs you |
+| 3 **Add Store** | In the Peek's **Stores** head | Press → move a SQLite Store onto this machine, or connect a PostgreSQL one | `store move` (a job); `store connect`, `store attach` | off with why while the machine's record cannot be read |
 
 ## Variants
 
-- **SQLite vs PostgreSQL.** The Stores tab's kind switch moves between them. A PostgreSQL row lists the machines attached to it.
-- **No setup yet.** Before LayerFS is set up, Home shows the [Set up card](entry-points.md#set-up-card)
-  in place of the tabs.
-- **No storage view yet.** **Reading the Stores…** while loading; **Could not read the storage**
-  with **Retry** when the read failed.
-- **The Refresh button** in the nav bar shows on every Center page but Home, where the
-  Overview head's Refresh does the same and also reruns the checks.
+- **No setup yet.** Before LayerFS is set up, Home shows the
+  [Set up card](entry-points.md#set-up-card) in place of the tabs.
+- **No storage view yet.** **Reading the Stores** while loading; **Could not read the
+  storage** with **Retry** when the read failed.
+- **Refresh** is in the head card on Home and in ⋯ **More** on every other page.
 
 ## Modals opened here
 
@@ -234,40 +201,34 @@ run one: **No machine can run a Sandbox yet** — **Add one under Machines first
 |---|---|---|---|---|
 | New project | **New project** (tab, Add, empty state) | [Entry points › Project dialog](entry-points.md#project-dialog) | `store create`, `project init`, `store move` | delete the project |
 | New session | Add › **New session** | Pick a project for the conversation | — (opens the picker) | Cancel |
-| Import a folder | Add › **Import a folder** | Open the project dialog with a source folder | `project init` on confirmation | Cancel before creation |
-| New Sandbox | Add › **New Sandbox**, the Sandboxes tab | Pick the project (and so the machine), a Branch to mount, the image and the name in one dialog | `sandbox create` on confirmation | Cancel before creation |
+| Import a folder | Add › **Import a folder** | The project dialog with a source folder | `project init` on confirmation | Cancel before creation |
+| New Sandbox | Add › **New Sandbox**, a machine's Peek | Pick the project (and so the machine), a Branch to mount, the image and the name | `sandbox create` on confirmation | Cancel before creation |
 | New Store | **New Store**, Add › **New Store** | Makes a SQLite Store on a machine | `store create` | **Remove…** on the Store |
 | Connect a database | **Connect a database** | Connects a PostgreSQL database with its address, user and password, checked from this computer | `store connect` | **Disconnect…** |
 | New machine | **New machine** | Creates a Docker, Lima or Apple Container machine | `machine create` | **Remove** in the machine menu |
-| Set up LayerFS | Runtime, **Settings** | [Entry points › Set up LayerFS](entry-points.md#set-up-layerfs) | `home get` | — |
-| Jump to | **Jump to…**, **⌘K** | Opens a project, Store, machine, Sandbox, Center page or available DSH session | — | Esc |
-| Delete {name}? | Project ⋯ › **Delete project…** | [Confirm dialog](components.md#confirm-dialog) | `project delete` | none |
+| Set up LayerFS | **Settings**, **LayerFS unavailable** | [Entry points › Set up LayerFS](entry-points.md#set-up-layerfs) | `home get` | — |
+| Jump to | **Jump to**, **⌘K** | Opens a project, Store, machine, Sandbox or session | — | Esc |
+| Delete *name*? | Project ⋯ › **Delete project** | [Confirm dialog](components.md#confirm-dialog) | `project delete` | none |
 
 ## States and signals
 
-- **Tab warnings.** A tab's total stays plain. After it comes a dot and a count for each kind
-  of trouble: on **Sandboxes**, red for Sandboxes that stopped unexpectedly and grey for those
-  on a stopped machine; on **Machines**, grey for stopped machines and amber for machines
-  almost full (below 8 % free); on **Stores** and **Projects**, red for a Store with errors (a
-  failed job, a broken Store) and amber for one with warnings. Hover the tab, or move the
-  keyboard focus to it, for a list of which ones (***n* stopped unexpectedly: *names***, …).
-- **Nothing needs your attention**, with no dot, means no job failed, no machine or Store is
-  broken. A dot appears only beside a need (red for a problem, amber for a warning). Doctor
-  findings are counted on the Doctor button only.
+- **Nothing needs your attention**, with no dot, means no job failed and no machine or Store
+  is broken. A dot shows only beside a need: red for a problem, amber for a warning.
+- **A tab's tip** lists its trouble: Stores with errors, the projects in them, stopped or
+  almost full machines.
+- **A green *n* Workspaces chip** on a project: its Workspaces in running Sandboxes. **A green
+  *n* agents chip**: its sessions active now.
 - **A disabled power button** is settling after a press; wait for its state to change.
-- **{n} running** on a project is the Sandboxes running for it now.
 
 ## Where next
 
 [Project](project.md) · [Store](store.md) · [Machine](machine.md) ·
-[Sandbox](sandbox.md) · [Doctor](health.md) · [Logs](logs.md) ·
-[Entry points](entry-points.md)
+[Doctor](health.md) · [Logs](logs.md) · [Entry points](entry-points.md)
 
 ## Source
 
-`src/client/storage/StoragePage.tsx` (Center, routing, Jump items, Add menu, polling) ·
-`src/client/storage/Nav.tsx` · `src/client/storage/HomeOverview.tsx`, `HomeHero.tsx`
-(Overview head, needs) · `src/client/storage/ProjectTable.tsx`, `ProjectFinder.tsx` ·
-`src/client/storage/MachineStores.tsx` · `src/client/machines/Board.tsx`, `HomeSandboxes.tsx`, `MachineStrip.tsx`, `SandboxList.tsx`,
-`SandboxPeek.tsx`, `TabWarnings.tsx` ·
-`src/client/doctor/use-doctor-count.ts` · shots: `tools/guide/shots/home.mjs`
+`src/client/storage/StoragePage.tsx` (Center, routing, Jump items, Add menu) ·
+`Nav.tsx` (nav bar, Jump to) · `HomeOverview.tsx`, `HomeHero.tsx` (tabs, head card, needs) ·
+`ProjectTable.tsx`, `ProjectFinder.tsx` · `StoreRows.tsx` ·
+`src/client/machines/Board.tsx`, `TabWarnings.tsx` · `src/client/doctor/Doctor.tsx` ·
+shots: `tools/guide/shots/home.mjs`
