@@ -299,6 +299,8 @@ export interface WorkspaceInfo {
    */
   usage?: { cpuUsec: number | null, memoryCurrent: number | null, memoryPeak: number | null, memoryFile?: number | null, pids: number | null } | null
   usageReason?: string
+  /** Who mounted it (`workspace list` names it; the host adds it to the Sandbox read). */
+  caller?: string | null
 }
 
 /** One command running in a Workspace, as sandbox.get reports it. */

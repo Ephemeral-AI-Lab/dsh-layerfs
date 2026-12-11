@@ -8,17 +8,17 @@
 
 /* Page rhythm also applies to standalone views and portaled panels. */
 :global(:root) {
-  --lfs-section-gap: clamp(22px, 2.5vw, 32px);
-  --lfs-content-gap: clamp(16px, 1.75vw, 22px);
-  --lfs-card-padding: 16px;
-  --lfs-list-inset: 16px;
-  --lfs-list-row-height: 68px;
+  --lfs-section-gap: 48px;
+  --lfs-content-gap: 32px;
+  --lfs-card-padding: 24px;
+  --lfs-list-inset: 24px;
+  --lfs-list-row-height: 72px;
   --lfs-list-icon: 20px;
-  --lfs-list-name-gap: 10px;
-  --lfs-list-column-gap: 20px;
+  --lfs-list-name-gap: 12px;
+  --lfs-list-column-gap: 32px;
   --lfs-resource-columns: minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) max(68px, calc(var(--lfs-tap-track, 0px) * 2 + 4px));
   --lfs-list-menu: max(40px, var(--lfs-tap-track, 0px));
-  --lfs-page-tabs-inset: clamp(8px, 1vw, 12px);
+  --lfs-page-tabs-inset: 12px;
 }
 
 /* ---------- page shell ---------- */
@@ -145,7 +145,7 @@
   display: flex;
   flex: 1 1 240px;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -159,16 +159,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 12px;
   min-width: 0;
 }
 
 .title {
   margin: 0;
   overflow: hidden;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 28px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -179,11 +180,12 @@
   word-break: break-word;
 }
 
-.headFacts { margin-top: 6px; }
+.headFacts { margin-top: 8px; }
 .intro {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
+  font-weight: 400;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
@@ -214,22 +216,15 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 48px;
-  height: 48px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-control);
+  /* the glyph alone beside the title: no tile, no frame */
   color: var(--dsw-alias-label-secondary);
 }
 
 .headIcon[data-tone='accent'] {
-  border-color: var(--lf-tone-info-border);
-  background: var(--lf-tone-info-bg);
   color: var(--lf-tone-info-fg);
 }
 
 .headIcon[data-tone='danger'] {
-  border-color: var(--lf-tone-danger-border);
-  background: var(--lf-tone-danger-bg);
   color: var(--lf-tone-danger-fg);
 }
 
@@ -239,9 +234,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -249,7 +244,7 @@
 .crumb {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -306,9 +301,10 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
 }
 
 .sectionCount {
@@ -345,7 +341,7 @@
 }
 
 .disclosure {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -372,7 +368,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 /* ---------- facts: label at the start, value at the end, one ruled line each ---------- */
@@ -389,7 +385,7 @@
   grid-template-columns: minmax(96px, 40%) minmax(0, 1fr);
   align-items: baseline;
   gap: 16px;
-  padding: 11px 0;
+  padding: 12px 0;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -398,7 +394,7 @@
 }
 
 .fact dt {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -406,7 +402,7 @@
 .fact dd {
   min-width: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   text-align: end;
   overflow-wrap: anywhere;
@@ -432,10 +428,10 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
@@ -480,87 +476,110 @@
 /* a state as dot + word: a 7px dot in the word's colour (filled chips are for live activity and errors) */
 .chipMark { flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: currentColor; }
 
+/* filled: live activity ("1 running", a program running) and errors only; a state elsewhere is a dot and a word */
+.chip[data-fill] {
+  gap: 4px;
+  padding: 4px;
+  border: 0.5px solid var(--lf-tone-neutral-border);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--lf-tone-neutral-bg);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[data-fill][data-tone='success'] { border-color: var(--lf-tone-success-border); background: var(--lf-tone-success-bg); }
+.chip[data-fill][data-tone='info'] { border-color: var(--lf-tone-info-border); background: var(--lf-tone-info-bg); }
+.chip[data-fill][data-tone='warning'] { border-color: var(--lf-tone-warning-border); background: var(--lf-tone-warning-bg); }
+.chip[data-fill][data-tone='danger'] { border-color: var(--lf-tone-danger-border); background: var(--lf-tone-danger-bg); }
+.chip[data-fill] .chipMark { width: 6px; height: 6px; }
+
+.chipIcon { display: inline-flex; flex: none; align-items: center; }
+
+/* a chip that opens what it names */
+button.chip {
+  margin: 0;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.chip[data-fill]:hover { background: color-mix(in srgb, var(--lf-tone-neutral-bg) 70%, var(--dsw-alias-interactive-bg-hover)); }
+  button.chip[data-fill][data-tone='success']:hover { background: color-mix(in srgb, var(--lf-tone-success-bg) 70%, var(--dsw-alias-interactive-bg-hover)); }
+}
+
+button.chip:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
 .chipOp {
   min-width: 0;
   overflow: hidden;
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
 }
 
 /* ---------- notice: a tinted strip under a head ---------- */
 
+/* words only: no tinted strip or frame (design spec 1); the tone colours the text */
 .notice {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
 
 .notice[data-tone='danger'] {
-  background: var(--lf-tone-danger-bg);
   color: var(--lf-tone-danger-fg);
 }
 
 .notice[data-tone='warning'] {
-  background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
 }
 
 .notice[data-tone='success'] {
-  background: var(--lf-tone-success-bg);
   color: var(--lf-tone-success-fg);
 }
 
 .notice[data-tone='info'] {
-  background: var(--lf-tone-info-bg);
   color: var(--lf-tone-info-fg);
 }
 
+/* an icon, words and actions: no frame (design spec 1); the tone colours the icon and title */
 .callout {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-module-platform);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
 }
 
 .callout[data-tone='danger'] {
-  border-color: var(--lf-tone-danger-border);
-  background: var(--lf-tone-danger-bg);
   --callout-accent: var(--lf-tone-danger-fg);
 }
 
 .callout[data-tone='warning'] {
-  border-color: var(--lf-tone-warning-border);
-  background: var(--lf-tone-warning-bg);
   --callout-accent: var(--lf-tone-warning-fg);
 }
 
 .callout[data-tone='success'] {
-  border-color: var(--lf-tone-success-border);
-  background: var(--lf-tone-success-bg);
   --callout-accent: var(--lf-tone-success-fg);
 }
 
 .callout[data-tone='info'] {
-  border-color: var(--lf-tone-info-border);
-  background: var(--lf-tone-info-bg);
   --callout-accent: var(--lf-tone-info-fg);
 }
 
@@ -568,7 +587,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--callout-accent, var(--dsw-alias-label-secondary));
 }
 
@@ -590,7 +609,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .toneText[data-tone='success'] { color: var(--lf-tone-success-fg); }
@@ -615,9 +634,9 @@
 .refusal {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -648,7 +667,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -662,8 +681,8 @@
 .refusalRelated {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 2px 0 0;
+  gap: 4px;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
   font-family: var(--dsw-font-s-14-font-family, inherit);
@@ -679,17 +698,20 @@
   gap: 8px;
   margin: 0;
   padding: 24px 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
+/* on the page, not in a card (design spec 1.8): .empty is drawn on a Card, so it clears the frame */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 40px 24px;
+  gap: 12px;
+  padding: 48px 24px;
+  border: 0;
+  background: transparent;
   text-align: center;
 }
 
@@ -698,11 +720,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 40px;
-  height: 40px;
   margin-bottom: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -711,22 +729,27 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
+  color: var(--dsw-alias-label-primary);
 }
 
 .emptyBody {
   max-width: 480px;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
+  font-weight: 400;
   color: var(--dsw-alias-label-secondary);
 }
 
+/* a failed read on the page: words and Retry, no frame (LoadError draws it on a Card) */
 .error {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
-  padding: var(--lfs-card-padding, 16px);
+  gap: 12px;
+  padding: 24px 0;
+  border: 0;
+  background: transparent;
   color: var(--lf-tone-danger-fg);
 }
 
@@ -819,12 +842,12 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .fieldLabel {
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
@@ -878,13 +901,13 @@
   box-sizing: border-box;
   width: 100%;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   text-align: start;
   cursor: pointer;
@@ -935,7 +958,7 @@
   gap: 4px;
   max-width: 100%;
   min-width: 0;
-  padding: 2px 2px 2px 10px;
+  padding: 4px 4px 4px 12px;
   border-radius: var(--lf-radius-control);
   background: var(--dsw-alias-bg-module-platform);
 }
@@ -1022,7 +1045,15 @@
 .confirmForm {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+}
+
+.confirmBody {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .confirmSteps {
@@ -1031,14 +1062,14 @@
   gap: 4px;
   margin: 0;
   padding-inline-start: 20px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
 .confirmMono input {
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .confirmFooter {
@@ -1060,7 +1091,7 @@
   grid-area: 1 / 1;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
   visibility: hidden;
 }
@@ -1201,7 +1232,7 @@
 .selectIconValue {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .selectIconValue > span {

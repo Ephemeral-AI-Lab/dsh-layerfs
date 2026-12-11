@@ -9,11 +9,8 @@
 .card {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
 }
 
 .cardIcon {
@@ -27,11 +24,11 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .cardTitle {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -129,7 +126,7 @@
   display: block;
   height: 4px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -139,7 +136,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-state-business-primary);
   transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -173,7 +170,7 @@
 
 .outcome > svg {
   flex: none;
-  margin-top: 1px;
+  margin-top: 0px;
 }
 
 .ok { color: var(--lf-tone-success-dot); }
@@ -199,12 +196,23 @@
 
 /* ---------- inspector ---------- */
 
+/* the export button never grows past the inspector: a long Branch name ends in an ellipsis */
+.inspectorButton {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.inspectorButtonText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .inline {
   flex-basis: 100%;
   min-width: 0;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: 12px;
 }
 
 /* ---------- Home row cell ---------- */
@@ -213,7 +221,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -259,13 +267,11 @@
 .chip {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: 28px;
   padding: 4px;
   border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
 }

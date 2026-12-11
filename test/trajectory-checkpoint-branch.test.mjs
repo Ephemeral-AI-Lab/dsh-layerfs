@@ -28,7 +28,7 @@ await build({
 const M = await import(pathToFileURL(join(out, 'checkpoint.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
-const words = { files_sessionBranch: 'Session {id}', files_sessionRestore: '{label} · restore {n}' }
+const words = { trajSessionBranch: 'Session {id}', trajSessionRestore: '{label} · restore {n}' }
 const t = (key, vars = {}) => String(words[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
 
 test('a checkpoint names its session Branch short, the full name as the tip, in Branch and in Version', () => {

@@ -29,3 +29,20 @@ export function pinnedFirst<T extends { sessionId: string }>(sessions: readonly 
   const pinned = sessions.filter((s) => rank.has(s.sessionId)).sort((a, b) => rank.get(a.sessionId)! - rank.get(b.sessionId)!)
   return [...pinned, ...sessions.filter((s) => !rank.has(s.sessionId))]
 }
+
+/**
+ * Whether a listed conversation can be deleted here: DSH holds its log, and it
+ * is not running a turn now (DSH's live summary). A bound session that is idle
+ * can: deletion stops its activity first and keeps its Branch as the record.
+ */
+export function deletable(session: { local?: boolean | undefined, state?: string | undefined, executionState?: string | undefined }, summary?: { running?: boolean | undefined } | undefined): boolean {
+  if (session.local !== true || session.state === 'stored') return false
+  return summary?.running !== true && session.executionState !== 'activating'
+}
+
+/** Whether a session's ownership answer names this project (by its UUID when both have one). */
+export function ownsSession(project: { key: string, projectId?: string | undefined }, owner: { state: string, project?: string | undefined, projectId?: string | undefined }): boolean {
+  if (owner.state !== 'project') return false
+  if (owner.projectId && project.projectId) return owner.projectId === project.projectId
+  return owner.project === project.key
+}

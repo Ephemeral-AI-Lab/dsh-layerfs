@@ -13,6 +13,7 @@
  * changes every view.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { pickFolderHere, pickHereAllowed } from '../picker/host-picker.ts'
 import {
   Button, IconCheckCircleFillRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconFolderOpenOutlineRegular,
   IconStopFillRegular, IconWarningOutlineRegular, Input,
@@ -168,11 +169,15 @@ export function FolderInput({ api, t, folder, onFolder, invalid, onPickError }: 
   api: LayerfsApi, t: Translate, folder: string, onFolder: (folder: string) => void, invalid?: boolean, onPickError?: (message: string | null) => void
 }): ReactNode {
   const [pickerMissing, setPickerMissing] = useState(false)
+  const folderNow = useRef(folder)
+  folderNow.current = folder
   const browse = async () => {
     onPickError?.(null)
     try {
-      const picked = await api.pickDirectory()
-      if (picked) onFolder(picked)
+      // the host's own dialog: only for a person on that computer, and only their pick fills the field (host-picker.ts)
+      const picked = await pickFolderHere(api, () => folderNow.current)
+      if (picked === 'elsewhere') setPickerMissing(true)
+      else if (picked) onFolder(picked)
     } catch (e) {
       // a host without the native dialog keeps the typed path only
       if ((e as { code?: string })?.code === 'no-picker') setPickerMissing(true)
@@ -183,7 +188,7 @@ export function FolderInput({ api, t, folder, onFolder, invalid, onPickError }: 
     <div className={css.folderRow}>
       <Input value={folder} autoComplete="off" spellCheck={false} className={`${css.input} ${css.mono}`} placeholder={t('export_folderPlaceholder')}
         aria-label={t('export_folder')} aria-invalid={invalid || undefined} data-export-folder="" onChange={(e) => onFolder(e.target.value)} />
-      {pickerMissing ? null : (
+      {pickerMissing || !pickHereAllowed() ? null : (
         <Button variant="outline" size="sm" type="button" data-export-pick="" onClick={() => void browse()}>{folder ? t('export_change') : t('export_choose')}</Button>
       )}
     </div>
@@ -213,8 +218,10 @@ export const folderError = (folder: string, t: Translate): string | null =>
  * History's inspector action for one version: a button, then the folder
  * inline, then the progress. `head` says the Commit is its Branch's head.
  */
-export function ExportInline({ api, t, project, branch, commit, head }: {
+export function ExportInline({ api, t, project, branch, commit, head, label = branch }: {
   api: LayerfsApi, t: Translate, project: string, branch: string, commit: string, head: boolean
+  /** The Branch's display name (a session Branch's short name); the raw name stays in the tip. */
+  label?: string
 }): ReactNode {
   const [open, setOpen] = useState(false)
   const [folder, setFolder] = useState(lastFolder)
@@ -228,8 +235,9 @@ export function ExportInline({ api, t, project, branch, commit, head }: {
   const name = suggestedName(project, branch, head && branch === 'main' ? null : commit)
   if (!open && !job) {
     return (
-      <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={14} />} data-export-open="" onClick={() => setOpen(true)}>
-        {head ? t('export_inspectorHead', { branch }) : t('export_inspectorCommit')}
+      <Button variant="outline" size="sm" className={css.inspectorButton} icon={<IconDownloadOutlineRegular size={14} />} data-export-open="" onClick={() => setOpen(true)}
+        title={head ? t('export_inspectorHead', { branch }) : undefined}>
+        <span className={css.inspectorButtonText}>{head ? t('export_inspectorHead', { branch: label }) : t('export_inspectorCommit')}</span>
       </Button>
     )
   }
@@ -251,7 +259,7 @@ export function ExportInline({ api, t, project, branch, commit, head }: {
   }
   return (
     <div className={`${css.inline} ${css.stack}`} data-export-inline="">
-      <span className={css.label}>{t('export_of', { branch, commit: shortId(commit) })}</span>
+      <span className={css.label} title={branch}>{t('export_of', { branch: label, commit: shortId(commit) })}</span>
       <FolderCard api={api} t={t} folder={folder} onFolder={setFolder} name={name} error={problem} />
       {error ? <p className={css.error} role="alert">{error}</p> : null}
       <div className={css.footer}>

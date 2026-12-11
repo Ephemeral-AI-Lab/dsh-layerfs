@@ -20,6 +20,27 @@ import { isBackground, isWrite, operationOf, parseDshCaller, type LabeledLine } 
 export type Who = 'agent' | 'session' | 'person' | 'other' | 'background'
 export const WHO_ORDER: readonly Who[] = ['agent', 'session', 'person', 'other', 'background']
 
+/** A session id as its first 8 hex (a UUID) or 8 letters and digits (a DSH session, `session-` dropped). */
+const shortSession = (id: string): string => {
+  const uuid = /^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(id)
+  if (uuid) return uuid[1]!.toLowerCase()
+  const compact = id.replace(/^session-/, '').replace(/[^A-Za-z0-9]/g, '')
+  return compact.length > 8 && /\d/.test(compact) ? compact.slice(0, 8).toLowerCase() : id
+}
+
+/**
+ * A caller as a short id for the table and the rail (the full one goes in their tooltip):
+ * the kind prefix dropped (`claude_code_`, `codex_`, `dsh_`, `user_`; the rail's groups say
+ * who) and a session id cut to its first 8 characters; a fork, subagent or /btw suffix stays.
+ */
+export function shortCaller(caller: string): string {
+  const dsh = parseDshCaller(caller)
+  if (dsh) return dsh.subagent ? `${shortSession(dsh.root)}_agent_${shortSession(dsh.subagent)}` : shortSession(dsh.root)
+  const m = /^(?:claude_code|codex|user)_(.+)$/.exec(caller)
+  if (!m) return caller
+  return m[1]!.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (id) => id.slice(0, 8).toLowerCase())
+}
+
 /** The suffixes a Claude Code or Codex caller gains below its root (fork, subagent, /btw). */
 const DESCENDANT = /_(fork|agent)_|_btw$/
 

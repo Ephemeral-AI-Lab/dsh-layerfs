@@ -59,7 +59,7 @@ export function WorkspaceFiles({ ws, tick }: { ws: WorkspaceInfo, tick: unknown 
           <span className={css.wcMark} data-op={entry.change ?? undefined} aria-hidden="true">{entry.change ? MARK[entry.change] : ''}</span>
           {entry.type === 'dir' ? <span className={css.wfIcon}><IconFolderCloseRegular size={14} /></span> : <span className={css.wfIcon}><FileTypeIcon path={entry.name} size={14} /></span>}
           <span className={css.wcPath} title={entry.path}>{entry.name}</span>
-          {entry.inside > 0 && <span className={css.wcSince} title={t('wfInside', { n: String(entry.inside) })}>{entry.inside}</span>}
+          {entry.inside > 0 && <span className={css.wcSince} title={t(entry.inside === 1 ? 'wfInsideOne' : 'wfInside', { n: String(entry.inside) })}>{entry.inside}</span>}
         </button>
       ))}
       {view.cut && <p className={css.wcGroup}>{t('wfCut', { n: String(view.items.length) })}</p>}

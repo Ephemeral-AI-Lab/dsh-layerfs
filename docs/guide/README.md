@@ -13,13 +13,20 @@ call runs behind it.
 
 ## Tutorials
 
-Two short walk-throughs, done in order:
+Five walk-throughs. Do 1 and 2 in order; 3, 4 and 5 stand on their own:
 
 1. [Your first project, built by a team of agents](tutorials/01-first-project.md): make a
    project with a SQLite Store on Docker, and have one agent and three subagents build a
    small program, each subagent in its own Workspace.
 2. [Review the team's work](tutorials/02-review.md): Trajectory, History, Files and Logs; an
    edit of your own in your own Sandbox; publishing to `main`.
+3. [Machines and Stores: where your projects live](tutorials/03-machines-and-stores.md): add a
+   machine, share one PostgreSQL Store between two machines, move a SQLite Store to another
+   machine.
+4. [Your code in and out](tutorials/04-code-in-and-out.md): import a folder, work on it without a
+   chat, see where the space goes, export a version, and compact the Store.
+5. [Try things in parallel](tutorials/05-parallel.md): fork a conversation, run two Workspaces
+   side by side in Split view, and see it all in History.
 
 ## How to read it
 

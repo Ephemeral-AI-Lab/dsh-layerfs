@@ -20,7 +20,7 @@ import {
   LOGS_EVENT, receiptOfTag,
   type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
 } from '../../shared/logs.ts'
-import { Card, ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, type RefusalLabels } from '../ui/index.tsx'
+import { ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
 import { argsOf, DEFAULT_FILTERS, emptyAction, listState, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
@@ -28,7 +28,7 @@ import { shortId } from '../files/format.ts'
 import { absoluteTime, commandParts, duration, kindWords, rowTime } from './format.ts'
 import type { LogsT } from './locale.ts'
 import { openLogs, onLogsRequest, peekLogsRequest, takeLogsRequest, type LogsRequest } from './request.ts'
-import { familiesOf, isBackground, railOf, railWith, rootOfFilter, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
+import { familiesOf, isBackground, railOf, railWith, rootOfFilter, shortCaller, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
 import { CallerId, CallerRail, FamilyChips } from './WorkView.tsx'
 import { parseDshCaller } from '../../shared/logs.ts'
 import { compactSessionId } from '../../shared/session-branch.ts'
@@ -280,6 +280,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const hidden = base.length - counted.length
   /** What the list area shows: rows, or which empty state (a page of only hidden background reads is not "no calls"). */
   const state = data ? listState({ shown: shown.length, hidden: hidden > 0 || data.hidden, hasMore: !!data.next && data.hasMore }) : undefined
+  const background = useMemo(() => base.filter(isBackground).length, [base])
   /**
    * A refused call's likely cause: LayerFS's log records only the outcome code, so it is
    * read from the Stores' state now (`cause.ts`). The Storage view is read only while a
@@ -379,7 +380,13 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
         <SegmentedControl<OutcomeChoice> id="lfs-logs-outcome" value={filters.outcome} label={t('outcome')} onChange={(outcome) => set({ outcome })}
           options={[{ value: 'all', label: t('outcomeAll') }, { value: 'ok', label: t('outcomeOk') }, { value: 'refused', label: t('outcomeRefused') }]} />
         <Checkbox className={css.writesOnly} checked={filters.writes} onChange={(writes) => set({ writes })} label={t('writesOnly')} />
-        <span title={t('showBackgroundTip')}><Checkbox className={css.writesOnly} checked={showBackground} onChange={setShowBackground} label={t('showBackground')} /></span>
+        {/* the background reads: one count that toggles them (hidden, or shown greyed) */}
+        {background > 0 || showBackground || data?.hidden ? (
+          <button type="button" className={css.bgToggle} aria-pressed={showBackground} title={t('showBackgroundTip')} onClick={() => setShowBackground(!showBackground)}>
+            {/* the host left a caller's background reads out (`background: false`): no count here */}
+            {showBackground ? t('backgroundShown', { n: background }) : background > 0 ? t('backgroundHidden', { n: background }) : t('backgroundHiddenSome')}
+          </button>
+        ) : null}
         {filters.tag && <TagChip t={t} tag={filters.tag} onClear={() => set({ tag: undefined })} />}
         {filters.by && <TagChip t={t} tag={filters.by} onClear={() => set({ by: undefined })} />}
       </div>
@@ -392,9 +399,6 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
       {!data && loading && error === undefined && <Loading label={t('loading')} />}
-      {data && state === 'rows' && (hidden > 0 || data.hidden) && (
-        <p className={css.note} role="status">{hidden === 0 ? t('hiddenBackgroundSome') : hidden === 1 ? t('hiddenBackgroundOne') : t('hiddenBackground', { n: hidden })} <LinkButton onClick={() => setShowBackground(true)}>{t('showBackground')}</LinkButton></p>
-      )}
       {data && (state === 'onlyBackground' || state === 'notYet' ? (
         <Empty title={state === 'onlyBackground' ? t('emptyBackground') : t('emptyNotYet')}>
           <span className={css.emptyActions}>
@@ -411,7 +415,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
               </Empty>
             ) : <Empty title={t('empty')} />
       ) : (
-        <Card className={css.tableCard}>
+        <div className={css.tableCard}>
           <table role="table" className={css.table} aria-busy={loading || more} aria-label={t('tableLabel')}>
             <thead role="rowgroup">
               <tr role="row">
@@ -440,7 +444,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
               : <p className={css.note}>{t('allLoaded')}</p>}
             {data.skipped > 0 && <p className={css.note}>{t('skipped', { n: data.skipped })}</p>}
           </div>
-        </Card>
+        </div>
       ))}
       </div>
       </div>
@@ -549,19 +553,19 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
         })()}
       </td>
       <td role="cell" title={outcomeTip}>
-        {ok ? <span className={css.ok}>{t('outcomeOk')}</span> : <Tag tone="danger" className={clsx(css.tag, css.codeTag)}>{line.outcome}</Tag>}
+        {ok ? <StateChip tone="success" dot label={t('outcomeOk')} className={css.ok} /> : <Tag tone="danger" className={clsx(css.tag, css.codeTag)}>{line.outcome}</Tag>}
         {repeats > 1 && <span className={css.repeatCount} title={t('repeats', { n: repeats })}>{t('repeatsShort', { n: repeats })}</span>}
       </td>
       <td role="cell" className={clsx(css.num, css.duration)}>{duration(line.ms, t)}</td>
       <td role="cell" className={clsx(css.saved, css.wSaved)} data-empty={version ? undefined : ''}>
         {version ? <>{line.kind && <span className={css.kind} title={line.kind}>{kindWords(line.kind, t)}</span>}<code className={css.hex} title={version}>{shortHex(version)}</code></> : <span className={css.muted}>—</span>}
       </td>
-      {/* Who made the call, as LayerFS records it (`LAYERFS_CALLER`), the same id as the rail and
-          group rows; a press filters the log to it. A DSH session's title is in the tooltip, and the
+      {/* Who made the call, as its short id (`shortCaller`; the full LAYERFS_CALLER id is in the tooltip),
+          the same as the rail; a press filters the log to it. A DSH session's title is in the tooltip, and the
           call's detail opens the session. Lines from before caller recording have none. */}
       <td role="cell" className={css.callerCell} data-empty={line.caller ? undefined : ''}>
         {line.caller
-          ? <LinkButton className={css.caller} title={t('callerFilter', { caller: line.dsh?.title ? `${line.caller} · ${line.dsh.title}` : line.caller })} onClick={() => onCaller(line.caller!)}>{line.caller}</LinkButton>
+          ? <LinkButton className={css.caller} title={t('callerFilter', { caller: line.dsh?.title ? `${line.caller} · ${line.dsh.title}` : line.caller })} onClick={() => onCaller(line.caller!)}>{shortCaller(line.caller)}</LinkButton>
           : <span className={css.muted}>—</span>}
       </td>
     </tr>

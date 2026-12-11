@@ -227,9 +227,9 @@ export function RecordText({ record, t }: { record: TrajectoryRecord, t: Transla
   if (record.kind === 'tool') {
     const running = record.result === undefined && record.endedAt === undefined
     return (
-      <span className={css.text}>
+      <span className={clsx(css.text, css.toolText)}>
         <span className={clsx(css.toolName, record.isError && css.errorText)}>{record.name}</span>
-        {record.summary ? <span className={css.summary}>{record.summary}</span> : null}
+        {record.summary ? <span className={css.summary} title={record.summary}>{record.summary}</span> : null}
         {running
           ? <span className={css.running}><StatusDot state="ongoing" size={10} />{t('trajRunning')}</span>
           : record.result ? <span className={clsx(css.result, record.isError && css.errorText)}><span className={css.arrow} aria-hidden="true">→</span>{record.result}</span> : null}
@@ -777,7 +777,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
           {answer.elided ? <div className={css.more}><span className={css.note} data-traj-elided>{t('trajElided')}</span></div> : null}
         </div>
         {inspected ? (
-          <TrajectoryInspector api={api} sessionId={sessionId} inspected={inspected} tab={tab} onTab={setTab} layerfs={layerfs}
+          <TrajectoryInspector api={api} sessionId={sessionId} inspected={inspected} tab={tab} onTab={setTab} layerfs={layerfs} branch={answer?.branch ?? null}
             onClose={() => setSelected(null)} onOpen={onOpen} cache={cache} diffs={diffs} t={t}
             onOpenLogs={(tag) => openLogs(api, { tag })} />
         ) : null}

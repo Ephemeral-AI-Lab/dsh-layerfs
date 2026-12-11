@@ -10,7 +10,8 @@ import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { shortId, toMs } from './format.ts'
 import { branchLabel, savedKindWord } from './labels.ts'
-import type { TreeBranch, TreeLayout, TreeRow } from './tree-model.ts'
+import { axisSteps, placeTags } from './graph-model.ts'
+import type { TreeLayout, TreeRow } from './tree-model.ts'
 import type { Translate } from './types.ts'
 import css from './History.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
@@ -18,22 +19,23 @@ import { useAuthorWords } from './authors.tsx'
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
-/** One hue per family of Branches (the name up to its first digit or separator), from semantic state colors. */
+/**
+ * Lane colours: one accent and greys. main and the Branch in focus take the accent; every
+ * other family of Branches (the name up to its first digit or separator) one of three greys,
+ * so neighbouring lines still read apart by tone, label and position.
+ */
 const BOUGHS = [
-  'var(--dsw-alias-state-business-primary)',
-  'var(--dsw-alias-state-done-primary)',
-  'var(--lf-tone-warning-dot)',
-  'color-mix(in srgb, var(--lf-tone-success-dot) 45%, var(--dsw-alias-state-business-primary))',
-  'var(--lf-tone-danger-dot)',
-  'color-mix(in srgb, var(--lf-tone-warning-dot) 55%, var(--lf-tone-danger-dot))',
+  'var(--lf-tone-neutral-fg)',
+  'var(--lf-tone-neutral-dot)',
+  'color-mix(in srgb, var(--lf-tone-neutral-dot) 55%, var(--lf-tone-neutral-border))',
 ]
-const MAIN = 'var(--lf-tone-success-dot)'
-export const branchColor = (name: string): string => {
-  if (name === 'main') return MAIN
+const ACCENT = 'var(--lf-tone-info-dot)'
+export const branchColor = (name: string, focus?: string): string => {
+  if (name === 'main' || name === focus) return ACCENT
   const family = name.startsWith('dsh.') ? name : /^[A-Za-z]+/.exec(name)?.[0] ?? name
   let hash = 0
   for (const c of family) hash = (hash * 31 + c.charCodeAt(0)) | 0
-  return BOUGHS[Math.abs(hash) % BOUGHS.length]
+  return BOUGHS[Math.abs(hash) % BOUGHS.length]!
 }
 
 /**
@@ -124,6 +126,8 @@ const GROW_RATE = 200
 
 /** The axis band, the room kept right of the newest step for a name tag, and the widest a step gets. */
 const AXIS = 24
+/** Dragged up or down, main stops this far from the pane's top or bottom edge. */
+const DRAG_EDGE = 48
 const LEFT = 18
 const TAG_ROOM = 120
 const STEP_MAX = 26
@@ -227,9 +231,10 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   // Lines sit as far apart as the height allows, and spread further as the steps widen.
   const gap = laneGap(size.height, lanes, cam.k, touch)
   const laneY = useCallback((lane: number) => (lane + Math.sign(lane) * MAIN_ROOM) * gap, [gap])
-  const overflowY = Math.max(0, ((lanes + 2 * MAIN_ROOM) * gap + 28 - (size.height - AXIS)) / 2)
-  const overflowRef = useRef(overflowY)
-  overflowRef.current = overflowY
+  // How far the tree may be dragged up or down: past its overflow, until main is DRAG_EDGE px from the pane's edge.
+  const reachY = Math.max(0, ((lanes + 2 * MAIN_ROOM) * gap + 28 - (size.height - AXIS)) / 2) + Math.max(0, (size.height - AXIS) / 2 - DRAG_EDGE)
+  const reachRef = useRef(reachY)
+  reachRef.current = reachY
   /** The step width that shows the whole run. */
   const fitK = useCallback(() => clamp((sizeRef.current.width - LEFT - TAG_ROOM) / Math.max(1, countRef.current), 0.02, STEP_MAX), [])
   const apply = useCallback((k: number, left: number, top = camRef.current.top) => {
@@ -238,7 +243,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
     whole.current = next <= fit * 1.001
     const width = LEFT + countRef.current * next + TAG_ROOM
     const maxLeft = Math.max(0, width - sizeRef.current.width)
-    const camera = { k: next, left: clamp(left, 0, maxLeft), top: clamp(top, -overflowRef.current, overflowRef.current) }
+    const camera = { k: next, left: clamp(left, 0, maxLeft), top: clamp(top, -reachRef.current, reachRef.current) }
     tail.current = !whole.current && maxLeft > 0 && camera.left >= maxLeft - 2
     camRef.current = camera
     setCam(camera)
@@ -406,26 +411,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   // The visible pill stays 16px tall; its hit band is as tall as the lane gap allows,
   // up to 44px, so it never reaches a neighbouring lane or steals its checkpoints.
   const tagHit = clamp(gap - 4, 16, 44)
-  const tags = useMemo(() => {
-    if (!k) return []
-    const spans = layout.branches.map((b) => ({ b, xs: LEFT + Math.max(b.fork, b.first - 3) * k, xe: Math.max(LEFT + b.last * k, LEFT + b.first * k + 3) }))
-    const byLane = new Map<number, typeof spans>()
-    for (const s of spans) { const list = byLane.get(s.b.lane); if (list) list.push(s); else byLane.set(s.b.lane, [s]) }
-    const taken = new Map<number, { x: number, w: number }[]>()
-    const result: { b: TreeBranch, x: number, w: number, text: string }[] = []
-    for (const s of [...spans].sort((p, q) => q.b.rows.length - p.b.rows.length)) {
-      const text = branchLabel(s.b.name, t)
-      // 12px code lettering: a little over 7px a character, plus the side inset
-      const w = text.length * 7.3 + 14
-      const x = s.xe + 8
-      const blocked = byLane.get(s.b.lane)!.some((o) => o !== s && o.xs < x + w + 4 && x < o.xe) || taken.get(s.b.lane)?.some((o) => o.x < x + w + 6 && x < o.x + o.w + 6)
-      if (blocked && s.b.name !== branch) continue
-      const list = taken.get(s.b.lane)
-      if (list) list.push({ x, w }); else taken.set(s.b.lane, [{ x, w }])
-      result.push({ b: s.b, x, w, text })
-    }
-    return result
-  }, [layout, k, t, branch, gap])
+  const tags = useMemo(() => placeTags(layout.branches, k, LEFT, (name) => branchLabel(name, t), branch), [layout, k, t, branch])
   const sideOf = useMemo(() => {
     const map = new Map<string, number>()
     for (const b of layout.branches) b.rows.forEach((r, i) => map.set(r.id, i % 2 ? 1 : -1))
@@ -498,10 +484,8 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
 
   const first = Math.max(0, Math.floor((left - LEFT) / (k || 1)))
   const last = Math.min(count - 1, Math.ceil((left + size.width - LEFT) / (k || 1)))
-  const tick = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].find((n) => n * k >= 104) ?? 25000
-  const ticks: number[] = []
-  // The step axis (#n · time) only once the run is longer than one tick: a short history would show a lone "#0"
-  if (count > tick) for (let n = Math.ceil(first / tick) * tick; n <= last; n += tick) ticks.push(n)
+  // The step axis (#n · time): round steps, and the newest step so the axis reaches the newest Commit's time.
+  const ticks = axisSteps(first, last, count, k)
   const clock = (row: TreeRow | undefined) => {
     const at = toMs(row?.commit?.at ?? row?.commit?.sourceTime)
     return at == null ? '' : clockTime(at, { hour: '2-digit', minute: '2-digit' })
@@ -562,9 +546,9 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
             </defs>
           ) : null}
           <g transform={`translate(${-left},${cy})`} mask={reveal !== Infinity ? `url(#${maskId})` : undefined}>
-            {links.map((l) => <path key={l.key} className={clsx(l.publish ? css.publishPath : css.mergePath, lit && (dim(l.branch) ? css.dimmed : css.lit))} style={{ '--bough': branchColor(l.branch) } as CSSProperties} d={l.d} />)}
+            {links.map((l) => <path key={l.key} className={clsx(l.publish ? css.publishPath : css.mergePath, lit && (dim(l.branch) ? css.dimmed : css.lit))} style={{ '--bough': branchColor(l.branch, branch) } as CSSProperties} d={l.d} />)}
             {[false, true].map((live) => shapes.filter((s) => s.b.live === live).map((s) => (
-              <g key={s.b.name} data-branch={s.b.name} style={{ '--bough': branchColor(s.b.name) } as CSSProperties} className={clsx(css.bough, !s.b.live && css.dead, dim(s.b.name) && css.dimmed, (hover?.branch === s.b.name || branch === s.b.name) && css.hot)}>
+              <g key={s.b.name} data-branch={s.b.name} style={{ '--bough': branchColor(s.b.name, branch) } as CSSProperties} className={clsx(css.bough, !s.b.live && css.dead, dim(s.b.name) && css.dimmed, (hover?.branch === s.b.name || branch === s.b.name) && css.hot)}>
                 <path className={s.b.partial ? css.unloadedPath : css.forkPath} d={s.sprout} />
                 <path className={css.branchPath} d={s.run} />
                 {s.leaves ? <path className={css.leaves} d={s.leaves} /> : null}
@@ -585,11 +569,11 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
             })}
             {[...layout.buds.entries()].map(([id, names]) => {
               const r = layout.byId.get(id)!
-              return r.slot < first - 20 || r.slot > last + 20 ? null : <circle key={id} className={css.bud} style={{ '--bough': branchColor(names[0]) } as CSSProperties} cx={X(r.slot)} cy={laneY(laneOf(r.branch)) - 9} r={3} />
+              return r.slot < first - 20 || r.slot > last + 20 ? null : <circle key={id} className={css.bud} style={{ '--bough': branchColor(names[0], branch) } as CSSProperties} cx={X(r.slot)} cy={laneY(laneOf(r.branch)) - 9} r={3} />
             })}
             {tags.map(({ b, x, w, text }) => {
               if (x - left > size.width || x + w - left < 0) return null
-              const bough = branchColor(b.name)
+              const bough = branchColor(b.name, branch)
               return (
                 <g key={b.name} data-branch-tag={b.name} data-hit-height={tagHit} role="button" tabIndex={0} aria-label={t('files_openBranch', { name: text })}
                   className={clsx(css.branchTag, !b.live && css.dead, dim(b.name) && css.dimmed)} style={{ '--bough': bough, '--bough-ink': tagInk(bough, dark) } as CSSProperties}
@@ -606,7 +590,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
           </g>
         </svg>
         {hover ? (
-          <div className={css.tip} role="status" style={{ left: clamp(hover.x + 14, 4, Math.max(4, size.width - 330)), top: hover.y + 18 > size.height - 70 ? hover.y - 62 : hover.y + 18 }}>
+          <div className={css.tip} role="status" style={{ left: clamp(hover.x + 16, 4, Math.max(4, size.width - 332)), top: hover.y + 20 > size.height - 72 ? hover.y - 64 : hover.y + 20 }}>
             {hover.names ? <span>{t('files_emptyBranches', { count: hover.names.length, names: hover.names.map((n) => branchLabel(n, t)).join(', ') })}</span>
               : hover.row ? (
                 <>

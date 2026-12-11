@@ -19,7 +19,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Checkbox, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { CopyLine, Field, Refusal, touchField } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
@@ -56,7 +56,7 @@ export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: A
       onLeave={() => { if (!busy) onClose() }} onBusy={setBusy} onMade={(name) => { setBusy(false); onMade(name); onClose() }} />
   )
   return (
-    <DialogFrame wide onClose={() => { if (!busy) onClose() }} title={t('addTitle')} purpose={t('addPurpose')} icon={<IconPlusOutlineRegular size={16} />} busy={busy} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
+    <DialogFrame wide onClose={() => { if (!busy) onClose() }} title={t('addTitle')} busy={busy} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
       {platforms.length === 0
         ? <p className={css.muted}>{t('addNone')}</p>
         : here.length === 0
@@ -131,7 +131,7 @@ function PlatformRow({ p, r, os, view, busy, form, onForm, help, onHelp, onLeave
           <span className={css.platformSub} title={ready ? p.version ?? p.description ?? undefined : undefined}>{sub}</span>
         </div>
         {builtIn
-          ? machine && <MachineStateChip m={machine} live={view.live[machine.name]} pending={null} />
+          ? machine && <MachineStateChip m={machine} live={view.live[machine.name]} pending={null} dot />
           : ready
             ? <Button size="sm" variant={form ? 'ghost' : 'outline'} disabled={busy} aria-expanded={form} aria-label={t('createPlatformNamed', { platform: kind(p.platform) })} onClick={() => onForm(!form)}>{t('create')}</Button>
             : step && (
@@ -169,6 +169,9 @@ function NoneHere({ os }: { os: HostOs }): ReactNode {
   )
 }
 
+/** The errors said while typing: a name another machine has, or a built-in one's (the rest wait for Create). */
+export const liveErrors = (errors: FormErrors): FormErrors => (errors.name?.key === 'errNameTaken' || errors.name?.key === 'errNameBuiltIn' ? { name: errors.name } : {})
+
 const say = (tw: (w: NonNullable<FormErrors[keyof VmForm]>) => string, errors: FormErrors, key: keyof VmForm): string | null => (errors[key] ? tw(errors[key]!) : null)
 
 function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
@@ -189,8 +192,11 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
   const [error, setError] = useState<unknown>(null)
   const [submitted, setSubmitted] = useState<string | null>(null)
   const { inspection, inspect } = useInspect(submitted ?? f.name.trim())
-  const errors = vmErrors(f, view.machines)
-  const shown: FormErrors = tried ? errors : {}
+  // the machine being made is in the list while it is made: not a clash with itself, not one of "the other VMs"
+  const others = submitted ? view.machines.filter((m) => m.name !== submitted) : view.machines
+  const errors = vmErrors(f, others)
+  // a taken name is said as it is typed (tutorial issue 28), the rest once Create is pressed
+  const shown: FormErrors = tried ? errors : liveErrors(errors)
   const set = (key: keyof VmForm) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [key]: e.target.value })
 
   const submit = async () => {
@@ -224,7 +230,7 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
           {has('memory') && <Field label={t('memory')} error={say(tw, shown, 'memory')}><Input className={touchField} value={f.memory} onChange={set('memory')} /></Field>}
           {has('disk') && <Field label={t('disk')} error={say(tw, shown, 'disk')}><Input className={touchField} value={f.disk} onChange={set('disk')} /></Field>}
         </div>
-        <RoomLine view={view} os={os} form={f} />
+        <RoomLine view={view} machines={others} os={os} form={f} />
         {has('os_image') && (
           <div className={css.vmMore}>
             <button type="button" className={css.elsewhereToggle} aria-expanded={more} onClick={() => setMore(!more)}>
@@ -250,11 +256,12 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
           {inspection && <p role="status" className={css.muted}>{inspection}</p>}
         </div>
       )}
-      {/* stays in view at the bottom of the dialog's scroll; while it creates, says why the dialog can't close (verification pass 2026-12-11) */}
+      {/* while it creates, why the dialog can't close: on its own line, not squeezed into the sticky actions row (issue 28) */}
+      {busy && <p className={css.muted} role="status" data-keep-open="">{t('keepOpen')}</p>}
+      {/* stays in view at the bottom of the dialog's scroll (verification pass 2026-12-11) */}
       <div className={clsx(css.formActions, css.vmActions)}>
-        <Button type="submit" size="sm" variant="primary" disabled={busy}>{busy ? t('creating') : t('create')}</Button>
+        <Button type="submit" size="sm" variant="primary" disabled={busy || !!liveErrors(errors).name}>{busy ? t('creating') : t('create')}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} title={busy ? t('keepOpen') : undefined} onClick={onCancel}>{t('cancel')}</Button>
-        {busy && <span className={css.muted}>{t('keepOpen')}</span>}
         {tried && Object.keys(errors).length > 0 && error === null && <span className={css.errorText}>{t('checkFields')}</span>}
       </div>
       {error !== null && <Refusal error={error} labels={refusal} className={css.errorText} />}
@@ -268,14 +275,14 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
  * the other VMs are set to. Asking for more is a warning, never a refusal.
  * Nothing when the pinned CLI has no machine.stats or it has not answered yet.
  */
-function RoomLine({ view, os, form }: { view: AvailableView, os: HostOs, form: VmForm }): ReactNode {
+function RoomLine({ view, machines, os, form }: { view: AvailableView, machines: AvailableView['machines'], os: HostOs, form: VmForm }): ReactNode {
   const { t } = useMachinesContext()
   const hostMachine = hostOf(view.machines) ?? { name: hostNameFor(os) ?? '', state: 'ready' }
   const observed = useMachineStats(hostMachine)
   const r = observed.read?.stats?.resources
   if (!r || (r.cpus == null && r.memoryTotal == null && r.diskFree == null)) return null
   const cpus = Number(form.cpus)
-  const room = roomOf({ cpus: r.cpus, memory: r.memoryTotal, diskFree: r.diskFree }, view.machines, {
+  const room = roomOf({ cpus: r.cpus, memory: r.memoryTotal, diskFree: r.diskFree }, machines, {
     cpus: Number.isInteger(cpus) && cpus > 0 ? cpus : null, memory: parseSize(form.memory), disk: parseSize(form.disk),
   })
   const host = t(hostNameKey(os))

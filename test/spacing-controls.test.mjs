@@ -111,18 +111,18 @@ test('text floor: our 11 px labels read at 12 px (DSH chrome excluded)', () => {
 test('home: the phone tab row keeps the control gap to its actions', () => {
   const css = src('storage/HomeHero.module.css')
   const phone = css.slice(css.indexOf('@media (max-width: 640px)'))
-  // The tab's -0.5 px margin eats half a pixel of the row gap; coarse still gets 8.
-  assert.match(block(phone, '.toolbar'), /row-gap:\s*calc\(var\(--lfs-gap-control, 8px\) \+ 0\.5px\)/)
+  // on the 4 px grid (design spec 2026-12-11): no half-pixel compensation
+  assert.match(block(phone, '.toolbar'), /row-gap:\s*var\(--lfs-gap-control, 8px\)/)
 })
 
 test('history: the branch finder and Refresh are separate controls', () => {
   const css = src('files/History.module.css')
-  assert.match(block(css, '.dock {'), /gap:\s*max\(6px, var\(--lfs-gap-control, 6px\)\)/)
+  assert.match(block(css, '.dock {'), /gap:\s*var\(--lfs-gap-control, 8px\)/)
   assert.match(block(css, '.dock .mapControls {'), /gap:\s*var\(--lfs-gap-control, 4px\)/)
 })
 
 test('machine images: the build hint sits above the scrolling list', () => {
   const tsx = src('machines/MachineImages.tsx')
   assert.ok(tsx.indexOf('<BuildHint />') < tsx.indexOf('css.imgList'), 'the hint comes before the list')
-  assert.match(block(src('machines/machines.module.css'), '.imgHint {'), /margin-bottom:\s*10px/)
+  assert.match(block(src('machines/machines.module.css'), '.imgHint {'), /margin-bottom:\s*12px/)
 })

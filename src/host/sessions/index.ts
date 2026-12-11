@@ -44,7 +44,7 @@
  *   checkpoints.restore {sessionId, commit}
  *   checkpoints.branch {sessionId, commit, turn}
  */
-import { projectContext } from './prompt.ts'
+import { projectContext, sessionSandboxName } from './prompt.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -63,7 +63,7 @@ import { localPersistence, SessionStore } from './store.ts'
 import { sidecarMetadata } from './annotations.ts'
 import { promptDiff } from './prompt-diff.ts'
 import { normalizeKind } from '../../shared/trajectory.ts'
-import { trajectoryDetail, trajectoryReader, type TrajectoryInput, type TrajectoryWindowInput } from './trace.ts'
+import { inheritedReceipts, trajectoryDetail, trajectoryReader, type TrajectoryInput, type TrajectoryWindowInput } from './trace.ts'
 import { mayReadTail, tailFile, tailPageReader } from './trajectory-tail.ts'
 import { SessionRecords } from './records.ts'
 import { LayerfsRecords } from './record-store.ts'
@@ -319,12 +319,13 @@ export function apply(ctx: Context): void {
     })
 
     // A project session runs `layerfs` and only it does: a pick from the New
-    // Session row's preset chip (or DSH re-applying its default) that puts a
-    // blank session on the wrong side of that rule is moved back (DSH offers no
-    // per-session roster filter).
+    // Session row's preset chip that puts a blank session on the wrong side of
+    // that rule is moved back (DSH offers no per-session roster filter). A placed
+    // draft that DSH reuses for a plain New Session (under its default preset)
+    // leaves its project instead (presetChanged).
     ctx.on('agent-preset/selected' as any, (sessionId: any, preset: string) => {
       const agent = (ctx.get('agents' as never) as any)?.get?.(sessionId)
-      if (agent) queueMicrotask(() => { void (preset === 'layerfs' ? sessions.enforceFolderPreset(agent) : sessions.keepProjectPreset(agent)).catch(() => {}) })
+      if (agent) queueMicrotask(() => { void (preset === 'layerfs' ? sessions.enforceFolderPreset(agent) : sessions.presetChanged(agent)).catch(() => {}) })
     })
 
     ctx.on('agent/pre-step', async (payload: any, next: () => Promise<any>) => {
@@ -375,6 +376,7 @@ export function apply(ctx: Context): void {
           DSH_LAYERFS_PROJECT: { description: 'The LayerFS project this session works in' },
           DSH_LAYERFS_MACHINE: { description: 'The machine the project runs on (its Store\'s, or the one the session was placed on): where a Sandbox you create for commands goes' },
           DSH_LAYERFS_BRANCH: { description: 'The session Branch (`dsh.<id>[.rN]`): this conversation\'s saved history; it changes after a restore' },
+          DSH_LAYERFS_SANDBOX: { description: 'This conversation\'s Sandbox for commands (`run-<id>`): created on first use, reused every turn, shared with subagents' },
           DSH_LAYERFS_CALLER: { description: 'The caller managed LayerFS commands record; preserve unchanged' },
           DSH_LAYERFS_TAG: { description: 'The tool call id managed LayerFS commands use as their log-tag step; preserve unchanged' },
           DSH_LAYERFS_SDK: { description: 'File URL of the LayerFS Node SDK (`@layerfs/node`) bound to this app\'s LayerFS home: `const { default: layerfs } = await import(process.env.DSH_LAYERFS_SDK)`' },
@@ -400,6 +402,7 @@ export function apply(ctx: Context): void {
             ...(b.project ? { DSH_LAYERFS_PROJECT: b.project } : {}),
             ...(b.machine ? { DSH_LAYERFS_MACHINE: b.machine } : {}),
             ...(b.branch ? { DSH_LAYERFS_BRANCH: b.branch } : {}),
+            DSH_LAYERFS_SANDBOX: sessionSandboxName(b.sessionId),
           }
         },
       })
@@ -419,7 +422,7 @@ export function apply(ctx: Context): void {
           let b = sessions.binding(String(id))
           if (b?.kind === 'shared' && b.parent) b = sessions.binding(b.parent) ?? b
           if (!b) return ''
-          return projectContext(b, { checkpoints: ctx.layerfs.checkpoints === 'turn', subagent: String(id) !== b.sessionId })
+          return projectContext({ ...b, sandbox: sessionSandboxName(b.sessionId) }, { checkpoints: ctx.layerfs.checkpoints === 'turn', subagent: String(id) !== b.sessionId })
         },
       })
     })
@@ -529,6 +532,13 @@ export function apply(ctx: Context): void {
       if (!events) {
         events = await sessionEvents(id)
         invocations = Array.isArray(sidecar?.invocations) ? sidecar.invocations : []
+      }
+      // A fork's inherited turns carry its source's LayerFS calls (same tool call ids).
+      const source = sessions.forkSourceOf(id)
+      if (source && events?.length) {
+        const parent = await records.readSidecar(source, { cached: true }).catch(() => undefined)
+        const inherited = inheritedReceipts(events, parent?.invocations)
+        if (inherited.length) invocations = withReceiptMeta([...inherited, ...(invocations ?? [])], (sidecar as any)?.[RECEIPT_META])
       }
       return {
         sessionId: id,

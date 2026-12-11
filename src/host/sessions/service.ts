@@ -35,6 +35,7 @@ import { HOST_MACHINE, machineRows } from '../layerfs/machine-records.ts'
 import { workspaceProjects } from '../layerfs/sandbox-records.ts'
 import { outdatedRefusal, recordOfOtherBuild } from '../layerfs/worker-build.ts'
 import { sealedHash } from '../layerfs/build.ts'
+import { sessionSandboxName } from './prompt.ts'
 
 /** The Scratch folder's README (`<state>/scratch`). */
 const SCRATCH_README = `# Scratch
@@ -118,6 +119,20 @@ const WS_NAME = 'main'
 const real = (path: string): string => { try { return realpathSync(path) } catch { return path } }
 const errorOf = (error: any) => ({ code: String(error?.code ?? 'Failed'), message: String(error?.message ?? error) })
 const exists = (error: any) => error?.code === 'Exists'
+/**
+ * A fork's title as DSH numbers its own forks (dsh-api-session-controller's
+ * `increasedForkTitle`): a trailing "(n)" (or full-width "（n）") goes up by one,
+ * otherwise " (1)" is added.
+ */
+export function increasedForkTitle(title: string): string {
+  const ascii = /^(.*?)\((\d+)\)$/u.exec(title)
+  if (ascii?.[1] !== undefined && ascii[2] !== undefined) return `${ascii[1]}(${BigInt(ascii[2]) + 1n})`
+  const fullWidth = /^(.*?)（(\d+)）$/u.exec(title)
+  if (fullWidth?.[1] !== undefined && fullWidth[2] !== undefined) return `${fullWidth[1]}（${BigInt(fullWidth[2]) + 1n}）`
+  return `${title} (1)`
+}
+/** Whether two log events are the same event (a fork's copy of its source's): kind, place, time and data. */
+export const sameEvent = (a: any, b: any): boolean => !!a && !!b && a.type === b.type && a.seq === b.seq && a.time === b.time && JSON.stringify(a.data ?? null) === JSON.stringify(b.data ?? null)
 
 /** Where a session works: a LayerFS project, its parent's Workspace, or a plain folder (stock DSH). */
 export type Place =
@@ -791,6 +806,29 @@ export class LayerfsSessions extends Service {
   }
 
   /**
+   * A preset other than `layerfs` was selected on a session (`agent-preset/selected`).
+   * On a placed draft, a blank that only a pending placement puts in a project, it
+   * means the blank is now used as a plain session: DSH's New Session reuses a
+   * workspace's blank under the default preset (the Scratch workspace's blank can be
+   * a draft placed earlier and left unused), or the person picked another preset.
+   * The draft leaves its project, so a placement nobody chose for this conversation
+   * never carries into it. Any other project session keeps `layerfs`.
+   */
+  async presetChanged(agent: any): Promise<void> {
+    if (!agent?.session) return
+    if (this.placedDraft(agent)) return await this.choose(String(agent.id), null)
+    await this.keepProjectPreset(agent)
+  }
+
+  /** A blank placed in a project and nothing more: a pending placement, no Branch or checkpoint, no history (not a fork). */
+  private placedDraft(agent: any): boolean {
+    const id = String(agent.id)
+    const pending = this.state.read().pending[id]
+    return !!pending?.project && !pending.session && !this.binding(id) && !this.checkpoints(id).length
+      && agent.session.header?.isSeeded !== true && isFresh(agent)
+  }
+
+  /**
    * The `layerfs` preset belongs to project sessions only. A blank session with
    * no project that ends up on it (picked in the New Session row, the configured
    * default, or left from a cleared project) moves to the default preset, or to
@@ -821,6 +859,10 @@ export class LayerfsSessions extends Service {
   async bindAgent(agent: any, source: string, strict = false): Promise<void> {
     const sessionId = String(agent.id)
     const records = this.records
+    // A DSH fork (Chat's "Branch into a new conversation", or the row's Fork) of a
+    // project session becomes a project session of its own, placed like checkpoints.branch.
+    // In the session's lane: a first message sent while the match runs waits for it (pre-step settles the lane).
+    if (!strict) await this.lane(sessionId, () => this.adoptFork(agent)).catch((error: any) => this.ctx.logger('layerfs').warn('session %s: fork not adopted: %s', sessionId, error?.message ?? error))
     if (!this.binding(sessionId) && records.ownerOf(sessionId)) {
       const metadata = await records.readSidecar(sessionId)
       if (metadata?.bindingKind === 'shared' && metadata.sharedParent) {
@@ -956,6 +998,15 @@ export class LayerfsSessions extends Service {
     }
   }
 
+  /** Whether `dir` is in a scratch folder dsh made for one session other than `self` (`<state>/scratch/<session>`; the Scratch workspace's own folder is none). */
+  private privateScratchOf(dir: string, self: string): boolean {
+    const here = real(dir)
+    const anchor = real(this.scratchAnchor)
+    if (!here.startsWith(`${anchor}/`)) return false
+    const owner = here.slice(anchor.length + 1).split('/')[0]
+    return !!owner && owner !== self
+  }
+
   /** `<state>/scratch/<session>`: a project session's own new scratch folder. */
   private scratchFor(sessionId: string): string {
     const dir = join(this.scratchAnchor, sessionId)
@@ -1081,7 +1132,7 @@ export class LayerfsSessions extends Service {
     delete binding.failure
     delete binding.interruption
     this.save(binding)
-    if (!this.checkpoints(sessionId).length) {
+    if (!this.checkpoints(sessionId).some((c) => !c.inherited)) {
       await this.record(sessionId, {
         kind: 'base', turn: 0, seq: agent.session.seq, endSeq: agent.session.seq, commit: binding.from?.commit ?? binding.base ?? null, branch: binding.branch!,
         changed: 0, at: Date.now(), message: binding.from ? `Forked from turn ${binding.from.turn ?? '?'}` : `Started from ${project}`,
@@ -1100,14 +1151,129 @@ export class LayerfsSessions extends Service {
     const pending = this.state.read().pending[sessionId]
     if (pending && pending.project === project) return { branch: pending.branch, commit: pending.commit, session: pending.session, turn: pending.turn }
     const parent = header.parentSession ? String(header.parentSession) : undefined
-    const parentBinding = parent ? this.binding(parent) : undefined
-    if (!parent || !parentBinding || parentBinding.project !== project) return {}
-    // A DSH fork copies `inheritedEventCount` events: start from the last checkpoint inside that prefix.
+    if (!parent || this.binding(parent)?.project !== project) return {}
     const inherited = Number(header.inheritedEventCount ?? this.ctx.sessions.get(sessionId as never)?.inheritedEventCount ?? Infinity)
-    const points = this.checkpoints(parent).filter((c) => c.commit && (c.endSeq ?? c.seq) < inherited)
-    const point = points.at(-1)
-    if (!point) return { branch: parentBinding.branch ?? null, session: parent, turn: 0 }
-    return { branch: point.branch, commit: point.kind === 'base' ? null : point.commit, session: parent, turn: point.turn }
+    return this.startInside(parent, inherited)
+  }
+
+  /**
+   * Where a fork's files start: the last good checkpoint of `parent` inside the
+   * first `inherited` events of its log (a DSH fork copies exactly that prefix),
+   * else the parent Branch's start.
+   */
+  private startInside(parent: string, inherited: number): { branch?: string | null, commit?: string | null, session: string, turn: number } {
+    const binding = this.binding(parent)
+    const point = this.checkpoints(parent).filter((c) => c.commit && !c.error && (c.endSeq ?? c.seq) < inherited).at(-1)
+    if (!point) return { branch: binding?.branch ?? null, commit: binding?.base ?? null, session: parent, turn: 0 }
+    return { branch: point.branch, commit: point.commit, session: parent, turn: point.turn }
+  }
+
+  /** The session a fork was cut from (its binding's `from`, or its pending placement before the first turn). */
+  forkSourceOf(sessionId: string): string | undefined {
+    return this.binding(sessionId)?.from?.session ?? this.state.read().pending[sessionId]?.session
+  }
+
+  /** A fork's copies of the checkpoints its source made inside the inherited prefix (marked with where they came from). */
+  private inheritedCheckpoints(parent: string, inherited: number): Checkpoint[] {
+    if (!Number.isFinite(inherited)) return []
+    return this.checkpoints(parent)
+      .filter((c) => c.commit && !c.error && c.kind !== 'base' && (c.endSeq ?? c.seq) < inherited)
+      .map((c) => ({ ...c, inherited: c.inherited ?? parent }))
+  }
+
+  /** Give a fork that has no checkpoints yet the ones its conversation inherited. */
+  private async seedInherited(child: string, parent: string, inherited: number): Promise<void> {
+    if (this.checkpoints(child).length) return
+    const list = this.inheritedCheckpoints(parent, inherited)
+    if (!list.length) return
+    this.checkpointCache.set(child, list)
+    await this.persistMetadata(child, list)
+  }
+
+  /**
+   * The project session a DSH fork was cut from. DSH records no source for an
+   * ordinary fork (its header has no `parentSession`, and no event names the
+   * cut), but a fork's log starts with exactly `inheritedEventCount` of its
+   * source's events: the source is the project session whose log holds the same
+   * first and last inherited events. Only a fork that has not run a turn of its
+   * own is matched (an older copy that already ran as a folder session stays one).
+   * Candidates: live project sessions, and any project session whose scratch
+   * folder is the fork's working directory (the copy starts where its source was).
+   */
+  async forkParentOf(session: any): Promise<string | undefined> {
+    const id = String(session?.id ?? '')
+    if (!session?.header?.isSeeded || session.header.origin === 'subagent') return undefined
+    const inherited = Number(session.inheritedEventCount)
+    if (!Number.isSafeInteger(inherited) || inherited <= 0) return undefined
+    const own = session.snapshotEvents?.(inherited) ?? []
+    if (own.some((e: any) => e?.type === 'turn/start')) return undefined
+    const first = session.snapshotEvents?.(0, 1)?.[0]
+    const last = session.snapshotEvents?.(inherited - 1, inherited)?.[0]
+    if (!first || !last) return undefined
+    const cwd = this.ctx.workingDirectory?.get?.(session)
+    const here = cwd ? real(cwd) : undefined
+    // the source's own folder first: a fork starts in its source's working directory
+    // (one realpath per session, not per comparison: a home can hold thousands)
+    const owners = Object.values(this.state.read().sessions)
+      .filter((b) => b.kind === 'project' && b.project && b.sessionId !== id)
+      .map((b) => ({ b, inFolder: !!here && !!b.scratch && real(b.scratch) === here }))
+      .sort((a, b) => Number(b.inFolder) - Number(a.inFolder))
+    for (const { b: owner, inFolder } of owners) {
+      const live = this.ctx.sessions.get(owner.sessionId as never) as any
+      let events: readonly any[] | undefined
+      if (live?.snapshotEvents) {
+        if ((live.seq ?? 0) < inherited) continue
+        events = [live.snapshotEvents(0, 1)[0], live.snapshotEvents(inherited - 1, inherited)[0]]
+      } else if (inFolder) {
+        const local = localPersistence(this.ctx)
+        if (typeof local?.open !== 'function') continue
+        const reader = await local.open(owner.sessionId, 'read').catch(() => undefined)
+        if (!reader) continue
+        try {
+          const all: readonly any[] = (await reader.read()).events ?? []
+          events = [all[0], all[inherited - 1]]
+        } catch { continue } finally { await reader.close?.()?.catch?.(() => {}) }
+      } else continue
+      if (sameEvent(events[0], first) && sameEvent(events[1], last)) return owner.sessionId
+    }
+    return undefined
+  }
+
+  /**
+   * Place a new DSH fork of a project session: its own pending placement (the
+   * shape checkpoints.branch writes) naming the source's project, machine and the
+   * checkpoint the copied conversation ends at, so its first message binds a new
+   * Branch forked there with a scratch folder of its own. A fork of a project
+   * session that cannot be matched is moved out of its source's scratch folder
+   * into a new one of its own, so it can never write into another session's scratch.
+   * @returns whether the fork was placed in a project.
+   */
+  async adoptFork(agent: any): Promise<boolean> {
+    const session = agent?.session
+    const id = String(agent?.id ?? '')
+    if (!session?.header?.isSeeded || this.binding(id) || this.state.read().pending[id] || this.records.ownerOf(id)) return false
+    const parent = await this.forkParentOf(session)
+    const parentBinding = parent ? this.binding(parent) : undefined
+    if (!parent || !parentBinding?.project) {
+      // Only a scratch folder dsh made for one session (`<state>/scratch/<session>`) is
+      // that session's alone. A folder the person picked as scratch is a folder like
+      // any other, possibly a workspace of plain sessions: their forks stay in it.
+      const cwd = this.ctx.workingDirectory?.get?.(session)
+      if (cwd && this.privateScratchOf(cwd, id)) await this.moveTo(agent, this.scratchFor(id))
+      return false
+    }
+    const project = parentBinding.project
+    const start = this.startInside(parent, Number(session.inheritedEventCount))
+    this.ensureAnchor(project)
+    this.state.update((s) => {
+      s.pending[id] ??= { project, ...(parentBinding.machine ? { machine: parentBinding.machine } : {}), branch: start.branch ?? null, commit: start.commit ?? null, session: parent, turn: start.turn }
+    })
+    // The owner entry lists the fork under its project at once; the first bind writes it again if this read fails.
+    await this.records.migrateProject(session, project).catch((error: any) => this.ctx.logger('layerfs').warn('session %s: fork owner not recorded yet: %s', id, error?.message ?? error))
+    // Its Trajectory shows the inherited turns' checkpoints, and Fork/Restore can use them.
+    await this.seedInherited(id, parent, Number(session.inheritedEventCount)).catch(() => {})
+    this.ctx.layerfs.emit('layerfs-session', { sessionId: id })
+    return true
   }
 
   // ------------------------------------------------------------- checkpoints
@@ -1174,7 +1340,19 @@ export class LayerfsSessions extends Service {
   async restore(sessionId: string, commit: string): Promise<Binding> {
     return await this.lane(sessionId, async () => {
       const binding = this.binding(sessionId)
+      const pending = this.state.read().pending[sessionId]
+      if (!binding && pending) {
+        // A fork that has not run yet has no Branch: its files will start at the chosen checkpoint instead.
+        const target = this.checkpoints(sessionId).find((c) => c.commit === commit)
+        if (!target) throw new CliError('NotFound', 'No such checkpoint in this session')
+        this.state.update((s) => { const p = s.pending[sessionId]; if (p) Object.assign(p, { branch: target.branch, commit: target.commit, turn: target.turn }) })
+        this.ctx.layerfs.emit('layerfs-session', { sessionId })
+        return { sessionId, kind: 'project', project: pending.project, anchor: this.anchorOf(pending.project), scratch: '', state: 'closed', createdAt: Date.now(), updatedAt: Date.now() } as Binding
+      }
       if (!binding || binding.kind !== 'project' || !binding.project || !binding.branch) throw new CliError('InvalidInput', 'This session has no LayerFS Branch')
+      // A running turn keeps writing (its Workspaces commit to the old Branch, its next
+      // calls to the new one) and ends with a checkpoint of whatever that mixes.
+      if (this.turnRunning(sessionId)) throw new CliError('Busy', 'This conversation is running a turn. Stop it, then restore.')
       await this.validateExecutionIdentity(sessionId)
       const target = this.checkpoints(sessionId).find((c) => c.commit === commit)
       if (!target) throw new CliError('NotFound', 'No such checkpoint in this session')
@@ -1228,6 +1406,21 @@ export class LayerfsSessions extends Service {
     }
   }
 
+  /** Whether the session's live log has a turn open (started, not ended). */
+  turnRunning(sessionId: string): boolean {
+    const session = this.ctx.sessions.get(sessionId as never) as any
+    if (!session) return false
+    const agents = this.ctx.get?.('agents' as never) as any
+    const boundary = typeof agents?.turnBoundaryOf === 'function' ? agents.turnBoundaryOf(session) : undefined
+    if (boundary && 'openTurnStartSeq' in boundary) return boundary.openTurnStartSeq !== null && boundary.openTurnStartSeq !== undefined
+    let open = false
+    for (const e of session.snapshotEvents?.(0) ?? []) {
+      if (e?.type === 'turn/start') open = true
+      else if (e?.type === 'turn/end') open = false
+    }
+    return open
+  }
+
   private lastTurn(sessionId: string): number {
     const session = this.ctx.sessions.get(sessionId as never) as any
     let turn = 0
@@ -1240,9 +1433,10 @@ export class LayerfsSessions extends Service {
    * at the checkpoint's turn end, whose files start from the checkpoint.
    */
   async branchAt(sessionId: string, commit: string | null, turn: number): Promise<{ sessionId: string }> {
-    const binding = this.binding(sessionId)
+    const pending = this.state.read().pending[sessionId]
+    const binding: Pick<Binding, 'project' | 'machine'> | undefined = this.binding(sessionId) ?? (pending ? { project: pending.project, ...(pending.machine ? { machine: pending.machine } : {}) } : undefined)
     if (!binding?.project) throw new CliError('InvalidInput', 'This session has no LayerFS project')
-    await this.validateExecutionIdentity(sessionId)
+    if (this.binding(sessionId)) await this.validateExecutionIdentity(sessionId)
     const target = this.checkpoints(sessionId).find((c) => c.turn === turn && (commit === null || c.commit === commit))
     if (!target) throw new CliError('NotFound', 'No such checkpoint in this session')
     const controller = (this.ctx as any).get?.('sessionController')
@@ -1250,9 +1444,19 @@ export class LayerfsSessions extends Service {
     const atSeq = target.kind === 'base' ? undefined : target.endSeq
     if (target.kind !== 'base' && atSeq === undefined) throw new CliError('Busy', 'That turn has not ended yet')
     const start = { project: binding.project!, commit: target.kind === 'base' ? (target.commit ?? null) : target.commit, branch: target.branch, session: sessionId, turn: target.turn }
+    const title = await this.currentTitle(sessionId)
     const forked = await controller.fork({ sessionId, ...(atSeq !== undefined ? { atSeq } : {}) })
     const child = String(forked.sessionId)
-    this.state.update((s) => { s.pending[child] = start })
+    this.state.update((s) => { s.pending[child] = { ...(s.pending[child] ?? {}), ...start, ...(binding.machine ? { machine: binding.machine } : {}) } })
+    await this.records.migrateProject(child, start.project).catch(() => {})
+    // Titled as DSH's own Chat fork titles its copy: the source's current title, numbered.
+    if (title && typeof controller.rename === 'function') {
+      await Promise.resolve(controller.rename({ sessionId: child, title: increasedForkTitle(title) }))
+        .catch((error: any) => this.ctx.logger('layerfs').warn('session %s: fork not titled: %s', child, error?.message ?? error))
+    }
+    // agent/created already gave it the inherited checkpoints (adoptFork); a profile that skipped that gets them here
+    await this.seedInherited(child, sessionId, atSeq !== undefined ? atSeq + 1 : 0).catch(() => {})
+    this.ctx.layerfs.emit('layerfs-session', { sessionId: child })
     // The fork may already have entered (and bound) its Agent: point its files at the checkpoint.
     await this.lane(child, async () => {
       const bound = this.binding(child)
@@ -1263,13 +1467,31 @@ export class LayerfsSessions extends Service {
       const next: Binding = { ...bound, branch, restores: (bound.restores ?? 0) + 1, base: head ?? start.commit ?? undefined, from: { session: sessionId, commit: start.commit, turn: target.turn }, mount: undefined, ws: undefined, sandbox: undefined, state: 'bound', executionState: 'active', error: undefined, interruption: undefined }
       this.save(next)
       this.state.update((s) => { delete s.pending[child] })
-      const baseCheckpoints = [{ kind: 'base' as const, turn: 0, seq: 0, endSeq: 0, commit: start.commit ?? next.base ?? null, branch, changed: 0, at: Date.now(), message: `Forked from turn ${target.turn}`, ...(receipt ? { receipt } : {}) }]
+      const baseCheckpoints = [...this.inheritedCheckpoints(sessionId, atSeq !== undefined ? atSeq + 1 : 0), { kind: 'base' as const, turn: 0, seq: 0, endSeq: 0, commit: start.commit ?? next.base ?? null, branch, changed: 0, at: Date.now(), message: `Forked from turn ${target.turn}`, ...(receipt ? { receipt } : {}) }]
       this.checkpointCache.set(child, baseCheckpoints)
       await this.persistMetadata(child, baseCheckpoints)
       const agent = (this.ctx.get('agents' as never) as any)?.get?.(child)
       if (agent) await this.moveTo(agent, next.scratch)
     })
     return { sessionId: child }
+  }
+
+  /** A session's current title: its newest `session/title` event (a rename included). */
+  async currentTitle(sessionId: string): Promise<string | null> {
+    const newest = (events: readonly any[]): string | null => {
+      for (let i = events.length - 1; i >= 0; i--) {
+        const event = events[i]
+        if (event?.type === 'session/title') return realSessionTitle(event.data?.title)
+      }
+      return null
+    }
+    const live = this.ctx.sessions.get(sessionId as never) as any
+    if (live?.snapshotEvents) return newest(live.snapshotEvents(0))
+    const local = localPersistence(this.ctx)
+    if (typeof local?.open !== 'function') return null
+    const reader = await local.open(sessionId, 'read').catch(() => undefined)
+    if (!reader) return null
+    try { return newest((await reader.read()).events ?? []) } catch { return null } finally { await reader.close?.()?.catch?.(() => {}) }
   }
 
   // ------------------------------------------------------------- lifecycle
@@ -1441,13 +1663,22 @@ export class LayerfsSessions extends Service {
     // Records layout 4: `--project` lists every Sandbox running a daemon of the project's Store,
     // other projects' sessions included, so only a Sandbox whose Workspaces all come from this
     // project (`workspace list --detail` names each one's) is removed.
+    // The Sandboxes for commands of this project's conversations (`run-<id>`, $DSH_LAYERFS_SANDBOX)
+    // keep the Store's daemon running after their Workspaces are unmounted, and LayerFS
+    // refuses the removal while one runs (`Busy`): they go too, empty or holding only this
+    // project's Workspaces.
+    const conversations = new Set<string>()
+    for (const b of Object.values(this.state.read().sessions)) if (b.project === project && b.kind === 'project') conversations.add(sessionSandboxName(b.sessionId))
+    for (const id of this.records.ownedSessionIds(project)) conversations.add(sessionSandboxName(id))
     const listed = await pages((paging) => this.lfs.sandbox.list({ project, ...paging })).catch(() => [] as any[])
-    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && s.sandbox.startsWith('dsh-'))
+    const sessionBoxes = listed.filter((s: any) => typeof s?.sandbox === 'string' && (s.sandbox.startsWith('dsh-') || conversations.has(s.sandbox)))
     if (!sessionBoxes.length) return
     const named = await workspaceProjects(this.lfs)
     for (const s of sessionBoxes) {
       const own = [...named].filter(([ws]) => ws.startsWith(`${s.sandbox}:`))
-      const ours = typeof s.project === 'string' ? s.project === project : own.length > 0 && own.every(([, p]) => p === project)
+      const ours = typeof s.project === 'string' ? s.project === project
+        : conversations.has(s.sandbox) ? own.every(([, p]) => p === project)
+          : own.length > 0 && own.every(([, p]) => p === project)
       if (ours) await this.lfs.sandbox.remove(s.sandbox, { force: true }).catch(() => {})
     }
   }
@@ -1650,6 +1881,7 @@ export class LayerfsSessions extends Service {
       if (binding?.kind === 'project' && binding.sandbox) await this.lfs.sandbox.remove(binding.sandbox, { force: true }).catch(() => {})
       this.store?.forget(id)
     }
+    await this.removeConversationSandboxes(ids.filter((id) => this.binding(id)?.kind !== 'shared'))
     const records = this.records
     await records.deleteSessions(ids)
     this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; delete s.pending[id]; this.checkpointCache.delete(id) } })
@@ -1657,6 +1889,23 @@ export class LayerfsSessions extends Service {
     for (const id of ids) this.ctx.layerfs.emit('layerfs-session', { sessionId: id, deleted: true })
     for (const project of new Set(targets.map((t) => t.project))) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
     return ids
+  }
+
+  /**
+   * The Sandboxes for commands (`$DSH_LAYERFS_SANDBOX`, {@link sessionSandboxName}) of
+   * deleted conversations: kept for a conversation's whole life, so they go with it.
+   * One listing finds which exist; each goes without `force`, so a Workspace still
+   * mounted there (uncommitted work) keeps its Sandbox. A refusal or a failed read
+   * leaves them (the Sandboxes page still lists them).
+   */
+  private async removeConversationSandboxes(ids: readonly string[]): Promise<void> {
+    if (!ids.length) return
+    const wanted = new Set(ids.map(sessionSandboxName))
+    const listed = await pages((paging) => this.lfs.sandbox.list(paging)).catch(() => [] as any[])
+    for (const row of listed) {
+      const name = typeof row?.sandbox === 'string' ? row.sandbox : undefined
+      if (name && wanted.has(name)) await this.lfs.sandbox.remove(name).catch((error: any) => this.ctx.logger('layerfs').warn('delete: Sandbox %s kept: %s', name, error?.message ?? error))
+    }
   }
 
   /** Removal invalidates execution, not conversation ownership or checkpoints. */

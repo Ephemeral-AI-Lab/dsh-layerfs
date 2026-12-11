@@ -3,7 +3,7 @@
  * diffs), Workspaces (where it is mounted) and Stats; its Store, size and saves
  * sit beside the actions (no Sessions tab: page simplification, 2026-12-11).
  */
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconRefreshOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -26,6 +26,9 @@ import { ProjectSandboxes, type ProjectMapShare } from './ProjectSandboxes.tsx'
 import { ProjectStorage } from './ProjectStorage.tsx'
 import { AuthorNames } from '../files/authors.tsx'
 import { useSessionName } from '../views/hooks.ts'
+import { LAYERFS_CHANGED } from '../changes.ts'
+import { wroteHistory } from './history-changes.ts'
+import { useHostEvents } from './hooks.ts'
 
 type Tab = 'files' | 'history' | 'workspaces' | 'stats'
 
@@ -67,6 +70,9 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
   // One prefix per page: several projects can be open at once.
   const ids = useId()
   const [localTick, setTick] = useState(0)
+  // a Commit to this project: its head's figures read again (the Stats tab follows on its own)
+  const [changes, setChanges] = useState(0)
+  useHostEvents(api, [LAYERFS_CHANGED], (event) => { if (wroteHistory(event, { store: project.slice(0, project.indexOf('/')), project })) setChanges((n) => n + 1) })
   const tick = localTick + refreshKey
   const [open, setOpen] = useState<{ branch?: string, pin?: string, path?: string, n: number }>({ n: 0 })
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -105,8 +111,17 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
   ]
   // the project's figures in one line beside the actions, in place of a Stats tab (page simplification, 2026-12-11)
   const storeName = project.slice(0, project.indexOf('/'))
-  const storage = useQuery(() => api.call<ProjectStorageView>('GET', `/api/projects/${enc(project)}/storage`), [api, project], { refresh: [tick], cache: `project-storage:${project}` })
+  const storage = useQuery(() => api.call<ProjectStorageView>('GET', `/api/projects/${enc(project)}/storage`), [api, project], { refresh: [tick, changes], cache: `project-storage:${project}` })
+  // the host is counting (a first read, or after a Commit): ask again until it is done, as the Stats tab does
+  const counting = !!storage.data?.building
+  useEffect(() => {
+    if (!counting) return
+    const timer = setTimeout(storage.reload, 1500)
+    return () => clearTimeout(timer)
+  }, [counting, storage.data, storage.reload])
   const totals = storage.data?.totals ?? null
+  const main = storage.data?.main ?? null
+  const commits = totals ? totals.commits ?? totals.saves : null
   const remove = () => onDialog({
     kind: 'confirm', title: t('removeProjectTitle', { name }), body: t('removeProjectBody'), action: t('deleteAction'), name,
     run: () => api.call('DELETE', `/api/projects/${enc(project)}`).then(onRemoved),
@@ -122,7 +137,9 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
           <>
             <span className={css.projectMeta} data-project-meta>
               <button type="button" className={css.projectMetaStore} onClick={() => onOpenStore(storeName)} title={t('openStore', { name: storeName })}>{store ? <StoreGlyph kind={store.kind} size={14} /> : null}{storeName}</button>
-              {totals ? <><span aria-hidden="true">·</span><span>{bytes(totals.stored)}</span><span aria-hidden="true">·</span><span>{t(totals.saves === 1 ? 'projectSavesOne' : 'projectSaves', { n: String(totals.saves) })}</span></> : null}
+              {/* the project's Size and Commits as Home and the Store page show them: main's files, every Commit */}
+              {main?.logical != null ? <><span aria-hidden="true">·</span><span title={t('ovSizeFilesTitle')}>{`${bytes(main.logical)}${main.complete ? '' : '+'}`}</span></> : null}
+              {commits != null ? <><span aria-hidden="true">·</span><span>{commits === 0 ? t('ptNoCommits') : commits === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: commits.toLocaleString() })}</span></> : null}
             </span>
             <Tooltip label={t('refreshProject')} side="bottom" portal delayMs={500}>
               <Button variant="ghost" size="sm" className={css.paneIconButton} aria-label={t('refreshProject')} title={t('refreshProject')} icon={<IconRefreshOutlineRegular size={14} />} onClick={() => setTick((n) => n + 1)} />

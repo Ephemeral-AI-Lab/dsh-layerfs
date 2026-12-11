@@ -42,7 +42,7 @@
   flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
 }
 
@@ -51,13 +51,13 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: max(40px, var(--lfs-tap, 40px));
   padding: 0 12px;
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
   cursor: pointer;
@@ -76,7 +76,7 @@
   bottom: -0.5px;
   width: 0;
   height: 2px;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-state-business-primary);
   transform-origin: 0 0;
   pointer-events: none;
@@ -122,7 +122,7 @@
 .dot {
   display: inline-flex;
   align-items: center;
-  margin-left: -2px;
+  margin-left: -4px;
 }
 
 .sr {
@@ -138,7 +138,7 @@
 @media (max-width: 480px) {
   .bar { flex-wrap: wrap; row-gap: 0; }
   .scroll { flex-basis: 100%; }
-  .actions { flex: 1 1 100%; min-width: 0; padding-bottom: 6px; }
+  .actions { flex: 1 1 100%; min-width: 0; padding-bottom: 8px; }
 }
 
 /* Touch: the selected tab's actions are thumb targets too; the tabs themselves

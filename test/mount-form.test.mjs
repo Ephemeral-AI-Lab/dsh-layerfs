@@ -1,5 +1,5 @@
 // The Mount a Workspace card's choices (src/client/machines/mount-form.ts):
-// projects only from the Stores on the Sandbox's machine, Branch groups,
+// projects only from the Stores on (or attached to) the Sandbox's machine, Branch groups,
 // a fork's suggested name, and the remembered picks per machine.
 //   node --test test/mount-form.test.mjs
 import { test } from 'node:test'
@@ -18,14 +18,32 @@ test.after(() => rmSync(out, { recursive: true, force: true }))
 
 const P = (key, kind, machine) => ({ key, name: key.split('/')[1], kind, machine })
 
-test('mountableProjects: only the projects of Stores on the machine, grouped by Store; PostgreSQL and other machines are counted, not offered', () => {
+test('mountableProjects: the projects of Stores on the machine, grouped by Store; other machines are counted, not offered', () => {
   const list = [P('hh/todo', 'sqlite', 'macos-host'), P('hh/notes', 'sqlite', 'macos-host'), P('big/sdk', 'sqlite', 'macos-host'),
     P('pg/web', 'postgresql', null), P('far/app', 'sqlite', 'docker'), P('far/two', 'sqlite', 'docker')]
   const { groups, elsewhere } = M.mountableProjects(list, 'macos-host')
   assert.deepEqual(groups.map((g) => [g.store, g.projects.map((p) => p.key)]), [['big', ['big/sdk']], ['hh', ['hh/notes', 'hh/todo']]])
-  assert.equal(elsewhere, 2, 'pg and far: two Stores, counted once each')
+  assert.equal(elsewhere, 2, 'pg (attached nowhere known) and far: two Stores, counted once each')
   assert.deepEqual(M.mountableProjects(list, null), { groups: [], elsewhere: 4 }, 'no machine: nothing to mount')
   assert.deepEqual(M.mountableProjects(list, 'docker').groups.map((g) => g.store), ['far'])
+})
+
+test('mountableProjects: a PostgreSQL Store attached to the machine is offered there (#4), not elsewhere', () => {
+  const list = [P('pg/web', 'postgresql', null), P('pg/api', 'postgresql', null), P('lab/x', 'postgresql', null), P('far/app', 'sqlite', 'docker')]
+  const pg = [{ name: 'pg', attached: [{ machine: 'docker' }, { machine: 'macos-host' }] }, { name: 'lab', attached: [{ machine: 'macos-host' }] }]
+  const docker = M.mountableProjects(list, 'docker', pg)
+  assert.deepEqual(docker.groups.map((g) => [g.store, g.projects.map((p) => p.key)]), [['far', ['far/app']], ['pg', ['pg/api', 'pg/web']]])
+  assert.equal(docker.elsewhere, 1, 'lab: attached to the host only')
+  assert.deepEqual(M.mountableProjects(list, 'macos-host', pg).groups.map((g) => g.store), ['lab', 'pg'])
+})
+
+test('projectMachines: a SQLite project\'s Store machine, a PostgreSQL project\'s attached machines (#6), null when not known', () => {
+  const pg = [{ name: 'pg', attached: [{ machine: 'docker' }, { machine: 'lima' }] }]
+  assert.deepEqual(M.projectMachines(P('hh/todo', 'sqlite', 'macos-host'), pg), ['macos-host'])
+  assert.deepEqual(M.projectMachines(P('pg/web', 'postgresql', null), pg), ['docker', 'lima'])
+  assert.deepEqual(M.projectMachines(P('gone/web', 'postgresql', null), pg), [], 'attached nowhere: no Sandbox can run it')
+  assert.equal(M.projectMachines(P('pg/web', 'postgresql', null), null), null, 'the attachments not read yet')
+  assert.equal(M.projectMachines(null, pg), null)
 })
 
 test('branchGroups: main, own Branches, session Branches folded; bookkeeping Branches never', () => {
@@ -66,28 +84,23 @@ test('COMMIT_ID takes a Commit id or its prefix, nothing else', () => {
   assert.equal(M.shortCommit('3f9a1c2deadbeef'), '3f9a1c2')
 })
 
-test('recentPicks: remembered picks first, then Branches mounted on the machine now (newest first, no session or main Branch), each once, only offered projects', () => {
+test('recentPicks: only this browser\'s own remembered picks (#19: never another caller\'s mounts), each once, only offered projects', () => {
   const keys = new Set(['hh/notes', 'big/sdk', 'hh/todo'])
-  const remembered = [{ project: 'big/sdk', branch: 'main', fork: true, at: null }, { project: 'hh/notes', branch: 'draft-2', fork: false, at: null }]
-  const mounted = [
-    { workspace: 'box:a', sandbox: 'box', project: 'hh/notes', branch: 'draft-2', mountedAt: 3 },
-    { workspace: 'dsh-x:main', sandbox: 'dsh-x', project: 'hh/notes', branch: 'dsh.abc', mountedAt: 2 },
-    { workspace: 'host:t', sandbox: 'host', project: 'hh/todo', branch: 'review', mountedAt: 2 },
-    { workspace: 'far:z', sandbox: 'far', project: 'pg/web', branch: 'x', mountedAt: 1 },
-    { workspace: 'box:b', sandbox: 'box', project: 'hh/todo', branch: 'review', mountedAt: 1 },
-  ]
-  const picks = M.recentPicks(remembered, mounted, keys)
-  assert.deepEqual(picks.map((r) => `${r.project}@${r.branch}${r.fork ? ' fork' : ''}${r.mounted ? ` (${r.mounted})` : ''}`),
-    ['big/sdk@main fork', 'hh/notes@draft-2', 'hh/todo@review (host:t)'])
-  assert.equal(M.recentPicks([], mounted, keys, 1).length, 1)
+  const remembered = [{ project: 'big/sdk', branch: 'main', fork: true, at: null }, { project: 'hh/notes', branch: 'draft-2', fork: false, at: null },
+    { project: 'big/sdk', branch: 'main', fork: true, at: null }, { project: 'pg/web', branch: 'x', fork: false, at: null }]
+  assert.deepEqual(M.recentPicks(remembered, keys).map((r) => `${r.project}@${r.branch}${r.fork ? ' fork' : ''}`), ['big/sdk@main fork', 'hh/notes@draft-2'])
+  assert.equal(M.recentPicks(remembered, keys, 1).length, 1)
+  assert.deepEqual(M.recentPicks([], keys), [], 'nothing remembered: no chips, nothing preselected')
 })
 
 const B = (name, machine, extra = {}) => ({ name, machine, project: null, workspaces: 0, ...extra })
 
 test('mountTargets: a conversation mounts its project only in a Sandbox on the Store\'s machine, never a session\'s own nor an earlier build\'s', () => {
   const list = [B('review', 'docker'), B('dsh-168b042328ef45049834', 'docker'), B('old', 'docker', { legacy: true }), B('alpha', 'docker'), B('far', 'lima')]
-  assert.deepEqual(M.mountTargets(list, 'docker').map((b) => b.name), ['alpha', 'review'])
-  assert.deepEqual(M.mountTargets(list, null).map((b) => b.name), ['alpha', 'far', 'review'], 'a Store on no machine: any machine\'s')
+  assert.deepEqual(M.mountTargets(list, ['docker']).map((b) => b.name), ['alpha', 'review'])
+  assert.deepEqual(M.mountTargets(list, ['docker', 'lima']).map((b) => b.name), ['alpha', 'far', 'review'], 'a PostgreSQL Store attached to both')
+  assert.deepEqual(M.mountTargets(list, []).map((b) => b.name), [], 'attached nowhere: none')
+  assert.deepEqual(M.mountTargets(list, null).map((b) => b.name), ['alpha', 'far', 'review'], 'not known: any machine\'s')
   assert.equal(M.isSessionSandbox('dsh-168b042328ef45049834'), true)
   assert.equal(M.isSessionSandbox('dsh-layerfs'), true, 'every dsh- name is reserved for sessions')
   assert.equal(M.isSessionSandbox('my-dsh-box'), false)
@@ -101,4 +114,12 @@ test('firstTarget: the Sandbox chosen last for the project while offered, else t
   assert.equal(M.firstTarget([B('review', 'docker')], null), null, 'a lone Sandbox not chosen before is the user\'s to pick')
   assert.equal(M.firstTarget([B('host', 'macos-host')], null), 'host', 'this computer alone is chosen')
   assert.equal(M.firstTarget([], 'review'), null)
+})
+
+test('failedCreate: a Sandbox made from Mount a Workspace whose create failed is said as failed (the newest), not "gone"', () => {
+  const c = (id, name, phase, startedAt) => ({ id, phase, startedAt, input: { name, machine: 'docker' }, ...(phase === 'failed' ? { error: { code: 'InvalidInput', message: `no image ${id}` } } : {}) })
+  const all = { a: c('a', 'box', 'failed', 1), b: c('b', 'box', 'failed', 5), d: c('d', 'other', 'failed', 9), e: c('e', 'run', 'start', 3) }
+  assert.equal(M.failedCreate(all, 'box').id, 'b')
+  assert.equal(M.failedCreate(all, 'run'), null, 'a create still running is no failure')
+  assert.equal(M.failedCreate(all, 'none'), null)
 })

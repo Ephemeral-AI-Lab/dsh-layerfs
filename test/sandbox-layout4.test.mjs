@@ -60,6 +60,15 @@ test('workspaceProjects reads each Workspace\'s project from workspace list --de
   assert.deepEqual([...await M.workspaceProjects({ workspace: { list: async () => { throw new Error('no') } } })], [])
 })
 
+test('workspaceRecords hands out each mount\'s caller (sandbox get names none), and sandboxInfo keeps a row\'s caller', async () => {
+  const lfs = { workspace: { list: async () => ({ items: [{ workspace: 'a:w', project: 's1/p', caller: 'dsh-admin' }, { workspace: 'a:v', project: 's1/p', caller: 'claude_code_x' }, { workspace: 'a:u', project: 's1/p' }] }) } }
+  const callers = new Map()
+  await M.workspaceRecords(lfs, 'a', callers)
+  assert.deepEqual([...callers], [['a:w', 'dsh-admin'], ['a:v', 'claude_code_x']])
+  const info = M.sandboxInfo({ sandbox: 'a', state: 'ready' }, [{ workspace: 'a:w', branch: 'w', caller: 'dsh-admin' }, { workspace: 'a:u', branch: 'u' }])
+  assert.deepEqual(info.workspaces.map((w) => w.caller ?? null), ['dsh-admin', null])
+})
+
 test('sandboxOf and sandboxInfo carry stores, projects, daemons and the legacy mark', () => {
   const named = new Map([['box:w1', 's1/p'], ['box:w2', 's1/q'], ['box:w3', 's2/r'], ['other:w', 's9/z']])
   const row = M.sandboxOf({ sandbox: 'box', stores: ['s2', 's1'], workspaces: [{ workspace: 'box:w1', branch: 'a' }], state: 'ready', machine: 'docker' }, named)

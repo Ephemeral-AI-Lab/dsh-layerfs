@@ -21,7 +21,7 @@
 .noticeWords {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -49,7 +49,7 @@
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .spacer {
@@ -100,18 +100,18 @@
 .chipButton {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   box-sizing: border-box;
   max-width: 100%;
   min-height: 30px;
-  padding: 4px 12px 4px 10px;
+  padding: 4px 12px 4px 12px;
   border: 0.5px solid var(--chip-line);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--chip-bg);
   color: var(--chip-fg);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   text-align: start;
 }
@@ -176,7 +176,7 @@
 .panelLink {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   padding: 0;
   border: 0;
   background: none;
@@ -199,7 +199,7 @@
 .panelCount { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 
 .packedChip {
-  padding: 1px 8px;
+  padding: 0px 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-state-business-tertiary);
@@ -225,7 +225,7 @@
 
 .partsBar {
   display: flex;
-  gap: 2px;
+  gap: 4px;
   height: 28px;
   overflow: hidden;
   border-radius: var(--lf-radius-control);
@@ -281,13 +281,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 20px;
-  margin: 10px 0 0;
+  margin: 12px 0 0;
 }
 
 .partsLegend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
+  gap: 8px 20px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -296,7 +296,7 @@
 .partsLegend li {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   transition: opacity var(--lfs-dur-quick) var(--lfs-ease-out);
 }
@@ -308,7 +308,7 @@
 .legendName {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -339,7 +339,7 @@
 }
 
 .legendValue {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-primary);
@@ -375,7 +375,7 @@
 .legendInline > span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .legendInline i[data-series='file'] {
@@ -409,7 +409,7 @@
   display: flex;
   justify-content: space-between;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -504,7 +504,7 @@
   grid-template-columns: minmax(64px, 0.9fr) minmax(48px, 1.4fr) max-content 40px;
   align-items: center;
   gap: 12px;
-  padding-block: 7px;
+  padding-block: 8px;
 }
 
 .shareBlock + .shareBlock { border-top: 0.5px solid var(--dsw-alias-border-l2); }
@@ -515,7 +515,7 @@
   gap: 8px;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
   text-overflow: ellipsis;
@@ -562,7 +562,7 @@
 .sandboxChips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -573,11 +573,11 @@
 .sandboxChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   box-sizing: border-box;
   max-width: 100%;
   min-height: 28px;
-  padding: 3px 10px 3px 4px;
+  padding: 4px 12px 4px 4px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -589,7 +589,7 @@
 }
 
 button.sandboxChip { cursor: pointer; }
-.sandboxChip[data-more] { padding-inline-start: 10px; color: var(--dsw-alias-label-secondary); }
+.sandboxChip[data-more] { padding-inline-start: 12px; color: var(--dsw-alias-label-secondary); }
 
 @media (hover: hover) {
   button.sandboxChip:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -617,7 +617,7 @@ button.sandboxChip:focus-visible {
 
 .sandboxTag {
   flex: none;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   background: var(--dsw-alias-bg-module-platform);
@@ -641,7 +641,7 @@ button.sandboxChip:focus-visible {
   display: grid;
   grid-template-columns: var(--project-cols);
   align-items: center;
-  column-gap: 14px;
+  column-gap: 16px;
   padding: 0 16px;
 }
 
@@ -698,7 +698,7 @@ button.sandboxChip:focus-visible {
 .projectRow {
   width: 100%;
   min-height: 60px;
-  padding-block: 10px;
+  padding-block: 12px;
   border: 0;
   background: none;
   color: inherit;
@@ -725,7 +725,7 @@ button.sandboxChip:focus-visible {
 .projectMain {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -749,7 +749,7 @@ button.sandboxChip:focus-visible {
 .projectLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 12px;
   line-height: 16px;
@@ -771,7 +771,7 @@ button.sandboxChip:focus-visible {
   border-radius: var(--lf-radius-token);
   background: var(--dsw-alias-settings-card-fill);
   font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -790,7 +790,7 @@ button.sandboxChip:focus-visible {
 
 .projectFigure,
 .projectSize > span:first-child {
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
@@ -800,7 +800,7 @@ button.sandboxChip:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
 }
 
@@ -809,7 +809,7 @@ button.sandboxChip:focus-visible {
   width: 100%;
   height: 3px;
   overflow: hidden;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-settings-card-fill);
 }
 
@@ -817,7 +817,7 @@ button.sandboxChip:focus-visible {
   display: block;
   height: 100%;
   margin-inline-start: auto;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--dsw-alias-label-tertiary);
 }
 
@@ -828,29 +828,6 @@ button.sandboxChip:focus-visible {
 
 .projectChevron {
   color: var(--dsw-alias-label-tertiary);
-}
-
-.runningPill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--lf-radius-pill);
-  corner-shape: round;
-  background: var(--lf-tone-success-bg);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--lf-tone-success-fg);
-  white-space: nowrap;
-}
-
-.runningPill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: currentColor;
 }
 
 /* ---------- backup and connection cards ---------- */
@@ -875,7 +852,7 @@ button.sandboxChip:focus-visible {
 .unreadWord {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 /* ---------- the Store page on touch ---------- */
@@ -901,7 +878,7 @@ button.sandboxChip:focus-visible {
     min-width: var(--lfs-tap, 44px);
     height: var(--lfs-tap, 44px);
     min-height: 0;
-    margin-block: -13px;
+    margin-block: -12px;
   }
 
   /* DSH's small segmented tab fixes 30px; the coarse pointer keeps it a
@@ -946,7 +923,6 @@ button.sandboxChip:focus-visible {
   }
 
   /* the small state words reach the 12px floor on touch */
-  .runningPill,
   .axis,
   .projectBranch {
     font-size: 12px;

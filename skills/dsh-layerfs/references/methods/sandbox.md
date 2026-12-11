@@ -18,20 +18,20 @@ A Sandbox is a named environment on a machine, bound to no project: mounting a
 project's Branch there starts that project's Store daemon in it, holding up to 16
 Workspaces (`sandbox.close` is removed in 2.0 — use `sandbox.remove`).
 
-## Your Sandbox `$SB`
+## The session Sandbox `$SB`
 
-dsh creates no Sandbox for the session. `$SB` is the one you created on `$M` to run
-commands in ([your Sandbox](../../SKILL.md#your-sandbox)): it is yours from creation
-to removal.
+`$SB` is `$DSH_LAYERFS_SANDBOX`, this conversation's Sandbox for commands
+([the session Sandbox](../../SKILL.md#the-session-sandbox)). Create it on `$M` the
+first time you need it (`sandbox get` refused `NotFound`), and reuse it in every later
+turn: never remove it at the end of a turn. Subagents share it.
 
 - **Mount Workspaces in `$SB`** ([workspace mount](workspace.md#workspace-mount))
   while it has room: 16 Workspaces.
-- **Need more room, or a lane of its own?** Create another Sandbox (below).
-- **Remove what you created** when its work is done; never remove a Sandbox another
-  agent or the user created.
-- **dsh closes nothing for you:** a Sandbox you leave keeps running after the session
-  closes or idles out, and Workspaces you leave mounted keep their uncommitted changes
-  until someone unmounts them.
+- **Need more room, or a lane of its own?** Create another Sandbox (below), and
+  remove that one when its work is done.
+- Never remove a Sandbox another agent or the user created.
+- Workspaces you leave mounted keep their uncommitted changes until someone unmounts
+  them: unmount yours before your turn ends.
 
 ## `sandbox get`
 
@@ -72,8 +72,8 @@ Passing `--with stats` (`with: ["stats"]`) adds `stats.workspaces[].overlay_byte
 
 ## `sandbox create`
 
-Starts a named Sandbox on a machine. Create your first one when you first need to run
-commands, and more when it is full or a lane of workers should build apart (its own
+Starts a named Sandbox on a machine. Create the session Sandbox `$SB` when you first
+need to run commands, and more when it is full or a lane of workers should build apart (its own
 `/tmp`, CPU and disk accounting). Each Sandbox costs memory on the machine, so create
 few and keep them for the run.
 
@@ -100,8 +100,9 @@ Short answer: `{"ok":true}`. Long form adds `outcome`, `sandbox`, `project`, `ma
 
 Stops and removes a Sandbox you created, and every Workspace still mounted in it
 (only if `--force` is passed; otherwise `InUse` while Workspaces remain mounted).
-Remove it only after every Workspace there was committed and unmounted (`sandbox get`
-lists none), at the end of its work and before you report. dsh removes none for you.
+Remove an extra Sandbox only after every Workspace there was committed and unmounted
+(`sandbox get` lists none), at the end of its work. Keep the session Sandbox `$SB`
+unless the user asks. dsh removes none for you.
 
 ```bash
 layerfs sandbox remove lane-store

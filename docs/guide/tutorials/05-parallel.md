@@ -1,0 +1,202 @@
+# Tutorial 5: try things in parallel
+
+You ask an agent to build a tiny Python script in three short turns. Then you fork the
+conversation, and the fork goes another way from the same files while the first session
+stays as it was. Last, you open two Workspaces side by side in one Sandbox, each on its own
+Branch, make a different edit in each, and commit both. The project's **History** shows all
+four lines of work at once.
+
+It takes about 15 minutes, of which the agent works for about 2.
+
+**What you need**
+
+- DSH running with dsh-layerfs, and LayerFS set up ([Entry points › Set up
+  LayerFS](../entry-points.md#set-up-layerfs)).
+- Docker Desktop running. LayerFS's `docker` machine runs inside it.
+- A DeepSeek sign-in, so the agent has a model.
+- The SQLite Store `tutorial` on `docker` from [Tutorial 1](01-first-project.md). Any
+  Store on `docker` works; you can also make one in step 1 with **New SQLite Store**.
+
+**What you will make.** `greet.py`, a one-function greeting, and these lines of work:
+
+| Name | What it is | Made by |
+|---|---|---|
+| Session `t5 greet` | The script, its tests and a `shout` option, in three turns | the agent |
+| Session `t5 fork: command line` | A fork of `t5 greet` that adds a command line instead | the agent |
+| Branch `t5-a` | A README, written by hand | you, in Workspace `t5-a` |
+| Branch `t5-b` | "Hi" instead of "Hello", written by hand | you, in Workspace `t5-b` |
+| Sandbox `t5-sb` | Where `t5-a` and `t5-b` run side by side. You delete it at the end | you |
+
+## 1. Make the project and have a short conversation
+
+1. In the sidebar's **Projects** section, press **+** (New session or project) and choose
+   **New project**.
+2. **Name**: `t5-site`. **Store**: **tutorial**. **Machine**: **docker**. Both are chosen
+   already if Tutorial 1 was your last project.
+3. Press **Create and open**. The dialog lists **Create project t5-site** and **Open a
+   session**, and a new session opens with **t5-site** in the project control. In our run
+   this took about a second.
+
+![New project: t5-site in Store tutorial on docker](img/t5-01-new-project.png)
+
+Send these three prompts one at a time. Wait for each answer before you send the next.
+
+```text
+Create greet.py: a function greet(name) that returns "Hello, NAME!", and when run as a script prints greet("world"). Keep it to one small file. Run Python with python3 -B.
+```
+
+```text
+Add test_greet.py with two unittest tests for greet, and run them with python3 -B -m unittest.
+```
+
+```text
+Add an optional argument shout=False to greet: greet(name, shout=True) returns the greeting in upper case. Add a test for it and run the tests.
+```
+
+Each turn took 10 to 20 seconds in our run. The agent writes the files on the session's
+Branch, runs the tests in a Sandbox of its own, and removes that Sandbox when it is done.
+
+> **If the agent asks a question.** A card with choices opens above the message box. Pick
+> one and press **Submit**. The turn goes on from there.
+
+DSH names the session after your first prompt. To keep the sessions apart, rename it: hover
+the session's row in the sidebar, press **⋯**, choose **Rename…**, type `t5 greet` and press
+**Rename**.
+
+## 2. Fork the conversation
+
+A fork is a new session that starts with the whole conversation so far, and with the files
+as the last finished turn left them. It gets its own Branch, so the two sessions never
+change each other's files.
+
+1. Hover **t5 greet** in the sidebar, press **⋯** and choose **Fork**.
+
+   ![The session row's menu with Fork](img/t5-02-row-fork.png)
+
+2. The fork opens at once. It shows the same three turns, and its title is the session's
+   first title again. Send it a different request:
+
+   ```text
+   Now go another way: add a command line to greet.py. python3 -B greet.py NAME prints greet(NAME), python3 -B greet.py --shout NAME shouts, and with no NAME it greets the world. Add a test and run the tests.
+   ```
+
+3. After that first message, the fork joins the sidebar under **t5-site**. Rename it
+   `t5 fork: command line`, as in step 1.
+
+Open each session's **Files** tab to see the two ways. The Branch picker names the
+session's own Branch by its id: **Session ee46ee0** is `t5 greet` in our run, and **Session
+b381426** is the fork. Your ids will differ.
+
+![The fork's Files: greet.py with the command line, on Session b381426](img/t5-03-fork-files.png)
+
+| Session | Its Branch | `greet.py` |
+|---|---|---|
+| `t5 greet` | `dsh.<session id>` (**Session ee46ee0**) | `greet(name, shout=False)`, no command line |
+| `t5 fork: command line` | `dsh.<fork id>` (**Session b381426**) | the same function, plus `main()` with `NAME` and `--shout` |
+
+> **Forking at an earlier turn.** **Fork** always starts from the last finished turn. Each
+> answer in Chat also has a **Branch into a new conversation** button. In our run, the copy
+> it made was not a LayerFS session: it had no Files or History tab and no Branch, and its
+> agent wrote into a plain folder. Use the sidebar's **Fork** for now. To start again from
+> an earlier turn's files, fork a Branch from that turn's Commit when you mount a Workspace
+> (step 3, **Fork from**).
+>
+> **Restore.** The Trajectory marks a **Turn checkpoint** at the end of each turn, but this
+> version has no button that rolls a session's files back to one.
+
+## 3. Two Workspaces side by side
+
+Now try two small changes yourself, each on its own Branch, in one Sandbox.
+
+1. Open **LayerFS › Home › Machines › docker** and its **Workspaces** tab. The list shows
+   every Sandbox on `docker` with its Workspaces.
+2. Press **+** (Add) above the list and choose **New Sandbox…**. **Machine** is **docker**
+   and **Image** is **LayerFS default**. Name it `t5-sb` and press **Create**. The dialog
+   closes after a few seconds, and `t5-sb` shows in the list with **Ready** a few seconds
+   later.
+
+   ![New Sandbox t5-sb on docker](img/t5-04-new-sandbox.png)
+
+3. Under `t5-sb`, press **Mount a Workspace**. Choose **Project › t5-site · tutorial**,
+   then **Branch › Session branches › Session ee46ee0** (the Branch of `t5 greet`).
+4. Choose **Fork a new Branch**. **New Branch name**: `t5-a`. **Fork from** is **Latest**,
+   the last turn's Commit. The Workspace takes the Branch's name. Press **Fork and mount**.
+
+   ![Mount a Workspace: fork t5-a from the session Branch of t5 greet](img/t5-05-mount-t5-a.png)
+
+5. Press **+** › **Mount a Workspace in t5-sb** and do the same with the name `t5-b`.
+   The dialog remembers your last choice, so only the name changes. Each mount took under
+   a second in our run.
+6. Press **Split** at the top of the list, then pick `t5-a` and `t5-b` in the list. Their
+   terminals show next to each other (up to four fit).
+7. Type one line in each terminal and press Enter. Each line runs in its own Workspace's
+   folder.
+
+   In `t5-a`:
+
+   ```bash
+   printf '# greet\n\nA tiny greeting: greet(name, shout=False).\n' > README.md && cat README.md
+   ```
+
+   In `t5-b`:
+
+   ```bash
+   sed -i 's/Hello/Hi/; s/HELLO/HI/' greet.py test_greet.py && python3 -B -m unittest
+   ```
+
+   ![Split view: t5-b runs the tests, t5-a writes a README](img/t5-06-split-terminals.png)
+
+8. Open **Changes** in both panes. `t5-a` has one added file, `README.md`. `t5-b` has two
+   modified files. Pick a file to see its diff.
+
+   ![Changes side by side: greet.py's one-line diff in t5-b, the new README.md in t5-a](img/t5-07-split-changes.png)
+
+9. Press **Commit** in `t5-a`, type `Add a README`, and press **Commit**. Do the same in
+   `t5-b` with `Say Hi instead of Hello`. Each Commit took about 2 seconds. **Changes**
+   then says **No uncommitted changes**.
+
+   ![Commit t5-a](img/t5-08-commit.png)
+
+The two Workspaces share one Sandbox, but each one sees only its own Branch: the README is
+not in `t5-b`, and "Hi" is not in `t5-a`.
+
+## 4. See it all in History
+
+Open the project (**Jump to** › `t5-site`, or **Home › Stores › tutorial › t5-site**) and
+its **History** tab.
+
+![History: the session Branch, the fork, t5-a and t5-b, with t5-b's Commit open](img/t5-09-history.png)
+
+| Lane | What it is |
+|---|---|
+| The first lane, after `L1` | The Branch of `t5 greet`: one leaf per Commit the agent made |
+| **Session b381426** (purple) | The fork's Branch. It starts at the last turn of `t5 greet` |
+| `t5-a`, `t5-b` | Your two Branches, forked from the same point |
+| `L1` (green) | `main`. Nothing was published, so every tag is hollow (**Never reached main**) |
+
+The tags of Branches that start at the same point can sit on top of each other. Here the
+tag of `t5 greet` (**Session ee46ee0**) is under the fork's. The Branches button at the
+bottom right (**5**) lists every Branch: pick **Session ee46ee0** to select it.
+
+Press the `t5-b` tag. Its newest Commit opens on the right: its message, **Author**, and
+**Changed paths**. Press **/greet.py**. The file opens in **Files** at that Commit. Its
+**History** view lists every Commit that changed the file: the two turns of `t5 greet`
+that wrote it, then your edit, each with its diff.
+
+![greet.py's History on t5-b: the two turns of t5 greet, then your edit](img/t5-10-file-history.png)
+
+## Clean up
+
+1. Back on **docker › Workspaces**, press **Single** (in **Split**, a pane's **×** only
+   hides that pane). Pick `t5-b` and press its **×** (**Close t5-b**). It unmounts at once,
+   with no question, and drops what is not committed. Do the same for `t5-a`. Mind the
+   Workspace the page picks next: it may belong to someone else, and its **×** is in the
+   same place.
+2. Press **⋯** on the `t5-sb` row and choose **Delete**. The dialog says what is lost (here
+   nothing) and that committed project history is kept. Press **Delete**.
+
+   ![Delete Sandbox t5-sb?](img/t5-11-delete-sandbox.png)
+
+Keep the Branches: `t5-a`, `t5-b` and the two session Branches are the record of what you
+tried. Keep the project and the two sessions too, or come back to them later. A session's
+**⋯** menu in the sidebar has no **Delete**.

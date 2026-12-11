@@ -309,8 +309,9 @@ export function HeroProjectControl({ sessionId, api, t, imports, ownership, retr
       <Menu open={open && !switching} onClose={() => setOpen(false)} portal align="start" items={items} selectedId={current === null ? NONE : undefined} dense listClassName={css.projectMenu}
         onSelect={(id) => {
           setOpen(false)
-          if (id === NEW) projectDialog.open({ mode: 'new' })
-          else if (id === IMPORT) projectDialog.open({ mode: 'import' })
+          // the new project takes this blank, never a second one beside it
+          if (id === NEW) projectDialog.open({ mode: 'new', session: sessionId })
+          else if (id === IMPORT) projectDialog.open({ mode: 'import', session: sessionId })
           else if (id !== (current ?? NONE)) void switchTo(id === NONE ? null : id)
         }}
         anchor={(

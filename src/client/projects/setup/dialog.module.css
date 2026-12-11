@@ -21,16 +21,17 @@
 }
 
 /* ---------- head ---------- */
+/* the title alone, 18/600: no icon tile, no line under it (design spec 1.6) */
 .head {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 18px 14px 4px 24px;
+  padding: 24px 20px 8px 32px;
 }
 
 /* the pick list keeps its line under the head */
 .pickHead {
-  padding-bottom: 14px;
+  padding-bottom: 16px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -45,8 +46,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin: -4px 0 0 -6px;
-  padding: 2px 6px;
+  margin: -4px 0 0 -8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -65,18 +66,7 @@
   .back:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 }
 
-.headTile {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lf-radius-control);
-  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-}
-
+/* ManageSidebar.tsx's title box */
 .headText {
   display: flex;
   flex-direction: column;
@@ -85,26 +75,16 @@
 }
 
 .title {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 18px;
+  line-height: 24px;
   font-weight: 600;
-  letter-spacing: -0.01em;
   color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.sub {
-  font-size: 12px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-tertiary);
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .close {
@@ -116,8 +96,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 24px 20px;
-  font-size: 13px;
+  padding: 16px 32px 24px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
@@ -143,11 +123,11 @@
   min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: 14px 24px 20px;
+  padding: 16px 32px 24px;
   scroll-padding-top: 12px;
   border: 0;
   overflow-y: auto;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
@@ -156,7 +136,7 @@
 .fields {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   min-width: 0;
 }
 
@@ -170,10 +150,10 @@
 
 .label {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .srOnly {
@@ -190,16 +170,17 @@
   display: inline-flex;
   vertical-align: -2px;
   margin-left: 4px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   cursor: help;
 }
 
 .hint,
 .note {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .note {
@@ -253,25 +234,22 @@
 
 .empty {
   padding: 12px 0;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
 }
 
+/* warnings are words in the tone, not tinted boxes (design spec 1) */
 .warn {
   margin: 0;
-  padding: 12px;
-  border-radius: var(--lf-radius-control);
-  background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .error {
   margin: 0;
   color: var(--lf-tone-danger-fg);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -360,12 +338,12 @@
 .kindText {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
 .kindName {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   overflow: hidden;
@@ -375,7 +353,7 @@
 .kindBlurb {
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -384,12 +362,9 @@
 
 .storeConflictNotice {
   margin: 0;
-  padding: 10px;
-  border-radius: var(--lf-radius-control);
-  background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .storeName {
@@ -427,15 +402,13 @@
   background: var(--dsw-alias-bg-layer-1);
 }
 
+/* the project's Store: a line on the dialog, not a card inside it */
 .storeCard {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   box-sizing: border-box;
-  min-height: 56px;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-control);
+  min-height: 32px;
 }
 
 .storeCardHead {
@@ -447,47 +420,12 @@
 
 .pgStoreNotice {
   margin: 0;
-  padding: 12px;
-  border-radius: var(--lf-radius-control);
-  background: var(--lf-tone-warning-bg);
   color: var(--lf-tone-warning-fg);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .pgStoreNoticeError {
-  background: var(--lf-tone-danger-bg);
-  color: var(--lf-tone-danger-fg);
-}
-
-.reachList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.reachChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--lf-radius-pill);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.reachSep {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.reachState {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.reachChip[data-reach='failed'] .reachState {
   color: var(--lf-tone-danger-fg);
 }
 
@@ -501,7 +439,7 @@
 .machine {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-height: 92px;
   padding: 12px;
 }
@@ -528,9 +466,6 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--lf-radius-control);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
 }
 
 .machineName {
@@ -543,10 +478,10 @@
 .machineNote {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   min-width: 0;
 }
 
@@ -572,14 +507,12 @@
 }
 
 /* ---------- create progress ---------- */
+/* create progress: steps on the dialog, no panel behind them */
 .progress {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 20px;
-  padding: 12px;
-  border-radius: var(--lf-radius-control);
-  background: var(--dsw-alias-bg-layer-1);
+  margin-bottom: 24px;
 }
 
 .steps {
@@ -589,15 +522,15 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .step {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .step[data-state='running'] { color: var(--dsw-alias-label-primary); }
@@ -626,8 +559,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--lf-tone-danger-fg);
 }
 
@@ -640,7 +573,7 @@
 /* the running Init's phase and count, after its label */
 .stepDetail {
   margin-left: auto;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -650,7 +583,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 24px;
+  padding: 16px 32px 20px;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -662,8 +595,8 @@
 }
 
 .footNote {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* ---------- pick ---------- */
@@ -671,13 +604,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 20px;
+  padding: 0 32px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .searchIcon {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .search {
@@ -692,8 +625,12 @@
   font-size: 14px;
 }
 
-.search::placeholder {
-  color: var(--dsw-alias-label-tertiary);
+/* placeholders readable on white (design spec 5.6), the search's and the DSH inputs' */
+.search::placeholder,
+.listFilterInput::placeholder,
+.dialog input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
 }
 
 .pickBody.pickBody {
@@ -704,7 +641,7 @@
 .picks {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -758,9 +695,6 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: var(--lf-radius-control);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -772,7 +706,7 @@
 }
 
 .pickName {
-  font-weight: 500;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -781,11 +715,11 @@
 .pickMeta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   overflow: hidden;
   white-space: nowrap;
 }
@@ -804,7 +738,7 @@
 .count {
   flex: none;
   font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .why {
@@ -815,7 +749,7 @@
   flex-basis: 100%;
   margin: 0 0 8px 56px;
   color: var(--lf-tone-danger-fg);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 /* ---------- narrow ---------- */
@@ -839,9 +773,9 @@
 .machine.compact {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
 }
 
 .compactMark {
@@ -862,7 +796,7 @@
 }
 
 .compact .machineName {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
 }
 
@@ -870,7 +804,7 @@
 .startFirst {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .startFirstRow {
   display: flex;
@@ -879,20 +813,20 @@
   justify-content: space-between;
   gap: 8px;
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 .startFirstWord {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .startFirstFailed {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--lf-tone-danger-fg);
 }
 
@@ -915,24 +849,21 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--lf-radius-control);
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  width: 24px;
+  height: 24px;
   color: var(--dsw-alias-label-secondary);
 }
 
 .moreRow {
   display: block;
   width: 100%;
-  min-height: 34px;
-  padding: 6px 12px 6px 42px;
+  min-height: 36px;
+  padding: 8px 12px 8px 44px;
   border: 0;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
   background: none;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -959,7 +890,7 @@
 .storeName {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .pair {
@@ -1045,7 +976,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   min-height: 56px;
   margin: 0;
@@ -1111,7 +1042,7 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tileName {
@@ -1120,7 +1051,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
@@ -1145,7 +1076,7 @@
   white-space: normal;
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1167,8 +1098,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 30px;
+  gap: 8px;
+  height: 32px;
   margin: 0;
   padding: 0 12px;
   border: 0.5px solid transparent;
@@ -1196,7 +1127,7 @@
 
 .ghostOn .tileCheck {
   position: absolute;
-  right: 10px;
+  right: 12px;
 }
 
 /* the check sits in the right padding, never over the label (both sides, so the label stays centred) */
@@ -1213,17 +1144,17 @@
 .sectionNote {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
 .sectionNote > svg {
   flex: none;
-  margin-top: 3px;
-  color: var(--dsw-alias-label-tertiary);
+  margin-top: 4px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .sectionNote[data-tone='warn'] > svg {
@@ -1235,19 +1166,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 16px;
+  min-height: 20px;
 }
 
 .labelLink {
-  margin: -2px -6px;
-  padding: 2px 6px;
+  margin: -4px -8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
   color: var(--dsw-alias-state-business-primary);
   font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   cursor: pointer;
 }
 
@@ -1259,8 +1190,8 @@
 .kindSwitch {
   display: inline-flex;
   align-self: flex-start;
-  padding: 2px;
-  gap: 2px;
+  padding: 4px;
+  gap: 4px;
   border-radius: var(--lf-radius-field);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
 }
@@ -1268,9 +1199,9 @@
 .kindOpt {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -1283,20 +1214,18 @@
 .kindOpt[aria-checked='true'] {
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsw-elevation-1, 0 0 0 0.5px var(--dsw-alias-border-l3));
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l3);
 }
 
 .kindOpt:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
+/* the new Store's fields under the tiles: spacing only, no frame inside the dialog */
 .newStorePanel {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-control);
 }
 
 /* the head's Back in a list view, where the mark would be */
@@ -1315,15 +1244,15 @@
 .listFilter {
   position: relative;
   flex: none;
-  margin: 12px 20px 4px;
+  margin: 12px 32px 4px;
 }
 
 .listFilterIcon {
   position: absolute;
-  left: 10px;
+  left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   pointer-events: none;
 }
 
@@ -1331,13 +1260,13 @@
   width: 100%;
   box-sizing: border-box;
   height: 32px;
-  padding: 0 10px 0 30px;
+  padding: 0 12px 0 32px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--lf-radius-field);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .listFilterInput:focus {
@@ -1350,7 +1279,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 14px 16px;
+  padding: 4px 24px 24px;
 }
 
 .listGroup {
@@ -1360,11 +1289,11 @@
 
 .listGroupLabel {
   margin: 0;
-  padding: 12px 6px 4px;
-  font-size: 11px;
+  padding: 12px 8px 4px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .listRow {
@@ -1383,8 +1312,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 34px;
+  gap: 12px;
+  height: 36px;
   margin: 0;
   padding: 0 8px;
   border: 0;
@@ -1392,7 +1321,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -1415,7 +1344,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1426,7 +1355,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1465,8 +1394,8 @@
 
 .kindTabs {
   display: inline-flex;
-  padding: 2px;
-  gap: 2px;
+  padding: 4px;
+  gap: 4px;
   border-radius: var(--lf-radius-field);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
 }
@@ -1474,9 +1403,9 @@
 .kindTab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: 24px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0.5px solid transparent;
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -1499,27 +1428,25 @@
 }
 
 .kindCount {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
+/* what a move costs: a warning mark and the words, no box (design spec 1) */
 .transferBox {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 10px;
-  border: 0.5px solid color-mix(in oklab, var(--lf-tone-warning-fg) 45%, transparent);
-  border-radius: var(--lf-radius-control);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
 .transferBox > svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--lf-tone-warning-fg);
 }
 
@@ -1528,7 +1455,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -1541,10 +1468,10 @@
 .noteLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1562,18 +1489,18 @@
 /* a tag on a tile's second line (First session), or the button that sets it */
 .tileTag {
   position: absolute;
-  right: 10px;
-  bottom: 9px;
+  right: 12px;
+  bottom: 8px;
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 4px;
+  height: 20px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
   font: inherit;
-  font-size: 11px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 20px;
   color: var(--dsw-alias-state-business-primary);
   background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent);
 }
@@ -1586,10 +1513,13 @@
   transition: opacity var(--lfs-dur-quick) var(--lfs-ease-out);
 }
 
-.tileWrap:hover .tileTagBtn,
 .tileWrap:focus-within .tileTagBtn,
 .tileTagBtn[data-needed] {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .tileWrap:hover .tileTagBtn { opacity: 1; }
 }
 
 .tileTagBtn:focus-visible {
@@ -1629,4 +1559,15 @@
 .folderEntry {
   overflow-wrap: anywhere;
   text-align: start;
+}
+
+/* the folder being browsed, at the top of its list (the head is the title alone) */
+.folderPath {
+  margin: 0;
+  padding: 8px 8px 12px;
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
 }

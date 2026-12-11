@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   /* One height whatever the status line says: the lockup row and one status line. */
   box-sizing: border-box;
   min-height: 108px;
@@ -46,7 +46,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "heading tools" "status tools";
   align-items: center;
-  gap: 6px 12px;
+  gap: 8px 12px;
 }
 
 .heading,
@@ -70,7 +70,7 @@
 .heading {
   grid-area: heading;
   align-items: center;
-  gap: 6px 10px;
+  gap: 8px 12px;
   min-width: 0;
 }
 
@@ -105,7 +105,7 @@
 }
 
 .times {
-  margin: 0 2px;
+  margin: 0 4px;
   font-weight: 400;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -128,7 +128,7 @@
 .status {
   grid-area: status;
   flex-wrap: nowrap;
-  gap: 6px 8px;
+  gap: 8px 8px;
   min-width: 0;
   height: 28px;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
@@ -146,10 +146,10 @@
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   height: 26px;
-  padding: 0 10px 0 8px;
+  padding: 0 12px 0 8px;
   border: 0.5px solid var(--lf-tone-warning-border);
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
@@ -175,7 +175,7 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 400;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
@@ -202,7 +202,7 @@
   flex: 0 100 auto;
   min-width: 4ch;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
   text-overflow: ellipsis;
@@ -211,15 +211,15 @@
 
 .tools,
 .actions {
-  gap: 6px;
+  gap: 8px;
 }
 
 /* Span the heading and status so the group centers against the whole card. */
 .tools {
   grid-area: tools;
   justify-self: end;
-  gap: 2px;
-  padding: 2px;
+  gap: 4px;
+  padding: 4px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: color-mix(in srgb, var(--dsw-alias-settings-card-fill) 72%, transparent);
@@ -229,10 +229,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   height: 28px;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 12px;
+  font-size: 14px;
   line-height: 18px;
   white-space: nowrap;
   color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
@@ -242,7 +242,7 @@
   flex: none;
   width: 0.5px;
   height: 16px;
-  margin: 0 2px;
+  margin: 0 4px;
   background: var(--dsw-alias-border-l2);
 }
 
@@ -252,7 +252,7 @@
   padding: 4px;
   border-radius: var(--lf-radius-pill);
   corner-shape: round;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 500;
   text-align: center;
@@ -275,7 +275,7 @@
   .toolTextButton {
     width: auto;
     min-width: 30px;
-    padding: 0 5px;
+    padding: 0 4px;
   }
 }
 
@@ -298,7 +298,7 @@
   justify-content: center;
   height: 32px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   white-space: nowrap;
 }
@@ -339,7 +339,7 @@
   margin-bottom: 0;
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 400;
   letter-spacing: 0;
@@ -367,7 +367,7 @@
   right: 8px;
   bottom: -0.5px;
   height: 2px;
-  border-radius: var(--lf-radius-pill);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
   background: var(--ov-accent, var(--dsw-alias-state-business-primary));
 }
 
@@ -399,7 +399,7 @@
 
 .tabLabel {
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .count {
@@ -417,21 +417,21 @@
 }
 
 .toolbar > .actions {
-  padding-bottom: 6px;
+  padding-bottom: 8px;
 }
 
 /* The runtime recovery action appears only when setup needs attention. */
 .runtime {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 24px;
   padding: 4px;
   border: 0;
   border-radius: var(--lf-radius-control);
   background: transparent;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--lf-tone-danger-fg);
   white-space: nowrap;
@@ -457,7 +457,7 @@
   flex: none;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
 }
 
@@ -466,8 +466,8 @@
   align-items: center;
   justify-content: center;
   height: 26px;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 12px;
+  font-size: 14px;
   line-height: 18px;
   white-space: nowrap;
 }
@@ -476,7 +476,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .refusal {
@@ -486,7 +486,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px;
+  padding: 12px;
   border: 0.5px solid var(--lf-tone-danger-border);
   border-radius: var(--lf-radius-control);
   background: var(--lf-tone-danger-bg);
@@ -497,7 +497,7 @@
 .notices {
   list-style: none;
   margin: 0;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0.5px solid var(--ov-border, var(--dsw-alias-border-l2));
   border-radius: var(--lf-radius-control);
   background: var(--ov-surface, var(--dsw-alias-bg-layer-1));
@@ -508,8 +508,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 9px 0;
+  gap: 8px 12px;
+  padding: 8px 0;
 }
 
 .notice + .notice {
@@ -520,7 +520,7 @@
   flex: 1 1 16rem;
   min-width: 0;
   max-width: 65ch;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--ov-ink-primary, var(--dsw-alias-label-primary));
   overflow-wrap: anywhere;
@@ -543,7 +543,7 @@
     height: auto;
     gap: 8px;
     margin-top: 4px;
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 0.5px solid var(--ov-border, var(--dsw-alias-border-l2));
   }
 
@@ -572,7 +572,7 @@
 /* a phone-width Home: the lockup steps down so it stays on one line */
 @media (max-width: 420px) {
   .lockup {
-    gap: 6px;
+    gap: 8px;
     font-size: 20px;
   }
 }
@@ -588,7 +588,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px;
+  padding: 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   background: transparent;
@@ -614,14 +614,14 @@
   align-self: flex-start;
   box-sizing: border-box;
   max-width: min(100%, 64ch);
-  margin-top: 6px;
-  padding: 10px;
+  margin-top: 8px;
+  padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-control);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
-.dockerMachines { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+.dockerMachines { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
 
 .storeActions { display: inline-flex; align-items: center; gap: inherit; flex-wrap: wrap; justify-content: flex-end; }
 
@@ -668,7 +668,7 @@
     align-items: stretch;
     /* The tabs' -0.5 px margin (their underline meets the bar's rule) eats half
        a pixel of the row gap: the actions keep the coarse control gap, 8 px. */
-    row-gap: calc(var(--lfs-gap-control, 8px) + 0.5px);
+    row-gap: var(--lfs-gap-control, 8px);
   }
 
   .tabList {

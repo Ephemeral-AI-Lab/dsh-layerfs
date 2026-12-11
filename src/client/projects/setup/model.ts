@@ -217,18 +217,23 @@ export function stoppedOf(names: readonly string[], view: Pick<StorageView, 'mac
 export type StoreChoice = { kind: 'existing', store: string } | { kind: 'sqlite' } | { kind: 'pg' }
 
 /**
- * The last-used Store: the Store of the newest project with sessions on this
- * DSH (`projects.recent`, newest first, keys `<store>/<project>`) that is still
- * one of `stores`. A Create opens a session, so the Store of the last project
- * made or worked in. Null when none is.
+ * The last-used Store: the one this browser last made a project in
+ * (picker/location.ts lastStore), when it is still one of `stores`. Not the
+ * Store of the newest session on this DSH, which may be anyone's (tutorial
+ * issue 20: "docker · last used" was another person's). Null when none is.
  */
-export function lastUsedStore<S extends Pick<StoreRow, 'name'>>(recent: readonly { project: string }[], stores: readonly S[]): S | null {
-  for (const r of recent) {
-    const name = r.project.split('/')[0]
-    const store = stores.find((s) => s.name === name)
-    if (store) return store
-  }
-  return null
+export function lastUsedStore<S extends Pick<StoreRow, 'name'>>(remembered: string | null, stores: readonly S[]): S | null {
+  return remembered ? stores.find((s) => s.name === remembered) ?? null : null
+}
+
+/**
+ * The machine a new SQLite Store goes on when the person switches Store
+ * choice: the one shown before the switch, kept (switching to a new Store
+ * never moves the Machine; tutorial issue 20); an existing Store's own
+ * machine otherwise (null: the Store's).
+ */
+export function machineAfterChoice(next: StoreChoice, kindNow: StoreKind, shown: string | null): string | null {
+  return next.kind === 'sqlite' && kindNow === 'sqlite' ? shown : null
 }
 
 /**

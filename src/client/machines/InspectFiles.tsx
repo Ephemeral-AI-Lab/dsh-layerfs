@@ -38,7 +38,7 @@ import type { Translate as FilesTranslate } from '../files/types.ts'
 import { WindowedText, type TextWindow } from '../files/WindowedText.tsx'
 import { HostError } from '../api.ts'
 import { readFilesPlace, watchFilesPlace, writeFilesPlace, type DetailKind, type FilesPlace, type FilesViewId } from '../storage/tabs.ts'
-import { LinkButton, Notice, touchField, touchSegments } from '../ui/index.tsx'
+import { LinkButton, Notice, StateChip, touchField, touchSegments } from '../ui/index.tsx'
 import { errorCode, errorText } from '../ui/use-query.ts'
 import { useQuery } from '../files/use-query.ts'
 import { useMachinesContext } from './context.tsx'
@@ -486,7 +486,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
         return {
           expandable: !narrow, icon: <SandboxGlyph size={15} />, label: workspaceName(ws), secondary: `${ws.sandboxName} · ${ws.branch}`, tone: 'workspace',
           title: tip(entry, t('filesWsLive')),
-          trailing: changes ? <span className={css.chip} data-tone={changes.tone} data-files-changes>{tw(changes)}</span> : undefined,
+          trailing: changes ? <StateChip tone={changes.tone ?? 'neutral'} dot label={tw(changes)} data-files-changes="" /> : undefined,
         }
       }
       return {
@@ -506,13 +506,13 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
         expandable: !!source && !narrow, disabled: !source, icon: <SandboxGlyph size={15} />,
         label: workspaceLabel(entry), secondary: ws?.branch ?? entry.path,
         title: tip(entry, words),
-        trailing: changes ? <span className={css.chip} data-tone={changes.tone} data-files-changes>{tw(changes)}</span> : undefined,
+        trailing: changes ? <StateChip tone={changes.tone ?? 'neutral'} dot label={tw(changes)} data-files-changes="" /> : undefined,
       }
     }
     // an entry of a mounted Workspace as it is now: its mark (A, M, D struck through), a folder's changes below it
     if (kind === 'machine' && liveOf(entry.path)) {
       const folder = act === 'open'
-      const inside = entry.inside ? <span className={css.hint} title={t('wfInside', { n: String(entry.inside) })}>{entry.inside}</span> : null
+      const inside = entry.inside ? <span className={css.hint} title={t(entry.inside === 1 ? 'wfInsideOne' : 'wfInside', { n: String(entry.inside) })}>{entry.inside}</span> : null
       const mark = entry.change ? <span className={css.wsMark} data-op={entry.change} data-files-change={entry.change}>{MARK[entry.change]}</span> : null
       return {
         expandable: folder && !narrow, tone: entry.change === 'removed' ? 'removed' : undefined,
@@ -852,7 +852,7 @@ export function InspectFiles({ kind, name, label, workspaces, project, onOpenLog
                             <span className={css.pinnedName}>{workspaceName(w)}</span>
                             <span className={css.pinnedWhere}>{w.sandboxName} · {w.branch}</span>
                           </button>
-                          {changes ? <span className={css.chip} data-tone={changes.tone}>{tw(changes)}</span> : null}
+                          {changes ? <StateChip tone={changes.tone ?? 'neutral'} dot label={tw(changes)} /> : null}
                           {onOpenWorkspace ? <button type="button" className={css.pinnedOpen} onClick={() => onOpenWorkspace(w.sandboxName, w.ws)} data-files-open-ws={w.ws}>{t('filesOpenInWorkspaces')}</button> : null}
                         </li>
                       )
