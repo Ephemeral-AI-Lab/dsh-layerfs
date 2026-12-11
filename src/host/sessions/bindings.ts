@@ -28,6 +28,8 @@ export interface ProjectEntry {
   mentioned: boolean
   /** The session's successful writing calls on it. */
   writes: number
+  /** ISO time of the session's latest call on it (the project page lists its callers newest first). */
+  last?: string
   /** LayerFS's reason when its Store or machine was last found unreachable (answers only, never stored). */
   unreachable?: string
 }
@@ -202,7 +204,14 @@ export function applyReceipt(record: ProjectsRecord, r: ReceiptLike): Applied {
   if (!project) return { changed: false }
   const at = iso(r.at)
   const id = text(r.id) ?? null
-  let { changed } = boundEntry(record, project, id, at)
+  const bound = boundEntry(record, project, id, at)
+  let changed = bound.changed
+  // The latest call: saved when it moved by a minute or more (not one write per call).
+  const was = bound.entry.last ? Date.parse(bound.entry.last) : NaN
+  if (!(was >= Date.parse(at))) {
+    if (!Number.isFinite(was) || Date.parse(at) - was >= 60_000) changed = true
+    bound.entry.last = at
+  }
   const operation = text(r.operation) ?? ''
   if (operation === 'workspace.mount' && r.outcome === 'success') {
     const handle = mountedHandle(r)
@@ -264,6 +273,7 @@ export function mergeRecords(kept: ProjectsRecord, rebuilt: ProjectsRecord): Pro
     else if (!found.mentioned && Date.parse(found.at) < Date.parse(entry.at)) { entry.at = found.at; entry.first = found.first ?? entry.first }
     for (const branch of found.branches) if (!entry.branches.includes(branch)) entry.branches.push(branch)
     entry.writes = Math.max(entry.writes, found.writes)
+    if (found.last && (!entry.last || Date.parse(found.last) > Date.parse(entry.last))) entry.last = found.last
   }
   if (rebuilt.workspaces) out.workspaces = { ...rebuilt.workspaces, ...(out.workspaces ?? {}) }
   if (!out.forkOf && rebuilt.forkOf) out.forkOf = rebuilt.forkOf
@@ -287,6 +297,7 @@ export function readRecord(sessionId: string, value: unknown): ProjectsRecord {
       at: typeof p.at === 'string' && Number.isFinite(Date.parse(p.at)) ? p.at : new Date(0).toISOString(),
       mentioned: p.mentioned === true,
       writes: Number.isSafeInteger(p.writes) && p.writes > 0 ? p.writes : 0,
+      ...(typeof p.last === 'string' && Number.isFinite(Date.parse(p.last)) ? { last: p.last } : {}),
     })
   }
   if (raw.workspaces && typeof raw.workspaces === 'object' && !Array.isArray(raw.workspaces)) {

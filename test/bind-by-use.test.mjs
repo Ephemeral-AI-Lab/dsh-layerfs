@@ -352,3 +352,21 @@ test('sessions an earlier build took out of DSH\'s workspace list go back to the
     assert.deepEqual(attached, [['w1', 'inWork'], ['scratch', 'inScratch']])
   } finally { await f.close() }
 })
+
+test('a project keeps the session\'s latest call time, saved once a minute; the project\'s session list is ordered by it', () => {
+  const r = (at, argv = ['file', 'read', 'st/app', 'main', '/a']) => ({ id: `t${at}`, origin: 'tool', sessionId: 'root', project: argv[2], operation: `${argv[0]}.${argv[1]}`, outcome: 'success', argv, at })
+  const record = S.B.emptyRecord('root')
+  const t0 = Date.parse('2026-12-11T10:00:00Z')
+  assert.equal(S.B.applyReceipt(record, r(t0)).changed, true)
+  assert.equal(record.projects[0].last, new Date(t0).toISOString())
+  assert.equal(S.B.applyReceipt(record, r(t0 + 10_000)).changed, false, 'a call within the minute is not a change')
+  assert.equal(record.projects[0].last, new Date(t0 + 10_000).toISOString(), 'but the time moves')
+  assert.equal(S.B.applyReceipt(record, r(t0 + 5_000)).changed, false, 'an older receipt never moves it back')
+  assert.equal(record.projects[0].last, new Date(t0 + 10_000).toISOString())
+  assert.equal(S.B.applyReceipt(record, r(t0 + 70_000)).changed, true, 'a minute later it is saved')
+  assert.equal(record.projects[0].at, new Date(t0).toISOString(), 'first use stays')
+  const back = S.B.readRecord('root', JSON.parse(JSON.stringify(record)))
+  assert.equal(back.projects[0].last, new Date(t0 + 70_000).toISOString(), 'it survives a read from disk')
+  const merged = S.B.mergeRecords(back, { ...S.B.emptyRecord('root'), projects: [{ ...back.projects[0], last: new Date(t0 + 90_000).toISOString() }] })
+  assert.equal(merged.projects[0].last, new Date(t0 + 90_000).toISOString(), 'a merge keeps the later one')
+})

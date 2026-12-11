@@ -741,7 +741,7 @@ export function apply(ctx: Context): void {
           rows.set(id, {
             sessionId: id, title: await timed('title', () => titleOf(id)), branch: entry.branches.at(-1) ?? null, state: 'bound', local: true,
             executionState: 'active', checkpoints: sessions.checkpoints(id).filter((c) => c.commit && c.changed > 0).length,
-            updatedAt: Date.parse(entry.at) || snap.header.createdAt, stored: false,
+            updatedAt: Date.parse(entry.last ?? entry.at) || snap.header.createdAt, stored: false,
           })
         }
         for (const id of records.ownedSessionIds(project, unclaimed ? undefined : liveId) ?? []) {
