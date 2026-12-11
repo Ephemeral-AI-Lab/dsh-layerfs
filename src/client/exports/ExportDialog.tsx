@@ -9,10 +9,13 @@
  *   preview of the selected version ("View files"; choosing a Branch there
  *   selects its head). "Use this version" brings the choice back; Back, Cancel
  *   or Escape leave the version as it was.
+ * - What: the whole project, or one folder or file of it. A Files view opens
+ *   the dialog on the row it was asked from (`initial`), at the version it
+ *   shows; "Choose…" opens the Files preview, where a row's Export picks it.
  * - Closing (or "Run in background") leaves a running export to the Home row.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronLeftOutlineRegular, IconBranchOutlineRegular, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, FileTypeIcon, IconChevronLeftOutlineRegular, IconBranchOutlineRegular, IconCloseOutlineRegular, IconFolderCloseRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ago, shortId } from '../files/format.ts'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory, type HistorySelection } from '../files/ProjectHistory.tsx'
@@ -22,7 +25,7 @@ import { enc, type LayerfsApi } from '../api.ts'
 import { Contained, toneScope } from '../ui/index.tsx'
 import { EASE_OPEN, cancelMotion, fade, motionMs } from '../ui/flip.ts'
 import { ExportProgress, FolderCard, folderError } from './Export.tsx'
-import { dismissExport, lastFolder, running, startExport, suggestedName, useExport, versionHeader } from './model.ts'
+import { dismissExport, lastFolder, leaf, running, startExport, suggestedName, useExport, versionHeader, type ExportTarget } from './model.ts'
 import css from './ExportDialog.module.css'
 
 type Mode = 'form' | 'map' | 'files'
@@ -49,14 +52,20 @@ function useCommit(api: LayerfsApi, project: string, sel: HistorySelection | nul
   return info?.key === key ? info.item : null
 }
 
-export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t: Translate, project: string, onClose: () => void }): ReactNode {
+export function ExportDialog({ api, t, project, initial, onClose }: { api: LayerfsApi, t: Translate, project: string, initial?: ExportTarget | undefined, onClose: () => void }): ReactNode {
   const name = project.slice(project.indexOf('/') + 1)
   const [mode, setMode] = useState<Mode>('form')
   // the version exported, and the one the picker holds until "Use this version"
-  const [chosen, setChosen] = useState<HistorySelection | null>(null)
+  const [chosen, setChosen] = useState<HistorySelection | null>(initial ? { branch: initial.branch, commit: initial.commit, head: initial.head } : null)
+  // the one folder or file exported (`/src/app`); null is the whole project
+  const [path, setPath] = useState<string | null>(initial?.path || null)
+  // a path's kind is known only where it was picked: a folder or a file icon
+  const [pathIsDir, setPathIsDir] = useState(initial?.dir ?? true)
   const [pick, setPick] = useState<HistorySelection | null>(null)
   // the version the Files preview opened on (it reports what it shows after)
   const [filesAt, setFilesAt] = useState<HistorySelection | null>(null)
+  // where the Files preview's Back returns: the History map, or the form ("Choose…")
+  const [filesFrom, setFilesFrom] = useState<'map' | 'form'>('map')
   const [readError, setReadError] = useState<string | null>(null)
   const [folder, setFolder] = useState(lastFolder)
   const [tried, setTried] = useState(false)
@@ -97,7 +106,7 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
     return () => { live = false }
   }, [api, project])
 
-  const target = chosen ? suggestedName(project, chosen.branch, chosen.head && chosen.branch === 'main' ? null : chosen.commit) : name
+  const target = chosen ? suggestedName(project, chosen.branch, chosen.head && chosen.branch === 'main' ? null : chosen.commit, path) : path ? leaf(path) : name
   const problem = tried ? folderError(folder, t) : null
   const submit = async () => {
     setTried(true)
@@ -105,7 +114,7 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
     setBusy(true)
     setError(null)
     try {
-      const made = await startExport(api, { project, branch: chosen.branch, commit: chosen.commit, folder: folder.trim(), name: target })
+      const made = await startExport(api, { project, branch: chosen.branch, commit: chosen.commit, ...(path ? { path } : {}), folder: folder.trim(), name: target })
       setJobId(made.id)
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
@@ -114,7 +123,15 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
   const backToForm = () => setMode('form')
   const usePick = () => { if (pick) setChosen(pick); setMode('form') }
   const choose = (s: HistorySelection) => setPick((old) => (same(old, s) ? old : s))
-  const viewFiles = (s: HistorySelection) => { choose(s); setFilesAt(s); setMode('files') }
+  const viewFiles = (s: HistorySelection) => { choose(s); setFilesAt(s); setFilesFrom('map'); setMode('files') }
+  // "Choose…": the Files preview at the version chosen; a row's Export there brings its path and version back
+  const choosePath = () => { if (chosen) { setPick(chosen); setFilesAt(chosen); setFilesFrom('form'); setMode('files') } }
+  const usePath = (picked: ExportTarget) => {
+    setChosen({ branch: picked.branch, commit: picked.commit, head: picked.head })
+    setPath(picked.path || null)
+    setPathIsDir(picked.dir ?? true)
+    setMode('form')
+  }
   // Escape inside the picker goes back to the form; in the form it closes
   const close = () => { if (mode === 'form') onClose(); else backToForm() }
 
@@ -125,6 +142,23 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
         <Button variant="ghost" size="sm" className={css.close} icon={<IconCloseOutlineRegular size={16} />} aria-label={t('export_close')} title={t('export_close')} onClick={onClose} />
       </header>
       <div className={css.formBody}>
+        <div className={css.section}>
+          <span className={css.label}>{t('export_what')}</span>
+          <div className={css.what} data-export-path={path ?? '/'}>
+            {path ? (
+              <span className={css.pathChip} title={path}>
+                {pathIsDir ? <IconFolderCloseRegular size={14} /> : <FileTypeIcon path={leaf(path)} size={14} />}
+                <code className={css.mono}>{path}</code>
+              </span>
+            ) : <span className={css.cardTitle}>{t('export_whole')}</span>}
+            {!job ? (
+              <span className={css.whatActions}>
+                {path ? <Button variant="ghost" size="sm" data-export-whole="" onClick={() => setPath(null)}>{t('export_whole')}</Button> : null}
+                <Button variant="outline" size="sm" disabled={!chosen} data-export-choose-path="" onClick={choosePath}>{t('export_choosePath')}</Button>
+              </span>
+            ) : null}
+          </div>
+        </div>
         <div className={css.section}>
           <span className={css.label}>{t('export_version')}</span>
           <div className={css.card} data-export-version={chosen ? `${chosen.branch}@${chosen.commit}` : ''}>
@@ -166,7 +200,7 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
     <>
       <header className={css.head}>
         <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular size={16} />} aria-label={t('export_back')} title={t('export_back')}
-          data-export-back="" onClick={mode === 'files' ? () => setMode('map') : backToForm} />
+          data-export-back="" onClick={mode === 'files' && filesFrom === 'map' ? () => setMode('map') : backToForm} />
         <h2 className={css.title}>{mode === 'files' ? t('export_filesAt') : t('export_pickTitle')}</h2>
         {mode === 'map' && pick ? (
           <Button variant="outline" size="sm" className={css.headAction} data-export-view-files="" onClick={() => viewFiles(pick)}>{t('export_viewFiles')}</Button>
@@ -181,7 +215,8 @@ export function ExportDialog({ api, t, project, onClose }: { api: LayerfsApi, t:
           ) : (
             <ProjectFiles key={`${filesAt?.branch ?? pick.branch}\u0000${filesAt?.commit ?? pick.commit}`} api={api} project={project} t={t} className={css.fill}
               initialBranch={(filesAt ?? pick).branch} initialPin={(filesAt ?? pick).head ? undefined : (filesAt ?? pick).commit}
-              onVersionChange={choose} />
+              initialPath={path && !pathIsDir ? path : undefined}
+              onVersionChange={choose} onExport={usePath} />
           )}
       </div>
       <footer className={css.pickBar}>

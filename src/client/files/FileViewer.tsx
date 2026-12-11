@@ -31,9 +31,11 @@ export interface FileViewerProps {
   /** The view shown; the viewer keeps its own when the caller does not. */
   mode?: FileMode | undefined
   onModeChange?: ((mode: FileMode) => void) | undefined
+  /** Buttons at the end of the mode bar (Export). */
+  actions?: ReactNode
 }
 
-export function FileViewer({ api, project, branch, path, pin, t, mode: controlled, onModeChange }: FileViewerProps): ReactNode {
+export function FileViewer({ api, project, branch, path, pin, t, mode: controlled, onModeChange, actions }: FileViewerProps): ReactNode {
   const [own, setOwn] = useState<FileMode>('code')
   const mode = controlled ?? own
   // The version Blame asked History to open.
@@ -69,6 +71,7 @@ export function FileViewer({ api, project, branch, path, pin, t, mode: controlle
               onClick={() => pick(o.value)}>{o.label}</button>
           )
         })}
+        {actions != null ? <span className={css.modeActions}>{actions}</span> : null}
       </div>
       <div className={css.modeBody} id={`${id}-${mode}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`}>
         {mode === 'blame'
@@ -82,7 +85,7 @@ export function FileViewer({ api, project, branch, path, pin, t, mode: controlle
 }
 
 /** The Code view: the saved file in windows of lines (`file.read` from a line). */
-function FileCode({ api, project, branch, path, pin, t }: Omit<FileViewerProps, 'mode' | 'onModeChange'>): ReactNode {
+function FileCode({ api, project, branch, path, pin, t }: Omit<FileViewerProps, 'mode' | 'onModeChange' | 'actions'>): ReactNode {
   const read = useCallback((line?: number): Promise<TextWindow<number>> => filesApi.file(api, project, branch, path, pin, line)
     .then((w) => ({ text: w.text, binary: w.binary, size: w.size, next: w.next_line, clipped: w.line_truncated })), [api, project, branch, path, pin])
   return <WindowedText read={read} path={path} t={t} />

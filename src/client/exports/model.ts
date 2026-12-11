@@ -17,6 +17,8 @@ export interface ProjectExport {
   id: string
   project: string
   branch: string
+  /** The one folder, file or symlink exported (`/src/app`); null is the whole project. */
+  path: string | null
   commit: string | null
   head: boolean
   folder: string
@@ -35,8 +37,21 @@ export interface ExportInput {
   project: string
   branch?: string
   commit?: string
+  /** Only this folder, file or symlink of the project; the whole project when absent. */
+  path?: string
   folder: string
   name?: string
+}
+
+/** What to export, as a view hands it to the dialog: a version and, optionally, one path in it. */
+export interface ExportTarget {
+  branch: string
+  commit: string
+  head: boolean
+  /** A folder, file or symlink (`/src/app`); null or absent is the whole project. */
+  path?: string | null
+  /** Whether `path` is a folder (its icon); a folder when absent. */
+  dir?: boolean | undefined
 }
 
 const RUNNING = new Set<ExportPhase>(['queued', 'prepare', 'export', 'finalize', 'stopping'])
@@ -52,6 +67,8 @@ export function percentOf(job: ProjectExport): number | null {
 }
 /** The folder name the export makes, for a preview: the last path part. */
 export const leaf = (path: string): string => path.split('/').filter(Boolean).pop() ?? path
+/** What a job is called on chips and Stop: its path's last name, else its Branch. */
+export const exportLabel = (job: Pick<ProjectExport, 'branch' | 'path'>): string => (job.path ? leaf(job.path) : job.branch)
 
 /**
  * A version's header (id, `message`, `at`) without its changed paths. The export
@@ -62,11 +79,12 @@ export const leaf = (path: string): string => path.split('/').filter(Boolean).po
 export const versionHeader = (api: LayerfsApi, project: string, branch: string, commit: string): Promise<CommitDetail> =>
   api.call<CommitDetail>('GET', `${projectPath(project)}/history${q({ branch, commit, changes: 0 })}`)
 
-/** A suggested folder name: the project for main's head, else the project, Branch and short Commit (as the host does). */
-export function suggestedName(project: string, branch: string, commit: string | null): string {
+/** A suggested name: a path's last name; else the project for main's head, else the project, Branch and short Commit (as the host does). */
+export function suggestedName(project: string, branch: string, commit: string | null, path: string | null = null): string {
+  const clean = (text: string) => text.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|-+$/g, '').slice(0, 120)
+  if (path) return clean(leaf(path)) || 'export'
   const name = project.slice(project.indexOf('/') + 1)
-  const text = branch === 'main' && !commit ? name : [name, branch, commit?.slice(0, 8)].filter(Boolean).join('-')
-  return text.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|-+$/g, '').slice(0, 120) || 'project'
+  return clean(branch === 'main' && !commit ? name : [name, branch, commit?.slice(0, 8)].filter(Boolean).join('-')) || 'project'
 }
 
 const FOLDER_KEY = 'dsh-layerfs:export-folder'

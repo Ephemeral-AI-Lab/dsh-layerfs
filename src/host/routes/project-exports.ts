@@ -5,13 +5,19 @@
  * here, in memory, and every change is a `project-export { export }` event
  * (byte updates coalesced to one every 500 ms per job).
  *
+ * - `path` (`/src/app`, `/README.md`) exports only that folder, file or
+ *   symlink (`project export --path`); absent or `/` is the whole project.
+ *   The new folder or file is named after it, and its size comes from
+ *   `project stats --path`, so the progress has a total either way.
+ *
  * - The version is fixed before the copy starts: `project.stats` reads the
  *   Branch's head (or the named Commit) and its size, and the export runs
  *   `--branch B --at <that commit>`, so a Branch that moves meanwhile changes
  *   nothing and the size is the progress total (the CLI reports no total).
  *   LayerFS refuses an `--at` outside the Branch's history.
- * - The export always makes a new folder `<folder>/<name>`: the first of
- *   `name`, `name-2`, … that neither exists nor is held by a running export.
+ * - The export always makes a new folder (or file) `<folder>/<name>`: the
+ *   first of `name`, `name-2`, … (`README-2.md` for a path with an
+ *   extension) that neither exists nor is held by a running export.
  * - Stop: the CLI's process group is ended (SIGTERM). LayerFS puts the folder
  *   in place only at `finalize`, so a stopped export leaves nothing; while it
  *   finalizes, stop is refused (it is about to finish). A stop that reaches a
@@ -35,11 +41,13 @@ export interface ProjectExport {
   /** `<store>/<project>`. */
   project: string
   branch: string
+  /** The one folder, file or symlink exported (`/src/app`); null is the whole project. */
+  path: string | null
   /** The Commit exported: the one asked for, else the Branch's head once read. */
   commit: string | null
   /** Whether `commit` was the Branch's head when the export started (none was named, or the one named was the head). */
   head: boolean
-  /** The folder chosen and the new folder the export makes in it. */
+  /** The folder chosen and the new folder (or file, for a file's path) the export makes in it. */
   folder: string
   destination: string
   phase: ExportPhase
@@ -70,8 +78,15 @@ const num = (v: unknown): number | null => {
 export function folderName(text: string): string {
   return text.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|-+$/g, '').slice(0, 120)
 }
-/** The default name: the project for main's head, else the project, Branch and short Commit. */
-export function defaultName(project: string, branch: string, commit: string | null): string {
+/** An optional project path to export: absolute, `/` meaning the whole project (null); LayerFS checks the rest. */
+export function exportPath(path: unknown): string | null {
+  if (path === undefined || path === null || path === '' || path === '/') return null
+  if (typeof path !== 'string' || !path.startsWith('/') || path.includes('\0') || path.length > 4096) throw refuse(400, 'InvalidInput', 'Name the folder or file to export as a path in the project, such as /src/app.')
+  return path
+}
+/** The default name: the path's last name when one is given; else the project for main's head, else the project, Branch and short Commit. */
+export function defaultName(project: string, branch: string, commit: string | null, path: string | null = null): string {
+  if (path) return folderName(basename(path)) || 'export'
   const { name } = projectRef(project)
   if (branch === 'main' && !commit) return folderName(name) || 'project'
   return folderName([name, branch, commit?.slice(0, 8)].filter(Boolean).join('-')) || 'project'
@@ -103,11 +118,12 @@ export class ProjectExports {
     if (typeof branch !== 'string' || branch.includes('\0') || branch.length > 255) throw refuse(400, 'InvalidInput', 'Name the Branch to export.')
     const commit = input?.commit === undefined || input?.commit === null || input?.commit === '' ? null : input.commit
     if (commit !== null && (typeof commit !== 'string' || !/^[0-9a-f]{8,128}$/i.test(commit))) throw refuse(400, 'InvalidInput', 'A Commit id has 8 or more hexadecimal characters.')
+    const path = exportPath(input?.path)
     const folder = this.checkFolder(input?.folder)
     const asked = typeof input?.name === 'string' && input.name.trim() ? folderName(input.name.trim()) : ''
-    const destination = this.freeName(folder, asked || defaultName(project, branch, commit))
+    const destination = this.freeName(folder, asked || defaultName(project, branch, commit, path), path !== null)
     const now = Date.now()
-    const job: ProjectExport = { id: newId(), project, branch, commit, head: commit === null, folder, destination, phase: 'queued', done: null, total: null, files: null, startedAt: now, updatedAt: now, endedAt: null }
+    const job: ProjectExport = { id: newId(), project, branch, path, commit, head: commit === null, folder, destination, phase: 'queued', done: null, total: null, files: null, startedAt: now, updatedAt: now, endedAt: null }
     this.jobs.set(job.id, job)
     const run: Running = { pid: null, stop: false, timer: null, last: 0 }
     this.running.set(job.id, run)
@@ -120,7 +136,8 @@ export class ProjectExports {
   private async run(job: ProjectExport, run: Running): Promise<void> {
     try {
       const lfs = this.host.lfs()
-      const stats: any = await lfs.project.stats(job.project, { branch: job.branch, ...(job.commit ? { at: job.commit } : {}), detail: true })
+      const where = job.path ? { path: job.path } : {}
+      const stats: any = await lfs.project.stats(job.project, { branch: job.branch, ...(job.commit ? { at: job.commit } : {}), ...where, detail: true })
       job.commit = typeof stats?.commit === 'string' ? stats.commit : job.commit
       // a named Commit is "latest" when it is the Branch's head now (Home sends main's head as it read it)
       if (!job.head && job.commit) {
@@ -134,6 +151,7 @@ export class ProjectExports {
       const answer: any = await lfs.project.export(job.project, job.destination, {
         branch: job.branch,
         ...(job.commit ? { at: job.commit } : {}),
+        ...where,
         detail: true,
         on_progress: (p: any) => this.progress(job, p),
         on_spawn: (pid: number) => {
@@ -195,7 +213,7 @@ export class ProjectExports {
   /** Shows a finished export's folder in the file manager (Finder on macOS). */
   reveal(id: string): { ok: true } {
     const job = this.get(id)
-    if (job.phase !== 'done' || !existsSync(job.destination)) throw refuse(404, 'NotFound', 'The exported folder is no longer there.')
+    if (job.phase !== 'done' || !existsSync(job.destination)) throw refuse(404, 'NotFound', `The exported ${job.path ? 'copy' : 'folder'} is no longer there.`)
     const [cmd, args] = process.platform === 'darwin' ? ['open', ['-R', job.destination]]
       : process.platform === 'win32' ? ['explorer', [`/select,${job.destination}`]]
         : ['xdg-open', [dirname(job.destination)]]
@@ -228,11 +246,13 @@ export class ProjectExports {
     return real
   }
 
-  /** `<folder>/<name>`, else `name-2`, `name-3`, …: free on disk and not held by a running export. */
-  private freeName(folder: string, name: string): string {
+  /** `<folder>/<name>`, else `name-2`, `name-3`, … (`stem-2.ext` for a path's name): free on disk and not held by a running export. */
+  private freeName(folder: string, name: string, keepExtension = false): string {
     const held = new Set([...this.jobs.values()].filter((j) => RUNNING.has(j.phase)).map((j) => j.destination))
+    const dot = keepExtension ? name.lastIndexOf('.') : -1
+    const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
     for (let n = 1; n < 1000; n++) {
-      const candidate = join(folder, n === 1 ? name : `${name}-${n}`)
+      const candidate = join(folder, n === 1 ? name : `${stem}-${n}${ext}`)
       if (!held.has(candidate) && !existsSync(candidate)) return candidate
     }
     throw refuse(409, 'Exists', `${basename(name)} and its numbered names are all taken in ${folder}.`)

@@ -5,7 +5,8 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, FileTypeIcon, IconCloseOutlineRegular, IconFlatListOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, FileTypeIcon, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconFlatListOutlineRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ExportTarget } from '../exports/model.ts'
 import type { LayerfsApi } from '../api.ts'
 import { removesMachine } from '../../shared/doctor.ts'
 import { filesApi } from './api.ts'
@@ -35,6 +36,8 @@ export interface ProjectFilesProps {
   onBranchChange?: ((branch: string) => void) | undefined
   /** Tells the caller the version shown: the Branch, the saved id read (a pin, else the Branch's head) and whether it is the head. */
   onVersionChange?: ((version: { branch: string, commit: string, head: boolean }) => void) | undefined
+  /** Offers Export on each row and on the open file: that path at the version shown. */
+  onExport?: ((target: ExportTarget) => void) | undefined
   className?: string | undefined
 }
 
@@ -103,7 +106,7 @@ export function drawerFocusTarget(open: boolean, side: HTMLElement | null, toggl
     ?? null
 }
 
-export function FilesFrame({ api, project, t, branches, initialBranch, initialPin, initialPath, tick = 0, onBranchChange, onVersionChange, className, more, savedOnly = false }: ProjectFilesProps & { branches: BranchInfo[], more: (() => void) | undefined, savedOnly?: boolean }) {
+export function FilesFrame({ api, project, t, branches, initialBranch, initialPin, initialPath, tick = 0, onBranchChange, onVersionChange, onExport, className, more, savedOnly = false }: ProjectFilesProps & { branches: BranchInfo[], more: (() => void) | undefined, savedOnly?: boolean }) {
   // an open that names its Branch keeps it, on the loaded page of Branches or not (the list is paged): a save
   // opened from History stayed pinned while the page fell back to main, and History of main at a save that is
   // not in main's history was refused, "Could not read …" (verification pass 2026-12-11)
@@ -179,6 +182,18 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
     if (active === path) setActive(next.at(-1))
   }
   const choose = (name: string) => { setRef(name); setPin(undefined); onBranchChange?.(name) }
+  // Export: the row's path at the version on screen (its saved id, so a Branch that moves changes nothing)
+  const exportButton = (path: string, dir: boolean, size: number) => {
+    if (!onExport || !at) return undefined
+    const label = t('export_this', { name: path.split('/').pop() || path })
+    return (
+      <button type="button" className={css.rowAction} aria-label={label} title={label} data-files-export={path}
+        onClick={(e) => { e.stopPropagation(); onExport({ branch: ref, commit: at, head: !pin || pin === head, path, dir }) }}>
+        <IconDownloadOutlineRegular size={size} />
+      </button>
+    )
+  }
+  const exportRow = onExport && at ? (entry: FsEntry) => ({ trailing: exportButton(entry.path, entry.kind === 'dir', 14) }) : undefined
   // Focus follows the drawer: in when it opens, back to its toggle when it closes
   // (Esc, its close button, a file opened from it). A wide frame shows no drawer
   // and no toggle; a hidden element takes no focus, so nothing moves there.
@@ -221,7 +236,7 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
             value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }} />
         </div>
         <div className={css.treeScroll} ref={treeScroll}>
-          <FileTree dirs={dirs} open={open} nexts={nexts} selected={active} order={byKind} filter={query}
+          <FileTree dirs={dirs} open={open} nexts={nexts} selected={active} order={byKind} filter={query} row={exportRow}
             onToggle={toggle} onOpen={openFile} onMore={load} labels={treeLabels(t)} />
         </div>
       </aside>
@@ -252,7 +267,8 @@ export function FilesFrame({ api, project, t, branches, initialBranch, initialPi
         </div>
         <div className={css.viewer}>
           {active
-            ? <FileViewer key={`${ref}:${active}:${at}`} api={api} project={project} branch={ref} path={active} pin={at} t={t} mode={mode} onModeChange={setMode} />
+            ? <FileViewer key={`${ref}:${active}:${at}`} api={api} project={project} branch={ref} path={active} pin={at} t={t} mode={mode} onModeChange={setMode}
+              actions={exportButton(active, false, 16)} />
             : <EmptyState title={t('files_openFromTree')}
               actionClassName={css.treeShow}
               action={<Button variant="outline" size="sm" icon={<IconFlatListOutlineRegular size={14} />}

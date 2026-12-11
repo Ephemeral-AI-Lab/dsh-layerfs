@@ -357,7 +357,7 @@ export async function route(g: Groups, method: string, parts: string[], query: U
   if (group === 'project-sources' && id === 'check' && !sub && method === 'POST') return projects.checkSource(body ?? {})
   if (group === 'project-inits' && !id && method === 'GET') return projects.initJobs()
   if (group === 'project-inits' && id && !sub && method === 'GET') return projects.init(id)
-  // exports to a folder on this computer (project-exports.ts): { project, branch?, commit?, folder, name? } -> the queued job
+  // exports to a folder on this computer (project-exports.ts): { project, branch?, commit?, path?, folder, name? } -> the queued job
   if (group === 'project-exports') {
     if (!id && method === 'GET') return g.exports.list(query.get('project'))
     if (!id && method === 'POST') return g.exports.start(body ?? {})
