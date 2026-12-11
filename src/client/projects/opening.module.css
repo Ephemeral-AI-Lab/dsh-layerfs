@@ -1,0 +1,40 @@
+/* The conversation's opening pill (opening.tsx). */
+
+/* B2: the pending-open status at the centre of the conversation pane. The
+   page-wide overlay cannot inherit the pane's box, so opening.tsx measures the
+   pane into --lfs-opening-x/-y; the 50% fallbacks keep a centred pill if the
+   measure has not run. Never a backdrop: it has no size but its own and takes
+   no pointer events, so the composer, the tab row and the Chat stay as they
+   were. */
+.opening {
+  position: fixed;
+  top: var(--lfs-opening-y, 50%);
+  left: var(--lfs-opening-x, 50%);
+  transform: translate(-50%, -50%);
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* `left` at the pane centre leaves only the right half as the shrink-to-fit
+     space at 390/430, so an auto width would wrap the one-line status there.
+     The pill takes its own content width and stays one line; the cap still
+     keeps it inside a narrow phone with the safe-area insets. */
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px - var(--lfs-safe-left, 0px) - var(--lfs-safe-right, 0px)));
+  white-space: nowrap;
+  padding: 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+
+.openingMark {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-caption);
+}

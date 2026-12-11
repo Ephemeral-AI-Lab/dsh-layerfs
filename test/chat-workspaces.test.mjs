@@ -27,7 +27,7 @@ test('a tool result is split: output, stderr, the exit code as the pill, the san
 
 test('the tab draws each Workspace with the Sandbox page\'s pane; its own read-only log is gone', () => {
   const view = src('src/client/views/SandboxView.tsx')
-  assert.match(view, /renderPane=\{\(\{ ws, place \}\) => <WorkspacePane key=\{ws\.id\} api=\{api\} ws=\{ws\} place=\{place\} agentName=\{agentName\} onChanged=\{mounts\.reload\} \/>\}/)
+  assert.match(view, /renderPane=\{\(\{ ws, place \}\) => <WorkspacePane key=\{ws\.id\} api=\{api\} ws=\{ws\} place=\{place\} agentName=\{agentName\} onChanged=\{all\.reload\} \/>\}/)
   assert.match(view, /renderPane: \(current: \{ ws: MountedWorkspace, place: MountPlace \}\) => ReactNode/, 'every page passes its pane')
   assert.doesNotMatch(view, /WorkspaceTerminal/)
   assert.equal(existsSync(join(root, 'src/client/views/WorkspaceTerminal.tsx')), false)
@@ -45,10 +45,10 @@ test('the Machines context reaches the views: the face through the inject, its s
   assert.match(view, /return machines \? <MachinesProvider props=\{machines\}>\{body\}<\/MachinesProvider> : body/)
 })
 
-test('+ mounts a Workspace of the conversation\'s project, forked from its Branch, and chooses it', () => {
+test('+ mounts a Workspace of the active project, forked from the session\'s newest Branch in it, and chooses it', () => {
   const view = src('src/client/views/SandboxView.tsx')
-  assert.match(view, /<MountForProjectDialog project=\{project\} branch=\{binding\.branch\}/)
-  assert.match(view, /onMounted=\{\(ws\) => \{ setMounting\(false\); setFocus\(ws\); mounts\.reload\(\) \}\}/)
+  assert.match(view, /<MountForProjectDialog project=\{activeProject\.project\} branch=\{openingBranch\(activeProject\)\}/)
+  assert.match(view, /onMounted=\{\(ws\) => \{ setMounting\(false\); setFocus\(ws\); all\.reload\(\) \}\}/)
   assert.match(view, /useEffect\(\(\) => \{ if \(focus\) setPick\(focus\) \}, \[focus\]\)/)
   // the + in the list's head, and the empty state's button
   assert.equal((view.match(/onClick=\{onMount\} data-mount-open/g) ?? []).length, 2)

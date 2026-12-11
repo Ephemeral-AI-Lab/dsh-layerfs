@@ -589,6 +589,36 @@ export function selectionTurn(answer: TrajectoryAnswer, key: Selection): number 
 }
 
 /** What a checkpoint offers: Fork from here (a finished turn) and Restore to here (any saved checkpoint). */
+/**
+ * One Branch a turn's checkpoint saved (docs/specs/sessions-bind-by-use.md §7):
+ * a turn that wrote several Branches records one entry per Branch. The legacy
+ * `commit`/`branch` of the checkpoint are its first entry. Client-side type of
+ * the host's checkpoint answer (`src/shared/` is the host half's).
+ */
+export interface CheckpointEntry { project: string, branch: string, head: string, receipt?: string }
+
+/** A checkpoint's entries, checked (an entry without a head is left out). */
+export function checkpointEntries(checkpoint: { entries?: unknown }): CheckpointEntry[] {
+  if (!Array.isArray(checkpoint.entries)) return []
+  return checkpoint.entries.flatMap((raw): CheckpointEntry[] => {
+    if (!raw || typeof raw !== 'object') return []
+    const e = raw as Record<string, unknown>
+    if (typeof e.head !== 'string' || !e.head) return []
+    return [{ project: typeof e.project === 'string' ? e.project : '', branch: typeof e.branch === 'string' ? e.branch : '', head: e.head, ...(typeof e.receipt === 'string' ? { receipt: e.receipt } : {}) }]
+  })
+}
+
+/**
+ * What Fork and Restore act on: one target per entry when the checkpoint saved
+ * several Branches (each passes its entry's `head` as `commit`, the host picks
+ * that entry), else the checkpoint's own commit.
+ */
+export function checkpointTargets(checkpoint: Pick<TraceCheckpoint, 'commit'> & { entries?: unknown }): { commit: string, project?: string, branch?: string }[] {
+  const entries = checkpointEntries(checkpoint)
+  if (entries.length > 1) return entries.map((e) => ({ commit: e.head, project: e.project, branch: e.branch }))
+  return checkpoint.commit ? [{ commit: checkpoint.commit }] : []
+}
+
 export function checkpointActions(checkpoint: Pick<TraceCheckpoint, 'commit' | 'error' | 'kind' | 'ended'>, turn: number): { fork: boolean, restore: boolean } {
   const saved = !!checkpoint.commit && !checkpoint.error
   return { fork: saved && checkpoint.kind !== 'base' && checkpoint.ended === true && turn > 0, restore: saved }

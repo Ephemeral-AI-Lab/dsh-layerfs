@@ -2,8 +2,8 @@
  * dsh-layerfs, browser half: mounts the `layerfs` Remote namespace, opens the
  * host event stream, and contributes the sidebar's one LayerFS row and the
  * Center page it opens (machines, Stores, projects, and the Health
- * and Logs pages under Center's bar), the Projects views, the
- * conversation views and the New Session project control through DSH's slots.
+ * and Logs pages under Center's bar), the project dialog and the
+ * conversation views of sessions bound to LayerFS projects through DSH's slots.
  */
 import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-info'
 import { z } from 'zod'
@@ -13,11 +13,8 @@ import { locales as doctorLocales, NS as DOCTOR_NS } from './doctor/locale.ts'
 import { NS, locales } from './locale.ts'
 import { registerMachines } from './machines/index.tsx'
 import { PANEL_ID as STORAGE_PANEL, registerStorage } from './storage/index.tsx'
-import { registerSession } from './session/index.tsx'
 import { registerLogs } from './logs/index.tsx'
 import { registerProjects } from './projects/index.tsx'
-import { registerPicker } from './picker/index.tsx'
-import { registerHero } from './hero/index.tsx'
 import { registerViews } from './views/index.tsx'
 import { registerSetup } from './setup/index.tsx'
 import { syncLocale } from './ui/locale-sync.ts'
@@ -50,7 +47,6 @@ export function apply(ctx: any): void {
   }, 'dsh-layerfs: remote')
   const workspace = () => ctx.get?.('uiWorkspace')
   const api = createApi(() => ctx.get?.('remote.layerfs'), {
-    createSession: (workspaceId) => ctx.get('sessions').create({ workspaceId }),
     currentSessionId: () => {
       const summaries = ctx.get?.('sessions')?.list?.getSnapshot?.()?.byId ?? {}
       return (Object.values(summaries) as any[]).find((session) => (session.retainedBy?.mainView ?? 0) > 0)?.id
@@ -80,8 +76,5 @@ export function apply(ctx: any): void {
   registerSetup(ctx, api, machines.t)
   registerLogs(ctx)
   registerProjects(ctx, api)
-  registerSession(ctx, api)
-  registerPicker(ctx, api)
-  registerHero(ctx, api)
   registerViews(ctx, api, machines)
 }

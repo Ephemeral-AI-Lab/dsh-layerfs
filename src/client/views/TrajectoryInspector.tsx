@@ -5,7 +5,7 @@
  * changed also gets DSH's Diff tab (`session.trajectory.prompt-diff`), read
  * lazily when the tab opens.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LayerfsApi } from '../api.ts'
@@ -14,9 +14,10 @@ import { PREVIEW_MAX, TOOL_DESCRIPTION_MAX } from '../../shared/trajectory.ts'
 import type { PromptDiffAnswer, ToolsChange, TraceCheckpoint, TraceOp, TraceVersion, TrajectoryDetail, TrajectoryRecord, TrajectoryTool } from '../../shared/trajectory.ts'
 import type { Translate } from './locale.ts'
 import { clock, durationText, KindCell, opOutcome, toolsDelta, Version, type OpenVersion } from './TrajectoryParts.tsx'
-import { checkpointActions, checkpointVersion, shortBranch, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
+import { checkpointActions, checkpointTargets, checkpointVersion, shortBranch, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
 import css from './trajectory.module.css'
 import { dateTime } from '../ui/locale-sync.ts'
+import { OpProject, opProject, ProjectMarksContext } from './project-marks.tsx'
 
 /** What the inspector shows. */
 export type Inspected =
@@ -140,14 +141,18 @@ export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs }: {
   /** Opens the Logs page filtered to this call's receipt tag; refused and failed calls offer it. */
   onOpenLogs?: ((tag: string) => void) | undefined
 }): ReactNode {
+  const marks = useContext(ProjectMarksContext)
   if (!ops.length) return <p className={css.note}>{t('trajNoLayerfs')}</p>
   return (
     <ol className={css.opsList}>
       {ops.map((op) => {
+        const project = marks ? opProject(op, marks.list) : null
+        const openOp: OpenVersion = onOpen && project ? (v) => onOpen(v, project) : onOpen
         const outcome = opOutcome(t, op)
         const failed = op.outcome !== 'success' || (op.exit ?? 0) !== 0
         return (
           <li key={op.id} className={css.opItem}>
+            <OpProject op={op} />
             <code className={css.opCommand}>{opCommand(op)}</code>
             <span className={css.opMeta}>
               {outcome ? <span className={clsx(failed && css.refused)}>{outcome}</span> : null}
@@ -157,7 +162,7 @@ export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs }: {
             {failed && onOpenLogs && step
               ? <Button variant="ghost" size="sm" className={css.openHistory} onClick={() => onOpenLogs(`${step}:${op.id}`)}>{t('trajOpenInLogs')}</Button>
               : null}
-            {op.versions.length ? <ul className={css.versionList}>{op.versions.map((v) => <VersionLine key={`${v.effect}:${v.id}`} version={v} t={t} onOpen={onOpen} />)}</ul> : null}
+            {op.versions.length ? <ul className={css.versionList}>{op.versions.map((v) => <VersionLine key={`${v.effect}:${v.id}`} version={v} t={t} onOpen={openOp} />)}</ul> : null}
           </li>
         )
       })}
@@ -468,50 +473,65 @@ function RecordBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpen
  * Fork from here (`checkpoints.branch`: a new conversation cut at this turn,
  * whose files start at this checkpoint; it opens at once) and Restore to here
  * (`checkpoints.restore`, after a confirm that says what happens to later turns).
+ * A turn that saved several Branches offers one of each per entry, named by its
+ * project and Branch; each passes that entry's head as `commit`.
  */
-function CheckpointActions({ api, sessionId, checkpoint, turn, branch, t }: {
+export function CheckpointActions({ api, sessionId, checkpoint, turn, branch, t }: {
   api: LayerfsApi, sessionId: string, checkpoint: TraceCheckpoint, turn: number, branch: string | null, t: Translate
 }): ReactNode {
   const can = checkpointActions(checkpoint, turn)
-  const [confirming, setConfirming] = useState(false)
-  const [busy, setBusy] = useState<'fork' | 'restore' | null>(null)
+  const targets = checkpointTargets(checkpoint)
+  const [confirming, setConfirming] = useState<CheckpointTarget | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<{ kind: 'ok' | 'error', message: string } | null>(null)
-  if (!can.fork && !can.restore) return null
+  if ((!can.fork && !can.restore) || !targets.length) return null
   const where = checkpoint.kind === 'base' ? t('trajWhereStart') : t('trajWhereTurn', { n: turn })
-  const fork = async () => {
-    setBusy('fork'); setNote(null)
-    try { await api.op('checkpoints.branch', { sessionId, commit: checkpoint.commit, turn }) } catch (e) {
+  const named = (target: CheckpointTarget) => (target.project || target.branch ? `${target.project ?? ''}${target.project && target.branch ? ' · ' : ''}${target.branch ? shortBranch(target.branch, t) : ''}` : null)
+  const fork = async (target: CheckpointTarget) => {
+    setBusy(`fork:${target.commit}`); setNote(null)
+    try { await api.op('checkpoints.branch', { sessionId, commit: target.commit, turn }) } catch (e) {
       setNote({ kind: 'error', message: t('trajForkFailed', { message: String((e as Error)?.message ?? e) }) })
     } finally { setBusy(null) }
   }
-  const restore = async () => {
-    setBusy('restore'); setNote(null)
+  const restore = async (target: CheckpointTarget) => {
+    setBusy(`restore:${target.commit}`); setNote(null)
     try {
-      await api.op('checkpoints.restore', { sessionId, commit: checkpoint.commit })
-      setConfirming(false)
-      setNote({ kind: 'ok', message: t('trajRestored', { where }) })
+      await api.op('checkpoints.restore', { sessionId, commit: target.commit })
+      setConfirming(null)
+      const name = named(target)
+      setNote({ kind: 'ok', message: name ? t('trajRestoredEntry', { where, entry: name }) : t('trajRestored', { where }) })
     } catch (e) {
       setNote({ kind: 'error', message: String((e as Error)?.message ?? e) })
     } finally { setBusy(null) }
   }
+  const several = targets.length > 1
+  const restoreBranch = confirming?.branch ?? branch
   return (
     <div className={css.checkpointActions} data-checkpoint-actions="">
-      {can.fork ? <Button variant="outline" size="sm" disabled={!!busy} aria-busy={busy === 'fork' || undefined} data-checkpoint-fork="" onClick={() => void fork()}>{t('trajForkHere')}</Button> : null}
-      {can.restore ? <Button variant="outline" size="sm" disabled={!!busy} data-checkpoint-restore="" onClick={() => { setNote(null); setConfirming(true) }}>{t('trajRestoreHere')}</Button> : null}
+      {targets.map((target) => {
+        const name = several ? named(target) : null
+        return (
+          <span key={target.commit} className={css.checkpointEntry} data-checkpoint-entry={several ? target.commit : undefined}>
+            {can.fork ? <Button variant="outline" size="sm" disabled={!!busy} aria-busy={busy === `fork:${target.commit}` || undefined} data-checkpoint-fork={target.commit} onClick={() => void fork(target)}>{name ? t('trajForkEntry', { entry: name }) : t('trajForkHere')}</Button> : null}
+            {can.restore ? <Button variant="outline" size="sm" disabled={!!busy} data-checkpoint-restore={target.commit} onClick={() => { setNote(null); setConfirming(target) }}>{name ? t('trajRestoreEntry', { entry: name }) : t('trajRestoreHere')}</Button> : null}
+          </span>
+        )
+      })}
       {note && !confirming ? <p className={note.kind === 'error' ? css.warnText : css.muted} role={note.kind === 'error' ? 'alert' : 'status'}>{note.message}</p> : null}
       {confirming ? (
-        <Modal open onClose={() => { if (!busy) setConfirming(false) }} title={t('trajRestoreTitle', { where })} closeLabel={t('trajClose')}
+        <Modal open onClose={() => { if (!busy) setConfirming(null) }} title={several && named(confirming) ? t('trajRestoreEntryTitle', { where, entry: named(confirming)! }) : t('trajRestoreTitle', { where })} closeLabel={t('trajClose')}
           footer={<>
-            <Button variant="outline" disabled={!!busy} onClick={() => setConfirming(false)}>{t('trajCancel')}</Button>
-            <Button variant="primary" disabled={!!busy} aria-busy={busy === 'restore' || undefined} data-restore-confirm="" onClick={() => void restore()}>{t('trajRestoreAction')}</Button>
+            <Button variant="outline" disabled={!!busy} onClick={() => setConfirming(null)}>{t('trajCancel')}</Button>
+            <Button variant="primary" disabled={!!busy} aria-busy={busy === `restore:${confirming.commit}` || undefined} data-restore-confirm="" onClick={() => void restore(confirming)}>{t('trajRestoreAction')}</Button>
           </>}>
-          <p className={css.confirmText}>{branch ? t('trajRestoreBody', { branch: shortBranch(branch, t) }) : t('trajRestorePendingBody')}</p>
+          <p className={css.confirmText}>{restoreBranch ? t('trajRestoreBody', { branch: shortBranch(restoreBranch, t) }) : t('trajRestorePendingBody')}</p>
           {note?.kind === 'error' ? <p className={css.warnText} role="alert">{note.message}</p> : null}
         </Modal>
       ) : null}
     </div>
   )
 }
+type CheckpointTarget = ReturnType<typeof checkpointTargets>[number]
 
 export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs, api, turn, branch }: {
   checkpoint: TraceCheckpoint, tab: Tab, t: Translate, onOpen: OpenVersion, sessionId: string

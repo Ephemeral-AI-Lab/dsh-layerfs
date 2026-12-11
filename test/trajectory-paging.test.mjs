@@ -54,6 +54,8 @@ function fakeApi(replies) {
     emit(name, data) { for (const listener of listeners.get(name) ?? []) listener(data) },
     api: {
       op: async (name, args) => {
+        // the session's bound projects (docs/specs/sessions-bind-by-use.md): none, and not one of the trajectory reads counted here
+        if (name === 'session.projects') return { sessionId: args.sessionId, projects: [] }
         calls.push({ name, args })
         const reply = replies[Math.min(index++, replies.length - 1)]
         return typeof reply === 'function' ? reply(args) : reply

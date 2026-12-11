@@ -932,6 +932,8 @@ export interface MountedWorkspace {
   caller?: string
   /** LayerFS's records list it, but its Sandbox does not hold it now (the process serving its Store there ended). */
   unheld?: boolean
+  /** The project it mounts, when a list spans several (a conversation's Workspaces, `mergePlaces`). */
+  project?: string
 }
 /** Where the project is mounted: this computer (the built-in `host` environment) or a Sandbox. */
 export interface MountPlace {
@@ -970,5 +972,28 @@ export function mountPlaces(boxes: readonly MountSandboxRow[], details: Readonly
     if (!workspaces.length) continue
     out.push({ sandbox: box.name, ...(box.machine ? { machine: box.machine } : {}), host: box.name === HOST_SANDBOX, state: box.state, workspaces })
   }
+  return out.sort((a, b) => Number(b.host) - Number(a.host) || a.sandbox.localeCompare(b.sandbox))
+}
+
+/**
+ * Several projects' mounts as one list (a conversation bound to several
+ * projects, docs/specs/sessions-bind-by-use.md §3.1): grouped by Sandbox, each
+ * Workspace naming its project, newest mount first; this computer first, then
+ * the Sandboxes by name.
+ */
+export function mergePlaces(perProject: readonly { project: string, places: readonly MountPlace[] }[]): MountPlace[] {
+  const bySandbox = new Map<string, MountPlace>()
+  for (const { project, places } of perProject) {
+    for (const place of places) {
+      const had = bySandbox.get(place.sandbox)
+      const workspaces = place.workspaces.map((ws) => ({ ...ws, project }))
+      if (!had) { bySandbox.set(place.sandbox, { ...place, workspaces }); continue }
+      const seen = new Set(had.workspaces.map((ws) => ws.id))
+      had.workspaces = [...had.workspaces, ...workspaces.filter((ws) => !seen.has(ws.id))]
+      if (!had.machine && place.machine) had.machine = place.machine
+    }
+  }
+  const out = [...bySandbox.values()]
+  for (const place of out) place.workspaces.sort((a, b) => Number(a.session) - Number(b.session) || (b.mountedAt ?? 0) - (a.mountedAt ?? 0) || a.name.localeCompare(b.name))
   return out.sort((a, b) => Number(b.host) - Number(a.host) || a.sandbox.localeCompare(b.sandbox))
 }

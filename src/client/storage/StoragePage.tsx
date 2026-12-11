@@ -15,7 +15,7 @@
 import { SkeletonRows, SkeletonTable } from '../ui/Skeleton.tsx'
 import { PageSearchTarget } from '../ui/PageSearch.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, IconFolderOpenOutlineRegular, IconNewChatOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconFolderOpenOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MachinesGlyph, SandboxGlyph, StoreGlyph, StoreKindGlyph } from '../machines/icons.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { bytes } from '../files/format.ts'
@@ -454,7 +454,6 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
     return null
   }
   const add: AddItem[] = [
-    { id: 'session', label: t('addNewSession'), icon: <IconNewChatOutlineRegular size={14} />, run: () => projectDialog.open({ mode: 'pick' }) },
     { id: 'project', label: t('newProject'), icon: <LayerfsGlyph size={14} mono />, run: () => projectDialog.open({ mode: 'new' }) },
     { id: 'import', label: t('addImportFolder'), icon: <IconFolderOpenOutlineRegular size={14} />, run: () => projectDialog.open({ mode: 'import' }) },
     { id: 'sandbox', label: t('newSandbox'), icon: <SandboxGlyph size={14} />, group: true, disabledReason: sandboxReason, run: () => { if (!sandboxReason) setSandbox(true) } },

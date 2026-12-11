@@ -68,9 +68,8 @@ test('5: a "Compare with" pick ends at a Branch (its head) as well as at a versi
 test('7 (revised 2026-11-24): a Store on the host machine names the host machine like any machine; the LayerFS home is not a machine', () => {
   assert.equal(M.placeWords('macos-host'), 'macos-host')
   assert.equal(M.placeWords('docker'), 'docker')
-  assert.doesNotMatch(src('src/client/hero/HeroProject.tsx'), /m === 'macos-host' \? t\('home'\)/)
   assert.doesNotMatch(src('src/client/projects/setup/ProjectDialog.tsx'), /placeName\(/)
-  for (const file of ['src/client/storage/locale.ts', 'src/client/machines/locale.ts', 'src/client/projects/setup/locale.ts', 'src/client/doctor/locale.ts', 'src/client/picker/locale.ts', 'src/client/hero/locale.ts']) assert.doesNotMatch(src(file), /LayerFS Home/, file)
+  for (const file of ['src/client/storage/locale.ts', 'src/client/machines/locale.ts', 'src/client/projects/setup/locale.ts', 'src/client/doctor/locale.ts', 'src/client/picker/locale.ts']) assert.doesNotMatch(src(file), /LayerFS Home/, file)
 })
 
 test('8: the Move dialog\'s notice names the move', () => {

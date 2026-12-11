@@ -1,15 +1,12 @@
 /**
- * The project dialog's state (docs/specs/layerfs-workspaces.md §2): one modal
- * for creating, importing, configuring and picking LayerFS projects, opened
- * from the sidebar, its `+` menu and the New Session project menu.
+ * The project dialog's state (docs/specs/sessions-bind-by-use.md §5): one
+ * modal for creating and importing LayerFS projects, opened from the Storage
+ * pages (the project inventory).
  *
- * Several places mount a host (the sidebar foot, the New Session row); only
- * the first mounted one renders, so the modal shows once wherever it opens.
+ * A host renders it (the sidebar foot); only the first mounted one renders,
+ * so the modal shows once wherever it opens.
  */
 import { createElement, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-
-/** A project the dialog configures: its address, and its identity when known. */
-export interface ProjectRef { key: string, projectId?: string | null | undefined, name?: string | null | undefined, store?: string | null | undefined }
 
 /**
  * Back from Home's Add machine (New machine in the dialog): the form as it was
@@ -18,21 +15,14 @@ export interface ProjectRef { key: string, projectId?: string | null | undefined
  */
 export interface Returned { restore?: unknown, machine: string | null }
 
-/** `back`: the request the head's Back link returns to (the picker, when opened from it). `returned`: see {@link Returned}. */
-/**
- * `session`: the New Session row's blank that opened New project or Import: Create and
- * open places that blank in the new project instead of opening another one (which
- * left the blank placed in its earlier project, for DSH to reuse later).
- */
+/** `back`: the request the head's Back link returns to. `returned`: see {@link Returned}. */
 export type DialogRequest =
-  | { mode: 'new', back?: DialogRequest | undefined, returned?: Returned | undefined, session?: string | undefined }
-  | { mode: 'import', back?: DialogRequest | undefined, returned?: Returned | undefined, session?: string | undefined }
-  | { mode: 'pick' }
-  | { mode: 'configure', project: ProjectRef, back?: DialogRequest | undefined, returned?: Returned | undefined }
+  | { mode: 'new', back?: DialogRequest | undefined, returned?: Returned | undefined }
+  | { mode: 'import', back?: DialogRequest | undefined, returned?: Returned | undefined }
 
 let current: DialogRequest | null = null
 /** The request left for Home's Add machine, with its form; reopened by `resume`. */
-let away: { request: Exclude<DialogRequest, { mode: 'pick' }>, restore: unknown } | null = null
+let away: { request: DialogRequest, restore: unknown } | null = null
 const listeners = new Set<() => void>()
 const hosts: symbol[] = []
 let render: ((request: DialogRequest) => ReactNode) | null = null
@@ -44,7 +34,7 @@ export const projectDialog = {
   open(request: DialogRequest): void { away = null; current = request; notify() },
   close(): void { if (current) { current = null; notify() } },
   /** New machine: close for Home's Add machine, keeping the request and its form for `resume`. */
-  leave(request: Exclude<DialogRequest, { mode: 'pick' }>, restore: unknown): void { away = { request, restore }; current = null; notify() },
+  leave(request: DialogRequest, restore: unknown): void { away = { request, restore }; current = null; notify() },
   /**
    * Add machine closed: reopen what `leave` kept, with the machine it made (null: none).
    * False when nothing was left, so the caller does what it does otherwise.
@@ -78,7 +68,7 @@ export function ProjectDialogMount(): ReactNode {
   const request = useSyncExternalStore(subscribe, () => (hosts[0] === me ? current : null))
   if (!request || !render) return null
   // The modal portals itself to the document body; the key restarts it per request.
-  return createElement(DialogFrame, { key: request.mode === 'configure' ? `configure:${request.project.projectId ?? request.project.key}` : request.mode, request })
+  return createElement(DialogFrame, { key: request.mode, request })
 }
 
 function DialogFrame({ request }: { request: DialogRequest }): ReactNode {
