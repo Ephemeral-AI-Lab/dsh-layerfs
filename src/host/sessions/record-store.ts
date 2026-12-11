@@ -378,7 +378,14 @@ export class LayerfsRecords extends Service {
     const deleted: SessionIndex['deleted'] = {}
     for (const id of ids) {
       const owner = this.index.sessions[id]
-      if (!owner) continue
+      if (!owner) {
+        // A session bound by use (or never bound): its records here go, nothing else is owned.
+        await Promise.resolve(registry?.archiveSession?.(id)).catch(() => {})
+        this.invalidateSidecar(id)
+        if (SESSION_DIR.test(id)) rmSync(join(this.projectHome, id), { recursive: true, force: true })
+        removed.push(id)
+        continue
+      }
       await Promise.resolve(registry?.archiveSession?.(id)).catch(() => {})
       deleted[id] = { project: owner.project, at: Date.now() }
       this.invalidateSidecar(id)
@@ -386,8 +393,8 @@ export class LayerfsRecords extends Service {
       this.invalidateDiscovery(owner.project)
       removed.push(id)
     }
-    if (removed.length) {
-      this.writeIndex((index) => { for (const id of removed) delete index.sessions[id]; Object.assign(index.deleted, deleted) })
+    if (Object.keys(deleted).length) {
+      this.writeIndex((index) => { for (const id of Object.keys(deleted)) delete index.sessions[id]; Object.assign(index.deleted, deleted) })
       this.invalidateDiscovery(undefined)
     }
     return removed

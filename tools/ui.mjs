@@ -16,8 +16,10 @@ export function devUrl() {
 const COVERING_DIALOG = '[role="dialog"]:not([data-shortcut-modal="sidebar"]):visible'
 export async function dismiss(page) {
   for (let i = 0; i < 4; i++) {
+    // An enabled Continue only: a first-run dialog shows a disabled one until a choice is made
+    // (then it is closed like any other covering dialog, below).
     const cont = page.getByRole('button', { name: 'Continue' })
-    if (await cont.count()) { await cont.first().click(); await page.waitForTimeout(400); continue }
+    if (await cont.count() && await cont.first().isEnabled().catch(() => false)) { await cont.first().click(); await page.waitForTimeout(400); continue }
     const dialog = page.locator(COVERING_DIALOG)
     if (await dialog.count()) {
       const close = dialog.first().getByRole('button', { name: /close/i })

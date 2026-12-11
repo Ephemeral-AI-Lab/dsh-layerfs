@@ -371,7 +371,7 @@ test('a project keeps the session\'s latest call time, saved once a minute; the 
   assert.equal(merged.projects[0].last, new Date(t0 + 90_000).toISOString(), 'a merge keeps the later one')
 })
 
-test('noteCall: a call within the minute moves the session\'s latest call time in memory, without a save or an event', async () => {
+test('noteCall: a call within the minute moves the session\'s latest call time in memory, without a save; the pages still hear of it', async () => {
   const f = await fixture()
   try {
     const t0 = Date.parse('2026-12-11T10:00:00Z')
@@ -381,6 +381,20 @@ test('noteCall: a call within the minute moves the session\'s latest call time i
     await f.s.noteCall(receipt(['file', 'read', 'st/app', 'main', '/b'], { at: t0 + 10_000 }))
     assert.equal((await f.s.projectsOf('root')).projects[0].last, new Date(t0 + 10_000).toISOString(), 'the list orders by the latest call')
     assert.equal(JSON.stringify(f.records.readProjects('root')), saved, 'not written to disk')
-    assert.equal(f.events.length, events, 'no event')
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    assert.equal(f.events.filter((e) => e.type === 'layerfs-session' && e.data?.projects).length - f.events.slice(0, events).filter((e) => e.type === 'layerfs-session' && e.data?.projects).length, 1, 'one coalesced event')
+  } finally { await f.close() }
+})
+
+test('any session can be deleted: one bound by use loses its records here; its project and Branches are not touched', async () => {
+  const f = await fixture()
+  try {
+    await f.s.noteCall(receipt(['file', 'write', 'st/app', 'task', '/a']))
+    assert.ok(existsSync(join(f.dir, 'plugin', 'sessions', 'root', 'projects.json')), 'bound, recorded')
+    assert.deepEqual(await f.s.deleteConversation('root'), ['root'])
+    assert.equal(existsSync(join(f.dir, 'plugin', 'sessions', 'root')), false, 'its records are gone')
+    assert.ok(f.events.some((e) => e.type === 'layerfs-session' && e.data?.sessionId === 'root' && e.data?.deleted), 'the pages hear of it')
+    assert.ok(f.events.some((e) => e.type === 'layerfs-workspaces-changed' && e.data?.project === 'st/app'), 'its project\'s pages too')
+    assert.deepEqual(await f.s.deleteConversation('never-bound'), ['never-bound'], 'a session that never used LayerFS is not refused')
   } finally { await f.close() }
 })

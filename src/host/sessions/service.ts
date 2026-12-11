@@ -461,12 +461,18 @@ export class LayerfsSessions extends Service {
       if (ids.size > SEEN_RECEIPTS) ids.delete(ids.values().next().value!)
     }
     await this.lane(`projects:${root}`, async () => {
-      const record = structuredClone(await this.projectsOf(root))
+      const before = await this.projectsOf(root)
+      const lasts = new Map(before.projects.map((p) => [p.project, p.last]))
+      const record = structuredClone(before)
       const applied = applyReceipt(record, receipt)
       if (applied.changed) this.saveRecord(root, record)
-      // A call within the minute is not saved, but its time is the record's now:
-      // the project's session list orders callers by their latest call.
-      else this.cache.set(root, { record, used: Date.now() })
+      else {
+        // A call within the minute is not saved, but its time is the record's now:
+        // the project's session list orders callers by their latest call, so the
+        // pages still hear of it (the coalesced event, no disk write).
+        this.cache.set(root, { record, used: Date.now() })
+        if (record.projects.some((p) => p.last !== lasts.get(p.project))) this.projectsChanged(root)
+      }
       if (applied.wrote) {
         const writes = this.turnWrites.get(root) ?? new Map()
         this.turnWrites.set(root, writes)
@@ -1251,19 +1257,20 @@ export class LayerfsSessions extends Service {
       if (key && mine(id, key)) found.set(id, key)
     }
     for (const b of Object.values(state.sessions)) if (b.project && (b.kind === 'project' || b.kind === 'shared') && mine(b.sessionId, b.project)) found.set(b.sessionId, b.project)
-    return this.deleteConversations([...found].map(([id, key]) => ({ id, project: key })).sort((a, b) => a.id.localeCompare(b.id)))
+    return this.deleteConversations([...found].map(([id, key]) => ({ id, projects: [key] })).sort((a, b) => a.id.localeCompare(b.id)))
   }
 
   /**
-   * Delete one project conversation an earlier build owned. Any other
-   * conversation is DSH's to delete.
+   * Delete one conversation: any session, bound by use, an earlier build's
+   * project conversation or never bound (owner 2026-12-11: a session may be
+   * deleted or archived freely). Its records here go; Branches stay.
    * @returns the deleted session ids (this one).
    */
   async deleteConversation(id: string): Promise<string[]> {
     const binding = this.state.read().sessions[id]
-    const project = (binding && (binding.kind === 'project' || binding.kind === 'shared') ? binding.project : undefined) ?? this.records.ownerOf(id)?.project as string | undefined
-    if (!project) throw new CliError('NotFound', `Conversation ${id} is not a LayerFS project conversation on this DSH`)
-    return this.deleteConversations([{ id, project }])
+    const legacy = (binding && (binding.kind === 'project' || binding.kind === 'shared') ? binding.project : undefined) ?? this.records.ownerOf(id)?.project as string | undefined
+    const used = (await this.projectsOf(id).catch(() => undefined))?.projects.filter((p) => !p.mentioned).map((p) => p.project) ?? []
+    return this.deleteConversations([{ id, projects: [...new Set([...(legacy ? [legacy] : []), ...used])] }])
   }
 
   /**
@@ -1273,7 +1280,7 @@ export class LayerfsSessions extends Service {
    * for it (`dsh-<id>`) is force-closed. Project files, Branches, other
    * Sandboxes and the copies archived inside Stores are not touched.
    */
-  private async deleteConversations(targets: readonly { id: string, project: string }[]): Promise<string[]> {
+  private async deleteConversations(targets: readonly { id: string, projects: readonly string[] }[]): Promise<string[]> {
     if (!targets.length) return []
     const ids = targets.map((t) => t.id)
     for (const id of ids) {
@@ -1293,7 +1300,7 @@ export class LayerfsSessions extends Service {
     this.state.update((s) => { for (const id of ids) { delete s.sessions[id]; delete s.checkpoints[id]; delete s.mirror[id]; this.checkpointCache.delete(id) } })
     for (const id of ids) this.cache.delete(id)
     for (const id of ids) this.ctx.layerfs.emit('layerfs-session', { sessionId: id, deleted: true })
-    for (const project of new Set(targets.map((t) => t.project))) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
+    for (const project of new Set(targets.flatMap((t) => t.projects))) this.ctx.layerfs.emit('layerfs-workspaces-changed', { project })
     return ids
   }
 
