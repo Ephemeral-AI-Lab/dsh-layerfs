@@ -157,6 +157,11 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
     versions, `session.trajectory`, docs/specs/layerfs-trajectory.md),
     `session/` only marks project rows (there is no LayerFS side panel).
     Add-workspace flows are stock DSH folder picking.
+  - `reference/` LayerFS projects in the composer's `@` menu (an `inputTriggers` source; the
+    chip's codec sends `@[<key>](layerfs-project:<key>)`) and the sent `@<store>/<project>`
+    shown as a project in the transcript; the host's `sessions/project-reference.ts`
+    (`agent/pre-step`) makes it readable and adds the project block. Binds nothing
+    (docs/specs/sessions-bind-by-use.md §4)
 - `src/shared/remote-spec.ts` Remote descriptors shared by both faces.
 - Backups to buckets are turned off: no UI for buckets, backups or restores; their routes
   (`/api/buckets…`, `/api/stores/:id/backup`, `/api/storage/check`) and a bucket doctor answer
@@ -232,6 +237,10 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   (every session's bash has `$DSH_LAYERFS_CLI`/`_SDK`/`_CALLER`/`_TAG`, the `layerfs:cli`
   note, an SDK call tagged with the session binds its project, no LayerFS preset or
   `dsh-layerfs` skill; needs an SDK in `.layerfs-sdk/` or `DSH_LAYERFS_SDK_DIR`).
+- `node test/e2e-project-reference.mjs` (same server): `@` + part of a project's name in a new
+  session's composer lists it, the picked chip sends, the log's user message reads
+  `@<store>/<project>` followed by the `layerfs-project-reference` block, the transcript shows
+  the project chip, and `session.projects` stays `[]`.
 - `node test/e2e-trajectory.mjs` (same server): a session whose own `"$DSH_LAYERFS_CLI"`
   calls fork and write a task Branch gets the LayerFS Trajectory (tool call → LayerFS calls →
   version with its Branch, `+` chip, project tag, inspector, Only LayerFS writes, chip opens
