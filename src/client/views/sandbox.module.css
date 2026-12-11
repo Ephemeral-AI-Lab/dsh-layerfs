@@ -277,6 +277,10 @@
 .split[data-split='3'] > .splitPane:first-child { grid-row: span 2; }
 /* Split: every open Workspace is a quiet fill (no edge line, which read as a tree); the focused one keeps the accent tint */
 .item[data-in-split][aria-selected='false'] { background: var(--dsw-alias-interactive-bg-hover); }
+/* hovering an open row still answers: one step stronger than its fill (the fill alone equals a plain hover) */
+@media (hover: hover) {
+  .item[data-in-split][aria-selected='false']:hover { background: var(--dsw-alias-interactive-bg-active); }
+}
 /* Inside a machine's tab: the page's own inset only, and the IDE sized to what is left under the head and tabs */
 .pageFlush { padding: 0; }
 .pageFlush .ide { height: var(--ide-fill, max(360px, calc(100dvh - 250px))); }
