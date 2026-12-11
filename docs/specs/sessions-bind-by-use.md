@@ -182,8 +182,7 @@ preset and the `dsh-layerfs` skill are removed (§8).
   agent names the project in each call, as the CLI requires.
 - **How to work in LayerFS** comes from LayerFS's own skill,
   `develop-in-layerfs` (the LayerFS repository's `skills/develop-in-layerfs`),
-  which already covers setup, Sandboxes, builds, `file` calls first (its rule
-  11), the caller a harness sets, and safety. It reaches a session the stock
+  a CLI-only skill whose `references/cli.md` lists every call, and which already covers setup, Sandboxes, builds, `file` calls first (its rule 8), the caller a harness sets, and safety. It reaches a session the stock
   way: installed into a workspace or the user's skills with `@layerfs/skills`,
   where DSH's skill catalog finds it. The plugin does not copy or rewrite it.
 - The agent forks its own task Branch before writing (`branch fork <project>
