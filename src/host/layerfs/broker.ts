@@ -13,7 +13,9 @@
  *
  * What a session may ask (`brokerCheck`): a Sandbox it names itself (never
  * `dsh-…`, `native`, `docker` or `host`), removing only a Sandbox it created
- * here, and mounts of its own project on `--host` or in a Sandbox it created,
+ * here, and mounts of a project it names (any project: a session binds the
+ * projects it uses; a `project` set on the session limits it to that one) on
+ * `--host` or in a Sandbox it created,
  * without `--force` (which ends other Workspaces) or `--path` (a host folder
  * outside its sandbox). Created Sandboxes are kept in `<dir>/owned.json` by
  * owner session.
@@ -31,7 +33,8 @@ const RESERVED = new Set(['native', 'docker', 'host'])
 export interface BrokerSession {
   /** The session that owns what its tree creates (a subagent's root). */
   owner: string
-  project: string
+  /** The one project its mounts may name; unset, any project (sessions bind by use). */
+  project?: string
 }
 
 const option = (args: readonly string[], name: string): string | undefined => {
@@ -58,7 +61,8 @@ export function brokerCheck(args: readonly string[], session: BrokerSession, own
     return owned.includes(name) ? null : `Sandbox ${name} was not created by this conversation: only Sandboxes it created can be removed`
   }
   // workspace mount <project> <branch> --sandbox S | --host
-  if (args[2] !== session.project) return `mount only this conversation's project, ${session.project}`
+  if (!args[2] || args[2].startsWith('-')) return 'name the project to mount'
+  if (session.project && args[2] !== session.project) return `mount only this conversation's project, ${session.project}`
   if (has(args, 'force')) return 'mount without --force: it ends other Workspaces'
   if (has(args, 'path')) return 'mount without --path: the Workspace goes in its default folder'
   const sandbox = option(args, 'sandbox')
@@ -71,7 +75,7 @@ export interface BrokerHost {
   dir: string
   /** The pinned CLI, its home and image cache, or null while nothing is pinned. */
   target: () => { cli: string, home: string, cacheHome: string | null } | null
-  /** The bound project session a call's tag names, or null. */
+  /** The session a call's caller names (its root owns what it creates), or null. */
   session: (sessionId: string) => BrokerSession | null
   warn: (message: string) => void
 }
@@ -139,7 +143,7 @@ export class Broker {
       const id = parseDshCaller(caller)?.sessionId
       const session = id ? this.host.session(id) : null
       const target = this.host.target()
-      if (!session || !target) return this.answer(base, 125, `error: ${!target ? 'no LayerFS CLI is pinned' : 'this call names no active project conversation'}  (Unavailable)\n`)
+      if (!session || !target) return this.answer(base, 125, `error: ${!target ? 'no LayerFS CLI is pinned' : 'this call names no conversation'}  (Unavailable)\n`)
       const why = brokerCheck(args, session, this.owned()[session.owner] ?? [])
       if (why) return this.answer(base, 125, `error: ${why}  (InvalidInput)\n`)
       const env: NodeJS.ProcessEnv = { ...process.env, LAYERFS_ROOT: rootOf(target.home), LAYERFS_LOGS_TAG: tag, LAYERFS_CALLER: caller || 'dsh-admin' }

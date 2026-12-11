@@ -90,14 +90,14 @@ const listIds = async (f, extra = {}) => (await f.ops['sessions.list']({ project
 
 test('sessions.list hides a never-started draft, keeps the current and loaded ones, and shows it once it starts', async () => {
   const state = S.initialState()
-  state.pending.draft = { project }
-  state.pending.open = { project }
+  state.sessions.draft = binding('draft')
+  state.sessions.open = binding('open')
   state.sessions.used = binding('used')
   // A bound-but-never-used draft is hidden too.
   state.sessions.closedDraft = binding('closedDraft')
   const logs = { draft: blankLog(), open: blankLog(2), used: startedLog(), closedDraft: blankLog(4) }
   const f = harness({ state, logs, sidecars: { used: { title: 'Used conversation' } } })
-  // An idle draft (pending or bound) is not a conversation; the current selection and a real row are.
+  // An idle draft is not a conversation; the current selection and a real row are.
   assert.deepEqual(await listIds(f, { current: 'open' }), ['open', 'used'].sort(), 'the current draft stays')
   // A loaded conversation is the open one even without the explicit argument.
   f.loaded.add('open')
@@ -112,13 +112,13 @@ test('sessions.list hides a never-started draft, keeps the current and loaded on
 
 test('pruneNeverStarted dry run lists the blank drafts and deletes nothing', async () => {
   const state = S.initialState()
-  state.pending.b1 = { project }
-  state.pending.b2 = { project }
+  state.sessions.b1 = binding('b1')
+  state.sessions.b2 = binding('b2')
   state.sessions.titled = binding('titled')
   const f = harness({ state, logs: { b1: blankLog(), b2: blankLog(5), titled: startedLog() }, sidecars: { titled: { title: 'A real conversation' } } })
   const answer = await f.ops['sessions.pruneNeverStarted']({ project, dryRun: true })
   assert.deepEqual(answer, { candidates: ['b1', 'b2'], deleted: [], archiveKnown: true })
-  assert.equal(f.state().pending.b1?.project, project, 'nothing is removed')
+  assert.equal(f.state().sessions.b1?.project, project, 'nothing is removed')
   assert.deepEqual(f.deletedSessions, [], 'no log is deleted')
   assert.deepEqual(f.events.filter((e) => e.type === 'layerfs-session' && e.data?.deleted), [], 'no deleted event')
   // The default is a dry run too.
@@ -127,10 +127,10 @@ test('pruneNeverStarted dry run lists the blank drafts and deletes nothing', asy
 
 test('pruneNeverStarted deletes exactly the candidates, keeps used/titled/checkpointed/shared/seeded ones, and is idempotent', async () => {
   const state = S.initialState()
-  state.pending.b1 = { project }
-  state.pending.b2 = { project }
-  // A placed draft whose log was never materialized is a candidate too.
-  state.pending.b4 = { project }
+  state.sessions.b1 = binding('b1')
+  state.sessions.b2 = binding('b2')
+  // A binding whose log is missing cannot be verified: it stays.
+  state.sessions.nolog = binding('nolog')
   // A bound-but-never-used blank draft is a candidate too.
   state.sessions.b3 = binding('b3')
   state.sessions.used = binding('used')
@@ -140,7 +140,7 @@ test('pruneNeverStarted deletes exactly the candidates, keeps used/titled/checkp
   state.sessions.mirrored = binding('mirrored')
   state.mirror.mirrored = { project, branch: 'b', count: 3, segments: [], updatedAt: 1 }
   state.sessions.sub = binding('sub', { kind: 'shared', parent: 'used' })
-  state.pending.seeded = { project }
+  state.sessions.seeded = binding('seeded')
   const logs = {
     b1: blankLog(), b2: blankLog(5), b3: blankLog(4), used: startedLog(), titled: startedLog(),
     checkpointed: startedLog(), mirrored: blankLog(), sub: blankLog(), seeded: blankLog(),
@@ -151,24 +151,24 @@ test('pruneNeverStarted deletes exactly the candidates, keeps used/titled/checkp
     ? { header: { id, createdAt: 1, isSeeded: true }, revision: 'r-seeded', eventCount: 3 }
     : (logs[id] ? { header: { id, createdAt: 1 }, revision: `r${logs[id].length}`, eventCount: logs[id].length } : undefined)
   const answer = await f.ops['sessions.pruneNeverStarted']({ project, dryRun: false })
-  assert.deepEqual(answer, { candidates: ['b1', 'b2', 'b3', 'b4'], deleted: ['b1', 'b2', 'b3', 'b4'], archiveKnown: true })
-  assert.deepEqual(f.deletedSessions, ['b1', 'b2', 'b3', 'b4'], 'the persistence row deleted exactly the candidates')
-  assert.deepEqual(f.state().pending, { seeded: { project } }, 'the pruned pending choices are gone; the seeded one stays')
-  for (const id of ['b1', 'b2', 'b3', 'b4']) {
+  assert.deepEqual(answer, { candidates: ['b1', 'b2', 'b3'], deleted: ['b1', 'b2', 'b3'], archiveKnown: true })
+  assert.deepEqual(f.deletedSessions, ['b1', 'b2', 'b3'], 'the persistence row deleted exactly the candidates')
+  assert.ok(f.state().sessions.seeded, 'the seeded one stays')
+  for (const id of ['b1', 'b2', 'b3']) {
     assert.equal(f.state().sessions[id], undefined, `${id}: binding removed`)
     assert.equal(logs[id], undefined, `${id}: log removed`)
   }
-  for (const id of ['used', 'titled', 'checkpointed', 'mirrored', 'sub', 'seeded']) {
-    assert.ok(f.state().sessions[id] || f.state().pending[id], `${id}: kept`)
+  for (const id of ['used', 'titled', 'checkpointed', 'mirrored', 'sub', 'seeded', 'nolog']) {
+    assert.ok(f.state().sessions[id], `${id}: kept`)
   }
   assert.equal(f.state().checkpoints.checkpointed.length, 1)
   const deletedEvents = f.events.filter((e) => e.type === 'layerfs-session' && e.data?.deleted)
-  assert.deepEqual(deletedEvents.map((e) => e.data.sessionId).sort(), ['b1', 'b2', 'b3', 'b4'], 'one deleted event per id')
-  assert.equal(deletedEvents.length, 4)
+  assert.deepEqual(deletedEvents.map((e) => e.data.sessionId).sort(), ['b1', 'b2', 'b3'], 'one deleted event per id')
+  assert.equal(deletedEvents.length, 3)
   // Re-run: no candidates, no deletion, no new event.
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, dryRun: false }), { candidates: [], deleted: [], archiveKnown: true })
-  assert.equal(f.deletedSessions.length, 4, 'a second run deletes nothing')
-  assert.equal(f.events.filter((e) => e.type === 'layerfs-session' && e.data?.deleted).length, 4)
+  assert.equal(f.deletedSessions.length, 3, 'a second run deletes nothing')
+  assert.equal(f.events.filter((e) => e.type === 'layerfs-session' && e.data?.deleted).length, 3)
 })
 
 test('a draft whose only activity is its folded placement reads is still never started', async () => {
@@ -176,7 +176,7 @@ test('a draft whose only activity is its folded placement reads is still never s
   // branch.list, machine.get, store.get) fold into sidecar.receipts.readsTotal.
   // The receipt counter is not usage: the draft stays hidden and prunable.
   const state = S.initialState()
-  state.pending.draft = { project }
+  state.sessions.draft = binding('draft')
   state.sessions.boundDraft = binding('boundDraft')
   const folded = { receipts: { version: 1, reads: { 'project.get': { count: 1, lastOutcome: 'success' } }, readsTotal: 4, dropped: 0, cap: 5000, truncated: false } }
   const polled = { receipts: { version: 1, reads: { 'workspace.status': { count: 8, lastOutcome: 'success' } }, readsTotal: 8, dropped: 0, cap: 5000, truncated: false } }
@@ -215,7 +215,7 @@ test('a conversation is started by content — a message, a title or a checkpoin
 
 test('a whitespace title is the placeholder, not a title', async () => {
   const state = S.initialState()
-  state.pending.blank = { project }
+  state.sessions.blank = binding('blank')
   const f = harness({ state, logs: { blank: blankLog() }, sidecars: { blank: { title: '   ' } } })
   assert.deepEqual(await listIds(f), [], 'the placeholder title does not list the draft')
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, dryRun: true }), { candidates: ['blank'], deleted: [], archiveKnown: true })
@@ -223,9 +223,9 @@ test('a whitespace title is the placeholder, not a title', async () => {
 
 test('pruneNeverStarted keeps the current conversation and everything of another project', async () => {
   const state = S.initialState()
-  state.pending.mine = { project }
-  state.pending.other = { project: 'st/other' }
-  state.pending.open = { project }
+  state.sessions.mine = binding('mine')
+  state.sessions.other = binding('other', { project: 'st/other' })
+  state.sessions.open = binding('open')
   const f = harness({ state, logs: { mine: blankLog(), other: blankLog(), open: blankLog() } })
   f.loaded.add('open')
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, dryRun: true }), { candidates: ['mine'], deleted: [], archiveKnown: true })
@@ -237,7 +237,7 @@ test('pruneNeverStarted keeps the current conversation and everything of another
 
 test('pruneNeverStarted keeps DSH-archived and explicitly excluded blank drafts, and deletes only the rest', async () => {
   const state = S.initialState()
-  for (const id of ['archived', 'excluded', 'remaining']) state.pending[id] = { project }
+  for (const id of ['archived', 'excluded', 'remaining']) state.sessions[id] = binding(id)
   const f = harness({ state, logs: { archived: blankLog(), excluded: blankLog(), remaining: blankLog() } })
   // DSH's archive set is a default keep, not a candidate source.
   f.ctx.workspaceRegistry.archivedSessionIds = ['archived']
@@ -245,25 +245,25 @@ test('pruneNeverStarted keeps DSH-archived and explicitly excluded blank drafts,
   // `exclude` (string or array) keeps another blank id, dry run and apply alike.
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, exclude: 'excluded', dryRun: true }), { candidates: ['remaining'], deleted: [], archiveKnown: true })
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, exclude: ['excluded'], dryRun: false }), { candidates: ['remaining'], deleted: ['remaining'], archiveKnown: true })
-  assert.ok(f.state().pending.archived, 'the archived draft stays')
-  assert.ok(f.state().pending.excluded, 'the excluded draft stays')
-  assert.equal(f.state().pending.remaining, undefined, 'only the other blank draft is removed')
+  assert.ok(f.state().sessions.archived, 'the archived draft stays')
+  assert.ok(f.state().sessions.excluded, 'the excluded draft stays')
+  assert.equal(f.state().sessions.remaining, undefined, 'only the other blank draft is removed')
   assert.deepEqual(f.deletedSessions, ['remaining'], 'the persistence row deletes only the rest')
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, exclude: ['excluded'], dryRun: false }), { candidates: [], deleted: [], archiveKnown: true }, 'a second run finds nothing new')
 })
 
 test('pruneNeverStarted keeps a blank id passed as current', async () => {
   const state = S.initialState()
-  state.pending.blank = { project }
+  state.sessions.blank = binding('blank')
   const f = harness({ state, logs: { blank: blankLog() } })
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, current: 'blank', dryRun: false }), { candidates: [], deleted: [], archiveKnown: true })
-  assert.ok(f.state().pending.blank, 'the kept draft is still pending')
+  assert.ok(f.state().sessions.blank, 'the kept draft stays')
   assert.deepEqual(f.deletedSessions, [])
 })
 
 test('an empty archive set is known, not unknown: the normal prune applies', async () => {
   const state = S.initialState()
-  state.pending.blank = { project }
+  state.sessions.blank = binding('blank')
   const f = harness({ state, logs: { blank: blankLog() } })
   assert.deepEqual(f.ctx.workspaceRegistry.archivedSessionIds, [], 'the harness host names its archive set')
   assert.deepEqual(await f.ops['sessions.pruneNeverStarted']({ project, dryRun: false }),
@@ -272,7 +272,7 @@ test('an empty archive set is known, not unknown: the normal prune applies', asy
 
 test('pruneNeverStarted refuses an apply when the host cannot name the archive set', async () => {
   const state = S.initialState()
-  for (const id of ['archived', 'blank']) state.pending[id] = { project }
+  for (const id of ['archived', 'blank']) state.sessions[id] = binding(id)
   const f = harness({ state, logs: { archived: blankLog(), blank: blankLog() } })
   // An old host still has the registry seam but not the field: that is unknown,
   // not "nothing archived". A dry run answers (useful for diagnostics) and says so.
@@ -291,22 +291,22 @@ test('pruneNeverStarted refuses an apply when the host cannot name the archive s
     assert.equal(error?.detail?.reason, 'archive-unknown')
     return true
   })
-  assert.deepEqual(f.state().pending, { archived: { project }, blank: { project } }, 'the refusal removes nothing')
+  assert.deepEqual(Object.keys(f.state().sessions).sort(), ['archived', 'blank'], 'the refusal removes nothing')
   assert.deepEqual(f.deletedSessions, [], 'no log is deleted')
   assert.deepEqual(f.events.filter((event) => event.type === 'layerfs-session' && event.data?.deleted), [], 'no deleted event')
   // A keep set read from the file (current/exclude) is not a bypass: only the
   // host can prove the archive set is complete.
   await assert.rejects(f.ops['sessions.pruneNeverStarted']({ project, current: ['archived'], exclude: ['blank'], dryRun: false }), { code: 'InvalidInput' })
   // Even an empty scan refuses; the host still cannot verify the set.
-  for (const id of Object.keys(state.pending)) delete state.pending[id]
+  for (const id of Object.keys(state.sessions)) delete state.sessions[id]
   await assert.rejects(f.ops['sessions.pruneNeverStarted']({ project, dryRun: false }), { code: 'InvalidInput' })
 })
 
 test('prune keeps a draft whose log or sidecar cannot be read', async () => {
   const state = S.initialState()
-  state.pending.unstatable = { project }
-  state.pending.unreadSidecar = { project }
-  state.pending.blank = { project }
+  state.sessions.unstatable = binding('unstatable')
+  state.sessions.unreadSidecar = binding('unreadSidecar')
+  state.sessions.blank = binding('blank')
   const logs = { unreadSidecar: blankLog(), blank: blankLog() }
   const f = harness({ state, logs })
   const failing = Object.assign(new Error('EACCES'), { code: 'EACCES' })
@@ -318,14 +318,14 @@ test('prune keeps a draft whose log or sidecar cannot be read', async () => {
   const answer = await f.ops['sessions.pruneNeverStarted']({ project, dryRun: false })
   assert.deepEqual(answer, { candidates: ['blank'], deleted: ['blank'], archiveKnown: true })
   assert.deepEqual(f.deletedSessions, ['blank'])
-  assert.ok(f.state().pending.unstatable && f.state().pending.unreadSidecar, 'the unreadable drafts keep their pending choice')
+  assert.ok(f.state().sessions.unstatable && f.state().sessions.unreadSidecar, 'the unreadable drafts keep their binding')
 })
 
 test('prune keeps a draft that is opened or written to between its scan and its delete', async () => {
   const state = S.initialState()
-  state.pending.opened = { project }
-  state.pending.written = { project }
-  state.pending.idle = { project }
+  state.sessions.opened = binding('opened')
+  state.sessions.written = binding('written')
+  state.sessions.idle = binding('idle')
   const logs = { opened: blankLog(), written: blankLog(), idle: blankLog() }
   const f = harness({ state, logs })
   // After the scan has read each draft, and before the delete, the person
@@ -345,6 +345,6 @@ test('prune keeps a draft that is opened or written to between its scan and its 
   const answer = await f.ops['sessions.pruneNeverStarted']({ project, dryRun: false })
   assert.deepEqual(answer, { candidates: ['idle', 'opened', 'written'], deleted: ['idle'], archiveKnown: true })
   assert.deepEqual(f.deletedSessions, ['idle'], 'only the still-blank, unopened draft is deleted')
-  assert.ok(f.state().pending.opened && f.state().pending.written, 'the kept drafts keep their pending choice')
+  assert.ok(f.state().sessions.opened && f.state().sessions.written, 'the kept drafts keep their binding')
   assert.deepEqual(f.events.filter((e) => e.type === 'layerfs-session' && e.data?.deleted).map((e) => e.data.sessionId), ['idle'])
 })

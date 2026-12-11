@@ -1,5 +1,7 @@
-// The LayerFS home directories a bound session may write: its own Store,
-// Sandbox and machine only.  node --test test/sandbox-policy.test.mjs
+// The LayerFS directories every session may write under workspace-write: the
+// home's call log, its Store, Sandbox and machine records, and the plugin's
+// call outputs, for any session, bound or not (sessions bind by use, §8.2).
+//   node --test test/sandbox-policy.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
@@ -12,34 +14,28 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-sandbox-policy-'))
 await build({ absWorkingDir: root, entryPoints: [join(root, 'src/host/sandbox-policy.ts')], outfile: join(out, 'policy.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', external: ['@deepseek-ai/*'], logLevel: 'warning' })
-const { sessionHomeRoots } = await import(pathToFileURL(join(out, 'policy.mjs')).href)
-const HOST = process.platform === 'darwin' ? 'macos-host' : 'linux-host'
+const { layerfsRoots } = await import(pathToFileURL(join(out, 'policy.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
-test('a bound session writes only its own Store, Sandbox and machine in the LayerFS home', () => {
-  const home = mkdtempSync(join(tmpdir(), 'dsh-policy-home-'))
+test('every session may write the home\'s call log, Store, Sandbox and machine records and the plugin\'s call outputs; nothing tied to one project', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-policy-'))
+  const home = join(dir, 'home'), state = join(dir, 'state')
   try {
-    for (const dir of ['store/mine', 'store/other', 'sandbox/dsh-a', 'sandbox/dsh-b', `machine/${HOST}`, 'machine/vm']) mkdirSync(join(home, dir), { recursive: true })
-    assert.deepEqual(sessionHomeRoots(home, { project: 'mine/app', sandbox: 'dsh-a', machine: HOST }),
-      [join(home, 'store/mine'), join(home, 'sandbox/dsh-a'), join(home, `machine/${HOST}`)])
-    assert.deepEqual(sessionHomeRoots(home, { project: 'mine/app', sandbox: 'dsh-a' }).at(-1), join(home, `machine/${HOST}`), 'no machine recorded means the host machine')
-    assert.deepEqual(sessionHomeRoots(home, { project: 'pg/app', sandbox: 'dsh-missing', machine: 'vm' }), [join(home, 'machine/vm')], 'missing directories are not granted')
-    assert.deepEqual(sessionHomeRoots(home, { project: '../x', sandbox: '..', machine: '../../etc' }), [], 'path traversal is never granted')
-    assert.deepEqual(sessionHomeRoots(undefined, { project: 'mine/app' }), [])
-    assert.deepEqual(sessionHomeRoots(home, { project: 'mine/app', sandbox: 'dsh-a', machine: HOST }, { createSandboxes: true }),
-      [join(home, 'store/mine'), join(home, 'sandbox'), join(home, `machine/${HOST}`)], 'a session that may create Sandboxes gets the records folder')
+    for (const sub of ['trace', 'store/mine', 'store/other', 'sandbox/a', 'machine/vm', 'project/x']) mkdirSync(join(home, sub), { recursive: true })
     writeFileSync(join(home, 'layerfs.lock'), '')
-    for (const opts of [{}, { createSandboxes: true }]) for (const root of sessionHomeRoots(home, { project: 'mine/app', sandbox: 'dsh-a', machine: HOST }, opts))
-      assert.ok(statSync(root).isDirectory(), `only directories are granted (DSH refuses file roots): ${root}`)
-  } finally { rmSync(home, { recursive: true, force: true }) }
+    const roots = layerfsRoots(home, state)
+    assert.deepEqual(roots, [join(state, 'trace'), join(home, 'trace'), join(home, 'store'), join(home, 'sandbox'), join(home, 'machine')])
+    for (const r of roots) assert.ok(statSync(r).isDirectory(), `only directories are granted (DSH refuses file roots): ${r}`)
+    assert.deepEqual(layerfsRoots(undefined, state), [join(state, 'trace')], 'no home: only the call outputs')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('a home where no Sandbox was ever made still grants the Sandbox records folder to a session that creates one (first exec was refused EPERM)', () => {
-  const home = mkdtempSync(join(tmpdir(), 'dsh-policy-fresh-'))
+test('a fresh home grants the Sandbox records folder (made) and leaves out what does not exist yet', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-policy-fresh-'))
+  const home = join(dir, 'home')
   try {
-    for (const dir of ['store/mine', `machine/${HOST}`]) mkdirSync(join(home, dir), { recursive: true })
-    assert.deepEqual(sessionHomeRoots(home, { project: 'mine/app', machine: HOST }, { createSandboxes: true }),
-      [join(home, 'store/mine'), join(home, 'sandbox'), join(home, `machine/${HOST}`)])
-    assert.ok(statSync(join(home, 'sandbox')).isDirectory())
-  } finally { rmSync(home, { recursive: true, force: true }) }
+    mkdirSync(home)
+    assert.deepEqual(layerfsRoots(home), [join(home, 'sandbox')])
+    assert.ok(statSync(join(home, 'sandbox')).isDirectory(), 'the first `sandbox create` needs its parent')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

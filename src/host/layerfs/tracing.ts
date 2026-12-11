@@ -1,6 +1,6 @@
 /**
  * Additive invocation receipts. Original DSH events and CLI streams are never
- * rewritten. Every CLI call made inside a project session's trace context gets
+ * rewritten. Every CLI call made inside a session's trace context gets
  * one receipt id and carries it to LayerFS as `LAYERFS_LOGS_TAG=<step>:<receiptId>`
  * (`<step>` is the DSH tool call id, or `host.<kind>` for host work); the call
  * log line with that tag is the record a receipt is built from when the host
@@ -47,6 +47,8 @@ export interface Invocation {
   execId?: string; exit?: number | null
   /** Arrived through a session store import: never in this machine's call log. */
   imported?: true
+  /** The Workspace handle LayerFS resolved for the call (a `workspace mount` names the one it made). */
+  workspace?: string
 }
 export interface TraceIdentity {
   origin: 'tool' | 'host'; sessionId: string; project: string; turn?: number; toolCallId?: string
@@ -211,15 +213,19 @@ export function fastForwardOfOutput(output: CallOutput | { missing: true } | und
 
 
 /**
- * A receipt from a call log line made inside `identity`'s trace context.
- * `workspace commit` links versions only when its Workspace is the bound one.
- * `exit` is the exec exit code and `fastForward` a merge's `fast_forward`, both
- * from the call's stored output, when the caller has it.
+ * A receipt from a call log line made inside `identity`'s trace context. Its
+ * project is the one LayerFS logged the call on (`line.project`), else the one
+ * a `file`/`branch` call names, else the identity's. `workspace commit` links
+ * versions only when its project is known: LayerFS resolved it, or the
+ * Workspace is the identity's own. `exit` is the exec exit code and
+ * `fastForward` a merge's `fast_forward`, both from the call's stored output,
+ * when the caller has it.
  */
 export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: string, exit?: number, fastForward?: boolean): Invocation {
   const operation = operationOf(line.argv)
-  const targetKnown = operation !== 'workspace.commit' || (!!identity.workspace && line.argv[2] === identity.workspace)
-  const project = !targetKnown ? '' : ['file', 'branch'].includes(line.argv[0]) && line.argv[2] ? line.argv[2] : identity.project
+  const logged = typeof line.project === 'string' && line.project ? line.project : undefined
+  const targetKnown = operation !== 'workspace.commit' || !!logged || (!!identity.workspace && line.argv[2] === identity.workspace)
+  const project = !targetKnown ? '' : logged ?? (['file', 'branch'].includes(line.argv[0]) && line.argv[2] ? line.argv[2] : identity.project)
   const outcome = line.outcome === 'ok' ? 'success' : line.outcome === 'Unknown' ? 'unknown' : 'refusal'
   const allowed: readonly string[] = CHECKPOINT_OPERATIONS
   const captureGap = !targetKnown ? 'target-workspace-unconfirmed'
@@ -232,6 +238,7 @@ export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: str
     ...(captureGap ? { captureGap } : {}),
     at: line.at, ms: line.ms, argv: portableArgv(line.argv),
     ...(line.tag ? { tag: line.tag } : {}), ...(code ? { code } : {}), ...(kind ? { kind } : {}),
+    ...(shortText(line.workspace) ? { workspace: line.workspace } : {}),
     ...execFacts(operation, exit ?? line.exit_code),
   }
 }

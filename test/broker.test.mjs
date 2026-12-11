@@ -39,6 +39,14 @@ test('brokerCheck: Sandboxes it names, removes only what it created, mounts of i
   assert.match(B.brokerCheck(['file', 'write', 'st/app'], session, []), /not one of the calls/)
 })
 
+test('brokerCheck: a session bound by use (no project set) mounts any project it names, never none', () => {
+  const any = { owner: 'session-a' }
+  assert.equal(B.brokerCheck(['workspace', 'mount', 'st/other', 'task', '--host', '--name', 'w'], any, []), null)
+  assert.equal(B.brokerCheck(['workspace', 'mount', 'lab/layerfs', 'task', '--sandbox', 'run-a'], any, ['run-a']), null)
+  assert.match(B.brokerCheck(['workspace', 'mount', '--host'], any, []), /name the project/)
+  assert.match(B.brokerCheck(['workspace', 'mount', 'st/app', 'b', '--sandbox', 'work'], any, []), /a Sandbox this conversation created/)
+})
+
 /** A managed CLI over `local` (what the shell would run) handing brokered calls to a Broker over `host`. */
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-broker-'))
@@ -87,7 +95,7 @@ test('a brokered call runs on the host with the shell\'s tag and caller; others 
   } finally { f.close() }
 })
 
-test('a call whose caller names no active project conversation is refused', async () => {
+test('a call whose caller names no conversation is refused', async () => {
   const f = fixture()
   try {
     f.b.start()
@@ -100,7 +108,7 @@ test('a call whose caller names no active project conversation is refused', asyn
       })
     })
     assert.equal(r.code, 125)
-    assert.match(r.stderr, /no active project conversation/)
+    assert.match(r.stderr, /names no conversation/)
     assert.equal(existsSync(join(f.broker, 'owned.json')), false)
   } finally { f.close() }
 })
