@@ -19,7 +19,8 @@ session's own LayerFS calls; nothing is chosen before the first turn.
 | --- | --- |
 | A session is either a project session or a normal session, chosen before the first turn | One kind of session |
 | A project session belongs to exactly one project | A session is bound to 0..n projects |
-| The `layerfs` preset is forced on project sessions | Any preset; LayerFS reaches the agent through its skill and `$DSH_LAYERFS_CLI` |
+| The `layerfs` preset is forced on project sessions | No LayerFS preset at all; any preset works |
+| The plugin ships its own `dsh-layerfs` skill | No plugin skill: the agent reads LayerFS's own skill, `develop-in-layerfs` |
 | dsh makes the session Branch `dsh.<session>` | The agent forks its own task Branches (the `develop-in-layerfs` rule) |
 | The sidebar's LayerFS view groups sessions by project | Dropped; DSH's workspace list is the only session list |
 | The New Session row has a project control (**No project**) | Dropped |
@@ -53,6 +54,9 @@ context names it and completes with `success` or `unknown`. The receipts that
   the root (`conversation-views.md` §2).
 - Host calls made for the session (`host.view`, `host.checkpoint`) never bind
   by themselves.
+- Only calls through `$DSH_LAYERFS_CLI` or `$DSH_LAYERFS_SDK` are traced and so
+  can bind. A bare `layerfs` from `PATH` carries no session caller and is
+  refused by LayerFS for that reason, so it cannot change a project unseen.
 - Read and write both bind. The picker orders projects by first use (§3.2).
 
 A **mention** is weaker: a project named through `@` (§4) or found as
@@ -165,26 +169,31 @@ plugin provider, this waits for that seam; plain text naming works without it.
 
 ## 6. What the agent gets
 
-- Every session's bash calls get `DSH_LAYERFS_CLI`, `DSH_LAYERFS_SDK` and
-  `DSH_LAYERFS_CALLER`, not only project sessions. `DSH_LAYERFS_PROJECT`,
-  `_BRANCH`, `_MACHINE` and `_SANDBOX` are dropped: the agent names the project
-  in each call, as the CLI requires.
-- The `dsh-layerfs` skill is offered in every session and loaded when the agent
-  first touches LayerFS or the person names a project. It becomes a thin dsh
-  layer (the variables, the caller, receipts, checkpoints, the broker) over the
-  repository skill `develop-in-layerfs`, which keeps the general rules: setup,
-  Sandboxes, builds, `file` calls first (its rule 11), safety.
-- The skill states plainly: when a project lives in LayerFS, its files are
-  there, not in the session's folder; the folder and the agent's own tools are
-  for notes, scripts and throwaway output.
+The plugin adds **no preset and no skill** (owner, 2026-12-11). The `layerfs`
+preset and the `dsh-layerfs` skill are removed (§8).
+
+- **Every session's bash calls** get `DSH_LAYERFS_CLI`, `DSH_LAYERFS_SDK`,
+  `DSH_LAYERFS_CALLER` and `DSH_LAYERFS_TAG`, bound or not (today the
+  `shellEnv` resolver returns nothing until a session is bound,
+  `src/host/sessions/index.ts`). Their descriptions carry the only dsh-specific
+  instructions: run LayerFS as `"$DSH_LAYERFS_CLI"` (or import
+  `$DSH_LAYERFS_SDK`), never a bare `layerfs`; keep the caller and tag.
+  `DSH_LAYERFS_PROJECT`, `_BRANCH`, `_MACHINE` and `_SANDBOX` are removed: the
+  agent names the project in each call, as the CLI requires.
+- **How to work in LayerFS** comes from LayerFS's own skill,
+  `develop-in-layerfs` (the LayerFS repository's `skills/develop-in-layerfs`),
+  which already covers setup, Sandboxes, builds, `file` calls first (its rule
+  11), the caller a harness sets, and safety. It reaches a session the stock
+  way: installed into a workspace or the user's skills with `@layerfs/skills`,
+  where DSH's skill catalog finds it. The plugin does not copy or rewrite it.
 - The agent forks its own task Branch before writing (`branch fork <project>
-  <task> main`), names Sandboxes and Workspaces per the repository skill, and
-  never writes `main`.
-- Safety stays where it is: the skill's rules (never publish, remove, compact or
-  upgrade without the person) and the broker (`sandbox create`, `sandbox
-  remove`, `workspace mount` stay brokered and visible). Brokering `machine
-  start`, `machine create` and `branch publish` as well, so the person confirms
-  them in the UI, is proposed as a follow-up.
+  <task> main`), names Sandboxes and Workspaces per that skill, and never
+  writes `main`.
+- Safety stays in that skill's rules (never publish, remove, compact or upgrade
+  without the person) and in the broker (`sandbox create`, `sandbox remove`,
+  `workspace mount` stay brokered and visible). Brokering `machine start`,
+  `machine create` and `branch publish` as well, so the person confirms them in
+  the UI, is proposed as a follow-up.
 
 ## 7. Checkpoints
 
@@ -202,20 +211,67 @@ Today a checkpoint is the session Branch's head at a turn's end
   turn's context.
 - Subagents' turns record none, as today.
 
-## 8. What is removed
+## 8. What is removed, and what stays
 
-- Session kinds: `sessions.choose`, `state.pending`, placements, the
-  `placedDraft` logic, and the rule that a project session leaves the folder
+### 8.1 Removed
+
+Host (`src/host/`):
+
+- [ ] Session kinds and placement: `sessions.choose`, `session.place`,
+  `state.pending`, `placedDraft` (`sessions/index.ts`, `sessions/state.ts`,
+  `sessions/service.ts`), and the rule that a project session leaves the folder
   workspaces after its first turn.
-- Forced presets: `selectPreset`, `keepProjectPreset`, `presetChanged`,
-  `enforceFolderPreset` (`src/host/sessions/service.ts`). The `layerfs` preset
-  entry in `cordis.patch.yml` stays available as an ordinary preset for people
-  who want bash only.
-- The `layerfs-sandbox-policy` subclass: every session uses DSH's stock policy.
-- Per-session `dsh.<session>` Branches for new sessions.
-- The New Session project control (`src/client/hero/HeroProject.tsx`), the
-  sidebar LayerFS view and its row adapter (the `RowMark` and the
-  `[data-layerfs-project-owned]` hiding rule, `session-ownership-ui.md`).
+- [ ] Forced presets: `selectPreset`, `keepProjectPreset`, `presetChanged`,
+  `enforceFolderPreset` (`sessions/service.ts`) and their hook in
+  `sessions/index.ts`.
+- [ ] New `dsh.<session>` Branches and the per-session `run-<id>` Sandbox name
+  (`sessionSandboxName`, `sessions/prompt.ts`).
+- [ ] `DSH_LAYERFS_PROJECT`, `_BRANCH`, `_MACHINE`, `_SANDBOX` (`sessions/index.ts`,
+  `sessions/prompt.ts`, `sessions/service.ts`) and the session prompt table that
+  shows them.
+- [ ] The skill provider `src/host/skills.ts` (`dsh-layerfs/skills`).
+- [ ] `retireLegacySandbox`, once §9 has run on every home.
+
+Client (`src/client/`):
+
+- [ ] The sidebar's LayerFS view: `projects/ProjectList.tsx`, `ManageSidebar.tsx`,
+  `SearchResults.tsx`, `WorkspacesView.tsx`, `view-mode.ts`, their styles and
+  locale, and the session rows under it (`session-actions.tsx`,
+  `session-failure.ts`, `session-readiness.ts`, `session-visibility.ts`).
+- [ ] The New Session project control `hero/HeroProject.tsx` and the project-mode
+  scratch picker `hero/ScratchPicker.tsx`.
+- [ ] The picking half of the project dialog (`picker/index.tsx`);
+  `NewProjectForm.tsx` moves to the Storage pages.
+- [ ] The row mark and the hiding of project sessions from DSH's list
+  (`session/index.tsx` `RowMark`, `session/adapters.ts`,
+  `[data-layerfs-project-owned]` in `session/session.module.css`).
+- [ ] The one-project header of the conversation views (`views/`), replaced by
+  the picker (§3.2).
+
+Bundle, skill and docs:
+
+- [ ] `preset-layerfs` in `cordis.patch.yml`, with its `layerfs-skills` row.
+- [ ] `skills/dsh-layerfs/` (the skill and its `references/`).
+- [ ] `MANDATORY_READ_LAYERFS_INVOCATION_GUIDE.txt` (stale: "Sandbox bound to one
+  project").
+- [ ] Specs rewritten or retired with the code: `project-sessions.md` §1–§2 and
+  §7, the sidebar and New Session parts of `layerfs-workspaces.md`,
+  `session-ownership-ui.md`, and `dsh-sidebar-sections-seam.md` if it serves
+  only the sidebar view.
+
+### 8.2 Kept, changed
+
+- **`src/host/sandbox-policy.ts` stays.** It is not only the scratch root: it
+  keeps the LayerFS home's call-log folders, Store and Sandbox records writable,
+  so `$DSH_LAYERFS_CLI` works under DSH's `workspace-write` mode. It applies to
+  **every** session and grants only those paths; the bound-session rule that
+  made the scratch folder the write root goes.
+- Receipts, tags, callers and the broker (`layerfs/caller.ts`,
+  `layerfs/tracing.ts`, `layerfs/broker.ts`) apply to every session: they are
+  the source of binding (§2).
+- Checkpoints stay, per Branch written (§7).
+- The Storage pages (`StoragePage`, `StorePage`, `ProjectPage`) become the
+  project inventory and take project creation and import (§5).
 
 ## 9. Migration
 
@@ -242,6 +298,12 @@ Today a checkpoint is the session Branch's head at a turn's end
    checkpoints listed.
 8. With the Store unreachable, the bound project stays listed with the reason;
    with `session.projects` failing, the last answer stays with Retry.
+9. A session that has never used LayerFS still has `$DSH_LAYERFS_CLI` in bash,
+   and a `workspace-write` session's first `"$DSH_LAYERFS_CLI" project list`
+   succeeds (the policy grants the home's paths).
+10. No preset or skill from this plugin appears in DSH's preset list or skill
+    catalog; with `develop-in-layerfs` installed in the workspace, the catalog
+    lists it.
 
 ## 11. Open points
 
@@ -250,3 +312,6 @@ Today a checkpoint is the session Branch's head at a turn's end
 - Whether the Trajectory of a session with no LayerFS calls keeps its tab at
   all, or falls back to DSH's own.
 - Brokering machine and publish calls (§6), with their confirmation UI.
+- Whether DSH shows `shellEnv` variable descriptions to the agent. If it does
+  not, the one dsh-specific rule ("use `$DSH_LAYERFS_CLI`") needs another
+  carrier, such as a line in `develop-in-layerfs`'s harness notes.
