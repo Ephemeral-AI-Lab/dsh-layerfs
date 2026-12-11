@@ -34,6 +34,19 @@ const OVERRIDES = {
   'machines.machineStats': ['none: the metrics sampler\'s last `machine stats` read'],
 }
 
+/** Routes answered by a plain function from its own file (`return workspaceChanges(…)`): name -> file, searched whole. */
+const FUNCTIONS = { workspaceChanges: 'workspace-changes.ts', workspaceFolder: 'workspace-files.ts' }
+
+/**
+ * Router notes the line-by-line read gets wrong (a comment placed above the wrong route) or
+ * that name a page the UI no longer has. Keyed by `METHOD /path`.
+ */
+const NOTES = {
+  'GET /api/doctor/:id': 'doctors and their answers (the Diagnose buttons and the doctor bar): /api/doctor/runs[/:id/stop]; the records tree and last answers: /tree[/:kind/:name], /results, /remedies, /verifies[/:id/stop]',
+  'GET /api/workspaces': 'the Workspaces mounted on one machine, newest first (the Mount card\'s Recent): ?machine=M',
+  'GET /api/workspaces/:id/commands': 'one Workspace\'s commands, newest first',
+}
+
 /** Method bodies of one file: name -> body text (the first definition wins). */
 function methodsOf(file) {
   const src = read(file)
@@ -115,6 +128,13 @@ for (let i = start + 1; i < router.length; i++) {
     continue
   }
   if (/^ {2}\}/.test(line)) { block = null; continue }
+  const plain = /if \((.*)\) return (?:await )?(\w+)\(/.exec(line)
+  if (plain && FUNCTIONS[plain[2]]) {
+    const cond = noId ? `!id && ${plain[1]}` : plain[1]
+    rows.push({ ...pathOf(cond, block), handler: `${FUNCTIONS[plain[2]].replace('.ts', '')}.${plain[2]}`, calls: callsIn(read(FUNCTIONS[plain[2]])), note: comment.join(' ') })
+    comment = []
+    continue
+  }
   const m = /if \((.*)\) return (?:await )?([\w.]+?)\.(\w+)\(/.exec(line)
   if (!m) { if (trimmed && !trimmed.startsWith('const') && !trimmed.startsWith('if (projectId)')) comment = []; continue }
   const [, found, receiver, fn] = m
@@ -130,6 +150,8 @@ for (let i = start + 1; i < router.length; i++) {
   rows.push({ ...pathOf(cond, block), handler, calls, note: comment.join(' ') })
   comment = []
 }
+
+for (const r of rows) { const note = NOTES[`${r.method} ${r.path}`]; if (note !== undefined) r.note = note }
 
 // Storage writes read the Storage view again afterwards; list those reads once, not on every row.
 const VIEW = callsOf('storage.ts', 'readView')

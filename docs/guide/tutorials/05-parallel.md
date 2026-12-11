@@ -1,12 +1,16 @@
 # Tutorial 5: try things in parallel
 
+**Video:** [watch the walk-through](video/05-parallel.mp4) (0:52, played at 3× speed).
+
 You ask an agent to build a tiny Python script in three short turns. Then you fork the
 conversation, and the fork goes another way from the same files while the first session
 stays as it was. Last, you open two Workspaces side by side in one Sandbox, each on its own
 Branch, make a different edit in each, and commit both. The project's **History** shows all
 four lines of work at once.
 
-It takes about 15 minutes, of which the agent works for about 2.
+It takes about 15 minutes, of which the agent works for about 2. The pictures and the video
+show the results of our run (2026-12-11); the video replays them, and nothing in it runs an
+agent, forks, restores or mounts.
 
 **What you need**
 
@@ -31,8 +35,8 @@ It takes about 15 minutes, of which the agent works for about 2.
 
 1. In the sidebar's **Projects** section, press **+** (New session or project) and choose
    **New project**.
-2. **Name**: `t5-site`. **Store**: **tutorial**. **Machine**: **docker**. Both are chosen
-   already if Tutorial 1 was your last project.
+2. **Name**: `t5-site`. **Store**: **tutorial**. **Machine**: **docker** (a Store's machine
+   is chosen with it).
 3. Press **Create and open**. The dialog lists **Create project t5-site** and **Open a
    session**, and a new session opens with **t5-site** in the project control. In our run
    this took about a second.
@@ -61,15 +65,16 @@ Branch, runs the tests in a Sandbox of its own, and removes that Sandbox when it
 
 DSH names the session after your first prompt. To keep the sessions apart, rename it: hover
 the session's row in the sidebar, press **⋯**, choose **Rename…**, type `t5 greet` and press
-**Rename**.
+**Rename** (double-clicking the row's name renames it too).
 
 ## 2. Fork the conversation
 
-A fork is a new session that starts with the whole conversation so far, and with the files
-as the last finished turn left them. It gets its own Branch, so the two sessions never
-change each other's files.
+A fork is a new session that starts with the conversation up to a turn, and with the files
+as that turn left them. It gets its own Branch, so the two sessions never change each other's
+files.
 
-1. Hover **t5 greet** in the sidebar, press **⋯** and choose **Fork**.
+1. Hover **t5 greet** in the sidebar, press **⋯** and choose **Fork**. **Fork** starts from
+   the last finished turn.
 
    ![The session row's menu with Fork](img/t5-02-row-fork.png)
 
@@ -94,15 +99,23 @@ b381426** is the fork. Your ids will differ.
 | `t5 greet` | `dsh.<session id>` (**Session ee46ee0**) | `greet(name, shout=False)`, no command line |
 | `t5 fork: command line` | `dsh.<fork id>` (**Session b381426**) | the same function, plus `main()` with `NAME` and `--shout` |
 
-> **Forking at an earlier turn.** **Fork** always starts from the last finished turn. Each
-> answer in Chat also has a **Branch into a new conversation** button. In our run, the copy
-> it made was not a LayerFS session: it had no Files or History tab and no Branch, and its
-> agent wrote into a plain folder. Use the sidebar's **Fork** for now. To start again from
-> an earlier turn's files, fork a Branch from that turn's Commit when you mount a Workspace
-> (step 3, **Fork from**).
->
-> **Restore.** The Trajectory marks a **Turn checkpoint** at the end of each turn, but this
-> version has no button that rolls a session's files back to one.
+**Fork or restore at an earlier turn.** Open the session's **Trajectory**. Each turn ends in a
+**Turn checkpoint** row: press it, and the inspector on the right shows the checkpoint's
+**Message**, **Branch** and **Version** (the Commit), with two buttons:
+
+![Trajectory: turn 2's checkpoint with Fork from here (1) and Restore to here (2)](img/t5-03b-checkpoint.png)
+
+- **Fork from here** (1) makes a new conversation cut at that turn: it has the turns up to it,
+  and its files start at that checkpoint. It opens at once, like the sidebar's **Fork**.
+  **Fork** is offered on finished turns.
+- **Restore to here** (2) takes this session's files back to that checkpoint. It asks first:
+
+  ![Restore files to turn 2?](img/t5-03c-restore.png)
+
+  Press **Restore files**. The session moves to a new Branch made at that checkpoint, and its
+  next turns work from those files. The conversation keeps every turn. Files from later turns
+  stay on the old Branch, and a **Saved before restore** checkpoint keeps them, so you can
+  restore them again from there. The inspector then says **Files restored to turn 2.**
 
 ## 3. Two Workspaces side by side
 
@@ -110,25 +123,26 @@ Now try two small changes yourself, each on its own Branch, in one Sandbox.
 
 1. Open **LayerFS › Home › Machines › docker** and its **Workspaces** tab. The list shows
    every Sandbox on `docker` with its Workspaces.
-2. Press **+** (Add) above the list and choose **New Sandbox…**. **Machine** is **docker**
-   and **Image** is **LayerFS default**. Name it `t5-sb` and press **Create**. The dialog
-   closes after a few seconds, and `t5-sb` shows in the list with **Ready** a few seconds
-   later.
+2. Press **Add** (top right) and choose **New Sandbox**. **Machine** is **docker** and
+   **Image** is **LayerFS default**. Name it `t5-sb` and press **Create**. The dialog closes
+   after a few seconds, and `t5-sb` shows in the list with **Ready** a few seconds later.
 
    ![New Sandbox t5-sb on docker](img/t5-04-new-sandbox.png)
 
-3. Under `t5-sb`, press **Mount a Workspace**. Choose **Project › t5-site · tutorial**,
-   then **Branch › Session branches › Session ee46ee0** (the Branch of `t5 greet`).
-4. Choose **Fork a new Branch**. **New Branch name**: `t5-a`. **Fork from** is **Latest**,
-   the last turn's Commit. The Workspace takes the Branch's name. Press **Fork and mount**.
+3. Press **⋯** on the `t5-sb` row and choose **Mount a Workspace** (or **Mount a Workspace**
+   at the top of the list, then the `t5-sb` tile under **Sandbox**). Under **What to mount**,
+   choose **Project › t5-site**, then **Branch › Session branches (2) › t5 greet**: session
+   Branches are named by their chat's title.
+4. **Use it** is **Fork a new Branch**. **New Branch name**: `t5-a`. **Fork from** is
+   **Latest**, the last turn's Commit. The Workspace takes the Branch's name. Press **Fork
+   and mount**.
 
    ![Mount a Workspace: fork t5-a from the session Branch of t5 greet](img/t5-05-mount-t5-a.png)
 
-5. Press **+** › **Mount a Workspace in t5-sb** and do the same with the name `t5-b`.
-   The dialog remembers your last choice, so only the name changes. Each mount took under
-   a second in our run.
-6. Press **Split** at the top of the list, then pick `t5-a` and `t5-b` in the list. Their
-   terminals show next to each other (up to four fit).
+5. Mount a second Workspace the same way with the name `t5-b`. Each mount took under a
+   second in our run.
+6. Press **Split** at the top of the list (beside **Single**), then pick `t5-a` and `t5-b` in
+   the list. Their terminals show next to each other (up to four fit).
 7. Type one line in each terminal and press Enter. Each line runs in its own Workspace's
    folder.
 
@@ -149,11 +163,12 @@ Now try two small changes yourself, each on its own Branch, in one Sandbox.
 8. Open **Changes** in both panes. `t5-a` has one added file, `README.md`. `t5-b` has two
    modified files. Pick a file to see its diff.
 
-   ![Changes side by side: greet.py's one-line diff in t5-b, the new README.md in t5-a](img/t5-07-split-changes.png)
+   ![Changes side by side: a one-line diff of greet.py in t5-b and of README.md in t5-a (retaken after our run, on the committed Branches with one more line each, so README.md shows as modified rather than new)](img/t5-07-split-changes.png)
 
-9. Press **Commit** in `t5-a`, type `Add a README`, and press **Commit**. Do the same in
-   `t5-b` with `Say Hi instead of Hello`. Each Commit took about 2 seconds. **Changes**
-   then says **No uncommitted changes**.
+9. Press **Commit** in `t5-a` (it shows at the top of a Workspace once it has changes, beside
+   **1 changed**), type `Add a README`, and press **Commit**. Do the same in `t5-b` with `Say
+   Hi instead of Hello`. Each Commit took about 2 seconds. **Changes** then says **No
+   uncommitted changes**.
 
    ![Commit t5-a](img/t5-08-commit.png)
 
@@ -170,13 +185,13 @@ its **History** tab.
 | Lane | What it is |
 |---|---|
 | The first lane, after `L1` | The Branch of `t5 greet`: one leaf per Commit the agent made |
-| **Session b381426** (purple) | The fork's Branch. It starts at the last turn of `t5 greet` |
+| **Session b381426** | The fork's Branch. It starts at the last turn of `t5 greet` |
 | `t5-a`, `t5-b` | Your two Branches, forked from the same point |
-| `L1` (green) | `main`. Nothing was published, so every tag is hollow (**Never reached main**) |
+| `L1` | `main`. Nothing was published, so every tag is hollow (**Never reached main**) |
 
-The tags of Branches that start at the same point can sit on top of each other. Here the
-tag of `t5 greet` (**Session ee46ee0**) is under the fork's. The Branches button at the
-bottom right (**5**) lists every Branch: pick **Session ee46ee0** to select it.
+The tags of Branches that start at the same point sit side by side: **Session b381426**,
+then **Session ee46ee0** (`t5 greet`). The Branches button above the graph (**5**) lists every
+Branch: pick one to select it.
 
 Press the `t5-b` tag. Its newest Commit opens on the right: its message, **Author**, and
 **Changed paths**. Press **/greet.py**. The file opens in **Files** at that Commit. Its
@@ -187,16 +202,15 @@ that wrote it, then your edit, each with its diff.
 
 ## Clean up
 
-1. Back on **docker › Workspaces**, press **Single** (in **Split**, a pane's **×** only
-   hides that pane). Pick `t5-b` and press its **×** (**Close t5-b**). It unmounts at once,
-   with no question, and drops what is not committed. Do the same for `t5-a`. Mind the
-   Workspace the page picks next: it may belong to someone else, and its **×** is in the
-   same place.
+1. Back on **docker › Workspaces**, pick `t5-b`, press its **⋯** and choose **Unmount…**. The
+   question says what would be lost (uncommitted changes, a running command); press
+   **Unmount**. Do the same for `t5-a`. (In **Split**, a pane's **×** only hides that pane:
+   the Workspace stays mounted.)
 2. Press **⋯** on the `t5-sb` row and choose **Delete**. The dialog says what is lost (here
    nothing) and that committed project history is kept. Press **Delete**.
 
-   ![Delete Sandbox t5-sb?](img/t5-11-delete-sandbox.png)
+   ![Delete Sandbox t5-sb?: nothing will be lost](img/t5-11-delete-sandbox.png)
 
 Keep the Branches: `t5-a`, `t5-b` and the two session Branches are the record of what you
-tried. Keep the project and the two sessions too, or come back to them later. A session's
-**⋯** menu in the sidebar has no **Delete**.
+tried. Keep the project and the two sessions too, to come back to them later. (A session
+row's **⋯** menu also has **Delete…**, which removes the session.)

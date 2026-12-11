@@ -8,13 +8,13 @@ Storage writes marked ↻ then read the Storage view again (`project list`, `sto
 
 | Route | Handler | LayerFS calls | Router note |
 |---|---|---|---|
-| `GET /api/doctor/:id` | `routes/doctor.ts` | `<family> doctor, fix steps` | the Doctor page: /api/doctor/tree, /results, /runs, /runs/:id/stop, /fixes |
+| `GET /api/doctor/:id` | `routes/doctor.ts` | `<family> doctor, fix steps` | doctors and their answers (the Diagnose buttons and the doctor bar): /api/doctor/runs[/:id/stop]; the records tree and last answers: /tree[/:kind/:name], /results, /remedies, /verifies[/:id/stop] |
 | `GET /api/storage` | `storage.view` | `project list`, `store get`, `store list` | Stores and the moves, compactions and upgrades this host started |
 | `POST /api/stores` | `storage.createStore` | `store create` ↻ |  |
 | `POST /api/stores/postgresql` | `storage.connectPostgresql` | `store connect` ↻ | a PostgreSQL database: { name, url (an address alone), user, passwordValue, synchronousCommit? } |
 | `GET /api/stores/:id/stats` | `projects.storeStats` | `store get` |  |
 | `GET /api/stores/:id/observations` | `projects.storeObservations` | host only |  |
-| `GET /api/stores/:id/projects` | `projects.storeProjects` | `branch get`, `project list`, `project stats` |  |
+| `GET /api/stores/:id/projects` | `projects.storeProjects` | `branch get`, `project list`, `project stats`, `store get` |  |
 | `DELETE /api/stores/:id` | `storage.removeStore` | `store remove` ↻ |  |
 | `POST /api/stores/:id/disconnect` | `storage.disconnectStore` | `store disconnect` ↻ |  |
 | `POST /api/stores/:id/connection` | `storage.updateConnection` | `store connect`, `store doctor` ↻ | a PostgreSQL Store's connection, only what changed: { url?, user?, passwordValue?, synchronousCommit? }; then checked again |
@@ -50,7 +50,7 @@ Storage writes marked ↻ then read the Storage view again (`project list`, `sto
 | `POST /api/machines/:id/prune-images` | `machines.pruneImages` | `machine prune` | { images?: id[], unused?: boolean } -> { removed, freed, refused }: 501 while the pinned CLI has no machine.prune |
 | `POST /api/machines/:id/load-image` | `machines.loadImage` | `machine load-image` | { image } -> 202 { load }: machine.load_image in the background (`image-load` events); 501 while the pinned CLI has no machine.load_image |
 | `POST /api/machines/:id/start` | `machines.start` | `machine get`, `machine start` |  |
-| `POST /api/machines/:id/restart` | `machines.restart` | `machine get`, `machine start`, `machine stop` | an outdated worker's fix: machine stop then machine start, refused InUse while Sandboxes are on it |
+| `POST /api/machines/:id/restart` | `machines.restart` | `machine get`, `machine start`, `machine stop` | a fix `machine stop && machine start`, refused InUse while Sandboxes are on it (the stop closes them); a worker of another build, not answering or failed has no fix: a person's `start` replaces it and closes its Sandboxes |
 | `POST /api/machines/:id/stop` | `machines.stop` | `machine stop` |  |
 | `POST /api/machines` | `machines.create` | `home get`, `machine create` |  |
 | `DELETE /api/machines/:id` | `machines.remove` | `machine remove` |  |
@@ -61,30 +61,35 @@ Storage writes marked ↻ then read the Storage view again (`project list`, `sto
 | `POST /api/projects` | `projects.create` | `project init` |  |
 | `GET /api/projects/:id` | `projects.state` | `branch list`, `project get`, `sandbox list`, `store get` |  |
 | `DELETE /api/projects/:id` | `projects.remove` | `project delete` |  |
-| `POST /api/projects/:id/sandboxes` | `projects.createSandbox` | `machine start`, `project get`, `sandbox create`, `sandbox list`, `store get` | a new Sandbox: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), mount?, start?, background? } |
+| `POST /api/projects/:id/sandboxes` | `projects.createSandbox` | `project get`, `sandbox create`, `sandbox list`, `store get`, `workspace mount` | a new Sandbox on the machine the project's Sandboxes run on, its Branch `mount` mounted: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), workspaces?, mount?, start?, background? } |
 | `POST /api/projects/:id/close-sandboxes` | `projects.closeSandboxes` | `sandbox list`, `sandbox remove` | closes every Sandbox of the project: { force? } |
 | `GET /api/projects/:id/history` | `projects.history` | `branch get`, `branch list`, `commit diff`, `commit get`, `commit list` |  |
 | `GET /api/projects/:id/storage` | `projects.projectStorage` | `project get`, `project stats`, `store get` | this project's own storage from its saves' counters (see project-storage.ts): ?refresh=1 |
-| `GET /api/projects/:id/size` | `projects.projectSize` | `project get`, `store get` | the Overview card's size: packed bytes (the Store's when alone in it: ?alone=1) and main's raw bytes |
+| `GET /api/projects/:id/size` | `projects.projectSize` | `branch get`, `project stats` | the Overview card's size: packed bytes (the Store's when alone in it: ?alone=1) and main's raw bytes |
 | `GET /api/projects/:id/branches` | `projects.branches` | `branch get`, `branch list`, `commit get` |  |
-| `GET /api/projects/:id/file-query` | `projects.fileQuery` | `branch get`, `commit diff`, `commit get`, `file blame`, `file history`, `file read`, `file stat` |  |
+| `GET /api/projects/:id/file-query` | `projects.fileQuery` | `branch get`, `commit diff`, `commit get`, `commit list`, `file blame`, `file history`, `file read`, `file stat` |  |
 | `GET /api/projects/:id/stats` | `projects.projectStats` | `branch get`, `project stats` |  |
 | `GET /api/projects/:id/commits` | `projects.commits` | `branch get`, `commit diff`, `commit list` |  |
 | `GET /api/projects/:id/branch-commits` | `projects.branchCommits` | `branch list`, `commit diff`, `commit list` | several Branches' Commits in one call: ?branch=a&branch=b |
-| `GET /api/projects/:id/sandboxes` | `projects.sandboxes` | `sandbox list` | the Sandboxes (records; Workspaces on demand) |
+| `GET /api/projects/:id/sandboxes` | `projects.sandboxes` | `sandbox list`, `workspace list` | the Sandboxes (records; Workspaces on demand) |
 | `GET /api/projects/:id/fs` | `projects.listDir` | `branch get`, `file list` |  |
 | `GET /api/projects/:id/file` | `projects.file` | `branch get`, `file read`, `file stat` |  |
+| `POST /api/sandboxes` | `projects.createEnvironment` | `sandbox create`, `workspace mount` | a new Sandbox bound to no project (records layout 4): { name, machine?, image?, workspaces?, start?, background?, project?, mount? } |
 | `DELETE /api/sandboxes/:id` | `projects.closeSandbox` | `sandbox remove` | sandbox.remove(name, { force }): ?force=1; drops the Sandbox's command logs once removed |
 | `GET /api/sandboxes/:id/log` | `machines.sandboxLog` | `sandbox log` | the Sandbox's daemon log (sandbox.log), as the machine's; never waits on sandbox.get |
 | `GET /api/sandboxes/:id/files` | `machines.sandboxFiles` | `sandbox files` | the Sandbox's files (sandbox.files), as the machine's; never waits on sandbox.get |
 | `GET /api/sandboxes/:id` | `projects.sandbox` | `sandbox get` | one Sandbox with its Workspaces (sandbox.get) |
 | `GET /api/sandboxes/:id/commands` | `commands.list` | host only | the commands this host ran in the Sandbox's Workspaces, newest first, at most 50 (commands.ts) |
+| `GET /api/workspaces` | `router.ts (inline)` | host only | the Workspaces mounted on one machine, newest first (the Mount card's Recent): ?machine=M |
 | `GET /api/workspaces/:id/commands` | `commands.listWorkspace` | host only | one Workspace's commands, newest first |
 | `POST /api/workspaces/:id/commands` | `commands.start` | `workspace exec` | workspace.exec in the background: { command } -> the running entry; 409 CommandRunning while one runs there |
 | `POST /api/workspaces/:id/cancel` | `commands.cancel` | `workspace cancel` | workspace.cancel --exec of a command started here: { id } |
 | `POST /api/workspaces/:id/commit` | `router.ts (inline)` | `workspace commit` | workspace.commit: captures the overlay as a new Commit on the Workspace's Branch: { message? } |
-| `POST /api/sandboxes/:id/workspaces` | `projects.mount` | `branch fork`, `sandbox get`, `workspace mount` | a Workspace in it: { branch, fork?, name? } (only side Branches are mounted, D14) |
+| `POST /api/sandboxes/:id/workspaces` | `projects.mount` | `branch fork`, `branch remove`, `sandbox get`, `workspace mount` | a Workspace in it: { project, branch, fork?, from?, at?, name?, path? } (only side Branches are mounted, D14; layout 4 names the project at mount; fork: `branch` is new, forked from `from` (main) at its head or at Commit `at`; `host` mounts with --host [--path]) |
 | `GET /api/workspaces/:id/status` | `projects.lfs.workspace.status` | `workspace status` | workspace.status, the long form: changes, branch_moved, state and companions, overlay counts, pending_merge |
+| `GET /api/workspaces/:id/changes` | `workspace-changes.workspaceChanges` | `workspace changes` | every uncommitted change, page by page (the Changes panel): ?cursor=&limit= -> {items, next_cursor, partial}; 501 without workspace.changes |
+| `GET /api/workspaces/:id/files` | `workspace-files.workspaceFolder` | `file list`, `workspace changes`, `workspace status` | one folder of it as it is now (the Files panel): ?path=&project=&branch=&at= -> {path, items, at, cut, partial}; 501 without workspace.changes |
+| `POST /api/workspaces/:id/change` | `router.ts (inline)` | `branch get`, `file read`, `file stat`, `workspace exec` | one change of it, both sides (the Changes panel): {path, change, project, branch, at (the Commit it was mounted at)}; a POST, since it runs a read in the Workspace |
 | `DELETE /api/workspaces/:id` | `router.ts (inline)` | `workspace unmount` | workspace.unmount: ?discard=1&force=1; without force, 409 CommandRunning while this host runs a command there. LayerFS's refusals (Dirty with detail.changes, Busy with detail.running, Unknown) pass through; once unmounted, its command log goes. |
 | `POST /api/project-sources/check` | `projects.checkSource` | host only | a folder an Init may copy from, checked before a Store is made: { source } -> { source (real path) } |
 | `GET /api/project-inits` | `projects.initJobs` | host only |  |

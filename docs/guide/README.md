@@ -1,6 +1,6 @@
 # LayerFS in DSH: UI guide
 
-> Images marked “isolated fixture data” show the current components rendered in a private browser with sample data. Other images come from the earlier demo setup.
+> The screenshots are taken on a working LayerFS home with the app as it is today; private addresses and folders are masked.
 
 dsh-layerfs adds LayerFS to the DeepSeek Harness (DSH) web app. LayerFS keeps project
 files in Stores and records every change as a Commit on a Branch. Agents work in
@@ -30,7 +30,7 @@ Five walk-throughs. Do 1 and 2 in order; 3, 4 and 5 stand on their own:
 
 ## How to read it
 
-- **Places are paths**, like `LayerFS › Home › Stores › demo-starter › Projects`. DSH has
+- **Places are paths**, like `LayerFS › Home › Stores › tutorial › tiny-site`. DSH has
   no URLs, so a path is how you find a place. Menus look like `⋯ › Push to…`.
 - **Screenshots are numbered.** Each number matches a row in the table under the picture.
 - **Every interaction names its LayerFS call** in a "LayerFS call" column, such as
@@ -38,9 +38,9 @@ Five walk-throughs. Do 1 and 2 in order; 3, 4 and 5 stand on their own:
   (the answer comes from host memory or from what your browser remembers).
   [cli-map.md](cli-map.md) lists every interaction in one place.
 - **Words are the UI's own.** Buttons are in **bold**, spelled as on screen.
-- The earlier screenshots come from a demo setup: the Store `demo-starter`
-  (project `bookshelf`, 235 commits), a small Store `guide-notes` (project `handbook`, with
-  one project conversation).
+- The screenshots show a home in use: the [tutorials](#tutorials)' Store `tutorial`
+  (project `tiny-site` and its team session), the small example Store `hostmode-demo`
+  (project `notes`), and the machines `docker` and `macos-host`.
 
 ## Two modes: DSH sessions and project sessions
 
@@ -68,9 +68,9 @@ flowchart LR
   M[Machine<br/><small>host, Docker, Lima VM</small>] -- hosts --> S[Store<br/><small>SQLite or PostgreSQL</small>]
   S -- holds --> P[Project]
   P -- has --> B[Branches and Commits]
-  P -- owns --> X[Sandboxes]
-  X -- run on --> M
+  X[Sandboxes] -- run on --> M
   X -- mount --> W[Workspaces<br/><small>a Branch, writable</small>]
+  W -- a Branch of --> P
   P -- conversations --> C[Project sessions]
   C -- work in --> X
 ```
@@ -81,7 +81,7 @@ flowchart LR
 | Store | The database holding projects. A SQLite Store sits on one machine and can be pushed, pulled or moved between machines. A PostgreSQL Store lives on a database server. |
 | Project | A tree of files with its own Branches and Commits. Projects live in a Store. |
 | Branch, Commit | Every save is a Commit. `main` is the project's line, and side Branches carry work in progress. |
-| Sandbox | An isolated place on a machine where a project's commands run. It belongs to the project. |
+| Sandbox | An isolated place on a machine where commands run. It belongs to no project: it mounts Workspaces of any project. |
 | Workspace | A Branch mounted writable inside a Sandbox. Commands run there, and **Commit…** saves the changes. |
 | Session | A DSH conversation. A project session's files and commands go through LayerFS. |
 
@@ -90,55 +90,54 @@ flowchart LR
 LayerFS has a single row in DSH's sidebar. It opens **Center**, a page that shows one place
 at a time under its own navigation bar. Center starts on **Home**.
 
-![Center on Home, numbered (current UI, isolated fixture data)](img/readme-center.png)
-
-*Isolated fixture data.*
+![Center on Home, numbered](img/readme-center.png)
 
 | # | Component | What it is | Page |
 |---|---|---|---|
 | 1 | LayerFS row | The sidebar row that opens Center | [Entry points](entry-points.md#sidebar-layerfs-row) |
-| 2 | Navigation bar | History, location, Jump to, Doctor, Logs, Settings and Add | [Navigation](components.md#nav-bar) |
-| 3 | Doctor | Opens the checks and shows the findings count | [Doctor](health.md) |
-| 4 | Overview head | The title, the pinned runtime, the most urgent notice and Refresh | [Home](home.md) |
-| 5 | Tabs | Projects, Stores, Machines and Sandboxes | [Home](home.md) |
-| 6 | Projects table | Projects with their Stores, sessions and Sandboxes | [Projects](home.md#projects) |
+| 2 | Navigation bar | Back and Forward, where you are, the page search, **Jump to**, **Add**; elsewhere also ⋯ **More** (Logs, Settings, Refresh) | [Home › Nav bar](home.md#nav-bar) |
+| 3 | Tabs | **Projects**, **Stores**, **Machines**, with the tab's add buttons at the right | [Home](home.md) |
+| 4 | Head card | LayerFS × DSH, what needs you most, **Logs**, **Settings** and Refresh | [Home › Head card](home.md#head-card) |
+| 5 | Projects table | Every project with its Store, activity, history and size | [Home › Projects](home.md#projects) |
 
 ```mermaid
 flowchart TD
   SB[DSH sidebar] --> L[LayerFS row]
   SB --> WS[Workspaces switch<br/><small>DSH workspaces / LayerFS projects</small>]
   NS[New Session row] --> PC[Project control]
-  L --> H[Home<br/><small>Projects · Stores · Machines · Sandboxes</small>]
-  H --> ST[Store<br/><small>Overview · Projects · Machines</small>]
-  H --> MA[Machine<br/><small>Overview · Sandboxes · Images · Files · Log · Stores</small>]
-  H --> PR[Project<br/><small>Files · History · Sandboxes · Sessions · Stats</small>]
+  L --> H[Home<br/><small>Projects · Stores · Machines</small>]
+  H --> ST[Store<br/><small>Projects · Usage · Machine or Machines · Activity</small>]
+  H --> MA[Machine<br/><small>Workspaces · Stores · Images</small>]
+  H --> PR[Project<br/><small>Files · History · Workspaces · Stats</small>]
   ST --> PR
-  H --> SX[Sandbox<br/><small>Overview · Workspaces · Files · Log</small>]
-  MA --> SX
-  PR --> SX
-  H --> DR[Doctor]
+  MA --> WK[A Sandbox's Workspaces<br/><small>Terminal · Changes · Files</small>]
+  PR --> WK
+  H --> DB[Doctor bar<br/><small>Diagnose this host, Run diagnostics, Check integrity</small>]
   H --> LG[Logs]
   H --> SU[Set up LayerFS dialog]
-  PR --> CV[Project session<br/><small>Trajectory · Files · History · Sandbox · Stats</small>]
+  PR --> CV[Project session<br/><small>Trajectory · Files · History · Workspaces · Stats</small>]
   PC --> CV
 ```
 
-Optional tabs only show when they apply. Images, Files and the log tabs depend on the
-machine and the pinned CLI, and a PostgreSQL Store adds Machines, where its Sandboxes run. Each page reopens on the tab you last had open there, in
-this browser.
+Some tabs only show when they apply. The host machine (`macos-host`) has **Overview**,
+**Workspaces**, **Stores**, **Machines** and **Logs**; a Docker or Lima machine has
+**Workspaces**, **Stores** and **Images**. A SQLite Store's **Machine** tab is **Machines** on
+a PostgreSQL Store, the machines its Sandboxes run on. A Sandbox has no page of its own: its
+Workspaces are on its machine's **Workspaces** tab. Each page reopens on the tab you last
+had open there, in this browser.
 
 ## Pages
 
 | Page | Open it to… | Where |
 |---|---|---|
 | [Entry points](entry-points.md) | find LayerFS in the DSH window: the sidebar row, the Workspaces switch, the New Session project control, the setup and project dialogs | DSH window |
-| [Home](home.md) | see everything at once: projects, Stores, machines, Sandboxes, and what needs you | `LayerFS › Home` |
+| [Home](home.md) | see everything at once: projects, Stores, machines, and what needs you | `LayerFS › Home` |
 | [Store](store.md) | look after a Store: its size, its projects, its connection, moves between machines | `LayerFS › Home › Stores › <store>` |
-| [Project](project.md) | browse a project's files and history, its Sandboxes, sessions and numbers | `LayerFS › … › <store> › <project>` |
-| [Machine](machine.md) | run a machine: power, readiness, Sandboxes, Stores, images, its files and log | `LayerFS › Home › Machines › <machine>` |
-| [Sandbox](sandbox.md) | work inside a Sandbox: Workspaces, terminals, files, its log; see what is left when it stopped | `LayerFS › Home › Sandboxes › <sandbox>` |
-| [Conversation](conversation.md) | follow a project session: its trajectory, files, history, Sandbox and numbers | a project session |
-| [Doctor](health.md) | check that LayerFS and everything it runs is healthy, and fix what is not | `LayerFS › Doctor` |
+| [Project](project.md) | browse a project's files and history, the Workspaces that mount it, and its numbers | `LayerFS › … › <store> › <project>` |
+| [Machine](machine.md) | run a machine: power, readiness, Sandboxes and their Workspaces, Stores, images, its log | `LayerFS › Home › Machines › <machine>` |
+| [Sandbox](sandbox.md) | work inside a Sandbox: mount Workspaces, run commands, see and commit changes; see what is left when it stopped | `LayerFS › Home › Machines › <machine>`, its Workspaces tab |
+| [Conversation](conversation.md) | follow a project session: its trajectory, files, history, Workspaces and numbers | a project session |
+| [Doctor](health.md) | check that LayerFS and everything it runs is healthy | the Diagnose buttons, and the doctor bar under the nav bar |
 | [Logs](logs.md) | see each LayerFS call the app made, and why | `LayerFS › Logs` |
 | [Components](components.md) | read once about the parts many pages share | — |
 
@@ -147,16 +146,16 @@ this browser.
 | I want to… | Go to | Behind it |
 |---|---|---|
 | Set LayerFS up the first time, or change its runtime or folder | [Entry points › Set up LayerFS](entry-points.md#set-up-layerfs) | `home get`, `home init` |
-| Start a conversation in a project | [Entry points › New Session project control](entry-points.md#new-session-project-control), or a project's [Sessions](project.md#sessions) tab | `project get`, then `branch fork` for the session's Branch |
+| Start a conversation in a project | [Entry points › New Session project control](entry-points.md#new-session-project-control), or **New session** in a project's [Peek](home.md#projects) on Home | `project get`, then `branch fork` for the session's Branch |
 | Create a project, or import a folder as one | [Entry points › Project dialog](entry-points.md#project-dialog) | `store create`, `project init`, `store move` |
 | See what a project looks like at any Commit | [Project › Files](project.md#files) and [History](project.md#history) | `file list`, `file read`, `commit list`, `commit diff` |
 | Follow what an agent did, call by call | [Conversation › Trajectory](conversation.md#trajectory) | — (the session's own log) |
 | Move a Store to another machine | [Store menu](components.md#store-menu) | `store move` (twice, through the host machine) |
 | Connect a PostgreSQL database | [Store › PostgreSQL Store page](store.md#postgresql-store-page) | `store connect`, `store attach`, `store doctor` |
 | Start, stop or fix a machine | [Machine](machine.md), [Machine menu](components.md#machine-menu) | `machine start`, `machine stop` |
-| Make a Sandbox and run commands in it | [Home › Sandboxes](home.md#sandboxes), [Machine › Sandboxes](machine.md#sandboxes), [Sandbox › Workspaces](sandbox.md#workspaces) | `sandbox create`, `workspace mount`, `workspace exec`, `workspace commit` |
-| See what every Sandbox is doing, and what a stopped one left | [Home › Sandboxes](home.md#sandboxes), [Sandbox › Stopped unexpectedly](sandbox.md#stopped-unexpectedly) | `sandbox get`, `workspace status`, `machine stats --with space` |
-| Free disk space on a machine | [Machine › Overview › Disk space](machine.md#disk-space-dialog), [Images](machine.md#images) | `machine stats --with space`, `machine prune` |
+| Make a Sandbox and run commands in it | [Machine › Workspaces](machine.md#workspaces), [Sandbox › Workspaces](sandbox.md#workspaces) | `sandbox create`, `workspace mount`, `workspace exec`, `workspace commit` |
+| See what every Sandbox is doing, and what a stopped one left | [Machine › Workspaces](machine.md#workspaces), [Sandbox › Stopped unexpectedly](sandbox.md#stopped-unexpectedly) | `sandbox get`, `workspace status`, `machine stats --with space` |
+| Free disk space on a machine | [Machine › Disk space](machine.md#disk-space-dialog), [Images](machine.md#images) | `machine stats --with space`, `machine prune` |
 | Find out what is wrong, and fix it | [Doctor](health.md), [Needs-you notices](components.md#needs-you-notices) | `<family> doctor`, then the fix LayerFS names |
 | See which LayerFS call a click ran | [Logs](logs.md) | — (reads the call log) |
 

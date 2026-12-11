@@ -1,98 +1,95 @@
 # Doctor
 
-> **Where:** `LayerFS › Doctor` · **Opens from:** the Doctor button (shield icon) in the [Center nav bar](components.md#nav-bar); **Diagnose** on a machine, Store or Sandbox page · **Source:** see the end
+> **Where:** no page of its own. Doctors start from buttons and menu items on Home, a machine page, a Store page and a machine's Workspaces tab, and their answer shows in Center's **doctor bar** at the top of the page · **Source:** see the end
 
-![1 Doctor, 2 Logs and 3 Settings (isolated fixture data)](img/home-navigation.png)
+LayerFS has a doctor for each kind of thing it keeps: the home, a machine, a Store and a
+Sandbox. A doctor checks its thing and everything under it, and says what it found. Here
+you press the button beside the thing you want checked, and you stay on its page while the
+doctor runs. When it ends, the doctor bar shows LayerFS's answer: no problems, or each
+problem in LayerFS's own words. Opening a page never runs a doctor, except the home check
+described under [Home checks](#home-checks).
 
-*Isolated fixture data.*
+![Where the home's doctor starts: 1 Diagnose this host, 2 Refresh](img/health-overview.png)
 
-The Doctor page shows the LayerFS home as places (the home, its machines, Stores and
-Sandboxes) and what LayerFS's doctors last said about each node in them. Every finding shows
-its cause, its evidence and a safe next step. The page keeps no check list of its own: what it
-shows comes from LayerFS's `tree`, `doctor` and `verify` answers
-([DESIGN-doctor.md](../design/DESIGN-doctor.md)). Opening the page runs no doctor.
-
-Screenshots of this page are to be regenerated (`tools/guide/shots/health.mjs`).
-
-## Layout
-
-Two panes: a rail of places on the left and the selected place on the right.
-
-| Part | What it is |
-|---|---|
-| Rail | **Home** (its folder), then **Machines**, **Stores** (PostgreSQL and sqlite together; a sqlite Store names its machine), and **Sandboxes**. Each place has one dot: its rollup, the worst status under it. A list LayerFS cut at 20 ends with ***n* more** |
-| Header | The place's icon and name, its tree facts (engine or platform, state, counts), the rollup in words (**2 errors**, **1 warning**, **OK**, **Not checked**), **Check**, and **Verify data** on a Store. The home's header also says when it was last checked and how long it took |
-| **This *kind*** | One row: the node's own verdict |
-| Children | By kind. Machine: **Worker**, **Sandboxes**, **Stores here**, **Reaches**. Store: **Reached from**, **Projects**. Sandbox: **Daemons**, **Workspaces**. Home: **Problems** |
-
-Machines, Stores and Sandboxes in a list link to their place (`›`). Workers, daemons,
-Workspaces, projects and reaches are rows of their place.
-
-## Rows and statuses
-
-`● name  facts  check  Status ›`
-
-| Status | Dot | Means |
+| # | Component | What it is |
 |---|---|---|
-| **OK** | filled green | Checked; nothing found |
-| **Notice** | filled blue | Worth knowing (a stopped machine); its check and message stay in the row |
-| **Warning** | filled amber | A finding box under the row |
-| **Error** | filled red | A finding box under the row |
-| **Not checked** | hollow ring | *Not checked: blocked by* a dependency (linked), or its reason: timed out, busy, answer lost, incomplete, cancelled |
+| 1 | **Diagnose this host** | On `LayerFS › Home`, Machines tab, at the right end of the tab bar: runs the home's doctor |
+| 2 | Refresh | In the head card: reads Home again and runs the home's doctor again |
 
-A place's dot is its rollup, worst first: error, warning, not checked, notice, OK. Before any
-result a place reads **Not checked**.
+## Starting a doctor
 
-**Problems** (Home) lists every error and warning, and every node not checked for a reason,
-from the last results: a path of links to its place and LayerFS's message. A node blocked by
-another is left out; its blocker is listed.
+Each button runs one doctor, one attempt, through the host (`POST /api/doctor/runs`). A
+thing already being checked is not checked twice: a second press follows the run already
+going. The button shows a spinning dot and is off until its run ends.
 
-## Findings and remedies
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| **Diagnose this host** | A check mark and its label, on Home's Machines tab ([Home › Machines](home.md#machines)) | Press → the home's doctor runs; the doctor bar says **Diagnosing This host…**, then its answer | `home doctor --detail --full --progress` | a spinning dot while it runs; its tip names why a press was refused |
+| Refresh | A circular arrow in Home's head card ([Home › Head card](home.md#head-card)) | Press → Home reads its Stores, projects and machines again and the home's doctor runs again; no doctor bar | the Home reads and `home doctor --detail --full --progress` | a dot and **Home checks are running** while it runs; its tip ends with **Checked *ago*** |
+| **Diagnose** (machine) | An item in a machine page's ⋯ menu (**Machine actions**, [Components › Machine menu](components.md#machine-menu)); **Run diagnostics** on the host machine's Overview, and in a machine's Peek on Home when the machine needs you | Press → that machine's doctor runs; the doctor bar names **Machine *name*** | `machine doctor --detail --full --progress -- <machine>` | as above |
+| **Check integrity** | A link after **Health** in a Store page's head ([Store](store.md)) | Press → that Store's doctor runs; the doctor bar names **Store *name*** | `store doctor --detail --full --progress -- <store>` | as above |
+| **Diagnose** (Sandbox) | An item in a Sandbox's ⋯ menu (**More for *sandbox***: **Mount a Workspace**, **Diagnose**, **Delete**), on a machine page's Workspaces tab ([Machine › Workspaces](machine.md#workspaces)) | Press → that Sandbox's doctor runs; the doctor bar names **Sandbox *name*** | `sandbox doctor --detail --full --progress -- <sandbox>` | as above |
+| **Diagnose *machine*** | A [fix button](components.md#fix-buttons) where LayerFS's fix for a machine is to run its doctor | Press → that machine's doctor runs, as **Diagnose** | `machine doctor --detail --full --progress -- <machine>` | — |
 
-A finding box shows LayerFS's `message`, its `check` and its `evidence` values (hover one for
-its key), then one of:
+A doctor only reads. It changes nothing, and nothing here runs a fix: where LayerFS names a
+fix, the page that shows the problem carries it (see [Fix buttons](components.md#fix-buttons)).
 
-| Next step | What happens |
-|---|---|
-| A remedy button | Its label is its steps' verbs (**Settle and release**), its safety beside it. **read** and **safe** run on the press. **disruptive** and **destructive** turn the box into a confirmation with the remedy's impact, **Cancel** and the action (amber, or red for destructive); no modal |
-| **No fix yet: *reason*** | LayerFS proved no remedy; its reason says what to do by hand |
+## Doctor bar
 
-A remedy's steps run in order as calls of LayerFS's call table, through the host
-(`POST /api/doctor/remedies`). The shell `fix` line is never run. After the last step the
-node's doctor runs again. A refused step ends it with LayerFS's words; a lost reply may have
-worked, so nothing runs it again: check before trying again.
+![The doctor bar (1) after Check integrity (2) on a Store page](img/health-store.png)
 
-## Check and Verify data
+The bar sits under the [nav bar](components.md#nav-bar) on every Center page. It shows the
+newest doctor started from this window, so a new press replaces it, and it stays while you
+move between Center pages until you close it.
 
-| Control | Press → | LayerFS call | While it runs |
-|---|---|---|---|
-| **Check** | The selected place's doctor and everything under it | `<kind> doctor --detail --full --progress` (`workspace`, `project` without `--full`) | **Checking · *phase* · *done* of *total*** and **Stop**; dots change as each node finishes. **Stop** keeps what it reached (**Stopped: what it reached is shown.**) |
-| **Verify data** | A Store's (header) or a project's (row, on hover or focus) data, read and checked; nothing changes | `store verify --progress`, `project verify --progress` | **Verifying · *layer* · *done* of *total*** and **Cancel**. Then each layer (**Physical**, **Structural**, **Content**), each problem with its check, object and the Branches that reach it, and how many more there are. A layer not reached is **Not checked**, never a problem |
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| 1 Doctor bar | A dot and one line: **Diagnosing *what*…**, then ***what*: no problems found.**, ***what*: 1 problem.** or ***what*: *n* problems.** Under a count, one line per problem: the node it is about (`store:lab`, `machine:docker`, …) and LayerFS's message | — | the run's `doctor-run` events (no call of its own) | grey with a moving dot while it runs; green with no problems; amber with problems; red when a problem is an error |
+| ***what*: the doctor gave no answer (*reason*).** | Red: the doctor ended without an answer, with why (it timed out, was stopped, or LayerFS refused) | Press the button again to retry | — | — |
+| × | **Close** | Press → the bar goes away; the run's answer is still the host's last for that thing | — (local) | — |
+| 2 **Check integrity** | The button that started this run | see [Starting a doctor](#starting-a-doctor) | `store doctor` | — |
 
-The host keeps the last result of each place, so a reopened page shows it without running
-anything.
+*What* is **This host** for the home's doctor, or the kind and the name (**Store hostmode-demo**,
+**Machine docker**, **Sandbox box**) for the others.
 
-| Route | LayerFS call |
-|---|---|
-| `GET /api/doctor/tree` | `home get --with tree --detail` (records only) |
-| `GET /api/doctor/tree/<kind>/<name>` | `machine tree`, `store tree`, `sandbox tree` with `--full --detail` |
-| `GET /api/doctor/results` | none: what the host keeps |
-| `POST /api/doctor/runs`, `/runs/<id>/stop` | the doctors; Stop sends SIGTERM |
-| `POST /api/doctor/remedies` | the remedy's steps, then the node's doctor |
-| `POST /api/doctor/verifies`, `/verifies/<id>/stop` | `store verify`, `project verify`; Cancel sends SIGTERM |
+## Home checks
 
-States: **Reading the home…**; **Could not read the home** with **Try again**; **This LayerFS
-has no doctor tree** (a LayerFS without `machine tree`, `store verify` and `workspace doctor`).
+Home runs the home's doctor once by itself, when the host has no answer from it yet (the
+first time Home opens after the host starts), and again on each press of the head card's
+Refresh. That run shows no doctor bar: its only signs are the Refresh button's dot while it
+runs and **Checked *ago*** in its tip. Problems a page can show on its own (a failed job, a
+machine that is not answering, a broken Store) are on the
+[head card's status line](home.md#head-card) whether or not a doctor ran.
+
+## Variants
+
+- **A doctor that takes too long** is stopped by the host and reported as no answer, with
+  its reason. Press again to retry.
+- **Several doctors at once.** The host runs up to four doctor calls at a time; the bar
+  follows the newest one you started.
+
+## Modals opened here
+
+None. A doctor asks nothing before it runs, and the bar is not a dialog.
+
+## States and signals
+
+- **A spinning dot on a Diagnose button**: its doctor is running; the button is off until it ends.
+- **The doctor bar, grey**: running. **Green**: nothing found. **Amber** or **red**: read each
+  line; the thing's own page has its fix, if LayerFS names one.
+- **Refresh with a dot**: the home checks are running.
 
 ## Where next
 
-- [Machine](machine.md), [Store](store.md), [Sandbox](sandbox.md):
-  their **Diagnose** starts that place's doctor and opens this page on it.
-- [Logs](logs.md): the doctor, verify and remedy calls this page ran.
+- [Home](home.md): **Diagnose this host** and Refresh.
+- [Machine](machine.md): ⋯ › **Diagnose**, and the Workspaces tab's Sandbox menu.
+- [Store](store.md): **Check integrity**.
+- [Logs](logs.md): the doctor calls a press ran.
 
 ## Source
 
-`src/client/doctor/`: `DoctorPage.tsx` (rail, header, sections), `Row.tsx` (rows, finding box,
-remedy confirmation, Problems, Verify), `model.ts` (verdicts, rollups, sections),
-`use-doctor.ts` (calls and events), `Doctor.tsx` (the Diagnose buttons), `locale.ts`. Host:
-`src/host/routes/doctor.ts`. Shared: `src/shared/doctor.ts`.
+`src/client/doctor/Doctor.tsx` (the Diagnose button, the doctor bar), `use-doctor-count.ts`
+(the home checks), `locale.ts`. Buttons: `src/client/storage/HomeOverview.tsx`,
+`StorePage.tsx`, `StoreSummary.tsx`, `MachineWorkspaces.tsx`, `src/client/machines/MachineDetail.tsx`,
+`Board.tsx`. Host: `src/host/routes/doctor.ts`. Shared: `src/shared/doctor.ts`. Shots:
+`tools/guide/shots/health.mjs`.

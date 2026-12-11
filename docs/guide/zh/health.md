@@ -1,92 +1,88 @@
-<!-- source: eb17726b1a36 -->
+<!-- source: 98d9942dab08 -->
 # 诊断
 
-> **位置：** `LayerFS › 诊断` · **打开方式：** Center [导航栏](components.md#nav-bar)上的诊断按钮（盾牌图标）；机器、Store 或 Sandbox 页面上的 **诊断**（Diagnose） · **源码：** 见文末
+> **位置：** 没有自己的页面。诊断从主页、机器页、Store 页和机器的 Workspace 标签页上的按钮和菜单项启动，结果显示在 Center 页面顶部的 **诊断栏** 里 · **源码：** 见文末
 
-![1 诊断、2 日志和 3 设置（隔离测试数据）](../img/home-navigation.png)
+LayerFS 为它管理的每一类东西都准备了一个诊断：主目录、机器、Store 和 Sandbox。诊断会检查它负责的东西
+以及其下的一切，然后说出它发现了什么。在这里，你按一下想检查的东西旁边的按钮，诊断运行期间你一直留在
+那个页面上。诊断结束后，诊断栏显示 LayerFS 的结论：没有问题，或者用 LayerFS 自己的话逐条列出问题。
+打开页面从不运行诊断，[主目录检查](#home-checks)里说的那次主目录检查除外。
 
-*隔离测试数据。*
+![主目录诊断的启动位置：1 诊断此主机、2 刷新](../img/health-overview.png)
 
-诊断页把 LayerFS 主目录分成若干位置（主目录本身、它的机器、Store 和 Sandbox），
-并显示 LayerFS 的诊断最近一次对其中每个节点说了什么。每条发现都写明原因、证据和一个
-安全的下一步。这一页自己不保存任何检查清单：它显示的一切都来自 LayerFS 的 `tree`、
-`doctor` 和 `verify` 回答（[DESIGN-doctor.md](../../design/DESIGN-doctor.md)）。打开页面不会运行任何诊断。
-
-本页的截图待重新生成（`tools/guide/shots/health.mjs`）。
-
-## 布局
-
-两栏：左边是位置栏，右边是所选位置。
-
-| 部分 | 说明 |
-|---|---|
-| 位置栏 | **主目录**（Home，它的文件夹），然后是 **机器**（Machines）、**Store**（Stores，PostgreSQL 和 sqlite 放在一起；sqlite Store 会写出它的机器）和 **Sandbox**（Sandboxes）。每个位置一个圆点：它的汇总，即其下最糟的状态。LayerFS 截到 20 项的列表以 **还有 *n* 个**（*n* more）结尾 |
-| 页头 | 位置的图标和名称、它在树里的信息（引擎或平台、状态、数量）、用文字写的汇总（**2 个错误**、**1 个警告**、**正常**、**未检查**）、**检查**（Check），Store 上还有 **校验数据**（Verify data）。主目录的页头还写明上次检查的时间和用时 |
-| **此 *类型***（This *kind*） | 一行：节点自己的结论 |
-| 子项 | 按类型分组。机器：**Worker**、**Sandbox**、**此处的 Store**（Stores here）、**可达**（Reaches）。Store：**可从这些机器访问**（Reached from）、**项目**（Projects）。Sandbox：**守护进程**（Daemons）、**Workspace**。主目录：**问题**（Problems） |
-
-列表里的机器、Store 和 Sandbox 链接到它们自己的位置（`›`）。Worker、守护进程、Workspace、
-项目和可达项是所在位置的行。
-
-## 行和状态
-
-`● 名称  信息  检查项  状态 ›`
-
-| 状态 | 圆点 | 含义 |
+| # | 组件 | 说明 |
 |---|---|---|
-| **正常**（OK） | 实心绿色 | 已检查，没有发现 |
-| **提示**（Notice） | 实心蓝色 | 值得知道（例如一台停止的机器）；它的检查项和消息留在行里 |
-| **警告**（Warning） | 实心琥珀色 | 行下方有一个发现框 |
-| **错误**（Error） | 实心红色 | 行下方有一个发现框 |
-| **未检查**（Not checked） | 空心圆环 | *未检查：被* 某个依赖 *阻塞*（带链接），或写明原因：超时、忙、结果丢失、不完整、已取消 |
+| 1 | **诊断此主机**（Diagnose this host） | 在 `LayerFS › 主页` 的机器标签页、标签栏右端：运行主目录的诊断 |
+| 2 | 刷新 | 在头部卡片里：重新读取主页，并重新运行主目录的诊断 |
 
-位置的圆点是它的汇总，由重到轻：错误、警告、未检查、提示、正常。还没有任何结果时，位置显示 **未检查**。
+## 启动诊断
 
-**问题**（主目录）列出上次结果里的每个错误和警告，以及每个因某种原因未检查的节点：一条通往
-它所在位置的链接路径和 LayerFS 的消息。被别的节点阻塞的节点不列出，列出的是阻塞它的那个。
+每个按钮经由主机运行一个诊断，只运行一次（`POST /api/doctor/runs`）。正在检查的东西不会被检查两次：
+再按一次只会跟上已经在跑的那次。按钮运行期间显示一个旋转的圆点，结束前不可用。
 
-## 发现和补救
+| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|
+| **诊断此主机**（Diagnose this host） | 一个对勾和它的文字，在主页的机器标签页上（[主页 › 机器](home.md#machines)） | 按下 → 运行主目录的诊断；诊断栏先显示 **正在诊断 此主机…**（Diagnosing This host…），然后是结果 | `home doctor --detail --full --progress` | 运行期间显示一个旋转的圆点；按下被拒绝时，悬停提示写明原因 |
+| 刷新 | 主页头部卡片里的一个环形箭头（[主页 › 头部卡片](home.md#head-card)） | 按下 → 主页重新读取它的 Store、项目和机器，并重新运行主目录的诊断；不显示诊断栏 | 主页的各项读取，以及 `home doctor --detail --full --progress` | 运行期间显示一个圆点和 **Home 检查正在运行**（Home checks are running）；悬停提示以 **检查于 *ago***（Checked *ago*）结尾 |
+| **诊断**（Diagnose，机器） | 机器页 ⋯ 菜单里的一项（**机器操作**，Machine actions，[组件 › 机器菜单](components.md#machine-menu)）；主机这台机器的概览上、以及机器需要你处理时主页上它的预览里，是 **运行诊断**（Run diagnostics） | 按下 → 运行那台机器的诊断；诊断栏写明 **机器 *name***（Machine *name*） | `machine doctor --detail --full --progress -- <machine>` | 同上 |
+| **检查完整性**（Check integrity） | Store 页头部 **健康状况**（Health）后面的一个链接（[Store](store.md)） | 按下 → 运行那个 Store 的诊断；诊断栏写明 **Store *name*** | `store doctor --detail --full --progress -- <store>` | 同上 |
+| **诊断**（Diagnose，Sandbox） | Sandbox ⋯ 菜单里的一项（***sandbox* 的更多操作**，More for *sandbox*：**挂载 Workspace**（Mount a Workspace）、**诊断**（Diagnose）、**删除**（Delete）），在机器页的 Workspace 标签页上（[机器 › Workspace](machine.md#workspaces)） | 按下 → 运行那个 Sandbox 的诊断；诊断栏写明 **Sandbox *name*** | `sandbox doctor --detail --full --progress -- <sandbox>` | 同上 |
+| **Diagnose *machine*** | 一个[修复按钮](components.md#fix-buttons)，出现在 LayerFS 给出的机器修复就是运行它的诊断时 | 按下 → 运行那台机器的诊断，和 **诊断** 一样 | `machine doctor --detail --full --progress -- <machine>` | — |
 
-发现框显示 LayerFS 的 `message`、它的 `check` 和 `evidence` 值（悬停在某个值上可看到它的键），然后是以下之一：
+诊断只读取。它什么都不改，这里也没有任何东西会运行修复：LayerFS 给出修复时，显示这个问题的页面会带上它
+（见[修复按钮](components.md#fix-buttons)）。
 
-| 下一步 | 会发生什么 |
-|---|---|
-| 补救按钮 | 按钮文字是各步骤的动词（**Settle and release**），旁边是它的安全级别。**read** 和 **safe** 按下即运行。**disruptive** 和 **destructive** 会把发现框变成一个确认：补救的影响、**取消**（Cancel）和操作按钮（琥珀色，destructive 为红色）；不弹出对话框 |
-| **暂无修复：*原因***（No fix yet: *reason*） | LayerFS 证明没有补救；原因写明该怎么手动处理 |
+## 诊断栏
 
-补救的各步骤按顺序作为 LayerFS 调用表里的调用，经由主机运行（`POST /api/doctor/remedies`）。
-Shell 的 `fix` 行从不运行。最后一步之后，节点的诊断会再运行一次。某一步被拒绝时，补救以
-LayerFS 的原话结束；回复丢失时它可能已经生效，所以不会再运行一次：先检查，再重试。
+![Store 页上按 检查完整性（2）之后的诊断栏（1）](../img/health-store.png)
 
-## 检查和校验数据
+诊断栏位于每个 Center 页面的[导航栏](components.md#nav-bar)下方。它显示从这个窗口启动的最新一次诊断，
+所以再按一次就会替换它；你在 Center 页面之间移动时它一直留着，直到你关掉它。
 
-| 控件 | 按下 → | LayerFS 调用 | 运行期间 |
-|---|---|---|---|
-| **检查**（Check） | 所选位置及其下一切的诊断 | `<kind> doctor --detail --full --progress`（`workspace`、`project` 不带 `--full`） | **正在检查 · *阶段* · *done*/*total***（Checking · *phase* · *done* of *total*）和 **停止**（Stop）；每个节点完成时圆点随之变化。**停止** 会保留已到达的部分（**已停止：显示已到达的部分。**） |
-| **校验数据**（Verify data） | Store（页头）或项目（行上，悬停或聚焦时）的数据，读取并检查；不做任何更改 | `store verify --progress`、`project verify --progress` | **正在校验 · *层* · *done*/*total***（Verifying · *layer* · *done* of *total*）和 **取消**（Cancel）。之后是每一层（**物理**、**结构**、**内容**）、每个问题及其检查项、对象和能到达它的分支，以及还有多少个。没有到达的层是 **未检查**，从不算作问题 |
+| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|
+| 1 诊断栏 | 一个圆点和一行字：**正在诊断 *what*…**（Diagnosing *what*…），然后是 ***what*：没有发现问题。**（*what*: no problems found.）、***what*：1 个问题。**（*what*: 1 problem.）或 ***what*：*n* 个问题。**（*what*: *n* problems.）。有计数时，下面每个问题一行：它涉及的节点（`store:lab`、`machine:docker`……）和 LayerFS 的消息 | — | 这次运行的 `doctor-run` 事件（自己不发调用） | 运行期间为灰色，带一个移动的圆点；没有问题为绿色；有问题为琥珀色；其中有错误时为红色 |
+| ***what*：诊断没有结果（*reason*）。**（*what*: the doctor gave no answer (*reason*).） | 红色：诊断结束了但没有结果，并写明原因（超时、被停止，或 LayerFS 拒绝了） | 再按一次按钮即可重试 | — | — |
+| × | **关闭**（Close） | 按下 → 诊断栏消失；这次运行的结果仍是主机为那个东西保存的最新结果 | —（本地） | — |
+| 2 **检查完整性**（Check integrity） | 启动这次运行的按钮 | 见[启动诊断](#starting-a-doctor) | `store doctor` | — |
 
-主机保存每个位置的上次结果，所以重新打开页面时不运行任何东西就能显示它们。
+主目录的诊断里 *what* 是 **此主机**（This host），其他诊断里是种类加名称（**Store hostmode-demo**、
+**机器 docker**（Machine docker）、**Sandbox box**）。
 
-| 路由 | LayerFS 调用 |
-|---|---|
-| `GET /api/doctor/tree` | `home get --with tree --detail`（只读记录） |
-| `GET /api/doctor/tree/<kind>/<name>` | `machine tree`、`store tree`、`sandbox tree`，带 `--full --detail` |
-| `GET /api/doctor/results` | 无：主机保存的内容 |
-| `POST /api/doctor/runs`、`/runs/<id>/stop` | 各诊断；停止发送 SIGTERM |
-| `POST /api/doctor/remedies` | 补救的各步骤，然后是节点的诊断 |
-| `POST /api/doctor/verifies`、`/verifies/<id>/stop` | `store verify`、`project verify`；取消发送 SIGTERM |
+## 主目录检查
 
-状态：**正在读取主目录…**；**无法读取主目录** 和 **重试**；**此 LayerFS 没有诊断树**（LayerFS 缺少
-`machine tree`、`store verify` 和 `workspace doctor`）。
+主页会自己运行一次主目录的诊断：在主机还没有它的结果时（主机启动后第一次打开主页），以及每次按头部卡片的
+刷新时。这次运行不显示诊断栏：唯一的迹象是运行期间刷新按钮上的圆点，以及悬停提示里的 **检查于 *ago***
+（Checked *ago*）。页面自己就能显示的问题（任务失败、机器无响应、Store 损坏），不管有没有跑过诊断，
+都会出现在[头部卡片的状态行](home.md#head-card)上。
+
+## 变体
+
+- **诊断用时太长** 会被主机停止，并报告为没有结果，附原因。再按一次即可重试。
+- **同时运行多个诊断。** 主机一次最多运行四个诊断调用；诊断栏跟随你最新启动的那一个。
+
+## 在此打开的对话框
+
+没有。诊断运行前什么都不问，诊断栏也不是对话框。
+
+## 状态与信号
+
+- **诊断按钮上有旋转的圆点**：它的诊断正在运行；结束前按钮不可用。
+- **诊断栏为灰色**：正在运行。**绿色**：什么都没发现。**琥珀色** 或 **红色**：逐行读一下；
+  如果 LayerFS 给出了修复，修复在那个东西自己的页面上。
+- **刷新按钮带圆点**：主目录检查正在运行。
 
 ## 接下来
 
-- [机器](machine.md)、[Store](store.md)、[Sandbox](sandbox.md)：它们的 **诊断**
-  会启动该位置的诊断并在此页打开它。
-- [日志](logs.md)：此页运行过的诊断、校验和补救调用。
+- [主页](home.md)：**诊断此主机** 和刷新。
+- [机器](machine.md)：⋯ › **诊断**，以及 Workspace 标签页上的 Sandbox 菜单。
+- [Store](store.md)：**检查完整性**。
+- [日志](logs.md)：按下按钮后运行的诊断调用。
 
 ## 源码
 
-`src/client/doctor/`：`DoctorPage.tsx`（位置栏、页头、各分组）、`Row.tsx`（行、发现框、补救确认、
-问题、校验）、`model.ts`（结论、汇总、分组）、`use-doctor.ts`（调用和事件）、`Doctor.tsx`（诊断按钮）、
-`locale.ts`。主机：`src/host/routes/doctor.ts`。共享：`src/shared/doctor.ts`。
+`src/client/doctor/Doctor.tsx`（诊断按钮、诊断栏）、`use-doctor-count.ts`
+（主目录检查）、`locale.ts`。按钮：`src/client/storage/HomeOverview.tsx`、
+`StorePage.tsx`、`StoreSummary.tsx`、`MachineWorkspaces.tsx`、`src/client/machines/MachineDetail.tsx`、
+`Board.tsx`。主机：`src/host/routes/doctor.ts`。共享：`src/shared/doctor.ts`。截图：
+`tools/guide/shots/health.mjs`。
