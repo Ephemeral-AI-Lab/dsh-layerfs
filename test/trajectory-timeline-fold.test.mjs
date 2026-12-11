@@ -157,7 +157,7 @@ function fakeApi(answer) {
   const listeners = new Map()
   return {
     api: {
-      op: async () => answer,
+      op: async (name, args) => (name === 'session.projects' ? { sessionId: args.sessionId, projects: [] } : answer),
       onEvent: (name, listener) => {
         const list = listeners.get(name) ?? []
         list.push(listener)
@@ -174,6 +174,8 @@ function fakeApiSequence(replies) {
     calls,
     api: {
       op: async (name, args) => {
+        // the session's bound projects (docs/specs/sessions-bind-by-use.md): none, and not one of the trajectory reads counted here
+        if (name === 'session.projects') return { sessionId: args.sessionId, projects: [] }
         const reply = replies[Math.min(calls.length, replies.length - 1)]
         calls.push({ name, args })
         if (reply instanceof Error) throw reply

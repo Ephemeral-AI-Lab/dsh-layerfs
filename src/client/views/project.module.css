@@ -1,0 +1,226 @@
+/* The project picker, a project's colour dot and a call's project tag
+   (docs/specs/sessions-bind-by-use.md §3.2). One of six hues by the project's
+   place in the session's list, the Storage page's project hues. */
+
+.dot {
+  --hue: var(--dsw-alias-label-tertiary);
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--hue);
+}
+
+.dot[data-hue='0'] { --hue: var(--dsw-alias-link); }
+.dot[data-hue='1'] { --hue: var(--lf-tone-success-dot); }
+.dot[data-hue='2'] { --hue: var(--dsw-alias-state-business-primary); }
+.dot[data-hue='3'] { --hue: var(--lf-tone-warning-dot); }
+.dot[data-hue='4'] { --hue: var(--lf-tone-danger-dot); }
+.dot[data-hue='5'] { --hue: var(--dsw-alias-label-secondary); }
+
+.anchor {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+  max-width: min(320px, 60%);
+  margin-inline-start: auto;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.buttonName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.position {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 300px;
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowName,
+.rowNote {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowNote {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.unreachable {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.unreachable .dot {
+  opacity: 0.5;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 180px;
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  background: none;
+}
+
+.tagButton {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+@media (hover: hover) {
+  .tagButton:hover {
+    color: var(--dsw-alias-label-primary);
+    border-color: var(--dsw-alias-border-l3);
+  }
+}
+
+.tagName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Stats' first level: this session over every bound project. */
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.totalsTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.figures {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.figure dt {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.figure dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.projectRows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.projectRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+}
+
+.projectRowName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.projectRowBranches {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.projectRowWrites {
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.panelTitle {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* A project tab's header row: the phone's crumb and controls on the left, the picker at the right. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.headFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}

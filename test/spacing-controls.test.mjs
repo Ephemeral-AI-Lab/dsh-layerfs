@@ -93,10 +93,7 @@ test('home: a shared panel inset below the hero and a phone hero inset', () => {
   assert.match(touch, /\.tools,\s*\.actions\s*\{\s*gap:\s*var\(--lfs-gap-control, 8px\)/)
 })
 
-test('sidebars and call sheet: coarse switches are thumb targets; the call-sheet nav is 8 px', () => {
-  const ws = src('projects/workspaces.module.css')
-  assert.match(ws, /\.switch,\s*\n\.newMenu\s*\{[^}]*min-width:\s*44px/)
-  assert.match(ws, /\.switchRail\s*\{[^}]*width:\s*44px/)
+test('call sheet: the call-sheet nav is 8 px', () => {
   assert.match(block(src('logs/logs.module.css'), '.detailNav'), /gap:\s*8px/)
 })
 

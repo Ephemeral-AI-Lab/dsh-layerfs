@@ -1,6 +1,9 @@
 /**
  * The LayerFS trajectory (docs/specs/layerfs-trajectory.md): the Trajectory
- * tab of a LayerFS project session, shadowing DSH's stock one. A lighter copy
+ * tab of a session bound to at least one LayerFS project
+ * (docs/specs/sessions-bind-by-use.md §3.1), shadowing DSH's stock one. Each
+ * LayerFS call carries its project's tag; a click on it makes that project the
+ * active one and opens its Files. A lighter copy
  * of DSH's view (toolbar, four-lane timeline, records by turn, inspector) that
  * adds, under each tool call, the LayerFS calls it made and the 0..n versions
  * they created, kept or pointed at. A version opens the History tab at that
@@ -15,8 +18,11 @@ import type { LayerfsApi } from '../api.ts'
 import { EmptyState, ErrorState, Loading } from '../files/States.tsx'
 import { cachedAnswer, useQuery } from '../files/use-query.ts'
 import { isUnchanged, type RequestRecord, type ToolRecord, type TraceCheckpointRow, type TraceVersion, type TrajectoryAnswer, type TrajectoryRecord, type TrajectoryReply, type TrajectoryTurn } from '../../shared/trajectory.ts'
-import { HISTORY_VIEW, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
+import { FILES_VIEW, HISTORY_VIEW, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useSessionRows } from './hooks.ts'
+import { rootOf } from './model.ts'
+import { ProjectMarksContext, type ProjectMarks } from './project-marks.tsx'
+import { activeProjectChoices, hasBound, useSessionProjects } from './session-projects.ts'
 import { isStreamingAssistant, mergeLiveSteps, useLiveSteps } from './live-step.ts'
 import type { Translate } from './locale.ts'
 import { TrajectoryInspector, type DetailCache, type Inspected, type InspectorTab, type PromptDiffCache } from './TrajectoryInspector.tsx'
@@ -31,7 +37,7 @@ import {
 import views from './views.module.css'
 import css from './trajectory.module.css'
 
-/** DSH's Trajectory view id; this view shadows it while a project session is on screen. */
+/** DSH's Trajectory view id; this view shadows it while a bound session is on screen. */
 export const TRAJECTORY_VIEW = 'trajectory'
 /** A session's explicit fold choice (a toggle click), remembered for the page's lifetime; the decide-once marker is `decidedRef`. */
 const timelineBySession = new Map<string, boolean>()
@@ -476,10 +482,17 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   // gains its record only after the step's message is logged.
   const live = useLiveSteps(props.liveStep)
   const turns = useMemo(() => answer ? mergeLiveSteps(answer.turns, live) : [], [answer, live])
-  // A project session's LayerFS tabs have no composer; a normal session shown
-  // beside one (split view) keeps it here, as DSH's stock Trajectory does.
-  const layerfs = !!answer?.project
+  // A bound session's LayerFS tabs have no composer; a session that used no
+  // project shown beside one (split view) keeps it here, as DSH's stock Trajectory does.
+  const root = rootOf(sessionId, byId)
+  const bindings = useSessionProjects(api, root)
+  const layerfs = hasBound(bindings.projects) || !!answer?.project
   useNoComposer(props.hideComposer, layerfs)
+  // each LayerFS call's project tag: a click makes it the active project and opens Files
+  const marks = useMemo<ProjectMarks | null>(() => bindings.projects?.length ? {
+    list: bindings.projects,
+    open: openView ? (project: string) => { activeProjectChoices().set(root, project); openView(FILES_VIEW, JSON.stringify({ project })) } : undefined,
+  } : null, [bindings.projects, openView, root])
 
   const [onlyWrites, setOnlyWrites] = useState(false)
   const [query, setQuery] = useState('')
@@ -579,8 +592,9 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     }
     select(key, next)
   }, [select])
+  // a version opens History at that commit, in the call's project when the session lists it
   const onOpen = useMemo<OpenVersion>(() => openView
-    ? (v: TraceVersion) => { if (v.branch) openView(HISTORY_VIEW, JSON.stringify({ branch: v.branch, commit: v.id })) }
+    ? (v: TraceVersion, project?: string | null) => { if (v.branch) openView(HISTORY_VIEW, JSON.stringify({ ...(project ? { project } : {}), branch: v.branch, commit: v.id })) }
     : undefined, [openView])
 
   /** Make a selection visible: open its turn (and context), lift filters that hide it, then scroll to it. */
@@ -703,6 +717,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     span ? t('trajTotal', { duration: durationText(t, span.end - span.start) }) : null,
   ].filter(Boolean).join(' · ')
   return (
+    <ProjectMarksContext.Provider value={marks}>
     <div className={clsx(views.frame, css.frame)}>
       <ViewCrumb label={t('tabTrajectory')} t={t} />
       <div className={css.controlsCard}>
@@ -783,5 +798,6 @@ export function TrajectoryView(props: ViewProps): ReactNode {
         ) : null}
       </div>
     </div>
+    </ProjectMarksContext.Provider>
   )
 }

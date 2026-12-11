@@ -3,7 +3,7 @@
 // source's project, a copy that cannot be matched never keeps its source's
 // scratch folder, the row's Fork is titled the way DSH titles its forks, a fork
 // carries its inherited checkpoints and calls, Restore on a fork that has not
-// run moves where its files start, and the sidebar's Delete/unfold rules.
+// run moves where its files start.
 //   node --test test/session-fork.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +13,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { checkpointActions, shortBranch } from '../src/client/views/trajectory-model.ts'
-import { deletable, ownsSession } from '../src/client/projects/session-visibility.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 mkdirSync(join(root, 'lib'), { recursive: true })
@@ -213,18 +212,6 @@ test('Trajectory checkpoint actions: Fork needs a finished turn, Restore any sav
   assert.deepEqual(checkpointActions({ kind: 'base', commit: hex('0'), ended: true }, 0), { fork: false, restore: true })
   assert.deepEqual(checkpointActions({ kind: 'turn', commit: null, ended: true }, 1), { fork: false, restore: false })
   assert.deepEqual(checkpointActions({ kind: 'turn', commit: hex('a'), ended: true, error: { code: 'Unknown', message: '' } }, 1), { fork: false, restore: false })
-})
-
-test('sidebar: Delete is offered for an idle bound session, not while it runs (issue 33); a session opens its project (issue 32)', () => {
-  const bound = { local: true, state: 'bound', executionState: 'active' }
-  assert.equal(deletable(bound, { running: false }), true)
-  assert.equal(deletable(bound, { running: true }), false)
-  assert.equal(deletable({ local: true, state: 'stored' }), false)
-  assert.equal(deletable({ local: false, state: 'closed' }), false)
-  assert.equal(ownsSession({ key: 'st/app', projectId: 'u1' }, { state: 'project', project: 'st/app', projectId: 'u1' }), true)
-  assert.equal(ownsSession({ key: 'st/app', projectId: 'u1' }, { state: 'project', project: 'st/app', projectId: 'u2' }), false)
-  assert.equal(ownsSession({ key: 'st/app' }, { state: 'project', project: 'st/app' }), true)
-  assert.equal(ownsSession({ key: 'st/app' }, { state: 'unknown', project: 'st/app' }), false)
 })
 
 test('Restore\'s words name a session Branch by its short id', () => {

@@ -1,9 +1,11 @@
 /**
- * The Workspaces tab (docs/specs/conversation-views.md §5): what mounts the
- * session's project now, this computer's direct mounts and each Sandbox's,
- * as the Machine page's Workspaces tab lists them, and the commands run in
- * the Workspace chosen. The project page's Sandboxes tab shows the same for
- * every conversation (`ProjectSandboxes.tsx`).
+ * The Workspaces tab (docs/specs/conversation-views.md §5,
+ * docs/specs/sessions-bind-by-use.md §3.1): every Workspace the session's
+ * callers mounted across all its bound projects, this computer's direct mounts
+ * and each Sandbox's, as the Machine page's Workspaces tab lists them, each row
+ * naming its project and Branch, and the commands run in the Workspace chosen.
+ * The project page's Sandboxes tab shows one project's for every conversation
+ * (`ProjectSandboxes.tsx`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -23,14 +25,16 @@ import { writeDetailTab } from '../storage/tabs.ts'
 import { dateTime, useLocaleRevision } from '../ui/locale-sync.ts'
 import { cachedAnswer, useQuery } from '../ui/use-query.ts'
 import { isHostName } from '../../shared/host-machine.ts'
-import { Gate, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
+import { Gate, NoProject, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
 import { useRootState } from './hooks.ts'
+import { ProjectTag } from './ProjectPicker.tsx'
+import { boundProjects, openingBranch, projectHue, sessionProjectsStore, useActiveProject, useSessionProjects, type SessionProject } from './session-projects.ts'
 import { sessionBranchName } from './branch-label.ts'
 import { laneColor } from './lanes.ts'
 import { ADMIN_CALLER, drawSplit, emptyPaneKind, nextOwn, ownMount, splitAfterUnmount, splitPanes } from './mount-choice.ts'
 import type { Translate } from './locale.ts'
 import {
-  agentTree, buildSandboxMap, isQuietCall, isSessionWorkspace, mergeCalls, mountPlaces, stateWords,
+  agentTree, buildSandboxMap, isQuietCall, isSessionWorkspace, mergeCalls, mergePlaces, mountPlaces, stateWords,
   type MapAgent, type MapBinding, type MapEvent, type MountPlace, type MountSandboxRow, type MountWorkspaceRow, type MountedWorkspace,
 } from './model.ts'
 import css from './sandbox.module.css'
@@ -199,23 +203,38 @@ export function SandboxView(props: ViewProps): ReactNode {
   const revision = useLocaleRevision()
   const t = useMemo<Translate>(() => (key, params) => props.t(key, params), [props.t, revision])
   const state = useRootState(api, sessionId, sessions)
-  useNoComposer(props.hideComposer, !!state.view?.binding)
+  const entry = useSessionProjects(api, state.root)
+  const list = entry.projects
+  const bound = useMemo(() => boundProjects(list), [list])
+  useNoComposer(props.hideComposer, bound.length > 0)
   const { useMachines, useStartups, useRuntime, useConnected, useCreations } = props
   const machines = useMemo<MachinesPageProps | null>(() => useMachines && useStartups && useRuntime && useConnected && useCreations
     ? { ...props.machines, useMachines, useStartups, useRuntime, useConnected, useCreations } : null,
   [props.machines, useMachines, useStartups, useRuntime, useConnected, useCreations])
-  const body = (
-    <Gate state={state} t={t}>
-      {(view, project) => <ChatWorkspaces {...props} t={t} project={project} binding={view.binding} root={state.root} byId={state.byId} title={state.title} label={state.label} />}
-    </Gate>
-  )
+  const body = !list && entry.state === 'unknown'
+    ? <div className={css.page}><ErrorState title={t('projectsReadFailed')} error={entry.error} retryLabel={t('retry')} onRetry={() => sessionProjectsStore(api).retry(state.root)} /></div>
+    : !list ? <div className={css.page}><Loading label={t('loading')} /></div>
+      : !bound.length ? <NoProject t={t} />
+        : (
+          <Gate state={state} t={t}>
+            {(view) => <ChatWorkspaces {...props} t={t} projects={bound} list={list} binding={view.binding} root={state.root} byId={state.byId} title={state.title} label={state.label} />}
+          </Gate>
+        )
   // the Workspace pane and the Mount form are the Sandbox page's: they read the Machines context
   return machines ? <MachinesProvider props={machines}>{body}</MachinesProvider> : body
 }
 
-function ChatWorkspaces({ api, t, project, binding, root, byId, title, label }: ViewProps & {
-  project: string
-  binding: MapBinding
+/** Is this Workspace the session's: mounted by one of its callers, or used by its agents' calls since its mount. */
+export function sessionMounted(ws: MountedWorkspace, mine: ReadonlySet<string>, used: ReadonlySet<string>, bindingWs?: string): boolean {
+  if (ws.session) return false
+  const by = parseDshCaller(ws.caller)?.sessionId
+  return (!!by && mine.has(by)) || used.has(ws.id) || bindingWs === ws.id
+}
+
+function ChatWorkspaces({ api, t, projects, list, binding, root, byId, title, label }: ViewProps & {
+  projects: readonly SessionProject[]
+  list: readonly SessionProject[]
+  binding: MapBinding | null
   root: string
   byId: ReturnType<typeof useRootState>['byId']
   title: (id: string) => string | undefined
@@ -225,9 +244,16 @@ function ChatWorkspaces({ api, t, project, binding, root, byId, title, label }: 
   const { calls, backfilling } = useAgentCalls(api, agents, root)
   const newestCall = useMemo(() => Object.values(calls).reduce((m, lines) => lines.reduce((n, l) => Math.max(n, l.at), m), 0), [calls])
   const poll = usePoll(MOUNTS_POLL_MS)
-  const mounts = useProjectMounts(api, project, [newestCall, poll])
+  const names = useMemo(() => projects.map((p) => p.project), [projects])
+  const all = useSessionMounts(api, names, [newestCall, poll])
   const events = useMemo(() => buildSandboxMap(agents, binding, calls).events, [agents, binding, calls])
   const mine = useMemo(() => new Set(agents.map((a) => a.id)), [agents])
+  // only the Workspaces this conversation's callers mounted or worked in
+  const used = useMemo(() => new Set(events.filter((e) => e.execWs && mine.has(e.agent)).map((e) => e.execWs!)), [events, mine])
+  const mounts = useMemo<ProjectMounts>(() => ({
+    ...all,
+    places: all.places?.map((p) => ({ ...p, workspaces: p.workspaces.filter((ws) => sessionMounted(ws, mine, used, binding?.ws)) })).filter((p) => p.workspaces.length > 0) ?? null,
+  }), [all, mine, used, binding?.ws])
   const agentName = useCallback((id: string) => {
     const at = agents.findIndex((a) => a.id === id)
     if (at < 0) return label(id) ?? title(id) ?? t('otherConversation')
@@ -236,21 +262,28 @@ function ChatWorkspaces({ api, t, project, binding, root, byId, title, label }: 
   const [mounting, setMounting] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const canMount = !!useMachinesMaybe()
+  // Mount a Workspace mounts the active project (the picker's), on the session's newest Branch of it
+  const [active, setActive] = useActiveProject(root, list)
+  const activeProject = projects.find((p) => p.project === active) ?? projects[0]!
   // a session Branch by its chat's title, in the list, the pane and the Mount form
   const branchName = useCallback((branch: string) => sessionBranchName(branch, Object.keys(byId), (id) => label(id) ?? title(id)), [byId, label, title])
   // the + (or Mount a Workspace) that opened the dialog gets the focus back when it closes unsent
   const opener = useRef<HTMLElement | null>(null)
   const open = () => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMounting(true) }
   const closed = () => { setMounting(false); const el = opener.current; requestAnimationFrame(() => { if (el?.isConnected) el.focus() }) }
+  // each row names its project; choosing a row makes its project the active one (Files, History and Stats follow)
+  const projectTag = useCallback((ws: MountedWorkspace) => !ws.project ? null : <ProjectTag project={ws.project} hue={projectHue(list, ws.project)} />, [list])
+  const chose = useCallback((ws: MountedWorkspace) => { if (ws.project) setActive(ws.project) }, [setActive])
   return (
     <>
-      <MountsView api={api} t={t} project={project} mounts={mounts} events={events} agentName={agentName} mine={mine} binding={binding}
+      <MountsView api={api} t={t} project={names.join(',')} mounts={mounts} events={events} agentName={agentName} mine={mine} binding={binding}
         note={backfilling ? t('olderLoading') : undefined} crumbs={<ViewCrumb label={t('tabSandbox')} t={t} />} focus={focus}
-        onMount={canMount ? open : undefined} branchName={branchName} layoutKey={`chat:${project}`}
-        renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={mounts.reload} />} />
+        emptyTitle={t('mountsNoneSession')} wsTag={projectTag} onChoose={chose}
+        onMount={canMount ? open : undefined} branchName={branchName} layoutKey={`chat:${root}`}
+        renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={all.reload} />} />
       {mounting && (
-        <MountForProjectDialog project={project} branch={binding.branch} onClose={closed} branchName={branchName}
-          onMounted={(ws) => { setMounting(false); setFocus(ws); mounts.reload() }} />
+        <MountForProjectDialog project={activeProject.project} branch={openingBranch(activeProject)} onClose={closed} branchName={branchName}
+          onMounted={(ws) => { setMounting(false); setFocus(ws); all.reload() }} />
       )}
     </>
   )
@@ -297,6 +330,27 @@ export function useProjectMounts(api: ViewProps['api'], project: string, refresh
   const waiting = !!key && !details.data
   const places = useMemo(() => boxes.data && !waiting ? mountPlaces(boxes.data, details.data ?? {}, project) : null, [boxes.data, details.data, waiting, project])
   return { places, sandboxes: boxes.data, error: boxes.data ? null : boxes.error, reload: boxes.reload }
+}
+
+/**
+ * What mounts any of `projects` now, as one list grouped by Sandbox
+ * (`mergePlaces`): each project's Sandboxes and the Workspaces of those its list
+ * did not read, read together. A project whose read fails is left out while
+ * another answers (its Store may be unreachable); all failing is the error.
+ */
+export function useSessionMounts(api: ViewProps['api'], projects: readonly string[], refresh: readonly unknown[]): ProjectMounts {
+  const key = projects.join('|')
+  const read = useQuery(async () => {
+    const names = key ? key.split('|') : []
+    const lists = await Promise.allSettled(names.map((project) => api.call<MountSandboxRow[]>('GET', `/api/projects/${enc(project)}/sandboxes`).then((boxes) => ({ project, boxes }))))
+    const ok = lists.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+    if (!ok.length && lists.length) throw (lists[0] as PromiseRejectedResult).reason
+    const unread = [...new Set(ok.flatMap((l) => l.boxes.filter((b) => b.unread && b.state !== 'gone').map((b) => b.name)))]
+    const details = Object.fromEntries(await Promise.all(unread.map((name) => api.call<{ workspaces?: MountWorkspaceRow[] }>('GET', `/api/sandboxes/${enc(name)}`)
+      .then((r) => [name, r.workspaces ?? []] as const, () => [name, undefined] as const))))
+    return { boxes: ok.flatMap((l) => l.boxes), places: mergePlaces(ok.map((l) => ({ project: l.project, places: mountPlaces(l.boxes, details, l.project) }))) }
+  }, [api, key], { refresh, cache: `session-mounts:${key}` })
+  return { places: read.data?.places ?? null, sandboxes: read.data?.boxes, error: read.data ? null : read.error, reload: read.reload }
 }
 
 export interface MountsViewProps {
@@ -347,6 +401,12 @@ export interface MountsViewProps {
   crumbs?: ReactNode
   /** A session Branch (`dsh.<hex>`) by its chat's title (branch-label.ts); the raw name otherwise. */
   branchName?: ((branch: string) => string | undefined) | undefined
+  /** The empty state's title in place of "Nothing mounts <project> now" (a conversation's list spans several projects). */
+  emptyTitle?: string | undefined
+  /** A tag on a Workspace's row (a conversation's: its project). */
+  wsTag?: ((ws: MountedWorkspace) => ReactNode) | undefined
+  /** The person chose a Workspace's row. */
+  onChoose?: ((ws: MountedWorkspace) => void) | undefined
 }
 
 /** The most Workspaces a Split shows side by side. */
@@ -374,7 +434,7 @@ const placeTone = (state: string): 'ok' | 'bad' | 'wait' => ['ready', 'running',
  * chat's title), the uncommitted count when a Sandbox read already has it, and
  * when its last command ran.
  */
-export function MountsView({ api, t, project, mounts, events, agentName, mine, binding, placeState, placeActions, placeName, renderPane, onMount, focus, focusPlace, note, crumbs, branchName, keepEmpty, emptyPane, placeEmpty, layoutKey, sideAdd, flush, placeGlyph = 'machine' }: MountsViewProps): ReactNode {
+export function MountsView({ api, t, project, mounts, events, agentName, mine, binding, placeState, placeActions, placeName, renderPane, onMount, focus, focusPlace, note, crumbs, branchName, keepEmpty, emptyPane, placeEmpty, layoutKey, sideAdd, flush, placeGlyph = 'machine', emptyTitle, wsTag, onChoose }: MountsViewProps): ReactNode {
   const { error, reload } = mounts
   // dsh's own Workspace of a project session (`dsh-<id>:main`) only records the session's checkpoints and
   // runs no commands: it is left out, and a session Sandbox with nothing else in it with it
@@ -422,6 +482,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
   const split = layout === 'split' && !!layoutKey
   const choose = (id: string) => {
     setPick(id)
+    const chosen = all.find((x) => x.ws.id === id)
+    if (chosen) onChoose?.(chosen.ws)
     if (split) setPanes((now) => (now.includes(id) ? now : [...now, id].slice(-SPLIT_MAX)))
   }
   // a split pane's ×: its view goes (the Workspace stays mounted); when it was the chosen one, the next one shown is chosen
@@ -473,7 +535,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
       {all.length === 0 && !(keepEmpty && places.length) ? (
         <div className={css.empty} data-mounts-empty>
           {/* the design spec's empty state: its title and one button, on the page (no card, no paragraph, no steps) */}
-          <p className={css.emptyTitle}>{t('mountsNone', { project: project.slice(project.indexOf('/') + 1) })}</p>
+          <p className={css.emptyTitle}>{emptyTitle ?? t('mountsNone', { project: project.slice(project.indexOf('/') + 1) })}</p>
           {onMount ? <Button variant="primary" size="sm" className={css.press} icon={<IconPlusOutlineRegular size={14} />} onClick={onMount} data-mount-open>{t('mountWorkspace')}</Button> : null}
           {earlier > 0 ? <p className={css.earlier} data-mounts-earlier>{t(earlier === 1 ? 'mountsEarlierOne' : 'mountsEarlier', { n: earlier })}</p> : null}
         </div>
@@ -540,7 +602,8 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
                           <span className={css.dot}>{run ? <span className={css.wsDot} data-state="running" aria-label={t('wsStateRunning')} role="img" /> : null}</span>
                           <span className={css.itemName}>{ws.name}</span>
                           <span className={css.itemFacts}>
-                            {ours(ws) ? <span className={css.tag}>{t('thisChat')}</span> : null}
+                            {wsTag?.(ws) ?? null}
+                            {ours(ws) && !wsTag ? <span className={css.tag}>{t('thisChat')}</span> : null}
                             {ws.unheld ? <span className={clsx(css.tag, css.itemUnheld)} data-ws-unheld>{t('wsNotHeldShort')}</span> : null}
                             {changed ? <span className={css.itemChanged} title={changed === '!' ? t('wsMergeWaiting') : t('wsChangedTip', { n: changed })} data-ws-changed={changed}>{changed === '!' ? '!' : t('wsChangedShort', { n: changed })}</span> : null}
                             {last != null && !run ? <span className={css.itemWhen} title={dateTime(last, { dateStyle: 'full', timeStyle: 'medium' })}>{ago(last, now, t)}</span> : null}

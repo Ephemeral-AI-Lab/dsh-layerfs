@@ -76,8 +76,28 @@ export function useRootState(api: LayerfsApi, sessionId: string, source: Session
   return { root, byId, title, label, view, error: view ? null : query.error ?? null, reload, tick, contentTick }
 }
 
-/** One focus request between views: JSON `{branch?, commit?, path?}`. */
-export interface ViewFocus { branch?: string, commit?: string, path?: string }
+/**
+ * The root of `sessionId` (subagents share their root's projects) and a content
+ * tick that moves when one of its checkpoints lands (or on a reconnect),
+ * coalesced to one per 500 ms. No `session.state` read: the project tabs read
+ * `session.projects` instead (session-projects.ts).
+ */
+export function useSessionRoot(api: LayerfsApi, sessionId: string, source: SessionsSource | undefined) {
+  const { byId, title, label } = useSessionRows(source)
+  const root = rootOf(sessionId, byId)
+  const [contentTick, setContentTick] = useState(0)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const later = () => { if (!timer) timer = setTimeout(() => { timer = undefined; setContentTick((n) => n + 1) }, 500) }
+    const mine = (e: { data?: any }) => { if (!e.data?.sessionId || e.data.sessionId === root) later() }
+    const offs = [api.onEvent('layerfs-checkpoint', mine), api.onEvent('connection', later)]
+    return () => { offs.forEach((off) => off()); if (timer) clearTimeout(timer) }
+  }, [api, root])
+  return { root, byId, title, label, contentTick }
+}
+
+/** One focus request between views: JSON `{project?, branch?, commit?, path?}` (`project` makes it the active one first). */
+export interface ViewFocus { project?: string, branch?: string, commit?: string, path?: string }
 
 export function parseFocus(raw: string | undefined | null): ViewFocus | null {
   if (!raw) return null

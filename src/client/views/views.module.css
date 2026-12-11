@@ -127,3 +127,17 @@
 
   .empty { max-width: 100%; }
 }
+
+/* An inline text action (Retry beside a stale note). */
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--dsw-alias-link);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .linkButton:hover { text-decoration: underline; }
+}

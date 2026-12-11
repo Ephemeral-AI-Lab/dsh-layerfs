@@ -49,9 +49,3 @@ test('a tab keeps its reason for a problem, a notice or a stopped machine, and a
 test('a Sandbox page passes the global Refresh to its sandbox read', () => {
   assert.match(src('src/client/machines/SandboxDetail.tsx'), /useSandboxRead\(name, listed\?\.state, listed\?\.workspaces, refreshKey\)/)
 })
-
-test('a disabled New session menu item gives its reason through MenuItemButton', () => {
-  const table = src('src/client/storage/ProjectTable.tsx')
-  assert.match(table, /<MenuItemButton disabled=\{!!blockedSession\} disabledReason=\{blockedSession\}/)
-  assert.doesNotMatch(table, /<span title=\{blockedSession\}>/)
-})

@@ -94,6 +94,12 @@ export interface ProjectHistoryProps {
   inspectorAction?: ((selection: HistorySelection) => ReactNode) | undefined
   /** The dock's export chip (default shown; the export browser has its own bar). */
   exportChip?: boolean | undefined
+  /**
+   * A conversation's "by this session" filter, on by default: only the Branches
+   * `keep` accepts (given the Commits read so far) are drawn, with main and their
+   * ancestry. The toolbar's toggle turns it off. Absent: every Branch.
+   */
+  sessionFilter?: { label: string, keep: (branch: string, commits: readonly CommitInfo[]) => boolean } | undefined
   className?: string | undefined
 }
 
@@ -117,7 +123,8 @@ export function pickedCompare(picking: CompareEnd, to: CompareEnd, head: string 
   return { from: picking, to }
 }
 
-export function ProjectHistory({ api, project, t, initialBranch, initialCommit, tick = 0, onOpenFile, onSelectionChange, inspectorAction, exportChip = true, className }: ProjectHistoryProps): ReactNode {
+export function ProjectHistory({ api, project, t, initialBranch, initialCommit, tick = 0, onOpenFile, onSelectionChange, inspectorAction, exportChip = true, sessionFilter, className }: ProjectHistoryProps): ReactNode {
+  const [bySession, setBySession] = useState(true)
   const key = `graph:${project}`
   const [view, setView] = useState<View>(() => {
     const v = { ...(saved.get(key) ?? newView()) }
@@ -429,7 +436,16 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   // A collapsed family hides descendants, never its own fork/head or the selected branch's ancestry.
   const forced = new Set<string>()
   for (let b: string | null = view.branch; b && !forced.has(b); b = parents.get(b) ?? null) forced.add(b)
+  // "by this session": the Branches it kept, and every Branch they came from
+  const sessionKept = new Set<string>()
+  if (sessionFilter && bySession) {
+    for (const b of branches) {
+      if (!sessionFilter.keep(b.name, pages[b.name]?.items ?? [])) continue
+      for (let at: string | null = b.name; at && !sessionKept.has(at); at = parents.get(at) ?? null) sessionKept.add(at)
+    }
+  }
   const visibleBranches = branches.filter((b) => {
+    if (sessionFilter && bySession && b.name !== 'main' && !sessionKept.has(b.name) && !forced.has(b.name)) return false
     const seen = new Set<string>([b.name])
     let p = parents.get(b.name)
     while (p && p !== 'main' && !seen.has(p)) {
@@ -679,6 +695,9 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
           {exportChip ? <ExportChip api={api} t={t} project={project} /> : null}
           <span ref={setZoomSlot} className={css.zoomSlot} />
           <div className={css.mapControls} role="group" aria-label={t('files_history')}>
+            {sessionFilter
+              ? <button type="button" aria-pressed={bySession} title={sessionFilter.label} data-history-by-session={bySession ? 'on' : 'off'} onClick={() => setBySession((v) => !v)}>{sessionFilter.label}</button>
+              : null}
             {loadingAll === ALL
               ? <button type="button" onClick={stopFill}>{t('files_stopLoading')}</button>
               : more && !busy

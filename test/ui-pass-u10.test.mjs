@@ -50,7 +50,6 @@ await build({
       "export { resolveFix } from './src/client/ui/index.tsx'",
       "export { brokenBlock } from './src/client/storage/StoreCard.tsx'",
       "export { tabName, keptInSight } from './src/client/ui/TabBar.tsx'",
-      "export { missingKey } from './src/client/projects/ProjectList.tsx'",
       "export * as setup from './src/client/projects/setup/model.ts'",
       "export * as mm from './src/client/machines/model.ts'",
       "export { freeSpaceRows } from './src/client/machines/images.ts'",
@@ -68,8 +67,6 @@ await build({
       "export { keptState } from './src/client/doctor/use-doctor.ts'",
       "export { locales as viewsLocales } from './src/client/views/locale.ts'",
       "export { upTime, unitsOf } from './src/client/machines/metrics.ts'",
-      "export { staleDefault } from './src/client/hero/HeroProject.tsx'",
-      "export { locales as listLocales } from './src/client/projects/list-locale.ts'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
   },
@@ -86,14 +83,7 @@ const keyed = (key, vars) => `${key}${vars ? ` ${JSON.stringify(vars)}` : ''}`
 
 // ---------------------------------------------------------------- F2
 
-test('F2 grep: the catalog reload for missing project rows asks once per missing set', () => {
-  const rows = [{ row: { key: 's/a' } }, { row: { key: 's/b', catalogState: 'ok' } }, { row: { key: 's/c' } }]
-  assert.equal(M.missingKey(rows, null), 's/a\ns/c')
-  assert.equal(M.missingKey(rows, [{ key: 's/a' }]), 's/c')
-  assert.equal(M.missingKey(rows, [{ key: 's/a' }, { key: 's/c' }]), '', 'nothing missing: nothing to ask')
-  assert.equal(M.missingKey([...rows].reverse(), null), M.missingKey(rows, null), 'order does not make a new set')
-  assert.match(src('src/client/projects/ProjectList.tsx'), /asked/, 'a ref remembers the set already asked')
-})
+// (the sidebar's catalog reload is gone with the sidebar LayerFS view)
 
 // ---------------------------------------------------------------- F1
 
@@ -335,12 +325,11 @@ test('add-on 7: a Sandbox just made does not read "Daemon not running" from its 
 const TAGGED = `12${'13b97716'.padEnd(64, 'c')}`
 const zhOf = (dict) => (key, vars) => fill(dict.zh[key] ?? key, vars)
 
-test('B2 #1: "N unsaved" counts changed entries, not inodes; it follows tool calls and a poll', () => {
+test('B2 #1: "N unsaved" counts changed entries, not inodes; the session read follows tool calls and a poll', () => {
   assert.equal(M.vm.unsavedCount({ inode_count: 4, entry_count: 3 }), 3, '3 new files: 3, not the root\'s inode too')
   assert.equal(M.vm.unsavedCount({ inode_count: 1, entry_count: 0 }), 1, 'an edit in place names no entry: its inode counts')
   assert.equal(M.vm.unsavedCount({ inode_count: 0, entry_count: 0 }), 0)
   assert.equal(M.vm.unsavedCount(null), 0)
-  assert.match(src('src/client/views/FileViews.tsx'), /const pending = unsavedCount\(view\.status\?\.overlay\)/)
   const hooks = src('src/client/views/hooks.ts')
   assert.match(hooks, /api\.onEvent\('layerfs-operation', mine\)/)
   assert.match(hooks, /setInterval\([^\n]*SESSION_POLL_MS\)/)
@@ -419,17 +408,9 @@ test('B2 #6: switching the locale redraws the session map\'s memoized rows', () 
   assert.match(src('src/client/index.tsx'), /ctx\.locale\.subscribe\?\.\(followLocale\)/)
 })
 
-test('B2 #7: no removed project as the composer default; what each checkpoint count counts; Archive on a session row', () => {
-  const rows = [{ key: 's/live' }, { key: 's/gone', catalogState: 'removed' }, { key: 's/swap', catalogState: 'identity-mismatch' }]
-  assert.equal(M.staleDefault({ project: 's/gone' }, rows), true)
-  assert.equal(M.staleDefault({ project: 's/swap' }, rows), true)
-  assert.equal(M.staleDefault({ project: 's/live' }, rows), false)
-  assert.equal(M.staleDefault({ project: 's/gone' }, null), false, 'not before the catalog is read')
-  assert.equal(M.staleDefault({ project: null }, rows), false)
+test('B2 #7: what each checkpoint count counts; Archive on the host', () => {
   assert.ok(M.storageLocales.en.colCheckpointsTitle && M.storageLocales.zh.colCheckpointsTitle)
   assert.match(M.filesEn.files_checkpointCount, /forked/)
-  // the row's Archive sends sessions.archive with its own id (driven in test/ui-pass-u11.test.mjs FAIL 2)
-  assert.ok(M.listLocales.zh.archiveSession.includes('{session}'))
   const host = src('src/host/sessions/index.ts')
   assert.match(host, /'sessions\.archive': async/)
   assert.match(host, /ctx\.workspaceRegistry\.archiveSession\(id as never\)/)

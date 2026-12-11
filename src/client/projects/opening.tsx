@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import type { LayerfsApi, OpeningSession } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import type { ListT } from './list-locale.ts'
-import css from './list.module.css'
+import css from './opening.module.css'
 
 /**
  * The widest mounted conversation pane. The `main.conversation` slot host is a

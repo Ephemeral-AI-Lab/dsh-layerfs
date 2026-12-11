@@ -18,9 +18,6 @@ await build({
   stdin: {
     contents: [
       "export { mount, elements, text } from 'react'",
-      "export { SessionLine, archiveConversation } from './src/client/projects/ProjectList.tsx'",
-      "export { archivable } from './src/client/projects/session-visibility.ts'",
-      "export { locales as listLocales } from './src/client/projects/list-locale.ts'",
       "export { StartFirst, machineNote } from './src/client/projects/setup/MachineTiles.tsx'",
       "export { locales as setupLocales, setupStateWord } from './src/client/projects/setup/locale.ts'",
       "export { locales as storageLocales } from './src/client/storage/locale.ts'",
@@ -46,66 +43,15 @@ const find = (tree, pred) => M.elements(tree).filter((e) => pred(e.props ?? {}, 
 // ---------------------------------------------------------------- FAIL 1
 
 test('FAIL 1: the views\' session read (mount, events, the 10 s poll) asks for the read that changes nothing', () => {
-  // the host side is test/sessions.test.mjs "an observed session.state …"; these are the client callers
-  // (the views, and a project row's Fork choosing its checkpoint, #83)
+  // the host side is test/sessions.test.mjs "an observed session.state …"; this is the client caller
+  // (the views; the sidebar's project rows are gone, docs/specs/sessions-bind-by-use.md §5)
   const callers = []
   const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (/\.op(?:<[^>]*>)?\('session\.state'/.test(readFileSync(p, 'utf8'))) callers.push(relative(root, p)) } }
   walk(join(root, 'src/client'))
-  assert.deepEqual(callers, ['src/client/projects/session-actions.tsx', 'src/client/views/hooks.ts'])
-  assert.match(src('src/client/projects/session-actions.tsx'), /api\.op<[^>]*>\('session\.state', \{ sessionId, observe: true \}\)/)
+  assert.deepEqual(callers, ['src/client/views/hooks.ts'])
   assert.match(src('src/client/views/hooks.ts'), /api\.op<SessionStateView>\('session\.state', \{ sessionId: root, observe: true \}\)/)
   // `debug` (opt-in phase timing) rides along; a caller without it behaves as before.
   assert.match(src('src/host/sessions/index.ts'), /sessions\.view\(need\(args, 'sessionId'\), \{ observe: args\?\.observe === true(?:, debug: args\?\.debug === true)? \}\)/)
-})
-
-// ---------------------------------------------------------------- FAIL 2
-
-const t = tOf(M.listLocales, 'en')
-// Archive does not depend on readiness: these rows carry the wordless `unknown`.
-const line = (session, onArchive = async () => null) => M.mount(M.SessionLine, { session, title: 'Chat', selected: false, t, readiness: { key: 'unknown' }, onOpen: () => {}, onArchive })
-// Archive is an item of the row menu (#83): the menu element carries whether it offers it.
-const archiveButtons = (tree) => find(tree, (p) => p.canArchive === true && typeof p.onArchive === 'function')
-
-test('FAIL 2: Archive shows only on conversations DSH holds that are not running; a Store-only row has none', () => {
-  const stored = { sessionId: 'st', title: 'x', local: false, updatedAt: 1, state: 'stored' }
-  assert.equal(archiveButtons(line(stored).tree).length, 0, 'found only in the Store: not DSH\'s to archive')
-  assert.equal(archiveButtons(line({ ...stored, local: true }).tree).length, 0, 'a stored row is never archivable')
-  for (const local of [
-    { sessionId: 'a', title: 'x', local: true, updatedAt: 1, state: 'closed', executionState: 'inactive' },
-    { sessionId: 'b', title: 'x', local: true, updatedAt: 1, state: 'local' },
-    { sessionId: 'c', title: 'x', local: true, updatedAt: 1, state: 'failed', executionState: 'interrupted' },
-  ]) assert.equal(archiveButtons(line(local).tree).length, 1, local.sessionId)
-  for (const running of [
-    { sessionId: 'd', title: 'x', local: true, updatedAt: 1, state: 'bound', executionState: 'active' },
-    { sessionId: 'e', title: 'x', local: true, updatedAt: 1, state: 'closed', executionState: 'activating' },
-  ]) assert.equal(archiveButtons(line(running).tree).length, 0, running.sessionId)
-})
-
-test('FAIL 2: a refused Archive reads "Not archived" with DSH\'s message as the tip and one action; a press again archives', async () => {
-  const refusal = 'cannot archive session \'a\': no such session'
-  const answers = [refusal, null]
-  const asked = []
-  const view = line({ sessionId: 'a', title: 'x', local: true, updatedAt: 1, state: 'closed' }, async () => { asked.push('a'); return answers.shift() })
-  archiveButtons(view.tree)[0].props.onArchive()
-  const refused = await view.settle()
-  const notice = find(refused, (p) => p['data-archive-refused'] === 'a')
-  assert.equal(notice.length, 1, 'the refusal is on screen, not dropped')
-  const word = find(notice[0], (p) => p.role === 'alert')[0]
-  assert.equal(M.text(word), 'Not archived')
-  assert.equal(word.props.title, refusal)
-  const again = find(notice[0], (p) => typeof p.onClick === 'function')
-  assert.equal(again.length, 1, 'one action')
-  assert.equal(M.text(again[0]), 'Try again')
-  again[0].props.onClick()
-  const done = await view.settle()
-  assert.equal(find(done, (p) => 'data-archive-refused' in p).length, 0, 'archived: the refusal is gone')
-  assert.deepEqual(asked, ['a', 'a'])
-  // the call: DSH's refusal comes back as its message, an archive as null
-  assert.equal(await M.archiveConversation({ op: async () => { throw new Error(refusal) } }, 'a'), refusal)
-  const sent = []
-  assert.equal(await M.archiveConversation({ op: async (name, args) => { sent.push([name, args]); return { archived: true } } }, 'a'), null)
-  assert.deepEqual(sent, [['sessions.archive', { sessionId: 'a' }]])
-  for (const lang of ['en', 'zh']) for (const k of ['archiveRefused', 'archiveAgain']) assert.ok(M.listLocales[lang][k], `${lang}.${k}`)
 })
 
 // ---------------------------------------------------------------- NOTE 3 and 12: every machine start is a press that names the machine
@@ -120,8 +66,7 @@ const START_SITES = {
   'src/client/machines/MountForProject.tsx': 'Mount a Workspace\'s Attach on a stopped machine starts it first (aria-label "Attach <machine> to <store>")',
   'src/client/machines/model.ts': 'a fix\'s kind (a type and a classification): sends nothing',
   'src/client/machines/parts.tsx': 'the machine card\'s own Start / power button and its own fix',
-  'src/client/projects/ProjectList.tsx': 'the project row\'s "Start <machine>"',
-  'src/client/projects/setup/ProjectDialog.tsx': 'StartFirst (twice) and the project row\'s "Start <machine>"',
+  'src/client/projects/setup/ProjectDialog.tsx': 'Create\'s StartFirst',
   'src/client/projects/setup/run.ts': 'startMachine itself (called only from StartFirst)',
   'src/client/storage/HomeOverview.tsx': 'a trouble row\'s "Restart <machine>\'s worker"',
   'src/client/storage/StoragePage.tsx': 'the Store page\'s "Start <machine>" on a stopped machine',
@@ -152,14 +97,11 @@ test('NOTE 3: every path that sends machine start is a known press site; a new o
 
 test('NOTE 3: each start a page press sends names its machine in the label or the confirm (en and zh)', () => {
   for (const lang of ['en', 'zh']) {
-    assert.match(fill(M.listLocales[lang].startNamed, { machine: 'demo-build' }), /demo-build/, `${lang} project row`)
     assert.match(fill(M.setupLocales[lang].startNamed, { machine: 'demo-build' }), /demo-build/, `${lang} dialog row`)
     assert.match(fill(M.storageLocales[lang].ovRestartWorker, { machine: 'demo-build' }), /demo-build/, `${lang} Restart worker`)
     assert.match(fill(M.storageLocales[lang].ovStopUnreachable, { machine: 'demo-build' }), /demo-build/, `${lang} hero Stop`)
   }
   // the visible text, not only the accessible name
-  assert.match(src('src/client/projects/ProjectList.tsx'), /onClick=\{startGuard\(\(\) => void actions\.start\(availability\.machine!\)\)\}>\{t\('startNamed', \{ machine: availability\.machine \?\? '' \}\)\}/)
-  assert.match(src('src/client/projects/setup/ProjectDialog.tsx'), /\{t\('startNamed', \{ machine: availability\.machine \?\? '' \}\)\}<\/Button>/)
   assert.match(src('src/client/storage/HomeCards.tsx'), /t\(other \? 'ovStartWithBuild' : 'ovRestartWorker', \{ machine: m\.name \}\)/)
   for (const lang of ['en', 'zh']) assert.match(fill(M.storageLocales[lang].ovStartWithBuild, { machine: 'demo-build' }), /demo-build/, `${lang} Start with this build`)
 })

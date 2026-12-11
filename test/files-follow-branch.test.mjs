@@ -59,7 +59,8 @@ test('Files opens on the session Branch a restore just made, before the Branch l
   assert.deepEqual(M.branchesShown([], 'dsh.abc'), [], 'a project with no Branches says so')
 })
 
-test('the Files and History tabs remount on the session Branch (a restore moves it)', () => {
+test('the Files and History tabs remount on the session\'s newest Branch of the active project (a restore moves it)', () => {
   const views = readFileSync(join(root, 'src/client/views/FileViews.tsx'), 'utf8')
-  assert.equal((views.match(/key=\{`\$\{project\}:\$\{n\}:\$\{view\.binding\.branch \?\? ''\}`\}/g) ?? []).length, 2)
+  assert.match(views, /<ProjectFiles key=\{`\$\{active\.project\}:\$\{n\}:\$\{branch\}`\}/)
+  assert.match(views, /<ProjectHistory key=\{`\$\{active\.project\}:\$\{n\}:\$\{openingBranch\(active\)\}`\}/)
 })

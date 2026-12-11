@@ -1072,6 +1072,9 @@
 .fieldWide { grid-column: 1 / -1; margin: 0; }
 .checkpointActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
 .checkpointActions p { flex-basis: 100%; margin: 0; }
+/* One entry's Fork and Restore (a turn that saved several Branches offers a pair per Branch). */
+.checkpointEntry { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.checkpointActions:has([data-checkpoint-entry]) .checkpointEntry { flex-basis: 100%; }
 .confirmText { margin: 0; font-size: 14px; line-height: 20px; }
 
 .axis { grid-column: 2; display: flex; position: relative; justify-content: space-between; margin: 0; padding: 0 16px 8px 0; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-tertiary); }

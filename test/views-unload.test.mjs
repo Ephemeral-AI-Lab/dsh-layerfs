@@ -1,10 +1,8 @@
-// Two client guards (src/client/views/index.tsx, src/client/session/index.tsx):
-// - unloading the plugin while LayerFS mode is still suspending DSH's stock
-//   Trajectory gives the stock tab back once the suspension lands, and a
-//   suspension refused after the unload throws nothing;
-// - the Workspace list's LayerFS mark stays on a project session's row while a
-//   read fails (`unknown` keeps the last project answer), and shows nothing for
-//   an unknown read with no answer yet.
+// A client guard (src/client/views/index.tsx): unloading the plugin while
+// LayerFS mode is still suspending DSH's stock Trajectory gives the stock tab
+// back once the suspension lands, and a suspension refused after the unload
+// throws nothing. LayerFS mode follows `session.projects`: a session on screen
+// with a bound project (docs/specs/sessions-bind-by-use.md).
 //   node --test test/views-unload-rowmark.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -23,8 +21,7 @@ await build({
     contents: [
       "export { mount } from 'react'",
       "export { registerViews } from './src/client/views/index.tsx'",
-      "export { registerSession } from './src/client/session/index.tsx'",
-      "export { ownershipStore, disposeOwnership } from './src/client/session/ownership.ts'",
+      "export { disposeSessionProjects } from './src/client/views/session-projects.ts'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
   },
@@ -91,7 +88,9 @@ function heldEntry() {
 async function suspending(entry) {
   const harness = fakeCtx([entry.entry])
   const api = {
-    op: async (op) => (op === 'sessions.places' ? { places: { 'session-1': { project: 'proj' } } } : {}),
+    op: async (op, args) => (op === 'session.projects'
+      ? { sessionId: args.sessionId, projects: [{ project: 'store/proj', branches: ['dsh/session-1'], first: 'dsh/session-1', at: 'x', mentioned: false, writes: 1 }] }
+      : {}),
     onEvent: () => () => {},
   }
   M.registerViews(harness.ctx, api, MACHINES)
@@ -116,7 +115,7 @@ test('an unload during the suspension gives DSH its Trajectory back when the sus
   assert.equal(stock.entry.disabled, false, 'the stock tab is back')
   assert.equal(targets.seated, targets.removed, 'no inspection target outlives the plugin')
   assert.equal(stock.pending.length, 0, 'nothing else runs after the unload')
-  M.disposeOwnership(api)
+  M.disposeSessionProjects(api)
 })
 
 test('a suspension refused after the unload throws nothing and changes nothing', async () => {
@@ -133,35 +132,6 @@ test('a suspension refused after the unload throws nothing and changes nothing',
     assert.deepEqual(stock.updates, [true], 'nothing was suspended, nothing to resume')
   } finally {
     process.off('unhandledRejection', onUnhandled)
-    M.disposeOwnership(api)
+    M.disposeSessionProjects(api)
   }
-})
-
-test('the row mark stays through a failed read and needs a project answer to show', async () => {
-  const harness = fakeCtx([], { skip: ['dsh-layerfs: session row probe'] })
-  let fail = false
-  const api = {
-    op: async () => { if (fail) throw new Error('host unavailable'); return { places: { 's-1': { project: 'demo/app' } } } },
-    onEvent: () => () => {},
-  }
-  M.registerSession(harness.ctx, api)
-  const slot = harness.registrations.find((r) => r.options.name === 'sidebar.session.row.trailing')
-  const props = slot.options.inject('s-1')
-  const view = M.mount(slot.component, props)
-  assert.equal(view.tree, null, 'no answer yet: no mark')
-  const store = M.ownershipStore(api)
-  store.retry('s-1')
-  await wait(10)
-  assert.equal(store.entry('s-1').state, 'project')
-  assert.ok(view.render(), 'a project session has the mark')
-  fail = true
-  store.retry('s-1')
-  await wait(10)
-  assert.equal(store.entry('s-1').state, 'unknown', 'the read failed')
-  const kept = view.render()
-  assert.ok(kept, 'an unknown read keeps the mark of the last answer')
-  assert.match(kept.props.title, /demo\/app/)
-  harness.unload()
-  view.unmount()
-  M.disposeOwnership(api)
 })

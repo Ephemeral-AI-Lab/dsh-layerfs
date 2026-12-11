@@ -59,5 +59,4 @@ test('a Store refusal\'s next.unsaved reaches the page and is named in the refus
   assert.match(ui, /const unsaved = unsavedOf\(d\)/)
   assert.match(ui, /\{unsaved\.map\(\(ws\) => <li key=\{ws\}><code>\{ws\}<\/code><\/li>\)\}/)
   assert.match(src('src/client/storage/parts.tsx'), /unsaved: t\('unsavedIn'\)/)
-  assert.match(src('src/client/projects/ProjectList.tsx'), /unsaved: t\('unsavedIn'\)/)
 })

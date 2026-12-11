@@ -1,8 +1,7 @@
 // Styling/layout review fixes (claude/review-css-fixes):
 //  1. no plugin CSS or script reaches DSH's internals: no class-substring selector
 //     ([class*=…] matches DSH's hashed CSS-module names and breaks silently when DSH
-//     rebuilds), no walk up from the hero's brand-mark slot, no hiding of a DSH menu
-//     row's trailing check; DSH primitives are styled through their props
+//     rebuilds); DSH primitives are styled through their props
 //     (className, contentClassName, listClassName, selectedId) and our own classes;
 //  2. one touch layout, `(pointer: coarse), (max-width: 834px)`, everywhere (a mouse
 //     window wider than 834px keeps desktop sizing), equal to HistoryGraph's
@@ -59,15 +58,6 @@ test('no plugin stylesheet or script matches class names by substring (DSH hashe
     }
   }
   assert.deepEqual(offenders, [], 'every DSH primitive is styled through its props or our own classes')
-})
-
-test('the hero leaves DSH\'s title and menu rows alone', () => {
-  const tsx = read('src/client/hero/HeroProject.tsx')
-  assert.doesNotMatch(tsx, /brand\.mark"\]'\)\?\.parentElement/, 'no walk up from the brand-mark slot to DSH\'s title')
-  assert.doesNotMatch(tsx, /data-layerfs-hero-(title|headline)/)
-  const css = read('src/client/hero/hero.module.css')
-  assert.doesNotMatch(css, /svg:last-child/, 'DSH\'s trailing check is not hidden by its markup')
-  assert.doesNotMatch(css, /data-layerfs-hero-(title|headline)/)
 })
 
 test('DSH modals: our scroll region rides contentClassName, our fields ride Input className', () => {
@@ -151,7 +141,6 @@ await build({
     contents: [
       "export { mount, elements, text } from 'react'",
       "export { FilesFrame, drawerFocusTarget } from './src/client/files/ProjectFiles.tsx'",
-      "export { HeroProjectControl } from './src/client/hero/HeroProject.tsx'",
     ].join('\n'),
     resolveDir: root, loader: 'tsx',
   },
@@ -229,25 +218,6 @@ test('Files: focus moves into the drawer when it opens and back to the toggle wh
   const input = el('input')
   assert.equal(M.drawerFocusTarget(true, el('s', { input }), null), input)
   assert.equal(M.drawerFocusTarget(false, el('s'), button), button)
-})
-
-// ---------------------------------------------------------------- hero menu check through selectedId
-
-test('hero: a project row\'s check is ours alone (DSH\'s Menu gets no selectedId for it)', async () => {
-  const ownership = { state: 'project', project: 'st/app', projectId: 'pid', scratch: '/tmp/scratch' }
-  const api = { op: async () => ({ rows: [] }), call: async () => ({ stores: [] }), onEvent: () => () => {}, pickDirectory: async () => null }
-  const imports = { get: () => null, subscribe: () => () => {}, set: () => {} }
-  const t = (k) => k
-  const view = M.mount(M.HeroProjectControl, { sessionId: 'blank-1', api, t, tp: t, imports, ownership, retry: () => {} })
-  const tree = await view.settle()
-  const menu = M.elements(tree).find((e) => Array.isArray(e.props?.items) && 'selectedId' in e.props)
-  assert.ok(menu, 'the project menu')
-  assert.equal(menu.props.selectedId, undefined, 'no DSH trailing check on a project row')
-  view.unmount()
-  const none = M.mount(M.HeroProjectControl, { sessionId: 'blank-2', api, t, tp: t, imports, ownership: { state: 'notProject' }, retry: () => {} })
-  const noneMenu = M.elements(await none.settle()).find((e) => Array.isArray(e.props?.items) && 'selectedId' in e.props)
-  assert.ok(noneMenu.props.selectedId, 'No project keeps DSH\'s check')
-  none.unmount()
 })
 
 // ---------------------------------------------------------------- 4. Logs cards
