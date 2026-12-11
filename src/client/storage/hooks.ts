@@ -89,3 +89,43 @@ export function useStorageJobs(api: LayerfsApi, seed: readonly StorageJob[] | un
   const list = useMemo(() => [...jobs.values()].sort((a, b) => b.started - a.started), [jobs])
   return { jobs: list, dismissed, dismiss, take }
 }
+
+/**
+ * Which sessions DSH's own catalog says run a turn now (the Sessions tab's
+ * and the project Peek's "running first" and Active). The catalog moves on
+ * every stream increment, so the page draws again only when the set changes.
+ */
+export function useRunningSessions(api: LayerfsApi): (sessionId: string) => boolean {
+  const read = useCallback(() => [...(api.runningSessionIds?.() ?? [])].sort().join('\n'), [api])
+  const [key, setKey] = useState(read)
+  useEffect(() => {
+    const update = () => { const next = read(); setKey((k) => (k === next ? k : next)) }
+    update()
+    return api.onSessions?.(update) ?? (() => {})
+  }, [api, read])
+  return useMemo(() => {
+    const ids = new Set(key ? key.split('\n') : [])
+    return (sessionId: string) => ids.has(sessionId)
+  }, [key])
+}
+
+/**
+ * New session from a project: an ordinary DSH session opened with `prompt` as
+ * its composer draft. `busy` while the workspace is resolved; `failed` holds a
+ * refusal's words until the next try.
+ */
+export function useNewSession(api: LayerfsApi): { start: (prompt: string) => void, busy: boolean, failed: string | null } {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const live = useRef(true)
+  useEffect(() => { live.current = true; return () => { live.current = false } }, [])
+  const start = useCallback((prompt: string) => {
+    setBusy(true)
+    setFailed(null)
+    void Promise.resolve().then(() => api.newSession(prompt)).then(
+      () => { if (live.current) setBusy(false) },
+      (error: unknown) => { if (live.current) { setBusy(false); setFailed(String((error as Error)?.message ?? error)) } },
+    )
+  }, [api])
+  return { start, busy, failed }
+}

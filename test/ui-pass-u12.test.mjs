@@ -490,14 +490,17 @@ test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R
   assert.equal(M.sm.sessionsUnavailable({ state: 'ready' }), false)
   assert.equal(M.sm.sessionsUnavailable({ state: 'busy' }), false)
   assert.equal(M.sm.sessionsUnavailable(undefined), false)
-  // the project page has no Sessions tab now (page simplification, 2026-12-11): sessions live in the chat sidebar
-  assert.doesNotMatch(src('src/client/storage/ProjectPage.tsx'), /function Sessions\(/)
+  // the project page's Sessions tab (back 2026-12-11, test/project-sessions-tab.test.mjs): a down Store lists, never opens or starts
+  const tab = src('src/client/storage/ProjectSessions.tsx')
+  assert.match(tab, /const down = sessionsUnavailable\(store\)/)
+  assert.match(tab, /disabled=\{down \|\| start\.busy\}/)
   const table = src('src/client/storage/ProjectTable.tsx')
-  // the project's Peek: every session line is off while the Store is down. No New session there:
-  // a session binds a project by using it (docs/specs/sessions-bind-by-use.md §5)
+  // the project's Peek: every session line is off while the Store is down, and so is its New session
+  // (an ordinary DSH session with a draft naming the project; docs/specs/sessions-bind-by-use.md §5)
   assert.match(table, /const down = sessionsUnavailable\(store\)/)
   assert.match(table, /<PeekItem key=\{x\.sessionId\} icon=\{[^\n]*\} disabled=\{down\} onClick=\{\(\) => openSession\(x\.sessionId\)\}/)
-  assert.doesNotMatch(table, /openProjectSession|t\('ptNewSession'\)/)
+  assert.match(table, /disabled=\{down \|\| fresh\.busy\}/)
+  assert.doesNotMatch(table, /openProjectSession/)
   assert.match(table, /store: \{ name: s\.name, kind: s\.kind, state: s\.state \}/)
   // the Store page's own projects table has no session controls (Store page design, 2026-12-11)
   assert.match(src('src/client/storage/StorePage.tsx'), /<StoreProjectRows s=\{s\}/)

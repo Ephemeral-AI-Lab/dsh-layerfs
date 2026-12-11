@@ -75,6 +75,16 @@ export interface LayerfsApi {
   sessionUnlisted?(sessionId: string): boolean
   /** Runs `listener` when DSH's workspace list changes. */
   onWorkspaces?(listener: () => void): () => void
+  /**
+   * Start an ordinary DSH session and open it with `prompt` as its composer
+   * draft (nothing is sent): in the workspace of the conversation on screen,
+   * else the Scratch workspace (DSH's own `uiWorkspace.startSession`).
+   */
+  newSession(prompt: string): Promise<void>
+  /** The sessions DSH's catalog says run a turn now. */
+  runningSessionIds?(): readonly string[]
+  /** Runs `listener` when DSH's session catalog changes. */
+  onSessions?(listener: () => void): () => void
   /** The conversation a `sessions.open` is resolving now, if any. */
   openingSession(): OpeningSession | undefined
   /** Observe pending opens (start and settle). Returns an unsubscribe. */
@@ -103,6 +113,16 @@ export interface Navigator {
   admitSession?(summary: unknown): void
   /** Read DSH's session catalog again (used once when the opened id is missing). */
   refreshSessions?(): Promise<void> | void
+  /**
+   * DSH's New session with a draft (`uiWorkspace.startSession`): opens the
+   * workspace's blank session (reused or created) and prepares its composer
+   * with `options.prompt` before navigation shows it.
+   */
+  startSession?(workspaceId: string | undefined, options: { prompt: string, whenDraftExists: 'replace' | 'append' | 'keep' }): void
+  /** The sessions DSH's catalog says run a turn now. */
+  runningSessionIds?(): readonly string[]
+  /** Runs `listener` when DSH's session catalog changes. */
+  onSessions?(listener: () => void): () => void
 }
 
 /** Encode one path segment. */
@@ -589,6 +609,31 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
     return items.find((item: any) => item.sessionIds?.includes?.(current))?.workspaceId ?? items[0]?.workspaceId
   }
 
+  // The workspace of the conversation on screen, if any (no "first listed" fallback).
+  const currentWorkspaceId = (): string | undefined => {
+    const current = nav.currentSessionId?.()
+    if (!current) return undefined
+    const items = workspace()?.workspaces?.list?.getSnapshot?.()?.items ?? []
+    return items.find((item: any) => item.sessionIds?.includes?.(current))?.workspaceId
+  }
+
+  // New session from a project (project page, Sessions tab, Peek): an ordinary
+  // DSH session with a draft naming the project. The person's current
+  // workspace, else the Scratch workspace (the host's `sessions.prepareScratch`,
+  // which makes it once); if neither answers, DSH picks its own (current, then recent).
+  const newSession = async (prompt: string): Promise<void> => {
+    if (!nav.startSession) throw new HostError('no-workspace-ui', 'DSH\'s workspace navigation is not available', 0)
+    let target = currentWorkspaceId()
+    if (!target) {
+      target = await op<{ workspaceId?: string }>('sessions.prepareScratch', { navigate: false })
+        .then((out) => (typeof out?.workspaceId === 'string' && out.workspaceId ? out.workspaceId : undefined), (error: unknown) => {
+          console.warn('[dsh-layerfs] no Scratch workspace for a new session', error)
+          return undefined
+        })
+    }
+    nav.startSession(target, { prompt, whenDraftExists: 'append' })
+  }
+
   return {
     call,
     // A named operation's lost answer reads like any lost send: no host, outcome unknown.
@@ -609,6 +654,9 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
     openWorkspace: (id) => nav.openWorkspace(id),
     openSession: (id) => nav.openSession(id),
     selectedWorkspaceId,
+    newSession,
+    runningSessionIds: () => nav.runningSessionIds?.() ?? [],
+    onSessions: (listener) => nav.onSessions?.(listener) ?? (() => {}),
     listDirectory: async (path, signal) => {
       const picker = workspace()
       if (!picker?.listDirectory) throw new HostError('native-picker', 'Directory browsing is unavailable', 0)

@@ -65,6 +65,20 @@ export function apply(ctx: any): void {
     // The page's catalog read may have failed or timed out; one explicit read
     // makes the opened id appear before the row gives up and shows a refusal.
     refreshSessions: async () => { await ctx.get?.('sessions')?.refresh?.() },
+    // DSH's public New session with a draft (UiWorkspace.startSession): it opens the
+    // workspace's blank session and prepares its composer through
+    // `conversation.input.requestDraftInitialization` before navigation shows it.
+    startSession: (workspaceId, options) => {
+      const ui = workspace()
+      if (!ui?.startSession) throw new Error('DSH\'s workspace navigation is not available')
+      ui.startSession(workspaceId, options)
+    },
+    // DSH's session catalog: `running` is the Host's running state of each listed session.
+    runningSessionIds: () => {
+      const summaries = ctx.get?.('sessions')?.list?.getSnapshot?.()?.byId ?? {}
+      return (Object.values(summaries) as any[]).filter((s) => s?.running === true && s.origin !== 'subagent').map((s) => String(s.id))
+    },
+    onSessions: (listener) => ctx.get?.('sessions')?.list?.subscribe?.(listener) ?? (() => {}),
   }, workspace)
   ctx.effect(() => () => api.dispose(), 'dsh-layerfs: api')
   // Browser automation handle (tools/, test/): opt-in per browser profile.

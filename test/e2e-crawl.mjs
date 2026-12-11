@@ -26,7 +26,8 @@
 // (62 views on the seed), ~7 min for the default 4; narrow with --sizes/--schemes.
 // Views: the Overview and its Add dialogs, the project side panel (Peek) with its
 // Sessions, each Store, machine, Sandbox and project page (Files, History,
-// Workspaces, Stats, their menus), Logs, Settings, and the seeded session's tabs:
+// Workspaces, Sessions, Stats, their menus; the Sessions tab lists the seeded
+// session, and New session is only seen, never pressed), Logs, Settings, and the seeded session's tabs:
 // Chat, the LayerFS Trajectory, Files, History, Workspaces and Stats (its two
 // levels), the project picker open on each project tab, and switching it.
 // Panels (for --only): resources, peek, store, machine, sandbox, project, logs,
@@ -523,6 +524,20 @@ for (const project of projects) {
     await sleep(300)
   }
   for (const tab of ['Files', 'History', 'Workspaces', 'Stats']) view('project', `project ${project} ${tab}`, () => open(tab))
+  // The Sessions tab (docs/specs/sessions-bind-by-use.md §5): read only, so New session is
+  // looked for, never pressed (it would start a DSH session).
+  view('project', `project ${project} Sessions`, async () => {
+    await open('Sessions')
+    const list = page.locator(`[data-project-sessions="${project}"]`).first()
+    await list.waitFor({ timeout: 15000 })
+    if (!(await page.locator(`button[data-new-session="${project}"]:visible`).count())) report('fail', 'content', `project-new-session|${project}`, `the ${project} page shows no New session button`)
+    if (session && sessionProjects.includes(project)) {
+      // Content check: a session bound by use is listed on each project it used.
+      const listed = list.locator(`[data-session="${session}"]`)
+      await listed.first().waitFor({ timeout: 8000 }).catch(() => {})
+      if (!(await listed.count())) report('fail', 'content', `project-sessions|${project}`, `the ${project} Sessions tab does not list session ${session}`)
+    }
+  })
   view('project', `project ${project} Files folder`, async () => {
     await open('Files')
     const files = page.getByRole('tree', { name: 'Files' })

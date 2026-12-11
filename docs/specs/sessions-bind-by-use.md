@@ -162,6 +162,26 @@ plugin provider, this waits for that seam; plain text naming works without it.
 - Project setup (machine, Sandbox image, first build, `PROJECT.md`) is done
   there by the person, or by an agent in any session that the person asks; the
   skill says which steps need the person's yes (§6).
+- `ProjectPage` has a **Sessions** tab (after Workspaces): the sessions that
+  used the project, from `sessions.list {project}`, the same read and rows as
+  the project's side panel (Peek). Each row shows the title, the state (Active
+  while DSH's session catalog says it runs a turn, else Idle, Interrupted or In
+  Store), the Branch it last wrote in the project and the time of its latest
+  call on the project; running sessions come first, then the latest call,
+  newest first, in the tab and the Peek alike (`storage/project-sessions.ts`).
+  A row opens its session (`sessions.open`); with none the tab says "No session
+  has used this project yet".
+- **New session** (the page's header, the Sessions tab's header, the Peek's
+  footer beside Export) starts an ordinary DSH session and opens it with a
+  composer draft naming the project ("Work on LayerFS project
+  `<store>/<project>`: ", in the locale dictionaries) for the person to edit.
+  It uses DSH's public `uiWorkspace.startSession(workspaceId, { prompt,
+  whenDraftExists: 'append' })` (the draft is prepared through
+  `conversation.input.requestDraftInitialization` before navigation shows the
+  session), in the workspace of the conversation on screen, else the Scratch
+  workspace (`sessions.prepareScratch`). Nothing is sent and nothing is bound:
+  the session binds the project once the person sends and the agent's own call
+  uses it (§2); naming it in the sent message makes it mentioned.
 
 ## 6. What the agent gets
 

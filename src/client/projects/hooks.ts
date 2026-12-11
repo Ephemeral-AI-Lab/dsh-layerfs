@@ -40,6 +40,8 @@ export interface ProjectSession {
   executionState?: 'inactive' | 'activating' | 'active' | 'interrupted'
   error?: string | null
   failure?: SessionFailure | null
+  /** The Branch this session last wrote in the project (`sessions.list`), if any. */
+  branch?: string | null
 }
 interface SessionList { sessions: ProjectSession[], discoveryError?: { code: string, message: string } | null }
 
