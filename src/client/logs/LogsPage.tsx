@@ -29,7 +29,7 @@ import { clockTime, dateTime } from '../ui/locale-sync.ts'
 import { absoluteTime, commandParts, duration, kindWords } from './format.ts'
 import type { LogsT } from './locale.ts'
 import { openLogs, onLogsRequest, peekLogsRequest, takeLogsRequest, type LogsRequest } from './request.ts'
-import { familiesOf, isBackground, railOf, rootOfFilter, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
+import { familiesOf, isBackground, railOf, railWith, rootOfFilter, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
 import { CallerId, CallerRail, FamilyChips } from './WorkView.tsx'
 import { parseDshCaller } from '../../shared/logs.ts'
 import { compactSessionId } from '../../shared/session-branch.ts'
@@ -273,6 +273,8 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   const overview = useRef<{ rail: CallerEntry[], families: FamilyCount[] }>({ rail: [], families: [] })
   const counted = useMemo(() => showBackground ? base : base.filter((line) => !isBackground(line)), [base, showBackground])
   if (data && !filters.by && filters.op === 'all') overview.current = { ...overview.current, rail: railOf(base) }
+  // the chosen caller counts what is loaded for it now (Load older adds to it); lines of other filters never count
+  else if (data && filters.by && filters.op === 'all' && data.key === JSON.stringify(argsOf(filters))) overview.current = { ...overview.current, rail: railWith(overview.current.rail, base, rootOfFilter(filters.by)) }
   if (data && filters.op === 'all') overview.current = { ...overview.current, families: familiesOf(counted) }
   /** The call rows on screen, one per call, newest first (detail ↑/↓ walks these). */
   const shown = counted

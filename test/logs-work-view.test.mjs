@@ -62,3 +62,21 @@ test('rail groups callers (agents first, background last) with calls and writes;
   assert.deepEqual(families.map((f) => f.family), ['workspace', 'branch', 'file', 'store', 'zeta'])
   assert.deepEqual(families[0], { family: 'workspace', calls: 2, writes: 1, ops: [{ op: 'workspace.list', calls: 1 }, { op: 'workspace.mount', calls: 1 }] })
 })
+
+test('rail: a chosen caller counts the calls loaded for it now, the others keep theirs', () => {
+  const T = Date.parse('2026-12-11T00:00:00Z')
+  const before = railOf([
+    line(T, 'dsh_10686abd', ['branch', 'fork', 'tutorial/tiny-site', 'b']), line(T - 1, 'dsh_10686abd', ['file', 'read', 'a/b']),
+    line(T - 2, 'claude_code_x', ['file', 'write', 'a/b']),
+  ])
+  assert.equal(before.find((e) => e.root === 'dsh_10686abd').calls, 2)
+  // Load older: 90 of the session's calls (its subagents' too) are loaded under its filter
+  const loaded = Array.from({ length: 90 }, (_, i) => line(T - 10 - i, i % 3 ? 'dsh_10686abd' : 'dsh_10686abd_agent_s2', i % 2 ? ['workspace', 'status', 's:w'] : ['branch', 'fork', 'a/b', `b${i}`]))
+  const rail = view.railWith(before, loaded, 'dsh_10686abd')
+  const chosen = rail.find((e) => e.root === 'dsh_10686abd')
+  assert.equal(chosen.calls, 90, 'the rail says what the table holds')
+  assert.equal(chosen.writes, 45)
+  assert.equal(rail.find((e) => e.root === 'claude_code_x').calls, 1, 'other callers keep their counts')
+  // nothing loaded for it (yet): 0, still listed
+  assert.equal(view.railWith(before, [], 'dsh_10686abd').find((e) => e.root === 'dsh_10686abd').calls, 0)
+})
