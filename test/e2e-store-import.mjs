@@ -110,7 +110,7 @@ try {
     }
     throw new Error('timed out: the session binds the project')
   })()
-  assert.equal(bound.writes >= 1, true, 'the write counts')
+  assert.equal(bound.state, 'bound', 'the row is bound to the live project')
 
   step('A: its receipts carry tool provenance, caller, tag and the version created')
   const invocations = await receiptsOf(A, sid)

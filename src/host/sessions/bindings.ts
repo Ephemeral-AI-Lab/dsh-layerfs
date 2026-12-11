@@ -151,7 +151,7 @@ export class BindingTable {
    * created); a row of unknown creation time takes a known one; a new creation
    * time is a new row. A removed row is never reused.
    */
-  upsert(session: string, project: string, created: string | null, options: { branch?: string, at: string }): Upserted {
+  upsert(session: string, project: string, created: string | null, options: { branch?: string, at: string, keepLast?: boolean }): Upserted {
     const rows = this.rows() as BindingRow[]
     const mine = rows.filter((r) => r.session === session && r.project === project && !r.removed)
     const row = created !== null
@@ -167,7 +167,7 @@ export class BindingTable {
     if (options.branch && row.branch !== options.branch) { row.branch = options.branch; save = true }
     let moved = false
     const was = time(row.last), now = time(options.at)
-    if (now > was) {
+    if (!options.keepLast && now > was) {
       row.last = options.at
       moved = true
       if (now - was >= LAST_SAVE_MS) save = true

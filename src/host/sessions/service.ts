@@ -875,11 +875,15 @@ export class LayerfsSessions extends Service {
     return [...out]
   }
 
-  /** A Branch the host made for a session (a restore, a branched fork) becomes its row's Branch. */
+  /**
+   * A Branch the host made for a session (a restore, a branched fork) becomes its row's Branch.
+   * It is not the session's call, so an existing row keeps its `last` (LayerFS stamps calls to
+   * the second; a host stamp in milliseconds would sort ahead of a call made in the same second).
+   */
   private async addBranch(root: string, project: string, created: string | null, branch: string): Promise<void> {
     await this.ready()
     await this.lane(`projects:${root}`, async () => {
-      if (this.table.upsert(root, project, created, { branch, at: new Date().toISOString() }) !== 'none') this.projectsChanged(root)
+      if (this.table.upsert(root, project, created, { branch, at: new Date().toISOString(), keepLast: true }) !== 'none') this.projectsChanged(root)
     })
   }
 
