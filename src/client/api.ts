@@ -621,6 +621,7 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
   // DSH session with a draft naming the project. The person's current
   // workspace, else the Scratch workspace (the host's `sessions.prepareScratch`,
   // which makes it once); if neither answers, DSH picks its own (current, then recent).
+  let lastStarted: string | undefined
   const newSession = async (prompt: string): Promise<void> => {
     if (!nav.startSession) throw new HostError('no-workspace-ui', 'DSH\'s workspace navigation is not available', 0)
     let target = currentWorkspaceId()
@@ -631,7 +632,12 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
           return undefined
         })
     }
-    nav.startSession(target, { prompt, whenDraftExists: 'append' })
+    // The same project's New session again on the same workspace: its blank already
+    // holds the prompt, so keep it (appending would write it twice); text the person
+    // typed stays either way.
+    const key = `${target ?? ''}\n${prompt}`
+    nav.startSession(target, { prompt, whenDraftExists: key === lastStarted ? 'keep' : 'append' })
+    lastStarted = key
   }
 
   return {

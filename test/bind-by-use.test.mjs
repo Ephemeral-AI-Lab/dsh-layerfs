@@ -466,11 +466,15 @@ test('an earlier build\'s project session gets its row on its newest dsh Branch;
 test('migration: every earlier projects.json becomes rows (same project, name reused, gone; mentions dropped), then the files go; idempotent', async () => {
   const state = S.initialState()
   state.sessions.legacy = { sessionId: 'legacy', kind: 'project', project: 'st/app', anchor: '/a', scratch: '/s', branch: S.branchOf('legacy'), state: 'closed', createdAt: Date.parse('2026-12-05T00:00:00Z'), updatedAt: Date.parse('2026-12-05T01:00:00Z') }
-  const lfs = projectsLfs({ 'st/app': '2026-12-01T00:00:00.000Z', 'st/reused': '2026-12-10T00:00:00.000Z', 'down/x': undefined })
+  const lfs = projectsLfs({ 'st/app': '2026-12-01T00:00:00.000Z', 'st/reused': '2026-12-10T00:00:00.000Z', 'st/restamped': '2026-12-10T00:00:00.000Z', 'st/quiet': '2026-12-10T00:00:00.000Z', 'down/x': undefined })
   delete lfs.projects['down/x']
   lfs.store.list = async () => ({ items: [{ store: 'st', state: 'ready' }, { store: 'down', state: 'broken', reason: 'unreachable' }] })
   const forked = []
-  lfs.branch = { fork: async (project, branch) => { forked.push([project, branch]); return { commit: hex('a') } } }
+  const there = new Set(['st/restamped keep'])
+  lfs.branch = {
+    fork: async (project, branch) => { forked.push([project, branch]); return { commit: hex('a') } },
+    get: async (project, branch) => { if (there.has(`${project} ${branch}`)) return { branch, commit: hex('b') }; throw Object.assign(new Error(`no Branch ${branch}`), { code: 'NotFound' }) },
+  }
   const f = await fixture({ state, lfs })
   try {
     const old = (id, record) => {
@@ -486,6 +490,10 @@ test('migration: every earlier projects.json becomes rows (same project, name re
         entry('st/gone', '2026-12-03T00:00:00.000Z'),
         entry('down/x', '2026-12-03T00:00:00.000Z'),
         entry('st/said', '2026-12-03T00:00:00.000Z', { mentioned: true, first: null }),
+        // created after first use, but the session's Branch is there: LayerFS restamped the time
+        entry('st/restamped', '2026-12-03T00:00:00.000Z', { branches: ['keep'] }),
+        // created after first use, nothing to look for: kept bound
+        entry('st/quiet', '2026-12-03T00:00:00.000Z'),
       ],
       workspaces: { 'box:w': { project: 'st/app', branch: 'dsh.s1' } },
     })
@@ -496,8 +504,10 @@ test('migration: every earlier projects.json becomes rows (same project, name re
       ['down/x', null, null, null],
       ['st/app', '2026-12-01T00:00:00.000Z', 'dsh.s1.r1', null],
       ['st/gone', null, null, 'gone'],
+      ['st/quiet', '2026-12-10T00:00:00.000Z', null, null],
+      ['st/restamped', '2026-12-10T00:00:00.000Z', 'keep', null],
       ['st/reused', null, 'feat', 'renamed'],
-    ], 'created before first use: the same project; created after: the name was reused; not listed: gone; a Store down: unknown; a mention: no row')
+    ], 'created before first use: the same project; created after with its Branch missing: the name was reused; created after with its Branch there, or nothing to look for: the same project (LayerFS restamps); not listed: gone; a Store down: unknown; a mention: no row')
     assert.equal(f.s.table.of('s1').find((r) => r.project === 'st/app').last, '2026-12-09T00:00:00.000Z', 'the latest call time is kept')
     assert.deepEqual(rows('s2'), [['st/app', '2026-12-01T00:00:00.000Z', null, null]])
     assert.deepEqual(rows('legacy'), [['st/app', '2026-12-01T00:00:00.000Z', S.branchOf('legacy'), null]], 'a legacy project session gets its row')

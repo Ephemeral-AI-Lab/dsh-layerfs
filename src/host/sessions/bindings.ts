@@ -134,6 +134,20 @@ export class BindingTable {
   /** The root sessions with a row. */
   sessions(): string[] { return [...new Set(this.rows().map((r) => r.session))] }
 
+  /** Rows a migration marked removed that are the same project after all: no longer removed, with its creation time. */
+  confirm(found: readonly { row: BindingRow, created: string | null }[]): void {
+    const mine = this.rows() as BindingRow[]
+    let changed = false
+    for (const { row, created } of found) {
+      const r = mine.find((x) => x === row) ?? mine.find((x) => x.session === row.session && x.project === row.project && x.removed === row.removed)
+      if (!r || !r.removed) continue
+      delete r.removed
+      r.created = created
+      changed = true
+    }
+    if (changed) this.save()
+  }
+
   save(): void {
     if (!this.path) return
     const file: BindingsFile = { version: 1, rows: [...this.rows()] }

@@ -429,9 +429,12 @@ export class LayerfsSessions extends Service {
         const created = live.projects.get(f.project) ?? null
         // the project was there when the session first used it (a minute's clock difference allowed): the same project
         if (!created || !f.first || Date.parse(created) <= f.first + MIGRATION_SKEW_MS) return { ...base, created }
+        // created later: renamed for now; repairRenamed keeps it removed only when the session's work is missing
         return { ...base, created: null, removed: 'renamed' }
       }))
+      await this.repairRenamed()
     }
+    if (!fresh.length) await this.repairRenamed()
     if (Object.keys(forks).length || Object.keys(mounts).length) {
       this.state.update((s) => { s.forks = { ...forks, ...(s.forks ?? {}) }; s.mounts = { ...mounts, ...(s.mounts ?? {}) } })
     }
@@ -439,6 +442,43 @@ export class LayerfsSessions extends Service {
     if (rows || files.length) this.ctx.logger('layerfs').info('bindings: %d rows from %d projects records and legacy sessions', rows, files.length)
     for (const session of new Set(fresh.map((f) => f.session))) this.projectsChanged(session)
     return { rows, files: files.length }
+  }
+
+  /**
+   * Rows the migration marked `renamed` stay removed only with evidence of another
+   * project: the session's Branch (its row's, or an earlier build's `dsh.<id>` /
+   * `dsh.session.<id>`) is missing from the project of that name now. LayerFS
+   * restamps creation times (a Store upgrade gave many projects one second), so a
+   * later creation time alone is no proof; a row with nothing to look for is kept
+   * bound (a false "bound" lists it on the project page, a false "removed" hides its
+   * work and refuses its restore). Idempotent; runs with every migration.
+   */
+  private async repairRenamed(): Promise<number> {
+    const suspects = this.table.rows().filter((r) => r.removed === 'renamed')
+    if (!suspects.length) return 0
+    const live = await this.live()
+    if (!live) return 0
+    const repaired: { row: BindingRow, created: string | null }[] = []
+    for (const row of suspects) {
+      const created = live.projects.get(row.project)
+      if (created === undefined) continue
+      const hex = row.session.replace(/^session-/, '').replace(/-/g, '')
+      const names = [...new Set([row.branch, `dsh.${hex}`, `dsh.session.${hex}`].filter((b): b is string => !!b))]
+      let found: boolean | null = null
+      for (const name of names) {
+        try { await this.lfs.branch.get(row.project, name); found = true; break } catch (error: any) {
+          if (error?.code !== 'NotFound') { found = null; break }
+          if (name === row.branch) found = false
+        }
+      }
+      if (found === false) continue
+      repaired.push({ row, created: created ?? null })
+    }
+    if (!repaired.length) return 0
+    this.table.confirm(repaired)
+    this.ctx.logger('layerfs').info('bindings: %d rows marked renamed are the same project (their work is there)', repaired.length)
+    for (const session of new Set(repaired.map((r) => r.row.session))) this.projectsChanged(session)
+    return repaired.length
   }
 
   /** What an earlier build's project session names: its project, session Branch, first use and latest activity. */

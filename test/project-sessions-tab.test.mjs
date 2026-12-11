@@ -208,7 +208,7 @@ test('New session uses DSH\'s public UiWorkspace.startSession with the draft; th
   assert.match(api, /newSession\(prompt: string\): Promise<void>/)
   assert.match(api, /let target = currentWorkspaceId\(\)/)
   assert.match(api, /op<\{ workspaceId\?: string \}>\('sessions\.prepareScratch', \{ navigate: false \}\)/)
-  assert.match(api, /nav\.startSession\(target, \{ prompt, whenDraftExists: 'append' \}\)/)
+  assert.match(api, /nav\.startSession\(target, \{ prompt, whenDraftExists: key === lastStarted \? 'keep' : 'append' \}\)/, 'appends to a draft, but the same project again on the same workspace keeps it (no second copy)')
   const index = src('src/client/index.tsx')
   assert.match(index, /ui\.startSession\(workspaceId, options\)/)
   assert.match(index, /s\?\.running === true/)
