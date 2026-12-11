@@ -25,8 +25,7 @@ import { CallDetail } from './CallDetail.tsx'
 import { argsOf, DEFAULT_FILTERS, emptyAction, listState, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
 import { shortId } from '../files/format.ts'
-import { clockTime, dateTime } from '../ui/locale-sync.ts'
-import { absoluteTime, commandParts, duration, kindWords } from './format.ts'
+import { absoluteTime, commandParts, duration, kindWords, rowTime } from './format.ts'
 import type { LogsT } from './locale.ts'
 import { openLogs, onLogsRequest, peekLogsRequest, takeLogsRequest, type LogsRequest } from './request.ts'
 import { familiesOf, isBackground, railOf, railWith, rootOfFilter, whoOf, type CallerEntry, type FamilyCount } from './view.ts'
@@ -495,16 +494,6 @@ function TagChip({ t, tag, onClear }: { t: LogsT, tag: string, onClear: () => vo
   )
 }
 
-function when(at: number, now: number, t: LogsT): string {
-  const s = Math.max(0, Math.round((now - at) / 1000))
-  if (s < 45) return t('justNow')
-  if (s < 3600) return t('minutesAgo', { n: Math.max(1, Math.round(s / 60)) })
-  if (s < 6 * 3600) return t('hoursAgo', { n: Math.round(s / 3600) })
-  const date = new Date(at)
-  const today = new Date(now).toDateString() === date.toDateString()
-  return today ? clockTime(date, { timeStyle: 'short' }) : dateTime(date, { dateStyle: 'medium', timeStyle: 'short' })
-}
-
 /** Clicks on the row's own controls, or ending a text selection, do not open the detail. */
 function opensDetail(e: MouseEvent<HTMLTableRowElement>): boolean {
   if ((e.target as HTMLElement).closest('button, a, input, [role=tooltip]')) return false
@@ -548,7 +537,7 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
       onBlur={(e) => { if (e.target === e.currentTarget) setFocused(false) }}>
       <td role="cell">
         <Tooltip label={absoluteTime(line.at)} side="top" portal delayMs={400}>
-          <span className={css.time}>{when(line.at, now, t)}</span>
+          <span className={css.time}>{rowTime(line.at, now, t)}</span>
         </Tooltip>
       </td>
       <td role="cell" className={clsx(css.muted, css.wClient)}>{line.client}</td>

@@ -122,7 +122,7 @@
 }
 
 /* Fixed content widths (plus 24px padding); the command takes the rest. */
-.wTime { width: 72px; }
+.wTime { width: 112px; }
 .wClient { width: 60px; }
 .wOutcome { width: 88px; }
 .wMs { width: 64px; }

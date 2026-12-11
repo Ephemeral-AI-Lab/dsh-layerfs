@@ -4,7 +4,7 @@
  */
 import { shellCommand } from '../../shared/logs.ts'
 import type { LogsT } from './locale.ts'
-import { dateTime } from '../ui/locale-sync.ts'
+import { clockTime, dateOnly, dateTime } from '../ui/locale-sync.ts'
 
 const KIND_WORDS: Record<string, string> = { committed: 'kindCommitted', uptodate: 'kindUpToDate', unchanged: 'kindUpToDate', forked: 'kindForked', merged: 'kindMerged', added: 'kindAdded' }
 
@@ -22,6 +22,22 @@ export function duration(ms: number, t: LogsT): string {
   if (ms < 60_000) return t('durS', { n: Math.round(ms / 1000) })
   const s = Math.round(ms / 1000)
   return t('durMin', { m: Math.floor(s / 60), s: s % 60 })
+}
+
+/**
+ * A row's time, short enough for the Time column: "just now", "5 min ago",
+ * "2 hr ago", today's clock time, an earlier day of this year without its year
+ * ("Dec 10, 4:45 AM"), an older one as its date ("Dec 10, 2025"). The full time is the tip.
+ */
+export function rowTime(at: number, now: number, t: LogsT): string {
+  const s = Math.max(0, Math.round((now - at) / 1000))
+  if (s < 45) return t('justNow')
+  if (s < 3600) return t('minutesAgo', { n: Math.max(1, Math.round(s / 60)) })
+  if (s < 6 * 3600) return t('hoursAgo', { n: Math.round(s / 3600) })
+  const date = new Date(at), today = new Date(now)
+  if (today.toDateString() === date.toDateString()) return clockTime(date, { timeStyle: 'short' })
+  if (today.getFullYear() === date.getFullYear()) return dateTime(date, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return dateOnly(date, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 /** Local date and time with milliseconds (`Nov 12, 2026, 14:03:07.412`). */
