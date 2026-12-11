@@ -149,8 +149,8 @@ function Flow({ t, totals }: { t: StorageT, totals: NonNullable<ProjectStorageVi
     { label: t('psStagePacked'), value: totals.stored },
   ]
   return (
+    // untitled (owner 2026-12-11): the stage labels say what it is; the title stays the funnel's accessible name
     <section className={css.panel} aria-label={t('psFlowTitle')}>
-      <div className={css.panelHead}><h3>{t('psFlowTitle')}</h3></div>
       <StagedStorageFlow stages={stages} label={t('psFlowTitle')}
         steps={[ratioStep(t, totals.commitLogical, totals.canonical, t('dedupeLabel'), t('dedupeNone')), ratioStep(t, totals.canonical, totals.stored, t('compressionLabel'))]} />
     </section>

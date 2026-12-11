@@ -324,7 +324,7 @@ export default [
     file: 'project-stats',
     run: async (page, h) => {
       await openTab(page, h, 'Stats')
-      await h.see('From this project’s snapshots to packed bytes', 30000)
+      await h.see('Saved snapshots', 30000)
       await page.getByText(/Counted from each save’s own counters/).waitFor({ timeout: 30000 })
       await h.wait(2500)
     },

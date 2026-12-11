@@ -191,8 +191,8 @@ unmounted theirs.
 ![The Stats tab](img/conversation-stats.png)
 
 The project's storage, the same panel as the [project page's Stats tab](project.md#stats),
-without its header: **From this project’s snapshots to packed bytes** (saved snapshots → new
-unique → packed, with dedupe and compression ratios), **Share of *store*’s packed data** (with
+without its header: the untitled funnel **Saved snapshots** → **New unique** → **Packed**
+(with dedupe and compression ratios), **Share of *store*’s packed data** (with
 **View Store usage**, which opens the Store page), **main, latest**, **Saves**, **Imported by
 Init**, **Publications to main**, **Packed bytes over history** and **What each save added**.
 It reads again when the session saves a checkpoint.

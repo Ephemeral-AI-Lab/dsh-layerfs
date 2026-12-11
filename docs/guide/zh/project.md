@@ -1,4 +1,4 @@
-<!-- source: 207b277bc844 -->
+<!-- source: 91eef45ad94c -->
 # 项目
 
 > **位置：** `LayerFS › 主页 › Store › <store> › <project>` · **打开方式：** 主页 › 项目或某个 Store 的项目标签页中的项目名、跳转到、Store 卡片 · **源码：** 见文末
@@ -177,7 +177,7 @@ to see this project’s calls here.）
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| **从此项目的快照到打包字节**（From this project’s snapshots to packed bytes） | **已保存快照**（Saved snapshots，每次保存的完整树，未处理）→ **新增唯一内容**（New unique，首次在这里写入的内容）→ **打包后**（Packed，含元数据包），以及两者之间的 **去重**（dedupe）和 **压缩**（compression）比例 | — | （由下面的计数得出） | 没有任何去重时显示 **没有重复内容**（no repeated content） |
+| 漏斗（无标题） | **已保存快照**（Saved snapshots，每次保存的完整树，未处理）→ **新增唯一内容**（New unique，首次在这里写入的内容）→ **打包后**（Packed，含元数据包），以及两者之间的 **去重**（dedupe）和 **压缩**（compression）比例 | — | （由下面的计数得出） | 没有任何去重时显示 **没有重复内容**（no repeated content） |
 | **在 `<store>` 打包数据中的占比**（Share of `<store>`’s packed data） | Store 的打包总量、一条表示这个项目占比的横条，然后是 **`<project>` 的保存 `<bytes>` · `<pct>`%**（`<project>`’s saves `<bytes>` · `<pct>`%）和其余部分（**`<project>` 的 Init 和发布、另 `<n>` 个项目 `<bytes>`**（`<project>`’s Init and publications, `<n>` other projects `<bytes>`）） | **查看 Store 用量**（View Store usage）→ Store 页的用量标签页 | 带统计的 `store get` (读取) | **无法获取该 Store 的总量。**（The Store’s totals are unavailable.） |
 | 事实 | **main 最新**（main, latest，字节；提示：文件和目录数）、**保存**（Saves，提示：合并次数、有保存的分支数）、**Init 导入**（Imported by Init，原始大小）、**发布到 main**（Publications to main，提示：原始字节数） | — | `project stats` (读取) | **无法读取 main 的文件树**（main’s tree could not be read） |
 | **打包字节随历史增长**（Packed bytes over history） | 一条从 **首次保存**（first save）到现在的折线，**`<n>` 次保存后 `<bytes>`**（`<bytes>` after `<n>` saves） | — | — | **此项目的分支上还没有保存。**（No saves on this project’s branches yet.） |
