@@ -152,6 +152,11 @@ test('session.projects: newest call first; the Branch the session last wrote; he
     // the commit names only the Workspace: its Branch is the mount's
     await f.s.noteCall(receipt(['workspace', 'commit', 'box:w'], { project: 'st/a', workspace: 'box:w' }))
     assert.deepEqual((await f.s.projectsView('root')).projects.map((p) => [p.project, p.branch]), [['st/a', 'other'], ['st/b', 'main']])
+    // LayerFS's log line names no project for a Workspace call: the mount's project is the one
+    f.s.turnWrites.delete('root')
+    await f.s.noteCall(receipt(['workspace', 'commit', 'box:w', '--message', 'm'], { project: '', workspace: 'box:w' }))
+    assert.deepEqual([...(f.s.turnWrites.get('root')?.values() ?? [])].map((w) => [w.project, w.branch]), [['st/a', 'other']], 'the commit is a turn write on the mounted Branch (its checkpoint entry)')
+    assert.equal(S.B.boundProject({ origin: 'tool', outcome: 'success', project: '', workspace: 'box:w' }), undefined, 'no mount known: nothing')
     await f.s.noteCall(receipt(['file', 'edit', 'st/b', 'task1', '/a']))
     const view = await f.s.projectsView('root')
     assert.deepEqual(view.projects.map((p) => [p.project, p.branch, p.state]), [['st/b', 'task1', 'bound'], ['st/a', 'other', 'bound']])

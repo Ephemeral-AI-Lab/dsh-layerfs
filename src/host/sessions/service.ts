@@ -542,7 +542,7 @@ export class LayerfsSessions extends Service {
     const operation = typeof receipt.operation === 'string' ? receipt.operation : ''
     // a project made, removed or renamed (or a Store removed) changes what a name names: list again
     if (IDENTITY_CALLS.test(operation) && receipt.outcome !== 'refusal') this.records.catalog?.forgetLive()
-    const project = boundProject(receipt)
+    const project = boundProject(receipt, this.mounts())
     if (!project) return
     const root = this.rootOf(sessionId)
     const id = typeof receipt.id === 'string' ? receipt.id : undefined
@@ -1070,7 +1070,7 @@ export class LayerfsSessions extends Service {
         const sidecar = await this.records.readSidecar(id, { cached: true }).catch(() => undefined)
         if (Array.isArray(sidecar?.invocations)) receipts.push(...sidecar.invocations)
       }
-      if (receipts.length) used = new Set(receipts.filter((r) => typeof r.at !== 'number' || r.at <= until).map(boundProject).filter((p): p is string => !!p))
+      if (receipts.length) used = new Set(receipts.filter((r) => typeof r.at !== 'number' || r.at <= until).map((r) => boundProject(r, this.mounts())).filter((p): p is string => !!p))
     }
     if (this.state.read().forks?.[child] !== parent) this.state.update((s) => { (s.forks ??= {})[child] ??= parent })
     await this.lane(`projects:${child}`, async () => {

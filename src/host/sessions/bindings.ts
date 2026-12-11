@@ -276,12 +276,17 @@ export function agentReceipt(r: ReceiptLike): boolean {
   return !tag || !tag.startsWith('host.')
 }
 
-/** The project a receipt binds: an agent's call that named one and completed (`success` or `unknown`). */
-export function boundProject(r: ReceiptLike): string | undefined {
+/** The project a receipt binds: an agent's call that named one, or ran in a Workspace it mounted, and completed (`success` or `unknown`). */
+export function boundProject(r: ReceiptLike, workspaces: Mounts = {}): string | undefined {
   if (!agentReceipt(r)) return undefined
   if (r.outcome !== 'success' && r.outcome !== 'unknown') return undefined
   const project = text(r.project)
-  return isProjectName(project) ? project : undefined
+  if (isProjectName(project)) return project
+  // `workspace exec`/`commit`/... name only the Workspace: LayerFS's log line has no
+  // project for them, so the project is the one the session mounted there.
+  const handle = text(r.workspace)
+  const mounted = handle ? workspaces[handle]?.project : undefined
+  return isProjectName(mounted) ? mounted : undefined
 }
 
 /** The Workspace handle a `workspace mount` made (`<sandbox>:<name>`, `host:<name>`), when the call shows it. */

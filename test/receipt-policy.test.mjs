@@ -231,3 +231,22 @@ test('the trajectory shows one observation row, identical in whole and first-pag
   // No counter: no row (a write-only session).
   assert.ok(!P.buildTrajectory({ ...input, receipts: undefined }).turns.some((turn) => turn.records.some((record) => record.kind === 'observation')))
 })
+
+test('a turn that saved several Branches carries every entry to the trajectory (Fork and Restore per entry); one Branch carries none', () => {
+  const events = [
+    { type: 'turn/start', seq: 1, time: 10, data: { turn: 1 } },
+    { type: 'user/message', seq: 2, time: 11, data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] } },
+    { type: 'turn/end', seq: 3, time: 12, data: { turn: 1 } },
+  ]
+  const head = (c) => c.repeat(64)
+  const checkpoints = [
+    { kind: 'turn', turn: 1, commit: head('a'), branch: 'task', changed: 2, message: 't1', at: 12, endSeq: 3,
+      entries: [{ project: 'st/a', branch: 'task', head: head('a'), changed: 1 }, { project: 'st/b', branch: 'task', head: head('b'), changed: 1 }] },
+    { kind: 'turn', turn: 1, commit: head('c'), branch: 'task', changed: 1, message: 't1b', at: 13, endSeq: 3,
+      entries: [{ project: 'st/a', branch: 'task', head: head('c'), changed: 1 }] },
+  ]
+  const answer = P.buildTrajectory({ sessionId: 's', project: null, branch: 'task', events, invocations: [], checkpoints })
+  const [two, one] = answer.turns.flatMap((turn) => turn.checkpoints)
+  assert.deepEqual(two.entries, [{ project: 'st/a', branch: 'task', head: head('a') }, { project: 'st/b', branch: 'task', head: head('b') }])
+  assert.equal(one.entries, undefined, 'one saved Branch is the checkpoint itself')
+})

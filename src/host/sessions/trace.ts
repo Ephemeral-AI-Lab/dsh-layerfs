@@ -475,6 +475,14 @@ const word = (value: unknown): string | undefined => {
   return w && !w.startsWith('<') && !w.startsWith('-') ? w : undefined
 }
 
+/** A checkpoint's saved Branches for the inspector: only when there are several (one is the checkpoint itself). */
+function entriesOf(raw: unknown): { entries?: { project: string, branch: string, head: string }[] } {
+  if (!Array.isArray(raw)) return {}
+  const entries = raw.flatMap((e: any) => (e && typeof e.project === 'string' && typeof e.branch === 'string' && typeof e.head === 'string' && e.head
+    ? [{ project: e.project, branch: e.branch, head: e.head }] : []))
+  return entries.length > 1 ? { entries } : {}
+}
+
 /**
  * The Branch to open a version on. Receipts written before versions carried a
  * Branch are read through their call: `file.*` name it, `branch merge|fork`
@@ -896,6 +904,7 @@ export function buildTrajectory(input: TrajectoryInput, scope: TrajectoryBuildSc
       ...(c.error && text(c.error.code) ? { error: { code: c.error.code, message: String(c.error.message ?? '') } } : {}),
       ...(text(c.inherited) ? { inherited: c.inherited } : {}),
       ...(Number.isInteger(c.endSeq) ? { ended: true } : {}),
+      ...entriesOf(c.entries),
     }
     turn(c.turn).checkpoints.push(checkpoint)
     allCheckpointModels.push({ checkpoint, turn: c.turn })
