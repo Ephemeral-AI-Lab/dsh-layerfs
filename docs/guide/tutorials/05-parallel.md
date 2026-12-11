@@ -126,8 +126,7 @@ several Branches has a pair for each):
   Press **Restore files**. LayerFS forks a new Branch `<branch>.r<n>` at that checkpoint and
   the session's next turns work from those files; the agent is told the new Branch's name.
   The conversation keeps every turn. The original Branch never moves, so files from later
-  turns stay there. The inspector then says **Files restored to turn 2.** (The dialog's own
-  text in this build still mentions a **Saved before restore** checkpoint; none is made.)
+  turns stay there. The inspector then says **Files restored to turn 2.**
 
 ## 3. Two Workspaces side by side
 
