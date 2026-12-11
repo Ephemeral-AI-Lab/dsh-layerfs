@@ -1,13 +1,15 @@
 # dsh-layerfs — agent notes
 
-LayerFS Connect's Machines, Storage and explicit project-owned sessions
-(`sessions.choose` / `state.pending`): project files live in LayerFS, and the
-selected local folder is scratch. Normal sessions belong to DSH workspaces.
-Project conversations keep their logs in DSH's own session store (stock persistence) with
+LayerFS Connect's Machines and Storage, and ordinary DSH sessions that bind the
+LayerFS projects their own calls use (0..n, `docs/specs/sessions-bind-by-use.md`):
+every session belongs to a DSH workspace and keeps DSH's own tools; project files
+live in LayerFS and are reached through `$DSH_LAYERFS_CLI`. The plugin ships no
+preset and no skill: agents read LayerFS's own `develop-in-layerfs`.
+Conversations keep their logs in DSH's own session store (stock persistence) with
 additive records under `<state>/sessions/<id>/` (the DSH x LayerFS home, default `~/.layerfs/dsh`;
 dev must override; `docs/specs/stock-session-logs.md`), the LayerFS session store
 and trajectory checkpoints, as a DeepSeek Harness (DSH) cordis plugin bundle.
-Current specs: `docs/specs/project-sessions.md`, `docs/specs/layerfs-folder.md` for
+Current specs: `docs/specs/sessions-bind-by-use.md`, `docs/specs/project-sessions.md` (receipts, tags, callers, storage; its ownership sections are superseded), `docs/specs/layerfs-folder.md` for
 where things live (the LayerFS folder `~/.layerfs`, LayerFS's root `LAYERFS_ROOT`: the LayerFS
 home found in it (`~/.layerfs` while it holds `layerfs.json`, else `~/.layerfs/home`), which
 holds LayerFS's records and secrets (builds live beside their CLI, not in the home), and `~/.layerfs/dsh`, this plugin's state; DSH_HOME
@@ -111,10 +113,12 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   - `service.ts` `ctx.layerfs` (pinned CLI/daemon, the LayerFS folder and home, events, JSON state)
   - `layerfs/cli.ts` pinned-CLI SDK (`ctx.layerfs.lfs.<family>.<call>(...)`), port of Connect `host/cli`
   - `routes/` Connect's host HTTP API served as op `http` `{method,path,body}` -> `{status,body}`
-  - `sessions/` session binding (`placeOf`: existing binding, pending placement,
-    durable persistence owner, subagent context, or a plain folder session; never a folder path),
-    the Scratch folder `<state>/scratch` with a `<session>/` scratch folder per project session, checkpoints,
-    LayerFS session store (mirror, discover, import, sync)
+  - `sessions/` binding by use (`bindings.ts`: a traced agent call that names `<store>/<project>`
+    and ends `success`/`unknown` binds it to the root session, with the Branches it wrote;
+    `projects.json` per root, rebuildable from receipts and the call log; mentions;
+    `session.projects`), per-Branch checkpoints (`entries`), the legacy migration (old project
+    sessions bind their `dsh.<id>` Branches; `unhide()` lists them in DSH's workspaces again),
+    the `layerfs:cli` system-prompt note, LayerFS session store (mirror, discover, import, sync)
   - `sessions/record-store.ts` the `layerfsRecords` service: owners and deletion records in
     `<state>/sessions/index.json`, the project catalog, and `binding.json` (with the one
     checkpoint list) + `calls.jsonl` in `<state>/sessions/<id>/`; reached through `SessionRecords`
@@ -189,9 +193,12 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   [recursive development skill](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/SKILL.md), [node.md](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/recursive_development/references/postgresql/node.md)):
   this repository is one LayerFS project with `node_modules` and `lib/`
   committed and `/.lww` = `%include .gitignore` (`.lww` listed in the clone's
-  `.git/info/exclude`). Install, build and test only on a macOS host mount:
-  esbuild's binary is platform-specific, so a `node_modules` from a Linux
-  Sandbox breaks on macOS and the reverse. Point `DSH_LAYERFS_CLI` at the
+  `.git/info/exclude`). Follow `develop-in-layerfs`'s rule 8 (owner, 2026-12-11):
+  read and edit with `layerfs file` calls and run commands with `workspace exec`
+  in a Docker Sandbox; a host mount only for git, the pull request, or a check
+  that needs macOS (esbuild's binary is platform-specific, so a `node_modules`
+  installed in a Linux Sandbox does not run on macOS and the reverse: keep the
+  macOS install for those checks). Point `DSH_LAYERFS_CLI` at the
   `bin/layerfs` of the LayerFS task Branch's build folder, with a private
   `DSH_LAYERFS_DEV_DIR` and port as for any side server.
 - A git worktree of this repo needs its own `node_modules` (`cp -cR ../dsh-layerfs/node_modules .`
