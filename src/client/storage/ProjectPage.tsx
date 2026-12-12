@@ -7,11 +7,13 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, IconRefreshOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconDownloadOutlineRegular, IconRefreshOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory } from '../files/ProjectHistory.tsx'
+import { ExportDialog } from '../exports/ExportDialog.tsx'
+import type { ExportTarget } from '../exports/model.ts'
 import { bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { useQuery } from '../files/use-query.ts'
@@ -78,6 +80,8 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
   useHostEvents(api, [LAYERFS_CHANGED], (event) => { if (wroteHistory(event, { store: project.slice(0, project.indexOf('/')), project })) setChanges((n) => n + 1) })
   const tick = localTick + refreshKey
   const [open, setOpen] = useState<{ branch?: string, pin?: string, path?: string, n: number }>({ n: 0 })
+  // the Export dialog: the whole project (from ⋯) or one folder or file at a version (from Files)
+  const [exporting, setExporting] = useState<ExportTarget | 'whole' | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
   useTabEnter(panelRef, tab)
   // The Files and History panes fill the room the page leaves: the chrome above
@@ -149,14 +153,20 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
             <Tooltip label={t('refreshProject')} side="bottom" portal delayMs={500}>
               <Button variant="ghost" size="sm" className={css.paneIconButton} aria-label={t('refreshProject')} title={t('refreshProject')} icon={<IconRefreshOutlineRegular size={14} />} onClick={() => setTick((n) => n + 1)} />
             </Tooltip>
-            <MoreMenu label={t('projectActions', { name })}>{(close) => <MenuItemButton danger onSelect={() => { close(); remove() }}>{t('removeProject')}</MenuItemButton>}</MoreMenu>
+            <MoreMenu label={t('projectActions', { name })}>{(close) => (
+              <>
+                <MenuItemButton icon={<IconDownloadOutlineRegular size={14} />} onSelect={() => { close(); setExporting('whole') }}>{tt('export_menu')}</MenuItemButton>
+                <MenuItemButton danger onSelect={() => { close(); remove() }}>{t('removeProject')}</MenuItemButton>
+              </>
+            )}</MoreMenu>
           </>
         )} />
       <div ref={panelRef} role="tabpanel" id={`${ids}-${tab}-panel`} aria-labelledby={`${ids}-${tab}`} className={clsx(css.tabPanel, (tab === 'files' || tab === 'history') && css.fillPanel)}>
         {(tab === 'files' || tab === 'history') && store?.state === 'broken' ? (
           <StoreBroken s={store} t={t} />
         ) : tab === 'files' ? (
-          <ProjectFiles key={`${open.n}`} api={api} project={project} t={tt} tick={tick} initialBranch={open.branch} initialPin={open.pin} initialPath={open.path} />
+          <ProjectFiles key={`${open.n}`} api={api} project={project} t={tt} tick={tick} initialBranch={open.branch} initialPin={open.pin} initialPath={open.path}
+            onExport={setExporting} />
         ) : tab === 'history' ? (
           <ProjectHistory api={api} project={project} t={tt} tick={tick}
             onOpenFile={(branch, path, pin) => { setOpen((o) => ({ branch, path, pin, n: o.n + 1 })); setTab('files') }} />
@@ -168,6 +178,8 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
           <ProjectStorage key={project} api={api} t={t} project={project} tick={tick} onOpenStore={onOpenStore} />
         )}
       </div>
+      {/* Export: the whole project from ⋯, or one folder or file from Files at the version it shows */}
+      {exporting ? <ExportDialog api={api} t={tt} project={project} initial={exporting === 'whole' ? undefined : exporting} onClose={() => setExporting(null)} /> : null}
     </div>
     </AuthorNames>
   )

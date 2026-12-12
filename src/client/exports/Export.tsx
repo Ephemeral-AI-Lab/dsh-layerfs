@@ -22,7 +22,7 @@ import { bytes, shortId } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import type { LayerfsApi } from '../api.ts'
 import {
-  dismissExport, lastFolder, percentOf, revealExport, running, startExport, stopExport, stoppable, suggestedName, useExport, useExports,
+  dismissExport, exportLabel, lastFolder, percentOf, revealExport, running, startExport, stopExport, stoppable, suggestedName, useExport, useExports,
   type ProjectExport,
 } from './model.ts'
 import css from './Export.module.css'
@@ -123,7 +123,7 @@ export function ExportProgress({ api, job, t, onAgain, onChangeFolder, onClose }
         <div className={css.outcome}>
           <IconCheckCircleFillRegular size={16} className={css.ok} />
           <span className={css.cardBody}>
-            <span>{t('export_done', { files: (job.files ?? 0).toLocaleString(), size: bytes(job.total) })}</span>
+            <span>{job.files === 1 ? t('export_doneOne', { size: bytes(job.total) }) : t('export_done', { files: (job.files ?? 0).toLocaleString(), size: bytes(job.total) })}</span>
             <span className={css.mono} title={job.destination}>{job.destination}</span>
           </span>
         </div>
@@ -289,7 +289,7 @@ export function ExportCell({ api, t, project, children }: { api: LayerfsApi, t: 
         <span className={css.cellBar}><Bar job={job} /></span>
         <span className={css.num}>{job.phase === 'export' && percent !== null ? `${percent}%` : job.phase === 'finalize' ? t('export_finalizeShort') : job.phase === 'stopping' ? t('export_stoppingShort') : '…'}</span>
         <button type="button" className={css.iconButton} data-placeholder={stoppable(job) ? undefined : ''} disabled={!stoppable(job)}
-          aria-label={t('export_stopTitle', { branch: job.branch })} title={t('export_stopTitle', { branch: job.branch })}
+          aria-label={t('export_stopTitle', { branch: exportLabel(job) })} title={t('export_stopTitle', { branch: exportLabel(job) })}
           onClick={(e) => { e.stopPropagation(); void stopExport(api, job.id).catch(() => {}) }}>
           <IconStopFillRegular size={12} />
         </button>
@@ -332,7 +332,7 @@ const CHIP_ENDED_MS = 5 * 60_000
 export function ExportChip({ api, t, project }: { api: LayerfsApi, t: Translate, project: string }): ReactNode {
   const job = current(useExports(api, project))
   if (!job || (!running(job) && (job.endedAt === null || Date.now() - job.endedAt > CHIP_ENDED_MS))) return null
-  const name = t('export_chip', { branch: job.branch })
+  const name = t('export_chip', { branch: exportLabel(job) })
   const dismiss = (
     <button type="button" className={css.iconButton} aria-label={t('export_close')} title={t('export_close')} onClick={() => void dismissExport(api, job.id)}>
       <IconCloseOutlineRegular size={12} />
@@ -346,7 +346,7 @@ export function ExportChip({ api, t, project }: { api: LayerfsApi, t: Translate,
         <span className={css.chipName}>{name}</span>
         <span className={css.num}>{job.phase === 'export' && percent !== null ? `${percent}%` : phaseText(job, t)}</span>
         <button type="button" className={css.iconButton} data-placeholder={stoppable(job) ? undefined : ''} disabled={!stoppable(job)}
-          aria-label={t('export_stopTitle', { branch: job.branch })} title={t('export_stopTitle', { branch: job.branch })}
+          aria-label={t('export_stopTitle', { branch: exportLabel(job) })} title={t('export_stopTitle', { branch: exportLabel(job) })}
           onClick={() => void stopExport(api, job.id).catch(() => {})}>
           <IconStopFillRegular size={12} />
         </button>

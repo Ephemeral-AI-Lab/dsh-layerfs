@@ -12,7 +12,7 @@ import { liveSkipReason, loadRoutes, pinned, testHost } from './routes-helper.mj
 import { tmpRoot } from './support/env.mjs'
 
 const R = await loadRoutes()
-const { ProjectExports, folderName, defaultName } = R.exportsModule
+const { ProjectExports, folderName, defaultName, exportPath } = R.exportsModule
 const tick = () => new Promise((r) => setTimeout(r, 0))
 const until = async (fn, ms = 5000) => {
   const end = Date.now() + ms
@@ -58,6 +58,39 @@ test('folder names and defaults', () => {
   assert.equal(defaultName('shop/web', 'main', null), 'web')
   assert.equal(defaultName('shop/web', 'main', 'abcdef0123456789'), 'web-main-abcdef01')
   assert.equal(defaultName('shop/web', 'session/d7d156f8', 'abcdef0123456789'), 'web-session-d7d156f8-abcdef01')
+  // a path is named after its last name, whatever the version
+  assert.equal(defaultName('shop/web', 'work', 'abcdef0123456789', '/src/app'), 'app')
+  assert.equal(defaultName('shop/web', 'main', null, '/README.md'), 'README.md')
+  assert.equal(exportPath('/'), null)
+  assert.equal(exportPath(undefined), null)
+  assert.equal(exportPath('/src/app'), '/src/app')
+  for (const bad of ['src', 7, '/a\0b']) assert.throws(() => exportPath(bad), /path in the project/)
+})
+
+test('a path export counts and copies only that path, named after it', async () => {
+  const f = fixture({ stats: { commit: 'c'.repeat(66), size: 120, file_count: 1 } })
+  try {
+    writeFileSync(join(f.folder, 'README.md'), 'taken')
+    const job = f.exports.start({ project: 'shop/web', folder: f.folder, path: '/README.md' })
+    assert.equal(job.path, '/README.md')
+    // a taken name keeps its extension: README-2.md
+    assert.equal(job.destination, join(f.folder, 'README-2.md'))
+    await until(() => f.ctl.spawn)
+    assert.deepEqual(f.calls[0], ['stats', 'shop/web', { branch: 'main', path: '/README.md', detail: true }])
+    assert.equal(f.calls[1][3].path, '/README.md')
+    assert.equal(f.calls[1][3].at, 'c'.repeat(66))
+    f.ctl.spawn()
+    f.ctl.progress({ phase: 'export', done: 60, total: 120 })
+    assert.deepEqual([f.exports.get(job.id).done, f.exports.get(job.id).total], [60, 120])
+    f.ctl.resolve({ file_count: 1, size: 120 })
+    await until(() => f.exports.get(job.id).endedAt)
+    assert.equal(f.exports.get(job.id).phase, 'done')
+    // the whole project still sends no path
+    const whole = f.exports.start({ project: 'shop/web', folder: f.folder, path: '/' })
+    assert.equal(whole.path, null)
+    await until(() => f.calls.length >= 4)
+    assert.equal('path' in f.calls[2][2], false)
+  } finally { f.cleanup() }
 })
 
 test('an export pins the version, reports progress and ends done', async () => {
@@ -270,6 +303,18 @@ test('live: export main, a Branch Commit, and stop a running export', { skip: !p
   const back = await finish(exports.start({ project: 'xp/demo', folder: out, branch: 'work', commit: main.commit.slice(0, 16) }))
   assert.equal(back.phase, 'done', JSON.stringify(back.error))
   assert.equal(readFileSync(join(back.destination, 'README.md'), 'utf8'), 'hello\n')
+
+  // one folder and one file of the project, each named after its path
+  const lib = await finish(exports.start({ project: 'xp/demo', folder: out, path: '/lib' }))
+  assert.equal(lib.phase, 'done', JSON.stringify(lib.error))
+  assert.equal(lib.destination, join(out, 'lib'))
+  assert.equal(readFileSync(join(out, 'lib', 'a.js'), 'utf8'), 'export const a = 1\n')
+  assert.equal(lib.files, 1)
+  assert.equal(lib.total, 'export const a = 1\n'.length)
+  const readme = await finish(exports.start({ project: 'xp/demo', folder: out, branch: 'work', path: '/README.md' }))
+  assert.equal(readme.phase, 'done', JSON.stringify(readme.error))
+  assert.equal(readFileSync(join(out, 'README.md'), 'utf8'), 'changed\n')
+  assert.equal(readme.done, 'changed\n'.length)
 
   const missing = await finish(exports.start({ project: 'xp/demo', folder: out, branch: 'nope' }))
   assert.equal(missing.phase, 'failed')

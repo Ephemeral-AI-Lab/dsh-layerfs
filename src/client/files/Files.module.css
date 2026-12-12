@@ -1184,3 +1184,44 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Export on a row: shown while the row is hovered, focused or selected */
+.rowAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lf-radius-control);
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.treeLine:hover .rowAction,
+.treeLine:focus-within .rowAction,
+.treeLine:has(> [data-active]) .rowAction,
+.modeActions .rowAction {
+  opacity: 1;
+}
+
+.rowAction:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.rowAction:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+/* the open file's own buttons, after Code, Blame and History */
+.modeActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -12px;
+}
