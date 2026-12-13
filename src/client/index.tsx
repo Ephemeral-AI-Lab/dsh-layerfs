@@ -15,6 +15,7 @@ import { registerMachines } from './machines/index.tsx'
 import { PANEL_ID as STORAGE_PANEL, registerStorage } from './storage/index.tsx'
 import { registerLogs } from './logs/index.tsx'
 import { registerProjects } from './projects/index.tsx'
+import { registerProjectReference } from './reference/index.tsx'
 import { registerViews } from './views/index.tsx'
 import { registerSetup } from './setup/index.tsx'
 import { syncLocale } from './ui/locale-sync.ts'
@@ -90,5 +91,6 @@ export function apply(ctx: any): void {
   registerSetup(ctx, api, machines.t)
   registerLogs(ctx)
   registerProjects(ctx, api)
+  registerProjectReference(ctx, api)
   registerViews(ctx, api, machines)
 }

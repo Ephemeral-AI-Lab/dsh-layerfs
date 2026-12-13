@@ -1,6 +1,6 @@
 /**
  * Machines area of dsh-layerfs: the Machines controller (the machines view,
- * startups and the pinned runtime) shared by the pages that read it. Machines
+ * and the pinned runtime; machine jobs are the job store's) shared by the pages that read it. Machines
  * have no page of their own: the Storage explorer lists them (by type, each
  * with its Stores and Sandboxes) and opens a machine or a Sandbox as an editor
  * tab, and the LayerFS page shows the runtime and the facts.

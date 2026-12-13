@@ -1,0 +1,36 @@
+.stop {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lf-radius-token);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.stop:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.stop:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.stop[data-job-stop='stopping'] {
+  opacity: 1;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (hover: hover) {
+  .stop:not(:disabled):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}

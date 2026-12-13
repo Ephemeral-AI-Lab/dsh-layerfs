@@ -16,6 +16,8 @@ import { usePressGuard } from '../../ui/index.tsx'
 import { isRunning, type Machine, type TileBlock } from './model.ts'
 import css from './dialog.module.css'
 import { isHostName } from '../../../shared/host-machine.ts'
+import { useMachinesMaybe } from '../../machines/context.tsx'
+import { MachineJobBar } from '../../machines/parts.tsx'
 
 /** The words a tile uses, from the caller's locale. */
 export interface LocationWords {
@@ -75,6 +77,8 @@ export function StartFirst({ names, words, start, onStarted, className, attentio
 }): ReactNode {
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ machine: string, message: string } | null>(null)
+  // where the Machines context is (the Storage page), a running start shows its job's bar and Stop beside its row
+  const machines = useMachinesMaybe()
   // each Start <machine> behind the press guard, like every power control
   const guard = usePressGuard(`start-first:${names.join(',')}`)
   const firstStart = useRef<HTMLButtonElement>(null)
@@ -100,6 +104,7 @@ export function StartFirst({ names, words, start, onStarted, className, attentio
               : <span className={css.startFirstWord}><StatusDot state="idle" size={6} />{words.stopped(m)}</span>}
           <Button ref={i === 0 ? firstStart : undefined} type="button" size="sm" variant="outline" disabled={busy !== null || guard.settling} aria-disabled={guard.settling || undefined} aria-label={words.start(m)}
             icon={busy === m ? <StatusDot state="ongoing" size={12} /> : undefined} onClick={guard(() => press(m))}>{words.start(m)}</Button>
+          {busy === m && machines ? <MachineJobBar name={m} /> : null}
         </p>
       ))}
     </div>

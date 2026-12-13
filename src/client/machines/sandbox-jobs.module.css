@@ -1,0 +1,58 @@
+/* a Sandbox create's or remove's progress line: the bar, the step in words, its Stop (SandboxJobs.tsx) */
+.job {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bar {
+  flex: 1 1 64px;
+  min-width: 48px;
+  max-width: 160px;
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  flex: none;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  font-size: 12px;
+}
+
+.time {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a narrow column (the machine page's list): the bar fills a line, the words, time and Stop follow under it */
+.job[data-stacked] {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.job[data-stacked] .bar {
+  flex: 1 0 100%;
+  max-width: none;
+}
+
+.job[data-stacked] .words {
+  flex: 1;
+}
+
+/* the New Sandbox dialog's list of creates on the machine */
+.list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

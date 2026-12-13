@@ -465,7 +465,7 @@ test('HomeOverview wires Sandboxes tab, Machines/Sandboxes warnings, tabActions,
   const heroTree = expand(M.mount(M.HomeHero, heroEl.props).tree)
   const tabEls = M.elements(heroTree).filter((el) => el.type === 'button' && el.props.role === 'tab')
   // no Home Sandboxes tab: a Sandbox lives under its machine; a saved 'sandboxes' tab opens Machines (page simplification, 2026-12-11)
-  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines'], 'no Buckets or Sandboxes tab')
+  assert.deepEqual(tabEls.map((el) => el.props.id), ['ov-tab-projects', 'ov-tab-stores', 'ov-tab-machines', 'ov-tab-buckets'], 'Buckets last; no Sandboxes tab')
   assert.equal(heroEl.props.tabs.find((x) => x.key === 'machines') !== undefined, true)
 
   // a Sandbox has no page: StoragePage opens sandbox:<machine>/<name> as its machine's Workspaces tab

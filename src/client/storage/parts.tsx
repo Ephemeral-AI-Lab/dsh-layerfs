@@ -10,7 +10,13 @@ import type { LocationWords } from '../projects/setup/MachineTiles.tsx'
 import type { StorageT } from './locale.ts'
 import { storeStateWords } from './model.ts'
 import type { StorageView } from './types.ts'
+import type { CallWords } from '../ui/CallProgress.tsx'
 import css from './Storage.module.css'
+
+/** A host call's words (CallProgress) from Storage's dictionary; `stop` names what its Stop stops. */
+export const callWords = (t: StorageT, stop: string): CallWords => ({
+  waiting: t('callWaiting'), stop, stopping: t('callStopping'), cantStop: t('callCantStop'), elapsed: (time) => t('callElapsed', { time }),
+})
 
 /** The words a LayerFS refusal needs, from Storage's dictionary. */
 export function refusalLabels(t: StorageT): RefusalLabels {

@@ -571,6 +571,8 @@
 }
 
 /* the running Init's phase and count, after its label */
+/* the attach step's bar, words and Stop at the line's end (CallProgress) */
+.stepCall { flex: 0 1 260px; min-width: 0; margin-left: auto; }
 .stepDetail {
   margin-left: auto;
   color: var(--dsw-alias-label-secondary);

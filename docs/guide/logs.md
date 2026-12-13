@@ -1,6 +1,6 @@
 # Logs
 
-> **Where:** `LayerFS › Logs` · **Opens from:** **Logs** on Home (beside **Settings** in the LayerFS × DSH panel; on a phone, the nav bar's **⋯** menu); a project session's **⋯** › **Show LayerFS calls** in the sidebar; a call detail's **Calls of this session** / **Calls with this tag**; **Open in Logs** in a Trajectory inspector · **Source:** see the end
+> **Where:** `LayerFS › Logs` · **Opens from:** **Logs** on Home (beside **Settings** in the LayerFS × DSH panel; on a phone, the nav bar's **⋯** menu); a call detail's **Calls of this session** / **Calls with this tag**; **Open in Logs** in a Trajectory inspector · **Source:** see the end
 
 Logs lists every LayerFS call made on this LayerFS home, newest first: one row per call,
 with the exact CLI command, its outcome, what it saved and who made it. Every client of the
@@ -68,8 +68,8 @@ refusal, every call by an agent or a person, and a session agent's own tool call
 
 ![The page for one session, writes only](img/logs-session.png)
 
-Opened for one session (**Show LayerFS calls** on its sidebar row, or **Calls of this
-session** on a call), the page clears every other filter and shows that session's calls and
+Opened for one session (**Calls of this session** on a call, or a session picked in the
+Callers rail), the page clears every other filter and shows that session's calls and
 its subagents' (1, **Show all calls** removes it), reads and refusals too. The host leaves its
 background reads out (**Background hidden**). A finished session's newest calls are often the
 host's reads of it, so the page can start on **The latest calls are all background reads**
@@ -109,7 +109,7 @@ instead of wrapping.
 
 ## Variants
 
-- **Opened for a session, a call or a tag** (from the sidebar, a call detail or a Trajectory's
+- **Opened for a session, a call or a tag** (from a call detail or a Trajectory's
   **Open in Logs**): every other filter is cleared and the filter chip shows what the page is
   narrowed to.
 - **Imported sessions:** a session imported from another machine has no lines in this home's

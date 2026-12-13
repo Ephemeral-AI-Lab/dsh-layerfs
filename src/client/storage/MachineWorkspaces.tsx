@@ -14,8 +14,8 @@ import { enc, type LayerfsApi } from '../api.ts'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
 import { useMachinesContext } from '../machines/context.tsx'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
-import type { AvailableView, Creation, MachineInfo, SandboxInfo } from '../machines/model.ts'
-import { sandboxesOn } from '../machines/model.ts'
+import type { AvailableView, Creation, MachineInfo, SandboxInfo, WorkspaceInfo } from '../machines/model.ts'
+import { creationKept, sandboxesOn } from '../machines/model.ts'
 import { creatingOn, failureWords } from '../machines/images.ts'
 import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { SandboxesTab } from '../machines/SandboxCards.tsx'
@@ -28,6 +28,7 @@ import { isSessionWorkspace, type MountedWorkspace, type MountPlace, type MountW
 import { MountsView, usePoll, type ProjectMounts } from '../views/SandboxView.tsx'
 import { agentWords, withCreating } from '../views/mount-choice.ts'
 import { pickedWorkspace } from '../machines/SandboxTerminals.tsx'
+import { CreationProgress } from '../machines/SandboxJobs.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import css from './Storage.module.css'
 import mcss from '../machines/machines.module.css'
@@ -59,6 +60,7 @@ function useMachineMounts(api: LayerfsApi, machine: string, names: readonly stri
       id: w.ws,
       name: w.name || w.ws.slice(w.ws.indexOf(':') + 1),
       ...(w.branch ? { branch: w.branch } : {}),
+      ...(w.project ? { project: w.project } : {}),
       session: isSessionWorkspace(w.ws),
       ...(w.mountedAt != null ? { mountedAt: w.mountedAt } : {}),
       ...(w.caller ? { caller: w.caller } : {}),
@@ -83,7 +85,7 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   canCreate: boolean
   onCreate: () => void
 }): ReactNode {
-  const { t: tm, useCreations } = useMachinesContext()
+  const { t: tm, useCreations, stopCreation } = useMachinesContext()
   const t = map.t
   const startDoctor = useStartDoctor(api)
   const records = useMemo(() => sandboxesOn(view, m), [view, m])
@@ -94,9 +96,11 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   // the Sandboxes being made here, at once (their heading says Starting…)
   const creations = useCreations((all) => all)
   const creates = useMemo(() => creatingOn(creations, m.name, records), [creations, m.name, records])
-  const creating = useMemo(() => creates.filter((c) => c.phase !== 'failed').map((c) => c.input.name), [creates])
-  // a create that failed keeps its place, with why, Retry and Dismiss (it vanished from this page)
-  const failed = useMemo(() => new Map(creates.filter((c) => c.phase === 'failed').map((c) => [c.input.name, c])), [creates])
+  const creating = useMemo(() => creates.filter((c) => !creationKept(c)).map((c) => c.input.name), [creates])
+  // a create that failed or was stopped keeps its place, with why, Retry and Dismiss (it vanished from this page)
+  const failed = useMemo(() => new Map(creates.filter((c) => c.phase === 'failed' || c.phase === 'stopped').map((c) => [c.input.name, c])), [creates])
+  // one still running shows its bar and Stop in its place (docs/specs/progress-and-stop.md §3A)
+  const running = useMemo(() => new Map(creates.filter((c) => c.phase !== 'failed' && c.phase !== 'stopped' && c.phase !== 'done').map((c) => [c.input.name, c])), [creates])
   const places = useMemo(() => (read.places ? withCreating(withCreating(read.places, creating, m.name), [...failed.keys()], m.name, 'broken') : read.places), [read.places, creating, failed, m.name])
   const mounts = { ...read, places }
   // Mount a Workspace: the + (no Sandbox chosen), or a Sandbox's own (that one chosen)
@@ -141,11 +145,16 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
       )}
     </MoreMenu>
   )), [tm, mounts.infos, startDoctor, creating, failed]) // eslint-disable-line react-hooks/exhaustive-deps
-  const placeEmpty = useCallback((box: string) => (failed.has(box) ? <FailedCreate c={failed.get(box)!} /> : busy.has(box) ? null : (
+  const placeEmpty = useCallback((box: string) => (failed.has(box) ? <FailedCreate c={failed.get(box)!} />
+    : running.has(box) ? <div className={css.placeCreating}><CreationProgress c={running.get(box)!} t={tm} onStop={stopCreation} stacked /></div>
+      : busy.has(box) ? null : (
     <button type="button" className={css.placeMount} onClick={() => setMounting({ sandbox: box })} disabled={!mounts.infos[box]} data-place-mount={box}>
       <span className={mcss.mountRowLabel}><IconPlusOutlineRegular size={12} aria-hidden="true" />{tm('sbWorkspaceMount')}</span>
     </button>
-  )), [tm, mounts.infos, creating, failed]) // eslint-disable-line react-hooks/exhaustive-deps
+  )), [tm, mounts.infos, creating, failed, running, stopCreation]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the hover card's Commit and changes for a Workspace the pane has not read: this tab's own Sandbox reads
+  const infoFor = useCallback((box: string, ws: string) => (mounts.infos[box]?.workspaces as unknown as WorkspaceInfo[] | undefined)?.find((w) => w.ws === ws), [mounts.infos])
 
   // the list's +: Mount a Workspace, its Sandbox a field (New Sandbox… inside it)
   const sideAdd = (
@@ -159,8 +168,9 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   if (names.length === 0 && creating.length === 0) return <SandboxesTab m={m} view={view} canCreate={canCreate} onCreate={onCreate} />
   return (
     <div className={css.machineIde} data-machine-workspaces={m.name}>
-      <MountsView api={api} t={t} project="" mounts={mounts} events={[]} agentName={agentName} keepEmpty layoutKey={`machine:${m.name}`} sideAdd={sideAdd} flush placeGlyph="sandbox"
+      <MountsView api={api} t={t} project="" mounts={mounts} events={[]} agentName={agentName} keepEmpty layoutKey={`machine:${m.name}`} sideAdd={sideAdd} flush oneMachine
         placeState={placeState} placeActions={placeActions} placeEmpty={placeEmpty} focus={focus} focusPlace={sandboxFocus} branchName={branchName}
+        onPlaceMount={(box) => setMounting({ sandbox: box })} infoFor={infoFor}
         emptyPane={<p className={css.machineIdeEmpty}>{tm('sbNoWorkspacesBody')}</p>}
         renderPane={({ ws, place }) => <WorkspacePane key={ws.id} api={api} ws={ws} place={place} agentName={agentName} onChanged={reload} onMachinePage />} />
       {mounting && (
@@ -174,9 +184,10 @@ export function MachineWorkspaces({ api, map, m, view, canCreate, onCreate }: {
   )
 }
 
-/** A create that failed, under its Sandbox's heading: why, Retry (the same input again) and Dismiss. */
+/** A create that failed or was stopped, under its Sandbox's heading: why, Retry (the same input again), Remove (a record a stopped one left) and Dismiss. */
 function FailedCreate({ c }: { c: Creation }): ReactNode {
-  const { t, tw, retryCreation, dismissCreation, refusal } = useMachinesContext()
+  const { t, tw, retryCreation, dismissCreation, removeCreation, refusal } = useMachinesContext()
+  const stopped = c.phase === 'stopped'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const act = async (run: () => Promise<unknown>) => {
@@ -185,10 +196,11 @@ function FailedCreate({ c }: { c: Creation }): ReactNode {
   }
   return (
     <div className={css.placeFailed} data-create-failed={c.input.name}>
-      <p className={css.placeFailedWhy} role="alert">{failureWhy(c, tw)}</p>
+      <p className={css.placeFailedWhy} role={stopped ? 'status' : 'alert'}>{stopped ? t(c.spawned ? 'sbCreateStoppedLeft' : 'sbCreateStopped') : failureWhy(c, tw)}</p>
       {error != null ? <Refusal error={error} labels={refusal} compact /> : null}
       <span className={css.placeFailedActions}>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => retryCreation(c))}>{t('retryCreate')}</Button>
+        {stopped && c.spawned ? <Button size="sm" variant="outline" disabled={busy} title={t('sbCreateRemoveTip', { name: c.input.name })} onClick={() => void act(() => removeCreation(c))}>{t('sbCreateRemove')}</Button> : null}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => dismissCreation(c.id))}>{t('dismiss')}</Button>
       </span>
     </div>

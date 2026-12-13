@@ -35,6 +35,7 @@ function fixture({ stats = { commit: 'c'.repeat(66), size: 1000, file_count: 3 }
       export: (project, dest, opts) => {
         calls.push(['export', project, dest, { ...opts, on_progress: !!opts.on_progress, on_spawn: !!opts.on_spawn }])
         return new Promise((resolve, reject) => Object.assign(ctl, {
+          opts,
           spawn: (pid = 4242) => opts.on_spawn(pid),
           progress: (p) => opts.on_progress(p),
           resolve: (answer) => { mkdirSync(dest); resolve(answer) },
@@ -199,6 +200,31 @@ test('stop before the process starts ends it as soon as it spawns; stop while re
     open()
     await until(() => f.exports.get(second.id).phase === 'stopped')
     assert.equal(f.calls.filter((c) => c[0] === 'export').length, 1, 'the second export never ran')
+  } finally { f.cleanup() }
+})
+
+test('an export waiting its turn says why; Stop takes it out of the queue (no signal) and it ends stopped', async () => {
+  const f = fixture()
+  try {
+    const job = f.exports.start({ project: 'shop/web', folder: f.folder })
+    await until(() => f.ctl.opts)
+    f.ctl.opts.on_wait({ lane: 'jobs', running: 4 })
+    assert.deepEqual(f.exports.get(job.id).waiting, { lane: 'jobs', running: 4 })
+    assert.ok(f.events().some((e) => e.id === job.id && e.waiting?.running === 4), 'the wait is an event')
+    f.exports.stop(job.id)
+    assert.equal(f.ctl.opts.wait_signal.aborted, true, 'the queued call is dropped')
+    assert.deepEqual(f.kills, [], 'no process to signal')
+    f.ctl.reject(Object.assign(new Error('Stopped before it started'), { code: 'Stopped', transport: 'refusal', detail: { phase: null, committed: false } }))
+    await until(() => f.exports.get(job.id).phase === 'stopped')
+    assert.equal(f.exports.get(job.id).waiting, null)
+    // one that starts after waiting clears its wait
+    const two = f.exports.start({ project: 'shop/web', folder: f.folder })
+    await until(() => f.ctl.opts && f.calls.filter((c) => c[0] === 'export').length === 2)
+    f.ctl.opts.on_wait({ store: 'shop' })
+    f.ctl.spawn(901)
+    assert.equal(f.exports.get(two.id).waiting, null)
+    f.ctl.resolve({ size: 1000, file_count: 3 })
+    await until(() => f.exports.get(two.id).phase === 'done')
   } finally { f.cleanup() }
 })
 

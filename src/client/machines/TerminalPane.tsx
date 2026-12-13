@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconBranchOutlineRegular, IconCheckOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconFolderCloseRegular, IconFullscreenOutlineRegular, IconQuestionOutlineRegular,
+  Button, IconCheckOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconFolderCloseRegular, IconFullscreenOutlineRegular, IconQuestionOutlineRegular,
   IconRefreshOutlineRegular, Input, MenuItemButton, Modal, Tooltip, useDismissOnOutsidePointer,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
@@ -45,6 +45,8 @@ import { WorkspaceFiles } from './WorkspaceFiles.tsx'
 import { busyLabel } from './BusyLabel.tsx'
 import { laneColor } from '../views/lanes.ts'
 import { branchLabel as branchWords } from '../files/labels.ts'
+import { LayerfsGlyph } from '../overview/glyph.tsx'
+import { CommitGlyph } from './icons.tsx'
 
 /** The tabs of a Workspace in the IDE: its terminal, what is uncommitted, its files. */
 const WORKSPACE_VIEWS = ['terminal', 'changes', 'files'] as const
@@ -539,12 +541,21 @@ export function TerminalPane({ sandbox, ws, canRun, maximized, active, onFocus, 
       {layout === 'ide' ? (
         <header className={css.ideHead} data-ws-strip={ws.ws}>
           <span className={css.ideName} title={ws.ws}>{name}</span>
-          {/* the Branch only when it is not the Workspace's own name (that one shows once, here) */}
-          {ws.branch && ws.branch !== name && (
-            <span className={css.ideBranch} title={t('wsBranchChipTip', { branch: ws.branch })} data-ws-branch={ws.branch}>
-              <IconBranchOutlineRegular size={12} /><span className={css.ideBranchText}>{branchText}</span>
-            </span>
-          )}
+          {/* its project, Branch (its History lane colour) and the Commit it sits on, amber when the Branch moved since the mount */}
+          <span className={css.ideMeta} data-ws-meta={ws.ws}>
+            {ws.project ? <span className={css.ideProject} title={ws.project}><LayerfsGlyph size={12} mono />{ws.project}</span> : null}
+            {ws.branch && ws.branch !== name ? (
+              <span className={css.ideBranch} title={t('wsBranchChipTip', { branch: ws.branch })} data-ws-branch={ws.branch}>
+                <i className={css.ideHue} style={{ ['--hue' as string]: laneColor(ws.branch) }} aria-hidden="true" /><span className={css.ideBranchText}>{branchText}</span>
+              </span>
+            ) : null}
+            {ws.base ? (
+              <span className={css.ideCommit} title={ws.headMovedSinceMount === true ? t('wsHeadMovedTip', { branch: ws.branch ?? '' }) : t('wsAtHeadTip')}
+                data-ws-commit-at={shortId(ws.base)} data-moved={ws.headMovedSinceMount === true ? '' : undefined}>
+                <CommitGlyph size={12} />{shortId(ws.base)}{ws.headMovedSinceMount === true ? <span>{t('wsMovedShort')}</span> : null}
+              </span>
+            ) : null}
+          </span>
           <div className={css.ideTabs} role="tablist" aria-label={t('wsViews', { name })}>
             {WORKSPACE_VIEWS.map((key) => {
               const on = view === key

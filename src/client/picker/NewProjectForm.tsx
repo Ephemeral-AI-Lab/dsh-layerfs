@@ -14,23 +14,16 @@ import type { PickerKey } from './locale.ts'
 import { defaultStoreName, lastStore, locationsOf, preferredStore, rememberStore, slugify, type Location } from './location.ts'
 import css from './picker.module.css'
 import { isHostName } from '../../shared/host-machine.ts'
+import type { ProjectInitJob } from '../storage/types.ts'
+import { takeInit } from '../storage/inits.ts'
 
 type Translate = (key: PickerKey, params?: Record<string, string | number>) => string
 
 /** One `/api/projects` row. */
 export interface ProjectRow { projectId?: string, catalogState?: 'available' | 'unavailable' | 'removed' | 'identity-mismatch', catalogError?: string, identity?: { id: string }, key: string, name?: string, store?: string, machine?: string | null, kind?: string | null, created?: number | null, storeState?: string | null }
 
-/** One project Init job (`/api/project-inits/<id>`). */
-export interface ProjectInitJob {
-  id: string
-  name: string
-  source: string | null
-  started: number
-  ended: number | null
-  step: string
-  progress: { phase: string | null, done: number | null, total: number | null } | null
-  error: { code?: string, message?: string } | null
-}
+/** One project Init job (`/api/project-inits/<id>`): the Store pages' type (storage/inits.ts). */
+export type { ProjectInitJob } from '../storage/types.ts'
 
 export const NAME = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/
 export const messageOf = (e: unknown) => String((e as any)?.message ?? e)
@@ -46,11 +39,16 @@ export const remoteMachine = (p: ProjectRow): string | null => (p.kind !== 'post
 /** Poll an Init job until it ends; throws its refusal. */
 export async function waitProject(api: LayerfsApi, job: ProjectInitJob, onUpdate?: (job: ProjectInitJob) => void): Promise<ProjectInitJob> {
   let current = job
+  // the page's other views (the nav chip, Home, the Store page) show it too, with its Stop
+  takeInit(api, current)
   while (!current.ended) {
     await new Promise((r) => setTimeout(r, 500))
     current = await api.call<ProjectInitJob>('GET', `/api/project-inits/${encodeURIComponent(current.id)}`)
+    takeInit(api, current)
     onUpdate?.(current)
   }
+  // a Stop LayerFS honoured made nothing: what comes after it (opening the project) never runs
+  if (current.outcome === 'stopped') throw Object.assign(new Error(`Stopped: ${current.name} was not added`), { code: 'Stopped' })
   if (current.error) throw new Error(current.error.message ?? String(current.error.code))
   return current
 }

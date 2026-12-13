@@ -4,11 +4,11 @@
  * hover or when its row has keyboard focus. The primitives Tooltip draws a
  * plain-text, click-through bubble and HoverCard caps inline cards at 300px,
  * so the full command (monospace, wrapped, selectable, up to 640px) gets this
- * small popover placed with the primitives' `useAnchoredPosition`.
+ * small popover, placed under its cell with CSS anchor positioning (DSH 0.3
+ * removed `useAnchoredPosition`).
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useAnchoredPosition } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CommandParts } from './format.ts'
 import css from './logs.module.css'
 
@@ -34,13 +34,11 @@ const CLOSE_GRACE = 150
  * @param props.disabled - hide it (the call's detail is open over the table).
  */
 export function CommandCell({ parts, focusOpen, popoverId, disabled }: { parts: CommandParts, focusOpen: boolean, popoverId: string, disabled?: boolean }): ReactNode {
-  const anchorRef = useRef<HTMLElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
+  const anchorName = `--lf-command-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [hovered, setHovered] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const open = (hovered || focusOpen) && !dismissed && !disabled
-  const style = useAnchoredPosition({ open, anchorRef, panelRef, side: 'bottom', align: 'start', gap: 6, margin: 12, layoutKey: parts.full })
 
   const later = (next: boolean, ms: number) => {
     clearTimeout(timer.current)
@@ -58,13 +56,13 @@ export function CommandCell({ parts, focusOpen, popoverId, disabled }: { parts: 
 
   return (
     <>
-      <code ref={anchorRef} className={css.command}
+      <code style={{ anchorName }} className={css.command}
         onPointerEnter={(e) => { if (e.pointerType !== 'touch') later(true, hovered ? 0 : OPEN_DELAY) }}
         onPointerLeave={() => later(false, CLOSE_GRACE)}>
         <CommandWords parts={parts} />
       </code>
       {open && createPortal(
-        <div ref={panelRef} id={popoverId} role="tooltip" className={css.popover} style={style ?? { visibility: 'hidden' }}
+        <div id={popoverId} role="tooltip" className={css.popover} style={{ positionAnchor: anchorName }}
           onPointerEnter={() => clearTimeout(timer.current)}
           onPointerLeave={() => later(false, CLOSE_GRACE)}
           // React bubbles portal events to the row; selecting or clicking here must not open the detail.

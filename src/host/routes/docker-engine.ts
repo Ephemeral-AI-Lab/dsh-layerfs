@@ -59,7 +59,7 @@ export interface EngineDeps {
   path: string[]
 }
 
-/** A progress report as `machine-progress` stages ({ stage, state }). */
+/** A progress report ({ stage, state }): a start job's `engine` phase (machine-jobs.ts). */
 export type EngineReport = (progress: { stage: 'docker-engine', state: 'started' | 'completed' | 'failed', engine?: string, message?: string }) => void
 
 /** Where the socket finally points, following up to eight links. */

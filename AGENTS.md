@@ -157,12 +157,22 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
     versions, `session.trajectory`, docs/specs/layerfs-trajectory.md),
     `session/` only marks project rows (there is no LayerFS side panel).
     Add-workspace flows are stock DSH folder picking.
+  - `reference/` LayerFS projects in the composer's `@` menu (an `inputTriggers` source; the
+    chip's codec sends `@[<key>](layerfs-project:<key>)`) and the sent `@<store>/<project>`
+    shown as a project in the transcript; the host's `sessions/project-reference.ts`
+    (`agent/pre-step`) makes it readable and adds the project block. Binds nothing
+    (docs/specs/sessions-bind-by-use.md §4)
 - `src/shared/remote-spec.ts` Remote descriptors shared by both faces.
-- Backups to buckets are turned off: no UI for buckets, backups or restores; their routes
-  (`/api/buckets…`, `/api/stores/:id/backup`, `/api/storage/check`) and a bucket doctor answer
-  410 `Unsupported` (`backupsOff`, `routes/util.ts`); kept backup/restore job records stay on disk,
-  never shown (`backupJob`, `routes/jobs.ts`). The SDK's backup calls, CLI lanes, call words and
-  `backup connect` secret redaction stay (other LayerFS clients still back up). docs/specs/homes.md §5.
+- Backups (owner 2026-12-12, phase 1): Home › Buckets lists the buckets (`home get --with tree`)
+  with Connect bucket (secret key on stdin) and Disconnect; a SQLite Store page's Backups card shows
+  each copy as a Store ⇄ copy pair whose arrow points from the newer side, with one action per state
+  (`src/client/storage/backups.ts` `PAIR`: Back up, Restore, Keep both…, Check). Routes
+  `/api/buckets…`, `/api/stores/:id/backup`, `/api/storage/check` (`routes/storage.ts`). The Doctor
+  page still has no bucket doctor and refuses backup remedies (`backupsOff`, `routes/util.ts`).
+  Phase 2: the bucket page `bucket:<name>` (`BucketPage.tsx`: figures, one table of every file led by
+  the file, a filter instead of sections, Restore as… in each row's ⋯, a same-history note from
+  LayerFS's `heads_sha256`) and Keep both… as a choice (a new file, or the copy as a new Store).
+  docs/guide/bucket.md, home.md#buckets, store.md#backups.
 
 ## Commands
 
@@ -232,6 +242,10 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
   (every session's bash has `$DSH_LAYERFS_CLI`/`_SDK`/`_CALLER`/`_TAG`, the `layerfs:cli`
   note, an SDK call tagged with the session binds its project, no LayerFS preset or
   `dsh-layerfs` skill; needs an SDK in `.layerfs-sdk/` or `DSH_LAYERFS_SDK_DIR`).
+- `node test/e2e-project-reference.mjs` (same server): `@` + part of a project's name in a new
+  session's composer lists it, the picked chip sends, the log's user message reads
+  `@<store>/<project>` followed by the `layerfs-project-reference` block, the transcript shows
+  the project chip, and `session.projects` stays `[]`.
 - `node test/e2e-trajectory.mjs` (same server): a session whose own `"$DSH_LAYERFS_CLI"`
   calls fork and write a task Branch gets the LayerFS Trajectory (tool call → LayerFS calls →
   version with its Branch, `+` chip, project tag, inspector, Only LayerFS writes, chip opens

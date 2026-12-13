@@ -7,9 +7,9 @@
  * of it last changed (the default order, held still while sessions run);
  * when it last committed; its
  * Commits; its Branches; and its size (on a Store's page with a thin bar for
- * its share of that Store). A row opens the project's Peek in the page's
- * right dock (ui/Peek.tsx): its figures, its sessions (running first) and its Workspaces, and
- * New session (a draft naming the project; it binds once its agent uses it) and Export; ↑/↓ there move to the next row. The name opens the project.
+ * its share of that Store). A row (or its name) opens the project's page;
+ * its sessions count opens it too, and its Workspaces count opens its only
+ * Workspace in its Sandbox.
  * Sessions belong to the project; a Sandbox to none: the project's Workspaces
  * are the ones whose own record names it, in whichever Sandbox they are mounted.
  *
@@ -17,45 +17,38 @@
  * (`/api/stores/<store>/projects`, one read per Store, polled while a ledger
  * is still counting); on Home the size from the size route the finder sorts
  * by; each row's session count from the local session list (no Store walk),
- * reread on session events, coalesced; the full list only while its Peek shows it.
+ * reread on session events, coalesced.
  */
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import clsx from 'clsx'
-import {
-  Button, IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, MenuItemButton,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconTrashOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ExportCell } from '../exports/Export.tsx'
 import { ExportDialog } from '../exports/ExportDialog.tsx'
 import { ago, bytes, when } from '../files/format.ts'
-import { dateOnly } from '../ui/locale-sync.ts'
 import type { Translate } from '../files/types.ts'
-import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
-import { shortSandbox, type AvailableView, type MachineInfo, type MachineSandbox } from '../machines/model.ts'
+import { shortSandbox, type AvailableView, type MachineInfo } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import { runsOn } from '../projects/setup/model.ts'
 import { isHostName } from '../../shared/host-machine.ts'
-import { useProjectSessions, type ProjectSession } from '../projects/hooks.ts'
-import { formatSessionFailure } from '../projects/session-failure.ts'
-import { FixAction, FixContext, MoreMenu, Peek, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, resolveFix } from '../ui/index.tsx'
-import { useDeferredQuery, useQuery } from '../ui/use-query.ts'
-import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
+import { type ProjectSession } from '../projects/hooks.ts'
+import { FixAction, FixContext, MoreMenu, resolveFix } from '../ui/index.tsx'
+import { useDeferredQuery } from '../ui/use-query.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
 import { enc, type LayerfsApi } from '../api.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
-import { StatusDot } from '../ui/StatusDot.tsx'
 import type { TabId } from './tabs.ts'
 import type { StorageKey, StorageT } from './locale.ts'
-import { useHostEvents, useNewSession, useRunningSessions } from './hooks.ts'
-import { newSessionPrompt, runningCount, sessionLook, sessionsRunningFirst } from './project-sessions.ts'
+import { useHostEvents, useRunningSessions } from './hooks.ts'
+import { runningCount } from './project-sessions.ts'
 import { StoreGlyph, refusalLabels } from './parts.tsx'
 import { Signal } from './Signal.tsx'
 import { JobLine, mountsOfProject, storeTrouble, troubleAction, type Place, type ProjectMount, type Trouble } from './HomeCards.tsx'
-import { doingWords, sessionsUnavailable } from './model.ts'
+import { doingWords, stopStorageJob } from './model.ts'
 import { keepSessionList, knownSessionList } from './session-cache.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
 import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
 import { countedSessions, lastSessionOf, projectMatches, sessionOrder, sizeCacheKey, type ProjectSize } from './project-list.ts'
-import { commitLine, commitsOf, filesNumber, projectRowSize, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
+import { commitLine, commitsOf, projectRowSize, sizeText as sizeWords, stillCounting, type ProjectOrder, type StoreProject, type StoreProjectsView } from './store-page.ts'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './ProjectTable.module.css'
 
@@ -114,12 +107,6 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
   onRestart?: ((m: MachineInfo) => Promise<unknown>) | undefined
   onOpenWorkspace?: OpenWorkspace | undefined
 }): ReactNode {
-  // the project in the page's Peek (one at a time); a row that leaves the table closes it
-  // on Home the Peek stays open across tabs and page visits (peek-memory)
-  const mem = usePeekMemory(showStore ? 'home/projects' : undefined)
-  const peek = resolvePeek(mem, rows.map((r) => r.key))
-  const setPeek = mem.set
-  const peeked = peek === null ? undefined : rows.find((r) => r.key === peek)
   // rows move to their new places only after the user's sort, search or delete (ui/user-flip.ts)
   const table = useRef<HTMLDivElement>(null)
   const flip = useUserFlip(table, rows.map((r) => r.key), { attr: 'data-project' })
@@ -127,11 +114,6 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
   if (flipHandle) flipHandle.current = flip.arm
   const onOrder = orderBy && ((o: ProjectOrder) => { flip.arm(); orderBy(o) })
   const onRemove = remove && ((store: string, project: string) => { flip.expectGone(`${store}/${project}`); remove(store, project) })
-  const move = (delta: number) => {
-    const at = rows.findIndex((r) => r.key === peek)
-    const next = rows[(at + delta + rows.length) % rows.length]
-    if (next) setPeek(next.key)
-  }
   const heading = (c: typeof COLUMNS[number]) => {
     const text = t(c.label)
     const title = c.title ? t(c.title) : undefined
@@ -161,13 +143,11 @@ export function ProjectGrid({ api, t, now, rows, label, showStore, order, onOrde
           </div>
           {rows.map((r) => (
             <ProjectRow key={r.key} api={api} r={r} t={t} now={now} tick={tick} showStore={showStore}
-              fleet={fleet} place={place} peeked={r.key === peek} onPeek={() => setPeek(peek === r.key ? null : r.key)}
+              fleet={fleet} place={place}
               onOpen={onOpen} onOpenWorkspace={onOpenWorkspace} onRemove={onRemove} onRestart={onRestart} arrived={arrived.has(r.key)} />
             ))}
         </div>
       </div>
-      {peeked ? <ProjectPeek key={peeked.key} api={api} r={peeked} t={t} now={now} tick={tick} place={place} onOpen={onOpen} onOpenWorkspace={onOpenWorkspace}
-        onClose={() => setPeek(null)} onMove={rows.length > 1 ? move : undefined} /> : null}
     </div>
   )
 }
@@ -374,7 +354,7 @@ export function EarlyCard({ r, t, now, onOpen }: { r: GridRow, t: StorageT, now:
  * first with "+N", and the tip names them all. Each name opens its page.
  */
 function WhereCell({ store, machines, t, onOpen }: { store: GridRow['store'], machines: NonNullable<GridRow['machines']>, t: StorageT, onOpen: (id: TabId) => void }): ReactNode {
-  // one line (design spec 2026-12-11): the Store; the machines it runs on are its tip (and the Peek's)
+  // one line (design spec 2026-12-11): the Store; the machines it runs on are its tip
   const tip = machines.length ? `${store.name} · ${t('ptRunsOn', { machines: machines.map((m) => m.label).join(', ') })}` : store.name
   return (
     <span role="cell" className={css.colWhere}>
@@ -390,19 +370,8 @@ function Pending({ t, width = 56 }: { t: StorageT, width?: number }): ReactNode 
   return <span className={css.pending} style={{ width }} role="img" aria-label={t('ptReadingCell')} />
 }
 
-/** The row's and Peek's live chips, green and short: its Workspaces in running Sandboxes, and its agent sessions active now; each tip says which. */
-function LiveChips({ running, active, t }: { running: number, active: number, t: StorageT }): ReactNode {
-  return (
-    <>
-      {running ? <StateChip tone="success" fill label={running === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: running })}
-        title={running === 1 ? t('ptWorkspacesRunningOne') : t('ptWorkspacesRunningN', { n: String(running) })} data-live="workspaces" /> : null}
-      {active ? <StateChip tone="success" fill label={active === 1 ? t('ptAgentsOne') : t('ptAgentsN', { n: String(active) })}
-        title={active === 1 ? t('ptAgentsActiveOne') : t('ptAgentsActiveN', { n: String(active) })} data-live="agents" /> : null}
-    </>
-  )
-}
 
-/** The Workspace a row's chip opens: its only one, else its only running one; several: none (the Peek lists them). */
+/** The Workspace a row's chip opens: its only one, else its only running one; several: none (the project page lists them). */
 function workspaceTarget(mounts: readonly ProjectMount[]): ProjectMount | null {
   if (mounts.length === 1) return mounts[0]!
   const running = mounts.filter((m) => sandboxRuns(m.sandbox))
@@ -415,13 +384,11 @@ function fromControl(e: MouseEvent<HTMLElement>): boolean {
   return target.closest('button, a, input, select, [role="menu"], [role="menuitem"], [data-signal]') !== null
 }
 
-function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, onOpen, onOpenWorkspace, onRemove, onRestart, arrived }: {
+function ProjectRow({ api, r, t, now, tick, showStore, place, onOpen, onOpenWorkspace, onRemove, onRestart, arrived }: {
   /** It arrived after the table first drew: it fades in. */
   arrived?: boolean
   api: LayerfsApi, r: GridRow, t: StorageT, now: number, tick: number, showStore: boolean
   fleet: AvailableView | null, place: Place
-  /** Its Peek is open; `onPeek` opens or closes it. */
-  peeked: boolean, onPeek: () => void
   /** Opens a Workspace in its Sandbox (the Workspaces tab, on it). */
   onOpenWorkspace?: OpenWorkspace | undefined
   onOpen: (id: TabId) => void, onRemove?: ((store: string, project: string) => void) | undefined, onRestart?: ((m: MachineInfo) => Promise<unknown>) | undefined
@@ -434,19 +401,17 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
   // drafts (an opened session with nothing sent) are not counted
   const local = r.sessions ? countedSessions(r.sessions) : null
   const lastSession = lastSessionOf(local)
-  // agents running a turn now, as DSH's session catalog says (the Peek counts the same)
+  // agents running a turn now, as DSH's session catalog says 
   const isRunning = useRunningSessions(api)
   const active = local ? runningCount(local, isRunning) : 0
   const running = mounts.filter((m) => sandboxRuns(m.sandbox)).length
-  const line = p.last ? commitLine(p.last) : null
   const at = p.last?.time ?? null
-  const counting = p.partial && p.building
   // a project whose history was not read (its Store broken, or a refusal): its figures are unknown, "—", never 0
   const unread = !!trouble?.store || !!p.error
   const totals = unread ? null : p.totals
-  // the Size: main's files (projectRowSize), the same on every page
+  // the Size: the packed bytes it holds in its Store (projectRowSize), the same on every page
   const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
-  const sizeText = sizeWords(sized)
+  const sizeText = sizeWords(sized, bytes)
   const sizeWaiting = r.sizeRoute ? routed.reading : false
   // its history is still being read: figures show a placeholder bar, not a dash
   const reading = !unread && !p.totals && !p.last
@@ -457,39 +422,25 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
         : p.created !== null && !reading ? { at: p.created, via: 'ptViaCreated' } : null
   const openProject = () => onOpen(`project:${key}`)
   return (
-    <div className={clsx(css.group, arrived && arrivedClass)} data-project={key} data-project-card={p.name} data-peeked={peeked || undefined} role="rowgroup" aria-label={p.name}>
-      <div className={css.row} role="row" aria-selected={peeked} tabIndex={0} title={t('pkShow', { name: p.name })}
-        onClick={(e) => { if (!fromControl(e)) onPeek() }}
-        onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onPeek() } }}>
+    <div className={clsx(css.group, arrived && arrivedClass)} data-project={key} data-project-card={p.name} role="rowgroup" aria-label={p.name}>
+      <div className={css.row} role="row" tabIndex={0} title={t('ptOpenProject', { name: p.name })}
+        onClick={(e) => { if (!fromControl(e)) openProject() }}
+        onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); openProject() } }}>
         <span className={css.identity} role="cell">
           <span className={css.mark} aria-hidden="true" data-flip-icon={`project:${key}`}><LayerfsGlyph size={20} /></span>
           <span className={css.main}>
             <span className={css.nameLine}>
               <button type="button" className={css.name} data-flip-open={`project:${key}`} onClick={openProject} title={t('ptOpenProject', { name: p.name })}>{p.name}</button>
-              <LiveChips running={running} active={active} t={t} />
               {trouble ? (
                 <span data-signal>
                   <Signal dot state={trouble.state} title={trouble.reason} detail={trouble.detail}
                     action={troubleAction(trouble, t, onRestart)} />
                 </span>
-              ) : null}
+              ) : p.error ? <HistoryUnread error={p.error} t={t} /> : null}
             </span>
             <span className={css.phoneWhen} title={lastSession !== null ? when(lastSession) : undefined}>
               <span className={css.phoneWhenLabel}>{t('ptLastSession')}</span>
               <span className={css.phoneWhenValue}>{lastSession !== null ? ago(lastSession, now, tt) : local == null ? '…' : '—'}</span>
-            </span>
-            <span className={css.commitLine}>
-              {line ? (
-                <>
-                  <span className={css.ellipsis} title={line.message || undefined}>{line.session ? t('spSessionSave', { id: line.session.id, range: line.session.range }) : line.message || t('spNoMessage')}</span>
-                  {line.branch ? <code className={css.branch} title={line.branch}>{line.branch}</code> : null}
-                </>
-              ) : (
-                p.totals ? null
-                  : counting ? <span className={css.ellipsis}>{t('spCounting', { n: String(p.building!.saves) })}</span>
-                  : p.error ? <HistoryUnread error={p.error} t={t} />
-                  : <span className={css.ellipsis}>{t('spReading')}</span>
-              )}
             </span>
           </span>
         </span>
@@ -500,7 +451,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
             ? <Pending t={t} width={64} />
             : local.length === 0 && mounts.length
               ? (
-                <button type="button" className={css.cellLink} onClick={() => { const m = workspaceTarget(mounts); if (m && onOpenWorkspace) onOpenWorkspace(m); else onPeek() }}
+                <button type="button" className={css.cellLink} onClick={() => { const m = workspaceTarget(mounts); if (m && onOpenWorkspace) onOpenWorkspace(m); else openProject() }}
                   title={[t('ptNoSessionsShort'), running > 0 ? t('ptRunning', { n: running }) : null, ...mounts.map((m) => [m.name, shortSandbox(m.sandbox.name), m.branch].filter(Boolean).join(' · ')), workspaceTarget(mounts) && onOpenWorkspace ? t('ptOpenWorkspaceTip') : null].filter(Boolean).join('\n')}>
                   <span>{mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })}</span>
                 </button>
@@ -508,7 +459,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
               : local.length === 0
                 ? <span className={css.muted}>{t('ptNoSessionsShort')}</span>
                 : (
-                  <button type="button" className={css.cellLink} onClick={onPeek}
+                  <button type="button" className={css.cellLink} onClick={openProject}
                     title={[active > 0 ? t('ptSessionsActive', { n: local.length, active }) : null, mounts.length ? (mounts.length === 1 ? t('ptWorkspacesOne') : t('ptWorkspacesN', { n: mounts.length })) : null].filter(Boolean).join(' · ') || undefined}>
                     <span>{local.length === 1 ? t('ptSessionsOne') : t('ptSessionsN', { n: local.length.toLocaleString() })}</span>
                   </button>
@@ -527,7 +478,7 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
             : reading ? <Pending t={t} width={68} /> : <span className={css.muted}>—</span>}
         </span>
         <span role="cell" className={clsx(css.num, css.colSize)}
-          title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : t('ovSizeFilesTitle')}>
+          title={share != null ? t('spShareOfStore', { n: share < 0.01 && share > 0 ? '<1' : String(Math.round(share * 100)) }) : t(sized?.estimate ? 'ovSizeTitle' : 'ovSizeTitleAlone')}>
           <ExportCell api={api} t={tt} project={key}>
             {sizeText === null && !unread && (reading || sizeWaiting)
               ? <Pending t={t} width={44} />
@@ -554,14 +505,43 @@ function ProjectRow({ api, r, t, now, tick, showStore, place, peeked, onPeek, on
       {exporting ? (
         <ExportDialog api={api} t={tt} project={key} onClose={() => setExporting(false)} />
       ) : null}
-      {job ? <div className={css.job}><JobLine job={job} t={t} label={`${store.name} · ${doingWords(job, t)}`} /></div> : null}
+      {job ? <div className={css.job}><JobLine job={job} t={t} label={`${store.name} · ${doingWords(job, t)}`} onStop={() => stopStorageJob(api, job.id)} /></div> : null}
     </div>
   )
 }
 
+
 /**
- * A project whose history LayerFS could not read: a dot and the word under its
- * name; LayerFS's own message is the dot's tip, and its fix line (Start the
+ * A project's Size (its stored bytes, projectRowSize), from the size route: the
+ * last answer at once, read again on the table's tick. Nothing is read unless
+ * `enabled`.
+ */
+function useProjectSize(api: LayerfsApi, key: string, tick: number, enabled: boolean): { bytes: number | null | undefined, estimate: boolean, reading: boolean } {
+  // A size decorates the row: it reads after the first card paints, and only
+  // when the host queue has no interactive read waiting.
+  const q = useDeferredQuery<ProjectSize | null>(() => (enabled ? api.call<ProjectSize>('GET', `/api/projects/${enc(key)}/size`, undefined, { priority: 'background' }) : Promise.resolve(null)), [api, key, enabled],
+    { refresh: [tick], cache: enabled ? sizeCacheKey(key) : `pt-size-off:${key}`, persist: enabled })
+  const z = q.data
+  return { bytes: z?.bytes, estimate: z?.estimate === true, reading: !z && !q.error }
+}
+
+/**
+ * A row's Size, the same figure on Home, the Store page and the project page
+ * (projectRowSize: the packed bytes it holds in its Store): the size route's
+ * answer where the row reads it, else the row's own listing. Null when neither is known.
+ */
+export function rowSize(p: Pick<StoreProject, 'size'>, routed: { bytes: number | null | undefined, estimate: boolean } | null): { bytes: number, estimate: boolean } | null {
+  if (routed && typeof routed.bytes === 'number') return { bytes: routed.bytes, estimate: routed.estimate }
+  return projectRowSize(p)
+}
+
+/** A project's Commits in words (the Store page's History counts the same). */
+const commitsWords = (n: number, t: StorageT): string => (n === 0 ? t('ptNoCommits') : n === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: n.toLocaleString() }))
+
+
+/**
+ * A project whose history LayerFS could not read: a dot beside its name (the
+ * word is its title); LayerFS's own message is the dot's tip, and its fix line (Start the
  * machine, say) the one action where the page can run it, else part of the tip.
  */
 function HistoryUnread({ error, t }: { error: { code: string, message: string, fix?: string }, t: StorageT }): ReactNode {
@@ -578,200 +558,5 @@ function HistoryUnread({ error, t }: { error: { code: string, message: string, f
           action={fix && fixes && line ? <FixAction line={line} fix={fix} runner={fixes} labels={refusalLabels(t)} /> : undefined} />
       </span>
     </span>
-  )
-}
-
-/**
- * A project's Size (main's files, projectRowSize), from the size route: the
- * last answer at once, read again on the table's tick. Nothing is read unless
- * `enabled`.
- */
-function useProjectSize(api: LayerfsApi, key: string, tick: number, enabled: boolean): { bytes: number | null | undefined, complete: boolean, reading: boolean } {
-  // A size decorates the row: it reads after the first card paints, and only
-  // when the host queue has no interactive read waiting.
-  const q = useDeferredQuery<ProjectSize | null>(() => (enabled ? api.call<ProjectSize>('GET', `/api/projects/${enc(key)}/size`, undefined, { priority: 'background' }) : Promise.resolve(null)), [api, key, enabled],
-    { refresh: [tick], cache: enabled ? sizeCacheKey(key) : `pt-size-off:${key}`, persist: enabled })
-  const z = q.data
-  return { bytes: z?.bytes, complete: z?.complete ?? true, reading: !z && !q.error }
-}
-
-/**
- * A row's Size, the same figure on Home, the Store page and the project page
- * (projectRowSize: the raw size of main's files): the size route's answer
- * where the row reads it, else the row's own listing. Null when neither is known.
- */
-export function rowSize(p: Pick<StoreProject, 'files'>, routed: { bytes: number | null | undefined, complete: boolean } | null): { bytes: number, complete: boolean } | null {
-  if (routed && typeof routed.bytes === 'number') return { bytes: routed.bytes, complete: routed.complete }
-  return projectRowSize(p)
-}
-
-/** A project's Commits in words (the Store page's History counts the same). */
-const commitsWords = (n: number, t: StorageT): string => (n === 0 ? t('ptNoCommits') : n === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: n.toLocaleString() }))
-
-/** A Size as text: "+" when the walk of main stopped at its budget. */
-const sizeWords = (sized: { bytes: number, complete: boolean } | null): string | null => (sized ? `${bytes(sized.bytes)}${sized.complete ? '' : '+'}` : null)
-
-/** Lines a Peek list shows before "+N more". */
-const PEEK_ROWS = 5
-
-/**
- * A project's Peek (ui/Peek.tsx): its state, its figures as tiles (Commits,
- * Branches, Size, Updated), its sessions (this DSH's own and those only in
- * the Store, running first, then by their latest call on it; each opens) and its Workspaces (each opens in its Sandbox), then
- * New session, Export and Open →. A Store that is broken or blocked lists
- * its sessions but neither opens nor starts one (owner Q-R3).
- */
-function ProjectPeek({ api, r, t, now, tick, place, onOpen, onOpenWorkspace, onClose, onMove }: {
-  api: LayerfsApi, r: GridRow, t: StorageT, now: number, tick: number, place: Place
-  onOpen: (id: TabId) => void, onOpenWorkspace?: OpenWorkspace | undefined, onClose: () => void, onMove?: ((delta: number) => void) | undefined
-}): ReactNode {
-  const { key, p, store, trouble } = r
-  const mounts = r.mounts ?? []
-  const tt = t as Translate
-  const routed = useProjectSize(api, key, tick, !!r.sizeRoute)
-  const unread = !!trouble?.store || !!p.error
-  const totals = unread ? null : p.totals
-  const sized = unread ? null : rowSize(p, r.sizeRoute ? routed : null)
-  const sizeText = sizeWords(sized)
-  // `seed` is the row's list the table already read: the local read is not repeated
-  // a draft (opened, nothing sent) is not one of its sessions here either: the row and the Peek count the same
-  const read = useProjectSessions(api, key, true, undefined, r.sessions ?? undefined)
-  const { loading, error } = read
-  // running first, then by the latest call on this project (the Sessions tab orders the same)
-  const isRunning = useRunningSessions(api)
-  const sessions = useMemo(() => sessionsRunningFirst(countedSessions(read.sessions), isRunning), [read.sessions, isRunning])
-  const down = sessionsUnavailable(store)
-  const [failed, setFailed] = useState<string | null>(null)
-  const [exporting, setExporting] = useState(false)
-  const fresh = useNewSession(api)
-  const running = mounts.filter((m) => sandboxRuns(m.sandbox)).length
-  const peekActive = runningCount(sessions, isRunning)
-  const lastSession = lastSessionOf(r.sessions)
-  const at = p.last?.time ?? null
-  const updated = lastSession !== null && (at === null || lastSession >= at) ? lastSession : at ?? p.created ?? null
-  const openSession = (sessionId: string) => {
-    setFailed(null)
-    void api.op('sessions.open', { sessionId, project: key }).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
-  }
-
-  // the shared state words (project-sessions.ts); an idle session shows only its time here
-  const sessionState = (x: ProjectSession): { words: string | null, tone: 'success' | 'warning' | undefined } => {
-    const look = sessionLook(x, isRunning)
-    return { words: look.kind === 'idle' ? null : t(look.words), tone: look.tone }
-  }
-  const shownSessions = sessions.slice(0, PEEK_ROWS)
-  const shownMounts = mounts.slice(0, PEEK_ROWS)
-  const [machine, ...moreMachines] = r.machines ?? []
-  const figure = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString())
-  const line = p.last ? commitLine(p.last) : null
-  const openProject = () => onOpen(`project:${key}`)
-  return (
-    <Peek label={p.name} title={p.name} icon={<LayerfsGlyph size={20} />} iconTone={trouble?.state === 'error' ? 'danger' : 'accent'} closeLabel={t('close')} resizeLabel={t('pkResize')} onClose={onClose} onMove={onMove} focusKey={key}
-      data={{ 'data-project-peek': key }}
-      state={trouble ? <StateChip tone={trouble.state === 'error' ? 'danger' : 'warning'} fill={trouble.state === 'error'} dot label={trouble.reason} />
-        : running || peekActive ? <span className={css.liveChips}><LiveChips running={running} active={peekActive} t={t} /></span> : null}
-      sub={<><StoreGlyph kind={store.kind} size={12} /><span>{store.name}</span>{machine ? <span>· {machine.label}</span> : null}</>}
-      actions={(
-        <>
-          {/* an ordinary DSH session with a draft naming the project: nothing is sent or bound until the person sends it */}
-          <Button variant="outline" size="sm" data-new-session={key} icon={fresh.busy ? <StatusDot state="ongoing" size={13} /> : <IconPlusOutlineRegular size={13} />} disabled={down || fresh.busy}
-            title={down ? t('ovSessionBlocked') : t('sessionsNewTitle')} onClick={() => fresh.start(newSessionPrompt(key, t))}>{t('sessionsNew')}</Button>
-          <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={13} />} disabled={unread} onClick={() => setExporting(true)}>{t('export_menu')}</Button>
-        </>
-      )}
-      open={{ label: t('ovOpen'), onClick: openProject }}>
-      {trouble ? <PeekNote tone={trouble.state === 'error' ? 'danger' : 'warning'}>{trouble.reason}</PeekNote> : null}
-      <PeekStats items={[
-        { label: t('pkCommits'), value: figure(commitsOf(totals)), title: totals?.merges ? t(totals.merges === 1 ? 'pkMergesOne' : 'pkMergesN', { n: totals.merges.toLocaleString() }) : undefined },
-        { label: t('pkBranches'), value: figure(totals?.branches) },
-        { label: t('ptFiles'), value: unread ? '—' : filesNumber(p.files) ?? '—' },
-        { label: t('spColSize'), value: sizeText ?? '—', title: t('ovSizeFilesTitle') },
-      ]} />
-      {failed ?? fresh.failed ? <PeekNote tone="danger">{failed ?? fresh.failed}</PeekNote> : null}
-      <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>
-        <PeekFacts items={[
-          { label: t('ptStore'), icon: <StoreGlyph kind={store.kind} size={13} />, value: store.name, aside: store.kind === 'postgresql' ? t('postgresql') : t('sqlite'), title: store.name, onClick: () => onOpen(`store:${store.name}`) },
-          machine ? {
-            label: t('ptMachine'), icon: <MachineGlyph platform={machine.platform} os={machine.os} size={13} />, value: machine.label, onClick: () => onOpen(`machine:${machine.name}`),
-            aside: moreMachines.length ? t('ptMoreMachines', { n: moreMachines.length }) : undefined,
-            title: moreMachines.length ? t('ptRunsOn', { machines: r.machines!.map((m) => m.label).join(', ') }) : machine.label,
-          } : null,
-          { label: t('pkUpdated'), value: updated !== null ? ago(updated, now, tt) : '—', title: updated !== null ? when(updated) : undefined },
-          p.created ? { label: t('factCreated'), value: dateOnly(p.created, { year: 'numeric', month: 'short', day: 'numeric' }), aside: ago(p.created, now, tt), title: when(p.created) } : null,
-        ]} />
-      </PeekSection>
-      {line ? (
-        <PeekSection title={t('pkLatestCommit')} data={{ 'data-peek-list': 'commit' }}>
-          <PeekItems>
-            <PeekItem icon={<CommitGlyph />} onClick={openProject} title={p.last!.message || undefined}
-              name={line.session ? t('spSessionSave', { id: line.session.id, range: line.session.range }) : line.message || t('spNoMessage')}
-              meta={line.branch ? <code>{line.branch}</code> : null}
-              end={p.last!.time ? <span title={when(p.last!.time)}>{ago(p.last!.time, now, tt)}</span> : null} />
-          </PeekItems>
-        </PeekSection>
-      ) : null}
-      <PeekSection title={t('ptSessions')} count={sessions.length || (loading || error ? null : 0)} data={{ 'data-peek-list': 'sessions' }}
-        empty={loading ? t('ptReadingSessions') : error ? t('ptSessionsUnread') : t('ptNoSessions')}
-        more={sessions.length > PEEK_ROWS ? <PeekLink onClick={openProject}>{t('pkMore', { n: sessions.length - PEEK_ROWS })}</PeekLink> : null}>
-        {shownSessions.length ? (
-          <PeekItems>
-            {shownSessions.map((x) => {
-              const look = sessionState(x)
-              const fail = x.executionState === 'interrupted' ? formatSessionFailure(x.failure, x.error, t, store.name, undefined, store.kind) : null
-              return (
-                <PeekItem key={x.sessionId} icon={x.local ? <ChatGlyph /> : <CloudGlyph />} disabled={down} onClick={() => openSession(x.sessionId)}
-                  data={{ 'data-session': x.sessionId }}
-                  title={down ? (fail?.message ?? t('ovSessionBlocked')) : fail?.message ?? x.error ?? x.title ?? x.sessionId}
-                  name={x.title || t('ptUntitled')}
-                  end={<>{look.words ? <span data-tone={look.tone}>{look.words}</span> : null}<span>{x.updatedAt ? ago(x.updatedAt, now, tt) : ''}</span></>} />
-              )
-            })}
-          </PeekItems>
-        ) : null}
-      </PeekSection>
-      <PeekSection title={t('ptWorkspaces')} count={mounts.length} data={{ 'data-peek-list': 'workspaces' }} empty={t('ptNoWorkspaces')}
-        more={mounts.length > PEEK_ROWS ? <PeekLink onClick={openProject}>{t('pkMore', { n: mounts.length - PEEK_ROWS })}</PeekLink> : null}>
-        {shownMounts.length ? (
-          <PeekItems>
-            {shownMounts.map((m) => {
-              const b = m.sandbox
-              const runs = sandboxRuns(b)
-              return (
-                <PeekItem key={m.ws} tone={runs ? 'success' : 'neutral'} mono name={m.name}
-                  sub={<><SandboxGlyph size={11} /><span>{shortSandbox(b.name)}</span>{m.branch ? <span>· {m.branch}</span> : null}{b.machine ? <span>· {place(b.machine)}</span> : null}</>}
-                  title={[m.ws, m.branch].filter(Boolean).join(' · ')} end={runs ? t('ptSandboxRunning') : t('ptSandboxStopped')}
-                  data={{ 'data-peek-mount': m.ws }}
-                  onClick={() => (onOpenWorkspace ? onOpenWorkspace(m) : onOpen(`sandbox:${b.machine ?? ''}/${b.name}`))} />
-              )
-            })}
-          </PeekItems>
-        ) : null}
-      </PeekSection>
-      {exporting ? <ExportDialog api={api} t={tt} project={key} onClose={() => setExporting(false)} /> : null}
-    </Peek>
-  )
-}
-
-function CommitGlyph(): ReactNode {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-      <circle cx="8" cy="8" r="2.6" /><path d="M1.5 8h3.9M10.6 8h3.9" />
-    </svg>
-  )
-}
-
-function ChatGlyph(): ReactNode {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
-    </svg>
-  )
-}
-
-function CloudGlyph(): ReactNode {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4.5 12.5h7a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3-.9 2.9 2.9 0 0 0 0 5.9z" />
-    </svg>
   )
 }

@@ -156,7 +156,7 @@ function objectKeys(text) {
 
 const lineOf = (src, index) => src.slice(0, index).split('\n').length
 /** SDK-only options (cli.ts `client`): never CLI flags, or the 2.0 global flags it writes itself (`detail` -> --detail, `with` -> --with, checked against the row's `form.with`). */
-const SDK_LOCAL = new Set(['on_spawn', 'timeout_ms', 'signal', 'detail', 'with'])
+const SDK_LOCAL = new Set(['on_spawn', 'timeout_ms', 'signal', 'on_wait', 'wait_signal', 'detail', 'with'])
 /** Options the SDK rewrites into another CLI option (cli.ts `client`); none since the `{ archive, digest }` image went (sandbox-images.md §4.3). */
 const SDK_TRANSLATIONS = []
 
@@ -223,8 +223,8 @@ export function violations(files, help) {
 const GATED = [
   // machine.images (Stage 1 of sandbox-images.md): only in stage1Images, which sandboxImages calls only at imageStage 1 (checked below)
   { site: /^machine\.images$/, file: 'src/host/routes/machines.ts', gate: /cliFeatures\(this\.host\)\)\.(images|imageStage)\b|private async stage1Images\(/, lines: 16 },
-  // machine.prune (Stage 1): Machines.pruneImages refuses 501 without imagePrune
-  { site: /^machine\.prune$/, file: 'src/host/routes/machines.ts', gate: /cliFeatures\(this\.host\)\)\.imagePrune\b/, lines: 16 },
+  // machine.prune (Stage 1): Machines.pruneImages refuses 501 without imagePrune (its calls run as a host call, host-calls.ts)
+  { site: /^machine\.prune$/, file: 'src/host/routes/machines.ts', gate: /cliFeatures\(this\.host\)\)\.imagePrune\b/, lines: 24 },
   // machine.stop --force: Machines.stop refuses 501 without forceStop
   { site: /^machine\.stop (option force|--force)$/, file: 'src/host/routes/machines.ts', gate: /cliFeatures\(this\.host\)\)\.forceStop\b/, lines: 3 },
   // the worker and daemon logs (layerfs-project#178): Machines.machineLog / sandboxLog refuse 501 without the call

@@ -1,0 +1,322 @@
+/* The Store page as one page (StoreOverview.tsx): tiles, two cards of one
+   height, the projects card. Every block is one card with one title row. */
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-block: 4px 48px;
+}
+
+/* ---------- the four figures ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.tile > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* a figure's icon square: its hue at a light wash, the icon in the hue (the History lanes' boughs; Health in its tone) */
+.chip {
+  --chip: var(--dsw-alias-label-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--lf-radius-control);
+  background: color-mix(in srgb, var(--chip) 14%, transparent);
+  color: var(--chip);
+}
+
+.chip[data-hue='size'] { --chip: var(--lf-bough-1); }
+.chip[data-hue='projects'] { --chip: var(--lf-bough-2); }
+.chip[data-hue='branches'] { --chip: var(--lf-bough-3); }
+.chip[data-hue='success'] { --chip: var(--lf-tone-success-dot); color: var(--lf-tone-success-fg); }
+.chip[data-hue='warning'] { --chip: var(--lf-tone-warning-dot); color: var(--lf-tone-warning-fg); }
+.chip[data-hue='danger'] { --chip: var(--lf-tone-danger-dot); color: var(--lf-tone-danger-fg); }
+
+.tile > b {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile[data-ss='health'] > b {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* ---------- cards ---------- */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 16px 20px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-card);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.cardHead h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.cardTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-link, var(--dsw-alias-state-business-primary));
+  cursor: pointer;
+  border-radius: var(--lf-radius-token);
+}
+
+.link:disabled {
+  cursor: default;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.link:focus-visible,
+.lineName:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .link:not(:disabled):hover,
+  .lineName:hover {
+    text-decoration: underline;
+  }
+}
+
+.more {
+  align-self: flex-start;
+}
+
+/* a card's last line, at its foot however tall its neighbour makes it */
+.card > .foot {
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 12px;
+}
+
+.muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.mono {
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- lines: one per machine or legend entry ---------- */
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 14px;
+}
+
+.lineMark {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.lineName {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: var(--lf-radius-token);
+}
+
+span.lineName {
+  cursor: default;
+}
+
+.lineEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 13px;
+}
+
+/* ---------- PostgreSQL connection ---------- */
+
+.conn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.connLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.connTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+/* ---------- usage ---------- */
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--lf-radius-pill);
+  corner-shape: round;
+  background: var(--dsw-alias-border-l2);
+}
+
+.bar > i {
+  display: block;
+  min-width: 2px;
+}
+
+.bar > i,
+.swatch {
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--lf-radius-mark);
+}
+
+:is(.bar > i, .swatch)[data-hue='1'] { background: var(--lf-bough-1); }
+:is(.bar > i, .swatch)[data-hue='2'] { background: var(--lf-bough-2); }
+:is(.bar > i, .swatch)[data-hue='3'] { background: var(--lf-bough-3); }
+:is(.bar > i, .swatch)[data-hue='others'] { background: var(--lf-bough-4); }
+:is(.bar > i, .swatch)[data-hue='imports'] { background: var(--lf-bough-5); }
+
+/* ---------- projects ---------- */
+
+.filter {
+  width: 200px;
+}
+
+@media (max-width: 760px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 12px 16px; }
+  .filter { width: 150px; }
+}
+
+/* a project an Add project is making: dim until it is made */
+.addingRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.addingName {
+  color: var(--dsw-alias-label-tertiary);
+}

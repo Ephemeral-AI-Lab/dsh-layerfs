@@ -274,13 +274,16 @@ test('routes: removing a Sandbox (sandbox remove) removes its command logs', asy
   await settle()
   const dir = join(jobs, 'sandbox-commands', 'sb9')
   assert.equal(readdirSync(dir).length, 2)
+  // a remove job (POST /api/sandbox-removes), waited for
+  const remove = async (name, force) => g.sandboxRemoves.done((await call(g, 'POST', '/api/sandbox-removes', { name, force })).body.removal.id)
   // a refused removal keeps them
   h.lfs().sandbox.remove = async () => { throw Object.assign(new Error('in use'), { code: 'InUse' }) }
-  await assert.rejects(call(g, 'DELETE', '/api/sandboxes/sb9'), { code: 'InUse' })
+  assert.equal((await remove('sb9', false)).error.code, 'InUse')
   assert.equal(existsSync(dir), true)
   h.lfs().sandbox.remove = async (...a) => { calls.push(['remove', ...a]); return { ok: true, outcome: 'removed', sandbox: 'sb9', unmounted: [] } }
-  assert.deepEqual(await call(g, 'DELETE', '/api/sandboxes/sb9?force=1'), { ok: true, outcome: 'removed', sandbox: 'sb9', unmounted: [] })
-  assert.deepEqual(calls.at(-1), ['remove', 'sb9', { detail: true, force: true }])
+  assert.deepEqual((await remove('sb9', true)).result, { ok: true, outcome: 'removed', sandbox: 'sb9', unmounted: [] })
+  const [name, sb, opts] = calls.at(-1)
+  assert.deepEqual([name, sb, opts.detail, opts.force, typeof opts.on_spawn, opts.wait_signal instanceof AbortSignal], ['remove', 'sb9', true, true, 'function', true])
   assert.equal(existsSync(dir), false)
   assert.deepEqual((await call(g, 'GET', '/api/sandboxes/sb9/commands')).items, [])
 })

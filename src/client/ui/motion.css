@@ -5,7 +5,7 @@
 :root {
   --lfs-ease-open: cubic-bezier(0.32, 0.72, 0, 1);
   --lfs-ease-move: var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
-  /* Something that becomes a page or a Peek. */
+  /* Something that becomes a page. */
   --lfs-dur-page: 380ms;
   /* Menus, dialogs, a card or inspector opening in place. */
   --lfs-dur-panel: 280ms;

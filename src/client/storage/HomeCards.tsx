@@ -5,7 +5,8 @@ import { downReason, otherBuildOf, sandboxProjects, workerDown, type AvailableVi
 import { machineBlock } from '../machines/needs.ts'
 import { usePressGuard } from '../ui/index.tsx'
 import type { StorageT } from './locale.ts'
-import { blockedWords, brokenWords, doingWords, jobPercent, storeStateWords, storeTip, type RowSignal } from './model.ts'
+import { blockedWords, brokenWords, doingWords, jobPercent, stopBlocked, storeStateWords, storeTip, waitWords, type RowSignal } from './model.ts'
+import { StopIcon } from './StopIcon.tsx'
 import { brokenBlock, MachineRepair, StoreFixAction } from './StoreCard.tsx'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './HomeCards.module.css'
@@ -73,12 +74,19 @@ export function RestartButton({ m, t, onRestart, other }: { m: MachineInfo, t: S
   )
 }
 
-/** A running push, pull, move, compaction or upgrade, with its progress. */
-export function JobLine({ job, t, label }: { job: StorageJob, t: StorageT, label?: string }): ReactNode {
+/** A running job (push, pull, move, backup, restore, compaction, upgrade), with its progress and, given `onStop`, its Stop. */
+export function JobLine({ job, t, label, onStop }: { job: StorageJob, t: StorageT, label?: string, onStop?: (() => Promise<unknown> | void) | undefined }): ReactNode {
   const share = jobPercent(job)
+  // still waiting its turn: "Waiting" for the percent, and why on hover
+  const waiting = waitWords(job.waiting, t)
   return (
-    <span className={css.job}>
-      <span className={css.jobLine}><StatusDot state="ongoing" size={10} /><span className={css.statusText}>{label ?? doingWords(job, t)}</span><span className={css.num}>{`${share}%`}</span></span>
+    <span className={css.job} title={waiting ?? undefined} data-job-waiting={waiting ? '' : undefined}>
+      <span className={css.jobLine}>
+        <StatusDot state="ongoing" size={10} /><span className={css.statusText}>{label ?? doingWords(job, t)}</span><span className={css.num}>{waiting ? t('jobWaiting') : `${share}%`}</span>
+        {onStop && job.kind !== 'upgrade' ? (
+          <StopIcon label={t('jobStopOf', { what: doingWords(job, t) })} blocked={stopBlocked(job, t)} stopping={!!job.stopping} stoppingLabel={t('upgradeStopping')} onStop={onStop} />
+        ) : null}
+      </span>
       <span className={css.bar}><span style={{ ['--lfs-fill' as string]: share / 100 }} /></span>
     </span>
   )

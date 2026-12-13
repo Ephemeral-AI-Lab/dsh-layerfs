@@ -12,7 +12,8 @@
  *   machines.ts             /api/machines…, /api/platforms
  *   metrics.ts              the metrics sampler (one machine.stats at a time, an hour in memory) behind /api/metrics
  *   inspect.ts              monitoring reads: /api/machines/:id/log and /files, /api/sandboxes/:name/log and /files (one read per key, last good answer kept)
- *   storage.ts, jobs.ts     /api/storage…, /api/stores…, /api/storage-jobs… (/api/buckets… and backups refused: turned off)
+ *   storage.ts, jobs.ts     /api/storage…, /api/stores…, /api/storage-jobs… /api/buckets…, backups and restores
+ *   host-calls.ts           /api/host-calls…: synchronous calls a page can stop while they wait their turn
  *   doctor.ts               /api/doctor/… (the Doctor page: tree, runs, fixes)
  *   projects.ts             /api/status, /api/projects…, /api/sandboxes…, /api/workspaces…, /api/project-inits…
  *   storage-observations.ts Store statistics journals
@@ -28,6 +29,7 @@
  * for Connect's event stream takes `event.data` unchanged:
  *   storage-job  { type: 'storage-job', job: StorageJob }  a push/pull/move/compact/upgrade job moved
  *   storage      { type: 'storage' }                       the Storage view changed (read it again)
+ *   host-call    { type: 'host-call', call: HostCall }     a stoppable synchronous call moved (host-calls.ts: waiting, running, done of chosen, stopping, its end)
  *   doctor       { type: 'doctor', id, state }             a Doctor job changed
  *   doctor-run    a DoctorRun (shared/doctor.ts)           a doctor call of the Doctor page moved (progress, answer, failure)
  *   doctor-remedy a RemedyRun                              a remedy of the Doctor page moved (step, refusal, its check)
@@ -76,6 +78,11 @@ export function apply(ctx: Context): void {
     },
     projectRemoving: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.closeProject(project) },
     projectRemoved: async (project) => { await (ctx.get('layerfsSessions' as never) as any)?.forgetProject(project) },
+    forSession: (session, project, kind, run) => {
+      const sessions = ctx.get('layerfsSessions' as never) as any
+      if (!sessions?.forSession) throw new Error('The conversation service is unavailable')
+      return sessions.forSession(session, project, kind, run)
+    },
     // A Sandbox an earlier build made for a conversation (`dsh-<id>`) still names it; its close retires it.
     sessionOf: (name) => sessionOfSandbox(name, (ctx.get('layerfsSessions' as never) as any)?.state?.read?.()?.sessions),
     closeSessionSandbox: async (name) => !!await (ctx.get('layerfsSessions' as never) as any)?.closeSessionSandbox?.(name),

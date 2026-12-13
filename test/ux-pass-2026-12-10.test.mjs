@@ -20,7 +20,8 @@ await build({
   stdin: {
     contents: [
       "export { ProjectStorageLedgers, forgetRemoved } from './src/host/routes/project-storage.ts'",
-      "export { projectRowSize, orderProjects } from './src/client/storage/store-page.ts'",
+      "export { projectRowSize, orderProjects, sizeText } from './src/client/storage/store-page.ts'",
+      "export { storedSizes } from './src/host/routes/projects.ts'",
       "export { savedKindWord } from './src/client/files/labels.ts'",
       "export { filesEn, filesZh } from './src/client/files/locale.ts'",
       "export { locales as machineLocales } from './src/client/machines/locale.ts'",
@@ -40,22 +41,35 @@ test('A: a running command says its output comes when it ends (LayerFS answers e
   assert.match(src('src/client/machines/TerminalPane.tsx'), /running && !row\.stdout && !row\.stderr \? t\('termOutputAtEnd'\)/)
 })
 
-test('B: a project\'s Size is main\'s files on every page, never a packed-bytes figure (tutorial issues 9/10, 2026-12-11)', () => {
-  // was "the larger truthful figure" of packed bytes and main's files: two meanings under one label
-  const initOnly = { totals: { saves: 0, stored: 0 }, files: { files: 12, bytes: 612_000, complete: true } }
-  assert.deepEqual(M.projectRowSize(initOnly), { bytes: 612_000, complete: true })
-  assert.deepEqual(M.projectRowSize({ totals: { stored: 4096 }, files: { files: 1, bytes: 9, complete: true } }), { bytes: 9, complete: true }, 'packed bytes are the Stats tab\'s, not the Size')
-  assert.deepEqual(M.projectRowSize({ totals: { stored: 0 }, files: { files: 1, bytes: 9, complete: false } }), { bytes: 9, complete: false })
-  assert.equal(M.projectRowSize({ totals: { stored: 4096 }, files: { files: 0, complete: true } }), null, 'main not sized: no number made up')
-  assert.equal(M.projectRowSize({ totals: null, files: null }), null)
+test('B: a project\'s Size is the packed bytes it holds in its Store, every Branch included (owner 2026-12-13)', () => {
+  // was main's raw files (2026-12-11): a project whose build output lives on a side Branch showed 163 B in a 2.4 GB Store
+  assert.deepEqual(M.projectRowSize({ files: { files: 1, bytes: 163, complete: true }, size: { bytes: 2_200_000_000, estimate: false } }), { bytes: 2_200_000_000, estimate: false })
+  assert.deepEqual(M.projectRowSize({ size: { bytes: 9, estimate: true } }), { bytes: 9, estimate: true })
+  assert.equal(M.projectRowSize({ files: { files: 1, bytes: 9, complete: true }, size: null }), null, 'not known: main\'s files are no stand-in')
+  assert.equal(M.projectRowSize({ files: null }), null)
+  assert.equal(M.sizeText({ bytes: 2048, estimate: true }, (n) => `${n} B`), '≈ 2048 B')
+  assert.equal(M.sizeText({ bytes: 2048, estimate: false }, (n) => `${n} B`), '2048 B')
+  assert.equal(M.sizeText(null, (n) => `${n} B`), null)
   // the Size order uses the same figure
   const rows = [
-    { name: 'a', totals: { stored: 10 }, files: { files: 1, bytes: 20, complete: true }, last: null, created: 1 },
-    { name: 'b', totals: { stored: 0 }, files: { files: 3, bytes: 500, complete: true }, last: null, created: 1 },
+    { name: 'a', size: { bytes: 20, estimate: true }, files: { files: 1, bytes: 9000, complete: true }, last: null, created: 1 },
+    { name: 'b', size: { bytes: 500, estimate: true }, files: { files: 3, bytes: 1, complete: true }, last: null, created: 1 },
   ]
   assert.deepEqual(M.orderProjects(rows, 'size', '').map((p) => p.name), ['b', 'a'])
-  // the host reads main's raw size beside its file count
-  assert.match(src('src/host/routes/projects.ts'), /bytes: typeof stats\.size === 'number' \? stats\.size : null/)
+})
+
+test('B: storedSizes gives a Store\'s only project all its packed bytes, and estimates beside others', () => {
+  assert.deepEqual([...M.storedSizes(2_000, [{ name: 'layerfs', saves: 180, raw: 163 }])], [['layerfs', { bytes: 2_000, estimate: false }]])
+  // the rest (2000 - 100 - 300 = 1600) by main's raw size, 1:3
+  assert.deepEqual(Object.fromEntries(M.storedSizes(2_000, [{ name: 'a', saves: 100, raw: 10 }, { name: 'b', saves: 300, raw: 30 }])),
+    { a: { bytes: 500, estimate: true }, b: { bytes: 1_500, estimate: true } })
+  // no main sized: the rest evenly; an uncounted ledger counts as no saves
+  assert.deepEqual(Object.fromEntries(M.storedSizes(1_000, [{ name: 'a', saves: null, raw: null }, { name: 'b', saves: 200, raw: null }])),
+    { a: { bytes: 400, estimate: true }, b: { bytes: 600, estimate: true } })
+  // saves above the packed bytes (a compaction since): no negative rest
+  assert.deepEqual(Object.fromEntries(M.storedSizes(100, [{ name: 'a', saves: 80, raw: 1 }, { name: 'b', saves: 70, raw: 1 }])),
+    { a: { bytes: 80, estimate: true }, b: { bytes: 70, estimate: true } })
+  assert.deepEqual(Object.fromEntries(M.storedSizes(null, [{ name: 'a', saves: 1, raw: 1 }])), { a: null }, 'packed bytes unknown: no number made up')
 })
 
 test('C: a refresh drops a removed Branch, so the newest save is a live Branch\'s', async () => {

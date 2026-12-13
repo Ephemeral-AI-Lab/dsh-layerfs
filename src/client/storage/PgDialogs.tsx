@@ -28,10 +28,13 @@ import { DialogSection } from '../ui/DialogFrame.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { useMachinesMaybe } from '../machines/context.tsx'
 import { MachineGlyph } from '../machines/icons.tsx'
+import { runMachineJob } from '../machines/machine-jobs.ts'
 import { Field, Notice } from '../ui/index.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import type { StorageT } from './locale.ts'
-import { FormModal, StoreGlyph, TextField } from './parts.tsx'
+import { FormModal, StoreGlyph, TextField, callWords } from './parts.tsx'
+import { CallProgress } from '../ui/CallProgress.tsx'
+import { callAt, useHostCall } from '../ui/host-call.ts'
 import { attachFailure, attachMachines, attachStores, connectFailure, listWords, providerBeside, STEP_LABEL, TEST_STEPS, urlHasLogin, type AttachBlock, type TestStep } from './store-rows.ts'
 import { attachStore, testAttach } from './pg-attach.ts'
 import type { PgConnectionTest, PgReachError, PgReachTest, StorageView, StoreRow } from './types.ts'
@@ -64,6 +67,8 @@ export function ConnectDialog({ api, t, view, onClose, done, onConnected }: {
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const [failed, setFailed] = useState<ConnectError | null>(null)
+  // the connect can be stopped while it waits its turn (§3C)
+  const hc = useHostCall(api)
   const taken = new Set((view?.stores ?? []).map((s) => s.name))
   const nameError = !name ? null : !NAME.test(name) ? t('storeNameHint') : taken.has(name) ? t('cdNameTaken', { name }) : null
   const login = urlHasLogin(url)
@@ -75,13 +80,14 @@ export function ConnectDialog({ api, t, view, onClose, done, onConnected }: {
     <FormModal open onClose={onClose} t={t} title={t('connectDatabase')}
       action={t('pgConnect')} busyAction={t('busyConnecting')} valid={valid} hint={hint} busyHint={t('pgConnecting')}
       renderError={(e) => connectError(e, t, name, taken)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, name, taken))}
-      submit={() => api.call('POST', '/api/stores/postgresql', { name, url: url.trim(), user: user.trim(), passwordValue: password }).then(() => { done(); onConnected?.(name) })}>
+      submit={() => api.call('POST', '/api/stores/postgresql', { name, url: url.trim(), user: user.trim(), passwordValue: password, call: hc.begin() }).then(() => { done(); onConnected?.(name) }).finally(hc.end)}>
       <TextField label={t('pgName')} value={name} onChange={setName} error={nameError} invalid={failed?.field === 'name'} autoFocus mono />
       <DialogSection title={t('dlgSectionConnection')}>
         <AddressField t={t} url={url} onChange={setUrl} login={login} refused={failed?.field === 'address'} />
         <TextField label={t('pgUser')} value={user} onChange={setUser} mono />
         <PasswordField t={t} value={password} onChange={setPassword} refused={failed?.field === 'password'} />
       </DialogSection>
+      <CallProgress api={api} call={hc} step={t('callChecking')} words={callWords(t, t('callStopConnect', { name }))} />
     </FormModal>
   )
 }
@@ -177,6 +183,8 @@ export function EditConnectionDialog({ api, t, view, store, onClose, done }: {
   const [testing, setTesting] = useState(false)
   const [test, setTest] = useState<{ key: string, answer: PgConnectionTest } | { key: string, error: ConnectError } | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  // the save can be stopped while it waits its turn (§3C)
+  const hc = useHostCall(api)
   if (!s) return null
   const login = urlHasLogin(url)
   const changed = { url: url.trim() !== urlBefore && !!url.trim(), user: user.trim() !== userBefore && !!user.trim(), password: !!password }
@@ -204,7 +212,7 @@ export function EditConnectionDialog({ api, t, view, store, onClose, done }: {
     <FormModal open onClose={onClose} t={t} title={`${t('pgEditTitle')} · ${store}`} action={t('pgSaveAndCheck')} busyAction={t('busySaving')} valid={any && !login && !!url.trim() && !testing && !lost.length && !hereFailed}
       hint={hint} busyHint={t('pgChecking')}
       renderError={(e) => connectError(e, t, store)} onError={(e) => setFailed(e === undefined ? null : connectError(e, t, store))}
-      submit={() => api.call('POST', `/api/stores/${enc(store)}/connection`, body).then(done)}>
+      submit={() => api.call('POST', `/api/stores/${enc(store)}/connection`, { ...body, call: hc.begin() }).then(done).finally(hc.end)}>
       <DialogSection title={t('dlgSectionConnection')}>
         <AddressField t={t} url={url} onChange={setUrl} login={login} refused={failed?.field === 'address'} />
         <TextField label={t('pgUser')} value={user} onChange={setUser} mono />
@@ -234,6 +242,7 @@ export function EditConnectionDialog({ api, t, view, store, onClose, done }: {
           </ul>
         )}
       </section>
+      <CallProgress api={api} call={hc} step={t('callChecking')} words={callWords(t, t('callStopConnect', { name: store }))} />
     </FormModal>
   )
 }
@@ -271,13 +280,15 @@ export function AttachPicker({ api, t, view, store, machine, onClose, done }: {
   const [results, setResults] = useState<ReadonlyMap<string, PgReachTest>>(() => new Map())
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  // each attach request can be stopped while it waits its turn, and between machines (§3C)
+  const hc = useHostCall(api)
   if (!view) return null
   const provider = (platform: string) => mc?.kind(platform) ?? platform
   const s = store ? view.stores.find((x) => x.name === store) : undefined
   const m = machine ? view.machines.find((x) => x.name === machine) ?? { name: machine, platform: '', state: null, supports: null } : undefined
   const flip = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (next.has(name)) next.delete(name); else next.add(name); return next }
   const toggle = (name: string) => setChosen((prev) => flip(prev, name))
-  const start = (name: string) => { void api.call('POST', `/api/machines/${enc(name)}/start`).then(done, () => {}); void mc?.recheck() }
+  const start = (name: string) => { void runMachineJob(api, 'start', name).then(done, () => {}); void mc?.recheck() }
   const record = (name: string, result: PgReachTest) => setResults((prev) => new Map(prev).set(name, result))
   // a row names a machine (from a Store) or a Store (from a machine): the pair tested
   const pairOf = (row: string): [string, string] => (s ? [s.name, row] : [row, machine!])
@@ -292,14 +303,17 @@ export function AttachPicker({ api, t, view, store, machine, onClose, done }: {
   const run = async () => {
     const pairs: [string, string][] = s ? [[s.name, [...chosen].join('\u0000')]] : [...chosen].map((st) => [st, machine!])
     const failed: string[] = []
-    for (const [st, machines] of pairs) {
-      const answer = await attachStore(api, st, machines.split('\u0000'))
+    for (const [i, [st, machines]] of pairs.entries()) {
+      const answer = await attachStore(api, st, machines.split('\u0000'), hc.begin()).finally(hc.end)
       for (const r of answer.results) {
         if (r.ok) continue
         const row = s ? r.machine : st
         failed.push(row)
-        record(row, { ok: false, latencyMs: null, version: null, error: r.error })
+        // not tried after a Stop: it stays chosen, with no result
+        if (r.error.code !== 'Stopped') record(row, { ok: false, latencyMs: null, version: null, error: r.error })
       }
+      // a Stop keeps the next Store's attach from starting too
+      if (answer.stopped) { failed.push(...pairs.slice(i + 1).map(([name]) => name)); break }
     }
     done()
     setChosen(new Set(failed))
@@ -375,6 +389,8 @@ export function AttachPicker({ api, t, view, store, machine, onClose, done }: {
           aria-label={t('pickSearch')} onChange={(e) => setQuery(e.target.value)} />
       ) : null}
       <div className={css.list}>{body}</div>
+      <CallProgress api={api} call={hc} step={(() => { const at = callAt(hc.call); return at ? t('callAttachingOf', at) : t('callAttaching') })()}
+        words={callWords(t, t('callStopAttach', { name: hc.call?.subject ?? s?.name ?? machine ?? '' }))} />
     </FormModal>
   )
 }

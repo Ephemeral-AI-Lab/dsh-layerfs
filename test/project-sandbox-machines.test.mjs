@@ -48,8 +48,23 @@ test('a PostgreSQL project mounted on two machines: each Sandbox carries its own
   assert.deepEqual(places.map((p) => [p.sandbox, p.machine]), [['box-d', 'docker'], ['box-m', 'macos-host']], 'the view gets both machines')
 })
 
-test('the Workspaces list names the machine only when a project\'s Sandboxes span more than one', () => {
+test('every Workspaces tab draws a heading alike, This computer and each Sandbox (one bare provider mark, no tile); the machine is named in grey except on its own page or where its mark already says it', () => {
   const src = readFileSync(join(root, 'src/client/views/SandboxView.tsx'), 'utf8')
   assert.match(src, /const manyMachines = new Set\(\(places \?\? \[\]\)\.map\(\(p\) => p\.machine\)\.filter\(Boolean\)\)\.size > 1/)
-  assert.match(src, /\{manyMachines && p\.machine && !p\.host \? <span className=\{css\.placeMachine\}>\{p\.machine\}<\/span> : null\}/)
+  assert.match(src, /const machineWord = p\.machine && !p\.host && p\.machine\.toLowerCase\(\) !== kind\.platform\.toLowerCase\(\) \? p\.machine : null/, 'no grey "docker" beside the whale')
+  assert.match(src, /\{\(manyMachines \|\| !oneMachine\) && machineWord \? <span className=\{css\.placeMachine\}>\{machineWord\}<\/span> : null\}/)
+  assert.match(src, /const kind: MachineKind = p\.host \? \{ platform: 'host'/, 'This computer: the host\'s mark')
+  assert.match(src, /<span className=\{clsx\(css\.machineMark, css\.placeGlyph, css\.placeMark\)\} aria-hidden="true" data-place-provider=\{kind\.platform\} data-tone=\{tone\}><ProviderGlyph kind=\{kind\} \/><\/span>/, 'one mark for every heading, the provider\'s, not the box')
+  assert.doesNotMatch(src, /<MachineMark /, 'no tile for This computer')
+  // no status dots (owner 2026-12-13): a Sandbox not ready dims its mark and says its state; a running command is its who · what line
+  assert.doesNotMatch(src, /css\.stateDot|css\.wsDot|css\.dot\b|data-on-mark/)
+  assert.match(src, /\{tone === 'ok' \? <span className=\{css\.srOnly\}>\{stateText\}<\/span> : stateText\}/)
+  const rail = readFileSync(join(root, 'src/client/views/sandbox.module.css'), 'utf8')
+  assert.doesNotMatch(rail, /\.stateDot|\.wsDot/)
+  assert.match(rail, /\.placeMark\[data-tone='wait'\],\n\.placeMark\[data-tone='bad'\] \{ opacity: 0\.45; filter: grayscale\(1\); \}/)
+  assert.match(rail, /grid-template-areas: 'mark name project facts' '\. use use use';/)
+  assert.match(src, /<span className=\{css\.itemMark\} aria-hidden="true" data-ws-mark><IconFolderCloseRegular size=\{13\} \/><\/span>\n\s*<span className=\{css\.itemName\}>/, 'the folder mark before each Workspace name')
+  assert.match(src, /return kind\.platform === 'unknown' \? <SandboxGlyph size=\{13\} \/> : <MachineGlyph platform=\{kind\.platform\} os=\{kind\.os\} size=\{13\} \/>/, 'the box only when the kind is not known')
+  assert.doesNotMatch(src, /placeGlyph=|placeGlyph\?:/, 'no per-page glyph choice')
+  assert.match(readFileSync(join(root, 'src/client/storage/MachineWorkspaces.tsx'), 'utf8'), / flush oneMachine/)
 })

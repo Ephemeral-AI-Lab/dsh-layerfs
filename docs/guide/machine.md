@@ -1,6 +1,6 @@
 # Machine
 
-> **Where:** `LayerFS › Home › Machines › <machine>` · **Opens from:** a machine's name on Home › Machines (or **Open** in its Peek), the nav bar's crumb switcher, Jump to (**Machines** group), a Store's place link, the host machine's **Running here** list · **Source:** see the end
+> **Where:** `LayerFS › Home › Machines › <machine>` · **Opens from:** a machine's row or name on Home › Machines, the nav bar's crumb switcher, Jump to (**Machines** group), a Store's place link, the host machine's **Running here** list · **Source:** see the end
 
 A machine is where Sandboxes run and where SQLite Stores live: the built-in **docker** machine
 (LayerFS in a Docker container), a VM you create (Lima, Apple Container), or the host machine,
@@ -93,7 +93,7 @@ A machine with no Sandbox yet shows **No Sandboxes yet** with **New Sandbox here
 
 <a id="new-sandbox-dialog"></a>**New Sandbox** opens from **Mount a Workspace** (its
 **New Sandbox…** tile), from **New Sandbox here** on an empty tab, from an image's **New Sandbox
-from this image**, and from the Peek on Home › Machines. The dialog is described in
+from this image**, and from **Add › New Sandbox**. The dialog is described in
 [Sandbox › New Sandbox](sandbox.md#new-sandbox).
 
 ## Stores
@@ -256,8 +256,10 @@ machine** (off: **Built in · can’t be removed**).
 
 ## Machines board
 
-`LayerFS › Home › Machines`: every machine in one table, those that need you first. A row opens
-the machine's Peek on the right; its name opens the machine page.
+`LayerFS › Home › Machines`: every machine in one table, those that need you first. A row (or
+**Enter** on it) opens the machine page, and so does its name. Adding a Store, a new Sandbox and
+diagnostics are on the machine page and its tabs ([Stores](#stores),
+[Workspaces](#workspaces), the [machine menu](#machine-menu)).
 
 ![Home › Machines, numbered](img/machine-board.png)
 
@@ -265,31 +267,13 @@ the machine's Peek on the right; its name opens the machine page.
 |---|---|---|---|---|---|
 | 1 | **New machine** | At the right end of the tab bar, always; off with the reason as its tip while no platform can create one | Press → [Add machine dialog](#add-machine-dialog) | — | |
 | 2 | **Diagnose this host** | | → the home's doctor runs; its answer shows in the [doctor bar](health.md#doctor-bar) | `home doctor --detail --full --progress` | |
-| 3 | Name | Glyph, name and **kind · runtime** (**Host · Host processes**) | Click → the machine page; click the row → its Peek | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read) | |
+| 3 | Name | Glyph, name and **kind · runtime** (**Host · Host processes**) | Click the name or the row → the machine page | `home get`, `machine list`, `machine get --with live`, `sandbox list`, `store list` (read) | |
 | 4 | **State** | The state as a dot and a word | — | as above | **Running**, **Stopped**, **Creating · *stage***, **Needs repair**, **Docker not running**, **Unavailable**, … |
 | 5 | **Memory** | A bar and **% of total** | — | — (the sampler's `machine stats`) | Amber past 75 %, red past 90 %; ***size* memory allocated**, muted, when not read |
 | 6 | **Disk** | A bar and ***size* LayerFS · *size* free** | — | `machine stats --with space` (read, kept a minute) | Amber below 8 % free; ***size* disk allocated** when not read; a blocked machine shows why here instead |
 | 7 | **Holds** | ***n* Stores** / ***n* Sandboxes** (those being created count) | — | — | **No Stores**, **No Sandboxes** |
 | 8 | Power | On hover: an icon button **Start** / **Stop** | Press → as on the machine page (**Stop** asks **Stop *machine*?** first) | `machine stop` / `machine start` | |
 | 9 | ⋯ | On hover: the [machine menu](components.md#machine-menu) | | | |
-
-### Machine Peek
-
-![docker's Peek on Home › Machines](img/machine-peek.png)
-
-Pressing a row opens its Peek: the name, kind and state; **Memory**, **Disk**, **Stores** and
-**Sandboxes** figures; **Details** (cores and memory when recorded, **Sandboxes run as**,
-**Image**, **Tool**, **LayerFS**, **PostgreSQL Sandboxes**); then **Stores** *n* with **Add
-Store**, and **Sandboxes** *n* with **New Sandbox**, each Sandbox with its state and the
-Workspaces mounted in it (name and project), every row with its ⋯. A machine that needs you
-says why first (with **Run diagnostics**), and a start in progress shows its stages. ↑/↓ move
-to the next machine; × closes it.
-
-| Component | Interaction → result | LayerFS call |
-|---|---|---|
-| **New Sandbox** | Press → New Sandbox, this machine chosen | `sandbox create` |
-| **Add Store** | Press → Storage's Add a Store to *machine* | see [store.md](store.md#machine--stores-tab) |
-| A Store or Sandbox row ⋯ | The [Store menu](components.md#store-menu); a Sandbox's **Open**, **Delete Sandbox…** | `sandbox remove` |
 
 ### Add machine dialog
 

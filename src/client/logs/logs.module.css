@@ -364,16 +364,21 @@ td .ok {
   }
 }
 
-/* ---------- full command popover (body-portaled, placed by useAnchoredPosition) ---------- */
+/* ---------- full command popover (body-portaled, placed under its cell by CSS anchors) ---------- */
 
 .popover {
   position: fixed;
   z-index: 1100;
   box-sizing: border-box;
   width: max-content;
-  max-width: min(640px, var(--dsh-anchored-max-width, calc(100vw - 24px)));
-  max-height: min(320px, var(--dsh-anchored-max-height, 50vh));
+  max-width: min(640px, calc(100vw - 24px));
+  max-height: min(320px, 50vh);
   overflow: auto;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline;
+  justify-self: start;
+  align-self: start;
+  margin: 6px 0;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--lf-radius-float);

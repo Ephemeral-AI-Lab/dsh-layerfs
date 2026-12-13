@@ -1,7 +1,8 @@
 /**
  * The machine page's Sandboxes tab: wraps the shared `SandboxList`
- * table (without the Machine column), maps in-flight background creations,
- * and confirms every deletion via `DeleteSandboxDialog` (never unconfirmed).
+ * table (without the Machine column), maps in-flight background creations
+ * (each row with its bar and Stop) and the host's removes, and confirms every
+ * deletion via `DeleteSandboxDialog` (never unconfirmed).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -9,7 +10,8 @@ import { useMachinesContext } from './context.tsx'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
 import { CreatingRow } from './Inventory.tsx'
 import { besideCreating, creatingOn } from './images.ts'
-import { machineState, sandboxesOn, type AvailableView, type MachineInfo } from './model.ts'
+import { creationKept, machineState, sandboxesOn, type AvailableView, type MachineInfo } from './model.ts'
+import { useSandboxRemoves } from './sandbox-removes.ts'
 import { sandboxesEmptyKey } from './notices.ts'
 import { SandboxList, type SandboxListRow, type SandboxListTab } from './SandboxList.tsx'
 import css from './machines.module.css'
@@ -22,13 +24,14 @@ export interface SandboxesTabProps {
 }
 
 export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps): ReactNode {
-  const { t, go, useCreations } = useMachinesContext()
+  const { t, go, useCreations, api } = useMachinesContext()
+  const removals = useSandboxRemoves(api)
   const mTitle = m.name
   const creations = useCreations((all) => all)
   const records = useMemo(() => sandboxesOn(view, m), [view, m])
   const creating = useMemo(() => creatingOn(creations, m.name, records), [creations, m.name, records])
-  const activeCreating = useMemo(() => creating.filter((c) => c.phase !== 'failed'), [creating])
-  const failedCreating = useMemo(() => creating.filter((c) => c.phase === 'failed'), [creating])
+  const activeCreating = useMemo(() => creating.filter((c) => !creationKept(c)), [creating])
+  const failedCreating = useMemo(() => creating.filter(creationKept), [creating])
   const keptRecords = useMemo(() => besideCreating(records, creating), [records, creating])
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
@@ -65,6 +68,7 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
       machineTitle: mTitle,
       createdAt: c.startedAt,
       synthetic: true,
+      creation: c,
     })),
     ...keptRecords.map((b): SandboxListRow => ({
       sandbox: b,
@@ -110,6 +114,7 @@ export function SandboxesTab({ m, view, canCreate, onCreate }: SandboxesTabProps
         onOpenMachine={() => go({ kind: 'machine', name: m.name, tab: 'overview' })}
         onDelete={(name) => setDeleteTarget(name)}
         deleting={deleting}
+        removals={removals}
       />
       {deleteTarget && (
         <DeleteSandboxDialog

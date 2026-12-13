@@ -34,6 +34,10 @@ import { machineNote, StartFirst, type LocationWords } from './MachineTiles.tsx'
 import { capChecked, capWith, CheckGrid, ChoiceList, ChoiceTile, ListFoot, MachineGrid, machineOrder, machineTileParts, TILE_CAP, TileActions, TileGrid, type ListGroup } from './Tiles.tsx'
 import { bytes } from '../../files/format.ts'
 import { runStep, startMachine } from './run.ts'
+import { INIT_NO_STOP, stopInit } from '../../storage/inits.ts'
+import { StopIcon } from '../../storage/StopIcon.tsx'
+import { CallProgress, type CallWords } from '../../ui/CallProgress.tsx'
+import { useHostCall, type HostCallState } from '../../ui/host-call.ts'
 import css from './dialog.module.css'
 import { isHostName } from '../../../shared/host-machine.ts'
 
@@ -203,12 +207,14 @@ function stepLabel(step: Step, plan: CreatePlan, t: SetupT): string {
   return t('step_place', { store, machine })
 }
 
-/** The running Init's phase and count: `hash · 8,412 / 12,930`. */
-function initDetail(job: ProjectInitJob | null): string | null {
+/** The running Init's step in words: what it copies (bytes of the total) or how long it has imported. */
+function initDetail(job: ProjectInitJob | null, now: number): string | null {
   const p = job?.progress
-  if (!p?.phase) return null
-  const n = (v: number | null) => (v === null ? null : v.toLocaleString())
-  return p.total ? `${p.phase} · ${n(p.done ?? 0)} / ${n(p.total)}` : p.done !== null ? `${p.phase} · ${n(p.done)}` : p.phase
+  if (!job || job.ended) return null
+  if (job.step === 'send' && p?.total) return `${bytes(p.done ?? 0)} / ${bytes(p.total)}`
+  const at = job.phases?.findLast((x) => x.phase === job.step)?.at ?? job.started
+  const s = Math.max(0, Math.floor((now - at) / 1000))
+  return `${job.step} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 /** A stopped Create: the part of the form that holds what to change (the rail's three parts). */
@@ -233,16 +239,40 @@ function Stopped({ failure, plan, t, part, onEdit }: { failure: Failure, plan: C
   </div>
 }
 
-function Progress({ steps, plan, t, failure, initJob, partTitle, onEdit }: {
-  steps: StepState[], plan: CreatePlan, t: SetupT, failure: Failure | null, initJob: ProjectInitJob | null, partTitle: (part: Part) => string, onEdit: (part: Part) => void
+/** A host call's words (CallProgress) from Setup's dictionary; `stop` names what its Stop stops. */
+const callWords = (t: SetupT, stop: string): CallWords => ({
+  waiting: t('callWaiting'), stop, stopping: t('callStopping'), cantStop: t('callCantStop'), elapsed: (time) => t('callElapsed', { time }),
+})
+
+function Progress({ api, steps, plan, t, failure, initJob, call, partTitle, onEdit }: {
+  api: LayerfsApi, steps: StepState[], plan: CreatePlan, t: SetupT, failure: Failure | null, initJob: ProjectInitJob | null,
+  /** The attach step's host call (docs/specs/progress-and-stop.md §3C): its bar and Stop on its line. */
+  call: HostCallState, partTitle: (part: Part) => string, onEdit: (part: Part) => void
 }): ReactNode {
+  // the import's step time moves each second
+  const [now, setNow] = useState(() => Date.now())
+  const importing = !!initJob && !initJob.ended
+  useEffect(() => {
+    if (!importing) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [importing])
+  const detail = initDetail(initJob, Math.max(now, Date.now() - 1000))
   return <div className={css.progress} aria-live="polite">
     <h3 className={css.label}>{failure ? t('createStopped') : t('creating')}</h3>
     <ol className={css.steps}>
       {steps.map(({ step, state }) => <li key={step.id} className={css.step} data-state={state}>
         <span className={css.stepMark} aria-hidden="true">{state === 'running' ? <StatusDot state="ongoing" size={10} /> : state === 'done' ? <IconCheckOutlineRegular size={11} /> : state === 'failed' ? <IconCloseOutlineRegular size={11} /> : null}</span>
         <span>{stepLabel(step, plan, t)}</span>
-        {step.id === 'init' && state === 'running' && initDetail(initJob) ? <span className={css.stepDetail}>{initDetail(initJob)}</span> : null}
+        {step.id === 'init' && state === 'running' && detail ? <span className={css.stepDetail}>{detail}</span> : null}
+        {step.id === 'init' && state === 'running' && initJob && !initJob.ended ? (
+          <StopIcon label={t('initStop')} blocked={INIT_NO_STOP.includes(initJob.step) ? t('initStopLate') : null} stopping={!!initJob.stopping} stoppingLabel={t('initStopping')}
+            onStop={() => stopInit(api, initJob.id)} />
+        ) : null}
+        {step.id.startsWith('attach:') && state === 'running' ? (
+          <CallProgress api={api} call={call} step={t('callAttaching')} className={css.stepCall}
+            words={callWords(t, t('callStopAttach', { machine: step.machine ?? '', store: plan.store?.name ?? plan.newStore?.name ?? '' }))} />
+        ) : null}
       </li>)}
     </ol>
     {failure ? <Stopped failure={failure} plan={plan} t={t} part={partTitle(partOfStep(failure.step))} onEdit={() => onEdit(partOfStep(failure.step))} /> : null}
@@ -292,6 +322,8 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
   const sourceNow = useRef(source)
   sourceNow.current = source
   const [initJob, setInitJob] = useState<ProjectInitJob | null>(null)
+  // the attach step's host call: its line shows the bar and Stop while it waits its turn (spec §3C)
+  const attachCall = useHostCall(api)
   const [directory, setDirectory] = useState<Awaited<ReturnType<LayerfsApi['listDirectory']>> | null>(null)
   const [readingFolder, setReadingFolder] = useState(false)
   const [browseError, setBrowseError] = useState('')
@@ -452,7 +484,8 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
       const step = list[i]!.step
       mark(i, 'running')
       try {
-        await runStep(api, p, step, setInitJob)
+        const call = step.id.startsWith('attach:') ? attachCall.begin() : undefined
+        try { await runStep(api, p, step, setInitJob, call) } finally { if (call) attachCall.end() }
         mark(i, 'done')
         // the Store is this person's last used once the project is in it
         if (step.id === 'init') rememberStore(p.store?.name ?? p.newStore!.name)
@@ -586,7 +619,7 @@ function Create({ api, t, startFromFolder, back, returned, onBusy }: { api: Laye
     {/* the div scrolls: a fieldset does not clip its overflow when its height comes from flex */}
     <div ref={pane} className={css.wizard}>
       <fieldset className={css.pane} disabled={running}>
-        {steps && shown ? <Progress steps={steps} plan={shown} t={t} failure={failure} initJob={initJob} partTitle={(i) => partTitles[i]} onEdit={edit} /> : null}
+        {steps && shown ? <Progress api={api} steps={steps} plan={shown} t={t} failure={failure} initJob={initJob} call={attachCall} partTitle={(i) => partTitles[i]} onEdit={edit} /> : null}
         <div className={css.fields}>
           {importing ? <Field label={t('folder')} error={folderError || browseError} id={`${id}-folder`}
             after={<>

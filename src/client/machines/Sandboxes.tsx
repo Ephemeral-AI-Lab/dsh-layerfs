@@ -28,6 +28,7 @@ import { cachedAnswer, useQuery, type Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
 import tcss from './terminal.module.css'
 import { busyLabel } from './BusyLabel.tsx'
+import { CreationList } from './SandboxJobs.tsx'
 
 const POLL_MS = 15_000
 const SPACE_POLL_MS = 60_000
@@ -153,6 +154,8 @@ export function useClose(name: string): { busy: boolean, error: unknown, unknown
       setUnknown(await closeSandbox(name, force))
       return true
     } catch (e) {
+      // stopped (its Stop, from any view): the Sandbox stays as it was, nothing to show
+      if ((e as { code?: string } | null)?.code === 'Stopped') return false
       setError(e)
       if (opts?.rethrow) throw e
       return false
@@ -353,7 +356,7 @@ export function NewSandboxDialog({
   onCreated,
   onClose,
 }: NewSandboxDialogProps): ReactNode {
-  const { t, tw, projects: readProjects, createSandbox, readSandbox, refusal, useCreations, useMachines } = useMachinesContext()
+  const { t, tw, projects: readProjects, createSandbox, readSandbox, refusal, useCreations, useMachines, stopCreation } = useMachinesContext()
   const fleet = useMachines((s) => (s.data?.available ? s.data : null))
   const knownMachines = useMemo(() => fleet?.machines ?? (initialMachine ? [initialMachine] : []), [fleet, initialMachine])
   const usableMachines = useMemo(
@@ -401,6 +404,8 @@ export function NewSandboxDialog({
       ?? null
   }, [lockedMachine, choices, machineName])
 
+  // the creates running on its machine, each with its bar and Stop (the dialog closes once a create is admitted; the job goes on)
+  const running = targetMachine ? Object.values(creations).filter((c) => c.input.machine === targetMachine.name && !['done', 'failed', 'stopped'].includes(c.phase)) : []
   const images = useSandboxImages(targetMachine)
   const answer = images.data ?? null
   // macOS host machine runs Sandboxes on the Mac itself (`process` backend): no Image row (its backend says so before the answer does)
@@ -481,6 +486,7 @@ export function NewSandboxDialog({
             <p data-new-continue>{t('newContinueMount', { project: initialProject!, branch: mount })}{from ? ` ${t('newContinue', { old: from })}` : ''}</p>
           </Notice>
         )}
+        <CreationList creations={running} t={t} onStop={stopCreation} />
         {projects.error != null && <Refusal error={projects.error} labels={refusal} className={css.errorText} />}
         {!targetMachine
           ? <p role="status" className={css.muted}>{projects.loading ? t('projectsLoading') : t('noMachineForSandbox')}</p>

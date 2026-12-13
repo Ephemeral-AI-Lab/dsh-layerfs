@@ -169,7 +169,6 @@ test('#3: contrast fixes use DSH token color-mix for green labels and secondary 
   assert.match(uiCss, new RegExp(`\\.chip\\[data-tone='success'\\][^}]*${greenFg.source}`))
   // the live "1 Workspace" / "1 agent" pills is StateChip's filled variant: the success word on the success fill
   assert.match(uiCss, /\.chip\[data-fill\]\[data-tone='success'\][^}]*background:\s*var\(--lf-tone-success-bg\)/)
-  assert.match(readSrc('src/client/storage/ProjectTable.tsx'), /<StateChip tone="success" fill label=\{running === 1 \? t\('ptWorkspacesOne'\)/)
   assert.match(hcCss, /\.finderSearch\s+input::placeholder\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpField\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
   assert.match(navCss, /\.jumpKeys\s*\{[^}]*color:\s*var\(--dsw-alias-label-secondary\)/)
@@ -201,7 +200,7 @@ test('#6: Nav bar stays single-row at 760px by compacting jumpField under 900px 
   assert.match(navCss, /@media\s*\(max-width:\s*900px\)\s*\{[\s\S]*?\.jumpField/)
 })
 
-test('#7: a ProjectGrid row opens its Peek (no expand button) and unifies branch width & numeric alignment', () => {
+test('#7: a ProjectGrid row opens its project page (no expand button, no side panel) and unifies branch width & numeric alignment', () => {
   const ptCss = readSrc('src/client/storage/ProjectTable.module.css')
   assert.match(ptCss, /\.branch\s*\{[^}]*flex:\s*none;/)
   assert.doesNotMatch(ptCss, /\.table\[data-store-column\]\s*:is\(\.colSessions/)
@@ -225,7 +224,8 @@ test('#7: a ProjectGrid row opens its Peek (no expand button) and unifies branch
     tick: 0,
     onOpen: () => {},
   }))
-  assert.match(html, /role="row" aria-selected="false" tabindex="0"[^>]*><span class="[^"]*" role="cell">/)
+  assert.match(html, /role="row" tabindex="0"[^>]*><span class="[^"]*" role="cell">/)
+  assert.doesNotMatch(html, /aria-selected=|data-peeked/)
   assert.doesNotMatch(html, /aria-expanded=/)
 })
 

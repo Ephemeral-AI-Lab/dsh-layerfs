@@ -191,18 +191,11 @@ test('the project page has a Sessions tab after Workspaces and a New session act
   assert.match(tab, /<Section title=\{t\('sessions'\)\} count=\{String\(sessions\.length\)\} actions=\{sessions\.length \? create : undefined\}>/)
 })
 
-test('the Peek orders its sessions the same way and has New session beside Export', () => {
+test('the Home row\'s Activity counts the same sessions the Sessions tab lists', () => {
   const table = src('src/client/storage/ProjectTable.tsx')
-  assert.match(table, /sessionsRunningFirst\(countedSessions\(read\.sessions\), isRunning\)/)
-  assert.match(table, /const look = sessionLook\(x, isRunning\)/)
-  const actions = table.slice(table.indexOf('actions={(', table.indexOf('function ProjectPeek')), table.indexOf('open={{ label: t(\'ovOpen\')'))
-  assert.ok(actions.indexOf("t('sessionsNew')") > -1 && actions.indexOf("t('sessionsNew')") < actions.indexOf("t('export_menu')"), 'New session sits before Export')
-  assert.match(actions, /fresh\.start\(newSessionPrompt\(key, t\)\)/)
-  assert.match(actions, /disabled=\{down \|\| fresh\.busy\}/)
-  // the row's "N agents" chip counts the same running sessions
+  assert.doesNotMatch(table, /function ProjectPeek|<Peek\b/, 'no side panel: the row opens the project page')
   assert.match(table, /const active = local \? runningCount\(local, isRunning\) : 0/)
 })
-
 test('New session uses DSH\'s public UiWorkspace.startSession with the draft; the current workspace, else Scratch', () => {
   const api = src('src/client/api.ts')
   assert.match(api, /newSession\(prompt: string\): Promise<void>/)

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { loadRoutes, testHost } from './routes-helper.mjs'
+import { loadRoutes, removeSandbox, testHost } from './routes-helper.mjs'
 
 const R = await loadRoutes()
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -21,6 +21,13 @@ function fixture(lfs) {
   return { host, groups, close: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
+/** Runs a stop job to its end: its admission answer when refused, else the ended job. */
+async function stopJob(groups, input = {}) {
+  const admitted = await R.handle(groups, { method: 'POST', path: '/api/machine-jobs', body: { kind: 'stop', name: 'machine-a', input } })
+  if (admitted.status !== 202) return admitted
+  return { status: 202, job: await groups.machines.jobs.done(admitted.body.job.id) }
+}
+
 test('machine Stop keeps normal SDK call; Force stop forwards force and invalidates only after success', async () => {
   const calls = []
   // the 2.0 long form of machine.stop; the SDK options are the long form, the progress callback and (Force stop) force
@@ -29,15 +36,17 @@ test('machine Stop keeps normal SDK call; Force stop forwards force and invalida
   const f = fixture({ machine: { stop: async (name, o) => { calls.push(['stop', name, opts(o)]); return receipt } } })
   f.host.machinesStopped = async (names) => { calls.push(['invalidate', names]) }
   try {
-    assert.deepEqual((await R.handle(f.groups, { method: 'POST', path: '/api/machines/machine-a/stop' })).body, receipt)
-    assert.deepEqual(calls, [['stop', 'machine-a', { detail: true, on_progress: 'fn' }], ['invalidate', ['machine-a']]])
+    const hooks = { on_spawn: 'fn', on_wait: 'fn', wait_signal: {} }
+    assert.deepEqual((await stopJob(f.groups)).job.result, receipt)
+    const shown = () => calls.map((c) => (c[0] === 'stop' ? [c[0], c[1], { ...c[2], wait_signal: {} }] : c))
+    assert.deepEqual(shown(), [['stop', 'machine-a', { detail: true, on_progress: 'fn', ...hooks }], ['invalidate', ['machine-a']]])
     calls.length = 0
-    assert.deepEqual((await R.handle(f.groups, { method: 'POST', path: '/api/machines/machine-a/stop', body: { force: true } })).body, receipt)
-    assert.deepEqual(calls, [['stop', 'machine-a', { force: true, detail: true, on_progress: 'fn' }], ['invalidate', ['machine-a']]])
+    assert.deepEqual((await stopJob(f.groups, { force: true })).job.result, receipt)
+    assert.deepEqual(shown(), [['stop', 'machine-a', { force: true, detail: true, on_progress: 'fn', ...hooks }], ['invalidate', ['machine-a']]])
     calls.length = 0
     f.host.lfs = () => ({ machine: { stop: async () => { throw Object.assign(new Error('still running'), { code: 'InUse' }) } } })
-    const refused = await R.handle(f.groups, { method: 'POST', path: '/api/machines/machine-a/stop', body: { force: true } })
-    assert.equal(refused.status, 409)
+    const refused = await stopJob(f.groups, { force: true })
+    assert.deepEqual([refused.job.outcome, refused.job.error.code], ['failed', 'InUse'])
     assert.deepEqual(calls, [], 'a refusal must not report a confirmed lifecycle change')
   } finally { f.close() }
 })
@@ -47,11 +56,11 @@ test('Force stop is refused, not sent, when the pinned CLI has no machine.stop f
   const f = fixture({ machine: { stop: async (...args) => { calls.push(['stop', ...args]); return { kind: 'Stopped' } } } })
   f.host.discover = async () => ({ identity: {}, calls: [{ family: 'machine', call: 'stop', args: [], options: [] }] })
   try {
-    const refused = await R.handle(f.groups, { method: 'POST', path: '/api/machines/machine-a/stop', body: { force: true } })
+    const refused = await stopJob(f.groups, { force: true })
     assert.equal(refused.status, 501)
     assert.equal(refused.body.code, 'Unsupported')
     assert.deepEqual(calls, [])
-    assert.equal((await R.handle(f.groups, { method: 'POST', path: '/api/machines/machine-a/stop' })).status, 200, 'a normal stop still works')
+    assert.equal((await stopJob(f.groups)).job.outcome, 'succeeded', 'a normal stop still works')
   } finally { f.close() }
 })
 
@@ -59,15 +68,18 @@ test('forced Sandbox removal bypasses session checkpointing and preserves the ac
   const calls = []
   // the 2.0 long form of `sandbox remove --force`: `unmounted` names the Workspaces the forced removal ended
   const receipt = { ok: true, outcome: 'removed', sandbox: 'session-box', unmounted: ['session-box:with-lost-reply'] }
-  const f = fixture({ sandbox: { remove: async (...args) => { calls.push(['remove', ...args]); return receipt } } })
+  // the job's hooks (functions, its wait signal) go with the call: only the CLI's own options are compared
+  const own = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'function' && !(v instanceof AbortSignal)))
+  const f = fixture({ sandbox: { remove: async (name, o) => { calls.push(['remove', name, own(o)]); return receipt } } })
   f.host.closeSessionSandbox = async () => { calls.push(['save-first']); return true }
   f.host.sandboxClosed = async (name) => { calls.push(['invalidate', name]) }
+  const http = (method, path, body) => R.handle(f.groups, { method, path, body })
   try {
-    const forced = await R.handle(f.groups, { method: 'DELETE', path: '/api/sandboxes/session-box?force=1' })
+    const forced = await removeSandbox(http, 'session-box', true)
     assert.deepEqual(forced.body, receipt)
     assert.deepEqual(calls, [['remove', 'session-box', { detail: true, force: true }], ['invalidate', 'session-box']])
     calls.length = 0
-    const normal = await R.handle(f.groups, { method: 'DELETE', path: '/api/sandboxes/session-box' })
+    const normal = await removeSandbox(http, 'session-box')
     assert.equal(normal.body.session, true)
     assert.deepEqual(calls, [['save-first']], 'normal session close still saves before closing')
   } finally { f.close() }
@@ -85,8 +97,8 @@ test('machine controller sends force only for the explicit Force stop action', a
     await controller.face().act({ kind: 'stop', name: 'machine-a', force: true })
     const stops = calls.filter((call) => call[0] === 'POST')
     assert.deepEqual(stops, [
-      ['POST', '/api/machines/machine-a/stop', undefined],
-      ['POST', '/api/machines/machine-a/stop', { force: true }],
+      ['POST', '/api/machine-jobs', { kind: 'stop', name: 'machine-a', input: {} }],
+      ['POST', '/api/machine-jobs', { kind: 'stop', name: 'machine-a', input: { force: true } }],
     ])
   } finally { controller.dispose() }
 })

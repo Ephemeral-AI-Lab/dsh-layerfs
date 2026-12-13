@@ -477,26 +477,11 @@ export interface SandboxImagesView {
     | { available: true, images: DockerImage[] }
 }
 
-/** POST /api/machines/<name>/prune-images: the ids removed, the bytes freed, and the images LayerFS kept (InUse, …). */
-export interface PruneAnswer { removed: string[], freed: number, refused: { id: string, code: string, message: string }[] }
-
-/** An image copy the host runs in the background (host `ImageLoads`): `POST /api/machines/<name>/load-image`, `GET /api/image-loads` and `image-load` events. */
-export interface ImageLoad {
-  id: string
-  machine: string
-  /** The Docker image's Id, as the client sent it. */
-  image: string
-  phase: 'queued' | 'inspect' | 'lock' | 'export' | 'send' | 'unpack' | 'done' | 'failed'
-  done?: number
-  total?: number
-  reused?: boolean
-  error?: { code: string, message: string, detail?: unknown, fix?: string }
-  startedAt: number
-  updatedAt: number
-}
+/** POST /api/machines/<name>/prune-images: the ids removed, the bytes freed, and the images LayerFS kept (InUse, …); after a Stop `stopped` and the images not tried. */
+export interface PruneAnswer { removed: string[], freed: number, refused: { id: string, code: string, message: string }[], stopped?: true, untried?: string[] }
 
 /** A Sandbox create's phase (host `SandboxCreates`). */
-export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export' | 'send' | 'unpack' | 'start' | 'mount' | 'done' | 'failed'
+export type CreationPhase = 'queued' | 'machine' | 'inspect' | 'lock' | 'export' | 'send' | 'unpack' | 'start' | 'mount' | 'done' | 'failed' | 'stopped'
 
 /** A Sandbox create the host runs in the background: the admission answer, `GET /api/sandbox-creates` and `sandbox-progress`. */
 export interface Creation {
@@ -506,10 +491,23 @@ export interface Creation {
   phase: CreationPhase
   done?: number
   total?: number
-  error?: { code: string, message: string, detail?: unknown, fix?: string }
+  /** Its CLI waits its turn (behind the machine calls' lane, or another call on its Store). */
+  waiting?: { lane: string, running: number } | { store: string } | null
+  /** A Stop was asked: "Stopping…" until it ends. */
+  stopping?: boolean
+  /** Its CLI was spawned: a stopped create may have left a record (`last_op` stopped) that Remove deletes. */
+  spawned?: boolean
+  /** The pinned CLI stops sandbox.create on a signal while it runs; else only while it waits its turn. */
+  signalStop?: boolean
+  /** How it ended: phase `failed` is a refusal (`failed`) or a lost answer (`unknown`). */
+  outcome?: 'succeeded' | 'stopped' | 'failed' | 'unknown'
+  error?: { code: string, message: string, detail?: unknown, fix?: string, transport?: string }
   startedAt: number
   updatedAt: number
 }
+
+/** A create that ended without its Sandbox (failed or stopped): listed until dismissed, with Retry. */
+export const creationKept = (c: Pick<Creation, 'phase'>): boolean => c.phase === 'failed' || c.phase === 'stopped'
 
 /** GET /api/projects rows the New Sandbox dialog reads. */
 export interface ProjectSummary {

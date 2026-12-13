@@ -278,33 +278,3 @@ test('P0-2 (Option A) & P1-2: Home omits runtime build metadata; the empty Store
   assert.match(heroCss, /\.runtime\s*\{[^}]*white-space:\s*nowrap;/)
 })
 
-test('Store Peek: Upgrade goes with the Store format, beside it and in the actions, only when LayerFS can upgrade it', () => {
-  const t = makeT('en')
-  const store = (format) => ({ name: 'shop', kind: 'sqlite', machine: 'host', projects: [], projectsCount: 0, created: null, size: null, state: 'ready', job: null, format })
-  const render = (s, upgrade, jobs = []) => {
-    globalThis.__pb01Buttons = []
-    const on = { upgrade, compact: () => {}, addProject: () => {}, openMachine: () => {}, start: () => {} }
-    return renderToStaticMarkup(createElement(M.StorePeek, {
-      s, checking: false, onCheck: () => {}, onClose: () => {}, api: { call: async () => ({}), op: async () => ({}) },
-      view: { stores: [s], machines: [], jobs, at: 0 }, stores: [s], t, now: 1000, jobs, dismissed: new Set(),
-      actionsFor: () => on, actionHost: null, onOpenStore: () => {}, onOpenProject: () => {}, onNewStore: () => {}, onConnect: () => {},
-    }))
-  }
-  const upgrade = () => {}
-  const outdated = render(store({ version: 2, latest: 3, status: 'outdated', fix: 'layerfs store upgrade shop' }), upgrade)
-  assert.ok(outdated.includes(t('fmtBehind', { v: '2', latest: '3' })), 'the Format line says how far behind it is')
-  assert.match(outdated, /data-store-upgrade-fact="shop"/, 'Upgrade sits on the Format line')
-  assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore') && b.variant === 'outline'), 'and in the action row')
-
-  const current = render(store({ version: 3, latest: 3, status: 'current', fix: null }), upgrade)
-  // backups are turned off: a SQLite Store's Peek has no Backups section and no Add bucket
-  assert.doesNotMatch(current, /data-peek-list="backups"|Add bucket|Last backup/)
-  assert.ok(!globalThis.__pb01Buttons.some((b) => /bucket|back up/i.test(String(b.label))))
-  assert.doesNotMatch(current, /data-store-upgrade-fact/, 'a current format offers no upgrade')
-  assert.ok(!globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore')), 'nor in the action row')
-
-  const noRuntime = render(store({ version: 2, latest: 3, status: 'outdated', fix: null }), undefined)
-  assert.doesNotMatch(noRuntime, /data-store-upgrade-fact/, 'a runtime without store upgrade offers none')
-  assert.ok(!globalThis.__pb01Buttons.some((b) => b.label === t('upgradeStore')))
-  assert.ok(globalThis.__pb01Buttons.some((b) => b.label === t('compactStore')), 'Compact is always in the action row')
-})

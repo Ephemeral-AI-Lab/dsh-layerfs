@@ -40,14 +40,14 @@ export function useSandboxImages(machine: Pick<MachineInfo, 'name' | 'state'> | 
     const offs = [
       api.onEvent('sandbox-progress', (e) => {
         const c = e.data?.creation
-        if (c?.input?.machine === name && (c.phase === 'done' || c.phase === 'failed')) bump()
+        if (c?.input?.machine === name && (c.phase === 'done' || c.phase === 'failed' || c.phase === 'stopped')) bump()
       }),
       api.onEvent('machine-progress', (e) => { if ((e.data?.name ?? e.data?.machine) === name) bump() }),
       api.onEvent('storage-changed', bump),
-      // an image copy to this machine that ends changes both groups
-      api.onEvent('image-load', (e) => {
-        const l = e.data?.load
-        if (l?.machine === name && (l.phase === 'done' || l.phase === 'failed')) bump()
+      // a job of this machine that ends (a start, a stop; an image copy changes both groups)
+      api.onEvent('machine-job', (e) => {
+        const j = e.data?.job
+        if (j?.name === name && j.ended) bump()
       }),
     ]
     const focus = () => { if (typeof document === 'undefined' || document.visibilityState === 'visible') bump() }

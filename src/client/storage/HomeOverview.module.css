@@ -71,7 +71,7 @@
   min-width: 0;
 }
 
-/* a tab kept mounted only for its open Peek (HomeOverview `kept`) */
+/* a tab that is not showing */
 .section[hidden] {
   display: none;
 }

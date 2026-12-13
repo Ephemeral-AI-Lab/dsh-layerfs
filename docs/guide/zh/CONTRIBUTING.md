@@ -1,4 +1,4 @@
-<!-- source: e3339edefddd -->
+<!-- source: 567b1c20fba4 -->
 # 编写和更新界面指南
 
 这份指南逐页讲解 dsh-layerfs 的界面：每一页是做什么用的，页上每个组件显示什么，每个操作会做什么，
@@ -19,7 +19,7 @@ tools/guide/
   shots/<page>.mjs   每页一个截图模块
   cli-map.mjs        生成 cli-routes.md
   calls.mjs          在开发服务器上运行主机操作（示例数据）
-  fixture-session.mjs  一个带少量 LayerFS 写入的项目对话
+  fixture-session.mjs  一个按使用绑定两个项目的普通会话
 ```
 
 ## 用词
@@ -103,8 +103,8 @@ Links to the pages this one leads to.
   指南用正文描述手机上的行为；补这张图不需要重截其他页面的图。
 - 图片命名为 `<page>-<what>.png`。截图通过后，删掉 `img/_failed-*.png`。
 - 示例数据：SQLite Store `demo-starter`（项目 `bookshelf`，Docker 机器上的 Sandbox
-  `guide-box`）、`macos-host` 上的 Store `guide-notes`（项目 `handbook`，以及由 `fixture-session.mjs` 生成的
-  一个项目对话）。
+  `guide-box`）、`macos-host` 上的 Store `guide-notes`（项目 `handbook`），以及由 `fixture-session.mjs` 生成的会话
+  **Handbook notes**，它按使用绑定了这两个项目。
 - 截图里永远不能出现密钥、token 或带认证的 URL。
 
 ## 重建示例数据
@@ -121,8 +121,13 @@ Links to the pages this one leads to.
 3. 通过 `tools/guide/calls.mjs`：
    - 创建 Sandbox `guide-box`（`POST /api/projects/demo-starter%2Fbookshelf/sandboxes`）；
    - 创建 Store `guide-notes`（`POST /api/stores`）及其项目 `handbook`（带 `source` 文件夹的 `POST /api/projects`）。
-4. `node tools/guide/fixture-session.mjs guide-notes/handbook` 生成项目对话。把它打印出来的会话 id
-   填进用到会话 id 的截图模块（`readme.mjs`、`conversation.mjs`）。
+4. `node tools/guide/fixture-session.mjs guide-notes/handbook demo-starter/bookshelf` 运行一个
+   普通 DSH 会话，它自己的 `"$DSH_LAYERFS_CLI"` 调用绑定这两个项目：在每个项目里分叉任务分支
+   `guide-notes`、写入文件、挂载 `host:gn-notes`、发出一次被拒绝的调用，并在最后一轮写入两个项目。
+   用 DSH 的行菜单把会话改名为 **Handbook notes**，再把它打印出来的 id 填进用到会话 id 的截图模块
+   （`readme.mjs`、`conversation.mjs`、`entry-points.mjs`；或设置 `GUIDE_SESSION` /
+   `README_SESSION`）。主页和项目的会话截图使用 `GUIDE_PROJECT`
+   （`home.mjs` 用 `guide-notes/handbook`，`project.mjs` 用 `handbook`）。
 5. 在 Sandbox 页的 **新建 Workspace**（New workspace）表单里，在 `guide-box` 中把 Workspace `guide-ws`
    挂载到一个旁支上，并在里面运行一条只读命令。
 

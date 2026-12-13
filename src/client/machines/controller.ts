@@ -1,9 +1,9 @@
 /**
  * The Machines page's owner: the machines view (`GET /api/machines`), polled
- * while the page is shown; the machine startups (create and start progress,
- * kept across board and detail navigation); and the pinned LayerFS runtime.
- * The page reads these through the slot inject `hooks` (bound by the DSH
- * renderer as `useMachines`, `useStartups`, `useRuntime`) and acts through
+ * while the page is shown, and the pinned LayerFS runtime. Machine create,
+ * start, stop and remove run as host jobs (machine-jobs.ts), shown by every
+ * view from the job store. The page reads these through the slot inject `hooks` (bound by the DSH
+ * renderer as `useMachines`, `useRuntime`) and acts through
  * the face's callbacks. One controller per registration; nothing here is a
  * module-level singleton.
  *
@@ -15,10 +15,12 @@ import { HostError, enc, q, type HostEvent, type HostPriority, type LayerfsApi }
 import { afterFirstPaint } from '../ui/first-paint.ts'
 import { changeTouches, LAYERFS_CHANGED } from '../changes.ts'
 import {
-  mergeStage, staleView, startResult, startupFailure,
-  type Creation, type MachineSandboxSpaceView, type MachineStartup, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
+  staleView,
+  type Creation, type MachineSandboxSpaceView, type MachinesView, type NewMachine, type PruneAnswer, type ProjectSummary, type RuntimeStatus, type SandboxActivity, type SandboxImagesView, type SandboxInfo,
 } from './model.ts'
 import { MetricsPoller, type MetricsSnapshot, type MetricsView } from './metrics.ts'
+import { runSandboxRemove, startSandboxRemove } from './sandbox-removes.ts'
+import { runMachineJob, startMachineJob, type MachineJob, type MachineJobKind } from './machine-jobs.ts'
 
 /** A snapshot source the DSH slot renderer binds to a `use<Name>` hook. */
 export interface Source<T> {
@@ -52,14 +54,20 @@ export interface ReadState<T> {
 const idle = <T>(): ReadState<T> => ({ status: 'idle', data: null, error: null, observedAt: null })
 
 /** A machine action, as the page asks it. */
+/**
+ * `background`: answer once the host admitted the job (a dialog closes then; the
+ * machine's row, page and the nav chip show the rest). A remove's `sandboxes` and
+ * `stores` go first, in the same job.
+ */
 export type MachineAction =
   | { kind: 'create', input: NewMachine }
-  | { kind: 'remove', name: string }
-  | { kind: 'start', name: string, platform: string }
+  | { kind: 'remove', name: string, sandboxes?: string[], stores?: string[], background?: boolean }
+  | { kind: 'start', name: string, platform: string, background?: boolean }
   /** A broken machine's fix `machine stop <m> && machine start <m>` (a worker that does not answer; no Sandbox on it). */
-  | { kind: 'restart', name: string, platform: string }
-  | { kind: 'stop', name: string, force?: boolean }
-  | { kind: 'update', name: string, changes: { image?: string, docker?: string, wsl?: string } }
+  | { kind: 'restart', name: string, platform: string, background?: boolean }
+  | { kind: 'stop', name: string, force?: boolean, background?: boolean }
+  /** `call`: a host call id (ui/host-call.ts), so a Stop drops the save while it waits its turn. */
+  | { kind: 'update', name: string, changes: { image?: string, docker?: string, wsl?: string, call?: string } }
 
 /**
  * Machine and Sandbox metrics (metrics.ts `MetricsPoller`, layerfs-project#182):
@@ -74,7 +82,6 @@ export interface MetricsFace extends Source<MetricsSnapshot> {
 export interface MachinesFace {
   hooks: {
     machines: Source<ReadState<MachinesView>>
-    startups: Source<Readonly<Record<string, MachineStartup>>>
     runtime: Source<ReadState<RuntimeStatus>>
     connected: Source<boolean>
     /** Background Sandbox creates by job id: running, and failed ones until dismissed (host-kept, D10). */
@@ -88,12 +95,13 @@ export interface MachinesFace {
   /** Probe the platforms again now (Check again after an install or a start), then show the answer. */
   recheck: () => Promise<void>
   reloadRuntime: () => void
-  act: (action: MachineAction) => Promise<void>
+  /** Runs an action; a create, start, stop or remove answers its ended job (succeeded or stopped) and throws its refusal. */
+  act: (action: MachineAction) => Promise<MachineJob | null | void>
   inspectMachine: (name: string) => Promise<{ state?: string, observedAt?: number }>
   /** What a Sandbox on this machine can start from (GET /api/machines/<name>/sandbox-images). */
   sandboxImages: (machine: string) => Promise<SandboxImagesView>
-  /** Removes cached images from a machine (POST /api/machines/<name>/prune-images, Stage 1). */
-  pruneImages: (machine: string, ids: string[]) => Promise<PruneAnswer>
+  /** Removes cached images from a machine (POST /api/machines/<name>/prune-images, Stage 1); `call`: a host call id (ui/host-call.ts), so a Stop keeps the next image from going. */
+  pruneImages: (machine: string, ids: string[], call?: string) => Promise<PruneAnswer>
   projects: () => Promise<ProjectSummary[]>
   readSandbox: (name: string) => Promise<SandboxInfo>
   /** Per-Sandbox disk bytes and overlays on `machine` (reuses the machine space cache; stopped machines answer `unread`). */
@@ -106,14 +114,16 @@ export interface MachinesFace {
   createSandbox: (project: string | null, input: NewSandbox) => Promise<Creation | null>
   /** Sends a failed create's input again (a new job). */
   retryCreation: (creation: Creation) => Promise<Creation | null>
-  /** Dismisses a failed create (DELETE /api/sandbox-creates/<id>). */
+  /** Dismisses a failed or stopped create (DELETE /api/sandbox-creates/<id>). */
   dismissCreation: (id: string) => Promise<void>
+  /** Stops a running create (POST /api/sandbox-creates/<id>/stop): refused past its point of no return. */
+  stopCreation: (id: string) => Promise<Creation>
+  /** A stopped create's Remove: removes the Sandbox record LayerFS left (`last_op` stopped) as a remove job, and dismisses the create. */
+  removeCreation: (creation: Creation) => Promise<void>
+  /** Deletes a Sandbox through its remove job and waits for its end: the Workspaces a forced delete ended; throws `Stopped` when it was stopped (the Sandbox stays). */
   closeSandbox: (name: string, force: boolean) => Promise<string[]>
-  /** Deletes a Store and every project in it (the guided machine Remove). */
-  removeStore: (name: string) => Promise<void>
   /** Settings → Runtime: the CLI (or its build folder) to use; the daemon and bundle are the ones beside it. */
   saveRuntime: (pin: { cli: string | null, cacheHome?: string | null }) => Promise<RuntimeStatus>
-  clearStartup: (name: string) => void
   /** Open another dsh-layerfs page (Storage) by its panel id. */
   openPanel: (id: string) => void
 }
@@ -126,14 +136,15 @@ export interface MachinesFace {
 export interface NewSandbox { name: string, machine: string, image?: string, workspaces?: number, mount?: string, start?: boolean }
 
 const POLL_MS = 15_000
+/** How long a press waits for the fresh machines read after its action (the read goes on). */
+const FRESH_WAIT_MS = 2000
 /** How long progress events settle before the machines view is read again (the data-loading rule). */
 const SETTLE_MS = 500
 
-const ended = (c: Creation): boolean => c.phase === 'done' || c.phase === 'failed'
+const ended = (c: Creation): boolean => c.phase === 'done' || c.phase === 'failed' || c.phase === 'stopped'
 
 export class MachinesController {
   readonly machines = new Cell<ReadState<MachinesView>>(idle())
-  readonly startups = new Cell<Readonly<Record<string, MachineStartup>>>({})
   readonly runtime = new Cell<ReadState<RuntimeStatus>>(idle())
   readonly connected: Cell<boolean>
   readonly creations = new Cell<Readonly<Record<string, Creation>>>({})
@@ -149,7 +160,6 @@ export class MachinesController {
   private reading: Promise<void> | null = null
   private again = false
   private readonly off: (() => void)[] = []
-  private seq = 0
   /** A first-screen activation's deferred reads are dropped if the page went away first. */
   private paintEpoch = 0
   /** The sampler's metrics for the machines a page watches; polls only while the window is visible and a reading page is the one shown. */
@@ -175,7 +185,19 @@ export class MachinesController {
     }))
     this.off.push(api.onEvent('sandbox-progress', (e) => this.creationEvent(e)))
     this.off.push(api.onEvent('runtime-changed', () => { this.reloadRuntime(); if (this.active) this.reload() }))
-    this.off.push(api.onEvent('machine-progress', (e) => this.progress(e)))
+    // a live probe found a machine's state changed: a shown page reads the view again
+    this.off.push(api.onEvent('machine-progress', (e) => { if (e.data?.kind === 'probe' && this.active) this.reload() }))
+    // a machine job that ended (from any page or tab), or a create or remove that moved on (its record now shows or goes): one read after it settles
+    const steps = new Map<string, string>()
+    this.off.push(api.onEvent('machine-job', (e) => {
+      const job = e.data?.job
+      if (!job || typeof job.id !== 'string') return
+      // heartbeats and bytes repeat the step: only a new one reads
+      const moved = steps.get(job.id) !== job.step
+      steps.set(job.id, job.step)
+      if (job.ended) steps.delete(job.id)
+      if (this.active && moved && (job.ended || ((job.kind === 'create' || job.kind === 'remove') && job.step !== 'queued'))) this.settleRead()
+    }))
     // a machine, Sandbox or Workspace changed through any LayerFS client: a shown page reads the view again
     this.off.push(api.onEvent(LAYERFS_CHANGED, (e) => { if (this.active && changeTouches(e, ['machine', 'sandbox', 'workspace', 'store'])) this.reload() }))
   }
@@ -184,7 +206,7 @@ export class MachinesController {
   face(): MachinesFace {
     const api = this.api
     return {
-      hooks: { machines: this.machines, startups: this.startups, runtime: this.runtime, connected: this.connected, creations: this.creations },
+      hooks: { machines: this.machines, runtime: this.runtime, connected: this.connected, creations: this.creations },
       metrics: { getSnapshot: this.metrics.getSnapshot, subscribe: this.metrics.subscribe, watch: (name) => this.metrics.watch(name) },
       activate: () => this.activate(),
       reload: () => this.reload(),
@@ -193,8 +215,8 @@ export class MachinesController {
       act: (action) => this.act(action),
       inspectMachine: (name) => api.call('GET', `/api/machines/${enc(name)}/inspect`),
       sandboxImages: (machine) => api.call('GET', `/api/machines/${enc(machine)}/sandbox-images`),
-      pruneImages: async (machine, ids) => {
-        try { return await api.call<PruneAnswer>('POST', `/api/machines/${enc(machine)}/prune-images`, { images: ids }) } finally { this.reload() }
+      pruneImages: async (machine, ids, call) => {
+        try { return await api.call<PruneAnswer>('POST', `/api/machines/${enc(machine)}/prune-images`, { images: ids, ...(call ? { call } : {}) }) } finally { this.reload() }
       },
       projects: () => api.call('GET', '/api/projects'),
       readSandbox: (name) => api.call('GET', `/api/sandboxes/${enc(name)}`),
@@ -219,14 +241,23 @@ export class MachinesController {
         }
         this.drop(id)
       },
+      stopCreation: async (id) => {
+        const creation = await api.call<Creation>('POST', `/api/sandbox-creates/${enc(id)}/stop`)
+        if (creation && typeof creation.id === 'string') this.put(creation)
+        return creation
+      },
+      removeCreation: async (creation) => {
+        await startSandboxRemove(api, creation.input.name, false)
+        try { await api.call('DELETE', `/api/sandbox-creates/${enc(creation.id)}`) } catch { /* already gone on the host */ }
+        this.drop(creation.id)
+      },
       closeSandbox: async (name, force) => {
         try {
-          const done = await api.call<{ unmounted?: string[] }>('DELETE', `/api/sandboxes/${enc(name)}${q({ force: force ? '1' : undefined })}`)
-          return done?.unmounted ?? []
+          const ended = await runSandboxRemove(api, name, force)
+          if (ended?.outcome === 'stopped') throw new HostError('Stopped', `Deleting ${name} was stopped: the Sandbox stays as it was.`, 409, { phase: ended.phases.at(-1)?.phase ?? null, committed: false }, false, 'refusal')
+          const unmounted = (ended?.result as { unmounted?: unknown } | null | undefined)?.unmounted
+          return Array.isArray(unmounted) ? unmounted.filter((w): w is string => typeof w === 'string') : []
         } finally { this.reload() }
-      },
-      removeStore: async (name) => {
-        try { await api.call('DELETE', `/api/stores/${enc(name)}${q({ confirm: name })}`) } finally { this.reload() }
       },
       saveRuntime: async (pin) => {
         const status = await api.op<RuntimeStatus>('runtime.save', pin)
@@ -234,7 +265,6 @@ export class MachinesController {
         this.reload()
         return status
       },
-      clearStartup: (name) => this.clearStartup(name),
       openPanel: (id) => api.openPanel(id),
     }
   }
@@ -316,36 +346,42 @@ export class MachinesController {
     )
   }
 
-  private async act(action: MachineAction): Promise<void> {
+  private async act(action: MachineAction): Promise<MachineJob | null | void> {
     const api = this.api
+    // a job admitted and left to the host's views, or waited for to its end
+    const job = (kind: MachineJobKind, name: string, input: Record<string, unknown>, background = false) =>
+      (background ? startMachineJob(api, kind, name, input) : runMachineJob(api, kind, name, input))
     try {
       switch (action.kind) {
-        case 'create':
-          await this.startup({ kind: 'create', name: action.input.name, platform: action.input.platform }, () => api.call('POST', '/api/machines', action.input))
-          break
+        case 'create': {
+          const { name, ...input } = action.input
+          return await runMachineJob(api, 'create', name, input)
+        }
         case 'start':
-          await this.startup({ kind: 'start', name: action.name, platform: action.platform }, () => api.call('POST', `/api/machines/${enc(action.name)}/start`))
-          break
-        case 'restart':
-          await this.startup({ kind: 'start', name: action.name, platform: action.platform }, () => api.call('POST', `/api/machines/${enc(action.name)}/restart`))
-          break
+        case 'restart': {
+          const started = await job('start', action.name, action.kind === 'restart' ? { restart: true } : {}, action.background)
+          // a started machine's facts changed: read its stats now (F14)
+          if (started?.outcome === 'succeeded') this.metrics.refresh()
+          return started
+        }
         case 'stop':
-          await api.call('POST', `/api/machines/${enc(action.name)}/stop`, action.force ? { force: true } : undefined)
-          this.clearStartup(action.name)
-          break
-        case 'remove':
-          await api.call('DELETE', `/api/machines/${enc(action.name)}`)
-          this.clearStartup(action.name)
-          break
+          return await job('stop', action.name, action.force ? { force: true } : {}, action.background)
+        case 'remove': {
+          const held = { ...(action.sandboxes?.length ? { sandboxes: action.sandboxes } : {}), ...(action.stores?.length ? { stores: action.stores } : {}) }
+          return await job('remove', action.name, held, action.background)
+        }
         case 'update':
           await api.call('POST', `/api/machines/${enc(action.name)}/update`, action.changes)
-          break
+          return
       }
     } finally {
       // the button keeps its Stopping…/Starting… until the machine list says what happened:
       // a plain reload let it fall back to the old state for a beat ("Running Stop" after a
-      // stop; verification pass 2026-12-11)
-      await this.readFresh()
+      // stop; verification pass 2026-12-11). A machine that does not answer can hold that read
+      // for its whole probe budget: the press waits two seconds at most, the read lands when it lands
+      // an action left to the host's views (`background`) waits for none of it
+      const fresh = this.readFresh()
+      if (!('background' in action && action.background)) await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FRESH_WAIT_MS))])
     }
   }
 
@@ -360,60 +396,6 @@ export class MachinesController {
     }
   }
 
-  private publish(s: MachineStartup): void {
-    this.startups.set({ ...this.startups.getSnapshot(), [s.name]: s })
-  }
-
-  private update(name: string, id: string, change: (s: MachineStartup) => MachineStartup): void {
-    const current = this.startups.getSnapshot()[name]
-    if (current?.id === id) this.publish(change(current))
-  }
-
-  /** A later Stop/Remove clears the retained result, but never hides active work. */
-  private clearStartup(name: string): void {
-    const all = this.startups.getSnapshot()
-    if (!all[name] || all[name].status === 'running') return
-    const { [name]: _gone, ...rest } = all
-    this.startups.set(rest)
-  }
-
-  private async startup(input: Pick<MachineStartup, 'kind' | 'name' | 'platform'>, request: () => Promise<unknown>): Promise<void> {
-    if (this.startups.getSnapshot()[input.name]?.status === 'running') {
-      throw new HostError('Busy', 'This machine already has a startup operation in progress.', 409)
-    }
-    const id = `startup-${Date.now()}-${++this.seq}`
-    this.publish({ ...input, id, startedAt: Date.now(), status: 'running', stages: [] })
-    try {
-      const result = startResult(await request())
-      this.update(input.name, id, (s) => ({ ...s, status: 'success', endedAt: Date.now(), ...(result ? { result } : {}) }))
-      // a started machine's facts changed: read its stats now (F14)
-      this.metrics.refresh()
-    } catch (error) {
-      this.update(input.name, id, (s) => ({ ...s, status: startupFailure(error), endedAt: Date.now(), error }))
-      throw error
-    }
-  }
-
-  /**
-   * A `machine-progress` host event: `{ name, kind?, progress }`, LayerFS 2.0's `{ phase, done, total }`
-   * (or the host's own Docker Engine launch, `{ stage, state }`), with `elapsed_ms`
-   * (or the progress fields at the top level). It updates the running startup of that machine.
-   * Kind `probe`: a live probe found the machine's state changed, so a shown page reads the view again.
-   */
-  private progress(event: HostEvent): void {
-    const data = event.data ?? {}
-    const name = typeof data.name === 'string' ? data.name : typeof data.machine === 'string' ? data.machine : null
-    if (!name) return
-    if (data.kind === 'probe') { if (this.active) this.reload(); return }
-    const current = this.startups.getSnapshot()[name]
-    if (!current || current.status !== 'running') return
-    // a restart's stop phases (check, stop) belong to its start's progress; any other kind's do not
-    if (typeof data.kind === 'string' && data.kind !== current.kind && !(data.kind === 'stop' && current.kind === 'start')) return
-    const progress = data.progress && typeof data.progress === 'object' ? data.progress : data
-    const at = typeof data.at === 'number' ? data.at : Date.now()
-    const stages = mergeStage(current.stages, progress, at)
-    if (stages !== current.stages) this.publish({ ...current, stages })
-  }
 
   // ---------- background Sandbox creates ----------
 
@@ -450,39 +432,14 @@ export class MachinesController {
     // an event older than what is shown (the admission answer can overtake it) changes nothing
     if (known && known.updatedAt > creation.updatedAt) return
     this.put(creation)
-    this.createStartup(creation)
     if (ended(creation)) this.settle(creation)
-  }
-
-  /**
-   * "Start and create": the host starts the machine (phase `machine`, D5). The
-   * machine shows Starting with its `machine-progress` stages, as after its own
-   * Start, so its Start button is not offered while that start runs.
-   */
-  private createStartup(c: Creation): void {
-    const name = c.input.machine
-    const id = `create-${c.id}`
-    const current = this.startups.getSnapshot()[name]
-    if (c.phase === 'machine') {
-      if (current?.status === 'running') return
-      const view = this.machines.getSnapshot().data
-      const platform = (view?.available ? view.machines.find((m) => m.name === name)?.platform : undefined) ?? name
-      this.publish({ kind: 'start', name, platform, id, startedAt: c.updatedAt, status: 'running', stages: [] })
-      return
-    }
-    if (current?.id !== id || current.status !== 'running') return
-    // a failure straight from `machine` is the start's own
-    if (c.phase === 'failed' && c.error) {
-      const error = new HostError(c.error.code, c.error.message, 500, c.error.detail ?? null)
-      this.update(name, id, (s) => ({ ...s, status: startupFailure(error), endedAt: c.updatedAt, error }))
-    } else this.update(name, id, (s) => ({ ...s, status: 'success', endedAt: c.updatedAt }))
   }
 
   /** Shows a job; as on the host, a new job for the same name replaces that name's failed ones. */
   private put(creation: Creation): void {
     const next: Record<string, Creation> = {}
     for (const [id, c] of Object.entries(this.creations.getSnapshot())) {
-      if (id !== creation.id && c.phase === 'failed' && c.input.name === creation.input.name) continue
+      if (id !== creation.id && (c.phase === 'failed' || c.phase === 'stopped') && c.input.name === creation.input.name) continue
       next[id] = c
     }
     next[creation.id] = creation
@@ -499,6 +456,11 @@ export class MachinesController {
   /** One machines read 500 ms after the last ended create; a done row leaves once that read shows its Sandbox. */
   private settle(creation: Creation): void {
     if (creation.phase === 'done') this.finished.set(creation.id, Date.now())
+    this.settleRead()
+  }
+
+  /** One machines read {@link SETTLE_MS} after the last of a burst of ends. */
+  private settleRead(): void {
     if (this.settleTimer) return
     this.settleTimer = setTimeout(() => { this.settleTimer = undefined; this.reload() }, SETTLE_MS)
   }

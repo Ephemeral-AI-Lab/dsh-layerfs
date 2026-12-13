@@ -40,9 +40,8 @@ LAYERFS_HOME  (default ~/.layerfs)       LayerFS's
     bucket-<name>.key
     pg-<store>--<random>.pw  pg-<store>--<machine>--<random>.pw
   job/                                   (0700) storage jobs about this home (§5)
-    storage-jobs.json                    push, pull, move, compact and upgrade jobs (backup and
-                                         restore records from before backups were turned off
-                                         are kept as they are, never shown)
+    storage-jobs.json                    push, pull, move, backup, restore, compact and
+                                         upgrade jobs
     doctor-jobs.json                     home check reports
   stat/                                  (0700) storage statistics about this home (§5)
     storage-observations/                Store statistics journals
@@ -156,9 +155,10 @@ secrets folder, and LayerFS is given only their `file:` references:
 
 - Folder: config `secrets`, else `DSH_LAYERFS_SECRETS`, else **`<home>/secret`**
   (created 0700; files 0600).
-- `bucket-<name>.key` holds `access_key=…` and `secret_key=…`, from before
-  backups were turned off in dsh-layerfs; nothing writes one now, and existing
-  files stay (the LayerFS CLI still reads them for its bucket records).
+- A bucket's keys are LayerFS's: dsh-layerfs passes them to `backup connect`
+  (the secret on stdin) and writes no key file of its own. `bucket-<name>.key`
+  files from earlier releases stay (the LayerFS CLI still reads them for its
+  bucket records).
 - PostgreSQL passwords keep their names (`pg-<store>--<random>.pw`, a new file
   per write). A machine's password counts as "saved by this host" only when it
   is a file in the secrets folder.
@@ -176,12 +176,11 @@ Everything the Storage page shows about a home comes from that home, so a
 second client, or a fresh DSH install, pointed at it sees the same thing, and
 switching homes never carries one home's state into another:
 
-- **Buckets** are not shown: backups to buckets are turned off in dsh-layerfs.
-  Their routes are refused (410 `Unsupported`), the Storage view carries no
-  buckets or backup links, and the Doctor page and the setup folder tree leave
-  them out. Nothing of theirs in the home is touched: `<home>/backup/`, their
-  keys in `secret/`, the backup files in each bucket and the backup and restore
-  job records stay as they are, and the LayerFS CLI still reaches them.
+- **Buckets** are LayerFS's own records (`<home>/backup/`): the Storage view
+  reads them with `home get --with tree` and each one's files with `backup list
+  --bucket --detail`, and a Store's links from its `backups`. dsh-layerfs keeps
+  only each bucket's last listing in memory. The Doctor page and the setup
+  folder tree still leave buckets out (they are checked on Home › Buckets).
 - **Jobs and statistics** are in client-neutral folders: `<home>/job/` (job
   tables, home check reports) and `<home>/stat/` (Store statistics, project
   ledgers), 0700, created with the home owner-only if it does not exist yet.
@@ -205,8 +204,9 @@ dsh-layerfs cannot change LayerFS; these are changes to LayerFS's home design
 1. Reserve `secret/`, `job/` and `stat/` in the home layout, with these file
    formats as the shared contract between clients. (`runtime/` is no longer
    dsh's: LayerFS answered with builds beside the CLI, item 4.)
-2. Withdrawn: a call listing the connected buckets without contacting them
-   (dsh-layerfs no longer lists buckets: backups are turned off).
+2. Answered: `home get --with tree` lists the connected buckets without
+   contacting them. Still asked (layerfs#1171): a bucket's URL and key id in a
+   read.
 3. Replace the guarantee "No secret is written to the home" with: secrets may
    live in `<home>/secret/` (0700, files 0600); reset, doctor and copying a home
    treat that folder deliberately.

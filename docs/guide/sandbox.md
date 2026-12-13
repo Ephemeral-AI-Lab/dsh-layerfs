@@ -1,6 +1,6 @@
 # Sandbox
 
-> **Where:** `LayerFS › Home › Machines › <machine> › Workspaces` · **Opens from:** the machine page's **Workspaces** tab (a Sandbox has no page of its own), a Sandbox in Jump to (**Sandboxes** group) or in a machine's Peek, **Open on machine page** in a project's or a conversation's Workspaces tab · **Source:** see the end
+> **Where:** `LayerFS › Home › Machines › <machine> › Workspaces` · **Opens from:** the machine page's **Workspaces** tab (a Sandbox has no page of its own), a Sandbox in Jump to (**Sandboxes** group) or in a Sandbox list (a row or its name), **Open on machine page** in a project's or a conversation's Workspaces tab · **Source:** see the end
 
 A Sandbox is an isolated place on one machine that runs commands: it mounts Workspaces (a
 Branch of a project as a folder) and runs commands in them. A Sandbox belongs to no project:
@@ -18,31 +18,36 @@ it, make a Sandbox and delete one.
 |---|---|---|
 | 1 | **Single** / **Split** | One Workspace at a time, or up to four side by side ([Split](#split)); remembered per machine in this browser. Shows once there are two Workspaces |
 | 2 | **+** **Mount a Workspace** | Opens [Mount a Workspace](#mount-a-workspace) with no Sandbox chosen |
-| 3 | Sandbox heading | The Sandbox's glyph, name and state (**Ready**, **Starting…**, **Stopped**, **Broken**, **Failed**), and its ⋯ ([Sandbox menu](#sandbox-menu)) |
-| 4 | Workspace row | Its name, its Branch, **n changed** while it has uncommitted changes (**!** while a merge waits); a dot and the running program while a command runs |
-| 5 | Pane head | The chosen Workspace's name and Branch chip, **n changed**, **Commit** (once there are changes) and its ⋯ ([Workspace menu](#workspace-menu)) |
+| 3 | Sandbox heading | A fold chevron, the Sandbox's glyph with its state as a dot on its corner (the word follows when it is not ready: **Starting…**, **Stopped**, **Broken**, **Failed**), its name, and its ⋯ on hover ([Sandbox menu](#sandbox-menu)) |
+| 4 | Workspace row | Its name, its project (when the list spans several), **↗** when its Branch moved since the mount, and its uncommitted changes as an amber number (**!** while a merge waits); a dot and the running program while a command runs. Hover (or focus) shows its card |
+| 5 | Pane head | The chosen Workspace's name, project, Branch (its History lane colour, when it is not the name) and the Commit it sits on (amber with **moved** when the Branch moved since the mount), **Commit** (once there are changes) and its ⋯ ([Workspace menu](#workspace-menu)) |
 | 6 | **Terminal** · **Changes** · **Files** | The pane's three views; Terminal is shown each time a Workspace is chosen |
 | 7 | Transcript | The commands run here (by this app and by agents), each with its time, duration, **exit *n*** / **ok** / **cancelled**, the command and its output |
-| 8 | Prompt | *folder* **$** **Type a command**, with **Keyboard shortcuts** (?) beside it |
+| 8 | Prompt | **$** **Type a command**, with **Idle** / **Running** and **Keyboard shortcuts** (?) at its end |
 
-Under the prompt a status line says **Idle** or the running command, the Workspace's **CPU**
-and **Memory** while it uses them, and its mount folder (`workspaces/<name>`).
+**Idle** / **Running** at the prompt's end has what runs, **CPU** and **Memory** as its tooltip.
 
-The list's head reads **Workspaces** *n* (all Workspaces on the machine). Each Sandbox heading
-has its Workspaces under it, newest mount first; a Sandbox with none has **Mount a Workspace**
-under it instead. A Sandbox being made shows at once with **Starting…**; one whose create failed
+The list's head reads **Workspaces** *n* (all Workspaces on the machine); past six a **Filter
+Workspaces** box matches names, projects and Branches. Each Sandbox heading has its Workspaces
+under it, newest mount first, and folds to its heading (with its count). A ready Sandbox with
+none sits under the list in **Idle Sandboxes** as a chip, whose **+** mounts a Workspace in it
+(its ⋯ on hover). A Sandbox being made shows at once with **Starting…**; one whose create failed
 keeps its place with **Failed**, why, **Retry** and **Dismiss**. A Workspace LayerFS still lists
 but its Sandbox no longer holds says **Not mounted now** (its Store's daemon there has ended),
 with **Retry**, and **Unmount…** to drop it.
 
+A Workspace row's card shows its **Project**, **Branch**, **Commit** (with **Branch head**, or
+that the Branch moved since the mount), **Changes**, **Mounted** (when, and by whom) and
+**Commands** (who ran them, and when last).
+
 A machine with no Sandbox shows **No Sandboxes yet** with **New Sandbox here**; a Sandbox
-link (Jump to, a Peek) chooses that Sandbox's newest Workspace and marks its heading.
+link (Jump to, a Sandbox list's row) chooses that Sandbox's newest Workspace and marks its heading.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| The list | Every Sandbox on the machine and its Workspaces | Click a row, or ↑/↓ → that Workspace | `sandbox list` (read, the machines view), then `sandbox get` per Sandbox (read, every 15 s and after each change) | **No Workspaces mounted yet.** when no Sandbox holds one |
-| Workspace row | Name, Branch (a session Branch by its chat's title), **n changed**, the running program | Hover → its handle, Branch and who ran commands there | `sandbox get` (read) | **Not mounted now** |
-| Pane head | Name, Branch chip, **n changed** (→ Changes) | **Commit** → [Commit dialog](#commit-dialog) | `workspace commit` | **Commit** shows once there are changes; off with **The Sandbox can’t be reached, so nothing can be committed.**; after a commit it reads **Committed *id*** (or **Nothing to commit**) for a few seconds |
+| The list | Every Sandbox on the machine and its Workspaces | Click a row, or ↑/↓ (Home/End) → that Workspace; the chevron folds a Sandbox | `sandbox list` (read, the machines view), then `sandbox get` per Sandbox (read, every 15 s and after each change) | **No Workspaces mounted yet.** when no Sandbox holds one; **No Workspace matches** |
+| Workspace row | Name, project, **↗**, the changes count, the running program | Hover or focus → its card | `sandbox get` (read); the changes count of a Workspace not yet opened: `workspace status` (read, in the background, once per mount) | **Not mounted now** |
+| Pane head | Name, project, Branch (a session Branch from before binding by use by its chat's title), Commit, **n** on the Changes tab | **Commit** → [Commit dialog](#commit-dialog) | `workspace commit` | **Commit** shows once there are changes; off with **The Sandbox can’t be reached, so nothing can be committed.**; after a commit it reads **Committed *id*** (or **Nothing to commit**) for a few seconds |
 | Terminal | The transcript and the prompt | Enter runs the line; Shift+Enter a new line; ↑/↓ earlier commands; Ctrl+R searches them; Tab completes a path; Ctrl+C cancels a running command (or clears the line); Ctrl+L clears the view; **Run again** on a command; **Show *n* more lines of output** | `workspace exec`; Ctrl+C: `workspace cancel --exec` | **Run a command; its output appears here** with starter commands when empty; **The Sandbox can't be reached, so commands can't run.** while it does not answer |
 | **All** / **Agents** / **Mine** | Whose commands the transcript shows, once agents ran some here | Click → that filter | — | |
 
@@ -152,7 +157,7 @@ again. Once the chosen Sandbox runs, **What to mount** follows: **Project**, **B
 |---|---|---|---|
 | **Sandbox** | Choose a tile; **New Sandbox…** → [New Sandbox](#new-sandbox), and the new Sandbox is chosen once it is made | the machines view (read) | **Waiting for *name* to start…** for a Sandbox still being made; ***name* is gone** / ***name* did not start**, with **Pick another place it runs above, or make a new Sandbox.** |
 | **Project** | Any project whose Store this Sandbox's machine can reach (**Choose a project**) | the project catalog (read) | ***n* Stores on other machines can’t be mounted here.**; **No Store is on *machine*: create a Store there first.** |
-| **Branch** | The project's Branches (**Recent**, **Your branches**, **Session branches (*n*)**, **main (fork only)**); a Branch to fork asks **Fork from** (**Latest** or a pasted **Commit id**) and a **New Branch name** | `branch list`, `branch get` (read) | **main is never mounted directly: a new Branch is forked from it.**; **The new Branch starts at the head of *branch*.** |
+| **Branch** | The project's Branches (**Recent**, **Your branches**, **Session branches (*n*)**: those of sessions from before binding by use, **main (fork only)**); a Branch to fork asks **Fork from** (**Latest** or a pasted **Commit id**) and a **New Branch name** | `branch list`, `branch get` (read) | **main is never mounted directly: a new Branch is forked from it.**; **The new Branch starts at the head of *branch*.** |
 | **Workspace name (optional)** | A name for the Workspace | — | A taken name is marked |
 | **Mount** / **Fork and mount** | Mounts it, then chooses it in the list and focuses its prompt | `workspace mount <project> <branch> --sandbox <sandbox> [--name]` (a fork: `branch fork` first) | **Choose a Branch first**; **Mounting…** / **Forking…**; a full Store daemon: **Store *store* holds all the Workspaces it can in this Sandbox** |
 | **Cancel** | Closes | — | |
@@ -164,8 +169,8 @@ again. Once the chosen Sandbox runs, **What to mount** follows: **Project**, **B
 ![New Sandbox on docker](img/sandbox-new.png)
 
 **New Sandbox**: one dialog wherever it opens (**New Sandbox…** in Mount a Workspace, **New
-Sandbox here** on an empty Workspaces tab, an image's **New Sandbox from this image**, the
-Machines board's Peek, **Add › New Sandbox**). It asks only where the Sandbox runs; the project
+Sandbox here** on an empty Workspaces tab, an image's **New Sandbox from this image**,
+**Add › New Sandbox**). It asks only where the Sandbox runs; the project
 is chosen when a Workspace is mounted in it.
 
 | Component | Interaction → result | LayerFS call | States |

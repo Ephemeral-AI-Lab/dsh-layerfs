@@ -8,7 +8,7 @@
   min-width: 0;
 }
 
-.listAndPeek {
+.listBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -400,79 +400,6 @@ td[data-col='projects'] {
   gap: 8px;
 }
 
-/* ---------- Peek side panel & narrow-screen drawer ---------- */
-
-.link {
-  padding: 0;
-  border: 0;
-  border-radius: var(--lf-radius-token);
-  background: none;
-  color: var(--dsw-alias-link);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.link:focus-visible {
-  outline: 2px solid var(--dsw-alias-link);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) {
-  .link:hover {
-    text-decoration: underline;
-  }
-}
-
-.peekMountVal {
-  text-align: right;
-}
-
-.wsActs {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding-right: 4px;
-}
-
-.wsAct {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lf-radius-control);
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .wsAct:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
-  }
-}
-
-.wsAct:focus-visible {
-  outline: 2px solid var(--dsw-alias-link);
-  outline-offset: 1px;
-}
-
-@media (pointer: coarse), (max-width: 834px) {
-  .wsAct {
-    width: var(--lfs-tap, 44px);
-    height: var(--lfs-tap, 44px);
-  }
-}
-
-.dangerGhost {
-  color: var(--lf-tone-danger-fg);
-}
-
 /* The inventory's action cell takes the final two tracks for its inline buttons; the track
    before them stays empty, so the columns line up with the other Home tabs. */
 @container (min-width: 880px) {
@@ -595,50 +522,12 @@ td[data-col='projects'] {
     min-height: var(--lfs-tap, 44px);
   }
 
-  .link {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--lfs-tap, 44px);
-  }
-
   .staleMeta {
     font-size: 12px;
   }
-}
-
-/* a Peek Workspace's second line: project · Branch · Commit (the Commit leaves a narrow Peek) */
-.wsSubPart {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wsSubPart + .wsSubPart::before {
-  content: '·';
-  margin-inline-end: 0px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.wsSubPart[data-mono] {
-  display: block;
-  font-family: var(--dsw-font-s-14-font-family, inherit);
-  font-size: 12px;
-}
-
-.wsSubPart[data-commit] {
-  flex: none;
 }
 
 @container (max-width: 480px) {
   .nameButton { font-size: 14px; }
 }
 
-@container (max-width: 440px) {
-  .wsSubPart[data-commit] {
-    display: none;
-  }
-}

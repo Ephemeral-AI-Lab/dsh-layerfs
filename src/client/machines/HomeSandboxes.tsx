@@ -14,10 +14,11 @@ import { besideCreating, creatingOn } from './images.ts'
 import { CreatingRow } from './Inventory.tsx'
 import { locales } from './locale.ts'
 import {
-  machineOrder, sandboxCreating, sandboxesOn, supports,
+  creationKept, machineOrder, sandboxCreating, sandboxesOn, supports,
   type AvailableView, type Creation, type MachineInfo, type MachineLive, type MachineSandbox,
 } from './model.ts'
 import { SandboxList, type SandboxListRow, type SandboxListTab } from './SandboxList.tsx'
+import { useSandboxRemoves } from './sandbox-removes.ts'
 import {
   LOW_SPACE_SHARE, machineTabWarnings, sandboxTabWarnings,
   type TabWarning,
@@ -90,7 +91,7 @@ export function homeTabsSummary(
   for (const m of machines) {
     const onMachine = sandboxesOn(fleet, m)
     const creatingHere = creatingOn(creations, m.name, onMachine)
-    const activeHere = creatingHere.filter((c) => c.phase !== 'failed')
+    const activeHere = creatingHere.filter((c) => !creationKept(c))
     const keptHere = besideCreating(onMachine, creatingHere)
     countByMachine.set(m.name, activeHere.length + keptHere.length)
     for (const sb of onMachine) {
@@ -106,10 +107,10 @@ export function homeTabsSummary(
   }
 
   const allCreating = Object.values(creations)
-    .filter((c) => c.phase === 'failed' || (c.phase !== 'done' && !records.some((b) => b.name === c.input.name && !sandboxCreating(b))))
+    .filter((c) => creationKept(c) || (c.phase !== 'done' && !records.some((b) => b.name === c.input.name && !sandboxCreating(b))))
     .sort((a, b) => b.startedAt - a.startedAt)
-  const activeCreating = allCreating.filter((c) => c.phase !== 'failed')
-  const failedCreating = allCreating.filter((c) => c.phase === 'failed')
+  const activeCreating = allCreating.filter((c) => !creationKept(c))
+  const failedCreating = allCreating.filter(creationKept)
   const keptRecords = besideCreating(records, allCreating)
 
   const machineItems: MachineStripItem[] = machines.map((m) => {
@@ -162,6 +163,7 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   const read = mc.useMachines((s) => s)
   const fleet = read.data?.available ? read.data : null
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
+  const removals = useSandboxRemoves(mc.api)
 
   const [selectedMachine, setSelectedMachine] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
@@ -212,6 +214,7 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
         createdAt: c.startedAt,
         lastActiveAt: c.updatedAt,
         synthetic: true,
+        creation: c,
       }
     })
     const recordRows = summary.keptRecords.map((sb): SandboxListRow => {
@@ -250,7 +253,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     if (read.status === 'error') {
       return (
         <SandboxList
-        peekId="home/sandboxes"
         hideChanges
           rows={[]}
           error={read.error}
@@ -262,7 +264,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
     }
     return (
       <SandboxList
-        peekId="home/sandboxes"
         hideChanges
         rows={[]}
         loading
@@ -284,7 +285,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   if (fleet!.readErrors?.sandboxes && allRows.length === 0) {
     return (
       <SandboxList
-        peekId="home/sandboxes"
         hideChanges
         rows={[]}
         error={fleet!.readErrors.sandboxes.error}
@@ -324,7 +324,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   if (allRows.length === 0) {
     return (
       <SandboxList
-        peekId="home/sandboxes"
         hideChanges
         rows={[]}
         beforeToolbar={failedBanner}
@@ -365,7 +364,6 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
   return (
     <>
       <SandboxList
-        peekId="home/sandboxes"
         hideChanges
         rows={filteredRows}
         beforeToolbar={<>{strip}{staleNotice}{failedBanner}</>}
@@ -376,6 +374,7 @@ export function HomeSandboxes({ onNewSandbox, sandboxReason, onOpenMachines }: H
         onOpenProject={(ref) => mc.openStorageTab(`project:${ref}`)}
         onDelete={(name) => setDeleteTarget(name)}
         deleting={deleting}
+        removals={removals}
       />
       {deleteTarget && (
         <DeleteSandboxDialog

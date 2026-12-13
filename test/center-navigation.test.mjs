@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as tabs from '../src/client/storage/tabs.ts'
 
-test('Center accepts existing routes, rejects incomplete targets and the bucket and backup pages (backups are turned off)', () => {
-  for (const id of ['logs', 'machines', 'overview', 'store:one', 'project:s/p', 'sandbox:macos-host/s']) assert.equal(tabs.isTabId(id), true, id)
-  for (const id of ['health', 'project:s', 'sandbox:/s', 'store:', 'unknown', 'bucket:b', 'backup:bucket/a/b']) assert.equal(tabs.isTabId(id), false, id)
-  assert.equal(tabs.isOverviewTab('buckets'), false)
+test('Center accepts existing routes and a bucket page, rejects incomplete targets and the old backup page', () => {
+  for (const id of ['logs', 'machines', 'overview', 'store:one', 'project:s/p', 'sandbox:macos-host/s', 'bucket:b']) assert.equal(tabs.isTabId(id), true, id)
+  for (const id of ['health', 'project:s', 'sandbox:/s', 'store:', 'bucket:', 'unknown', 'backup:bucket/a/b']) assert.equal(tabs.isTabId(id), false, id)
+  assert.equal(tabs.isOverviewTab('buckets'), true)
 })
 
 test('removing a parent forgets its descendants in both directions and keeps the nearest previous page', () => {

@@ -114,7 +114,7 @@ test('opening the page reads the tree and the held results; it runs no doctor', 
   const text = words(p.view())
   assert.match(text, /Home/)
   assert.match(text, /Machines.*docker.*macos-host.*Stores.*local.*Sandboxes.*host/)
-  assert.doesNotMatch(text, /Buckets/, 'no Buckets group: backups are turned off')
+  assert.doesNotMatch(text, /Buckets/, 'no Buckets group: Home › Buckets checks buckets')
   assert.match(text, /Not checked/, 'no result yet: not checked')
   assert.match(text, /Nothing checked yet/)
 })

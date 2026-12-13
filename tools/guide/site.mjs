@@ -24,10 +24,11 @@ const GROUPS = [
     ['conversation', 'conversation.md', 'Conversation', 'A project session: Trajectory, Files, History, Workspaces, Stats'],
   ] },
   { title: 'Center pages', pages: [
-    ['home', 'home.md', 'Home', 'Projects · Stores · Machines'],
+    ['home', 'home.md', 'Home', 'Projects · Stores · Machines · Buckets'],
     ['store', 'store.md', 'Store', 'Projects · Usage · Machines · Activity'],
     ['project', 'project.md', 'Project', 'Files · History · Workspaces · Stats'],
     ['machine', 'machine.md', 'Machine', 'Workspaces · Stores · Images'],
+    ['bucket', 'bucket.md', 'Bucket', 'Files · Restore as… · Keep both…'],
     ['sandbox', 'sandbox.md', 'Sandbox', 'Sandboxes in a machine\'s Workspaces tab'],
   ] },
   { title: 'Center tools', pages: [

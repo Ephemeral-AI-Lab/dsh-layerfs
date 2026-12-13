@@ -90,3 +90,29 @@ export function agentWords(id: string, named: (id: string) => string | undefined
   if (id === OTHER_AGENT) return words.other
   return named(id) ?? words.session(id.replace(/^session-/, '').slice(0, 8))
 }
+
+/**
+ * A conversation's Workspaces tab shows the picker's project only (Files, History and Stats show it too): the
+ * places with that project's Workspaces, and how many each other project has (its empty state names them).
+ * A Workspace whose project is not known stays.
+ */
+export function inProject(places: readonly MountPlace[], project: string): { places: MountPlace[], others: [string, number][] } {
+  const others = new Map<string, number>()
+  const kept = places.map((p) => ({
+    ...p,
+    workspaces: p.workspaces.filter((ws) => {
+      if (!ws.project || ws.project === project) return true
+      others.set(ws.project, (others.get(ws.project) ?? 0) + 1)
+      return false
+    }),
+  })).filter((p) => p.workspaces.length > 0)
+  return { places: kept, others: [...others] }
+}
+
+/** Is this Workspace the session's: mounted by one of its callers (its Workspaces tab mounts as the
+ *  conversation, so that one too), or used by its agents' calls since its mount. */
+export function sessionMounted(ws: MountedWorkspace, mine: ReadonlySet<string>, used: ReadonlySet<string>, bindingWs?: string): boolean {
+  if (ws.session) return false
+  const by = parseDshCaller(ws.caller)?.sessionId
+  return (!!by && mine.has(by)) || used.has(ws.id) || bindingWs === ws.id
+}

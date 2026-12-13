@@ -225,7 +225,7 @@ export class DoctorChecks {
       const name = r?.name == null || kind === 'home' ? null : String(r.name)
       if (typeof r?.id !== 'string' || !ID.test(r.id) || seen.has(r.id) || this.live.has(r.id)) throw invalid('Each doctor call needs its own id.')
       seen.add(r.id)
-      // a bucket's doctor (`backup doctor`) is a backup call: backups are turned off here
+      // a bucket's doctor (`backup doctor`): buckets are checked on Home › Buckets, not here
       if ((kind as string) === 'bucket') throw backupsOff()
       if (!KINDS.includes(kind)) throw invalid(`${String(r?.kind)} is not a kind of node.`)
       if (name !== null && !NAME.test(name)) throw invalid('That is not a name.')
@@ -335,7 +335,7 @@ export class DoctorChecks {
     const offer = this.offered(node, remedyId)
     if (!offer) throw refuse(409, 'Conflict', 'No answer this host holds offers that remedy on it now. Check it again.')
     const { remedy, from, parentOf } = offer
-    // a remedy that backs up or connects a bucket is refused: backups are turned off here
+    // a remedy that backs up or connects a bucket is refused: that is done on the Store page and Home › Buckets
     if (backupRemedy(remedy)) throw backupsOff()
     // the worst of the remedy's and its steps' safety decides the confirmation
     const safety = safetyOf(remedy)

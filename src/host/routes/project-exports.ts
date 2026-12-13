@@ -57,6 +57,8 @@ export interface ProjectExport {
   /** Files in the tree (stats, then the export's own answer). */
   files: number | null
   error?: { code: string, message: string, detail?: unknown, fix?: string }
+  /** Set while its call waits its turn: behind the host's running long calls (`lane`, how many run at once), or behind another call on its Store. */
+  waiting?: { lane: string, running: number } | { store: string } | null
   startedAt: number
   updatedAt: number
   endedAt: number | null
@@ -101,6 +103,8 @@ const safeReal = (path: string): string | null => { try { return realpathSync(pa
 interface Running {
   pid: number | null
   stop: boolean
+  /** Aborted by a Stop while the export waits its turn: it leaves the queue and never starts. */
+  wait: AbortController
   timer: NodeJS.Timeout | null
   last: number
 }
@@ -125,7 +129,7 @@ export class ProjectExports {
     const now = Date.now()
     const job: ProjectExport = { id: newId(), project, branch, path, commit, head: commit === null, folder, destination, phase: 'queued', done: null, total: null, files: null, startedAt: now, updatedAt: now, endedAt: null }
     this.jobs.set(job.id, job)
-    const run: Running = { pid: null, stop: false, timer: null, last: 0 }
+    const run: Running = { pid: null, stop: false, timer: null, last: 0, wait: new AbortController() }
     this.running.set(job.id, run)
     this.send(job)
     const admitted = { ...job }
@@ -156,8 +160,11 @@ export class ProjectExports {
         on_progress: (p: any) => this.progress(job, p),
         on_spawn: (pid: number) => {
           run.pid = pid
+          if (job.waiting) { job.waiting = null; this.touch(job, true) }
           if (run.stop) this.signal(run)
         },
+        on_wait: (why: ProjectExport['waiting']) => { job.waiting = why; this.touch(job, true) },
+        wait_signal: run.wait.signal,
       })
       job.files = num(answer?.file_count) ?? job.files
       job.total = num(answer?.size) ?? job.total
@@ -197,6 +204,7 @@ export class ProjectExports {
       job.phase = 'stopping'
       this.touch(job, true)
       if (run.pid) this.signal(run)
+      else run.wait.abort()
     }
     return { ...job }
   }
@@ -277,6 +285,7 @@ export class ProjectExports {
     job.phase = phase
     if (error) job.error = error
     job.endedAt = Date.now()
+    job.waiting = null
     const run = this.running.get(job.id)
     if (run?.timer) clearTimeout(run.timer)
     this.running.delete(job.id)

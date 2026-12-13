@@ -51,7 +51,7 @@ function savePick(sandbox: string, ws: string): void {
 
 /**
  * Show `ws` on the `view` tab the next time this browser opens the Sandbox's Workspaces tab:
- * call it, then open the Sandbox on 'workspace' (a Peek's Changes button). A Workspace no longer
+ * call it, then open the Sandbox on 'workspace' (a Changes button). A Workspace no longer
  * mounted then shows the first one, on its terminal.
  */
 export function openWorkspaceAt(sandbox: string, ws: string, view: WorkspaceView = 'terminal'): void {
@@ -326,7 +326,7 @@ const PASTE = '\u0000paste'
  * "Where it runs" list under them, all of it scrolling, and the footer below,
  * always in view, saying why Mount waits (`waiting`) beside it.
  */
-export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, where, waiting, branchName, submitWords }: {
+export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, project: fixed, branch: preferred, where, waiting, branchName, submitWords, session }: {
   info: SandboxInfo
   taken: string[]
   onCancel: () => void
@@ -336,6 +336,8 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
   project?: string | undefined
   /** The Branch it starts from, forked to a new Branch (the conversation's Branch). */
   branch?: string | undefined
+  /** Mounted for this conversation's agent (`session` in the request; the host runs it as the conversation). */
+  session?: string | undefined
   /** Mount a Workspace for a project: its "Where it runs" list, under the fields (the compact dialog layout). */
   where?: ReactNode
   /** Why Mount waits (no target chosen, or it is not running yet): its key and words, in the footer; Mount stays off. */
@@ -402,6 +404,7 @@ export function NewWorkspace({ info, taken, onCancel, onMounted, hideTitle, proj
         project, branch: target, fork: forking,
         ...(forking ? { from: branch, ...(commit ? { at: commit } : {}) } : {}),
         ...(name ? { name } : {}),
+        ...(session ? { session } : {}),
       })
       saveRecent(machine, { project, branch, fork: forking, at: forking && commit ? commit : null })
       onMounted(mountedWorkspace(info.name, made, name, target))

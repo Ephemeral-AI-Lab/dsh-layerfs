@@ -65,7 +65,7 @@ async function sandboxMenu(page, h) {
 async function mount(page, h) {
   await workspaces(page, h)
   await list(page).locator('[data-mount-open]').first().click(); await h.wait(1500)
-  await dialog(page).getByRole('radiogroup', { name: 'Sandbox' }).waitFor({ timeout: 20000 })
+  await dialog(page).getByRole('radiogroup', { name: 'Where it runs' }).waitFor({ timeout: 20000 })
 }
 
 export default [
@@ -76,9 +76,9 @@ export default [
       (p) => list(p).locator('[data-mount-open]').first(),
       (p) => place(p).locator('[data-place-head]'),
       (p) => item(p),
-      (p) => strip(p).locator('> div').first(),
+      (p) => strip(p).locator('[data-ws-meta]'),
       (p) => pane(p).getByRole('tablist', { name: /terminal, changes and files$/ }),
-      (p) => pane(p).getByRole('log'),
+      (p) => pane(p).locator('[data-ws-view]'),
       (p) => pane(p).getByRole('textbox', { name: /^Command for / }),
     ] },
   { file: 'sandbox-terminal-pane',
@@ -152,15 +152,15 @@ export default [
   { file: 'sandbox-mount',
     run: async (page, h) => {
       await mount(page, h)
-      await dialog(page).getByRole('radiogroup', { name: 'Sandbox' }).getByText(SB, { exact: true }).click(); await h.wait(3000)
-      await dialog(page).getByRole('button', { name: 'Mount', exact: true }).waitFor()
+      await dialog(page).getByRole('radiogroup', { name: 'Where it runs' }).getByText(SB, { exact: true }).click(); await h.wait(3000)
+      await dialog(page).getByRole('button', { name: /^Mount in / }).waitFor()
       await h.wait(1500)
     },
     clip: (p) => dialog(p), pad: 24 },
   { file: 'sandbox-new',
     run: async (page, h) => {
       await mount(page, h)
-      await dialog(page).getByRole('button', { name: 'New Sandbox…' }).click(); await h.wait(1500)
+      await dialog(page).getByRole('button', { name: /^New Sandbox/ }).first().click(); await h.wait(1500)
       await dialog(page).getByText('New Sandbox', { exact: true }).first().waitFor()
       // the image answer takes a moment
       await dialog(page).locator('[data-new-why="images"]').waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})

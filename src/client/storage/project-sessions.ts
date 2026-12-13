@@ -1,6 +1,5 @@
 /**
- * A project's sessions as the project page's Sessions tab and the project's
- * Peek both show them (one order, one state, one New session draft):
+ * A project's sessions as the project page's Sessions tab shows them (one order, one state, one New session draft):
  *
  * - running sessions first (DSH's own session catalog says which run a turn
  *   now), then by their latest call on this project, newest first;

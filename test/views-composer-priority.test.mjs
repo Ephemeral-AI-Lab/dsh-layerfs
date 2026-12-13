@@ -10,7 +10,6 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
 import { miniReact } from './mini-react.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -28,6 +27,15 @@ await build({
   jsx: 'automatic', loader: { '.module.css': 'local-css', '.css': 'css' }, plugins: [miniReact],
 })
 const M = await import(pathToFileURL(join(out, 'composer.mjs')).href)
+// DSH 0.3: in Node the ui-slots root is an empty Host entry and `/client`
+// needs a browser, so bundle SlotCore from the source the package ships.
+await build({
+  absWorkingDir: root,
+  stdin: { contents: "export { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'", resolveDir: root, loader: 'ts' },
+  outfile: join(out, 'slots.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'error',
+  jsx: 'automatic', loader: { '.module.css': 'local-css', '.css': 'css' },
+})
+const { SlotCore } = await import(pathToFileURL(join(out, 'slots.mjs')).href)
 
 /** The Machines share registerViews hands the Workspaces tab (its pane and Mount form read it). */
 const MACHINES = { face: { hooks: {} }, t: (key) => key }

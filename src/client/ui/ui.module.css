@@ -23,63 +23,12 @@
 
 /* ---------- page shell ---------- */
 
-/* The page and its Peek dock (Page, Peek.tsx): the dock is an overlay panel
-   at the page's right edge, over the page (which keeps its width), shown
-   while a Peek is open. It grows from the row that opened it and shrinks back
-   (ui/peek-motion.ts, element.animate); nothing here transitions, so the
-   dragged width and breakpoints never animate. Its width (--lfs-peek-width) is set by Page and
-   dragged by the Peek's left edge. */
+/* The page frame (Page). */
 .frame {
   position: relative;
   height: 100%;
   min-width: 0;
   overflow: hidden;
-}
-
-.dock {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: 20;
-  box-sizing: border-box;
-  width: min(var(--lfs-peek-width, 480px), calc(100% - 16px));
-  overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--lf-radius-float);
-  background: var(--dsw-alias-bg-base);
-  box-shadow: var(--dsw-elevation-prominent);
-  /* closed it is empty and transparent; never hidden, so an opening Peek can take focus at once */
-  opacity: 0;
-  pointer-events: none;
-}
-
-.dock:has(> [data-peek]) {
-  border-radius: var(--lf-radius-card);
-}
-
-.frame[data-peek-open] > .dock {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* A closed Peek's picture while it shrinks back into its row (inert). */
-.dock[data-peek-ghost] {
-  opacity: 1;
-  pointer-events: none;
-}
-
-/* A phone: the panel is a full-height sheet over the page. */
-@media (max-width: 767px) {
-  .dock {
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(100%, 420px);
-    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0;
-    border-width: 0 0 0 0.5px;
-    border-radius: 0;
-  }
 }
 
 .page {

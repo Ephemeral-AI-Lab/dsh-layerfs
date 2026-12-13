@@ -8,7 +8,9 @@
  * and Check again, which probes anew. Platforms this computer can never run
  * fold under "Not available on this computer" with the reason; when nothing
  * else is left (Windows today) the dialog says so plainly. The host row is
- * this computer, named for its OS. The dialog stays open while Create runs.
+ * this computer, named for its OS. Create runs as a host job (machine-jobs.ts):
+ * its bar and Stop show in the form, and Close is never disabled: a closed
+ * dialog leaves the job running in the machine list and the nav chip.
  *
  * A VM's form (docs/specs/layerfs-setup.md §4.4) starts from LayerFS's
  * defaults (`options[].default`), says how much room this computer has
@@ -53,10 +55,10 @@ export function AddMachineDialog({ view, platforms, onClose, onMade }: { view: A
     <PlatformRow key={p.platform} p={p} r={r} os={os} view={view} busy={busy}
       form={form === p.platform} onForm={(open) => setForm(open ? p.platform : null)}
       help={help === p.platform} onHelp={(open) => setHelp(open ? p.platform : null)}
-      onLeave={() => { if (!busy) onClose() }} onBusy={setBusy} onMade={(name) => { setBusy(false); onMade(name); onClose() }} />
+      onLeave={onClose} onBusy={setBusy} onMade={(name) => { setBusy(false); onMade(name); onClose() }} />
   )
   return (
-    <DialogFrame wide onClose={() => { if (!busy) onClose() }} title={t('addTitle')} busy={busy} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
+    <DialogFrame wide onClose={onClose} title={t('addTitle')} closeLabel={t('close')} className={css.wideDialog} bodyClassName={css.dialogContent}>
       {platforms.length === 0
         ? <p className={css.muted}>{t('addNone')}</p>
         : here.length === 0
@@ -149,7 +151,7 @@ function PlatformRow({ p, r, os, view, busy, form, onForm, help, onHelp, onLeave
       </div>
       {help && !ready && !setup && <FixPanel fixes={r.fixes} onLeave={onLeave} />}
       {form && ready && (VM_KINDS as readonly string[]).includes(p.platform) && (
-        <VmForm kind={p.platform} platform={p} view={view} os={os} onBusy={onBusy} onCancel={() => onForm(false)} onDone={onMade} />
+        <VmForm kind={p.platform} platform={p} view={view} os={os} onBusy={onBusy} onCancel={() => onForm(false)} onClose={onLeave} onDone={onMade} />
       )}
     </div>
   )
@@ -174,9 +176,10 @@ export const liveErrors = (errors: FormErrors): FormErrors => (errors.name?.key 
 
 const say = (tw: (w: NonNullable<FormErrors[keyof VmForm]>) => string, errors: FormErrors, key: keyof VmForm): string | null => (errors[key] ? tw(errors[key]!) : null)
 
-function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
+function VmForm({ kind, platform, view, os, onBusy, onCancel, onClose, onDone }: {
   kind: string, platform: MachinePlatformInfo, view: AvailableView, os: HostOs
-  onBusy: (busy: boolean) => void, onCancel: () => void, onDone: (name: string) => void
+  /** `onClose` closes the dialog; the create goes on as a host job. */
+  onBusy: (busy: boolean) => void, onCancel: () => void, onClose: () => void, onDone: (name: string) => void
 }): ReactNode {
   const { t, tw, act, refusal, kind: kindLabel } = useMachinesContext()
   const first = useRef<HTMLInputElement>(null)
@@ -210,8 +213,9 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
     // left out, LayerFS uses the prepared OS image when there is one; `stock` asks for the provider's own
     const image = stock && has('os_image') ? { os_image: 'stock' } : {}
     try {
-      await act({ kind: 'create', input: { platform: kind, name, ...size, ...image } })
-      if (first.current?.isConnected) onDone(name)
+      const job = await act({ kind: 'create', input: { platform: kind, name, ...size, ...image } })
+      // stopped: the form stays, saying nothing was created (Create again is the retry)
+      if (first.current?.isConnected && (!job || job.outcome === 'succeeded')) onDone(name)
     } catch (e) {
       setError(e)
     } finally {
@@ -246,7 +250,7 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
           </div>
         )}
       </fieldset>
-      {submitted && <MachineProgress name={submitted} />}
+      {submitted && <MachineProgress name={submitted} compact />}
       {error !== null && (
         <div className={css.formActions}>
           <Button type="button" size="sm" variant="outline" onClick={() => void inspect()}>{t('inspectState')}</Button>
@@ -256,12 +260,11 @@ function VmForm({ kind, platform, view, os, onBusy, onCancel, onDone }: {
           {inspection && <p role="status" className={css.muted}>{inspection}</p>}
         </div>
       )}
-      {/* while it creates, why the dialog can't close: on its own line, not squeezed into the sticky actions row (issue 28) */}
-      {busy && <p className={css.muted} role="status" data-keep-open="">{t('keepOpen')}</p>}
       {/* stays in view at the bottom of the dialog's scroll (verification pass 2026-12-11) */}
       <div className={clsx(css.formActions, css.vmActions)}>
         <Button type="submit" size="sm" variant="primary" disabled={busy || !!liveErrors(errors).name}>{busy ? t('creating') : t('create')}</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={busy} title={busy ? t('keepOpen') : undefined} onClick={onCancel}>{t('cancel')}</Button>
+        {/* never disabled: closing leaves a running create to the machine list and the nav chip */}
+        <Button type="button" size="sm" variant="ghost" data-add-machine-close="" onClick={busy ? onClose : onCancel}>{busy ? t('close') : t('cancel')}</Button>
         {tried && Object.keys(errors).length > 0 && error === null && <span className={css.errorText}>{t('checkFields')}</span>}
       </div>
       {error !== null && <Refusal error={error} labels={refusal} className={css.errorText} />}

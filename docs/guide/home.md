@@ -11,20 +11,19 @@ see what needs you, to find a project, Store or machine, and to add a new one.
 |---|---|---|
 | 1 | Nav bar | [Nav bar](#nav-bar): on Home, the crumb **Home**, the page search, **Jump to** and **Add** |
 | 2 | Page search | **Search projects and Stores**: filters the Projects tab (Projects tab only) |
-| 3 | Tabs | **Projects**, **Stores**, **Machines** |
+| 3 | Tabs | **Projects**, **Stores**, **Machines**, **Buckets** |
 | 4 | Tab action | The selected tab's add button: **New project** here |
 | 5 | Head card | [Head card](#head-card): LayerFS × DSH, what needs you most, **Logs**, **Settings** and Refresh |
-| 6 | A row | One project; press it for its [Peek](components.md#peek) |
+| 6 | A row | One project; press it for its [project page](project.md) |
 
 ## Layout
 
 The [nav bar](#nav-bar) runs across the top of every Center page. Under it come Home's tabs,
 with the selected tab's actions at the right end of the tab bar (**New project**; **New
 Store** and **Connect a database**; **New machine** and **Diagnose this host**). Then the
-[head card](#head-card), then the tab's list. Pressing a row opens its
-[Peek](components.md#peek), a panel over the right edge of the page with the item's
-figures, lists and actions; press the row again, **Close** or **Esc** to close it, and drag
-its left edge to resize it. Home reopens on the tab you last had open.
+[head card](#head-card), then the tab's list. Pressing a row (or **Enter** on it) opens that
+item's page: the [project](project.md), the [Store](store.md) or the [machine](machine.md).
+Home reopens on the tab you last had open.
 
 Each tab's name carries its total and its trouble in its tip and for screen readers (for
 example *Stores, 25 in all; 3 with errors: …*); the strip itself shows only the names.
@@ -89,44 +88,43 @@ each with its kind and where it lives: its machine, or a PostgreSQL database's s
 
 ![The Add menu](img/home-add-menu.png)
 
-The Add menu: **New session**, **New project**, **Import a folder**, then **New Sandbox**,
+The Add menu: **New project**, **Import a folder**, then **New Sandbox**,
 **New Store**, **Connect a database**, then **New machine**. An item that cannot run here
 stays in the menu, off, with the reason as its tip. See [Modals opened here](#modals-opened-here).
 
 ## Projects
 
-![A project row (1) and its Peek](img/home-projects-row.png)
+![A project row, numbered](img/home-projects-row.png)
 
 Every project in every Store of this home. Answers "where is it, who works in it, how big is
 it, when did it last change".
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 Row | The project's mark, name, live chips and newest commit line; **Where**, **Activity**, **Updated**, **History**, **Size** | Press → its Peek (below) | `project list`, `branch get`, `project stats` (reads) | shaded while its Peek is open; a dot after the name when its Store or machine is in trouble, with its fix |
-| 2 Name | **tiny-site**, then green chips: ***n* Workspace(s)** (mounted in running Sandboxes) and ***n* agent(s)** (sessions active now); under it the newest commit's line (`Session 10686abd · events 440–452`, or a message and its Branch) | Press the name → the [Project](project.md) page | `project list` (read) | — |
+| 1 Row | The project's LayerFS mark and name; **Where**, **Activity**, **Updated**, **History**, **Size** | Press or **Enter** → the [Project](project.md) page | `project list`, `branch get`, `project stats` (reads) | a warning dot beside the name only when its Store is broken or LayerFS could not read its history, with LayerFS's reason as its tip and its fix |
+| 2 Name | The project's name | Press → the [Project](project.md) page | `project list` (read) | — |
 | 3 **Where** | The Store's glyph and name | Press → the [Store](store.md) page | — (navigation) | — |
-| 4 **Activity** | ***n* sessions**, or ***n* Workspaces** when it has none, or **No sessions** | Press → the Peek; a lone Workspace → its machine's Workspaces tab on it | `sessions.list` (local); Workspaces from `sandbox list`, `workspace list --detail` (reads, in `GET /api/machines`) | — |
+| 4 **Activity** | ***n* sessions** (the sessions whose own calls used the project), or ***n* Workspaces** when it has none, or **No sessions** | ***n* sessions** → the project page; ***n* Workspaces** → its machine's Workspaces tab on its only Workspace (several → the project page) | `sessions.list` (the bindings table, no LayerFS call); Workspaces from `sandbox list`, `workspace list --detail` (reads, in `GET /api/machines`) | — |
 | **Updated** | The newer of its last session and last commit, else when it was made | — | `branch get` (read) | `—` for none |
 | **History** · **Size** | ***n* commits** (tip: Branches); main's files' size, with its share of a shared Store | — | `project stats`; `GET /api/projects/:key/size` (reads) | `—` while its Store cannot open |
-| ⋯ | ***name* actions** | Press → **Open**, **New session**, **Export**, **Delete project** | see below | — |
-| Peek | **Commits**, **Branches**, **Files**, **Size**; **Details** (**Store**, **Machine**, **Updated**, **Created**); **Latest commit** | Press **Store** or **Machine** → its page | as the row | — |
-| 5 **Sessions** | Each session: its title, **Active**, **Interrupted** or **In Store**, and when; **+ New** | Press a session → the conversation in DSH; **+ New** → a new one | `sessions.open`: none when its log is here, else `branch list`, `project export` | **No sessions yet** |
-| 6 **Workspaces** | Each Workspace mounted from the project: its name, Sandbox and machine, **Running** or **Stopped** | Press → its machine's Workspaces tab on it | `workspace list --detail` (read) | **No Workspace is mounted from this project** |
-| Peek actions | At the Peek's foot: **New session**, **Export**, **Open** | **New session** → a new project conversation ([Entry points › New session in a project](entry-points.md#new-session-in-a-project)); **Export** → the export dialog; **Open** → the Project page | `sessions.choose`: `project get` (+ `branch list`, `branch fork` the first time); export: `project export` | **New session** off while the Store cannot open |
+| ⋯ | ***name* actions** | Press → **Open**, **Export**, **Delete project** | see below | — |
 
 ![The project menu](img/home-project-menu.png)
 
 | Menu item | Result | LayerFS call |
 |---|---|---|
 | **Open** | The Project page | — |
-| **New session** | A new project conversation | `sessions.choose`: `project get` |
 | **Export** | The export dialog: a folder on this computer, at a Commit | `project export` |
 | **Delete project** | [Confirm dialog](components.md#confirm-dialog) **Delete *name*?**; type the name to enable **Delete** | `project delete` |
 
 Empty: **No projects yet** with **New project**.
 
-On a phone the list is cards: the name and its chips, **Last session** with its age, and the
-newest commit's line; pressing a card opens its Peek as a full-height sheet.
+The project's sessions, its Workspaces, **New session** and its figures are on the
+[project page](project.md) (its [Sessions](project.md#sessions) and
+[Workspaces](project.md#workspaces) tabs); **Export** is in the row's ⋯.
+
+On a phone the list is cards: the name and **Last session** with its age; pressing a card
+opens the project page.
 
 ![Home on a phone](img/home-phone.png)
 
@@ -149,16 +147,12 @@ elephant glyph) and SQLite files. Answers "where does each Store live, and what 
 |---|---|---|---|---|
 | 1 **New Store** | At the right end of the tab bar | Press → the New Store dialog (a SQLite Store on a machine) | `store create` | — |
 | 2 **Connect a database** | Beside it | Press → Connect a database (a PostgreSQL Store) | `store connect` (password on stdin) | — |
-| 3 PostgreSQL row | Its glyph, name, **Projects**, **Machine** (the machines attached, by mark; one by name), **Details** (the database's name with **Copy address**; its address is the tip) | Press → its Peek: **Projects**, **Machines**, its address and whether this computer reaches it; its **Projects** (**+ Add**) and **Machines** (each one's reach and fix, **×** to detach); **Check**, **Attach machine**, **Open**; the name → the Store page; ⋯ → the [Store menu](components.md#store-menu) | `GET /api/storage` (`store get` per Store); detach `store detach`; attach `store attach` | **Broken · unreachable** with **cannot reach address** and **Edit connection**; **Attach** when no machine is attached |
-| 4 SQLite row | Its glyph, name, **Projects**, **Machine** (its machine, which opens it), **Size** | Press → its Peek (below); the name → the Store page; ⋯ → the [Store menu](components.md#store-menu) | `GET /api/storage` (read) | a job line while a move, compaction or upgrade runs; **Start** beside a stopped machine |
+| 3 PostgreSQL row | Its glyph, name, **Projects**, **Machine** (the machines attached, by mark; one by name), **Details** (the database's name with **Copy address**; its address is the tip) | Press, **Enter** or the name → the [Store](store.md) page; ⋯ → the [Store menu](components.md#store-menu) | `GET /api/storage` (`store get` per Store, read) | **Broken · unreachable** with **cannot reach address** and **Edit connection**; **Attach** when no machine is attached |
+| 4 SQLite row | Its glyph, name, **Projects**, **Machine** (its machine, which opens it), **Size** | Press, **Enter** or the name → the [Store](store.md) page; the machine → its page; ⋯ → the [Store menu](components.md#store-menu) | `GET /api/storage` (read) | a job line while a move, compaction or upgrade runs; **Start** beside a stopped machine |
 
-![A SQLite Store's Peek](img/home-stores-pg.png)
-
-| Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|
-| 1 Name | **hostmode-demo** in its row | Press → the [Store](store.md) page | — | — |
-| 2 Peek | **Projects**, **Size**, **Lives on**; **Details** (**Machine**, **Format**, **Sandboxes**, **Created**); **Projects** with **+ Add** | Press a project → its page; **Machine** → its page | projects `GET /api/stores/:id/projects` (read, while open) | **Upgrade** beside **Format** when its format is older and LayerFS can upgrade it |
-| 3 Peek actions | **Add project**, **Compact**, **Open** | **Add project** → [the project dialog](entry-points.md#project-dialog) for this Store; **Compact** → asks first, then a job; **Open** → the Store page | `project init`; `store compact` | **Compact** off with the reason while a job runs |
+Adding a project, **Compact**, **Check**, **Upgrade**, and attaching or detaching machines
+are on the [Store page](store.md) (its head **Add project**, its ⋯ menu and its Machines
+tab).
 
 Empty: **No Stores yet** with **New Store** and **Connect a database**.
 
@@ -174,18 +168,30 @@ hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces
 |---|---|---|---|---|
 | 1 **New machine** | At the right end of the tab bar | Press → the New machine dialog ([Machine](machine.md)) | `home get`, `machine create` | off, with the reason as its tip, when no platform here can create one |
 | 2 **Diagnose this host** | Beside it | Press → the home's doctor runs; its answer shows in the [doctor bar](health.md#doctor-bar) | `home doctor --detail --full --progress` | a spinning dot while it runs |
-| 3 Row | **Machine** (glyph, name, kind · how Sandboxes run), **State**, **Memory**, **Disk** (LayerFS's share and what is free), **Holds** (***n* Stores**, ***n* Sandboxes**); while the pointer is on it, its power button and ⋯ | Press → its Peek (below) | `home get`, `machine get`, `machine list`, `sandbox list`, `store list` (reads); memory `GET /api/metrics`; disk `machine stats` | **Running**, **Stopped**, **Starting**, …; a blocked machine says why, with its fix |
+| 3 Row | **Machine** (glyph, name, kind · how Sandboxes run), **State**, **Memory**, **Disk** (LayerFS's share and what is free), **Holds** (***n* Stores**, ***n* Sandboxes**); while the pointer is on it, its power button and ⋯ | Press or **Enter** → the [Machine](machine.md) page | `home get`, `machine get`, `machine list`, `sandbox list`, `store list` (reads); memory `GET /api/metrics`; disk `machine stats` | **Running**, **Stopped**, **Starting**, …; a blocked machine says why, with its fix |
 | 4 Name | **docker** | Press → the [Machine](machine.md) page | — (navigation) | — |
 | Power | **Stop** / **Start** | **Stop** → **Stop *machine*?** → **Stop**; **Start** → it starts | `machine stop` / `machine start` | off while it settles |
 | 5 ⋯ | **More for *name*** | [Components › Machine menu](components.md#machine-menu) | see there | — |
 
-![docker's Peek](img/home-machine-peek.png)
+**Add Store**, **New Sandbox** and **Run diagnostics** are on the machine page and its tabs
+([Machine](machine.md)).
+
+## Buckets
+
+![Home › Buckets, numbered](img/home-buckets.png)
+
+The buckets connected to this home, where SQLite Stores are backed up. A bucket holds one file
+per backup (a whole Store as one object); a new backup to the same file replaces it. Which copy
+is newer, and what to do about it, shows on each Store's page
+([Store › Backups](store.md#backups)) and on the bucket's own page ([Bucket](bucket.md)), which also
+lists the files no Store uses.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| 1 Row | Shaded while its Peek is open | Press again → the Peek closes | — | — |
-| 2 Peek | Its name and state; why it needs you (with its fix, or **Run diagnostics**); **Memory**, **Disk**, **Stores**, **Sandboxes**; **Details** (how Sandboxes run, the tool and its version, LayerFS, PostgreSQL Sandboxes); its **Stores** and **Sandboxes**, each row with its ⋯; at the bottom power, **New Sandbox** and **Open** | A Store or Sandbox → its page; **New Sandbox** → the New Sandbox dialog ([Machine](machine.md)); **Open** → the machine's page | as the row; `sandbox create` | **Run diagnostics** only when the machine needs you |
-| 3 **Add Store** | In the Peek's **Stores** head | Press → move a SQLite Store onto this machine, or connect a PostgreSQL one | `store move` (a job); `store connect`, `store attach` | off with why while the machine's record cannot be read |
+| 1 **Connect bucket** | At the right end of the tab bar (also Add › **Connect a bucket**) | Press → the Connect a bucket dialog | `backup connect` (secret key on stdin) | with no bucket yet, the button is the empty state's |
+| 2 Row | The provider's mark (Cloudflare R2 or MinIO), the name; ***n* files** · ***n* Stores** linked · **checked *ago*** | The name → the [bucket's page](bucket.md) | `home get --with tree` (the buckets), `backup list --bucket --detail` (its files, listed once when the tab first shows it) | **Not checked** before its first listing; **Can't list** in red with LayerFS's sentence as the tip |
+| 3 **Check** | Beside each row | Press → its files are listed again | `backup list --bucket --detail` | a spinning dot while it lists |
+| 4 ⋯ | **Actions for *name*** | **Disconnect** → **Disconnect *name*?** (its files stay in the bucket; linked Stores lose the link) → **Disconnect** | `backup disconnect` | — |
 
 ## Variants
 
@@ -200,15 +206,15 @@ hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces
 | Modal | Opened by | What it does | LayerFS call | Undo |
 |---|---|---|---|---|
 | New project | **New project** (tab, Add, empty state) | [Entry points › Project dialog](entry-points.md#project-dialog) | `store create`, `project init`, `store move` | delete the project |
-| New session | Add › **New session** | Pick a project for the conversation | — (opens the picker) | Cancel |
 | Import a folder | Add › **Import a folder** | The project dialog with a source folder | `project init` on confirmation | Cancel before creation |
-| New Sandbox | Add › **New Sandbox**, a machine's Peek | Pick the project (and so the machine), a Branch to mount, the image and the name | `sandbox create` on confirmation | Cancel before creation |
+| New Sandbox | Add › **New Sandbox**, a machine's Workspaces tab | Pick the project (and so the machine), a Branch to mount, the image and the name | `sandbox create` on confirmation | Cancel before creation |
 | New Store | **New Store**, Add › **New Store** | Makes a SQLite Store on a machine | `store create` | **Remove…** on the Store |
 | Connect a database | **Connect a database** | Connects a PostgreSQL database with its address, user and password, checked from this computer | `store connect` | **Disconnect…** |
 | New machine | **New machine** | Creates a Docker, Lima or Apple Container machine | `machine create` | **Remove** in the machine menu |
 | Set up LayerFS | **Settings**, **LayerFS unavailable** | [Entry points › Set up LayerFS](entry-points.md#set-up-layerfs) | `home get` | — |
 | Jump to | **Jump to**, **⌘K** | Opens a project, Store, machine, Sandbox or session | — | Esc |
 | Delete *name*? | Project ⋯ › **Delete project** | [Confirm dialog](components.md#confirm-dialog) | `project delete` | none |
+| Connect a bucket | **Connect bucket**, Add › **Connect a bucket** | Cloudflare R2 (account ID, jurisdiction) or S3-compatible (endpoint): a name, the bucket, an optional folder and the two keys. Connecting the same name at the same address again replaces the key: **Key replaced. Links kept.** | `backup connect` (secret key on stdin) | **Disconnect** in the row's ⋯ |
 
 ## States and signals
 
@@ -216,8 +222,8 @@ hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces
   is broken. A dot shows only beside a need: red for a problem, amber for a warning.
 - **A tab's tip** lists its trouble: Stores with errors, the projects in them, stopped or
   almost full machines.
-- **A green *n* Workspaces chip** on a project: its Workspaces in running Sandboxes. **A green
-  *n* agents chip**: its sessions active now.
+- **A warning dot beside a project's name**: its Store is broken or LayerFS could not read
+  its history; its tip says why, with the fix.
 - **A disabled power button** is settling after a press; wait for its state to change.
 
 ## Where next
@@ -229,6 +235,6 @@ hold". A machine's Sandboxes and their Workspaces are on its page's **Workspaces
 
 `src/client/storage/StoragePage.tsx` (Center, routing, Jump items, Add menu) ·
 `Nav.tsx` (nav bar, Jump to) · `HomeOverview.tsx`, `HomeHero.tsx` (tabs, head card, needs) ·
-`ProjectTable.tsx`, `ProjectFinder.tsx` · `StoreRows.tsx` ·
+`ProjectTable.tsx`, `ProjectFinder.tsx` · `StoreRows.tsx` · `Backups.tsx`, `BucketDialogs.tsx` ·
 `src/client/machines/Board.tsx`, `TabWarnings.tsx` · `src/client/doctor/Doctor.tsx` ·
 shots: `tools/guide/shots/home.mjs`

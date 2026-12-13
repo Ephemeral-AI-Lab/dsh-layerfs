@@ -92,7 +92,7 @@ export function useStorageJobs(api: LayerfsApi, seed: readonly StorageJob[] | un
 
 /**
  * Which sessions DSH's own catalog says run a turn now (the Sessions tab's
- * and the project Peek's "running first" and Active). The catalog moves on
+ * "running first" and Active). The catalog moves on
  * every stream increment, so the page draws again only when the set changes.
  */
 export function useRunningSessions(api: LayerfsApi): (sessionId: string) => boolean {

@@ -101,7 +101,12 @@ const SENT = {
   'store.move': { progress: true },
   'store.compact': { progress: true },
   'store.upgrade': { progress: true },
-  // no backup calls: backups are turned off in dsh-layerfs (the SDK keeps them; no call site sends one)
+  // buckets and backups (routes/storage.ts): Home › Buckets, the Store page's Backups card
+  'backup.connect': { options: ['access_key', 'secret_key'] },
+  'backup.disconnect': {},
+  'backup.list': { options: ['bucket'] },
+  'backup.create': { options: ['file'], progress: true },
+  'backup.restore': { progress: true },
   // Sandboxes and Workspaces (routes/projects.ts, machines.ts, commands.ts, router.ts; sessions)
   'sandbox.create': { options: ['machine', 'image', 'workspaces', 'mount'], progress: true },
   'sandbox.list': { options: ['project', 'limit', 'cursor'] },
@@ -294,7 +299,7 @@ test('the Storage card\'s size and Compact send `store get --detail --with stats
   const src = sources()
   const has = (re) => src.some((f) => re.test(f.text))
   assert.ok(has(/this\.lfs\.store\.get\(name, \{ detail: true, with: \['stats'\] \}\)/), 'storeStats reads store get --with stats --detail')
-  assert.ok(has(/this\.lfs\.store\.compact\(store, \{ on_progress, on_spawn, detail: true \}\)/), 'compact runs store compact with progress and --detail')
+  assert.ok(has(/this\.lfs\.store\.compact\(store, \{ on_progress, \.\.\.hooks, detail: true \}\)/), 'compact runs store compact with progress and --detail')
   const dir = tmpRoot('dsh-cs20-storage-')
   try {
     const home = join(dir, 'home'), log = join(dir, 'argv.log'), wrapper = join(dir, 'layerfs')
@@ -342,7 +347,7 @@ test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where take
       t.skip(why)
       return
     }
-    // backups are turned off in dsh-layerfs: the page has no bucket doctor (src/shared/doctor.ts KINDS)
+    // the Doctor page has no bucket doctor (src/shared/doctor.ts KINDS): Home › Buckets checks a bucket by listing it
     const doctors = [...calls.keys()].filter((k) => k.endsWith('.doctor') && k !== 'backup.doctor')
     const kinds = D.KINDS.filter((k) => D.hasDoctor(k))
     assert.equal(doctors.length, kinds.length, `one doctor per kind that has one: ${doctors.join(', ')}`)
@@ -366,9 +371,8 @@ test('the Doctor page\'s argv is a 2.0 call: each doctor long, --full where take
 
 // `store connect` for a new PostgreSQL Store takes its user and password (the
 // password on stdin) and `file edit` without the old and new strings is a
-// usage error. Every call site sends them. Backups are turned off: no call
-// site makes a backup call at all.
-test('options 2.0 makes required are always sent: a new Store\'s connect user + password, file edit strings; no backup calls', () => {
+// usage error, and so is `backup connect` without both keys. Every call site sends them.
+test('options 2.0 makes required are always sent: a new Store\'s connect user + password, backup connect keys, file edit strings', () => {
   const src = sources()
   const sites = (re) => src.flatMap((f) => [...f.text.matchAll(re)].map((m) => ({ path: f.path.slice(root.length), call: m[0] })))
   const storeConnect = sites(/\.store\.connect\([^)]*\)/g)
@@ -376,7 +380,9 @@ test('options 2.0 makes required are always sent: a new Store\'s connect user + 
   // a new Store's connect sends both; Edit connection sends only what changed (the saved user and password stay)
   assert.ok(storeConnect.some((s) => /\{ user, password: input\.passwordValue\b/.test(s.call)), storeConnect.map((s) => s.call).join('\n'))
   for (const s of sites(/\.store\.(save_auth|auths|remove_auth|update)\(/g)) assert.fail(`${s.path} sends the retired ${s.call}`)
-  assert.deepEqual(sites(/\.backup\.\w+\(/g).map((s) => `${s.path}: ${s.call}`), [], 'backups are turned off: no backup call site')
+  const connect = sites(/\.backup\.connect\([^)]*\)/g)
+  assert.ok(connect.length > 0)
+  for (const s of connect) assert.match(s.call, /access_key/, `${s.path}: ${s.call}`), assert.match(s.call, /secret_key/, `${s.path}: ${s.call}`)
   for (const s of sites(/\['store', 'connect'[^\]]*\]/g)) assert.ok(s.call.includes("'--user'") && s.call.includes("'--password-stdin'"), `${s.path}: ${s.call}`)
   // the plugin itself makes no file edit (agents do, through the CLI): none to check, and none may appear without its strings
   for (const s of sites(/\.file\.edit\([^)]*\)/g)) assert.ok(/old_string/.test(s.call) && /new_string/.test(s.call), `${s.path}: ${s.call}`)
@@ -435,7 +441,7 @@ test('no option is given twice: the seam joins --with, and no raw argv repeats a
 // LayerFS N-G: `help --json` marks the options a call needs `optional: false` (with
 // `required: true`). The seam refuses a call that leaves one out before spawning, and
 // every call site sends them (the static check above).
-// backup.connect stays here though no call site sends it (backups are turned off): the SDK seam still refuses one left out
+// backup.connect: the SDK seam refuses one left out
 const REQUIRED_SENT = {
   'backup.connect': ['access_key', 'secret_key'],
   'file.edit': ['old_string', 'new_string'],

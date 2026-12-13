@@ -48,8 +48,8 @@
   "change password for every Store", per-machine address rows, "Runs on"
   defaults).
 - A SQLite Store lives on exactly one machine (`store.move` moves it; one end
-  must be this computer). Backups to buckets (`backup.*`) are turned off in
-  dsh-layerfs; PostgreSQL Stores' backups are the server's own.
+  must be this computer). A SQLite Store backs up to buckets (`backup.*`:
+  Home › Buckets and the Store page's Backups card); PostgreSQL Stores' backups are the server's own.
 
 ## Home view, Store tab
 

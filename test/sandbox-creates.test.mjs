@@ -59,7 +59,7 @@ test('background: 202 with the queued job, listed while it runs, events through 
     assert.equal(admitted.status, 202)
     const job = admitted.body.creation
     assert.match(job.id, /^c-[0-9a-z]+-[0-9a-f]{4}$/)
-    assert.deepEqual({ ...job, id: '', startedAt: 0, updatedAt: 0 }, { id: '', input: { project: 's1/p', name: 'b1', machine: 'lima1', image: DIG, start: true }, phase: 'queued', startedAt: 0, updatedAt: 0 })
+    assert.deepEqual({ ...job, id: '', startedAt: 0, updatedAt: 0 }, { id: '', input: { project: 's1/p', name: 'b1', machine: 'lima1', image: DIG, start: true }, phase: 'queued', signalStop: false, startedAt: 0, updatedAt: 0 })
     const listed = await f.http('GET', '/api/sandbox-creates')
     assert.equal(listed.status, 200)
     assert.deepEqual(listed.body.creations.map((c) => c.id), [job.id])
@@ -69,7 +69,7 @@ test('background: 202 with the queued job, listed while it runs, events through 
     assert.deepEqual(f.order, ['start lima1', 'create b1'], 'the machine starts first')
     assert.deepEqual(f.progress().map((c) => c.phase), ['queued', 'machine', 'queued', 'done'])
     assert.ok(f.progress().every((c) => c.id === job.id))
-    assert.ok(f.events.some((e) => e.type === 'machine-progress' && e.data.name === 'lima1'))
+    assert.ok(f.events.some((e) => e.type === 'machine-job' && e.data.job.kind === 'start' && e.data.job.name === 'lima1'), 'the start is a machine job every view shows')
     assert.deepEqual((await f.http('GET', '/api/sandbox-creates')).body.creations, [])
   } finally { f.close() }
 })

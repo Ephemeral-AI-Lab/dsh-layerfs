@@ -1,4 +1,4 @@
-<!-- source: 98d9942dab08 -->
+<!-- source: 5931c0802f0d -->
 # 诊断
 
 > **位置：** 没有自己的页面。诊断从主页、机器页、Store 页和机器的 Workspace 标签页上的按钮和菜单项启动，结果显示在 Center 页面顶部的 **诊断栏** 里 · **源码：** 见文末
@@ -24,7 +24,7 @@ LayerFS 为它管理的每一类东西都准备了一个诊断：主目录、机
 |---|---|---|---|---|
 | **诊断此主机**（Diagnose this host） | 一个对勾和它的文字，在主页的机器标签页上（[主页 › 机器](home.md#machines)） | 按下 → 运行主目录的诊断；诊断栏先显示 **正在诊断 此主机…**（Diagnosing This host…），然后是结果 | `home doctor --detail --full --progress` | 运行期间显示一个旋转的圆点；按下被拒绝时，悬停提示写明原因 |
 | 刷新 | 主页头部卡片里的一个环形箭头（[主页 › 头部卡片](home.md#head-card)） | 按下 → 主页重新读取它的 Store、项目和机器，并重新运行主目录的诊断；不显示诊断栏 | 主页的各项读取，以及 `home doctor --detail --full --progress` | 运行期间显示一个圆点和 **Home 检查正在运行**（Home checks are running）；悬停提示以 **检查于 *ago***（Checked *ago*）结尾 |
-| **诊断**（Diagnose，机器） | 机器页 ⋯ 菜单里的一项（**机器操作**，Machine actions，[组件 › 机器菜单](components.md#machine-menu)）；主机这台机器的概览上、以及机器需要你处理时主页上它的预览里，是 **运行诊断**（Run diagnostics） | 按下 → 运行那台机器的诊断；诊断栏写明 **机器 *name***（Machine *name*） | `machine doctor --detail --full --progress -- <machine>` | 同上 |
+| **诊断**（Diagnose，机器） | 机器页 ⋯ 菜单里的一项（**机器操作**，Machine actions，[组件 › 机器菜单](components.md#machine-menu)）；主机这台机器的概览上是 **运行诊断**（Run diagnostics） | 按下 → 运行那台机器的诊断；诊断栏写明 **机器 *name***（Machine *name*） | `machine doctor --detail --full --progress -- <machine>` | 同上 |
 | **检查完整性**（Check integrity） | Store 页头部 **健康状况**（Health）后面的一个链接（[Store](store.md)） | 按下 → 运行那个 Store 的诊断；诊断栏写明 **Store *name*** | `store doctor --detail --full --progress -- <store>` | 同上 |
 | **诊断**（Diagnose，Sandbox） | Sandbox ⋯ 菜单里的一项（***sandbox* 的更多操作**，More for *sandbox*：**挂载 Workspace**（Mount a Workspace）、**诊断**（Diagnose）、**删除**（Delete）），在机器页的 Workspace 标签页上（[机器 › Workspace](machine.md#workspaces)） | 按下 → 运行那个 Sandbox 的诊断；诊断栏写明 **Sandbox *name*** | `sandbox doctor --detail --full --progress -- <sandbox>` | 同上 |
 | **Diagnose *machine*** | 一个[修复按钮](components.md#fix-buttons)，出现在 LayerFS 给出的机器修复就是运行它的诊断时 | 按下 → 运行那台机器的诊断，和 **诊断** 一样 | `machine doctor --detail --full --progress -- <machine>` | — |

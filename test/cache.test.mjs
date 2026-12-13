@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadRoutes, testHost } from './routes-helper.mjs'
+import { loadRoutes, removeSandbox, testHost } from './routes-helper.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const R = await loadRoutes()
@@ -239,7 +239,8 @@ test('parallel machines views make one machine.list; a write reads anew', async 
   assert.deepEqual(b.body, a.body)
   assert.equal(f.count('machine.list'), 1)
   const first = f.http('GET', '/api/machines')
-  await f.http('POST', '/api/machines/lima1/start')
+  const job = (await f.http('POST', '/api/machine-jobs', { kind: 'start', name: 'lima1' })).body.job
+  while (!(await f.http('GET', `/api/machine-jobs/${job.id}`)).body.ended) await new Promise((r) => setTimeout(r, 5))
   const second = f.http('GET', '/api/machines')
   await Promise.all([first, second])
   assert.equal(f.count('machine.list'), 2, 'the GET before the start was the kept answer; the GET after it read anew')
@@ -354,7 +355,7 @@ for (const [label, write] of [
   ['mount', (http) => http('POST', '/api/sandboxes/box1/workspaces', { branch: 'feat' })],
   ['unmount', (http) => http('DELETE', '/api/workspaces/box1:w')],
   ['commit', (http) => http('POST', '/api/workspaces/box1:w/commit', { message: 'save' })],
-  ['close', (http) => http('DELETE', '/api/sandboxes/box1')],
+  ['close', (http) => removeSandbox(http, 'box1')],
 ]) {
   test(`a Sandbox ${label} clears its cached Busy`, async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
@@ -478,6 +479,7 @@ const GETS = [
   ['stores/:id/observations', '/api/stores/s1/observations'],
   ['stores/:id/projects', '/api/stores/s1/projects'],
   ['stores/:id/check', '/api/stores/s1/check?machine=macos-host'],
+  ['buckets/:id/files', '/api/buckets/b1/files'],
   ['storage-jobs/:id', '/api/storage-jobs/job-x'],
   ['platforms', '/api/platforms'],
   ['machines', '/api/machines'],
@@ -493,8 +495,12 @@ const GETS = [
   ['machines/:id/space', '/api/machines/lima1/space?fresh=1'],
   ['machines/:id/sandbox-space', '/api/machines/lima1/sandbox-space'],
   ['sandbox-creates', '/api/sandbox-creates'],
+  ['sandbox-removes', '/api/sandbox-removes'],
   ['sandbox-activity', '/api/sandbox-activity?names=box1'],
-  ['image-loads', '/api/image-loads'],
+  ['machine-jobs', '/api/machine-jobs'],
+  ['machine-jobs/:id', '/api/machine-jobs/m-none'],
+  ['host-calls', '/api/host-calls'],
+  ['host-calls/:id', '/api/host-calls/c-none'],
   ['status', '/api/status'],
   ['projects', '/api/projects'],
   ['projects/:id', `/api/projects/${P}`],
@@ -536,7 +542,7 @@ const GETS = [
   ['project-exports/:id', '/api/project-exports/x-none'],
 ]
 /** Routes whose 2xx needs more than the fake has: they may answer 4xx/5xx, but still must not write. */
-const MAY_FAIL = new Set(['/api/storage-jobs/job-x', '/api/project-inits/init-x', '/api/project-exports/x-none', '/api/stores/s1/check?machine=macos-host'])
+const MAY_FAIL = new Set(['/api/machine-jobs/m-none', '/api/host-calls/c-none', '/api/storage-jobs/job-x', '/api/project-inits/init-x', '/api/project-exports/x-none', '/api/stores/s1/check?machine=macos-host'])
 
 // Guards the GETS table: it names every GET route router.ts has.
 test('the no-writes table covers every GET route in router.ts', () => {

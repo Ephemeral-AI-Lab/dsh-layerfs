@@ -68,7 +68,7 @@ export function HostMachines({ m, go, onAddStore, newMachine }: { m: MachineInfo
   const { t } = useMachinesContext()
   const only = useMemo(() => (x: MachineInfo) => x.name !== m.name && x.platform !== 'host', [m.name])
   return (
-    <Board go={go} onAddStore={onAddStore} only={only}
+    <Board go={go} only={only}
       empty={<MachineEmpty icon={<MachinesGlyph size={22} />} title={t('hmEmptyTitle')} action={newMachine} data-host-machines="empty" />} />
   )
 }

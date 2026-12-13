@@ -19,7 +19,7 @@ tools/guide/
   shots/<page>.mjs   one shot module per page
   cli-map.mjs        generates cli-routes.md
   calls.mjs          runs host operations on a dev server (fixtures)
-  fixture-session.mjs  one project conversation with a few LayerFS writes
+  fixture-session.mjs  one ordinary session that binds two projects by use
 ```
 
 ## Words
@@ -108,7 +108,8 @@ Links to the pages this one leads to.
 - Name images `<page>-<what>.png`. Delete `img/_failed-*.png` once a shot passes.
 - The fixture: the SQLite Store `demo-starter` (project `bookshelf`, Sandbox
   `guide-box` on the Docker machine), the Store `guide-notes` on `macos-host` (project
-  `handbook`, a project conversation from `fixture-session.mjs`).
+  `handbook`), and the session **Handbook notes** from `fixture-session.mjs`, bound by use to
+  both projects.
 - Screenshots never show a secret, a token or the authenticated URL.
 
 ## Rebuilding the fixture
@@ -127,9 +128,14 @@ scripted model. To build it from nothing:
 3. Through `tools/guide/calls.mjs`:
    - make the Sandbox `guide-box` (`POST /api/projects/demo-starter%2Fbookshelf/sandboxes`);
    - make the Store `guide-notes` (`POST /api/stores`) and its project `handbook` (`POST /api/projects` with a `source` folder).
-4. `node tools/guide/fixture-session.mjs guide-notes/handbook` makes the project
-   conversation. Put the session id it prints into the shot modules that name one
-   (`readme.mjs`, `conversation.mjs`).
+4. `node tools/guide/fixture-session.mjs guide-notes/handbook demo-starter/bookshelf` runs an
+   ordinary DSH session whose own `"$DSH_LAYERFS_CLI"` calls bind both projects: it forks the
+   task Branch `guide-notes` in each, writes files, mounts `host:gn-notes`, makes one refused
+   call, and writes both projects in its last turn. Rename the session **Handbook notes** with
+   DSH's row menu, and put the id it prints into the shot modules that name one
+   (`readme.mjs`, `conversation.mjs`, `entry-points.mjs`; or set `GUIDE_SESSION` /
+   `README_SESSION`). The Home and project Sessions shots take `GUIDE_PROJECT`
+   (`guide-notes/handbook` for `home.mjs`, `handbook` for `project.mjs`).
 5. Mount a Workspace `guide-ws` in `guide-box` on a side Branch from the Sandbox page's
    **New workspace** form, and run a read-only command in it.
 

@@ -31,6 +31,7 @@ const CALLS = {
   'machine.update': [[a('name', 'name')], [o('daemon', 'text'), o('cpus', 'int')]],
   'workspace.exec': [[a('workspace', 'text'), a('command', 'text')], [o('cwd', 'text'), o('stream', 'bool'), o('stdout', 'function'), o('stderr', 'function'), o('on_progress', 'function')]],
   'store.move': [[a('store', 'name'), a('machine', 'name')], [o('on_progress', 'function')]],
+  'project.init': [[a('project', 'project'), a('source', 'text')], [o('on_progress', 'function')]],
   'file.list': [[a('project', 'project'), a('branch', 'name'), a('path', 'text')], [o('at', 'name'), o('limit', 'int'), o('cursor', 'text')]],
   'file.write': [[a('project', 'project'), a('branch', 'name'), a('path', 'text'), a('content', 'content')], [o('mode', 'text'), o('expected', 'name'), o('message', 'text')]],
   // a made-up shape with two optional positionals: the seam's shift check (no 2.0 call has two)
@@ -78,7 +79,7 @@ const inspect = ['machine.log', 'sandbox.log', 'sandbox.files', 'machine.files']
 if (op === 'workspace.exec' && a.at(-1) === 'own 125') { console.log(JSON.stringify({ exit_code: 125, stdout: '', stderr: 'x', exec: 'exec-1' })); process.exit(125) }
 if (op === 'workspace.exec' && a.at(-1) === 'refused 125') { process.stderr.write(JSON.stringify({ error: 'Busy', message: 'a command runs', fix: 'layerfs workspace cancel ws' }) + '\\n'); process.exit(125) }
 if (op === 'workspace.exec' && a.at(-1) === 'lost 125') process.exit(125)
-if (op === 'workspace.exec' || op === 'store.move') setInterval(() => { if (existsSync(dir + '/release')) answer({ held: op }) }, 10)
+if (op === 'workspace.exec' || op === 'store.move' || op === 'project.init') setInterval(() => { if (existsSync(dir + '/release')) answer({ held: op }) }, 10)
 else if (inspect && process.env.FAKE_INSPECT_RACE) { process.stderr.write(JSON.stringify({ error: 'Failed', message: 'Os { code: 2, kind: NotFound, message: "No such file or directory" }' }) + '\\n'); process.exit(125) }
 else if (inspect && existsSync(dir + '/hold-inspect')) { appendFileSync(dir + '/held.pids', process.pid + '\\n'); setInterval(() => { if (existsSync(dir + '/release')) answer({ held: op, argv: a }) }, 10) }
 else if (op === 'sandbox.list' && existsSync(dir + '/hold-calls')) { setInterval(() => { if (existsSync(dir + '/release')) answer({ items: [] }) }, 10) }
@@ -116,8 +117,12 @@ test('laneOf: short calls, long jobs, Workspace commands and cancel take separat
   for (const argv of [['machine', 'list'], ['machine', 'get', '--', 'vm'], ['machine', 'images', '--', 'vm']]) assert.equal(C.laneOf(argv).name, 'probes', argv.join(' '))
   assert.equal(C.laneOf(['store', 'list']).name, 'calls')
   assert.equal(C.laneOf(['file', 'write', '--', 'p/a', 'main', '/x']).name, 'calls')
-  for (const argv of [['store', 'move'], ['store', 'compact'], ['backup', 'create'], ['backup', 'restore'], ['project', 'init'], ['project', 'export'], ['machine', 'create'], ['machine', 'start'], ['machine', 'stop'], ['machine', 'update'], ['sandbox', 'create'], ['doctor', 'store', 'integrity']]) {
+  for (const argv of [['store', 'move'], ['store', 'compact'], ['backup', 'create'], ['backup', 'restore'], ['project', 'init'], ['project', 'export'], ['doctor', 'store', 'integrity']]) {
     assert.equal(C.laneOf(argv).name, 'jobs', argv.join(' '))
+  }
+  // starting and ending machines and Sandboxes never wait behind exports, backups or moves
+  for (const argv of [['machine', 'create'], ['machine', 'start'], ['machine', 'stop'], ['machine', 'update'], ['machine', 'remove'], ['sandbox', 'create'], ['sandbox', 'remove']]) {
+    assert.equal(C.laneOf(argv).name, 'machines', argv.join(' '))
   }
   assert.equal(C.laneOf(['workspace', 'exec']).name, 'exec')
   assert.equal(C.laneOf(['workspace', 'cancel']).name, 'cancel')
@@ -510,4 +515,81 @@ test('a page read keeps a records answer for PAGE_KEEP_MS while the call log is 
   t.mock.timers.tick(C.KEPT_READS.get('machine.list') + 1)
   await C.pageRead(() => lfs.machine.list())
   assert.equal(count('machine', 'list'), 6, 'without the call log a page read keeps only KEPT_READS')
+})
+
+test('a 5th long call waits its turn: on_wait says why, wait_signal takes it out of the queue (Stopped, nothing committed, no process); Sandbox create still runs', { timeout: 30000 }, async (t) => {
+  const f = fresh()
+  t.after(() => writeFileSync(join(f.dir, 'release'), ''))
+  const lfs = C.client({ cli: f.cli, home: f.home })
+  await lfs.machine.list()
+  const held = []
+  for (let i = 0; i < 4; i++) held.push(lfs.store.move(`s${i}`, 'vm'))
+  for (let i = 0; i < 300 && f.log().filter((argv) => argv[0] === 'store').length < 4; i++) await new Promise((r) => setTimeout(r, 20))
+  // behind the lane: 4 long calls run
+  const waits = [], lane = new AbortController()
+  const fifth = lfs.store.move('s4', 'vm', { on_wait: (why) => waits.push(why), wait_signal: lane.signal })
+  for (let i = 0; i < 100 && !waits.length; i++) await new Promise((r) => setTimeout(r, 10))
+  assert.deepEqual(waits, [{ lane: 'jobs', running: 4 }])
+  // a Sandbox create runs meanwhile: its own lane
+  assert.equal((await lfs.sandbox.create('p/a', 'sb')).argv[0], 'sandbox')
+  lane.abort()
+  await assert.rejects(fifth, (e) => e.code === 'Stopped' && e.transport === 'refusal' && e.detail?.committed === false && e.detail?.phase === null)
+  assert.ok(!f.log().some((argv) => argv.includes('s4')), 'the stopped call never started a process')
+  writeFileSync(join(f.dir, 'release'), '')
+  assert.equal((await Promise.all(held)).length, 4)
+})
+
+test('wait_signal and on_wait are for long work only; a running call is not ended by wait_signal', { timeout: 20000 }, async (t) => {
+  const f = fresh()
+  t.after(() => writeFileSync(join(f.dir, 'release'), ''))
+  const lfs = C.client({ cli: f.cli, home: f.home })
+  await assert.rejects(lfs.machine.list({ wait_signal: new AbortController().signal }), (e) => e.code === 'InvalidInput')
+  await assert.rejects(lfs.store.move('s', 'vm', { wait_signal: 'no' }), (e) => e.code === 'InvalidInput')
+  const ctl = new AbortController()
+  const running = lfs.store.move('s', 'vm', { wait_signal: ctl.signal })
+  for (let i = 0; i < 300 && !f.log().some((argv) => argv[0] === 'store'); i++) await new Promise((r) => setTimeout(r, 20))
+  ctl.abort()
+  await new Promise((r) => setTimeout(r, 200))
+  writeFileSync(join(f.dir, 'release'), '')
+  assert.deepEqual(await running, { held: 'store.move' })
+})
+
+test('a page\'s read of a Store that long work holds is refused Busy at once; other reads wait their turn', { timeout: 20000 }, async (t) => {
+  const f = fresh()
+  t.after(() => writeFileSync(join(f.dir, 'release'), ''))
+  const lfs = C.client({ cli: f.cli, home: f.home })
+  await lfs.machine.list()
+  const init = lfs.project.init('shop/web', '/src')
+  for (let i = 0; i < 300 && !f.log().some((argv) => argv[0] === 'project'); i++) await new Promise((r) => setTimeout(r, 20))
+  const started = Date.now()
+  await assert.rejects(C.pageRead(() => lfs.file.list('shop/api', 'main', '/')), (e) => e.code === 'Busy' && /shop is busy: project init/.test(e.message))
+  assert.ok(Date.now() - started < 2000, 'answered at once')
+  // another Store's page read runs
+  assert.equal((await C.pageRead(() => lfs.file.list('other/api', 'main', '/'))).argv[0], 'file')
+  // a read outside a page (a job's own step) waits for the Store
+  let waited = false
+  const behind = lfs.file.list('shop/api', 'main', '/x').then((v) => { waited = true; return v })
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(waited, false)
+  writeFileSync(join(f.dir, 'release'), '')
+  await init
+  assert.equal((await behind).argv[0], 'file')
+})
+
+test('a 5th Add project (project init) waits its turn and says so', { timeout: 20000 }, async (t) => {
+  const f = fresh()
+  t.after(() => writeFileSync(join(f.dir, 'release'), ''))
+  const lfs = C.client({ cli: f.cli, home: f.home })
+  await lfs.machine.list()
+  const held = []
+  for (let i = 0; i < 4; i++) held.push(lfs.project.init(`s${i}/p`, '/src'))
+  for (let i = 0; i < 300 && f.log().filter((argv) => argv[0] === 'project').length < 4; i++) await new Promise((r) => setTimeout(r, 20))
+  const waits = [], ctl = new AbortController()
+  const fifth = lfs.project.init('s4/p', '/src', { on_wait: (why) => waits.push(why), wait_signal: ctl.signal })
+  for (let i = 0; i < 100 && !waits.length; i++) await new Promise((r) => setTimeout(r, 10))
+  assert.deepEqual(waits, [{ lane: 'jobs', running: 4 }])
+  ctl.abort()
+  await assert.rejects(fifth, (e) => e.code === 'Stopped')
+  writeFileSync(join(f.dir, 'release'), '')
+  await Promise.all(held)
 })

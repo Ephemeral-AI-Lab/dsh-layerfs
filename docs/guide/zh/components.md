@@ -1,4 +1,4 @@
-<!-- source: 319c48f8e9b7 -->
+<!-- source: ca121f96e44f -->
 # 组件
 
 下面这些部件会出现在不止一个页面上，所以每个只在这里讲一次。各页面的指南
@@ -34,7 +34,7 @@
 | | 传输 | ***store* · *正在做的事***（只有一个时）或 **{n} 个传输**（{n} transfers），带进度条，在迁移或升级进行时出现 | 按下 → 那个 Store 的页面（只有一个任务时），或一个列出它们的菜单（有多个时） | —（Center 已在跟踪的任务） | 没有任务运行时隐藏 |
 | | 页面搜索 | **搜索项目和 Store**（Search projects and Stores），只在主页的项目标签页上 | 输入 → 只显示匹配的项目；**/** 聚焦，**Esc** 清空 | —（筛选已读到的行） | **No project matches “{q}”**，带 **清除搜索**（Clear search） |
 | 5 | **跳转到**（Jump to） | 一个带 **⌘K**（**Ctrl+K**）的输入框；手机上是地址框 | 点它或按快捷键 → **跳转到会话、项目、Store、机器或 Sandbox**（Jump to a session, project, Store, machine or Sandbox）。从地址框打开且没输入时，先是 **上级路径**（Path above：这一页的每个上级，最近的在前，所以第一项就是上一级）和 **同级页面**（Beside this page：当前页的同级项），然后是项目、Store、机器、Sandbox 和会话。选中 Sandbox 会打开它所在机器的 **Workspace**（Workspaces）标签页；会话结果显示标题与 ID，选中后打开对话。**↑ ↓ 移动 · Enter 打开 · Esc 关闭**（↑ ↓ to move · Enter to open · Esc to close） | —（在 Center 已读到的内容和这个浏览器的会话中搜索） | **没有与“{q}”匹配的项**（Nothing matches “{q}”）。最多 60 条结果。有对话框打开时快捷键不可用 |
-| 6 | **+ 添加**（+ Add） | **新建会话**（New session）、**新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database）、**新建机器**（New machine） | 打开对应的对话框 | `store create` · `store connect`、`store get` · `machine create` · `sandbox create`。新建项目：`store create`、`project init`、`store move` | 在这里无法运行的项仍留在菜单里，但不可用，提示里写着原因 |
+| 6 | **+ 添加**（+ Add） | **新建项目**（New project）、**导入文件夹**（Import a folder）、**新建 Sandbox**（New Sandbox）、**新建 Store**（New Store）、**连接数据库**（Connect a database）、**新建机器**（New machine） | 打开对应的对话框 | `store create` · `store connect`、`store get` · `machine create` · `sandbox create`。新建项目：`store create`、`project init`、`store move` | 在这里无法运行的项仍留在菜单里，但不可用，提示里写着原因 |
 | 7 | ⋯ **更多**（More） | 三个点，除主页外每个页面都有（手机上主页也有） | 按下 → **日志**（`LayerFS › 日志`，[日志](logs.md)）、**设置**（[设置 LayerFS](entry-points.md#set-up-layerfs)）、页面有刷新时的 **刷新**（Refresh）；手机上还有 **前进**（Forward）和正在进行的传输 | 设置：`home get` (读取)；刷新：页面自己的读取 | 页面读取期间 **刷新** 不可用 |
 
 ![项目页上的更多菜单](../img/home-more-menu.png)
@@ -114,8 +114,7 @@ Store、机器和平台信息（`home get`、`machine get`、`machine list`、`s
 `disabled`，悬停或用键盘聚焦时用提示框说明原因。
 
 - **按钮**：Store 页的 **添加项目**（Add project）；机器 Store 标签页的 **移动 Store 到这里**（Move a Store here）/
-  **添加 Store**（Add Store）；机器预览的 **添加 Store**；主页的 **新建机器**（New machine）；有任务运行时 Store 预览的
-  **压缩**（Compact）。
+  **添加 Store**（Add Store）；主页的 **新建机器**（New machine）。
 - **菜单项**：Store 菜单的 **移动到…**（Move to…）、**拉回本机**（Pull to this computer）、**升级**（Upgrade）和
   **压缩**（Compact）；机器菜单的 **移除**（Remove；内置机器、读不出的记录，或仍有操作在运行时）；
   添加菜单里在这里无法运行的项。
@@ -140,13 +139,13 @@ Store、机器和平台信息（`home get`、`machine get`、`machine list`、`s
 ## 文件视图
 
 项目已保存的文件，只读，显示的是某个分支最新的保存，或某个已保存的 ID。
-它出现在[项目页的文件标签页](project.md#files)上，也作为项目会话的
-[文件标签页](conversation.md#files)出现，在那里默认打开会话的分支。
+它出现在[项目页的文件标签页](project.md#files)上，也作为绑定了该项目的会话的
+[文件标签页](conversation.md#files)出现，在那里打开会话最近写入的分支。
 文件是从 LayerFS 读取的，从不读 Sandbox，所以还没提交的改动不会显示在这里。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 分支选择器 | 当前显示的分支。`main` 在 **已发布**（Published）下面，其他分支在 **分支**（Branches）下面，各带分支头的短 ID。会话分支显示为 **会话 `<id>`**（Session `<id>`）（· **第 `<n>` 次恢复**，restore `<n>`）。内部的 `dsh.project.*` / `dsh.session.*` 分支会被隐藏。 | 选一个分支 → 按它的分支头重新读取文件树和已打开的文件。**加载更多分支**（Load more branches） → 再加载 100 个 | `branch list`、`branch get main` (读取；主机会把分支列表保留几秒) | 列表加载期间，按名称打开的分支会立刻显示它的文件树 |
+| 分支选择器 | 当前显示的分支。`main` 在 **已发布**（Published）下面，其他分支在 **分支**（Branches）下面，各带分支头的短 ID。按使用绑定之前的会话所用的 `dsh.<id>` 分支显示为 **会话 `<id>`**（Session `<id>`）（· **第 `<n>` 次恢复**，restore `<n>`）。内部的 `dsh.project.*` / `dsh.session.*` 分支会被隐藏。 | 选一个分支 → 按它的分支头重新读取文件树和已打开的文件。**加载更多分支**（Load more branches） → 再加载 100 个 | `branch list`、`branch get main` (读取；主机会把分支列表保留几秒) | 列表加载期间，按名称打开的分支会立刻显示它的文件树 |
 | 保存行 | **已保存 `<id>`**（Saved `<id>`）：屏幕上的这个版本 | **查看最新版本**（Show latest，在 **在此提交中打开**，Open at this commit，之后出现） → 回到分支头 | — | |
 | **在已展开的文件夹中查找**（Find in opened folders） | 筛选已经读到的条目 | 输入即可筛选。**Escape** 清空 | — | **已展开的文件夹中没有匹配的文件。**（No file in the opened folders matches.） |
 | 文件夹树 | 先文件夹后文件，按名称排序。打开文件夹时才读取它。键盘：方向键、Home/End、输入首字母跳转、Enter | 打开文件夹。在标签页中打开文件 | 按保存的 ID 运行 `file list` (读取；每页 1000 条) | **读取中…**（Reading…）、**空文件夹**（Empty folder）、**无法读取此文件夹**（This folder could not be read）、**显示更多条目**（Show more entries） |
@@ -166,7 +165,7 @@ LayerFS 拒绝读取时，视图会显示拒绝的关键词，并把 LayerFS 的
 把一个项目的全部历史画成一棵树。main 的 Layer（`L1`、`L2`……）沿中线排开，
 其他每个分支在上方或下方各有一条泳道，每个检查点是一片叶子，按保存顺序排列。
 每个分支族有自己的颜色。圆环表示合并，虚线表示发布到 main，空心的分支标签表示从未进入 main 的分支（它保留自己的颜色）。
-这棵树出现在[项目页的历史标签页](project.md#history)上，也作为项目会话的
+这棵树出现在[项目页的历史标签页](project.md#history)上，也作为绑定了该项目的会话的
 [历史标签页](conversation.md#history)出现。缩放、选中项和折叠的分支在 DSH 打开期间按项目保留。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
@@ -197,24 +196,17 @@ LayerFS 拒绝读取时，视图会显示拒绝的关键词，并把 LayerFS 的
 
 ## Store 卡片
 
-Store 在主页 › Store 上显示为一行，按下这一行时显示为它的[预览](#peek)。（旧的 Store 卡片已经没有了；
-它的各部分放进了这一行、预览和 Store 页的头部。）机器的 Store 标签页只按名称、项目和大小列出它的 Store，
-并通向 Store 页（[Store › 机器 › Store 标签页](store.md#machine--stores-tab)）。
+Store 在主页 › Store 上显示为一行；按下这一行会打开它的 [Store 页](store.md)。（旧的 Store 卡片已经没有了；
+它的各部分放进了这一行和 Store 页的头部。）机器的 Store 标签页只按名称、项目和大小列出它的 Store，
+并通向 Store 页（[Store › 机器 › Store 标签页](store.md#machine--stores-tab)）。这些行的截图见
+[主页 › Store](home.md#stores)。
 
-![一个 SQLite Store 的行和预览，带编号](../img/store-card.png)
+| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|
+| 行 | 图标和名称、**项目**（Projects）、**机器**（Machine，打开它的那台机器）和 **大小**（Size）；PostgreSQL 行改为显示挂接的机器和数据库名（**复制地址**，Copy address） | 按下或 **Enter** → [Store 页](store.md)；名称 → 同上；⋯ → [Store 菜单](#store-menu)，第一项是 **打开**（Open） | `GET /api/storage`：`store list`、`project list`、每个 PostgreSQL Store 一次 `store get` (读取) | 迁移、压缩或升级进行时显示任务行（[任务卡片](#job-card)）；机器已停止时旁边有 **启动**（Start）；**损坏 · …**（Broken · …）附修复 |
 
-| # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|---|
-| 1 | 行 | 图标和名称、**项目**（Projects）、**机器**（Machine，打开它的那台机器）和 **大小**（Size）；PostgreSQL 行改为显示挂接的机器和数据库名（**复制地址**，Copy address） | 按下 → 它的预览；名称 → [Store 页](store.md)；⋯ → [Store 菜单](#store-menu)，第一项是 **打开**（Open） | `GET /api/storage`：`store list`、`project list`、每个 PostgreSQL Store 一次 `store get` (读取) | 预览打开时带底色。迁移、压缩或升级进行时显示任务行（[任务卡片](#job-card)）；机器已停止时旁边有 **启动**（Start）；**损坏 · …**（Broken · …）附修复 |
-| 2 | 预览 | 名称、状态标签、机器和种类；**项目**、**大小**、**所在机器**（Lives on）；**详情**（Details：**机器**、**格式**（Format，格式较旧且 LayerFS 能升级时旁边有 **升级**，Upgrade）、**Sandbox**（Sandboxes）、**创建时间**（Created））；它的 **项目**，各带大小 | 按一个项目 → 它的页面；**机器** → 它的页面；**×** 或 **Esc** 关闭 | 项目 `GET /api/stores/:id/projects` (读取，预览打开时) | **大小未知**（Size unknown）；可能过时的大小显示为 **读取于** *时间*（last read *when*） |
-| 3 | **添加**（Add） | 在预览的 **项目** 列表旁 | → 这个 Store 的[项目对话框](entry-points.md#project-dialog) | `project init` | — |
-| 4 | **添加项目**（Add project） | 预览的主操作 | 同上 | `project init` | Store 未就绪时不可用，并说明原因 |
-| 5 | **压缩**（Compact） | 在它旁边 | → **压缩 *store*？**（Compact *store*?，[确认对话框](#confirm-dialog)）→ 一个任务 | `store get`、`store compact` | 有任务运行时不可用，并说明原因 |
-| 6 | **打开**（Open） | 在预览底部 | → Store 页 | — | — |
-
-PostgreSQL Store 的预览有 **项目** 和 **机器** 两个数字、它的地址以及这台电脑能否访问它、它的 **项目**
-（**+ 添加**）和 **机器**（每台的可达情况和修复，**×** 解除挂接，**+ 挂接**），以及 **检查**（Check）、
-**挂接机器**（Attach machine）和 **打开**（Open）（见[主页 › Store](home.md#stores)）。
+添加项目、**压缩**（Compact）、**检查**（Check）、**升级**（Upgrade），以及挂接或解除挂接机器，都在
+Store 页上（[Store](store.md)），不在这一行上。
 
 ## Store 菜单
 
@@ -277,7 +269,7 @@ Store 页头部下方，以及主页 › Store 某一行的下方（紧凑形式
 - PostgreSQL 的 **断开连接…**（Disconnect…，`store disconnect`）。
 - **压缩…**（Compact…，普通确认，`store compact`）。
 - 项目的 **删除**（Delete，输入名称，`project delete`）。
-- 从 [Workspace 标签页](sandbox.md#delete-sandbox)（机器的或项目的）上 Sandbox 标题 ⋯ 里的 **删除 Sandbox…**（Delete Sandbox…）、机器预览或 Store 机器标签页里 Sandbox 行的 ⋯，以及迁移对话框打开的 **删除 Sandbox *name*？**（Delete Sandbox *name*?）：**将会丢失**（Will be lost：每个 Workspace 未提交的改动及其文件数、会被中断的正在执行的命令，或 **没有未提交的改动，不会丢失数据**，No uncommitted changes; nothing will be lost）和 **不受影响**（Not affected：分支上已提交的内容，**释放 *size* 磁盘空间**，Frees *size* of disk space）。只有会丢东西、或读不到改动时才要求输入名称；有命令在运行或被拒绝后显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）（`sandbox remove` / `sandbox remove --force`）。
+- 从 [Workspace 标签页](sandbox.md#delete-sandbox)（机器的或项目的）上 Sandbox 标题 ⋯ 里的 **删除 Sandbox…**（Delete Sandbox…）、Store 机器标签页里 Sandbox 行的 ⋯，以及迁移对话框打开的 **删除 Sandbox *name*？**（Delete Sandbox *name*?）：**将会丢失**（Will be lost：每个 Workspace 未提交的改动及其文件数、会被中断的正在执行的命令，或 **没有未提交的改动，不会丢失数据**，No uncommitted changes; nothing will be lost）和 **不受影响**（Not affected：分支上已提交的内容，**释放 *size* 磁盘空间**，Frees *size* of disk space）。只有会丢东西、或读不到改动时才要求输入名称；有命令在运行或被拒绝后显示 **同时卸载 Workspace 并中断正在执行的命令**（Also unmount Workspaces and stop running commands）（`sandbox remove` / `sandbox remove --force`）。
 - 每个停止按钮和菜单项打开的 **停止 *machine*？**（Stop *machine*?，普通确认，`machine stop`）。
 - 日志的 **重置…**（Reset…，`logs.reset`）。
 - 会删除数据的修复链（输入名称）。
@@ -297,8 +289,8 @@ Store 页头部下方，以及主页 › Store 某一行的下方（紧凑形式
 每个 Center 页面都有两套规则。宽于 834 px、用鼠标的窗口用桌面布局。任何宽度的触屏（粗指针），
 或宽度不超过 834 px 的窗口，在桌面布局之上再叠加触屏布局：44 px 的点击目标、输入框里 16 px 的文字（免得手机自动放大）、
 没有小于 12 px 的文字，行放不下时换行而不是溢出。触屏布局只改尺寸和排列，控件的作用两边一样。
-有些地方改得更多：[导航栏](#nav-bar)在 834 和 640 px 处变化；主页的项目列表（手机上变成卡片，页面搜索单独占一行）；
-头部卡片（手机上状态行放到它的工具下面）；还有[预览](#peek)，窄于 768 px 时变成整高面板。
+有些地方改得更多：[导航栏](#nav-bar)在 834 和 640 px 处变化；主页的项目列表（手机上变成卡片，每张卡片打开它的页面，页面搜索单独占一行）；
+以及头部卡片（手机上状态行放到它的工具下面）。
 改动这些页面后检查时，两种布局都要看。
 
 ## 修复按钮
@@ -329,8 +321,7 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 
 ## 机器菜单
 
-[机器面板](machine.md#machines-board)每一行上的 ⋯（**{name} 的更多操作**，More for *name*，指针停在这一行上时显示），
-以及机器预览里每台机器上的 ⋯。每个电源操作都有防误触保护：如果这一项刚在你的指针下变了样，
+[机器面板](machine.md#machines-board)每一行上的 ⋯（**{name} 的更多操作**，More for *name*，指针停在这一行上时显示）。每个电源操作都有防误触保护：如果这一项刚在你的指针下变了样，
 紧接着落下的点击不会生效。机器页的头部有自己的菜单 **机器操作**（Machine actions）：
 **诊断**（Diagnose）、**查看机器日志**（View machine log）、**用此构建启动**（Start with this build）、**强制停止**（Force stop）、
 **更新设置**（Update settings）和 **移除机器**（Remove machine），电源在头部自己的按钮上（见
@@ -349,36 +340,10 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 | **更新设置**（Update settings） | 仅 Docker 机器 | **更新 *name* 的设置**（Update *name* settings；Docker 套接字：**自动**，Automatic，或它找到的某个套接字） → **保存**（Save） | `machine update docker --docker <socket>`（留空表示自动） | |
 | **移除**（Remove，红色，单独放置） | | **移除 *name* 及其磁盘？**（Remove *name* and its disk?）如果机器上还有 Sandbox 或 Store，会把它们列出来，要求你 **输入 *name* 以确认**（Type *name* to confirm），然后显示 **全部移除**（Remove everything） | 每个 Sandbox 运行 `sandbox remove --force`，每个 Store 运行 `store remove`，然后 `machine remove` | 内置机器：不可用，显示 **内置 · 无法移除**（Built in · can’t be removed），除非 LayerFS 自己给出的修复就是移除记录。记录无法读取时也不可用（**LayerFS 无法读取其记录 · 请先运行诊断**，LayerFS can’t read its record · run diagnostics first），有操作在运行时同样不可用 |
 
-## 预览
-
-一项内容的摘要，显示在盖在页面右侧的面板里。在主页的项目、Store 或机器标签页里按一行，就会打开这一行的预览（Peek）；
-下面的页面宽度不变。它打开时宽 480 px；拖动它的左边缘可以加宽（最多只给页面留 160 px）或变窄（最窄 360 px），
-也可以聚焦边缘后用 **← →**；双击边缘回到 480 px。这个宽度对所有页面和下次访问都保留。一次只打开一个：
-按另一行显示那一行；在主页上切换标签页时它保持打开，仍显示同一项（新标签页不会自己打开预览；按它的一行，
-预览就移到那一行），离开主页去某个页面再回来时也一样；再按同一行、**×** 或 **Esc** 关闭，**↑ ↓** 移到下一行。
-窗口窄于 768 px 时，它是盖住页面的整高面板。除了项目的会话和 Store 的项目，它不另外读取，只用行里已读到的内容。
-
-| 部分 | 显示内容 | 操作 → 结果 |
-|---|---|---|
-| 头部 | 图标方块、名称和状态标签，下面一行（它的 Store、机器或地址），**×** | **×** 关闭 |
-| 边缘 | 左边缘上的一小段把手（手机上隐藏） | 拖动 → 加宽或变窄；聚焦时 **← →**；双击 → 480 px |
-| 详情 | 标签和值的行，每种内容各不相同，只用行里已读到的内容（没有可说的行不显示）：项目的 **Store**、**机器**（Machine）、**更新**（Updated）、**创建时间**（Created）；SQLite Store 的 **机器**、**格式**（Format，较旧且 LayerFS 能升级时旁边有 **升级**，Upgrade）、**Sandbox**（有几个在用）、**创建时间**；PostgreSQL Store 的地址以及这台电脑能否访问它；机器的核心数和内存、**Sandbox 运行方式**（Sandboxes run as）、**镜像**（Image）、**工具**（Tool）、**LayerFS**、**PostgreSQL Sandbox**（PostgreSQL Sandboxes） | 按带链接的值（Store 或机器） → 它的页面 |
-| 磁贴 | 一排数字；占比（磁盘、内存）下面有一条细进度条 | — |
-| 提示 | 需要你处理的原因，带相应色调：已停止的机器附 **启动**（Start），需要你处理的机器附 **运行诊断**（Run diagnostics），主机检查失败附 **编辑连接**（Edit connection） | 它的那个操作 |
-| 列表 | 带计数和添加按钮（**+ 新建**，+ New；**+ 添加**，+ Add；**+ 挂接**，+ Attach；**添加 Store**，Add Store；**新建 Sandbox**，New Sandbox）的列表 | 按一行打开它所指的内容 |
-| 操作 | 主操作为实心按钮，其余为描边按钮，最后是 **打开**（Open） | 如其名；**打开** → 该项的页面 |
-
-| 项 | 磁贴 | 列表 | 操作 |
-|---|---|---|---|
-| 项目 | **提交**（Commits）、**分支**（Branches）、**文件**（Files）、**大小**（Size） | **最新提交**（Latest commit）；**会话**（Sessions，每个在 DSH 中打开；**+ 新建**）、**Workspace**（Workspaces，每个打开它所在机器的 Workspace 标签页并选中它） | **新建会话**（New session）、**导出**（Export）、**打开**（Open） |
-| SQLite Store | **项目**、**大小**、**所在机器**（Lives on） | **项目**（**+ 添加**） | **添加项目**、**压缩**、**打开** |
-| PostgreSQL Store | **项目**、**机器** | **项目**（**+ 添加**）、**机器**（连通状态、它的修复、**×** 解除挂接；**+ 挂接**） | **检查**、**挂接机器**、**打开** |
-| 机器 | **内存**、**磁盘**、**Store**、**Sandbox** | **Store**（**添加 Store**）、**Sandbox**（**新建 Sandbox**）以及各自挂载的 Workspace，每行带自己的 ⋯ | **启动** / **停止**、**新建 Sandbox**、**打开** |
-
 ## 终端窗格
 
 把一个已挂载的 Workspace 显示为一个窗格：先是它的头部，然后是 **终端**（Terminal）· **更改**（Changes）· **文件**（Files）。
-它占据机器的 [Workspace 标签页](sandbox.md#workspaces)、项目的[工作区标签页](project.md#workspaces)和项目会话的
+它占据机器的 [Workspace 标签页](sandbox.md#workspaces)、项目的[工作区标签页](project.md#workspaces)和已绑定会话的
 [工作区标签页](conversation.md#workspaces)右侧；完整说明见 [Sandbox](sandbox.md#workspaces)。
 终端不是实时 shell：每条命令都是一次单独的调用，命令结束后才显示输出。命令运行期间，每 1.5 秒重新读取一次记录。
 
@@ -386,13 +351,13 @@ Center 把这条命令变成一个按钮。按钮的文字说明它要做什么�
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 头部 | 名称、分支标签；有未提交改动时显示 **n 个改动**（n changed） | **n 个改动** → 更改 | `sandbox get` (读取) | |
+| 头部 | 名称、项目、分支（用它在历史里的泳道颜色）和它所基于的提交 | 悬停在某一项上 → 它的说明（提交：**分支最新**（Branch head），或挂载后分支有了新提交） | `sandbox get` (读取) | 挂载后分支有了新提交时，提交显示为琥珀色并带 **已前进**（moved） |
 | **提交**（Commit） | 有改动后出现 | **提交 *name***（Commit *name*），可填写 **提交说明**（Commit message，可选） → **提交**（Commit）；头部会报告 **已提交 *id***（Committed *id*）或 **没有可提交的更改**（Nothing to commit） | `workspace commit [--message]` | Sandbox 无法连接时不可用 |
 | ⋯ | **复制路径**（Copy path）、**在机器页打开**（Open on machine page，机器自己的页面上没有）、**卸载…**（Unmount…） | **复制路径** 复制挂载目录；**卸载…** 在 Workspace 干净且是你挂载的时立即卸载，否则先询问（[Sandbox › 卸载对话框](sandbox.md#unmount-dialog)） | `workspace unmount [--discard] [--force]` | Sandbox 无法连接时 **卸载…** 不可用 |
-| **终端** · **更改** · **文件**（Terminal · Changes · Files） | 窗格的三个视图（[更改](sandbox.md#changes)、[文件](sandbox.md#files)） | 切换 | — | 每次选中一个 Workspace 时显示终端 |
+| **终端** · **更改** · **文件**（Terminal · Changes · Files） | 窗格的三个视图（[更改](sandbox.md#changes)、[文件](sandbox.md#files)），更改标签带数量 | 切换 | — | 每次选中一个 Workspace 时显示终端 |
 | 记录 | 每条命令带时间、时长、**退出码 *n***（exit *n*）/ **成功**（ok）/ **已取消**（cancelled）、命令本身和输出，包括智能体和其他客户端在这里运行的命令 | 命令上的 **再次运行**（Run again）；**展开另外 *n* 行输出**（Show *n* more lines of output）；智能体运行过命令后有 **全部**（All）/ **智能体**（Agents）/ **我的**（Mine） | —（主机的命令日志） | 为空时显示 **运行一条命令，其输出会显示在这里**（Run a command; its output appears here） |
 | 提示符 | *folder* **$** **输入命令**（Type a command），带 **键盘快捷键**（Keyboard shortcuts，?） | Enter 运行这一行；Shift+Enter 换行；↑/↓ 翻之前的命令；Ctrl+R 搜索它们；Tab 补全路径；Ctrl+C 取消正在运行的命令或清空这一行；Ctrl+L 清屏 | `workspace exec`（一次一条命令）；Ctrl+C：`workspace cancel --exec <id>` | **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.） |
-| 状态行 | **空闲**（Idle）或正在运行的命令、Workspace 正在占用时的 **CPU** 和 **内存**（Memory），以及它的挂载目录（`workspaces/<name>`） | — | `sandbox get` (读取) | 由其他客户端启动的命令，悬停时显示 **由其他客户端启动，只能在启动它的地方取消。**（Started by another client. It can be cancelled only where it was started.） |
+| 状态 | 提示符末尾的 **空闲**（Idle）/ **运行中**（Running）；它的提示里是正在运行什么、Workspace 的 **CPU** 和 **内存**（Memory） | — | `sandbox get` (读取) | 由其他客户端启动的命令，悬停时显示 **由其他客户端启动，只能在启动它的地方取消。**（Started by another client. It can be cancelled only where it was started.） |
 
 ## 日志窗格
 

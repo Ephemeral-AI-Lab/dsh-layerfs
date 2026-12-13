@@ -55,8 +55,53 @@ export interface StateCompanions {
 }
 
 /** One Store: a `store list --detail --with stats` item, in LayerFS 2.0's six states. */
+/** One Store's link to a bucket (2.0 `backups`): its file and its last transfer that worked. */
+export interface StoreBackupLink {
+  bucket: string
+  file: string
+  last: { op: string, at: number | null, bytes: number | null } | null
+  attempt?: { op: string, at: number | null, error: unknown } | null
+}
+
+/**
+ * One file in a bucket (2.0 `backup list --detail`): its Store link, whether
+ * the Store changed since its last backup (`behind`), whether the bucket's
+ * copy is not the one the link last moved (`changed`), whether the linked
+ * file is gone (`missing`); `behind`/`changed` null with `message` when
+ * LayerFS could not read them.
+ */
+export interface BackupFile {
+  file: string, store: string | null, bytes: number | null, modified: number | null
+  behind: boolean | null, changed: boolean | null, missing: boolean, message: string | null
+  /** The hash of the copy's Branch heads (LayerFS `heads_sha256`): equal hashes, the same history. */
+  heads?: string | null
+}
+
+/** A bucket connected to the home (`home get --with tree`) with its last listing. */
+export interface BucketRow {
+  name: string
+  provider: string | null
+  /** Its URL (r2://<account>/<bucket>/<prefix>, or http(s)://<host>/<bucket>/<prefix>) and its key's id; the secret is never answered. */
+  url?: string | null
+  accessKey?: string | null
+  /** The record's own state when it is not ready, with its reason, fix and LayerFS's sentence. */
+  state?: string | null
+  reason?: string | null
+  fix?: string | null
+  message?: string | null
+  /** When the host last listed it (null: never). */
+  listed: number | null
+  files: BackupFile[] | null
+  /** Why the last listing gave no files. */
+  error: { code: string, message: string, fix?: string | null } | null
+  /** The Stores linked to it. */
+  stores: string[]
+}
+
 export interface StoreRow extends StateCompanions {
   name: string
+  /** Client only: the project an Add project into this Store is making now (its other actions wait; `withAdding`). */
+  adding?: string | null
   kind: StoreFamily
   machine: string | null
   /** The first 20 project names; `projectsCount` is all of them. */
@@ -70,6 +115,8 @@ export interface StoreRow extends StateCompanions {
   op?: SdkOperation | null
   refusal?: SdkRefusal | null
   job: string | null
+  /** A SQLite Store's links to buckets (2.0 `backups`). */
+  links?: StoreBackupLink[]
   postgresql?: PgServer | null
   /** PostgreSQL: the machines attached to it, as LayerFS lists them. */
   attached?: PgAttached[]
@@ -104,6 +151,8 @@ export interface PgReachError { code: string, message: string, fix?: string, ste
 export interface PgAttachResult {
   store: string
   results: ({ machine: string, ok: true, outcome: string, latencyMs: number | null, version: string | null } | { machine: string, ok: false, error: PgReachError })[]
+  /** A Stop kept the rest from being tried (host-calls.ts): their rows answer `Stopped`. */
+  stopped?: true
 }
 
 /** One place a connection test ran from: `/attach-test` (one machine) or a row of `/connection-test`; `ok: null` is a machine not checked because this computer's check failed first. */
@@ -112,11 +161,18 @@ export interface PgReachTest { ok: boolean | null, latencyMs: number | null, ver
 /** `/connection-test`: the connection as it would be saved, tested from this computer, then every attached machine. */
 export interface PgConnectionTest { store: string, here: PgReachTest, machines: (PgReachTest & { machine: string })[] }
 
-export type JobKind = 'push' | 'pull' | 'move' | 'compact' | 'upgrade'
+export type JobKind = 'push' | 'pull' | 'move' | 'backup' | 'restore' | 'compact' | 'upgrade'
 
 /** A push, pull, move, compaction or upgrade the host started. */
+/** Why a job's LayerFS call still waits its turn: the host runs 4 long calls at once (`lane`, `running`), and one call per Store. */
+export type JobWait = { lane: string, running: number } | { store: string }
+
 export interface StorageJob {
   id: string
+  /** Set while its call waits its turn ({@link JobWait}); a Stop then ends it before it starts. */
+  waiting?: JobWait | null
+  /** The host's update count: the copy with the higher one wins (an answer can arrive after a newer event). */
+  rev?: number
   kind: JobKind
   store: string
   target: string
@@ -156,6 +212,9 @@ export interface StorageView {
   /** This computer (the host machine). */
   computer: { os: 'macos' | 'linux' | 'windows' | 'other', name: string | null, arch: string }
   stores: StoreRow[]
+  buckets: BucketRow[]
+  /** Whether the home tree read worked (so buckets with no link are listed too). */
+  bucketInventoryComplete?: boolean
   jobs: StorageJob[]
   /** Whether the selected LayerFS runtime has store.upgrade (#804); absent or false: no Upgrade… anywhere. */
   upgrade?: boolean
@@ -185,12 +244,26 @@ export interface ProjectSummary {
 /** POST /api/projects and GET /api/project-inits/<id>. */
 export interface ProjectInitJob {
   id: string
+  /** Set while its call waits its turn ({@link JobWait}); a Stop then ends it before it starts. */
+  waiting?: JobWait | null
+  /** The host's update count: the copy with the higher one wins (an answer can arrive after a newer event). */
+  rev?: number
+  /** `<store>/<project>`. */
   name: string
+  store: string
   source: string | null
   started: number
   ended: number | null
+  /** LayerFS's phase (check, send, install, record), then done, stopped or failed. */
   step: string
-  progress: { phase?: string | null, done?: number | null, total?: number | null, files?: number, bytes?: number } | null
+  /** When each phase began, in order. */
+  phases?: { phase: string, at: number }[]
+  /** Bytes copied of the total: only `send` (to a machine's worker) counts them. */
+  progress: { phase: string | null, done: number | null, total: number | null } | null
+  stopping?: boolean
+  outcome?: 'succeeded' | 'stopped' | 'failed' | null
+  /** The new project's size in bytes, once made. */
+  size?: number | null
   project: ProjectSummary | null
   error: (SdkRefusal & { transport?: string }) | null
 }
@@ -293,4 +366,6 @@ export interface ProjectStorageView {
   /** `size`: the Store's size (its file with the write-ahead log; a PostgreSQL Store's schema), the Store's one Size everywhere. */
   store: { name: string, projects: number | null, historyLogical?: number | null, canonical?: number | null, stored?: number | null, metadata?: number | null, file?: number | null, size?: number | null, refusal?: unknown }
   main: { logical: number | null, files: number | null, directories: number | null, complete: boolean } | null
+  /** The project's Size: the packed bytes it holds in its Store, `estimate` when its Store holds other projects too. */
+  size?: { bytes: number, estimate: boolean } | null
 }

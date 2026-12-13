@@ -107,7 +107,6 @@
 }
 
 .row:focus-within .more,
-.group[data-peeked] .more,
 .more[aria-expanded='true'] {
   opacity: 1;
 }
@@ -128,12 +127,6 @@
   .group > .row:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
-}
-
-/* The row whose Peek is open. */
-.group[data-peeked] > .row,
-.group[data-peeked] > .row:hover {
-  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .row:focus-visible {
@@ -175,23 +168,13 @@
   min-width: 0;
 }
 
-.commitLine {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-secondary);
-}
-
 /* The phone card's second line (when a session last changed): the desktop
    column carries the same figure, so only one of the two shows. */
 .phoneWhen {
   display: none;
 }
 
-/* A history LayerFS could not read: its dot (the tip and the fix) and the word. */
+/* A history LayerFS could not read: its dot beside the name (the tip and the fix). */
 .unread {
   display: inline-flex;
   align-items: center;
@@ -586,20 +569,6 @@
     text-overflow: ellipsis;
   }
 
-  .commitLine {
-    font-size: 12px;
-  }
-
-  /* a phone card is not a column: the save's line wraps instead of ending in
-     an ellipsis that hides the rest of the message */
-  .commitLine .ellipsis,
-  .commitLine .branch {
-    overflow: visible;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
-  }
-
   .actions {
     align-self: start;
     justify-content: flex-end;
@@ -642,12 +611,5 @@
     width: 100%;
     margin-left: 0;
   }
-}
-
-/* The Peek's live chips (Workspaces running, agents active), side by side. */
-.liveChips {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 

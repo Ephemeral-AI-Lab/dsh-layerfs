@@ -16,13 +16,17 @@ import { canMove, diskFit, storeStateWords, storeWaitsFor } from './model.ts'
 import { LocationPicker, StartFirst } from '../projects/setup/MachineTiles.tsx'
 import { defaultMachine, machinesFor, stoppedOf } from '../projects/setup/model.ts'
 import { placeStore, startMachine } from '../projects/setup/run.ts'
-import { FormModal, locationWords, refusalLabels, StoreGlyph, TextField, TileChoice } from './parts.tsx'
+import { FormModal, callWords, locationWords, refusalLabels, StoreGlyph, TextField, TileChoice } from './parts.tsx'
+import { CallProgress } from '../ui/CallProgress.tsx'
+import { useHostCall } from '../ui/host-call.ts'
 import { Button, IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import type { MachinesView, ProjectInitJob, StorageView, StoreRow } from './types.ts'
 import { AttachPicker, ConnectDialog, EditConnectionDialog } from './PgDialogs.tsx'
+import { BackUpDialog, ConnectBucketDialog, EditBucketKeyDialog, KeepBothDialog, RestoreAsDialog } from './BucketDialogs.tsx'
 import css from './Storage.module.css'
 import { isHostName } from '../../shared/host-machine.ts'
+import { takeInit } from './inits.ts'
 
 const NAME = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/
 
@@ -39,9 +43,20 @@ export type StorageDialog =
   | { kind: 'push', store: StoreRow }
   | { kind: 'to-machine', machine: string }
   | { kind: 'move', store: StoreRow }
+  /** Connect a bucket; `then`: the dialog it goes on to, with the new bucket. */
+  | { kind: 'bucket', then?: ((bucket: string) => StorageDialog) | undefined }
+  /** Replace a connected bucket's key (its key id and secret; the rest stays). */
+  | { kind: 'bucket-key', bucket: string }
+  /** Back up a SQLite Store: on `bucket`, `fresh` when the link's file can't be written over. */
+  | { kind: 'backup', store: StoreRow, bucket?: string | undefined, fresh?: boolean | undefined }
+  /** A bucket's file as a new Store on this computer. */
+  | { kind: 'restore-as', bucket: string, file: string }
+  /** Both sides changed: a new file in the bucket, or the copy as a new Store. */
+  | { kind: 'keep-both', store: StoreRow, bucket: string, file: string }
   /** `plain`: the action removes nothing, so its button is not the danger one (Compact). */
   /** `steps`: what the confirm runs, listed in order (a fix chain); `cancelled`: it was closed without confirming. */
-  | { kind: 'confirm', title: string, body: string, action: string, name?: string, force?: ConfirmForce, plain?: boolean, steps?: string[], cancelled?: () => void, run: (force: boolean) => Promise<unknown> }
+  /** `call`: a host call that shows its progress and its Stop while it waits its turn (host-calls.ts); `run` gets its id. */
+  | { kind: 'confirm', title: string, body: string, action: string, name?: string, force?: ConfirmForce, plain?: boolean, steps?: string[], call?: { step: string, stop: string }, cancelled?: () => void, run: (force: boolean, call?: string) => Promise<unknown> }
 
 /** An optional Force checkbox on a confirm: checked, the action runs with force and reads `action`. */
 export interface ConfirmForce { label: string, action: string }
@@ -81,9 +96,20 @@ function OpenDialog({ api, t, dialog, view, onClose, done, onDialog, onStoreMade
     case 'add-project': return <NewProjectDialog api={api} t={t} store={dialog.store} onClose={onClose} done={done} />
     case 'push':
     case 'move': return <PlaceDialog api={api} t={t} kind={dialog.kind} store={dialog.store} onClose={onClose} done={done} />
+    case 'bucket': return <ConnectBucketDialog api={api} t={t} onClose={onClose} done={done} onConnected={dialog.then && onDialog ? (b) => onDialog(dialog.then!(b)) : undefined} />
+    case 'bucket-key': {
+      const b = view?.buckets?.find((x) => x.name === dialog.bucket)
+      return b ? <EditBucketKeyDialog api={api} t={t} bucket={b} onClose={onClose} done={done} /> : null
+    }
+    case 'backup': return <BackUpDialog api={api} t={t} view={view} store={dialog.store} bucket={dialog.bucket} fresh={dialog.fresh} onClose={onClose} done={done}
+      onConnect={onDialog ? () => onDialog({ kind: 'bucket', then: (b) => ({ kind: 'backup', store: dialog.store, bucket: b }) }) : undefined} />
+    case 'restore-as': return <RestoreAsDialog api={api} t={t} view={view} bucket={dialog.bucket} file={dialog.file} onClose={onClose} done={done} />
+    case 'keep-both': return <KeepBothDialog t={t} store={dialog.store.name} file={dialog.file} onClose={onClose}
+      onNewFile={() => onDialog?.({ kind: 'backup', store: dialog.store, bucket: dialog.bucket, fresh: true })}
+      onNewStore={() => onDialog?.({ kind: 'restore-as', bucket: dialog.bucket, file: dialog.file })} />
     case 'to-machine': return <ToMachineDialog api={api} t={t} view={view} machine={dialog.machine} onClose={onClose} done={done} onDialog={onDialog} />
-    case 'confirm': return <ConfirmDialog t={t} title={dialog.title} body={dialog.body} action={dialog.action} name={dialog.name} force={dialog.force} plain={dialog.plain} steps={dialog.steps}
-      onClose={() => { dialog.cancelled?.(); onClose() }} run={(force) => after(dialog.run(force))} />
+    case 'confirm': return <ConfirmDialog api={api} t={t} title={dialog.title} body={dialog.body} action={dialog.action} name={dialog.name} force={dialog.force} plain={dialog.plain} steps={dialog.steps} call={dialog.call}
+      onClose={() => { dialog.cancelled?.(); onClose() }} run={(force, call) => after(dialog.run(force, call))} />
   }
 }
 
@@ -160,41 +186,29 @@ function NewStoreDialog({ api, t, view, opened, onClose, done, onDialog, onMade 
 
 // ---------- Add project ----------
 
+/**
+ * Add project: the name and the folder, then the host's job. The dialog closes
+ * as soon as the job starts; its progress, Stop and outcome are the Store
+ * page's card, its "Adding…" row and the nav chip (storage/inits.ts), so an
+ * Add project of any size goes on with the dialog shut.
+ */
 function NewProjectDialog({ api, t, store, onClose, done }: { api: LayerfsApi, t: StorageT, store: string, onClose: () => void, done: () => void }): ReactNode {
   const [name, setName] = useState('')
   const [source, setSource] = useState('')
-  const [job, setJob] = useState<ProjectInitJob | null>(null)
   const sourceError = source.trim() && !source.trim().startsWith('/') ? t('sourceInvalid') : null
   const submit = async () => {
-    let current = job && !job.ended ? await api.call<ProjectInitJob>('GET', `/api/project-inits/${enc(job.id)}`)
-      : await api.call<ProjectInitJob>('POST', '/api/projects', { name: name.trim(), store, ...(source.trim() ? { source: source.trim() } : {}) })
-    setJob(current)
-    const deadline = Date.now() + 120_000
-    while (!current.ended) {
-      if (Date.now() > deadline) throw new Error(t('creationRunning'))
-      await new Promise((r) => setTimeout(r, 500))
-      current = await api.call<ProjectInitJob>('GET', `/api/project-inits/${enc(current.id)}`)
-      setJob(current)
-    }
+    const job = await api.call<ProjectInitJob>('POST', '/api/projects', { name: name.trim(), store, ...(source.trim() ? { source: source.trim() } : {}) })
+    takeInit(api, job)
     done()
-    if (current.error) throw Object.assign(new Error(current.error.message), current.error)
   }
-  const running = job && !job.ended
   return (
     <FormModal open onClose={onClose} t={t} title={t('addProjectTitle', { store })}
-      action={running ? t('checkCreation') : t('createProject')} busyAction={t('busyCreating')} valid={!!running || (NAME.test(name.trim()) && !sourceError)} submit={submit}
-      hint={running ? undefined : !name.trim() ? t('stillNeeded', { what: t('projectName') }) : !NAME.test(name.trim()) ? t('projectNameHint') : sourceError ?? undefined}>
+      action={t('createProject')} busyAction={t('busyCreating')} valid={NAME.test(name.trim()) && !sourceError} submit={submit}
+      hint={!name.trim() ? t('stillNeeded', { what: t('projectName') }) : !NAME.test(name.trim()) ? t('projectNameHint') : sourceError ?? t('initRunsOn')}>
       {/* the name's rule turns into the error once a typed name breaks it, as New Store's does */}
       <TextField label={t('projectName')} value={name} onChange={setName} mono autoFocus placeholder="my-project"
         {...(name.trim() && !NAME.test(name.trim()) ? { error: t('projectNameHint') } : { hint: t('projectNameHint') })} />
       <TextField label={t('sourceFolder')} value={source} onChange={setSource} mono placeholder="/Users/me/code/my-project" error={sourceError} />
-      {job && !job.ended ? (
-        <p className={css.progressLine} role="status">
-          <StatusDot state="ongoing" size={13} />
-          {t('creating', { name: job.name, step: job.step })}
-          {job.progress?.files != null ? ` · ${t('creatingCounts', { files: job.progress.files, bytes: bytes(job.progress.bytes ?? null) })}` : ''}
-        </p>
-      ) : null}
     </FormModal>
   )
 }
@@ -454,9 +468,11 @@ function ToMachineDialog({ api, t, view, machine, onClose, done, onDialog }: {
 // ---------- Confirm ----------
 
 /** A destructive confirmation; with `name`, the name is typed to confirm. */
-function ConfirmDialog({ t, title, body, action, name, force, plain, steps, onClose, run }: {
-  t: StorageT, title: string, body: string, action: string, name?: string | undefined, force?: ConfirmForce | undefined, plain?: boolean | undefined, steps?: string[] | undefined, onClose: () => void, run: (force: boolean) => Promise<unknown>
+function ConfirmDialog({ api, t, title, body, action, name, force, plain, steps, call, onClose, run }: {
+  api: LayerfsApi, t: StorageT, title: string, body: string, action: string, name?: string | undefined, force?: ConfirmForce | undefined, plain?: boolean | undefined, steps?: string[] | undefined
+  call?: { step: string, stop: string } | undefined, onClose: () => void, run: (force: boolean, call?: string) => Promise<unknown>
 }): ReactNode {
+  const hc = useHostCall(api)
   return (
     <SharedConfirmDialog
       onClose={onClose}
@@ -468,8 +484,10 @@ function ConfirmDialog({ t, title, body, action, name, force, plain, steps, onCl
       plain={plain}
       steps={steps}
       labels={{ cancel: t('cancel'), close: t('close'), typeToConfirm: name ? t('typeToConfirm', { name }) : undefined, refusal: refusalLabels(t) }}
-      run={run}
-    />
+      run={call ? (f) => run(f, hc.begin()).finally(hc.end) : run}
+    >
+      {call ? <CallProgress api={api} call={hc} step={call.step} words={callWords(t, call.stop)} /> : null}
+    </SharedConfirmDialog>
   )
 }
 

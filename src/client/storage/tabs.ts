@@ -3,15 +3,15 @@ import type { StoreKind } from './machine-stores.ts'
 /**
  * The pages the Storage page can show, as ids: the overview, the machines
  * board, a machine, a Sandbox (`sandbox:<machine>/<name>`), a Store, a project
- * (`project:<store>/<name>`). Links from other pages (`openStorage`) name one
+ * (`project:<store>/<name>`), a bucket (`bucket:<name>`). Links from other pages (`openStorage`) name one
  * of these.
  */
-export type TabId = 'overview' | 'machines' | 'logs' | `machine:${string}` | `sandbox:${string}` | `store:${string}` | `project:${string}`
+export type TabId = 'overview' | 'machines' | 'logs' | `machine:${string}` | `sandbox:${string}` | `store:${string}` | `project:${string}` | `bucket:${string}`
 
 /** Whether `id` names a page the Storage page can show. */
 export function isTabId(id: string): id is TabId {
   return id === 'overview' || id === 'machines' || id === 'logs'
-    || /^(machine|store):.+$/.test(id)
+    || /^(machine|store|bucket):.+$/.test(id)
     || /^(sandbox|project):[^/]+\/.+$/.test(id)
 }
 
@@ -43,8 +43,8 @@ export function underPage(id: TabId, parent: TabId): boolean {
   return !!child && id.startsWith(`${child}:${parent.slice(parent.indexOf(':') + 1)}/`)
 }
 
-export type OverviewTab = 'projects' | 'stores' | 'machines' | 'sandboxes'
-export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'sandboxes'
+export type OverviewTab = 'projects' | 'stores' | 'machines' | 'buckets' | 'sandboxes'
+export const isOverviewTab = (v: unknown): v is OverviewTab => v === 'projects' || v === 'stores' || v === 'machines' || v === 'buckets' || v === 'sandboxes'
 
 // ---------------------------------------------------------------- a Stores view's kind (SQLite | PostgreSQL)
 

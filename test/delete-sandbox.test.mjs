@@ -85,7 +85,6 @@ function makeCtx(lang, overrides = {}) {
     sandboxSpace: async () => ({ machine: 'docker', observedAt: 1, sandboxes: [] }),
     sandboxActivity: async () => [],
     cancelInspect: () => {},
-    removeStore: async () => {},
     recheck: async () => {},
     refusal: {
       category: () => 'LayerFS',
@@ -445,7 +444,7 @@ test('StopMachineDialog uses plain ConfirmDialog with mStopTitle/mStopBody/mStop
     assert.equal(dlg.props.body, M.locales[lang].mStopBody)
     assert.equal(dlg.props.action, M.locales[lang].mStopAction)
     await dlg.props.run(false)
-    assert.deepEqual(calls, [{ key: 'stop', action: { kind: 'stop', name: 'docker' }, opts: { rethrow: true } }])
+    assert.deepEqual(calls, [{ key: 'stop', action: { kind: 'stop', name: 'docker', background: true }, opts: { rethrow: true } }])
   }
 })
 
@@ -474,7 +473,7 @@ test('ForceStopDialog ignores immediate press within settle window and PowerButt
   assert.deepEqual(calls, [], 'immediate confirmation within 600ms is dropped')
   t.mock.timers.tick(650)
   await dlg.props.run(false)
-  assert.deepEqual(calls, [['stop', { kind: 'stop', name: 'lima-1', force: true }, { rethrow: true }]])
+  assert.deepEqual(calls, [['stop', { kind: 'stop', name: 'lima-1', force: true, background: true }, { rethrow: true }]])
 })
 
 test('SandboxHeader Delete opens DeleteSandboxDialog, keeps InUse refusal until forced, calls onDeleted, and offers Read Sandbox on Unknown', async () => {

@@ -48,7 +48,7 @@ test('the Machines context reaches the views: the face through the inject, its s
 test('+ mounts a Workspace of the active project, forked from the session\'s newest Branch in it, and chooses it', () => {
   const view = src('src/client/views/SandboxView.tsx')
   assert.match(view, /<MountForProjectDialog project=\{activeProject\.project\} branch=\{openingBranch\(activeProject\)\}/)
-  assert.match(view, /onMounted=\{\(ws\) => \{ setMounting\(false\); setFocus\(ws\); all\.reload\(\) \}\}/)
+  assert.match(view, /session=\{root\} onMounted=\{\(ws\) => \{ setMounting\(null\); setFocus\(ws\); all\.reload\(\) \}\}/)
   assert.match(view, /useEffect\(\(\) => \{ if \(focus\) setPick\(focus\) \}, \[focus\]\)/)
   // the + in the list's head, and the empty state's button
   assert.equal((view.match(/onClick=\{onMount\} data-mount-open/g) ?? []).length, 2)
@@ -74,4 +74,44 @@ test('Sandbox terminal: commands older than the mount (an earlier Workspace of t
   assert.match(pane, /const since = mountedAt \?\? ws\.mountedAt \?\? null/)
   assert.match(pane, /filter\(\(e\) => e\.startedAt >= since - 1000\)/)
   assert.match(src('src/client/machines/model.ts'), /mountedAt\?: number \| null/)
+})
+
+test('a chat tab mounts for its conversation\'s agent (caller dsh_<root>); a machine or project page mounts as the app', async () => {
+  await build({ absWorkingDir: root, entryPoints: ['src/client/views/mount-choice.ts'], outfile: join(out, 'mc.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'error' })
+  const C = await import(pathToFileURL(join(out, 'mc.mjs')).href)
+  const ws = { id: 'node24:work-fork-3', name: 'work-fork-3', session: false, running: [], caller: 'dsh_session-abc' }
+  const none = new Set()
+  assert.equal(C.sessionMounted(ws, new Set(['session-abc']), none), true, 'mounted as the conversation: its own')
+  assert.equal(C.sessionMounted({ ...ws, caller: 'dsh-admin' }, new Set(['session-abc']), none), false, 'the app\'s mount is no conversation\'s')
+  assert.equal(C.sessionMounted({ ...ws, session: true }, new Set(['session-abc']), none), false, 'dsh\'s own session Workspace never is')
+  // the request: only the conversation's dialog names a session
+  const dialog = src('src/client/machines/MountForProject.tsx')
+  assert.match(dialog, /branchName=\{branchName\} session=\{session\} onCancel=\{onClose\}/)
+  const form = src('src/client/machines/SandboxTerminals.tsx')
+  assert.match(form, /\.\.\.\(session \? \{ session \} : \{\}\),\n\s*\}\)/)
+  assert.doesNotMatch(src('src/client/storage/MachineWorkspaces.tsx'), /session=\{/, 'a machine\'s tab mounts as the app')
+  assert.doesNotMatch(src('src/client/views/SandboxView.tsx'), /chat-mounts|mountedHere/, 'no browser-kept list: LayerFS records the owner')
+})
+
+test('a chat tab shows the picker\'s project only; the filter is its one difference from a machine\'s tab', async () => {
+  await build({ absWorkingDir: root, entryPoints: ['src/client/views/mount-choice.ts'], outfile: join(out, 'mc2.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node24', logLevel: 'error' })
+  const C = await import(pathToFileURL(join(out, 'mc2.mjs')).href)
+  const ws = (id, project) => ({ id, name: id, session: false, running: [], ...(project ? { project } : {}) })
+  const places = [
+    { sandbox: 'work', machine: 'docker', host: false, state: 'ready', workspaces: [ws('work:a', 'p/layerfs'), ws('work:b', 'p/dsh'), ws('work:c')] },
+    { sandbox: 'dsh', machine: 'docker', host: false, state: 'ready', workspaces: [ws('dsh:d', 'p/dsh'), ws('dsh:e', 'p/dsh')] },
+  ]
+  const r = C.inProject(places, 'p/layerfs')
+  assert.deepEqual(r.places.map((p) => [p.sandbox, p.workspaces.map((w) => w.id)]), [['work', ['work:a', 'work:c']]], 'the project\'s (and unknown ones) stay; a Sandbox left empty goes')
+  assert.deepEqual(r.others, [['p/dsh', 3]])
+  assert.deepEqual(C.inProject(places, 'p/none').others, [['p/layerfs', 1], ['p/dsh', 3]])
+  const view = src('src/client/views/SandboxView.tsx')
+  assert.match(view, /inProject\(all\.places\.map\(\(p\) => \(\{ \.\.\.p, workspaces: p\.workspaces\.filter\(\(ws\) => sessionMounted\(ws, mine, used, binding\?\.ws\)\) \}\)\), activeProject\.project\)/)
+  assert.match(view, /<MountsView api=\{api\} t=\{t\} project=\{activeProject\.project\}/)
+  assert.doesNotMatch(view, /onChoose=\{chose\}/, 'choosing a row no longer switches the project: the picker decides')
+  // the Sandbox heading's ⋯ as on a machine's tab: Mount in it, Diagnose, Delete
+  assert.match(view, /placeActions=\{placeActions\}/)
+  assert.match(view, /machines\.t\('sbWorkspaceMount'\)[\s\S]*machines\.t\('actDiagnose'\)[\s\S]*machines\.t\('actDelete'\)/)
+  assert.match(view, /<DeleteSandboxDialog name=\{deleting\} onClose=/)
+  assert.match(view, /sandbox=\{mounting\.sandbox\}/)
 })

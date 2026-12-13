@@ -21,9 +21,12 @@ export function testAttach(api: LayerfsApi, store: string, machine: string): Pro
   return api.call<PgReachTest>('POST', `/api/stores/${enc(store)}/attach-test`, { machine }).then((r) => r, refusedReach)
 }
 
-/** Attaches `machines` to Store `store`, each checked from its machine; one result per machine. */
-export function attachStore(api: LayerfsApi, store: string, machines: readonly string[]): Promise<PgAttachResult> {
-  return api.call<PgAttachResult>('POST', `/api/stores/${enc(store)}/attach`, { machines })
+/**
+ * Attaches `machines` to Store `store`, each checked from its machine; one result per machine.
+ * `call`: a host call id (ui/host-call.ts), so a Stop can drop it while it waits its turn or between machines.
+ */
+export function attachStore(api: LayerfsApi, store: string, machines: readonly string[], call?: string): Promise<PgAttachResult> {
+  return api.call<PgAttachResult>('POST', `/api/stores/${enc(store)}/attach`, { machines, ...(call ? { call } : {}) })
 }
 
 /**

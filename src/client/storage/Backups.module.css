@@ -1,0 +1,333 @@
+/* Backups: the Store ⇄ copy pair, its rows, the Buckets list (Backups.tsx). */
+
+.pair {
+  --pair: var(--dsw-alias-label-tertiary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--lf-radius-control);
+}
+
+.pair:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.pair[data-dir='same'] { --pair: var(--lf-tone-success-dot); }
+.pair[data-dir='out'] { --pair: var(--dsw-alias-state-business-primary); }
+.pair[data-dir='in'] { --pair: var(--lf-tone-warning-dot); }
+.pair[data-dir='both'] { --pair: var(--lf-tone-danger-dot); }
+/* a copy no Store links to: nothing is out of step, so no tone */
+.pair[data-state='unlinked'] { --pair: var(--dsw-alias-label-tertiary); }
+
+.arrow {
+  flex: none;
+  color: var(--pair);
+}
+
+.side {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-layer-2, transparent);
+}
+
+/* the side that is not there: a dashed, faded box */
+.side[data-gone] {
+  border-style: dashed;
+  color: var(--dsw-alias-label-tertiary);
+  background: none;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: grid;
+  /* fixed middle columns: the pairs, files and buttons line up from row to row */
+  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.4fr) 88px 128px 32px;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  padding-block: 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 14px;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+}
+
+.name > span,
+.file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file {
+  min-width: 0;
+  font-family: var(--dsw-font-s-14-font-family, inherit);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.when {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.act {
+  justify-self: end;
+}
+
+.menu {
+  justify-self: end;
+}
+
+.buckets {
+  display: flex;
+  flex-direction: column;
+}
+
+.bucket {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.bucket:first-child {
+  border-top: 0;
+}
+
+.bucketMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--lf-radius-control);
+}
+
+.bucketMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bucketName {
+  font-size: 14px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.bucketFacts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.problem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--lf-tone-danger-fg);
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 84px 128px 32px;
+  }
+
+  .file,
+  .when {
+    display: none;
+  }
+
+  .fieldRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- the bucket page's table (BucketPage.tsx) ---------- */
+
+.table {
+  display: flex;
+  flex-direction: column;
+}
+
+/* every row shares one template, so the columns line up down the table */
+.thead,
+.tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 140px 72px 80px 112px 32px;
+  align-items: center;
+  gap: 16px;
+}
+
+.thead {
+  padding-block: 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tr {
+  min-height: 44px;
+  padding-block: 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 14px;
+}
+
+.thead + .tr {
+  border-top: 0;
+}
+
+/* the file's chip (the Files figure's), then its name over the note */
+.cFile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fileText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fileName,
+.fileNote,
+.cStore,
+.storeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileName {
+  color: var(--dsw-alias-label-primary);
+}
+
+.fileNote {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* the Store's kind mark beside its name; both open the Store */
+.storeLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.storeMark {
+  display: inline-flex;
+  flex: none;
+}
+
+.none {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.cNum,
+.cSaved {
+  justify-self: end;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cSaved {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.cAct,
+.cMenu {
+  justify-self: end;
+}
+
+/* the pair's arrow and its word; the word takes the arrow's tone when the row needs action */
+.status {
+  --pair: var(--dsw-alias-label-tertiary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  border-radius: var(--lf-radius-control);
+}
+
+.status:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.status[data-dir='same'] { --pair: var(--lf-tone-success-dot); }
+.status[data-dir='out'] { --pair: var(--dsw-alias-state-business-primary); }
+.status[data-dir='in'] { --pair: var(--lf-tone-warning-dot); }
+.status[data-dir='both'] { --pair: var(--lf-tone-danger-dot); }
+.status[data-state='store_changed'] { color: var(--dsw-alias-state-business-primary); }
+.status[data-state='bucket_changed'] { color: var(--lf-tone-warning-fg); }
+.status[data-state='both_changed'],
+.status[data-state='missing'] { color: var(--lf-tone-danger-fg); }
+.status[data-state='missing'] { --pair: var(--lf-tone-danger-dot); }
+.status[data-state='unlinked'],
+.status[data-state='unknown'] { --pair: var(--dsw-alias-label-tertiary); color: var(--dsw-alias-label-tertiary); }
+
+.emptyFilter {
+  margin: 0;
+  padding: 16px 0 8px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (max-width: 760px) {
+  .thead,
+  .tr {
+    grid-template-columns: minmax(0, 1fr) 124px 104px 32px;
+  }
+
+  .cStore,
+  .cNum,
+  .cSaved {
+    display: none;
+  }
+}

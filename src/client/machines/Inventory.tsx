@@ -9,11 +9,12 @@
 import { useContext, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { FixContext, Meter, StateChip, refusalOf, resolveFix } from '../ui/index.tsx'
+import { FixContext, StateChip, refusalOf, resolveFix } from '../ui/index.tsx'
 import { useMachinesContext } from './context.tsx'
 import { MountGlyph, SandboxGlyph, StoreKindGlyph } from './icons.tsx'
 import { openWorkspaceAt } from './SandboxTerminals.tsx'
-import { besideCreating, creatingOn, creationStore, needsSpace, phaseShare, phaseWords } from './images.ts'
+import { besideCreating, creatingOn, creationStore, needsSpace, phaseWords } from './images.ts'
+import { CreationProgress } from './SandboxJobs.tsx'
 
 export { besideCreating, creatingOn } from './images.ts'
 import { FreeSpaceDialog } from './MachineImages.tsx'
@@ -123,22 +124,24 @@ export function StoreSection({ m, view, action }: { m: MachineInfo, view: Availa
 /**
  * A Sandbox being created, drawn as a real row in the same place: its name
  * and, like its neighbours, the project (`showProject`), the Store, or
- * nothing (`bare`, the Machines board). Only the phase in words (a bar while
- * the image copy reports bytes) tells it apart; a failed one keeps its place
- * with the reason, Retry (the same input again) and dismiss; a create
+ * nothing (`bare`, the Machines board). Its progress line tells it apart (the
+ * bar, the phase in words and Stop, SandboxJobs.tsx); a failed one keeps its
+ * place with the reason, Retry (the same input again) and dismiss; a create
  * refused for lack of space offers Free space instead of Retry, and creates
- * again once images were removed. Not clickable until the Sandbox exists.
+ * again once images were removed. A stopped one says so, with Retry (LayerFS
+ * takes over the record it left), Remove (that record goes) when its CLI had
+ * run, and dismiss. Not clickable until the Sandbox exists.
  */
 export function CreatingRow({ c, showProject, bare }: { c: Creation, showProject?: boolean, bare?: boolean }): ReactNode {
-  const { t, tw, retryCreation, dismissCreation } = useMachinesContext()
+  const { t, tw, retryCreation, dismissCreation, stopCreation, removeCreation } = useMachinesContext()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [freeing, setFreeing] = useState(false)
-  const failed = c.phase === 'failed'
+  const stopped = c.phase === 'stopped'
+  const failed = c.phase === 'failed' || stopped
   const space = needsSpace(c)
   const need = space && c.error?.detail && typeof (c.error.detail as { needed_bytes?: unknown }).needed_bytes === 'number' ? (c.error.detail as { needed_bytes: number }).needed_bytes : null
-  const share = phaseShare(c)
-  const words = tw(phaseWords(c))
+  const words = stopped ? t(c.spawned ? 'sbCreateStoppedLeft' : 'sbCreateStopped') : tw(phaseWords(c))
   // LayerFS's fix line: the one action where Center runs it (instead of Retry), else part of the tip
   const fixes = useContext(FixContext)
   const resolved = resolveFix(fixes, c.error?.fix)
@@ -160,10 +163,13 @@ export function CreatingRow({ c, showProject, bare }: { c: Creation, showProject
         {failed
           ? (
             <>
-              <span className={css.creatingFailed} role="alert" title={[error != null ? refusalOf(error).message : c.error?.message, fixLine && !fix ? (fixes ? fixes.tip(fixLine) : fixLine) : null].filter(Boolean).join('\n')}>
+              <span className={css.creatingFailed} role={stopped ? 'status' : 'alert'} data-stopped={stopped || undefined} title={[error != null ? refusalOf(error).message : c.error?.message, fixLine && !fix ? (fixes ? fixes.tip(fixLine) : fixLine) : null].filter(Boolean).join('\n')}>
                 {error != null ? t('createFailedRow', { reason: refusalOf(error).message }) : words}
               </span>
               <span className={css.creatingActions}>
+                {stopped && c.spawned && (
+                  <Button size="sm" variant="ghost" disabled={busy} title={t('sbCreateRemoveTip', { name: c.input.name })} onClick={() => void act(() => removeCreation(c))}>{t('sbCreateRemove')}</Button>
+                )}
                 {space
                   ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setFreeing(true)}>{t('freeSpace')}</Button>
                   : fix && fixes
@@ -176,8 +182,7 @@ export function CreatingRow({ c, showProject, bare }: { c: Creation, showProject
           )
           : (
             <>
-              <span className={css.lineSlots}>{share !== null && <Meter share={share} tone="neutral" label={words} className={css.creatingBar} />}</span>
-              <StateChip tone="info" live label={words} />
+              <span className={css.lineSlots}><CreationProgress c={c} t={t} onStop={stopCreation} /></span>
             </>
           )}
       </div>
@@ -228,7 +233,7 @@ function StoreRows({ rows, menu, projects: named = true }: { rows: StoreLine[], 
   )
 }
 
-/** The most Workspaces listed under one Sandbox in a peek; the rest are a "N more" row to its Workspaces tab. */
+/** The most Workspaces listed under one Sandbox; the rest are a "N more" row to its Workspaces tab. */
 const PEEK_WORKSPACES = 5
 
 /** The board's Sandbox rows: name, state and its Workspaces under it (each opens in the machine's Workspaces tab). */

@@ -598,6 +598,28 @@
   gap: 12px;
 }
 
+.progressEnd {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* a running machine job in a board row's state cell: bar and Stop on one line */
+.jobInline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.jobInlineBar {
+  flex: 1;
+  min-width: 40px;
+  max-width: 120px;
+}
+
 .progressTitle {
   display: inline-flex;
   align-items: center;
@@ -792,23 +814,9 @@
   margin: 0;
 }
 
-.blockReason {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: -4px 16px 12px 44px;
-  font-size: 14px;
-  line-height: 18px;
-  color: var(--lf-tone-danger-fg);
-}
-
 .blockReasonText {
   flex: 1;
   min-width: 0;
-}
-
-.blockProgress {
-  padding: 0 16px 12px;
 }
 
 .diskLine {
@@ -874,40 +882,6 @@
 
 .columnSpacer {
   flex: 1;
-}
-
-/* A column's add verb (Add Store, New Sandbox): quiet text with a plus, at the head's end. */
-.columnAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  margin-right: -8px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lf-radius-control);
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-
-.columnAction:disabled {
-  color: var(--dsw-alias-label-tertiary);
-  cursor: default;
-}
-
-.columnAction:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
-  outline-offset: -1px;
-}
-
-@media (hover: hover) {
-  .columnAction:not(:disabled):hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
-  }
 }
 
 /* A list's scroll box: six and a half rows high, so the half row says there
@@ -2889,28 +2863,9 @@ p.sbovMuted {
   line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
-.imgBar {
-  display: inline-block;
+.imgCopyBar {
   flex: 1;
   max-width: 220px;
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-border-l2);
-}
-/* spans the track and slides in from the left (--lfs-fill, 0 to 1): a transform,
-   so live progress never reflows; the track clips it */
-.imgBar > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--dsw-alias-link);
-  transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
-  transition: transform 0.3s ease;
-}
-.imgBar > span[data-unknown] {
-  transform: translateX(-70%);
-  opacity: 0.5;
 }
 .imgHint {
   display: flex;
@@ -3224,99 +3179,27 @@ p.sbovMuted {
   }
 }
 
-/* the row whose Peek is open */
-.fleetMachine[data-peeked] > .fleetRow,
-.fleetMachine[data-peeked] > .fleetRow:hover {
-  background: var(--dsw-alias-interactive-bg-active);
-}
-
 .fleetRow:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
   outline-offset: -2px;
 }
-
-/* A machine's Peek: its notes flush, a row cell inside a tile, and the inventory's two lists stacked. */
-.machinePeek .blocked,
-.machinePeek .blockReason {
-  margin: 0;
-}
-
-.machinePeek .blockProgress {
-  padding: 0;
-}
-
-.peekCell {
-  display: block;
-  min-width: 0;
-  font-weight: 400;
-  font-size: 14px;
-}
-
-.peekInventory .inventory {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  border-top: 0;
-}
-
-.peekInventory .inventoryColumn {
-  padding: 0;
-}
-
-.peekInventory .inventoryColumn + .inventoryColumn {
-  border-left: 0;
-}
-
-.peekInventory .columnHead {
-  margin-bottom: 12px;
-}
-
-.peekInventory .columnAction {
-  box-sizing: border-box;
-  justify-content: center;
-  inline-size: 8rem;
-  max-inline-size: 60%;
-  min-height: 32px;
-  height: auto;
-  border-radius: var(--lf-radius-card);
-  margin: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-settings-card-fill);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.peekInventory .lineFlat,
-.peekInventory .inventoryEmpty {
-  box-sizing: border-box;
-  min-height: 52px;
-  padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--lf-radius-card);
-  background: var(--dsw-alias-settings-card-fill);
-  align-content: center;
-}
-
-.peekInventory .inventoryEmpty {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-@media (pointer: coarse), (max-width: 834px) {
-  .peekInventory .lineFlat,
-  .peekInventory .inventoryEmpty {
-    min-height: calc(var(--lfs-tap, 44px) + 16px);
-  }
-}
-
 
 .fleetState,
 .fleetMemory,
 .fleetDisk,
 .fleetHolds {
   min-width: 0;
+}
+
+/* the state chip, and under it a running job's bar and Stop */
+.fleetState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.fleetState > .jobInline {
+  align-self: stretch;
 }
 
 .fleetRow .blockGlyph {
@@ -3332,7 +3215,7 @@ p.sbovMuted {
   font-size: 14px;
 }
 
-/* ⏻ and ⋯ show on the row's hover and focus, while the Peek is open, and while a menu is open (always on touch) */
+/* ⏻ and ⋯ show on the row's hover and focus, and while a menu is open (always on touch) */
 @media (hover: hover) {
   .fleetActions {
     opacity: 0;
@@ -3340,7 +3223,6 @@ p.sbovMuted {
   }
   .fleetRow:hover .fleetActions,
   .fleetRow:focus-within .fleetActions,
-  .fleetMachine[data-peeked] .fleetActions,
   .fleetActions:has([aria-expanded='true']) {
     opacity: 1;
   }
@@ -4536,16 +4418,6 @@ p.sbovMuted {
     min-height: var(--lfs-tap, 44px);
   }
 
-  .columnAction {
-    height: var(--lfs-tap, 44px);
-    padding-inline: 8px;
-  }
-
-  /* a machine Peek's list actions (Set up, New Sandbox) stay reachable */
-  .peekInventory :is(button, a[href]) {
-    min-height: var(--lfs-tap, 44px);
-  }
-
   /* dialogs: every action, field and row is a thumb target */
   .dialog :is(button, a[href], input, select),
   .wideDialog :is(button, a[href], input, select),
@@ -4984,7 +4856,7 @@ p.sbovMuted {
 .ovHead[data-machine-head] { margin-bottom: calc(4px - var(--lfs-section-gap)); }
 .ovHead[data-machine-head] + .tabTipHost { margin-bottom: calc(16px - var(--lfs-section-gap)); }
 
-/* A peek's Workspaces under their Sandbox (Workspaces merged into Sandboxes, 2026-12-11) */
+/* A Sandbox's Workspaces under it (Workspaces merged into Sandboxes, 2026-12-11) */
 .lineRow { flex-wrap: wrap; }
 .wsLines { flex-basis: 100%; margin: 0 0 4px; padding: 0 0 0 24px; list-style: none; }
 .wsLine { grid-template-columns: 12px minmax(0, max-content) minmax(0, 1fr); min-height: 26px; font-size: 14px; }

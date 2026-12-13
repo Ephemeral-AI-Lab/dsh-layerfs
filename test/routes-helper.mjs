@@ -15,7 +15,7 @@ export async function loadRoutes() {
   await build({
     absWorkingDir: root,
     stdin: {
-      contents: "export * from './src/host/routes/router.ts'\nexport * as cli from './src/host/layerfs/cli.ts'\nexport { wire } from './src/host/routes/util.ts'\nexport { recordUrl } from './src/host/routes/storage.ts'\nexport * as util from './src/host/routes/util.ts'\nexport * as machinesModule from './src/host/routes/machines.ts'\nexport * as creates from './src/host/routes/sandbox-creates.ts'\nexport * as exportsModule from './src/host/routes/project-exports.ts'\nexport * as inspect from './src/host/routes/inspect.ts'\nexport { sessionOfSandbox } from './src/host/routes/projects.ts'\n",
+      contents: "export * from './src/host/routes/router.ts'\nexport * as cli from './src/host/layerfs/cli.ts'\nexport { wire } from './src/host/routes/util.ts'\nexport { recordUrl } from './src/host/routes/storage.ts'\nexport * as util from './src/host/routes/util.ts'\nexport * as machinesModule from './src/host/routes/machines.ts'\nexport * as creates from './src/host/routes/sandbox-creates.ts'\nexport * as machineJobs from './src/host/routes/machine-jobs.ts'\nexport * as exportsModule from './src/host/routes/project-exports.ts'\nexport * as inspect from './src/host/routes/inspect.ts'\nexport { sessionOfSandbox } from './src/host/routes/projects.ts'\n",
       resolveDir: root,
       loader: 'ts',
     },
@@ -50,6 +50,23 @@ export function testHost({ lfs, root, home, secrets = join(root, 'secrets'), job
       log: (line) => logs.push(line),
       ...(sessionOf ? { sessionOf } : {}),
     },
+  }
+}
+
+/**
+ * A Sandbox remove through its job (`POST /api/sandbox-removes`), waited for:
+ * `{ status, body }` as a synchronous answer (200 with LayerFS's answer, else
+ * the refusal), and the ended `removal`. `http(method, path, body)` answers
+ * `{ status, body }`.
+ */
+export async function removeSandbox(http, name, force = false) {
+  const admitted = await http('POST', '/api/sandbox-removes', { name, force })
+  if (admitted.status !== 202) return admitted
+  const id = admitted.body.removal.id
+  for (;;) {
+    const removal = (await http('GET', '/api/sandbox-removes')).body.removals.find((r) => r.id === id)
+    if (removal?.ended) return removal.outcome === 'succeeded' ? { status: 200, body: removal.result, removal } : { status: removal.outcome === 'unknown' ? 500 : 409, body: removal.error ?? { code: 'Stopped' }, removal }
+    await new Promise((resolve) => setTimeout(resolve, 2))
   }
 }
 

@@ -25,14 +25,14 @@ test('startResult: the answer\'s message and the Sandboxes it closed; nothing bu
 })
 
 test('the start keeps its message, and the page shows it as words with no button', () => {
-  assert.match(src('src/client/machines/controller.ts'), /const result = startResult\(await request\(\)\)/)
+  // the start's answer is its machine job's result (machine-jobs.ts)
   const parts = src('src/client/machines/parts.tsx')
   const report = parts.slice(parts.indexOf('export function StartReport'), parts.indexOf('/** "Observed 14:02'))
   assert.match(report, /\{result\.message\}/)
   assert.match(report, /t\('startClosed', \{ names: result\.closed\.join\(', '\) \}\)/)
   assert.doesNotMatch(report, /<Button|<button|FixAction|onClick|runnableFix|fixCall|upgraded|sandboxes|left/, 'words only; no outcome UI')
-  assert.match(parts, /status === 'success' && operation\.result \? <StartReport result=\{operation\.result\} \/>/)
-  assert.match(src('src/client/machines/Board.tsx'), /startup\?\.status === 'success' && startup\.result \? <div className=\{css\.blockProgress\}><StartReport/)
+  assert.match(parts, /const result = status === 'success' && job\.kind === 'start' \? startResult\(job\.result\) : undefined/)
+  assert.match(parts, /\{result \? <StartReport result=\{result\} \/> : null\}/)
   for (const key of ['startUpgraded', 'startSandboxesOne', 'startSandboxesMany', 'startLeft']) assert.doesNotMatch(src('src/client/machines/locale.ts'), new RegExp(`  ${key}: `))
 })
 
@@ -45,7 +45,7 @@ test('an outdated worker\'s Start with this build asks the confirm, then runs St
   assert.doesNotMatch(hook, /run\('stop'|kind: 'start'/)
   const parts = src('src/client/machines/parts.tsx')
   const dialog = parts.slice(parts.indexOf('export function StartWithBuildDialog'), parts.indexOf('/** Confirm stopping a running machine'))
-  assert.match(dialog, /run\('start', \{ kind: 'start', name: m\.name, platform: m\.platform \}, \{ rethrow: true \}\)/)
+  assert.match(dialog, /run\('start', \{ kind: 'start', name: m\.name, platform: m\.platform, background: true \}, \{ rethrow: true \}\)/)
 })
 
 test('a Store refusal\'s next.unsaved reaches the page and is named in the refusal', () => {

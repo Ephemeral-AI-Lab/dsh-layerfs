@@ -1,7 +1,7 @@
-<!-- source: 9e2945a197b1 -->
+<!-- source: 69ef56792d5d -->
 # 机器
 
-> **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器名（或它预览里的 **打开**（Open））、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、主机的 **在这里运行**（Running here）列表 · **源码：** 见文末
+> **位置：** `LayerFS › 主页 › 机器 › <machine>` · **打开方式：** 主页 › 机器 中的机器行或机器名、导航栏的面包屑切换器、跳转到（**机器**（Machines）分组）、Store 的位置链接、主机的 **在这里运行**（Running here）列表 · **源码：** 见文末
 
 机器是 Sandbox 运行、SQLite Store 存放的地方：内置的 **docker** 机器（运行在 Docker 容器里的 LayerFS）、你创建的虚拟机（Lima、Apple Container），或者主机，也就是这台电脑本身（**这台 Mac**（This Mac），`macos-host`）。机器页回答“它在运行吗，满了多少，上面在跑什么”，所有机器操作也都在这里：启动、停止、强制停止、设置、查看日志和移除。
 
@@ -67,7 +67,7 @@
 
 还没有 Sandbox 的机器显示 **还没有 Sandbox**（No Sandboxes yet），附 **在此新建 Sandbox**（New Sandbox here；电源操作进行中时不可用，提示 **请等待机器启动或停止完成**（Wait until the machine finishes starting or stopping））。
 
-<a id="new-sandbox-dialog"></a>**新建 Sandbox**（New Sandbox）可以从这些地方打开：**挂载 Workspace**（Mount a Workspace）里的 **新建 Sandbox…**（New Sandbox…）磁贴、空标签页上的 **在此新建 Sandbox**、镜像的 **用此镜像新建 Sandbox**（New Sandbox from this image），以及主页 › 机器 上的预览。对话框见
+<a id="new-sandbox-dialog"></a>**新建 Sandbox**（New Sandbox）可以从这些地方打开：**挂载 Workspace**（Mount a Workspace）里的 **新建 Sandbox…**（New Sandbox…）磁贴、空标签页上的 **在此新建 Sandbox**、镜像的 **用此镜像新建 Sandbox**（New Sandbox from this image），以及 **添加 › 新建 Sandbox**（Add › New Sandbox）。对话框见
 [Sandbox › 新建 Sandbox](sandbox.md#new-sandbox)。
 
 ## Store
@@ -190,7 +190,8 @@ docker 的 **更新 {machine} 的设置**（Update *machine* settings）：Layer
 
 ## 机器面板
 
-`LayerFS › 主页 › 机器`：所有机器列在一张表里，需要你处理的排在前面。按一行会在右侧打开这台机器的预览；点名称打开机器页。
+`LayerFS › 主页 › 机器`：所有机器列在一张表里，需要你处理的排在前面。按一行（或在行上按 **Enter**）会打开机器页，点名称也一样。添加 Store、新建 Sandbox
+和诊断都在机器页和它的标签页上（[Store](#stores)、[Workspace](#workspaces)、[机器菜单](#machine-menu)）。
 
 ![主页 › 机器，带编号](../img/machine-board.png)
 
@@ -198,25 +199,13 @@ docker 的 **更新 {machine} 的设置**（Update *machine* settings）：Layer
 |---|---|---|---|---|---|
 | 1 | **新建机器**（New machine） | 一直在标签栏右端；没有能创建机器的平台时不可用，原因在悬停提示里 | 按下 → [添加机器对话框](#add-machine-dialog) | — | |
 | 2 | **诊断此主机**（Diagnose this host） | | → 运行主目录的诊断，结果显示在[诊断栏](health.md#doctor-bar)里 | `home doctor --detail --full --progress` | |
-| 3 | 名称 | 图标、名称和 **类型 · 运行方式**（**主机 · 主机进程**（Host · Host processes）） | 点击 → 机器页；点击这一行 → 它的预览 | `home get`、`machine list`、`machine get --with live`、`sandbox list`、`store list` (读取) | |
+| 3 | 名称 | 图标、名称和 **类型 · 运行方式**（**主机 · 主机进程**（Host · Host processes）） | 点击名称或这一行 → 机器页 | `home get`、`machine list`、`machine get --with live`、`sandbox list`、`store list` (读取) | |
 | 4 | **状态**（State） | 用一个圆点加一个词表示的状态 | — | 同上 | **运行中**（Running）、**已停止**（Stopped）、**正在创建 · *阶段***（Creating · *stage*）、**需要修复**（Needs repair）、**Docker 未运行**（Docker not running）、**不可用**（Unavailable）…… |
 | 5 | **内存**（Memory） | 一根条和 **% of total** | — | —（采样器的 `machine stats`） | 超过 75 % 显示琥珀色，超过 90 % 显示红色；没读到时以浅色显示 **已分配内存 *size***（*size* memory allocated） |
 | 6 | **磁盘**（Disk） | 一根条和 ***size* LayerFS · 剩余 *size***（*size* LayerFS · *size* free） | — | `machine stats --with space` (读取，缓存 1 分钟) | 剩余不到 8 % 时为琥珀色；没读到时显示 **已分配磁盘 *size***（*size* disk allocated）；被阻塞的机器在这里改为显示原因 |
 | 7 | **包含**（Holds） | ***n* 个 Store**（*n* Stores）/ ***n* 个 Sandbox**（*n* Sandboxes）（正在创建的也计入） | — | — | **没有 Store**（No Stores）、**没有 Sandbox**（No Sandboxes） |
 | 8 | 电源 | 悬停时出现一个图标按钮：**启动**（Start）/ **停止**（Stop） | 按下 → 和机器页上一样（**停止** 会先问 **停止 *machine*？**） | `machine stop` / `machine start` | |
 | 9 | ⋯ | 悬停时出现：[机器菜单](components.md#machine-menu) | | | |
-
-### 机器预览
-
-![主页 › 机器 上 docker 的预览](../img/machine-peek.png)
-
-按一行会打开它的预览：名称、类型和状态；**内存**（Memory）、**磁盘**（Disk）、**Store**（Stores）和 **Sandbox**（Sandboxes）的数字；**详细信息**（Details：有记录时的核数和内存、**Sandbox 运行方式**（Sandboxes run as）、**镜像**（Image）、**工具**（Tool）、**LayerFS**、**PostgreSQL Sandbox**（PostgreSQL Sandboxes））；然后是 **Store** *n* 附 **添加 Store**（Add Store），以及 **Sandbox** *n* 附 **新建 Sandbox**（New Sandbox），每个 Sandbox 显示状态和挂载在里面的 Workspace（名称和项目），每一行都有自己的 ⋯。需要你处理的机器会先说明原因（附 **运行诊断**（Run diagnostics）），正在进行的启动会显示它的各个阶段。↑/↓ 切到下一台机器；× 关闭预览。
-
-| 组件 | 操作 → 结果 | LayerFS 调用 |
-|---|---|---|
-| **新建 Sandbox**（New Sandbox） | 按下 → 选好这台机器的新建 Sandbox | `sandbox create` |
-| **添加 Store**（Add Store） | 按下 → 存储的 **向 {machine} 添加 Store**（Add a Store to *machine*） | 见 [store.md](store.md#machine--stores-tab) |
-| Store 或 Sandbox 行的 ⋯ | [Store 菜单](components.md#store-menu)；Sandbox 的 **打开**（Open）、**删除 Sandbox…**（Delete Sandbox…） | `sandbox remove` |
 
 ### 添加机器对话框
 

@@ -1,5 +1,5 @@
-// Shots for docs/guide/store.md: the Store page (its head and four tabs), its ⋯ menu, its modals, the
-// Home › Stores row and a machine's Stores tab. Stores used, on the shared home (read only):
+// Shots for docs/guide/store.md: the Store page (one page: head, figures, cards), its ⋯ menu, its modals and
+// a machine's Stores tab (the Home › Stores rows are home.mjs's home-stores). Stores used, on the shared home (read only):
 //   ux-fix  SQLite on docker (a Workspace open)   hh  SQLite on macos-host   compact-demo-pg  PostgreSQL
 // Nothing here confirms anything: every modal is opened, shot, then closed (the runner presses Escape).
 //   DSH_LAYERFS_DEV_DIR=<dev dir> node tools/guide/shoot.mjs tools/guide/shots/store.mjs [--only <file>]
@@ -7,19 +7,23 @@
 const DOCKER = 'ux-fix'
 const HOST = 'hh'
 const PG = 'compact-demo-pg'
+/** A SQLite Store linked to the minio bucket that changed since its copy (its row offers Back up). */
+const LINKED = 'hh'
 
 const bar = (page) => page.locator('header[aria-label="Home navigation"]')
 const dialog = (page) => page.getByRole('dialog').last()
 const menu = (page) => page.getByRole('menu').last()
 const heading = (page, name) => page.getByRole('heading', { name, level: 1, exact: true })
 const head = (page) => page.locator('[data-store-head]').first()
-const panel = (page) => page.locator('[data-store-page] [role=tabpanel]').first()
+const where = (page) => page.locator('[data-store-where]').first()
+const usage = (page) => page.locator('[data-store-usage-card]').first()
+const projects = (page) => page.locator('[data-store-projects-card]').first()
+const backups = (page) => page.locator('[data-store-backups]').first()
 
-/** The Store page of `name` (its Jump to row reads "<kind> · …"), on `tab` (Projects, Usage, Machine(s), Activity). */
-async function store(page, h, name, tab) {
+/** The Store page of `name` (its Jump to row reads "<kind> · …"). */
+async function store(page, h, name) {
   await h.jump(name, name === PG ? 'PostgreSQL' : 'SQLite')
   await heading(page, name).waitFor({ timeout: 20000 })
-  if (tab) await page.getByRole('tablist', { name: 'Store views' }).getByRole('tab', { name: new RegExp(`^${tab}`) }).first().click()
   await h.wait(2500)
 }
 
@@ -70,8 +74,8 @@ async function machineStores(page, h, kind = 'SQLite') {
 export default [
   // ---------- the page ----------
   {
-    file: 'store-overview', size: '1440x720',
-    run: async (page, h) => { await store(page, h, DOCKER, 'Projects') },
+    file: 'store-overview', size: '1440x900',
+    run: async (page, h) => { await store(page, h, DOCKER); await projects(page).locator('[data-store-project]').first().waitFor({ timeout: 15000 }) },
     callouts: [
       (page) => bar(page),
       (page) => heading(page, DOCKER).locator('..'),
@@ -79,55 +83,41 @@ export default [
       (page) => page.locator(`[data-store-facts="${DOCKER}"]`),
       (page) => page.getByRole('button', { name: 'Add project' }),
       (page) => page.getByRole('button', { name: `${DOCKER} actions` }),
-      (page) => page.getByRole('tablist', { name: 'Store views' }),
-      (page) => panel(page),
+      where,
+      usage,
+      backups,
+      projects,
     ],
   },
   {
-    file: 'store-details',
-    // the head alone: name, state, place, the facts line and the two actions
-    run: async (page, h) => { await store(page, h, DOCKER, 'Projects') },
-    clip: head, pad: 16,
+    file: 'store-where', size: '1440x720',
+    run: async (page, h) => { await store(page, h, DOCKER); await where(page).locator('[data-store-machine]').first().waitFor({ timeout: 15000 }) },
+    clip: where, pad: 16,
   },
   {
-    file: 'store-projects', size: '1440x560',
-    run: async (page, h) => { await store(page, h, DOCKER, 'Projects'); await h.wait(1500) },
-    clip: panel,
+    file: 'store-usage', size: '1440x720',
+    run: async (page, h) => { await store(page, h, DOCKER); await usage(page).locator('ul').first().waitFor({ timeout: 15000 }) },
+    clip: usage, pad: 16,
+  },
+  {
+    file: 'store-projects', size: '1440x900',
+    run: async (page, h) => { await store(page, h, DOCKER); await h.wait(1500) },
+    clip: projects, pad: 16,
+    callouts: [(page) => projects(page).locator('[data-store-project] [role=cell]').first()],
+  },
+  {
+    file: 'store-backups', size: '1440x900',
+    run: async (page, h) => { await store(page, h, LINKED); await backups(page).locator('[data-copy]').first().waitFor({ timeout: 15000 }); await h.wait(4000) },
+    clip: backups, pad: 16,
     callouts: [
-      (page) => panel(page).locator('[data-store-project] [role=cell]').first(),
-      (page) => panel(page).locator('[data-store-open-in]').first(),
+      (page) => backups(page).locator('[data-store-backup-to]'),
+      (page) => backups(page).locator('[data-copy]').first(),
+      (page) => backups(page).locator('[data-copy]').first().locator('[data-backup-act]'),
     ],
   },
   {
-    file: 'store-usage', size: '1440x620',
-    run: async (page, h) => { await store(page, h, DOCKER, 'Usage'); await page.locator(`[data-store-usage="${DOCKER}"]`).waitFor({ timeout: 15000 }) },
-    clip: panel,
-  },
-  {
-    file: 'store-machine-tab', size: '1440x560',
-    run: async (page, h) => { await store(page, h, DOCKER, 'Machine'); await page.locator(`[data-store-machine="docker"]`).waitFor({ timeout: 15000 }); await h.wait(1500) },
-    clip: panel,
-    callouts: [
-      (page) => panel(page).locator('[data-store-machine="docker"] > div').first(),
-      (page) => panel(page).locator('[data-store-new-sandbox]').first(),
-      (page) => panel(page).locator('[data-store-used-by]').first(),
-    ],
-  },
-  {
-    // tutorial: a Store with calls in this DSH's call log (ux-fix has none there)
-    file: 'store-activity', size: '1440x760',
-    run: async (page, h) => { await store(page, h, 'tutorial', 'Activity'); await page.locator('[data-store-activity="tutorial"]').waitFor({ timeout: 15000 }) },
-    callouts: [(page) => page.locator('[data-store-all-logs]')],
-  },
-  {
-    file: 'store-pg', size: '1440x620',
-    run: async (page, h) => { await store(page, h, PG, 'Machines'); await page.locator('[data-store-machine]').first().waitFor({ timeout: 15000 }); await h.wait(1500) },
-    callouts: [
-      (page) => head(page).locator('[data-store-status]'),
-      (page) => page.getByRole('button', { name: 'Check connection' }),
-      (page) => page.locator('[data-store-attach]'),
-      (page) => panel(page).locator('[data-store-detach], [data-detach-blocked]').first(),
-    ],
+    file: 'store-pg', size: '1440x900',
+    run: async (page, h) => { await store(page, h, PG); await where(page).locator('[data-store-machine]').first().waitFor({ timeout: 15000 }); await h.wait(1500) },
   },
   // ---------- the ⋯ menu ----------
   {
@@ -151,9 +141,6 @@ export default [
     file: 'store-push',
     run: async (page, h) => {
       await homeStores(page, h, HOST)
-      // an open Peek covers the rows' ⋯: close it first
-      const peek = page.locator('[data-store-peek]')
-      if (await peek.count()) { await peek.first().getByRole('button', { name: 'Close' }).first().click(); await h.wait(600) }
       await card(page, HOST).getByRole('button', { name: `${HOST} actions` }).click()
       await menu(page).waitFor(); await h.wait(500)
       await pick(page, 'Push to')
@@ -200,26 +187,7 @@ export default [
     run: async (page, h) => { await add(page, h, 'Connect a database') },
     clip: dialog,
   },
-  // ---------- the Home › Stores row and the machine Stores tab ----------
-  {
-    // a row's head opens its Peek in the page's right dock (the row's ⋯, with Open and Push to, is in store-push)
-    file: 'store-card',
-    run: async (page, h) => {
-      await homeStores(page, h, HOST)
-      const peek = page.locator(`[data-store-peek="${HOST}"]`)
-      if (!(await peek.count())) await card(page, HOST).locator('[role=row]').first().click({ position: { x: 360, y: 16 } })
-      await peek.waitFor({ timeout: 10000 })
-      await h.wait(1500)
-    },
-    callouts: [
-      (page) => card(page, HOST).locator('[role=row]').first(),
-      (page) => page.locator(`[data-store-peek="${HOST}"]`),
-      (page) => page.locator(`[data-store-peek="${HOST}"]`).getByRole('button', { name: 'Add', exact: true }),
-      (page) => page.locator(`[data-store-peek="${HOST}"]`).getByRole('button', { name: 'Add project' }),
-      (page) => page.locator(`[data-store-peek="${HOST}"]`).getByRole('button', { name: 'Compact' }),
-      (page) => page.locator(`[data-store-peek="${HOST}"]`).getByRole('button', { name: /^Open/ }).last(),
-    ],
-  },
+  // ---------- the machine Stores tab ----------
   {
     file: 'store-machine-board',
     run: async (page, h) => { await machineStores(page, h) },
