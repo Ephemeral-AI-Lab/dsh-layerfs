@@ -1,284 +1,228 @@
-# dsh-layerfs
+<h1 align="center"><img src="docs/assets/readme/layerfs-x-dsh.svg" alt="LayerFS × DSH" width="280"></h1>
 
-## Install with an agent
+<p align="center"><strong>Your agents work in LayerFS. You see it all in DeepSeek Harness.</strong></p>
 
-Paste the prompt below into a coding agent (Claude Code or similar) on the machine where
-DeepSeek Harness runs, and give it the three inputs it asks for. It installs this plugin
-and a LayerFS runtime built from the latest LayerFS
-[`main`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/main),
-pins it and proves it matches the remote tip. The same steps by hand are under
-[Install](#install).
+<p align="center">
+  dsh-layerfs is a plugin for <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>
+  (DSH) that adds <a href="https://github.com/Ephemeral-AI-Lab/layerfs">LayerFS</a> to its web app:
+  your projects, Stores and machines on one page, and tabs that show what each session's
+  agents did in a project. It changes no DSH code.
+</p>
 
-````markdown
-Install the **dsh-layerfs** DeepSeek Harness plugin, and a LayerFS runtime built from
-the **latest `main`** of Ephemeral-AI-Lab/layerfs, then pin that runtime
-and prove that it matches the remote tip.
+<p align="center">
+  <a href="#get-started"><b>Get started</b></a> ·
+  <a href="docs/guide/README.md"><b>Guide</b></a> ·
+  <a href="docs/guide/zh/README.md"><b>中文指南</b></a> ·
+  <a href="https://github.com/Ephemeral-AI-Lab/layerfs"><b>LayerFS</b></a>
+</p>
 
-Inputs (ask me for any that are missing, and don't guess them):
+<p align="center">
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/plugin%20for-DeepSeek%20Harness%200.3-4D6BFE.svg" alt="Plugin for DeepSeek Harness 0.3"></a>
+  <a href="https://github.com/Ephemeral-AI-Lab/layerfs"><img src="https://img.shields.io/badge/built%20on-LayerFS%202.0-2f6fde.svg" alt="Built on LayerFS 2.0"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A524.22.3-339933.svg?logo=node.js&logoColor=white" alt="Node 24.22.3 or newer">
+  <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
+  <a href="https://discord.gg/8mmAMCDc2"><img src="https://img.shields.io/badge/Discord-join-5865F2.svg?logo=discord&logoColor=white" alt="Discord"></a>
+</p>
 
-- `WORK`: an absolute folder to put the checkouts in, e.g. `~/src`.
-- `DSH_PROFILE`: the DSH profile to install into (normally `web`).
-- `DSH_RUNNING`: whether a `dsh web` server is running now, and how it was started
-  (its command, cwd and `DSH_HOME`).
+## Get started
 
-## Rules
+**1. Install.** Hand this prompt to your coding agent (Claude Code, Codex) on the computer
+that will run DeepSeek Harness:
 
-- Don't modify DeepSeek Harness or LayerFS sources. dsh-layerfs is a DSH plugin, and
-  LayerFS is only built here, never edited.
-- Don't hand-edit the LayerFS home (found in `~/.layerfs`, or `LAYERFS_ROOT`). Only the DSH
-  app (the Runtime → Change dialog or the host API) and the `layerfs` CLI change it.
-- Build LayerFS with **`--profile release`** in every step. Both build tools default
-  to debug, and a debug daemon makes docker Workspaces several times slower.
-- Before restarting a running `dsh web`, or stopping a docker/Lima machine that has
-  open Sandboxes or mounted Workspaces, tell me what will be interrupted and wait
-  for my OK. Never unmount with `--discard` or remove Store contents.
-- Never print the `dsh web` URL token into chat or files.
-- Use Node ≥ 24. Every command that waits gets a timeout. Report failures with their
-  output and don't retry blindly.
+```text
+Install LayerFS × DSH on this computer: LayerFS, DeepSeek Harness, and the dsh-layerfs
+plugin loaded into DSH's cordis bundle.
 
-## Steps
+1. LayerFS: follow https://github.com/Ephemeral-AI-Lab/layerfs#install and the install
+   guide it links, steps 1 to 6. Do step 3 too (seal the Linux bundle): Docker Sandboxes
+   need it. Docker must be running. Keep the absolute path of the `layerfs` it built.
+   In step 6, copy `develop-in-layerfs` into `~/.agents/skills/`, where DeepSeek
+   Harness agents find it.
+2. DeepSeek Harness 0.3.0-rc.1 on Node 24.22.3 or newer:
+   https://github.com/deepseek-ai/deepseek-harness#run
+3. dsh-layerfs: clone https://github.com/Ephemeral-AI-Lab/dsh-layerfs, run `npm install`
+   and `node scripts/build.mjs` in it, then load it into the cordis bundle of DSH's `web`
+   profile: `dsh plugin --profile web add link:<absolute path of the clone>`. DSH applies
+   its cordis.patch.yml when the bundle loads.
+4. Start `dsh web` with DSH_LAYERFS_CLI=<the layerfs from step 1>. Open it, press LayerFS
+   in the sidebar, and check that Home opens with no "LayerFS isn't set up yet" card and
+   that the docker machine is listed. If Set up LayerFS opens, follow it.
 
-1. **Plugin.** In `WORK`:
-   ```sh
-   git clone https://github.com/Ephemeral-AI-Lab/dsh-layerfs.git
-   cd dsh-layerfs && npm install && node scripts/build.mjs
-   npx tsc -p tsconfig.json && node --test test/*.test.mjs
-   dsh plugin --profile "$DSH_PROFILE" add link:$PWD
-   ```
-   If dsh-layerfs is already cloned, `git fetch`, switch to `main` (an older clone
-   may still be on `layerfs_v2_0_0`) and fast-forward it instead, and merge rather
-   than overwrite any local changes. The
-   unit tests must all pass.
+Ask me before every sudo command, system package and Docker image pull. Stop at the
+first refusal and show it to me. Report the LayerFS commit (`layerfs --version`), the DSH
+version and the URL `dsh web` printed.
+```
 
-2. **LayerFS at the tip.** Clone `https://github.com/Ephemeral-AI-Lab/layerfs` into
-   `WORK/layerfs` if it's missing, then:
-   ```sh
-   git -C "$WORK/layerfs" fetch origin main
-   TIP=$(git -C "$WORK/layerfs" rev-parse origin/main)
-   git -C "$WORK/layerfs" worktree add --detach "$WORK/layerfs-v2-tip" "$TIP"
-   ```
-   Read `WORK/layerfs-v2-tip/AGENTS.md` and `docs/general/parallel-worktrees.md`.
-   Register the worktree with `python3 tools/worktree.py register --worktree
-   "$WORK/layerfs-v2-tip" --owner dsh-layerfs-runtime --build-image … --runtime-image
-   … --sandbox-image …`, using the LayerFS build, runtime and sandbox images already
-   installed on this host (the doc says how to find them). Keep the printed
-   `resources.json` path as `R`.
+**2. Your first project.** In DSH, start a new session and send it this prompt:
 
-3. **Build the macOS pair and SDK addon** (prints the sealed build folder; keep it as `B`):
-   ```sh
-   python3 tools/worktree.py build --resources "$R" --platform macos --profile release \
-     --features layerfs-cli/tls,layerfs-node/tls
-   ```
+```text
+Use LayerFS through "$DSH_LAYERFS_CLI" and follow its develop-in-layerfs skill. Make a
+small project to try it on Docker with a SQLite Store:
 
-4. **Build the Linux bundle** into its own folder, so the shared default under
-   `~/.cache/layerfs/bundle/` isn't overwritten:
-   ```sh
-   for s in daemon worker helper seal; do
-     python3 tools/linux_bundle.py $s --resources "$R" --profile release --dest "$WORK/layerfs-bundles/$TIP" || break
-   done
-   ```
-   The bundle lands in `<dest>/<version>/linux-<arch>/`, e.g.
-   `$WORK/layerfs-bundles/$TIP/2.0.0/linux-aarch64`. Keep that folder (the one holding
-   `bundle.json`) as `BUNDLE`.
+1. Start the docker machine if it is stopped.
+2. Create a SQLite Store `hello`, import a new project `hello/app` into it (a README.md and
+   a tiny Node.js program with one `node --test` test), and move the Store to docker.
+3. Create a Sandbox `hello-box` on docker. Fork a Branch `first-task` from main, mount it in
+   hello-box, run the test there, add one small feature with its test, run the tests
+   again, commit, and unmount.
+4. Tell me the Branch, its Commit and the test results.
+```
 
-5. **Prove it's the tip, built as release:**
-   ```sh
-   "$B/layerfs" --version --json          # commit == $TIP; features include machine, postgresql, tls
-   git ls-remote https://github.com/Ephemeral-AI-Lab/layerfs main   # still $TIP
-   grep -E '"profile"|"head"' "$BUNDLE/bundle.json"   # "release", head == $TIP
-   ```
-   If the branch moved during the build, start again from step 2 with the new tip.
+The session is now bound to `hello/app`: its header shows the project picker, and its
+**Trajectory**, **Files**, **History** and **Workspaces** tabs show what the agent did. The
+project is also on **LayerFS › Home**. The manual steps are under [Install](#install).
 
-6. **SDK for agents** (in the dsh-layerfs checkout):
-   ```sh
-   node scripts/install-sdk.mjs "$B"      # must say "(macos, release)" and $TIP
-   ```
+## Sessions use projects
 
-7. **Pin.**
-   Put the pieces in one build folder first: `<build>/bin/layerfs`,
-   `<build>/bin/layerfs-daemon` and `<build>/bundle/linux-<arch>/` (the CLI runs the
-   daemon and bundle beside it; nothing is copied into the LayerFS home).
-   - **`dsh web` running:** open DSH → the LayerFS sidebar row → Center → Settings →
-     Runtime → **Change…** → Other build…, and give it the build folder (or its
-     `bin/layerfs`). Only that CLI path is saved, in `~/.layerfs/dsh/runtime.json`.
-   - **Not running:** start `dsh web` with `DSH_LAYERFS_CLI=<build>/bin/layerfs`.
+There is one kind of conversation: an ordinary DSH session, in a DSH workspace, with
+whatever mode you pick and DSH's own tools. LayerFS is something a session **uses**: its
+agent runs `"$DSH_LAYERFS_CLI"` (or the Node SDK) on a project, and from that call on the
+session is **bound** to the project. A session can use no project, one, or several.
 
-   A host restart is needed only if the plugin's host code changed since `dsh web`
-   started; follow the rule above before restarting.
+- **Only calls bind.** Naming a project in a message binds nothing; a refused call binds
+  nothing. A read binds too.
+- **Agents follow LayerFS's own skill,**
+  [`develop-in-layerfs`](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/skills/develop-in-layerfs/SKILL.md):
+  they fork a task Branch before they write and never write `main`. The plugin adds no
+  preset and no skill of its own.
+- **Every session has the CLI.** Bound or not, its bash has `DSH_LAYERFS_CLI`,
+  `DSH_LAYERFS_SDK`, `DSH_LAYERFS_CALLER` and `DSH_LAYERFS_TAG`.
+- **A turn that wrote a Branch leaves a checkpoint,** which the session can fork or restore
+  from. History is never rewritten: a restore forks a new Branch.
 
-8. **Machines.** Every docker or Lima machine needs a worker of the new build.
-   1. List its Sandboxes.
-   2. With my OK, commit (don't discard) any dirty Workspace, then unmount the
-      Workspaces and close the Sandboxes.
-   3. Stop and start the machine.
-   4. If the new CLI refuses with "worker … of another build", pin the previous
-      runtime briefly to close and stop, then pin the new one and start.
+A session that never used LayerFS looks like stock DSH. Once bound, its header gains a
+project picker and its tab row LayerFS's tabs:
 
-9. **Verify on the running app:**
-   - Runtime status shows commit `$TIP`.
-   - A `layerfs file stat` through the agent wrapper
-     (`~/.layerfs/dsh/bin/layerfs`, a `#!/bin/bash` script) succeeds against a docker Store.
-   - No call is refused as "of another build".
-   - Logs shows lines with source `layerfs`.
+<p align="center">
+  <img src="docs/guide/img/readme-conversation.png" alt="A session bound to two projects: the project picker beside the mode, and the Trajectory, Files, History, Workspaces and Stats tabs" width="860">
+</p>
 
-## Report
+| # | Part | What it shows |
+| --- | --- | --- |
+| 1 | Project picker | The active project and every project the session used, newest call first |
+| 2 | Trajectory | Each tool call, the LayerFS calls it made and the versions they saved; replaces DSH's own Trajectory tab |
+| 3 | Files | The active project's files, on the Branch the session last wrote |
+| 4 | History | The project's Branches and Commits as a graph |
+| 5 | Workspaces | The Workspaces the session's agents mounted, and the commands run there |
+| 6 | Stats | The project's storage numbers |
 
-Report:
-- `$TIP`, `B` and `BUNDLE`;
-- the CLI's `--version --json`;
-- the bundle's profile and head;
-- the SDK install line;
-- the pinned runtime id;
-- each machine you restarted, and what was open on it;
-- the test results;
-- anything you skipped and why.
+## One row in the sidebar
 
-## Updating later
+LayerFS has a single row in DSH's sidebar. It opens **Center**, which starts on **Home**:
 
-When LayerFS `main` moves, repeat steps 2–9 in the same worktree
-(`git -C "$WORK/layerfs-v2-tip" fetch origin main && git -C
-"$WORK/layerfs-v2-tip" checkout --detach origin/main`), with a new bundle
-folder per commit.
-````
+<p align="center">
+  <img src="docs/assets/readme/home.png" alt="Center on Home: the LayerFS sidebar row, the navigation bar, the Projects, Stores and Machines tabs, the LayerFS × DSH head card and the projects table" width="860">
+</p>
 
-LayerFS for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): the
-Machines and Storage pages of LayerFS Connect and its project session mode — a
-project session belongs to a LayerFS project and uses the selected local folder
-as scratch, with native DSH conversation logs and per-turn checkpoints. Normal
-sessions belong to DSH workspaces and retain stock behavior. One DSH plugin bundle; DSH itself is not modified.
+<sub>1 the LayerFS row · 2 the navigation bar: back, where you are, search, <b>Jump to</b>, <b>Add</b> ·
+3 the tabs · 4 the head card: what needs you, <b>Logs</b>, <b>Settings</b> · 5 every project with its
+Store, activity, history and size.</sub>
 
-## What it adds
-
-| Where | What |
+| Page | Open it to… |
 | --- | --- |
-| Sidebar → **Machines** | LayerFS machines (the host machine `macos-host`/`linux-host`, docker, VMs): state, Sandboxes, Stores, spec, start/stop, add machine; the pinned LayerFS runtime (CLI, daemon, home) |
-| Sidebar → **Resources** | Stores (SQLite, PostgreSQL), projects (import a folder), files, history and commit diffs, branches, Sandboxes, Store push/pull/move, home checks (backups to buckets are turned off; the LayerFS CLI still has them); a project's **Sessions** |
-| Sidebar → **Projects** | Every LayerFS project as a card holding its sessions; **New session** per project, **New empty project** / **Import project…** in the header, sessions stored in a project open by id |
-| New Session row | Choose **No project** for a normal workspace session or select a LayerFS project. The local folder chooser remains visible; in project mode that folder is scratch. Choose another project, create an empty project, or import one from a host folder before the first turn |
-| Project sessions | Owned and listed by the LayerFS project, with a private execution context. The selected local folder is scratch, even if it is also a DSH workspace. Local shell commands run in scratch; project commands use the managed LayerFS CLI. Scratch is never checkpointed or deleted on session close/forget |
-| Turn end | A checkpoint: the Workspace is committed to the branch when the turn changed files |
-| Conversation tabs → **Files**, **History**, **Sandbox** | Project sessions only: the project's files on the session branch (with the unsaved count), its history graph, and a map of agents → branches → sandbox workspaces that replays their LayerFS calls. These tabs have no composer. Normal workspace sessions keep only Chat and Trajectory ([spec](docs/specs/conversation-views.md)) |
-| Session store | Project conversations use unpacked native DSH JSONL under `$DSH_HOME/layerfs/project-sessions`, with additive `layerfs.json` annotations. Logs and annotations are archived inside the project for portability; normal logs remain under `$DSH_HOME/sessions`. |
-| Conversation activity | SDK and managed CLI invocation receipts link exact tool-call IDs to confirmed saved versions. `workspace.exec` has no checkpoint links; automatic saves appear separately. Saved-version labels open immutable project files |
+| [Home](docs/guide/home.md) | see every project, Store, machine and backup bucket, and what needs you |
+| [Project](docs/guide/project.md) | browse files and history at any Commit, compare, mount a Workspace, start a **New session**, see which sessions used it |
+| [Store](docs/guide/store.md) | look after a SQLite or PostgreSQL Store: size, projects, connection, moves between machines, backups |
+| [Machine](docs/guide/machine.md) | start and stop the host, Docker and Lima machines; Sandboxes and their Workspaces, images, disk space |
+| [Sandbox](docs/guide/sandbox.md) | mount Workspaces, run commands in a terminal, see and commit changes |
+| [Bucket](docs/guide/bucket.md) | see what a backup bucket (Cloudflare R2, MinIO) holds, and restore a Store from it |
+| [Doctor](docs/guide/health.md) · [Logs](docs/guide/logs.md) | check that everything is healthy; see each LayerFS call a click ran, and why |
 
-DSH's own **Fork** of a project session also starts its files from the checkpoint
-at the fork point. Subagents share their parent's project execution context.
-Changing the owner after work starts requires a new session.
+Every button runs the pinned `layerfs` CLI as `layerfs <family> <call>`:
+[cli-map.md](docs/guide/cli-map.md) lists them all. The
+[guide](docs/guide/README.md) walks through every page, with five
+[tutorials](docs/guide/README.md#tutorials).
 
+<a id="install"></a>
 ## Install
 
-Two parts: this plugin, and a LayerFS runtime built from the tip of LayerFS
+The steps the [install prompt](#get-started) follows, by hand. Three parts: LayerFS, DeepSeek Harness, and this plugin. The plugin pins no LayerFS version;
+it runs the build you name, and it tracks the latest LayerFS
 [`main`](https://github.com/Ephemeral-AI-Lab/layerfs/tree/main).
-The plugin pins no LayerFS version; it runs the runtime you pin. To have an agent do
-all of this, give it the prompt in [Install with an agent](#install-with-an-agent).
 
-### 1. The plugin (Node ≥ 24.22.3, DSH 0.3.0-rc.1)
+### 1. LayerFS
 
-`lib/` is not committed, so build after cloning; the `@deepseek-ai` packages come
-from the public npm registry.
+Follow LayerFS's [install guide](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/install/README.md),
+steps 1 to 6. Seal the Linux bundle (its step 3) if you will use Docker or Lima machines,
+and put `develop-in-layerfs` in `~/.agents/skills/` (its step 6) so DSH agents find it.
+Add `--release` to the build for faster Docker Workspaces. Keep the path of the `layerfs`
+it built, such as `~/layerfs/target/debug/layerfs`: the daemon and the bundle are found
+beside it.
 
-```sh
+### 2. DeepSeek Harness 0.3
+
+Node 24.22.3 or newer, and DSH `0.3.0-rc.1` (this plugin needs `>=0.3.0-rc.1 <0.4.0`). See
+[Run DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness#run).
+
+### 3. The plugin
+
+`lib/` is not committed, so build after cloning. The `@deepseek-ai` packages come from the
+public npm registry.
+
+```bash
 git clone https://github.com/Ephemeral-AI-Lab/dsh-layerfs.git
 cd dsh-layerfs && npm install && node scripts/build.mjs
 dsh plugin --profile web add link:$PWD
 ```
 
-### 2. A LayerFS runtime from the latest `main`
+Start `dsh web` and open the **LayerFS** row in the sidebar. **Set up LayerFS** opens on its
+own the first time: under **Runtime**, press **Change version**, give the `layerfs` from
+step 1 (or its build folder) and press **Use this build**; then check the LayerFS folder
+and the machine types ([Set up LayerFS](docs/guide/entry-points.md#set-up-layerfs)). Only
+that CLI path is saved, in the plugin's `runtime.json`. Or start `dsh web` with
+`DSH_LAYERFS_CLI=<path to layerfs>`.
 
-Build in a LayerFS worktree registered with `tools/worktree.py` (LayerFS
-`docs/general/parallel-worktrees.md`). **Pass `--profile release` everywhere**: both
-build tools default to debug, and a debug daemon makes docker Workspaces several
-times slower.
+Agents that import the LayerFS Node SDK need it installed from a sealed build of the same
+commit: `node scripts/install-sdk.mjs <sealed build folder>` (the folder
+`python3 tools/worktree.py build --platform macos` prints in the LayerFS clone).
 
-```sh
-git -C /path/to/layerfs fetch origin main
-git -C /path/to/layerfs worktree add --detach /path/to/layerfs-v2-tip origin/main
-cd /path/to/layerfs-v2-tip
-# prints the registration's resources.json ($R); the images are the LayerFS build,
-# runtime and sandbox images already installed on this host
-python3 tools/worktree.py register --worktree "$PWD" --owner <name> \
-  --build-image <build-image> --runtime-image <runtime-image> --sandbox-image <sandbox-image>
-# macOS CLI, daemon and Node SDK addon; prints the sealed build folder ($B)
-python3 tools/worktree.py build --resources "$R" --platform macos --profile release \
-  --features layerfs-cli/tls,layerfs-node/tls
-# the Linux bundle docker and Lima machines run; --dest keeps the shared default untouched
-for s in daemon worker helper seal; do
-  python3 tools/linux_bundle.py $s --resources "$R" --profile release --dest "$HOME/layerfs-bundles/tip" || break
-done
-```
+### Updating
 
-Check that it matches the remote tip: the CLI's `commit` equals the branch head, and
-the bundle says `"profile": "release"` with the same `head`.
+When LayerFS `main` moves, pull and build again (and seal the bundle again). Each Docker or
+Lima machine moves to the new build at its next **Start** on its page, which closes its
+Sandboxes and their Workspaces. Restart `dsh web` when this plugin's host code changed.
 
-```sh
-"$B/layerfs" --version --json
-git ls-remote https://github.com/Ephemeral-AI-Lab/layerfs main
-grep -E '"profile"|"head"' "$HOME"/layerfs-bundles/tip/*/linux-*/bundle.json   # <dest>/<version>/linux-<arch>/
-```
+## Configuration
 
-### 3. The Node SDK agents import, then the pin
-
-```sh
-node scripts/install-sdk.mjs "$B"     # in this checkout; must match the pinned CLI's commit and dirty flag
-```
-
-Put the CLI, the daemon and the Linux bundle in one build folder (`bin/layerfs`,
-`bin/layerfs-daemon`, `bundle/linux-<arch>/`) and name it on **Center → Settings →
-Runtime → Change…** (only that CLI path is saved in dsh's own `runtime.json`; nothing
-goes into the LayerFS home), or start `dsh web` with `DSH_LAYERFS_CLI=<build>/bin/layerfs`.
-Restart `dsh web` (Node cannot reload the SDK addon). Each docker or Lima machine moves
-to the new build at its next Start on the Machines page, which closes its Sandboxes
-(the answer lists them); the host daemon moves at the next host mount that finds no
-Workspaces on the old one. When LayerFS `main` moves, check
-out the new tip in the same worktree and repeat steps 2 and 3.
-The LayerFS home is LayerFS's own, apart from DSH, found in the LayerFS folder
-(LayerFS's root, `~/.layerfs` by default): the folder itself while it holds
-`layerfs.json`, else `<folder>/home`. It holds LayerFS's records,
-its runtime, the secrets entered in the panel (`secret/`) and storage
-jobs and statistics (`job/`, `stat/`, named for no client). This plugin's per-install state
-(runtime pin, session bindings, scratch) is in `<folder>/dsh`. See [docs/specs/layerfs-folder.md](docs/specs/layerfs-folder.md).
-
-### Configuration (`layerfs` row in `cordis.patch.yml`)
+The `layerfs` row in [`cordis.patch.yml`](cordis.patch.yml) takes:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `folder` | the `$DSH_HOME/layerfs.json` pointer, else `~/.layerfs` | The LayerFS folder, LayerFS's root (`DSH_LAYERFS_FOLDER`, then `LAYERFS_ROOT`, override the pointer); the LayerFS home is found in it |
-| `state` | `<folder>/dsh` | The DSH x LayerFS home: runtime pin, sessions, scratch (`DSH_LAYERFS_STATE` overrides) |
-| `cli`, `daemon`, `bundle` | unset | Explicit pins (otherwise the saved `runtime.json` `{cli}`, then `DSH_LAYERFS_CLI`; nothing else is looked for) |
-| `cacheHome` | unset | The XDG cache home holding prepared VM OS images (`<cacheHome>/layerfs/machine-images`, built by LayerFS `tools/machine_image.py`), passed to every CLI as `XDG_CACHE_HOME`. Otherwise the saved setting (Machines → LayerFS runtime), then `DSH_LAYERFS_CACHE_HOME`, then the host's own `XDG_CACHE_HOME`. Without a prepared image, a new Lima machine boots the stock Ubuntu image (about 30 s instead of about 9 s) |
-| `secrets` | `<home>/secret` | Where PostgreSQL passwords entered in the panel are saved (owner-only files LayerFS reads through `file:` references); `DSH_LAYERFS_SECRETS` overrides the default. Bucket keys saved there before backups were turned off stay as they are |
-| `checkpoints` | `turn` | `off` disables per-turn commits |
-| `idleMinutes` | `30` | Close an idle session's Sandbox (it reopens on the next turn) |
+| `folder` | `DSH_LAYERFS_FOLDER`, then the `$DSH_HOME/layerfs.json` pointer, then `~/.layerfs` | The LayerFS folder (LayerFS's root). LayerFS's home is found in it ([layerfs-folder](docs/specs/layerfs-folder.md)) |
+| `state` | `DSH_LAYERFS_STATE`, then `<folder>/dsh` | This plugin's own state: the runtime pin, session records, scratch |
+| `cli` | the saved `runtime.json`, then `DSH_LAYERFS_CLI` | The `layerfs` CLI to run. There is no `PATH` lookup: with none, Set up LayerFS asks for one |
+| `cacheHome` | the saved setting, then `DSH_LAYERFS_CACHE_HOME`, then `XDG_CACHE_HOME` | Where prepared VM images are read (`<cacheHome>/layerfs/machine-images`, built by LayerFS `tools/machine_image.py`). Without one, a new Lima machine boots the stock Ubuntu image, more slowly |
+| `secrets` | `DSH_LAYERFS_SECRETS`, then `<home>/secret` | Where passwords and bucket keys entered in the app are saved, as owner-only files LayerFS reads through `file:` references |
+| `checkpoints` | `turn` | `off` turns off the checkpoint at the end of each turn |
+| `idleMinutes` | `30` | Close an idle session's Sandbox after this many minutes (`0`: never) |
 
-The bundle patch changes the following DSH rows:
-
-| Row | Change |
-| --- | --- |
-| `session-persistence-jsonl` | Replaced by `layerfs-session-persistence`: stock JSONL stays the normal-session backend; project ownership routes native unpacked logs to a separate root. Missing project logs can be imported from the project archive |
-| `sandbox-policy` | Replaced by a subclass that keeps selected scratch as the local working root and allows the bound project mount, private LayerFS runtime, and invocation receipts; normal sessions retain stock policy |
-
-A project session's step requires its project execution context to be ready:
-when it cannot be bound, the turn fails with LayerFS's reason. A session without a
-project placement is simply a plain DSH session — nothing is bound, refused
-or moved.
-
-## Limits
-
-- Project execution runs on the project's machine. On the host machine (`macos-host` / `linux-host`) a host
-  mount is available; remote mounts stay inside their Sandbox. On both, local
-  commands use the selected scratch folder and project commands use
-  `"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" '<command>' --stream`.
-  A generated scratch folder is only a fallback. User-selected folders can be
-  shared with other sessions and are never treated as disposable.
-- CLI tracing covers the managed CLI entry point. Direct calls to another binary
-  are not observed. Unknown command grammar or uncertain results receive no
-  invented checkpoint links. DSH's native tool cards remain unchanged; additive
-  activity is rendered at the conversation turn tail through a public slot.
-- Restore and branch never rewrite history: a restore forks a new branch from the
-  checkpoint and remounts it; the old branch stays.
+The patch also replaces one DSH row: `sandbox-policy` becomes `layerfs-sandbox-policy`, which
+resolves every session as the stock policy does and adds the LayerFS paths
+`$DSH_LAYERFS_CLI` writes under. Session logs stay in DSH's own store; the plugin keeps
+only its records (receipts, checkpoints, bound projects) in `<state>/sessions/<id>/`.
 
 ## Development
 
-Specification: [Project sessions and conversation handling](docs/specs/project-sessions.md).
+```bash
+npm install && node scripts/build.mjs
+npx tsc -p tsconfig.json
+node --test test/*.test.mjs
+```
 
-See [AGENTS.md](AGENTS.md). Earlier design notes: `../layerfs-connect/docs/dsh-layerfs/`.
+Read [AGENTS.md](AGENTS.md) first: its hard rules (DSH is never modified; everything is a
+cordis plugin), the private side server (`scripts/dev.mjs`) and the e2e tests. The design is
+in [docs/specs](docs/specs/), starting with
+[sessions-bind-by-use](docs/specs/sessions-bind-by-use.md).
+
+## Learn more
+
+| | |
+| --- | --- |
+| Guide | [UI guide](docs/guide/README.md) · [中文指南](docs/guide/zh/README.md) · [Tutorials](docs/guide/README.md#tutorials) · [Every interaction and its LayerFS call](docs/guide/cli-map.md) |
+| Specs | [Sessions bind by use](docs/specs/sessions-bind-by-use.md) · [Conversation views](docs/specs/conversation-views.md) · [The LayerFS folder](docs/specs/layerfs-folder.md) · [Progress and Stop](docs/specs/progress-and-stop.md) |
+| LayerFS | [LayerFS](https://github.com/Ephemeral-AI-Lab/layerfs) · [Install guide](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/docs/install/README.md) · [develop-in-layerfs skill](https://github.com/Ephemeral-AI-Lab/layerfs/blob/main/skills/develop-in-layerfs/SKILL.md) · [layerfs.ai](https://layerfs.ai/) |
+| DSH | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) |
+
+## License
+
+MIT, as [`package.json`](package.json) declares.
