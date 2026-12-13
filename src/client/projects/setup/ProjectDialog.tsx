@@ -226,7 +226,8 @@ interface Failure { step: Step, error: unknown }
 /**
  * A stopped Create as a status (UI rule: dot and word, LayerFS's own words as
  * the tip, one action): Refused (LayerFS answered) or No answer,
- * the step, and Edit for the part that holds what to change.
+ * the step, and Edit for the part that holds what to change. LayerFS's
+ * message also shows under the line, as it came, so the reason needs no hover.
  */
 function Stopped({ failure, plan, t, part, onEdit }: { failure: Failure, plan: CreatePlan, t: SetupT, part: string, onEdit: () => void }): ReactNode {
   const r = refusalOf(failure.error)
@@ -236,6 +237,7 @@ function Stopped({ failure, plan, t, part, onEdit }: { failure: Failure, plan: C
     <Signal state="error" title={word} label={`${word}: ${r.message}`} detail={<>{r.message}{r.fix ? <><br /><code>{r.fix}</code></> : null}</>} />
     <span className={css.stoppedWord}>· {step}</span>
     <Button type="button" variant="outline" size="sm" onClick={onEdit}>{t('editPart', { part })}</Button>
+    {r.message ? <span className={css.stoppedWhy} data-stopped-why aria-hidden="true">{r.message}</span> : null}
   </div>
 }
 
