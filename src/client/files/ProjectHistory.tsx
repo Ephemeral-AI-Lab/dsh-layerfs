@@ -25,6 +25,7 @@ import { CopyId, toneScope } from '../ui/index.tsx'
 import { ExportChip, ExportInline } from '../exports/Export.tsx'
 import type { CommitDetail, CommitInfo, HistoryBranch, HistoryPage, Translate } from './types.ts'
 import css from './History.module.css'
+import filesCss from './Files.module.css'
 import { useAuthorWords } from './authors.tsx'
 
 /** Pages read past the first to reach a deep-linked Commit. */
@@ -713,7 +714,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         </Modal>
       ) : null}
       {diffOpen && selectedCommit ? (
-        <Modal open onClose={() => setDiffOpen(false)} title={t('files_diffTitle', { id: shortId(selectedCommit.id) })} closeLabel={t('files_closeLabel')} className={clsx(toneScope, css.diffModal)} contentClassName={css.diffModalBody}>
+        <Modal open onClose={() => setDiffOpen(false)} title={t('files_diffTitle', { id: shortId(selectedCommit.id) })} closeLabel={t('files_closeLabel')} className={clsx(toneScope, css.diffModal)} contentClassName={clsx(css.diffModalBody, filesCss.diffHost)}>
           <CommitDiff api={api} project={project} branch={selectedCommit.branch} commit={selectedCommit.id} t={t}
             onOpenFile={onOpenFile && ((path, pin) => onOpenFile(selectedCommit.branch, path, pin))} />
         </Modal>

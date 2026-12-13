@@ -618,7 +618,7 @@
     min-height: var(--lfs-tap, 44px);
   }
 
-  .modal input {
+  .modal input:not([type='checkbox'], [type='radio']) {
     min-height: var(--lfs-tap, 44px);
   }
 
@@ -652,5 +652,40 @@
 
   .section + .section {
     margin-top: 32px;
+  }
+
+  /* a folder line in two rows: the name and its actions, then its words and
+     chips under the name; six columns in one row were cut off at the edge */
+  .treeLine {
+    grid-template-columns: 16px 20px minmax(0, 1fr) max-content;
+    row-gap: 0;
+    padding-block: 4px;
+  }
+
+  .treeName,
+  .treeLine[data-level='part'] .treeName {
+    grid-column: 3;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .treeActions {
+    grid-row: 1;
+    grid-column: 4;
+  }
+
+  .treeText,
+  .treeMeta {
+    grid-column: 3 / -1;
+  }
+
+  .treeMeta {
+    justify-self: start;
+  }
+
+  .treeChips {
+    flex-wrap: wrap;
   }
 }

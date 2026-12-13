@@ -93,12 +93,14 @@ export function DoctorBody({ api, t, ts, refreshKey }: { api: LayerfsApi, t: Doc
 
   const place = view.world.items.get(selected) ?? view.world.items.get('home')!
   return (
-    <div className={css.root}>
-      <Rail view={view} w={w} selected={place.id} home={state.tree.home} select={select} />
-      <section className={css.pane} ref={pane} aria-labelledby="doctor-pane-title">
-        <Head item={place} view={view} w={w} doctor={doctor} now={now} homePath={state.tree.home.home} version={state.tree.home.version} />
-        <Sections item={place} view={view} w={w} doctor={doctor} go={go} />
-      </section>
+    <div className={css.frame}>
+      <div className={css.root}>
+        <Rail view={view} w={w} selected={place.id} home={state.tree.home} select={select} />
+        <section className={css.pane} ref={pane} aria-labelledby="doctor-pane-title">
+          <Head item={place} view={view} w={w} doctor={doctor} now={now} homePath={state.tree.home.home} version={state.tree.home.version} />
+          <Sections item={place} view={view} w={w} doctor={doctor} go={go} />
+        </section>
+      </div>
     </div>
   )
 }

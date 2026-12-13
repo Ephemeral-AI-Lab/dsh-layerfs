@@ -81,10 +81,11 @@ input.search::placeholder {
   display: inline-flex;
   color: var(--dsw-alias-label-secondary);
 }
-.check {
+/* doubled: DSH's Checkbox (.checkbox, inline-flex) loads later and won */
+.check.check {
   display: contents;
 }
-.check > input {
+.check > span:first-child {
   order: 0;
 }
 .check > span:last-child {

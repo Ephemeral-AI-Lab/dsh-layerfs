@@ -1313,7 +1313,7 @@
   }
 
   /* a text field (TextField's Input wrapper, our class) */
-  .fieldInput {
+  .fieldInput.fieldInput {
     height: var(--lfs-tap, 44px);
   }
 

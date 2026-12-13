@@ -180,7 +180,7 @@ export function BucketPage({ name, view, api, t, now, jobs = [], on }: { name: s
         <div className={ov.cardHead}>
           <h2>{t('bkFilesHead')}</h2>
           {rows.length ? (
-            <span data-bucket-filter=""><SegmentedControl<BucketFilter> id={`bucket-filter-${name}`} value={filter} label={t('bkShow')} onChange={setFilter}
+            <span data-bucket-filter="" className={bcss.bucketFilter}><SegmentedControl<BucketFilter> id={`bucket-filter-${name}`} value={filter} label={t('bkShow')} onChange={setFilter}
               options={[
                 { value: 'all', label: t('bkFilterAll', { n: counts.all }) },
                 { value: 'need', label: t('bkFilterNeed', { n: counts.need }) },
