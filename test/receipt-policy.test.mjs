@@ -247,6 +247,6 @@ test('a turn that saved several Branches carries every entry to the trajectory (
   ]
   const answer = P.buildTrajectory({ sessionId: 's', project: null, branch: 'task', events, invocations: [], checkpoints })
   const [two, one] = answer.turns.flatMap((turn) => turn.checkpoints)
-  assert.deepEqual(two.entries, [{ project: 'st/a', branch: 'task', head: head('a') }, { project: 'st/b', branch: 'task', head: head('b') }])
+  assert.deepEqual(two.entries, [{ project: 'st/a', branch: 'task', head: head('a'), changed: 1 }, { project: 'st/b', branch: 'task', head: head('b'), changed: 1 }], 'each entry keeps its own changed count')
   assert.equal(one.entries, undefined, 'one saved Branch is the checkpoint itself')
 })

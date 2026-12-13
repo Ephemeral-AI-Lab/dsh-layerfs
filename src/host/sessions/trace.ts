@@ -476,10 +476,10 @@ const word = (value: unknown): string | undefined => {
 }
 
 /** A checkpoint's saved Branches for the inspector: only when there are several (one is the checkpoint itself). */
-function entriesOf(raw: unknown): { entries?: { project: string, branch: string, head: string }[] } {
+function entriesOf(raw: unknown): { entries?: { project: string, branch: string, head: string, changed?: number }[] } {
   if (!Array.isArray(raw)) return {}
   const entries = raw.flatMap((e: any) => (e && typeof e.project === 'string' && typeof e.branch === 'string' && typeof e.head === 'string' && e.head
-    ? [{ project: e.project, branch: e.branch, head: e.head }] : []))
+    ? [{ project: e.project, branch: e.branch, head: e.head, ...(typeof e.changed === 'number' ? { changed: e.changed } : {}) }] : []))
   return entries.length > 1 ? { entries } : {}
 }
 

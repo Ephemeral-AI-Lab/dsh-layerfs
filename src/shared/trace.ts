@@ -56,5 +56,5 @@ export interface TraceCheckpoint {
   /** Its turn has ended (the conversation can be forked there). */
   ended?: boolean
   /** Every Branch the turn saved, when it saved more than one (Fork and Restore offer one of each per entry). */
-  entries?: { project: string, branch: string, head: string }[]
+  entries?: { project: string, branch: string, head: string, changed?: number }[]
 }

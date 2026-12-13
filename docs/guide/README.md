@@ -8,6 +8,10 @@ Sandboxes on your machines. DSH stays the chat app it always was: every conversa
 ordinary DSH session, and LayerFS adds one sidebar row, a project picker and a set of tabs
 for the sessions that use a project, and a few controls around the window.
 
+**Video:** [a three-minute tour of the features](video/feature-tour.mp4) (2:50): the pages,
+making a Store, a project, a Sandbox and a Workspace, then what an agent's conversation shows.
+Its recorders are `tools/guide/video/06-tour.mjs`, `07-create.mjs` and `08-conversation.mjs`.
+
 This guide goes through the UI one page at a time. For each page it covers what the page
 is for, what each component shows, what every interaction does, and which LayerFS CLI
 call runs behind it.

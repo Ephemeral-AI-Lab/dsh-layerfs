@@ -595,7 +595,7 @@ export function selectionTurn(answer: TrajectoryAnswer, key: Selection): number 
  * `commit`/`branch` of the checkpoint are its first entry. Client-side type of
  * the host's checkpoint answer (`src/shared/` is the host half's).
  */
-export interface CheckpointEntry { project: string, branch: string, head: string, receipt?: string }
+export interface CheckpointEntry { project: string, branch: string, head: string, receipt?: string, changed?: number }
 
 /** A checkpoint's entries, checked (an entry without a head is left out). */
 export function checkpointEntries(checkpoint: { entries?: unknown }): CheckpointEntry[] {
@@ -604,7 +604,7 @@ export function checkpointEntries(checkpoint: { entries?: unknown }): Checkpoint
     if (!raw || typeof raw !== 'object') return []
     const e = raw as Record<string, unknown>
     if (typeof e.head !== 'string' || !e.head) return []
-    return [{ project: typeof e.project === 'string' ? e.project : '', branch: typeof e.branch === 'string' ? e.branch : '', head: e.head, ...(typeof e.receipt === 'string' ? { receipt: e.receipt } : {}) }]
+    return [{ project: typeof e.project === 'string' ? e.project : '', branch: typeof e.branch === 'string' ? e.branch : '', head: e.head, ...(typeof e.receipt === 'string' ? { receipt: e.receipt } : {}), ...(typeof e.changed === 'number' ? { changed: e.changed } : {}) }]
   })
 }
 

@@ -227,7 +227,8 @@
 .laneLabels {
   display: flex;
   flex-direction: column;
-  padding: 0 12px 0 16px;
+  /* the labels are right-aligned: 8px on the left leaves "LayerFS" whole in the 80px column */
+  padding: 0 12px 0 8px;
   border-right: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -810,7 +811,8 @@
 .version {
   height: 18px;
   box-sizing: border-box;
-  padding: 4px;
+  /* 18px = the 17px line and the 0.5px borders: vertical padding would push the id below the chip */
+  padding: 0 4px;
   border: 0.5px solid transparent;
   border-radius: var(--lf-radius-token);
   color: var(--dsw-alias-label-secondary);
