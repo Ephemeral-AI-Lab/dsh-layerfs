@@ -4,6 +4,7 @@
  * React so they are unit tested (test/trajectory-model.test.mjs).
  */
 import { isWrite, shellCommand } from '../../shared/logs.ts'
+import type { TrajectoryFocus } from './focus.ts'
 import type {
   ToolRecord, ToolsChange, TraceCheckpoint, TraceCheckpointRow, TraceOp, TraceVersion, TrajectoryAnswer, TrajectoryRecord,
   TrajectoryTool, TrajectoryTurn,
@@ -165,25 +166,44 @@ export const checkpointKey = (turn: number, index: number): Selection => `c:${tu
 export const orphanKey = (callId: string): Selection => `o:${callId}`
 export const hostKey = (turn: number): Selection => `h:${turn}`
 
-/** The tool record a focus request names: a bare call id (Chat's inspect), or JSON `{callId}` / `{seq}`. */
-export function focusTarget(answer: TrajectoryAnswer, focus: string): { turn: number, record: TrajectoryRecord } | null {
-  let callId: string | undefined = focus
-  let seq: number | undefined
-  if (focus.startsWith('{')) {
-    try {
-      const value = JSON.parse(focus) as { callId?: unknown, seq?: unknown }
-      callId = typeof value.callId === 'string' ? value.callId : undefined
-      seq = typeof value.seq === 'number' ? value.seq : undefined
-    } catch { /* a bare id after all */ }
-  }
+/**
+ * Whether `answer` holds every record of `turn`: the turn is loaded whole (a page cut leaves its
+ * older records out), or it is missing between loaded turns, so it logged none.
+ */
+function turnLoaded(answer: TrajectoryAnswer, turn: number): boolean {
+  const own = answer.turns.find((t) => t.turn === turn)
+  if (own) return own.totalRecords === undefined || own.totalRecords <= own.records.length
+  return answer.turns.some((t) => t.turn < turn) && answer.turns.some((t) => t.turn > turn)
+}
+
+/**
+ * The record a focus request names (focus.ts): a tool call by its id (Chat's Inspect), or a model
+ * request by its turn and step. A step logged without a request record answers with its assistant
+ * record, once its turn is loaded whole: before that, the request record may be on an older page.
+ */
+export function focusTarget(answer: TrajectoryAnswer, focus: TrajectoryFocus): { turn: number, record: TrajectoryRecord } | null {
+  let assistant: { turn: number, record: TrajectoryRecord } | null = null
   for (const turn of answer.turns) {
     for (const record of turn.records) {
-      // The observation row's seq is not a log record's: a focus never names it.
-      if (record.kind === 'observation') continue
-      if (seq !== undefined ? record.seq === seq : record.kind === 'tool' && record.callId === callId) return { turn: turn.turn, record }
+      if ('callId' in focus) {
+        if (record.kind === 'tool' && record.callId === focus.callId) return { turn: turn.turn, record }
+        continue
+      }
+      if (record.turn !== focus.turn || !('step' in record) || record.step !== focus.step) continue
+      if (record.kind === 'request') return { turn: turn.turn, record }
+      if (record.kind === 'assistant' && !assistant) assistant = { turn: turn.turn, record }
     }
   }
-  return null
+  return assistant && 'turn' in focus && turnLoaded(answer, focus.turn) ? assistant : null
+}
+
+/**
+ * A request focus that `answer` proves names nothing: its turn is loaded whole and holds neither a
+ * request nor an assistant record of that step (a step whose retries all failed). Older pages cannot
+ * hold it, so the view stops looking. A tool-call focus is never proven missing.
+ */
+export function focusMissing(answer: TrajectoryAnswer, focus: TrajectoryFocus): boolean {
+  return 'turn' in focus && turnLoaded(answer, focus.turn) && focusTarget(answer, focus) === null
 }
 
 // ---------------------------------------------------------------- ops

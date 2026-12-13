@@ -183,7 +183,7 @@ test('Chat\'s inspect reads older pages until it finds the call', async () => {
   const ctx = fakeApi([(args) => args.before === 10 ? older : first])
 
   const view = mount(ctx.api, sessionId, {
-    viewRequest: { view: 'trajectory', focus: 'call-old' },
+    viewRequest: { view: 'trajectory', focus: { kind: 'tool-call', callId: 'call-old' } },
     completeViewRequest: () => {},
   })
   // Each render's effect starts the next read or selects the row: let the
@@ -214,8 +214,8 @@ test('a checkpoint tick outside the loaded turns opens History; a loaded one sti
   assert.equal(timeline.props.checkpoints.length, 2, 'the full set reaches the lane')
   timeline.props.onSelect('c:0:0')
   await view.settle()
-  assert.deepEqual(opened, [[M.HISTORY_VIEW, JSON.stringify({ branch: 'b1', commit: base.commit })]],
-    'the unloaded base tick opens History at its commit')
+  assert.deepEqual(opened, [[M.HISTORY_VIEW, { kind: 'layerfs-commit', branch: 'b1', commit: base.commit }]],
+    'the unloaded base tick opens History at its commit, with a focus kind History accepts')
 
   timeline.props.onSelect('c:2:0')
   const after = await view.settle()
@@ -277,7 +277,7 @@ test('Chat\'s inspect gives up after its page bound, and a later answer does not
   const olderPage = (before) => answerOf(sessionId, 'r1', [turn(1, [record(before - 1, 1, `old ${before - 1}`)])], { hasMore: true, olderBefore: before - 1 })
   const ctx = fakeApi([(args) => args.before !== undefined ? olderPage(args.before) : late ? later : first])
   const view = mount(ctx.api, sessionId, {
-    viewRequest: { view: 'trajectory', focus: 'call-late' },
+    viewRequest: { view: 'trajectory', focus: { kind: 'tool-call', callId: 'call-late' } },
     completeViewRequest: () => {},
   })
   const olderReads = () => ctx.calls.filter((call) => call.args.before !== undefined).length
@@ -295,6 +295,39 @@ test('Chat\'s inspect gives up after its page bound, and a later answer does not
   const selected = M.elements(tree).find((e) => e.props?.h?.selected)
   assert.equal(selected?.props.h.selected ?? null, null, 'the abandoned request does not select the call later')
   assert.equal(olderReads(), 40, 'no more older pages were read')
+  view.unmount()
+})
+
+const requestRecord = (seq, n, step) => ({ kind: 'request', seq, turn: n, step, at: 1000 + seq, provider: 'deepseek', model: 'deepseek-chat', tools: 3, reason: 'initial', summary: 'deepseek/deepseek-chat · 3 tools' })
+const assistantRecord = (seq, n, step) => ({ kind: 'assistant', seq, turn: n, step, at: 1000 + seq, startedAt: 1000 + seq, text: 'ok', toolCalls: 0 })
+
+test('a request focus whose turn is loaded whole reads no older page when its step logged nothing', async () => {
+  const sessionId = 'session-paging-request-missing'
+  // Turn 3 is whole (step 1 only); step 2's retries all failed, so it logged no request and no reply.
+  const first = answerOf(sessionId, 'r1', [turn(3, [requestRecord(30, 3, 1), assistantRecord(31, 3, 1)])], { hasMore: true, olderBefore: 30 })
+  const ctx = fakeApi([(args) => args.before !== undefined ? answerOf(sessionId, 'r1', [turn(1, [record(5, 1, 'old')])], { hasMore: true, olderBefore: 5 }) : first])
+  const view = mount(ctx.api, sessionId, {
+    viewRequest: { view: 'trajectory', focus: { kind: 'request', turn: 3, step: 2 } },
+    completeViewRequest: () => {},
+  })
+  for (let i = 0; i < 8; i++) await view.settle()
+  assert.equal(ctx.calls.filter((call) => call.args.before !== undefined).length, 0, 'no older page was read')
+  view.unmount()
+})
+
+test('a request focus on a turn cut by a page reads the older page and selects the request, not the reply', async () => {
+  const sessionId = 'session-paging-request-cut'
+  const first = answerOf(sessionId, 'r1', [turn(3, [assistantRecord(31, 3, 1)], { totalRecords: 2 })], { recordTotal: 2, hasMore: true, olderBefore: 31 })
+  const older = answerOf(sessionId, 'r1', [turn(3, [requestRecord(30, 3, 1)], { totalRecords: 2 })], { recordTotal: 2 })
+  const ctx = fakeApi([(args) => args.before === 31 ? older : first])
+  const view = mount(ctx.api, sessionId, {
+    viewRequest: { view: 'trajectory', focus: { kind: 'request', turn: 3, step: 1 } },
+    completeViewRequest: () => {},
+  })
+  await view.settle(); await view.settle(); const tree = await view.settle()
+  assert.ok(ctx.calls.some((call) => call.args.before === 31), 'the older page was read')
+  const selected = M.elements(tree).find((e) => e.props?.h?.selected)
+  assert.equal(selected?.props.h.selected, 'r:30', 'the request record is selected')
   view.unmount()
 })
 

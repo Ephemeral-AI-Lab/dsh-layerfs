@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, Loading } from '../files/States.tsx'
 import { cachedAnswer, useQuery } from '../files/use-query.ts'
 import { isUnchanged, type RequestRecord, type ToolRecord, type TraceCheckpointRow, type TraceVersion, type TrajectoryAnswer, type TrajectoryRecord, type TrajectoryReply, type TrajectoryTurn } from '../../shared/trajectory.ts'
 import { FILES_VIEW, HISTORY_VIEW, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
+import { commitFocus, fileFocus, trajectoryFocusOf, type TrajectoryFocus } from './focus.ts'
 import { useSessionRows } from './hooks.ts'
 import { rootOf } from './model.ts'
 import { ProjectMarksContext, type ProjectMarks } from './project-marks.tsx'
@@ -31,7 +32,7 @@ import { boxOf, cancelMotion, EASE_OPEN, FADE_MS, fade, fromKeyboard, morph, mot
 import { clock, durationText, KindCell, OlderFooter, OpLine, toolsDelta, usageText, Versions, type OpenVersion } from './TrajectoryParts.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
 import {
-  checkpointVersion, filterTurns, flattenRows, focusTarget, knownTimelineOpen, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, resolveTimelineOpen, ROW_PAGE, SAVES, totalRecords,
+  checkpointVersion, filterTurns, flattenRows, focusMissing, focusTarget, knownTimelineOpen, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, resolveTimelineOpen, ROW_PAGE, SAVES, totalRecords,
   selectionTurn, timeSpan, type Row, type Selection, type TimelineChoice,
 } from './trajectory-model.ts'
 import views from './views.module.css'
@@ -491,7 +492,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   // each LayerFS call's project tag: a click makes it the active project and opens Files
   const marks = useMemo<ProjectMarks | null>(() => bindings.projects?.length ? {
     list: bindings.projects,
-    open: openView ? (project: string) => { activeProjectChoices().set(root, project); openView(FILES_VIEW, JSON.stringify({ project })) } : undefined,
+    open: openView ? (project: string) => { activeProjectChoices().set(root, project); openView(FILES_VIEW, fileFocus({ project })) } : undefined,
   } : null, [bindings.projects, openView, root])
 
   const [onlyWrites, setOnlyWrites] = useState(false)
@@ -594,7 +595,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   }, [select])
   // a version opens History at that commit, in the call's project when the session lists it
   const onOpen = useMemo<OpenVersion>(() => openView
-    ? (v: TraceVersion, project?: string | null) => { if (v.branch) openView(HISTORY_VIEW, JSON.stringify({ ...(project ? { project } : {}), branch: v.branch, commit: v.id })) }
+    ? (v: TraceVersion, project?: string | null) => { if (v.branch) openView(HISTORY_VIEW, commitFocus({ project, branch: v.branch, commit: v.id })) }
     : undefined, [openView])
 
   /** Make a selection visible: open its turn (and context), lift filters that hide it, then scroll to it. */
@@ -610,16 +611,19 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     setScrollTo(key)
   }, [answer, onlyWrites, query])
 
-  // Chat's "inspect" and `openView('trajectory', callId)`: take the request once, apply it when the call is loaded.
-  const [pending, setPending] = useState<{ focus: string, missedOn: TrajectoryAnswer | null } | null>(null)
+  // Chat's Inspect (`{kind: 'tool-call', callId}`) and a request's (`{kind: 'request', turn, step}`):
+  // take the request once, apply it when its record is loaded. Any other focus is acknowledged and dropped.
+  const [pending, setPending] = useState<{ focus: TrajectoryFocus, missedOn: TrajectoryAnswer | null } | null>(null)
   /** Older pages read so far for the pending focus, which bounds a focus that names nothing. */
   const focusPages = useRef(0)
   useEffect(() => {
     if (!viewRequest || viewRequest.view !== TRAJECTORY_VIEW) return
+    const focus = trajectoryFocusOf(viewRequest.focus)
+    completeViewRequest?.()
+    if (!focus) return
     focusPages.current = 0
     setOlderError(null)
-    setPending({ focus: viewRequest.focus, missedOn: null })
-    completeViewRequest?.()
+    setPending({ focus, missedOn: null })
     reload()
   }, [viewRequest, completeViewRequest, reload])
   useEffect(() => {
@@ -628,8 +632,8 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     if (!target) {
       // The call may be newer than this answer (wait for the reread asked above)
       // or older than the page: read the next older page, at most FOCUS_PAGES,
-      // then give up.
-      if (answer.hasMore && answer.olderBefore !== undefined) {
+      // then give up. A request whose turn is loaded whole is on no older page.
+      if (answer.hasMore && answer.olderBefore !== undefined && !focusMissing(answer, pending.focus)) {
         if (olderBusy) return
         // A refused older read ends the search (its refusal shows at the footer);
         // the bound is spent: give up too, so a much later answer cannot move the selection.

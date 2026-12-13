@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  checkpointKey, drawLaneMarks, checkpointVersion, compactNumber, durationParts, filterTurns, flattenRows, focusTarget, laneItems, loadedRecords, mergeOlder, opCommand,
+  checkpointKey, drawLaneMarks, checkpointVersion, compactNumber, durationParts, filterTurns, flattenRows, focusMissing, focusTarget, laneItems, loadedRecords, mergeOlder, opCommand,
   opWrites, place, prettyArgs, rebaseOlder, recentTurns, recordMatches, selectionTurn, shownHostOp, thinLane, timeSpan, toolEntries,
 } from '../src/client/views/trajectory-model.ts'
 import { marked } from './write-class.mjs'
@@ -172,12 +172,11 @@ test('recentTurns opens the newest three', () => {
   assert.deepEqual([...recentTurns(turns)], [2, 3, 4])
 })
 
-test('focusTarget takes a bare call id, or JSON {callId} / {seq}', () => {
-  assert.equal(focusTarget(answer, 'call-a').record.seq, 5)
-  assert.equal(focusTarget(answer, 'call-d').turn, 2)
-  assert.equal(focusTarget(answer, JSON.stringify({ callId: 'call-b' })).record.seq, 6)
-  assert.equal(focusTarget(answer, JSON.stringify({ seq: 4 })).record.kind, 'assistant')
-  assert.equal(focusTarget(answer, 'nope'), null)
+test('focusTarget finds a tool call by its id (DSH tool-call focus)', () => {
+  assert.equal(focusTarget(answer, { callId: 'call-a' }).record.seq, 5)
+  assert.equal(focusTarget(answer, { callId: 'call-d' }).turn, 2)
+  assert.equal(focusTarget(answer, { callId: 'call-b' }).record.seq, 6)
+  assert.equal(focusTarget(answer, { callId: 'nope' }), null)
 })
 
 test('selectionTurn finds the turn of a record, orphan, checkpoint or host row', () => {
@@ -298,11 +297,31 @@ test('system and request stay in the Input lane; assistant usage changes no lane
   assert.deepEqual(timeSpan([parityTurn], T0), { start: T0 + 30_000, end: T0 + 31_000 })
 })
 
-test('selection and focus reach system/request records by their seq', () => {
-  assert.equal(focusTarget(parityAnswer, JSON.stringify({ seq: 20 })).record.kind, 'system')
-  assert.equal(focusTarget(parityAnswer, JSON.stringify({ seq: 22 })).record.kind, 'request')
+test('a request focus (turn, step) reaches its request record, else that step\'s assistant record; selection reaches system/request by seq', () => {
+  assert.equal(focusTarget(parityAnswer, { turn: 3, step: 1 }).record.seq, 22, 'the request record, not the system prompt or the reply of that step')
+  const noRequest = { ...parityAnswer, turns: [{ ...parityTurn, records: parityTurn.records.filter((r) => r.kind !== 'request') }] }
+  assert.equal(focusTarget(noRequest, { turn: 3, step: 1 }).record.seq, 23, 'a log without request records answers with the step\'s assistant record')
+  assert.equal(focusTarget(parityAnswer, { turn: 3, step: 2 }), null)
+  assert.equal(focusTarget(parityAnswer, { turn: 4, step: 1 }), null)
   assert.equal(selectionTurn(parityAnswer, 'r:20'), 3)
   assert.equal(selectionTurn(parityAnswer, 'r:22'), 3)
+})
+
+test('a request focus on a turn cut by a page waits for the older page; one proven missing stops the search', () => {
+  // The page cut left the turn's older records (the request among them) on the next page.
+  const cut = { ...parityAnswer, hasMore: true, turns: [{ ...parityTurn, records: parityTurn.records.filter((r) => r.seq === 23), totalRecords: 4 }] }
+  assert.equal(focusTarget(cut, { turn: 3, step: 1 }), null, 'not the assistant record: the request may be older')
+  assert.equal(focusMissing(cut, { turn: 3, step: 1 }), false, 'so the view reads the older page')
+
+  // The turn is whole: a step with neither a request nor a reply (its retries all failed) names nothing.
+  assert.equal(focusMissing(parityAnswer, { turn: 3, step: 1 }), false)
+  assert.equal(focusMissing(parityAnswer, { turn: 3, step: 2 }), true)
+  // A turn missing between loaded turns logged nothing; one past the newest loaded turn may be on its way.
+  const turn5 = { ...parityTurn, turn: 5, records: parityTurn.records.map((r) => ({ ...r, turn: 5, seq: r.seq + 100 })) }
+  assert.equal(focusMissing({ ...parityAnswer, turns: [parityTurn, turn5] }, { turn: 4, step: 1 }), true)
+  assert.equal(focusMissing(parityAnswer, { turn: 4, step: 1 }), false)
+  assert.equal(focusMissing(parityAnswer, { turn: 2, step: 1 }), false, 'an older turn may be on an older page')
+  assert.equal(focusMissing(parityAnswer, { callId: 'nope' }), false, 'a tool call is never proven missing')
 })
 
 test('compactNumber: whole counts below 1000, one decimal below ten, k and m above', () => {
