@@ -75,9 +75,7 @@ project is also on **LayerFS › Home**. The manual steps are under [Install](#i
 **Watch it.** A three-minute tour (2:50): the pages, then making a Store, a project, a
 Sandbox and a Workspace, then what an agent's conversation shows.
 
-<p align="center">
-  <a href="docs/guide/video/feature-tour.mp4"><img src="docs/guide/video/feature-tour.png" alt="Watch the three-minute tour of LayerFS × DSH" width="720"></a>
-</p>
+https://github.com/user-attachments/assets/b0d82aaa-a95e-4f4e-b8fb-ba9416addbea
 
 ## Sessions use projects
 
