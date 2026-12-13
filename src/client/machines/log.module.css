@@ -231,7 +231,7 @@
    the toolbar wrap instead of squeezing the find field. */
 
 @media (pointer: coarse), (max-width: 834px) {
-  .tabPanel :is(button, a[href], input, select) {
+  .tabPanel :is(button, a[href], input:not([type='checkbox'], [type='radio']), select) {
     min-height: var(--lfs-tap, 44px);
   }
 

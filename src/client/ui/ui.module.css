@@ -1106,7 +1106,7 @@ button.chip:focus-visible {
    Input wrapper, which is a fixed 32px), and a text link in a surface marked
    touchLinks: thumb targets on the touch layout. */
 @media (pointer: coarse), (max-width: 834px) {
-  .touchField {
+  .touchField.touchField {
     height: var(--lfs-tap, 44px);
   }
 
@@ -1150,8 +1150,14 @@ button.chip:focus-visible {
     border-radius: var(--lf-radius-card) var(--lf-radius-card) 0 0;
   }
 
+  /* each action at least its label: a long one takes its own row rather
+     than stacking its words (Chinese breaks between any two characters) */
+  .confirmFooter {
+    flex-wrap: wrap;
+  }
+
   .confirmFooter > button {
-    flex: 1 1 0;
+    flex: 1 1 max-content;
     min-width: 0;
   }
 }

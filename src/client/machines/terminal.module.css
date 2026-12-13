@@ -907,7 +907,8 @@ button.machinePick:focus-visible {
 
 /* ---------- dialogs ---------- */
 
-.dialog {
+/* a DSH Modal card (the commit dialog): [role] outranks its min(380px, 100%) */
+.dialog[role='dialog'] {
   width: min(480px, 100%);
 }
 

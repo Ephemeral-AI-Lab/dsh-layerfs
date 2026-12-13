@@ -482,6 +482,13 @@
 
 /* ---------- commit diff ---------- */
 
+/* A dialog body holding a CommitDiff: the diff queries the dialog's width, so
+   its two columns stack to one on a phone. Declared here because CSS modules
+   scope container names per file. */
+.diffHost {
+  container: files-main / inline-size;
+}
+
 .diffFrame {
   display: grid;
   flex: 1;

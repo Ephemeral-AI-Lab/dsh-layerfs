@@ -507,7 +507,7 @@ export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRe
   })
   return (
     <Modal open onClose={close} title={t('freeSpaceTitle', { machine: machineTitle })} description={t('freeSpaceBody')} closeLabel={t('close')}
-      className={css.dialog} contentClassName={css.dialogContent}
+      className={clsx(css.dialog, css.modalDialog)} contentClassName={css.dialogContent}
       footer={(
         <>
           <Button variant="outline" disabled={busy} onClick={close}>{t('cancel')}</Button>

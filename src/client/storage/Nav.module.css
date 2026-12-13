@@ -168,7 +168,7 @@ button.crumb[aria-expanded='true'],
 }
 
 /* a switcher's rows: the name, then where it lives */
-.switchList {
+.switchList.switchList {
   max-width: min(420px, calc(100vw - 32px));
 }
 

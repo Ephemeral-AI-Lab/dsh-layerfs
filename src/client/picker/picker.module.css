@@ -204,7 +204,7 @@
   }
 
   .footer > button {
-    flex: 1 1 0;
+    flex: 1 1 max-content;
     min-width: 0;
   }
 }

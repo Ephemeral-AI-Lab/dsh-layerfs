@@ -825,14 +825,12 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.diffModal {
-  width: min(880px, 92vw);
+/* [role] outranks DSH's card, which is min(380px, 100%) and loads later */
+.diffModal[role='dialog'] {
+  width: min(880px, 100%);
 }
 
 .diffModalBody {
-  /* the diff inside the modal queries the modal's own width: its two columns
-     stack to one on a phone, like the project page's diff */
-  container: files-main / inline-size;
   min-height: 200px;
   max-height: 70vh;
   overflow: auto;
@@ -921,8 +919,8 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.compareModal {
-  width: min(1040px, 94vw);
+.compareModal[role='dialog'] {
+  width: min(1040px, 100%);
 }
 
 .compareModalBody {

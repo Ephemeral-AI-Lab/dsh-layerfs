@@ -210,7 +210,7 @@
 
   /* The folder path is a field, not a 42 px inner input. */
   .folderRow input,
-  .dialog input {
+  .dialog input:not([type='checkbox'], [type='radio']) {
     min-height: var(--lfs-tap, 44px);
   }
 }
@@ -251,7 +251,7 @@
   }
 
   .footer button {
-    flex: 1 1 0;
+    flex: 1 1 max-content;
     min-width: 0;
   }
 
@@ -295,7 +295,7 @@
   }
 
   .pickBar button {
-    flex: 1 1 0;
+    flex: 1 1 max-content;
     min-width: 0;
   }
 }
